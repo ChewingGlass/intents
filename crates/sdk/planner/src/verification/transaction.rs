@@ -6,9 +6,12 @@ use crate::shielded::{self};
 use crate::{PlanError, Transaction};
 use intents_render::MessagePart;
 
-use super::decode::{account, decode_all, full_intent};
+use super::decode::{account, decode_all, full_intent, indexed_instructions};
 use super::message::{part, Labeled};
-use super::{DecodedVerify, Part, Rendered, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep, RENT_PAYER};
+use super::{
+    DecodedVerify, Part, Rendered, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep, RECIPE_ACCOUNTS,
+    RENT_PAYER,
+};
 /// Verifies `transaction` against `chain`, which holds the accounts that earlier steps asked for.
 /// `known` holds the intents that the caller knows, such as the ones of its plan request. A private
 /// intent goes onchain with its private inputs blanked, so the message renders from the one of
@@ -152,13 +155,12 @@ impl<'t> TransactionReview<'t> {
 
         rendered.iter().try_for_each(|CheckedPart { verify, part }| match &part.shielded {
             Some(shielded) => {
-                let built = self
-                    .transaction
-                    .instructions
-                    .get(verify.built.clone())
-                    .ok_or(VerifyError::BadSegment(verify.position))?;
+                let bad = || VerifyError::BadSegment(verify.position);
+                let recipe_accounts = verify.accounts.get(RECIPE_ACCOUNTS..).ok_or_else(bad)?;
+                let built = indexed_instructions(verify.supplied, recipe_accounts, bad)?;
 
-                shielded::check_built(built, &shielded.spend, shielded.pool, self.rent_payer).map_err(VerifyError::from)
+                shielded::check_built(&built, &shielded.spend, shielded.pool, self.rent_payer)
+                    .map_err(VerifyError::from)
             }
             None => Ok(()),
         })?;
@@ -180,7 +182,7 @@ impl<'t> TransactionReview<'t> {
                 .into_iter()
                 .map(|CheckedPart { verify, part }| VerifiedIntent {
                     verify: verify.position,
-                    built: verify.built.clone(),
+                    built: verify.segment.clone(),
                     segment: verify.segment.clone(),
                     spend: part.shielded.map(|shielded| shielded.spend),
                 })

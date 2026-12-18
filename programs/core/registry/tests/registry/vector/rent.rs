@@ -9,9 +9,9 @@
 )]
 
 use intents_check_call::relay_payer::vector_fee;
-use intents_registry_client::{self as registry_client, instruction_discriminator};
+use intents_registry_client as registry_client;
 use intents_render::sol;
-use intents_spec::invocation::verify_args::VerifyArgsView;
+use intents_spec::invocation::execute_args::ExecuteArgsView;
 
 use super::host::{programs, relayed, send_decoded};
 use super::*;
@@ -59,10 +59,10 @@ pub(super) fn book_of(setup: &Setup) -> Address {
 }
 
 fn rent_cap(plan: &Plan) -> u64 {
-    let begin = instruction_discriminator("begin_intent");
-    let data = &plan.transaction.instructions.iter().find(|ix| ix.data.starts_with(&begin)).unwrap().data;
+    let data = plan.transaction.instructions.iter().find_map(|ix| ix.data.strip_prefix(&intents_spec::EXECUTE[..]));
+    let args = ExecuteArgsView::parse(data.unwrap()).unwrap();
 
-    VerifyArgsView::parse(data).unwrap().layout.rent_cap_lamports()
+    args.steps().next().unwrap().unwrap().rent_cap
 }
 
 /// The text's lines from its `Rent:` line to the end.
@@ -134,8 +134,8 @@ fn a_span_that_costs_more_rent_than_the_signed_cap_fails() {
     let system = setup.wallet.system_address();
     let mut plan = add_label(&setup, &Address::new_unique(), "Bob", None).unwrap();
     let cap = rent_cap(&plan);
-    let begin = instruction_discriminator("begin_intent");
-    let data = &mut plan.transaction.instructions.iter_mut().find(|ix| ix.data.starts_with(&begin)).unwrap().data;
+    let execute = plan.transaction.instructions.iter_mut().find(|ix| ix.data.starts_with(&intents_spec::EXECUTE));
+    let data = &mut execute.unwrap().data;
     let at = data.windows(8).position(|window| window == cap.to_le_bytes()).unwrap();
     data[at..at + 8].copy_from_slice(&(cap - 1).to_le_bytes());
     assert_eq!(rent_cap(&plan), cap - 1);

@@ -9,9 +9,8 @@
 
 use intents_client::json::{base58, from_base58};
 use intents_planner::Transaction;
-use intents_registry_client::instruction_discriminator;
-use intents_spec::invocation::verify_args::VerifyArgsView;
-use intents_spec::REGISTRY_PROGRAM;
+use intents_spec::invocation::execute_args::ExecuteArgsView;
+use intents_spec::{EXECUTE, REGISTRY_PROGRAM};
 use serde_json::{json, Map, Value};
 
 use super::step::{planned, Planning};
@@ -36,18 +35,21 @@ pub async fn proposal_rent(service: &Service, request: &ProposalRentRequest) -> 
     }
 }
 
-/// The largest rent cap of the transaction's segments. Each stored check takes the proposal's one
-/// cap.
+/// The largest rent cap of the steps of `execute`. Each stored check takes the proposal's one cap.
 pub(crate) fn rent_cap(transaction: &Transaction) -> Result<u64, ServiceError> {
-    let begin = instruction_discriminator("begin_intent");
-
-    transaction
+    let unparsed = |error| refused(format!("the stated intent's execute does not parse: {error:?}"));
+    let executes = transaction
         .instructions
         .iter()
-        .filter(|instruction| instruction.program == REGISTRY_PROGRAM && instruction.data.starts_with(&begin))
-        .map(|instruction| VerifyArgsView::parse(&instruction.data).map(|args| args.layout.rent_cap_lamports()))
-        .try_fold(0, |largest, cap| cap.map(|cap| largest.max(cap)))
-        .map_err(|error| refused(format!("the stated intent's begin_intent does not parse: {error:?}")))
+        .filter(|instruction| instruction.program == REGISTRY_PROGRAM)
+        .filter_map(|instruction| instruction.data.strip_prefix(&EXECUTE[..]));
+    let steps = executes.map(|data| ExecuteArgsView::parse(data).map_err(unparsed)).collect::<Result<Vec<_>, _>>()?;
+
+    steps
+        .iter()
+        .flat_map(ExecuteArgsView::steps)
+        .try_fold(0, |largest, step| step.map(|step| largest.max(step.rent_cap)))
+        .map_err(unparsed)
 }
 
 fn refused(reason: impl Into<String>) -> ServiceError {
@@ -58,17 +60,33 @@ fn refused(reason: impl Into<String>) -> ServiceError {
 mod tests {
     use super::*;
     use intents_planner::{Budget, Instruction};
+    use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsWriter, StepView};
     use intents_spec::Address;
 
-    /// The data of a `begin_intent` with empty arguments and `rent_cap`.
-    fn begin_intent(rent_cap: u64) -> Instruction {
-        let empty = 0u32.to_le_bytes();
-        let layout = [&rent_cap.to_le_bytes()[..], &[0; 10]].concat();
-        let no_nested_intent = [0; 5];
-        let data =
-            [&instruction_discriminator("begin_intent")[..], &empty.repeat(5), &layout, &no_nested_intent].concat();
+    /// An `execute` of steps with empty arguments and these rent caps.
+    fn execute(rent_caps: &[u64]) -> Instruction {
+        let step = |rent_cap: &u64| StepView {
+            intent: &[],
+            outputs: &[],
+            bumps: &[],
+            builder_bumps: &[],
+            rent_cap: *rent_cap,
+            accounts: &[],
+            chain_len: AccountCount::new(0),
+            supplied: &[],
+            nested: &[0; 5],
+        };
+        let args = ExecuteArgsWriter {
+            steps: rent_caps.iter().map(step).collect(),
+            expires_at: 0,
+            issued_at: 0,
+            principal: None,
+            relay_fee: None,
+            guards: Vec::new(),
+            labels: None,
+        };
 
-        Instruction { program: REGISTRY_PROGRAM, accounts: Vec::new(), data }
+        Instruction { program: REGISTRY_PROGRAM, accounts: Vec::new(), data: args.instruction_data().unwrap() }
     }
 
     fn transaction(instructions: Vec<Instruction>) -> Transaction {
@@ -81,13 +99,10 @@ mod tests {
     }
 
     #[test]
-    fn the_rent_cap_is_the_largest_of_the_segments() {
+    fn the_rent_cap_is_the_largest_of_the_steps() {
         let other = Instruction { program: Address([9; 32]), accounts: Vec::new(), data: vec![1, 2, 3] };
 
-        assert_eq!(
-            rent_cap(&transaction(vec![begin_intent(844_600), other, begin_intent(2_039_280)])).ok(),
-            Some(2_039_280)
-        );
+        assert_eq!(rent_cap(&transaction(vec![other, execute(&[844_600, 2_039_280])])).ok(), Some(2_039_280));
         assert_eq!(rent_cap(&transaction(Vec::new())).ok(), Some(0));
     }
 }

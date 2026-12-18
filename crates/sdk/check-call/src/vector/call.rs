@@ -10,7 +10,7 @@ use intents_render::AtomicFlowText;
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::registry::scope::{GuardTarget, GUARD_COUNTER_SEED};
 use intents_spec::registry::vector_flow::{BEGIN_FLOW_STEP, FLOW_INVOCATION};
-use intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
+use intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 use intents_vector_text::{
     vector_cancel_message, vector_message_suffix, vector_relay_message, vector_rent_block, MessageAge, MessageWindow,
     RelayFee,
@@ -98,7 +98,7 @@ pub struct VectorCall {
 /// Why a plan has no Vector call. The variants other than `Invalid` name what the call cannot place.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VectorCallError {
-    /// A planned instruction that is not the intent's check, its span or its `end_intent`.
+    /// A planned instruction that is not the intent's `execute` or its span.
     Unplaced {
         position: usize,
     },
@@ -182,7 +182,7 @@ impl Step {
     fn new(plan: &Plan, terms: &VectorTerms<'_>, relay: Option<NonZeroU64>) -> Result<Self, VectorCallError> {
         let [intent] = plan.intents.as_slice() else { return Err("a Vector step needs one checked plan".into()) };
         refuse_unplaced(plan, intent)?;
-        let span = plan.transaction.instructions.get(intent.span.clone()).ok_or("missing checked span")?;
+        let span = intent.built.as_slice();
         let wallet = terms.wallet.addresses;
         let outer = if span.iter().all(|instruction| instruction.program == terms.core) {
             wallet.vector
@@ -394,15 +394,9 @@ impl VectorCall {
 /// The call carries the intent's check as `Verify`, its span inside `Passthrough`, and its own
 /// `end_intent` in place of the plan's.
 fn refuse_unplaced(plan: &Plan, intent: &PlannedIntent) -> Result<(), VectorCallError> {
-    let end = |instruction: &Instruction| instruction.program == REGISTRY_PROGRAM && instruction.data == END_INTENT;
+    let unplaced = (0..plan.transaction.instructions.len()).find(|position| !intent.span.contains(position));
 
-    plan.transaction.instructions.iter().enumerate().try_for_each(|(position, instruction)| {
-        let placed = intent.verify == Some(position)
-            || intent.span.contains(&position)
-            || (position == intent.span.end && end(instruction));
-
-        placed.then_some(()).ok_or(VectorCallError::Unplaced { position })
-    })
+    unplaced.map_or(Ok(()), |position| Err(VectorCallError::Unplaced { position }))
 }
 
 /// The addresses of `new_signers`. Each one signs the passthrough, and only they and the fee payer

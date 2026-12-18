@@ -9,13 +9,12 @@ use crate::stated::{stated_message, StatedMessage};
 use crate::PlanError;
 use intents_engine::{intent_output, CheckedBy};
 use intents_render::{intent_outputs, Column, MessagePart, Name, NameSource, NestedChecks, Publisher, Values};
-use intents_spec::builder::{IndexedInstructions, PassedAccountIndex};
 use intents_spec::invocation::verify_args::{NestedView, OutputIntentView};
 
-use super::decode::{account, document};
+use super::decode::{account, decode, document, indexed_instructions};
 use super::{
     DecodedVerify, Part, RecipeAccounts, Rendered, ShieldedPart, VerifyError, IMPLEMENTATION_VERSION,
-    INTERFACE_VERSION, TABLE,
+    INTERFACE_VERSION, RECIPE_ACCOUNTS, RENT_PAYER,
 };
 /// The signer's book, and the accounts that sign the transaction, one of which must own it.
 #[derive(Clone, Copy)]
@@ -58,8 +57,7 @@ pub(super) fn state_recipe_accounts(recipe: &mut Recipe<'_>, verify: &DecodedVer
     match verify.recipe_accounts {
         RecipeAccounts::Derived => Ok(()),
         RecipeAccounts::Landed => {
-            let landed: Vec<Address> =
-                verify.instruction.accounts.iter().skip(TABLE).map(|meta| meta.address).collect();
+            let landed: Vec<Address> = verify.accounts.iter().skip(RECIPE_ACCOUNTS).map(|meta| meta.address).collect();
 
             recipe.state_landed_accounts(&landed, verify.bumps).map_err(|error| PlanError::from(error).into())
         }
@@ -173,7 +171,7 @@ struct OutputIntentRendering<'n> {
     checks: NestedChecks,
 }
 
-/// Each output intent's message, or its display, with the outer message's names. `begin_intent` checks
+/// Each output intent's message, or its display, with the outer message's names. `execute` checks
 /// each output intent against its intent output, so the verifier only renders it, from the output intent's
 /// documents and accounts.
 pub(super) fn output_intent_messages<C: Chain>(
@@ -183,7 +181,7 @@ pub(super) fn output_intent_messages<C: Chain>(
     rendering: Rendering<'_>,
 ) -> Result<OutputIntentTexts, VerifyError> {
     let bad = || VerifyError::BadBeginIntent(verify.position);
-    let mut output_intents = output_intent_accounts(&verify.instruction.accounts, nested).ok_or_else(bad)?;
+    let mut output_intents = output_intent_accounts(&verify.accounts, nested).ok_or_else(bad)?;
     let mut missing = Vec::new();
     let mut messages = Vec::new();
 
@@ -223,16 +221,26 @@ pub struct PassedOutputIntent<'a> {
     pub rent_payer: Address,
 }
 
-/// Reads the intent and payer that each output intent names.
-pub fn passed_output_intents(instruction: &crate::Instruction) -> Result<Vec<PassedOutputIntent<'_>>, VerifyError> {
-    let bad = || VerifyError::BadBeginIntent(0);
-    let args = intents_spec::invocation::verify_args::VerifyArgsView::parse(&instruction.data).map_err(|_| bad())?;
-    let nested = args.nested;
-    let mut accounts = output_intent_accounts(&instruction.accounts, &nested).ok_or_else(bad)?;
+/// One step of an `execute`: its intent, its rent payer, and the intent and payer of each of its
+/// output intents.
+pub struct PassedStep<'a> {
+    pub intent: &'a [u8],
+    pub rent_payer: Address,
+    pub output_intents: Vec<PassedOutputIntent<'a>>,
+}
 
-    nested
+/// Reads each step of `execute`.
+pub fn passed_steps(instruction: &crate::Instruction) -> Result<Vec<PassedStep<'_>>, VerifyError> {
+    decode(0, instruction)?.iter().map(passed_step).collect()
+}
+
+fn passed_step<'a>(verify: &DecodedVerify<'a>) -> Result<PassedStep<'a>, VerifyError> {
+    let bad = || VerifyError::BadBeginIntent(verify.position);
+    let mut accounts = output_intent_accounts(&verify.accounts, &verify.nested).ok_or_else(bad)?;
+    let output_intents = verify
+        .nested
         .output_intents
-        .into_iter()
+        .iter()
         .map(|output_intent| {
             let (own, tail) = accounts.split_at_checked(output_intent.accounts_len.count()).ok_or_else(bad)?;
             accounts = tail;
@@ -243,7 +251,9 @@ pub fn passed_output_intents(instruction: &crate::Instruction) -> Result<Vec<Pas
 
             Ok(PassedOutputIntent { intent: output_intent.intent, rent_payer })
         })
-        .collect()
+        .collect::<Result<_, VerifyError>>()?;
+
+    Ok(PassedStep { intent: verify.intent, rent_payer: account(verify, RENT_PAYER)?, output_intents })
 }
 
 /// The two indexes and the two versions come before an output intent's other accounts.
@@ -252,7 +262,7 @@ const OUTPUT_INTENT_IMPLEMENTATION_VERSION: usize = 3;
 const OUTPUT_INTENT_FIXED_ACCOUNTS: usize = 4;
 
 /// What checks an output intent's instructions when they run: the output intent itself when its intent output
-/// binds it, or else nothing. `begin_intent` refuses an output that binds neither.
+/// binds it, or else nothing. `execute` refuses an output that binds neither.
 fn output_intent_checks(
     output_intent: &OutputIntentView<'_>,
     accounts: &[crate::AccountMeta],
@@ -261,22 +271,7 @@ fn output_intent_checks(
 ) -> Result<NestedChecks, VerifyError> {
     let bad = || VerifyError::BadBeginIntent(position);
     let indexed = accounts.get(OUTPUT_INTENT_FIXED_ACCOUNTS..).ok_or_else(bad)?;
-    let address = |index: PassedAccountIndex| index.of(indexed).map(|meta| meta.address).ok_or_else(bad);
-    let instructions = IndexedInstructions::parse(output_intent.instructions)
-        .map_err(|_| bad())?
-        .map(|instruction| {
-            let instruction = instruction.map_err(|_| bad())?;
-            let metas = instruction.accounts.iter().map(|meta| {
-                Ok(crate::AccountMeta { address: address(meta.account)?, role: meta.role().map_err(|_| bad())? })
-            });
-
-            Ok(crate::Instruction {
-                program: address(instruction.program)?,
-                accounts: metas.collect::<Result<Vec<_>, VerifyError>>()?,
-                data: instruction.data.to_vec(),
-            })
-        })
-        .collect::<Result<Vec<_>, VerifyError>>()?;
+    let instructions = indexed_instructions(output_intent.instructions, indexed, bad)?;
     let form_hash = crate::output_intent::message_form_hash(&instructions)?;
 
     let checked_by = CheckedBy::Intent(output_intent.intent);

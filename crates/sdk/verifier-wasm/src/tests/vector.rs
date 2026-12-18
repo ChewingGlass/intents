@@ -5,10 +5,11 @@ use intents_check_call::vector::{
 use intents_compiler::Catalog;
 use intents_planner::{json::from_base58, AccountMeta, Digests, Plan, PlannedIntent};
 use intents_registry_client::{
-    instruction_discriminator, name_hash, organization_address, scratch_address, IMPLEMENTATION_DISCRIMINATOR,
-    INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM, VERSION_DOCUMENT_OFFSET,
+    name_hash, organization_address, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR,
+    REGISTRY_PROGRAM, VERSION_DOCUMENT_OFFSET,
 };
 use intents_spec::chain::cluster::Cluster;
+use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsWriter, StepView};
 use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET};
 use intents_spec::{AccountRole, Intent};
 use intents_vector_text::MessageAge;
@@ -126,31 +127,39 @@ fn requested(system: Address) -> Value {
     })
 }
 
-/// The plan that the service checks: `begin_intent`, then the transfer from the system wallet.
+/// The plan that the service checks: one `execute` of the transfer from the system wallet.
 /// An empty `nested` and no builder program data.
 const NO_NESTED_INTENT: [u8; 5] = [0; 5];
 
 fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str) -> Plan {
-    let data = [
-        instruction_discriminator("begin_intent").as_slice(),
-        &u32::try_from(intent.len()).unwrap().to_le_bytes(),
+    let step = StepView {
         intent,
-        &[0; 16],
-        &RENT_CAP.to_le_bytes(),
-        &[0, 1],
-        &EXPIRES_AT.to_le_bytes(),
-        &NO_NESTED_INTENT,
-    ]
-    .concat();
+        outputs: &[],
+        bumps: &[],
+        builder_bumps: &[],
+        rent_cap: RENT_CAP,
+        accounts: &[0, 1, 2, 3, 4, 5, 6],
+        chain_len: AccountCount::new(3),
+        supplied: &[],
+        nested: &NO_NESTED_INTENT,
+    };
+    let args = ExecuteArgsWriter {
+        steps: vec![step],
+        expires_at: EXPIRES_AT,
+        issued_at: 0,
+        principal: None,
+        relay_fee: None,
+        guards: Vec::new(),
+        labels: None,
+    };
     let readonly = |address| AccountMeta { address, role: AccountRole::Readonly };
-    let fixed = [Address([3; 32]), FEE_PAYER, system, Address([8; 32]), Address([9; 32])];
-    let scratch = scratch_address(&FEE_PAYER).unwrap();
-    let named =
-        [versions.interface, versions.implementation, scratch, Address([0; 32]), Address([0; 32]), system, RECIPIENT];
-    let begin = Instruction {
+    let fixed = [FEE_PAYER, system, Address([0; 32])];
+    let documents = [Address([8; 32]), Address([9; 32]), versions.interface, versions.implementation];
+    let table = [Address([0; 32]), system, RECIPIENT];
+    let execute = Instruction {
         program: REGISTRY_PROGRAM,
-        accounts: fixed.into_iter().chain(named).map(readonly).collect(),
-        data,
+        accounts: fixed.into_iter().chain(documents).chain(table).map(readonly).collect(),
+        data: args.instruction_data().unwrap(),
     };
     let transfer = Instruction {
         program: Address([0; 32]),
@@ -172,17 +181,18 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str) 
         outputs: Vec::new(),
         builder_simulations: 0,
         verify: Some(0),
-        span: 1..2,
+        span: 0..1,
+        built: vec![transfer],
+        direct: None,
         labels: None,
         signer_inputs: Vec::new(),
         kept_outputs: Vec::new(),
-        guards_len: 0,
     };
 
     Plan {
         message: String::new(),
         intents: vec![planned],
-        transaction: Transaction { instructions: vec![begin, transfer], ..transaction() },
+        transaction: Transaction { instructions: vec![execute], ..transaction() },
         signatures: Vec::new(),
         units_consumed: 0,
         units_by_instruction: Vec::new(),

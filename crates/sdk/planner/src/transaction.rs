@@ -46,9 +46,10 @@ impl Budget {
 
     /// What a simulation used, with a fifth more compute and a tenth more loaded data. State can
     /// change before the transaction lands, and the service's LiteSVM charges some programs less
-    /// compute than a cluster does, such as a Kamino vault withdrawal by about a tenth. `begin_intent` runs a program recipe's builder by CPI, so such a transaction keeps the
-    /// simulation's heap. Any other transaction needs the smallest.
-    pub(crate) fn measured(units_consumed: u64, loaded_accounts_data_size: Option<u32>, builder_runs: bool) -> Self {
+    /// compute than a cluster does, such as a Kamino vault withdrawal by about a tenth. `execute`
+    /// holds every step's build and guards at once, and a stored check runs a builder by CPI, so a
+    /// transaction with either keeps the simulation's heap. Any other transaction needs the smallest.
+    pub(crate) fn measured(units_consumed: u64, loaded_accounts_data_size: Option<u32>, large_heap: bool) -> Self {
         let units = u32::try_from(units_consumed.saturating_add(units_consumed / 5))
             .unwrap_or(MAX_COMPUTE_UNITS)
             .min(MAX_COMPUTE_UNITS);
@@ -57,7 +58,7 @@ impl Budget {
             u32::try_from(with_margin(u64::from(size))).unwrap_or(Self::MAXIMUM.loaded_accounts_data_size_limit)
         });
 
-        let heap_size = if builder_runs { Self::MAXIMUM.heap_size } else { MIN_HEAP_SIZE };
+        let heap_size = if large_heap { Self::MAXIMUM.heap_size } else { MIN_HEAP_SIZE };
 
         Self { compute_unit_limit: units, loaded_accounts_data_size_limit: loaded, heap_size }
     }
@@ -94,23 +95,20 @@ impl Transaction {
     }
 
     /// The accounts that these instructions can change after `earlier`: the fee payer, every
-    /// account that they name writable, and every account that they name readonly and another
+    /// account that they name writable, and every account that they name readonly and an earlier
     /// instruction names writable, because a transaction makes an account writable everywhere.
-    /// `written_later` holds the accounts that a later instruction writes. `begin_intent` guards
-    /// the same accounts, from the roles in the instructions sysvar.
-    pub fn changeable_after(&self, earlier: &[crate::Instruction], written_later: &[Address]) -> Vec<Address> {
-        let written_elsewhere = |address: &Address| {
-            written_later.contains(address)
-                || earlier
-                    .iter()
-                    .flat_map(|instruction| &instruction.accounts)
-                    .any(|meta| meta.address == *address && meta.role.writable())
+    pub fn changeable_after(&self, earlier: &[crate::Instruction]) -> Vec<Address> {
+        let written_earlier = |address: &Address| {
+            earlier
+                .iter()
+                .flat_map(|instruction| &instruction.accounts)
+                .any(|meta| meta.address == *address && meta.role.writable())
         };
         let raised = self
             .instructions
             .iter()
             .flat_map(|instruction| &instruction.accounts)
-            .filter_map(|meta| (!meta.role.writable() && written_elsewhere(&meta.address)).then_some(meta.address));
+            .filter_map(|meta| (!meta.role.writable() && written_earlier(&meta.address)).then_some(meta.address));
 
         unique(self.writable_accounts().into_iter().chain(raised))
     }

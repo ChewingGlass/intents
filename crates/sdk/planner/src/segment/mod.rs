@@ -1,18 +1,18 @@
 //! Plans one intent's segment of the transaction. Each simulation runs the earlier segments first,
 //! so a builder, the rendered values, and the checks read the state after them.
 //!
-//! A segment takes one simulation of the whole segment: `begin_intent`, the built instructions, and
-//! `end_intent` (`onchain.rs`). Its onchain checks hold a placeholder rent cap,
-//! because only the simulation shows the rent. The planner checks the postconditions and the payer
-//! rules against it, then builds the onchain checks again with the rent that it measured. The
-//! landed transaction differs from the simulated one only in that number, and a smaller cap that
-//! the rent fits passes the same way.
+//! A segment takes one simulation: the `execute` of the earlier steps and its own, or the built
+//! instructions after the earlier ones. Its step holds a placeholder rent cap, because only the
+//! simulation shows the rent. The planner checks the postconditions and the payer rules against it,
+//! then builds the step again with the rent that it measured (`execute.rs`). The landed transaction
+//! differs from the simulated one only in that number, and a smaller cap that the rent fits passes
+//! the same way.
 
 use intents_engine::{Recipe, Rent};
 use intents_spec::Address;
 
+use crate::execute::{BundleTerms, ExecuteStep};
 use crate::labels::PlannedLabels;
-use crate::onchain::OnchainChecks;
 use crate::output_intent::OutputIntentPlanner;
 use crate::plan::{Built, PlannedIntent};
 use crate::remote::RemoteCall;
@@ -25,10 +25,12 @@ use intents_render::MessagePart;
 /// A builder asks for accounts in at most 4 rounds. The census needs at most 3.
 pub(crate) const MAX_BUILDER_ROUNDS: usize = 4;
 
-/// The segments before this one: their instructions, the fee of their simulation, and the chain
-/// after them.
+/// The segments before this one: their instructions and steps, the fee of their simulation, and the
+/// chain after them.
 pub(crate) struct Earlier<'e, C> {
     pub(crate) instructions: &'e [Instruction],
+    pub(crate) steps: &'e [ExecuteStep],
+    pub(crate) terms: &'e BundleTerms,
     pub(crate) fee: u64,
     pub(crate) chain: &'e C,
     /// What a spend that runs with the intents leaves, which every simulation starts from.
@@ -48,7 +50,7 @@ pub(crate) struct Segment {
     pub(crate) intent: PlannedIntent,
     /// The intent's part of the plan message.
     pub(crate) message: MessagePart,
-    pub(crate) onchain: OnchainChecks,
+    pub(crate) delivered: Delivered,
     pub(crate) built: Vec<Instruction>,
     pub(crate) frozen: Option<FrozenTransaction>,
     pub(crate) signatures: Vec<RequiredSignature>,
@@ -58,6 +60,24 @@ pub(crate) struct Segment {
     /// The units of each top-level instruction of the simulation, which ran the transaction so far.
     pub(crate) units_by_instruction: Vec<Option<u64>>,
     pub(crate) loaded_accounts_data_size: Option<u32>,
+}
+
+/// How the transaction runs a segment's built instructions.
+pub(crate) enum Delivered {
+    /// At the top level, with no onchain check.
+    BuiltOnly,
+    /// At the top level, as a `runs: direct` intent. A verifier passes the step to its check.
+    Direct(ExecuteStep),
+    /// Inside `execute`, which builds the step again and checks it.
+    Execute(ExecuteStep),
+}
+
+/// How a segment runs, which its delivery and its implementation fix.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SegmentForm {
+    BuiltOnly,
+    Direct,
+    Execute,
 }
 
 pub(crate) struct ObservedAccount {
@@ -83,11 +103,7 @@ pub(crate) struct SegmentPlanner<'a> {
     priority_fee_lamports: u64,
     /// The account that pays a builder simulation's fee and scratch rent.
     pub(crate) funder: Address,
-    /// The accounts that a later segment writes, which this one guards when it names them.
-    pub(crate) written_later: Vec<Address>,
-    /// The Unix time after which `begin_intent` refuses to run. The planner sets it before the
-    /// segment plans.
-    pub(crate) expires_at: u64,
+    pub(crate) form: SegmentForm,
     scratch: Address,
     /// The signer's book, whose labels the message prints.
     labels: Option<Address>,
@@ -152,3 +168,4 @@ mod construction;
 mod result;
 mod simulation;
 pub(crate) use construction::{staged, Staged};
+use result::StepPart;

@@ -1014,8 +1014,8 @@
     "facets": "a1372f3440e514b25ed25ce7c9ffc6681fa2b75c97b0adf4c3ff369f4ad09ec7"
   },
   "chewing.glass/squads.v4.execute": {
-    "version": "2.0.1",
-    "sha256": "27bbe39aa0376a57cd0fcfd6ccd2d1d65a9d31a089b662fc08c3bf570e6d2e5a",
+    "version": "2.0.2",
+    "sha256": "db9585d57f8a55a21e4cc025df8811745bde76cf656db8519c48690ce4565a2f",
     "implements": "chewing.glass/multisig.execute@^2",
     "facets": "8b7102f68f732abd3b76cbed96e33aac3f21d7a489c1d3552cbe8e66598201f0"
   },
@@ -1410,32 +1410,32 @@
     "facets": "d5a472d14a0029fb5627d7e9d982fded4bbc4368099b1b8f3ef7e015c038bda9"
   },
   "chewing.glass/vector.account.close": {
-    "version": "1.0.0",
-    "sha256": "b0cfff6c0d3986461645733d2e801991e342b269013dd68fbbf856d4c9c66871",
+    "version": "1.0.1",
+    "sha256": "1b46be95d61270837d4a20d3a1a9283f350b632dfff1cb46524f693e13c67180",
     "implements": "chewing.glass/vector.close@^1",
     "facets": "177218d755f2456e61ee290c833f6fb1159a23e3d6bb1e3cfed5802e1e3665e4"
   },
   "chewing.glass/vector.account.closeNonce": {
-    "version": "1.0.0",
-    "sha256": "3e4e433ba15be915fdfc0dc2c4fb4155f37abfbe3e1b2594ae2fad9ddc31c89a",
+    "version": "1.0.1",
+    "sha256": "9865c318d79a034fb22410742a2df5a71d33cfb36e79cf065df47675bd3cd91c",
     "implements": "chewing.glass/vector.closeNonce@^1",
     "facets": "302ebe33c40b12ef8264e946726eea27b2f3b165c373a011a101701cbbc2fcc4"
   },
   "chewing.glass/vector.account.migrate": {
-    "version": "2.0.0",
-    "sha256": "974179324bbe9d9880cddb090011a0d14de7b8b569a89d37c0a39b72c35d8440",
+    "version": "2.0.1",
+    "sha256": "dc59a9609383b97dc7b3fc30e1ffb3bab9826dc937754f84f66a51ebe3891131",
     "implements": "chewing.glass/vector.migrate@^2",
     "facets": "00350c76016ae98c2074e156a0f2b60f02328b4b4c256034fe688691e4f6f3ab"
   },
   "chewing.glass/vector.account.migrateOwn": {
-    "version": "1.0.0",
-    "sha256": "942c79790397f87f1d919140ca207986b7da4494e041905276786a2b339e7f88",
+    "version": "1.0.1",
+    "sha256": "4457a03dcb5a956c47c15a8332802a94d1c8593cf618909be2069fed749a8c06",
     "implements": "chewing.glass/vector.migrate@^2",
     "facets": "5cff1f65a26b2c128ac39f9cec7715dbf5f71df270957d3ddd59ed3de92db575"
   },
   "chewing.glass/vector.account.withdraw": {
-    "version": "1.1.0",
-    "sha256": "886cc8c7b93aade1b76df4f3d79df9c8390c1bc8740e3bb76883ae878767e931",
+    "version": "1.1.1",
+    "sha256": "f4f26181e0797f2e0e7b6a5e0e5164f12dba396c7de0a720851a48047e30f5d8",
     "implements": "chewing.glass/token.transfer@^1.1",
     "facets": "7f8d7320475c843cbd870655b9fa7c717855a7e69f5e9ac7a700432723201550"
   },

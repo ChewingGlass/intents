@@ -9,6 +9,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "account.close": {
+      "runs": "direct",
       "instruction": "close",
       "inputs": {
         "vector": "accounts.vector",
@@ -18,6 +19,7 @@
       "message": "close Vector account {inputs.vector} and send its lamports to {inputs.receiver}"
     },
     "account.closeNonce": {
+      "runs": "direct",
       "instruction": "closeNonce",
       "inputs": {
         "vector": "accounts.vector",
@@ -28,6 +30,7 @@
       "message": "close Vector nonce {inputs.nonce} of {inputs.vector} and send its lamports to {inputs.receiver}"
     },
     "account.migrate": {
+      "runs": "direct",
       "instruction": "migrate",
       "inputs": {
         "vector": "accounts.vector",
@@ -84,6 +87,7 @@
       }
     },
     "account.migrateOwn": {
+      "runs": "direct",
       "instruction": "migrate",
       "inputs": {
         "vector": "accounts.vector",
@@ -140,6 +144,7 @@
       }
     },
     "account.withdraw": {
+      "runs": "direct",
       "instruction": "withdraw",
       "inputs": {
         "from": "accounts.vector",

@@ -6,6 +6,7 @@
 use intents_engine::Chain;
 use intents_spec::Address;
 
+use crate::execute::BundleTerms;
 use crate::output_intent::{OutputIntentPlanner, OutputIntentStep};
 use crate::read::Funder;
 use crate::segment::Earlier;
@@ -42,7 +43,8 @@ impl<'a> StatedCheck<'a> {
     /// A build that the intent's builder refuses, or a part that cannot be an output intent, fails the check.
     pub fn next<C: Chain>(&mut self, chain: &C) -> Result<CheckStep, PlanError> {
         let state = self.funder.state();
-        let earlier = Earlier { instructions: &[], fee: 0, chain, state: &state };
+        let terms = BundleTerms::default();
+        let earlier = Earlier { instructions: &[], steps: &[], terms: &terms, fee: 0, chain, state: &state };
 
         match self.planner.build(&earlier, self.funder.address(), self.scratch)? {
             Some(OutputIntentStep::Fetch(addresses)) => Ok(CheckStep::Fetch(addresses)),

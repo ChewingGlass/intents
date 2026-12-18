@@ -1,0 +1,340 @@
+//! The registry's `execute`: one call that builds and runs every step of the plan. Each step names
+//! its accounts by position in one account list, so the call passes each address once with the
+//! union of its roles (`intents_spec::invocation::execute_args`).
+//!
+//! A segment's simulation runs `execute` with a placeholder rent cap, because only the simulation
+//! shows the rent. The planner then builds the step again with the rent cap that it measured.
+
+use std::num::NonZeroU64;
+
+use intents_engine::{blank_private_inputs, find_program_address, Chain, Payers, Recipe};
+use intents_guards::{guarded_addresses, span_signers, Guard, GuardedAccount, Meta};
+use intents_spec::invocation::execute_args::{AccountCount, AccountSlot, ExecuteArgsWriter, GuardView, StepView};
+use intents_spec::registry::guard_hook::executor_seeds;
+use intents_spec::registry::scope::{Enforcement, Scope, GUARD_COUNTER_SEED};
+use intents_spec::{AccountRole, Address, Index, RecipeKind};
+
+use crate::output_intent::IndexedInstructionsWriter;
+use crate::plan::Built;
+use crate::registry::{fixed_accounts, nested, stated_indexes, REGISTRY_PROGRAM};
+use crate::{Account, AccountMeta, Instruction, Limit, PlanError};
+
+/// The rent cap of the simulation, before it measures the rent. Any rent passes it.
+pub(crate) const PLACEHOLDER_RENT_CAP: u64 = u64::MAX;
+
+/// One step of `execute`, with its own accounts before the bundle gives them positions.
+#[derive(Clone, Debug)]
+pub(crate) struct ExecuteStep {
+    intent: Vec<u8>,
+    outputs: Vec<u8>,
+    bumps: Vec<u8>,
+    builder_bumps: Vec<u8>,
+    rent_cap: u64,
+    chain_len: AccountCount,
+    supplied: Vec<u8>,
+    nested: Vec<u8>,
+    /// The order of `StepArgs::accounts`. Each account has the union of the roles that the built
+    /// instructions give it.
+    accounts: Vec<AccountMeta>,
+    principals: Vec<Address>,
+}
+
+/// What a segment knows of its step.
+pub(crate) struct StepInputs<'s, 'a> {
+    pub(crate) recipe: &'s Recipe<'a>,
+    pub(crate) intent: &'s [u8],
+    pub(crate) built: &'s Built,
+    pub(crate) extra_accounts: &'s [Address],
+    pub(crate) rent_cap: u64,
+    pub(crate) stated_build: Option<&'s [u8]>,
+    pub(crate) program_data: &'s [Address],
+    /// The signer inputs that are neither a payer nor a new account.
+    pub(crate) principals: Vec<Address>,
+}
+
+impl StepInputs<'_, '_> {
+    /// The intent goes onchain with its private inputs blanked. A remote or a shielded recipe
+    /// supplies its instructions, and so does a builder whose result does not fit return data.
+    pub(crate) fn step(self) -> Result<ExecuteStep, PlanError> {
+        let chain = self.chain()?;
+        let chain_len = AccountCount::of_len(chain.len()).ok_or_else(|| too_many(chain.len()))?;
+        let writer = IndexedInstructionsWriter::new(chain, self.built.instructions.iter())?;
+
+        let stated = stated_indexes(self.recipe)?;
+        let nested_accounts = self
+            .built
+            .output_intents
+            .iter()
+            .flat_map(|output_intent| output_intent.accounts.iter().copied())
+            .chain(stated.iter().flatten().copied())
+            .chain(self.program_data.iter().copied());
+        let own = writer.addresses.iter().map(|address| AccountMeta { address: *address, role: self.role(address) });
+        let accounts =
+            fixed_accounts(self.recipe)?.into_iter().map(readonly).chain(own).chain(nested_accounts.map(readonly));
+
+        let supplies = match self.recipe.implementation().recipe()? {
+            RecipeKind::Remote | RecipeKind::Shielded => true,
+            RecipeKind::Program => self.built.hashed_under_cpi,
+            RecipeKind::Static | RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => false,
+        };
+        let mut intent = self.intent.to_vec();
+        blank_private_inputs(&mut intent, self.recipe.interface(), self.recipe.implementation())?;
+
+        Ok(ExecuteStep {
+            intent,
+            outputs: self.built.outputs.clone(),
+            bumps: self.recipe.bumps()?.as_slice().to_vec(),
+            builder_bumps: self.built.builder_bumps.clone(),
+            rent_cap: self.rent_cap,
+            chain_len,
+            supplied: if supplies { writer.bytes } else { Vec::new() },
+            nested: nested(
+                &self.built.output_intents,
+                stated.map(|_| self.stated_build.unwrap_or_default()),
+                self.program_data.len(),
+            )?,
+            accounts: accounts.collect(),
+            principals: self.principals,
+        })
+    }
+
+    /// The implementation's account table, then the accounts of a builder's last round.
+    fn chain(&self) -> Result<Vec<Address>, PlanError> {
+        let table_len = self.recipe.implementation().accounts()?.len();
+        let table = (0u8..).take(table_len).map(|account| self.recipe.address(Index::new(account)).copied());
+
+        table
+            .chain(self.extra_accounts.iter().copied().map(Some))
+            .map(|address| address.ok_or(PlanError::Unresolved))
+            .collect()
+    }
+
+    fn role(&self, address: &Address) -> AccountRole {
+        let named = self.built.instructions.iter().flat_map(|instruction| &instruction.accounts);
+
+        named.filter(|meta| meta.address == *address).fold(AccountRole::Readonly, |role, meta| role.union(meta.role))
+    }
+}
+
+/// A step's accounts before its run, which the guards of `execute` snapshot.
+pub(crate) struct GuardInputs<'g, 'a> {
+    pub(crate) recipe: &'g Recipe<'a>,
+    pub(crate) built: &'g Built,
+    pub(crate) observed: &'g [Address],
+    pub(crate) before: &'g [Account],
+}
+
+impl GuardInputs<'_, '_> {
+    /// Builds the guards of the step as `execute` does, so a step that the registry cannot guard
+    /// fails with the reason before the simulation.
+    pub(crate) fn check(&self) -> Result<(), PlanError> {
+        let fee_payer = self.recipe.payers().fee;
+        let named: Vec<Meta> = self
+            .built
+            .instructions
+            .iter()
+            .flat_map(|instruction| &instruction.accounts)
+            .map(|meta| Meta { address: meta.address, role: meta.role })
+            .collect();
+        let accounts = guarded_addresses(named.iter().copied(), fee_payer)
+            .into_iter()
+            .map(|address| {
+                let position = self.observed.iter().position(|observed| *observed == address);
+                let before = position.and_then(|position| self.before.get(position)).ok_or(PlanError::Unresolved)?;
+
+                Ok(GuardedAccount { address, owner: before.owner, lamports: before.lamports, data: &before.data })
+            })
+            .collect::<Result<Vec<_>, PlanError>>()?;
+        let guard = Guard {
+            recipe: self.recipe,
+            outputs: &self.built.outputs,
+            accounts: &accounts,
+            rent_cap: PLACEHOLDER_RENT_CAP,
+            signers: &span_signers(named, fee_payer),
+        };
+
+        guard.snapshot().map(drop).map_err(PlanError::Guard)
+    }
+}
+
+/// What every step of the plan shares.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct BundleTerms {
+    pub(crate) expires_at: u64,
+    pub(crate) issued_at: u64,
+    /// The account whose scope governs the bundle. Without one, the first principal of a step.
+    pub(crate) principal: Option<Address>,
+    pub(crate) relay_fee: Option<NonZeroU64>,
+}
+
+impl BundleTerms {
+    /// The declared principal of `steps`.
+    fn principal<'s>(&self, mut steps: impl Iterator<Item = &'s ExecuteStep>) -> Option<Address> {
+        self.principal.or_else(|| steps.find_map(|step| step.principals.first().copied()))
+    }
+
+    /// `execute` of `steps`. The remaining accounts are each step's accounts, then each principal's
+    /// own scope, then the declared principal's followed scope and its guards' accounts.
+    pub(crate) fn execute<C: Chain>(
+        &self,
+        payers: Payers<'_>,
+        steps: &[&ExecuteStep],
+        chain: &C,
+    ) -> Result<Instruction, PlanError> {
+        let mut remaining = RemainingAccounts::default();
+        let positions = steps
+            .iter()
+            .map(|step| step.accounts.iter().map(|meta| remaining.position(*meta)).collect::<Result<Vec<_>, _>>())
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let principal = self.principal(steps.iter().copied());
+        let principals = steps.iter().flat_map(|step| step.principals.iter()).chain(principal.as_ref());
+        principals.map(own_scope).try_for_each(|scope| remaining.position(readonly(scope?)).map(drop))?;
+        let principal_slot = principal.map(|principal| remaining.position(readonly(principal))).transpose()?;
+        let counters = match principal {
+            Some(principal) => remaining.guards(&principal, chain)?,
+            None => Vec::new(),
+        };
+
+        let writer = ExecuteArgsWriter {
+            steps: steps.iter().zip(&positions).map(|(step, positions)| step.view(positions)).collect(),
+            expires_at: self.expires_at,
+            issued_at: self.issued_at,
+            principal: principal_slot.map(AccountSlot::new),
+            relay_fee: self.relay_fee.map(NonZeroU64::get),
+            guards: counters
+                .into_iter()
+                .map(|counter| GuardView { counter: AccountSlot::new(counter), tail: &[] })
+                .collect(),
+            labels: None,
+        };
+        let rent_role = remaining.role_of(payers.rent);
+        let fixed = [
+            AccountMeta { address: *payers.fee, role: AccountRole::WritableSigner },
+            AccountMeta { address: *payers.rent, role: rent_role },
+            readonly(crate::programs::SYSTEM_PROGRAM),
+        ];
+
+        Ok(Instruction {
+            program: REGISTRY_PROGRAM,
+            accounts: fixed.into_iter().chain(remaining.0).collect(),
+            data: writer.instruction_data()?,
+        })
+    }
+}
+
+impl ExecuteStep {
+    fn view<'s>(&'s self, positions: &'s [u8]) -> StepView<'s> {
+        StepView {
+            intent: &self.intent,
+            outputs: &self.outputs,
+            bumps: &self.bumps,
+            builder_bumps: &self.builder_bumps,
+            rent_cap: self.rent_cap,
+            accounts: positions,
+            chain_len: self.chain_len,
+            supplied: &self.supplied,
+            nested: &self.nested,
+        }
+    }
+}
+
+/// The remaining accounts of `execute`, each address once with the union of its roles.
+#[derive(Default)]
+struct RemainingAccounts(Vec<AccountMeta>);
+
+impl RemainingAccounts {
+    fn position(&mut self, meta: AccountMeta) -> Result<u8, PlanError> {
+        let found = match self.0.iter().position(|known| known.address == meta.address) {
+            Some(found) => found,
+            None => {
+                self.0.push(readonly(meta.address));
+                self.0.len().saturating_sub(1)
+            }
+        };
+
+        if let Some(known) = self.0.get_mut(found) {
+            known.role = known.role.union(meta.role);
+        }
+
+        u8::try_from(found).map_err(|_| too_many(found))
+    }
+
+    fn role_of(&self, address: &Address) -> AccountRole {
+        self.0.iter().find(|meta| meta.address == *address).map_or(AccountRole::Readonly, |meta| meta.role)
+    }
+
+    /// The scope that governs `principal` and the accounts of each of its guards, when its own
+    /// scope is enforced. Returns the position of each guard's counter.
+    fn guards<C: Chain>(&mut self, principal: &Address, chain: &C) -> Result<Vec<u8>, PlanError> {
+        let own_address = own_scope(principal)?;
+        let Some(own) = registry_scope(chain, &own_address) else { return Ok(Vec::new()) };
+        let enforced = own.header.enforcement()? == Enforcement::Enforced;
+        let followed = own.header.follows();
+        let governing_address = followed.unwrap_or(own_address);
+        let governing = match followed {
+            Some(followed) => {
+                self.position(readonly(followed))?;
+                registry_scope(chain, &followed).ok_or(PlanError::Unresolved)?
+            }
+            None => own,
+        };
+
+        if !enforced {
+            return Ok(Vec::new());
+        }
+
+        governing
+            .header
+            .guards()?
+            .iter()
+            .map(|guard| self.guard(guard.program, guard.config, &governing_address, principal))
+            .collect()
+    }
+
+    /// The executor PDA, the program and the config of one guard, then its counter, which the hook
+    /// writes.
+    fn guard(
+        &mut self,
+        program: Address,
+        config: Address,
+        scope: &Address,
+        principal: &Address,
+    ) -> Result<u8, PlanError> {
+        let executor = find_program_address(&executor_seeds(&program), &REGISTRY_PROGRAM);
+        let counter = find_program_address(&[GUARD_COUNTER_SEED, &scope.0, &principal.0], &program);
+        let (executor, counter) = executor.zip(counter).ok_or(PlanError::NoRegistryAddress)?;
+
+        [executor, program, config].into_iter().try_for_each(|address| self.position(readonly(address)).map(drop))?;
+
+        self.position(AccountMeta { address: counter, role: AccountRole::Writable })
+    }
+}
+
+/// The accounts that a segment reads before it builds `execute`: each candidate's own scope, and
+/// the scope that it follows once its own scope is known.
+pub(crate) fn scope_reads<C: Chain>(chain: &C, candidates: &[Address]) -> Result<Vec<Address>, PlanError> {
+    let scopes = candidates.iter().map(own_scope).collect::<Result<Vec<_>, _>>()?;
+    let followed = scopes.iter().filter_map(|scope| registry_scope(chain, scope)?.header.follows());
+
+    Ok(scopes.iter().copied().chain(followed).collect())
+}
+
+/// The scope at `address`, when the registry owns a scope there.
+fn registry_scope<'c, C: Chain>(chain: &'c C, address: &Address) -> Option<Scope<'c>> {
+    let account = chain.account(address).filter(|account| *account.owner == REGISTRY_PROGRAM)?;
+
+    Scope::parse(account.data).ok()
+}
+
+fn own_scope(principal: &Address) -> Result<Address, PlanError> {
+    intents_registry_client::own_scope_address(principal).map_err(|_| PlanError::NoRegistryAddress)
+}
+
+fn readonly(address: Address) -> AccountMeta {
+    AccountMeta { address, role: AccountRole::Readonly }
+}
+
+fn too_many(used: usize) -> PlanError {
+    PlanError::DoesNotFit { limit: Limit::Accounts, used, max: usize::from(u8::MAX) }
+}

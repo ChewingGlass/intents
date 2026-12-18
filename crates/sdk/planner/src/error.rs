@@ -49,6 +49,9 @@ pub enum PlanError {
     ShieldedCircuit,
     /// A plan holds a shielded intent and another remote or shielded intent.
     ShieldedNotAlone,
+    /// A plan holds a `runs: direct` intent and another intent. The direct intent runs outside
+    /// `execute`, so it plans alone.
+    DirectNotAlone,
     /// An intent output needs the intent that the recipe's accounts hold, as an output intent.
     NoNestedIntent,
     /// The output intent of an intent output builds other instructions than the accounts hold.
@@ -119,7 +122,7 @@ pub enum PlanError {
     CannotProject(&'static str),
     /// The plan holds no intent.
     NoIntents,
-    /// The recipe built no instructions, so no instruction can follow `begin_intent`.
+    /// The recipe built no instructions, so `execute` has nothing to run.
     NoInstructions,
     /// The transaction breaks a runtime limit.
     DoesNotFit {
@@ -216,6 +219,7 @@ impl fmt::Display for PlanError {
             Self::ShieldedNotAlone => {
                 f.write_str("a plan with a shielded intent holds no other remote or shielded intent. Plan them apart.")
             }
+            Self::DirectNotAlone => f.write_str("a plan with a direct intent holds no other intent. Plan them apart."),
             Self::ShieldedCircuit => {
                 f.write_str("the recipe's circuit is not a published circuit of its protocol in the registry")
             }

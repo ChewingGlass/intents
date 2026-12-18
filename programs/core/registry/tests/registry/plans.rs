@@ -1,5 +1,4 @@
-//! Plans that the planner builds with `begin_intent` in each segment, sent as the planner returns
-//! them.
+//! Plans that the planner builds as one `execute`, sent as the planner returns them.
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
@@ -22,7 +21,7 @@ fn wallets(svm: &mut LiteSVM) -> Result<Wallets, Failure> {
     Ok(Wallets { fee_payer: funded(svm, SOL)?, from: funded(svm, 10 * SOL)?, to: Keypair::new() })
 }
 
-/// A transfer of `amount` lamports from `from` to `to`, with `begin_intent` on.
+/// A transfer of `amount` lamports from `from` to `to`, with the registry's checks on.
 fn intent(implementation: &str, wallets: &Wallets, amount: u64) -> String {
     format!(
         r#"{{
@@ -37,8 +36,7 @@ fn intent(implementation: &str, wallets: &Wallets, amount: u64) -> String {
     )
 }
 
-/// Each `begin_intent` covers the one transfer after it, so the second `begin_intent` is outside
-/// the first one's span.
+/// One `execute` holds both steps, and each step builds its own transfer.
 #[test]
 fn verifies_a_plan_of_two_intents() {
     let mut svm = svm().unwrap();
@@ -51,7 +49,8 @@ fn verifies_a_plan_of_two_intents() {
 
     let plan = prepare_intents(&svm, &[&first, &second]).unwrap();
     let spans: Vec<_> = plan.intents.iter().map(|intent| (intent.verify, intent.span.clone())).collect();
-    assert_eq!(spans, [(Some(0), 1..2), (Some(3), 4..5)]);
+    assert_eq!(spans, [(Some(0), 0..1), (Some(0), 0..1)]);
+    assert_eq!(plan.intents.iter().map(|intent| intent.built.len()).collect::<Vec<_>>(), [1, 1]);
 
     send_plan(&mut svm, &plan, &[&wallets.fee_payer, &wallets.from]).unwrap();
 

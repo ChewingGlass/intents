@@ -7,6 +7,7 @@ use intents_compiler::Catalog;
 use intents_engine::{Payers, Recipe, Resolution};
 use intents_planner::{AccountMap, AccountMeta, Instruction, Plan, Transaction};
 use intents_program_testing::{definitions, fetch, Documents};
+use intents_spec::invocation::execute_args::{ExecuteArgsView, ExecuteArgsWriter, StepView};
 use intents_spec::AccountRole;
 
 use registry::SegmentLayout;
@@ -243,6 +244,29 @@ pub fn around(plan: &Plan, before: Instruction, after: Instruction) -> Plan {
         std::iter::once(before).chain(plan.transaction.instructions.iter().cloned()).chain([after]).collect();
 
     Plan { transaction: Transaction { instructions, ..plan.transaction.clone() }, ..plan.clone() }
+}
+
+/// `plan` with each step of its `execute` changed by `change`.
+pub fn with_steps<'p>(plan: &'p Plan, change: impl Fn(StepView<'p>) -> StepView<'p>) -> Result<Plan, Failure> {
+    let unparsed = |error: intents_spec::SpecError| failure(format!("{error:?}"));
+    let position = plan.intents.first().and_then(|intent| intent.verify).ok_or_else(|| failure("no execute".into()))?;
+    let execute = plan.transaction.instructions.get(position).ok_or_else(|| failure("no execute".into()))?;
+    let data = execute.data.strip_prefix(&intents_spec::EXECUTE[..]).ok_or_else(|| failure("not execute".into()))?;
+    let args = ExecuteArgsView::parse(data).map_err(unparsed)?;
+    let writer = ExecuteArgsWriter {
+        steps: args.steps().map(|step| step.map(&change)).collect::<Result<_, _>>().map_err(unparsed)?,
+        expires_at: args.expires_at,
+        issued_at: args.issued_at,
+        principal: args.principal,
+        relay_fee: args.relay_fee,
+        guards: args.guards().collect::<Result<_, _>>().map_err(unparsed)?,
+        labels: args.labels,
+    };
+    let mut changed = plan.clone();
+    let instruction = changed.transaction.instructions.get_mut(position).ok_or_else(|| failure("no execute".into()))?;
+    instruction.data = writer.instruction_data().map_err(unparsed)?;
+
+    Ok(changed)
 }
 
 /// The implementation's accounts as the engine resolves them against `svm`.

@@ -67,24 +67,8 @@ fn a_vector_member_proposes_a_transaction_that_its_owner_read() {
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 }
 
-/// The intent in `begin_intent` states 2 SOL, so the builder compiles another message than the
-/// transaction's `vault_transaction_create` holds.
-#[test]
-fn begin_intent_refuses_a_proposal_of_another_intent() {
-    let (mut setup, proposer) = keypair_setup(INITIATE).unwrap();
-    let plan = propose_plan(&setup, &proposer.pubkey()).unwrap();
-
-    let mut lying = plan.clone();
-    let verify = &mut lying.transaction.instructions[plan.intents[0].verify.unwrap()].data;
-    assert_eq!(replace_all(verify, &SOL.to_le_bytes(), &(2 * SOL).to_le_bytes()), 1);
-
-    let failed = send_plan(&mut setup.svm, &lying, &[&proposer]).unwrap_err();
-    assert!(failed.is(registry::RegistryError::WrongInstruction), "{failed}");
-    assert_eq!(proposal_status(&setup, NEXT_INDEX), None);
-}
-
-/// The planner's build of the stated intent and the stored transaction both state 2 SOL. The registry
-/// calls the stated intent's builder, which builds 1 SOL.
+/// The planner's build of the stated intent states 2 SOL. The registry calls the stated intent's
+/// builder, which builds 1 SOL.
 #[test]
 fn begin_intent_refuses_a_stated_build_that_its_builder_does_not_build() {
     let (mut setup, proposer) = keypair_setup(INITIATE).unwrap();
@@ -98,7 +82,7 @@ fn begin_intent_refuses_a_stated_build_that_its_builder_does_not_build() {
         .iter_mut()
         .map(|instruction| replace_all(&mut instruction.data, &transfer_data(SOL), &transfer_data(2 * SOL)))
         .sum();
-    assert_eq!(replaced, 2);
+    assert_eq!(replaced, 1);
 
     let failed = send_plan(&mut setup.svm, &lying, &[&proposer]).unwrap_err();
     assert!(failed.is(registry::RegistryError::WrongStatedBuild), "{failed}");

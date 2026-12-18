@@ -2,8 +2,8 @@ use intents_engine::{Chain, Rent, RENT_SYSVAR};
 use intents_spec::Address;
 
 use crate::builder_pins::{self, PinAccounts};
+use crate::execute::{scope_reads, GuardInputs, PLACEHOLDER_RENT_CAP};
 use crate::labels::{book_names, planned_labels};
-use crate::onchain::PLACEHOLDER_RENT_CAP;
 use crate::output_intent::{OutputIntentPlanner, OutputIntentStep};
 use crate::plan::{message_part, signatures, signer_inputs, Built};
 use crate::remote::{self};
@@ -12,7 +12,7 @@ use crate::{Account, FixedMessage, PlanError, Simulation, Transaction};
 use intents_render::{intent_outputs, Column, Name, Values};
 
 use super::result::snapshot_of;
-use super::{Checking, Earlier, OutputIntentPlanning, SegmentPlanner, SegmentStep, State};
+use super::{Checking, Earlier, OutputIntentPlanning, SegmentForm, SegmentPlanner, SegmentStep, State, StepPart};
 impl<'a> SegmentPlanner<'a> {
     /// Renders what needs account data, then simulates the segment after the earlier segments. The
     /// fee payer and the segment's writable accounts are snapshot first, because only they can
@@ -101,7 +101,7 @@ impl<'a> SegmentPlanner<'a> {
 
         let fee_payer = *self.recipe.payers().fee;
         let segment = Transaction::unbudgeted(fee_payer, built.instructions.clone());
-        let observe = segment.changeable_after(earlier.instructions, &self.written_later);
+        let observe = segment.changeable_after(earlier.instructions);
         let intents: Vec<String> =
             built.output_intents.iter().map(|output_intent| output_intent.message.clone()).collect();
         let values = Values {
@@ -119,7 +119,9 @@ impl<'a> SegmentPlanner<'a> {
             .chain(stated_publishers.into_iter().filter(|publisher| !values.publishers().contains(publisher)))
             .collect();
         let signer_addresses = remote::signer_inputs(&self.recipe)?;
-        let read = observe.iter().chain(&message_accounts).chain(&signer_addresses).chain([&RENT_SYSVAR]);
+        let scopes = self.scope_reads(earlier, &signer_addresses)?;
+        let read =
+            observe.iter().chain(&message_accounts).chain(&signer_addresses).chain(&scopes).chain([&RENT_SYSVAR]);
         let missing = read.fold(Vec::new(), |mut missing, address| {
             if earlier.chain.account(address).is_none() && !missing.contains(address) {
                 missing.push(*address);
@@ -148,9 +150,13 @@ impl<'a> SegmentPlanner<'a> {
         let signatures = signatures(&values, &segment, &built)?;
         let signer_inputs = signer_inputs(&values)?;
         let before: Vec<Account> = observe.iter().map(|address| snapshot_of(earlier.chain, address)).collect();
-        let onchain = self.onchain_checks(&built, &observe, &before, PLACEHOLDER_RENT_CAP, &program_data)?;
 
-        let simulation = self.checks_simulation(&built, earlier, &onchain, observe.clone())?;
+        if self.form == SegmentForm::Execute {
+            GuardInputs { recipe: &self.recipe, built: &built, observed: &observe, before: &before }.check()?;
+        }
+
+        let step = StepPart { built: &built, program_data: &program_data, signer_inputs: &signer_inputs };
+        let simulation = self.checks_simulation(step, earlier, observe.clone())?;
 
         let labels = planned_labels(self.labels.as_ref(), &book, &message.text());
         let message_accounts = message_accounts.into_iter().chain(labels.as_ref().map(|labels| labels.book)).collect();
@@ -177,18 +183,27 @@ impl<'a> SegmentPlanner<'a> {
         Ok(SegmentStep::Simulate(simulation))
     }
 
-    fn checks_simulation<C>(
+    /// The earlier steps and this one in one `execute`, or the built instructions after the earlier
+    /// instructions. A provider's transaction runs as it is.
+    fn checks_simulation<C: Chain>(
         &self,
-        built: &Built,
+        step: StepPart<'_>,
         earlier: &Earlier<'_, C>,
-        onchain: &crate::onchain::OnchainChecks,
         observe: Vec<Address>,
     ) -> Result<Simulation, PlanError> {
-        let instructions =
-            earlier.instructions.iter().chain(&onchain.verify).chain(&built.instructions).chain(&onchain.assert);
-        let transaction = match &built.frozen {
-            Some(frozen) => frozen.transaction.clone(),
-            None => self.transaction(instructions),
+        let built = step.built;
+        let transaction = match (&built.frozen, self.form) {
+            (Some(frozen), _) => frozen.transaction.clone(),
+            (None, SegmentForm::Execute) => {
+                let step = self.step(step, PLACEHOLDER_RENT_CAP)?;
+                let steps: Vec<_> = earlier.steps.iter().chain([&step]).collect();
+                let execute = earlier.terms.execute(self.recipe.payers(), &steps, earlier.chain)?;
+
+                self.transaction(core::iter::once(&execute))
+            }
+            (None, SegmentForm::BuiltOnly | SegmentForm::Direct) => {
+                self.transaction(earlier.instructions.iter().chain(&built.instructions))
+            }
         };
 
         let fixed = built
@@ -198,6 +213,20 @@ impl<'a> SegmentPlanner<'a> {
         transaction.check_fit()?;
 
         Ok(Simulation { transaction, observe, fixed, state: earlier.state.to_vec() })
+    }
+
+    /// The own scope of each signer input that pays nothing, and of the declared principal, which
+    /// `execute` reads.
+    fn scope_reads<C: Chain>(&self, earlier: &Earlier<'_, C>, signers: &[Address]) -> Result<Vec<Address>, PlanError> {
+        if self.form == SegmentForm::BuiltOnly {
+            return Ok(Vec::new());
+        }
+
+        let payers = self.recipe.payers();
+        let unpaid = signers.iter().filter(|signer| *signer != payers.fee && *signer != payers.rent);
+        let candidates: Vec<Address> = unpaid.copied().chain(earlier.terms.principal).collect();
+
+        scope_reads(earlier.chain, &candidates)
     }
 
     pub(super) fn plan_output_intent<C: Chain>(

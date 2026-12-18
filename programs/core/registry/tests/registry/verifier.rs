@@ -1,15 +1,16 @@
 //! The client's verifier on plans that the planner builds: it renders the message from the
 //! transaction and the registry, and lists the instructions that no segment holds. The layout that
-//! it reads is one that `begin_intent` refuses to lie about.
+//! it reads is one that `execute` refuses to lie about.
 
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_planner::{Plan, VerifyError};
 use intents_program_testing::{definitions, prepare_intents, verify};
+use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
 use registry::RegistryError;
 
-use crate::intents::{publish_transfer, spec_address, system_transfer, Published};
+use crate::intents::{publish_transfer, spec_address, system_transfer, with_steps, Published};
 use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
 use intents_spec::wire::DocumentKind;
 
@@ -65,8 +66,8 @@ fn renders_the_message_of_a_plan_of_two_intents() {
     let verified_spans: Vec<_> = verified.intents.iter().map(|intent| intent.built.clone()).collect();
     let planned_spans: Vec<_> = plan.intents.iter().map(|intent| intent.span.clone()).collect();
     assert_eq!(verified_spans, planned_spans);
-    // Each SOL transfer's segment: `begin_intent`, the transfer, and `end_intent`.
-    assert_eq!(verified.intents.iter().map(|intent| intent.verify).collect::<Vec<_>>(), [0, 3]);
+    // One `execute` holds both transfers.
+    assert_eq!(verified.intents.iter().map(|intent| intent.verify).collect::<Vec<_>>(), [0, 0]);
     assert_eq!(verified.intents.last().map(|intent| intent.segment.end), Some(plan.transaction.instructions.len()));
     assert!(verified.unverified.is_empty());
 }
@@ -133,41 +134,21 @@ fn refuses_documents_outside_the_registry() {
     assert!(matches!(refused, Err(VerifyError::NotAVersion(_))), "{refused:?}");
 }
 
-/// The verifier reads the counts of the layout and the outputs, so `begin_intent` refuses ones that
-/// differ from what it derives.
+/// The verifier reads the outputs, so `execute` refuses outputs that differ from what it derives.
 #[test]
-fn begin_intent_refuses_a_layout_or_outputs_that_lie() {
+fn execute_refuses_outputs_that_lie() {
     let mut setup = setup().unwrap();
     let plan = plan(&setup, &[SOL]).unwrap();
     let signers = [&setup.fee_payer, &setup.from];
-    let verify_position = plan.intents[0].verify.unwrap();
 
-    // A longer span reaches `end_intent`, which checks intents.
-    for (change, refusal) in [(-1, RegistryError::WrongSegmentLayout), (1, RegistryError::RegistryInstructionInSpan)] {
-        let mut lying = plan.clone();
-        let data = &mut lying.transaction.instructions[verify_position].data;
-        let built = data.len() - 14;
-        data[built] = data[built].saturating_add_signed(change);
-        let failed = send_plan(&mut setup.svm, &lying, &signers).unwrap_err();
-        assert!(failed.is(refusal), "{failed}");
-    }
-
-    let mut other_outputs = plan.clone();
-    let data = &mut other_outputs.transaction.instructions[verify_position].data;
-    // The SOL transfer's implementation has no program address and no builder, so both bump vectors are
-    // empty: 4 bytes each before the 18-byte layout and the 5 bytes of no nested intent.
-    let bumps = data.len() - 5 - 18 - 4 - 4;
-    let outputs = bumps - 4;
-    let rest = data.split_off(bumps);
-    data.truncate(outputs);
-    data.extend([&32u32.to_le_bytes()[..], &[7; 32], &rest].concat());
+    let other_outputs = with_steps(&plan, |step| StepView { outputs: &[7; 32], ..step }).unwrap();
     let failed = send_plan(&mut setup.svm, &other_outputs, &signers).unwrap_err();
     assert!(failed.is(RegistryError::WrongOutputs), "{failed}");
 
     send_plan(&mut setup.svm, &plan, &signers).unwrap();
 }
 
-/// The fee payer of every `begin_intent` must be the transaction's.
+/// The fee payer of every `execute` must be the transaction's.
 #[test]
 fn refuses_a_transaction_that_another_fee_payer_pays() {
     let setup = setup().unwrap();
@@ -182,12 +163,12 @@ fn refuses_a_transaction_that_another_fee_payer_pays() {
 
 /// The transaction retains its enforced expiry without a separate text authorization window.
 #[test]
-fn begin_intent_refuses_an_expired_intent() {
+fn execute_refuses_an_expired_intent() {
     let mut setup = setup().unwrap();
     let plan = plan(&setup, &[SOL]).unwrap();
     let signers = [&setup.fee_payer, &setup.from];
     let data = &plan.transaction.instructions[plan.intents[0].verify.unwrap()].data;
-    let expires_at = u64::from_le_bytes(data[data.len() - 13..data.len() - 5].try_into().unwrap());
+    let expires_at = ExecuteArgsView::parse(&data[8..]).unwrap().expires_at;
     assert!(!plan.message.contains("Expires:"));
 
     let clock: Address = "SysvarC1ock11111111111111111111111111111111".parse().unwrap();

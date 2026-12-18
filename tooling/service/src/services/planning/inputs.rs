@@ -57,6 +57,9 @@ impl<'a> PlannerInputs<'a, '_> {
             labels: self.compiled.labels,
             display_names: self.display_names,
             delivery: self.compiled.delivery,
+            principal: None,
+            issued_at: 0,
+            relay_fee: None,
         }
     }
 }

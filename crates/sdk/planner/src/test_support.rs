@@ -178,6 +178,9 @@ pub(crate) fn request<'a>(intents: &[&'a Compiled], priority_fee_lamports: u64) 
         labels: None,
         display_names: &[],
         delivery: crate::Delivery::BuiltOnly,
+        principal: None,
+        issued_at: 0,
+        relay_fee: None,
     }
 }
 

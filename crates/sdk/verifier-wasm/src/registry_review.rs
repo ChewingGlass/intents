@@ -3,10 +3,9 @@ use intents_compiler::Catalog;
 use intents_engine::{blank_private_inputs, Payers, Recipe};
 use intents_planner::{
     json::{base58, from_base58},
-    passed_output_intents, Instruction, REGISTRY_PROGRAM,
+    passed_steps, Instruction, PassedStep, REGISTRY_PROGRAM,
 };
-use intents_registry_client::instruction_discriminator;
-use intents_spec::{invocation::verify_args::VerifyArgsView, Address, Implementation, Intent, Interface};
+use intents_spec::{Address, Implementation, Intent, Interface, EXECUTE};
 use serde_json::{json, Value};
 
 use crate::amounts::{base_unit_request, AmountReview};
@@ -14,8 +13,6 @@ use crate::request_documents::{compile_requested, error, nested_request, Version
 use crate::review::{address, Review};
 use crate::verification::{verify_decoded, Decoded, Step};
 use crate::Input;
-
-const RENT_PAYER: usize = 2;
 
 pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Result<Review, String> {
     let plan = request.get("request").ok_or("the signing review needs the local request")?;
@@ -33,9 +30,11 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
         return Err("the transaction header requires an unrelated signer".to_owned());
     }
 
-    let instructions: Vec<&Instruction> = decoded.transaction.instructions.iter().filter(|ix| is_begin(ix)).collect();
+    let executes = decoded.transaction.instructions.iter().filter(|ix| is_execute(ix));
+    let steps = executes.map(passed_steps).collect::<Result<Vec<_>, _>>().map_err(error)?;
+    let steps: Vec<PassedStep<'_>> = steps.into_iter().flatten().collect();
     let expected = plan.get("intents").and_then(Value::as_array).ok_or("the request has no intents")?;
-    if instructions.is_empty() {
+    if steps.is_empty() {
         return Err("the transaction has no checked intents".to_owned());
     }
 
@@ -43,14 +42,14 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
         .get("labels")
         .map(|book| book.as_str().and_then(from_base58).ok_or("the requested label book is invalid"))
         .transpose()?;
-    if instructions.len() != expected.len() {
+    if steps.len() != expected.len() {
         return Err("the transaction has another number of checked intents".to_owned());
     }
 
     let mut known = Vec::new();
 
-    for (instruction, expected) in instructions.into_iter().zip(expected) {
-        match bind(input, instruction, expected, payers)? {
+    for (step, expected) in steps.iter().zip(expected) {
+        match bind(input, step, expected, payers)? {
             Binding::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
             Binding::Known(whole) => known.push(whole),
         }
@@ -123,8 +122,8 @@ fn requested_signers(input: &Input, known: &[Vec<u8>], payers: Payers<'_>) -> Re
     Ok(allowed)
 }
 
-fn is_begin(instruction: &Instruction) -> bool {
-    instruction.program == REGISTRY_PROGRAM && instruction.data.starts_with(&instruction_discriminator("begin_intent"))
+fn is_execute(instruction: &Instruction) -> bool {
+    instruction.program == REGISTRY_PROGRAM && instruction.data.starts_with(&EXECUTE)
 }
 
 pub(crate) enum Binding {
@@ -132,13 +131,12 @@ pub(crate) enum Binding {
     Known(Vec<u8>),
 }
 
-fn bind(input: &Input, instruction: &Instruction, expected: &Value, payers: Payers<'_>) -> Result<Binding, String> {
-    if instruction.accounts.get(RENT_PAYER).map(|meta| &meta.address) != Some(payers.rent) {
+fn bind(input: &Input, step: &PassedStep<'_>, expected: &Value, payers: Payers<'_>) -> Result<Binding, String> {
+    if step.rent_payer != *payers.rent {
         return Err("the transaction has another rent payer".to_owned());
     }
 
-    let args = VerifyArgsView::parse(&instruction.data).map_err(error)?;
-    let output_intents = passed_output_intents(instruction).map_err(error)?;
+    let output_intents = &step.output_intents;
     let expected_output_intents = match expected.get("outputIntents") {
         Some(value) => value.as_array().ok_or("the request has invalid output intents")?.as_slice(),
         None => &[],
@@ -164,7 +162,7 @@ fn bind(input: &Input, instruction: &Instruction, expected: &Value, payers: Paye
         }
     }
 
-    whole_request(input, args.intent, expected, payers)
+    whole_request(input, step.intent, expected, payers)
 }
 
 pub(crate) fn whole_request(

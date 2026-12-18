@@ -2,9 +2,10 @@ use base64::Engine as _;
 use intents_compiler::Catalog;
 use intents_planner::{AccountMeta, REGISTRY_PROGRAM};
 use intents_registry_client::{
-    instruction_discriminator, name_hash, organization_address, scratch_address, IMPLEMENTATION_DISCRIMINATOR,
-    INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
+    name_hash, organization_address, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR,
+    VERSION_DOCUMENT_OFFSET,
 };
+use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsWriter, StepView};
 use intents_spec::{AccountRole, Intent};
 use serde_json::Value;
 
@@ -84,55 +85,40 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
     let compiled = catalog.compile_intent(&source).unwrap();
     let versions = VersionAddresses::for_intent(&Intent::parse(&compiled.bytes).unwrap()).unwrap();
     let publisher = organization_address(ORGANIZATION).unwrap();
-    let data = [
-        instruction_discriminator("begin_intent").as_slice(),
-        &u32::try_from(compiled.bytes.len()).unwrap().to_le_bytes(),
-        &compiled.bytes,
-        &[0; 16],
-        &[0; 8],
-        &[0, 1],
-        &300u64.to_le_bytes(),
-        &[0; 5],
-    ]
-    .concat();
-    let scratch = scratch_address(&FEE_PAYER).unwrap();
+    let step = StepView {
+        intent: &compiled.bytes,
+        outputs: &[],
+        bumps: &[],
+        builder_bumps: &[],
+        rent_cap: 0,
+        accounts: &[0, 1, 2, 3, 4, 5, 6],
+        chain_len: AccountCount::new(3),
+        supplied: &[],
+        nested: &[0; 5],
+    };
+    let args = ExecuteArgsWriter {
+        steps: vec![step],
+        expires_at: 300,
+        issued_at: 0,
+        principal: None,
+        relay_fee: None,
+        guards: Vec::new(),
+        labels: None,
+    };
     let readonly = |address| AccountMeta { address, role: AccountRole::Readonly };
-    let verify = Instruction {
+    let documents = [Address([8; 32]), Address([9; 32]), versions.interface, versions.implementation];
+    let table = [Address([0; 32]), FEE_PAYER, RECIPIENT];
+    let accounts = [
+        AccountMeta { address: FEE_PAYER, role: AccountRole::WritableSigner },
+        readonly(FEE_PAYER),
+        readonly(Address([0; 32])),
+    ];
+    let execute = Instruction {
         program: REGISTRY_PROGRAM,
-        accounts: [
-            Address([3; 32]),
-            FEE_PAYER,
-            FEE_PAYER,
-            Address([8; 32]),
-            Address([9; 32]),
-            versions.interface,
-            versions.implementation,
-            scratch,
-        ]
-        .map(readonly)
-        .to_vec(),
-        data,
+        accounts: accounts.into_iter().chain(documents.into_iter().chain(table).map(readonly)).collect(),
+        data: args.instruction_data().unwrap(),
     };
-    let transfer = Instruction {
-        program: Address([0; 32]),
-        accounts: [
-            AccountMeta { address: FEE_PAYER, role: AccountRole::WritableSigner },
-            AccountMeta { address: RECIPIENT, role: AccountRole::Writable },
-        ]
-        .to_vec(),
-        data: [2u32.to_le_bytes().as_slice(), &1_500_000_000u64.to_le_bytes()].concat(),
-    };
-    let end = Instruction {
-        program: REGISTRY_PROGRAM,
-        accounts: [
-            AccountMeta { address: FEE_PAYER, role: AccountRole::WritableSigner },
-            AccountMeta { address: scratch, role: AccountRole::Writable },
-            readonly(RECIPIENT),
-        ]
-        .to_vec(),
-        data: intents_spec::END_INTENT.to_vec(),
-    };
-    let transaction = Transaction { instructions: vec![verify, transfer, end], ..transaction() };
+    let transaction = Transaction { instructions: vec![execute], ..transaction() };
     let message = WireMessage::compile(&transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
     let accounts = vec![
         (versions.interface, Some(version(INTERFACE_DISCRIMINATOR, &compiled.interface.bytes))),

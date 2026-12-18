@@ -1,17 +1,25 @@
 use intents_engine::{Chain, NoAccounts, Recipe};
 use intents_spec::{Address, RecipeKind};
 
-use crate::onchain::{OnchainChecks, OnchainInputs};
-use crate::plan::{Built, PlannedIntent};
+use crate::execute::{ExecuteStep, StepInputs};
+use crate::plan::{checked_by_store, Built, PlannedIntent, SignerInput};
 use crate::remote::{self};
 use crate::verify::{Snapshot, Verification};
 use crate::{Account, Instruction, PlanError, SimulationResult, Transaction};
 use intents_render::{MessagePart, Name, Values};
 
-use super::{Checking, ObservedAccount, Segment, SegmentPlanner, State};
+use super::{Checking, Delivered, ObservedAccount, Segment, SegmentForm, SegmentPlanner, State};
+
+/// What a segment's step takes from its build and its simulation.
+#[derive(Clone, Copy)]
+pub(super) struct StepPart<'p> {
+    pub(super) built: &'p Built,
+    pub(super) program_data: &'p [Address],
+    pub(super) signer_inputs: &'p [SignerInput],
+}
 impl<'a> SegmentPlanner<'a> {
-    /// Checks the postconditions and the payer rules, then builds the onchain checks with the rent
-    /// cap that the simulation measures.
+    /// Checks the postconditions and the payer rules, then builds the step with the rent cap that
+    /// the simulation measures.
     pub(super) fn checked(&mut self, checking: Checking, result: SimulationResult) -> Result<(), PlanError> {
         let snapshots = snapshots(&checking, &result)?;
         let fee = result.fee.unwrap_or(checking.estimated_fee);
@@ -29,52 +37,46 @@ impl<'a> SegmentPlanner<'a> {
 
         let rent_cap = verification.rent_cap();
         let message = checking.message.clone().with_rent_cap(rent_cap);
-        let onchain = self.onchain_checks(
-            &checking.built,
-            &checking.observe,
-            &checking.before,
-            rent_cap,
-            &checking.program_data,
-        )?;
+        let step = StepPart {
+            built: &checking.built,
+            program_data: &checking.program_data,
+            signer_inputs: &checking.signer_inputs,
+        };
+        let (delivered, message) = match self.form {
+            SegmentForm::BuiltOnly => (Delivered::BuiltOnly, message),
+            SegmentForm::Direct => (Delivered::Direct(self.step(step, rent_cap)?), checked_by_store(message)),
+            SegmentForm::Execute => (Delivered::Execute(self.step(step, rent_cap)?), message),
+        };
 
-        self.state = State::Planned(Box::new(self.segment(checking, onchain, message, result)?));
+        self.state = State::Planned(Box::new(self.segment(checking, delivered, message, result)?));
 
         Ok(())
     }
 
-    pub(super) fn onchain_checks(
-        &self,
-        built: &Built,
-        observed: &[Address],
-        before: &[Account],
-        rent_cap: u64,
-        program_data: &[Address],
-    ) -> Result<OnchainChecks, PlanError> {
-        if self.delivery == crate::Delivery::BuiltOnly {
-            return Ok(OnchainChecks::default());
-        }
-
-        let inputs = OnchainInputs {
+    /// The segment's step of `execute`. Its principals are the signer inputs that pay nothing and
+    /// that held lamports or data.
+    pub(super) fn step(&self, part: StepPart<'_>, rent_cap: u64) -> Result<ExecuteStep, PlanError> {
+        let payers = self.recipe.payers();
+        let pays = |address: &Address| address == payers.fee || address == payers.rent;
+        let principals = part.signer_inputs.iter().filter(|input| input.existed && !pays(&input.address));
+        let inputs = StepInputs {
             recipe: &self.recipe,
             intent: self.intent,
-            built,
+            built: part.built,
             extra_accounts: &self.extra_accounts,
-            observed,
-            before,
             rent_cap,
-            expires_at: self.expires_at,
             stated_build: self.stated_build.as_deref(),
-            written_later: &self.written_later,
-            program_data,
+            program_data: part.program_data,
+            principals: principals.map(|input| input.address).collect(),
         };
 
-        inputs.checks()
+        inputs.step()
     }
 
     pub(super) fn segment(
         &self,
         checking: Checking,
-        onchain: OnchainChecks,
+        delivered: Delivered,
         message: MessagePart,
         result: SimulationResult,
     ) -> Result<Segment, PlanError> {
@@ -93,12 +95,13 @@ impl<'a> SegmentPlanner<'a> {
                 builder_simulations: self.builder_simulations,
                 verify: None,
                 span: 0..0,
+                built: checking.built.instructions.clone(),
+                direct: None,
                 labels: checking.labels,
                 signer_inputs: checking.signer_inputs,
                 kept_outputs: crate::plan::kept_outputs(self.recipe.interface(), &checking.built.outputs),
-                guards_len: onchain.guards_len,
             },
-            onchain,
+            delivered,
             frozen: checking.built.frozen,
             built: checking.built.instructions,
             signatures: checking.signatures,

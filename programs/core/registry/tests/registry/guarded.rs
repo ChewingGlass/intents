@@ -1,14 +1,15 @@
-//! Plans with the default onchain checks: `begin_intent`, which writes the guards, and
-//! `end_intent`, which evaluates them after the span.
+//! Plans with the default onchain checks: `execute` snapshots each step's guards before its calls and
+//! evaluates them after.
 
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_planner::{Plan, VerifyError};
 use intents_program_testing::{definitions, prepare, prepare_intents, verify};
+use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
 use registry::RegistryError;
 
-use crate::intents::{publish_transfer, spec_address, Published};
+use crate::intents::{publish_transfer, with_steps, Published};
 use crate::svm::{failure, funded, send_plan, svm, units_consumed, Failure, SOL};
 use crate::token::{associated_token_account, set_mint, set_token_account, token_amount};
 
@@ -61,32 +62,23 @@ fn plan(
     prepare(&setup.svm, &documents).map_err(|error| failure(format!("{error:?}")))
 }
 
-fn assert_count(plan: &Plan) -> usize {
-    let asserts = |instruction: &&intents_planner::Instruction| {
-        instruction.program == spec_address(&registry::ID) && instruction.data == intents_spec::END_INTENT
-    };
-
-    plan.transaction.instructions.iter().filter(asserts).count()
-}
-
 fn lamports(svm: &LiteSVM, address: &Address) -> Option<u64> {
     svm.get_account(address).map(|account| account.lamports)
 }
 
-/// The sender's and the recipient's lamports are the guarded values, and `end_intent` ends the
-/// segment. The sender's transfer funds the new recipient, so the message states no rent.
+/// The sender's and the recipient's lamports are the guarded values, and one `execute` runs the
+/// step. The sender's transfer funds the new recipient, so the message states no rent.
 #[test]
 fn verifies_a_sol_transfer_with_the_default_checks() {
     let mut setup = setup(definitions::SYSTEM_TRANSFER).unwrap();
     let plan = plan(&setup, "system.token.transfer", &Address::default(), 2 * SOL, &setup.fee_payer.pubkey()).unwrap();
 
-    assert_eq!(assert_count(&plan), 1);
-    assert_eq!(plan.transaction.instructions.len(), 3);
+    assert_eq!(plan.transaction.instructions.len(), 1);
     assert!(!plan.message.contains("Checked:"), "a fully checked intent states no checks: {}", plan.message);
 
     let sent = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
     let units = units_consumed(&sent.logs, &registry::ID).unwrap();
-    println!("begin_intent with assertions, system.token.transfer: {units} CU, the plan {} CU", plan.units_consumed);
+    println!("execute with assertions, system.token.transfer: {units} CU, the plan {} CU", plan.units_consumed);
 
     assert_eq!(lamports(&setup.svm, &setup.to.pubkey()), Some(2 * SOL));
 }
@@ -104,7 +96,7 @@ fn verifies_a_token_transfer_that_its_sender_pays_for() {
     let plan = plan(&setup, "splToken.transfer", &mint, 100_000_000, &setup.from.pubkey()).unwrap();
 
     let rent = setup.svm.minimum_balance_for_rent_exemption(165);
-    assert_eq!(assert_count(&plan), 1);
+    assert_eq!(plan.transaction.instructions.len(), 1);
     let rent_sol = format!("0.{rent:09}");
     let rent_sol = rent_sol.trim_end_matches('0');
     assert!(plan.message.contains(&format!("\nRent: up to {rent_sol} SOL\n")), "{}", plan.message);
@@ -112,7 +104,7 @@ fn verifies_a_token_transfer_that_its_sender_pays_for() {
 
     let sent = send_plan(&mut setup.svm, &plan, &[&setup.from]).unwrap();
     let units = units_consumed(&sent.logs, &registry::ID).unwrap();
-    println!("begin_intent with assertions, splToken.transfer: {units} CU, the plan {} CU", plan.units_consumed);
+    println!("execute with assertions, splToken.transfer: {units} CU, the plan {} CU", plan.units_consumed);
 
     let destination = associated_token_account(&setup.to.pubkey(), &mint);
     assert_eq!(token_amount(&setup.svm, &destination), Some(100_000_000));
@@ -136,28 +128,8 @@ fn a_recipient_token_account_created_after_the_plan_keeps_the_plan() {
     assert_eq!(token_amount(&setup.svm, &destination), Some(100_000_000));
 }
 
-/// An instruction outside the span writes the recipient, which the span names readonly for its
-/// token account. The span can then write the recipient too, so `begin_intent` guards it, and the
-/// plan, which guards less, fails (F1).
-#[test]
-fn guards_an_account_that_an_instruction_outside_the_span_makes_writable() {
-    let mut setup = setup(definitions::SPL_TOKEN_TRANSFER).unwrap();
-    let mint = Keypair::new().pubkey();
-    let source = associated_token_account(&setup.from.pubkey(), &mint);
-    set_mint(&mut setup.svm, &mint, 6).unwrap();
-    set_token_account(&mut setup.svm, &source, &mint, &setup.from.pubkey(), 500_000_000).unwrap();
-    setup.svm.airdrop(&setup.to.pubkey(), SOL).unwrap();
-    let plan = plan(&setup, "splToken.transfer", &mint, 100_000_000, &setup.from.pubkey()).unwrap();
-
-    let to_recipient = crate::intents::system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), 1);
-    let written = crate::intents::around(&plan, to_recipient.clone(), to_recipient);
-    let failed = send_plan(&mut setup.svm, &written, &[&setup.from]).unwrap_err();
-
-    assert!(failed.is(RegistryError::WrongGuardedAccounts), "{failed}");
-}
-
 /// The plan states the canonical bump of each ATA. Any other bump derives no address onchain, so
-/// `begin_intent` refuses the plan, and the signer's verifier refuses it too.
+/// `execute` refuses the plan, and the signer's verifier refuses it too.
 #[test]
 fn refuses_a_bump_that_is_not_canonical() {
     let mut setup = setup(definitions::SPL_TOKEN_TRANSFER).unwrap();
@@ -166,16 +138,15 @@ fn refuses_a_bump_that_is_not_canonical() {
     set_mint(&mut setup.svm, &mint, 6).unwrap();
     set_token_account(&mut setup.svm, &source, &mint, &setup.from.pubkey(), 500_000_000).unwrap();
     let plan = plan(&setup, "splToken.transfer", &mint, 100_000_000, &setup.from.pubkey()).unwrap();
-    let verify_position = plan.intents[0].verify.unwrap();
-    // The layout is 18 bytes, and no nested intent is 5. Before them are the empty builder bumps, 4
-    // bytes, then the two bumps.
-    let first_bump = plan.transaction.instructions[verify_position].data.len() - 5 - 18 - 4 - 2;
+    let execute = &plan.transaction.instructions[0].data[8..];
+    let canonical = ExecuteArgsView::parse(execute).unwrap().steps().next().unwrap().unwrap().bumps.to_vec();
+    assert_eq!(canonical.len(), 2);
 
     for offset in [0, 1] {
         for change in [1u8, 255] {
-            let mut wrong = plan.clone();
-            let bump = &mut wrong.transaction.instructions[verify_position].data[first_bump + offset];
-            *bump = bump.wrapping_add(change);
+            let mut bumps = canonical.clone();
+            bumps[offset] = bumps[offset].wrapping_add(change);
+            let wrong = with_steps(&plan, |step| StepView { bumps: &bumps, ..step }).unwrap();
 
             assert!(matches!(verify(&setup.svm, &wrong.transaction), Err(VerifyError::NonCanonicalBump(_))));
             let failed = send_plan(&mut setup.svm, &wrong, &[&setup.from]).unwrap_err();
@@ -197,23 +168,14 @@ fn verifies_a_builder_transfer_with_the_default_checks() {
     assert_eq!(lamports(&setup.svm, &setup.to.pubkey()), Some(2 * SOL));
 }
 
-/// The builder consumes the bumps that `begin_intent` passes, in order. The test builder derives no
+/// The builder consumes the bumps that `execute` passes, in order. The test builder derives no
 /// address, so a stated bump is left over, and the builder fails the transaction.
 #[test]
 fn a_builder_refuses_a_bump_that_it_does_not_use() {
     const WRONG_BUMPS: u32 = 0x5d1b_0007;
     let mut setup = setup(TEST_BUILDER_TRANSFER).unwrap();
     let plan = plan(&setup, "test-builder-transfer", &Address::default(), 2 * SOL, &setup.fee_payer.pubkey()).unwrap();
-    let verify_position = plan.intents[0].verify.unwrap();
-
-    let mut extra = plan.clone();
-    let data = &mut extra.transaction.instructions[verify_position].data;
-    // The builder bumps, a 4-byte length and the signing count of `from`, come before the layout
-    // and the 5 bytes of no nested intent.
-    let builder_bumps = data.len() - 5 - 18 - 5;
-    let layout = data.split_off(builder_bumps + 5);
-    data.truncate(builder_bumps);
-    data.extend([&2u32.to_le_bytes()[..], &[1, 255], &layout].concat());
+    let extra = with_steps(&plan, |step| StepView { builder_bumps: &[1, 255], ..step }).unwrap();
 
     let failed = send_plan(&mut setup.svm, &extra, &[&setup.fee_payer, &setup.from]).unwrap_err();
     assert_eq!(failed.custom_code(), Some(WRONG_BUMPS), "{failed}");
@@ -221,8 +183,7 @@ fn a_builder_refuses_a_bump_that_it_does_not_use() {
     send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
 }
 
-/// Each segment writes and evaluates its own guards. The first `end_intent` closes the fee
-/// payer's scratch account before the second `begin_intent` creates it again.
+/// One `execute` runs both steps, and each step evaluates its own guards.
 #[test]
 fn verifies_a_plan_of_two_guarded_intents() {
     let mut setup = setup(definitions::SYSTEM_TRANSFER).unwrap();
@@ -232,54 +193,9 @@ fn verifies_a_plan_of_two_guarded_intents() {
         setup.published.compile(&intent(&setup, "system.token.transfer", &Address::default(), 2 * SOL), &fee_payer);
 
     let plan = prepare_intents(&setup.svm, &[&first.unwrap(), &second.unwrap()]).unwrap();
-    assert_eq!(assert_count(&plan), 2);
+    assert_eq!(plan.transaction.instructions.len(), 1);
 
     send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
 
     assert_eq!(lamports(&setup.svm, &setup.to.pubkey()), Some(3 * SOL));
-}
-
-/// `begin_intent` requires `end_intent` with the fee payer's scratch account right after the span,
-/// and refuses a span instruction that names the scratch account, which could pass it to the
-/// registry by CPI.
-#[test]
-fn refuses_a_segment_without_its_assert() {
-    let mut setup = setup(definitions::SYSTEM_TRANSFER).unwrap();
-    let plan = plan(&setup, "system.token.transfer", &Address::default(), 2 * SOL, &setup.fee_payer.pubkey()).unwrap();
-    let signers = [&setup.fee_payer, &setup.from];
-    let span = plan.intents[0].span.clone();
-
-    let mut unasserted = plan.clone();
-    unasserted.transaction.instructions.remove(span.end);
-    let failed = send_plan(&mut setup.svm, &unasserted, &signers).unwrap_err();
-    assert!(failed.is(RegistryError::SpanPastEnd), "{failed}");
-
-    let mut elsewhere = plan.clone();
-    elsewhere.transaction.instructions[span.end].accounts[1].address = spec_address(&Keypair::new().pubkey());
-    let failed = send_plan(&mut setup.svm, &elsewhere, &signers).unwrap_err();
-    assert!(failed.is(RegistryError::WrongAssert), "{failed}");
-
-    let mut named = plan.clone();
-    let mut naming = named.transaction.instructions[span.start].clone();
-    naming.accounts.push(plan.transaction.instructions[span.end].accounts[1]);
-    named.transaction.instructions[span.start] = naming;
-    let failed = send_plan(&mut setup.svm, &named, &signers).unwrap_err();
-    assert!(failed.is(RegistryError::ScratchInSpan), "{failed}");
-
-    assert!(setup.svm.get_account(&setup.to.pubkey()).is_none());
-}
-
-/// The guarded accounts at the end of `begin_intent` must be the accounts that the span can
-/// change.
-#[test]
-fn refuses_guarded_accounts_that_the_span_does_not_change() {
-    let mut setup = setup(definitions::SYSTEM_TRANSFER).unwrap();
-    let mut plan =
-        plan(&setup, "system.token.transfer", &Address::default(), 2 * SOL, &setup.fee_payer.pubkey()).unwrap();
-    let verify = plan.intents[0].verify.unwrap();
-
-    plan.transaction.instructions[verify].accounts.last_mut().unwrap().address = spec_address(&Keypair::new().pubkey());
-    let failed = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap_err();
-
-    assert!(failed.is(RegistryError::WrongGuardedAccounts), "{failed}");
 }

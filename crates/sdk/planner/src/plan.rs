@@ -49,19 +49,21 @@ pub struct PlannedIntent {
     /// The interface's outputs, in order, in borsh.
     pub outputs: Vec<u8>,
     pub builder_simulations: usize,
-    /// The position of the intent's `begin_intent`, when the intent keeps it.
+    /// The position of the `execute` that holds the intent's step. Every intent of the plan shares it.
     pub verify: Option<usize>,
-    /// The positions of the instructions that the recipe built.
+    /// The position of the `execute`, or of the built instructions when no `execute` holds them.
     pub span: Range<usize>,
+    /// The instructions that the recipe built, which `execute` builds again and runs.
+    pub built: Vec<Instruction>,
+    /// The step of a `runs: direct` intent as a one-step `execute`, which the transaction does not
+    /// hold. A Vector call reads the step's arguments and accounts from it.
+    pub direct: Option<Instruction>,
     /// The signer's labels that the message prints, which `begin_inner_intent` takes as hints.
     pub labels: Option<crate::labels::PlannedLabels>,
     /// Each present signer input of the interface, in the interface's order.
     pub signer_inputs: Vec<SignerInput>,
     /// Each output that names a label kind, with its value, so a client can keep the account.
     pub kept_outputs: Vec<KeptOutput>,
-    /// The bytes of the guards that the registry writes or returns, zero when the intent keeps no
-    /// assertions. A program's check returns them only while they fit its return data.
-    pub guards_len: usize,
 }
 
 /// An output that the interface gives a label kind, such as a new multisig, and its value as text.
@@ -141,13 +143,18 @@ pub(crate) fn plan_message(header: &MessageHeader<'_>, parts: &[MessagePart]) ->
     format!("{intents}\n\nFee: {fee} SOL{from}\nNetwork: {cluster}")
 }
 
+/// Return data holds at most 1,024 bytes. A builder under CPI returns a larger result as its hash.
+const MAX_RETURN_DATA: usize = 1_024;
+
 /// What the recipe built: the instructions, the new accounts a builder signs for, and the outputs.
 pub(crate) struct Built {
     pub(crate) instructions: Vec<Instruction>,
     pub(crate) signers: Vec<Address>,
     pub(crate) outputs: Vec<u8>,
-    /// The canonical bumps of a builder's program addresses, which `begin_intent` passes back.
+    /// The canonical bumps of a builder's program addresses, which `execute` passes back.
     pub(crate) builder_bumps: Vec<u8>,
+    /// The build does not fit return data, so under `execute` the builder returns only its hash.
+    pub(crate) hashed_under_cpi: bool,
     /// The provider's transaction of a remote recipe that returns one.
     pub(crate) frozen: Option<FrozenTransaction>,
     /// The output intent of each intent output, in order.
@@ -171,6 +178,7 @@ impl Built {
             signers: Vec::new(),
             outputs: outputs.concat(),
             builder_bumps: Vec::new(),
+            hashed_under_cpi: false,
             frozen: None,
             output_intents: Vec::new(),
         })
@@ -211,17 +219,10 @@ impl Built {
             signers: Vec::new(),
             outputs: built.outputs,
             builder_bumps: built.stated,
+            hashed_under_cpi: built.len > MAX_RETURN_DATA,
             frozen: None,
             output_intents: Vec::new(),
         })
-    }
-
-    /// The role of each account of the instructions, in order, as a builder writes them.
-    pub(crate) fn roles(&self) -> Vec<u8> {
-        self.instructions
-            .iter()
-            .flat_map(|instruction| instruction.accounts.iter().map(|meta| u8::from(meta.role)))
-            .collect()
     }
 }
 
@@ -255,15 +256,24 @@ pub(crate) fn message_part<C: Chain>(
 
     Ok(match delivery {
         crate::Delivery::Registry => part,
-        crate::Delivery::BuiltOnly => MessagePart { details: unchecked(&part.details), ..part },
+        crate::Delivery::BuiltOnly => with_checked_line(part, "Checked: none (simulation only)"),
     })
 }
 
-fn unchecked(details: &str) -> String {
-    match details.split_once('\n') {
-        Some((_, builder)) => format!("Checked: none (simulation only)\n{builder}"),
-        None => "Checked: none (simulation only)".to_owned(),
-    }
+/// A `runs: direct` intent runs outside `execute`, so only a check that its accounts store runs,
+/// such as a Squads transaction's stored check.
+pub(crate) fn checked_by_store(part: MessagePart) -> MessagePart {
+    with_checked_line(part, "Checked: stored check only")
+}
+
+/// `part` with `checked` in place of the first line of its details.
+fn with_checked_line(part: MessagePart, checked: &str) -> MessagePart {
+    let details = match part.details.split_once('\n') {
+        Some((_, builder)) => format!("{checked}\n{builder}"),
+        None => checked.to_owned(),
+    };
+
+    MessagePart { details, ..part }
 }
 
 /// Each present signer input of the interface, in order, with the state of its account in `chain`

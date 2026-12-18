@@ -389,9 +389,9 @@ impl Compact {
     pub(super) fn stored_bytes(plan: &Plan) -> Result<&[u8], Failure> {
         let create = intents_registry_client::instruction_discriminator("vault_transaction_create");
         let data = plan
-            .transaction
-            .instructions
+            .intents
             .iter()
+            .flat_map(|intent| &intent.built)
             .find(|instruction| instruction.data.starts_with(&create))
             .map(|instruction| &instruction.data)
             .ok_or_else(|| failure("the proposal creates no vault transaction".to_owned()))?;

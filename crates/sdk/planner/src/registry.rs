@@ -1,14 +1,11 @@
-//! The `begin_intent` instruction of the registry program, as the planner builds it into a segment.
-//! `DESIGN.md`, section 4.6, gives its accounts and data.
-
-use sha2::{Digest as _, Sha256};
+//! The registry's accounts and arguments that the planner derives for each intent.
 
 use intents_engine::{AccountData, Chain, Recipe};
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
-use intents_spec::{AccountRole, Address, Intent};
+use intents_spec::{Address, Intent};
 
 use crate::output_intent::{borsh_len, PlannedOutputIntent};
-use crate::{AccountMeta, Instruction, Limit, PlanError};
+use crate::{Limit, PlanError};
 
 pub use intents_registry_client::REGISTRY_PROGRAM;
 pub(crate) use intents_spec::VERSION_HEADER_LEN;
@@ -17,153 +14,6 @@ pub(crate) const INSTRUCTIONS_SYSVAR: Address = Address([
     6, 167, 213, 23, 24, 123, 209, 102, 53, 218, 212, 4, 85, 253, 194, 192, 193, 36, 198, 143, 33, 86, 117, 165, 219,
     186, 203, 95, 8, 0, 0, 0,
 ]);
-
-/// What `begin_intent` reads, besides the recipe.
-pub(crate) struct BeginIntent<'v> {
-    /// The intent document, which is the instruction's data.
-    pub(crate) intent: &'v [u8],
-    /// The accounts of a builder's last round.
-    pub(crate) extra_accounts: &'v [Address],
-    /// The builder's role of each account of its instructions, in order. A static recipe has none.
-    pub(crate) builder_roles: Vec<u8>,
-    /// The interface's outputs, each in borsh, which `begin_intent` checks against the
-    /// implementation.
-    pub(crate) outputs: &'v [u8],
-    /// The canonical bump of each program address of the implementation, in implementation order.
-    pub(crate) bumps: &'v [u8],
-    /// The canonical bumps of a builder's program addresses, which the builder call names as
-    /// `{builder.bumps}`.
-    pub(crate) builder_bumps: &'v [u8],
-    /// The most that the rent payer spends on new accounts in the segment.
-    pub(crate) rent_cap: u64,
-    /// The Unix time after which `begin_intent` refuses to run.
-    pub(crate) expires_at: u64,
-    /// The accounts that the span can change, which the assertions guard.
-    pub(crate) guarded: &'v [Address],
-    /// The guarded accounts that a later segment writes. `begin_intent` names them writable, so
-    /// every simulation of a prefix of the transaction gives them the role that the whole
-    /// transaction gives them.
-    pub(crate) written_later: &'v [Address],
-    pub(crate) counts: SegmentCounts,
-    /// The output intent of each intent output, whose accounts end the accounts.
-    pub(crate) output_intents: &'v [PlannedOutputIntent],
-    /// The stated intent's build as a borsh `Vec<u8>`, or empty for a static recipe.
-    pub(crate) stated_build: &'v [u8],
-    pub(crate) program_data: &'v [Address],
-}
-
-/// The instructions of a segment after `begin_intent`, which `begin_intent` checks, so a signer
-/// can read the segment from the data: the built instructions, then `end_intent`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct SegmentCounts {
-    pub(crate) built: u8,
-}
-
-impl BeginIntent<'_> {
-    /// The accounts are the instructions sysvar, the fee payer, the rent payer, the two indexes, the
-    /// two version accounts, the fee payer's scratch account, the System program, the implementation's
-    /// account table, the extra accounts, and the guarded accounts. Each one is readonly, but the
-    /// scratch account, which `begin_intent` writes, and a guarded account that a later segment writes.
-    pub(crate) fn instruction(&self, recipe: &Recipe<'_>) -> Result<Instruction, PlanError> {
-        let payers = recipe.payers();
-        let [interface_index, implementation_index, interface_version, implementation_version] =
-            fixed_accounts(recipe)?;
-        let registry = [
-            INSTRUCTIONS_SYSVAR,
-            *payers.fee,
-            *payers.rent,
-            interface_index,
-            implementation_index,
-            interface_version,
-            implementation_version,
-        ];
-        let stated_indexes = stated_indexes(recipe)?;
-        let table_len = recipe.implementation().accounts()?.len();
-        let table = (0u8..)
-            .take(table_len)
-            .map(|account| recipe.address(intents_spec::Index::new(account)).copied().ok_or(PlanError::Unresolved))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let readonly = |address: Address| AccountMeta { address, role: AccountRole::Readonly };
-        let guarded = self.guarded.iter().map(|address| match self.written_later.contains(address) {
-            true => AccountMeta { address: *address, role: AccountRole::Writable },
-            false => readonly(*address),
-        });
-        let scratch = AccountMeta { address: scratch_address(payers.fee)?, role: AccountRole::Writable };
-        let accounts = registry
-            .into_iter()
-            .map(readonly)
-            .chain([scratch, readonly(crate::programs::SYSTEM_PROGRAM)])
-            .chain(table.into_iter().chain(self.extra_accounts.iter().copied()).map(readonly))
-            .chain(guarded)
-            .chain(
-                self.output_intents
-                    .iter()
-                    .flat_map(|output_intent| output_intent.accounts.iter().copied())
-                    .chain(stated_indexes.iter().flatten().copied())
-                    .chain(self.program_data.iter().copied())
-                    .map(readonly),
-            )
-            .collect();
-
-        Ok(Instruction { program: REGISTRY_PROGRAM, accounts, data: self.data(stated_indexes.is_some())? })
-    }
-
-    /// The Anchor discriminator, then the registry's `BeginIntentArgs` in borsh, which
-    /// `intents_spec::invocation::verify_args` reads back.
-    fn data(&self, stated: bool) -> Result<Vec<u8>, PlanError> {
-        let length = |bytes: &[u8]| u32::try_from(bytes.len()).map_err(|_| PlanError::too_long(bytes.len()));
-        let discriminator = begin_intent_discriminator();
-        let guarded = u8::try_from(self.guarded.len()).map_err(|_| PlanError::DoesNotFit {
-            limit: Limit::Accounts,
-            used: self.guarded.len(),
-            max: usize::from(u8::MAX),
-        })?;
-        let nested = nested(self.output_intents, stated.then_some(self.stated_build), self.program_data.len())?;
-
-        Ok([
-            &discriminator[..],
-            &length(self.intent)?.to_le_bytes(),
-            self.intent,
-            &length(&self.builder_roles)?.to_le_bytes(),
-            &self.builder_roles,
-            &length(self.outputs)?.to_le_bytes(),
-            self.outputs,
-            &length(self.bumps)?.to_le_bytes(),
-            self.bumps,
-            &length(self.builder_bumps)?.to_le_bytes(),
-            self.builder_bumps,
-            &self.rent_cap.to_le_bytes(),
-            &[guarded, self.counts.built],
-            &self.expires_at.to_le_bytes(),
-            &nested,
-        ]
-        .concat())
-    }
-}
-
-/// `end_intent`: the fee payer, which takes the scratch account's rent back, the scratch account, and
-/// the guarded accounts, which the guards read after the span. The fee payer comes first, so the
-/// guarded accounts leave it out.
-pub(crate) fn end_intent(fee_payer: &Address, guarded: &[Address]) -> Result<Instruction, PlanError> {
-    let fixed = [
-        AccountMeta { address: *fee_payer, role: AccountRole::WritableSigner },
-        AccountMeta { address: scratch_address(fee_payer)?, role: AccountRole::Writable },
-    ];
-    let guarded = guarded.iter().filter(|address| *address != fee_payer);
-    let guarded = guarded.map(|address| AccountMeta { address: *address, role: AccountRole::Readonly });
-
-    Ok(Instruction {
-        program: REGISTRY_PROGRAM,
-        accounts: fixed.into_iter().chain(guarded).collect(),
-        data: intents_spec::END_INTENT.to_vec(),
-    })
-}
-
-/// The registry's intent scratch account of `payer`.
-pub(crate) fn scratch_address(payer: &Address) -> Result<Address, PlanError> {
-    intents_registry_client::scratch_address(payer).map_err(|_| PlanError::NoRegistryAddress)
-}
 
 /// The registry's `nested` and `builder_program_data` in borsh. `nested` is empty with no
 /// output intent and no stated intent. `stated_build` is already a borsh `Vec<u8>`.
@@ -193,8 +43,8 @@ pub(crate) fn nested(
 }
 
 /// The interface index and the implementation index of the stated intent, whose approval
-/// `begin_intent` checks.
-fn stated_indexes(recipe: &Recipe<'_>) -> Result<Option<[Address; 2]>, PlanError> {
+/// `execute` checks.
+pub(crate) fn stated_indexes(recipe: &Recipe<'_>) -> Result<Option<[Address; 2]>, PlanError> {
     let Some(stated) = recipe.stated_intent()? else { return Ok(None) };
     let intent = intents_spec::Intent::parse(stated.document)?;
 
@@ -202,15 +52,6 @@ fn stated_indexes(recipe: &Recipe<'_>) -> Result<Option<[Address; 2]>, PlanError
         index_address(DocumentKind::Interface, intent.interface())?,
         index_address(DocumentKind::Implementation, intent.implementation())?,
     ]))
-}
-
-/// The Anchor discriminator of `begin_intent`: the first 8 bytes of the SHA-256 of
-/// `global:begin_intent`.
-pub(crate) fn begin_intent_discriminator() -> [u8; 8] {
-    let digest: [u8; 32] = Sha256::digest(b"global:begin_intent").into();
-    let [discriminator, ..] = digest.as_chunks::<8>().0 else { return [0; 8] };
-
-    *discriminator
 }
 
 /// The document in a version account, or `None` when the registry does not own the account.

@@ -11,7 +11,7 @@ use intents_program_testing::prepare;
 use intents_registry_client::{self as registry_client, IndexView};
 use intents_spec::builder::pin::BuilderPin;
 use intents_spec::chain::loader::program_data_slot;
-use intents_spec::invocation::verify_args::VerifyArgsView;
+use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::wire::{PodU16, SemverV1};
 use intents_spec::AccountRole;
 use registry::intent_args::BuilderRole;
@@ -230,9 +230,10 @@ fn an_approved_builder_pin_checks_the_deployment_before_the_builder_runs() {
     assert!(missing.is(RegistryError::BuilderDeployment), "{missing}");
 
     let accepted = prepare_verified(&setup, SOL).unwrap();
-    let begin = &accepted.transaction.instructions[accepted.intents[0].verify.unwrap()];
-    assert_eq!(begin.accounts.last().unwrap().address, program_data);
-    assert_eq!(VerifyArgsView::parse(&begin.data).unwrap().nested.accounts(), Ok(1));
+    let execute = &accepted.transaction.instructions[accepted.intents[0].verify.unwrap()];
+    assert!(execute.accounts.iter().any(|meta| meta.address == program_data));
+    let step = ExecuteArgsView::parse(&execute.data[8..]).unwrap().steps().next().unwrap().unwrap();
+    assert_eq!(step.nested().unwrap().accounts(), Ok(1));
     let inner = CheckCall::from_plan(&accepted, &[], &spec_address(&setup.from.pubkey())).unwrap();
     assert_eq!(inner.accounts.last().unwrap().address, program_data);
     send_plan(&mut setup.svm, &accepted, &signers).unwrap();

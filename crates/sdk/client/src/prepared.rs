@@ -69,5 +69,8 @@ pub fn plan_request<'a>(request: &'a CompiledPlan<'_>) -> PlanRequest<'a> {
         labels: request.labels,
         display_names: &[],
         delivery: request.delivery,
+        principal: None,
+        issued_at: 0,
+        relay_fee: None,
     }
 }

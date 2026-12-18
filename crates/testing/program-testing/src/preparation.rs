@@ -20,10 +20,9 @@ pub fn prepare_with_output_intents(
     prepare_request(svm, &request, Vec::new())
 }
 
-/// The instructions that the implementation built for the plan's first intent, without
-/// `begin_intent` and `end_intent` around them.
+/// The instructions that the implementation built for the plan's first intent.
 pub fn built(plan: &Plan) -> &[Instruction] {
-    plan.intents.first().and_then(|intent| plan.transaction.instructions.get(intent.span.clone())).unwrap_or_default()
+    plan.intents.first().map(|intent| intent.built.as_slice()).unwrap_or_default()
 }
 
 /// Runs the planner for one intent, answering each fetch and each simulation from `svm`.

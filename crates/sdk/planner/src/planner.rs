@@ -1,6 +1,9 @@
 //! The plan of one or more intents. Each intent is one segment of the transaction, planned in
-//! order, so each segment's simulations run the earlier segments first. The last simulation is the
-//! whole transaction, and its compute units set the budget.
+//! order, so each segment's simulations run the earlier segments first. Under registry delivery the
+//! steps of every segment share one `execute`. The last simulation is the whole transaction, and
+//! its compute units set the budget.
+
+use std::num::NonZeroU64;
 
 use intents_engine::{Chain, Payers, RENT_SYSVAR};
 use intents_spec::Address;
@@ -8,10 +11,11 @@ use intents_spec::Address;
 use crate::accounts::Overlay;
 use intents_render::MessagePart;
 
+use crate::execute::{BundleTerms, ExecuteStep};
 use crate::plan::{plan_message, MessageHeader, PlannedIntent};
 use crate::programs::{CLOCK_SYSVAR, CLOCK_UNIX_TIMESTAMP};
 use crate::projection::{Projected, Projection};
-use crate::segment::{Earlier, Segment, SegmentPlace, SegmentPlanner, SegmentStep};
+use crate::segment::{Delivered, Earlier, Segment, SegmentForm, SegmentPlace, SegmentPlanner, SegmentStep};
 use crate::{AccountMap, Budget, Instruction, IntentDocuments, Plan, PlanError, RequiredSignature, Simulation};
 use intents_compiler::Delivery;
 
@@ -32,6 +36,13 @@ pub struct PlanRequest<'a> {
     /// person chose. No message prints them (`DESIGN.md`, 4.5).
     pub display_names: &'a [intents_render::Name],
     pub delivery: Delivery,
+    /// The account whose scope governs the `execute`. Without one, the first step's first signer
+    /// input that pays nothing and existed.
+    pub principal: Option<Address>,
+    /// The start of the signed text's validity window, which `execute` carries for a check.
+    pub issued_at: u64,
+    /// Lamports from the principal to the fee payer, which `execute` carries.
+    pub relay_fee: Option<NonZeroU64>,
 }
 use crate::{FrozenTransaction, RemoteAnswer, RemoteCall, ShieldedCall, SimulationResult, Transaction};
 
@@ -70,34 +81,23 @@ pub struct Planner<'a> {
     cluster: Address,
     valid_for_seconds: u64,
     fixed_expires_at: Option<u64>,
-    /// The Unix time after which no `begin_intent` of the plan runs, once the clock is read.
-    expires_at: Option<u64>,
+    /// The terms of `execute`. Its expiry is set once the clock is read.
+    terms: BundleTerms,
+    clock_read: bool,
 
     intents: Vec<PlannedIntent>,
     messages: Vec<MessagePart>,
-    instructions: Vec<Instruction>,
+    /// The built instructions that run at the top level.
+    built: Vec<Instruction>,
+    /// The steps that one `execute` runs after `built`.
+    steps: Vec<ExecuteStep>,
+    direct: Option<ExecuteStep>,
     signatures: Vec<RequiredSignature>,
     after: AccountMap,
     last: Option<Measured>,
     frozen: Option<FrozenTransaction>,
     projection: Option<Projection>,
     projected: Vec<(Address, crate::Account)>,
-    /// The accounts that each planned segment guards, in plan order.
-    guarded: Vec<Vec<Address>>,
-    /// The accounts that a later segment writes and an earlier one names readonly. The plan starts
-    /// again once with them, so that the earlier segment guards them as `begin_intent` does.
-    written_later: Vec<Address>,
-    restart: Restart<'a>,
-}
-
-/// What `new` and its builders took, for a plan that starts again.
-#[derive(Clone)]
-struct Restart<'a> {
-    request: PlanRequest<'a>,
-    scratch: Address,
-    funder: Option<Address>,
-    spend: Option<(Vec<crate::ShieldedLeg>, Vec<crate::ShieldedLeg>)>,
-    done: bool,
 }
 
 /// The simulation of the transaction up to the end of the last planned segment.
@@ -112,7 +112,6 @@ struct Measured {
 impl<'a> Planner<'a> {
     /// `scratch` is any address that holds no account, where a builder simulation writes its result.
     /// A fresh random address keeps others from creating an account there first.
-    ///
     pub fn new(request: &PlanRequest<'a>, scratch: Address) -> Result<Self, PlanError> {
         let segments = request
             .intents
@@ -143,88 +142,44 @@ impl<'a> Planner<'a> {
             return Err(PlanError::ShieldedNotAlone);
         }
 
+        if segments.len() > 1 && segments.iter().any(|segment| segment.form == SegmentForm::Direct) {
+            return Err(PlanError::DirectNotAlone);
+        }
+
+        let terms = BundleTerms {
+            expires_at: 0,
+            issued_at: request.issued_at,
+            principal: request.principal,
+            relay_fee: request.relay_fee,
+        };
+
         Ok(Self {
             payers: request.payers,
             cluster,
             priority_fee_lamports: request.priority_fee_lamports,
             valid_for_seconds: request.valid_for_seconds,
-            expires_at: None,
             fixed_expires_at: request.expires_at,
+            terms,
+            clock_read: false,
             segments,
             intents: Vec::new(),
             messages: Vec::new(),
-            instructions: Vec::new(),
+            built: Vec::new(),
+            steps: Vec::new(),
+            direct: None,
             signatures: Vec::new(),
             after: AccountMap::default(),
             last: None,
             frozen: None,
             projection: None,
             projected: Vec::new(),
-            guarded: Vec::new(),
-            written_later: Vec::new(),
-            restart: Restart { request: request.clone(), scratch, funder: None, spend: None, done: false },
         })
-    }
-
-    /// Starts the plan again, once, with the accounts that a later segment writes. The caller's
-    /// fetched accounts stay valid, so it answers only the simulations and calls again.
-    fn start_again(&mut self, written_later: Vec<Address>) -> Result<(), PlanError> {
-        let restart = Restart { done: true, ..self.restart.clone() };
-        let mut fresh = Planner::new(&restart.request, restart.scratch)?;
-        fresh = match restart.funder {
-            Some(funder) => fresh.with_funder(funder),
-            None => fresh,
-        };
-        fresh = match &restart.spend {
-            Some((withdrawals, deposits)) => fresh.after_spend(withdrawals, deposits),
-            None => fresh,
-        };
-        fresh.segments.iter_mut().for_each(|segment| segment.written_later.clone_from(&written_later));
-        fresh.written_later = written_later;
-        fresh.restart = restart;
-        *self = fresh;
-
-        Ok(())
-    }
-
-    /// The accounts that `simulation`, the next segment's, writes, and that an earlier segment
-    /// names readonly without guarding them, with the ones that the plan already knows.
-    fn raised_by(&self, simulation: &Simulation) -> Vec<Address> {
-        let fee_payer = *self.payers.fee;
-        let later = simulation.transaction.instructions.get(self.instructions.len()..).unwrap_or_default();
-        let writes: Vec<Address> = later
-            .iter()
-            .flat_map(|instruction| &instruction.accounts)
-            .filter(|meta| meta.role.writable() && meta.address != fee_payer)
-            .map(|meta| meta.address)
-            .collect();
-
-        self.intents
-            .iter()
-            .zip(&self.guarded)
-            .flat_map(|(intent, guarded)| {
-                let span = self.instructions.get(intent.span.clone()).unwrap_or_default();
-                let writes = &writes;
-
-                span.iter()
-                    .flat_map(|instruction| &instruction.accounts)
-                    .filter(move |meta| !guarded.contains(&meta.address) && writes.contains(&meta.address))
-            })
-            .map(|meta| meta.address)
-            .fold(self.written_later.clone(), |mut raised, address| {
-                if !raised.contains(&address) {
-                    raised.push(address);
-                }
-
-                raised
-            })
     }
 
     /// The account that pays a builder simulation's fee and scratch rent. It defaults to the fee
     /// payer.
     pub fn with_funder(mut self, funder: Address) -> Self {
         self.segments.iter_mut().for_each(|segment| segment.funder = funder);
-        self.restart.funder = Some(funder);
         self
     }
 
@@ -233,7 +188,6 @@ impl<'a> Planner<'a> {
     /// withdrawals and its deposits.
     pub fn after_spend(mut self, withdrawals: &[crate::ShieldedLeg], deposits: &[crate::ShieldedLeg]) -> Self {
         self.projection = Some(Projection::new(withdrawals, deposits));
-        self.restart.spend = Some((withdrawals.to_vec(), deposits.to_vec()));
         self
     }
 
@@ -244,21 +198,20 @@ impl<'a> Planner<'a> {
     }
 
     pub fn next<C: Chain>(&mut self, chain: &C) -> Result<Step, PlanError> {
-        // Every `begin_intent` of the plan names one expiry, so the clock is read once, before any
-        // segment plans, in the same call as the first segment's accounts. The payer rules read the
+        // Every step of the plan names one expiry, so the clock is read once, before any segment
+        // plans, in the same call as the first segment's accounts. The payer rules read the
         // cluster's rent, so the Rent sysvar comes in the same call.
-        if self.expires_at.is_none() {
+        if !self.clock_read {
             let Some(clock) = chain.account(&CLOCK_SYSVAR) else {
                 return Ok(Step::Fetch(self.with_first_accounts(chain, &[CLOCK_SYSVAR, RENT_SYSVAR])?));
             };
-            let expires_at = match self.fixed_expires_at {
+            self.terms.expires_at = match self.fixed_expires_at {
                 Some(fixed) => fixed,
                 None => {
                     clock_unix_seconds(clock.data)?.checked_add(self.valid_for_seconds).ok_or(PlanError::BadClock)?
                 }
             };
-            self.expires_at = Some(expires_at);
-            self.segments.iter_mut().for_each(|segment| segment.expires_at = expires_at);
+            self.clock_read = true;
         }
 
         if let Some(projection) = self.projection.as_mut() {
@@ -275,32 +228,48 @@ impl<'a> Planner<'a> {
         }
 
         loop {
-            let Some(segment) = self.segments.get_mut(self.intents.len()) else {
-                return self.finish().map(|plan| Step::Done(Box::new(plan)));
-            };
+            if self.intents.len() == self.segments.len() {
+                return self.finish(chain).map(|plan| Step::Done(Box::new(plan)));
+            }
 
             let overlay = Overlay { after: &self.after, base: chain };
+            let instructions = self.instructions(&overlay)?;
             let fee = self.last.as_ref().map_or(0, |last| last.fee);
-            let earlier = Earlier { instructions: &self.instructions, fee, chain: &overlay, state: &self.projected };
+            let earlier = Earlier {
+                instructions: &instructions,
+                steps: &self.steps,
+                terms: &self.terms,
+                fee,
+                chain: &overlay,
+                state: &self.projected,
+            };
+            let segment = self.segments.get_mut(self.intents.len()).ok_or(PlanError::OutOfOrder)?;
 
             match segment.next(&earlier)? {
                 SegmentStep::Fetch(addresses) => return Ok(Step::Fetch(addresses)),
-                SegmentStep::Simulate(simulation) => {
-                    let raised = self.raised_by(&simulation);
-
-                    if raised.len() > self.written_later.len() && !self.restart.done {
-                        self.start_again(raised)?;
-
-                        return self.next(chain);
-                    }
-
-                    return Ok(Step::Simulate(simulation));
-                }
+                SegmentStep::Simulate(simulation) => return Ok(Step::Simulate(simulation)),
                 SegmentStep::Call(call) => return Ok(Step::Call(call)),
                 SegmentStep::Shield(call) => return Ok(Step::Shield(call)),
                 SegmentStep::Planned(segment) => self.add(*segment),
             }
         }
+    }
+
+    /// The transaction's instructions so far: the top-level built instructions, then one `execute`
+    /// of every step.
+    fn instructions<C: Chain>(&self, chain: &C) -> Result<Vec<Instruction>, PlanError> {
+        let steps: Vec<&ExecuteStep> = self.steps.iter().collect();
+        let execute = match steps.is_empty() {
+            true => None,
+            false => Some(self.terms.execute(self.payers, &steps, chain)?),
+        };
+
+        Ok(self.built.iter().cloned().chain(execute).collect())
+    }
+
+    /// A step of `execute`, or a program recipe, whose builder a stored check can run by CPI.
+    fn large_heap(&self) -> bool {
+        !self.steps.is_empty() || self.intents.iter().any(|intent| intent.builder.is_some())
     }
 
     /// `address` and, when nothing comes before the first segment, the accounts that its recipe
@@ -324,17 +293,25 @@ impl<'a> Planner<'a> {
         self.segments.get_mut(self.intents.len()).ok_or(PlanError::OutOfOrder)?.simulated(result)
     }
 
-    /// Appends the segment's instructions, and keeps the state after it for the next segment.
+    /// Keeps the segment's step or its built instructions, and the state after it for the next
+    /// segment. The `execute` follows every top-level built instruction.
     fn add(&mut self, segment: Segment) {
-        let onchain = segment.onchain;
-        let verify = onchain.verify.map(|verify| {
-            self.instructions.push(verify);
-            self.instructions.len().saturating_sub(1)
-        });
-        let start = self.instructions.len();
-        self.instructions.extend(segment.built);
-        let end = self.instructions.len();
-        self.instructions.extend(onchain.assert);
+        let start = self.built.len();
+        let (verify, span) = match segment.delivered {
+            Delivered::Execute(step) => {
+                self.steps.push(step);
+                (Some(start), start..start.saturating_add(1))
+            }
+            Delivered::Direct(step) => {
+                self.direct = Some(step);
+                self.built.extend(segment.built);
+                (None, start..self.built.len())
+            }
+            Delivered::BuiltOnly => {
+                self.built.extend(segment.built);
+                (None, start..self.built.len())
+            }
+        };
 
         let new_signatures: Vec<_> = segment
             .signatures
@@ -343,7 +320,6 @@ impl<'a> Planner<'a> {
             .collect();
         self.signatures.extend(new_signatures);
 
-        self.guarded.push(segment.observed.iter().map(|account| account.address).collect());
         self.after.update_observed(segment.observed);
         self.last = Some(Measured {
             fee: segment.fee,
@@ -353,12 +329,15 @@ impl<'a> Planner<'a> {
         });
         self.frozen = self.frozen.take().or(segment.frozen);
         self.messages.push(segment.message);
-        self.intents.push(PlannedIntent { verify, span: start..end, ..segment.intent });
+        self.intents.push(PlannedIntent { verify, span, ..segment.intent });
     }
 
     /// The last simulation ran the whole transaction, so it measures the budget. A provider's
     /// transaction keeps its own budget and priority fee, and is the whole plan.
-    fn finish(&mut self) -> Result<Plan, PlanError> {
+    fn finish<C: Chain>(&mut self, chain: &C) -> Result<Plan, PlanError> {
+        let overlay = Overlay { after: &self.after, base: chain };
+        let instructions = self.instructions(&overlay)?;
+        let direct = self.direct.as_ref().map(|step| self.terms.execute(self.payers, &[step], &overlay)).transpose()?;
         let last = self.last.take().ok_or(PlanError::OutOfOrder)?;
         let frozen = self.frozen.take();
 
@@ -368,16 +347,16 @@ impl<'a> Planner<'a> {
             ));
         }
 
+        if let [intent] = self.intents.as_mut_slice() {
+            intent.direct = direct;
+        }
+
         let transaction = match &frozen {
             Some(frozen) => frozen.transaction.clone(),
             None => Transaction {
                 fee_payer: *self.payers.fee,
-                instructions: core::mem::take(&mut self.instructions),
-                budget: Budget::measured(
-                    last.units_consumed,
-                    last.loaded_accounts_data_size,
-                    self.intents.iter().any(|intent| intent.builder.is_some()),
-                ),
+                instructions,
+                budget: Budget::measured(last.units_consumed, last.loaded_accounts_data_size, self.large_heap()),
                 priority_fee_lamports: self.priority_fee_lamports,
             },
         };
@@ -415,7 +394,6 @@ mod tests {
     const TO: &str = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
     const USDC: &str = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
     const TOKEN_PROGRAM: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-    const ASSOCIATED_TOKEN: &str = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
     const TOKEN_2022_PROGRAM: &str = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
     const ATA_RENT: u64 = 2_039_280;
     const SOL: u64 = 1_000_000_000;
@@ -501,7 +479,7 @@ mod tests {
             let mut planner = Planner::new(request, SCRATCH).unwrap();
             let _ = planner.next(&chain());
 
-            planner.expires_at
+            planner.clock_read.then_some(planner.terms.expires_at)
         };
 
         assert_eq!(expiry_after_first_step(&own), Some(NOW + own.valid_for_seconds));
@@ -607,34 +585,55 @@ mod tests {
         );
     }
 
-    /// `begin_intent` writes the guards before the two built instructions, and `end_intent`
-    /// evaluates them after, in the segment's one simulation.
-    #[test]
-    fn assertions_guard_the_segment() {
-        let documents = Compiled::compile(
-            include_str!("../../../../definitions/chewing.glass/implementations/splToken/transfer.json"),
-            include_str!("../../../../fixtures/intents/spl-token-transfer.json"),
-        );
-        let request = PlanRequest { delivery: crate::Delivery::Registry, ..request(&[&documents], 5_000) };
+    /// A registry plan, up to its final simulation and then planned.
+    fn registry_plan(documents: &Compiled) -> (Simulation, Plan) {
+        let request = PlanRequest { delivery: crate::Delivery::Registry, ..request(&[documents], 5_000) };
         let mut planner = Planner::new(&request, SCRATCH).unwrap();
         let mut accounts = chain();
 
-        let guarded = spl_final_simulation(&mut planner, &mut accounts);
-        let programs: Vec<_> = guarded.transaction.instructions.iter().map(|instruction| instruction.program).collect();
-        let registry = crate::registry::REGISTRY_PROGRAM;
-        assert_eq!(programs, [registry, account(ASSOCIATED_TOKEN), account(TOKEN_PROGRAM), registry]);
-        assert_eq!(
-            guarded.transaction.instructions.last().map(|assert| assert.data.as_slice()),
-            Some(&intents_spec::END_INTENT[..])
-        );
-
+        let simulated = simulation(answer_fetches(&mut planner, &mut accounts, spl_accounts(None)));
         planner.simulated(spl_result(400_000_000, SOL - 15_000 - ATA_RENT)).unwrap();
         let Ok(Step::Done(plan)) = planner.next(&accounts) else { panic!("the plan is done") };
 
-        assert_eq!(plan.intents[0].span, 1..3);
-        assert_eq!(plan.transaction.instructions.len(), 4);
+        (simulated, *plan)
+    }
+
+    /// The segment's one simulation is one `execute`, which builds the two instructions again and
+    /// runs them under the guards. A fully checked intent states no checks.
+    #[test]
+    fn a_registry_plan_is_one_execute() {
+        let (simulated, plan) = registry_plan(&Compiled::spl_transfer());
+        let [execute] = simulated.transaction.instructions.as_slice() else { panic!("one instruction") };
+
+        assert_eq!(execute.program, crate::registry::REGISTRY_PROGRAM);
+        assert!(execute.data.starts_with(&intents_spec::EXECUTE));
+        assert_eq!((plan.intents[0].verify, plan.intents[0].span.clone()), (Some(0), 0..1));
+        assert_eq!(plan.intents[0].built.len(), 2);
+        assert_eq!(plan.transaction.instructions.len(), 1);
+        assert_eq!(plan.transaction.budget.heap_size, Budget::MAXIMUM.heap_size);
         assert!(plan.message.contains("\nRent: up to 0.00203928 SOL"), "{}", plan.message);
-        assert!(!plan.message.contains("Checked:"), "a fully checked intent states no checks");
+        assert!(!plan.message.contains("Checked:"), "{}", plan.message);
+    }
+
+    /// A `runs: direct` intent runs its built instructions at the top level. It keeps its step as a
+    /// one-step `execute`, which the transaction does not hold, and its text names the check that
+    /// runs.
+    #[test]
+    fn a_direct_intent_plans_its_built_instructions() {
+        let implementation = include_str!(
+            "../../../../definitions/chewing.glass/implementations/splToken/transfer.json"
+        )
+        .replacen(r#""kind": "implementation","#, r#""kind": "implementation", "runs": "direct","#, 1);
+        let documents =
+            Compiled::compile(&implementation, include_str!("../../../../fixtures/intents/spl-token-transfer.json"));
+        let (simulated, plan) = registry_plan(&documents);
+        let intent = &plan.intents[0];
+
+        assert_eq!(simulated.transaction.instructions, intent.built);
+        assert_eq!(plan.transaction.instructions, intent.built);
+        assert_eq!((intent.verify, intent.span.clone()), (None, 0..2));
+        assert!(intent.direct.as_ref().is_some_and(|step| step.data.starts_with(&intents_spec::EXECUTE)));
+        assert!(plan.message.contains("\n\nChecked: stored check only\n"), "{}", plan.message);
     }
 
     fn builder_planner(documents: &Compiled) -> (Planner<'_>, AccountMap) {

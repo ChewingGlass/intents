@@ -172,8 +172,7 @@ impl Setup {
         let [intent] = plan.intents.as_slice() else { return Err(failure("expected one intent".into())) };
         let vector = spec_address(&self.wallet.address());
         let system = spec_address(&self.wallet.system_address());
-        let span =
-            plan.transaction.instructions.get(intent.span.clone()).ok_or_else(|| failure("missing span".into()))?;
+        let span = intent.built.as_slice();
         let signer = if span.iter().all(|ix| ix.program == spec_address(&VECTOR_ID)) { vector } else { system };
         let paid_writes = [vector, system];
         let raised_writes = if relay { &paid_writes[..] } else { core::slice::from_ref(&vector) };

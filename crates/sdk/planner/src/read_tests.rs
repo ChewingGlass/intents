@@ -291,6 +291,9 @@ fn a_plan_refuses_a_read_interface() {
         labels: None,
         display_names: &[],
         delivery: crate::Delivery::BuiltOnly,
+        principal: None,
+        issued_at: 0,
+        relay_fee: None,
     };
 
     assert!(matches!(Planner::new(&request, SCRATCH), Err(PlanError::ReadInterface)));

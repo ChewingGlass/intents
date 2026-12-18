@@ -338,6 +338,7 @@
       ]
     },
     "v4.execute": {
+      "runs": "direct",
       "builder": "build_execute_v1",
       "inputs": {
         "multisig": "accounts.multisig",

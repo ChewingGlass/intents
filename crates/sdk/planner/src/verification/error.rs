@@ -25,9 +25,6 @@ pub enum VerifyError {
     PrivateIntentUnknown(usize),
     /// The account is not the registry's version account of the document that the intent names.
     NotAVersion(Address),
-    /// The `begin_intent` at this position, or its `end_intent`, names a scratch account other than
-    /// the fee payer's scratch PDA.
-    WrongScratch(usize),
 }
 
 impl From<PlanError> for VerifyError {
@@ -53,12 +50,6 @@ impl core::fmt::Display for VerifyError {
                 "the begin_intent at {position} holds a private intent, and the caller knows none that it blanks"
             ),
             Self::NotAVersion(address) => write!(f, "{} is not the version account of its document", base58(address)),
-            Self::WrongScratch(position) => {
-                write!(
-                    f,
-                    "the segment of the begin_intent at {position} names another scratch account than the fee payer's"
-                )
-            }
         }
     }
 }

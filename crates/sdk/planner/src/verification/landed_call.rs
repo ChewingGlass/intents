@@ -21,7 +21,7 @@ use intents_spec::wire::DocumentKind;
 use intents_spec::{AccountRole, Address, Intent, SpecError};
 
 use crate::registry::{INSTRUCTIONS_SYSVAR, REGISTRY_PROGRAM};
-use crate::{AccountMeta, Instruction, PlanError};
+use crate::{AccountMeta, PlanError};
 
 use super::decode::{account, document, full_intent, Reader};
 use super::message::{output_intent_messages, part, state_recipe_accounts, Labeled, OutputIntentTexts, Rendering};
@@ -159,7 +159,7 @@ impl<'d> LandedCall<'d> {
     }
 
     pub fn rent_payer(&self) -> Option<Address> {
-        self.accounts.get(RENT_PAYER).map(|meta| meta.address)
+        self.accounts.get(CHECK_RENT_PAYER).map(|meta| meta.address)
     }
 
     /// The call with no hinted entry, so that its text prints no label of the book.
@@ -299,6 +299,21 @@ fn without_scope_accounts<C: Chain>(call: &LandedCall<'_>, chain: &C) -> Result<
     call.accounts.get(..kept).map(|kept| CheckedAccounts::Ready(kept.to_vec())).ok_or_else(bad)
 }
 
+/// A check's accounts as `begin_intent` orders them: the instructions sysvar, the fee payer, the
+/// rent payer, the two indexes, the two versions, the scratch account, the System program, then the
+/// recipe's accounts.
+const CHECK_RENT_PAYER: usize = 2;
+const CHECK_PAYERS_AND_DOCUMENTS: core::ops::Range<usize> = 1..7;
+const CHECK_RECIPE_ACCOUNTS: usize = 9;
+
+/// A check's accounts as the verifier reads a step's: without the sysvar, the scratch account and
+/// the System program.
+fn step_accounts(accounts: &[AccountMeta]) -> Vec<AccountMeta> {
+    let payers_and_documents = accounts.get(CHECK_PAYERS_AND_DOCUMENTS).unwrap_or_default();
+
+    payers_and_documents.iter().chain(accounts.get(CHECK_RECIPE_ACCOUNTS..).unwrap_or_default()).copied().collect()
+}
+
 /// A check's accounts as `begin_intent` orders them: the instructions sysvar, then `accounts`.
 fn check_accounts(accounts: &[Address]) -> Vec<AccountMeta> {
     let meta = |address: &Address| AccountMeta { address: *address, role: AccountRole::Readonly };
@@ -390,18 +405,17 @@ fn render_call<C: Chain>(
         CheckedAccounts::Ready(accounts) => accounts,
         CheckedAccounts::Missing(scope) => return Ok(LandedCallStep::Fetch(vec![scope])),
     };
-    let instruction = Instruction { program: REGISTRY_PROGRAM, accounts, data: Vec::new() };
     let verify = DecodedVerify {
         position: 0,
-        instruction: &instruction,
+        accounts: step_accounts(&accounts),
         intent: call.intent,
         outputs: call.outputs,
         bumps: call.bumps,
         rent_cap: call.rent_cap,
         expires_at: call.expires_at,
         nested: call.nested.clone(),
+        supplied: &[],
         segment: 0..1,
-        built: 1..1,
         recipe_accounts,
     };
     let [fee, rent] = [FEE_PAYER, RENT_PAYER].map(|index| account(&verify, index));

@@ -41,12 +41,12 @@ mod accounts;
 mod bound_output;
 mod builder_pins;
 mod error;
+mod execute;
 mod input_accounts;
 mod instruction;
 pub mod json;
 mod labels;
 mod landed;
-mod onchain;
 mod plan;
 mod planner;
 mod programs;
@@ -108,10 +108,10 @@ pub use shielded::{ShieldedCall, ShieldedCircuit, ShieldedLeg, ShieldedNote, Shi
 pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
 pub use transaction::{estimated_fee, Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM};
 pub use verifier::{
-    passed_output_intents, render_landed_call, render_legacy_landed_call, render_review_call, verify_transaction,
+    passed_steps, render_landed_call, render_legacy_landed_call, render_review_call, verify_transaction,
     verify_transaction_labeled, verify_transaction_labeled_with_fee, CallAuthorization, LandedCall, LandedCallStep,
-    MovementDirection, PassedOutputIntent, RenderedCall, ReviewedMovement, VerifiedIntent, VerifiedTransaction,
-    VerifyError, VerifyStep, LEGACY_REGISTRY_CALLS,
+    MovementDirection, PassedOutputIntent, PassedStep, RenderedCall, ReviewedMovement, VerifiedIntent,
+    VerifiedTransaction, VerifyError, VerifyStep, LEGACY_REGISTRY_CALLS,
 };
 
 pub use output_intent::IndexedInstructionsWriter;

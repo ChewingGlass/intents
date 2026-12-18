@@ -198,6 +198,7 @@ impl Built {
             signers: Vec::new(),
             outputs: bound_outputs(recipe, answered_outputs)?,
             builder_bumps: Vec::new(),
+            hashed_under_cpi: false,
             frozen: None,
             output_intents: Vec::new(),
         })
@@ -248,6 +249,7 @@ impl Built {
             signers,
             outputs,
             builder_bumps: Vec::new(),
+            hashed_under_cpi: false,
             frozen: Some(frozen),
             output_intents: Vec::new(),
         })

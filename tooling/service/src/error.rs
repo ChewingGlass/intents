@@ -157,6 +157,7 @@ impl From<PlanError> for ServiceError {
             | PlanError::ShieldedSpend
             | PlanError::ShieldedCircuit
             | PlanError::ShieldedNotAlone
+            | PlanError::DirectNotAlone
             | PlanError::NoNestedIntent
             | PlanError::OutputIntentDiffers
             | PlanError::OutputIntentRecipe

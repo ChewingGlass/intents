@@ -1,7 +1,7 @@
 use sha2::{Digest as _, Sha256};
 
 use intents_engine::{Chain, Payers, Recipe, Resolution};
-use intents_spec::{Address, RecipeKind};
+use intents_spec::{Address, RecipeKind, Runs};
 
 use crate::plan::{builder_program, Built};
 use crate::remote::{self, RemoteAnswer, RemoteBody};
@@ -10,7 +10,7 @@ use crate::simulation::{state_signing_accounts, BuilderAnswer, BuilderResult, St
 use crate::stated_build::{StatedBuildPlanner, StatedBuildStep};
 use crate::{Digests, IntentDocuments, PlanError, Simulation, SimulationResult};
 
-use super::{Earlier, SegmentPlace, SegmentPlanner, SegmentStep, State, MAX_BUILDER_ROUNDS};
+use super::{Earlier, SegmentForm, SegmentPlace, SegmentPlanner, SegmentStep, State, MAX_BUILDER_ROUNDS};
 /// What a segment would fetch now: whether its recipe resolves without more accounts, and the
 /// accounts that it names and the chain does not hold.
 pub(crate) struct FetchNeed {
@@ -37,6 +37,11 @@ impl<'a> SegmentPlanner<'a> {
         };
 
         let funder = *payers.fee;
+        let form = match (place.delivery, recipe.implementation().runs()?) {
+            (crate::Delivery::BuiltOnly, _) => SegmentForm::BuiltOnly,
+            (crate::Delivery::Registry, Runs::Direct) => SegmentForm::Direct,
+            (crate::Delivery::Registry, Runs::Execute) => SegmentForm::Execute,
+        };
 
         Ok(Self {
             recipe,
@@ -45,8 +50,7 @@ impl<'a> SegmentPlanner<'a> {
             digests,
             priority_fee_lamports,
             funder,
-            written_later: Vec::new(),
-            expires_at: 0,
+            form,
             scratch: place.scratch,
             labels: place.labels,
             display_names: place.display_names,

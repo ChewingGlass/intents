@@ -79,6 +79,9 @@ impl Documents {
             labels: None,
             display_names: &[],
             delivery: self.delivery,
+            principal: None,
+            issued_at: 0,
+            relay_fee: None,
         }
     }
 

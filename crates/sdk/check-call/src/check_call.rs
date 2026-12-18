@@ -1,40 +1,57 @@
 //! A plan's one intent as the registry's `begin_inner_intent` call, for a program that runs the
-//! intent's instructions by CPI (`DESIGN.md`, 4.7). The plan's `begin_intent` already holds every
-//! argument, so the call is that instruction's data and accounts, with the segment's instructions
-//! passed as data (`intents_spec::builder::IndexedInstructions`). `intents_spec::invocation::verify_args`
+//! intent's instructions by CPI (`DESIGN.md`, 4.7). The plan's step of `execute` already holds every
+//! argument, so the call is that step's data and accounts, with the built instructions passed as
+//! data (`intents_spec::builder::IndexedInstructions`). `intents_spec::invocation::verify_args`
 //! reads the arguments.
 
 use intents_guards::{guarded_addresses, Meta};
 use intents_planner::{
-    AccountMeta, IndexedInstructionsWriter, Instruction, Plan, PlannedLabels, SignerInput, SignerRole,
+    AccountMeta, IndexedInstructionsWriter, Instruction, Plan, PlannedIntent, PlannedLabels, SignerInput, SignerRole,
 };
-use intents_registry_client::{borsh_bytes, instruction_discriminator};
-use intents_spec::invocation::verify_args::{AccountCount, VerifyArgsView};
-use intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
+use intents_registry_client::{borsh_bytes, instruction_discriminator, scratch_address};
+use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
+use intents_spec::{AccountRole, Address, END_INTENT, EXECUTE, REGISTRY_PROGRAM};
 
 use crate::text;
 
-/// `begin_intent`'s instructions sysvar, then the fee payer, the rent payer, the two indexes, the
-/// two versions, the scratch account and the System program, which `begin_inner_intent` takes too.
-const BEGIN_FIXED_ACCOUNTS: usize = 9;
-const BEGIN_SCRATCH: usize = 7;
+/// The two indexes and the two versions start a step's accounts.
+const BEGIN_DOCUMENTS: usize = 4;
+const SYSTEM_PROGRAM: Address = Address([0; 32]);
 
-/// A plan of one intent, with its `begin_intent` and arguments.
-pub struct CheckablePlan<'p> {
-    plan: &'p Plan,
-    intent: &'p intents_planner::PlannedIntent,
-    position: usize,
-    arguments: VerifyArgsView<'p>,
+/// The one step of a plan's `execute`, with its accounts looked up by position. A direct intent
+/// keeps its step outside the transaction.
+struct PlannedStep<'p> {
+    args: StepView<'p>,
+    expires_at: u64,
+    fee_payer: Address,
+    rent_payer: Address,
+    /// The two indexes, the two versions, the recipe's accounts, then the nested intents' accounts.
+    accounts: Vec<AccountMeta>,
 }
 
-impl<'p> CheckablePlan<'p> {
-    pub fn new(plan: &'p Plan) -> Result<Self, String> {
-        let [intent] = plan.intents.as_slice() else { return Err("the plan holds one intent".to_owned()) };
-        let position = intent.verify.ok_or("the intent keeps no begin_intent")?;
-        let begin = plan.transaction.instructions.get(position).ok_or("no begin_intent")?;
-        let arguments = VerifyArgsView::parse(&begin.data).map_err(text)?;
+impl<'p> PlannedStep<'p> {
+    fn of(plan: &'p Plan, intent: &'p PlannedIntent) -> Result<Self, String> {
+        let at_verify = intent.verify.and_then(|position| plan.transaction.instructions.get(position));
+        let execute = at_verify.or(intent.direct.as_ref()).ok_or("the intent keeps no step of execute")?;
+        let data = execute.data.strip_prefix(&EXECUTE[..]).ok_or("the step is not in execute")?;
+        let args = ExecuteArgsView::parse(data).map_err(text)?;
+        let mut steps = args.steps();
+        let (Some(step), None) = (steps.next(), steps.next()) else { return Err("execute holds one step".to_owned()) };
+        let step = step.map_err(text)?;
+        let [fee_payer, rent_payer, _, remaining @ ..] = execute.accounts.as_slice() else {
+            return Err("execute has too few accounts".to_owned());
+        };
+        let account =
+            |position: &u8| remaining.get(usize::from(*position)).copied().ok_or("a position is past the accounts");
+        let accounts = step.accounts.iter().map(account).collect::<Result<_, _>>()?;
 
-        Ok(Self { plan, intent, position, arguments })
+        Ok(Self {
+            args: step,
+            expires_at: args.expires_at,
+            fee_payer: fee_payer.address,
+            rent_payer: rent_payer.address,
+            accounts,
+        })
     }
 }
 
@@ -104,7 +121,8 @@ impl CheckCall {
         pdas: &[Address],
         raised_writes: &[Address],
     ) -> Result<PdaSpan, String> {
-        let CheckablePlan { plan, intent, position, arguments } = CheckablePlan::new(plan)?;
+        let [intent] = plan.intents.as_slice() else { return Err("the plan holds one intent".to_owned()) };
+        let step = PlannedStep::of(plan, intent)?;
         let fee_payer = plan.transaction.fee_payer;
         let new_signers = new_signers(&intent.signer_inputs, pdas, &fee_payer)?;
 
@@ -116,30 +134,31 @@ impl CheckCall {
             );
         }
 
-        let instructions = &plan.transaction.instructions;
-        let begin = instructions.get(position).ok_or("no begin_intent")?;
+        if step.fee_payer != fee_payer {
+            return Err("the plan's fee payer is not the check's".to_owned());
+        }
 
-        let too_few = "begin_intent has too few accounts";
-        let fixed = begin.accounts.get(1..BEGIN_FIXED_ACCOUNTS).ok_or(too_few)?;
-        let scratch = begin.accounts.get(BEGIN_SCRATCH).ok_or(too_few)?.address;
-        let tail = begin.accounts.get(BEGIN_FIXED_ACCOUNTS..).ok_or(too_few)?;
-        let output_intents = arguments.nested.accounts().map_err(text)?;
-        let output_intent_start = tail.len().checked_sub(output_intents).ok_or("the output intents are wrong")?;
-        let (tail, output_intent_accounts) = tail.split_at(output_intent_start);
-        let chain_len =
-            tail.len().checked_sub(arguments.layout.guarded().count()).ok_or("the guarded count is wrong")?;
-        let built = built_span(&arguments, position)?;
-        let segment = instructions.get(built).ok_or("the segment is past the transaction")?;
+        let too_few = "the step has too few accounts";
+        let scratch = scratch_address(&fee_payer).map_err(text)?;
+        let meta = |address: Address| AccountMeta { address, role: AccountRole::Readonly };
+        let documents = step.accounts.get(..BEGIN_DOCUMENTS).ok_or(too_few)?;
+        let fixed = [meta(step.fee_payer), meta(step.rent_payer)]
+            .into_iter()
+            .chain(documents.iter().copied())
+            .chain([meta(scratch), meta(SYSTEM_PROGRAM)]);
+        let fixed: Vec<AccountMeta> = fixed.collect();
+        let nested = step.args.nested().map_err(text)?;
+        let output_intent_start = step.accounts.len().checked_sub(nested.accounts().map_err(text)?).ok_or(too_few)?;
+        let output_intent_accounts = step.accounts.get(output_intent_start..).ok_or(too_few)?;
+        let chain_end = BEGIN_DOCUMENTS.checked_add(step.args.chain_len.count()).ok_or(too_few)?;
+        let chain = step.accounts.get(BEGIN_DOCUMENTS..chain_end).ok_or(too_few)?;
+        let segment = intent.built.as_slice();
 
-        let guarded = if raised_writes.is_empty() {
-            tail.iter().skip(chain_len).map(|meta| meta.address).collect()
-        } else {
-            guarded_by_span(segment, raised_writes, &fee_payer)
-        };
-        let addresses = tail.iter().take(chain_len).map(|meta| meta.address).chain(guarded.iter().copied()).collect();
+        let guarded = guarded_by_span(segment, raised_writes, &fee_payer);
+        let addresses = chain.iter().map(|meta| meta.address).chain(guarded.iter().copied()).collect();
         let indexed = IndexedInstructionsWriter::new(addresses, segment.iter()).map_err(text)?;
 
-        let data = check_data(&arguments, chain_len, guarded.len(), &indexed, intent.labels.as_ref())?;
+        let data = check_data(&step, guarded.len(), &indexed, intent)?;
 
         let named = fixed.iter().map(|meta| meta.address).chain(indexed.addresses.iter().copied());
         let named: Vec<Address> = named.collect();
@@ -160,25 +179,14 @@ impl CheckCall {
                     || address == fee_payer
                     || address == scratch;
 
-                meta(address, role(writable, signs(&address)))
+                meta_with(address, role(writable, signs(&address)))
             })
-            .chain(extra.into_iter().map(|address| meta(address, role(false, signs(&address)))))
-            .chain(
-                output_intent_accounts.iter().map(|output_intent| meta(output_intent.address, AccountRole::Readonly)),
-            )
+            .chain(extra.into_iter().map(|address| meta_with(address, role(false, signs(&address)))))
+            .chain(output_intent_accounts.iter().map(|output_intent| meta(output_intent.address)))
             .collect::<Vec<_>>();
 
-        if accounts.first().map(|meta| meta.address) != Some(fee_payer) {
-            return Err("the plan's fee payer is not the check's".to_owned());
-        }
-
-        let check = Self {
-            data,
-            accounts,
-            expires_at: arguments.layout.expires_at(),
-            rent_cap_lamports: arguments.layout.rent_cap_lamports(),
-            new_signers,
-        };
+        let check =
+            Self { data, accounts, expires_at: step.expires_at, rent_cap_lamports: step.args.rent_cap, new_signers };
         let end = end_call(fee_payer, scratch, guarded);
 
         Ok(PdaSpan { check, end })
@@ -192,24 +200,31 @@ impl CheckCall {
     }
 }
 
+/// `begin_inner_intent`'s data: the step's arguments with the segment layout, the chain, the
+/// built instructions over the chain and the guarded accounts, the nested intents and the labels.
 fn check_data(
-    arguments: &VerifyArgsView<'_>,
-    chain_len: usize,
+    step: &PlannedStep<'_>,
     guarded: usize,
     indexed: &IndexedInstructionsWriter,
-    labels: Option<&PlannedLabels>,
+    intent: &PlannedIntent,
 ) -> Result<Vec<u8>, String> {
+    let args = &step.args;
+    let guarded = u8::try_from(guarded).map_err(|_| "too many guarded accounts")?;
+    let built = u8::try_from(intent.built.len()).map_err(text)?;
+
     Ok([
         &instruction_discriminator("begin_inner_intent")[..],
-        &vec_bytes(arguments.intent)?,
-        &vec_bytes(arguments.outputs)?,
-        &vec_bytes(arguments.bumps)?,
-        &vec_bytes(arguments.builder_bumps)?,
-        &arguments.layout.with_guarded(AccountCount::of_len(guarded).ok_or("too many guarded accounts")?),
-        &[u8::try_from(chain_len).map_err(text)?],
+        &vec_bytes(args.intent)?,
+        &vec_bytes(args.outputs)?,
+        &vec_bytes(args.bumps)?,
+        &vec_bytes(args.builder_bumps)?,
+        &args.rent_cap.to_le_bytes(),
+        &[guarded, built],
+        &step.expires_at.to_le_bytes(),
+        &[args.chain_len.get()],
         &vec_bytes(&indexed.bytes)?,
-        arguments.nested.bytes,
-        &PlannedLabels::check_argument(labels).map_err(text)?,
+        args.nested,
+        &PlannedLabels::check_argument(intent.labels.as_ref()).map_err(text)?,
     ]
     .concat())
 }
@@ -246,13 +261,13 @@ fn end_call(fee_payer: Address, scratch: Address, guarded: Vec<Address>) -> Inst
     let accounts = [fee_payer, scratch]
         .into_iter()
         .chain(guarded.into_iter().filter(|address| *address != fee_payer))
-        .map(|address| meta(address, AccountRole::Writable))
+        .map(|address| meta_with(address, AccountRole::Writable))
         .collect();
 
     Instruction { program: REGISTRY_PROGRAM, accounts, data: END_INTENT.to_vec() }
 }
 
-fn meta(address: Address, role: AccountRole) -> AccountMeta {
+fn meta_with(address: Address, role: AccountRole) -> AccountMeta {
     AccountMeta { address, role }
 }
 
@@ -267,15 +282,6 @@ fn role(writable: bool, signer: bool) -> AccountRole {
         (true, false) => AccountRole::Writable,
         (false, false) => AccountRole::Readonly,
     }
-}
-
-/// The built instructions, which follow `begin_intent` at `position`. The calling program runs
-/// them and then calls `end_intent` itself.
-fn built_span(arguments: &VerifyArgsView<'_>, position: usize) -> Result<core::ops::Range<usize>, String> {
-    let built = usize::from(arguments.layout.built());
-    let first = position.checked_add(1).ok_or("overflow")?;
-
-    Ok(first..first.checked_add(built).ok_or("overflow")?)
 }
 
 /// The union of the roles that the instructions of the segment give `address`.
