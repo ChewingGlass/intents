@@ -10,7 +10,9 @@ use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_guards::Meta;
 use intents_spec::builder::pin::BuilderPin;
-use intents_spec::builder::{Built as BuiltV1, BuiltAddress, HashedReady, IndexedInstruction, PassedAccountIndex};
+use intents_spec::builder::{
+    Built as BuiltV1, BuiltAddress, HashedReady, IndexedInstruction, IndexedMetaV1, PassedAccountIndex,
+};
 use pinocchio::cpi::{get_return_data, invoke_with_slice};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 
@@ -119,7 +121,7 @@ pub(crate) fn call_with<'a>(
     require!(*return_data.program_id() == call.program, RegistryError::BadBuilderResult);
 
     let built = match BuiltV1::parse(return_data.as_slice()) {
-        Ok(built) => listed(&built, &call.accounts),
+        Ok(built) => listed(&built, &call.accounts, &guarded_payers(called)),
         Err(_) => hashed(return_data.as_slice()),
     }?;
     recipe.check_bound_outputs(&built.outputs).map_err(|_| RegistryError::WrongOutputs)?;
@@ -127,20 +129,36 @@ pub(crate) fn call_with<'a>(
     Ok(built)
 }
 
-/// Each index of the build is a position in the builder call's `accounts`, or an inline address.
-fn listed(built: &BuiltV1<'_>, accounts: &[&AccountView]) -> Result<Built> {
+/// The fee payer, unless it signs the intent as a signer input or as the rent payer
+/// ([`Recipe::signing_addresses`]).
+fn guarded_payers(CalledRecipe { recipe, signer_inputs }: CalledRecipe<'_>) -> Vec<intents_spec::Address> {
+    let fee = *recipe.payers().fee;
+    let signs = recipe.signing_addresses(signer_inputs).any(|signer| *signer == fee);
+
+    [fee].into_iter().filter(|_| !signs).collect()
+}
+
+/// Each index of the build is a position in the builder call's `accounts`, or an inline address. A
+/// build names a guarded payer as a signer only through the rent payer's slot, the last account.
+fn listed(built: &BuiltV1<'_>, accounts: &[&AccountView], guarded: &[intents_spec::Address]) -> Result<Built> {
+    let rent_payer_slot = accounts.len().checked_sub(1);
     let address = |index: PassedAccountIndex| match built.locate(index, accounts) {
         Some(BuiltAddress::Account(view)) => Ok(spec_address(view.address())),
         Some(BuiltAddress::Inline(address)) => Ok(*address),
         None => Err(RegistryError::BadBuilderResult),
     };
+    let signs_for_a_payer = |meta: &IndexedMetaV1, address: &intents_spec::Address| {
+        meta.role().is_ok_and(|role| role.signer())
+            && Some(meta.account.position()) != rent_payer_slot
+            && guarded.contains(address)
+    };
     let instruction = |indexed: core::result::Result<IndexedInstruction<'_>, intents_spec::SpecError>| {
         let indexed = indexed.map_err(|_| RegistryError::BadBuilderResult)?;
         let metas = indexed.accounts.iter().map(|meta| {
-            Ok(Meta {
-                address: address(meta.account)?,
-                role: meta.role().map_err(|_| RegistryError::BadBuilderResult)?,
-            })
+            let address = address(meta.account)?;
+            require!(!signs_for_a_payer(meta, &address), RegistryError::UnexpectedSigner);
+
+            Ok(Meta { address, role: meta.role().map_err(|_| RegistryError::BadBuilderResult)? })
         });
 
         Ok(SpanInstruction {

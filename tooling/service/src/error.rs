@@ -178,6 +178,7 @@ impl From<PlanError> for ServiceError {
             | PlanError::NotTheSignersBook(_)
             | PlanError::BookRepeatsALabel(_)
             | PlanError::UnknownSigner(_)
+            | PlanError::PayerSigner(_)
             | PlanError::NoAccounts
             | PlanError::NoUnits
             | PlanError::BadTemplate

@@ -703,6 +703,20 @@ mod tests {
         assert!(planner.simulated(failed).is_err_and(|error| matches!(error, PlanError::Simulation { .. })));
     }
 
+    /// The placeholder is the only way that a build signs for a payer that is no signer input. A
+    /// build that names the fee payer at its address as a signer fails.
+    #[test]
+    fn a_build_that_signs_for_the_fee_payer_at_its_address_fails() {
+        let documents = Compiled::token_2022_transfer();
+        let mut planner = Planner::new(&request(&[&documents], 5_000), SCRATCH).unwrap();
+        let first = simulation(fetch(&mut planner, &mut chain(), |_| Some(mint(TOKEN_2022_PROGRAM))));
+        let call_accounts = u8::try_from(first.transaction.instructions[1].accounts.len()).unwrap();
+        let fee_payer = account(FEE_PAYER);
+
+        let signed = built_naming_inline(fee_payer, call_accounts, AccountRole::ReadonlySigner);
+        assert_eq!(planner.simulated(signed), Err(PlanError::PayerSigner(fee_payer)));
+    }
+
     #[test]
     fn a_builder_gets_four_rounds() {
         let documents = Compiled::token_2022_transfer();

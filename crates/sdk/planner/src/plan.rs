@@ -177,11 +177,22 @@ impl Built {
     }
 
     /// A builder's result. Each output that the implementation binds must be the address of its
-    /// account. The rent payer's placeholder becomes the rent payer.
+    /// account. The rent payer's placeholder becomes the rent payer. A build names the fee payer as a
+    /// signer only when it signs the intent ([`Recipe::signing_addresses`]).
     pub(crate) fn from_staged(recipe: &Recipe<'_>, built: StagedBuild) -> Result<Self, PlanError> {
         recipe.check_bound_outputs(&built.outputs)?;
 
         let payers = recipe.payers();
+        let signer_inputs = crate::remote::signer_inputs(recipe)?;
+        let fee_signs = recipe.signing_addresses(&signer_inputs).any(|signer| signer == payers.fee);
+        let guarded = |address: &Address| address == payers.fee && !fee_signs;
+        let metas = built.instructions.iter().flat_map(|instruction| &instruction.accounts);
+        let signed_payer = metas.filter(|meta| meta.role.signer()).find(|meta| guarded(&meta.address));
+
+        if let Some(meta) = signed_payer {
+            return Err(PlanError::PayerSigner(meta.address));
+        }
+
         let instructions = built
             .instructions
             .into_iter()

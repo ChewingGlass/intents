@@ -226,6 +226,20 @@ pub(crate) fn built_with_rent_payer(last: u8) -> SimulationResult {
     staged(ResultKind::Built, &[bytes_of(&header), &instruction].concat())
 }
 
+/// A `BuiltV1` result with one instruction of the call's first account, which names `inline` with
+/// `role`. A call of `call_accounts` accounts puts the inline address at that index.
+pub(crate) fn built_naming_inline(inline: Address, call_accounts: u8, role: AccountRole) -> SimulationResult {
+    let header = BuiltHeaderV1 {
+        kind: ResultKind::Built.into(),
+        outputs_len: PodU16::new(0),
+        stated_len: PodU16::new(0),
+        inline_count: 1,
+    };
+    let instruction = [1, 0, 1, 1, 0, call_accounts, u8::from(role), 9];
+
+    staged(ResultKind::Built, &[bytes_of(&header), &inline.0, &instruction].concat())
+}
+
 pub(crate) fn refused(code: &str, message: &str) -> SimulationResult {
     let lengths =
         [&[u8::try_from(code.len()).unwrap()][..], &PodU16::new(u16::try_from(message.len()).unwrap()).0].concat();

@@ -106,6 +106,8 @@ pub enum PlanError {
     },
     /// A signer is no payer, no signer input, and no account that a builder signs for.
     UnknownSigner(intents_spec::Address),
+    /// A build names the fee payer as a signer, and the fee payer does not sign the intent.
+    PayerSigner(intents_spec::Address),
     /// The result of the final simulation does not hold one account for each that it observes.
     NoAccounts,
     /// The final simulation reports no compute units, so the plan cannot set its budget.
@@ -247,6 +249,9 @@ impl fmt::Display for PlanError {
             ),
             Self::CheckFailed(check) => write!(f, "the simulation breaks a guarantee: {check}"),
             Self::UnknownSigner(address) => write!(f, "{} signs, and no role names it", base58(address)),
+            Self::PayerSigner(address) => {
+                write!(f, "a build names the fee payer {} as a signer, and it does not sign the intent", base58(address))
+            }
             Self::ClustersDiffer => f.write_str("the implementations of the plan are for different clusters"),
             Self::NotAnOrganization(address) => {
                 write!(f, "{} is not an organization of the registry", base58(address))
