@@ -2,7 +2,7 @@
 
 use anchor_lang::prelude::*;
 use intents_spec::registry::scope::{GUARD_CONFIG_SEED, GUARD_COUNTER_SEED};
-use intents_spec::Address as SpecAddress;
+use intents_spec::{Address as SpecAddress, REGISTRY_PROGRAM};
 
 mod config;
 mod counter;
@@ -12,6 +12,7 @@ pub use config::*;
 pub use counter::*;
 pub use registry_scope::*;
 
+pub const REGISTRY: Address = Address::new_from_array(REGISTRY_PROGRAM.0);
 pub const VERSION: u8 = 1;
 pub const MAX_MINTS: usize = 8;
 pub const MAX_TIMINGS: usize = 8;

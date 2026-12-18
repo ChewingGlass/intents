@@ -10,5 +10,6 @@ pub mod message_coverage;
 pub mod mint;
 pub(crate) mod post_condition;
 pub(crate) mod refs;
+pub(crate) mod result_value;
 pub(crate) mod role;
 pub(crate) mod value_type;

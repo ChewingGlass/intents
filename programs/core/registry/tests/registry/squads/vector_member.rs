@@ -6,17 +6,13 @@ use anchor_v2_testing::litesvm::types::TransactionMetadata;
 use intents_builder::BuildError;
 use intents_spec::registry::scope::Scope;
 use intents_spec::registry::vector_identity::VectorScope;
-use intents_spec::wire::PodU32;
-use intents_spec::Intent;
 use intents_vector_text::VectorTextError;
 use registry::instruction as ix;
 use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs};
-use scope_guard::state::TimingRule;
-use scope_guard::GuardError;
 
 use crate::intents::{spec_address, Published, VerifyAccounts};
 use crate::svm::{send, SOL};
-use crate::vector::guard::{cap, guarded_owner, Guarded};
+use crate::vector::guard::guarded_owner;
 use crate::vector::scope::{capped, entry, install, Scopes};
 use crate::vector::{
     self as fixture, mldsa44, open_owner, system_address, use_signature, verify_error, TextTransaction,
@@ -26,21 +22,12 @@ use super::*;
 
 pub(super) enum Wallet {
     Plain(Box<fixture::Setup>),
-    Guarded(Box<Guarded>),
 }
 
 impl Wallet {
     pub(super) fn setup(&mut self) -> &mut fixture::Setup {
         match self {
             Self::Plain(setup) => setup.as_mut(),
-            Self::Guarded(guarded) => &mut guarded.setup,
-        }
-    }
-
-    pub(super) fn guarded(&mut self) -> Result<&mut Guarded, Failure> {
-        match self {
-            Self::Guarded(guarded) => Ok(guarded),
-            Self::Plain(_) => Err(failure("the wallet has no guard".to_owned())),
         }
     }
 }
@@ -48,7 +35,6 @@ impl Wallet {
 pub(super) enum Scoping {
     Open,
     Scope(Vec<ScopeEntryArgs>),
-    Guarded,
     MlDsa44,
 }
 
@@ -70,13 +56,11 @@ impl Member {
     pub(super) fn with_permissions(scoping: Scoping, permissions: u8) -> Result<Self, Failure> {
         let (owner, scope) = match scoping {
             Scoping::Open | Scoping::MlDsa44 => (open_owner(), VectorScope::Own),
-            Scoping::Scope(_) | Scoping::Guarded => {
-                (guarded_owner(), VectorScope::Shared(spec_address(&Scopes::new().key)))
-            }
+            Scoping::Scope(_) => (guarded_owner(), VectorScope::Shared(spec_address(&Scopes::new().key))),
         };
         let voter = match scoping {
             Scoping::MlDsa44 => mldsa44::voter(ML_SEED),
-            Scoping::Open | Scoping::Scope(_) | Scoping::Guarded => system_address(&owner, scope),
+            Scoping::Open | Scoping::Scope(_) => system_address(&owner, scope),
         };
         let ml_seed = matches!(scoping, Scoping::MlDsa44).then_some(ML_SEED);
         let mut squads = setup(&voter, permissions)?;
@@ -99,7 +83,6 @@ impl Member {
                 install(&mut vector, guarded_owner(), scope.key)?;
                 Wallet::Plain(Box::new(vector))
             }
-            Scoping::Guarded => Wallet::Guarded(Box::new(Guarded::around(vector)?)),
         };
         let mut member = Self { squads, wallet, ml_seed };
         member.swap_svm();
@@ -343,38 +326,6 @@ fn an_ml_dsa_44_member_pays_the_relay_fee_that_it_signed() {
     member.land_paid(&plan, fee).unwrap();
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
     assert_eq!(before - lamports(&member.squads.svm, &voter), fee.get());
-}
-
-#[test]
-fn a_guarded_vector_member_runs_the_same_flow() {
-    let mut member = Member::new(Scoping::Guarded).unwrap();
-    member.with_wallet(|wallet| wallet.guarded()?.set_rules(&[cap(Address::default(), SOL)], &[])).unwrap();
-
-    member.propose(NEXT_INDEX).unwrap();
-    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
-    member.vote(Vote::Execute, NEXT_INDEX).unwrap();
-    assert_eq!(member.transferred(), SOL);
-}
-
-#[test]
-fn a_guard_cooldown_spaces_the_votes_of_a_vector_member() {
-    let mut member = Member::new(Scoping::Guarded).unwrap();
-    member.propose(NEXT_INDEX).unwrap();
-    let plan = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
-    let planned = plan.intents.first().unwrap();
-    let interface = scope_guard::interface_key(Intent::parse(&planned.intent).unwrap().interface());
-    let cooldown = TimingRule { interface, delay: PodU32::new(0), cooldown: PodU32::new(12) };
-    member.with_wallet(|wallet| wallet.guarded()?.set_rules(&[cap(Address::default(), SOL)], &[cooldown])).unwrap();
-    member.propose(SECOND_INDEX).unwrap();
-
-    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
-    let refused = member.vote(Vote::Approve, SECOND_INDEX).unwrap_err();
-    assert!(refused.is(GuardError::Cooldown), "{refused}");
-    assert_eq!(proposal_status(&member.squads, SECOND_INDEX), Some(ACTIVE));
-
-    member.advance_seconds(12);
-    member.vote(Vote::Approve, SECOND_INDEX).unwrap();
-    assert_eq!(proposal_status(&member.squads, SECOND_INDEX), Some(APPROVED));
 }
 
 #[test]

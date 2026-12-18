@@ -46,3 +46,11 @@ pub struct Zero9(pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
 pub struct Zero10(pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero);
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+pub struct Zero16(pub Zero10, pub Zero6);
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+pub struct Zero24(pub Zero10, pub Zero10, pub Zero4);

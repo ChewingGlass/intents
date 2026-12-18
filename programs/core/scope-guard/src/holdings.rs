@@ -6,12 +6,21 @@ use intents_guards::{sol_controllers, GuardedAccount};
 use intents_spec::chain::token::{DelegationState, TokenAccount, TokenProgram, TOKEN_2022_PROGRAM, WRAPPED_SOL};
 use intents_spec::wire::PodU64;
 use intents_spec::Address as SpecAddress;
+use vector_signer::VectorAccount;
 
-use crate::authenticate::{system_wallet, VECTOR};
 use crate::code::{CloseAuthority, CloseAuthorityCode, TokenKind, TokenKindCode};
 use crate::state::{address, Holding};
 
 pub const SOL: SpecAddress = SpecAddress([0; 32]);
+const VECTOR: Address = Address::new_from_array(crate::CLUSTER.vector().0);
+
+/// The system PDA that signs for `vector`, or an error when the account is not a Vector account.
+fn system_wallet(vector: &AccountView, data: &[u8]) -> Result<Address> {
+    let header = VectorAccount::load(data)?;
+    let seeds = [vector.address().as_ref(), core::slice::from_ref(&header.system_bump)];
+
+    Address::create_program_address(&seeds, &VECTOR).map_err(|_| ProgramError::InvalidAccountData)
+}
 
 pub struct HoldingReader;
 
@@ -127,8 +136,8 @@ impl Loss {
 pub struct Losses(Vec<Loss>);
 
 impl Losses {
-    pub fn new(outflow: u64) -> Self {
-        Self(alloc::vec![Loss { exposed: u128::from(outflow), ..Loss::of(SOL) }])
+    pub fn new(relay_fee: u64) -> Self {
+        Self(alloc::vec![Loss { exposed: u128::from(relay_fee), ..Loss::of(SOL) }])
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Loss> {
@@ -251,7 +260,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wallet_assignment_and_post_span_outflow_are_both_losses() {
+    fn a_wallet_assignment_and_the_relay_fee_are_both_losses() {
         let before = Holding { lamports: PodU64::new(25), ..Holding::zeroed() };
         let mut losses = Losses::new(2);
         losses.track(&before, &Holding::zeroed()).unwrap();
