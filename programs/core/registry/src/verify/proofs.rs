@@ -32,7 +32,7 @@ fn a_cpi_signer_is_an_allowed_signer() {
 /// A supplied role passes only when it is the built role, or the built role with the signer flag at
 /// the authority. So a direct op's calls never gain a write, and never sign as another account.
 #[kani::proof]
-#[kani::unwind(4)]
+#[kani::unwind(34)]
 fn direct_roles_raise_only_the_authority() {
     let built = Meta { address: any_address(), role: AccountRole::new(kani::any(), kani::any()) };
     let supplied = Meta { address: any_address(), role: AccountRole::new(kani::any(), kani::any()) };
