@@ -1,9 +1,7 @@
-mod begin_flow_step;
 mod expand;
 mod initialize_pause;
 mod verify;
 
-pub use begin_flow_step::*;
 pub use expand::*;
 pub use initialize_pause::*;
 pub use verify::*;
@@ -11,7 +9,7 @@ pub use verify::*;
 use anchor_lang::prelude::*;
 use intents_vector_text::transaction::Transaction;
 
-/// `Verify` and `BeginFlowStep` read the transaction around them, so they refuse a CPI.
+/// `Verify` reads the transaction around it, so it refuses a CPI.
 #[inline]
 pub fn require_top_level() -> Result<()> {
     require!(solana_instruction::syscalls::get_stack_height() == 1, ProgramError::InvalidInstructionData);

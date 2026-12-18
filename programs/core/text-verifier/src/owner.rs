@@ -11,10 +11,17 @@ use intents_vector_text::wallet::Identity;
 
 use crate::{Envelopes, SignatureScheme, VerifierProgram};
 
-pub struct OwnerSignature<'a> {
+/// The owner's signature as the data of `Verify` holds it, before the accounts name a buffer.
+pub struct SignedRequest<'a> {
     pub envelope: Envelope<'a>,
     pub signature: &'a [u8],
-    pub buffer: Option<SignatureBuffer<'a>>,
+    pub held: HeldSignature,
+}
+
+pub struct OwnerSignature<'a> {
+    envelope: Envelope<'a>,
+    signature: &'a [u8],
+    buffer: Option<SignatureBuffer<'a>>,
 }
 
 /// A signature buffer that the request names, and the length of the signature that it must hold.
@@ -25,15 +32,10 @@ pub struct SignatureBuffer<'a> {
 }
 
 impl OwnerSignature<'_> {
-    /// Reads the key from `vector` again, because the intent path calls the registry after it reads
-    /// the wallet, and a CPI refuses a writable account that is borrowed.
+    /// Reads the key from `vector` only now, so that no borrow of the wallet spans the registry CPI.
     pub fn check<P: VerifierProgram>(&self, vector: &AccountView, parts: &[&[u8]]) -> Result<()> {
         let data = vector.try_borrow()?;
-
-        self.check_identity::<P>(&Identity::of_verifier(&data, &P::DEPLOYMENT, P::Scheme::KEY_LEN)?, parts)
-    }
-
-    pub fn check_identity<P: VerifierProgram>(&self, identity: &Identity<'_>, parts: &[&[u8]]) -> Result<()> {
+        let identity = Identity::of_verifier(&data, &P::DEPLOYMENT, P::Scheme::KEY_LEN)?;
         let Some(buffer) = self.buffer else {
             return verify_owner::<P::Scheme>(identity.key, identity.added, self.envelope, parts, self.signature);
         };
@@ -76,21 +78,25 @@ pub fn verify_owner<S: SignatureScheme>(
     }
 }
 
-/// The accounts after the nonce slot, without the signature buffer that `held` names.
+/// The owner's signature, and the accounts after the nonce slot without the signature buffer.
 pub struct SignatureInputs<'a> {
+    pub owner: OwnerSignature<'a>,
     pub remaining: &'a [AccountView],
-    pub buffer: Option<SignatureBuffer<'a>>,
 }
 
-impl<'a> SignatureInputs<'a> {
-    pub fn read(held: HeldSignature, accounts: &'a [AccountView]) -> Result<Self> {
-        match held {
-            HeldSignature::Inline(_) => Ok(Self { remaining: accounts, buffer: None }),
+impl<'a> SignedRequest<'a> {
+    /// Takes the signature buffer that `held` names from the start of `accounts`.
+    pub fn read_buffer(self, accounts: &'a [AccountView]) -> Result<SignatureInputs<'a>> {
+        let (buffer, remaining) = match self.held {
+            HeldSignature::Inline(_) => (None, accounts),
             HeldSignature::Buffer(len) => {
                 let (view, remaining) = accounts.split_first().ok_or(ProgramError::NotEnoughAccountKeys)?;
 
-                Ok(Self { remaining, buffer: Some(SignatureBuffer { view, len }) })
+                (Some(SignatureBuffer { view, len }), remaining)
             }
-        }
+        };
+        let Self { envelope, signature, .. } = self;
+
+        Ok(SignatureInputs { owner: OwnerSignature { envelope, signature, buffer }, remaining })
     }
 }

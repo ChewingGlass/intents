@@ -28,6 +28,7 @@ intents-vector-text = { path = "../../../crates/core/vector-text" }
 text-verifier = { path = "../text-verifier" }
 
 [dev-dependencies]
+intents-spec.workspace = true
 vector-interface = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", default-features = false }
 vector-signer = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", default-features = false }
 

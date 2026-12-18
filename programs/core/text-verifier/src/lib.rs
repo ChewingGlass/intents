@@ -13,13 +13,11 @@ extern crate alloc;
 
 mod cancel;
 pub mod error;
-mod flow;
 pub mod instructions;
 mod intent;
 mod owner;
 mod program;
-mod scope;
-mod span;
+mod registry;
 pub mod state;
 
 pub use owner::verify_owner;
@@ -74,5 +72,5 @@ pub const NO_PROGRAM: Address = Address::new_from_array([0; 32]);
 #[doc(hidden)]
 pub mod __private {
     pub use intents_vector_text::transaction::INSTRUCTIONS_SYSVAR;
-    pub use intents_vector_text::{Cluster, REGISTRY};
+    pub use intents_vector_text::Cluster;
 }

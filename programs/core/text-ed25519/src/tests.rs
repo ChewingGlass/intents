@@ -2,7 +2,7 @@
 //! build.
 
 use anchor_lang::Discriminator;
-use intents_vector_text::flow::BEGIN_FLOW_STEP;
+use intents_spec::registry::{CHECK_DIRECT_V1, CHECK_RENDER_V1};
 use intents_vector_text::vector::{
     IdentityBytes, NonceAccount, VectorHeader, ADVANCE, CLOSE, CLOSE_NONCE, IDENTITY_OFFSET, KEY_LEN_OFFSET, MIGRATE,
     PASSTHROUGH, VECTOR_SEED, WITHDRAW,
@@ -15,12 +15,19 @@ use crate::instruction;
 #[test]
 fn each_discriminator_keeps_its_byte() {
     assert_eq!(instruction::Verify::DISCRIMINATOR, &[0]);
-    assert_eq!(instruction::BeginFlowStep::DISCRIMINATOR, &[BEGIN_FLOW_STEP]);
     assert_eq!(instruction::InitializePause::DISCRIMINATOR, &[0x80]);
     assert_eq!(instruction::Pause::DISCRIMINATOR, &[0x81]);
     assert_eq!(instruction::Unpause::DISCRIMINATOR, &[0x82]);
     assert_eq!(instruction::SetPauseAuthority::DISCRIMINATOR, &[0x83]);
     assert_eq!(instruction::SetPauseAdmin::DISCRIMINATOR, &[0x84]);
+}
+
+/// The verifier calls these registry instructions. The registry keeps them for the life of every
+/// frozen verifier.
+#[test]
+fn the_registry_checks_keep_their_discriminators() {
+    assert_eq!(CHECK_RENDER_V1, [63, 2, 176, 116, 207, 127, 166, 18]);
+    assert_eq!(CHECK_DIRECT_V1, [39, 123, 146, 141, 218, 98, 39, 186]);
 }
 
 #[test]

@@ -4,6 +4,7 @@ use intents_vector_text::signature::HeldSignature;
 use intents_vector_text::transaction::Transaction;
 
 use super::own_data;
+use crate::owner::SignedRequest;
 use crate::{cancel, intent, SignatureScheme, VerifierProgram};
 
 /// The accounts of Vector's `Verify` that the handler reads.
@@ -22,21 +23,23 @@ pub trait VerifyAccountsStruct: Bumps {
 pub const VERIFY_ACCOUNTS_LEN: usize = 3;
 
 /// Vector's `Verify`: the owner signed the text of this transaction at the wallet's nonce. The
-/// `Advance` right after it moves the nonce. An empty invocation marks a cancel, which moves the
-/// nonce and runs nothing. The pause and `intent::IntentAccounts`, or `cancel::CancelAccounts`,
-/// follow the accounts of `Verify`.
+/// `Advance` right after it moves the nonce. The head of the data names the request. An intent
+/// runs the `Passthrough` after the `Advance`, and a registry check renders its text. A cancel moves
+/// the nonce, and a relayed cancel also pays the relay fee. The pause and `intent::IntentAccounts`,
+/// or `cancel::CancelAccounts`, follow the accounts of `Verify`.
 pub fn verify<P: VerifierProgram, A: VerifyAccountsStruct>(ctx: &mut Context<A>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let accounts = ctx.accounts.verify_accounts();
     let sysvar = accounts.instructions.try_borrow()?;
     let transaction = Transaction::read(&sysvar)?;
-    let data = own_data(&transaction, &P::ID, 0)?;
-    let data = VerifyData::read(data)?;
+    let data = VerifyData::read(own_data(&transaction, &P::ID, 0)?)?;
     let held = held_signature::<P>(&data, &remaining);
+    let args = data.args(held.inline_len())?;
+    let signed = SignedRequest { envelope: args.envelope, signature: args.signature, held };
 
-    match data.args(held.inline_len())?.request()? {
-        Request::Intent(args) => intent::verify::<P>(&accounts, &remaining, &transaction, args, held),
-        Request::Cancel(args) => cancel::verify::<P>(&accounts, &remaining, &transaction, args, held),
+    match args.request {
+        Request::Intent(request) => intent::verify::<P>(&accounts, &remaining, &transaction, request, signed),
+        Request::Cancel { relay_text } => cancel::verify::<P>(&accounts, &remaining, &transaction, relay_text, signed),
     }
 }
 

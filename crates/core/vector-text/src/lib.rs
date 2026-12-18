@@ -1,11 +1,11 @@
 //! Text authorization for Blueshift's Vector program: the parsing and the text that the verifiers
 //! `text-ed25519` and `text-mldsa44` share. A verifier reads its accounts, calls the registry and
 //! checks the owner's signature. This crate reads the bytes that the verifier gives it: the
-//! instruction data, the instructions sysvar, the Vector accounts and the registry documents.
-//! It holds no account and calls no program.
+//! instruction data, the instructions sysvar and the Vector accounts. It holds no account and calls
+//! no program.
 //!
-//! The registry and each client build the same text from `text` and the spec's message window and
-//! scope rules: the lines after the intent's part, the validity window and the scope rules.
+//! The registry renders and checks the part of the text that names the calls. This crate writes
+//! the lines after it: the network and the nonce, and the cancel text.
 //!
 //! An item that no program calls builds only off chain, under `cfg(not(target_os = "solana"))`.
 //! A program that calls one does not compile.
@@ -15,21 +15,14 @@
 
 extern crate alloc;
 
-pub mod accounts;
 pub mod args;
-pub mod cancel;
-pub mod compact;
+pub mod calls;
 mod error;
 #[cfg(not(target_os = "solana"))]
 mod execution;
-pub mod flow;
-pub mod operation;
 pub mod passthrough;
-mod relay;
-mod scope_key;
 pub mod shape;
 pub mod signature;
-mod span;
 pub mod text;
 pub mod transaction;
 pub mod vector;
@@ -41,13 +34,12 @@ pub use error::VectorTextError;
 #[cfg(not(target_os = "solana"))]
 pub use execution::has_execution_commitment;
 pub use intents_spec::chain::cluster::Cluster;
-pub use intents_spec::registry::scope_rule::{ExactVersion, ScopeError, ScopeKind, ScopeRule};
 #[cfg(not(target_os = "solana"))]
 pub use intents_spec::CLOCK_SKEW_SECONDS;
 pub use intents_spec::{MessageAge, MessageWindow, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS};
-pub use relay::SYSTEM_TRANSFER;
-pub use scope_key::{candidate_keys, implementation_key, interface_key, organization_key, wrapper_key};
-pub use text::{vector_cancel_message, vector_message_suffix, vector_relay_message, vector_rent_block, RelayFee};
+#[cfg(not(target_os = "solana"))]
+pub use text::RelayFee;
+pub use text::{vector_cancel_message, vector_message_suffix};
 
 pub const REGISTRY: Address = Address::new_from_array(intents_spec::REGISTRY_PROGRAM.0);
 pub const VECTOR_ID: Address = Address::new_from_array(Cluster::Mainnet.vector().0);
