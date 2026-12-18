@@ -37,6 +37,25 @@
               "offset": "162"
             }
           }
+        },
+        "result": {
+          "writable": true,
+          "result": true,
+          "address": {
+            "pda": {
+              "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
+              "seeds": [
+                {
+                  "value": "result",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{payers.rent}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
         }
       },
       "outputs": {

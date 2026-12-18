@@ -10,7 +10,8 @@ const ERROR_BASE: u32 = 0x5d1b_0000;
 pub enum BuildError {
     /// In staged mode the last account must be scratch: writable, and owned by the builder.
     NoScratch,
-    /// The result is larger than scratch, or than the 1,024 bytes of return data in executed mode.
+    /// The result is larger than scratch or the result account, or than the 1,024 bytes of return
+    /// data in executed mode.
     TooLarge,
     /// The caller passed other accounts than the ones that `require_accounts` names.
     WrongAccounts,
@@ -20,7 +21,7 @@ pub enum BuildError {
     AfterRequest,
     /// The builder refused in executed mode. In staged mode a refusal is a result, not an error.
     Refused,
-    /// Scratch is borrowed elsewhere.
+    /// Scratch or the result account is borrowed elsewhere.
     ScratchBorrowed,
     /// In executed mode, a stated bump is missing, is not canonical, or was not used. In staged mode,
     /// the caller stated bumps.
@@ -62,12 +63,12 @@ impl fmt::Display for BuildError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
             Self::NoScratch => "the last account is not a writable scratch account of the builder",
-            Self::TooLarge => "the result does not fit scratch or return data",
+            Self::TooLarge => "the result does not fit scratch, the result account, or return data",
             Self::WrongAccounts => "the caller passed other accounts than the builder asked for",
             Self::MissingAccounts => "the caller did not pass an account that the builder needs",
             Self::AfterRequest => "the builder added an instruction after it asked for accounts",
             Self::Refused => "the builder refused",
-            Self::ScratchBorrowed => "scratch is borrowed",
+            Self::ScratchBorrowed => "scratch or the result account is borrowed",
             Self::WrongBumps => "the stated bumps are not the canonical bumps of the builder's program addresses",
             Self::NoRentPayer => "the caller passed no rent payer after the builder's accounts",
             Self::PayerOutsideFunderSlot => "an instruction names the rent payer that the builder did not place",

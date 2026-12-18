@@ -679,6 +679,25 @@
             }
           },
           "statedPayer": true
+        },
+        "result": {
+          "writable": true,
+          "result": true,
+          "address": {
+            "pda": {
+              "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+              "seeds": [
+                {
+                  "value": "result",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{payers.rent}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
         }
       },
       "data": {

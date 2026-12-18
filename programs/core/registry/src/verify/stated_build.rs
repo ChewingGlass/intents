@@ -86,7 +86,7 @@ impl StatedBuilds<'_, '_> {
         let approval = program_recipe::BuilderApproval { pin, program_data: self.program_data };
         let signer_inputs = super::signer_inputs(&recipe)?;
         let called = program_recipe::CalledRecipe { recipe: &recipe, signer_inputs: &signer_inputs };
-        let built = program_recipe::call_with(called, self.chain, &extra_accounts, payer_view, &[], approval)?;
+        let built = program_recipe::call_with(called, self.chain, &extra_accounts, payer_view.into(), &[], approval)?;
 
         let call = recipe.builder_call(self.chain, &extra_accounts).map_err(refused)?;
         let called = call.accounts().map(|account| account.map(|account| *account.address));

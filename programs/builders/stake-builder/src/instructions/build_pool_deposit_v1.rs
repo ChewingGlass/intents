@@ -47,6 +47,8 @@ pub struct BuildPoolDepositV1 {
     pub system_program: UncheckedAccount,
     /// The `liquidMint` output's account. The build names the mint that the pool holds.
     pub pool_mint: UncheckedAccount,
+    /// The result account, which `execute` passes writable. `finish` then writes the deposit there.
+    pub result: UncheckedAccount,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]

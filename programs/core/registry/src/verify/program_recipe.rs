@@ -1,7 +1,9 @@
 //! A program recipe: the builder runs again by CPI in executed mode, and returns its instructions
-//! and outputs in `BuiltV1`, with each account as its position in the builder call. A list too large for return data comes back as the SHA-256 of the
-//! instruction section in `HashedReadyV1`, and the caller supplies the instructions. The rent payer
-//! is the builder's last account, so the placeholder is that position.
+//! and outputs in `BuiltV1`, with each account as its position in the builder call. In `execute`,
+//! an implementation that flags a result account gets its `BuiltV1` there, and a `ResultPointerV1`
+//! in return data. Elsewhere every account is readonly, and a list too large for return data comes
+//! back as the SHA-256 of the instruction section in `HashedReadyV1`. The caller then supplies the
+//! instructions. The rent payer is the builder's last account, so the placeholder is that position.
 
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
@@ -11,8 +13,10 @@ use intents_engine::Recipe;
 use intents_guards::Meta;
 use intents_spec::builder::pin::BuilderPin;
 use intents_spec::builder::{
-    Built as BuiltV1, BuiltAddress, HashedReady, IndexedInstruction, IndexedMetaV1, PassedAccountIndex,
+    Built as BuiltV1, BuiltAddress, HashedReady, IndexedInstruction, IndexedMetaV1, PassedAccountIndex, ResultKind,
+    ResultPointerV1, RESULT_ACCOUNT_LEN,
 };
+use intents_spec::AccountV1;
 use pinocchio::cpi::{get_return_data, invoke_with_slice};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 
@@ -28,6 +32,50 @@ struct BuilderCall<'a> {
     program: Address,
     data: Vec<u8>,
     accounts: Vec<&'a AccountView>,
+    result_account: Option<&'a AccountView>,
+}
+
+/// The rent payer, which is the builder's last account, and the result account that it topped up.
+#[derive(Clone, Copy)]
+pub struct RentPayer<'a> {
+    pub view: &'a AccountView,
+    pub result_account: Option<ResultAccount<'a>>,
+}
+
+impl<'a> From<&'a AccountView> for RentPayer<'a> {
+    fn from(view: &'a AccountView) -> Self {
+        Self { view, result_account: None }
+    }
+}
+
+/// The account that the implementation flags as its result account, at `position` in its table.
+#[derive(Clone, Copy)]
+pub struct ResultAccount<'a> {
+    pub view: &'a AccountView,
+    pub position: usize,
+    pub topped_up: u64,
+}
+
+impl<'a> ResultAccount<'a> {
+    /// Tops the account up from `rent_payer` to the rent-exempt minimum of `RESULT_ACCOUNT_LEN`. It
+    /// runs before the chain borrows the rent payer. `resolve` then checks the address, and a wrong
+    /// account fails the instruction with its transfer.
+    pub fn top_up(recipe: &Recipe<'_>, table: &'a [AccountView], rent_payer: &AccountView) -> Result<Option<Self>> {
+        let accounts = recipe.implementation().accounts().map_err(|error| refused(error.into()))?;
+        let Some(position) = accounts.iter().position(AccountV1::result) else {
+            return Ok(None);
+        };
+
+        let view = table.get(position).ok_or(RegistryError::WrongRecipeAccount)?;
+        let minimum = Rent::get()?.try_minimum_balance(RESULT_ACCOUNT_LEN)?;
+        let topped_up = minimum.saturating_sub(view.lamports());
+
+        if topped_up > 0 {
+            pinocchio_system::instructions::Transfer { from: rent_payer, to: view, lamports: topped_up }.invoke()?;
+        }
+
+        Ok(Some(Self { view, position, topped_up }))
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -92,7 +140,7 @@ pub struct CalledRecipe<'r> {
 pub fn call<'a>(
     called: CalledRecipe<'_>,
     chain: &PassedAccounts<'a>,
-    rent_payer: &'a AccountView,
+    rent_payer: RentPayer<'a>,
     stated_build: &[u8],
     approval: BuilderApproval<'_>,
 ) -> Result<Built> {
@@ -109,7 +157,7 @@ pub(crate) fn call_with<'a>(
     called: CalledRecipe<'_>,
     chain: &PassedAccounts<'a>,
     extra_accounts: &[intents_spec::Address],
-    rent_payer: &'a AccountView,
+    rent_payer: RentPayer<'a>,
     stated_build: &[u8],
     approval: BuilderApproval<'_>,
 ) -> Result<Built> {
@@ -121,9 +169,13 @@ pub(crate) fn call_with<'a>(
     let return_data = get_return_data().ok_or(RegistryError::BadBuilderResult)?;
     require!(*return_data.program_id() == call.program, RegistryError::BadBuilderResult);
 
-    let built = match BuiltV1::parse(return_data.as_slice()) {
-        Ok(built) => listed(&built, &call.accounts, &guarded_payers(called)),
-        Err(_) => hashed(return_data.as_slice()),
+    let guarded = guarded_payers(called);
+    let built = match call.result_account {
+        Some(account) => call.read_result_account(account, return_data.as_slice(), &guarded),
+        None => match BuiltV1::parse(return_data.as_slice()) {
+            Ok(built) => listed(&built, &call.accounts, &guarded),
+            Err(_) => hashed(return_data.as_slice()),
+        },
     }?;
     recipe.check_bound_outputs(&built.outputs).map_err(|_| RegistryError::WrongOutputs)?;
 
@@ -192,7 +244,7 @@ fn builder_call<'a>(
     CalledRecipe { recipe, signer_inputs }: CalledRecipe<'_>,
     chain: &PassedAccounts<'a>,
     extra_accounts: &[intents_spec::Address],
-    rent_payer: &'a AccountView,
+    rent_payer: RentPayer<'a>,
     stated_build: &[u8],
 ) -> Result<BuilderCall<'a>> {
     let call = recipe.stated_builder_call(chain, extra_accounts, stated_build).map_err(refused)?;
@@ -226,18 +278,52 @@ fn builder_call<'a>(
     let signing_count = u8::try_from(signing.len()).map_err(|_| RegistryError::WrongBuilderRoles)?;
     require!(recipe.builder_bumps().first() == Some(&signing_count), RegistryError::WrongBuilderRoles);
 
-    let accounts = called.into_iter().chain(signing).chain([rent_payer]).collect();
+    let accounts = called.into_iter().chain(signing).chain([rent_payer.view]).collect();
+    let program = Address::new_from_array(call.program.0);
+    let result_account = rent_payer.result_account.map(|account| account.view);
 
-    Ok(BuilderCall { program: Address::new_from_array(call.program.0), data, accounts })
+    Ok(BuilderCall { program, data, accounts, result_account })
 }
 
-impl BuilderCall<'_> {
-    /// Every account is readonly and unsigned, so the builder can change nothing.
+impl<'a> BuilderCall<'a> {
+    /// Every account but the result account is readonly, and none signs. So the builder can change
+    /// only its result account.
     fn invoke(&self) -> Result<()> {
-        let metas: Vec<InstructionAccount<'_>> =
-            self.accounts.iter().map(|view| InstructionAccount::readonly(view.address())).collect();
+        let result_address = self.result_account.map(|account| account.address());
+        let role = |view: &'a AccountView| match Some(view.address()) == result_address {
+            true => InstructionAccount::writable(view.address()),
+            false => InstructionAccount::readonly(view.address()),
+        };
+
+        let metas: Vec<InstructionAccount<'_>> = self.accounts.iter().copied().map(role).collect();
         let instruction = InstructionView { program_id: &self.program, data: &self.data, accounts: &metas };
 
         invoke_with_slice(&instruction, &self.accounts)
+    }
+
+    /// The `BuiltV1` in `account`, at the place that `pointer` names. The builder must own the
+    /// account at its full length, and the pointer must name the account.
+    fn read_result_account(
+        &self,
+        account: &AccountView,
+        pointer: &[u8],
+        guarded: &[intents_spec::Address],
+    ) -> Result<Built> {
+        let pointer: &ResultPointerV1 =
+            bytemuck::try_from_bytes(pointer).map_err(|_| RegistryError::WrongResultAccount)?;
+
+        let named = self.accounts.get(usize::from(pointer.account_index)).map(|view| view.address());
+        let owned = account.owned_by(&self.program) && account.data_len() == RESULT_ACCOUNT_LEN;
+        let built_here = named == Some(account.address()) && pointer.kind.get() == Ok(ResultKind::Built);
+        require!(owned && built_here, RegistryError::WrongResultAccount);
+
+        let start = usize::try_from(pointer.offset.get()).map_err(|_| RegistryError::WrongResultAccount)?;
+        let len = usize::try_from(pointer.len.get()).map_err(|_| RegistryError::WrongResultAccount)?;
+        let end = start.checked_add(len).ok_or(RegistryError::WrongResultAccount)?;
+        let data = account.try_borrow()?;
+        let bytes = data.get(start..end).ok_or(RegistryError::WrongResultAccount)?;
+        let built = BuiltV1::parse(bytes).map_err(|_| RegistryError::BadBuilderResult)?;
+
+        listed(&built, &self.accounts, guarded)
     }
 }

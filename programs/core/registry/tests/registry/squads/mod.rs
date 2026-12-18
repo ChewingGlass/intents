@@ -21,7 +21,7 @@ mod propose;
 mod release;
 mod scope;
 mod scratch;
-mod token2022;
+pub(crate) mod token2022;
 mod vector_member;
 
 use anchor_lang::Address;
@@ -52,11 +52,11 @@ const SQUADS_BUILDER: &[u8] = include_bytes!("../../../../../target/deploy/squad
 const PROGRAM_CONFIG_DISCRIMINATOR: [u8; 8] = [0xc4, 0xd2, 0x5a, 0xe7, 0x90, 0x95, 0x8c, 0x3f];
 /// The status of a proposal follows its multisig and its transaction index.
 const PROPOSAL_STATUS: usize = 8 + 32 + 8;
-const ACTIVE: u8 = 1;
+pub(crate) const ACTIVE: u8 = 1;
 const APPROVED: u8 = 3;
 /// The index of the vault transaction that the setup stores. A proposal takes the next one.
 const TRANSACTION_INDEX: u64 = 1;
-const NEXT_INDEX: u64 = 2;
+pub(crate) const NEXT_INDEX: u64 = 2;
 
 /// The checks line of a stored transaction's nested block: its stored checks, or nothing.
 const CHECKED: &str = "Checked: guarantees, instructions";
@@ -64,8 +64,8 @@ const NOT_CHECKED: &str = "Checked: none";
 const SYSTEM_TRANSFER_ID: &str = "chewing.glass/system.token.transfer@1.0.3";
 const LOOKALIKE_TRANSFER_ID: &str = "chewing.glass/system.token.lookalikeTransfer@1.0.2";
 
-struct Setup {
-    svm: LiteSVM,
+pub(crate) struct Setup {
+    pub(crate) svm: LiteSVM,
     organization: Organization,
     proposer: Keypair,
     voter: Address,
@@ -306,7 +306,7 @@ impl Vote {
 
 /// The proposal by `setup.voter` of the stored transfer again, at the next index. The proposal
 /// states the transfer as an intent. `fee_payer` pays the fee and the rent.
-fn propose_plan(setup: &Setup, fee_payer: &Address) -> Result<Plan, Failure> {
+pub(crate) fn propose_plan(setup: &Setup, fee_payer: &Address) -> Result<Plan, Failure> {
     propose_plan_of(setup, fee_payer, Transfer::Static)
 }
 
@@ -320,7 +320,7 @@ fn propose_plan_of(setup: &Setup, fee_payer: &Address, transfer: Transfer) -> Re
 /// pays the registry's rent, and the voter pays when it is absent. `transaction_index` is the index
 /// that the proposal takes, and `NEXT_INDEX` when it is absent.
 #[derive(Default)]
-struct ProposalOptions {
+pub(crate) struct ProposalOptions {
     transaction_index: Option<u64>,
     expires_at: Option<u64>,
     lookup_tables: Vec<Address>,
@@ -329,6 +329,11 @@ struct ProposalOptions {
 }
 
 impl ProposalOptions {
+    /// No optional input, at `index`.
+    pub(crate) fn at(index: u64) -> Self {
+        Self { transaction_index: Some(index), ..Self::default() }
+    }
+
     /// The inputs as JSON members, each after a comma.
     fn json(&self) -> String {
         let expiry = self.expires_at.map(|expires_at| format!(r#", "expiresAt": "{expires_at}""#));
@@ -476,7 +481,7 @@ fn output_intent_documents(setup: &Setup, transfer: Transfer, amount: u64) -> Re
 }
 
 /// A multisig whose voter is a keypair with `permissions`, which pays its own fee.
-fn keypair_setup(permissions: u8) -> Result<(Setup, Keypair), Failure> {
+pub(crate) fn keypair_setup(permissions: u8) -> Result<(Setup, Keypair), Failure> {
     let voter = Keypair::new();
     let mut setup = setup(&voter.pubkey(), permissions)?;
     setup.svm.airdrop(&voter.pubkey(), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
@@ -484,7 +489,7 @@ fn keypair_setup(permissions: u8) -> Result<(Setup, Keypair), Failure> {
     Ok((setup, voter))
 }
 
-fn proposal_status(setup: &Setup, index: u64) -> Option<u8> {
+pub(crate) fn proposal_status(setup: &Setup, index: u64) -> Option<u8> {
     let multisig = spec_address(&setup.multisig);
     let proposal = squads::proposal_address(&multisig, index).ok()?;
 

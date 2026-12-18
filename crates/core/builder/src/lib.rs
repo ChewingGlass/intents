@@ -47,10 +47,11 @@
 //!   modes give the same result for the same accounts.
 //! - In staged mode, a top-level instruction that only a simulation sends, the last account is
 //!   scratch. `finish` writes the result there, and a `ResultPointerV1` in return data.
-//! - In executed mode, under CPI, the last account is the rent payer. `finish` writes the `BuiltV1`
-//!   in return data, and the registry runs its instructions. A result past 1,024 bytes is a
-//!   `HashedReadyV1` instead: the SHA-256 of the instruction section, and the outputs. The caller
-//!   then supplies the instructions.
+//! - In executed mode, under CPI, the last account is the rent payer, and the registry runs the
+//!   built instructions. When the caller passes the result account writable, `finish` writes the
+//!   `BuiltV1` there, and a `ResultPointerV1` in return data. Otherwise it writes the `BuiltV1` in
+//!   return data. A result past 1,024 bytes is then a `HashedReadyV1`: the SHA-256 of the
+//!   instruction section, and the outputs. The caller then supplies the instructions.
 //! - `require_accounts` returns accounts that the static language cannot derive. In staged mode an
 //!   account that the caller did not pass stops the build with `Stop::Pending`. `refusal::finish`
 //!   then ends the round with `MoreAccounts`, and the service calls again with it. In executed mode
@@ -88,6 +89,7 @@ mod meta;
 pub mod offchain;
 pub mod programs;
 pub mod refusal;
+mod result_account;
 pub mod stated;
 mod system;
 pub mod token;

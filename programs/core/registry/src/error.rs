@@ -160,4 +160,8 @@ pub enum RegistryError {
     WrongStepAccounts,
     #[msg("A principal's own scope account is not among the accounts")]
     ScopeMissing,
+    #[msg("The builder did not write its result into the result account that it owns")]
+    WrongResultAccount,
+    #[msg("The top-up of the result account is more than the step's rent cap")]
+    RentCapExceeded,
 }

@@ -20,8 +20,8 @@ use crate::squads::{
 };
 
 /// The accounts of a vote, the stated intent's interface and implementation in the registry's
-/// version accounts, then the vault, which pays for the stated intent. The intent's own accounts come
-/// in `MoreAccounts` rounds.
+/// version accounts, the vault, which pays for the stated intent, then the System program and the
+/// result account. The intent's own accounts come in `MoreAccounts` rounds.
 #[derive(Accounts)]
 pub struct BuildProposeV1 {
     pub multisig: UncheckedAccount,
@@ -31,6 +31,10 @@ pub struct BuildProposeV1 {
     pub interface: UncheckedAccount,
     pub implementation: UncheckedAccount,
     pub vault: UncheckedAccount,
+    #[account(address = SYSTEM)]
+    pub system_program: UncheckedAccount,
+    /// The result account, which `execute` passes writable. `finish` then writes the proposal there.
+    pub result: UncheckedAccount,
 }
 
 /// `intent` is the stated intent's document, which names the interface and the implementation in

@@ -18,6 +18,7 @@ mod plans;
 mod publish;
 mod registry_client;
 mod remote_authority;
+mod result_account;
 mod scratch;
 mod squads;
 mod svm;

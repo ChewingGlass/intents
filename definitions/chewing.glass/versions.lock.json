@@ -906,8 +906,8 @@
     "facets": "0e93b64ed7973f6e4b324a29f2f175692c1c2dc2bb2943ea9e9366f5998d5936"
   },
   "chewing.glass/splStakePool.liquid": {
-    "version": "2.0.0",
-    "sha256": "96ff1405da4f3ee5c4bb92e0cab6c55e2ce1f00d60f2e6c04b1fb1f39a2dfffb",
+    "version": "2.0.1",
+    "sha256": "3de19227d31edc5e143f5eb479aa9f4bc5fb227bc032b005dd950ff58635c8d4",
     "implements": "chewing.glass/stake.liquid@^2",
     "facets": "8440d5355e4d9606d1fe38f4083a1db9acfc34e03f3bb52e199446d9f36662d2"
   },
@@ -1032,8 +1032,8 @@
     "facets": "d4d13442293d4546f20246fe272297bd6e9662ea9dfc6c74c28a7567ef3e59e1"
   },
   "chewing.glass/squads.v4.propose": {
-    "version": "1.4.2",
-    "sha256": "9230258a5deeff882ae779a50908bd7cb3772d37b1e276c3d50155667242755e",
+    "version": "1.4.3",
+    "sha256": "e9b3d6030f2a302e7bc4643eaac2956ff2348f98bbf76e6ebff648a3fd82fd8a",
     "implements": "chewing.glass/multisig.propose@^1.5",
     "facets": "1bb17ef573b3eb8ea5e46f152d6361a53b42708b499f92d55d37a7266899aa59"
   },

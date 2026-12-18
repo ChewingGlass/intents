@@ -4,5 +4,5 @@
   "fetch": {
     "build": "programs/builders/stake-builder"
   },
-  "sha256": "75e1aed2fc631beed6d3a3955a47bc1aba39238c2ee89a0fdbc171441e066345"
+  "sha256": "f23d56563d633e3c5774db37d2f7e1ac6c9d4ddaec0e6403cd078e7facd79c28"
 }

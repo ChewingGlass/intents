@@ -10,6 +10,7 @@ use solana_instruction::syscalls::get_stack_height;
 use crate::layout::{self, Section};
 use crate::meta::RENT_PAYER;
 use crate::refusal::Stop;
+use crate::result_account::{self, PassedRole};
 use crate::{BuildError, Meta};
 
 /// The stack height of a top-level instruction. A builder runs there only in a simulation.
@@ -62,6 +63,30 @@ impl PassedAccounts<'_> {
     fn count(&self) -> usize {
         self.implementation_accounts.saturating_add(self.named.len()).saturating_add(1)
     }
+
+    /// The result account, once `program` owns it. The library allocates it on the first build.
+    fn owned_result_account(
+        &self,
+        program: &Address,
+        rent_payer: &Address,
+    ) -> Result<Option<IndexedAccount>, BuildError> {
+        let roles = self.named.iter().map(|view| PassedRole { address: view.address(), writable: view.is_writable() });
+        let Some(slot) = result_account::find(roles, program, rent_payer) else {
+            return Ok(None);
+        };
+
+        let view = *self.named.get(slot.position).ok_or(BuildError::WrongAccounts)?;
+        let index = self.index(view.address()).ok_or(BuildError::TooLarge)?;
+        let owned = result_account::claim(&view, slot, program, rent_payer)?;
+
+        Ok(owned.then_some(IndexedAccount { view, index }))
+    }
+}
+
+/// An account and its position in the builder instruction.
+struct IndexedAccount {
+    view: AccountView,
+    index: u8,
 }
 
 enum Mode {
@@ -69,7 +94,7 @@ enum Mode {
     Staged { scratch: AccountView, scratch_index: u8 },
     /// The rent payer is the last account. The result names its address in place of the
     /// placeholder, so the caller runs each instruction as it is.
-    Executed { rent_payer: Address },
+    Executed { rent_payer: Address, program: Address },
 }
 
 impl<'a> Build<'a> {
@@ -93,7 +118,7 @@ impl<'a> Build<'a> {
         let mode = match get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT {
             true if !last.owned_by(program_id) || !last.is_writable() => return Err(BuildError::NoScratch),
             true => Mode::Staged { scratch: *last, scratch_index: last_index },
-            false => Mode::Executed { rent_payer: *last.address() },
+            false => Mode::Executed { rent_payer: *last.address(), program: *program_id },
         };
 
         let passed = named.get(implementation_accounts..).ok_or(BuildError::WrongAccounts)?;
@@ -103,7 +128,7 @@ impl<'a> Build<'a> {
 
         let rent_payer = match mode {
             Mode::Staged { .. } => RENT_PAYER,
-            Mode::Executed { rent_payer } => rent_payer,
+            Mode::Executed { rent_payer, .. } => rent_payer,
         };
 
         let bumps = match mode {
@@ -237,13 +262,21 @@ impl<'a> Build<'a> {
 
         match self.mode {
             Mode::Staged { scratch, scratch_index } if self.requested.is_empty() => {
-                write_staged(scratch, scratch_index, ResultKind::Built, &built()?)
+                write_pointed(scratch, scratch_index, ResultKind::Built, &built()?)
             }
-            Mode::Staged { scratch, scratch_index } => {
-                write_staged(scratch, scratch_index, ResultKind::MoreAccounts, &layout::more_accounts(&self.requested)?)
-            }
-            Mode::Executed { .. } => {
+            Mode::Staged { scratch, scratch_index } => write_pointed(
+                scratch,
+                scratch_index,
+                ResultKind::MoreAccounts,
+                &layout::more_accounts(&self.requested)?,
+            ),
+            Mode::Executed { rent_payer, program } => {
                 let result = built()?;
+
+                if let Some(account) = self.accounts.owned_result_account(&program, &rent_payer)? {
+                    return write_pointed(account.view, account.index, ResultKind::Built, &result);
+                }
+
                 let result = match result.len() <= MAX_RETURN_DATA {
                     true => result,
                     false => layout::hashed(&self.section, &self.outputs)?,
@@ -260,21 +293,22 @@ impl<'a> Build<'a> {
     pub fn refuse(self, code: &str, message: &str) -> Result<(), BuildError> {
         match self.mode {
             Mode::Staged { scratch, scratch_index } => {
-                write_staged(scratch, scratch_index, ResultKind::Refused, &layout::refused(code, message)?)
+                write_pointed(scratch, scratch_index, ResultKind::Refused, &layout::refused(code, message)?)
             }
             Mode::Executed { .. } => Err(BuildError::Refused),
         }
     }
 }
 
-fn write_staged(
-    mut scratch: AccountView,
-    scratch_index: u8,
+/// Writes `result` into scratch or the result account, and a `ResultPointerV1` to it in return data.
+fn write_pointed(
+    mut account: AccountView,
+    account_index: u8,
     kind: ResultKind,
     result: &[u8],
 ) -> Result<(), BuildError> {
-    let pointer = layout::pointer(kind, scratch_index, result.len())?;
-    let mut data = scratch.try_borrow_mut().map_err(|_| BuildError::ScratchBorrowed)?;
+    let pointer = layout::pointer(kind, account_index, result.len())?;
+    let mut data = account.try_borrow_mut().map_err(|_| BuildError::ScratchBorrowed)?;
     data.get_mut(..result.len()).ok_or(BuildError::TooLarge)?.copy_from_slice(result);
     drop(data);
 

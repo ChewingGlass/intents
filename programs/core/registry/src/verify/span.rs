@@ -201,8 +201,13 @@ impl SpanCheck<'_, '_> {
     /// ([`intents_spec::AccountRole::signed_if`]). So an entry of such an address that runs without
     /// the signer role differs from the build.
     fn check_program(&self, span: &[SpanInstruction<'_>], kind: SpanKind<'_>) -> Result<CheckedSpan> {
-        let built =
-            program_recipe::call(self.called(), self.chain, self.rent_payer, self.stated_build, self.builder_approval)?;
+        let built = program_recipe::call(
+            self.called(),
+            self.chain,
+            self.rent_payer.into(),
+            self.stated_build,
+            self.builder_approval,
+        )?;
         require!(built.outputs == self.outputs, RegistryError::WrongOutputs);
 
         require!(span.len() == built.len(), RegistryError::WrongSegmentLayout);

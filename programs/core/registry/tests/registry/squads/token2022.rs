@@ -41,19 +41,19 @@ const RESULT_WITH_NEGATIVE_LAMPORTS: u32 = 1;
 /// The mint's extensions: a metadata pointer and token metadata, or a transfer hook of the test
 /// hook program.
 #[derive(Clone, Copy)]
-enum Extensions {
+pub(crate) enum Extensions {
     Metadata,
     Hook,
 }
 
-struct Token2022 {
-    setup: Setup,
-    member: Keypair,
-    mint: Address,
+pub(crate) struct Token2022 {
+    pub(crate) setup: Setup,
+    pub(crate) member: Keypair,
+    pub(crate) mint: Address,
 }
 
 /// A multisig whose vault holds [`FUNDED`] of a mint with `extensions`.
-fn token2022_setup(extensions: Extensions) -> Result<Token2022, Failure> {
+pub(crate) fn token2022_setup(extensions: Extensions) -> Result<Token2022, Failure> {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS)?;
     let mint = install_mint(&mut setup, extensions)?;
 
@@ -171,7 +171,7 @@ fn mint_to(mint: &Address, account: &Address, authority: &Address, amount: u64) 
 /// A send of `mint` from the vault through the implementation `name`, whose document is
 /// `implementation`. `token_account` gives an owner's associated token account of the mint.
 #[derive(Clone, Copy)]
-struct TokenSend {
+pub(crate) struct TokenSend {
     name: &'static str,
     implementation: &'static str,
     token_account: fn(&Address, &Address) -> Address,
@@ -179,7 +179,7 @@ struct TokenSend {
 }
 
 impl TokenSend {
-    fn token_2022(mint: Address) -> Self {
+    pub(crate) fn token_2022(mint: Address) -> Self {
         Self {
             name: "token2022.transfer",
             implementation: definitions::TOKEN_2022_TRANSFER,
@@ -211,7 +211,12 @@ impl TokenSend {
     /// The proposal of the send. The vault funds the recipient's new token account, so the
     /// proposal's rent cap covers its rent. `fee_payer` pays the fee, and `options` name the rent
     /// payer.
-    fn propose(&self, setup: &Setup, fee_payer: &Address, options: ProposalOptions) -> Result<Plan, Failure> {
+    pub(crate) fn propose(
+        &self,
+        setup: &Setup,
+        fee_payer: &Address,
+        options: ProposalOptions,
+    ) -> Result<Plan, Failure> {
         let transaction = stated_text("token.transfer", self.name, &self.inputs(setup));
         let mut catalog = catalog(&setup.organization);
         catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;

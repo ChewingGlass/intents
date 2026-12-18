@@ -263,6 +263,16 @@
         },
         {
           "name": "vault"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "result",
+          "docs": [
+            "The result account, which `execute` passes writable. `finish` then writes the proposal there."
+          ]
         }
       ],
       "args": [

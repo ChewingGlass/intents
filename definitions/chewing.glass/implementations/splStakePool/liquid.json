@@ -2,36 +2,106 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/splStakePool.liquid",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/stake.liquid@^2",
-  "reads": { "quote": "chewing.glass/splStakePool.liquid.quote@^2" },
   "annotations": {
     "release": "SPL stake pool program SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy, instruction `DepositSol`, on mainnet and devnet. A pool with a SOL deposit authority fails in the simulation, because the build does not pass that signer.",
     "update": "When the pool's last update is before the current epoch, stake-builder runs the pool's permissionless epoch update before the deposit. The builder refuses the update of a validator list of more than 24 validators, such as mainnet Jito's, because one transaction cannot hold its stake accounts. The quote reads the pool before the update, so the epoch's rewards lower the pool tokens below the quote, within the slippage."
   },
+  "implements": "chewing.glass/stake.liquid@^2",
+  "reads": {
+    "quote": "chewing.glass/splStakePool.liquid.quote@^2"
+  },
   "applies": [
-    { "account": "{inputs.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "discriminator": "01", "message": "the pool is not an SPL stake pool" }
+    {
+      "account": "{inputs.pool}",
+      "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
+      "discriminator": "01",
+      "message": "the pool is not an SPL stake pool"
+    }
   ],
   "message": "deposit {inputs.amount} SOL from {inputs.owner} into stake pool {inputs.pool} for at least {inputs.minOut} of pool token {outputs.liquidMint}, first running epoch update of pool when due",
   "recipe": {
     "kind": "program",
     "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
     "accounts": [
-      { "name": "owner", "address": "{inputs.owner}" },
-      { "name": "pool", "address": "{inputs.pool}" },
-      { "name": "validatorList", "address": { "read": { "account": "{accounts.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "offset": "98" } } },
-      { "name": "systemProgram", "address": "11111111111111111111111111111111" },
-      { "name": "poolMint", "address": { "read": { "account": "{accounts.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "offset": "162" } } }
+      {
+        "name": "owner",
+        "address": "{inputs.owner}"
+      },
+      {
+        "name": "pool",
+        "address": "{inputs.pool}"
+      },
+      {
+        "name": "validatorList",
+        "address": {
+          "read": {
+            "account": "{accounts.pool}",
+            "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
+            "offset": "98"
+          }
+        }
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
+      },
+      {
+        "name": "poolMint",
+        "address": {
+          "read": {
+            "account": "{accounts.pool}",
+            "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
+            "offset": "162"
+          }
+        }
+      },
+      {
+        "name": "result",
+        "writable": true,
+        "result": true,
+        "address": {
+          "pda": {
+            "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
+            "seeds": [
+              {
+                "value": "result",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{payers.rent}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      }
     ],
     "data": [
-      { "value": "0b2acf98f1932692", "encoding": "hex" },
-      { "value": "{inputs.amount}", "encoding": "u64le" },
-      { "value": "{builder.bumps}", "encoding": "borsh" }
+      {
+        "value": "0b2acf98f1932692",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.amount}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
     ],
-    "outputs": { "liquidMint": "poolMint" }
+    "outputs": {
+      "liquidMint": "poolMint"
+    }
   },
   "postConditions": [
-    { "invokesOnly": ["SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"] }
+    {
+      "invokesOnly": [
+        "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
+        "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+      ]
+    }
   ]
 }

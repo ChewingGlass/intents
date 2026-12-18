@@ -13,6 +13,7 @@ const BUILD_PROPOSE: [u8; 8] = [0x42, 0xaa, 0x06, 0xaf, 0xee, 0x3e, 0x1b, 0xed];
 const TRANSACTION_INDEX: u64 = 1;
 /// The fixed part of a version account after its discriminator: the version and the publish slot.
 const VERSION_FIXED: [u8; 14] = [0; 14];
+const SYSTEM_PROGRAM: intents_spec::Address = intents_spec::Address([0; 32]);
 
 fn anchor_account(name: &str) -> [u8; 8] {
     let digest = solana_sha256_hasher::hash(format!("account:{name}").as_bytes()).to_bytes();
@@ -47,6 +48,8 @@ fn refusal_with(discriminators: [[u8; 8]; 2]) -> Result<String, String> {
         interface,
         implementation,
         squad.vault,
+        SYSTEM_PROGRAM,
+        spec(&Keypair::new().pubkey()),
     ];
 
     match staged_build(&mut squad.svm, &[&BUILD_PROPOSE[..], &args].concat(), &accounts, &member) {

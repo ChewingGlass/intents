@@ -27,7 +27,7 @@ use crate::verify::chain::PassedAccounts;
 use crate::verify::guards::{evaluate, SegmentGuards};
 use crate::verify::inner::check_signers;
 use crate::verify::nested::{NestedIntentAccounts, UncheckedOutputs};
-use crate::verify::program_recipe::{self, BuilderApproval, BuiltList, CalledRecipe};
+use crate::verify::program_recipe::{self, BuilderApproval, BuiltList, CalledRecipe, RentPayer, ResultAccount};
 use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
 use crate::verify::span::{self, SpanInstruction, SpanPayers};
 use crate::verify::stated::StatedText;
@@ -141,7 +141,8 @@ fn prepare(accounts: &Execute, lookup: &Lookup<'_>, step: &StepArgs<'_>) -> Resu
     let ApprovedRecipe { mut recipe, pin } = versions.recipe(step.intent, payers.borrow(), bumps)?;
     require!(!recipe.interface().is_read(), RegistryError::WrongRecipeKind);
 
-    let chain = PassedAccounts::borrow(chain_views)?;
+    let result_account = ResultAccount::top_up(&recipe, chain_views, accounts.rent_payer.account())?;
+    let chain = PassedAccounts::borrow_except(chain_views, result_account.map(|account| account.position))?;
     resolve(&mut recipe, &chain)?;
     let signer_inputs = signer_inputs(&recipe)?;
     check_scopes(&recipe, &signer_inputs, lookup)?;
@@ -151,14 +152,16 @@ fn prepare(accounts: &Execute, lookup: &Lookup<'_>, step: &StepArgs<'_>) -> Resu
         own: nested.own,
         step,
         approval: BuilderApproval { pin, program_data: nested.program_data },
-        rent_payer: accounts.rent_payer.account(),
+        rent_payer: RentPayer { view: accounts.rent_payer.account(), result_account },
         stated_build: &nested.stated_build,
     };
     let built = source.build(&recipe, &signer_inputs)?;
     nested.check_stated(&recipe, StatedText::Skipped)?;
     nested.check_output_intents(&recipe, step.outputs, &[], UncheckedOutputs::Allowed)?;
 
-    let checked = CheckedStep { recipe: &recipe, signer_inputs: &signer_inputs, lookup, rent_cap: step.rent_cap };
+    let topped_up = result_account.map_or(0, |account| account.topped_up);
+    let rent_cap = step.rent_cap.checked_sub(topped_up).ok_or(RegistryError::RentCapExceeded)?;
+    let checked = CheckedStep { recipe: &recipe, signer_inputs: &signer_inputs, lookup, rent_cap };
 
     checked.prepare(&built, step.outputs)
 }
@@ -169,7 +172,7 @@ struct BuildSource<'s, 'a> {
     own: &'a [AccountView],
     step: &'s StepArgs<'s>,
     approval: BuilderApproval<'a>,
-    rent_payer: &'a AccountView,
+    rent_payer: RentPayer<'a>,
     stated_build: &'s [u8],
 }
 
