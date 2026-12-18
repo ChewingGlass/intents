@@ -313,7 +313,7 @@ async function run(name, request, signers, reviewer) {
   );
   expect(remote.matches && remote.unverified.length === 0, `${name}: the service's verifier proves it too`);
 
-  // No `begin_intent` proves a provider's transaction. Only a new plan of its request checks it.
+  // No `execute` proves a provider's transaction. Only a new plan of its request checks it.
   if (presigned.length === 0) {
     expect(await typescriptProves(compiled, plan), `${name}: the TypeScript verifier proves it too`);
   }
@@ -655,8 +655,8 @@ const FLOWS = {
       (error) => error.message,
     );
     await fetch("http://127.0.0.1:8791/mode", { method: "POST", body: JSON.stringify({ malicious: false }) });
-    // The segment's `end_intent` fails in the planner's simulation, as it would onchain.
-    const assertionFailed = refused?.includes("end_intent: Violated") === true;
+    // The step's guards fail in the planner's simulation of `execute`, as they would onchain.
+    const assertionFailed = refused?.includes("Violated") === true;
     expect(assertionFailed || refused?.includes("breaks a guarantee") === true, "the service refuses it: the assertions fail");
   },
   async hastra({ sender, receiver, payer, authority }) {
@@ -795,12 +795,12 @@ const FLOWS = {
     const shielded = signing.next.steps[0];
     expect(
       shielded.message.includes("Checked: guarantees, programs\nBuilder: private spend"),
-      "the shielded spend runs with begin_intent and the assertions",
+      "the shielded spend runs in execute with the assertions",
     );
     expect(await typescriptProves(shielded.transaction.messageBytes, shielded), "the verifier proves the spend's message");
     const amount = new Uint8Array(new BigUint64Array([250_000_000n]).buffer);
     const onchain = Buffer.from(shielded.transaction.messageBytes, "base64");
-    expect(!onchain.includes(Buffer.from(amount)), "the transaction holds no private amount: begin_intent gets the intent with it blanked");
+    expect(!onchain.includes(Buffer.from(amount)), "the transaction holds no private amount: execute gets the intent with it blanked");
 
     const transferred = await runToDone(signing);
     expect(transferred.answer.next.kind === "done", `the transfer is done: ${transferred.answer.next.message}`);

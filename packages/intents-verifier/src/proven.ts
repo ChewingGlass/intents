@@ -11,14 +11,14 @@ export type ProvenTransaction = {
   readonly [proven]: true;
 };
 
-/// Refuses `verified` unless it proves `expected` and every instruction is in a segment. A
-/// transaction with no `begin_intent` proves nothing, whatever message it renders.
+/// Refuses `verified` unless it proves `expected` and every instruction is in an `execute`. A
+/// transaction with no `execute` proves nothing, whatever message it renders.
 export function provenTransaction(
   verified: VerifiedTransaction,
   expected: string
 ): ProvenTransaction {
   if (verified.intents.length === 0) {
-    throw new VerifyError("unproven", "no begin_intent proves the transaction");
+    throw new VerifyError("unproven", "no execute proves the transaction");
   }
 
   if (verified.unverified.length > 0) {

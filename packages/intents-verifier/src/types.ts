@@ -3,12 +3,12 @@ export interface Range {
   end: number;
 }
 
-/// Where one intent's segment is in the transaction.
+/// Where one intent's step is in the transaction.
 export interface VerifiedIntent {
   verify: number;
-  /// The instructions that the record built.
+  /// The `execute` that builds and runs the intent's instructions.
   built: Range;
-  /// `begin_intent` and every instruction after it that the segment holds.
+  /// The `execute`, which every step of the transaction shares.
   segment: Range;
   /// The statement that a shielded intent requires, read from the registry. `null` for another
   /// recipe. Only the wallet that built the spend can check the notes against it.

@@ -31,7 +31,7 @@ test("an instruction outside every segment refuses the transaction", () => {
   refuses({ ...PROVEN, unverified: [5] }, "transfer", "unproven");
 });
 
-test("a transaction with no begin_intent refuses, even when its message matches", () => {
+test("a transaction with no execute refuses, even when its message matches", () => {
   refuses({ message: "transfer", intents: [], unverified: [] }, "transfer", "unproven");
 });
 

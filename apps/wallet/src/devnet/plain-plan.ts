@@ -56,8 +56,8 @@ export interface PlainPlan {
   rows: InstructionRow[];
 }
 
-/// A segment is the intent's `begin_intent`, the instructions that its recipe built, then its
-/// `end_intent`, so an instruction past the span and before the next segment is the end.
+/// The `execute` holds every step. A built-only or direct intent's instructions run at the top
+/// level, in its span. Any other instruction is outside every intent.
 function roleAt(intents: Plan["intents"], index: number): InstructionRole {
   if (intents.some((intent) => intent.verify === index)) return "begin";
   if (intents.some((intent) => index >= intent.span.start && index < intent.span.end))
@@ -67,9 +67,9 @@ function roleAt(intents: Plan["intents"], index: number): InstructionRole {
 }
 
 const ROLE_NAME: Record<InstructionRole, string | null> = {
-  begin: "begin_intent",
+  begin: "execute",
   built: null,
-  end: "end_intent",
+  end: null,
 };
 
 async function rowsOf(step: SignStep, lists: readonly LabelEntry[]): Promise<InstructionRow[]> {

@@ -32,12 +32,12 @@ function Lane(props: { label: string; tampered: boolean }) {
     <div className="flex flex-col gap-xs">
       <p className="type-label-md-strong text-subtle">{props.label}</p>
       <div className="grid grid-cols-1 gap-xs sm:grid-cols-[1fr_2fr_1fr]">
-        <Block name="begin_intent" tone="check" />
+        <Block name="execute: build" tone="check" />
         <Block
           name={props.tampered ? "built × N, changed: pays 9fQ3…" : "built × N"}
           tone={props.tampered ? "tampered" : "built"}
         />
-        <Block name="end_intent" tone="check" />
+        <Block name="execute: check" tone="check" />
       </div>
       {props.tampered ? (
         <p className="flex items-center gap-xs type-body-md-strong text-danger">

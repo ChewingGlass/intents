@@ -39,13 +39,13 @@ const PROBLEMS: readonly Problem[] = [
     icon: RiTimerLine,
     title: "Simulation does not match what lands",
     today: "The state can change before it lands.",
-    fix: "`end_intent` asserts the postconditions in the same transaction.",
+    fix: "`execute` asserts the postconditions in the same transaction.",
   },
   {
     icon: RiServerLine,
     title: "A compromised backend can return anything",
     today: "The client signs whatever it gets.",
-    fix: "`begin_intent` rebuilds the instructions. A lie fails.",
+    fix: "`execute` rebuilds the instructions and runs what it builds.",
   },
   {
     icon: RiDoorClosedLine,

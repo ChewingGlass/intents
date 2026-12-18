@@ -81,21 +81,18 @@ export function ProposedAs({ step }: { step: SignStep }) {
   ));
 }
 
-/// Each instruction with its part of the segment: `begin_intent`, a built instruction, or an
-/// onchain check. The instruction after a segment's built instructions is its `end_intent`
-/// (`DESIGN.md`, 4.6).
+/// Each instruction with its part of the plan: the `execute` that holds every step, or a built
+/// instruction that runs at the top level.
 export function Instructions({ step }: { step: SignStep }) {
   const entries = useListEntries();
   const part = (position: number) => {
-    if (step.intents.some((planned) => planned.verify === position)) return "begin_intent";
+    if (step.intents.some((planned) => planned.verify === position)) return "execute";
     if (
       step.intents.some((planned) => position >= planned.span.start && position < planned.span.end)
     )
       return "built";
 
-    return step.intents.some((planned) => planned.verify !== null && planned.verify < position)
-      ? "check"
-      : "";
+    return "";
   };
 
   return (
@@ -139,7 +136,7 @@ export function VerifiedResult({ verified }: { verified: Verified }) {
   if (verified.intents.length === 0) {
     return (
       <div className="callout callout-red">
-        No begin_intent proves this transaction. Instructions in no segment: {unverified}.
+        No execute proves this transaction. Instructions in no segment: {unverified}.
       </div>
     );
   }
