@@ -332,3 +332,216 @@ mod frozen {
         assert!(matches!(refused, Err(PlanError::ProviderSigner(_))), "{refused:?}");
     }
 }
+
+/// The memo program, which no remote recipe of these tests lists unless the test adds it.
+const MEMO_PROGRAM: &str = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+const MEMO: anchor_lang::Address = anchor_lang::Address::from_str_const(MEMO_PROGRAM);
+
+/// [`IMPLEMENTATION`] that also lists the memo program, with `funder_slots` as its funder slots.
+fn listing_memo(funder_slots: &str) -> &'static str {
+    let listed = IMPLEMENTATION.replace(
+        r#""invokesOnly": ["11111111111111111111111111111111"]"#,
+        &format!(r#""invokesOnly": ["11111111111111111111111111111111", "{MEMO_PROGRAM}"]"#),
+    );
+    let with_slots = listed.replacen("\n}", &format!(",\n  \"funderSlots\": {funder_slots}\n}}"), 1);
+
+    Box::leak(with_slots.into_boxed_str())
+}
+
+/// The honest transfer, then a memo that `signer` signs.
+fn transfer_and_memo(
+    setup: &crate::execute::Transfer,
+    signer: &anchor_lang::Address,
+) -> Vec<intents_planner::Instruction> {
+    let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
+    let memo = intents_planner::Instruction {
+        program: spec_address(&MEMO),
+        accounts: vec![intents_planner::AccountMeta {
+            address: spec_address(signer),
+            role: intents_spec::AccountRole::ReadonlySigner,
+        }],
+        data: b"rent".to_vec(),
+    };
+
+    vec![transfer, memo]
+}
+
+/// The payer stands in a slot that the implementation declares, so `execute` runs the span.
+#[test]
+fn a_declared_funder_slot_admits_the_payer() {
+    let slots = format!(r#"[{{ "program": "{MEMO_PROGRAM}", "account": "0" }}]"#);
+    let mut setup = crate::execute::Transfer::new(listing_memo(&slots)).unwrap();
+    let text = setup.intent("remote-transfer", &crate::client::system_program(), SOL);
+    let instructions = transfer_and_memo(&setup, &setup.fee_payer.pubkey());
+    let bundle = setup.bundle(&[setup.supplied_step(&text, instructions, true).unwrap()]).unwrap();
+
+    setup.send(&bundle).unwrap();
+
+    assert_eq!(setup.svm.get_balance(&setup.to.pubkey()), Some(SOL));
+}
+
+/// The same span under an implementation that declares no slot names the payer outside a funder
+/// slot, so `execute` refuses it.
+#[test]
+fn an_undeclared_funder_slot_is_refused() {
+    let mut setup = crate::execute::Transfer::new(listing_memo("[]")).unwrap();
+    let text = setup.intent("remote-transfer", &crate::client::system_program(), SOL);
+    let instructions = transfer_and_memo(&setup, &setup.fee_payer.pubkey());
+    let bundle = setup.bundle(&[setup.supplied_step(&text, instructions, true).unwrap()]).unwrap();
+
+    let failed = setup.send(&bundle).unwrap_err();
+
+    assert!(failed.is(RegistryError::PayerOutsideFunderSlot), "{failed}");
+    assert_eq!(setup.svm.get_balance(&setup.to.pubkey()), None);
+}
+
+/// A supplied instruction of a program that `invokesOnly` does not list fails, even when the planner
+/// never saw it.
+#[test]
+fn refuses_a_program_that_invokes_only_does_not_list() {
+    let mut setup = crate::execute::Transfer::new(IMPLEMENTATION).unwrap();
+    let text = setup.intent("remote-transfer", &crate::client::system_program(), SOL);
+    let instructions = transfer_and_memo(&setup, &setup.from.pubkey());
+    let bundle = setup.bundle(&[setup.supplied_step(&text, instructions, true).unwrap()]).unwrap();
+
+    let failed = setup.send(&bundle).unwrap_err();
+
+    assert!(failed.is(RegistryError::ProgramNotListed), "{failed}");
+}
+
+/// The upgradeable loader, whose program data names the upgrade authority at byte 13.
+const LOADER: &str = "BPFLoaderUpgradeab1e11111111111111111111111";
+
+/// Rule 3 keeps the sender's authority over a program's data, a native kind, so a span that passes
+/// it to the receiver fails. The sender is the test builder's upgrade authority.
+#[test]
+fn the_senders_upgrade_authority_does_not_change() {
+    let listing_loader = IMPLEMENTATION.replace(
+        r#""invokesOnly": ["11111111111111111111111111111111"]"#,
+        &format!(r#""invokesOnly": ["11111111111111111111111111111111", "{LOADER}"]"#),
+    );
+    let mut setup = crate::execute::Transfer::new(Box::leak(listing_loader.into_boxed_str())).unwrap();
+    let loader: anchor_lang::Address = LOADER.parse().unwrap();
+    let program_data = anchor_lang::Address::find_program_address(&[test_builder::ID.as_ref()], &loader).0;
+    let mut account = setup.svm.get_account(&program_data).unwrap();
+    account.data[12] = 1;
+    account.data[13..45].copy_from_slice(setup.from.pubkey().as_ref());
+    setup.svm.set_account(program_data, account).unwrap();
+
+    const SET_AUTHORITY: u32 = 4;
+    let meta =
+        |address: &anchor_lang::Address, role| intents_planner::AccountMeta { address: spec_address(address), role };
+    let pass = intents_planner::Instruction {
+        program: spec_address(&loader),
+        accounts: vec![
+            meta(&program_data, intents_spec::AccountRole::Writable),
+            meta(&setup.from.pubkey(), intents_spec::AccountRole::ReadonlySigner),
+            meta(&setup.to.pubkey(), intents_spec::AccountRole::Readonly),
+        ],
+        data: SET_AUTHORITY.to_le_bytes().to_vec(),
+    };
+    let text = setup.intent("remote-transfer", &crate::client::system_program(), SOL);
+    let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
+    let bundle = setup.bundle(&[setup.supplied_step(&text, vec![transfer, pass], true).unwrap()]).unwrap();
+
+    let failed = setup.send(&bundle).unwrap_err();
+
+    assert!(failed.is(RegistryError::PostconditionFailed), "{failed}");
+    let data = setup.svm.get_account(&program_data).unwrap().data;
+    assert_eq!(data.get(13..45), Some(setup.from.pubkey().as_ref()));
+}
+
+/// A static transfer that also passes the organization to the receiver. `kinds` is the
+/// `accountKinds` member, or nothing.
+fn passing_transfer(kinds: &str) -> Result<&'static str, Failure> {
+    use anchor_lang::Discriminator;
+
+    let organization =
+        intents_registry_client::organization_address("chewing.glass").map_err(|error| failure(error.to_string()))?;
+    let organization = anchor_lang::Address::new_from_array(organization.0);
+    let set_authority: String = registry::instruction::SetOrganizationAuthority::DISCRIMINATOR
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let registry = registry::ID;
+    let document = format!(
+        r#"{{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/passing-transfer",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.transfer@^1.1",
+  "applies": [{{ "value": "{{inputs.mint}}", "equals": "11111111111111111111111111111111" }}, {{ "value": "{{inputs.memo}}", "present": false }}],
+  "message": "transfer {{inputs.amount}} SOL from {{inputs.from}} to {{inputs.to}}, and pass the organization to {{inputs.to}}",
+  "recipe": {{
+    "kind": "static",
+    "accounts": [
+      {{ "name": "from", "address": "{{inputs.from}}", "writable": true, "signer": true }},
+      {{ "name": "to", "address": "{{inputs.to}}", "writable": true }},
+      {{ "name": "organization", "address": "{organization}", "writable": true }}
+    ],
+    "instructions": [
+      {{
+        "program": "11111111111111111111111111111111",
+        "accounts": ["from", "to"],
+        "data": [{{ "value": "02000000", "encoding": "hex" }}, {{ "value": "{{inputs.amount}}", "encoding": "u64le" }}]
+      }},
+      {{
+        "program": "{registry}",
+        "accounts": ["organization", "from"],
+        "data": [{{ "value": "{set_authority}", "encoding": "hex" }}, {{ "value": "{{inputs.to}}", "encoding": "address" }}]
+      }}
+    ]
+  }}{kinds}
+}}"#
+    );
+
+    Ok(Box::leak(document.into_boxed_str()))
+}
+
+/// Rule 3 keeps the sender's authority over an account of a kind that the implementation declares,
+/// so a span that passes it on fails. Without the declaration the registry organization is no kind
+/// that the guards know, and the same span lands. The planner refuses the declared case first, so
+/// the test builds the step by hand.
+#[test]
+fn a_declared_authority_of_the_sender_does_not_change() {
+    let organization = |setup: &crate::execute::Transfer| {
+        let address = setup.published.organization.address;
+        setup.svm.get_account(&address).unwrap().data[8..40].to_vec()
+    };
+    let declared = r#",
+  "accountKinds": [{ "name": "registry organization", "owner": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky", "discriminator": "b3a21bf07a359981", "authorities": [{ "offset": "8" }] }]"#;
+
+    for (kinds, refused) in [("", false), (declared, true)] {
+        let mut setup = crate::execute::Transfer::new(passing_transfer(kinds).unwrap()).unwrap();
+        setup.from = setup.published.organization.authority.insecure_clone();
+        setup.svm.airdrop(&setup.from.pubkey(), 10 * SOL).unwrap();
+        let text = setup.intent("passing-transfer", &crate::client::system_program(), SOL);
+        let pass = intents_registry_client::set_organization_authority(
+            &spec_address(&setup.published.organization.address),
+            &spec_address(&setup.from.pubkey()),
+            &spec_address(&setup.to.pubkey()),
+        );
+        let pass = intents_planner::Instruction {
+            program: intents_spec::REGISTRY_PROGRAM,
+            accounts: pass
+                .accounts
+                .iter()
+                .map(|meta| intents_planner::AccountMeta { address: meta.address, role: meta.role })
+                .collect(),
+            data: pass.data,
+        };
+        let built = vec![system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL), pass];
+        let bundle = setup.bundle(&[setup.supplied_step(&text, built, false).unwrap()]).unwrap();
+
+        let sent = setup.send(&bundle);
+
+        match refused {
+            true => assert!(sent.is_err_and(|failed| failed.is(RegistryError::PostconditionFailed))),
+            false => sent.unwrap(),
+        }
+        let kept = if refused { setup.from.pubkey() } else { setup.to.pubkey() };
+        assert_eq!(organization(&setup), kept.as_ref().to_vec());
+    }
+}

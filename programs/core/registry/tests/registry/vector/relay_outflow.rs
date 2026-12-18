@@ -63,8 +63,8 @@ fn sol_send() -> Result<Measured, Failure> {
     charge_the_highest_rent(&mut setup.svm)?;
     let wallet = setup.wallet.system_address();
     setup.svm.airdrop(&wallet, 3 * SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
-    let plan = setup.plan("system.token.transfer", wallet, Address::default(), SOL)?;
-    let transaction = relayed(&setup, &plan, RELAY_FEE)?;
+    let plan = setup.paid_plan("system.token.transfer", wallet, Address::default(), SOL, NonZeroU64::new(RELAY_FEE))?;
+    let transaction = relayed(&setup, &plan)?;
 
     relay(&mut setup, &transaction)
 }

@@ -3,7 +3,7 @@
 //! the text that it renders.
 #![allow(clippy::unwrap_used, reason = "the helpers panic like the tests that call them")]
 
-use intents_check_call::vector::{bind_message, SignedTextError, VectorCall};
+use intents_check_call::vector::{bind_message, SignedTextError, VectorTransaction};
 use intents_owner_schemes::offchain::{v0_wire, v1_wire, EnvelopeError, MessageFormat, SignedForm};
 use intents_planner::{Budget, Transaction};
 
@@ -14,7 +14,7 @@ use super::*;
 struct Sending {
     setup: Setup,
     source: Address,
-    call: VectorCall,
+    call: VectorTransaction,
 }
 
 fn sending() -> Result<Sending, Failure> {
@@ -22,7 +22,7 @@ fn sending() -> Result<Sending, Failure> {
     let source = setup.wallet.system_address();
     setup.svm.airdrop(&source, 3 * SOL).map_err(|error| failure(format!("{error:?}")))?;
     let plan = setup.plan("system.token.transfer", source, Address::default(), SOL)?;
-    let call = relay_call(&setup, core::slice::from_ref(&plan), None)?;
+    let call = relay_call(&setup, &plan)?;
 
     Ok(Sending { setup, source, call })
 }
@@ -43,7 +43,8 @@ impl Sending {
         let mut transaction = self.call.transaction.clone();
         let verify = transaction.instructions.first_mut().ok_or_else(|| failure("missing Verify".into()))?;
         let length = u16::try_from(envelope.len()).map_err(|error| failure(error.to_string()))?;
-        verify.data.splice(9..11, length.to_le_bytes().into_iter().chain(envelope.iter().copied()));
+        verify.data.splice(2..4, length.to_le_bytes());
+        verify.data.splice(8..8, envelope.iter().copied());
         verify.data.extend_from_slice(&signature);
 
         self.bound(transaction)
@@ -105,8 +106,8 @@ fn a_vector_wallet_runs_a_text_signed_raw_or_in_an_offchain_message() {
 fn an_offchain_message_of_another_text_is_refused() {
     let mut sending = sending().unwrap();
     let envelope = v0_wire(&[2; 32], MessageFormat::LimitedUtf8, &[sending.setup.owner.pubkey().to_bytes()]);
-    let other = sending.call.text.replacen("1 SOL", "2 SOL", 1);
-    assert_ne!(other, sending.call.text);
+    let other = sending.call.text.signed.replacen("1 SOL", "2 SOL", 1);
+    assert_ne!(other, sending.call.text.signed);
 
     let transaction = sending.forged(&envelope, &message_of(&envelope, &other).unwrap()).unwrap();
     sending.refused(&transaction, VectorTextError::WrongSignature);
@@ -119,6 +120,6 @@ fn an_offchain_message_that_does_not_name_the_owner_is_refused() {
     let checked = sending.call.signed_text(envelope.clone()).err();
     assert_eq!(checked, Some(SignedTextError::Envelope(EnvelopeError::OwnerNotSigner)));
 
-    let transaction = sending.forged(&envelope, &message_of(&envelope, &sending.call.text).unwrap()).unwrap();
+    let transaction = sending.forged(&envelope, &message_of(&envelope, &sending.call.text.signed).unwrap()).unwrap();
     sending.refused(&transaction, ProgramError::InvalidInstructionData);
 }

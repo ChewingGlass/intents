@@ -28,7 +28,7 @@ fn opening_a_bunker_writes_its_name_into_its_own_book() {
             "inputs":{{"owner":"{wallet}","name":"Bunker 0"}}}}"#
     );
     let documents = setup.published.compile(&request, &setup.payer.pubkey()).unwrap();
-    let plan = prepare(&setup.svm, &documents).unwrap();
+    let plan = setup.planned(&[&documents], None).unwrap();
     let statement = setup.prepare(&plan, None).unwrap();
 
     assert!(

@@ -1,18 +1,19 @@
 //! A Squads member that is a Vector account. The wallet's system address is the member. The owner
 //! signs the text of each vote, and the Vector program runs it through a passthrough.
 
+use core::num::NonZeroU64;
+
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_v2_testing::litesvm::types::TransactionMetadata;
-use intents_builder::BuildError;
 use intents_spec::registry::scope::Scope;
 use intents_spec::registry::vector_identity::VectorScope;
 use intents_vector_text::VectorTextError;
 use registry::instruction as ix;
 use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs};
 
-use crate::intents::{spec_address, Published, VerifyAccounts};
+use crate::intents::{Published, VerifyAccounts};
 use crate::svm::{send, SOL};
-use crate::vector::guard::guarded_owner;
+use crate::vector::guard::{cap, guarded_owner, Guarded};
 use crate::vector::scope::{capped, entry, install, Scopes};
 use crate::vector::{
     self as fixture, mldsa44, open_owner, system_address, use_signature, verify_error, TextTransaction,
@@ -36,6 +37,8 @@ pub(super) enum Scoping {
     Open,
     Scope(Vec<ScopeEntryArgs>),
     MlDsa44,
+    /// A scope that admits `chewing.glass` and names the scope guard with a cap of 1 SOL.
+    Guarded,
 }
 
 pub(super) const ML_SEED: u8 = 7;
@@ -56,11 +59,11 @@ impl Member {
     pub(super) fn with_permissions(scoping: Scoping, permissions: u8) -> Result<Self, Failure> {
         let (owner, scope) = match scoping {
             Scoping::Open | Scoping::MlDsa44 => (open_owner(), VectorScope::Own),
-            Scoping::Scope(_) => (guarded_owner(), VectorScope::Shared(spec_address(&Scopes::new().key))),
+            Scoping::Scope(_) | Scoping::Guarded => (guarded_owner(), VectorScope::Own),
         };
         let voter = match scoping {
             Scoping::MlDsa44 => mldsa44::voter(ML_SEED),
-            Scoping::Open | Scoping::Scope(_) => system_address(&owner, scope),
+            Scoping::Open | Scoping::Scope(_) | Scoping::Guarded => system_address(&owner, scope),
         };
         let ml_seed = matches!(scoping, Scoping::MlDsa44).then_some(ML_SEED);
         let mut squads = setup(&voter, permissions)?;
@@ -77,6 +80,11 @@ impl Member {
                 vector.svm.airdrop(&voter, 3 * SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
                 Wallet::Plain(Box::new(vector))
             }
+            Scoping::Guarded => {
+                let mut guarded = Guarded::around(vector)?;
+                guarded.set_rules(&[cap(Address::default(), SOL)], &[])?;
+                Wallet::Plain(Box::new(guarded.setup))
+            }
             Scoping::Scope(entries) => {
                 let scope = Scopes::new();
                 scope.create(&mut vector, entries, 300)?;
@@ -84,6 +92,7 @@ impl Member {
                 Wallet::Plain(Box::new(vector))
             }
         };
+        squads.vector_terms = Some(PlanTerms { relay_fee: None, issued_at: fixture::NOW });
         let mut member = Self { squads, wallet, ml_seed };
         member.swap_svm();
 
@@ -144,22 +153,14 @@ impl Member {
         })
     }
 
-    /// Lands `plan` with a relay payment of `fee` that the owner signs.
-    pub(super) fn land_paid(
-        &mut self,
-        plan: &Plan,
-        fee: core::num::NonZeroU64,
-    ) -> Result<TransactionMetadata, Failure> {
-        let ml_seed = self.ml_seed;
-        let instructions = self.with_wallet(|wallet| {
-            let setup = wallet.setup();
-            let statement = setup.prepare_with_relay(plan, None, Some(fee))?;
-            let text = statement.text.clone();
+    /// Makes the system wallet pay `fee` to the fee payer in each plan after this.
+    pub(super) fn pay_relay_fee(&mut self, fee: Option<NonZeroU64>) {
+        self.squads.vector_terms = self.squads.vector_terms.map(|terms| PlanTerms { relay_fee: fee, ..terms });
+    }
 
-            owner_instructions(setup, ml_seed, statement, &text)
-        })?;
-
-        self.send(&instructions)
+    /// Lands `plan`, whose `execute` pays the relay fee, with the owner's signature.
+    pub(super) fn land_paid(&mut self, plan: &Plan) -> Result<TransactionMetadata, Failure> {
+        self.land(plan)
     }
 
     /// Adds `entries` to the scope, as its authority.
@@ -318,12 +319,13 @@ fn an_ml_dsa_44_member_proposes_approves_and_executes_a_stored_transfer() {
 fn an_ml_dsa_44_member_pays_the_relay_fee_that_it_signed() {
     let mut member = Member::new(Scoping::MlDsa44).unwrap();
     member.propose(NEXT_INDEX).unwrap();
+    let fee = NonZeroU64::new(5_000).unwrap();
+    member.pay_relay_fee(Some(fee));
     let plan = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
-    let fee = core::num::NonZeroU64::new(5_000).unwrap();
     let voter = mldsa44::voter(ML_SEED);
     let before = lamports(&member.squads.svm, &voter);
 
-    member.land_paid(&plan, fee).unwrap();
+    member.land_paid(&plan).unwrap();
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
     assert_eq!(before - lamports(&member.squads.svm, &voter), fee.get());
 }
@@ -358,7 +360,7 @@ fn a_vote_signed_for_another_proposal_or_replayed_is_refused() {
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 
     let replayed = send(&mut member.squads.svm, &first, &[&payer]).unwrap_err();
-    assert_eq!(replayed.error, verify_error(BuildError::Refused), "{replayed}");
+    assert_eq!(replayed.error, verify_error(VectorTextError::WrongSignature), "{replayed}");
     assert_eq!(proposal_status(&member.squads, SECOND_INDEX), Some(ACTIVE));
 }
 
@@ -380,6 +382,24 @@ fn a_scope_limit_binds_the_transfer_that_a_vote_stores() {
     let mut member = Member::new(votes_and_a_transfer_of_at_most(SOL)).unwrap();
     member.propose(NEXT_INDEX).unwrap();
     member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    member.vote(Vote::Execute, NEXT_INDEX).unwrap();
+    assert_eq!(member.transferred(), SOL);
+}
+
+/// A guarded member votes through `execute`, which runs the guard's hooks. Its Squads execute is a
+/// direct op that writes no account that the member controls, so a guarded scope lets it run.
+#[test]
+fn a_guarded_vector_member_votes_and_executes() {
+    let mut member = Member::new(Scoping::Guarded).unwrap();
+    let counter = scope_guard::state::counter_address(&Scopes::new().key, &member.squads.voter);
+    let counted = |member: &Member| member.squads.svm.get_account(&counter).map(|account| account.data);
+    let registered = counted(&member);
+
+    member.propose(NEXT_INDEX).unwrap();
+    assert_ne!(counted(&member), registered, "the hooks of the proposal write the counter");
+    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
+
     member.vote(Vote::Execute, NEXT_INDEX).unwrap();
     assert_eq!(member.transferred(), SOL);
 }

@@ -20,7 +20,6 @@ mod new_account;
 mod propose;
 mod release;
 mod scope;
-mod scratch;
 pub(crate) mod token2022;
 mod vector_member;
 
@@ -35,6 +34,7 @@ use intents_squads::{self as squads, VaultTransaction, ALL_PERMISSIONS};
 use crate::fixture::{DocumentTarget, Named, Organization};
 use crate::intents::{catalog, read, report, spec_address, system_transfer};
 use crate::svm::{failure, funded, lamports, svm, Failure, SOL};
+use crate::vector::PlanTerms;
 use intents_spec::wire::DocumentKind;
 use vector_member::{Member, Scoping};
 
@@ -72,6 +72,8 @@ pub(crate) struct Setup {
     multisig: Address,
     vault: Address,
     to: Address,
+    /// The Vector terms of a voter that is a Vector wallet's system wallet, which the voter's plans state.
+    vector_terms: Option<PlanTerms>,
 }
 
 impl Setup {
@@ -99,6 +101,27 @@ fn prepare_for_voter(
     let request = intents_planner::PlanRequest {
         intents: vec![intents_planner::IntentDocuments { output_intents, ..documents.as_intent() }],
         ..documents.request()
+    };
+
+    prepare_voter_request(setup, request)
+}
+
+/// Plans `request`, with the Vector terms of the voter when it is a Vector wallet's system wallet. A
+/// relayer pays only the fee, so the voter pays the rent of a relayed plan.
+fn prepare_voter_request(setup: &Setup, request: intents_planner::PlanRequest<'_>) -> Result<Plan, Failure> {
+    let voter = spec_address(&setup.voter);
+    let request = match setup.vector_terms {
+        None => request,
+        Some(terms) => intents_planner::PlanRequest {
+            payers: match terms.relay_fee {
+                Some(_) => intents_planner::Payers { rent: &voter, ..request.payers },
+                None => request.payers,
+            },
+            principal: Some(voter),
+            issued_at: terms.issued_at,
+            relay_fee: terms.relay_fee,
+            ..request
+        },
     };
 
     intents_program_testing::prepare_request(&setup.svm, &request, Vec::new())
@@ -147,7 +170,16 @@ fn setup(voter: &Address, permissions: u8) -> Result<Setup, Failure> {
     };
     send(&mut svm, &proposer, &stored.create().map_err(failure)?, &[&proposer])?;
 
-    Ok(Setup { svm, organization, proposer, voter: *voter, multisig: solana(&multisig), vault: solana(&vault), to })
+    Ok(Setup {
+        svm,
+        organization,
+        proposer,
+        voter: *voter,
+        multisig: solana(&multisig),
+        vault: solana(&vault),
+        to,
+        vector_terms: None,
+    })
 }
 
 /// Publishes `token.transfer` with `system.token.transfer`, and each vote's interface with its Squads

@@ -83,6 +83,18 @@ pub(crate) fn create(svm: &mut LiteSVM, payer: &Keypair, owner: &Address) -> Res
     send(svm, &[create_instruction(&payer.pubkey(), owner)], &[payer]).map(|_| ())
 }
 
+/// Marks the own scope of `owner` as `Enforced`, as the first change that its authority signs does.
+pub(crate) fn bind(svm: &mut LiteSVM, owner: &Address) -> Result<(), Failure> {
+    const ENFORCEMENT: usize = 8 + core::mem::offset_of!(intents_spec::registry::scope::ScopeHeader, enforcement);
+
+    let scope = address(owner);
+    let mut account = svm.get_account(&scope).ok_or_else(|| failure("missing own scope".into()))?;
+    let byte = account.data.get_mut(ENFORCEMENT).ok_or_else(|| failure("short scope".into()))?;
+    *byte = u8::from(intents_spec::registry::scope::Enforcement::Enforced);
+
+    svm.set_account(scope, account).map_err(|error| failure(format!("{error:?}")))
+}
+
 /// Replaces the wallet of `setup` with the wallet of `owner` in its own scope, and funds its system wallet.
 /// The registry holds no scope for it yet.
 fn unscoped_wallet(setup: &mut Setup, owner: Keypair) -> Result<Address, Failure> {
@@ -102,6 +114,17 @@ fn sol_send(setup: &mut Setup) -> Result<TransactionMetadata, Failure> {
     let instructions = setup.signed(&plan, None)?;
 
     send(&mut setup.svm, &instructions, &[&setup.payer])
+}
+
+/// The plan of `documents`. The fee payer pays the rent of a `Migrate`, as the service plans it,
+/// because the Vector account signs it and the system wallet signs no Vector instruction.
+fn migrate_or_plan(setup: &Setup, documents: &Documents, interface: &str) -> Result<Plan, Failure> {
+    let terms = PlanTerms { relay_fee: None, issued_at: NOW };
+
+    match interface == "vector.migrate" {
+        true => setup.planned_with_rent_payer(&[documents], terms, &setup.payer.pubkey()),
+        false => setup.planned_with(&[documents], terms),
+    }
 }
 
 fn rules_of(data: &[u8]) -> Vec<String> {
@@ -136,7 +159,7 @@ impl Acting {
         setup.svm.warp_to_slot(slot.saturating_add(1));
         let request = intent_text(name.0, name.1, inputs);
         let documents = published.compile(&request, &setup.payer.pubkey())?;
-        let plan = prepare(&setup.svm, &documents).map_err(|error| failure(format!("{error:?}")))?;
+        let plan = migrate_or_plan(setup, &documents, name.0)?;
         let statement = setup.prepare(&plan, None)?;
         let signature = setup.owner.sign_message(statement.text.as_bytes());
         let transaction = statement.instructions(signature.as_ref(), None)?;
@@ -319,19 +342,18 @@ fn an_own_wallet_adds_and_removes_entries_with_one_signed_text() {
     let scope = address(&system);
     let slot = acting.setup.svm.get_sysvar::<solana_clock::Clock>().slot;
     acting.setup.svm.warp_to_slot(slot.saturating_add(1));
-    let plan = |acting: &Acting, published: &Published, name: (&str, &str), inputs: &str| {
-        let documents = published.compile(&intent_text(name.0, name.1, inputs), &acting.setup.payer.pubkey()).unwrap();
-
-        prepare(&acting.setup.svm, &documents).unwrap()
+    let documents = |published: &Published, name: (&str, &str), inputs: &str| {
+        published.compile(&intent_text(name.0, name.1, inputs), &acting.setup.payer.pubkey()).unwrap()
     };
     let widen_inputs = format!(r#"{{"authority":"{system}","scope":"{scope}","entries":["org:chewing.glass"]}}"#);
     let narrow_inputs = format!(r#"{{"authority":"{system}","scope":"{scope}","remove":["org:solana.org"]}}"#);
-    let plans = [
-        plan(&acting, &widen, ("scope.widen", "intents.scope.widen"), &widen_inputs),
-        plan(&acting, &narrow, ("scope.narrow", "intents.scope.narrow"), &narrow_inputs),
+    let intents = [
+        documents(&widen, ("scope.widen", "intents.scope.widen"), &widen_inputs),
+        documents(&narrow, ("scope.narrow", "intents.scope.narrow"), &narrow_inputs),
     ];
+    let plan = acting.setup.planned(&[&intents[0], &intents[1]], None).unwrap();
 
-    let statement = acting.setup.prepare_flow(&plans).unwrap();
+    let statement = acting.setup.prepare(&plan, None).unwrap();
     assert!(statement.text.starts_with("Flow\n"), "{}", statement.text);
     assert!(statement.text.contains("org:chewing.glass"), "{}", statement.text);
     assert!(statement.text.contains("org:solana.org"), "{}", statement.text);
@@ -460,7 +482,7 @@ fn a_span_from_a_wallet_whose_own_scope_is_missing_fails() {
     unscoped_wallet(&mut setup, Keypair::new()).unwrap();
 
     let rejected = sol_send(&mut setup).unwrap_err();
-    assert_eq!(rejected.error, verify_error(ProgramError::InvalidAccountData), "{rejected}");
+    assert_eq!(rejected.error, verify_error(RegistryError::ScopeMissing), "{rejected}");
 
     let payer = setup.payer.insecure_clone();
     create(&mut setup.svm, &payer, &setup.wallet.system_address()).unwrap();
@@ -522,7 +544,7 @@ fn a_migrate_names_its_scope_in_the_signed_text() {
     let text = |acting: &mut Acting, published: &Published, name: &str, inputs: &str| {
         let request = intent_text("vector.migrate", name, inputs);
         let documents = published.compile(&request, &acting.setup.payer.pubkey()).unwrap();
-        let plan = prepare(&acting.setup.svm, &documents).unwrap();
+        let plan = migrate_or_plan(&acting.setup, &documents, "vector.migrate").unwrap();
 
         acting.setup.prepare(&plan, None).unwrap().text
     };
@@ -540,7 +562,7 @@ fn a_migrate_names_its_scope_in_the_signed_text() {
     let wrong = intent_text("vector.migrate", "vector.account.migrate", &unscoped);
     let rejected = published
         .compile(&wrong, &acting.setup.payer.pubkey())
-        .and_then(|documents| prepare(&acting.setup.svm, &documents).map_err(|error| failure(format!("{error:?}"))));
+        .and_then(|documents| migrate_or_plan(&acting.setup, &documents, "vector.migrate"));
     assert!(rejected.is_err());
 }
 

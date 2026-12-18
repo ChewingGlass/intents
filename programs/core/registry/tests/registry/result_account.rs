@@ -141,3 +141,80 @@ fn the_top_up_counts_against_the_step_rent_cap() {
 
     assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
 }
+
+/// The test builder's transfer with a result account. No built instruction names the rent payer:
+/// it pays only the top-up of the result account.
+fn transfer_into_result() -> &'static str {
+    let builder = test_builder::ID;
+    let document = include_str!("../../../../testing/test-builder/fixtures/test-builder-transfer.json").replace(
+        r#"      { "name": "to", "address": "{inputs.to}" }
+    ],"#,
+        &format!(
+            r#"      {{ "name": "to", "address": "{{inputs.to}}" }},
+      {{ "name": "system", "address": "11111111111111111111111111111111" }},
+      {{
+        "name": "result",
+        "writable": true,
+        "result": true,
+        "address": {{ "pda": {{ "program": "{builder}", "seeds": [{{ "value": "result", "encoding": "utf8" }}, {{ "value": "{{payers.rent}}", "encoding": "address" }}] }} }}
+      }}
+    ],"#
+        ),
+    );
+
+    Box::leak(document.into_boxed_str())
+}
+
+/// The test builder's result account of `rent_payer`.
+fn builder_result(rent_payer: &Address) -> Address {
+    Address::find_program_address(&[RESULT_SEED, rent_payer.as_ref()], &test_builder::ID).0
+}
+
+/// The plan of a 1 SOL transfer into the result account, whose rent `rent_payer` pays.
+fn transfer_into_result_plan(setup: &crate::execute::Transfer, rent_payer: &Address) -> Result<Plan, Failure> {
+    let text = setup.intent("test-builder-transfer", &system_program(), crate::svm::SOL);
+    let documents = setup.published.compile(&text, &setup.fee_payer.pubkey())?.with_rent_payer(rent_payer);
+
+    intents_program_testing::prepare(&setup.svm, &documents).map_err(|error| failure(format!("{error:?}")))
+}
+
+/// The rent payer is a payer of the step but no account of its built instructions. The planner's
+/// cap still counts the top-up, and `execute` takes exactly the top-up from it.
+#[test]
+fn a_result_account_step_whose_rent_payer_no_instruction_names_counts_the_top_up() {
+    let mut setup = crate::execute::Transfer::new(transfer_into_result()).unwrap();
+    let rent_payer = crate::svm::funded(&mut setup.svm, crate::svm::SOL).unwrap();
+    let plan = transfer_into_result_plan(&setup, &rent_payer.pubkey()).unwrap();
+    let built = intents_program_testing::built(&plan);
+    assert!(built
+        .iter()
+        .flat_map(|instruction| &instruction.accounts)
+        .all(|meta| meta.address.0 != rent_payer.pubkey().to_bytes()));
+    assert_eq!(planned_rent_cap(&plan).unwrap(), result_rent(&setup.svm));
+
+    send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from, &rent_payer]).unwrap();
+
+    let result = builder_result(&rent_payer.pubkey());
+    assert_eq!(lamports(&setup.svm, &result), result_rent(&setup.svm));
+    assert_eq!(lamports(&setup.svm, &rent_payer.pubkey()), crate::svm::SOL - result_rent(&setup.svm));
+    assert_eq!(setup.svm.get_account(&setup.to.pubkey()).map(|account| account.lamports), Some(crate::svm::SOL));
+}
+
+/// A top-up moves lamports from the rent payer, so a rent payer that does not sign fails the step
+/// before the builder runs.
+#[test]
+fn a_top_up_for_a_rent_payer_that_cannot_sign_fails() {
+    let mut setup = crate::execute::Transfer::new(transfer_into_result()).unwrap();
+    let rent_payer = crate::svm::funded(&mut setup.svm, crate::svm::SOL).unwrap();
+    let mut plan = transfer_into_result_plan(&setup, &rent_payer.pubkey()).unwrap();
+    let execute = &mut plan.transaction.instructions[0];
+    execute.accounts.iter_mut().filter(|meta| meta.address.0 == rent_payer.pubkey().to_bytes()).for_each(|meta| {
+        meta.role = intents_spec::AccountRole::Writable;
+    });
+
+    let failed = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap_err();
+
+    assert_eq!(failed.error, "InstructionError(3, PrivilegeEscalation)", "{failed}");
+    assert_eq!(lamports(&setup.svm, &builder_result(&rent_payer.pubkey())), 0);
+    assert_eq!(lamports(&setup.svm, &rent_payer.pubkey()), crate::svm::SOL);
+}

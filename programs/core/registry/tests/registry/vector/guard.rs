@@ -1,51 +1,14 @@
 use bytemuck::{bytes_of, Zeroable};
-use intents_guards::{guarded_addresses, Meta};
 use intents_spec::wire::{PodU32, PodU64};
-use intents_spec::{AccountRole, Address as SpecAddress};
+use intents_spec::Intent;
 use registry::instruction as ix;
 use scope_guard::state::{config_address, counter_address, ConfigV1, MintRule, TimingRule, VERSION};
 
 use super::scope::{entry, install, Scopes};
 use super::*;
 
+mod schedule;
 mod token2022;
-
-pub(super) fn metas([program, config, counter, wallet]: [Address; 4]) -> [AccountMeta; 4] {
-    [
-        AccountMeta::new_readonly(program, false),
-        AccountMeta::new_readonly(config, false),
-        AccountMeta::new(counter, false),
-        AccountMeta::new_readonly(wallet, false),
-    ]
-}
-
-pub(super) fn append_end_accounts(
-    end: &mut Instruction,
-    span: &[intents_planner::Instruction],
-    raised: &[SpecAddress],
-    guard: [Address; 4],
-    scope: Address,
-) -> Result<(), Failure> {
-    let payer = end.accounts.first().ok_or_else(|| failure("missing payer".into()))?.pubkey;
-    let [_, _, _, wallet] = guard;
-    let named = span.iter().flat_map(|ix| &ix.accounts).map(|meta| {
-        let role = if raised.contains(&meta.address) && meta.address != spec_address(&payer) {
-            meta.role.union(AccountRole::Writable)
-        } else {
-            meta.role
-        };
-
-        Meta { address: meta.address, role }
-    });
-    let tracked = guarded_addresses(named, &spec_address(&payer))
-        .into_iter()
-        .filter(|address| address.0 != payer.to_bytes() && address.0 != wallet.to_bytes())
-        .map(|address| AccountMeta::new_readonly(Address::new_from_array(address.0), false));
-
-    end.accounts.extend(metas(guard).into_iter().chain([AccountMeta::new_readonly(scope, false)]).chain(tracked));
-
-    Ok(())
-}
 
 pub(crate) struct Guarded {
     pub(crate) setup: Setup,
@@ -100,7 +63,6 @@ impl Guarded {
 
         let guard = registry::ScopeGuardArgs { program: scope_guard::ID, config };
         self.scope.change(&mut self.setup, ix::ScopeAddGuard { guard }, &self.scope.admin)?;
-        self.setup.guard = Some([scope_guard::ID, config, counter, wallet]);
 
         Ok(())
     }
@@ -126,6 +88,55 @@ impl Guarded {
 
         send(&mut self.setup.svm, &[configure], &[&self.scope.admin])
     }
+
+    /// Sends `lamports` from the system wallet, with `fee` to the fee payer after the step.
+    fn send_sol(&mut self, lamports: u64, fee: Option<NonZeroU64>) -> Result<TransactionMetadata, Failure> {
+        self.send_sol_bundle(&[lamports], fee)
+    }
+
+    /// One `execute` of a SOL send of each of `lamports`, with `fee` to the fee payer after the steps.
+    fn send_sol_bundle(&mut self, lamports: &[u64], fee: Option<NonZeroU64>) -> Result<TransactionMetadata, Failure> {
+        let setup = &mut self.setup;
+        let system = setup.wallet.system_address();
+        let documents = lamports
+            .iter()
+            .map(|amount| {
+                let text = setup.intent("system.token.transfer", system, Address::default(), *amount);
+                setup.published.compile(&text, &setup.payer.pubkey())
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let plan = setup.planned(&documents.iter().collect::<Vec<_>>(), fee)?;
+        let signed = setup.signed(&plan, None)?;
+
+        send(&mut setup.svm, &signed, &[&setup.payer])
+    }
+
+    fn advance_seconds(&mut self, seconds: i64) {
+        let mut clock = self.setup.svm.get_sysvar::<solana_clock::Clock>();
+        clock.unix_timestamp = clock.unix_timestamp.saturating_add(seconds);
+        self.setup.svm.set_sysvar(&clock);
+    }
+
+    /// The digest of a 1 SOL send, which the guard's timing rules name.
+    fn send_digest(&self) -> Result<(Vec<u8>, Address), Failure> {
+        let system = self.setup.wallet.system_address();
+        let plan = self.setup.plan("system.token.transfer", system, Address::default(), SOL)?;
+        let planned = plan.intents.first().ok_or_else(|| failure("missing intent".into()))?;
+        let digest = Address::new_from_array(solana_sha256_hasher::hash(&planned.intent).to_bytes());
+
+        Ok((planned.intent.clone(), digest))
+    }
+}
+
+/// The timing rule of the interface of `intent`.
+fn timing(intent: &[u8], delay: u32, cooldown: u32) -> Result<TimingRule, Failure> {
+    let intent = Intent::parse(intent).map_err(|error| failure(format!("{error:?}")))?;
+
+    Ok(TimingRule {
+        interface: scope_guard::interface_key(intent.interface()),
+        delay: PodU32::new(delay),
+        cooldown: PodU32::new(cooldown),
+    })
 }
 
 fn guard_ix<const N: usize>(accounts: [AccountMeta; N], data: &[u8]) -> Instruction {
@@ -152,4 +163,176 @@ fn a_loosening_delay_lets_the_guard_config_only_narrow() {
     let wider = guarded.configure(&[cap(Address::default(), 2 * SOL)], &[]).unwrap_err();
     assert!(wider.error.contains("Immutable"), "{wider}");
     guarded.configure(&[cap(Address::default(), 500_000_000)], &[]).unwrap();
+}
+
+#[test]
+fn the_breaker_refuses_a_second_send_until_the_window_decays() {
+    let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
+    guarded.set_rules(&[cap(Address::default(), SOL)], &[]).unwrap();
+    guarded.send_sol(800_000_000, None).unwrap();
+
+    let error = guarded.send_sol(800_000_000, None).unwrap_err();
+    assert!(error.is(scope_guard::GuardError::SpendLimit), "{error}");
+    guarded.advance_seconds(20);
+    guarded.send_sol(800_000_000, None).unwrap();
+}
+
+/// `execute` pays the relay fee after the hooks, and the guard counts the fee that the claim
+/// declares.
+#[test]
+fn a_declared_relay_fee_counts_against_the_breaker() {
+    let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
+    guarded.set_rules(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let error = guarded.send_sol(SOL, NonZeroU64::new(1)).unwrap_err();
+    assert!(error.is(scope_guard::GuardError::SpendLimit), "{error}");
+    assert_eq!(lamports(&guarded.setup.svm, &guarded.setup.wallet.system_address()), 5 * SOL);
+    guarded.send_sol(SOL, None).unwrap();
+}
+
+/// The guard counts the steps of one `execute` together, with its relay fee.
+#[test]
+fn a_declared_relay_fee_after_the_last_step_counts_against_the_breaker() {
+    let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
+    guarded.set_rules(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let error = guarded.send_sol_bundle(&[500_000_000, 500_000_000], NonZeroU64::new(1)).unwrap_err();
+    assert!(error.is(scope_guard::GuardError::SpendLimit), "{error}");
+    assert_eq!(lamports(&guarded.setup.svm, &guarded.setup.wallet.system_address()), 5 * SOL);
+    guarded.send_sol_bundle(&[500_000_000, 500_000_000], None).unwrap();
+}
+
+/// The guard limits only what it measures. The wallet's outflow counts, and the account of an unknown
+/// kind that receives it counts nothing.
+#[test]
+fn a_bundle_that_writes_an_account_of_an_unknown_kind_passes_uncounted() {
+    let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
+    guarded.set_rules(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let recipient = guarded.setup.recipient;
+    let pool = solana_account::Account {
+        lamports: SOL,
+        data: vec![1, 2, 3],
+        owner: Address::new_from_array([0x55; 32]),
+        executable: false,
+        rent_epoch: 0,
+    };
+    guarded.setup.svm.set_account(recipient, pool).unwrap();
+
+    guarded.send_sol(600_000_000, None).unwrap();
+    assert_eq!(lamports(&guarded.setup.svm, &recipient), SOL + 600_000_000);
+    let error = guarded.send_sol(600_000_000, None).unwrap_err();
+    assert!(error.is(scope_guard::GuardError::SpendLimit), "{error}");
+}
+
+#[test]
+fn an_interface_cannot_run_again_inside_its_cooldown() {
+    let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let (intent, _) = guarded.send_digest().unwrap();
+    guarded.set_rules(&[cap(Address::default(), 3 * SOL)], &[timing(&intent, 0, 12).unwrap()]).unwrap();
+    guarded.send_sol(SOL, None).unwrap();
+
+    let error = guarded.send_sol(SOL, None).unwrap_err();
+    assert!(error.is(scope_guard::GuardError::Cooldown), "{error}");
+    guarded.advance_seconds(12);
+    guarded.send_sol(SOL, None).unwrap();
+}
+
+#[test]
+fn a_guarded_usdc_send_lands() {
+    let mut guarded = Guarded::new(definitions::SPL_TOKEN_TRANSFER).unwrap();
+    let mint = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+    guarded.set_rules(&[cap(mint, 2_000_000)], &[]).unwrap();
+    let setup = &mut guarded.setup;
+    let owner = setup.wallet.system_address();
+    let recipient = setup.recipient;
+    let source = associated_token_account(&owner, &mint);
+    let destination = associated_token_account(&recipient, &mint);
+    set_mint(&mut setup.svm, &mint, 6).unwrap();
+    set_token_account(&mut setup.svm, &source, &mint, &owner, 5_000_000).unwrap();
+    set_token_account(&mut setup.svm, &destination, &mint, &recipient, 0).unwrap();
+    let plan = setup.plan("splToken.transfer", owner, mint, 1_000_000).unwrap();
+    let transaction = setup.signed(&plan, None).unwrap();
+    let sent = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
+    report("Guarded Vector Ed25519 USDC transfer", &setup.payer, &transaction, &sent).unwrap();
+    assert_eq!(token_amount(&setup.svm, &source), Some(4_000_000));
+}
+
+#[test]
+fn the_delay_uses_a_scheduled_intent_digest_once() {
+    let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let (intent, digest) = guarded.send_digest().unwrap();
+    guarded.set_rules(&[cap(Address::default(), 3 * SOL)], &[timing(&intent, 10, 0).unwrap()]).unwrap();
+    let missing = guarded.send_sol(SOL, None).unwrap_err();
+    assert!(missing.is(scope_guard::GuardError::Delay), "{missing}");
+
+    schedule(&mut guarded, digest).unwrap();
+    let early = guarded.send_sol(SOL, None).unwrap_err();
+    assert!(early.is(scope_guard::GuardError::Delay), "{early}");
+
+    guarded.advance_seconds(10);
+    guarded.send_sol(SOL, None).unwrap();
+    let replay = guarded.send_sol(SOL, None).unwrap_err();
+    assert!(replay.is(scope_guard::GuardError::Delay), "{replay}");
+}
+
+fn schedule(guarded: &mut Guarded, digest: Address) -> Result<TransactionMetadata, Failure> {
+    use crate::fixture::DocumentTarget;
+    use crate::intents::{catalog, intent_text, report as compile_error};
+    use intents_spec::wire::DocumentKind;
+
+    let setup = &mut guarded.setup;
+    let organization = &setup.published.organization;
+    let mut compiled = catalog(organization);
+    let interface = include_str!("../../../../../../definitions/chewing.glass/interfaces/guard/schedule.json");
+    let implementation =
+        include_str!("../../../../../../definitions/chewing.glass/implementations/intents/guard/schedule.json");
+    let interface_doc = compiled.compile_interface(interface).map_err(compile_error)?.bytes.clone();
+    let implementation_doc = compiled.compile_implementation(implementation).map_err(compile_error)?.bytes.clone();
+    let interface_index = organization.index(DocumentKind::Interface, "guard.schedule");
+    let implementation_index = organization.index(DocumentKind::Implementation, "intents.guard.schedule");
+    organization.publish_head(&mut setup.svm, "guard.schedule", &interface_doc)?;
+    organization.publish(&mut setup.svm, "intents.guard.schedule", &implementation_doc, Some(interface_index))?;
+    let version = DocumentTarget::of(&implementation_doc)?.version;
+    organization.approve(&mut setup.svm, &organization.approval(&interface_index, &implementation_index), &version)?;
+
+    let wallet = setup.wallet.system_address();
+    let scope = guarded.scope.key;
+    let inputs = format!(r#"{{"wallet":"{wallet}","scope":"{scope}","digest":"{digest}"}}"#);
+    let request = intent_text("guard.schedule", "intents.guard.schedule", &inputs);
+    let compiled = compiled.compile_intent(&request).map_err(compile_error)?;
+    let documents = Documents::from_compiled(compiled, &setup.payer.pubkey());
+    let plan = setup.planned(&[&documents], None)?;
+    let transaction = setup.signed(&plan, None)?;
+
+    send(&mut setup.svm, &transaction, &[&setup.payer])
+}
+
+/// The rent that a first label costs, from a wallet with no breaker rule that the label could meet.
+fn label_rent() -> Result<u64, Failure> {
+    let mut guarded = Guarded::for_definition(super::rent::LABELS_ADD_INTERFACE, super::rent::LABELS_ADD)?;
+    guarded.set_rules(&[cap(Address::default(), 5 * SOL)], &[])?;
+    guarded.add_label()?;
+
+    Ok(lamports(&guarded.setup.svm, &super::rent::book_of(&guarded.setup)))
+}
+
+impl Guarded {
+    fn add_label(&mut self) -> Result<TransactionMetadata, Failure> {
+        let plan = super::rent::add_label(&self.setup, &Address::new_unique(), "Bob", None, None)?;
+        let transaction = self.setup.signed(&plan, None)?;
+
+        send(&mut self.setup.svm, &transaction, &[&self.setup.payer])
+    }
+}
+
+#[test]
+fn the_breaker_counts_the_rent_that_the_system_wallet_pays() {
+    let rent = label_rent().unwrap();
+
+    let mut short = Guarded::for_definition(super::rent::LABELS_ADD_INTERFACE, super::rent::LABELS_ADD).unwrap();
+    short.set_rules(&[cap(Address::default(), rent - 1)], &[]).unwrap();
+    let error = short.add_label().unwrap_err();
+    assert!(error.is(scope_guard::GuardError::SpendLimit), "{error}");
+
+    let mut exact = Guarded::for_definition(super::rent::LABELS_ADD_INTERFACE, super::rent::LABELS_ADD).unwrap();
+    exact.set_rules(&[cap(Address::default(), rent)], &[]).unwrap();
+    exact.add_label().unwrap();
 }

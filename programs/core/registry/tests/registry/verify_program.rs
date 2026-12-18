@@ -1,11 +1,10 @@
-//! `begin_intent` for a program recipe: the test builder asks for one account in its first round,
-//! so the plan takes two builder simulations. `begin_intent` passes that account, calls the
-//! builder in executed mode, and compares its instructions with the transaction's.
+//! `execute` of a program recipe: the test builder asks for one account in its first round, so the
+//! plan takes two builder simulations. `execute` passes that account, calls the builder, and runs
+//! what it returns.
 
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::Address;
 use anchor_v2_testing::{Keypair, Signer};
-use intents_check_call::check_call::CheckCall;
 use intents_planner::Plan;
 use intents_program_testing::prepare;
 use intents_registry_client::{self as registry_client, IndexView};
@@ -13,147 +12,74 @@ use intents_spec::builder::pin::BuilderPin;
 use intents_spec::chain::loader::program_data_slot;
 use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::wire::{PodU16, SemverV1};
-use intents_spec::AccountRole;
-use registry::intent_args::BuilderRole;
 use registry::RegistryError;
 
-use crate::intents::{builder_roles, built_count, publish_transfer, spec_address, unguarded, with_verify, Published};
-use crate::svm::{failure, funded, send, send_plan, svm, units_consumed, Failure, SOL};
-
-const WRITABLE_SIGNER: BuilderRole = BuilderRole::new(AccountRole::WritableSigner);
-const WRITABLE: BuilderRole = BuilderRole::new(AccountRole::Writable);
+use crate::client::system_program;
+use crate::execute::{TestStep, Transfer};
+use crate::intents::spec_address;
+use crate::svm::{failure, send, send_plan, units_consumed, Failure, SOL};
 
 const IMPLEMENTATION: &str = include_str!("../../../../testing/test-builder/fixtures/test-builder-transfer.json");
+const NAME: &str = "test-builder-transfer";
 
 /// `BuildError::MissingAccounts` of the builder library.
 const BUILDER_MISSING_ACCOUNTS: u32 = 0x5d1b_0003;
 
-struct Setup {
-    svm: anchor_v2_testing::litesvm::LiteSVM,
-    published: Published,
-    fee_payer: Keypair,
-    from: Keypair,
-    to: Keypair,
-}
-
-fn intent(setup: &Setup, amount: u64) -> String {
-    format!(
-        r#"{{
-  "spec": "intents@1",
-  "kind": "intent",
-  "interface": "chewing.glass/token.transfer@^1",
-  "implementation": "chewing.glass/test-builder-transfer@^1",
-  "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }}
-}}"#,
-        setup.from.pubkey(),
-        setup.to.pubkey(),
-    )
-}
+type Setup = Transfer;
 
 fn setup() -> Result<Setup, Failure> {
-    let mut svm = svm()?;
-    let published = publish_transfer(&mut svm, IMPLEMENTATION, true)?;
-    let fee_payer = funded(&mut svm, SOL)?;
-    let from = funded(&mut svm, 10 * SOL)?;
-
-    Ok(Setup { svm, published, fee_payer, from, to: Keypair::new() })
+    Transfer::new(IMPLEMENTATION)
 }
 
-/// The two-round plan, and `begin_intent` with the account of the last round when `extra` is set.
-fn plan_and_verify(setup: &Setup, amount: u64, extra: bool) -> Result<Plan, Failure> {
-    plan_and_verify_with_roles(setup, amount, extra, None)
-}
-
-/// `plan_and_verify`, with `roles` in place of the builder's roles in `begin_intent` when set.
-fn plan_and_verify_with_roles(
-    setup: &Setup,
-    amount: u64,
-    extra: bool,
-    roles: Option<&[BuilderRole]>,
-) -> Result<Plan, Failure> {
-    let planned = setup.published.compile(&intent(setup, amount), &setup.fee_payer.pubkey())?.built_only();
-    let verified = setup.published.compile(&intent(setup, amount), &setup.fee_payer.pubkey())?;
-    let plan = prepare(&setup.svm, &planned).map_err(|error| failure(format!("{error}")))?;
-
+/// The planner's plan of a transfer of `amount`, after its two builder simulations.
+fn prepare_verified(setup: &Setup, amount: u64) -> Result<Plan, Failure> {
+    let text = setup.intent(NAME, &system_program(), amount);
+    let documents = setup.published.compile(&text, &setup.fee_payer.pubkey())?;
+    let plan = prepare(&setup.svm, &documents).map_err(|error| failure(error.to_string()))?;
     let builder_simulations: usize = plan.intents.iter().map(|intent| intent.builder_simulations).sum();
 
-    if builder_simulations != 2 {
-        return Err(failure(format!("the plan took {builder_simulations} builder simulations")));
+    match builder_simulations {
+        2 => Ok(plan),
+        other => Err(failure(format!("the plan took {other} builder simulations"))),
     }
-
-    let extra_accounts = if extra { vec![test_builder::EXTRA_ACCOUNT] } else { Vec::new() };
-    let roles = roles.map_or_else(|| builder_roles(&plan), <[BuilderRole]>::to_vec);
-    let layout = unguarded(&setup.svm, built_count(&plan), 0);
-    let verify = setup.published.verify_instruction(&setup.svm, &verified, &extra_accounts, &roles, layout)?;
-
-    Ok(with_verify(&plan, verify))
-}
-
-/// The claimed roles must be the builder's, and a count that does not match the accounts fails
-/// first.
-#[test]
-fn refuses_builder_roles_that_the_builder_did_not_write() {
-    let mut setup = setup().unwrap();
-    let lying = plan_and_verify_with_roles(&setup, 2 * SOL, true, Some(&[WRITABLE_SIGNER, WRITABLE_SIGNER])).unwrap();
-    let short = plan_and_verify_with_roles(&setup, 2 * SOL, true, Some(&[WRITABLE_SIGNER])).unwrap();
-    let signers = [&setup.fee_payer, &setup.from];
-
-    let failed = send_plan(&mut setup.svm, &lying, &signers).unwrap_err();
-    assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
-
-    let failed = send_plan(&mut setup.svm, &short, &signers).unwrap_err();
-    assert!(failed.is(RegistryError::WrongBuilderRoles), "{failed}");
-}
-
-/// `from` is a signer input, so the builder gives it the signer role. A claim that drops that role
-/// fails, also where the transaction signs `from`.
-#[test]
-fn refuses_a_claim_that_drops_the_signer_role_of_a_signer_input() {
-    let mut setup = setup().unwrap();
-    let dropped = plan_and_verify_with_roles(&setup, 2 * SOL, true, Some(&[WRITABLE, WRITABLE])).unwrap();
-
-    let failed = send_plan(&mut setup.svm, &dropped, &[&setup.fee_payer, &setup.from]).unwrap_err();
-    assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
 }
 
 #[test]
 fn verifies_a_two_round_builder_transfer() {
     let mut setup = setup().unwrap();
-    let plan = plan_and_verify(&setup, 2 * SOL, true).unwrap();
+    let plan = prepare_verified(&setup, 2 * SOL).unwrap();
 
     let sent = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
     let units = units_consumed(&sent.logs, &registry::ID).unwrap();
-    println!("begin_intent, test-builder-transfer: {units} CU");
+    println!("execute, test-builder-transfer: {units} CU");
 
     assert_eq!(setup.svm.get_account(&setup.to.pubkey()).map(|account| account.lamports), Some(2 * SOL));
-    assert!(units < 35_000, "begin_intent and end_intent used {units} CU");
+    assert!(units < 40_000, "execute used {units} CU");
 }
 
+/// A program step runs what its builder returns, so a step that supplies instructions fails.
 #[test]
 fn refuses_instructions_that_differ_from_the_builder() {
     let mut setup = setup().unwrap();
-    let plan = plan_and_verify(&setup, 2 * SOL, true).unwrap();
-    let signers = [&setup.fee_payer, &setup.from];
+    let text = setup.intent(NAME, &system_program(), 2 * SOL);
+    let more = crate::intents::system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), 3 * SOL);
+    let step = setup.supplied_step(&text, vec![more], true).unwrap();
+    let step = TestStep { extra_accounts: vec![spec_address(&test_builder::EXTRA_ACCOUNT)], ..step };
+    let bundle = setup.bundle(&[step]).unwrap();
 
-    let mut more = plan.clone();
-    more.transaction.instructions[1].data[4..12].copy_from_slice(&(3 * SOL).to_le_bytes());
-    let failed = send_plan(&mut setup.svm, &more, &signers).unwrap_err();
-    assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
+    let failed = setup.send(&bundle).unwrap_err();
 
-    let mut removed = plan.clone();
-    removed.transaction.instructions.truncate(1);
-    let failed = send_plan(&mut setup.svm, &removed, &[&setup.fee_payer]).unwrap_err();
-    assert!(failed.is(RegistryError::SpanPastEnd), "{failed}");
-
+    assert!(failed.is(RegistryError::WrongRecipeKind), "{failed}");
     assert!(setup.svm.get_account(&setup.to.pubkey()).is_none());
 }
 
 #[test]
 fn the_builder_fails_without_the_accounts_of_its_last_round() {
     let mut setup = setup().unwrap();
-    let plan = plan_and_verify(&setup, SOL, false).unwrap();
+    let step = setup.step(NAME, &system_program(), SOL).unwrap();
+    let bundle = setup.bundle(&[TestStep { extra_accounts: Vec::new(), ..step }]).unwrap();
 
-    let failed = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap_err();
+    let failed = setup.send(&bundle).unwrap_err();
 
     assert_eq!(failed.custom_code(), Some(BUILDER_MISSING_ACCOUNTS), "{failed}");
 }
@@ -164,7 +90,7 @@ fn the_builder_fails_without_the_accounts_of_its_last_round() {
 fn verifies_a_builder_that_names_the_rent_payer() {
     let mut setup = setup().unwrap();
     setup.fee_payer = setup.from.insecure_clone();
-    let plan = plan_and_verify(&setup, 2 * SOL, true).unwrap();
+    let plan = prepare_verified(&setup, 2 * SOL).unwrap();
 
     send_plan(&mut setup.svm, &plan, &[&setup.from]).unwrap();
 
@@ -198,12 +124,6 @@ fn register_pin(setup: &Setup, authority: &Keypair, deployment_slot: u64) -> Res
     Ok(Instruction { program_id: registry::ID, accounts, data: instruction.data })
 }
 
-fn prepare_verified(setup: &Setup, amount: u64) -> Result<Plan, Failure> {
-    let documents = setup.published.compile(&intent(setup, amount), &setup.fee_payer.pubkey())?;
-
-    prepare(&setup.svm, &documents).map_err(|error| failure(error.to_string()))
-}
-
 #[test]
 fn an_approved_builder_pin_checks_the_deployment_before_the_builder_runs() {
     let mut setup = setup().unwrap();
@@ -213,7 +133,7 @@ fn an_approved_builder_pin_checks_the_deployment_before_the_builder_runs() {
     let slot = program_data_slot(&data_account.data).unwrap();
     setup.svm.warp_to_slot(slot.saturating_add(1));
 
-    let without_pin_data = plan_and_verify(&setup, SOL, true).unwrap();
+    let without_pin_data = prepare_verified(&setup, SOL).unwrap();
     let unauthorized = register_pin(&setup, &setup.fee_payer, slot).unwrap();
     let error = send(&mut setup.svm, &[unauthorized], &[&setup.fee_payer]).unwrap_err();
     assert!(error.is(RegistryError::WrongAuthority), "{error}");
@@ -234,8 +154,8 @@ fn an_approved_builder_pin_checks_the_deployment_before_the_builder_runs() {
     assert!(execute.accounts.iter().any(|meta| meta.address == program_data));
     let step = ExecuteArgsView::parse(&execute.data[8..]).unwrap().steps().next().unwrap().unwrap();
     assert_eq!(step.nested().unwrap().accounts(), Ok(1));
-    let inner = CheckCall::from_plan(&accepted, &[], &spec_address(&setup.from.pubkey())).unwrap();
-    assert_eq!(inner.accounts.last().unwrap().address, program_data);
+    let last = step.accounts.last().map(|position| usize::from(*position) + 3);
+    assert_eq!(last.and_then(|position| execute.accounts.get(position)).map(|meta| meta.address), Some(program_data));
     send_plan(&mut setup.svm, &accepted, &signers).unwrap();
 
     let stale = prepare_verified(&setup, 2 * SOL).unwrap();
