@@ -3,10 +3,10 @@ use solana_address::Address as SolanaAddress;
 
 use intents_owner_schemes::{MlDsa44, StoredKeyScheme};
 use intents_planner::{AccountMeta, Instruction};
-use intents_registry_client::find_program_address;
+use intents_registry_client::{find_program_address, own_scope_address};
 use intents_spec::chain::cluster::Cluster;
+use intents_spec::registry::scope::{GuardTarget, GUARD_COUNTER_SEED};
 use intents_spec::registry::vector_identity::{VectorIdentityTail, VECTOR_IDENTITY_TAIL_LEN, VECTOR_KEY_OFFSET};
-use intents_spec::REGISTRY_PROGRAM;
 use intents_spec::{AccountRole, Address};
 
 pub const MAINNET_VECTOR: Address = Cluster::Mainnet.vector();
@@ -69,6 +69,28 @@ pub fn derive_wallet(
 
 pub fn pause_address(verifier: &Address) -> Result<Address, String> {
     find_program_address(&[b"pause"], verifier).map_err(crate::text)
+}
+
+/// The signature buffer of a verifier that reads its signature from an account. Only `writer` writes it.
+pub fn signature_buffer(verifier: &Address, writer: &Address) -> Result<Address, String> {
+    find_program_address(&[b"signature", &writer.0], verifier).map_err(crate::text)
+}
+
+/// A guard of a scope, and the counter that it keeps for one wallet under that scope.
+#[derive(Clone, Copy, Debug)]
+pub struct GuardAccounts {
+    pub program: Address,
+    pub config: Address,
+    pub counter: Address,
+}
+
+impl GuardAccounts {
+    pub fn derive(target: GuardTarget, scope: &Address, wallet: &Address) -> Result<Self, String> {
+        let counter =
+            find_program_address(&[GUARD_COUNTER_SEED, &scope.0, &wallet.0], &target.program).map_err(crate::text)?;
+
+        Ok(Self { program: target.program, config: target.config, counter })
+    }
 }
 
 /// The pause is the verifier's Anchor account `PauseV1`: an 8-byte discriminator, the version, the
@@ -209,11 +231,9 @@ impl<'a> VectorWallet<'a> {
         }
     }
 
-    /// The registry account that governs the wallet. An own scope derives from the system wallet.
+    /// The own scope of the system wallet. It governs the wallet, or names the scope that does.
     pub fn scope_address(&self) -> Result<Address, String> {
-        let derive_own = |seeds: &[&[u8]]| find_program_address(seeds, &REGISTRY_PROGRAM).ok();
-
-        self.tail.scope.address(&self.addresses.system, derive_own).map_err(crate::text)
+        own_scope_address(&self.addresses.system).map_err(crate::text)
     }
 
     pub fn migrated(&self, core: &Address) -> Result<bool, String> {

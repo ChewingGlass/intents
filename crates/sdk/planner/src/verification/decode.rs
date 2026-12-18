@@ -27,9 +27,18 @@ pub(super) fn decode_all(transaction: &Transaction) -> Result<Vec<DecodedVerify<
 
 /// Each step of the `execute` at `position`, with its accounts looked up by their positions.
 pub(super) fn decode(position: usize, instruction: &Instruction) -> Result<Vec<DecodedVerify<'_>>, VerifyError> {
+    decode_execute(position, &instruction.data, &instruction.accounts)
+}
+
+/// Each step of an `execute` whose data is `data` and whose accounts are `accounts`.
+pub(super) fn decode_execute<'t>(
+    position: usize,
+    data: &'t [u8],
+    accounts: &[AccountMeta],
+) -> Result<Vec<DecodedVerify<'t>>, VerifyError> {
     let bad = || VerifyError::BadBeginIntent(position);
-    let args = instruction.data.get(EXECUTE.len()..).map(ExecuteArgsView::parse).ok_or_else(bad)?.map_err(|_| bad())?;
-    let [fee_payer, rent_payer, _system, remaining @ ..] = instruction.accounts.as_slice() else { return Err(bad()) };
+    let args = data.get(EXECUTE.len()..).map(ExecuteArgsView::parse).ok_or_else(bad)?.map_err(|_| bad())?;
+    let [fee_payer, rent_payer, _system, remaining @ ..] = accounts else { return Err(bad()) };
 
     args.steps()
         .map(|step| {
@@ -137,32 +146,4 @@ pub(super) fn document<'c>(
 
 pub(super) fn account(verify: &DecodedVerify<'_>, index: usize) -> Result<Address, VerifyError> {
     verify.accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadBeginIntent(verify.position))
-}
-
-/// Reads borsh arguments from the front of the data.
-pub(super) struct Reader<'d>(pub(super) &'d [u8]);
-
-impl<'d> Reader<'d> {
-    pub(super) fn array<const N: usize>(&mut self) -> Option<&'d [u8; N]> {
-        let (array, rest) = self.0.split_first_chunk::<N>()?;
-        self.0 = rest;
-
-        Some(array)
-    }
-
-    pub(super) fn take(&mut self, len: usize) -> Option<&'d [u8]> {
-        let (taken, rest) = self.0.split_at_checked(len)?;
-        self.0 = rest;
-
-        Some(taken)
-    }
-
-    /// A borsh `Vec<u8>`.
-    pub(super) fn bytes(&mut self) -> Option<&'d [u8]> {
-        let (len, rest) = self.0.split_first_chunk::<4>()?;
-        let (bytes, rest) = rest.split_at_checked(usize::try_from(u32::from_le_bytes(*len)).ok()?)?;
-        self.0 = rest;
-
-        Some(bytes)
-    }
 }

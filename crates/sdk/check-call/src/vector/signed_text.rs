@@ -20,10 +20,12 @@ use intents_planner::Transaction;
 use intents_spec::Address;
 use serde_json::{json, Value};
 
-use super::{SignatureSlot, VectorCall};
+use super::{SignatureSlot, VectorTransaction};
 
-/// The `u16` envelope length in the data of `Verify`, after the tag and `issued_at`.
-pub(crate) const ENVELOPE_LENGTH: Range<usize> = 9..11;
+/// The `u16` envelope length in the head of `Verify` (`VerifyRequestV2`), and where the envelope
+/// starts, right after the head.
+pub(crate) const ENVELOPE_LENGTH: Range<usize> = 2..4;
+pub(crate) const ENVELOPE_START: usize = 8;
 
 /// Why the bytes that an owner signed cannot authorize a Vector text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,24 +50,24 @@ impl From<SignedTextError> for String {
     }
 }
 
-/// The envelope of a call's text and the bytes that the owner signed. [`VectorCall::signed_text`] is
+/// The envelope of a call's text and the bytes that the owner signed. [`VectorTransaction::signed_text`] is
 /// its only constructor, so the envelope heads this call's text and names its owner.
 #[derive(Clone, Debug)]
 pub struct SignedText<'c> {
-    call: &'c VectorCall,
+    call: &'c VectorTransaction,
     envelope: Vec<u8>,
     message: Vec<u8>,
 }
 
-impl VectorCall {
+impl VectorTransaction {
     /// The text in the off-chain message that `envelope` heads. An empty envelope is the raw text.
     pub fn signed_text(&self, envelope: Vec<u8>) -> Result<SignedText<'_>, SignedTextError> {
         if envelope.is_empty() {
-            return Ok(SignedText { call: self, envelope, message: self.text.as_bytes().to_vec() });
+            return Ok(SignedText { call: self, envelope, message: self.text.signed.as_bytes().to_vec() });
         }
 
         let owner: &[u8; 32] = self.key.as_slice().try_into().map_err(|_| SignedTextError::RawTextOnly)?;
-        let content = [self.text.as_bytes()];
+        let content = [self.text.signed.as_bytes()];
         let form = SignedForm::parse(&envelope).map_err(SignedTextError::Envelope)?;
         let message = form.preamble(owner, &content).map_err(SignedTextError::Envelope)?.message(&content);
 
@@ -93,8 +95,8 @@ impl SignedText<'_> {
             return Err("the Vector Verify has no empty envelope".to_owned());
         }
 
-        let envelope = length.to_le_bytes().into_iter().chain(self.envelope.iter().copied());
-        verify.data.splice(ENVELOPE_LENGTH, envelope);
+        verify.data.splice(ENVELOPE_LENGTH, length.to_le_bytes());
+        verify.data.splice(ENVELOPE_START..ENVELOPE_START, self.envelope.iter().copied());
         if self.call.signature == SignatureSlot::Inline {
             verify.data.extend_from_slice(signature);
         }

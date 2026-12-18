@@ -1,10 +1,8 @@
-//! A plan as the call of a program that runs its intent by CPI, and the intents that landed calls
-//! hold. It does no IO, so the client and the programs' tests both build calls with it.
+//! A plan as a Vector text transaction, and the fee that a relayer of one receives. It does no IO, so
+//! the client and the programs' tests both build transactions with it.
 
 #![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
 
-pub mod check_call;
-pub mod landed;
 #[cfg(any(test, feature = "test-support"))]
 pub mod relay_fixture;
 pub mod relay_payer;

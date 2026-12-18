@@ -2628,9 +2628,9 @@ dependencies = [
 name = "intents-check-call"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "intents-compiler",
  "intents-engine",
- "intents-guards",
  "intents-owner-schemes",
  "intents-planner",
  "intents-registry-client",
@@ -2795,11 +2795,9 @@ dependencies = [
  "intents-compiler",
  "intents-engine",
  "intents-guards",
- "intents-owner-schemes",
  "intents-registry-client",
  "intents-render",
  "intents-spec",
- "intents-vector-text",
  "serde_json",
  "sha2 0.11.1",
 ]

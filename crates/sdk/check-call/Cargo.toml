@@ -1,6 +1,6 @@
 [package]
 name = "intents-check-call"
-description = "A plan as the call of a program that runs its intent by CPI: the registry's check, and a Vector relay"
+description = "A plan as a Vector text transaction, and its relay fee"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,12 +11,12 @@ rust-version.workspace = true
 intents-planner.workspace = true
 intents-compiler.workspace = true
 intents-engine.workspace = true
-intents-guards.workspace = true
 serde_json.workspace = true
 intents-registry-client.workspace = true
 intents-owner-schemes.workspace = true
 intents-vector-text.workspace = true
 intents-render.workspace = true
+bytemuck.workspace = true
 sha2.workspace = true
 intents-spec.workspace = true
 solana-address = { workspace = true, features = ["curve25519", "decode"] }

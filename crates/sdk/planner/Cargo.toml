@@ -8,13 +8,11 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-intents-vector-text.workspace = true
 base64.workspace = true
 bs58.workspace = true
 intents-compiler.workspace = true
 intents-engine.workspace = true
 intents-guards.workspace = true
-intents-owner-schemes.workspace = true
 intents-registry-client.workspace = true
 intents-render.workspace = true
 intents-spec.workspace = true

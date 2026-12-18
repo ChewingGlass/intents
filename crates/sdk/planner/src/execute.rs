@@ -222,7 +222,9 @@ impl BundleTerms {
         let principal = self.principal.or_else(|| steps.iter().find_map(|step| step.principals.first().copied()));
         let principals = steps.iter().flat_map(|step| step.principals.iter()).chain(principal.as_ref());
         principals.map(own_scope).try_for_each(|scope| remaining.position(readonly(scope?)).map(drop))?;
-        let principal_slot = principal.map(|principal| remaining.position(readonly(principal))).transpose()?;
+        let principal_role = AccountRole::new(self.relay_fee.is_some(), true);
+        let principal_slot =
+            principal.map(|address| remaining.position(AccountMeta { address, role: principal_role })).transpose()?;
         let counters = match principal {
             Some(principal) => remaining.guards(&principal, chain)?,
             None => Vec::new(),
@@ -346,9 +348,35 @@ impl RemainingAccounts {
     }
 }
 
+/// `execute` with no step, which pays only the relay fee from `principal` to the fee payer, as a
+/// relayed Vector cancel does. `chain` holds the accounts that [`scope_reads`] names for `principal`.
+pub fn fee_only_execute<C: Chain>(
+    fee_payer: &Address,
+    principal: &Address,
+    relay_fee: NonZeroU64,
+    window: FeeOnlyWindow,
+    chain: &C,
+) -> Result<Instruction, PlanError> {
+    let terms = BundleTerms {
+        expires_at: window.expires_at,
+        issued_at: window.issued_at,
+        principal: Some(*principal),
+        relay_fee: Some(relay_fee),
+    };
+
+    terms.execute(Payers { fee: fee_payer, rent: principal }, &[], chain)
+}
+
+/// The window that a fee-only `execute` carries. No text shows it.
+#[derive(Clone, Copy, Debug)]
+pub struct FeeOnlyWindow {
+    pub issued_at: u64,
+    pub expires_at: u64,
+}
+
 /// The accounts that a segment reads before it builds `execute`: each candidate's own scope, and
 /// the scope that it follows once its own scope is known.
-pub(crate) fn scope_reads<C: Chain>(chain: &C, candidates: &[Address]) -> Result<Vec<Address>, PlanError> {
+pub fn scope_reads<C: Chain>(chain: &C, candidates: &[Address]) -> Result<Vec<Address>, PlanError> {
     let scopes = candidates.iter().map(own_scope).collect::<Result<Vec<_>, _>>()?;
     let followed = scopes.iter().filter_map(|scope| registry_scope(chain, scope)?.header.follows());
 

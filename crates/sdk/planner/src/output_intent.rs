@@ -429,7 +429,9 @@ pub(crate) fn message_form_hash(instructions: &[Instruction]) -> Result<[u8; 32]
 
 #[cfg(test)]
 mod tests {
-    use intents_spec::invocation::verify_args::{VerifyArgsView, DISCRIMINATOR_LEN, SEGMENT_LAYOUT_LEN};
+    use intents_spec::invocation::cursor::ByteCursor;
+    use intents_spec::invocation::execute_args::NestedView;
+    use intents_spec::SpecError;
 
     use super::*;
 
@@ -443,16 +445,17 @@ mod tests {
         }
     }
 
-    /// `begin_intent`'s data with `nested` and every other argument empty.
-    fn verify_data(nested: &[u8]) -> Vec<u8> {
-        let empty = [0u8; 4];
-        let fields = [&[0; DISCRIMINATOR_LEN][..], &empty, &empty, &empty, &empty, &empty, &[0; SEGMENT_LAYOUT_LEN]];
+    /// `nested` as a step of `execute` holds it, read to its end.
+    fn read_nested(nested: &[u8]) -> NestedView<'_> {
+        let mut cursor = ByteCursor::new(nested, SpecError::Truncated);
+        let view = NestedView::read(&mut cursor).unwrap();
+        assert!(cursor.rest().is_empty());
 
-        [&fields.concat()[..], nested].concat()
+        view
     }
 
-    /// What the planner writes, the planner's verifier and `VerifyArgsView` read back. The registry
-    /// reads the same bytes as `BeginIntentArgs` (`programs/core/registry/src/intent_args.rs`).
+    /// What the planner writes, the planner's verifier and `NestedView` read back. The registry
+    /// reads the same bytes in `StepArgs` (`programs/core/registry/src/intent_args.rs`).
     #[test]
     fn written_output_intents_read_back() {
         let first = output_intent_bytes([9, 0, 3], [b"first", b"", b"", b"", b"ix"]);
@@ -460,11 +463,9 @@ mod tests {
         let build = prefixed(b"build").unwrap();
         let output_intents = [planned(first.unwrap()), planned(lone.unwrap())];
         let nested = crate::registry::nested(&output_intents, Some(&build), 1).unwrap();
-        let data = verify_data(&nested);
-        let args = VerifyArgsView::parse(&data).unwrap();
+        let nested = read_nested(&nested);
 
-        let read: Vec<_> = args
-            .nested
+        let read: Vec<_> = nested
             .output_intents
             .iter()
             .map(|output_intent| {
@@ -472,23 +473,22 @@ mod tests {
             })
             .collect();
         assert_eq!(read, [(9, 3, &b"first"[..]), (5, 1, &b"lone"[..])]);
-        assert_eq!(args.nested.output_intents[1].outputs, b"o");
-        assert_eq!(args.nested.stated_build, Some(build.as_slice()));
-        assert_eq!(args.nested.accounts(), Ok(9 + 5 + 2 + 1));
-        assert!(VerifyArgsView::parse(&[data.as_slice(), &[0]].concat()).is_err());
+        assert_eq!(nested.output_intents[1].outputs, b"o");
+        assert_eq!(nested.stated_build, Some(build.as_slice()));
+        assert_eq!(nested.accounts(), Ok(9 + 5 + 2 + 1));
     }
 
     #[test]
     fn no_output_intent_and_no_stated_intent_hold_no_account() {
-        let data = verify_data(&crate::registry::nested(&[], None, 0).unwrap());
-        let args = VerifyArgsView::parse(&data).unwrap();
-        assert!(args.nested.output_intents.is_empty());
-        assert_eq!(args.nested.accounts(), Ok(0));
+        let empty = crate::registry::nested(&[], None, 0).unwrap();
+        let nested = read_nested(&empty);
+        assert!(nested.output_intents.is_empty());
+        assert_eq!(nested.accounts(), Ok(0));
 
         let lone = output_intent_bytes([5, 0, 0], [b"lone", b"", b"", b"", b""]).unwrap();
-        let data = verify_data(&crate::registry::nested(&[planned(lone)], None, 0).unwrap());
-        let args = VerifyArgsView::parse(&data).unwrap();
-        assert_eq!(args.nested.stated_build, None);
-        assert_eq!(args.nested.accounts(), Ok(5));
+        let lone = crate::registry::nested(&[planned(lone)], None, 0).unwrap();
+        let nested = read_nested(&lone);
+        assert_eq!(nested.stated_build, None);
+        assert_eq!(nested.accounts(), Ok(5));
     }
 }

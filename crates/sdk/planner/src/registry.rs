@@ -9,11 +9,6 @@ use crate::PlanError;
 
 pub use intents_registry_client::REGISTRY_PROGRAM;
 pub(crate) use intents_spec::VERSION_HEADER_LEN;
-/// `Sysvar1nstructions1111111111111111111111111`.
-pub(crate) const INSTRUCTIONS_SYSVAR: Address = Address([
-    6, 167, 213, 23, 24, 123, 209, 102, 53, 218, 212, 4, 85, 253, 194, 192, 193, 36, 198, 143, 33, 86, 117, 165, 219,
-    186, 203, 95, 8, 0, 0, 0,
-]);
 
 /// The registry's `nested` and `builder_program_data` in borsh. `nested` is empty with no
 /// output intent and no stated intent. `stated_build` is already a borsh `Vec<u8>`.
@@ -90,16 +85,4 @@ pub(crate) fn index_address(kind: DocumentKind, id: &DocumentIdV1) -> Result<Add
 pub(crate) fn version_address(kind: DocumentKind, id: &DocumentIdV1) -> Result<Address, PlanError> {
     intents_registry_client::version_address(kind, &id.publisher, &id.name_hash, &id.version)
         .map_err(|_| PlanError::NoRegistryAddress)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_constant_is_the_sysvar() {
-        let base58 = |address: &Address| bs58::encode(address.0).into_string();
-
-        assert_eq!(base58(&INSTRUCTIONS_SYSVAR), "Sysvar1nstructions1111111111111111111111111");
-    }
 }

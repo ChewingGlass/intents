@@ -11,7 +11,7 @@
 
 use core::ops::Range;
 
-use intents_spec::invocation::verify_args::NestedView;
+use intents_spec::invocation::execute_args::NestedView;
 use intents_spec::Address;
 
 use crate::shielded::ShieldedSpend;
@@ -25,10 +25,7 @@ mod movement;
 mod transaction;
 
 pub use error::VerifyError;
-pub use landed_call::{
-    render_landed_call, render_legacy_landed_call, render_review_call, CallAuthorization, LandedCall, LandedCallStep,
-    RenderedCall, LEGACY_REGISTRY_CALLS,
-};
+pub use landed_call::{render_landed_call, render_review_call, LandedCall, LandedCallStep, RenderedCall};
 pub use message::{passed_steps, PassedOutputIntent, PassedStep};
 pub use movement::{MovementDirection, ReviewedMovement};
 pub use transaction::{verify_transaction, verify_transaction_labeled, verify_transaction_labeled_with_fee};
@@ -75,6 +72,7 @@ pub struct VerifiedIntent {
 }
 
 /// One step of an `execute`, read in place from its instruction.
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct DecodedVerify<'t> {
     /// The position of the `execute`.
     position: usize,

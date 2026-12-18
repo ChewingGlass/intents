@@ -81,6 +81,7 @@ mod test_support;
 pub use accounts::{Account, AccountMap};
 pub use bound_output::{BoundOutputSearch, BoundOutputStep};
 pub use error::{Limit, PlanError};
+pub use execute::{fee_only_execute, scope_reads, FeeOnlyWindow};
 pub use instruction::{AccountMeta, Instruction};
 pub use labels::PlannedLabels;
 pub use landed::{
@@ -108,10 +109,9 @@ pub use shielded::{ShieldedCall, ShieldedCircuit, ShieldedLeg, ShieldedNote, Shi
 pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
 pub use transaction::{estimated_fee, Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM};
 pub use verifier::{
-    passed_steps, render_landed_call, render_legacy_landed_call, render_review_call, verify_transaction,
-    verify_transaction_labeled, verify_transaction_labeled_with_fee, CallAuthorization, LandedCall, LandedCallStep,
-    MovementDirection, PassedOutputIntent, PassedStep, RenderedCall, ReviewedMovement, VerifiedIntent,
-    VerifiedTransaction, VerifyError, VerifyStep, LEGACY_REGISTRY_CALLS,
+    passed_steps, render_landed_call, render_review_call, verify_transaction, verify_transaction_labeled,
+    verify_transaction_labeled_with_fee, LandedCall, LandedCallStep, MovementDirection, PassedOutputIntent, PassedStep,
+    RenderedCall, ReviewedMovement, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep,
 };
 
 pub use output_intent::IndexedInstructionsWriter;

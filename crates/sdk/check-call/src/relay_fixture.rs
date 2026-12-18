@@ -1,17 +1,20 @@
-//! A Vector relay transaction for unit tests: one primary System transfer, `end_intent` and the
-//! relay payment, in the shape that [`crate::relay_payer::vector_fee`] admits.
+//! Relayed Vector transactions for unit tests, in the shapes that
+//! [`crate::relay_payer::vector_fee`] reads: an intent's `execute`, a direct op, and a relayed cancel.
 
 use intents_planner::{AccountMeta, Instruction, Transaction};
 use intents_spec::chain::cluster::Cluster;
-use intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
+use intents_spec::invocation::execute_args::{AccountSlot, ExecuteArgsWriter};
+use intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 
 use crate::relay_payer::RELAY_BUDGET;
 use crate::vector::{VectorPrograms, TRANSFER};
 
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 const VECTOR: Address = Address([2; 32]);
-const RECIPIENT: Address = Address([3; 32]);
-const SCRATCH: Address = Address([4; 32]);
+/// The tags of `Execute`, `Direct` and `RelayedCancel` in the head of `Verify` (`VerifyRequestV2`).
+const EXECUTE_HEAD: [u8; 7] = [1, 0, 0, 0, 0, 0, 0];
+const DIRECT_HEAD: [u8; 7] = [2, 0, 0, 0, 0, 0, 0];
+const RELAYED_CANCEL_HEAD: [u8; 7] = [4, 0, 0, 0, 0, 0, 0];
 
 /// A relay that pays `amount` lamports to `payer`.
 pub struct RelayFixture {
@@ -31,46 +34,71 @@ impl RelayFixture {
             .map_err(|_| "no Vector system wallet")
     }
 
-    /// The relay with a transfer of one lamport from the wallet as its primary call.
+    /// An intent's relay: a `Passthrough` of an `execute` with no step that pays the fee.
     pub fn transaction(&self) -> Result<Transaction, &'static str> {
-        let wallet = self.wallet()?;
-
-        self.transaction_with(transfer(wallet, RECIPIENT, 1))
+        self.relay(EXECUTE_HEAD, self.programs.ed25519, &[self.fee_only_execute(&[])?])
     }
 
-    /// The relay with `primary` as its primary call.
+    /// An intent's relay whose `execute` also names `extra`.
+    pub fn execute_naming(&self, extra: AccountMeta) -> Result<Transaction, &'static str> {
+        self.relay(EXECUTE_HEAD, self.programs.ed25519, &[self.fee_only_execute(&[extra])?])
+    }
+
+    /// An intent's relay whose `execute` declares `principal` in place of the system wallet.
+    pub fn execute_with_principal(&self, principal: Address) -> Result<Transaction, &'static str> {
+        let mut execute = self.fee_only_execute(&[])?;
+        let slot = execute.accounts.get_mut(3).ok_or("execute has no principal")?;
+        slot.address = principal;
+
+        self.relay(EXECUTE_HEAD, self.programs.ed25519, &[execute])
+    }
+
+    /// A direct op's relay: `primary`, then the transfer of the fee.
     pub fn transaction_with(&self, primary: Instruction) -> Result<Transaction, &'static str> {
-        let end = Instruction {
-            program: REGISTRY_PROGRAM,
-            accounts: vec![writable(self.payer), writable(SCRATCH)],
-            data: END_INTENT.to_vec(),
-        };
         let fee = transfer(self.wallet()?, self.payer, self.amount);
-        let instructions = vec![
-            Instruction { program: self.programs.ed25519, accounts: vec![readonly(VECTOR)], data: vec![0] },
-            Instruction { program: self.programs.core, accounts: vec![writable(VECTOR)], data: vec![0] },
-            passthrough(self.programs.core, &[primary, end, fee])?,
-        ];
 
-        Ok(Transaction { fee_payer: self.payer, instructions, budget: RELAY_BUDGET, priority_fee_lamports: 0 })
+        self.relay(DIRECT_HEAD, self.programs.ed25519, &[primary, fee])
     }
-}
 
-impl RelayFixture {
-    /// A relayed cancel: its `Verify`, its `Advance`, and a `Passthrough` of `calls`.
+    /// A relayed cancel of `verifier`, whose `Passthrough` holds `calls`.
     pub fn cancel_with(&self, verifier: Address, calls: &[Instruction]) -> Result<Transaction, &'static str> {
+        self.relay(RELAYED_CANCEL_HEAD, verifier, calls)
+    }
+
+    /// A relayed cancel that pays the fee and does nothing else.
+    pub fn cancel(&self) -> Result<Transaction, &'static str> {
+        self.cancel_with(self.programs.ed25519, &[self.fee_only_execute(&[])?])
+    }
+
+    /// `execute` with no step, whose principal is the system wallet, then `extra`.
+    pub fn fee_only_execute(&self, extra: &[AccountMeta]) -> Result<Instruction, &'static str> {
+        let wallet = self.wallet()?;
+        let writer = ExecuteArgsWriter {
+            steps: Vec::new(),
+            expires_at: 0,
+            issued_at: 0,
+            principal: Some(AccountSlot::new(0)),
+            relay_fee: Some(self.amount),
+            guards: Vec::new(),
+            labels: None,
+        };
+        let fixed = [signer(self.payer), readonly(wallet), readonly(SYSTEM_PROGRAM), signer(wallet)];
+
+        Ok(Instruction {
+            program: REGISTRY_PROGRAM,
+            accounts: fixed.into_iter().chain(extra.iter().copied()).collect(),
+            data: writer.instruction_data().map_err(|_| "no execute data")?,
+        })
+    }
+
+    fn relay(&self, head: [u8; 7], verifier: Address, calls: &[Instruction]) -> Result<Transaction, &'static str> {
         let instructions = vec![
-            Instruction { program: verifier, accounts: vec![readonly(VECTOR)], data: vec![0] },
+            Instruction { program: verifier, accounts: vec![readonly(VECTOR)], data: [&[0][..], &head].concat() },
             Instruction { program: self.programs.core, accounts: vec![writable(VECTOR)], data: vec![0] },
             passthrough(self.programs.core, calls)?,
         ];
 
         Ok(Transaction { fee_payer: self.payer, instructions, budget: RELAY_BUDGET, priority_fee_lamports: 0 })
-    }
-
-    /// A relayed cancel that pays the fee and does nothing else.
-    pub fn cancel(&self) -> Result<Transaction, &'static str> {
-        self.cancel_with(self.programs.ed25519, &[transfer(self.wallet()?, self.payer, self.amount)])
     }
 }
 
@@ -82,7 +110,7 @@ pub fn transfer(from: Address, to: Address, lamports: u64) -> Instruction {
     }
 }
 
-/// A Passthrough of `calls` that the Vector account signs, in Vector's call encoding.
+/// A Passthrough of `calls` that the Vector account makes as its system wallet.
 fn passthrough(core: Address, calls: &[Instruction]) -> Result<Instruction, &'static str> {
     let count = u8::try_from(calls.len()).map_err(|_| "too many calls")?;
     let encoded = calls
@@ -102,6 +130,10 @@ fn passthrough(core: Address, calls: &[Instruction]) -> Result<Instruction, &'st
         accounts: [readonly(VECTOR), readonly(VECTOR)].into_iter().chain(call_accounts).collect(),
         data: [&[1, 1, 1, count][..], &encoded.concat()].concat(),
     })
+}
+
+fn signer(address: Address) -> AccountMeta {
+    AccountMeta { address, role: AccountRole::WritableSigner }
 }
 
 fn writable(address: Address) -> AccountMeta {

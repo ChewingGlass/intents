@@ -18,7 +18,7 @@ use core::fmt;
 use intents_planner::{Budget, Instruction, Transaction};
 use intents_spec::Address;
 
-use super::signed_text::ENVELOPE_LENGTH;
+use super::signed_text::{ENVELOPE_LENGTH, ENVELOPE_START};
 use super::VectorWallet;
 
 /// The message account of `Verify` before `bind_message` sets it.
@@ -175,9 +175,9 @@ impl SignedVector {
         };
         let length = verify.data.get(ENVELOPE_LENGTH).and_then(|length| <[u8; 2]>::try_from(length).ok());
         let length = usize::from(u16::from_le_bytes(length.ok_or(ApprovalError::NoEnvelope)?));
-        let end = ENVELOPE_LENGTH.end.checked_add(length).filter(|end| *end <= verify.data.len());
-        let held = ENVELOPE_LENGTH.start..end.ok_or(ApprovalError::NoEnvelope)?;
-        let envelope = verify.data.splice(held, [0, 0]).skip(ENVELOPE_LENGTH.len()).collect();
+        let end = ENVELOPE_START.checked_add(length).filter(|end| *end <= verify.data.len());
+        let envelope = verify.data.drain(ENVELOPE_START..end.ok_or(ApprovalError::NoEnvelope)?).collect();
+        verify.data.splice(ENVELOPE_LENGTH, [0, 0]);
 
         Ok(Self { reviewed: ReviewedVector::of_unsigned(&unsigned)?, envelope, signature })
     }
@@ -341,14 +341,15 @@ mod tests {
     #[test]
     fn an_enveloped_submit_has_the_reviewed_form_and_its_envelope() {
         let mut enveloped = submitted(false, &[4; 64]);
-        enveloped.instructions[0].data.splice(9..11, [3, 0, 1, 5, 6]);
+        enveloped.instructions[0].data.splice(2..4, [3, 0]);
+        enveloped.instructions[0].data.splice(8..8, [1, 5, 6]);
         let signed = split(&ED25519_OWNER, &enveloped, None).unwrap();
 
         assert_eq!(signed.reviewed, reviewed(false));
         assert_eq!((signed.envelope, signed.signature), (vec![1, 5, 6], vec![4; 64]));
 
         let mut truncated = submitted(false, &[4; 64]);
-        truncated.instructions[0].data.splice(9..11, [9, 0]);
+        truncated.instructions[0].data.splice(2..4, [9, 0]);
         assert_eq!(split(&ED25519_OWNER, &truncated, None), Err(ApprovalError::NoEnvelope));
     }
 
