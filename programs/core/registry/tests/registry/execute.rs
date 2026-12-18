@@ -25,6 +25,8 @@ pub struct TestStep {
     pub extra_accounts: Vec<intents_spec::Address>,
     pub rent_cap: u64,
     pub supplied: bool,
+    /// Accounts that only the text reads, such as the publisher's organization.
+    pub message_accounts: Vec<intents_spec::Address>,
 }
 
 /// The step's own accounts: the implementation's table, the builder's last round, then every
@@ -43,8 +45,10 @@ impl TestStep {
         let writer =
             IndexedInstructionsWriter::new(first, self.built.iter()).map_err(|error| failure(error.to_string()))?;
         let supplied = if self.supplied { writer.bytes } else { Vec::new() };
+        let unnamed = self.message_accounts.iter().filter(|address| !writer.addresses.contains(address));
+        let addresses = writer.addresses.iter().chain(unnamed).copied().collect();
 
-        Ok(OwnAccounts { addresses: writer.addresses, supplied, bumps, positions: Vec::new() })
+        Ok(OwnAccounts { addresses, supplied, bumps, positions: Vec::new() })
     }
 
     fn chain_len(&self, svm: &LiteSVM) -> Result<u8, Failure> {
@@ -56,12 +60,49 @@ impl TestStep {
     }
 }
 
-/// The remaining accounts of `execute`, each address once with the union of its roles.
+/// The remaining accounts of a registry call, each address once with the union of its roles.
 #[derive(Default)]
-struct BundleAccounts(Vec<AccountMeta>);
+pub struct BundleAccounts(pub Vec<AccountMeta>);
+
+/// A step whose accounts are positions in a [`BundleAccounts`].
+pub struct PositionedStep {
+    own: OwnAccounts,
+    intent: Vec<u8>,
+    chain_len: u8,
+    rent_cap: u64,
+}
+
+impl PositionedStep {
+    pub fn args(&self) -> registry::StepArgs<'_> {
+        registry::StepArgs {
+            intent: &self.intent,
+            outputs: &[],
+            bumps: &self.own.bumps.bumps,
+            builder_bumps: &self.own.bumps.builder_bumps,
+            rent_cap: self.rent_cap,
+            accounts: &self.own.positions,
+            chain_len: registry::intent_args::AccountCount::new(self.chain_len),
+            supplied: &self.own.supplied,
+            nested: registry::intent_args::EncodedNestedIntents::NONE,
+            builder_program_data: registry::intent_args::AccountCount::new(0),
+        }
+    }
+}
 
 impl BundleAccounts {
-    fn position(&mut self, address: intents_spec::Address, role: AccountRole) -> Result<u8, Failure> {
+    pub fn positioned(&mut self, svm: &LiteSVM, step: &TestStep) -> Result<PositionedStep, Failure> {
+        let mut own = step.own(svm)?;
+        self.step(svm, step, &mut own).map(drop)?;
+
+        Ok(PositionedStep {
+            own,
+            intent: step.documents.intent.clone(),
+            chain_len: step.chain_len(svm)?,
+            rent_cap: step.rent_cap,
+        })
+    }
+
+    pub fn position(&mut self, address: intents_spec::Address, role: AccountRole) -> Result<u8, Failure> {
         let found = self.0.iter().position(|meta| meta.address == address).unwrap_or(self.0.len());
 
         if found == self.0.len() {
@@ -102,12 +143,44 @@ impl BundleAccounts {
     }
 }
 
+/// What a bundle states besides its steps and the scope accounts of its principals.
+#[derive(Clone, Default)]
+pub struct BundleTerms {
+    pub principal: Option<Address>,
+    pub relay_fee: Option<u64>,
+    pub guards: Vec<TestGuard>,
+    /// Accounts that no step names, such as a followed scope, or a guard's program, config and
+    /// executor PDA.
+    pub accounts: Vec<AccountMeta>,
+    pub issued_at: u64,
+    /// `u64::MAX` when none.
+    pub expires_at: Option<u64>,
+}
+
+/// One guard entry of a bundle: the counter, which the hooks write, and the tail.
+#[derive(Clone)]
+pub struct TestGuard {
+    pub counter: Address,
+    pub tail: Vec<Address>,
+}
+
 /// `execute` of `steps` paid by `fee_payer`, with the scope account of each of `principals`.
 pub fn execute_plan(
     svm: &LiteSVM,
     fee_payer: &Address,
     steps: &[TestStep],
     principals: &[Address],
+) -> Result<Plan, Failure> {
+    execute_bundle(svm, fee_payer, steps, principals, &BundleTerms::default())
+}
+
+/// `execute_plan` with `terms`. The principal signs, and is writable when it pays a relay fee.
+pub fn execute_bundle(
+    svm: &LiteSVM,
+    fee_payer: &Address,
+    steps: &[TestStep],
+    principals: &[Address],
+    terms: &BundleTerms,
 ) -> Result<Plan, Failure> {
     let mut accounts = BundleAccounts::default();
     let mut owns = steps.iter().map(|step| step.own(svm)).collect::<Result<Vec<_>, _>>()?;
@@ -120,13 +193,36 @@ pub fn execute_plan(
         accounts.position(scope, AccountRole::Readonly)?;
     }
 
+    terms.accounts.iter().try_for_each(|meta| accounts.position(meta.address, meta.role).map(drop))?;
+    let principal_role = match terms.relay_fee {
+        Some(_) => AccountRole::WritableSigner,
+        None => AccountRole::ReadonlySigner,
+    };
+    let principal = terms.principal.map(|key| accounts.position(spec_address(&key), principal_role)).transpose()?;
+    let guards = terms
+        .guards
+        .iter()
+        .map(|guard| {
+            let counter = accounts.position(spec_address(&guard.counter), AccountRole::Writable)?;
+            let tail = guard.tail.iter().map(|address| accounts.position(spec_address(address), AccountRole::Readonly));
+
+            Ok((counter, tail.collect::<Result<Vec<_>, Failure>>()?))
+        })
+        .collect::<Result<Vec<_>, Failure>>()?;
+
     let args = registry::ExecuteArgs {
         steps: step_args,
-        expires_at: u64::MAX,
-        issued_at: 0,
-        principal: None,
-        relay_fee: None,
-        guards: Vec::new(),
+        expires_at: terms.expires_at.unwrap_or(u64::MAX),
+        issued_at: terms.issued_at,
+        principal: principal.map(registry::intent_args::AccountSlot::new),
+        relay_fee: terms.relay_fee,
+        guards: guards
+            .iter()
+            .map(|(counter, tail)| registry::GuardArgs {
+                counter: registry::intent_args::AccountSlot::new(*counter),
+                tail,
+            })
+            .collect(),
         labels: None,
     };
     let data = anchor_lang::InstructionData::data(&registry::instruction::Execute { args });
@@ -137,12 +233,17 @@ pub fn execute_plan(
         AccountMeta { address: spec_address(&system_program()), role: AccountRole::Readonly },
     ];
     let accounts = fixed.into_iter().chain(accounts.0).collect();
-    let execute = Instruction { program: spec_address(&registry::ID), accounts, data };
+
+    Ok(single_plan(fee_payer, Instruction { program: spec_address(&registry::ID), accounts, data }))
+}
+
+/// A plan of one registry instruction, with the highest budget and a 256 KB heap.
+pub fn single_plan(fee_payer: intents_spec::Address, instruction: Instruction) -> Plan {
     let budget = intents_planner::Budget { heap_size: 256 * 1024, ..intents_planner::Budget::MAXIMUM };
     let transaction =
-        intents_planner::Transaction { fee_payer, instructions: vec![execute], budget, priority_fee_lamports: 0 };
+        intents_planner::Transaction { fee_payer, instructions: vec![instruction], budget, priority_fee_lamports: 0 };
 
-    Ok(Plan {
+    Plan {
         message: String::new(),
         intents: Vec::new(),
         transaction,
@@ -150,7 +251,7 @@ pub fn execute_plan(
         units_consumed: 0,
         units_by_instruction: Vec::new(),
         frozen: None,
-    })
+    }
 }
 
 /// The union of the roles that the built instructions give `address`.
@@ -165,16 +266,16 @@ fn built_role(built: &[Instruction], address: &intents_spec::Address) -> Account
 const TEST_BUILDER_TRANSFER: &str =
     include_str!("../../../../testing/test-builder/fixtures/test-builder-transfer.json");
 
-struct Transfer {
-    svm: LiteSVM,
-    published: Published,
-    fee_payer: Keypair,
-    from: Keypair,
-    to: Keypair,
+pub struct Transfer {
+    pub svm: LiteSVM,
+    pub published: Published,
+    pub fee_payer: Keypair,
+    pub from: Keypair,
+    pub to: Keypair,
 }
 
 impl Transfer {
-    fn new(implementation: &'static str) -> Result<Self, Failure> {
+    pub fn new(implementation: &'static str) -> Result<Self, Failure> {
         let mut svm = svm()?;
         let published = publish_transfer(&mut svm, implementation, true)?;
         let fee_payer = funded(&mut svm, SOL)?;
@@ -183,7 +284,7 @@ impl Transfer {
         Ok(Self { svm, published, fee_payer, from, to: Keypair::new() })
     }
 
-    fn intent(&self, implementation: &str, mint: &Address, amount: u64) -> String {
+    pub fn intent(&self, implementation: &str, mint: &Address, amount: u64) -> String {
         format!(
             r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
                  "implementation": "chewing.glass/{implementation}@^1",
@@ -194,7 +295,7 @@ impl Transfer {
     }
 
     /// The step of the intent, with the instructions of its built-only plan.
-    fn step(&self, implementation: &str, mint: &Address, amount: u64) -> Result<TestStep, Failure> {
+    pub fn step(&self, implementation: &str, mint: &Address, amount: u64) -> Result<TestStep, Failure> {
         let text = self.intent(implementation, mint, amount);
         let planned = self.published.compile(&text, &self.fee_payer.pubkey())?.built_only();
         let plan = prepare(&self.svm, &planned).map_err(|error| failure(error.to_string()))?;
@@ -202,7 +303,7 @@ impl Transfer {
         self.supplied_step(&text, plan.transaction.instructions, false)
     }
 
-    fn supplied_step(&self, text: &str, built: Vec<Instruction>, supplied: bool) -> Result<TestStep, Failure> {
+    pub fn supplied_step(&self, text: &str, built: Vec<Instruction>, supplied: bool) -> Result<TestStep, Failure> {
         let documents = self.published.compile(text, &self.fee_payer.pubkey())?;
         let accounts = &self.published.accounts;
 
@@ -218,14 +319,19 @@ impl Transfer {
             extra_accounts: Vec::new(),
             rent_cap: u64::MAX,
             supplied,
+            message_accounts: Vec::new(),
         })
     }
 
-    fn bundle(&self, steps: &[TestStep]) -> Result<Plan, Failure> {
+    pub fn bundle(&self, steps: &[TestStep]) -> Result<Plan, Failure> {
         execute_plan(&self.svm, &self.fee_payer.pubkey(), steps, &[self.from.pubkey()])
     }
 
-    fn send(&mut self, plan: &Plan) -> Result<(), Failure> {
+    pub fn bundle_with(&self, steps: &[TestStep], terms: &BundleTerms) -> Result<Plan, Failure> {
+        execute_bundle(&self.svm, &self.fee_payer.pubkey(), steps, &[self.from.pubkey()], terms)
+    }
+
+    pub fn send(&mut self, plan: &Plan) -> Result<(), Failure> {
         send_plan(&mut self.svm, plan, &[&self.fee_payer, &self.from]).map(|_| ())
     }
 }
@@ -334,7 +440,7 @@ fn a_static_step_refuses_supplied_instructions() {
 }
 
 /// The narrow that the scope's authority signs with no change, which makes the scope bind.
-fn enforce(svm: &mut LiteSVM, authority: &Keypair) -> Result<(), Failure> {
+pub fn enforce(svm: &mut LiteSVM, authority: &Keypair) -> Result<(), Failure> {
     let narrow = anchor_lang::solana_program::instruction::Instruction {
         program_id: registry::ID,
         accounts: vec![

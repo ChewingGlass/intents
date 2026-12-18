@@ -42,12 +42,6 @@ pub struct RentPayer<'a> {
     pub result_account: Option<ResultAccount<'a>>,
 }
 
-impl<'a> From<&'a AccountView> for RentPayer<'a> {
-    fn from(view: &'a AccountView) -> Self {
-        Self { view, result_account: None }
-    }
-}
-
 /// The account that the implementation flags as its result account, at `position` in its table.
 #[derive(Clone, Copy)]
 pub struct ResultAccount<'a> {
@@ -275,8 +269,8 @@ fn builder_call<'a>(
 
         signing
     });
-    let signing_count = u8::try_from(signing.len()).map_err(|_| RegistryError::WrongBuilderRoles)?;
-    require!(recipe.builder_bumps().first() == Some(&signing_count), RegistryError::WrongBuilderRoles);
+    let signing_count = u8::try_from(signing.len()).map_err(|_| RegistryError::WrongRecipeAccount)?;
+    require!(recipe.builder_bumps().first() == Some(&signing_count), RegistryError::WrongRecipeAccount);
 
     let accounts = called.into_iter().chain(signing).chain([rent_payer.view]).collect();
     let program = Address::new_from_array(call.program.0);

@@ -1,0 +1,222 @@
+//! The hooks of the principal's guards around the steps of `execute`
+//! (`intents_spec::registry::guard_hook`). Each guard's executor PDA signs both of its hooks, so only
+//! the registry writes a claim. The claim tracks each writable remaining account except the
+//! principal and the counters. A CPI writes only an account that is writable in `execute`, so the
+//! set holds every account that a step can change, and it is known before any build runs.
+
+use alloc::vec::Vec;
+
+use anchor_lang::prelude::*;
+use anchor_lang::{wincode, BORSH_CONFIG};
+use bytemuck::{bytes_of, cast_slice};
+use intents_spec::registry::guard_hook::{
+    executor_seeds, GuardClaimHeadV2, GuardStepV2, EXECUTOR_SEED, GUARD_AFTER_V2, GUARD_BEFORE_V2, GUARD_CLAIM_VERSION,
+};
+use intents_spec::registry::scope::GuardTarget;
+use intents_spec::wire::{PodU64, Reserved};
+use intents_spec::{AccountRole, Address as SpecAddress};
+use pinocchio::cpi::{invoke_signed_with_slice, Seed, Signer};
+use pinocchio::instruction::{InstructionAccount, InstructionView};
+
+use crate::error::RegistryError;
+use crate::instructions::{ExecuteArgs, GuardArgs, StepArgs};
+use crate::state::spec_address;
+use crate::verify::registry::ApprovedVersions;
+use crate::verify::scope::Governing;
+use crate::verify::step::{step_accounts, Lookup};
+
+/// The roles of the accounts before the tracked accounts: the executor PDA, the scope, the config,
+/// the counter and the principal. The tracked and the tail accounts are readonly.
+const HEAD_ROLES: [AccountRole; 5] = [
+    AccountRole::ReadonlySigner,
+    AccountRole::Readonly,
+    AccountRole::Readonly,
+    AccountRole::Writable,
+    AccountRole::Readonly,
+];
+
+/// What the hooks read from the bundle.
+pub struct HookedBundle<'b> {
+    pub governing: &'b Governing,
+    pub principal: AccountView,
+    pub args: &'b ExecuteArgs<'b>,
+    pub lookup: &'b Lookup<'b>,
+}
+
+/// The guards of a bundle, checked against the governing scope, with the claim that each hook
+/// sends. It holds no borrow, so each hook can pass any account.
+pub struct GuardHooks {
+    guards: Vec<HookedGuard>,
+    scope: AccountView,
+    principal: AccountView,
+    tracked: Vec<AccountView>,
+    claim: Claim,
+}
+
+struct HookedGuard {
+    program: AccountView,
+    config: AccountView,
+    counter: AccountView,
+    executor: AccountView,
+    executor_bump: u8,
+    tail: Vec<AccountView>,
+}
+
+/// The parts of the hook data that every guard shares. The head's `tail_count` is zero here.
+struct Claim {
+    head: GuardClaimHeadV2,
+    steps: Vec<GuardStepV2>,
+    step_args: Vec<u8>,
+}
+
+impl GuardHooks {
+    /// One entry of `args.guards` for each guard of the scope, in scope order. The step documents
+    /// load once here for the claim, and each step loads them again when it runs.
+    pub fn check(bundle: HookedBundle<'_>) -> Result<Self> {
+        let HookedBundle { governing, principal, args, lookup } = bundle;
+        require!(args.guards.len() == governing.guards.len(), RegistryError::WrongGuardAccounts);
+
+        let guards = governing
+            .guards
+            .iter()
+            .zip(&args.guards)
+            .map(|(target, entry)| HookedGuard::check(target, entry, lookup))
+            .collect::<Result<Vec<_>>>()?;
+        let counters: Vec<&AccountView> = guards.iter().map(|guard| &guard.counter).collect();
+        let tracked = tracked(lookup.remaining, &principal, &counters);
+        let claim = Claim::of(args, lookup, ClaimSubject { governing, principal: &principal, tracked: &tracked })?;
+
+        Ok(Self { guards, scope: governing.view, principal, tracked, claim })
+    }
+
+    /// The executor PDAs, which no built instruction may name.
+    pub fn executors(&self) -> impl Iterator<Item = SpecAddress> + '_ {
+        self.guards.iter().map(|guard| spec_address(guard.executor.address()))
+    }
+
+    pub fn before(&self) -> Result<()> {
+        self.guards.iter().try_for_each(|guard| self.invoke(guard, &self.claim.before(guard)?))
+    }
+
+    pub fn after(&self) -> Result<()> {
+        self.guards.iter().try_for_each(|guard| self.invoke(guard, &self.claim.after(guard)?))
+    }
+
+    fn invoke(&self, guard: &HookedGuard, data: &[u8]) -> Result<()> {
+        let head = [&guard.executor, &self.scope, &guard.config, &guard.counter, &self.principal];
+        let views: Vec<&AccountView> = head.into_iter().chain(&self.tracked).chain(&guard.tail).collect();
+        let roles = HEAD_ROLES.into_iter().chain(core::iter::repeat(AccountRole::Readonly));
+        let metas: Vec<InstructionAccount<'_>> = views
+            .iter()
+            .zip(roles)
+            .map(|(view, role)| InstructionAccount::new(view.address(), role.writable(), role.signer()))
+            .collect();
+        let instruction = InstructionView { program_id: guard.program.address(), data, accounts: &metas };
+
+        let bump = [guard.executor_bump];
+        let seeds = [Seed::from(EXECUTOR_SEED), Seed::from(guard.program.address().as_ref()), Seed::from(&bump)];
+
+        invoke_signed_with_slice(&instruction, &views, &[Signer::from(&seeds)])
+    }
+}
+
+impl HookedGuard {
+    /// The guard's program, config and executor PDA must be among the accounts, and the guard
+    /// program must own the counter, which is writable.
+    fn check(target: &GuardTarget, entry: &GuardArgs<'_>, lookup: &Lookup<'_>) -> Result<Self> {
+        let find = |address: &SpecAddress| lookup.view(address).ok_or(RegistryError::WrongGuardAccounts);
+        let program = find(&target.program)?;
+        let config = find(&target.config)?;
+        let counter = entry.counter.of(lookup.remaining).copied().ok_or(RegistryError::WrongGuardAccounts)?;
+        require!(counter.is_writable() && counter.owned_by(program.address()), RegistryError::WrongGuardAccounts);
+
+        let registry = spec_address(&crate::ID);
+        let executor = intents_engine::find_program_address_and_bump(&executor_seeds(&target.program), &registry)
+            .ok_or(RegistryError::WrongGuardAccounts)?;
+        let tail = step_accounts(lookup.remaining, entry.tail).map_err(|_| RegistryError::WrongGuardAccounts)?;
+
+        Ok(Self { program, config, counter, executor: find(&executor.address)?, executor_bump: executor.bump, tail })
+    }
+}
+
+/// Each writable remaining account once, in position order, except the principal and the counters.
+fn tracked(remaining: &[AccountView], principal: &AccountView, counters: &[&AccountView]) -> Vec<AccountView> {
+    let excluded = |view: &AccountView| {
+        view.address() == principal.address() || counters.iter().any(|counter| counter.address() == view.address())
+    };
+
+    remaining.iter().filter(|view| view.is_writable() && !excluded(view)).fold(Vec::new(), |mut tracked, view| {
+        if !tracked.iter().any(|seen: &AccountView| seen.address() == view.address()) {
+            tracked.push(*view);
+        }
+
+        tracked
+    })
+}
+
+/// What a claim names besides the steps.
+struct ClaimSubject<'c> {
+    governing: &'c Governing,
+    principal: &'c AccountView,
+    tracked: &'c [AccountView],
+}
+
+impl Claim {
+    fn of(args: &ExecuteArgs<'_>, lookup: &Lookup<'_>, subject: ClaimSubject<'_>) -> Result<Self> {
+        let steps = args.steps.iter().map(|step| step_claim(step, lookup)).collect::<Result<Vec<_>>>()?;
+        let step_args = args.steps.iter().try_fold(Vec::new(), |mut bytes, step| {
+            let encoded =
+                wincode::config::serialize(step, BORSH_CONFIG).map_err(|_| RegistryError::WrongStepAccounts)?;
+            let len = u16::try_from(encoded.len()).map_err(|_| RegistryError::WrongStepAccounts)?;
+            bytes.extend_from_slice(&len.to_le_bytes());
+            bytes.extend_from_slice(&encoded);
+
+            Ok::<_, anchor_lang::Error>(bytes)
+        })?;
+
+        let addresses: Vec<u8> = subject.tracked.iter().flat_map(|view| view.address().to_bytes()).collect();
+        let count = |len: usize| u8::try_from(len).map_err(|_| RegistryError::WrongGuardAccounts);
+        let head = GuardClaimHeadV2 {
+            version: GUARD_CLAIM_VERSION,
+            step_count: count(steps.len())?,
+            tracked_count: count(subject.tracked.len())?,
+            tail_count: 0,
+            reserved: Reserved::ZERO,
+            relay_fee: PodU64::new(args.relay_fee.unwrap_or(0)),
+            principal: spec_address(subject.principal.address()),
+            scope: subject.governing.address(),
+            bundle_hash: anchor_lang::sha256(&step_args),
+            tracked_hash: anchor_lang::sha256(&addresses),
+        };
+
+        Ok(Self { head, steps, step_args })
+    }
+
+    fn head(&self, guard: &HookedGuard) -> Result<GuardClaimHeadV2> {
+        let tail_count = u8::try_from(guard.tail.len()).map_err(|_| RegistryError::WrongGuardAccounts)?;
+
+        Ok(GuardClaimHeadV2 { tail_count, ..self.head })
+    }
+
+    fn before(&self, guard: &HookedGuard) -> Result<Vec<u8>> {
+        let head = self.head(guard)?;
+
+        Ok([&GUARD_BEFORE_V2[..], bytes_of(&head), cast_slice(&self.steps), &self.step_args].concat())
+    }
+
+    /// No step measures a result yet, so the after claim lists none.
+    fn after(&self, guard: &HookedGuard) -> Result<Vec<u8>> {
+        Ok([&GUARD_AFTER_V2[..], bytes_of(&self.head(guard)?)].concat())
+    }
+}
+
+/// The digest of the step's intent and the ids of its two documents.
+fn step_claim(step: &StepArgs<'_>, lookup: &Lookup<'_>) -> Result<GuardStepV2> {
+    let passed = lookup.step_accounts(step.accounts)?;
+    let [interface_index, implementation_index, interface, implementation] =
+        passed.first_chunk::<4>().ok_or(RegistryError::WrongStepAccounts)?;
+    let versions = ApprovedVersions::load([interface_index, implementation_index, interface, implementation])?;
+    let [interface, implementation] = versions.ids()?;
+
+    Ok(GuardStepV2 { digest: anchor_lang::sha256(step.intent), interface, implementation })
+}

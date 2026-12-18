@@ -1,13 +1,12 @@
-//! The guards of a segment. A begin call builds them from the guarded accounts as they are before
-//! the span and writes them to the payer's intent scratch account. `end_intent` evaluates them
-//! against the same accounts after the span.
+//! The guards of a segment. `execute` snapshots them before a step's calls and evaluates them after.
+//! `begin_inner_intent` writes them to the scratch account, and `end_intent` evaluates them against
+//! the same accounts after the span.
 
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_guards::{guarded_addresses, span_signers, Guard, GuardedAccount, Meta, SnapshotView};
-use intents_spec::registry::scope::GuardedScratch;
 use intents_spec::Address as SpecAddress;
 use pinocchio::account::Ref;
 
@@ -43,7 +42,7 @@ impl SegmentGuards<'_, '_> {
         };
 
         guard.snapshot().map_err(|error| {
-            msg!("begin_intent: {:?}", error);
+            msg!("guards: {:?}", error);
             RegistryError::AssertionsRefused.into()
         })
     }
@@ -62,13 +61,7 @@ pub fn check_guarded(guarded: &[AccountView], named: &[Meta], fee_payer: &SpecAd
 /// Returns the scratch account's rent to `payer`, then evaluates its guards against `passed`, which
 /// must hold each account that they name. An intent that turns its assertions off has no guards.
 pub fn end_intent(payer: &AccountView, scratch: &ScratchAccount, passed: &[AccountView]) -> Result<()> {
-    let bytes = scratch.guards()?.to_vec();
-    let GuardedScratch { receipt, assertions } =
-        GuardedScratch::parse(&bytes).map_err(|_| RegistryError::ScopeGuardUnavailable)?;
-    let passed = match receipt {
-        Some(receipt) => super::scope_guard::finish(receipt, scratch.account(), passed)?,
-        None => passed,
-    };
+    let assertions = scratch.guards()?.to_vec();
     let (mut view, mut recipient) = (*scratch.account(), *payer);
     close(&mut view, &mut recipient)?;
 
@@ -76,7 +69,7 @@ pub fn end_intent(payer: &AccountView, scratch: &ScratchAccount, passed: &[Accou
         return Ok(());
     }
 
-    evaluate(assertions, core::iter::once(payer).chain(passed))
+    evaluate(&assertions, core::iter::once(payer).chain(passed))
 }
 
 pub(super) fn evaluate<'v>(snapshot: &[u8], views: impl Iterator<Item = &'v AccountView> + Clone) -> Result<()> {

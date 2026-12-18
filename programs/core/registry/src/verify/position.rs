@@ -1,86 +1,11 @@
-//! Where the instructions are that `begin_intent` checks.
-//!
-//! `begin_intent` is a top-level instruction, and its segment is the instructions right after it:
-//! the built instructions, then `end_intent` when the intent keeps its assertions. Its layout
-//! states both, and they must be the ones that the implementation, the builder, and the intent's
-//! options give. So a signer finds each intent's instructions from the `begin_intent` instructions
-//! alone. Instructions outside every segment are unverified, and the signer reads them as they are.
-//!
-//! `begin_intent` runs before its segment, so a builder that it calls reads the state that the
-//! simulation read: the state after the instructions before `begin_intent`.
-
-use alloc::vec::Vec;
-use core::ops::Range;
+//! Where an intent check runs, and which registry instructions check intents.
 
 use anchor_lang::prelude::*;
 use solana_instruction::syscalls::get_stack_height;
 
 use crate::error::RegistryError;
-use crate::state::spec_address;
-use crate::verify::span::{self, SpanInstruction};
 
 const TRANSACTION_LEVEL_STACK_HEIGHT: usize = 1;
-
-/// The built instructions of a segment, read once from the sysvar. [`BuiltSpan::new`] is its one
-/// constructor, and it refuses an instruction that names the segment's scratch account. Only the
-/// registry writes that account, and a program can pass it to the registry by CPI only when its own
-/// instruction names it.
-pub struct BuiltSpan {
-    range: Range<usize>,
-    instructions: Vec<SpanInstruction<'static>>,
-}
-
-impl BuiltSpan {
-    /// The `len` instructions from `first`. `scratch` is the account that the segment's guards go
-    /// to, or `None` with no guards.
-    pub fn new(sysvar: &SysvarInstructions, first: usize, len: usize, scratch: Option<&Address>) -> Result<Self> {
-        let end = first.checked_add(len).ok_or(ProgramError::ArithmeticOverflow)?;
-        require!(end <= sysvar.num_instructions(), RegistryError::SpanPastEnd);
-
-        let instructions = (first..end)
-            .map(|position| SpanInstruction::from_sysvar(&sysvar.load_instruction_at(position)?))
-            .collect::<Result<Vec<_>>>()?;
-        span::refuse_intent_checks(&instructions)?;
-
-        if let Some(scratch) = scratch.map(spec_address) {
-            require!(!instructions.iter().any(|instruction| instruction.names(&scratch)), RegistryError::ScratchInSpan);
-        }
-
-        Ok(Self { range: first..end, instructions })
-    }
-
-    pub fn range(&self) -> &Range<usize> {
-        &self.range
-    }
-
-    pub fn instructions(&self) -> &[SpanInstruction<'static>] {
-        &self.instructions
-    }
-}
-
-/// Fails unless the instruction at `position` is the registry's `end_intent` with `scratch` as its
-/// scratch account, so the guards that `begin_intent` writes are evaluated after the span.
-pub fn check_end(sysvar: &SysvarInstructions, position: usize, scratch: &Address) -> Result<()> {
-    require!(position < sysvar.num_instructions(), RegistryError::SpanPastEnd);
-
-    let instruction = sysvar.load_instruction_at(position)?;
-    let ends = *instruction.get_program_id() == crate::ID
-        && instruction.get_instruction_data() == intents_spec::END_INTENT
-        && instruction.get_instruction_account_at(1).is_ok_and(|account| account.key == *scratch);
-    require!(ends, RegistryError::WrongAssert);
-
-    Ok(())
-}
-
-/// Fails unless `begin_intent` runs as a top-level instruction.
-pub fn check_top_level(sysvar: &SysvarInstructions) -> Result<()> {
-    require!(get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT, RegistryError::NotTopLevel);
-
-    let program = sysvar.load_instruction_at(current(sysvar))?;
-    require!(*program.get_program_id() == crate::ID, RegistryError::NotTopLevel);
-
-    Ok(())
-}
 
 /// Fails when `begin_inner_intent` runs as a top-level instruction. Only a program that runs the
 /// instructions by CPI calls it, and that program calls `end_intent` after them.
@@ -90,18 +15,9 @@ pub fn check_inner() -> Result<()> {
     Ok(())
 }
 
-/// The position after `begin_intent`.
-pub fn first_after(sysvar: &SysvarInstructions) -> Result<usize> {
-    current(sysvar).checked_add(1).ok_or(ProgramError::ArithmeticOverflow)
-}
-
-fn current(sysvar: &SysvarInstructions) -> usize {
-    usize::from(sysvar.load_current_index())
-}
-
 /// A registry instruction other than an administration instruction or a change to a labels list.
 /// Those can be an intent's instructions, such as an approval that the registry builder builds.
-/// `begin_intent` and `begin_inner_intent` both classify their built instructions here.
+/// `execute` and `begin_inner_intent` both classify their built instructions here.
 pub fn checks_intents(program: &Address, data: &[u8]) -> bool {
     use crate::instruction as registry;
 
@@ -143,9 +59,10 @@ mod tests {
 
     #[test]
     fn an_intent_endpoint_checks_intents_and_an_administration_call_does_not() {
-        let intent_calls: [&[u8]; 5] = [
-            registry::BeginIntent::DISCRIMINATOR,
+        let intent_calls: [&[u8]; 6] = [
             registry::BeginInnerIntent::DISCRIMINATOR,
+            registry::CheckRenderV1::DISCRIMINATOR,
+            registry::CheckDirectV1::DISCRIMINATOR,
             registry::EndIntent::DISCRIMINATOR,
             registry::Execute::DISCRIMINATOR,
             registry::BuildAdminV1::DISCRIMINATOR,

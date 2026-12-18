@@ -36,26 +36,16 @@ pub enum RegistryError {
     AlreadyApproved,
     #[msg("The implementation or the version is not approved")]
     NotApproved,
-    #[msg("begin_intent runs only as a top-level instruction")]
-    NotTopLevel,
-    #[msg("The span of begin_intent runs past the end of the transaction")]
-    SpanPastEnd,
-    #[msg("The instruction after the span is not end_intent with the fee payer's intent scratch account")]
-    WrongAssert,
     #[msg("The implementation refuses the intent")]
     RecipeRefused,
     #[msg("An account differs from the one that the implementation derives at its place")]
     WrongRecipeAccount,
-    #[msg("A registry instruction that checks intents is in the span of begin_intent")]
+    #[msg("A registry instruction that checks intents is in the built instructions")]
     RegistryInstructionInSpan,
     #[msg("An instruction differs from what the implementation builds")]
     WrongInstruction,
     #[msg("The builder returned no BuiltV1")]
     BadBuilderResult,
-    #[msg("The builder roles do not name one role for each account of the built instructions")]
-    WrongBuilderRoles,
-    #[msg("An account's role is not the union of its roles in the span and the fee payer slot")]
-    WrongRole,
     #[msg("The version was removed. A removed version cannot be published, approved, or made the head again.")]
     VersionRemoved,
     #[msg("The guarded accounts are not the accounts that the span can change")]
@@ -122,10 +112,6 @@ pub enum RegistryError {
     UncheckedOutput,
     #[msg("The intent names an interface version other than the one that the implementation's range resolves to under the head")]
     InterfaceNotResolved,
-    #[msg(
-        "A begin call of this slot wrote the intent scratch account: only a begin call of this transaction creates it"
-    )]
-    ScratchExists,
     #[msg("begin_inner_intent runs only by CPI, from the program that runs its instructions")]
     InnerIntentAtTopLevel,
     #[msg("The definition pause authority paused an interface or an implementation that the intent uses")]
@@ -164,4 +150,26 @@ pub enum RegistryError {
     WrongResultAccount,
     #[msg("The top-up of the result account is more than the step's rent cap")]
     RentCapExceeded,
+    #[msg("The principal does not sign the call")]
+    PrincipalNotSigner,
+    #[msg("The relay fee is zero, has no principal to pay it, or the principal is the fee payer")]
+    RelayFeeInvalid,
+    #[msg("The guard entries are not the guards of the principal's scope, or a guard account is wrong or missing")]
+    WrongGuardAccounts,
+    #[msg("A scope follows a scope that follows another")]
+    FollowsChain,
+    #[msg("The implementation runs as a direct op, which execute refuses")]
+    RunsDirect,
+    #[msg("check_direct accepts only an implementation that runs as a direct op")]
+    NotDirect,
+    #[msg("The calls differ from what the implementation builds for the direct op")]
+    DirectDiffers,
+    #[msg("A guarded scope refuses a direct op that writes an account of the principal")]
+    GuardedDirect,
+    #[msg("The bundle form does not match the steps of execute")]
+    WrongBundleForm,
+    #[msg("The text differs from the text that the registry renders")]
+    TextDiffers,
+    #[msg("A built instruction names an executor PDA of the bundle or the step's result account")]
+    ReservedAccountInSpan,
 }

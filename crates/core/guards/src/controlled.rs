@@ -8,7 +8,7 @@ use core::ops::Range;
 
 use alloc::vec::Vec;
 
-use intents_engine::token::{CLOSE_AUTHORITY_TAG, OWNER};
+use intents_engine::token::{CLOSE_AUTHORITY_TAG, DELEGATE_TAG, OWNER};
 use intents_engine::DeclaredKind;
 use intents_spec::Address;
 
@@ -85,6 +85,38 @@ pub fn sol_controllers(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>])
     withdrawers(AccountState::of(account, declared), account, kinds)
 }
 
+/// Whether a key in `owners` controls `account` through an authority, as rule 3 keeps it: a token
+/// account's owner, delegate or close authority, an authority of a native kind, or a set key of a
+/// declared kind.
+pub fn controlled_by(
+    account: &GuardedAccount<'_>,
+    kinds: &[DeclaredKind<'_>],
+    owners: &[Address],
+) -> Result<bool, GuardError> {
+    let declared = kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
+    let state = AccountState::of(account, declared);
+    let token_keys = match matches!(state, AccountState::Token { .. }) {
+        true => token_authorities(account.data),
+        false => Vec::new(),
+    };
+
+    Ok(token_keys.iter().any(|key| owners.contains(key))
+        || !kept_ranges(state, account, owners)?.is_empty()
+        || !declared_ranges(account, kinds, owners)?.is_empty())
+}
+
+/// A token account's owner, and its delegate and close authority when their tags are set.
+fn token_authorities(data: &[u8]) -> Vec<Address> {
+    let set = |tag: Range<usize>| data.get(tag).is_some_and(|tag| tag != [0; 4]);
+    let keys = [
+        Some(OWNER.start),
+        set(DELEGATE_TAG).then_some(DELEGATE_TAG.end),
+        set(CLOSE_AUTHORITY_TAG).then_some(CLOSE_AUTHORITY_TAG.end),
+    ];
+
+    keys.into_iter().flatten().filter_map(|at| u16::try_from(at).ok().and_then(|at| key_at(data, at))).collect()
+}
+
 /// Each set key of each declared kind that `account` matches.
 fn declared_keys(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Result<Vec<Address>, GuardError> {
     let matching = kinds.iter().filter(|kind| kind.matches(&account.owner, account.data));
@@ -149,4 +181,40 @@ pub(crate) fn declared_ranges(
 
         Ok(guards)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use intents_engine::token::{CLOSE_AUTHORITY_TAG, DELEGATE_TAG, OWNER, TOKEN_PROGRAM};
+
+    use super::*;
+
+    const KEY: Address = Address([1; 32]);
+    const OTHER: Address = Address([9; 32]);
+
+    fn token(data: &[u8]) -> GuardedAccount<'_> {
+        GuardedAccount { address: Address([5; 32]), owner: TOKEN_PROGRAM, lamports: 1, data }
+    }
+
+    /// A token account is the key's through its owner, its delegate or its close authority. A tag
+    /// that is not set leaves its key out.
+    #[test]
+    fn a_token_authority_controls_its_account_once_set() {
+        let mut data = [0; 165];
+        data[OWNER].copy_from_slice(&OTHER.0);
+        data[DELEGATE_TAG.end..DELEGATE_TAG.end + 32].copy_from_slice(&KEY.0);
+        data[CLOSE_AUTHORITY_TAG.end..CLOSE_AUTHORITY_TAG.end + 32].copy_from_slice(&KEY.0);
+        assert!(!controlled_by(&token(&data), &[], &[KEY]).unwrap());
+
+        data[DELEGATE_TAG].copy_from_slice(&1u32.to_le_bytes());
+        assert!(controlled_by(&token(&data), &[], &[KEY]).unwrap());
+
+        data[DELEGATE_TAG].copy_from_slice(&[0; 4]);
+        data[CLOSE_AUTHORITY_TAG].copy_from_slice(&1u32.to_le_bytes());
+        assert!(controlled_by(&token(&data), &[], &[KEY]).unwrap());
+
+        data[OWNER].copy_from_slice(&KEY.0);
+        assert!(controlled_by(&token(&data), &[], &[KEY]).unwrap());
+        assert!(!controlled_by(&token(&data), &[], &[Address([2; 32])]).unwrap());
+    }
 }

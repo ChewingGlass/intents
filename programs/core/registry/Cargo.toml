@@ -30,11 +30,9 @@ pinocchio-system = "=0.6.1"
 # Reads a Base58 address in a scope limit that a builder prints.
 five8 = "=1.0.0"
 intents-builder = { path = "../../../crates/core/builder" }
-intents-vector-text = { path = "../../../crates/core/vector-text" }
 intents-engine = { path = "../../../crates/core/engine" }
 intents-render = { path = "../../../crates/core/render" }
 intents-guards = { path = "../../../crates/core/guards" }
-intents-inner-intent = { path = "../../../crates/core/inner-intent" }
 intents-spec.workspace = true
 solana-instruction.workspace = true
 
@@ -46,6 +44,8 @@ scope-guard = { path = "../scope-guard" }
 # Signs as an ML-DSA-44 owner, with FIPS 204 and an empty context.
 fips204 = "=0.4.6"
 intents-check-call = { path = "../../../crates/sdk/check-call" }
+intents-inner-intent = { path = "../../../crates/core/inner-intent" }
+intents-vector-text = { path = "../../../crates/core/vector-text" }
 intents-compiler = { path = "../../../crates/sdk/compiler" }
 intents-planner = { path = "../../../crates/sdk/planner" }
 intents-program-testing = { path = "../../../crates/testing/program-testing" }

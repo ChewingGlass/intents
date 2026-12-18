@@ -60,3 +60,17 @@ pub fn begin_inner_intent(ctx: &mut Context<BeginInnerIntent>, args: BeginInnerI
 
     verify::begin_inner_intent(&ctx.accounts, &passed, args)
 }
+
+#[cfg(test)]
+mod tests {
+    use anchor_lang::TryAccounts;
+
+    use super::*;
+
+    #[test]
+    fn squads_passes_the_fixed_accounts_of_begin_inner_intent() {
+        let squads = squads_builder::verify_intent_v1::CHECK_FIXED_ACCOUNTS;
+
+        assert_eq!(<BeginInnerIntent as TryAccounts>::HEADER_SIZE, squads);
+    }
+}

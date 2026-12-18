@@ -6,78 +6,147 @@
 //! only. The callees write accounts that those reads borrow, so every borrow ends before the first
 //! CPI. The guards of a step are snapshot before its calls and evaluated after them, so a step
 //! never evaluates the guards of another.
+//!
+//! The declared principal's guards run their before hooks ahead of the first step and their after
+//! hooks behind the last step. The relay fee moves after the after hooks, because a guard counts
+//! the fee from its claim and would count a transfer between the hooks twice.
 
 use alloc::vec::Vec;
+use core::num::NonZeroU64;
 
 use anchor_lang::prelude::*;
 use intents_engine::{Recipe, ASSOCIATED_TOKEN_PROGRAM};
 use intents_guards::{guarded_addresses, Meta};
-use intents_inner_intent::FreshAccount;
 use intents_spec::builder::IndexedInstructions;
 use intents_spec::chain::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
-use intents_spec::registry::scope::{own_scope_seeds, Enforcement, Scope, SCOPE_DISCRIMINATOR};
-use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind};
+use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind, Runs};
 use pinocchio::cpi::invoke_with_slice;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 
 use crate::error::RegistryError;
 use crate::instructions::{Execute, ExecuteArgs, StepArgs};
-use crate::state::{owned_data, spec_address};
+use crate::state::fresh::FreshAccount;
+use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
+use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
 use crate::verify::guards::{evaluate, SegmentGuards};
 use crate::verify::inner::check_signers;
-use crate::verify::nested::{NestedIntentAccounts, UncheckedOutputs};
+use crate::verify::nested::UncheckedOutputs;
 use crate::verify::program_recipe::{self, BuilderApproval, BuiltList, CalledRecipe, RentPayer, ResultAccount};
-use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
+use crate::verify::registry::ApprovedRecipe;
+use crate::verify::scope::{self, Governing};
 use crate::verify::span::{self, SpanInstruction, SpanPayers};
 use crate::verify::stated::StatedText;
+use crate::verify::step::{LoadedStep, Lookup};
+use crate::verify::PayerAddresses;
 use crate::verify::{check_unexpired, position, refused, remote_recipe, resolve, signer_inputs, static_recipe};
-use crate::verify::{scope, PayerAddresses};
 
 const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
 
 /// The programs that any build may call besides the implementation's address table.
-const ALWAYS_ALLOWED: [SpecAddress; 4] = [SYSTEM_PROGRAM, TOKEN_PROGRAM, TOKEN_2022_PROGRAM, ASSOCIATED_TOKEN_PROGRAM];
+pub(super) const ALWAYS_ALLOWED: [SpecAddress; 4] =
+    [SYSTEM_PROGRAM, TOKEN_PROGRAM, TOKEN_2022_PROGRAM, ASSOCIATED_TOKEN_PROGRAM];
 
 pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs<'_>) -> Result<()> {
     check_unexpired(args.expires_at)?;
-    require!(!args.steps.is_empty(), RegistryError::NoSteps);
 
     let lookup = Lookup {
         fixed: [*accounts.fee_payer.account(), *accounts.rent_payer.account(), *accounts.system_program.account()],
         remaining,
     };
+    let bundle = Bundle::check(&lookup, args)?;
 
-    args.steps.iter().try_for_each(|step| prepare(accounts, &lookup, step)?.run())
+    bundle.hooks.iter().try_for_each(GuardHooks::before)?;
+    args.steps.iter().try_for_each(|step| prepare(&lookup, step, &bundle)?.run())?;
+    bundle.hooks.iter().try_for_each(GuardHooks::after)?;
+
+    bundle.pay_relay_fee(lookup.fee_payer())
 }
 
-/// The accounts of the call: the fee payer, the rent payer and the System program, then the
-/// remaining accounts.
-struct Lookup<'v> {
-    fixed: [AccountView; 3],
-    remaining: &'v [AccountView],
+/// The declared principal, the hooks of its guards and the relay fee, once the bundle holds them as
+/// `execute` requires.
+struct Bundle {
+    principal: Option<Principal>,
+    hooks: Option<GuardHooks>,
+    relay_fee: Option<NonZeroU64>,
 }
 
-impl Lookup<'_> {
-    fn view(&self, address: &SpecAddress) -> Option<AccountView> {
-        self.fixed.iter().chain(self.remaining).find(|view| view.address().as_ref() == address.0).copied()
+struct Principal {
+    view: AccountView,
+    governing: Option<Governing>,
+}
+
+impl Bundle {
+    /// A relay fee needs a principal, which signs and is not the fee payer. A user who pays the fee
+    /// declares no principal: the key signs the transaction itself, so no scope or guard can bind
+    /// it. A principal's guards apply once its own scope is `Enforced`.
+    fn check(lookup: &Lookup<'_>, args: &ExecuteArgs<'_>) -> Result<Self> {
+        let relay_fee =
+            args.relay_fee.map(|fee| NonZeroU64::new(fee).ok_or(RegistryError::RelayFeeInvalid)).transpose()?;
+        require!(!args.steps.is_empty() || relay_fee.is_some(), RegistryError::NoSteps);
+
+        let Some(slot) = args.principal else {
+            require!(relay_fee.is_none(), RegistryError::RelayFeeInvalid);
+            require!(args.guards.is_empty(), RegistryError::WrongGuardAccounts);
+
+            return Ok(Self { principal: None, hooks: None, relay_fee });
+        };
+
+        let view = slot.of(lookup.remaining).copied().ok_or(RegistryError::WrongStepAccounts)?;
+        require!(view.is_signer(), RegistryError::PrincipalNotSigner);
+        require!(view.address() != lookup.fee_payer().address(), RegistryError::RelayFeeInvalid);
+
+        let governing = scope::governing(&spec_address(view.address()), |address| lookup.view(address))?;
+        let guarded = governing.as_ref().filter(|governing| governing.enforced && !governing.guards.is_empty());
+        let hooks = match guarded {
+            Some(governing) => Some(GuardHooks::check(HookedBundle { governing, principal: view, args, lookup })?),
+            None => {
+                require!(args.guards.is_empty(), RegistryError::WrongGuardAccounts);
+
+                None
+            }
+        };
+
+        Ok(Self { principal: Some(Principal { view, governing }), hooks, relay_fee })
     }
 
-    fn step_accounts(&self, positions: &[u8]) -> Result<Vec<AccountView>> {
-        let view = |position: &u8| self.remaining.get(usize::from(*position)).copied();
-
-        positions.iter().map(|position| view(position).ok_or(RegistryError::WrongStepAccounts.into())).collect()
+    fn executors(&self) -> impl Iterator<Item = SpecAddress> + '_ {
+        self.hooks.iter().flat_map(GuardHooks::executors)
     }
 
-    fn call(&self, instruction: &SpanInstruction<'_>) -> Result<Call> {
-        let find = |address: &SpecAddress| self.view(address).ok_or(RegistryError::WrongInstruction);
-        let account = |meta: &Meta| Ok(CallAccount { view: find(&meta.address)?, role: meta.role });
+    /// Each step principal is a signer input that is neither payer nor a fresh account. Its
+    /// governing scope binds once its own scope is `Enforced`. Only the declared principal's guards
+    /// run, so any other principal with a guarded scope fails.
+    fn check_scopes(&self, recipe: &Recipe<'_>, signer_inputs: &[SpecAddress], lookup: &Lookup<'_>) -> Result<()> {
+        let payers = recipe.payers();
+        let fresh = |input: &SpecAddress| lookup.view(input).is_some_and(|view| FreshAccount::of(&view).is_some());
+        let principal = |input: &&SpecAddress| *input != payers.fee && *input != payers.rent && !fresh(input);
 
-        Ok(Call {
-            program: find(&instruction.program)?,
-            accounts: instruction.accounts.iter().map(account).collect::<Result<_>>()?,
-            data: instruction.data.to_vec(),
-        })
+        signer_inputs.iter().filter(principal).try_for_each(|input| self.check_scope(recipe, input, lookup))
+    }
+
+    fn check_scope(&self, recipe: &Recipe<'_>, input: &SpecAddress, lookup: &Lookup<'_>) -> Result<()> {
+        let declared = self.principal.as_ref().filter(|principal| spec_address(principal.view.address()) == *input);
+        let found;
+        let governing = match declared {
+            Some(principal) => principal.governing.as_ref(),
+            None => {
+                found = scope::governing(input, |address| lookup.view(address))?;
+                found.as_ref()
+            }
+        };
+        let Some(governing) = governing.filter(|governing| governing.enforced) else { return Ok(()) };
+        require!(declared.is_some() || governing.guards.is_empty(), RegistryError::ScopeGuardUnavailable);
+
+        governing.allows(recipe)
+    }
+
+    fn pay_relay_fee(&self, fee_payer: &AccountView) -> Result<()> {
+        let (Some(fee), Some(principal)) = (self.relay_fee, &self.principal) else { return Ok(()) };
+        let transfer =
+            pinocchio_system::instructions::Transfer { from: &principal.view, to: fee_payer, lamports: fee.get() };
+
+        transfer.invoke()
     }
 }
 
@@ -110,6 +179,17 @@ struct CallAccount {
 }
 
 impl Call {
+    fn of(lookup: &Lookup<'_>, instruction: &SpanInstruction<'_>) -> Result<Self> {
+        let find = |address: &SpecAddress| lookup.view(address).ok_or(RegistryError::WrongInstruction);
+        let account = |meta: &Meta| Ok(CallAccount { view: find(&meta.address)?, role: meta.role });
+
+        Ok(Self {
+            program: find(&instruction.program)?,
+            accounts: instruction.accounts.iter().map(account).collect::<Result<_>>()?,
+            data: instruction.data.to_vec(),
+        })
+    }
+
     /// The one place that issues a CPI with a built instruction.
     fn invoke(&self) -> Result<()> {
         let metas: Vec<InstructionAccount<'_>> = self
@@ -128,40 +208,35 @@ impl Call {
 
 /// Every read of the step's documents and accounts. The borrows end when it returns.
 #[inline(never)]
-fn prepare(accounts: &Execute, lookup: &Lookup<'_>, step: &StepArgs<'_>) -> Result<PreparedStep> {
+fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, bundle: &Bundle) -> Result<PreparedStep> {
     let passed = lookup.step_accounts(step.accounts)?;
-    let (fixed, rest) = passed.split_first_chunk::<4>().ok_or(RegistryError::WrongStepAccounts)?;
-    let nested = NestedIntentAccounts::split(rest, step.nested, step.builder_program_data, None)?;
-    let chain_views = step.chain_len.first(nested.own).ok_or(RegistryError::WrongRecipeAccount)?;
+    let loaded = LoadedStep::load(&passed, step, None)?;
+    let payers = PayerAddresses::of(lookup.fee_payer().address(), lookup.rent_payer().address());
+    let ApprovedRecipe { mut recipe, pin } = loaded.recipe(step, payers.borrow(), Runs::Execute)?;
 
-    let [interface_index, implementation_index, interface, implementation] = fixed;
-    let versions = ApprovedVersions::load([interface_index, implementation_index, interface, implementation])?;
-    let payers = PayerAddresses::of(accounts.fee_payer.address(), accounts.rent_payer.address());
-    let bumps = StatedBumps { implementation: step.bumps, builder: step.builder_bumps };
-    let ApprovedRecipe { mut recipe, pin } = versions.recipe(step.intent, payers.borrow(), bumps)?;
-    require!(!recipe.interface().is_read(), RegistryError::WrongRecipeKind);
-
-    let result_account = ResultAccount::top_up(&recipe, chain_views, accounts.rent_payer.account())?;
-    let chain = PassedAccounts::borrow_except(chain_views, result_account.map(|account| account.position))?;
+    let result_account = ResultAccount::top_up(&recipe, loaded.chain, lookup.rent_payer())?;
+    let chain = PassedAccounts::borrow_except(loaded.chain, result_account.map(|account| account.position))?;
     resolve(&mut recipe, &chain)?;
     let signer_inputs = signer_inputs(&recipe)?;
-    check_scopes(&recipe, &signer_inputs, lookup)?;
+    bundle.check_scopes(&recipe, &signer_inputs, lookup)?;
 
     let source = BuildSource {
         chain: &chain,
-        own: nested.own,
+        own: loaded.nested.own,
         step,
-        approval: BuilderApproval { pin, program_data: nested.program_data },
-        rent_payer: RentPayer { view: accounts.rent_payer.account(), result_account },
-        stated_build: &nested.stated_build,
+        approval: BuilderApproval { pin, program_data: loaded.nested.program_data },
+        rent_payer: RentPayer { view: lookup.rent_payer(), result_account },
+        stated_build: &loaded.nested.stated_build,
     };
     let built = source.build(&recipe, &signer_inputs)?;
-    nested.check_stated(&recipe, StatedText::Skipped)?;
-    nested.check_output_intents(&recipe, step.outputs, &[], UncheckedOutputs::Allowed)?;
+    loaded.nested.check_stated(&recipe, StatedText::Skipped)?;
+    loaded.nested.check_output_intents(&recipe, step.outputs, &[], UncheckedOutputs::Allowed)?;
 
     let topped_up = result_account.map_or(0, |account| account.topped_up);
     let rent_cap = step.rent_cap.checked_sub(topped_up).ok_or(RegistryError::RentCapExceeded)?;
-    let checked = CheckedStep { recipe: &recipe, signer_inputs: &signer_inputs, lookup, rent_cap };
+    let result_address = result_account.map(|account| spec_address(account.view.address()));
+    let reserved: Vec<SpecAddress> = bundle.executors().chain(result_address).collect();
+    let checked = CheckedStep { recipe: &recipe, signer_inputs: &signer_inputs, lookup, rent_cap, reserved: &reserved };
 
     checked.prepare(&built, step.outputs)
 }
@@ -209,24 +284,16 @@ impl<'s> BuildSource<'s, '_> {
         }
     }
 
-    /// A build too large for return data comes back as a hash, and the step supplies the
-    /// instructions that it hashes.
+    /// A build too large for return data goes to the implementation's result account, so a hash
+    /// of the instructions fails here.
     fn call_builder(&self, recipe: &Recipe<'_>, signer_inputs: &[SpecAddress]) -> Result<Built<'s>> {
         let called = CalledRecipe { recipe, signer_inputs };
         let built = program_recipe::call(called, self.chain, self.rent_payer, self.stated_build, self.approval)?;
         require!(built.outputs == self.step.outputs, RegistryError::WrongOutputs);
+        require!(self.step.supplied.is_empty(), RegistryError::WrongRecipeKind);
 
-        let instructions = match built.instructions {
-            BuiltList::Listed(instructions) => {
-                require!(self.step.supplied.is_empty(), RegistryError::WrongRecipeKind);
-                instructions
-            }
-            BuiltList::Hashed { .. } => {
-                let supplied = self.supplied()?;
-                let section = span::section(&supplied, &span::roles(&supplied))?;
-                require!(supplied.len() == built.len() && built.holds(&section)?, RegistryError::WrongInstruction);
-                supplied
-            }
+        let BuiltList::Listed(instructions) = built.instructions else {
+            return Err(RegistryError::BadBuilderResult.into());
         };
 
         Ok(Built { instructions, builder: Some(built.builder), supplied: false })
@@ -249,6 +316,8 @@ struct CheckedStep<'c, 'r> {
     signer_inputs: &'c [SpecAddress],
     lookup: &'c Lookup<'c>,
     rent_cap: u64,
+    /// The executor PDAs of the bundle and the step's result account.
+    reserved: &'c [SpecAddress],
 }
 
 impl CheckedStep<'_, '_> {
@@ -257,12 +326,13 @@ impl CheckedStep<'_, '_> {
         let instructions = &built.instructions;
         check_programs(self.recipe, instructions)?;
         refuse_registry_instructions(built)?;
+        refuse_reserved(instructions, self.reserved)?;
 
         let named = span::roles(instructions);
         check_signers(&named, &self.allowed_signers())?;
         SpanPayers::of(self.recipe, self.signer_inputs)?.check_slots(instructions)?;
 
-        let fee_payer = self.lookup.fixed[0];
+        let fee_payer = *self.lookup.fee_payer();
         let guarded = self.guarded(&named)?;
         let guards =
             SegmentGuards { recipe: self.recipe, outputs, named: &named, guarded: &guarded, rent_cap: self.rent_cap };
@@ -271,7 +341,7 @@ impl CheckedStep<'_, '_> {
         let fee = spec_address(fee_payer.address());
         let evaluated =
             core::iter::once(fee_payer).chain(guarded.into_iter().filter(|view| spec_address(view.address()) != fee));
-        let calls = instructions.iter().map(|instruction| self.lookup.call(instruction)).collect::<Result<_>>()?;
+        let calls = instructions.iter().map(|instruction| Call::of(self.lookup, instruction)).collect::<Result<_>>()?;
 
         Ok(PreparedStep { calls, snapshot, guarded: evaluated.collect() })
     }
@@ -289,7 +359,7 @@ impl CheckedStep<'_, '_> {
 
     /// The accounts that the built instructions can change, as `guarded_addresses` orders them.
     fn guarded(&self, named: &[Meta]) -> Result<Vec<AccountView>> {
-        let fee = spec_address(self.lookup.fixed[0].address());
+        let fee = spec_address(self.lookup.fee_payer().address());
         let view = |address: SpecAddress| self.lookup.view(&address).ok_or(RegistryError::WrongGuardedAccounts.into());
 
         guarded_addresses(named.iter().copied(), &fee).into_iter().map(view).collect()
@@ -298,7 +368,7 @@ impl CheckedStep<'_, '_> {
 
 /// Each built instruction calls a program of the implementation's address table, or one of
 /// [`ALWAYS_ALLOWED`].
-fn check_programs(recipe: &Recipe<'_>, built: &[SpanInstruction<'_>]) -> Result<()> {
+pub(super) fn check_programs(recipe: &Recipe<'_>, built: &[SpanInstruction<'_>]) -> Result<()> {
     let listed = recipe.implementation().implementation_addresses().map_err(|error| refused(error.into()))?;
     let allowed = |program: &SpecAddress| listed.contains(program) || ALWAYS_ALLOWED.contains(program);
     require!(built.iter().all(|instruction| allowed(&instruction.program)), RegistryError::ProgramNotListed);
@@ -319,40 +389,12 @@ fn refuse_registry_instructions(built: &Built<'_>) -> Result<()> {
     Ok(())
 }
 
-/// A principal is a signer input that is neither payer nor a fresh account. Its own scope PDA must
-/// be among the accounts. An empty account there means no scope, and a scope binds only once its
-/// authority set `Enforced`. No scope may name a guard yet.
-fn check_scopes(recipe: &Recipe<'_>, signer_inputs: &[SpecAddress], lookup: &Lookup<'_>) -> Result<()> {
-    let payers = recipe.payers();
-    let fresh = |input: &SpecAddress| lookup.view(input).is_some_and(|view| FreshAccount::of(&view).is_some());
-    let principal = |input: &&SpecAddress| *input != payers.fee && *input != payers.rent && !fresh(input);
+/// No built instruction names an executor PDA of the bundle or the step's result account.
+fn refuse_reserved(built: &[SpanInstruction<'_>], reserved: &[SpecAddress]) -> Result<()> {
+    let names_reserved = built.iter().any(|instruction| reserved.iter().any(|address| instruction.names(address)));
+    require!(!names_reserved, RegistryError::ReservedAccountInSpan);
 
-    signer_inputs.iter().filter(principal).try_for_each(|principal| check_scope(recipe, principal, lookup))
-}
-
-fn check_scope(recipe: &Recipe<'_>, principal: &SpecAddress, lookup: &Lookup<'_>) -> Result<()> {
-    let seeds = own_scope_seeds(principal);
-    let found =
-        intents_engine::find_program_address(&seeds, &spec_address(&crate::ID)).ok_or(RegistryError::InvalidScope)?;
-    let view = lookup.view(&found).ok_or(RegistryError::ScopeMissing)?;
-
-    if view.data_len() == 0 && view.owned_by(&Address::default()) {
-        return Ok(());
-    }
-
-    let data = owned_data(&view, &SCOPE_DISCRIMINATOR)?;
-    let stored = Scope::parse(&data).map_err(|_| RegistryError::InvalidScope)?;
-
-    if stored.header.enforcement().map_err(|_| RegistryError::InvalidScope)? == Enforcement::Unenforced {
-        return Ok(());
-    }
-
-    require!(
-        stored.header.guards().map_err(|_| RegistryError::InvalidScope)?.is_empty(),
-        RegistryError::ScopeGuardUnavailable
-    );
-
-    scope::check(Some(&stored), recipe)
+    Ok(())
 }
 
 #[cfg(test)]

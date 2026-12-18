@@ -1,8 +1,7 @@
-//! The instructions that a begin call checks, read once into one shape. `begin_intent` reads them
-//! from the instructions sysvar, where each role is the account's role in the whole transaction.
-//! `begin_inner_intent` and an output intent read them from `IndexedInstructions`, where each role is the
-//! role that the caller runs the instruction with. Each rule that differs between the three is a
-//! `match` on [`SpanKind`].
+//! The instructions that a check reads, in one shape. `begin_inner_intent`, an output intent and a
+//! direct op read them from `IndexedInstructions`, where each role is the role that the caller runs
+//! the instruction with. Each rule that differs between `begin_inner_intent` and an output intent is
+//! a `match` on [`SpanKind`].
 
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
@@ -13,13 +12,11 @@ use intents_engine::{MessageInstruction, Recipe};
 use intents_guards::Meta;
 use intents_spec::builder::{write_instruction, AccountMetaV1, IndexedInstruction, PassedAccountIndex};
 use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind};
-use pinocchio::sysvars::instructions::IntrospectedInstruction;
 
 use crate::error::RegistryError;
-use crate::intent_args::BuilderRole;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
-use crate::verify::{position, program_recipe, refused, remote_recipe, static_recipe};
+use crate::verify::{position, program_recipe, refused, static_recipe};
 
 const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
 
@@ -28,28 +25,6 @@ pub struct SpanInstruction<'d> {
     pub program: SpecAddress,
     pub accounts: Vec<Meta>,
     pub data: Cow<'d, [u8]>,
-}
-
-impl SpanInstruction<'static> {
-    /// The sysvar's data lives only as long as `instruction`, so the data is copied.
-    pub fn from_sysvar(instruction: &IntrospectedInstruction<'_>) -> Result<Self> {
-        let accounts = (0..instruction.num_account_metas())
-            .map(|index| {
-                let meta = instruction.get_instruction_account_at(index)?;
-
-                Ok(Meta {
-                    address: spec_address(&meta.key),
-                    role: AccountRole::new(meta.is_writable(), meta.is_signer()),
-                })
-            })
-            .collect::<Result<_>>()?;
-
-        Ok(Self {
-            program: spec_address(instruction.get_program_id()),
-            accounts,
-            data: Cow::Owned(instruction.get_instruction_data().to_vec()),
-        })
-    }
 }
 
 impl SpanInstruction<'_> {
@@ -101,42 +76,20 @@ pub fn roles(span: &[SpanInstruction<'_>]) -> Vec<Meta> {
     span.iter().flat_map(|instruction| instruction.accounts.iter().copied()).collect()
 }
 
-/// What differs between the three places that check a span. Each rule that differs is a method.
+/// What differs between the two places that check a span.
 #[derive(Clone, Copy)]
-pub enum SpanKind<'r> {
-    /// `begin_intent`. `builder_roles` is what the caller claims. The builder's hash proves it for a
-    /// program recipe, and nothing does for a remote one, so `CheckedRoles` checks it against the
-    /// sysvar.
-    TopLevel { builder_roles: &'r [BuilderRole] },
+pub enum SpanKind {
     /// `begin_inner_intent`. The caller runs each instruction with the roles of the span.
     Inner,
     /// An output intent of an intent output, whose instructions a multisig runs later.
     OutputIntent,
 }
 
-impl SpanKind<'_> {
-    /// Whether each role of the span must equal the built one. A sysvar role is the union of the
-    /// account's roles in the transaction, so the top level checks it in `CheckedRoles` instead.
-    pub fn compares_roles(self) -> bool {
-        match self {
-            SpanKind::TopLevel { .. } => false,
-            SpanKind::Inner | SpanKind::OutputIntent => true,
-        }
-    }
-
+impl SpanKind {
     fn refuses_reads(self) -> bool {
         match self {
-            SpanKind::TopLevel { .. } | SpanKind::Inner => true,
+            SpanKind::Inner => true,
             SpanKind::OutputIntent => false,
-        }
-    }
-
-    /// The role of each account of the span that must equal the built role: at the top level the
-    /// roles that the caller claims, and elsewhere the roles of the span.
-    fn section_roles(self, span: &[SpanInstruction<'_>]) -> Result<Vec<Meta>> {
-        match self {
-            SpanKind::TopLevel { builder_roles, .. } => with_roles(span, builder_roles),
-            SpanKind::Inner | SpanKind::OutputIntent => Ok(roles(span)),
         }
     }
 }
@@ -154,29 +107,20 @@ pub struct SpanCheck<'v, 'a> {
     pub builder_approval: program_recipe::BuilderApproval<'a>,
 }
 
-/// The role that the recipe or the builder states for each account of the span. At the top level
-/// the stated roles are not yet checked against the sysvar.
-pub struct CheckedSpan {
-    pub stated: Vec<Meta>,
-}
-
 impl SpanCheck<'_, '_> {
-    /// Fails unless the span is what the recipe builds. Only the top level checks a remote or a
-    /// shielded recipe, because only there do the assertions, `invokesOnly` and the sysvar roles
-    /// bound instructions that nothing rebuilds.
-    pub fn check(&self, span: &[SpanInstruction<'_>], kind: SpanKind<'_>) -> Result<CheckedSpan> {
+    /// Fails unless the span is what the recipe builds. A remote or a shielded recipe fails, because
+    /// nothing rebuilds what it supplies.
+    pub fn check(&self, span: &[SpanInstruction<'_>], kind: SpanKind) -> Result<()> {
         require!(!(kind.refuses_reads() && self.recipe.interface().is_read()), RegistryError::WrongRecipeKind);
 
         match self.recipe.implementation().recipe().map_err(|error| refused(error.into()))? {
-            RecipeKind::Static => self.check_static(span, kind),
-            RecipeKind::Program => self.check_program(span, kind),
-            RecipeKind::Remote | RecipeKind::Shielded => match kind {
-                SpanKind::TopLevel { builder_roles } => self.check_remote(span, builder_roles),
-                SpanKind::Inner | SpanKind::OutputIntent => Err(RegistryError::WrongRecipeKind.into()),
-            },
-            RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => {
-                Err(RegistryError::WrongRecipeKind.into())
-            }
+            RecipeKind::Static => self.check_static(span),
+            RecipeKind::Program => self.check_program(span),
+            RecipeKind::Remote
+            | RecipeKind::Shielded
+            | RecipeKind::RemoteTransaction
+            | RecipeKind::Read
+            | RecipeKind::RemoteOutputs => Err(RegistryError::WrongRecipeKind.into()),
         }
     }
 
@@ -184,61 +128,25 @@ impl SpanCheck<'_, '_> {
         program_recipe::CalledRecipe { recipe: self.recipe, signer_inputs: self.signer_inputs }
     }
 
-    fn check_static(&self, span: &[SpanInstruction<'_>], kind: SpanKind<'_>) -> Result<CheckedSpan> {
-        let roles_claimed = match kind {
-            SpanKind::TopLevel { builder_roles, .. } => !builder_roles.is_empty(),
-            SpanKind::Inner | SpanKind::OutputIntent => false,
-        };
-        require!(!roles_claimed, RegistryError::WrongBuilderRoles);
+    fn check_static(&self, span: &[SpanInstruction<'_>]) -> Result<()> {
         require!(static_recipe::outputs(self.recipe)? == self.outputs, RegistryError::WrongOutputs);
 
-        let stated = static_recipe::compare(self.recipe, self.chain, span, kind)?;
-
-        Ok(CheckedSpan { stated })
+        static_recipe::compare(self.recipe, self.chain, span)
     }
 
     /// The builder library gives each entry of an address that signs the intent the signer role
     /// ([`intents_spec::AccountRole::signed_if`]). So an entry of such an address that runs without
     /// the signer role differs from the build.
-    fn check_program(&self, span: &[SpanInstruction<'_>], kind: SpanKind<'_>) -> Result<CheckedSpan> {
-        let built = program_recipe::call(
-            self.called(),
-            self.chain,
-            self.rent_payer.into(),
-            self.stated_build,
-            self.builder_approval,
-        )?;
+    fn check_program(&self, span: &[SpanInstruction<'_>]) -> Result<()> {
+        let rent_payer = program_recipe::RentPayer { view: self.rent_payer, result_account: None };
+        let built =
+            program_recipe::call(self.called(), self.chain, rent_payer, self.stated_build, self.builder_approval)?;
         require!(built.outputs == self.outputs, RegistryError::WrongOutputs);
-
         require!(span.len() == built.len(), RegistryError::WrongSegmentLayout);
+        require!(built.holds(&section(span, &roles(span))?)?, RegistryError::WrongInstruction);
 
-        let stated = kind.section_roles(span)?;
-        require!(built.holds(&section(span, &stated)?)?, RegistryError::WrongInstruction);
-
-        Ok(CheckedSpan { stated })
+        Ok(())
     }
-
-    fn check_remote(&self, span: &[SpanInstruction<'_>], builder_roles: &[BuilderRole]) -> Result<CheckedSpan> {
-        remote_recipe::check_outputs(self.recipe, self.outputs)?;
-        remote_recipe::check_programs(self.recipe, span)?;
-
-        Ok(CheckedSpan { stated: with_roles(span, builder_roles)? })
-    }
-}
-
-/// Each account of the span with the role at its place in `roles`, one for each account.
-fn with_roles(span: &[SpanInstruction<'_>], roles: &[BuilderRole]) -> Result<Vec<Meta>> {
-    let addresses = span.iter().flat_map(|instruction| &instruction.accounts).map(|meta| meta.address);
-    require!(addresses.clone().count() == roles.len(), RegistryError::WrongBuilderRoles);
-
-    addresses
-        .zip(roles)
-        .map(|(address, role)| {
-            let role = role.role().map_err(|_| RegistryError::WrongBuilderRoles)?;
-
-            Ok(Meta { address, role })
-        })
-        .collect()
 }
 
 /// The span in the layout of the builder's instruction section, with the roles of `stated`.
@@ -264,12 +172,11 @@ pub fn section(span: &[SpanInstruction<'_>], stated: &[Meta]) -> Result<Vec<u8>>
     Ok(bytes)
 }
 
-/// The fee payer, the payers that may sit only in a funder slot, and the slots that the approved
+/// The payers that may sit only in a funder slot, and the slots that the approved
 /// implementation declares besides System's and the associated token account program's. A payer
 /// that is a signer input is never guarded: the interface requires that signer, and the
 /// postconditions guard it.
 pub struct SpanPayers<'d> {
-    pub fee: SpecAddress,
     guarded: Vec<SpecAddress>,
     slots: Vec<FunderSlot<'d>>,
 }
@@ -280,7 +187,7 @@ impl<'d> SpanPayers<'d> {
         let guarded = [*payers.fee, *payers.rent].into_iter().filter(|payer| !signer_inputs.contains(payer)).collect();
         let slots = recipe.funder_slots().collect::<core::result::Result<_, _>>().map_err(refused)?;
 
-        Ok(Self { fee: *payers.fee, guarded, slots })
+        Ok(Self { guarded, slots })
     }
 
     /// Fails unless each guarded payer sits only in a funder slot, and a System funder slot spends
@@ -356,42 +263,11 @@ mod tests {
         SpanInstruction { program, accounts: accounts.to_vec(), data: Cow::Borrowed(data) }
     }
 
-    /// The vault signs in the span, where the caller claims that it is only readonly.
-    fn signed_by_the_vault() -> [SpanInstruction<'static>; 1] {
-        [instruction(SpecAddress([3; 32]), &[Meta { address: VAULT, role: AccountRole::ReadonlySigner }], &[])]
-    }
-
-    const TOP_LEVEL: SpanKind<'static> =
-        SpanKind::TopLevel { builder_roles: &[BuilderRole::new(AccountRole::Readonly)] };
-
-    #[test]
-    fn only_the_top_level_skips_the_role_compare() {
-        assert!(!TOP_LEVEL.compares_roles());
-        assert!(SpanKind::Inner.compares_roles());
-        assert!(SpanKind::OutputIntent.compares_roles());
-    }
-
-    /// At the top level the build is compared with the caller's claim, and never with the sysvar's
-    /// union. Elsewhere it is compared with the roles that the caller runs with.
-    #[test]
-    fn the_top_level_hashes_the_claimed_roles_and_never_the_sysvar_roles() {
-        let span = signed_by_the_vault();
-        let claimed = TOP_LEVEL.section_roles(&span).unwrap();
-        assert_eq!(claimed, [Meta { address: VAULT, role: AccountRole::Readonly }]);
-
-        for kind in [SpanKind::Inner, SpanKind::OutputIntent] {
-            assert_eq!(kind.section_roles(&span).unwrap(), roles(&span));
-        }
-
-        let short = SpanKind::TopLevel { builder_roles: &[] };
-        assert!(short.section_roles(&span).is_err());
-    }
-
     /// F33 holds over every account of the span: a guarded payer outside a funder slot fails, and
     /// one in the associated token account program's funder slot passes.
     #[test]
     fn a_payer_outside_a_funder_slot_fails() {
-        let payers = SpanPayers { fee: PAYER, guarded: alloc::vec![PAYER], slots: Vec::new() };
+        let payers = SpanPayers { guarded: alloc::vec![PAYER], slots: Vec::new() };
         let writable = |address| Meta { address, role: AccountRole::WritableSigner };
         let spends = [instruction(SpecAddress([3; 32]), &[writable(VAULT), writable(PAYER)], &[])];
         let funds = [instruction(ASSOCIATED_TOKEN_PROGRAM, &[writable(PAYER)], &[1])];

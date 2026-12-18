@@ -1,0 +1,291 @@
+//! `check_direct_v1`, called at the top level as a verifier calls it. The direct op is a System
+//! transfer whose implementation runs as a direct op. `from` signs as the authority. The principal
+//! holds an own scope that admits `chewing.glass`. The step part comes from the planner.
+#![allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "the fixtures panic like the tests that call them"
+)]
+
+use anchor_lang::{wincode, Address, BORSH_CONFIG};
+use anchor_v2_testing::{Keypair, Signer};
+use bytemuck::bytes_of;
+use intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction};
+use intents_program_testing::{definitions, prepare};
+use intents_render::{bundle_text, RelayLine, StepText};
+use intents_spec::registry::checks::check_direct_data;
+use intents_spec::registry::scope::{GuardTarget, ScopeGuardsV2, ScopeHeader, SCOPE_GUARDS_VERSION};
+use intents_spec::{AccountRole, MessageAge, MessageWindow};
+use registry::RegistryError;
+
+use crate::client::system_program;
+use crate::execute::{single_plan, BundleAccounts, TestStep, Transfer};
+use crate::intents::{spec_address, system_transfer};
+use crate::svm::{failure, funded, send_plan, Failure, SOL};
+use crate::vector::own_scope;
+
+const NOW: i64 = 1_700_000_000;
+const RELAY_FEE: u64 = 5_000;
+const AMOUNT: u64 = SOL;
+
+/// The System transfer, with `"runs": "direct"`.
+fn direct_transfer() -> &'static str {
+    let direct = definitions::SYSTEM_TRANSFER.replacen("\"implements\"", "\"runs\": \"direct\",\n  \"implements\"", 1);
+
+    Box::leak(direct.into_boxed_str())
+}
+
+struct Direct {
+    setup: Transfer,
+    principal: Keypair,
+    authority: Address,
+}
+
+/// One call of `check_direct_v1`: the step, the calls that the caller runs, and the relay fee that
+/// ends them.
+struct DirectCall {
+    step: TestStep,
+    calls: Vec<Instruction>,
+    relay_fee: Option<u64>,
+    text: String,
+}
+
+impl Direct {
+    /// The principal is `from` itself, as in System mode.
+    fn new(implementation: &'static str) -> Self {
+        let mut setup = Transfer::new(implementation).unwrap();
+        let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
+        clock.unix_timestamp = NOW;
+        setup.svm.set_sysvar(&clock);
+        own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+        own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
+        let authority = setup.from.pubkey();
+
+        Self { principal: setup.from.insecure_clone(), authority, setup }
+    }
+
+    /// A principal other than `from`, as in Vector mode, where `from` is the Vector address.
+    fn for_another_principal(implementation: &'static str) -> Self {
+        let mut direct = Self::new(implementation);
+        direct.principal = funded(&mut direct.setup.svm, SOL).unwrap();
+        own_scope::create(&mut direct.setup.svm, &direct.setup.fee_payer, &direct.principal.pubkey()).unwrap();
+
+        direct
+    }
+
+    fn step(&self) -> TestStep {
+        let step = self.setup.step("system.token.transfer", &system_program(), AMOUNT).unwrap();
+
+        TestStep {
+            message_accounts: vec![spec_address(&self.setup.published.organization.address)],
+            rent_cap: 0,
+            ..step
+        }
+    }
+
+    /// The transfer as the caller runs it, the relay transfer to the fee payer when there is a fee,
+    /// and the text of both.
+    fn call(&self, relay_fee: Option<u64>) -> DirectCall {
+        let transfer = system_transfer(&self.setup.from.pubkey(), &self.setup.to.pubkey(), AMOUNT);
+        let fee_payer = self.setup.fee_payer.pubkey();
+        let relay = relay_fee.map(|lamports| relayed(&self.authority, &fee_payer, lamports));
+
+        let calls = [transfer].into_iter().chain(relay).collect();
+
+        DirectCall { step: self.step(), calls, relay_fee, text: self.text(relay_fee) }
+    }
+
+    fn text(&self, relay_fee: Option<u64>) -> String {
+        let request = self.setup.intent("system.token.transfer", &system_program(), AMOUNT);
+        let documents = self.setup.published.compile(&request, &self.setup.fee_payer.pubkey()).unwrap();
+        let part = prepare(&self.setup.svm, &documents).unwrap().intents[0].text.clone();
+        let fee_payer = spec_address(&self.setup.fee_payer.pubkey());
+        let relay = relay_fee.map(|lamports| RelayLine { lamports, recipient: &fee_payer });
+        let window = MessageWindow::new(now(), now() + 60, now(), MessageAge::DEFAULT).unwrap().text();
+        let steps = [StepText { part: &part, rent: None }];
+
+        bundle_text(&spec_address(&self.principal.pubkey()), &steps, relay, &window).unwrap()
+    }
+
+    /// Calls `check_direct_v1` with the accounts of the step, the principal's scope, then the calls.
+    fn check(&mut self, call: &DirectCall) -> Result<(), Failure> {
+        let mut accounts = BundleAccounts::default();
+        let step = accounts.positioned(&self.setup.svm, &call.step)?;
+        let scope = spec_address(&own_scope::address(&self.principal.pubkey()));
+        accounts.position(scope, AccountRole::Readonly)?;
+        let first = accounts.0.iter().map(|meta| meta.address).collect();
+        let writer =
+            IndexedInstructionsWriter::new(first, call.calls.iter()).map_err(|error| failure(error.to_string()))?;
+
+        let direct = registry::DirectArgs {
+            step: step.args(),
+            expires_at: now() + 60,
+            issued_at: now(),
+            relay_fee: call.relay_fee,
+            labels: None,
+        };
+        let direct =
+            wincode::config::serialize(&direct, BORSH_CONFIG).map_err(|error| failure(format!("{error:?}")))?;
+        let principal = spec_address(&self.principal.pubkey());
+        let data =
+            check_direct_data(&principal, &spec_address(&self.authority), &writer.bytes, call.text.as_bytes(), &direct)
+                .map_err(|error| failure(format!("{error:?}")))?;
+        let readonly = |address: &intents_spec::Address| AccountMeta { address: *address, role: AccountRole::Readonly };
+        let check = Instruction {
+            program: spec_address(&registry::ID),
+            accounts: writer.addresses.iter().map(readonly).collect(),
+            data,
+        };
+        let plan = single_plan(spec_address(&self.setup.fee_payer.pubkey()), check);
+
+        send_plan(&mut self.setup.svm, &plan, &[&self.setup.fee_payer]).map(drop)
+    }
+
+    /// Lists one guard in the principal's scope, as `scope_add_guard` does.
+    fn name_a_guard(&mut self) {
+        let address = own_scope::address(&self.principal.pubkey());
+        let mut account = self.setup.svm.get_account(&address).unwrap();
+        let mut guards = ScopeGuardsV2 { version: SCOPE_GUARDS_VERSION, count: 1, ..ScopeGuardsV2::NONE };
+        guards.guards[0] =
+            GuardTarget { program: intents_spec::Address([7; 32]), config: intents_spec::Address([8; 32]) };
+        let at = 8 + core::mem::offset_of!(ScopeHeader, guards);
+        account.data[at..at + core::mem::size_of::<ScopeGuardsV2>()].copy_from_slice(bytes_of(&guards));
+        self.setup.svm.set_account(address, account).unwrap();
+    }
+}
+
+/// A System transfer of `lamports` from `from`, which signs, to `to`, which signs as the relayer.
+fn relayed(from: &Address, to: &Address, lamports: u64) -> Instruction {
+    let mut transfer = system_transfer(from, to, lamports);
+    transfer.accounts[1].role = AccountRole::WritableSigner;
+
+    transfer
+}
+
+fn now() -> u64 {
+    u64::try_from(NOW).unwrap()
+}
+
+#[test]
+fn check_direct_accepts_a_direct_transfer() {
+    let mut direct = Direct::new(direct_transfer());
+    let call = direct.call(None);
+
+    direct.check(&call).unwrap();
+}
+
+/// The authority signs every call for the principal, as a Vector address does for its system
+/// wallet.
+#[test]
+fn check_direct_lets_the_authority_sign_for_another_principal() {
+    let mut direct = Direct::for_another_principal(direct_transfer());
+    let call = direct.call(None);
+
+    direct.check(&call).unwrap();
+}
+
+#[test]
+fn check_direct_refuses_a_signer_raise_on_another_account() {
+    let mut direct = Direct::new(direct_transfer());
+    let mut call = direct.call(None);
+    call.calls[0].accounts[1].role = AccountRole::WritableSigner;
+
+    let failed = direct.check(&call).unwrap_err();
+
+    assert!(failed.is(RegistryError::DirectDiffers), "{failed}");
+}
+
+#[test]
+fn check_direct_refuses_a_dropped_role() {
+    let mut direct = Direct::new(direct_transfer());
+    let mut call = direct.call(None);
+    call.calls[0].accounts[1].role = AccountRole::Readonly;
+
+    let failed = direct.check(&call).unwrap_err();
+
+    assert!(failed.is(RegistryError::DirectDiffers), "{failed}");
+}
+
+#[test]
+fn check_direct_refuses_another_program_or_data() {
+    let mut direct = Direct::new(direct_transfer());
+    let mut call = direct.call(None);
+    call.calls[0] = system_transfer(&direct.setup.from.pubkey(), &direct.setup.to.pubkey(), AMOUNT + 1);
+    let failed = direct.check(&call).unwrap_err();
+    assert!(failed.is(RegistryError::DirectDiffers), "{failed}");
+
+    let mut call = direct.call(None);
+    call.calls[0].program = spec_address(&Keypair::new().pubkey());
+    let failed = direct.check(&call).unwrap_err();
+
+    assert!(failed.is(RegistryError::DirectDiffers), "{failed}");
+}
+
+#[test]
+fn check_direct_refuses_an_execute_implementation() {
+    let mut direct = Direct::new(definitions::SYSTEM_TRANSFER);
+    let call = direct.call(None);
+
+    let failed = direct.check(&call).unwrap_err();
+
+    assert!(failed.is(RegistryError::NotDirect), "{failed}");
+}
+
+#[test]
+fn execute_refuses_a_direct_implementation() {
+    let mut setup = Transfer::new(direct_transfer()).unwrap();
+    let step = setup.step("system.token.transfer", &system_program(), AMOUNT).unwrap();
+    let bundle = setup.bundle(&[step]).unwrap();
+
+    let failed = setup.send(&bundle).unwrap_err();
+
+    assert!(failed.is(RegistryError::RunsDirect), "{failed}");
+}
+
+/// No hook runs for a direct op, so a guarded scope refuses one that writes an account of the
+/// authority, as a guarded wallet's withdrawal does.
+#[test]
+fn check_direct_refuses_a_guarded_scope() {
+    let mut direct = Direct::for_another_principal(direct_transfer());
+    direct.name_a_guard();
+    let call = direct.call(None);
+
+    let failed = direct.check(&call).unwrap_err();
+
+    assert!(failed.is(RegistryError::GuardedDirect), "{failed}");
+}
+
+/// The transfer is from a new account, which neither key controls, so the guarded scope lets it
+/// pass. The text is rendered while `from` still holds lamports.
+#[test]
+fn a_guarded_scope_passes_a_direct_op_that_writes_no_account_of_the_principal() {
+    let mut direct = Direct::for_another_principal(direct_transfer());
+    direct.name_a_guard();
+    direct.authority = Keypair::new().pubkey();
+    let call = direct.call(None);
+    let mut emptied = direct.setup.svm.get_account(&direct.setup.from.pubkey()).unwrap();
+    emptied.lamports = 0;
+    direct.setup.svm.set_account(direct.setup.from.pubkey(), emptied).unwrap();
+
+    direct.check(&call).unwrap();
+}
+
+#[test]
+fn check_direct_checks_its_relay_transfer() {
+    let mut direct = Direct::new(direct_transfer());
+    let call = direct.call(Some(RELAY_FEE));
+    direct.check(&call).unwrap();
+
+    let fee_payer = direct.setup.fee_payer.pubkey();
+    for wrong in [
+        relayed(&direct.authority, &fee_payer, RELAY_FEE + 1),
+        relayed(&direct.authority, &direct.authority, RELAY_FEE),
+    ] {
+        let mut call = direct.call(Some(RELAY_FEE));
+        call.calls[1] = wrong;
+        let failed = direct.check(&call).unwrap_err();
+
+        assert!(failed.is(RegistryError::RelayFeeInvalid), "{failed}");
+    }
+}

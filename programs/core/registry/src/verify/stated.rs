@@ -22,11 +22,11 @@ use pinocchio::account::Ref;
 use crate::error::RegistryError;
 use crate::state::version;
 use crate::verify::chain::PassedAccounts;
-use crate::verify::inner_text::{not_rendered, publisher};
 use crate::verify::stated_build::StatedBuilds;
+use crate::verify::text::{not_rendered, publisher};
 use crate::verify::{refused, registry};
 
-/// What `begin_intent` passes for the stated intent.
+/// What a check passes for the stated intent.
 pub struct Stated<'a> {
     /// The accounts before the nested intents' accounts, which hold the version accounts.
     pub own: &'a [AccountView],
@@ -38,8 +38,8 @@ pub struct Stated<'a> {
     pub scope: Option<&'a intents_spec::registry::scope::Scope<'a>>,
 }
 
-/// Whether a begin call renders the stated intent's text. `begin_inner_intent` renders it, and the
-/// calling program passes the publishers that the text names. `begin_intent` writes no text.
+/// Whether a check renders the stated intent's text. `check_render` and `check_direct` render it.
+/// `execute` and `begin_inner_intent` write no text.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum StatedText<'n> {
     Rendered { names: &'n [Name] },

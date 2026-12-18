@@ -1,17 +1,20 @@
 //! The intent checks. A reader starts at the handler of each instruction:
 //!
-//! - `begin_intent`: [`top_level`].
-//! - `begin_inner_intent`: [`inner`], which renders its text in [`inner_text`].
-//! - `end_intent`: [`guards`].
+//! - `execute`: [`execute`], with the guards' hooks in [`guard_hooks`].
+//! - `check_render_v1` and `check_direct_v1`: [`check_render`] and [`check_direct`], which render
+//!   the signed text in [`text`].
+//! - `begin_inner_intent`: [`inner`]. `end_intent`: [`guards`].
 //!
-//! Each begin call loads its intent's documents in [`registry`], checks the built instructions in
-//! [`span`], and checks each nested intent in [`nested`] and [`stated`].
+//! Each check loads a step's documents in [`registry`] through [`step`], checks the built
+//! instructions in [`span`], and checks each nested intent in [`nested`] and [`stated`].
 
 mod chain;
+mod check_direct;
+mod check_render;
 mod execute;
+mod guard_hooks;
 mod guards;
 mod inner;
-mod inner_text;
 mod nested;
 mod position;
 mod program_recipe;
@@ -19,14 +22,13 @@ mod program_recipe;
 mod proofs;
 mod registry;
 mod remote_recipe;
-mod roles;
 pub(crate) mod scope;
-mod scope_guard;
 mod span;
 mod stated;
 mod stated_build;
 mod static_recipe;
-mod top_level;
+mod step;
+mod text;
 
 use alloc::vec::Vec;
 
@@ -39,11 +41,12 @@ use crate::intent_args::AccountCount;
 use crate::state::spec_address;
 use chain::PassedAccounts;
 
+pub use check_direct::check_direct;
+pub use check_render::check_render;
 pub use execute::execute;
 pub use guards::end_intent;
 pub use inner::begin_inner_intent;
 pub use nested::UncheckedOutputs;
-pub use top_level::begin_intent;
 
 /// The rent cap, the counts of the accounts and the instructions of the segment, and the expiry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -114,7 +117,7 @@ fn resolve(recipe: &mut Recipe<'_>, chain: &PassedAccounts<'_>) -> Result<()> {
 
 /// The engine's reason goes to the log, and the instruction fails with `RecipeRefused`.
 pub(crate) fn refused(error: EngineError) -> anchor_lang::Error {
-    msg!("begin_intent: {:?}", error);
+    msg!("intent: {:?}", error);
 
     RegistryError::RecipeRefused.into()
 }

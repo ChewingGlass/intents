@@ -1,8 +1,7 @@
 //! A static recipe: the engine builds the instructions, and each one must equal the span's
-//! instruction at its place: the program, each account, and the data, byte for byte. At the top
-//! level each account's role must be its role in the transaction, as [`super::roles`] checks it.
-//! Elsewhere each role must be one that the built role admits ([`intents_spec::AccountRole::admits`]):
-//! an address that signs the intent may add the signer role, and no entry drops one.
+//! instruction at its place: the program, each account, and the data, byte for byte. Each role must
+//! be one that the built role admits ([`intents_spec::AccountRole::admits`]): an address that signs
+//! the intent may add the signer role, and no entry drops one.
 
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
@@ -13,7 +12,7 @@ use intents_guards::Meta;
 
 use crate::error::RegistryError;
 use crate::verify::refused;
-use crate::verify::span::{SpanInstruction, SpanKind};
+use crate::verify::span::SpanInstruction;
 
 /// The number of instructions that the recipe builds.
 pub fn count(recipe: &Recipe<'_>) -> Result<usize> {
@@ -60,17 +59,9 @@ pub fn build<C: Chain>(recipe: &Recipe<'_>, chain: &C) -> Result<Vec<SpanInstruc
 }
 
 /// Builds the implementation's instructions once, and compares each with the span's instruction at
-/// its place. Returns each account of the built instructions with its built role, in order.
-pub fn compare<C: Chain>(
-    recipe: &Recipe<'_>,
-    chain: &C,
-    span: &[SpanInstruction<'_>],
-    kind: SpanKind<'_>,
-) -> Result<Vec<Meta>> {
+/// its place.
+pub fn compare<C: Chain>(recipe: &Recipe<'_>, chain: &C, span: &[SpanInstruction<'_>]) -> Result<()> {
     require!(count(recipe)? == span.len(), RegistryError::WrongSegmentLayout);
-
-    let compares_roles = kind.compares_roles();
-    let mut named = Vec::new();
 
     recipe.instructions(chain).map_err(refused)?.zip(span).try_for_each(|(expected, actual)| {
         let expected = expected.map_err(refused)?;
@@ -80,13 +71,9 @@ pub fn compare<C: Chain>(
         expected.accounts().zip(&actual.accounts).try_for_each(|(account, meta)| {
             let account = account.map_err(refused)?;
             require!(meta.address == *account.address, RegistryError::WrongInstruction);
-            let role_matches = !compares_roles
-                || meta.role == account.role
+            let role_matches = meta.role == account.role
                 || account.role.admits(meta.role, recipe.signs_intent(account.address).map_err(refused)?);
-
             require!(role_matches, RegistryError::WrongInstruction);
-
-            named.push(Meta { address: *account.address, role: account.role });
 
             Ok::<(), anchor_lang::Error>(())
         })?;
@@ -102,9 +89,7 @@ pub fn compare<C: Chain>(
         require!(end == actual.data.len(), RegistryError::WrongInstruction);
 
         Ok::<(), anchor_lang::Error>(())
-    })?;
-
-    Ok(named)
+    })
 }
 
 #[cfg(test)]
@@ -167,7 +152,7 @@ mod tests {
         let mut recipe =
             Recipe::parse(&compiled.interface, &compiled.implementation, &compiled.intent, payers).unwrap();
         assert!(matches!(recipe.resolve(&NoAccounts), Ok(Resolution::Complete)));
-        let compares = |span: &[SpanInstruction<'_>]| compare(&recipe, &NoAccounts, span, SpanKind::Inner).is_ok();
+        let compares = |span: &[SpanInstruction<'_>]| compare(&recipe, &NoAccounts, span).is_ok();
 
         assert!(compares(&transfer(AccountRole::WritableSigner, AccountRole::Writable)));
         assert!(!compares(&transfer(AccountRole::Writable, AccountRole::Writable)));

@@ -1,16 +1,89 @@
+//! A principal's scope: which scope governs it, and whether that scope allows an intent.
+
+use alloc::vec::Vec;
 use core::cmp::Ordering;
 use intents_spec::{BaseType, Interface, ValueRef, ValueType};
 
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_spec::invocation::cursor::ByteCursor;
-use intents_spec::registry::scope::{Scope, ScopeEntry, ScopeLimit, ScopeOp};
+use intents_spec::registry::scope::{
+    own_scope_seeds, Enforcement, GuardTarget, Scope, ScopeEntry, ScopeLimit, ScopeOp, SCOPE_DISCRIMINATOR,
+};
 use intents_spec::registry::scope_rule::candidate_keys;
 use intents_spec::wire::Checked;
-use intents_spec::InputV1;
+use intents_spec::{Address as SpecAddress, InputV1, MessageAge};
+use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
-use crate::state::ProgramHasher;
+use crate::state::{owned_data, spec_address, ProgramHasher};
+
+/// The scope that rules a principal: its own scope, or the scope that its own scope follows. It
+/// holds no borrow, so a CPI can pass the scope account.
+pub struct Governing {
+    pub view: AccountView,
+    /// Read from the own scope, because the authority of the follower signed the link.
+    pub enforced: bool,
+    pub guards: Vec<GuardTarget>,
+    maximum_age: u32,
+}
+
+impl Governing {
+    pub fn address(&self) -> SpecAddress {
+        spec_address(self.view.address())
+    }
+
+    pub fn maximum_age(&self) -> Result<MessageAge> {
+        Ok(MessageAge::try_from(self.maximum_age).map_err(|_| RegistryError::InvalidScope)?)
+    }
+
+    /// The scope's data. A caller parses it with [`parse`] for as long as it holds the borrow.
+    pub fn data(&self) -> Result<Ref<'_, [u8]>> {
+        owned_data(&self.view, &SCOPE_DISCRIMINATOR)
+    }
+
+    /// Fails unless the scope allows the recipe with its limits.
+    pub fn allows(&self, recipe: &Recipe<'_>) -> Result<()> {
+        let data = self.data()?;
+
+        check(Some(&parse(&data)?), recipe)
+    }
+}
+
+pub fn parse(data: &[u8]) -> Result<Scope<'_>> {
+    Ok(Scope::parse(data).map_err(|_| RegistryError::InvalidScope)?)
+}
+
+/// The scope that governs `principal`, or `None` when its own scope PDA is an empty System account.
+/// `find` looks an address up among the accounts of the call. A followed scope must follow none.
+pub fn governing(
+    principal: &SpecAddress,
+    find: impl Fn(&SpecAddress) -> Option<AccountView>,
+) -> Result<Option<Governing>> {
+    let own_address = intents_engine::find_program_address(&own_scope_seeds(principal), &spec_address(&crate::ID))
+        .ok_or(RegistryError::InvalidScope)?;
+    let own = find(&own_address).ok_or(RegistryError::ScopeMissing)?;
+
+    if own.data_len() == 0 && own.owned_by(&Address::default()) {
+        return Ok(None);
+    }
+
+    let own_data = owned_data(&own, &SCOPE_DISCRIMINATOR)?;
+    let own_header = parse(&own_data)?.header;
+    let enforced = own_header.enforcement().map_err(|_| RegistryError::InvalidScope)? == Enforcement::Enforced;
+    let view = match own_header.follows() {
+        None => own,
+        Some(followed) => find(&followed).ok_or(RegistryError::ScopeMissing)?,
+    };
+
+    let data = owned_data(&view, &SCOPE_DISCRIMINATOR)?;
+    let header = parse(&data)?.header;
+    require!(view.address() == own.address() || header.follows().is_none(), RegistryError::FollowsChain);
+
+    let guards = header.guards().map_err(|_| RegistryError::InvalidScope)?.to_vec();
+
+    Ok(Some(Governing { view, enforced, guards, maximum_age: header.maximum_age.get() }))
+}
 
 pub fn check(scope: Option<&Scope<'_>>, recipe: &Recipe<'_>) -> Result<()> {
     let Some(scope) = scope else { return Ok(()) };
