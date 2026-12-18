@@ -5,7 +5,7 @@
 //!
 //! The tail holds every account that the calls name and that the registry's text reads, each
 //! once, and starts with the registry program. A direct op's tail continues with the remaining
-//! accounts of its one-step `execute`, so each position of the step moves by one.
+//! accounts of its one-step `execute`, and its step names each account by its place in the tail.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU64;
@@ -265,7 +265,18 @@ impl VectorTransaction {
             fee_payer,
             authority,
         )?;
-        let positions = step.accounts.iter().map(|at| at.checked_add(1)).collect::<Option<Vec<u8>>>();
+        let called = calls
+            .iter()
+            .flat_map(|call| core::iter::once(call.program).chain(call.accounts.iter().map(|meta| meta.address)));
+        let tail = tail(call.remaining, &called.collect::<Vec<_>>(), &plan.intents, labels.as_ref());
+        // The tail holds each address once, so a remaining account that is also the registry
+        // program has no place of its own: each position is found by address.
+        let position = |at: &u8| {
+            let address = call.remaining.get(usize::from(*at))?.address;
+
+            tail.iter().position(|named| *named == address).and_then(|found| u8::try_from(found).ok())
+        };
+        let positions = step.accounts.iter().map(position).collect::<Option<Vec<u8>>>();
         let positions = positions.ok_or("a direct op names too many accounts")?;
         let direct = DirectArgs {
             step: StepView { accounts: &positions, ..step },
@@ -275,10 +286,6 @@ impl VectorTransaction {
             labels: labels.as_ref(),
         }
         .bytes()?;
-        let called = calls
-            .iter()
-            .flat_map(|call| core::iter::once(call.program).chain(call.accounts.iter().map(|meta| meta.address)));
-        let tail = tail(call.remaining, &called.collect::<Vec<_>>(), &plan.intents, labels.as_ref());
         let verify = build.verify(&VerifyRequest::Direct { text: &registry, direct: &direct }, &tail)?;
         let new_signers = new_signers(&intent.signer_inputs.iter().collect::<Vec<_>>(), authority, &fee_payer)?;
 
