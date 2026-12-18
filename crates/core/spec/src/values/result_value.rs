@@ -25,30 +25,16 @@ pub enum ResultValueV1 {
 
 const _: () = assert!(core::mem::size_of::<ResultValueV1>() == RESULT_VALUE_LEN);
 
-const Z10: Zero10 = Zero10(
-    Zero::Zero,
-    Zero::Zero,
-    Zero::Zero,
-    Zero::Zero,
-    Zero::Zero,
-    Zero::Zero,
-    Zero::Zero,
-    Zero::Zero,
-    Zero::Zero,
-    Zero::Zero,
-);
+const Z: Zero = Zero::Zero;
+const Z10: Zero10 = Zero10(Z, Z, Z, Z, Z, Z, Z, Z, Z, Z);
 
 impl ResultValueV1 {
     pub const fn token_balance_change(change: i128) -> Self {
-        let z6 = Zero6(Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero);
-
-        Self::TokenBalanceChange { change: PodI128::new(change), zero: Zero16(Z10, z6) }
+        Self::TokenBalanceChange { change: PodI128::new(change), zero: Zero16(Z10, Zero6(Z, Z, Z, Z, Z, Z)) }
     }
 
     pub const fn amount(amount: u64) -> Self {
-        let z4 = Zero4(Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero);
-
-        Self::Amount { amount: PodU64::new(amount), zero: Zero24(Z10, Z10, z4) }
+        Self::Amount { amount: PodU64::new(amount), zero: Zero24(Z10, Z10, Zero4(Z, Z, Z, Z)) }
     }
 }
 
