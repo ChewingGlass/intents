@@ -11,7 +11,6 @@
 //! (a `u32` count, then per guard a `u8` counter position and `tail` as `Vec<u8>`), and
 //! `labels: Option<LabelHints>`.
 
-#[cfg(not(target_os = "solana"))]
 use alloc::vec::Vec;
 use core::mem::size_of;
 
@@ -80,10 +79,6 @@ impl<'a> ExecuteArgsView<'a> {
         }
 
         Ok(Self { step_count, steps, expires_at, issued_at, principal, relay_fee, guard_count, guards, labels })
-    }
-
-    pub fn step_count(&self) -> u32 {
-        self.step_count
     }
 
     pub fn steps(&self) -> impl Iterator<Item = Result<StepView<'a>, SpecError>> {
@@ -200,13 +195,12 @@ fn write_step(data: &mut Vec<u8>, step: &StepView<'_>) -> Result<(), SpecError> 
     Ok(())
 }
 
-#[cfg(not(target_os = "solana"))]
-fn count(len: usize) -> Result<[u8; 4], SpecError> {
+pub(crate) fn count(len: usize) -> Result<[u8; 4], SpecError> {
     u32::try_from(len).map(u32::to_le_bytes).map_err(|_| SpecError::OutOfBounds)
 }
 
-#[cfg(not(target_os = "solana"))]
-fn write_vec(data: &mut Vec<u8>, bytes: &[u8]) -> Result<(), SpecError> {
+/// Writes `bytes` as a borsh `Vec<u8>`.
+pub(crate) fn write_vec(data: &mut Vec<u8>, bytes: &[u8]) -> Result<(), SpecError> {
     data.extend_from_slice(&count(bytes.len())?);
     data.extend_from_slice(bytes);
 
@@ -284,11 +278,6 @@ impl AccountCount {
     pub fn of_len(len: usize) -> Option<Self> {
         u8::try_from(len).ok().map(Self)
     }
-
-    /// The run at the start of `accounts`, or `None` when `accounts` is shorter.
-    pub fn first<T>(self, accounts: &[T]) -> Option<&[T]> {
-        accounts.get(..self.count())
-    }
 }
 
 /// The position of one account in a run of passed accounts, as the registry's `AccountSlot` holds
@@ -331,9 +320,10 @@ pub fn skip_nested(cursor: &mut ByteCursor<'_, SpecError>) -> Result<(), SpecErr
 #[cfg(not(target_os = "solana"))]
 impl<'a> NestedView<'a> {
     pub fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
-        let start = cursor.rest();
-        let encoded = cursor.u32_vec()?;
-        let builder_program_data = AccountCount::new(cursor.byte()?);
+        let bytes = consumed(cursor, skip_nested)?;
+        let mut fields = ByteCursor::new(bytes, SpecError::Truncated);
+        let encoded = fields.u32_vec()?;
+        let builder_program_data = AccountCount::new(fields.byte()?);
         let (output_intents, stated_build) = match encoded.is_empty() {
             true => (Vec::new(), None),
             false => {
@@ -341,7 +331,8 @@ impl<'a> NestedView<'a> {
                 let count = nested.u32()?;
                 let output_intents =
                     (0..count).map(|_| OutputIntentView::read(&mut nested)).collect::<Result<Vec<_>, _>>()?;
-                let stated_build = nested.option_tag()?.then(|| with_length(&mut nested)).transpose()?;
+                let stated_build =
+                    nested.option_tag()?.then(|| consumed(&mut nested, ByteCursor::u32_vec)).transpose()?;
 
                 if !nested.rest().is_empty() {
                     return Err(SpecError::LengthMismatch);
@@ -350,8 +341,6 @@ impl<'a> NestedView<'a> {
                 (output_intents, stated_build)
             }
         };
-        let read = start.len().checked_sub(cursor.rest().len()).ok_or(SpecError::Truncated)?;
-        let bytes = start.get(..read).ok_or(SpecError::Truncated)?;
 
         Ok(Self { output_intents, stated_build, builder_program_data, bytes })
     }
@@ -393,15 +382,6 @@ impl<'a> OutputIntentView<'a> {
             instructions: cursor.u32_vec()?,
         })
     }
-}
-
-/// The next borsh `Vec<u8>`, its length included.
-#[cfg(not(target_os = "solana"))]
-fn with_length<'a>(cursor: &mut ByteCursor<'a, SpecError>) -> Result<&'a [u8], SpecError> {
-    let start = cursor.rest();
-    let bytes = cursor.u32_vec()?;
-
-    start.get(..bytes.len().checked_add(4).ok_or(SpecError::OutOfBounds)?).ok_or(SpecError::Truncated)
 }
 
 #[cfg(test)]

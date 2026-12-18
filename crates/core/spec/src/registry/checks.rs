@@ -5,6 +5,7 @@
 use alloc::vec::Vec;
 
 use super::seeds::{CHECK_DIRECT_V1, CHECK_RENDER_V1};
+use crate::invocation::execute_args::write_vec;
 use crate::wire::code::wire_code;
 use crate::{Address, SpecError};
 
@@ -48,14 +49,6 @@ pub fn check_direct_data(
     data.extend_from_slice(direct);
 
     Ok(data)
-}
-
-fn write_vec(data: &mut Vec<u8>, bytes: &[u8]) -> Result<(), SpecError> {
-    let len = u32::try_from(bytes.len()).map_err(|_| SpecError::OutOfBounds)?;
-    data.extend_from_slice(&len.to_le_bytes());
-    data.extend_from_slice(bytes);
-
-    Ok(())
 }
 
 #[cfg(test)]
