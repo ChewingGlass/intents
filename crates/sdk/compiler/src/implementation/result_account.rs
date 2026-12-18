@@ -34,37 +34,22 @@ impl Build<'_, '_> {
 }
 
 fn is_result_pda(view: &Implementation<'_>, position: usize) -> Result<bool, SpecError> {
-    let account = view.accounts()?.get(position).ok_or(SpecError::OutOfBounds)?;
-    let AddressSource::Pda { program, seeds, .. } = account.address()? else {
+    let accounts = view.accounts()?;
+    let call = view.instructions()?.first().ok_or(SpecError::BadRecipe)?;
+    let program = accounts.get(usize::from(u8::from(call.program))).ok_or(SpecError::OutOfBounds)?.address()?;
+    let account = accounts.get(position).ok_or(SpecError::OutOfBounds)?.address()?;
+    let (AddressSource::Static { address: builder, .. }, AddressSource::Pda { program, seeds, .. }) =
+        (program, account)
+    else {
         return Ok(false);
     };
 
+    let [first, second] = view.seeds_in(seeds)? else { return Ok(false) };
     let rent_payer = Segment::reference(ValueRef::Payer(PayerRole::Rent), Encoding::Address);
-    let seeds_fit = match view.seeds_in(seeds)? {
-        [first, second] => is_result_seed(view, first.decode()?)? && second.decode()? == rent_payer,
-        _ => false,
+    let result_seed = match first.decode()? {
+        Segment::Literal { bytes, .. } => view.text(bytes)? == RESULT_SEED,
+        Segment::Reference { .. } | Segment::AccountBytes { .. } => false,
     };
 
-    Ok(seeds_fit && program == builder_program(view)?)
-}
-
-fn is_result_seed(view: &Implementation<'_>, seed: Segment) -> Result<bool, SpecError> {
-    match seed {
-        Segment::Literal { bytes, .. } => Ok(view.text(bytes)? == RESULT_SEED),
-        Segment::Reference { .. } | Segment::AccountBytes { .. } => Ok(false),
-    }
-}
-
-/// The builder program as a PDA names it: the address of the call's program account.
-fn builder_program(view: &Implementation<'_>) -> Result<ValueRef, SpecError> {
-    let call = view.instructions()?.first().ok_or(SpecError::BadRecipe)?;
-    let program = view.accounts()?.get(usize::from(u8::from(call.program))).ok_or(SpecError::OutOfBounds)?;
-
-    match program.address()? {
-        AddressSource::Static { address, .. } => Ok(ValueRef::ImplementationAddress(address)),
-        AddressSource::Value { .. }
-        | AddressSource::Pda { .. }
-        | AddressSource::Ata { .. }
-        | AddressSource::AccountBytes { .. } => Err(SpecError::BadRecipe),
-    }
+    Ok(result_seed && second.decode()? == rent_payer && program == ValueRef::ImplementationAddress(builder))
 }
