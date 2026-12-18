@@ -12,6 +12,7 @@
 
 extern crate alloc;
 
+mod bundle;
 mod error;
 mod flow;
 #[cfg(not(target_os = "solana"))]
@@ -27,6 +28,7 @@ mod stated;
 mod template;
 mod values;
 
+pub use bundle::{bundle_text, relay_line, RelayLine, RentLine, StepText};
 pub use error::RenderError;
 pub use flow::AtomicFlowText;
 #[cfg(not(target_os = "solana"))]

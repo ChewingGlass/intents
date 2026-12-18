@@ -6,7 +6,7 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use core::num::NonZeroU64;
 
-use intents_render::{base58, printed_text, rent_line, with_decimals};
+use intents_render::{base58, printed_text, relay_line, RentLine};
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::Address;
 use solana_program_error::ProgramError;
@@ -27,14 +27,13 @@ impl RelayFee {
     /// amounts deliberately use base units and the full mint, so a relay cannot supply a false
     /// symbol or scale.
     pub fn line(&self) -> String {
-        let digits = self.amount.get().to_string();
-        let amount = if self.mint == Address([0; 32]) {
-            [with_decimals(digits, Some(9)).as_str(), " SOL"].concat()
-        } else {
-            [digits.as_str(), " base units of token ", &base58(&self.mint)].concat()
-        };
+        if self.mint == Address([0; 32]) {
+            return relay_line(self.amount.get(), &self.recipient);
+        }
 
-        ["Relay: ", &amount, " to ", &base58(&self.recipient)].concat()
+        let digits = self.amount.get().to_string();
+
+        ["Relay: ", &digits, " base units of token ", &base58(&self.mint), " to ", &base58(&self.recipient)].concat()
     }
 }
 
@@ -64,7 +63,7 @@ pub fn vector_cancel_message(
 pub fn vector_rent_block(rent_cap: u64, payer: &Address, label: Option<&str>) -> String {
     match rent_cap {
         0 => String::new(),
-        _ => [rent_line(rent_cap, &label.map_or_else(|| base58(payer), printed_text)).as_str(), "\n"].concat(),
+        lamports => RentLine { lamports, payer: &label.map_or_else(|| base58(payer), printed_text) }.block(),
     }
 }
 

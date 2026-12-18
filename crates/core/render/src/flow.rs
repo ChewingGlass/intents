@@ -75,7 +75,12 @@ impl AtomicFlowText {
     }
 
     pub fn finish(self) -> String {
-        format!("{}\n\nValid: {}", self.text, self.window)
+        self.finish_with_relay("")
+    }
+
+    /// The text with `relay_block`, the relay line and its line break, before the window.
+    pub(crate) fn finish_with_relay(self, relay_block: &str) -> String {
+        [self.text.as_str(), "\n\n", relay_block, "Valid: ", &self.window].concat()
     }
 }
 
