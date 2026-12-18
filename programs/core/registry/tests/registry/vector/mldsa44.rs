@@ -23,7 +23,7 @@ use vector_signer::{VectorAccount, VectorSigner};
 
 use super::{
     buffer_instruction, identity, open_buffer, verify_error, verify_position, write_signature, Setup, TextTransaction,
-    MLDSA44_VERIFIER, NOW,
+    MLDSA44_VERIFIER,
 };
 use crate::svm::{lamports, send, Failure, SOL};
 
@@ -324,8 +324,10 @@ fn a_relayed_inline_signature_lands_within_the_relay_bounds() {
 
     let mut ready = Ready::new();
     let fee = core::num::NonZeroU64::new(1_000);
-    let call = super::host::relay_call(&ready.setup, core::slice::from_ref(&ready.plan), fee).unwrap();
-    let signature = sign(&ready.owner, &call.text);
+    let system = ready.setup.wallet.system_address();
+    let plan = ready.setup.paid_plan("system.token.transfer", system, Address::default(), SOL, fee).unwrap();
+    let call = super::host::relay_call(&ready.setup, &plan).unwrap();
+    let signature = sign(&ready.owner, &call.text.signed);
     let relayed = super::host::signed_relay(&ready.setup, &call, &signature, 0, |_| {}).unwrap();
     let programs = super::host::programs(&ready.setup);
     let payer = crate::intents::spec_address(&ready.setup.payer.pubkey());
@@ -418,6 +420,10 @@ fn an_expand_with_another_account_count_fails() {
     ready.expand().unwrap();
 }
 
+/// The envelope length in the head of `Verify`, and where the envelope starts, after the head.
+const ENVELOPE_LENGTH: core::ops::Range<usize> = 2..4;
+const ENVELOPE_START: usize = 8;
+
 /// The verifier refuses any envelope, a well-formed off-chain message header among them.
 #[test]
 fn an_envelope_fails() {
@@ -427,10 +433,10 @@ fn an_envelope_fails() {
         let mut ready = Ready::new();
         let mut transaction = ready.signed(sign);
         let verify = &mut transaction[verify_position()];
-        assert_eq!(verify.data.get(1..9), Some(&NOW.to_le_bytes()[..]));
-        assert_eq!(verify.data.get(9..11), Some(&[0, 0][..]));
+        assert_eq!(verify.data.get(ENVELOPE_LENGTH), Some(&[0, 0][..]));
         let length = u16::try_from(envelope.len()).unwrap().to_le_bytes();
-        verify.data = [&verify.data[..9], &length, &envelope, &verify.data[11..]].concat();
+        verify.data.splice(ENVELOPE_LENGTH, length);
+        verify.data.splice(ENVELOPE_START..ENVELOPE_START, envelope);
         ready.assert_refused(&transaction, ProgramError::InvalidInstructionData);
     }
 }

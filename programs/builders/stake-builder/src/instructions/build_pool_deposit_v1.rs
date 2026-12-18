@@ -29,13 +29,17 @@ const NO_MERGE_FALSE: u8 = 0;
 /// The program's own client updates 5 validators in each instruction.
 const VALIDATORS_PER_UPDATE: usize = 5;
 /// A transaction locks at most 64 accounts. Beside the two stake accounts of each validator, the
-/// update and the deposit name 15 accounts, and the transaction adds its fee payer.
+/// update and the deposit name 15 accounts, and the transaction adds its fee payer and the result
+/// account that `execute` passes to the build.
 const MAX_TRANSACTION_ACCOUNTS: usize = 64;
-const ACCOUNTS_BESIDE_STAKE: usize = 16;
-const MAX_UPDATE_VALIDATORS: usize = 24;
+const ACCOUNTS_BESIDE_STAKE: usize = 17;
+const MAX_UPDATE_VALIDATORS: usize = 23;
 
 #[allow(clippy::arithmetic_side_effects, reason = "a constant that overflows fails the build")]
-const _: () = assert!(2 * MAX_UPDATE_VALIDATORS + ACCOUNTS_BESIDE_STAKE == MAX_TRANSACTION_ACCOUNTS);
+const _: () = assert!(
+    2 * MAX_UPDATE_VALIDATORS + ACCOUNTS_BESIDE_STAKE <= MAX_TRANSACTION_ACCOUNTS
+        && 2 * (MAX_UPDATE_VALIDATORS + 1) + ACCOUNTS_BESIDE_STAKE > MAX_TRANSACTION_ACCOUNTS
+);
 
 /// The accounts of `chewing.glass/splStakePool.liquid`, in its order.
 #[derive(Accounts)]

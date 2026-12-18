@@ -3,13 +3,12 @@
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::Address;
 use anchor_v2_testing::Signer;
-use intents_inner_intent::InnerError;
 use intents_planner::{IntentDocuments, Plan, PlanRequest};
 use intents_registry_client as registry_client;
 use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
 use intents_spec::wire::PodU32;
 use intents_squads::{INITIATE, VOTE};
-use intents_vector_text::VectorTextError;
+use registry::RegistryError;
 
 use super::*;
 use crate::intents::spec_address;
@@ -69,8 +68,7 @@ fn labeled_vote(setup: &Setup, fee_payer: &Address, book: intents_spec::Address)
         ..documents.request()
     };
 
-    intents_program_testing::prepare_request(&setup.svm, &request, Vec::new())
-        .map_err(|error| failure(format!("{error:?}")))
+    prepare_voter_request(setup, request)
 }
 
 /// A member that proposed the stored transfer at the next index, which a Vector check requires.
@@ -126,7 +124,7 @@ fn a_vector_member_refuses_labels_from_another_book() {
     assert!(swap_book(&mut instructions, &own, &foreign) > 0, "the call names no book");
 
     let failed = member.send(&instructions).unwrap_err();
-    assert_eq!(failed.error, verify_error(InnerError::WrongBook), "{failed}");
+    assert_eq!(failed.error, verify_error(RegistryError::WrongLabelHint), "{failed}");
     assert_ne!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 }
 
@@ -154,7 +152,7 @@ fn swap_book(instructions: &mut [Instruction], from: &intents_spec::Address, to:
         .sum()
 }
 
-/// A label that changes after the owner signs renders other text, so the verifier refuses it.
+/// A label that changes after the owner signs renders other text, so the registry refuses it.
 #[test]
 fn a_label_that_changes_after_signing_fails_closed() {
     let mut member = voting_member().unwrap();
@@ -170,7 +168,7 @@ fn a_label_that_changes_after_signing_fails_closed() {
     write_book(&mut member.squads, &voter, &[(multisig, "Our multisig")]).unwrap();
 
     let failed = member.send(&instructions).unwrap_err();
-    assert_eq!(failed.error, verify_error(VectorTextError::WrongSignature), "{failed}");
+    assert_eq!(failed.error, verify_error(RegistryError::TextDiffers), "{failed}");
     assert_ne!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 }
 

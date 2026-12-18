@@ -59,7 +59,7 @@ impl ScopeChanges {
         self.setup.svm.warp_to_slot(slot.saturating_add(1));
         let request = intent_text(&format!("scope.{action}"), &format!("intents.scope.{action}"), inputs);
         let documents = self.setup.published.compile(&request, &self.setup.payer.pubkey())?;
-        let plan = prepare(&self.setup.svm, &documents).map_err(|error| failure(format!("{error:?}")))?;
+        let plan = self.setup.planned(&[&documents], None)?;
         let statement = self.setup.prepare(&plan, None)?;
         let text = statement.text.clone();
         let signature = self.setup.owner.sign_message(text.as_bytes());

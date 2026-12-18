@@ -32,6 +32,9 @@ pub(super) struct StepPart<'s, 'a> {
     pub outputs: &'s [u8],
     pub labels: Option<&'s LabelHints<'s>>,
     pub principal: &'s SpecAddress,
+    /// Every account that the verifier passes. The accounts that only the text reads, such as the
+    /// publisher's organization and the label book, follow the accounts of the calls.
+    pub text_accounts: &'s [AccountView],
 }
 
 /// One step's text as owned strings. `rent` is set when the principal pays the step's rent.
@@ -50,8 +53,7 @@ impl StepPart<'_, '_> {
     /// not zero. The output intents are checked with `Refused`, as the scope requires.
     #[inline(never)]
     pub fn render(&self, rent_payer: &SpecAddress, rent_cap: u64) -> Result<RenderedStep> {
-        let own = self.nested.own;
-        let chain = PassedAccounts::borrow(own)?;
+        let chain = PassedAccounts::borrow(self.text_accounts)?;
 
         // The signer's labels come first, so that they win over a derived name.
         let book = book_names(&chain, self.labels, self.principal)?;
@@ -60,8 +62,10 @@ impl StepPart<'_, '_> {
         let labeled: Vec<Name> = book.into_iter().chain(names(self.recipe, &chain)?).collect();
         let intents =
             self.nested.check_output_intents(self.recipe, self.outputs, &labeled, UncheckedOutputs::Refused)?;
-        let stated_intent = self.nested.check_stated(self.recipe, StatedText::Rendered { names: &labeled })?;
-        let organization = organization_name(own, &self.recipe.implementation().id().publisher)?;
+        let stated_intent = self
+            .nested
+            .check_stated(self.recipe, StatedText::Rendered { names: &labeled, text_accounts: self.text_accounts })?;
+        let organization = organization_name(self.text_accounts, &self.recipe.implementation().id().publisher)?;
         let values = Values {
             recipe: self.recipe,
             chain: &chain,

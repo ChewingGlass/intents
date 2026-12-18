@@ -16,7 +16,6 @@ use crate::intents::read;
 use crate::intents::spec_address;
 use crate::svm::lamports;
 use crate::vector::scope::entry;
-use crate::vector::verify_error;
 
 const TRANSFER: &str = "interface:chewing.glass/token.transfer@^1";
 const APPROVE: &str = "interface:chewing.glass/multisig.approve@^2";
@@ -89,11 +88,13 @@ fn each_kind_of_entry_permits_the_send_and_another_entry_refuses_it() {
 
 /// The ids come from the registry's version accounts. A copy of an in-scope version account at an
 /// address that the registry does not own refuses, and an extra in-scope version account beside
-/// the real one does not hide it.
+/// the real one does not hide it. The planner refuses an out-of-scope send, so the scope admits the
+/// send until the owner signs, and then admits only the builder's transfer.
 #[test]
 fn a_version_account_that_the_registry_does_not_own_never_passes() {
     let in_scope = exact(TEST_BUILDER_TRANSFER);
-    let mut member = scoped(VOTE, &[in_scope.as_str()]).unwrap();
+    let planned = exact(definitions::SYSTEM_TRANSFER);
+    let mut member = scoped(VOTE, &[in_scope.as_str(), planned.as_str()]).unwrap();
     let builder = output_intent_documents(&member.squads, Transfer::Builder, SOL).unwrap();
     let builder_id = *Intent::parse(&builder.intent).unwrap().implementation();
     let builder_version = version_address(DocumentKind::Implementation, &builder_id).unwrap();
@@ -103,6 +104,7 @@ fn a_version_account_that_the_registry_does_not_own_never_passes() {
     let fee_payer = member.payer().pubkey();
     let plan = send_plan_of(&member.squads, &fee_payer, Transfer::Static, &to).unwrap();
     let instructions = member.signed(&plan).unwrap();
+    member.narrow_scope(&[planned.as_str()]).unwrap();
 
     let forged = Address::new_unique();
     let mut account = member.squads.svm.get_account(&solana(&builder_version)).unwrap();
@@ -115,7 +117,7 @@ fn a_version_account_that_the_registry_does_not_own_never_passes() {
         }
     });
     let failed = member.send(&spoofed).unwrap_err();
-    assert_eq!(failed.error, verify_error(pinocchio::error::ProgramError::InvalidAccountOwner), "{failed}");
+    assert!(failed.is(RegistryError::WrongAccount), "{failed}");
 
     let mut extra = instructions;
     let verify = extra.get_mut(crate::vector::verify_position()).expect("the transaction holds a verify");
@@ -134,8 +136,9 @@ fn the_paid_send_checks_the_scope() {
     let paid = |member: &mut Member| {
         let to = Address::new_unique();
         let fee_payer = member.payer().pubkey();
+        member.pay_relay_fee(Some(fee));
         let plan = send_plan_of(&member.squads, &fee_payer, Transfer::Static, &to)?;
-        member.land_paid(&plan, fee)?;
+        member.land_paid(&plan)?;
 
         Ok::<_, Failure>(lamports(&member.squads.svm, &to))
     };

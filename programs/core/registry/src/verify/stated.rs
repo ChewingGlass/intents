@@ -42,7 +42,11 @@ pub struct Stated<'a> {
 /// `execute` and `begin_inner_intent` write no text.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum StatedText<'n> {
-    Rendered { names: &'n [Name] },
+    /// `text_accounts` hold the accounts that only the text reads, such as the publisher's organization.
+    Rendered {
+        names: &'n [Name],
+        text_accounts: &'n [AccountView],
+    },
     Skipped,
 }
 
@@ -77,16 +81,17 @@ impl Stated<'_> {
         let build = StatedBuild::read(build).map_err(refused_spec)?;
         builds.check([own.interface()?, own.implementation()?], stated.document, &build, pin)?;
 
-        let StatedText::Rendered { names } = text else { return Ok(None) };
+        let StatedText::Rendered { names, text_accounts } = text else { return Ok(None) };
         let stated = StatedIntent {
             interface: own.interface()?,
             implementation: own.implementation()?,
             intent: stated.document,
             outputs: build.outputs,
         };
-        let publishers = [publisher(self.own, implementation(stated.implementation)?)?];
+        let publishers = [publisher(text_accounts, implementation(stated.implementation)?)?];
+        let text_chain = PassedAccounts::borrow(text_accounts)?;
 
-        intents_render::stated_intent_message(&stated, &chain, names, &publishers).map(Some).map_err(not_rendered)
+        intents_render::stated_intent_message(&stated, &text_chain, names, &publishers).map(Some).map_err(not_rendered)
     }
 
     /// Both documents that `intent` names, from the version accounts among the passed accounts.

@@ -3,62 +3,100 @@
 #![allow(clippy::unwrap_used, reason = "the helpers panic like the tests that call them")]
 
 use intents_spec::registry::scope::ScopeLock;
-use intents_vector_text::{vector_cancel_message, Cluster, VectorTextError};
+use intents_vector_text::{Cluster, VectorTextError};
 use registry::instruction as ix;
 use registry::RegistryError;
 
 use intents_check_call::relay_payer::{vector_fee, RELAY_BUDGET};
-use intents_check_call::vector::{
-    bind_message, RelayFee, SignatureSlot, VectorCall, VectorCancel, VectorLane, VectorWallet,
-};
-use intents_planner::Transaction;
+use intents_check_call::vector::{bind_message, CancelPayment, SignatureSlot};
+use intents_planner::{fee_only_execute, scope_reads, AccountMap, FeeOnlyWindow, Transaction};
 
 use super::host::{as_relayed, programs, send_decoded};
 use super::scope::{install, Scopes};
 use super::*;
 
+/// A cancel before the owner signs its text.
 struct CancelTransaction {
-    text: String,
-    prepared: Prepared,
-    nonce_slot: Address,
+    call: VectorTransaction,
+    verifier: Address,
 }
 
 impl CancelTransaction {
-    fn instructions(self, inline_signature: &[u8], buffer: Option<Address>) -> Vec<Instruction> {
-        let body = [&0u64.to_le_bytes()[..], &[0, 0], inline_signature].concat();
-        let mut instructions = self.prepared.finish(&[body]).unwrap();
-        let fixed = [SYSVAR, self.nonce_slot].into_iter().chain(buffer);
-        if let Some(verify) = instructions.get_mut(verify_position()) {
-            verify.accounts.extend(fixed.map(|key| AccountMeta::new_readonly(key, false)));
-        }
+    fn text(&self) -> &str {
+        &self.call.text.signed
+    }
 
-        instructions
+    /// The instructions that `send` lands, with `signature` in `Verify` unless a buffer holds it.
+    fn instructions(&self, signature: &[u8]) -> Vec<Instruction> {
+        let transaction = self.call.signed_transaction(signature).unwrap();
+
+        bound(Transaction { budget: BUDGET, ..transaction }, &self.verifier, &self.call.nonce).unwrap()
     }
 }
 
-/// The cancel of `lane`, or of the main nonce, with `inner` as a `Passthrough` when it is not empty.
-fn prepare_cancel(setup: &mut Setup, lane: Option<&Address>, inner: &[Instruction]) -> CancelTransaction {
+/// The cancel of `lane`, or of the main nonce, which pays `relay` to the fee payer through an
+/// `execute` with no step when it is set.
+fn service_call(
+    setup: &Setup,
+    lane: Option<&Address>,
+    relay: Option<u64>,
+    signature: SignatureSlot,
+) -> VectorTransaction {
     let vector = setup.wallet.address();
-    let main = main_nonce(&setup.svm, &vector).unwrap();
-    let lane = lane.map(|address| lane_nonce(&setup.svm, address)).transpose().unwrap();
-    let effective = lane.as_ref().map_or(main, |lane| solana_sha256_hasher::hashv(&[&lane.nonce, &main]).to_bytes());
-    let named = lane.as_ref().map(|lane| spec_address(&lane.address));
-    let text = vector_cancel_message(Cluster::Localnet, named.as_ref(), &effective, None);
-    let nonce_slot = lane.as_ref().map_or(vector, |lane| lane.address);
-    let before = budget_instructions(BUDGET);
-    let mut approval = setup.wallet.at(main);
-    approval.nonce_account = lane.map(|lane| (lane.address, lane.nonce));
-    let options = Options { before: &before, ..Options::default() };
-    let prepared = vector_signer::prepare(&[approval], &setup.payer.pubkey(), inner, &options).unwrap();
+    let account = setup.svm.get_account(&vector).unwrap();
+    let wallet =
+        VectorWallet::read(setup.programs(), spec_address(&vector), spec_address(&account.owner), &account.data)
+            .unwrap();
+    let lane = lane.map(|address| setup.lane(address).unwrap());
+    let relay_fee = relay.and_then(NonZeroU64::new);
+    let execute = relay_fee.map(|fee| fee_only(setup, fee));
+    let payment = match &execute {
+        Some(execute) => CancelPayment::Relayed(execute),
+        None => CancelPayment::FeePayer(spec_address(&setup.payer.pubkey())),
+    };
+    let terms = VectorTerms {
+        cluster: Cluster::Localnet,
+        signature,
+        issued_at: NOW,
+        now: NOW,
+        maximum_age: MessageAge::DEFAULT,
+        relay_fee,
+        lane,
+    };
 
-    CancelTransaction { text, prepared, nonce_slot }
+    VectorTransaction::cancel(&wallet, &terms, payment).unwrap()
+}
+
+/// The `execute` with no step that pays `fee` from the system wallet to the fee payer, with the
+/// scope accounts that the planner reads for it.
+fn fee_only(setup: &Setup, fee: NonZeroU64) -> intents_planner::Instruction {
+    let system = spec_address(&setup.wallet.system_address());
+    let mut chain = AccountMap::default();
+    for _ in 0..2 {
+        let scopes = scope_reads(&chain, &[system]).unwrap();
+        let fetched = scopes.iter().map(|address| intents_program_testing::fetch(&setup.svm, address)).collect();
+        chain.insert_fetched(&scopes, fetched);
+    }
+
+    let window = FeeOnlyWindow { issued_at: NOW, expires_at: NOW + 60 };
+
+    fee_only_execute(&spec_address(&setup.payer.pubkey()), &system, fee, window, &chain).unwrap()
+}
+
+/// The unpaid cancel of `lane`, or of the main nonce.
+fn prepare_cancel(setup: &Setup, lane: Option<&Address>, signature: SignatureSlot) -> CancelTransaction {
+    CancelTransaction { call: service_call(setup, lane, None, signature), verifier: setup.verifier }
 }
 
 fn signed_cancel(setup: &mut Setup, lane: Option<&Address>) -> Vec<Instruction> {
-    let cancel = prepare_cancel(setup, lane, &[]);
-    let signature = setup.owner.sign_message(cancel.text.as_bytes());
+    let cancel = prepare_cancel(setup, lane, SignatureSlot::Inline);
+    let signature = setup.owner.sign_message(cancel.text().as_bytes());
 
-    cancel.instructions(signature.as_ref(), None)
+    cancel.instructions(signature.as_ref())
+}
+
+fn lane_nonce(setup: &Setup, lane: &Address) -> [u8; 32] {
+    setup.lane(lane).unwrap().nonce
 }
 
 fn sol_text(setup: &mut Setup, lane: Option<&Address>) -> Vec<Instruction> {
@@ -90,11 +128,11 @@ fn a_cancel_of_the_main_nonce_stops_the_unsent_texts_of_every_lane() {
     let lane = lanes.first().unwrap();
     let on_main = sol_text(&mut setup, None);
     let on_lane = sol_text(&mut setup, Some(lane));
-    let lane_before = lane_nonce(&setup.svm, lane).unwrap().nonce;
+    let lane_before = lane_nonce(&setup, lane);
 
     let cancel = signed_cancel(&mut setup, None);
     send_expired(&mut setup, &cancel).unwrap();
-    assert_eq!(lane_nonce(&setup.svm, lane).unwrap().nonce, lane_before);
+    assert_eq!(lane_nonce(&setup, lane), lane_before);
 
     for text in [on_main, on_lane] {
         let failed = send_expired(&mut setup, &text).unwrap_err();
@@ -168,11 +206,15 @@ fn a_cancel_refuses_a_passthrough_that_names_the_wallet() {
     let source = setup.wallet.system_address();
     setup.svm.airdrop(&source, 2 * SOL).unwrap();
     let plan = setup.plan("system.token.transfer", source, Address::default(), SOL).unwrap();
-    let inner = setup.checked_span(&plan, false).unwrap().passthrough();
-    let cancel = prepare_cancel(&mut setup, None, &inner);
-    let signature = setup.owner.sign_message(cancel.text.as_bytes());
+    let intent = setup.prepare(&plan, None).unwrap();
+    let cancel = prepare_cancel(&setup, None, SignatureSlot::Inline);
+    let signature = setup.owner.sign_message(cancel.text().as_bytes());
+    let mut transaction = cancel.call.signed_transaction(signature.as_ref()).unwrap();
+    transaction.instructions.extend(intent.inline.transaction.instructions.last().cloned());
+    let instructions =
+        bound(Transaction { budget: BUDGET, ..transaction }, &setup.verifier, &cancel.call.nonce).unwrap();
 
-    let failed = send_expired(&mut setup, &cancel.instructions(signature.as_ref(), None)).unwrap_err();
+    let failed = send_expired(&mut setup, &instructions).unwrap_err();
     assert_eq!(failed.error, verify_error(VectorTextError::CancelNotAlone), "{failed}");
     assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
 }
@@ -184,11 +226,11 @@ fn a_cancel_and_an_intent_refuse_each_other_s_text() {
     setup.svm.airdrop(&source, 2 * SOL).unwrap();
     let plan = setup.plan("system.token.transfer", source, Address::default(), SOL).unwrap();
     let intent = setup.prepare(&plan, None).unwrap();
-    let cancel = prepare_cancel(&mut setup, None, &[]);
+    let cancel = prepare_cancel(&setup, None, SignatureSlot::Inline);
     let intent_signature = setup.owner.sign_message(intent.text.as_bytes());
-    let cancel_signature = setup.owner.sign_message(cancel.text.as_bytes());
+    let cancel_signature = setup.owner.sign_message(cancel.text().as_bytes());
 
-    let failed = send_expired(&mut setup, &cancel.instructions(intent_signature.as_ref(), None)).unwrap_err();
+    let failed = send_expired(&mut setup, &cancel.instructions(intent_signature.as_ref())).unwrap_err();
     assert_eq!(failed.error, verify_error(VectorTextError::CancelSignature), "{failed}");
     let failed = send_expired(&mut setup, &intent.instructions(cancel_signature.as_ref(), None).unwrap()).unwrap_err();
     assert_eq!(failed.error, verify_error(VectorTextError::WrongSignature), "{failed}");
@@ -200,41 +242,23 @@ fn an_ml_dsa_44_owner_cancels_with_a_buffered_signature() {
     let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
     mldsa44::install(&mut setup, 7).unwrap();
     let before = main_nonce(&setup.svm, &setup.wallet.address()).unwrap();
-    let cancel = prepare_cancel(&mut setup, None, &[]);
-    let buffer = mldsa44::buffered_signature(&mut setup, 7, &cancel.text).unwrap();
+    let writer = spec_address(&setup.payer.pubkey());
+    let cancel = prepare_cancel(&setup, None, SignatureSlot::Buffer { writer });
+    let text = cancel.text().to_owned();
+    mldsa44::buffered_signature(&mut setup, 7, &text).unwrap();
 
-    send_expired(&mut setup, &cancel.instructions(&[], Some(buffer))).unwrap();
+    send_expired(&mut setup, &cancel.instructions(&[])).unwrap();
     assert_ne!(main_nonce(&setup.svm, &setup.wallet.address()).unwrap(), before);
 }
 
-/// The cancel that the service builds with `VectorCall::cancel`, which pays `relay` to the payer.
-fn service_call(setup: &Setup, lane: Option<&Address>, relay: Option<u64>) -> VectorCall {
-    let programs = programs(setup);
-    let vector = setup.wallet.address();
-    let account = setup.svm.get_account(&vector).unwrap();
-    let wallet =
-        VectorWallet::read(programs, spec_address(&vector), spec_address(&account.owner), &account.data).unwrap();
-    let lane = lane.map(|address| {
-        let account = setup.svm.get_account(address).unwrap();
-        let owner = spec_address(&account.owner);
-        VectorLane::read(programs, spec_address(address), owner, &account.data, &spec_address(&vector)).unwrap()
-    });
-    let cancel = VectorCancel {
-        core: programs.core,
-        wallet,
-        signature: SignatureSlot::Inline,
-        cluster: Cluster::Localnet,
-        lane,
-        fee_payer: spec_address(&setup.payer.pubkey()),
-        relay: relay.and_then(NonZeroU64::new),
-    };
-
-    VectorCall::cancel(&cancel).unwrap()
-}
-
-/// `call` with the owner's signature of `text`, bound to its compiled message. `edit` changes the
-/// transaction before the nonce binds it.
-fn bound(setup: &Setup, call: &VectorCall, text: &str, edit: impl FnOnce(&mut Transaction)) -> Transaction {
+/// `call` with the owner's signature of `text`, bound to its compiled message as the service binds
+/// it. `edit` changes the transaction before the nonce binds it.
+fn relay_bound(
+    setup: &Setup,
+    call: &VectorTransaction,
+    text: &str,
+    edit: impl FnOnce(&mut Transaction),
+) -> Transaction {
     let signature: [u8; 64] = setup.owner.sign_message(text.as_bytes()).into();
     let mut transaction = call.signed_transaction(&signature).unwrap();
     edit(&mut transaction);
@@ -245,26 +269,32 @@ fn bound(setup: &Setup, call: &VectorCall, text: &str, edit: impl FnOnce(&mut Tr
 }
 
 fn service_cancel(setup: &Setup, lane: Option<&Address>) -> Transaction {
-    let call = service_call(setup, lane, None);
+    let call = service_call(setup, lane, None, SignatureSlot::Inline);
 
-    bound(setup, &call, &call.text, |_| {})
+    relay_bound(setup, &call, &call.text.signed, |_| {})
 }
 
 const RELAY_FEE: u64 = 5_000;
 
 /// The relayed cancel of the main nonce, with `edit` applied, as Kora's gateway reads it.
 fn relayed_cancel(setup: &Setup, edit: impl FnOnce(&mut Transaction)) -> Transaction {
-    let call = service_call(setup, None, Some(RELAY_FEE));
+    let call = service_call(setup, None, Some(RELAY_FEE), SignatureSlot::Inline);
 
-    bound(setup, &call, &call.text, |transaction| {
+    relay_bound(setup, &call, &call.text.signed, |transaction| {
         transaction.budget = RELAY_BUDGET;
         edit(transaction);
     })
 }
 
-/// The data of the fee's `Passthrough`: its header, the call's account count and data length, the
-/// System transfer tag, then the amount.
-const FEE_AMOUNT: core::ops::Range<usize> = 11..19;
+/// The `Passthrough` of a relayed cancel holds one call, `execute`. Its data starts after the
+/// `Passthrough` header and the call's account count and data length.
+const EXECUTE_DATA: usize = 7;
+/// The relay fee of an `execute` with no step: after the discriminator, the step count, the window,
+/// the principal's tag and position, and the fee's tag.
+const FEE_AMOUNT: core::ops::Range<usize> = EXECUTE_DATA + 31..EXECUTE_DATA + 39;
+/// The fee payer of `execute` among the `Passthrough` accounts, after the instructions sysvar, the
+/// Vector account and the registry program.
+const EXECUTE_FEE_PAYER: usize = 3;
 
 fn fee_passthrough(transaction: &mut Transaction) -> &mut intents_planner::Instruction {
     transaction.instructions.iter_mut().rev().find(|ix| ix.data.starts_with(&[1, 1, 1])).unwrap()
@@ -288,13 +318,10 @@ fn a_relayed_cancel_pays_its_fee_and_stops_the_unsent_texts() {
     let system = setup.wallet.system_address();
     let before = lamports(&setup.svm, &system);
 
-    let call = service_call(&setup, None, Some(RELAY_FEE));
-    let fee = RelayFee {
-        mint: intents_spec::Address::default(),
-        amount: NonZeroU64::new(RELAY_FEE).unwrap(),
-        recipient: spec_address(&setup.payer.pubkey()),
-    };
-    assert!(call.text.starts_with(&format!("cancel every unsent text\n{}\nNetwork: ", fee.line())), "{}", call.text);
+    let call = service_call(&setup, None, Some(RELAY_FEE), SignatureSlot::Inline);
+    let line = intents_render::relay_line(RELAY_FEE, &spec_address(&setup.payer.pubkey()));
+    let text = &call.text.signed;
+    assert!(text.starts_with(&format!("cancel every unsent text\n{line}\nNetwork: ")), "{text}");
     let cancel = relayed_cancel(&setup, |_| {});
     let payer = spec_address(&setup.payer.pubkey());
     assert_eq!(vector_fee(&cancel, programs(&setup), &payer), Ok(RELAY_FEE));
@@ -313,8 +340,8 @@ fn a_relayed_cancel_of_one_lane_lands() {
     let (mut setup, lanes) = funded_lanes(1);
     let lane = lanes.first().unwrap();
     let on_lane = sol_text(&mut setup, Some(lane));
-    let call = service_call(&setup, Some(lane), Some(RELAY_FEE));
-    let cancel = bound(&setup, &call, &call.text, |transaction| transaction.budget = RELAY_BUDGET);
+    let call = service_call(&setup, Some(lane), Some(RELAY_FEE), SignatureSlot::Inline);
+    let cancel = relay_bound(&setup, &call, &call.text.signed, |transaction| transaction.budget = RELAY_BUDGET);
 
     send_decoded(&mut setup, &cancel).unwrap();
     let failed = send_expired(&mut setup, &on_lane).unwrap_err();
@@ -325,28 +352,36 @@ fn a_relayed_cancel_of_one_lane_lands() {
 #[test]
 fn a_relayed_cancel_needs_the_relay_line_and_its_amount() {
     let (mut setup, _) = funded_lanes(0);
-    let unpaid = service_call(&setup, None, None).text;
-    let paid = service_call(&setup, None, Some(RELAY_FEE));
-    let without_line = bound(&setup, &paid, &unpaid, |transaction| transaction.budget = RELAY_BUDGET);
+    let unpaid = service_call(&setup, None, None, SignatureSlot::Inline).text.signed;
+    let paid = service_call(&setup, None, Some(RELAY_FEE), SignatureSlot::Inline);
+    let without_line = relay_bound(&setup, &paid, &unpaid, |transaction| transaction.budget = RELAY_BUDGET);
     assert_cancel_refused(&mut setup, &without_line, VectorTextError::CancelSignature);
 
     let changed = relayed_cancel(&setup, |transaction| {
-        fee_passthrough(transaction).data.splice(FEE_AMOUNT, (RELAY_FEE + 1).to_le_bytes());
+        let data = &mut fee_passthrough(transaction).data;
+        assert_eq!(data.get(FEE_AMOUNT), Some(&RELAY_FEE.to_le_bytes()[..]));
+        data.splice(FEE_AMOUNT, (RELAY_FEE + 1).to_le_bytes());
     });
-    assert_cancel_refused(&mut setup, &changed, VectorTextError::CancelSignature);
+    assert_cancel_refused(&mut setup, &changed, RegistryError::TextDiffers);
 }
 
-/// The fee goes only to a signer of the transaction, and the `Passthrough` holds nothing else.
+/// The fee goes only to the fee payer that the text names, and the `Passthrough` holds nothing
+/// else.
 #[test]
 fn a_relayed_cancel_refuses_another_recipient_or_an_extra_call() {
     let (mut setup, _) = funded_lanes(0);
     let other = intents_spec::Address([0x42; 32]);
+    let payer = spec_address(&setup.payer.pubkey());
     let elsewhere = relayed_cancel(&setup, |transaction| {
-        fee_passthrough(transaction).accounts.last_mut().unwrap().address = other;
+        fee_passthrough(transaction).accounts[EXECUTE_FEE_PAYER] =
+            intents_planner::AccountMeta { address: other, role: intents_spec::AccountRole::Writable };
+        let verify = transaction.instructions.first_mut().unwrap();
+        verify.accounts.iter_mut().filter(|meta| meta.address == payer).for_each(|meta| meta.address = other);
     });
-    assert_cancel_refused(&mut setup, &elsewhere, ProgramError::InvalidInstructionData);
+    assert_cancel_refused(&mut setup, &elsewhere, RegistryError::TextDiffers);
 
     let system = spec_address(&setup.wallet.system_address());
+    let other = payer;
     let extra = relayed_cancel(&setup, |transaction| {
         let passthrough = fee_passthrough(transaction);
         let tail = [&[2][..], &12u16.to_le_bytes(), &[2, 0, 0, 0], &1u64.to_le_bytes()].concat();
@@ -358,13 +393,14 @@ fn a_relayed_cancel_refuses_another_recipient_or_an_extra_call() {
         });
         passthrough.accounts.extend(metas);
     });
-    assert_cancel_refused(&mut setup, &extra, VectorTextError::CancelNotAlone);
+    assert_cancel_refused(&mut setup, &extra, RegistryError::WrongInstruction);
 }
 
-/// A relayed cancel pays from the vault, so it needs a running verifier and an editable own scope
-/// without a guard. An unpaid cancel still runs in each case.
+/// A relayed cancel pays from the system wallet, so it needs a running verifier. The fee is outside
+/// the scope's entries, so a frozen own scope and a followed scope pass it, and `execute` counts it
+/// as the relay fee.
 #[test]
-fn a_relayed_cancel_refuses_a_pause_a_frozen_scope_and_a_shared_scope() {
+fn a_relayed_cancel_refuses_a_pause_and_counts_its_fee() {
     let (mut setup, _) = funded_lanes(0);
     let accounts = vec![AccountMeta::new(setup.pause, false), AccountMeta::new_readonly(setup.payer.pubkey(), true)];
     let pause = Instruction { program_id: setup.verifier, accounts, data: vec![0x81] };
@@ -377,18 +413,21 @@ fn a_relayed_cancel_refuses_a_pause_a_frozen_scope_and_a_shared_scope() {
     let mut account = setup.svm.get_account(&scope).unwrap();
     account.data[SCOPE_LOCK] = u8::from(ScopeLock::Frozen);
     setup.svm.set_account(scope, account).unwrap();
+    let system = setup.wallet.system_address();
+    let before = lamports(&setup.svm, &system);
     let frozen = relayed_cancel(&setup, |_| {});
-    assert_cancel_refused(&mut setup, &frozen, VectorTextError::CancelRelayScope);
-    let unpaid = service_cancel(&setup, None);
-    send_decoded(&mut setup, &unpaid).unwrap();
+    send_decoded(&mut setup, &frozen).unwrap();
+    assert_eq!(before - lamports(&setup.svm, &system), RELAY_FEE);
 
     let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
-    let shared = Scopes::new();
-    shared.create(&mut setup, vec![], 300).unwrap();
-    install(&mut setup, Keypair::new(), shared.key).unwrap();
-    setup.svm.airdrop(&setup.wallet.system_address(), SOL).unwrap();
-    let under_shared = relayed_cancel(&setup, |_| {});
-    assert_cancel_refused(&mut setup, &under_shared, VectorTextError::CancelRelayScope);
+    let followed = Scopes::new();
+    followed.create(&mut setup, vec![], 300).unwrap();
+    install(&mut setup, Keypair::new(), followed.key).unwrap();
+    let system = setup.wallet.system_address();
+    let before = lamports(&setup.svm, &system);
+    let under_followed = relayed_cancel(&setup, |_| {});
+    send_decoded(&mut setup, &under_followed).unwrap();
+    assert_eq!(before - lamports(&setup.svm, &system), RELAY_FEE);
 }
 
 /// The lock follows the eight-byte discriminator and the version byte of a scope.

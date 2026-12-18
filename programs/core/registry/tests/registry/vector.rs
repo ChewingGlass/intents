@@ -1,25 +1,26 @@
+//! A Vector wallet in LiteSVM. The owner signs a text, and the transaction is `[Verify] [Advance]
+//! [Passthrough]`, which `intents_check_call::vector::VectorTransaction` builds from a plan.
+
 use core::num::NonZeroU64;
 
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::{types::TransactionMetadata, LiteSVM};
 use anchor_v2_testing::{Keypair, Signer};
-use intents_check_call::check_call::{CheckCall, PdaSpan};
-use intents_planner::Plan;
-use intents_program_testing::{budget_instructions, definitions, fixture_program, prepare};
+use intents_check_call::vector::{
+    bind_message, SignatureSlot, VectorLane, VectorPrograms, VectorTerms, VectorTransaction, VectorWallet,
+};
+use intents_planner::{Plan, PlanRequest, Transaction};
+use intents_program_testing::{budget_instructions, definitions, fixture_program, prepare_request, Documents};
 use intents_spec::chain::loader::LOADER;
 use intents_spec::registry::vector_identity::{
     VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET, VECTOR_VERIFIER_OFFSET,
 };
+use intents_spec::AccountRole;
 use intents_vector_text::passthrough::{ADVANCE, PASSTHROUGH};
-use intents_vector_text::{
-    vector_message_suffix, vector_relay_message, vector_rent_block, Cluster, MessageAge, MessageWindow,
-    VectorTextError, VECTOR_ID,
-};
+use intents_vector_text::{Cluster, MessageAge, VectorTextError, VECTOR_ID};
 use pinocchio::error::ProgramError;
-use vector_signer::{NonceAccount, Options, Prepared, VectorAccount, VectorSigner};
-
-use client::{CheckedSpan, Flow};
+use vector_signer::{VectorAccount, VectorSigner};
 
 use crate::intents::{publish_intent, spec_address, Published};
 use crate::svm::{failure, lamports, send, send_failure, svm, Failure, SOL};
@@ -28,7 +29,6 @@ use crate::token::{associated_token_account, set_mint, set_token_account, token_
 mod administration;
 mod book_change;
 mod cancel;
-pub(crate) mod client;
 mod envelope;
 pub(crate) mod guard;
 mod host;
@@ -37,7 +37,6 @@ mod open_bunker;
 pub(crate) mod own_scope;
 mod pause;
 mod relay;
-mod relay_flow;
 mod relay_outflow;
 mod rent;
 pub(crate) mod scope;
@@ -49,13 +48,8 @@ mod text_length;
 
 const VERIFIER: Address = text_ed25519::ID;
 pub(crate) const MLDSA44_VERIFIER: Address = text_mldsa44::ID;
-const SYSVAR: Address = pinocchio::sysvars::instructions::INSTRUCTIONS_ID;
-const NOW: u64 = 1_798_000_000;
+pub(crate) const NOW: u64 = 1_798_000_000;
 const BUDGET: intents_planner::Budget = intents_planner::Budget::MAXIMUM;
-const TEST_BUILDER_NAMED_TWICE_TRANSFER: &str =
-    include_str!("../../../../testing/test-builder/fixtures/test-builder-named-twice-transfer.json");
-const TEST_BUILDER_UNSIGNED_TRANSFER: &str =
-    include_str!("../../../../testing/test-builder/fixtures/test-builder-unsigned-transfer.json");
 
 pub(crate) struct Setup {
     pub(crate) svm: LiteSVM,
@@ -67,7 +61,6 @@ pub(crate) struct Setup {
     pub(crate) pause: Address,
     pub(crate) recipient: Address,
     pub(crate) scope: Option<Address>,
-    pub(crate) guard: Option<[Address; 4]>,
 }
 
 impl Setup {
@@ -120,36 +113,85 @@ impl Setup {
         let recipient = Address::new_from_array([0x87; 32]);
         svm.airdrop(&recipient, SOL).map_err(|error| failure(format!("{error:?}")))?;
 
-        Ok(Self {
-            svm,
-            published,
-            wallet,
-            payer,
-            owner,
-            verifier: VERIFIER,
-            pause,
-            recipient,
-            scope: None,
-            guard: None,
-        })
+        Ok(Self { svm, published, wallet, payer, owner, verifier: VERIFIER, pause, recipient, scope: None })
     }
 
-    /// The scope that governs the wallet: the shared scope that it names, or its own.
+    /// The scope that governs the wallet: the scope that its own scope follows, or its own.
     pub(crate) fn scope_address(&self) -> Address {
         self.scope.unwrap_or_else(|| own_scope::address(&self.wallet.system_address()))
     }
 
-    fn plan(&self, implementation: &str, from: Address, mint: Address, amount: u64) -> Result<Plan, Failure> {
+    /// The localnet Vector program and the verifier of this wallet.
+    pub(crate) fn programs(&self) -> VectorPrograms {
+        let local = VectorPrograms::for_cluster(Cluster::Localnet);
+
+        match self.verifier == MLDSA44_VERIFIER {
+            true => VectorPrograms { mldsa44: spec_address(&self.verifier), ..local },
+            false => VectorPrograms { ed25519: spec_address(&self.verifier), ..local },
+        }
+    }
+
+    pub(crate) fn intent(&self, implementation: &str, from: Address, mint: Address, amount: u64) -> String {
         let recipient = self.recipient;
         let memo = if mint == Address::default() { "" } else { r#", "memo": null"# };
-        let request = format!(
+
+        format!(
             r#"{{"spec":"intents@1","kind":"intent","interface":"chewing.glass/token.transfer@^1",
                 "implementation":"chewing.glass/{implementation}@^1",
                 "inputs":{{"from":"{from}","to":"{recipient}","mint":"{mint}","amount":"{amount}"{memo}}}}}"#
-        );
-        let documents = self.published.compile(&request, &self.payer.pubkey())?;
+        )
+    }
 
-        prepare(&self.svm, &documents).map_err(|error| failure(format!("{error:?}")))
+    fn plan(&self, implementation: &str, from: Address, mint: Address, amount: u64) -> Result<Plan, Failure> {
+        self.paid_plan(implementation, from, mint, amount, None)
+    }
+
+    /// [`Self::plan`] in which the system wallet pays `relay_fee` to the fee payer.
+    fn paid_plan(
+        &self,
+        implementation: &str,
+        from: Address,
+        mint: Address,
+        amount: u64,
+        relay_fee: Option<NonZeroU64>,
+    ) -> Result<Plan, Failure> {
+        let documents =
+            self.published.compile(&self.intent(implementation, from, mint, amount), &self.payer.pubkey())?;
+
+        self.planned(&[&documents], relay_fee)
+    }
+
+    /// The plan of `intents` as the wallet runs it: the system wallet is the principal and pays the
+    /// rent, the text's window opens at `NOW`, and the system wallet pays `relay_fee` to the fee payer.
+    pub(crate) fn planned(&self, intents: &[&Documents], relay_fee: Option<NonZeroU64>) -> Result<Plan, Failure> {
+        self.planned_with(intents, PlanTerms { relay_fee, issued_at: NOW })
+    }
+
+    pub(crate) fn planned_with(&self, intents: &[&Documents], terms: PlanTerms) -> Result<Plan, Failure> {
+        self.planned_with_rent_payer(intents, terms, &self.wallet.system_address())
+    }
+
+    /// [`Self::planned_with`] in which `rent_payer` pays the rent.
+    pub(crate) fn planned_with_rent_payer(
+        &self,
+        intents: &[&Documents],
+        terms: PlanTerms,
+        rent_payer: &Address,
+    ) -> Result<Plan, Failure> {
+        let first = intents.first().ok_or_else(|| failure("a plan needs an intent".into()))?;
+        let system = spec_address(&self.wallet.system_address());
+        let rent_payer = spec_address(rent_payer);
+        let request = first.request();
+        let request = PlanRequest {
+            intents: intents.iter().map(|documents| documents.as_intent()).collect(),
+            payers: intents_planner::Payers { rent: &rent_payer, ..request.payers },
+            principal: Some(system),
+            issued_at: terms.issued_at,
+            relay_fee: terms.relay_fee,
+            ..request
+        };
+
+        prepare_request(&self.svm, &request, Vec::new()).map_err(|error| failure(format!("{error:?}")))
     }
 
     fn signed(&mut self, plan: &Plan, signer: Option<&Keypair>) -> Result<Vec<Instruction>, Failure> {
@@ -168,156 +210,46 @@ impl Setup {
         statement.instructions(signature.as_ref(), None)
     }
 
-    fn checked_span(&self, plan: &Plan, relay: bool) -> Result<CheckedSpan, Failure> {
-        let [intent] = plan.intents.as_slice() else { return Err(failure("expected one intent".into())) };
+    /// The transaction of `plan` before the owner signs its text. A `runs: direct` intent runs its
+    /// built instructions, and any other plan runs its `execute`. The window start and the relay fee
+    /// are the plan's.
+    pub(crate) fn prepare(&self, plan: &Plan, lane: Option<&Address>) -> Result<TextTransaction, Failure> {
+        let vector = self.wallet.address();
+        let account = self.svm.get_account(&vector).ok_or_else(|| failure("missing vector".into()))?;
+        let programs = self.programs();
+        let wallet = VectorWallet::read(programs, spec_address(&vector), spec_address(&account.owner), &account.data)
+            .map_err(failure)?;
+        let lane = lane.map(|address| self.lane(address)).transpose()?;
+        let ExecuteTerms { issued_at, relay_fee } = ExecuteTerms::of(plan)?;
+        let terms = VectorTerms {
+            cluster: Cluster::Localnet,
+            signature: SignatureSlot::Inline,
+            issued_at,
+            now: NOW,
+            maximum_age: MessageAge::DEFAULT,
+            relay_fee,
+            lane,
+        };
+        let build = |terms: &VectorTerms| match plan.intents.iter().any(|intent| intent.direct.is_some()) {
+            true => VectorTransaction::direct(plan, &wallet, terms),
+            false => VectorTransaction::execute(plan, &wallet, terms),
+        };
+        let inline = build(&terms).map_err(|error| failure(error.into()))?;
+        let writer = spec_address(&self.payer.pubkey());
+        let buffered = (wallet.key.len() != 32)
+            .then(|| build(&VectorTerms { signature: SignatureSlot::Buffer { writer }, ..terms }))
+            .transpose()
+            .map_err(|error| failure(error.into()))?;
+
+        Ok(TextTransaction { text: inline.text.signed.clone(), inline, buffered, verifier: self.verifier })
+    }
+
+    pub(crate) fn lane(&self, address: &Address) -> Result<VectorLane, Failure> {
+        let account = self.svm.get_account(address).ok_or_else(|| failure("missing nonce account".into()))?;
         let vector = spec_address(&self.wallet.address());
-        let system = spec_address(&self.wallet.system_address());
-        let span = intent.built.as_slice();
-        let signer = if span.iter().all(|ix| ix.program == spec_address(&VECTOR_ID)) { vector } else { system };
-        let paid_writes = [vector, system];
-        let raised_writes = if relay { &paid_writes[..] } else { core::slice::from_ref(&vector) };
-        let PdaSpan { check, end } =
-            CheckCall::for_pda_span(plan, &intent.message_accounts, &[signer], raised_writes).map_err(failure)?;
-        let window = MessageWindow::new(NOW, check.expires_at, NOW, MessageAge::DEFAULT)
-            .map_err(|error| failure(format!("{error:?}")))?;
-        let rent = match check.accounts.get(1).map(|meta| meta.address) == Some(system) {
-            true => {
-                let label = intent.labels.as_ref().and_then(|labels| labels.owner_label.as_deref());
 
-                vector_rent_block(check.rent_cap_lamports, &system, label)
-            }
-            false => String::new(),
-        };
-        let registry_call = intents_message::solana_instruction(
-            &check.instruction(intents_check_call::check_call::UncheckedOutputs::Refused),
-        );
-        let invocation = check.compact_passed_span().map_err(failure)?;
-
-        let mut end = intents_message::solana_instruction(&end);
-        if let Some(guard) = self.guard {
-            guard::append_end_accounts(&mut end, span, raised_writes, guard, self.scope_address())?;
-        }
-
-        Ok(CheckedSpan {
-            instructions: span.iter().map(intents_message::solana_instruction).collect(),
-            invocation,
-            check_accounts: registry_call.accounts,
-            end,
-            payment: None,
-            text: format!("{}\n\n{rent}{}", intent.text, window.text()),
-        })
-    }
-
-    /// One text for the plans, as an atomic flow.
-    pub(crate) fn prepare_flow(&mut self, plans: &[Plan]) -> Result<TextTransaction, Failure> {
-        self.prepare_flow_with_relay(plans, None)
-    }
-
-    /// [`Self::prepare_flow`] with the relay payment after the last step's `end_intent`.
-    pub(crate) fn prepare_flow_with_relay(
-        &mut self,
-        plans: &[Plan],
-        fee: Option<NonZeroU64>,
-    ) -> Result<TextTransaction, Failure> {
-        let last = plans.len().saturating_sub(1);
-        let spans = plans
-            .iter()
-            .enumerate()
-            .map(|(index, plan)| {
-                let paid = fee.filter(|_| index == last);
-                let mut span = self.checked_span(plan, paid.is_some())?;
-                if let Some(amount) = paid {
-                    let payment = span.relay_payment(self.wallet.system_address(), self.payer.pubkey(), amount);
-                    span.payment = Some(payment.map_err(failure)?);
-                }
-
-                Ok(span)
-            })
-            .collect::<Result<Vec<_>, Failure>>()?;
-        let vector = self.wallet.address();
-        let payer = self.payer.pubkey();
-        let nonce = main_nonce(&self.svm, &vector)?;
-        let scope = self.scope_address();
-        let mut approval = self.wallet.at(nonce);
-        let flow = Flow::from_spans(&spans, &mut approval, &scope, &payer, NOW).map_err(failure)?;
-        let before = budget_instructions(BUDGET);
-        let options = Options { before: &before, after: &flow.after, valid_until: None };
-        let prepared = vector_signer::prepare(&[approval], &payer, &flow.first, &options)
-            .map_err(|error| failure(error.to_string()))?;
-
-        let text = match fee {
-            Some(amount) => vector_relay_message(&flow.text, Cluster::Localnet, &nonce, amount, spec_address(&payer))
-                .ok_or_else(|| failure("missing validity window".into()))?,
-            None => format!("{}{}", flow.text, vector_message_suffix(Cluster::Localnet, &nonce)),
-        };
-
-        Ok(TextTransaction {
-            text,
-            prepared,
-            invocation: flow.invocation,
-            fixed: [SYSVAR, self.pause, registry::ID, vector].map(|key| AccountMeta::new_readonly(key, false)),
-            accounts: flow.check_accounts,
-            scope,
-            guard: self.guard,
-        })
-    }
-
-    pub(crate) fn prepare(&mut self, plan: &Plan, lane: Option<&Address>) -> Result<TextTransaction, Failure> {
-        self.prepare_with_relay(plan, lane, None)
-    }
-
-    pub(crate) fn prepare_with_relay(
-        &mut self,
-        plan: &Plan,
-        lane: Option<&Address>,
-        fee: Option<NonZeroU64>,
-    ) -> Result<TextTransaction, Failure> {
-        let span = self.checked_span(plan, fee.is_some())?;
-        let mut inner = span.passthrough();
-        if let Some(amount) = fee {
-            inner.push(span.relay_payment(self.wallet.system_address(), self.payer.pubkey(), amount).map_err(failure)?);
-        }
-
-        self.prepare_checked(span, &inner, lane, fee)
-    }
-
-    fn prepare_checked(
-        &mut self,
-        span: CheckedSpan,
-        inner: &[Instruction],
-        lane: Option<&Address>,
-        fee: Option<NonZeroU64>,
-    ) -> Result<TextTransaction, Failure> {
-        let vector = self.wallet.address();
-        let nonce = main_nonce(&self.svm, &vector)?;
-        let lane = lane.map(|address| lane_nonce(&self.svm, address)).transpose()?;
-        let effective =
-            lane.as_ref().map_or(nonce, |lane| solana_sha256_hasher::hashv(&[&lane.nonce, &nonce]).to_bytes());
-        let before = budget_instructions(BUDGET);
-        let payer = self.payer.pubkey();
-        let mut approval = self.wallet.at(nonce);
-        approval.nonce_account = lane.as_ref().map(|lane| (lane.address, lane.nonce));
-        let options = Options { before: &before, ..Options::default() };
-        let prepared =
-            vector_signer::prepare(&[approval], &payer, inner, &options).map_err(|error| failure(error.to_string()))?;
-        let lane_or_vector = lane.map_or(vector, |lane| lane.address);
-        let fixed = [SYSVAR, self.pause, registry::ID, lane_or_vector].map(|key| AccountMeta::new_readonly(key, false));
-        let text = if let Some(amount) = fee {
-            vector_relay_message(&span.text, Cluster::Localnet, &effective, amount, spec_address(&payer))
-                .ok_or_else(|| failure("missing validity window".into()))?
-        } else {
-            format!("{}{}", span.text, vector_message_suffix(Cluster::Localnet, &effective))
-        };
-
-        Ok(TextTransaction {
-            text,
-            prepared,
-            invocation: span.invocation,
-            fixed,
-            accounts: span.check_accounts,
-            scope: self.scope_address(),
-            guard: self.guard,
-        })
+        VectorLane::read(self.programs(), spec_address(address), spec_address(&account.owner), &account.data, &vector)
+            .map_err(failure)
     }
 
     fn initialize_mldsa44(&mut self, key: &[u8]) -> Result<(), Failure> {
@@ -341,44 +273,110 @@ impl Setup {
     }
 }
 
+/// What a Vector plan states besides its intents.
+#[derive(Clone, Copy)]
+pub(crate) struct PlanTerms {
+    pub(crate) relay_fee: Option<NonZeroU64>,
+    pub(crate) issued_at: u64,
+}
+
+/// The window start and the relay fee of the plan's `execute`, or of its direct intent's `execute`.
+struct ExecuteTerms {
+    issued_at: u64,
+    relay_fee: Option<NonZeroU64>,
+}
+
+impl ExecuteTerms {
+    fn of(plan: &Plan) -> Result<Self, Failure> {
+        let direct = plan.intents.iter().find_map(|intent| intent.direct.as_ref());
+        let execute = direct.or(plan.transaction.instructions.first()).ok_or_else(|| failure("no execute".into()))?;
+        let data =
+            execute.data.strip_prefix(&intents_spec::EXECUTE[..]).ok_or_else(|| failure("not execute".into()))?;
+        let args = intents_spec::invocation::execute_args::ExecuteArgsView::parse(data)
+            .map_err(|error| failure(format!("{error:?}")))?;
+
+        Ok(Self { issued_at: args.issued_at, relay_fee: args.relay_fee.and_then(NonZeroU64::new) })
+    }
+}
+
+/// A plan's Vector transaction before the owner signs its text, with the signature inline and, for
+/// an ML-DSA-44 owner, in the fee payer's signature buffer.
 pub(crate) struct TextTransaction {
     pub(crate) text: String,
-    prepared: Prepared,
-    invocation: Vec<u8>,
-    fixed: [AccountMeta; 4],
-    accounts: Vec<AccountMeta>,
-    scope: Address,
-    guard: Option<[Address; 4]>,
+    pub(crate) inline: VectorTransaction,
+    buffered: Option<VectorTransaction>,
+    verifier: Address,
 }
 
 impl TextTransaction {
+    /// The instructions with the owner's `inline_signature` in `Verify`, or with `buffer` named
+    /// where the verifier reads the signature. With both, `Verify` holds both.
     pub(crate) fn instructions(
         self,
         inline_signature: &[u8],
         buffer: Option<Address>,
     ) -> Result<Vec<Instruction>, Failure> {
-        let body = [&NOW.to_le_bytes()[..], &[0, 0], &self.invocation, inline_signature].concat();
-        let mut instructions = self.prepared.finish(&[body]).map_err(|error| failure(error.to_string()))?;
-        let verify = instructions.get_mut(verify_position()).ok_or_else(|| failure("missing verify".into()))?;
-        let buffer = buffer.map(|address| AccountMeta::new_readonly(address, false));
-        let scope = AccountMeta::new_readonly(self.scope, false);
-        let guard = self.guard.into_iter().flat_map(guard::metas);
-        verify.accounts.extend(self.fixed.into_iter().chain(buffer).chain([scope]).chain(guard).chain(self.accounts));
+        let call = match buffer {
+            None => &self.inline,
+            Some(_) => self.buffered.as_ref().ok_or_else(|| failure("an Ed25519 signature is inline".into()))?,
+        };
+        if buffer.is_some_and(|address| buffer_of(call) != Some(spec_address(&address))) {
+            return Err(failure("the buffer is not the fee payer's".into()));
+        }
 
-        Ok(instructions)
+        let mut transaction = call.signed_transaction(inline_signature).map_err(failure)?;
+        if buffer.is_some() {
+            let verify = transaction.instructions.first_mut().ok_or_else(|| failure("missing Verify".into()))?;
+            verify.data.extend_from_slice(inline_signature);
+        }
+
+        bound(Transaction { budget: BUDGET, ..transaction }, &self.verifier, &call.nonce)
     }
 }
 
-struct LaneNonce {
-    address: Address,
-    nonce: [u8; 32],
+/// The signature buffer that `Verify` names after its nonce slot.
+fn buffer_of(call: &VectorTransaction) -> Option<intents_spec::Address> {
+    let verify = call.transaction.instructions.first()?;
+
+    verify.accounts.get(6).map(|meta| meta.address)
 }
 
-fn lane_nonce(svm: &LiteSVM, address: &Address) -> Result<LaneNonce, Failure> {
-    let account = svm.get_account(address).ok_or_else(|| failure("missing nonce account".into()))?;
-    let header = NonceAccount::load_unchecked(&account.data).map_err(|error| failure(format!("{error:?}")))?;
+/// The instructions that [`send`] lands for `transaction`: its budget, then its own instructions,
+/// with `Verify` bound to the message that they make.
+pub(crate) fn bound(
+    transaction: Transaction,
+    verifier: &Address,
+    nonce: &[u8; 32],
+) -> Result<Vec<Instruction>, Failure> {
+    let budget = budget_instructions(transaction.budget);
+    let instructions = budget.iter().map(intents_message::planner_instruction).chain(transaction.instructions.clone());
+    let mut whole = Transaction { instructions: instructions.collect(), ..transaction };
+    let compiled = Transaction { instructions: message_roles(&whole), ..whole.clone() };
+    bind_message(&mut whole, &compiled, &spec_address(verifier), nonce).map_err(failure)?;
 
-    Ok(LaneNonce { address: *address, nonce: header.nonce })
+    Ok(whole.instructions.iter().map(intents_message::solana_instruction).collect())
+}
+
+/// Each account with the roles that the message gives it: the union of its roles, and both for the
+/// fee payer.
+fn message_roles(transaction: &Transaction) -> Vec<intents_planner::Instruction> {
+    let metas = || transaction.instructions.iter().flat_map(|instruction| &instruction.accounts);
+    let role = |address: &intents_spec::Address| match *address == transaction.fee_payer {
+        true => AccountRole::WritableSigner,
+        false => metas()
+            .filter(|meta| meta.address == *address)
+            .fold(AccountRole::Readonly, |role, meta| role.union(meta.role)),
+    };
+    let with_roles = |instruction: &intents_planner::Instruction| intents_planner::Instruction {
+        accounts: instruction
+            .accounts
+            .iter()
+            .map(|meta| intents_planner::AccountMeta { address: meta.address, role: role(&meta.address) })
+            .collect(),
+        ..instruction.clone()
+    };
+
+    transaction.instructions.iter().map(with_roles).collect()
 }
 
 pub(crate) fn identity(key: &[u8], scope: VectorScope, index: u16) -> Vec<u8> {
@@ -539,118 +537,6 @@ fn sends_sol_and_refuses_a_replay() {
     assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
 }
 
-/// The builder names the wallet without the signer role in one instruction, and at a second entry
-/// of the transfer that it signs. The passthrough signs each entry of the wallet, so the registry
-/// accepts the build only when the builder states the signer role at each entry.
-#[test]
-fn a_built_span_signs_each_entry_of_the_wallet() {
-    let mut setup = Setup::new(TEST_BUILDER_NAMED_TWICE_TRANSFER).unwrap();
-    let source = setup.wallet.system_address();
-    setup.svm.airdrop(&source, 3 * SOL).unwrap();
-    let plan = setup.plan("test-builder-named-twice-transfer", source, Address::default(), SOL).unwrap();
-    let transaction = setup.signed(&plan, None).unwrap();
-
-    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
-    assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
-    assert_eq!(lamports(&setup.svm, &setup.recipient), 2 * SOL);
-}
-
-/// The builder names the wallet only without the signer role. The wallet is a signer input, so the
-/// section and the registry give each of its entries the signer role, as the passthrough signs it.
-#[test]
-fn a_built_span_that_never_signs_the_wallet_runs() {
-    let mut setup = Setup::new(TEST_BUILDER_UNSIGNED_TRANSFER).unwrap();
-    let source = setup.wallet.system_address();
-    setup.svm.airdrop(&source, 3 * SOL).unwrap();
-    let plan = setup.plan("test-builder-unsigned-transfer", source, Address::default(), SOL).unwrap();
-    let transaction = setup.signed(&plan, None).unwrap();
-
-    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
-    assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
-    assert_eq!(lamports(&setup.svm, &setup.recipient), 2 * SOL);
-}
-
-/// The wallet is also the rent payer. The rent payer signs the intent, so its entries sign too.
-#[test]
-fn a_built_span_that_never_signs_the_rent_paying_wallet_runs() {
-    let mut setup = Setup::new(TEST_BUILDER_UNSIGNED_TRANSFER).unwrap();
-    let source = setup.wallet.system_address();
-    setup.svm.airdrop(&source, 3 * SOL).unwrap();
-    let recipient = setup.recipient;
-    let request = format!(
-        r#"{{"spec":"intents@1","kind":"intent","interface":"chewing.glass/token.transfer@^1",
-            "implementation":"chewing.glass/test-builder-unsigned-transfer@^1",
-            "inputs":{{"from":"{source}","to":"{recipient}","mint":"{}","amount":"{SOL}"}}}}"#,
-        Address::default()
-    );
-    let documents = setup.published.compile(&request, &setup.payer.pubkey()).unwrap().with_rent_payer(&source);
-    let plan = prepare(&setup.svm, &documents).unwrap();
-    let transaction = setup.signed(&plan, None).unwrap();
-
-    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
-    assert_eq!(lamports(&setup.svm, &setup.recipient), 2 * SOL);
-}
-
-/// A static recipe that names the wallet as a readonly account in a note, then transfers from it.
-const WITNESSED_TRANSFER: &str = r#"{
-  "spec": "intents@1",
-  "kind": "implementation",
-  "id": "chewing.glass/witnessed-transfer",
-  "version": "1.0.0",
-  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.transfer@^1.1",
-  "applies": [{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }, { "value": "{inputs.memo}", "present": false }],
-  "message": "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to}, and note {inputs.from}",
-  "recipe": {
-    "kind": "static",
-    "accounts": [
-      { "name": "from", "address": "{inputs.from}", "writable": true, "signer": true },
-      { "name": "to", "address": "{inputs.to}", "writable": true },
-      { "name": "witness", "address": "{inputs.from}" }
-    ],
-    "instructions": [
-      { "program": "4nYmBfPS3y66obVLJzRpXZvnj7TjsrLykNj5CWGu4MyS", "accounts": ["witness"], "data": [{ "value": "6630d6f635ff82cb", "encoding": "hex" }] },
-      {
-        "program": "11111111111111111111111111111111",
-        "accounts": ["from", "to"],
-        "data": [{ "value": "02000000", "encoding": "hex" }, { "value": "{inputs.amount}", "encoding": "u64le" }]
-      }
-    ]
-  }
-}"#;
-
-/// The passthrough signs each entry of the wallet, also the note's readonly entry that the static
-/// recipe states without the signer role.
-#[test]
-fn a_static_span_that_names_the_wallet_without_the_signer_role_runs() {
-    let mut setup = Setup::new(WITNESSED_TRANSFER).unwrap();
-    let source = setup.wallet.system_address();
-    setup.svm.airdrop(&source, 3 * SOL).unwrap();
-    let plan = setup.plan("witnessed-transfer", source, Address::default(), SOL).unwrap();
-    let transaction = setup.signed(&plan, None).unwrap();
-
-    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
-    assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
-}
-
-#[test]
-fn each_flow_step_closes_the_scratch_account_inside_its_passthrough() {
-    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
-    let wallet = setup.wallet.system_address();
-    setup.svm.airdrop(&wallet, 3 * SOL).unwrap();
-    let plan = setup.plan("system.token.transfer", wallet, Address::default(), SOL).unwrap();
-    let payer = setup.payer.pubkey();
-    let statement = setup.prepare_flow(&[plan.clone(), plan]).unwrap();
-    let signature = setup.owner.sign_message(statement.text.as_bytes());
-    let transaction = statement.instructions(signature.as_ref(), None).unwrap();
-    assert!(transaction.iter().all(|ix| ix.program_id != registry::ID));
-
-    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
-    assert_eq!(lamports(&setup.svm, &setup.recipient), 3 * SOL);
-    let scratch = registry::state::scratch::scratch_address(&payer).unwrap().0;
-    assert_eq!(lamports(&setup.svm, &scratch), 0);
-}
-
 #[test]
 fn sends_usdc_with_the_system_wallet_as_the_authority() {
     let mut setup = Setup::new(definitions::SPL_TOKEN_TRANSFER).unwrap();
@@ -719,8 +605,10 @@ fn refuses_the_wrong_signing_address_and_a_mixed_span() {
     assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
 }
 
+/// The owner's signature covers the text, the verifier reads only the `Verify` that comes first, and
+/// one text runs one `Passthrough`.
 #[test]
-fn refuses_a_different_key_text_next_key_second_passthrough_and_missing_end() {
+fn refuses_a_different_key_text_next_key_or_second_passthrough() {
     let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
     let source = setup.wallet.system_address();
     setup.svm.airdrop(&source, 3 * SOL).unwrap();
@@ -735,43 +623,126 @@ fn refuses_a_different_key_text_next_key_second_passthrough_and_missing_end() {
     next[verify_position()].data[0] = 1;
 
     let mut second = transaction.clone();
-    second.push(
-        transaction
-            .iter()
-            .find(|ix| ix.program_id == VECTOR_ID && ix.data.starts_with(&[PASSTHROUGH]))
-            .unwrap()
-            .clone(),
-    );
-
-    let mut different_call = transaction.clone();
-    let passthrough =
-        different_call.iter_mut().find(|ix| ix.program_id == VECTOR_ID && ix.data.starts_with(&[PASSTHROUGH])).unwrap();
-    *passthrough.data.last_chunk_mut::<8>().unwrap() = (2 * SOL).to_le_bytes();
-
-    let span = setup.checked_span(&plan, false).unwrap();
-    let inner = span.instructions.clone();
-    let no_end = setup.prepare_checked(span, &inner, None, None).unwrap();
-    let signature = setup.owner.sign_message(no_end.text.as_bytes());
-    let no_end = no_end.instructions(signature.as_ref(), None).unwrap();
+    second.push(passthrough_of(&transaction).unwrap().clone());
 
     let other_key = setup.signed(&plan, Some(&Keypair::new())).unwrap();
 
     let wrong_signature = verify_error(VectorTextError::WrongSignature);
     let bad_data = verify_error(ProgramError::InvalidInstructionData);
-    let cases = [
-        (other_text, &wrong_signature),
-        (next, &bad_data),
-        (second, &bad_data),
-        (different_call, &bad_data),
-        (no_end, &bad_data),
-        (other_key, &wrong_signature),
-    ];
+    let cases = [(other_text, &wrong_signature), (next, &bad_data), (second, &bad_data), (other_key, &wrong_signature)];
     for (rejected, error) in cases {
         let failed = send(&mut setup.svm, &rejected, &[&setup.payer]).unwrap_err();
         assert_eq!(&failed.error, error, "{failed}");
     }
 
     assert_eq!(lamports(&setup.svm, &source), 3 * SOL);
+}
+
+/// The `Passthrough` of a signed transaction.
+pub(crate) fn passthrough_of(instructions: &[Instruction]) -> Option<&Instruction> {
+    instructions.iter().find(|ix| ix.program_id == VECTOR_ID && ix.data.starts_with(&[PASSTHROUGH]))
+}
+
+/// The verifier passes the `execute` that the `Passthrough` runs to `check_render_v1`, so a text
+/// of one transfer cannot run the `execute` of another.
+#[test]
+fn a_passthrough_with_another_execute_than_the_text_fails() {
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let source = setup.wallet.system_address();
+    setup.svm.airdrop(&source, 3 * SOL).unwrap();
+    let plan = setup.plan("system.token.transfer", source, Address::default(), SOL).unwrap();
+    let larger = setup.plan("system.token.transfer", source, Address::default(), 2 * SOL).unwrap();
+    let mut transaction = setup.signed(&plan, None).unwrap();
+    let other = setup.signed(&larger, None).unwrap();
+
+    let position = transaction.iter().position(|ix| Some(ix) == passthrough_of(&transaction)).unwrap();
+    transaction[position] = passthrough_of(&other).unwrap().clone();
+    let failed = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap_err();
+
+    assert_eq!(failed.error, verify_error(registry::RegistryError::TextDiffers), "{failed}");
+    assert_eq!(lamports(&setup.svm, &source), 3 * SOL);
+}
+
+/// The text of a direct op signs its built instructions. A `Passthrough` that runs the `execute`
+/// of the same intent in their place does not pass the `Verify` of that text, also when the tail
+/// names every account of the `execute`.
+#[test]
+fn a_text_for_check_direct_cannot_run_through_execute() {
+    let mut setup = Setup::new(include_str!(
+        "../../../../../definitions/chewing.glass/implementations/vector/account/withdraw.json"
+    ))
+    .unwrap();
+    let vector = setup.wallet.address();
+    setup.svm.airdrop(&vector, 2 * SOL).unwrap();
+    let before = lamports(&setup.svm, &vector);
+    let plan = setup.plan("vector.account.withdraw", vector, Address::default(), SOL).unwrap();
+    let execute = plan.intents[0].direct.clone().unwrap();
+    let direct = setup.prepare(&plan, None).unwrap();
+    let signature = setup.owner.sign_message(direct.text.as_bytes());
+    let mut instructions = direct.instructions(signature.as_ref(), None).unwrap();
+
+    let position = instructions.iter().position(|ix| Some(ix) == passthrough_of(&instructions)).unwrap();
+    instructions[position] = system_passthrough(&setup, &execute).unwrap();
+    let verify = &mut instructions[verify_position()];
+    for meta in &execute.accounts {
+        let address = intents_message::solana_address(meta.address);
+        if !verify.accounts.iter().any(|known| known.pubkey == address) {
+            verify.accounts.push(AccountMeta::new_readonly(address, false));
+        }
+    }
+
+    let failed = send(&mut setup.svm, &instructions, &[&setup.payer]).unwrap_err();
+
+    assert_eq!(failed.error, verify_error(ProgramError::InvalidInstructionData), "{failed}");
+    assert_eq!(lamports(&setup.svm, &vector), before);
+}
+
+/// A `Passthrough` that runs `call` as the system wallet. Vector signs for the wallet's addresses,
+/// so their signer flags are cleared.
+fn system_passthrough(setup: &Setup, call: &intents_planner::Instruction) -> Result<Instruction, Failure> {
+    let wallet = [setup.wallet.address(), setup.wallet.system_address()];
+    let data_len = u16::try_from(call.data.len()).map_err(|error| failure(error.to_string()))?;
+    let count = u8::try_from(call.accounts.len()).map_err(|error| failure(error.to_string()))?;
+    let data = [&[PASSTHROUGH, 1, 1, 1, count][..], &data_len.to_le_bytes(), &call.data].concat();
+    let unsigned = |meta: &intents_planner::AccountMeta| {
+        let address = intents_message::solana_address(meta.address);
+        let signer = meta.role.signer() && !wallet.contains(&address);
+
+        AccountMeta { pubkey: address, is_signer: signer, is_writable: meta.role.writable() }
+    };
+    let accounts = [
+        AccountMeta::new_readonly(pinocchio::sysvars::instructions::INSTRUCTIONS_ID, false),
+        AccountMeta::new(setup.wallet.address(), false),
+        AccountMeta::new_readonly(registry::ID, false),
+    ];
+
+    Ok(Instruction {
+        program_id: VECTOR_ID,
+        accounts: accounts.into_iter().chain(call.accounts.iter().map(unsigned)).collect(),
+        data,
+    })
+}
+
+/// `Verify` names every account readonly, and the verifier passes its tail to the registry check
+/// readonly. The tail holds the writable accounts of `execute` and the accounts that only the text
+/// reads, and the transfer lands.
+#[test]
+fn the_verifier_forwards_its_tail_readonly() {
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let source = setup.wallet.system_address();
+    setup.svm.airdrop(&source, 3 * SOL).unwrap();
+    let plan = setup.plan("system.token.transfer", source, Address::default(), SOL).unwrap();
+    let transaction = setup.signed(&plan, None).unwrap();
+    let verify = &transaction[verify_position()];
+
+    assert!(verify.accounts.iter().all(|meta| !meta.is_writable && !meta.is_signer));
+    let tail: Vec<Address> = verify.accounts.iter().map(|meta| meta.pubkey).collect();
+    for address in [setup.payer.pubkey(), source, setup.recipient, setup.published.organization.address] {
+        assert!(tail.contains(&address), "{address}");
+    }
+
+    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
+    assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
 }
 
 pub(crate) fn use_signature(from: &[Instruction], to: &mut [Instruction]) -> Option<()> {

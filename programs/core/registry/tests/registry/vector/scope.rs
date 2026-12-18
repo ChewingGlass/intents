@@ -91,8 +91,10 @@ fn loosens(data: &[u8]) -> bool {
     .any(|discriminator| data.starts_with(discriminator))
 }
 
+/// Replaces the wallet of `setup` with the wallet of `owner`, whose own scope follows `scope` and
+/// binds, as after the owner signs `intents.scope.follow` and its delay passes.
 pub(crate) fn install(setup: &mut Setup, owner: Keypair, scope: Address) -> Result<(), Failure> {
-    let identity = identity(owner.pubkey().as_ref(), VectorScope::Shared(spec_address(&scope)), 0);
+    let identity = identity(owner.pubkey().as_ref(), VectorScope::Own, 0);
     setup.wallet = VectorSigner::new(setup.verifier, &identity, |_| Ok(Vec::new()));
     setup.owner = owner;
     setup.scope = Some(scope);
@@ -101,7 +103,11 @@ pub(crate) fn install(setup: &mut Setup, owner: Keypair, scope: Address) -> Resu
         setup.svm.airdrop(&address, amount).map_err(|error| failure(format!("{error:?}")))?;
     }
 
-    Ok(())
+    let system = setup.wallet.system_address();
+    own_scope::create(&mut setup.svm, &setup.payer, &system)?;
+    crate::follows::follow(&mut setup.svm, &system, &scope);
+
+    own_scope::bind(&mut setup.svm, &system)
 }
 
 pub(crate) fn entry(rule: &str, limits: Vec<ScopeLimitArgs>) -> ScopeEntryArgs {
@@ -282,8 +288,10 @@ fn a_locked_scope_only_tightens_and_a_frozen_scope_can_only_change_authority() {
     assert_eq!(stored.header.lock().unwrap(), ScopeLock::Frozen);
 }
 
+/// The own scope names the scope that it follows, so a text cannot run under another scope in its
+/// place, or under an account that the registry does not own.
 #[test]
-fn the_identity_rejects_a_substituted_scope_and_a_scope_owned_by_another_program() -> Result<(), Failure> {
+fn a_substituted_followed_scope_and_a_scope_owned_by_another_program_fail() -> Result<(), Failure> {
     let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
     let scope = Scopes::new();
     scope.create(&mut setup, vec![capped(SOL)], 300).unwrap();
@@ -292,17 +300,17 @@ fn the_identity_rejects_a_substituted_scope_and_a_scope_owned_by_another_program
     let plan = setup.plan("system.token.transfer", setup.wallet.system_address(), Address::default(), SOL).unwrap();
     let transaction = setup.signed(&plan, None).unwrap();
     let mut substituted = transaction.clone();
-    let verify = substituted.get_mut(verify_position()).ok_or_else(|| failure("missing verify".into()))?;
-    let meta = verify.accounts.iter_mut().find(|meta| meta.pubkey == scope.key).unwrap();
-    meta.pubkey = setup.payer.pubkey();
+    let other = Scopes { key: Address::new_unique(), admin: Keypair::new() };
+    let metas = substituted.iter_mut().flat_map(|instruction| instruction.accounts.iter_mut());
+    metas.filter(|meta| meta.pubkey == scope.key).for_each(|meta| meta.pubkey = other.key);
     let rejected = send(&mut setup.svm, &substituted, &[&setup.payer]).unwrap_err();
-    assert_eq!(rejected.error, verify_error(ProgramError::InvalidAccountData), "{rejected}");
+    assert_eq!(rejected.error, verify_error(RegistryError::ScopeMissing), "{rejected}");
 
     let stored = setup.svm.get_account(&scope.key).unwrap();
     let unowned = solana_account::Account { owner: Address::default(), ..stored };
     setup.svm.set_account(scope.key, unowned).unwrap();
     let rejected = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap_err();
-    assert_eq!(rejected.error, verify_error(ProgramError::InvalidAccountData), "{rejected}");
+    assert_eq!(rejected.error, verify_error(RegistryError::WrongAccount), "{rejected}");
 
     Ok(())
 }
@@ -314,16 +322,11 @@ fn the_scope_limits_the_signed_window() -> Result<(), Failure> {
     scope.create(&mut setup, vec![capped(SOL)], 120).unwrap();
     install(&mut setup, Keypair::new(), scope.key).unwrap();
 
-    let plan = setup.plan("system.token.transfer", setup.wallet.system_address(), Address::default(), SOL).unwrap();
-    let span = setup.checked_span(&plan, false).unwrap();
-    let instructions = span.passthrough();
-    let statement = setup.prepare_checked(span, &instructions, None, None).unwrap();
-    let signature = setup.owner.sign_message(statement.text.as_bytes());
-    let mut instructions = statement.instructions(signature.as_ref(), None).unwrap();
-    let verify = instructions.get_mut(verify_position()).ok_or_else(|| failure("missing verify".into()))?;
-    let earlier = NOW - 61;
-    let issued_at = verify.data.get_mut(1..9).ok_or_else(|| failure("missing issued-at time".into()))?;
-    issued_at.copy_from_slice(&earlier.to_le_bytes());
+    let system = setup.wallet.system_address();
+    let text = setup.intent("system.token.transfer", system, Address::default(), SOL);
+    let documents = setup.published.compile(&text, &setup.payer.pubkey())?;
+    let plan = setup.planned_with(&[&documents], PlanTerms { relay_fee: None, issued_at: NOW - 61 })?;
+    let instructions = setup.signed(&plan, None)?;
 
     let rejected = send(&mut setup.svm, &instructions, &[&setup.payer]).unwrap_err();
     assert!(rejected.is(RegistryError::IntentExpired), "{rejected}");
@@ -345,7 +348,7 @@ fn a_text_for_one_index_fails_on_another_wallet_with_the_same_key_and_scope() {
     let statement = setup.prepare(&plan, None).unwrap();
     let signature = owner.sign_message(statement.text.as_bytes());
 
-    let other_identity = identity(owner.pubkey().as_ref(), VectorScope::Shared(spec_address(&scope.key)), 1);
+    let other_identity = identity(owner.pubkey().as_ref(), VectorScope::Own, 1);
     setup.wallet = VectorSigner::new(setup.verifier, &other_identity, |_| Ok(Vec::new()));
     let other = setup.wallet.address();
     let other_wallet = setup.wallet.system_address();
@@ -353,6 +356,9 @@ fn a_text_for_one_index_fails_on_another_wallet_with_the_same_key_and_scope() {
     assert_ne!(first_wallet, other_wallet);
     send(&mut setup.svm, &setup.wallet.initialize(&setup.payer.pubkey()), &[&setup.payer]).unwrap();
     setup.svm.airdrop(&other_wallet, 5 * SOL).unwrap();
+    own_scope::create(&mut setup.svm, &setup.payer, &other_wallet).unwrap();
+    crate::follows::follow(&mut setup.svm, &other_wallet, &scope.key);
+    own_scope::bind(&mut setup.svm, &other_wallet).unwrap();
     assert_ne!(first_nonce, main_nonce(&setup.svm, &other).unwrap());
 
     let plan = setup.plan("system.token.transfer", other_wallet, Address::default(), SOL).unwrap();

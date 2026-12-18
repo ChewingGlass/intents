@@ -1,6 +1,6 @@
-//! Records the Vector execute of a labeled Squads proposal for the history tests of the service:
-//! the `getTransaction` answer with the transaction in base64, and each account that renders its
-//! calls, as `getMultipleAccounts` answers it. Run it after a change that moves either:
+//! Records a Vector wallet's labeled approval of a Squads proposal for the history tests of the
+//! service: the `getTransaction` answer with the transaction in base64, and each account that renders
+//! its `execute`, as `getMultipleAccounts` answers it. Run it after a change that moves either:
 //!
 //! `cargo test -p registry --test registry squads::history_fixture -- --ignored`
 #![allow(
@@ -102,7 +102,6 @@ fn registry_calls(
 fn record_the_labeled_vector_execute() {
     let mut member = Member::new(Scoping::Open).unwrap();
     member.propose(NEXT_INDEX).unwrap();
-    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
 
     let fee_payer = member.payer().pubkey();
     let voter = member.squads.voter;
@@ -111,7 +110,7 @@ fn record_the_labeled_vector_execute() {
     let labels = [(multisig, "Ops multisig"), (voter, "my vault"), (vault, "treasury"), (to, "Bob")];
     let book = write_book(&mut member.squads, &voter, &labels).unwrap();
 
-    let documents = vote_documents(&member.squads, Vote::Execute, NEXT_INDEX, &fee_payer).unwrap();
+    let documents = vote_documents(&member.squads, Vote::Approve, NEXT_INDEX, &fee_payer).unwrap();
     let output_intent = output_intent_documents(&member.squads, Transfer::Static, SOL).unwrap();
     let output_intents = [output_intent.as_output_intent(spec_address(&vault))];
     let request = PlanRequest {
@@ -119,7 +118,7 @@ fn record_the_labeled_vector_execute() {
         labels: Some(book),
         ..documents.request()
     };
-    let plan = intents_program_testing::prepare_request(&member.squads.svm, &request, Vec::new()).unwrap();
+    let plan = prepare_voter_request(&member.squads, request).unwrap();
     let instructions = member.signed(&plan).unwrap();
 
     let payer = member.payer();
@@ -165,12 +164,11 @@ fn record_the_labeled_vector_execute() {
 
     let calls = registry_calls(&message, &meta);
     let parsed: Vec<LandedCall<'_>> =
-        calls.iter().filter_map(|(data, accounts)| LandedCall::parse(data, accounts).unwrap()).collect();
-    let [execute, stored] = parsed.as_slice() else { panic!("expected two intent calls, found {}", parsed.len()) };
-    let nested = stored.with_labels_of(execute);
+        calls.iter().flat_map(|(data, accounts)| LandedCall::parse(data, accounts).unwrap()).collect();
+    let [execute] = parsed.as_slice() else { panic!("expected one intent call, found {}", parsed.len()) };
 
     let mut recorded: BTreeMap<String, Value> = BTreeMap::new();
-    for call in [execute, stored, &nested] {
+    for call in [execute, &execute.without_hints()] {
         let mut accounts = AccountMap::default();
 
         for _ in 0..MAX_ROUNDS {

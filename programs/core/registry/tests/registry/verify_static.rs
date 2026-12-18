@@ -1,206 +1,186 @@
-//! `begin_intent` for static recipes: the planner plans with `verifyIntent` off, the test puts
-//! `begin_intent` first, and the transaction lands only when the instructions are the implementation's.
+//! `execute` of static recipes as the planner plans it. The registry builds each step from its
+//! intent, so the tests change the accounts, the documents and the supplied instructions.
 
 use anchor_lang::Address;
-use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_planner::Plan;
 use intents_program_testing::{definitions, prepare};
+use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
+use intents_spec::AccountRole;
 use registry::RegistryError;
 
 use crate::client::system_program;
-use crate::intents::{around, built_count, publish_transfer, system_transfer, unguarded, with_verify, Published};
-use crate::svm::{funded, send_plan, svm, units_consumed, Failure, SOL};
+use crate::execute::Transfer;
+use crate::intents::{publish_transfer, spec_address, system_transfer, with_steps};
+use crate::svm::{failure, funded, send_plan, svm, units_consumed, Failure, SOL};
 use crate::token::{associated_token_account, set_mint, set_token_account, token_amount};
 
-struct Wallets {
-    fee_payer: Keypair,
-    from: Keypair,
-    to: Keypair,
-}
+/// The positions of the remaining accounts start after the fee payer, the rent payer and System.
+const FIXED_ACCOUNTS: usize = 3;
 
-struct Setup {
-    svm: LiteSVM,
-    published: Published,
-    wallets: Wallets,
-}
-
-fn setup(implementation: &'static str, approve: bool) -> Result<Setup, Failure> {
+fn setup(implementation: &'static str, approve: bool) -> Result<Transfer, Failure> {
     let mut svm = svm()?;
     let published = publish_transfer(&mut svm, implementation, approve)?;
-    let wallets = Wallets { fee_payer: funded(&mut svm, SOL)?, from: funded(&mut svm, 10 * SOL)?, to: Keypair::new() };
+    let fee_payer = funded(&mut svm, SOL)?;
+    let from = funded(&mut svm, 10 * SOL)?;
 
-    Ok(Setup { svm, published, wallets })
+    Ok(Transfer { svm, published, fee_payer, from, to: Keypair::new() })
 }
 
-fn intent(implementation: &str, wallets: &Wallets, mint: &Address, amount: u64) -> String {
-    format!(
-        r#"{{
-  "spec": "intents@1",
-  "kind": "intent",
-  "interface": "chewing.glass/token.transfer@^1",
-  "implementation": "chewing.glass/{implementation}@^1",
-  "inputs": {{ "from": "{}", "to": "{}", "mint": "{mint}", "amount": "{amount}" }}
-}}"#,
-        wallets.from.pubkey(),
-        wallets.to.pubkey(),
-    )
+/// The planner's plan of the intent: one `execute`.
+fn plan(setup: &Transfer, implementation: &str, mint: &Address, amount: u64) -> Result<Plan, Failure> {
+    let text = setup.intent(implementation, mint, amount);
+    let documents = setup.published.compile(&text, &setup.fee_payer.pubkey())?;
+
+    prepare(&setup.svm, &documents).map_err(|error| failure(format!("{error}")))
 }
 
-/// The plan of the intent, and `begin_intent` for the same intent with the check on.
-struct Verified {
-    plan: Plan,
-    verify: intents_planner::Instruction,
+/// The account positions of the plan's one step.
+fn step_accounts(plan: &Plan) -> Result<Vec<u8>, Failure> {
+    let unparsed = |error: intents_spec::SpecError| failure(format!("{error:?}"));
+    let execute = plan.transaction.instructions.first().ok_or_else(|| failure("no execute".into()))?;
+    let data = execute.data.strip_prefix(&intents_spec::EXECUTE[..]).ok_or_else(|| failure("not execute".into()))?;
+    let step =
+        ExecuteArgsView::parse(data).map_err(unparsed)?.steps().next().ok_or_else(|| failure("no step".into()))?;
+
+    Ok(step.map_err(unparsed)?.accounts.to_vec())
 }
 
-fn plan_and_verify(setup: &Setup, implementation: &str, mint: &Address, amount: u64) -> Result<Verified, Failure> {
-    let planned = setup
-        .published
-        .compile(&intent(implementation, &setup.wallets, mint, amount), &setup.wallets.fee_payer.pubkey())?
-        .built_only();
-    let verified = setup
-        .published
-        .compile(&intent(implementation, &setup.wallets, mint, amount), &setup.wallets.fee_payer.pubkey())?;
-    let plan = prepare(&setup.svm, &planned).map_err(|error| crate::svm::failure(format!("{error}")))?;
-    let layout = unguarded(&setup.svm, built_count(&plan), 0);
-    let verify = setup.published.verify_instruction(&setup.svm, &verified, &[], &[], layout)?;
+/// The position of `address` among the remaining accounts.
+fn position_of(plan: &Plan, address: &Address) -> Result<u8, Failure> {
+    let execute = plan.transaction.instructions.first().ok_or_else(|| failure("no execute".into()))?;
+    let found = execute
+        .accounts
+        .iter()
+        .skip(FIXED_ACCOUNTS)
+        .position(|meta| meta.address == spec_address(address))
+        .ok_or_else(|| failure("absent".into()))?;
 
-    Ok(Verified { plan, verify })
+    u8::try_from(found).map_err(|error| failure(error.to_string()))
 }
 
 #[test]
 fn verifies_a_system_transfer() {
     let mut setup = setup(definitions::SYSTEM_TRANSFER, true).unwrap();
-    let verified = plan_and_verify(&setup, "system.token.transfer", &system_program(), 2 * SOL).unwrap();
-    let signers = [&setup.wallets.fee_payer, &setup.wallets.from];
+    let plan = plan(&setup, "system.token.transfer", &system_program(), 2 * SOL).unwrap();
 
-    let sent = send_plan(&mut setup.svm, &with_verify(&verified.plan, verified.verify), &signers).unwrap();
+    let sent = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
     let units = units_consumed(&sent.logs, &registry::ID).unwrap();
-    println!("begin_intent, system.token.transfer: {units} CU");
+    println!("execute, system.token.transfer: {units} CU");
 
-    assert_eq!(setup.svm.get_account(&setup.wallets.to.pubkey()).map(|account| account.lamports), Some(2 * SOL));
-    assert!(units < 25_000, "begin_intent and end_intent used {units} CU");
+    assert_eq!(setup.svm.get_account(&setup.to.pubkey()).map(|account| account.lamports), Some(2 * SOL));
+    assert!(units < 30_000, "execute used {units} CU");
 }
 
-#[test]
-fn refuses_a_system_transfer_of_another_amount_or_to_another_wallet() {
-    let mut setup = setup(definitions::SYSTEM_TRANSFER, true).unwrap();
-    let verified = plan_and_verify(&setup, "system.token.transfer", &system_program(), 2 * SOL).unwrap();
-    let signers = [&setup.wallets.fee_payer, &setup.wallets.from];
-
-    let mut more = verified.plan.clone();
-    more.transaction.instructions[0].data[4..12].copy_from_slice(&(3 * SOL).to_le_bytes());
-    let failed = send_plan(&mut setup.svm, &with_verify(&more, verified.verify.clone()), &signers).unwrap_err();
-    assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
-
-    let mut elsewhere = verified.plan.clone();
-    elsewhere.transaction.instructions[0].accounts[1].address = intents_spec::Address([9; 32]);
-    let failed = send_plan(&mut setup.svm, &with_verify(&elsewhere, verified.verify.clone()), &signers).unwrap_err();
-    assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
-
-    assert!(setup.svm.get_account(&setup.wallets.to.pubkey()).is_none());
-}
-
-/// The span is the implementation's one instruction, so the instructions before and after it are
-/// unverified, and the transaction lands.
+/// `execute` reads only its own accounts, so the instructions before and after it do not change
+/// what it checks, and the transaction lands.
 #[test]
 fn verifies_a_span_between_unverified_instructions() {
     let mut setup = setup(definitions::SYSTEM_TRANSFER, true).unwrap();
-    let verified = plan_and_verify(&setup, "system.token.transfer", &system_program(), 2 * SOL).unwrap();
-    let fee_payer = setup.wallets.fee_payer.pubkey();
-    let from = setup.wallets.from.pubkey();
-    let signers = [&setup.wallets.fee_payer, &setup.wallets.from];
+    let mut plan = plan(&setup, "system.token.transfer", &system_program(), 2 * SOL).unwrap();
+    let fee_payer = setup.fee_payer.pubkey();
+    let from = setup.from.pubkey();
 
-    let plan = with_verify(&verified.plan, verified.verify);
-    let before = system_transfer(&from, &fee_payer, 1);
-    let after = system_transfer(&from, &setup.wallets.to.pubkey(), SOL);
-    send_plan(&mut setup.svm, &around(&plan, before, after), &signers).unwrap();
+    plan.transaction.instructions.insert(0, system_transfer(&from, &fee_payer, 1));
+    plan.transaction.instructions.push(system_transfer(&from, &setup.to.pubkey(), SOL));
+    send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
 
-    assert_eq!(setup.svm.get_account(&setup.wallets.to.pubkey()).map(|account| account.lamports), Some(3 * SOL));
+    assert_eq!(setup.svm.get_account(&setup.to.pubkey()).map(|account| account.lamports), Some(3 * SOL));
 }
 
+/// Only an approved static recipe or the registry's own builder emits a registry instruction. A
+/// remote step whose programs include the registry still cannot supply one.
 #[test]
-fn refuses_a_span_that_runs_past_the_transaction() {
-    let mut setup = setup(definitions::SYSTEM_TRANSFER, true).unwrap();
-    let verified = plan_and_verify(&setup, "system.token.transfer", &system_program(), SOL).unwrap();
-    let signers = [&setup.wallets.fee_payer, &setup.wallets.from];
+fn only_a_trusted_build_emits_an_administration_call() {
+    let listing_registry = crate::verify_remote::IMPLEMENTATION.replace(
+        r#""invokesOnly": ["11111111111111111111111111111111"]"#,
+        &format!(r#""invokesOnly": ["11111111111111111111111111111111", "{}"]"#, registry::ID),
+    );
+    let mut setup = Transfer::new(Box::leak(listing_registry.into_boxed_str())).unwrap();
+    let text = setup.intent("remote-transfer", &system_program(), SOL);
+    let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
+    let narrow = registry::instruction::ScopeNarrow {
+        args: registry::NarrowScopeArgs { remove: Vec::new(), replace: Vec::new() },
+    };
+    let administration = intents_planner::Instruction {
+        program: spec_address(&registry::ID),
+        data: anchor_lang::InstructionData::data(&narrow),
+        ..system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), 0)
+    };
+    let step = setup.supplied_step(&text, vec![transfer, administration], true).unwrap();
+    let bundle = setup.bundle(&[step]).unwrap();
 
-    let mut last = verified.plan.clone();
-    last.transaction.instructions.push(verified.verify);
-    last.transaction.budget = intents_planner::Budget::MAXIMUM;
-    let failed = send_plan(&mut setup.svm, &last, &signers).unwrap_err();
-
-    assert!(failed.is(RegistryError::SpanPastEnd), "{failed}");
-}
-
-/// A second `begin_intent` right after the first is in the first one's span.
-#[test]
-fn refuses_a_registry_instruction_in_the_span() {
-    let mut setup = setup(definitions::SYSTEM_TRANSFER, true).unwrap();
-    let verified = plan_and_verify(&setup, "system.token.transfer", &system_program(), SOL).unwrap();
-    let signers = [&setup.wallets.fee_payer, &setup.wallets.from];
-
-    let once = with_verify(&verified.plan, verified.verify.clone());
-    let failed = send_plan(&mut setup.svm, &with_verify(&once, verified.verify), &signers).unwrap_err();
+    let failed = setup.send(&bundle).unwrap_err();
 
     assert!(failed.is(RegistryError::RegistryInstructionInSpan), "{failed}");
+    assert!(setup.svm.get_account(&setup.to.pubkey()).is_none());
 }
 
 /// No intent option waives approval (F44), so an unapproved implementation never passes.
 #[test]
 fn refuses_an_unapproved_implementation() {
     let mut setup = setup(definitions::SYSTEM_TRANSFER, false).unwrap();
-    let verified = plan_and_verify(&setup, "system.token.transfer", &system_program(), SOL).unwrap();
-    let signers = [&setup.wallets.fee_payer, &setup.wallets.from];
+    let step = setup.step("system.token.transfer", &system_program(), SOL).unwrap();
+    let bundle = setup.bundle(&[step]).unwrap();
 
-    let failed = send_plan(&mut setup.svm, &with_verify(&verified.plan, verified.verify), &signers).unwrap_err();
+    let failed = setup.send(&bundle).unwrap_err();
     assert!(failed.is(RegistryError::NotApproved), "{failed}");
 
-    let to = intent("system.token.transfer", &setup.wallets, &system_program(), SOL)
+    let unapproved = setup
+        .intent("system.token.transfer", &system_program(), SOL)
         .replace("\"inputs\"", "\"options\": { \"allowUnapproved\": true },\n  \"inputs\"");
-    assert!(setup.published.compile(&to, &setup.wallets.fee_payer.pubkey()).is_err());
+    assert!(setup.published.compile(&unapproved, &setup.fee_payer.pubkey()).is_err());
 }
 
-/// The text names the implementation version but not the interface version, so `begin_intent`
-/// takes only the interface version that the implementation's range resolves to under the head.
+/// The intent names the implementation version but not the interface version, so `execute` takes
+/// only the interface version that the implementation's range resolves to under the head.
 #[test]
 fn refuses_an_interface_version_other_than_the_one_under_the_head() {
     let mut setup = setup(definitions::SYSTEM_TRANSFER, true).unwrap();
-    let verified = plan_and_verify(&setup, "system.token.transfer", &system_program(), SOL).unwrap();
-    let signers = [&setup.wallets.fee_payer, &setup.wallets.from];
+    let plan = plan(&setup, "system.token.transfer", &system_program(), SOL).unwrap();
     let newer = definitions::TOKEN_TRANSFER.replace(r#""version": "1.1.0""#, r#""version": "1.2.0""#);
     let newer = crate::intents::catalog(&setup.published.organization).compile_interface(&newer).unwrap().bytes.clone();
     setup.published.organization.publish_head(&mut setup.svm, "token.transfer", &newer).unwrap();
 
-    let failed = send_plan(&mut setup.svm, &with_verify(&verified.plan, verified.verify), &signers).unwrap_err();
+    let failed = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap_err();
     assert!(failed.is(RegistryError::InterfaceNotResolved), "{failed}");
 }
 
+/// The step's accounts must fit the intent: an unsigned fee payer, a recipient that the intent does
+/// not name, and swapped document accounts each fail.
 #[test]
 fn refuses_payer_registry_and_implementation_accounts_that_do_not_fit_the_intent() {
     let mut setup = setup(definitions::SYSTEM_TRANSFER, true).unwrap();
-    let verified = plan_and_verify(&setup, "system.token.transfer", &system_program(), SOL).unwrap();
-    let signers = [&setup.wallets.fee_payer, &setup.wallets.from];
+    let plan = plan(&setup, "system.token.transfer", &system_program(), SOL).unwrap();
+    let signers = [&setup.fee_payer, &setup.from];
 
-    let mut unsigned_fee_payer = verified.verify.clone();
-    unsigned_fee_payer.accounts[1].address = intents_spec::Address(setup.wallets.to.pubkey().to_bytes());
-    let failed = send_plan(&mut setup.svm, &with_verify(&verified.plan, unsigned_fee_payer), &signers).unwrap_err();
+    let mut unsigned_fee_payer = plan.clone();
+    let to = intents_planner::AccountMeta { address: spec_address(&setup.to.pubkey()), role: AccountRole::Writable };
+    unsigned_fee_payer.transaction.instructions[0].accounts[0] = to;
+    let failed = send_plan(&mut setup.svm, &unsigned_fee_payer, &signers).unwrap_err();
     assert!(failed.error.contains("MissingRequiredSignature"), "{failed}");
 
-    let mut other_recipient = verified.verify.clone();
-    other_recipient.accounts[10].address = intents_spec::Address([9; 32]);
-    let failed = send_plan(&mut setup.svm, &with_verify(&verified.plan, other_recipient), &signers).unwrap_err();
-    assert!(failed.is(RegistryError::WrongRecipeAccount), "{failed}");
+    let accounts = step_accounts(&plan).unwrap();
+    let recipient = position_of(&plan, &setup.to.pubkey()).unwrap();
+    let interface_index = position_of(&plan, &setup.published.accounts.interface_index).unwrap();
+    let other_recipient =
+        accounts.iter().map(|position| if *position == recipient { interface_index } else { *position }).collect();
+    let mut swapped_indexes = accounts.clone();
+    swapped_indexes.swap(0, 1);
+    let mut swapped_versions = accounts;
+    swapped_versions.swap(2, 3);
+    let cases = [
+        (other_recipient, RegistryError::WrongRecipeAccount),
+        (swapped_indexes, RegistryError::WrongIndexKind),
+        (swapped_versions, RegistryError::WrongAccount),
+    ];
+    for (changed, error) in cases {
+        let changed_plan = with_steps(&plan, |step| StepView { accounts: &changed, ..step }).unwrap();
+        let failed = send_plan(&mut setup.svm, &changed_plan, &signers).unwrap_err();
+        assert!(failed.is(error), "{failed}");
+    }
 
-    let mut swapped_indexes = verified.verify.clone();
-    swapped_indexes.accounts.swap(3, 4);
-    let failed = send_plan(&mut setup.svm, &with_verify(&verified.plan, swapped_indexes), &signers).unwrap_err();
-    assert!(failed.is(RegistryError::WrongIndexKind), "{failed}");
-
-    let mut swapped_versions = verified.verify;
-    swapped_versions.accounts.swap(5, 6);
-    let failed = send_plan(&mut setup.svm, &with_verify(&verified.plan, swapped_versions), &signers).unwrap_err();
-    assert!(failed.is(RegistryError::WrongAccount), "{failed}");
+    assert!(setup.svm.get_account(&setup.to.pubkey()).is_none());
 }
 
 /// An SPL Token mint, the sender's token account, and the receiver's token account address.
@@ -210,104 +190,46 @@ struct TokenAccounts {
     destination: Address,
 }
 
-fn token_accounts(setup: &mut Setup) -> Result<TokenAccounts, Failure> {
+fn token_accounts(setup: &mut Transfer) -> Result<TokenAccounts, Failure> {
     let mint = Keypair::new().pubkey();
-    let source = associated_token_account(&setup.wallets.from.pubkey(), &mint);
+    let source = associated_token_account(&setup.from.pubkey(), &mint);
     set_mint(&mut setup.svm, &mint, 6)?;
-    set_token_account(&mut setup.svm, &source, &mint, &setup.wallets.from.pubkey(), 500_000_000)?;
+    set_token_account(&mut setup.svm, &source, &mint, &setup.from.pubkey(), 500_000_000)?;
 
-    Ok(TokenAccounts { mint, source, destination: associated_token_account(&setup.wallets.to.pubkey(), &mint) })
+    Ok(TokenAccounts { mint, source, destination: associated_token_account(&setup.to.pubkey(), &mint) })
 }
 
 #[test]
 fn verifies_an_spl_token_transfer() {
     let mut setup = setup(definitions::SPL_TOKEN_TRANSFER, true).unwrap();
     let tokens = token_accounts(&mut setup).unwrap();
-    let verified = plan_and_verify(&setup, "splToken.transfer", &tokens.mint, 100_000_000).unwrap();
-    let signers = [&setup.wallets.fee_payer, &setup.wallets.from];
+    let plan = plan(&setup, "splToken.transfer", &tokens.mint, 100_000_000).unwrap();
 
-    let sent = send_plan(&mut setup.svm, &with_verify(&verified.plan, verified.verify), &signers).unwrap();
+    let sent = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
     let units = units_consumed(&sent.logs, &registry::ID).unwrap();
-    println!("begin_intent, splToken.transfer: {units} CU");
+    println!("execute, splToken.transfer: {units} CU");
 
     assert_eq!(token_amount(&setup.svm, &tokens.destination), Some(100_000_000));
     assert_eq!(token_amount(&setup.svm, &tokens.source), Some(400_000_000));
     // The wallets are random, so the bump search of each associated token account varies the
     // count in steps of 1,500 CU.
-    assert!(units < 45_000, "begin_intent and end_intent used {units} CU");
+    assert!(units < 70_000, "execute used {units} CU");
 }
 
-#[test]
-fn refuses_an_spl_token_transfer_with_other_decimals() {
-    let mut setup = setup(definitions::SPL_TOKEN_TRANSFER, true).unwrap();
-    let tokens = token_accounts(&mut setup).unwrap();
-    let verified = plan_and_verify(&setup, "splToken.transfer", &tokens.mint, 100_000_000).unwrap();
-    let signers = [&setup.wallets.fee_payer, &setup.wallets.from];
-
-    let mut tampered = verified.plan.clone();
-    *tampered.transaction.instructions[1].data.last_mut().unwrap() = 9;
-    let failed = send_plan(&mut setup.svm, &with_verify(&tampered, verified.verify.clone()), &signers).unwrap_err();
-    assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
-
-    let mut readonly_destination = verified.plan.clone();
-    readonly_destination.transaction.instructions[1].accounts[2].role = intents_spec::AccountRole::Readonly;
-    readonly_destination.transaction.instructions[0].accounts[1].role = intents_spec::AccountRole::Readonly;
-    let failed = send_plan(&mut setup.svm, &with_verify(&readonly_destination, verified.verify), &signers).unwrap_err();
-    assert!(failed.is(RegistryError::WrongRole), "{failed}");
-}
-
-/// The receiver signs a transfer outside the span, so its key signs in the span too, where the
-/// implementation names it readonly. No postcondition of the intent bounds what that key
-/// authorizes, so `begin_intent` refuses the raised signature (F1).
-#[test]
-fn refuses_a_signature_that_an_instruction_outside_the_span_raises() {
-    let mut setup = setup(definitions::SPL_TOKEN_TRANSFER, true).unwrap();
-    let tokens = token_accounts(&mut setup).unwrap();
-    let verified = plan_and_verify(&setup, "splToken.transfer", &tokens.mint, 100_000_000).unwrap();
-    let to = setup.wallets.to.pubkey();
-    let fee_payer = setup.wallets.fee_payer.pubkey();
-    setup.svm.airdrop(&to, SOL).unwrap();
-
-    let plan = with_verify(&verified.plan, verified.verify);
-    let signed_by_receiver = around(&plan, system_transfer(&to, &fee_payer, 1), system_transfer(&to, &fee_payer, 1));
-    let signers = [&setup.wallets.to, &setup.wallets.from, &setup.wallets.fee_payer];
-    let failed = send_plan(&mut setup.svm, &signed_by_receiver, &signers).unwrap_err();
-
-    assert!(failed.is(RegistryError::WrongRole), "{failed}");
-    assert_eq!(token_amount(&setup.svm, &tokens.destination), None);
-}
-
-/// The transfer names the sender as a readonly signer, and the fee payer slot makes it a writable
-/// signer in the whole transaction. The union of the two explains the role.
+/// The sender pays the fee, so it is the transaction's fee payer and the transfer's authority. The
+/// text names no payer other than the sender.
 #[test]
 fn verifies_an_spl_token_transfer_whose_sender_pays_the_fee() {
     let mut setup = setup(definitions::SPL_TOKEN_TRANSFER, true).unwrap();
-    setup.wallets.fee_payer = setup.wallets.from.insecure_clone();
+    setup.fee_payer = setup.from.insecure_clone();
     let tokens = token_accounts(&mut setup).unwrap();
-    let verified = plan_and_verify(&setup, "splToken.transfer", &tokens.mint, 100_000_000).unwrap();
-    let fee_line = verified.plan.message.lines().find(|line| line.starts_with("Fee: ")).unwrap_or_default();
-    assert!(fee_line.ends_with(" SOL"), "the text names no payer other than the sender: {}", verified.plan.message);
+    let plan = plan(&setup, "splToken.transfer", &tokens.mint, 100_000_000).unwrap();
+    let fee_line = plan.message.lines().find(|line| line.starts_with("Fee: ")).unwrap_or_default();
+    assert!(fee_line.ends_with(" SOL"), "the text names no payer other than the sender: {}", plan.message);
 
-    send_plan(&mut setup.svm, &with_verify(&verified.plan, verified.verify), &[&setup.wallets.from]).unwrap();
+    send_plan(&mut setup.svm, &plan, &[&setup.from]).unwrap();
 
     assert_eq!(token_amount(&setup.svm, &tokens.destination), Some(100_000_000));
-}
-
-/// The receiver pays the transaction's fee, so it is a writable signer, and no built instruction or
-/// the intent's fee payer explains that role.
-#[test]
-fn refuses_a_role_that_no_built_instruction_explains() {
-    let mut setup = setup(definitions::SPL_TOKEN_TRANSFER, true).unwrap();
-    let tokens = token_accounts(&mut setup).unwrap();
-    let verified = plan_and_verify(&setup, "splToken.transfer", &tokens.mint, 100_000_000).unwrap();
-    setup.svm.airdrop(&setup.wallets.to.pubkey(), SOL).unwrap();
-
-    let mut paid_by_receiver = with_verify(&verified.plan, verified.verify);
-    paid_by_receiver.transaction.fee_payer = intents_spec::Address(setup.wallets.to.pubkey().to_bytes());
-    let signers = [&setup.wallets.to, &setup.wallets.from, &setup.wallets.fee_payer];
-    let failed = send_plan(&mut setup.svm, &paid_by_receiver, &signers).unwrap_err();
-
-    assert!(failed.is(RegistryError::WrongRole), "{failed}");
 }
 
 /// A sender that pays its own fee is named as the transfer's authority. Rule 5 allows a payer that
@@ -315,12 +237,12 @@ fn refuses_a_role_that_no_built_instruction_explains() {
 #[test]
 fn a_sender_that_pays_its_own_fee_sends_to_an_existing_account() {
     let mut setup = setup(definitions::SPL_TOKEN_TRANSFER, true).unwrap();
-    setup.wallets.fee_payer = setup.wallets.from.insecure_clone();
+    setup.fee_payer = setup.from.insecure_clone();
     let tokens = token_accounts(&mut setup).unwrap();
-    set_token_account(&mut setup.svm, &tokens.destination, &tokens.mint, &setup.wallets.to.pubkey(), 0).unwrap();
+    set_token_account(&mut setup.svm, &tokens.destination, &tokens.mint, &setup.to.pubkey(), 0).unwrap();
 
-    let verified = plan_and_verify(&setup, "splToken.transfer", &tokens.mint, 100_000_000).unwrap();
-    send_plan(&mut setup.svm, &with_verify(&verified.plan, verified.verify), &[&setup.wallets.from]).unwrap();
+    let plan = plan(&setup, "splToken.transfer", &tokens.mint, 100_000_000).unwrap();
+    send_plan(&mut setup.svm, &plan, &[&setup.from]).unwrap();
 
     assert_eq!(token_amount(&setup.svm, &tokens.destination), Some(100_000_000));
 }

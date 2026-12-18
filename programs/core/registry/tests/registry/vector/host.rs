@@ -1,76 +1,46 @@
 use intents_check_call::relay_payer::{vector_fee, RELAY_BUDGET};
-use intents_check_call::vector::{
-    bind_message, derive_wallet, GuardAccounts, SignatureSlot, VectorCall, VectorPrograms, VectorTerms, VectorWallet,
-};
+use intents_check_call::vector::{bind_message, derive_wallet, VectorPrograms, VectorTransaction};
 use intents_message::{MessageVersion, WireMessage};
 use intents_planner::Transaction;
 use intents_program_testing::send_v1_transaction;
 use intents_spec::registry::vector_identity::VectorIdentityTail;
-use intents_vector_text::Cluster;
 
 use super::*;
 
 pub(super) fn programs(setup: &Setup) -> VectorPrograms {
-    let local = VectorPrograms::for_cluster(Cluster::Localnet);
-
-    match setup.verifier == MLDSA44_VERIFIER {
-        true => VectorPrograms { mldsa44: spec_address(&setup.verifier), ..local },
-        false => VectorPrograms { ed25519: spec_address(&setup.verifier), ..local },
-    }
+    setup.programs()
 }
 
-/// The relay transaction that the service submits for `plan`, which pays `fee` to the payer, as
-/// the gateway decodes it. The owner signs its text.
-pub(super) fn relayed(setup: &Setup, plan: &Plan, fee: u64) -> Result<Transaction, Failure> {
-    relayed_with_priority_fee(setup, plan, fee, 0)
+/// The relay transaction that the service submits for `plan`, whose `execute` pays the relay fee,
+/// as the gateway decodes it. The owner signs its text.
+pub(super) fn relayed(setup: &Setup, plan: &Plan) -> Result<Transaction, Failure> {
+    relayed_with_priority_fee(setup, plan, 0)
 }
 
 /// [`relayed`] with `priority_fee_lamports`, which Vector's nonce binds with the rest of the message.
 pub(super) fn relayed_with_priority_fee(
     setup: &Setup,
     plan: &Plan,
-    fee: u64,
     priority_fee_lamports: u64,
 ) -> Result<Transaction, Failure> {
-    let call = relay_call(setup, core::slice::from_ref(plan), NonZeroU64::new(fee))?;
+    let call = relay_call(setup, plan)?;
 
     relay_transaction(setup, &call, priority_fee_lamports, |_| {})
 }
 
-/// The call for `plans`, one step each, which pays `fee` after the last step.
-pub(super) fn relay_call(setup: &Setup, plans: &[Plan], fee: Option<NonZeroU64>) -> Result<VectorCall, Failure> {
-    let programs = programs(setup);
-    let vector = setup.wallet.address();
-    let account = setup.svm.get_account(&vector).ok_or_else(|| failure("missing vector".into()))?;
-    let wallet = VectorWallet::read(programs, spec_address(&vector), spec_address(&account.owner), &account.data)
-        .map_err(failure)?;
-    let terms = VectorTerms {
-        core: programs.core,
-        wallet,
-        signature: SignatureSlot::Inline,
-        cluster: Cluster::Localnet,
-        issued_at: NOW,
-        now: NOW,
-        maximum_age: MessageAge::DEFAULT,
-        relay: fee,
-        guard: setup.guard.map(|[program, config, counter, _]| GuardAccounts {
-            program: spec_address(&program),
-            config: spec_address(&config),
-            counter: spec_address(&counter),
-        }),
-    };
-
-    VectorCall::from_plans(plans, &terms).map_err(|error| failure(error.into()))
+/// The Vector transaction of `plan`, with the owner's signature inline.
+pub(super) fn relay_call(setup: &Setup, plan: &Plan) -> Result<VectorTransaction, Failure> {
+    setup.prepare(plan, None).map(|statement| statement.inline)
 }
 
 /// The owner signs the text of `call`. `edit` changes the signed transaction before the nonce binds it.
 pub(super) fn relay_transaction(
     setup: &Setup,
-    call: &VectorCall,
+    call: &VectorTransaction,
     priority_fee_lamports: u64,
     edit: impl FnOnce(&mut Transaction),
 ) -> Result<Transaction, Failure> {
-    let signature = setup.owner.sign_message(call.text.as_bytes());
+    let signature = setup.owner.sign_message(call.text.signed.as_bytes());
 
     signed_relay(setup, call, signature.as_ref(), priority_fee_lamports, edit)
 }
@@ -78,7 +48,7 @@ pub(super) fn relay_transaction(
 /// [`relay_transaction`] with the owner's `signature`, of any scheme.
 pub(super) fn signed_relay(
     setup: &Setup,
-    call: &VectorCall,
+    call: &VectorTransaction,
     signature: &[u8],
     priority_fee_lamports: u64,
     edit: impl FnOnce(&mut Transaction),
@@ -128,8 +98,9 @@ fn the_offchain_planner_lands_a_relay_send() {
     assert_eq!(derived.system, spec_address(&system));
 
     setup.svm.airdrop(&system, 3 * SOL).unwrap();
-    let plan = setup.plan("system.token.transfer", system, Address::default(), SOL).unwrap();
-    let decoded = relayed(&setup, &plan, 1_000).unwrap();
+    let plan =
+        setup.paid_plan("system.token.transfer", system, Address::default(), SOL, NonZeroU64::new(1_000)).unwrap();
+    let decoded = relayed(&setup, &plan).unwrap();
     let payer = spec_address(&setup.payer.pubkey());
     assert_eq!(vector_fee(&decoded, programs, &payer), Ok(1_000));
 

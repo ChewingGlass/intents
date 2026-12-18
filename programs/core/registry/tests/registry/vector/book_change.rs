@@ -28,11 +28,15 @@ fn label_bob(setup: &Setup) -> Result<Plan, Failure> {
     );
     let documents = setup.published.compile(&request, &setup.payer.pubkey())?;
 
-    prepare(&setup.svm, &documents).map_err(|error| failure(format!("{error:?}")))
+    setup.planned(&[&documents], None)
 }
 
+/// The system wallet pays the rent of the book.
 fn book_setup() -> Result<Setup, Failure> {
-    Setup::for_definition(LABELS_ADD_INTERFACE, LABELS_ADD)
+    let mut setup = Setup::for_definition(LABELS_ADD_INTERFACE, LABELS_ADD)?;
+    setup.svm.airdrop(&setup.wallet.system_address(), SOL).map_err(|error| failure(format!("{error:?}")))?;
+
+    Ok(setup)
 }
 
 #[test]

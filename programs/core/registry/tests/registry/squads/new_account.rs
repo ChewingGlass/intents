@@ -5,8 +5,8 @@
 use anchor_lang::solana_program::instruction::Instruction as SolanaInstruction;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_check_call::vector::{
-    bind_message, HeldSignature, ReviewedVector, SignatureSlot, SignedVector, SlotAccount, VectorCall, VectorCallError,
-    VectorPrograms, VectorTerms, VectorWallet,
+    bind_message, CallError, HeldSignature, ReviewedVector, SignatureSlot, SignedVector, SlotAccount, VectorPrograms,
+    VectorTerms, VectorTransaction, VectorWallet,
 };
 use intents_message::{MessageVersion, WireMessage};
 use intents_planner::Transaction;
@@ -143,8 +143,8 @@ fn programs(setup: &fixture::Setup) -> VectorPrograms {
     }
 }
 
-/// The Vector call of `plan` from the wallet of `setup`, with no relay fee.
-fn vector_call(setup: &fixture::Setup, plan: &Plan) -> Result<VectorCall, VectorCallError> {
+/// The Vector transaction of `plan` from the wallet of `setup`, with no relay fee.
+fn vector_call(setup: &fixture::Setup, plan: &Plan) -> Result<VectorTransaction, CallError> {
     vector_call_in(setup, plan, SignatureSlot::Inline)
 }
 
@@ -153,31 +153,29 @@ fn vector_call_in(
     setup: &fixture::Setup,
     plan: &Plan,
     signature: SignatureSlot,
-) -> Result<VectorCall, VectorCallError> {
+) -> Result<VectorTransaction, CallError> {
     let programs = programs(setup);
     let vector = setup.wallet.address();
     let account = setup.svm.get_account(&vector).ok_or("missing Vector account")?;
     let wallet = VectorWallet::read(programs, spec_address(&vector), spec_address(&account.owner), &account.data)?;
     let now = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).map_err(|_| "no clock")?;
     let terms = VectorTerms {
-        signature,
-        core: programs.core,
-        wallet,
         cluster: Cluster::Localnet,
-        issued_at: now,
+        signature,
+        issued_at: fixture::NOW,
         now,
         maximum_age: MessageAge::DEFAULT,
-        relay: None,
-        guard: None,
+        relay_fee: None,
+        lane: None,
     };
 
-    VectorCall::from_plan(plan, &terms)
+    VectorTransaction::execute(plan, &wallet, &terms)
 }
 
 /// The instructions of `call` with the owner's signature of its text, bound to their message. The
 /// budget is the one that `submit` sets for a transaction that no relay sends.
-fn signed_instructions(setup: &fixture::Setup, call: &VectorCall) -> Result<Vec<SolanaInstruction>, Failure> {
-    let signature: [u8; 64] = setup.owner.sign_message(call.text.as_bytes()).into();
+fn signed_instructions(setup: &fixture::Setup, call: &VectorTransaction) -> Result<Vec<SolanaInstruction>, Failure> {
+    let signature: [u8; 64] = setup.owner.sign_message(call.text.signed.as_bytes()).into();
     let mut transaction = call.signed_transaction(&signature).map_err(failure)?;
     transaction.budget = intents_planner::Budget::MAXIMUM;
     let verifier =
@@ -234,7 +232,11 @@ fn a_vector_wallet_creates_an_account_whose_key_its_caller_generated() {
 /// The transaction that `submit` builds for an ML-DSA-44 owner's `call`, bound to its v1 message.
 /// An inline call holds the signature after the `Verify` data. A buffered call reads it from the
 /// buffer of the fee payer, which the member opened, and the fee payer writes it there.
-fn mldsa44_submitted(setup: &mut fixture::Setup, call: &VectorCall, signature: &[u8]) -> Result<Transaction, Failure> {
+fn mldsa44_submitted(
+    setup: &mut fixture::Setup,
+    call: &VectorTransaction,
+    signature: &[u8],
+) -> Result<Transaction, Failure> {
     let mut transaction = call.signed_transaction(signature).map_err(failure)?;
     transaction.budget = intents_planner::Budget::MAXIMUM;
     if let SignatureSlot::Buffer { writer } = call.signature {
@@ -257,7 +259,7 @@ fn mldsa44_submitted(setup: &mut fixture::Setup, call: &VectorCall, signature: &
 /// unsigned message that `prepare` answers, and the owner's signature is where the verifier reads it.
 fn assert_approved(
     setup: &fixture::Setup,
-    call: &VectorCall,
+    call: &VectorTransaction,
     submitted: &Transaction,
     signature: &[u8],
 ) -> Result<(), Failure> {
@@ -298,7 +300,7 @@ fn an_ml_dsa_44_wallet_creates_an_account_whose_key_its_caller_generated() {
             let setup = wallet.setup();
             let call = vector_call_in(setup, &plan, slot).unwrap();
             assert_eq!(call.new_signers, [spec_address(&account.pubkey())]);
-            let signature = crate::vector::mldsa44::signature(super::vector_member::ML_SEED, &call.text);
+            let signature = crate::vector::mldsa44::signature(super::vector_member::ML_SEED, &call.text.signed);
             let submitted = mldsa44_submitted(setup, &call, &signature).unwrap();
             assert_approved(setup, &call, &submitted, &signature).unwrap();
 
@@ -337,7 +339,7 @@ fn a_vector_call_refuses_a_new_signer_whose_account_exists() {
     assert!(refused.to_string().contains("`account` names an account that exists"), "{refused}");
 }
 
-/// A planned instruction outside the intent's check, span and end has no place in the Vector call.
+/// A planned instruction other than the plan's `execute` has no place in the Vector transaction.
 #[test]
 fn a_vector_call_refuses_an_instruction_that_it_cannot_place() {
     let account = Keypair::new();
@@ -347,7 +349,7 @@ fn a_vector_call_refuses_an_instruction_that_it_cannot_place() {
     let position = plan.transaction.instructions.len() - 1;
 
     let refused = member.with_wallet(|wallet| vector_call(wallet.setup(), &plan)).unwrap_err();
-    assert_eq!(refused, VectorCallError::Unplaced { position });
+    assert_eq!(refused, CallError::Unplaced { position });
 }
 
 /// The proposal names ephemeral signer 1 as the new account, and Squads signs for it while it

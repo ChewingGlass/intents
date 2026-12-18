@@ -206,14 +206,14 @@ fn an_update_that_already_ran_does_not_fail_the_plan() {
     assert!(owner_pool_tokens(&setup).unwrap() > 0);
 }
 
-/// Mainnet Jito's list holds 644 validators. One transaction holds the update of at most 24.
+/// Mainnet Jito's list holds 644 validators. One transaction holds the update of at most 23.
 #[test]
 fn a_due_update_of_a_long_validator_list_is_refused() {
     let mut setup = setup(UPDATED_EPOCH + 1).unwrap();
     let mut list = setup.svm.get_account(&VALIDATOR_LIST).unwrap();
     let first = list.data[LIST_HEADER..LIST_HEADER + ENTRY].to_vec();
-    list.data.extend(std::iter::repeat_n(first, 25 - VALIDATORS).flatten());
-    list.data.splice(LIST_LEN..LIST_LEN + 4, 25u32.to_le_bytes());
+    list.data.extend(std::iter::repeat_n(first, 24 - VALIDATORS).flatten());
+    list.data.splice(LIST_LEN..LIST_LEN + 4, 24u32.to_le_bytes());
     setup.svm.set_account(VALIDATOR_LIST, list).unwrap();
 
     let refusal = Refusal::PoolUpdateTooLarge;

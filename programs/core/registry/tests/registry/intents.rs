@@ -1,16 +1,14 @@
-//! `token.transfer` and one implementation of it in the registry, and `begin_intent` as a client
-//! builds it by hand. The tests change that instruction, and compare the planner's with it.
+//! `token.transfer` and one implementation of it in the registry, and the helpers that change the
+//! steps of a planned `execute`.
 
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use intents_compiler::Catalog;
 use intents_engine::{Payers, Recipe, Resolution};
-use intents_planner::{AccountMap, AccountMeta, Instruction, Plan, Transaction};
+use intents_planner::{AccountMap, AccountMeta, Instruction, Plan};
 use intents_program_testing::{definitions, fetch, Documents};
 use intents_spec::invocation::execute_args::{ExecuteArgsView, ExecuteArgsWriter, StepView};
 use intents_spec::AccountRole;
-
-use registry::SegmentLayout;
 
 use crate::fixture::{DocumentTarget, Organization};
 use crate::svm::{failure, Failure};
@@ -18,7 +16,7 @@ use intents_spec::wire::DocumentKind;
 
 const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass");
 
-/// The accounts of `begin_intent` before the implementation's.
+/// The registry accounts of a step: the indexes and the versions of its documents.
 pub struct VerifyAccounts {
     pub interface_index: Address,
     pub implementation_index: Address,
@@ -92,139 +90,9 @@ impl Published {
 
         Ok(Documents::from_compiled(catalog.compile_intent(intent).map_err(report)?, fee_payer))
     }
-
-    /// `begin_intent` for `documents` with no guarded accounts: the payers, the registry's accounts,
-    /// the fee payer's intent scratch account, the System program, the implementation's account table, then
-    /// `extra_accounts`, the accounts of a builder's last round.
-    /// `builder_roles` holds the builder's role of each account of its instructions, and is empty for
-    /// a static recipe.
-    pub fn verify_instruction(
-        &self,
-        svm: &LiteSVM,
-        documents: &Documents,
-        extra_accounts: &[Address],
-        builder_roles: &[registry::intent_args::BuilderRole],
-        layout: SegmentLayout,
-    ) -> Result<Instruction, Failure> {
-        let accounts = &self.accounts;
-        let fee_payer = Address::new_from_array(documents.fee_payer.0);
-        let fixed = [
-            pinocchio::sysvars::instructions::INSTRUCTIONS_ID,
-            fee_payer,
-            fee_payer,
-            accounts.interface_index,
-            accounts.implementation_index,
-            accounts.interface_version,
-            accounts.implementation_version,
-        ];
-        let scratch = registry::state::scratch::scratch_address(&fee_payer)?.0;
-        let scratch = [
-            AccountMeta { address: spec_address(&scratch), role: AccountRole::Writable },
-            AccountMeta { address: intents_spec::Address::default(), role: AccountRole::Readonly },
-        ];
-        let implementation = implementation_accounts(svm, documents)?;
-        let bumps = implementation.bumps;
-        let builder_bumps = implementation.builder_bumps;
-        let implementation = implementation.addresses;
-        let readonly = |address: &Address| AccountMeta { address: spec_address(address), role: AccountRole::Readonly };
-        let args = registry::BeginIntentArgs {
-            intent: &documents.intent,
-            builder_roles,
-            outputs: &[],
-            bumps: &bumps,
-            builder_bumps: &builder_bumps,
-            layout,
-            nested: registry::intent_args::EncodedNestedIntents::NONE,
-            builder_program_data: registry::intent_args::AccountCount::new(0),
-        };
-        let data = anchor_lang::InstructionData::data(&registry::instruction::BeginIntent { args });
-
-        Ok(Instruction {
-            program: spec_address(&registry::ID),
-            accounts: fixed
-                .iter()
-                .map(readonly)
-                .chain(scratch)
-                .chain(implementation.iter().chain(extra_accounts).map(readonly))
-                .collect(),
-            data,
-        })
-    }
 }
 
-/// The layout of a segment of `built` instructions with no guarded accounts, which expires when a
-/// plan made now does. [`with_verify`] adds the guarded accounts. `token.transfer` has no outputs.
-pub fn unguarded(svm: &LiteSVM, built: u8, rent_cap: u64) -> SegmentLayout {
-    let clock = Address::from_str_const("SysvarC1ock11111111111111111111111111111111");
-    let data = svm.get_account(&clock).map(|account| account.data).unwrap_or_default();
-    let now = data.get(32..40).and_then(|timestamp| timestamp.try_into().ok()).map_or(0, i64::from_le_bytes);
-    let expires_at = u64::try_from(now).unwrap_or(0).saturating_add(intents_compiler::DEFAULT_VALID_FOR_SECONDS);
-
-    SegmentLayout { rent_cap, guarded_accounts: registry::intent_args::AccountCount::new(0), built, expires_at }
-}
-
-/// The number of instructions of a plan with no onchain checks, which holds only the built ones.
-pub fn built_count(plan: &Plan) -> u8 {
-    u8::try_from(plan.transaction.instructions.len()).unwrap_or(u8::MAX)
-}
-
-/// The role of each account of the plan's instructions, in order. A builder's plan holds the roles
-/// of the builder's own instructions.
-pub fn builder_roles(plan: &Plan) -> Vec<registry::intent_args::BuilderRole> {
-    plan.transaction
-        .instructions
-        .iter()
-        .flat_map(|instruction| {
-            instruction.accounts.iter().map(|meta| registry::intent_args::BuilderRole::new(meta.role))
-        })
-        .collect()
-}
-
-/// `plan` with `verify` first and `end_intent` after the built instructions, and the highest budget,
-/// because the plan's budget does not include them. `verify` gains the guarded accounts of the
-/// built instructions and the highest rent cap.
-pub fn with_verify(plan: &Plan, verify: Instruction) -> Plan {
-    let [verify, end] = guarded_checks(plan, verify);
-    let built = plan.transaction.instructions.iter().cloned();
-    let instructions = std::iter::once(verify).chain(built).chain([end]).collect();
-    let budget =
-        intents_planner::Budget { heap_size: plan.transaction.budget.heap_size, ..intents_planner::Budget::MAXIMUM };
-
-    Plan { transaction: Transaction { instructions, budget, ..plan.transaction.clone() }, ..plan.clone() }
-}
-
-/// The layout and the 5 bytes of no nested intent end `begin_intent`'s data.
-const LAYOUT_FROM_END: usize = intents_spec::invocation::verify_args::SEGMENT_LAYOUT_LEN + 5;
-/// The fee payer's scratch account in `begin_intent`'s accounts.
-const SCRATCH: usize = 7;
-
-fn guarded_checks(plan: &Plan, mut verify: Instruction) -> [Instruction; 2] {
-    let fee_payer = plan.transaction.fee_payer;
-    let named = plan.transaction.instructions.iter().flat_map(|instruction| &instruction.accounts);
-    let named = named.map(|meta| intents_guards::Meta { address: meta.address, role: meta.role });
-    let guarded = intents_guards::guarded_addresses(named, &fee_payer);
-    let readonly = |address: &intents_spec::Address| AccountMeta { address: *address, role: AccountRole::Readonly };
-
-    let rent_cap_and_guarded =
-        [&u64::MAX.to_le_bytes()[..], &[u8::try_from(guarded.len()).unwrap_or(u8::MAX)]].concat();
-    let start = verify.data.len().checked_sub(LAYOUT_FROM_END);
-    let layout = start.and_then(|start| verify.data.get_mut(start..)).and_then(|rest| rest.get_mut(..9));
-    layout.into_iter().for_each(|layout| layout.copy_from_slice(&rent_cap_and_guarded));
-    verify.accounts.extend(guarded.iter().map(readonly));
-
-    let payer = AccountMeta { address: fee_payer, role: AccountRole::WritableSigner };
-    let scratch = verify.accounts.get(SCRATCH).copied();
-    let others = guarded.iter().filter(|address| **address != fee_payer).map(readonly);
-    let end = Instruction {
-        program: spec_address(&registry::ID),
-        accounts: [payer].into_iter().chain(scratch).chain(others).collect(),
-        data: intents_spec::END_INTENT.to_vec(),
-    };
-
-    [verify, end]
-}
-
-/// A transfer of the System program, as an instruction that no `begin_intent` covers.
+/// A transfer of the System program.
 pub fn system_transfer(from: &Address, to: &Address, lamports: u64) -> Instruction {
     const TRANSFER: u32 = 2;
 
@@ -236,14 +104,6 @@ pub fn system_transfer(from: &Address, to: &Address, lamports: u64) -> Instructi
         ],
         data: [TRANSFER.to_le_bytes().as_slice(), &lamports.to_le_bytes()].concat(),
     }
-}
-
-/// `plan` with `before` first and `after` last.
-pub fn around(plan: &Plan, before: Instruction, after: Instruction) -> Plan {
-    let instructions =
-        std::iter::once(before).chain(plan.transaction.instructions.iter().cloned()).chain([after]).collect();
-
-    Plan { transaction: Transaction { instructions, ..plan.transaction.clone() }, ..plan.clone() }
 }
 
 /// `plan` with each step of its `execute` changed by `change`.

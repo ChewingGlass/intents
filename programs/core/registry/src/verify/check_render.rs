@@ -38,6 +38,7 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
     let window = text::window(execute.issued_at, execute.expires_at, governing.maximum_age()?)?;
     let scope_data = governing.data()?;
     let bundle = RenderedBundle {
+        passed,
         lookup: &lookup,
         scope: &scope::parse(&scope_data)?,
         principal: &principal,
@@ -92,6 +93,7 @@ impl<'a> ExecuteCall<'a> {
 
 /// What every step of the bundle renders with.
 struct RenderedBundle<'b> {
+    passed: &'b [AccountView],
     lookup: &'b Lookup<'b>,
     scope: &'b Scope<'b>,
     principal: &'b SpecAddress,
@@ -118,6 +120,7 @@ impl RenderedBundle<'_> {
             outputs: step.outputs,
             labels: self.labels,
             principal: self.principal,
+            text_accounts: self.passed,
         };
 
         part.render(&spec_address(self.lookup.rent_payer().address()), step.rent_cap)
