@@ -9,11 +9,12 @@ import {
 } from "@intents/client/vector-cancel-review";
 import {
   type CreateOwner,
-  type CreateScope,
   DEVNET_VECTOR_PROGRAMS,
   type DerivedVectorWallet,
   deriveVectorWallet as deriveWallet,
   type ExpectedInstruction,
+  type FollowedScope,
+  guardRegistrations,
   type ReviewedVectorCreate,
   reviewVectorCreate as reviewCreate,
   type ScopeName,
@@ -30,7 +31,6 @@ import {
   reviewSignatureBuffer as reviewBuffer,
   type SignatureBufferRequest,
 } from "@intents/client/vector-signature-buffer-review";
-import { migrationSetups as setupsOf } from "@intents/client/vector-submit-review";
 import type {
   ApprovedRelayTransaction,
   IntentAmountsRequest,
@@ -114,13 +114,13 @@ export async function signatureBufferOf(writer: string): Promise<string> {
   return bufferOf(await verifier(), DEVNET_VECTOR_PROGRAMS.mlDsa44Verifier, writer);
 }
 
-/// The setups that a `Migrate` to `target` can run before its `Verify`, built in the page.
-export async function migrationSetups(
-  target: CreateScope,
+/// The registration of `systemWallet` with each guard of `scope`, built in the page.
+export async function guardRegistrationsOf(
+  scope: FollowedScope,
   payer: string,
   systemWallet: string
-): Promise<ExpectedInstruction[][]> {
-  return setupsOf(await verifier(), DEVNET_VECTOR_PROGRAMS, target, payer, systemWallet);
+): Promise<ExpectedInstruction[]> {
+  return guardRegistrations(await verifier(), scope, payer, systemWallet);
 }
 
 export async function readRegistryInterfaces(

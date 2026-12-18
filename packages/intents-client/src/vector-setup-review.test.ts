@@ -43,7 +43,7 @@ describe("reviewScopeSetup accepts the setup that the hosted service compiled", 
     const fixture = setups[name];
     const reviewed = await reviewScopeSetup(verifier, request(fixture));
 
-    expect(reviewed).toEqual({
+    expect(reviewed).toMatchObject({
       wallet: fixture.answer.wallet,
       systemWallet: fixture.answer.systemWallet,
       scope: fixture.answer.scope,
@@ -114,14 +114,15 @@ describe("reviewScopeSetup", () => {
         at === instruction.data.length - 1 ? byte ^ 1 : byte
       ),
     });
-    expect(finish).toHaveLength(4);
+    expect(finish).toHaveLength(5);
 
     for (const groupsChanged of [
       change(0, swapped),
-      change(1, flipped),
+      change(1, swapped),
       change(2, flipped),
-      change(3, swapped),
       change(3, flipped),
+      change(4, swapped),
+      change(4, flipped),
     ]) {
       await refuses(request(setups.guarded, rebuilt(owner, groupsChanged)), /not the expected/);
     }

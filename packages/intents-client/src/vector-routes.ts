@@ -10,8 +10,9 @@ export interface CreateVectorWalletRequest {
   owner: string;
   scheme?: OwnerScheme;
   payer: string;
-  /// A shared scope address. Without it, the wallet gets its own scope, which the first message creates.
-  scope?: string | null;
+  /// A shared scope that the wallet's first text follows. The first message creates the own scope,
+  /// and registers the wallet with each guard of this scope.
+  follows?: string | null;
   index: number;
   /// Lamports, as a decimal string or a number, that the create sends from the payer to the system
   /// wallet. The wallet then pays the rent of its first signed text, such as `bunker.open`.
@@ -26,9 +27,8 @@ interface CreatedVectorWallet {
   systemWallet: string;
   index: number;
   lastValidBlockHeight: number;
-  /// The scope account that governs the wallet.
+  /// The wallet's own scope.
   scope: string;
-  scopeKind: ScopeKind;
 }
 
 /** An Ed25519 create is one message. */
@@ -146,8 +146,7 @@ export interface SubmittedVectorIntent {
   signatureWriter?: string;
 }
 
-/// The first message of the create also creates the own scope when `scope` is absent. A shared scope
-/// that does not exist, or that the registry does not own, makes the route refuse.
+/// A followed scope that does not exist, or that the registry does not own, makes the route refuse.
 export const createVectorWallet = (service: string, request: CreateVectorWalletRequest) =>
   post<CreatedEd25519Wallet | CreatedMlDsa44Wallet>(service, "/v1/vector-wallets/create", request);
 

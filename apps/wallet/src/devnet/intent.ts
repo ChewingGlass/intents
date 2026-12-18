@@ -2,13 +2,13 @@
 // verifies, and the page shows it before the owner's wallet signs it. A relayed text runs through
 // Kora. A text that creates an account whose own key must sign, such as a coin's mint, also runs
 // through Kora. The service answers the message, and each new key signs it after the page approves it.
-// The owner's wallet pays only for a `Migrate`. An ML-DSA-44 owner's page payer writes the
+// The owner's wallet pays for a `Migrate` and a follow. An ML-DSA-44 owner's page payer writes the
 // signature buffer of a relayed text that does not hold the owner's signature inline.
 
 import { base58, fromBase64, toBase64 } from "@intents/client/encoding";
 import type { KeptOutput } from "@intents/client/service";
 import { signerAddresses, unsignedTransaction } from "@intents/client/transaction-layout";
-import type { CreateScope, ExpectedInstruction } from "@intents/client/vector-create-review";
+import type { ExpectedInstruction } from "@intents/client/vector-create-review";
 import { SignatureBufferRefused } from "@intents/client/vector-signature-buffer-review";
 import { reviewVectorSubmit, VectorSubmitRefused } from "@intents/client/vector-submit-review";
 import type { IntentRequest } from "@intents/command/fill/prepare";
@@ -26,7 +26,7 @@ import {
 } from "@/devnet/errors";
 import { type OwnerTextSignature, signOwnerText } from "@/devnet/owner";
 import { landAsPayer, type Payer, routeOf } from "@/devnet/payer";
-import { confirm, sendTransaction } from "@/devnet/rpc";
+import { confirm, multipleAccounts, sendTransaction } from "@/devnet/rpc";
 import { readScope } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
 import {
@@ -41,7 +41,7 @@ import {
 } from "@/devnet/vector";
 import {
   approveVectorRelay,
-  migrationSetups,
+  guardRegistrationsOf,
   reviewSignatureBuffer,
   reviewVectorText,
   signatureBufferOf,
@@ -123,6 +123,10 @@ export const WITHOUT_RELAY_HINT = "send it without the relay";
 /// The Vector account signs a `Migrate`, so the system wallet cannot pay its rent. The relayer never
 /// pays rent, so the owner's wallet pays for a `Migrate`.
 const MIGRATE_INTERFACE = "chewing.glass/vector.migrate@";
+/// A follow can register the wallet with the guards of the followed scope, which the relayer does not
+/// pay. A new wallet's vault also holds no SOL for the relay fee yet.
+const FOLLOW_INTERFACE = "chewing.glass/scope.follow@";
+const GUARD_REGISTRATION_COUNTER_POSITION = 4;
 
 /// Plans `intent` for the session's account. Each new key signs the relayed transaction beside Kora.
 export function plan(
@@ -162,36 +166,33 @@ export async function planIntents(
       intent,
       setups
     );
-  if (migrates) return prepared(false);
+  const follows = intents.some(({ interface: name }) => name.startsWith(FOLLOW_INTERFACE));
+  if (migrates || follows) return prepared(false);
 
   return postQuantum === undefined ? prepared(true) : relayedOrDirect(prepared, newKeys);
 }
 
-/// The setups that the service can put before the Verify. Only a `Migrate` to another scope has
-/// them: the new scope or the guard counter, which the page builds from its own reads.
+/// The setups that the service puts before the Verify: the registration with each guard of a
+/// followed scope whose counter the wallet does not have, which the page builds from its own reads.
 async function setupsBeforeVerify(
   intents: readonly IntentRequest[],
   session: Session
 ): Promise<ExpectedInstruction[][]> {
-  const migrate = intents.find(({ interface: name }) => name.startsWith(MIGRATE_INTERFACE));
-  const targetScope = migrate?.inputs.scope;
-  const current = session.wallet.scope;
-  const staying =
-    typeof targetScope === "string" ? current.address === targetScope : current.kind === "own";
-  if (migrate === undefined || staying) return [[]];
+  const follow = intents.find(({ interface: name }) => name.startsWith(FOLLOW_INTERFACE));
+  const followed = follow?.inputs.follows;
+  if (typeof followed !== "string") return [[]];
 
-  // The service registers the wallet with the first guard of a shared scope only.
-  const target: CreateScope =
-    typeof targetScope === "string"
-      ? {
-          kind: "shared",
-          address: targetScope,
-          guard: (await readScope(targetScope)).guards[0] ?? null,
-        }
-      : { kind: "own" };
   const payer = session.postQuantum?.payer.address ?? session.owner.address;
+  const scope = { address: followed, guards: (await readScope(followed)).guards };
+  const registrations = await guardRegistrationsOf(scope, payer, session.wallet.vault);
+  const counters = registrations.map(
+    ({ accounts }) =>
+      accounts[GUARD_REGISTRATION_COUNTER_POSITION]?.address ??
+      fail({ kind: "wallet", reason: "A guard registration names no counter." })
+  );
+  const held = await multipleAccounts(counters);
 
-  return migrationSetups(target, payer, session.wallet.vault);
+  return [registrations.filter((_, at) => held[at] === null)];
 }
 
 /// The service relays an ML-DSA-44 text. When it refuses the relay, the page plans a text without

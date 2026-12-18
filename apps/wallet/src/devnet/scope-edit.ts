@@ -1,16 +1,12 @@
-// The actions of the scope page. Each action is one text that the owner signs. An edit runs the
-// scope intents together in one `execute`. A move runs the Vector `Migrate` that puts the wallet in
-// its own scope or in a shared one.
+// The actions of the scope page. Each action is one text that the owner signs, and it runs the
+// scope intents together in one `execute`. A wallet joins or leaves a shared scope with a follow.
 
 import type { IntentRequest } from "@intents/command/fill/prepare";
 
 import { fail } from "@/devnet/errors";
 import { type Planned, planIntents, run, signPlanned } from "@/devnet/intent";
-import { migrateIntent } from "@/devnet/rotation";
 import { SCOPE_LOCK_LABEL, type ScopeLock } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
-import { type IdentityScope, OWN_SCOPE, scopeOf } from "@/devnet/vector";
-import { chooseScope, recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
 
 /// A change of the scope, each one a registry intent that the scope's authority signs.
 export type ScopeEdit =
@@ -24,10 +20,9 @@ export type ScopeEdit =
   | { kind: "setAuthority"; authority: string };
 
 /// What one signed text does to the wallet's scope.
-export type ScopeAction =
-  | { kind: "edit"; edits: readonly ScopeEdit[] }
-  | { kind: "useOwn" }
-  | { kind: "join"; scope: string };
+export interface ScopeAction {
+  edits: readonly ScopeEdit[];
+}
 
 /// The order that one text runs its edits in. An added rule exists before a removal can empty the
 /// scope, the lock tightens after the changes that it would refuse, and the authority changes last
@@ -178,81 +173,25 @@ export function lockPermits(lock: ScopeLock, edit: ScopeEdit): boolean {
 }
 
 /// The intents of `action`, which the owner signs as one text.
-export function actionIntents(session: Session, action: ScopeAction): IntentRequest[] {
-  switch (action.kind) {
-    case "edit":
-      return composedEdits(action.edits).map((edit) =>
-        intentOf(session, session.wallet.scope.address, edit)
-      );
-    case "useOwn":
-      return [migrateIntent(session, session.owner.address, OWN_SCOPE)];
-    case "join":
-      return [
-        migrateIntent(session, session.owner.address, { kind: "shared", address: action.scope }),
-      ];
-    default:
-      return action satisfies never;
-  }
-}
+export const actionIntents = (session: Session, action: ScopeAction): IntentRequest[] =>
+  composedEdits(action.edits).map((edit) => intentOf(session, session.wallet.scope.address, edit));
 
-/// The text of `action` for the owner to review. A move needs an Ed25519 owner, because the
-/// `Migrate` names the owner's 32-byte key.
+/// The text of `action` for the owner to review.
 export async function planScopeAction(session: Session, action: ScopeAction): Promise<Planned> {
-  if (action.kind !== "edit" && session.postQuantum !== undefined)
-    return fail({ kind: "wallet", reason: "A move to another scope needs an Ed25519 owner." });
-
   const [first, ...rest] = actionIntents(session, action);
   if (first === undefined) return fail({ kind: "wallet", reason: "Choose a change first." });
 
   return planIntents([first, ...rest], session, []);
 }
 
-export interface Landed {
-  signature: string;
-  /// The session after the action. A move changes the wallet's scope.
-  session: Session;
-}
-
-/// Signs the reviewed text and runs it.
-export async function landScopeAction(
-  session: Session,
-  action: ScopeAction,
-  planned: Planned
-): Promise<Landed> {
+/// Signs the reviewed text and runs it. Answers the signature of the landed transaction.
+export async function landScopeAction(session: Session, planned: Planned): Promise<string> {
   const signature = await signPlanned(planned, session);
   const ran = await run(planned, session, signature, []);
-  const landed =
-    ran.signatures.at(-1) ?? fail({ kind: "wallet", reason: "The relay landed no scope change." });
 
-  switch (action.kind) {
-    case "edit":
-      return { signature: landed, session };
-    case "useOwn":
-      return { signature: landed, session: await moved(session, OWN_SCOPE) };
-    case "join":
-      return {
-        signature: landed,
-        session: await moved(session, { kind: "shared", address: action.scope }),
-      };
-    default:
-      return action satisfies never;
-  }
-}
-
-/// The session of the same wallet after a Migrate put it in `scope`. The wallet keeps its address
-/// and its vault.
-async function moved(session: Session, scope: IdentityScope): Promise<Session> {
-  const { wallet, owner } = session;
-  const next = { ...wallet, scope: await scopeOf(scope, wallet.vault), migrated: true };
-  if (scope.kind === "shared") chooseScope(owner.address, scope.address);
-  recordWallet(owner.address, wallet.address);
-  rememberActiveWallet(owner.address, wallet.address);
-
-  return {
-    ...session,
-    wallet: next,
-    wallets: session.wallets.map((entry) => (entry.address === wallet.address ? next : entry)),
-  };
+  return (
+    ran.signatures.at(-1) ?? fail({ kind: "wallet", reason: "The relay landed no scope change." })
+  );
 }
 
 /// What the edit form holds before the owner reviews it.

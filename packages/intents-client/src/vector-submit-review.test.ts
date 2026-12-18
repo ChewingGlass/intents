@@ -1,12 +1,15 @@
 import { readFileSync } from "node:fs";
 import { Verifier } from "@intents/verifier";
 import { beforeAll, describe, expect, it } from "vitest";
-import { base58, fromBase58 } from "#/encoding";
+import { base58 } from "#/encoding";
 import { account, PAYER, v1Message } from "#/test-messages";
 import type { DecodedInstruction } from "#/v1-message";
-import { DEVNET_VECTOR_PROGRAMS, type ExpectedInstruction } from "#/vector-create-review";
 import {
-  migrationSetups,
+  DEVNET_VECTOR_PROGRAMS,
+  type ExpectedInstruction,
+  guardRegistrations,
+} from "#/vector-create-review";
+import {
   reviewVectorSubmit,
   VectorSubmitRefused,
   type VectorSubmitRequest,
@@ -15,6 +18,7 @@ import {
 const PROGRAMS = DEVNET_VECTOR_PROGRAMS;
 const OWNER = PAYER;
 const address = (byte: number) => base58(new Uint8Array(32).fill(byte));
+const FOLLOWED = { address: address(20), guards: [{ program: address(21), config: address(22) }] };
 const WALLET = address(11);
 const SYSTEM_WALLET = address(12);
 const RECIPIENT = address(13);
@@ -138,12 +142,14 @@ describe("reviewVectorSubmit accepts", () => {
     expect(() => reviewVectorSubmit(buffered)).not.toThrow();
   });
 
-  it("a Migrate setup that the page built, before the Verify", async () => {
-    const setups = await migrationSetups(verifier, PROGRAMS, { kind: "own" }, OWNER, SYSTEM_WALLET);
-    const [, [ownScope] = []] = setups;
-    if (ownScope === undefined) throw new Error("setup");
+  it("a guard registration that the page built, before the Verify", async () => {
+    const [registration] = guardRegistrations(verifier, FOLLOWED, OWNER, SYSTEM_WALLET);
+    if (registration === undefined) throw new Error("setup");
+    const setups = [[], [registration]];
 
-    expect(() => reviewVectorSubmit({ ...request([ownScope, ...honest()]), setups })).not.toThrow();
+    expect(() =>
+      reviewVectorSubmit({ ...request([registration, ...honest()]), setups })
+    ).not.toThrow();
     expect(() => reviewVectorSubmit({ ...request(honest()), setups })).not.toThrow();
   });
 });
@@ -222,52 +228,22 @@ describe("reviewVectorSubmit refuses", () => {
     refuses({ ...request(honest()), submitted: "AAAA" }, /does not decode/);
   });
 
-  it("a Migrate setup that the page did not build", async () => {
-    const setups = await migrationSetups(verifier, PROGRAMS, { kind: "own" }, OWNER, SYSTEM_WALLET);
-    const [, [ownScope] = []] = setups;
-    if (ownScope === undefined) throw new Error("setup");
+  it("a guard registration that the page did not build", async () => {
+    const [registration] = guardRegistrations(verifier, FOLLOWED, OWNER, SYSTEM_WALLET);
+    if (registration === undefined) throw new Error("setup");
+    const setups = [[], [registration]];
     const elsewhere: ExpectedInstruction = {
-      ...ownScope,
-      accounts: ownScope.accounts.map((each, at) =>
+      ...registration,
+      accounts: registration.accounts.map((each, at) =>
         at === 3 ? account(ATTACKER, false, true) : each
       ),
     };
 
     refuses({ ...request([elsewhere, ...honest()]), setups }, /instruction 1/);
-    refuses({ ...request([ownScope, ...honest()]), setups: [[]] }, /other instructions/);
+    refuses({ ...request([registration, ...honest()]), setups: [[]] }, /other instructions/);
   });
 
   it("with an error that names the refusal type", () => {
     expect(() => reviewVectorSubmit(request([...honest(), drain]))).toThrow(VectorSubmitRefused);
-  });
-});
-
-describe("migrationSetups", () => {
-  it("offers no setup for an unguarded shared scope, and the registration for a guarded one", async () => {
-    const shared = { kind: "shared", address: address(20) } as const;
-    const guard = { program: address(21), config: address(22) };
-
-    expect(
-      await migrationSetups(verifier, PROGRAMS, { ...shared, guard: null }, OWNER, SYSTEM_WALLET)
-    ).toEqual([[]]);
-    const guarded = await migrationSetups(
-      verifier,
-      PROGRAMS,
-      { ...shared, guard },
-      OWNER,
-      SYSTEM_WALLET
-    );
-
-    expect(guarded.map((choice) => choice.map(({ program }) => program))).toEqual([
-      [],
-      [guard.program],
-    ]);
-    const counter = verifier.programAddress(guard.program, [
-      new TextEncoder().encode("breaker"),
-      fromBase58(shared.address),
-      fromBase58(SYSTEM_WALLET),
-    ]);
-
-    expect(guarded[1]?.[0]?.accounts[4]?.address).toBe(counter);
   });
 });

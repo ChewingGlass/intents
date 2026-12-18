@@ -44,18 +44,6 @@ export function ownScopeAddress(vault: string): Promise<string> {
   return programAddress(REGISTRY, [utf8("scope"), fromBase58(vault)]);
 }
 
-/// The scope account that `scope` names for the wallet with system wallet `vault`.
-export async function scopeOf(scope: IdentityScope, vault: string): Promise<WalletScope> {
-  switch (scope.kind) {
-    case "own":
-      return { kind: "own", address: await ownScopeAddress(vault) };
-    case "shared":
-      return scope;
-    default:
-      return scope satisfies never;
-  }
-}
-
 /// A Vector account of the owner's key. `vault` is its system PDA, which holds the funds and owns the
 /// label book.
 export interface VectorWallet {
@@ -86,7 +74,6 @@ const Created = z.object({
   messageBytes: z.string().optional(),
   messages: z.array(z.string()).optional(),
   scope: z.string(),
-  scopeKind: z.enum(["own", "shared"]),
   index: z.number().int(),
 });
 
@@ -112,7 +99,7 @@ export interface VectorPreview {
   /// The unsigned transaction as v1 base64, which the page's review checks against the text.
   message: string;
   /// What the transaction also runs without the owner's signature: permissionless setup of fixed
-  /// content that a Migrate needs, such as the creation of the wallet's own scope.
+  /// content, such as the registration with a guard of a followed scope.
   alsoRuns: string[];
 }
 
@@ -232,13 +219,13 @@ async function confirmedScope(
 }
 
 /// The messages that open the wallet at `index`, in the order that they land. The payer signs and
-/// pays each one: the owner's wallet for an Ed25519 owner, and the page's payer otherwise. An own
-/// scope sends no `scope`, and the service creates the scope with the first message. The page
+/// pays each one: the owner's wallet for an Ed25519 owner, and the page's payer otherwise. The first
+/// message creates the own scope, and registers the wallet with each guard of `follows`. The page
 /// rebuilds the transactions that it expects and refuses the service's on any difference.
 export async function createWallet(
   route: OwnerRoute,
   index: number,
-  scope: IdentityScope,
+  follows: string | null,
   payer: string,
   fundLamports?: bigint
 ): Promise<{ wallet: VectorWallet; messages: string[] }> {
@@ -250,7 +237,7 @@ export async function createWallet(
         scheme: route.scheme,
         payer,
         index,
-        ...(scope.kind === "shared" ? { scope: scope.address } : {}),
+        ...(follows === null ? {} : { follows }),
         ...(fundLamports === undefined ? {} : { fundLamports: String(fundLamports) }),
       },
       Created
@@ -261,12 +248,9 @@ export async function createWallet(
   if (messages.length === 0)
     throw new Error("The service returned no message that opens the wallet.");
 
-  // The service registers a wallet of a shared scope with the scope's first guard only.
   const own = await reviewVectorCreate({
-    scope:
-      scope.kind === "own"
-        ? scope
-        : { ...scope, guard: (await readScope(scope.address)).guards[0] ?? null },
+    follows:
+      follows === null ? null : { address: follows, guards: (await readScope(follows)).guards },
     owner: ownerOf(route),
     index,
     payer,
@@ -276,7 +260,6 @@ export async function createWallet(
   if (
     created.wallet !== own.wallet ||
     created.systemWallet !== own.systemWallet ||
-    created.scopeKind !== scope.kind ||
     created.scope !== own.scope
   )
     throw new Error("The service named another wallet than the key derives.");
@@ -285,7 +268,7 @@ export async function createWallet(
     wallet: {
       address: own.wallet,
       vault: own.systemWallet,
-      scope: { kind: scope.kind, address: own.scope },
+      scope: { kind: "own", address: own.scope },
       index,
       migrated: false,
     },
@@ -302,12 +285,12 @@ export interface ScopeSetupChoice {
   guardLamports: string | null;
 }
 
-/// The transactions that create a shared scope and open a wallet under it, in the order that they
-/// land.
+/// The transactions that create a shared scope and open a wallet with its own scope, in the order
+/// that they land. The wallet's first text follows the shared scope `follows`.
 export async function createScopedWallet(
   owner: string,
   choice: ScopeSetupChoice
-): Promise<{ wallet: VectorWallet; messages: string[] }> {
+): Promise<{ wallet: VectorWallet; follows: string; messages: string[] }> {
   const setup = await serviceCall(() =>
     servicePost(
       "/v1/vector-wallets/setup",
@@ -340,10 +323,11 @@ export async function createScopedWallet(
     wallet: {
       address: own.wallet,
       vault: own.systemWallet,
-      scope: { kind: "shared", address: own.scope },
+      scope: { kind: "own", address: own.ownScope },
       index: choice.walletIndex,
       migrated: false,
     },
+    follows: own.scope,
     messages: setup.messageBytes,
   };
 }

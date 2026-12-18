@@ -6,11 +6,11 @@ import { base58, fromBase58, toBase64 } from "#/encoding";
 import type { DecodedInstruction } from "#/v1-message";
 import {
   type CreateOwner,
-  type CreateScope,
   DEVNET_VECTOR_PROGRAMS,
   deriveVectorWallet,
+  type FollowedScope,
   reviewVectorCreate,
-  scopeGuardOf,
+  scopeGuardsOf,
   VectorCreateRefused,
   type VectorCreateRequest,
 } from "#/vector-create-review";
@@ -32,11 +32,10 @@ beforeAll(async () => {
   );
 });
 
-/// The addresses that a test derives with the verifier module, without the review.
-function derive(owner: Uint8Array, verifierProgram: string, scope: CreateScope, index: number) {
+/// The addresses that a test derives with the verifier module, without the review. The tail names
+/// the own scope.
+function derive(owner: Uint8Array, verifierProgram: string, index: number) {
   const tail = new Uint8Array(35);
-  tail[0] = scope.kind === "own" ? 0 : 1;
-  if (scope.kind === "shared") tail.set(fromBase58(scope.address), 1);
   new DataView(tail.buffer).setUint16(33, index, true);
   const seed = new Uint8Array(
     createHash("sha256").update(fromBase58(verifierProgram)).update(owner).update(tail).digest()
@@ -59,7 +58,7 @@ interface Honest {
 
 function honest(
   owner: CreateOwner,
-  scope: CreateScope,
+  follows: FollowedScope | null,
   { index = 0, funding = FUNDING as bigint | null } = {}
 ): Honest {
   const key =
@@ -68,7 +67,7 @@ function honest(
       : Uint8Array.from(Buffer.from(owner.publicKey, "base64"));
   const verifierProgram =
     owner.scheme === "ed25519" ? PROGRAMS.ed25519Verifier : PROGRAMS.mlDsa44Verifier;
-  const { wallet, systemWallet, tail } = derive(key, verifierProgram, scope, index);
+  const { wallet, systemWallet, tail } = derive(key, verifierProgram, index);
   const ownScope = verifier.programAddress(PROGRAMS.registry, [
     new TextEncoder().encode("scope"),
     fromBase58(systemWallet),
@@ -109,34 +108,29 @@ function honest(
     ],
     data: discriminator,
   };
-  const guardTarget = scope.kind === "shared" ? scope.guard : null;
-  const registration =
-    scope.kind === "shared" && guardTarget !== null
-      ? [
-          {
-            program: guardTarget.program,
-            accounts: [
-              account(PAYER, true, true),
-              account(scope.address, false, false),
-              account(guardTarget.config, false, false),
-              account(systemWallet, false, false),
-              account(
-                verifier.programAddress(guardTarget.program, [
-                  new TextEncoder().encode("breaker"),
-                  fromBase58(scope.address),
-                  fromBase58(systemWallet),
-                ]),
-                false,
-                true
-              ),
-              account(SYSTEM, false, false),
-            ],
-            data: new TextEncoder().encode("ScopeReg"),
-          },
-        ]
-      : [];
+  const registrations = (follows?.guards ?? []).map((guard) => ({
+    program: guard.program,
+    accounts: [
+      account(PAYER, true, true),
+      account(follows?.address ?? "", false, false),
+      account(guard.config, false, false),
+      account(systemWallet, false, false),
+      account(
+        verifier.programAddress(guard.program, [
+          new TextEncoder().encode("breaker"),
+          fromBase58(follows?.address ?? ""),
+          fromBase58(systemWallet),
+        ]),
+        false,
+        true
+      ),
+      account(SYSTEM, false, false),
+    ],
+    data: new TextEncoder().encode("ScopeReg"),
+  }));
   const first = [
-    ...(scope.kind === "own" ? [createOwnScope] : registration),
+    createOwnScope,
+    ...registrations,
     ...(funding === null ? [] : [transfer]),
     initialize,
   ];
@@ -146,7 +140,7 @@ function honest(
     request: {
       programs: PROGRAMS,
       owner,
-      scope,
+      follows,
       index,
       payer: PAYER,
       fundLamports: funding,
@@ -172,36 +166,35 @@ const GUARD = {
   config: base58(new Uint8Array(32).fill(3)),
 };
 
+const UNGUARDED: FollowedScope = { address: SHARED_SCOPE, guards: [] };
+const GUARDED: FollowedScope = { address: SHARED_SCOPE, guards: [GUARD] };
+
 const ED25519: CreateOwner = { scheme: "ed25519", key: ED25519_KEY };
 const ML_DSA_44: CreateOwner = { scheme: "mlDsa44", publicKey: ML_DSA_KEY };
 
 describe("reviewVectorCreate accepts the honest create", () => {
   it.each([
-    ["an Ed25519 owner with an own scope", ED25519, { kind: "own" } as CreateScope],
-    [
-      "an Ed25519 owner with a shared scope",
-      ED25519,
-      { kind: "shared", address: SHARED_SCOPE, guard: null } as CreateScope,
-    ],
-    ["an ML-DSA-44 owner", ML_DSA_44, { kind: "own" } as CreateScope],
-  ])("for %s", async (_name, owner, scope) => {
-    const create = honest(owner, scope, { index: 4 });
+    ["an Ed25519 owner", ED25519, null],
+    ["an Ed25519 owner that follows a shared scope", ED25519, UNGUARDED],
+    ["an ML-DSA-44 owner", ML_DSA_44, null],
+  ])("for %s", async (_name, owner, follows) => {
+    const create = honest(owner, follows, { index: 4 });
     const reviewed = await reviewVectorCreate(verifier, create.request);
 
     expect(reviewed.wallet).toBe(create.wallet);
     expect(reviewed.systemWallet).toBe(create.systemWallet);
   });
 
-  it("for a guarded shared scope, with the guard registration", async () => {
-    const scope: CreateScope = { kind: "shared", address: SHARED_SCOPE, guard: GUARD };
-    const create = honest(ED25519, scope);
+  it("for a guarded shared scope, with a registration for each guard", async () => {
+    const twoGuards = { ...GUARDED, guards: [GUARD, { ...GUARD, program: SHARED_SCOPE }] };
+    const create = honest(ED25519, twoGuards);
 
-    expect(create.instructions[0]).toHaveLength(3);
+    expect(create.instructions[0]).toHaveLength(5);
     await expect(reviewVectorCreate(verifier, create.request)).resolves.toBeDefined();
   });
 
   it("without a funding transfer when the page asks for none", async () => {
-    const create = honest(ED25519, { kind: "own" }, { funding: null });
+    const create = honest(ED25519, null, { funding: null });
 
     await expect(reviewVectorCreate(verifier, create.request)).resolves.toBeDefined();
   });
@@ -211,7 +204,7 @@ describe("reviewVectorCreate accepts the honest create", () => {
     const reviewedEd25519 = await reviewVectorCreate(verifier, {
       programs: PROGRAMS,
       owner: { scheme: "ed25519", key: ed25519.owner },
-      scope: { kind: "own" },
+      follows: null,
       index: ed25519.index,
       payer: ed25519.payer,
       fundLamports: BigInt(ed25519.fundLamports),
@@ -220,7 +213,7 @@ describe("reviewVectorCreate accepts the honest create", () => {
     const reviewedMlDsa44 = await reviewVectorCreate(verifier, {
       programs: PROGRAMS,
       owner: { scheme: "mlDsa44", publicKey: mlDsa44.publicKey },
-      scope: { kind: "own" },
+      follows: null,
       index: mlDsa44.index,
       payer: mlDsa44.payer,
       fundLamports: BigInt(mlDsa44.fundLamports),
@@ -269,13 +262,13 @@ describe("reviewVectorCreate refuses", () => {
     expect(reviewVectorCreate(verifier, request)).rejects.toThrow(reason);
 
   it("a changed funding amount", async () => {
-    const create = honest(ED25519, { kind: "own" });
+    const create = honest(ED25519, null);
 
     await refuses({ ...create.request, fundLamports: FUNDING + 1n }, /funding transfer/);
   });
 
   it("a changed funding recipient", async () => {
-    const create = honest(ED25519, { kind: "own" });
+    const create = honest(ED25519, null);
     const [scope, transfer, initialize] = create.instructions[0] ?? [];
     if (scope === undefined || transfer === undefined || initialize === undefined)
       throw new Error("setup");
@@ -291,7 +284,7 @@ describe("reviewVectorCreate refuses", () => {
   });
 
   it("an extra instruction", async () => {
-    const create = honest(ED25519, { kind: "own" });
+    const create = honest(ED25519, null);
     const drain = {
       program: SYSTEM,
       accounts: [account(PAYER, true, true), account(SHARED_SCOPE, false, true)],
@@ -305,7 +298,7 @@ describe("reviewVectorCreate refuses", () => {
   });
 
   it("a changed identity", async () => {
-    const create = honest(ED25519, { kind: "own" });
+    const create = honest(ED25519, null);
     const [scope, transfer, initialize] = create.instructions[0] ?? [];
     if (scope === undefined || transfer === undefined || initialize === undefined)
       throw new Error("setup");
@@ -329,10 +322,7 @@ describe("reviewVectorCreate refuses", () => {
       /Vector Initialize/
     );
     await refuses({ ...create.request, index: 1 }, /create_own_scope/);
-    await refuses(
-      { ...create.request, scope: { kind: "shared", address: SHARED_SCOPE, guard: null } },
-      /holds 3 instructions/
-    );
+    await refuses({ ...create.request, follows: GUARDED }, /holds 3 instructions/);
     await refuses(
       { ...create.request, owner: { scheme: "ed25519", key: base58(new Uint8Array(32).fill(8)) } },
       /create_own_scope/
@@ -340,7 +330,7 @@ describe("reviewVectorCreate refuses", () => {
   });
 
   it("a wrong program id", async () => {
-    const create = honest(ED25519, { kind: "own" });
+    const create = honest(ED25519, null);
     const [scope, transfer, initialize] = create.instructions[0] ?? [];
     if (scope === undefined || transfer === undefined || initialize === undefined)
       throw new Error("setup");
@@ -369,7 +359,7 @@ describe("reviewVectorCreate refuses", () => {
   });
 
   it("a message with another signer, a priority fee, or a budget above the bounds", async () => {
-    const create = honest(ED25519, { kind: "own" });
+    const create = honest(ED25519, null);
     const list = create.instructions[0] ?? [];
     const replace = (message: string): VectorCreateRequest => ({
       ...create.request,
@@ -382,33 +372,38 @@ describe("reviewVectorCreate refuses", () => {
   });
 
   it("a guard registration that the scope does not require, or one that the scope requires and lacks", async () => {
-    const guarded = honest(ED25519, { kind: "shared", address: SHARED_SCOPE, guard: GUARD });
-    const unguarded = { kind: "shared", address: SHARED_SCOPE, guard: null } as const;
-
-    await refuses({ ...guarded.request, scope: unguarded }, /holds 3 instructions/);
     await refuses(
-      { ...honest(ED25519, unguarded).request, scope: { ...unguarded, guard: GUARD } },
-      /holds 2 instructions/
+      { ...honest(ED25519, GUARDED).request, follows: UNGUARDED },
+      /holds 4 instructions/
+    );
+    await refuses(
+      { ...honest(ED25519, UNGUARDED).request, follows: GUARDED },
+      /holds 3 instructions/
     );
   });
 
   it("a guard registration with another counter", async () => {
-    const create = honest(ED25519, { kind: "shared", address: SHARED_SCOPE, guard: GUARD });
-    const [registration, transfer, initialize] = create.instructions[0] ?? [];
-    if (registration === undefined || transfer === undefined || initialize === undefined)
+    const create = honest(ED25519, GUARDED);
+    const [scope, registration, transfer, initialize] = create.instructions[0] ?? [];
+    if (
+      scope === undefined ||
+      registration === undefined ||
+      transfer === undefined ||
+      initialize === undefined
+    )
       throw new Error("setup");
     const accounts = registration.accounts.map((a, at) =>
       at === 4 ? { ...a, address: PAYER === SYSTEM ? SYSTEM : SHARED_SCOPE } : a
     );
 
     await refuses(
-      withMessage(create, 0, [{ ...registration, accounts }, transfer, initialize]),
+      withMessage(create, 0, [scope, { ...registration, accounts }, transfer, initialize]),
       /guard registration/
     );
   });
 
   it("a missing or extra ML-DSA-44 message, and bytes that are no v1 message", async () => {
-    const create = honest(ML_DSA_44, { kind: "own" });
+    const create = honest(ML_DSA_44, null);
 
     await refuses(
       { ...create.request, messages: create.request.messages.slice(0, 2) },
@@ -431,7 +426,7 @@ describe("reviewVectorCreate refuses", () => {
   });
 
   it("an error that names the refusal type", async () => {
-    const create = honest(ED25519, { kind: "own" });
+    const create = honest(ED25519, null);
 
     await expect(
       reviewVectorCreate(verifier, { ...create.request, fundLamports: 1n })
@@ -439,7 +434,7 @@ describe("reviewVectorCreate refuses", () => {
   });
 });
 
-describe("scopeGuardOf", () => {
+describe("scopeGuardsOf", () => {
   const scopeAccount = (guards: number, program: number, config: number) => {
     const data = new Uint8Array(382);
     data.set([212, 27, 141, 63, 221, 164, 102, 214]);
@@ -450,13 +445,15 @@ describe("scopeGuardOf", () => {
     return data;
   };
 
-  it("reads the first guard of a scope, and none for a scope without one", () => {
-    expect(scopeGuardOf(scopeAccount(1, 4, 3))).toEqual(GUARD);
-    expect(scopeGuardOf(scopeAccount(0, 0, 0))).toBeNull();
+  it("reads every guard of a scope, and none for a scope without one", () => {
+    expect(scopeGuardsOf(scopeAccount(1, 4, 3))).toEqual([GUARD]);
+    expect(scopeGuardsOf(scopeAccount(2, 4, 3))).toHaveLength(2);
+    expect(scopeGuardsOf(scopeAccount(0, 0, 0))).toEqual([]);
   });
 
   it("refuses bytes that are no scope", () => {
-    expect(() => scopeGuardOf(new Uint8Array(382))).toThrow(VectorCreateRefused);
-    expect(() => scopeGuardOf(new Uint8Array(10))).toThrow(VectorCreateRefused);
+    expect(() => scopeGuardsOf(new Uint8Array(382))).toThrow(VectorCreateRefused);
+    expect(() => scopeGuardsOf(new Uint8Array(10))).toThrow(VectorCreateRefused);
+    expect(() => scopeGuardsOf(scopeAccount(5, 4, 3))).toThrow(VectorCreateRefused);
   });
 });

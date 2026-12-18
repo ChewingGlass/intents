@@ -12,8 +12,6 @@ import {
   createScopedWallet,
   createWallet,
   discoverWallets,
-  type IdentityScope,
-  OWN_SCOPE,
   type VectorWallet,
 } from "@/devnet/vector";
 import {
@@ -104,15 +102,16 @@ export async function openFirstWallet(
   owner: OwnerSigner,
   access?: PostQuantumAccess
 ): Promise<VectorWallet> {
-  return openWallet(owner, 0, OWN_SCOPE, access);
+  return openWallet(owner, 0, null, access);
 }
 
-/// Opens the account at `index` under `scope`, and records it so that discovery lists it. The
-/// create sends `fundLamports` to the vault, so that the vault pays the rent of its first text.
+/// Opens the account at `index`, registered with each guard of `follows`, and records it so that
+/// discovery lists it. The create sends `fundLamports` to the vault, so that the vault pays the rent
+/// of its first text.
 export async function openWallet(
   owner: OwnerSigner,
   index: number,
-  scope: IdentityScope,
+  follows: string | null,
   access?: PostQuantumAccess,
   fundLamports?: bigint
 ): Promise<VectorWallet> {
@@ -120,7 +119,7 @@ export async function openWallet(
   const { wallet, messages } = await createWallet(
     routeOf(owner, access),
     index,
-    scope,
+    follows,
     payer,
     fundLamports
   );
@@ -195,20 +194,20 @@ export function actingAs(session: Session, wallet: VectorWallet): Session {
   return { ...session, wallet };
 }
 
-/// Creates a scope with `rules` and opens the account at index 0 under it. The scope's authority
-/// is the new account, so the account changes its own scope later. The owner's wallet signs and
-/// pays each transaction.
+/// Creates a scope with `rules` and opens the account at index 0. The scope's authority is the new
+/// account, so the account changes the scope later. The owner's wallet signs and pays each
+/// transaction. The new account joins the scope `follows` with its first text.
 export async function openScopedWallet(
   session: Session,
   rules: readonly string[],
   guardLamports: string | null
-): Promise<Session> {
+): Promise<{ session: Session; follows: string }> {
   const { owner } = session;
   if (session.postQuantum !== undefined)
     return fail({ kind: "wallet", reason: "A scope of an ML-DSA-44 owner is not supported yet." });
 
   const scopeIndex = chosenScopes(owner.address).length;
-  const { wallet, messages } = await createScopedWallet(owner.address, {
+  const { wallet, follows, messages } = await createScopedWallet(owner.address, {
     scopeIndex,
     walletIndex: 0,
     rules,
@@ -216,9 +215,9 @@ export async function openScopedWallet(
   });
   for (const message of messages) await sendCompiledFromWallet(owner, message);
 
-  chooseScope(owner.address, wallet.scope.address);
+  chooseScope(owner.address, follows);
   recordWallet(owner.address, wallet.address);
   rememberActiveWallet(owner.address, wallet.address);
 
-  return { owner, wallet, wallets: [...session.wallets, wallet] };
+  return { session: { owner, wallet, wallets: [...session.wallets, wallet] }, follows };
 }

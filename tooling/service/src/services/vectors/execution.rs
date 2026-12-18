@@ -34,6 +34,7 @@ use super::slot::holds_inline_signature;
 use super::state::{MigrationTarget, Pending};
 
 const MIGRATE_INTERFACE: &str = "chewing.glass/vector.migrate";
+const FOLLOW_INTERFACE: &str = "chewing.glass/scope.follow";
 
 /// The default time from the Clock to a text's end. The owner reads the text and approves it in a
 /// wallet within this time.
@@ -46,7 +47,9 @@ pub(crate) struct Create {
     #[serde(default)]
     scheme: Scheme,
     payer: String,
-    scope: Option<String>,
+    /// A shared scope that the wallet's first text follows. The create registers the wallet with
+    /// each guard of that scope.
+    follows: Option<String>,
     index: u16,
     /// Lamports that the create sends from the payer to the system wallet. The wallet then pays the
     /// rent of its first signed text, such as the label book that opens the bunker.
@@ -82,30 +85,23 @@ pub(crate) struct Submit {
 pub(crate) async fn create(service: &Service, request: Create) -> Result<Value, ServiceError> {
     let key = request.scheme.parse_key(&request.owner)?;
     let payer = address(&request.payer)?;
-    let scope = match request.scope.as_deref() {
-        Some(text) => VectorScope::Shared(address(text)?),
-        None => VectorScope::Own,
-    };
     let programs = VectorPrograms::for_cluster(service.cluster);
     let verifier = request.scheme.verifier(&programs);
-    let tail = VectorIdentityTail { scope, index: request.index };
+    let tail = VectorIdentityTail { scope: VectorScope::Own, index: request.index };
     let wallet = derive_wallet(&programs.core, &verifier, &key, tail).map_err(refused)?;
-    let scope_address = scope_address(&scope, &wallet.system)?;
+    let scope_address = scope_address(&VectorScope::Own, &wallet.system)?;
     let steps = initialize_steps(programs, verifier, payer, &key, tail).map_err(refused)?;
-    let mut preamble = match scope {
-        VectorScope::Own => vec![super::setup::own_scope_creation(payer, wallet.system)?],
-        VectorScope::Shared(_) => {
-            let policy = scope_policy(service, scope_address, ScopeKind::Shared, wallet.system).await?;
-
-            policy
-                .guards
-                .into_iter()
-                .map(|guard| super::setup::guard_registration(payer, policy.governing, wallet.system, guard))
-                .collect()
+    let followed = request.follows.as_deref().map(address).transpose()?;
+    let guards = match followed {
+        Some(scope) => {
+            scope_policy(service, scope, ScopeKind::Shared, wallet.system).await?.registrations(payer, wallet.system)
         }
+        None => Vec::new(),
     };
     let funding = request.fund_lamports.as_ref().map(JsonInteger::number).transpose()?.filter(|lamports| *lamports > 0);
-    preamble.extend(funding.map(|lamports| super::setup::system_transfer(payer, wallet.system, lamports)));
+    let funding = funding.map(|lamports| super::setup::system_transfer(payer, wallet.system, lamports));
+    let mut preamble: Vec<Instruction> =
+        [super::setup::own_scope_creation(payer, wallet.system)?].into_iter().chain(guards).chain(funding).collect();
     let recent = service.chain.latest_blockhash().await?;
     let messages = steps
         .into_iter()
@@ -129,7 +125,6 @@ pub(crate) async fn create(service: &Service, request: Create) -> Result<Value, 
         "lastValidBlockHeight": recent.last_valid_block_height,
         "index": tail.index,
         "scope": base58(&scope_address),
-        "scopeKind": ScopeKind::of(&scope),
     });
 
     Ok(match (request.scheme, messages.as_slice()) {
@@ -204,7 +199,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     if migration.is_some() {
         plan.labels = None;
     }
-    let setup = migration_setup(service, &wallet, &plan).await?;
+    let preamble = follow_setup(service, &wallet, &plan, request.relay).await?;
     let now = chain_time(service).await?;
     let issued_at = now.saturating_sub(CLOCK_SKEW_SECONDS);
     let plan_terms =
@@ -235,7 +230,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     };
     let mut call = vector_transaction(&planned, &wallet, &terms).map_err(refused)?;
     if scheme == Scheme::MlDsa44 {
-        let sized = submitted_transaction(&call.transaction, request.relay, &setup.instructions);
+        let sized = submitted_transaction(&call.transaction, request.relay, &preamble);
         if !holds_inline_signature(&sized, !tables.is_empty())? {
             let relay_payer = request.relay.then(|| relay_quote(service)).transpose()?.map(|quote| quote.payer);
             let writer = buffer_writer(relay_payer, signature_writer, call.transaction.fee_payer)?;
@@ -272,7 +267,10 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         "signer": scheme.key_text(&call.key),
         "wallet": base58(&vector),
         "systemWallet": base58(&wallet.addresses.system),
-        "alsoRuns": setup.descriptions(),
+        "alsoRuns": match preamble.is_empty() {
+            true => Vec::new(),
+            false => vec!["Registers the wallet with each guard of the followed scope."],
+        },
     });
     let pending = Pending {
         call,
@@ -280,7 +278,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         verifier: wallet.verifier,
         vector,
         migration,
-        preamble: setup.instructions,
+        preamble,
         saved: Instant::now(),
         tables,
     };
@@ -715,6 +713,16 @@ pub(super) async fn scope_policy(
     Ok(ScopePolicy { governing, maximum_age, guards: guards.map_err(refused)? })
 }
 
+impl ScopePolicy {
+    /// The registration of `system` with each guard, which `payer` pays.
+    fn registrations(&self, payer: Address, system: Address) -> Vec<Instruction> {
+        self.guards
+            .iter()
+            .map(|guard| super::setup::guard_registration(payer, self.governing, system, *guard))
+            .collect()
+    }
+}
+
 /// The registry account of a scope, or the reason it is not one.
 pub(super) async fn scope_account(
     service: &Service,
@@ -736,88 +744,46 @@ pub(super) async fn scope_account(
     Ok(account)
 }
 
-/// The permissionless instructions that a Migrate needs before it runs, and what each one does.
-/// They have fixed content, so the signed text does not name them. `prepare` lists them in `alsoRuns`.
-#[derive(Default)]
-struct MigrationSetup {
-    instructions: Vec<Instruction>,
-    own_scope: bool,
-    guard_counter: bool,
-}
-
-impl MigrationSetup {
-    fn descriptions(&self) -> Vec<&'static str> {
-        [
-            (self.own_scope, "Creates the wallet's own scope with the registry defaults."),
-            (self.guard_counter, "Registers the wallet with the guard of the shared scope."),
-        ]
-        .into_iter()
-        .filter_map(|(runs, text)| runs.then_some(text))
-        .collect()
-    }
-}
-
-/// A Migrate moves the wallet to a scope that must exist, or the wallet cannot verify a text
-/// afterwards. A missing own scope and a missing guard counter are created in the same transaction,
-/// because anyone may create them and their content is fixed. A shared scope that is not a registry
-/// scope is refused.
-async fn migration_setup(
+/// The registration with each guard of a followed scope that the wallet does not have yet. The
+/// wallet's next text needs them. Anyone may register, and the content is fixed, so the signed text
+/// does not name them. The fee payer pays them, so a relayed follow that needs one is refused.
+async fn follow_setup(
     service: &Service,
     wallet: &VectorWallet<'_>,
     plan: &PlanRequest,
-) -> Result<MigrationSetup, ServiceError> {
-    let migrations: Vec<_> =
-        plan.intents.iter().filter(|intent| intent.interface.split('@').next() == Some(MIGRATE_INTERFACE)).collect();
-    let [migration] = migrations.as_slice() else {
-        return match migrations.is_empty() {
-            true => Ok(MigrationSetup::default()),
-            false => Err(refused("a flow holds at most one Migrate")),
+    relay: bool,
+) -> Result<Vec<Instruction>, ServiceError> {
+    let follows: Vec<&Value> = plan
+        .intents
+        .iter()
+        .filter(|intent| intent.interface.split('@').next() == Some(FOLLOW_INTERFACE))
+        .filter_map(|intent| intent.inputs.get("follows").filter(|scope| !scope.is_null()))
+        .collect();
+    let [follows] = follows.as_slice() else {
+        return match follows.is_empty() {
+            true => Ok(Vec::new()),
+            false => Err(refused("a text follows at most one scope")),
         };
     };
 
-    let fee_payer = plan
-        .payers
-        .as_ref()
-        .and_then(|payers| payers.fee.as_deref())
-        .ok_or_else(|| refused("a Migrate needs an external fee payer"))?;
-    let payer = address(fee_payer)?;
+    let scope = address(follows.as_str().ok_or_else(|| refused("the followed scope is a base58 address"))?)?;
     let system = wallet.addresses.system;
-    let target = match migration.inputs.get("scope").filter(|scope| !scope.is_null()) {
-        None => VectorScope::Own,
-        Some(text) => {
-            VectorScope::Shared(address(text.as_str().ok_or_else(|| refused("the scope is a base58 address"))?)?)
-        }
+    let policy = scope_policy(service, scope, ScopeKind::Shared, system).await?;
+    let counters: Vec<Address> = policy.guards.iter().map(|guard| guard.counter).collect();
+    let held = service.chain.accounts(&counters, Freshness::Uncached).await?;
+    let missing = ScopePolicy {
+        guards: policy.guards.iter().zip(held).filter(|(_, held)| held.is_none()).map(|(guard, _)| *guard).collect(),
+        ..policy
     };
-    if target == wallet.tail.scope {
-        return Ok(MigrationSetup::default());
+    if missing.guards.is_empty() {
+        return Ok(Vec::new());
     }
 
-    let scope = scope_address(&target, &system)?;
-    match target {
-        VectorScope::Own => {
-            let held = service.chain.accounts(&[scope], Freshness::Uncached).await?.into_iter().next().flatten();
-            match held {
-                None => Ok(MigrationSetup {
-                    instructions: vec![super::setup::own_scope_creation(payer, system)?],
-                    own_scope: true,
-                    guard_counter: false,
-                }),
-                Some(_) => scope_account(service, &scope, ScopeKind::Own).await.map(|_| MigrationSetup::default()),
-            }
-        }
-        VectorScope::Shared(_) => {
-            let policy = scope_policy(service, scope, ScopeKind::Shared, system).await?;
-            let counters: Vec<Address> = policy.guards.iter().map(|guard| guard.counter).collect();
-            let held = service.chain.accounts(&counters, Freshness::Uncached).await?;
-            let missing = policy.guards.iter().zip(held).filter(|(_, held)| held.is_none());
-            let instructions: Vec<Instruction> = missing
-                .map(|(guard, _)| super::setup::guard_registration(payer, policy.governing, system, *guard))
-                .collect();
-            let guard_counter = !instructions.is_empty();
+    let payer = plan.payers.as_ref().and_then(|payers| payers.fee.as_deref()).filter(|_| !relay);
+    let payer = payer
+        .ok_or_else(|| refused("the guard registration of a follow needs a fee payer; send it without the relay"))?;
 
-            Ok(MigrationSetup { instructions, own_scope: false, guard_counter })
-        }
-    }
+    Ok(missing.registrations(address(payer)?, system))
 }
 
 #[cfg(test)]
@@ -873,15 +839,6 @@ mod tests {
             intents_registry_client::own_scope_address(&system).ok()
         );
         assert_ne!(scope_address(&VectorScope::Own, &system).ok(), scope_address(&VectorScope::Own, &shared).ok());
-    }
-
-    #[test]
-    fn a_migration_setup_names_each_instruction_that_it_adds() {
-        assert!(MigrationSetup::default().descriptions().is_empty());
-
-        let both = MigrationSetup { instructions: Vec::new(), own_scope: true, guard_counter: true };
-
-        assert_eq!(both.descriptions().len(), 2);
     }
 
     #[test]

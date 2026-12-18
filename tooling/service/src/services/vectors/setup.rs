@@ -40,7 +40,7 @@ pub(crate) async fn setup(service: &Service, request: Setup) -> Result<Value, Se
     let payer = address(&request.owner)?;
     let scope = find_program_address(&[SCOPE_SEED, &payer.0, &request.scope_index.to_le_bytes()], &REGISTRY_PROGRAM)
         .map_err(|error| refused(error.to_string()))?;
-    let tail = VectorIdentityTail { scope: VectorScope::Shared(scope), index: request.wallet_index };
+    let tail = VectorIdentityTail { scope: VectorScope::Own, index: request.wallet_index };
     let programs = VectorPrograms::for_cluster(service.cluster);
     let wallet = derive_wallet(&programs.core, &programs.ed25519, &payer.0, tail).map_err(refused)?;
     let limit = request
@@ -74,7 +74,6 @@ pub(crate) async fn setup(service: &Service, request: Setup) -> Result<Value, Se
         "wallet": base58(&wallet.vector),
         "systemWallet": base58(&wallet.system),
         "scope": base58(&scope),
-        "scopeKind": super::execution::ScopeKind::Shared,
         "index": tail.index,
         "messageBytes": messages,
     }))
@@ -117,7 +116,7 @@ impl ScopeSetup {
         limit: Option<NonZeroU64>,
     ) -> Result<Vec<Vec<Instruction>>, ServiceError> {
         let mut stages = vec![vec![create]];
-        let mut finish = Vec::new();
+        let mut finish = vec![own_scope_creation(self.payer, self.wallet)?];
         if let Some((config, limit)) = self.config.zip(limit) {
             let counter = find_program_address(&[GUARD_COUNTER_SEED, &self.scope.0, &self.wallet.0], &GUARD)
                 .map_err(|error| refused(error.to_string()))?;

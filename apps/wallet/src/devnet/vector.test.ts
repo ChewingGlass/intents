@@ -12,7 +12,7 @@ const service = vi.hoisted(() => ({
 const review = vi.hoisted(() => ({
   requests: [] as unknown[],
   setups: [] as unknown[],
-  result: { wallet: "", systemWallet: "", scope: "" },
+  result: { wallet: "", systemWallet: "", scope: "" } as Record<string, string>,
   refusal: null as Error | null,
 }));
 
@@ -80,20 +80,13 @@ beforeEach(() => {
 });
 
 /// What the service answers for the wallet that the key derives.
-async function answerFor(scope: import("@/devnet/vector").IdentityScope, index: number) {
-  const { deriveWallet, scopeOf } = await import("@/devnet/vector");
-  const wallet = await deriveWallet({ owner: ED25519_OWNER, scope, index });
-  const named = await scopeOf(scope, wallet.vault);
-  review.result = { wallet: wallet.address, systemWallet: wallet.vault, scope: named.address };
+async function answerFor(index: number) {
+  const { deriveWallet, ownScopeAddress } = await import("@/devnet/vector");
+  const wallet = await deriveWallet({ owner: ED25519_OWNER, scope: { kind: "own" }, index });
+  const scope = await ownScopeAddress(wallet.vault);
+  review.result = { wallet: wallet.address, systemWallet: wallet.vault, scope };
 
-  return {
-    wallet: wallet.address,
-    systemWallet: wallet.vault,
-    messageBytes: "bQ==",
-    index,
-    scope: named.address,
-    scopeKind: named.kind,
-  };
+  return { wallet: wallet.address, systemWallet: wallet.vault, messageBytes: "bQ==", index, scope };
 }
 
 describe("the identity of a wallet", () => {
@@ -111,7 +104,7 @@ describe("the identity of a wallet", () => {
   });
 
   it("puts the own scope at the registry account of the vault", async () => {
-    const { deriveWallet, ownScopeAddress, scopeOf } = await import("@/devnet/vector");
+    const { deriveWallet, ownScopeAddress } = await import("@/devnet/vector");
     const { vault } = await deriveWallet({
       owner: ED25519_OWNER,
       scope: { kind: "own" },
@@ -119,20 +112,16 @@ describe("the identity of a wallet", () => {
     });
 
     expect(fromBase58(await ownScopeAddress(vault))).toHaveLength(32);
-    expect(await scopeOf({ kind: "own" }, vault)).toEqual({
-      kind: "own",
-      address: await ownScopeAddress(vault),
-    });
   });
 });
 
 describe("creating a wallet", () => {
-  it("sends no scope for an own scope", async () => {
+  it("sends no followed scope for a wallet that follows none", async () => {
     const { createWallet } = await import("@/devnet/vector");
-    const answer = await answerFor({ kind: "own" }, 0);
+    const answer = await answerFor(0);
     service.answer = () => answer;
 
-    const { wallet } = await createWallet(ROUTE, 0, { kind: "own" }, OWNER);
+    const { wallet } = await createWallet(ROUTE, 0, null, OWNER);
 
     expect(posts.calls).toHaveLength(1);
     expect(posts.calls[0]?.path).toBe("/v1/vector-wallets/create");
@@ -142,19 +131,19 @@ describe("creating a wallet", () => {
       payer: OWNER,
       index: 0,
     });
-    expect(wallet.scope.kind).toBe("own");
+    expect(wallet.scope).toEqual({ kind: "own", address: answer.scope });
   });
 
-  it("sends the address of a shared scope", async () => {
+  it("sends the shared scope to follow, and keeps the own scope", async () => {
     const { createWallet } = await import("@/devnet/vector");
-    const shared = { kind: "shared", address: SHARED } as const;
-    const answer = await answerFor(shared, 0);
+    const answer = await answerFor(0);
     service.answer = () => answer;
 
-    const { wallet } = await createWallet(ROUTE, 0, shared, OWNER);
+    const { wallet } = await createWallet(ROUTE, 0, SHARED, OWNER);
 
-    expect(posts.calls[0]?.body).toMatchObject({ scope: SHARED });
-    expect(wallet.scope).toEqual({ kind: "shared", address: SHARED });
+    expect(posts.calls[0]?.body).toMatchObject({ follows: SHARED });
+    expect(wallet.scope).toEqual({ kind: "own", address: answer.scope });
+    expect(review.requests[0]).toMatchObject({ follows: { address: SHARED, guards: [] } });
   });
 
   it("shows the refusal of the service for a missing scope", async () => {
@@ -163,32 +152,32 @@ describe("creating a wallet", () => {
       throw new ServiceError(404, "scope_missing", "The scope account does not exist.", null);
     };
 
-    await expect(
-      createWallet(ROUTE, 0, { kind: "shared", address: SHARED }, OWNER)
-    ).rejects.toMatchObject({ failure: { message: "The scope account does not exist." } });
+    await expect(createWallet(ROUTE, 0, SHARED, OWNER)).rejects.toMatchObject({
+      failure: { message: "The scope account does not exist." },
+    });
   });
 
-  it("refuses an answer that names another scope than the request", async () => {
+  it("refuses an answer that names another scope than the page derives", async () => {
     const { createWallet } = await import("@/devnet/vector");
-    const answer = { ...(await answerFor({ kind: "own" }, 0)), scopeKind: "shared" };
+    const answer = { ...(await answerFor(0)), scope: SHARED };
     service.answer = () => answer;
 
-    await expect(createWallet(ROUTE, 0, { kind: "own" }, OWNER)).rejects.toThrow(
+    await expect(createWallet(ROUTE, 0, null, OWNER)).rejects.toThrow(
       /another wallet than the key derives/
     );
   });
 
   it("has the page review the create messages with its own values", async () => {
     const { createWallet } = await import("@/devnet/vector");
-    const answer = await answerFor({ kind: "own" }, 2);
+    const answer = await answerFor(2);
     service.answer = () => answer;
 
-    await createWallet(ROUTE, 2, { kind: "own" }, SHARED, 12_345n);
+    await createWallet(ROUTE, 2, null, SHARED, 12_345n);
 
     expect(review.requests).toEqual([
       {
         owner: { scheme: "ed25519", key: OWNER },
-        scope: { kind: "own" },
+        follows: null,
         index: 2,
         payer: SHARED,
         fundLamports: 12_345n,
@@ -197,24 +186,13 @@ describe("creating a wallet", () => {
     ]);
   });
 
-  it("has the page read the guard of a shared scope for the review", async () => {
-    const { createWallet } = await import("@/devnet/vector");
-    const shared = { kind: "shared", address: SHARED } as const;
-    const answer = await answerFor(shared, 0);
-    service.answer = () => answer;
-
-    await createWallet(ROUTE, 0, shared, OWNER);
-
-    expect(review.requests[0]).toMatchObject({ scope: { ...shared, guard: null } });
-  });
-
   it("does not return messages that the review refuses", async () => {
     const { createWallet } = await import("@/devnet/vector");
-    const answer = await answerFor({ kind: "own" }, 0);
+    const answer = await answerFor(0);
     service.answer = () => answer;
     review.refusal = new Error("the funding transfer changed");
 
-    await expect(createWallet(ROUTE, 0, { kind: "own" }, OWNER, 1n)).rejects.toThrow(
+    await expect(createWallet(ROUTE, 0, null, OWNER, 1n)).rejects.toThrow(
       /funding transfer changed/
     );
   });
@@ -299,9 +277,9 @@ describe("creating a scope and its first wallet", () => {
   it("has the page review the setup messages with its own request", async () => {
     const { createScopedWallet } = await import("@/devnet/vector");
     service.answer = () => answer;
-    review.result = { wallet: "wallet", systemWallet: "vault", scope: "scope" };
+    review.result = { wallet: "wallet", systemWallet: "vault", scope: "scope", ownScope: "own" };
 
-    const { wallet, messages } = await createScopedWallet(OWNER, CHOICE);
+    const { wallet, follows, messages } = await createScopedWallet(OWNER, CHOICE);
 
     expect(review.setups).toEqual([
       {
@@ -314,7 +292,8 @@ describe("creating a scope and its first wallet", () => {
       },
     ]);
     expect(wallet).toMatchObject({ address: "wallet", vault: "vault", index: 1 });
-    expect(wallet.scope).toEqual({ kind: "shared", address: "scope" });
+    expect(wallet.scope).toEqual({ kind: "own", address: "own" });
+    expect(follows).toBe("scope");
     expect(messages).toEqual(["bQ==", "bg=="]);
   });
 

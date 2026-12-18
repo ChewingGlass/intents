@@ -41,20 +41,23 @@ export type CreateOwner =
   | { scheme: "mlDsa44"; publicKey: string };
 
 /// The guard program and config that a scope account names. The page reads them from the scope
-/// account through its own RPC, because a wallet in a guarded scope registers with the guard.
+/// account through its own RPC, because a wallet that follows a guarded scope registers with each guard.
 export interface GuardTarget {
   program: string;
   config: string;
 }
 
-export type CreateScope =
-  | { kind: "own" }
-  | { kind: "shared"; address: string; guard: GuardTarget | null };
+/// A shared scope that a new wallet follows, with every guard that the scope account names.
+export interface FollowedScope {
+  address: string;
+  guards: readonly GuardTarget[];
+}
 
 export interface VectorCreateRequest {
   programs: VectorPrograms;
   owner: CreateOwner;
-  scope: CreateScope;
+  /// The shared scope that the wallet's first text follows, or `null`.
+  follows: FollowedScope | null;
   index: number;
   payer: string;
   /// The lamports that the page asked the create to send to the system wallet, or `null` for none.
@@ -114,19 +117,16 @@ export async function reviewVectorCreate(
     deriver,
     programs,
     request.owner,
-    request.scope,
+    { kind: "own" },
     request.index
   );
-  const ownScope = deriver.programAddress(programs.registry, [
-    utf8("scope"),
-    fromBase58(systemWallet),
-  ]);
-  const scopeDefaults = deriver.programAddress(programs.registry, [utf8("scope defaults")]);
+  const ownScope = await ownScopeOf(deriver, programs.registry, payer, systemWallet);
 
   const first = [
-    ...(request.scope.kind === "own"
-      ? [await createOwnScope(programs.registry, payer, systemWallet, ownScope, scopeDefaults)]
-      : guardRegistration(deriver, request.scope, payer, systemWallet)),
+    ownScope.creation,
+    ...(request.follows === null
+      ? []
+      : guardRegistrations(deriver, request.follows, payer, systemWallet)),
     ...(request.fundLamports === null || request.fundLamports === 0n
       ? []
       : [systemTransfer(payer, systemWallet, request.fundLamports)]),
@@ -154,11 +154,7 @@ export async function reviewVectorCreate(
     reviewMessage(position, message, payer, instructions);
   });
 
-  return {
-    wallet,
-    systemWallet,
-    scope: request.scope.kind === "own" ? ownScope : request.scope.address,
-  };
+  return { wallet, systemWallet, scope: ownScope.address };
 }
 
 export interface OwnerKey {
@@ -275,83 +271,94 @@ export function vectorInstruction(
   };
 }
 
-export async function createOwnScope(
+/// The own scope of the wallet, and the permissionless instruction that creates it.
+export async function ownScopeOf(
+  deriver: AddressDeriver,
   registry: string,
   payer: string,
-  systemWallet: string,
-  ownScope: string,
-  scopeDefaults: string
-): Promise<ExpectedInstruction> {
+  systemWallet: string
+): Promise<{ address: string; creation: ExpectedInstruction }> {
+  const ownScope = deriver.programAddress(registry, [utf8("scope"), fromBase58(systemWallet)]);
+  const scopeDefaults = deriver.programAddress(registry, [utf8("scope defaults")]);
   const discriminator = (await sha256(utf8("global:create_own_scope"))).slice(0, 8);
 
   return {
-    name: "registry create_own_scope",
-    program: registry,
-    accounts: [
-      signerWritable(payer),
-      readonly(systemWallet),
-      readonly(scopeDefaults),
-      writable(ownScope),
-      readonly(SYSTEM_PROGRAM),
-    ],
-    data: discriminator,
+    address: ownScope,
+    creation: {
+      name: "registry create_own_scope",
+      program: registry,
+      accounts: [
+        signerWritable(payer),
+        readonly(systemWallet),
+        readonly(scopeDefaults),
+        writable(ownScope),
+        readonly(SYSTEM_PROGRAM),
+      ],
+      data: discriminator,
+    },
   };
 }
 
-/// A wallet in a guarded shared scope registers a counter with the guard. An unguarded scope needs
-/// no instruction.
-export function guardRegistration(
+/// A wallet that follows a shared scope registers a counter with each guard of the scope.
+export function guardRegistrations(
   deriver: AddressDeriver,
-  scope: Extract<CreateScope, { kind: "shared" }>,
+  scope: FollowedScope,
   payer: string,
   systemWallet: string
 ): ExpectedInstruction[] {
-  if (scope.guard === null) return [];
+  return scope.guards.map((guard) => ({
+    name: "guard registration",
+    program: guard.program,
+    accounts: [
+      signerWritable(payer),
+      readonly(scope.address),
+      readonly(guard.config),
+      readonly(systemWallet),
+      writable(guardCounter(deriver, scope.address, guard, systemWallet)),
+      readonly(SYSTEM_PROGRAM),
+    ],
+    data: utf8("ScopeReg"),
+  }));
+}
 
-  const counter = deriver.programAddress(scope.guard.program, [
+/// The counter of `systemWallet` at `guard` of the scope `scope`.
+export const guardCounter = (
+  deriver: AddressDeriver,
+  scope: string,
+  guard: GuardTarget,
+  systemWallet: string
+): string =>
+  deriver.programAddress(guard.program, [
     utf8(GUARD_COUNTER_SEED),
-    fromBase58(scope.address),
+    fromBase58(scope),
     fromBase58(systemWallet),
   ]);
-
-  return [
-    {
-      name: "guard registration",
-      program: scope.guard.program,
-      accounts: [
-        signerWritable(payer),
-        readonly(scope.address),
-        readonly(scope.guard.config),
-        readonly(systemWallet),
-        writable(counter),
-        readonly(SYSTEM_PROGRAM),
-      ],
-      data: utf8("ScopeReg"),
-    },
-  ];
-}
 
 const SCOPE_ACCOUNT_DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
 const SCOPE_GUARD_COUNT_OFFSET = 8 + 111;
 const SCOPE_FIRST_GUARD_OFFSET = 8 + 118;
+const SCOPE_GUARD_BYTES = 64;
+const MAX_SCOPE_GUARDS = 4;
 const SCOPE_HEADER_END = 382;
 
-/// The first guard of a registry scope account, or `null` for a scope without one. Throws on bytes
-/// that are no scope account.
-export function scopeGuardOf(data: Uint8Array): GuardTarget | null {
+/// Every guard of a registry scope account. Throws on bytes that are no scope account.
+export function scopeGuardsOf(data: Uint8Array): GuardTarget[] {
   if (
     data.length < SCOPE_HEADER_END ||
-    SCOPE_ACCOUNT_DISCRIMINATOR.some((byte, at) => data[at] !== byte)
+    SCOPE_ACCOUNT_DISCRIMINATOR.some((byte, at) => data[at] !== byte) ||
+    (data[SCOPE_GUARD_COUNT_OFFSET] ?? 0) > MAX_SCOPE_GUARDS
   ) {
     throw new VectorCreateRefused("the scope account is not a registry scope");
   }
 
-  if (data[SCOPE_GUARD_COUNT_OFFSET] === 0) return null;
+  return Array.from({ length: data[SCOPE_GUARD_COUNT_OFFSET] ?? 0 }, (_, slot) => {
+    const at = SCOPE_FIRST_GUARD_OFFSET + slot * SCOPE_GUARD_BYTES;
 
-  const program = data.slice(SCOPE_FIRST_GUARD_OFFSET, SCOPE_FIRST_GUARD_OFFSET + 32);
-  const config = data.slice(SCOPE_FIRST_GUARD_OFFSET + 32, SCOPE_FIRST_GUARD_OFFSET + 64);
-
-  return { program: base58(program), config: base58(config) };
+    return {
+      program: base58(data.slice(at, at + 32)),
+      config: base58(data.slice(at + 32, at + 64)),
+    };
+  });
 }
 
 function systemTransfer(

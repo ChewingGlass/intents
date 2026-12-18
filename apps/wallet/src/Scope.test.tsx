@@ -54,7 +54,7 @@ function renderPage() {
 }
 
 describe("the scope page", () => {
-  it("offers the edit of an own scope and the move to a shared one", () => {
+  it("offers the edit of an own scope, which can follow a shared scope", () => {
     state.kind = "own";
     state.authority = VAULT;
     renderPage();
@@ -64,8 +64,7 @@ describe("the scope page", () => {
     expect(
       (screen.getByRole("button", { name: "Review the change" }) as HTMLButtonElement).disabled
     ).toBe(false);
-    expect(screen.queryByRole("button", { name: "Use the own scope" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Join a shared scope" })).toBeTruthy();
+    expect(screen.getByLabelText("Followed scope")).toBeTruthy();
   });
 
   it("names the authority of a shared scope that another account governs and disables the edit", () => {
@@ -78,6 +77,5 @@ describe("the scope page", () => {
     expect(
       (screen.getByRole("button", { name: "Review the change" }) as HTMLButtonElement).disabled
     ).toBe(true);
-    expect(screen.getByRole("button", { name: "Use the own scope" })).toBeTruthy();
   });
 });

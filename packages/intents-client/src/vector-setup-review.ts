@@ -1,5 +1,6 @@
-// The page's review of the transactions that create a shared scope and its first wallet. The page
-// builds the transactions from its own request, and it refuses any difference.
+// The page's review of the transactions that create a shared scope and its first wallet. The wallet
+// has its own scope, and its first signed text follows the shared scope. The page builds the
+// transactions from its own request, and it refuses any difference.
 
 import { fromBase58 } from "#/encoding";
 import { concat } from "#/transaction-layout";
@@ -8,8 +9,9 @@ import {
   deriveVectorWallet,
   type ExpectedInstruction,
   type GuardTarget,
-  guardRegistration,
+  guardRegistrations,
   INITIALIZE,
+  ownScopeOf,
   readonly,
   reviewMessage,
   SYSTEM_PROGRAM,
@@ -54,7 +56,9 @@ export interface ScopeSetupRequest {
 export interface ReviewedScopeSetup {
   wallet: string;
   systemWallet: string;
+  /// The shared scope that the wallet follows.
   scope: string;
+  ownScope: string;
 }
 
 /// Derives the scope and the wallet from the owner key and the indexes, then compares each message
@@ -74,9 +78,10 @@ export async function reviewScopeSetup(
     deriver,
     programs,
     { scheme: "ed25519", key: payer },
-    { kind: "shared", address: scope },
+    { kind: "own" },
     request.walletIndex
   );
+  const ownScope = await ownScopeOf(deriver, programs.registry, payer, systemWallet);
   const guard = guardOf(deriver, request, scope, guardProgram);
   const registry = programs.registry;
   const change = { registry, payer, scope, pending: scopeChange(deriver, registry, scope) };
@@ -87,12 +92,13 @@ export async function reviewScopeSetup(
     ...tail,
   ]);
   const finish = [
+    ownScope.creation,
     ...(guard === null
       ? []
       : [
-          ...guardRegistration(
+          ...guardRegistrations(
             deriver,
-            { kind: "shared", address: scope, guard: guard.target },
+            { address: scope, guards: [guard.target] },
             payer,
             systemWallet
           ),
@@ -122,7 +128,7 @@ export async function reviewScopeSetup(
     reviewMessage(position, message, payer, instructions);
   });
 
-  return { wallet, systemWallet, scope };
+  return { wallet, systemWallet, scope, ownScope: ownScope.address };
 }
 
 interface ScopeGuard {

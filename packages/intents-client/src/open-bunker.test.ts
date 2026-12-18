@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bunkerName, openBunkerFunding, openBunkerPlan, permitsBunkerOpen } from "./open-bunker";
+import { bunkerName, openBunkerFunding, openBunkerPlan } from "./open-bunker";
 
 const DEFAULTS = ["org:solana.org", "org:chewing.glass"];
 
@@ -53,18 +53,6 @@ describe("openBunkerFunding", () => {
     expect(openBunkerFunding({ labelBook: 100n, entry: 10n, addedEntries: 2 })).toBe(
       120n + 5_000_000n
     );
-  });
-});
-
-describe("permitsBunkerOpen", () => {
-  it("accepts the organization, the interface and the implementation", () => {
-    expect(permitsBunkerOpen(["org:chewing.glass"])).toBe(true);
-    expect(permitsBunkerOpen(["interface:chewing.glass/bunker.open@^1"])).toBe(true);
-    expect(permitsBunkerOpen(["impl:chewing.glass/intents.bunker.open@1.0.0"])).toBe(true);
-  });
-
-  it("refuses a scope that names neither", () => {
-    expect(permitsBunkerOpen(["org:solana.org", "org:ore.com"])).toBe(false);
   });
 });
 

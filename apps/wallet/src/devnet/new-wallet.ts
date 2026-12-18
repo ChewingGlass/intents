@@ -1,7 +1,8 @@
 // A new wallet and the scope that it starts under. The default choice opens the wallet with its own
 // scope, which holds the registry's default entries. A custom choice opens it the same way, and the
 // one text that opens the bunker also widens and narrows the entries. An existing choice opens the
-// wallet under a shared scope that someone else governs. A resumed custom choice signs only the edit.
+// wallet the same way, and the open text follows a shared scope that someone else governs. A resumed
+// custom choice signs only the edit.
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
 import { ownScopeEditPlan, scopeEntryChanges } from "@intents/client/own-scope";
@@ -16,7 +17,7 @@ import { ENTRY_LENGTH } from "@/devnet/scope";
 import { entryRefusal } from "@/devnet/scope-entries";
 import { accountToStart, findWallets, type Session } from "@/devnet/session";
 import { sendFromWallet, transfer } from "@/devnet/transfer";
-import { OWN_SCOPE, type VectorWallet } from "@/devnet/vector";
+import type { VectorWallet } from "@/devnet/vector";
 import { chooseScope, recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
 
 export type NewWalletScope =
@@ -40,11 +41,7 @@ export async function openFirstWalletUnder(
 ): Promise<Session> {
   switch (choice.kind) {
     case "default":
-      return sessionOf(
-        owner,
-        existing ?? (await openBunker(owner, { index: 0, scope: OWN_SCOPE }, access)),
-        access
-      );
+      return sessionOf(owner, existing ?? (await openBunker(owner, { index: 0 }, access)), access);
     case "existing":
       return sessionOf(
         owner,
@@ -93,7 +90,7 @@ async function openShared(
   if (fromBase58(address).length !== 32)
     return fail({ kind: "wallet", reason: "A scope address is 32 bytes in base58." });
 
-  const wallet = await openBunker(owner, { index: 0, scope: { kind: "shared", address } }, access);
+  const wallet = await openBunker(owner, { index: 0, follows: address }, access);
   chooseScope(owner.address, address);
   recordWallet(owner.address, wallet.address);
 
@@ -110,7 +107,7 @@ async function openCustom(
   if (refusal !== null) return fail({ kind: "wallet", reason: refusal });
 
   if (existing === null) {
-    const created = await openBunker(owner, { index: 0, scope: OWN_SCOPE, entries }, access);
+    const created = await openBunker(owner, { index: 0, entries }, access);
 
     return sessionOf(owner, created, access);
   }

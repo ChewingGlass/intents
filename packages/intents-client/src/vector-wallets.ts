@@ -12,9 +12,9 @@ import { fromBase64, toBase64 } from "#/encoding";
 import { vectorEnvelope } from "#/owner-signature";
 import { post } from "#/service";
 import {
-  type CreateScope,
+  type FollowedScope,
   reviewVectorCreate,
-  scopeGuardOf,
+  scopeGuardsOf,
   vectorProgramsOf,
 } from "#/vector-create-review";
 import { guardCapOf, reviewScopeSetup, SCOPE_GUARD_PROGRAM } from "#/vector-setup-review";
@@ -30,8 +30,8 @@ export interface VectorPage {
   chain: string;
   /// A page without a review cannot sign a text.
   review?: VectorTextReview;
-  /// The bytes of an account from the page's own RPC, or `null` when it does not exist. A create in
-  /// a shared scope reads the scope's guard from it.
+  /// The bytes of an account from the page's own RPC, or `null` when it does not exist. A create
+  /// that follows a shared scope reads the scope's guards from it.
   readAccount?(address: string): Promise<Uint8Array | null>;
   send(transaction: Uint8Array): Promise<string>;
 }
@@ -60,6 +60,9 @@ type Opened = {
 };
 
 const SOL = "11111111111111111111111111111111";
+
+/// The texts that the page reviews. `follow` joins the shared scope that the scope field names.
+type Action = "send" | "label" | "follow";
 
 export function mountVectorWallets(root: HTMLElement, page: VectorPage): () => void {
   const panel = new VectorPageController(root, page);
@@ -101,6 +104,7 @@ class VectorPageController {
     const scoped = button("Create scope and wallet", () => this.run(() => this.create(true)));
     const send = button("Review SOL transfer", () => this.run(() => this.prepare("send")));
     const name = button("Review wallet label", () => this.run(() => this.prepare("label")));
+    const follow = button("Review joining the scope", () => this.run(() => this.prepare("follow")));
     this.sign.onclick = () => this.run(() => this.submit());
     this.selected.onchange = () => this.clearPreview();
 
@@ -110,6 +114,7 @@ class VectorPageController {
       field("Wallet index", this.index),
       field("Existing scope address", this.scope),
       create,
+      follow,
       field("New scope index", this.scopeIndex),
       field("Scope rules", this.rules),
       field("Guard cap in lamports", this.limit),
@@ -215,7 +220,7 @@ class VectorPageController {
           rules: setup.rules,
           guardLamports: setup.guardLamports,
         }
-      : { owner, payer: owner, index: walletIndex, scope: this.scope.value || null };
+      : { owner, payer: owner, index: walletIndex, follows: this.scope.value || null };
     const opened = await post<Opened>(this.page.service, route, body);
     const messages = Array.isArray(opened.messageBytes)
       ? opened.messageBytes
@@ -231,11 +236,14 @@ class VectorPageController {
     recordWallet(owner, opened.wallet);
     await this.discover();
     this.selected.value = opened.wallet;
-    this.status.textContent = `Wallet created. Fund ${opened.systemWallet} to send SOL.`;
+    this.status.textContent =
+      this.scope.value === ""
+        ? `Wallet created. Fund ${opened.systemWallet} to send SOL.`
+        : "Wallet created. Review joining the scope, then sign it.";
   }
 
   /// Refuses the service's create messages unless they are the ones that the page builds itself. A
-  /// shared scope is the address that the page sent.
+  /// followed scope is the address that the page sent.
   private async reviewCreate(
     owner: string,
     walletIndex: number,
@@ -251,7 +259,7 @@ class VectorPageController {
     const reviewed = await reviewVectorCreate(review.verifier, {
       programs,
       owner: { scheme: "ed25519", key: owner },
-      scope: await this.createScope(),
+      follows: await this.followedScope(),
       index: walletIndex,
       payer: owner,
       fundLamports: null,
@@ -300,44 +308,23 @@ class VectorPageController {
     }
   }
 
-  private async createScope(): Promise<CreateScope> {
+  private async followedScope(): Promise<FollowedScope | null> {
     const address = this.scope.value;
-    if (address === "") return { kind: "own" };
+    if (address === "") return null;
 
     const account = (await this.page.readAccount?.(address)) ?? null;
     if (account === null)
       throw new Error("The page cannot read the scope account to review the create.");
 
-    return { kind: "shared", address, guard: scopeGuardOf(account) };
+    return { address, guards: scopeGuardsOf(account) };
   }
 
-  private async prepare(action: "send" | "label"): Promise<void> {
+  private async prepare(action: Action): Promise<void> {
     this.clearPreview();
     const wallet = this.wallets.find((entry) => entry.address === this.selected.value);
     if (wallet === undefined) throw new Error("Select a Vector wallet.");
     const payer = this.owner().account.address;
-    const intent =
-      action === "send"
-        ? {
-            interface: "chewing.glass/token.transfer@^1",
-            implementation: "chewing.glass/system.token.transfer@^1",
-            inputs: {
-              from: wallet.systemWallet,
-              to: this.recipient.value,
-              mint: SOL,
-              amount: lamports(this.amount.value),
-            },
-          }
-        : {
-            interface: "chewing.glass/labels.add@^1",
-            implementation: "chewing.glass/intents.labels.add@^1",
-            inputs: {
-              owner: wallet.systemWallet,
-              addresses: [wallet.systemWallet],
-              labels: [this.label.value],
-              kinds: ["wallet"],
-            },
-          };
+    const intent = this.intentOf(action, wallet);
     const review = this.page.review;
     if (review === undefined) throw new Error("This page has no text review, so it cannot sign.");
 
@@ -373,6 +360,45 @@ class VectorPageController {
     this.preview = { ...preview, text: reviewed.text };
     this.text.textContent = reviewed.text;
     this.sign.disabled = false;
+  }
+
+  private intentOf(action: Action, wallet: Wallet) {
+    switch (action) {
+      case "send":
+        return {
+          interface: "chewing.glass/token.transfer@^1",
+          implementation: "chewing.glass/system.token.transfer@^1",
+          inputs: {
+            from: wallet.systemWallet,
+            to: this.recipient.value,
+            mint: SOL,
+            amount: lamports(this.amount.value),
+          },
+        };
+      case "label":
+        return {
+          interface: "chewing.glass/labels.add@^1",
+          implementation: "chewing.glass/intents.labels.add@^1",
+          inputs: {
+            owner: wallet.systemWallet,
+            addresses: [wallet.systemWallet],
+            labels: [this.label.value],
+            kinds: ["wallet"],
+          },
+        };
+      case "follow":
+        return {
+          interface: "chewing.glass/scope.follow@^1",
+          implementation: "chewing.glass/intents.scope.follow@^1",
+          inputs: {
+            authority: wallet.systemWallet,
+            scope: wallet.scope,
+            follows: this.scope.value,
+          },
+        };
+      default:
+        return action satisfies never;
+    }
   }
 
   private async submit(): Promise<void> {

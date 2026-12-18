@@ -1,13 +1,9 @@
 // Opening a bunker: the create transaction, then one signed text that names the wallet in its own
-// label book and, for an own scope with custom entries, edits the scope. The create sends the
-// vault the rent of that text, so opening is one action of the owner.
+// label book and, for custom entries, edits the own scope. A bunker that joins a shared scope
+// follows it in the same text. The create sends the vault the rent of that text, so opening is one
+// action of the owner.
 
-import {
-  LABEL_BOOK_BYTES,
-  openBunkerFunding,
-  openBunkerPlan,
-  permitsBunkerOpen,
-} from "@intents/client/open-bunker";
+import { LABEL_BOOK_BYTES, openBunkerFunding, openBunkerPlan } from "@intents/client/open-bunker";
 import { scopeEntryChanges } from "@intents/client/own-scope";
 import { planIntents, run, signPlanned } from "@/devnet/intent";
 import type { OwnerSigner } from "@/devnet/owner";
@@ -15,7 +11,7 @@ import type { PostQuantumAccess } from "@/devnet/payer";
 import { rentExemption, sleep } from "@/devnet/rpc";
 import { ENTRY_LENGTH, readScope } from "@/devnet/scope";
 import { fundFromWallet, openWallet, type Session } from "@/devnet/session";
-import type { IdentityScope, VectorWallet } from "@/devnet/vector";
+import type { VectorWallet } from "@/devnet/vector";
 import { rememberActiveWallet } from "@/devnet/wallet-records";
 
 const SCOPE_READ_ATTEMPTS = 20;
@@ -23,43 +19,40 @@ const SCOPE_READ_MS = 1500;
 
 export interface BunkerOpening {
   index: number;
-  scope: IdentityScope;
+  /// The shared scope that the bunker follows after the open.
+  follows?: string;
   /// The entries of the own scope after the open, when they are not the defaults.
   entries?: readonly string[];
   /// The label. Without it the bunker is named after its index.
   name?: string;
 }
 
-/// Creates the wallet and opens the bunker. A shared scope that does not permit `bunker.open`
-/// gets no open step, so the wallet keeps the label that its index names.
+/// Creates the wallet and opens the bunker. The own scope rules the open text, because the follow
+/// applies only when the text runs.
 export async function openBunker(
   owner: OwnerSigner,
   opening: BunkerOpening,
   access?: PostQuantumAccess
 ): Promise<VectorWallet> {
-  const { scope, entries } = opening;
-  const sharedRules = scope.kind === "shared" ? await scopeRules(scope.address) : null;
-  const opens = sharedRules === null || permitsBunkerOpen(sharedRules);
-  const funding = opens ? await fundingOf(entries?.length ?? 0) : undefined;
-  const wallet = await openWallet(owner, opening.index, scope, access, funding);
-  if (!opens) return wallet;
-
+  const { follows, entries } = opening;
+  const funding = await fundingOf(entries?.length ?? 0);
+  const wallet = await openWallet(owner, opening.index, follows ?? null, access, funding);
   const session: Session = {
     owner,
     wallet,
     wallets: [wallet],
     ...(access === undefined ? {} : { postQuantum: access }),
   };
-  const current = scope.kind === "own" ? await landedRules(wallet.scope.address) : null;
+  const current = await landedRules(wallet.scope.address);
   const entryRent = await rentExemption(ENTRY_LENGTH);
-  const added =
-    entries === undefined || current === null ? 0 : scopeEntryChanges(current, entries).add.length;
+  const added = entries === undefined ? 0 : scopeEntryChanges(current, entries).add.length;
   const plan = openBunkerPlan({
     systemWallet: wallet.vault,
     index: opening.index,
     ...(opening.name === undefined ? {} : { name: opening.name }),
     payer: access?.payer.address ?? owner.address,
-    ...(entries === undefined || current === null
+    ...(follows === undefined ? {} : { follow: { scope: wallet.scope.address, follows } }),
+    ...(entries === undefined
       ? {}
       : {
           scope: {
@@ -80,19 +73,22 @@ export async function openBunker(
   return wallet;
 }
 
-/// Opens the account at the next free index under `scope`, with its open text, and funds its vault
-/// from the owner's wallet when the wallet can. Answers the session that acts as the new account.
+/// Opens the account at the next free own index, with its open text, and funds its vault from the
+/// owner's wallet when the wallet can. The open text follows `follows`, when the owner names one.
+/// Answers the session that acts as the new account.
 export async function openAnotherBunker(
   session: Session,
-  scope: IdentityScope,
+  follows?: string,
   name?: string
 ): Promise<Session> {
   const { owner } = session;
-  const taken = session.wallets.filter((wallet) => sharesScope(wallet, scope));
-  const index = Math.max(-1, ...taken.map((wallet) => wallet.index)) + 1;
   const wallet = await openBunker(
     owner,
-    { index, scope, ...(name === undefined ? {} : { name }) },
+    {
+      index: nextOwnIndex(session.wallets),
+      ...(follows === undefined ? {} : { follows }),
+      ...(name === undefined ? {} : { name }),
+    },
     session.postQuantum
   );
   await fundFromWallet(owner, wallet, { onNeedsFunds: () => undefined });
@@ -101,12 +97,13 @@ export async function openAnotherBunker(
   return { ...session, wallet, wallets: [...session.wallets, wallet] };
 }
 
-/// Every wallet with an own scope has its own account, so the own scopes share one index line.
-function sharesScope(wallet: VectorWallet, scope: IdentityScope): boolean {
-  return scope.kind === "own"
-    ? wallet.scope.kind === "own"
-    : wallet.scope.kind === "shared" && wallet.scope.address === scope.address;
-}
+/// The index after the highest own index. Every new wallet names its own scope, so the own scopes
+/// share one index line.
+export const nextOwnIndex = (wallets: readonly VectorWallet[]): number =>
+  Math.max(
+    -1,
+    ...wallets.filter((wallet) => wallet.scope.kind === "own").map((wallet) => wallet.index)
+  ) + 1;
 
 async function scopeRules(address: string): Promise<string[]> {
   return (await readScope(address)).rules.map(({ rule }) => rule);

@@ -67,8 +67,7 @@ export function ScopePage(props: {
     <Page title="Scope" description="The intents that this bunker runs.">
       <CurrentScope scope={scope} />
       <EditScope scope={scope} onLanded={props.onLanded} />
-      <MoveScope onLanded={props.onLanded} onOpened={props.onOpened} />
-      <NewScopedWallet onOpened={props.onOpened} />
+      <NewScopedWallet onLanded={props.onLanded} onOpened={props.onOpened} />
     </Page>
   );
 }
@@ -176,15 +175,17 @@ function Warning(props: { children: ReactNode }) {
 }
 
 /// The text of `action`, planned by the service and checked by the page, and the button that signs
-/// it. The owner signs only the text shown here.
+/// it. The owner signs only the text shown here. `session` acts as another account than the page's.
 function Review(props: {
   action: ScopeAction;
   landed: string;
-  onDone: (session: Session) => void;
+  session?: Session;
+  onDone: () => void;
   onCancel: () => void;
   onLanded: (landed: Landed) => void;
 }) {
-  const session = useSession();
+  const current = useSession();
+  const session = props.session ?? current;
   const queryClient = useQueryClient();
   const planned = useQuery({
     queryKey: ["scope-review", session.wallet.address, JSON.stringify(props.action)],
@@ -200,14 +201,13 @@ function Review(props: {
     mutationFn: async () => {
       if (planned.data === undefined) throw new Error("The text is not ready.");
 
-      return landScopeAction(session, props.action, planned.data);
+      return landScopeAction(session, planned.data);
     },
-    onSuccess: ({ signature, session: after }) => {
+    onSuccess: (signature) => {
       props.onLanded(landedOnDevnet(props.landed, signature));
       void queryClient.invalidateQueries({ queryKey: scopeKey(session.wallet.scope.address) });
-      void queryClient.invalidateQueries({ queryKey: scopeKey(after.wallet.scope.address) });
       void queryClient.invalidateQueries({ queryKey: ["plan"] });
-      props.onDone(after);
+      props.onDone();
     },
   });
 
@@ -386,7 +386,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
         <Button
           className="self-start"
           disabled={!governs || ready.edits.length === 0 || ready.problem !== null}
-          onClick={() => setAction({ kind: "edit", edits: ready.edits })}
+          onClick={() => setAction({ edits: ready.edits })}
         >
           Review the change
         </Button>
@@ -508,83 +508,33 @@ function FollowFields(props: {
   );
 }
 
-/// A move runs a `Migrate` to the same key. A bunker in a shared scope can return to its own scope,
-/// which the text creates when it does not exist. Any bunker can join a shared scope that allows
-/// the Vector Migrate intent.
-function MoveScope(props: {
+/// The page creates a scope and a new account, and the account's first text follows the scope.
+function NewScopedWallet(props: {
   onLanded: (landed: Landed) => void;
   onOpened: (session: Session) => void;
 }) {
-  const session = useSession();
-  const [address, setAddress] = useState("");
-  const [action, setAction] = useState<ScopeAction | null>(null);
-  const shared = session.wallet.scope.kind === "shared";
-
-  return (
-    <Card.Root size="sm" className="min-w-0">
-      <Card.Title>Move the bunker</Card.Title>
-      {action === null ? (
-        <>
-          {shared && (
-            <Button
-              className="self-start"
-              variant="secondary"
-              onClick={() => setAction({ kind: "useOwn" })}
-            >
-              Use the own scope
-            </Button>
-          )}
-          <Field.Root>
-            <Field.Label>Shared scope address</Field.Label>
-            <Input
-              id="shared-scope"
-              value={address}
-              placeholder="Scope address"
-              onChange={(e) => setAddress(e.target.value)}
-            />
-            <Field.Description>
-              The shared scope must allow the Vector Migrate intent.
-            </Field.Description>
-          </Field.Root>
-          <Button
-            className="self-start"
-            disabled={address.trim() === ""}
-            onClick={() => setAction({ kind: "join", scope: address.trim() })}
-          >
-            Join a shared scope
-          </Button>
-        </>
-      ) : (
-        <Review
-          action={action}
-          landed={
-            action.kind === "useOwn"
-              ? "Moved the bunker to its own scope"
-              : "Moved the bunker to a shared scope"
-          }
-          onLanded={props.onLanded}
-          onCancel={() => setAction(null)}
-          onDone={(after) => {
-            setAction(null);
-            props.onOpened(after);
-          }}
-        />
-      )}
-    </Card.Root>
-  );
-}
-
-/// A scope is chosen when an account is created, so the page creates a scope and a new account under
-/// it.
-function NewScopedWallet(props: { onOpened: (session: Session) => void }) {
   const session = useSession();
   const [rules, setRules] = useState("org:chewing.glass");
   const [cap, setCap] = useState("");
   const guardLamports = cap.trim() === "" ? null : lamportsOf(cap);
   const opening = useMutation({
     mutationFn: () => openScopedWallet(session, rulesOf(rules), guardLamports),
-    onSuccess: props.onOpened,
   });
+  const opened = opening.data;
+  if (opened !== undefined)
+    return (
+      <Card.Root size="sm" className="min-w-0">
+        <Card.Title>Join the new scope</Card.Title>
+        <Review
+          action={{ edits: [{ kind: "follow", follows: opened.follows }] }}
+          landed="Joined the new scope"
+          session={opened.session}
+          onLanded={props.onLanded}
+          onCancel={() => props.onOpened(opened.session)}
+          onDone={() => props.onOpened(opened.session)}
+        />
+      </Card.Root>
+    );
 
   return (
     <Card.Root size="sm" className="min-w-0">

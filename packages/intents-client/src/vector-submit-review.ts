@@ -3,7 +3,7 @@
 // the message account of `Verify` from the service: that account hashes the wallet's nonce, which the
 // page does not read, and `Verify` fails when it is wrong.
 
-import { base58, fromBase58, fromBase64 } from "#/encoding";
+import { base58, fromBase64 } from "#/encoding";
 import { concat } from "#/transaction-layout";
 import {
   type DecodedAccount,
@@ -12,16 +12,10 @@ import {
   decodeV1Message,
 } from "#/v1-message";
 import {
-  type AddressDeriver,
-  type CreateScope,
-  createOwnScope,
   type ExpectedInstruction,
-  guardRegistration,
   reviewBudget,
   sameInstruction,
-  utf8,
   VectorCreateRefused,
-  type VectorPrograms,
 } from "#/vector-create-review";
 
 /// The message account of `Verify` before `submit` binds it (`MESSAGE_PLACEHOLDER` in `check-call`).
@@ -177,27 +171,3 @@ const sameRoles = (found: readonly DecodedAccount[], expected: Map<string, Role>
 
     return wanted?.signer === account.signer && wanted.writable === account.writable;
   });
-
-/// The setups that a `Migrate` to `target` can run before `Verify`. The service adds the scope or
-/// the guard counter only when it does not exist yet, so each list is one choice.
-export async function migrationSetups(
-  deriver: AddressDeriver,
-  programs: VectorPrograms,
-  target: CreateScope,
-  payer: string,
-  systemWallet: string
-): Promise<ExpectedInstruction[][]> {
-  if (target.kind === "shared") {
-    const registration = guardRegistration(deriver, target, payer, systemWallet);
-
-    return registration.length === 0 ? [[]] : [[], registration];
-  }
-
-  const ownScope = deriver.programAddress(programs.registry, [
-    utf8("scope"),
-    fromBase58(systemWallet),
-  ]);
-  const defaults = deriver.programAddress(programs.registry, [utf8("scope defaults")]);
-
-  return [[], [await createOwnScope(programs.registry, payer, systemWallet, ownScope, defaults)]];
-}

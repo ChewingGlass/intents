@@ -49,7 +49,7 @@ vi.mock("@/devnet/verifier", () => ({
   approveVectorRelay: (...input: unknown[]) => approve(...input),
   reviewSignatureBuffer: (...input: unknown[]) => reviewBuffer(...input),
   signatureBufferOf: async () => "buffer",
-  migrationSetups: async () => [[]],
+  guardRegistrationsOf: async () => [],
 }));
 
 const submitReview = vi.fn();

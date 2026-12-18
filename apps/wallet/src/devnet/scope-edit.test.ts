@@ -66,7 +66,6 @@ describe("a flow of scope edits", () => {
 
   it("runs every edit as an intent that the wallet's vault signs for the scope", () => {
     const intents = actionIntents(session, {
-      kind: "edit",
       edits: [
         { kind: "widen", add: ["org:ore.com"] },
         { kind: "removeGuard", program: "Prog" },
@@ -168,19 +167,6 @@ describe("a form of scope edits", () => {
     expect(draftEdits(add("E"), full).problem).toContain("at most 4");
     expect(draftEdits({ ...add("E"), removeGuards: ["A"] }, full).problem).toBeNull();
     expect(draftEdits({ ...EMPTY_DRAFT, follows: "set" }, current).problem).toContain("follow");
-  });
-});
-
-describe("a move to another scope", () => {
-  it("names the owner's key and the scope of the Migrate", () => {
-    const [own] = actionIntents(session, { kind: "useOwn" });
-    const [join] = actionIntents(session, { kind: "join", scope: "Other" });
-
-    expect(own?.implementation).toBe("chewing.glass/vector.account.migrateOwn@^1");
-    expect(own?.inputs.scope).toBeUndefined();
-    expect(own?.inputs.key).toBe(OWNER);
-    expect(join?.implementation).toBe("chewing.glass/vector.account.migrate@^2");
-    expect(join?.inputs.scope).toBe("Other");
   });
 });
 

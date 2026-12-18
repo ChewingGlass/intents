@@ -100,14 +100,13 @@ export async function bunkerOf(connected: Connected): Promise<Bunker> {
     owner,
     payer: owner,
     index: WALLET_INDEX,
-    scope: null,
   });
   if (!("messageBytes" in created)) throw new Error("The owner's key must be an Ed25519 key.");
 
   const reviewed = await reviewVectorCreate(await verifier(), {
     programs: DEVNET_VECTOR_PROGRAMS,
     owner: { scheme: "ed25519", key: owner },
-    scope: { kind: "own" },
+    follows: null,
     index: WALLET_INDEX,
     payer: owner,
     fundLamports: null,
@@ -116,7 +115,6 @@ export async function bunkerOf(connected: Connected): Promise<Bunker> {
   if (
     reviewed.wallet !== created.wallet ||
     reviewed.systemWallet !== created.systemWallet ||
-    created.scopeKind !== "own" ||
     reviewed.scope !== created.scope
   ) {
     throw new Error("The service named another wallet than the key derives.");

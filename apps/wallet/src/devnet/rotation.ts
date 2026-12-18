@@ -12,7 +12,7 @@ import { fail } from "@/devnet/errors";
 import { plan, run, signPlanned } from "@/devnet/intent";
 import { OWNER_ED25519, type OwnerSigner } from "@/devnet/owner";
 import type { Session } from "@/devnet/session";
-import { ED25519_VERIFIER, type IdentityScope, identityScopeOf } from "@/devnet/vector";
+import { ED25519_VERIFIER, identityScopeOf } from "@/devnet/vector";
 import { recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
 import { ownerOf } from "@/devnet/wallets";
 
@@ -61,12 +61,9 @@ export async function signRotationTestMessage(signer: OwnerSigner): Promise<void
 
 /// The `Migrate` intent that moves the session's account to `newOwner`. A shared scope names its
 /// account in `scope`. An own scope leaves `scope` out, and the own-scope implementation runs.
-export function migrateIntent(
-  session: Session,
-  newOwner: string,
-  scope: IdentityScope = identityScopeOf(session.wallet.scope)
-) {
+export function migrateIntent(session: Session, newOwner: string) {
   const { wallet } = session;
+  const scope = identityScopeOf(wallet.scope);
   const inputs = {
     vector: wallet.address,
     verifier: ED25519_VERIFIER,

@@ -86,7 +86,7 @@ describe("a new wallet's scope", () => {
     const session = await openFirstWalletUnder(owner, { kind: "default" });
 
     expect(session.wallet).toBe(wallet);
-    expect(calls.openWallet).toHaveBeenCalledWith(owner, 0, { kind: "own" }, undefined, FUNDING);
+    expect(calls.openWallet).toHaveBeenCalledWith(owner, 0, null, undefined, FUNDING);
     expect(openedIntents()).toEqual([
       {
         interface: "chewing.glass/bunker.open@^1",
@@ -109,7 +109,7 @@ describe("a new wallet's scope", () => {
     expect(calls.openWallet).toHaveBeenCalledWith(
       owner,
       0,
-      { kind: "own" },
+      null,
       undefined,
       FUNDING + 2n * 3_000_000n
     );
@@ -161,32 +161,25 @@ describe("a new wallet's scope", () => {
     await expect(openFirstWalletUnder(owner, { kind: "existing", address })).rejects.toThrow(
       "The scope account does not exist."
     );
-    expect(calls.openWallet).toHaveBeenCalledWith(
-      owner,
-      0,
-      { kind: "shared", address },
-      undefined,
-      FUNDING
-    );
+    expect(calls.openWallet).toHaveBeenCalledWith(owner, 0, address, undefined, FUNDING);
   });
 
-  it("opens a shared scope that refuses the open step without it", async () => {
+  it("opens an existing scope with one text that also follows it", async () => {
     const { openFirstWalletUnder } = await import("@/devnet/new-wallet");
     // biome-ignore lint/security/noSecrets: a public scope address.
     const address = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
-    calls.scopeRules = ["org:solana.org"];
 
     await openFirstWalletUnder(owner, { kind: "existing", address });
-    calls.scopeRules = ["org:solana.org", "org:chewing.glass"];
 
-    expect(calls.openWallet).toHaveBeenCalledWith(
-      owner,
-      0,
-      { kind: "shared", address },
-      undefined,
-      undefined
-    );
-    expect(calls.planIntents).not.toHaveBeenCalled();
+    expect(openedIntents().map((intent) => intent.interface)).toEqual([
+      "chewing.glass/bunker.open@^1",
+      "chewing.glass/scope.follow@^1",
+    ]);
+    expect(openedIntents()[1]?.inputs).toEqual({
+      authority: "vault",
+      scope: "scope",
+      follows: address,
+    });
   });
 });
 
@@ -224,13 +217,7 @@ describe("the first account of an Ed25519 owner", () => {
 
     await openOrFindWallet(owner, undefined, async () => ({ kind: "existing", address }));
 
-    expect(calls.openWallet).toHaveBeenCalledWith(
-      owner,
-      0,
-      { kind: "shared", address },
-      undefined,
-      FUNDING
-    );
+    expect(calls.openWallet).toHaveBeenCalledWith(owner, 0, address, undefined, FUNDING);
   });
 
   it("keeps the accounts that discovery found and opens none", async () => {
