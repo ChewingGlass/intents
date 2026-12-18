@@ -296,7 +296,7 @@ impl Encoded {
             .map(|account| recipe.address(intents_spec::Index::new(account)).copied().ok_or(PlanError::Unresolved))
             .collect::<Result<Vec<_>, _>>()?;
         let addresses: Vec<Address> = table.into_iter().chain(part.extra_accounts.iter().copied()).collect();
-        let chain_len = u8::try_from(addresses.len()).map_err(|_| too_many(addresses.len()))?;
+        let chain_len = u8::try_from(addresses.len()).map_err(|_| PlanError::too_many_accounts(addresses.len()))?;
         let mut indexed = IndexedInstructionsWriter::new(addresses, part.stored()?.iter())?;
         message_accounts.iter().try_for_each(|address| indexed.index(*address).map(drop))?;
         let rent_payer = indexed.index(rent_payer)?;
@@ -307,7 +307,7 @@ impl Encoded {
         let accounts: Vec<Address> = fixed.into_iter().chain(indexed.addresses).collect();
 
         if accounts.len() > usize::from(u8::MAX) {
-            return Err(too_many(accounts.len()));
+            return Err(PlanError::too_many_accounts(accounts.len()));
         }
 
         Ok(Self { accounts, chain_len, rent_payer, instructions: indexed.bytes })
@@ -319,7 +319,8 @@ impl Encoded {
         let part = &planner.part;
         let built = part.built.as_ref().ok_or(PlanError::OutOfOrder)?;
         let bumps = part.resolved(&planner.output_intent.rent_payer, chain)?.bumps()?.as_slice().to_vec();
-        let accounts_len = u8::try_from(self.accounts.len()).map_err(|_| too_many(self.accounts.len()))?;
+        let accounts_len =
+            u8::try_from(self.accounts.len()).map_err(|_| PlanError::too_many_accounts(self.accounts.len()))?;
         let header = [accounts_len, self.chain_len, self.rent_payer];
 
         output_intent_bytes(header, [&part.intent, &built.outputs, &bumps, &built.builder_bumps, &self.instructions])
@@ -356,7 +357,7 @@ impl IndexedInstructionsWriter {
         addresses: Vec<Address>,
         instructions: impl ExactSizeIterator<Item = &'i Instruction>,
     ) -> Result<Self, PlanError> {
-        let count = u8::try_from(instructions.len()).map_err(|_| too_many(instructions.len()))?;
+        let count = u8::try_from(instructions.len()).map_err(|_| PlanError::too_many_accounts(instructions.len()))?;
         let mut writer = Self { addresses, bytes: vec![count] };
         instructions.into_iter().try_for_each(|instruction| writer.push(instruction))?;
 
@@ -373,14 +374,15 @@ impl IndexedInstructionsWriter {
             }
         };
 
-        u8::try_from(position).map_err(|_| too_many(position))
+        u8::try_from(position).map_err(|_| PlanError::too_many_accounts(position))
     }
 
     fn push(&mut self, instruction: &Instruction) -> Result<(), PlanError> {
         let program = self.index(instruction.program)?;
-        let num_accounts =
-            u8::try_from(instruction.accounts.len()).map_err(|_| too_many(instruction.accounts.len()))?;
-        let data_len = u16::try_from(instruction.data.len()).map_err(|_| too_many(instruction.data.len()))?;
+        let num_accounts = u8::try_from(instruction.accounts.len())
+            .map_err(|_| PlanError::too_many_accounts(instruction.accounts.len()))?;
+        let data_len =
+            u16::try_from(instruction.data.len()).map_err(|_| PlanError::too_many_accounts(instruction.data.len()))?;
         self.bytes.extend_from_slice(&[program, num_accounts]);
         self.bytes.extend_from_slice(&data_len.to_le_bytes());
 
@@ -393,10 +395,6 @@ impl IndexedInstructionsWriter {
 
         Ok(())
     }
-}
-
-fn too_many(used: usize) -> PlanError {
-    PlanError::DoesNotFit { limit: crate::Limit::Accounts, used, max: usize::from(u8::MAX) }
 }
 
 impl MessageInstruction for Instruction {

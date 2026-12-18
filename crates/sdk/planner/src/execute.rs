@@ -18,7 +18,7 @@ use intents_spec::{AccountRole, AccountV1, Address, Index, RecipeKind};
 use crate::output_intent::IndexedInstructionsWriter;
 use crate::plan::Built;
 use crate::registry::{fixed_accounts, nested, stated_indexes, REGISTRY_PROGRAM};
-use crate::{Account, AccountMeta, Instruction, Limit, PlanError};
+use crate::{Account, AccountMeta, Instruction, PlanError};
 
 /// The rent cap of the simulation, before it measures the rent. Any rent passes it.
 pub(crate) const PLACEHOLDER_RENT_CAP: u64 = u64::MAX;
@@ -55,10 +55,10 @@ impl ResultTopUp {
     pub(crate) fn of<C: Chain>(recipe: &Recipe<'_>, chain: &C, rent: &Rent) -> Result<Option<Self>, PlanError> {
         let accounts = recipe.implementation().accounts()?;
         let Some(position) = accounts.iter().position(AccountV1::result) else { return Ok(None) };
-        let index = u8::try_from(position).map_err(|_| too_many(position))?;
+        let index = u8::try_from(position).map_err(|_| PlanError::too_many_accounts(position))?;
         let address = *recipe.address(Index::new(index)).ok_or(PlanError::Unresolved)?;
         let held = chain.account(&address).map_or(0, |account| account.lamports);
-        let len = u64::try_from(RESULT_ACCOUNT_LEN).map_err(|_| too_many(RESULT_ACCOUNT_LEN))?;
+        let len = u64::try_from(RESULT_ACCOUNT_LEN).map_err(|_| PlanError::too_many_accounts(RESULT_ACCOUNT_LEN))?;
         let minimum = rent.exempt_minimum(len).ok_or(PlanError::Unresolved)?;
 
         Ok(Some(Self { address, lamports: minimum.saturating_sub(held) }))
@@ -85,7 +85,7 @@ impl StepInputs<'_, '_> {
     /// a result account.
     pub(crate) fn step(self) -> Result<ExecuteStep, PlanError> {
         let chain = self.chain()?;
-        let chain_len = AccountCount::of_len(chain.len()).ok_or_else(|| too_many(chain.len()))?;
+        let chain_len = AccountCount::of_len(chain.len()).ok_or_else(|| PlanError::too_many_accounts(chain.len()))?;
         let writer = IndexedInstructionsWriter::new(chain, self.built.instructions.iter())?;
 
         let stated = stated_indexes(self.recipe)?;
@@ -205,11 +205,6 @@ pub(crate) struct BundleTerms {
 }
 
 impl BundleTerms {
-    /// The declared principal of `steps`.
-    fn principal<'s>(&self, mut steps: impl Iterator<Item = &'s ExecuteStep>) -> Option<Address> {
-        self.principal.or_else(|| steps.find_map(|step| step.principals.first().copied()))
-    }
-
     /// `execute` of `steps`. The remaining accounts are each step's accounts, then each principal's
     /// own scope, then the declared principal's followed scope and its guards' accounts.
     pub(crate) fn execute<C: Chain>(
@@ -224,7 +219,7 @@ impl BundleTerms {
             .map(|step| step.accounts.iter().map(|meta| remaining.position(*meta)).collect::<Result<Vec<_>, _>>())
             .collect::<Result<Vec<_>, _>>()?;
 
-        let principal = self.principal(steps.iter().copied());
+        let principal = self.principal.or_else(|| steps.iter().find_map(|step| step.principals.first().copied()));
         let principals = steps.iter().flat_map(|step| step.principals.iter()).chain(principal.as_ref());
         principals.map(own_scope).try_for_each(|scope| remaining.position(readonly(scope?)).map(drop))?;
         let principal_slot = principal.map(|principal| remaining.position(readonly(principal))).transpose()?;
@@ -297,7 +292,7 @@ impl RemainingAccounts {
             known.role = known.role.union(meta.role);
         }
 
-        u8::try_from(found).map_err(|_| too_many(found))
+        u8::try_from(found).map_err(|_| PlanError::too_many_accounts(found))
     }
 
     fn role_of(&self, address: &Address) -> AccountRole {
@@ -373,8 +368,4 @@ fn own_scope(principal: &Address) -> Result<Address, PlanError> {
 
 fn readonly(address: Address) -> AccountMeta {
     AccountMeta { address, role: AccountRole::Readonly }
-}
-
-fn too_many(used: usize) -> PlanError {
-    PlanError::DoesNotFit { limit: Limit::Accounts, used, max: usize::from(u8::MAX) }
 }

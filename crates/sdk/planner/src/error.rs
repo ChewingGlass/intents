@@ -183,6 +183,11 @@ impl PlanError {
     pub(crate) fn too_long(used: usize) -> Self {
         Self::DoesNotFit { limit: Limit::Bytes, used, max: usize::try_from(u32::MAX).unwrap_or(usize::MAX) }
     }
+
+    /// `used` accounts are more than one byte indexes.
+    pub(crate) fn too_many_accounts(used: usize) -> Self {
+        Self::DoesNotFit { limit: Limit::Accounts, used, max: usize::from(u8::MAX) }
+    }
 }
 
 impl From<SpecError> for PlanError {

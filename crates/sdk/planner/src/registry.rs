@@ -5,7 +5,7 @@ use intents_spec::wire::{DocumentIdV1, DocumentKind};
 use intents_spec::{Address, Intent};
 
 use crate::output_intent::{borsh_len, PlannedOutputIntent};
-use crate::{Limit, PlanError};
+use crate::PlanError;
 
 pub use intents_registry_client::REGISTRY_PROGRAM;
 pub(crate) use intents_spec::VERSION_HEADER_LEN;
@@ -28,11 +28,7 @@ pub(crate) fn nested(
         None => vec![0],
         Some(build) => [&[1][..], build].concat(),
     };
-    let program_data = u8::try_from(program_data).map_err(|_| PlanError::DoesNotFit {
-        limit: Limit::Accounts,
-        used: program_data,
-        max: usize::from(u8::MAX),
-    })?;
+    let program_data = u8::try_from(program_data).map_err(|_| PlanError::too_many_accounts(program_data))?;
 
     let nested = match output_intents.is_empty() && stated_build.is_none() {
         true => Vec::new(),
