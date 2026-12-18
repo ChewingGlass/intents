@@ -2,7 +2,7 @@ use intents_engine::{Chain, Rent, RENT_SYSVAR};
 use intents_spec::Address;
 
 use crate::builder_pins::{self, PinAccounts};
-use crate::execute::{scope_reads, GuardInputs, ResultTopUp, PLACEHOLDER_RENT_CAP};
+use crate::execute::{scope_reads, BundleTerms, GuardInputs, ResultTopUp, PLACEHOLDER_RENT_CAP};
 use crate::labels::{book_names, planned_labels};
 use crate::output_intent::{OutputIntentPlanner, OutputIntentStep};
 use crate::plan::{message_part, signatures, signer_inputs, Built};
@@ -104,7 +104,13 @@ impl<'a> SegmentPlanner<'a> {
         let rent = earlier.chain.account(&RENT_SYSVAR).ok_or(PlanError::Unresolved)?;
         let rent = Rent::from_sysvar(rent.data)?;
         let result = ResultTopUp::of(&self.recipe, earlier.chain, &rent)?.filter(|_| self.form == SegmentForm::Execute);
-        let observe = segment.changeable_after(earlier.instructions);
+        let changeable = segment.changeable_after(earlier.instructions);
+        // The top-up moves lamports from the rent payer, so the rent cap reads its change even when
+        // no built instruction names it.
+        let rent_payer = *self.recipe.payers().rent;
+        let unnamed_rent_payer = (result.is_some() && !changeable.contains(&rent_payer)).then_some(rent_payer);
+        let observe: Vec<Address> = changeable.into_iter().chain(unnamed_rent_payer).collect();
+
         let intents: Vec<String> =
             built.output_intents.iter().map(|output_intent| output_intent.message.clone()).collect();
         let values = Values {
@@ -200,7 +206,9 @@ impl<'a> SegmentPlanner<'a> {
             (None, SegmentForm::Execute) => {
                 let step = self.step(step, PLACEHOLDER_RENT_CAP)?;
                 let steps: Vec<_> = earlier.steps.iter().chain([&step]).collect();
-                let execute = earlier.terms.execute(self.recipe.payers(), &steps, earlier.chain)?;
+                // `execute` pays the relay fee after the steps, so the guarantees of a step never see it.
+                let terms = BundleTerms { relay_fee: None, ..*earlier.terms };
+                let execute = terms.execute(self.recipe.payers(), &steps, earlier.chain)?;
 
                 self.transaction(core::iter::once(&execute))
             }
