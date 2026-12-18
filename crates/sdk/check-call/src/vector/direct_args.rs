@@ -6,7 +6,8 @@ use intents_planner::PlannedLabels;
 use intents_registry_client::borsh_bytes;
 use intents_spec::invocation::cursor::ByteCursor;
 use intents_spec::invocation::execute_args::{skip_nested, AccountCount, LabelHintsView, StepView};
-use intents_spec::SpecError;
+use intents_spec::registry::CHECK_DIRECT_V1;
+use intents_spec::{Address, SpecError};
 
 use super::CallError;
 
@@ -46,6 +47,30 @@ impl<'a> DirectArgsView<'a> {
             true => Ok(Self { step, expires_at, issued_at, relay_fee, labels }),
             false => Err(SpecError::LengthMismatch),
         }
+    }
+}
+
+/// A landed `check_direct_v1`: the authority that the step runs as, and the `DirectArgs` that end
+/// the data.
+pub struct CheckDirectView<'a> {
+    pub authority: Address,
+    pub args: DirectArgsView<'a>,
+}
+
+impl<'a> CheckDirectView<'a> {
+    /// `None` for the data of another instruction.
+    pub fn parse(data: &'a [u8]) -> Option<Result<Self, SpecError>> {
+        data.strip_prefix(&CHECK_DIRECT_V1[..]).map(Self::fields)
+    }
+
+    fn fields(data: &'a [u8]) -> Result<Self, SpecError> {
+        let mut cursor = ByteCursor::new(data, SpecError::Truncated);
+        let _principal = cursor.array::<32>()?;
+        let authority = Address(*cursor.array::<32>()?);
+        let _calls = cursor.u32_vec()?;
+        let _text = cursor.u32_vec()?;
+
+        Ok(Self { authority, args: DirectArgsView::parse(cursor.rest())? })
     }
 }
 
@@ -89,8 +114,6 @@ impl DirectArgs<'_> {
 
 #[cfg(test)]
 mod tests {
-    use intents_spec::Address;
-
     use super::*;
 
     /// No nested intent, then a zero `builder_program_data`.
@@ -118,5 +141,17 @@ mod tests {
         assert_eq!((read.expires_at, read.issued_at, read.relay_fee), (30, 10, Some(5_000)));
         assert_eq!(read.labels.map(|labels| (labels.book, labels.entries.len())), Some((labels.book, 2)));
         assert!(DirectArgsView::parse(&[bytes.as_slice(), &[0]].concat()).is_err());
+
+        let check = intents_spec::registry::checks::check_direct_data(
+            &Address([1; 32]),
+            &Address([2; 32]),
+            &[3],
+            b"text",
+            &bytes,
+        );
+        let landed = check.as_deref().ok().and_then(CheckDirectView::parse).and_then(Result::ok);
+
+        assert_eq!(landed.map(|landed| (landed.authority, landed.args)), Some((Address([2; 32]), read)));
+        assert!(CheckDirectView::parse(&bytes).is_none());
     }
 }

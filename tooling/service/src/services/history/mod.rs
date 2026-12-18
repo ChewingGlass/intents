@@ -1,7 +1,8 @@
 //! `GET /v1/wallets/{address}/history`: the wallet's landed transactions, newest first, with the
 //! text that the owner signed for each intent. A transaction carries its intents in the steps of
 //! its registry `execute`: a top-level one, or one that a program makes by CPI, such as a Vector
-//! `Passthrough`, which RPC lists among the inner instructions. The registry keeps every published
+//! `Passthrough`, which RPC lists among the inner instructions. A Vector direct op carries its one
+//! step in the `check_direct_v1` that its `Verify` makes. The registry keeps every published
 //! version, so each intent renders from the exact documents that it names. A call that holds no
 //! labels, such as a Squads stored
 //! check, prints the labels of the call in its transaction whose output intent holds its intent. A
@@ -25,7 +26,7 @@ use serde_json::{json, Value};
 use solana_signature::Signature;
 
 use intents_chain::SignedEntry;
-use intents_check_call::vector::VectorPrograms;
+use intents_check_call::vector::{CheckDirectView, VectorPrograms};
 use intents_client::json::from_base58;
 use intents_planner::{LandedCall, Name};
 use intents_registry_client::find_program_address;
@@ -218,12 +219,25 @@ impl Landed<'_> {
         calls
             .iter()
             .zip(signed_by_wallet(calls, programs, wallet))
-            .flat_map(|(call, signed)| match LandedCall::parse(&call.data, &call.accounts) {
+            .flat_map(|(call, signed)| match landed_steps(call) {
                 Ok(steps) => steps.into_iter().map(|step| Ok(intent_call(step, landed && signed))).collect(),
-                Err(error) => vec![Err(error.to_string())],
+                Err(error) => vec![Err(error)],
             })
             .collect()
     }
+}
+
+/// The steps of an `execute`, or the one step of a direct op's `check_direct_v1`, whose accounts
+/// are the tail of its `Verify`.
+fn landed_steps(call: &landed::RegistryCall) -> Result<Vec<LandedCall<'_>>, String> {
+    let Some(direct) = CheckDirectView::parse(&call.data) else {
+        return LandedCall::parse(&call.data, &call.accounts).map_err(|error| error.to_string());
+    };
+
+    let CheckDirectView { authority, args } = direct.map_err(|error| error.to_string())?;
+    let step = LandedCall::direct(args.step, args.expires_at, authority, &call.accounts, args.labels);
+
+    step.map(|step| vec![step]).map_err(|error| error.to_string())
 }
 
 /// A step that a text verifier covered states its rent in the text's own `Rent:` line, so its part
