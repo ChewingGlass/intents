@@ -3,9 +3,9 @@
 //! that holds it names the payers, the cluster, and the priority fee (`plan.rs`).
 
 use intents_spec::wire::Builder;
+use intents_spec::wire::Reserved;
 use intents_spec::wire::{DocumentIdV1, Text};
-use intents_spec::{BaseType, Intent, IntentOptions};
-use intents_spec::{IntentDoc, IntentFlags};
+use intents_spec::{BaseType, Intent, IntentDoc};
 use serde_json::Value;
 
 use crate::borsh::encode;
@@ -47,7 +47,7 @@ fn compile<'c>(value: &Value, catalog: &'c Catalog, sink: &mut Sink) -> Option<C
     intent
 }
 
-/// Reads `interface`, `implementation`, `inputs`, and `options`, the fields of an intent document
+/// Reads `interface`, `implementation`, and `inputs`, the fields of an intent document
 /// and of each intent of a plan.
 pub(crate) fn read_intent<'c>(
     object: &mut Object<'_>,
@@ -68,15 +68,9 @@ pub(crate) fn read_intent<'c>(
 
         read_inputs(&node, documents, catalog, sink)
     });
-    let options = object.field("options").map_or(Some(IntentOptions::default()), |node| read_options(&node, sink));
-
     let interface = interface?.interface;
     let implementation = implementation?;
-    let fixed = IntentFixed {
-        interface: interface.document_id,
-        implementation: implementation.document_id,
-        flags: options?.to_flags(),
-    };
+    let fixed = IntentFixed { interface: interface.document_id, implementation: implementation.document_id };
 
     let bytes = sink.is_empty().then(|| write(fixed, &inputs?, sink)).flatten()?;
 
@@ -202,7 +196,7 @@ fn omitted_input(
     None
 }
 
-/// A stated intent is an intent's `interface`, `implementation`, `inputs`, and `options`, which
+/// A stated intent is an intent's `interface`, `implementation`, and `inputs`, which
 /// compile to its document. It cannot state or hold another intent.
 fn read_stated_intent(node: &Node<'_>, catalog: &Catalog, sink: &mut Sink) -> Option<Vec<u8>> {
     let mut object = node.object(sink)?;
@@ -232,24 +226,10 @@ fn read_stated_intent(node: &Node<'_>, catalog: &Catalog, sink: &mut Sink) -> Op
     Some([&len.to_le_bytes()[..], &compiled.bytes].concat())
 }
 
-fn read_options(node: &Node<'_>, sink: &mut Sink) -> Option<IntentOptions> {
-    let mut object = node.object(sink)?;
-    let defaults = IntentOptions::default();
-    let flag =
-        |node: Option<Node<'_>>, default: bool, sink: &mut Sink| node.map_or(Some(default), |node| node.bool(sink));
-
-    let assertions = flag(object.field("assertions"), defaults.assertions, sink);
-    let verify_intent = flag(object.field("verifyIntent"), defaults.verify_intent, sink);
-    object.finish(sink);
-
-    Some(IntentOptions { assertions: assertions?, verify_intent: verify_intent? })
-}
-
 /// The values of the intent's fixed part that the JSON states.
 struct IntentFixed {
     interface: DocumentIdV1,
     implementation: DocumentIdV1,
-    flags: IntentFlags,
 }
 
 fn write(fixed: IntentFixed, inputs: &[Vec<u8>], sink: &mut Sink) -> Option<Vec<u8>> {
@@ -258,7 +238,8 @@ fn write(fixed: IntentFixed, inputs: &[Vec<u8>], sink: &mut Sink) -> Option<Vec<
     limits::check(sink, "/inputs", "bytes of inputs", pool.len(), limits::POOL_BYTES);
 
     let built = pool.bytes().and_then(|pool| {
-        let IntentFixed { interface, implementation, flags } = fixed;
+        let IntentFixed { interface, implementation } = fixed;
+        let flags = Reserved::ZERO;
 
         Builder::<IntentDoc> { interface, implementation, flags, intent_inputs: &intent_inputs, pool }.build()
     });

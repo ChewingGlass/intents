@@ -34,10 +34,6 @@ pub struct StoredProposal<'p> {
 
 /// The compact message of the segments.
 pub fn compile(segments: &[CheckedSegment], proposal: &StoredProposal<'_>) -> Result<Vec<u8>, Refusal> {
-    if segments.iter().any(|segment| !segment.asserted) {
-        return Err(Refusal::AssertionsRequired);
-    }
-
     let mut stored = Vec::new();
 
     for segment in segments {
@@ -96,7 +92,6 @@ fn stored_check(segment: &CheckedSegment, at: u8, proposal: &StoredProposal<'_>)
     let check = StoredCheck {
         at,
         built: u8::try_from(segment.instructions.len()).map_err(|_| Refusal::TooLarge)?,
-        asserted: true,
         tables: u8::try_from(proposal.tables.len()).map_err(|_| Refusal::TooLarge)?,
         chain_len: u8::try_from(segment.chain.len()).map_err(|_| Refusal::TooLarge)?,
         guarded: u8::try_from(segment.guarded.len()).map_err(|_| Refusal::TooLarge)?,

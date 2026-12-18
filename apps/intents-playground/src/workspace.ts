@@ -10,14 +10,7 @@ import type {
 } from "@intents/client/service";
 import { useMemo, useState } from "react";
 import type { Wallet } from "@/api";
-import {
-  type FormValues,
-  type IntentOptions,
-  intentInputs,
-  intentJson,
-  type Output,
-  planRequest,
-} from "@/intent";
+import { type FormValues, intentInputs, intentJson, type Output, planRequest } from "@/intent";
 import { entryKind, type Suggestion } from "@/labels";
 import { useInterfaceForm, useMatches, useSuggestions } from "@/queries";
 
@@ -67,7 +60,6 @@ export function useIntentRequest(
   wallets: Wallet[],
   pinned: string | null,
   showUnapproved: boolean,
-  options: IntentOptions,
   output: Output
 ) {
   const [edits, setEdits] = useState<Record<string, FormValues>>({});
@@ -106,14 +98,12 @@ export function useIntentRequest(
 
   const intent = useMemo(
     () =>
-      listed === null || document === null
-        ? {}
-        : intentJson(listed, document, values, selected, options),
-    [listed, document, values, selected, options]
+      listed === null || document === null ? {} : intentJson(listed, document, values, selected),
+    [listed, document, values, selected]
   );
   const frozen = selected?.recipe === "remote transaction";
   const request = useMemo(
-    () => planRequest(intent, feePayer, frozen ? "transaction" : output),
+    () => planRequest(intent, feePayer, output, frozen),
     [intent, feePayer, frozen, output]
   );
 

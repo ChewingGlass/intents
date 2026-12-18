@@ -1,6 +1,4 @@
-use intents_spec::{
-    Address, BaseType, Implementation, InputSchema, Intent, IntentOptions, Interface, SpecError, ValueType,
-};
+use intents_spec::{Address, BaseType, Implementation, InputSchema, Intent, Interface, SpecError, ValueType};
 use serde_json::{Map, Value};
 
 use super::json::{hex, utf8};
@@ -15,7 +13,7 @@ pub struct IntentDocumentBytes<'d> {
 }
 
 /// An intent as a plan request writes a nested intent: `interface` and `implementation` at their
-/// exact versions, `inputs` in base units, and `options` that differ from the defaults.
+/// exact versions, and `inputs` in base units.
 pub fn decompile_intent(
     bytes: &[u8],
     documents: IntentDocumentBytes<'_>,
@@ -51,25 +49,7 @@ pub fn decompile_intent(
         ("interface".to_owned(), Value::from(exact(interface.id(), interface.name()?)?)),
         ("implementation".to_owned(), Value::from(exact(implementation.id(), implementation.name()?)?)),
         ("inputs".to_owned(), Value::Object(inputs)),
-        ("options".to_owned(), options(intent.options()?)),
     ])))
-}
-
-/// The flags that differ from the defaults, as `read_options` in `intent.rs` reads them.
-fn options(options: IntentOptions) -> Value {
-    let defaults = IntentOptions::default();
-    let flags = [
-        ("assertions", options.assertions, defaults.assertions),
-        ("verifyIntent", options.verify_intent, defaults.verify_intent),
-    ];
-
-    Value::Object(
-        flags
-            .into_iter()
-            .filter(|(_, set, default)| set != default)
-            .map(|(name, set, _)| (name.to_owned(), Value::Bool(set)))
-            .collect(),
-    )
 }
 
 /// One input's borsh as the JSON that `borsh.rs` encodes, which must use every byte.
@@ -172,8 +152,7 @@ mod tests {
             "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
             "amount": "100000000",
             "memo": "rent"
-        },
-        "options": { "assertions": false }
+        }
     }"#;
 
     fn decompiled(text: &str) -> Value {
@@ -196,7 +175,6 @@ mod tests {
         assert_eq!(value["implementation"], "chewing.glass/splToken.transfer@1.0.5");
         assert_eq!(value["inputs"]["amount"], "100000000");
         assert_eq!(value["inputs"]["memo"], "rent");
-        assert_eq!(value["options"], serde_json::json!({ "assertions": false }));
 
         let mut again = value;
         again["spec"] = Value::from("intents@1");

@@ -9,7 +9,7 @@ use alloc::vec::Vec;
 use intents_engine::Chain;
 use intents_spec::time::push_integer;
 use intents_spec::values::mint::NATIVE_MINT_DECIMALS;
-use intents_spec::{Address, Implementation, IntentOptions, RecipeKind};
+use intents_spec::{Address, Implementation, RecipeKind};
 
 use crate::template::{with_decimals, Column};
 use crate::values::Values;
@@ -116,19 +116,10 @@ pub fn sol(lamports: u64) -> String {
 
 /// Program recipes rebuild instructions. External builders permit only program and guarantee checks.
 /// An intent that the chain checks fully, guarantees and rebuilt instructions, states nothing, so
-/// the line shows only when a check is weaker.
-#[cfg(not(target_os = "solana"))]
-pub fn checks_text(implementation: Implementation<'_>, options: IntentOptions) -> Result<String, RenderError> {
-    checked_text(implementation, options, Place::Top)
-}
-
-/// A nested intent states its checks even when they are full. They run in a later transaction,
-/// only when a stored check runs them, so the text says whether one does.
-fn checked_text(
-    implementation: Implementation<'_>,
-    options: IntentOptions,
-    place: Place,
-) -> Result<String, RenderError> {
+/// the line shows only when a check is weaker. A nested intent states its checks even when they are
+/// full. They run in a later transaction, only when a stored check runs them, so the text says
+/// whether one does.
+fn checked_text(implementation: Implementation<'_>, place: Place) -> Result<String, RenderError> {
     if place == Place::Nested(NestedChecks::Nothing) {
         return Ok("Checked: none".to_owned());
     }
@@ -144,15 +135,11 @@ fn checked_text(
         }
     };
     let instructions = if rebuilt { "instructions" } else { "programs" };
-    let checked = match (options.verify_intent, options.assertions) {
-        (true, true) if rebuilt && place == Place::Top => return Ok(String::new()),
-        (true, true) => format!("guarantees, {instructions}"),
-        (true, false) => instructions.to_owned(),
-        (false, true) => "guarantees".to_owned(),
-        (false, false) => "none (simulation only)".to_owned(),
-    };
 
-    Ok(format!("Checked: {checked}{builder}"))
+    match rebuilt && place == Place::Top {
+        true => Ok(String::new()),
+        false => Ok(format!("Checked: guarantees, {instructions}{builder}")),
+    }
 }
 
 /// The display name of a known network. An unknown network retains its genesis hash.
@@ -203,7 +190,7 @@ impl<C: Chain> Values<'_, '_, C> {
         let implementation = self.recipe.implementation();
         let rendered = self.render(implementation.message()?, column)?;
 
-        let checks = checked_text(*implementation, self.recipe.intent().options()?, place)?;
+        let checks = checked_text(*implementation, place)?;
 
         Ok(MessagePart {
             implementation: implementation_id(organization, *implementation)?,

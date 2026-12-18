@@ -56,6 +56,7 @@ impl<'a> PlannerInputs<'a, '_> {
             expires_at: self.expires_at,
             labels: self.compiled.labels,
             display_names: self.display_names,
+            delivery: self.compiled.delivery,
         }
     }
 }

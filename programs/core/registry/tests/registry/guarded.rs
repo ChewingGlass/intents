@@ -167,9 +167,9 @@ fn refuses_a_bump_that_is_not_canonical() {
     set_token_account(&mut setup.svm, &source, &mint, &setup.from.pubkey(), 500_000_000).unwrap();
     let plan = plan(&setup, "splToken.transfer", &mint, 100_000_000, &setup.from.pubkey()).unwrap();
     let verify_position = plan.intents[0].verify.unwrap();
-    // The layout is 19 bytes, and no nested intent is 5. Before them are the empty builder bumps, 4
+    // The layout is 18 bytes, and no nested intent is 5. Before them are the empty builder bumps, 4
     // bytes, then the two bumps.
-    let first_bump = plan.transaction.instructions[verify_position].data.len() - 5 - 19 - 4 - 2;
+    let first_bump = plan.transaction.instructions[verify_position].data.len() - 5 - 18 - 4 - 2;
 
     for offset in [0, 1] {
         for change in [1u8, 255] {
@@ -210,7 +210,7 @@ fn a_builder_refuses_a_bump_that_it_does_not_use() {
     let data = &mut extra.transaction.instructions[verify_position].data;
     // The builder bumps, a 4-byte length and the signing count of `from`, come before the layout
     // and the 5 bytes of no nested intent.
-    let builder_bumps = data.len() - 5 - 19 - 5;
+    let builder_bumps = data.len() - 5 - 18 - 5;
     let layout = data.split_off(builder_bumps + 5);
     data.truncate(builder_bumps);
     data.extend([&2u32.to_le_bytes()[..], &[1, 255], &layout].concat());
@@ -282,21 +282,4 @@ fn refuses_guarded_accounts_that_the_span_does_not_change() {
     let failed = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap_err();
 
     assert!(failed.is(RegistryError::WrongGuardedAccounts), "{failed}");
-}
-
-/// With `begin_intent` off, the intent has no guards: the plan holds only the built instructions.
-#[test]
-fn an_intent_without_verify_intent_has_no_guards() {
-    let setup = setup(definitions::SYSTEM_TRANSFER).unwrap();
-    let text = intent(&setup, "system.token.transfer", &Address::default(), 2 * SOL).replace(
-        r#""amount": "2000000000" }"#,
-        r#""amount": "2000000000" },
-  "options": { "verifyIntent": false }"#,
-    );
-    let documents = setup.published.compile(&text, &setup.fee_payer.pubkey()).unwrap();
-    let plan = prepare(&setup.svm, &documents).unwrap();
-
-    assert_eq!(plan.intents[0].verify, None);
-    assert_eq!(assert_count(&plan), 0);
-    assert_eq!(plan.transaction.instructions.len(), 1);
 }

@@ -40,8 +40,6 @@ pub enum RegistryError {
     NotTopLevel,
     #[msg("The span of begin_intent runs past the end of the transaction")]
     SpanPastEnd,
-    #[msg("The intent turns off verifyIntent")]
-    VerificationOff,
     #[msg("The instruction after the span is not end_intent with the fee payer's intent scratch account")]
     WrongAssert,
     #[msg("The implementation refuses the intent")]
@@ -68,8 +66,6 @@ pub enum RegistryError {
     WrongSegmentLayout,
     #[msg("The outputs differ from the implementation's or the builder's")]
     WrongOutputs,
-    #[msg("A remote recipe needs the assertions, because begin_intent cannot rebuild its instructions")]
-    RemoteNeedsAssertions,
     #[msg("A built instruction calls a program that the implementation's invokesOnly does not list")]
     ProgramNotListed,
     #[msg("A begin call cannot check a recipe that returns a whole transaction")]

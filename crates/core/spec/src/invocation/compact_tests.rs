@@ -22,10 +22,10 @@ fn check(input: &[u8], rest: &[u8]) -> Vec<u8> {
     [&DISCRIMINATOR[..], &u32::try_from(intent.len()).unwrap().to_le_bytes(), &intent, rest].concat()
 }
 
-/// A check whose args end in a span of `instructions`, after `input` and 32 zero bytes of other args.
+/// A check whose args end in a span of `instructions`, after `input` and 31 zero bytes of other args.
 fn spanned(input: &[u8], instructions: &[u8]) -> Vec<u8> {
     let len = u32::try_from(instructions.len()).unwrap().to_le_bytes();
-    let rest = [&[0; 32][..], &len, instructions, &[0; 5]].concat();
+    let rest = [&[0; 31][..], &len, instructions, &[0; 5]].concat();
 
     check(input, &rest)
 }

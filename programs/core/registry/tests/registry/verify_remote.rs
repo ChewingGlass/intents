@@ -386,17 +386,6 @@ fn the_assertions_refuse_a_larger_amount() {
     assert!(failed.is(RegistryError::PostconditionFailed), "{failed}");
 }
 
-#[test]
-fn refuses_begin_intent_without_the_assertions() {
-    let setup = setup().unwrap();
-    let text = intent(&setup, SOL).replace("\"inputs\"", "\"options\": { \"assertions\": false },\n  \"inputs\"");
-    let documents = setup.published.compile(&text, &setup.fee_payer.pubkey()).unwrap();
-
-    let refused = prepare_answering(&setup.svm, &[&documents], vec![honest(&setup, SOL)]);
-
-    assert!(matches!(refused, Err(PlanError::RemoteNeedsAssertions)), "{refused:?}");
-}
-
 /// The same transfer from a provider that returns a whole transaction, at tier 3.
 const FROZEN_IMPLEMENTATION: &str = r#"{
   "spec": "intents@1",
@@ -415,11 +404,10 @@ const FROZEN_IMPLEMENTATION: &str = r#"{
 }"#;
 
 mod frozen {
-    use intents_planner::{Budget, FrozenTransaction, ProviderSignature, Transaction};
+    use intents_planner::{Budget, Delivery, FrozenTransaction, ProviderSignature, Transaction};
+    use intents_program_testing::Documents;
 
     use super::*;
-
-    const UNCHECKED: &str = r#"{ "verifyIntent": false, "assertions": false }"#;
 
     fn setup() -> Result<Setup, Failure> {
         let mut svm = svm()?;
@@ -453,9 +441,9 @@ mod frozen {
         RemoteAnswer::transaction(frozen, Vec::new())
     }
 
-    fn prepare(setup: &Setup, options: &str, answer: RemoteAnswer) -> Result<Result<Plan, PlanError>, Failure> {
-        let text = intent(setup, SOL).replace("\"inputs\"", &format!("\"options\": {options},\n  \"inputs\""));
-        let documents = setup.published.compile(&text, &setup.fee_payer.pubkey())?;
+    fn prepare(setup: &Setup, delivery: Delivery, answer: RemoteAnswer) -> Result<Result<Plan, PlanError>, Failure> {
+        let documents = setup.published.compile(&intent(setup, SOL), &setup.fee_payer.pubkey())?;
+        let documents = Documents { delivery, ..documents };
 
         Ok(prepare_answering(&setup.svm, &[&documents], vec![answer]))
     }
@@ -465,7 +453,7 @@ mod frozen {
         let setup = setup().unwrap();
         let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
 
-        let plan = prepare(&setup, UNCHECKED, answer(&setup, vec![transfer.clone()], &[])).unwrap().unwrap();
+        let plan = prepare(&setup, Delivery::BuiltOnly, answer(&setup, vec![transfer.clone()], &[])).unwrap().unwrap();
 
         assert_eq!(plan.transaction.instructions, [transfer]);
         assert_eq!(plan.frozen.map(|frozen| frozen.message), Some(vec![1]));
@@ -483,7 +471,7 @@ mod frozen {
     fn a_replan_proves_only_the_bytes_that_it_consumed() {
         let setup = setup().unwrap();
         let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
-        let plan = prepare(&setup, UNCHECKED, answer(&setup, vec![transfer], &[])).unwrap().unwrap();
+        let plan = prepare(&setup, Delivery::BuiltOnly, answer(&setup, vec![transfer], &[])).unwrap().unwrap();
 
         assert!(VerifiedProvider::of(plan.clone(), &[1]).is_ok());
         assert_eq!(VerifiedProvider::of(plan, &[2]), Err(PlanError::FrozenUnused));
@@ -496,7 +484,7 @@ mod frozen {
         let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
         let instructions = RemoteAnswer::instructions(vec![transfer], Vec::new());
 
-        let refused = prepare(&setup, UNCHECKED, instructions).unwrap();
+        let refused = prepare(&setup, Delivery::BuiltOnly, instructions).unwrap();
 
         assert_eq!(refused, Err(PlanError::RemoteAnswerKind));
     }
@@ -506,7 +494,7 @@ mod frozen {
         let setup = setup().unwrap();
         let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
 
-        let refused = prepare(&setup, "{}", answer(&setup, vec![transfer], &[])).unwrap();
+        let refused = prepare(&setup, Delivery::Registry, answer(&setup, vec![transfer], &[])).unwrap();
 
         assert!(matches!(refused, Err(PlanError::RemoteTransaction(_))), "{refused:?}");
     }
@@ -516,7 +504,8 @@ mod frozen {
         let setup = setup().unwrap();
         let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
 
-        let refused = prepare(&setup, UNCHECKED, answer(&setup, vec![transfer], &[setup.from.pubkey()])).unwrap();
+        let refused =
+            prepare(&setup, Delivery::BuiltOnly, answer(&setup, vec![transfer], &[setup.from.pubkey()])).unwrap();
 
         assert!(matches!(refused, Err(PlanError::RemoteTransaction(_))), "{refused:?}");
     }
@@ -530,7 +519,8 @@ mod frozen {
         let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
         let tip = system_transfer(&keeper.pubkey(), &setup.to.pubkey(), 1);
 
-        let refused = prepare(&setup, UNCHECKED, answer(&setup, vec![transfer, tip], &[keeper.pubkey()])).unwrap();
+        let refused =
+            prepare(&setup, Delivery::BuiltOnly, answer(&setup, vec![transfer, tip], &[keeper.pubkey()])).unwrap();
 
         assert!(matches!(refused, Err(PlanError::ProviderSigner(_))), "{refused:?}");
     }

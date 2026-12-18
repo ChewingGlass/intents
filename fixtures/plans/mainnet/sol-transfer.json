@@ -11,8 +11,7 @@
         "to": "5ZWj7a1f8tWkjBESHKgrLmXshuXxqeY9SYcfbshpAqPG",
         "mint": "11111111111111111111111111111111",
         "amount": "250000000"
-      },
-      "options": { "verifyIntent": false }
+      }
     }
   ]
 }

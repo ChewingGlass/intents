@@ -43,9 +43,6 @@ pub struct CheckedSegment {
     pub indexes_and_versions: [Address; 4],
     pub chain: Vec<Address>,
     pub guarded: Vec<Address>,
-    /// Whether the intent keeps its assertions, so that `begin_inner_intent` writes its guards and
-    /// `end_intent` evaluates them after the instructions.
-    pub asserted: bool,
     pub builder: Option<Address>,
     pub instructions: Vec<BuiltInstruction>,
     /// The intent's signer inputs other than the stated payer, in the interface's order.

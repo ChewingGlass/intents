@@ -722,14 +722,16 @@ const FLOWS = {
     const lookupTable = keypair("provider-lookup-table").address;
     await rpc("surfnet_setTokenAccount", [PROVIDER_WALLET, USDC, { amount: 0 }, TOKEN_PROGRAM]);
     const walletBefore = await tokenAmount(rpc, PROVIDER_WALLET, USDC);
-    const providerRequest = plan(payer, [
-      {
-        interface: "chewing.glass/vault.requestDeposit@^1",
-        implementation: "chewing.glass/testProvider.vault.requestDeposit@^1",
-        inputs: { owner: sender.address, vault: NOPAL, asset: USDC, amount: "10000000" },
-        options: { verifyIntent: false, assertions: false },
-      },
-    ]);
+    const providerRequest = {
+      ...plan(payer, [
+        {
+          interface: "chewing.glass/vault.requestDeposit@^1",
+          implementation: "chewing.glass/testProvider.vault.requestDeposit@^1",
+          inputs: { owner: sender.address, vault: NOPAL, asset: USDC, amount: "10000000" },
+        },
+      ]),
+      options: { delivery: "builtOnly" },
+    };
     const listed = await service("/v1/implementations/chewing.glass/testProvider.vault.requestDeposit");
     expect(listed.deprecation?.endOfLife === "2027-06-30T00:00:00Z", "the registry lists the test provider's end of life");
     const warned = await service("/v1/intents", providerRequest);
@@ -744,7 +746,7 @@ const FLOWS = {
 
     const instructionsRefused = await service(
       "/v1/prepare",
-      { ...provided.request, options: { output: "instructions" } },
+      { ...provided.request, options: { ...provided.request.options, output: "instructions" } },
     ).then(
       () => undefined,
       (error) => error.message,
@@ -799,15 +801,6 @@ const FLOWS = {
     const amount = new Uint8Array(new BigUint64Array([250_000_000n]).buffer);
     const onchain = Buffer.from(shielded.transaction.messageBytes, "base64");
     expect(!onchain.includes(Buffer.from(amount)), "the transaction holds no private amount: begin_intent gets the intent with it blanked");
-
-    const unasserted = await service(
-      "/v1/intents",
-      plan(sender, [{ ...privateTransfer.intents[0], options: { assertions: false } }]),
-    ).then(
-      () => undefined,
-      (error) => error.message,
-    );
-    expect(unasserted?.includes("needs `assertions`") === true, "a shielded spend with begin_intent needs the assertions");
 
     const transferred = await runToDone(signing);
     expect(transferred.answer.next.kind === "done", `the transfer is done: ${transferred.answer.next.message}`);

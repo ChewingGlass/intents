@@ -14,8 +14,7 @@
         "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
         "amount": "100000000",
         "memo": null
-      },
-      "options": { "verifyIntent": false }
+      }
     },
     {
       "interface": "chewing.glass/token.transfer@^1",
@@ -25,8 +24,7 @@
         "to": "5ZWj7a1f8tWkjBESHKgrLmXshuXxqeY9SYcfbshpAqPG",
         "mint": "11111111111111111111111111111111",
         "amount": "250000000"
-      },
-      "options": { "verifyIntent": false }
+      }
     }
   ]
 }

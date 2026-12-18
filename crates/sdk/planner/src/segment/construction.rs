@@ -50,6 +50,7 @@ impl<'a> SegmentPlanner<'a> {
             scratch: place.scratch,
             labels: place.labels,
             display_names: place.display_names,
+            delivery: place.delivery,
             extra_accounts: Vec::new(),
             builder_simulations: 0,
             stated_build: None,
@@ -112,7 +113,7 @@ impl<'a> SegmentPlanner<'a> {
                 let RemoteAnswer { body, outputs } = answer;
                 let built = match (self.recipe.implementation().recipe()?, body) {
                     (RecipeKind::RemoteTransaction, RemoteBody::Transaction(frozen)) => {
-                        Built::from_frozen(&self.recipe, frozen, &outputs, self.priority_fee_lamports)?
+                        Built::from_frozen(&self.recipe, frozen, &outputs, self.priority_fee_lamports, self.delivery)?
                     }
                     (RecipeKind::Remote, RemoteBody::Instructions(instructions)) => {
                         Built::from_remote(&self.recipe, instructions, &outputs)?
@@ -153,32 +154,14 @@ impl<'a> SegmentPlanner<'a> {
         }
     }
 
-    /// A remote segment's guarantees hold only when `end_intent` checks them, unless the intent
-    /// turns every onchain check off and trusts the endpoint.
     pub(super) fn call_remote(&mut self) -> Result<SegmentStep, PlanError> {
-        let options = self.recipe.intent().options()?;
-
-        let remote_instructions = self.recipe.implementation().recipe()? == RecipeKind::Remote;
-
-        if remote_instructions && options.verify_intent && !options.assertions {
-            return Err(PlanError::RemoteNeedsAssertions);
-        }
-
         self.state = State::AwaitingRemote;
 
         Ok(SegmentStep::Call(remote::call(&self.recipe, self.priority_fee_lamports)?))
     }
 
-    /// A shielded spend is built by the caller, which holds the spender's keys. `begin_intent` cannot
-    /// rebuild it, so its guarantees hold onchain only when `end_intent` checks them, as for a remote
-    /// recipe.
+    /// A shielded spend is built by the caller, which holds the spender's keys.
     pub(super) fn call_shielded<C: Chain>(&mut self, earlier: &Earlier<'_, C>) -> Result<SegmentStep, PlanError> {
-        let options = self.recipe.intent().options()?;
-
-        if options.verify_intent && !options.assertions {
-            return Err(PlanError::RemoteNeedsAssertions);
-        }
-
         let circuit = shielded::circuit_address(&self.recipe)?;
 
         if earlier.chain.account(&circuit).is_none() {

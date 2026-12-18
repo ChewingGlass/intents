@@ -150,14 +150,14 @@ fn propose_threshold(squad: &mut Squad, member: &Keypair, index: u64) -> Result<
     let intent = format!(
         r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.proposeThreshold@^1",
              "implementation": "chewing.glass/squads.v4.proposeThreshold@^1",
-             "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{index}", "threshold": "2" }},
-             "options": {{ "verifyIntent": false }} }}"#,
+             "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{index}", "threshold": "2" }} }}"#,
         member.pubkey(),
         solana(&squad.multisig),
     );
     let interface = definition("interfaces/multisig/proposeThreshold")?;
     let implementation = definition("implementations/squads/v4/proposeThreshold")?;
-    let documents = Documents::compile(&[&interface], &[&implementation], &intent, &member.pubkey())?;
+    let documents =
+        Documents::compile(&[&interface], &[&implementation], &intent, &member.pubkey()).map(Documents::built_only)?;
     let plan = prepare(&squad.svm, &documents).map_err(|error| error.to_string())?;
     send_plan(&mut squad.svm, &plan, &[member]).map_err(debug)?;
     squad.svm.expire_blockhash();

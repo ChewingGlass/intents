@@ -1,5 +1,5 @@
 use intents_compiler::{Catalog, CompiledIntent};
-use intents_planner::{IntentDocuments, OutputIntent, Payers, PlanRequest};
+use intents_planner::{Delivery, IntentDocuments, OutputIntent, Payers, PlanRequest};
 use intents_spec::Address;
 
 use crate::ORGANIZATIONS;
@@ -10,6 +10,7 @@ pub struct Documents {
     pub intent: Vec<u8>,
     pub fee_payer: Address,
     pub rent_payer: Address,
+    pub delivery: Delivery,
 }
 
 impl Documents {
@@ -53,7 +54,13 @@ impl Documents {
             intent: compiled.bytes,
             fee_payer: Address(fee_payer.to_bytes()),
             rent_payer: Address(fee_payer.to_bytes()),
+            delivery: Delivery::Registry,
         }
+    }
+
+    /// The documents planned with only the built instructions, for a builder's own tests.
+    pub fn built_only(self) -> Self {
+        Self { delivery: Delivery::BuiltOnly, ..self }
     }
 
     /// The documents with `rent_payer` paying the plan's rent in place of the fee payer.
@@ -71,6 +78,7 @@ impl Documents {
             expires_at: None,
             labels: None,
             display_names: &[],
+            delivery: self.delivery,
         }
     }
 

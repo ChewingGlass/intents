@@ -39,8 +39,7 @@ fn intent(wallets: &Wallets, amount: u64) -> String {
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/test-builder-transfer@^1",
-  "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }},
-  "options": {{ "verifyIntent": false }}
+  "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }}
 }}"#,
         wallets.from.pubkey(),
         wallets.to.pubkey(),
@@ -56,6 +55,7 @@ fn plans_a_builder_transfer_in_two_rounds_and_sends_it() {
         &intent(&wallets, 2 * SOL),
         &wallets.fee_payer.pubkey(),
     )
+    .map(Documents::built_only)
     .unwrap();
 
     let plan = prepare(&svm, &documents).unwrap();
@@ -82,6 +82,7 @@ fn a_refusal_ends_the_plan() {
         &intent(&wallets, 0),
         &wallets.fee_payer.pubkey(),
     )
+    .map(Documents::built_only)
     .unwrap();
 
     let refused = prepare(&svm, &documents);
@@ -101,6 +102,7 @@ fn a_transfer_of_more_than_the_sender_holds_fails_the_simulation() {
         &intent(&wallets, 20 * SOL),
         &wallets.fee_payer.pubkey(),
     )
+    .map(Documents::built_only)
     .unwrap();
 
     let failed = prepare(&svm, &documents);

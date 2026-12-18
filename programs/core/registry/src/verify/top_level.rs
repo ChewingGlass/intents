@@ -20,7 +20,6 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
-use intents_spec::IntentOptions;
 
 use crate::error::RegistryError;
 use crate::instructions::{BeginIntent, BeginIntentArgs};
@@ -35,7 +34,7 @@ use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
 use crate::verify::roles::CheckedRoles;
 use crate::verify::span::{SpanCheck, SpanKind, SpanPayers};
 use crate::verify::stated::StatedText;
-use crate::verify::{check_options, check_unexpired, resolve, signer_inputs, PayerAddresses};
+use crate::verify::{check_unexpired, resolve, signer_inputs, PayerAddresses};
 
 pub fn begin_intent(
     accounts: &BeginIntent,
@@ -51,13 +50,12 @@ pub fn begin_intent(
     let payers = PayerAddresses::of(accounts.fee_payer.address(), accounts.rent_payer.address());
     let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
     let ApprovedRecipe { mut recipe, pin } = versions.recipe(args.intent, payers.borrow(), bumps)?;
-    let options = check_options(&recipe)?;
 
     let own = OwnAccounts::split(nested.own, args.layout.guarded_accounts)?;
     let chain = PassedAccounts::borrow(own.chain)?;
     resolve(&mut recipe, &chain)?;
 
-    let segment = TopLevelSegment { accounts, args: &args, options, recipe: &recipe, guarded: own.guarded };
+    let segment = TopLevelSegment { accounts, args: &args, recipe: &recipe, guarded: own.guarded };
     let approval = BuilderApproval { pin, program_data: nested.program_data };
     let guards = segment.check(&chain, approval, &nested.stated_build)?;
     nested.check_stated(&recipe, StatedText::Skipped)?;
@@ -66,7 +64,7 @@ pub fn begin_intent(
     // The System program writes the fee payer, which the implementation's table can hold.
     drop(chain);
 
-    guards.map_or(Ok(()), |guards| write_guards(accounts, scratch_bump, &guards))
+    write_guards(accounts, scratch_bump, &guards)
 }
 
 /// The accounts that `begin_intent` reads for its own intent: the implementation's table and a
@@ -89,20 +87,13 @@ impl<'a> OwnAccounts<'a> {
 struct TopLevelSegment<'v, 'a> {
     accounts: &'v BeginIntent,
     args: &'v BeginIntentArgs<'v>,
-    options: IntentOptions,
     recipe: &'v Recipe<'a>,
     guarded: &'v [AccountView],
 }
 
 impl TopLevelSegment<'_, '_> {
-    /// The guards of the segment once it is what the recipe builds, or `None` when the intent turns
-    /// its assertions off.
-    fn check(
-        &self,
-        chain: &PassedAccounts<'_>,
-        approval: BuilderApproval<'_>,
-        stated_build: &[u8],
-    ) -> Result<Option<Vec<u8>>> {
+    /// The guards of the segment once it is what the recipe builds.
+    fn check(&self, chain: &PassedAccounts<'_>, approval: BuilderApproval<'_>, stated_build: &[u8]) -> Result<Vec<u8>> {
         let built = self.built()?;
         let signer_inputs = signer_inputs(self.recipe)?;
         let check = SpanCheck {
@@ -114,7 +105,7 @@ impl TopLevelSegment<'_, '_> {
             outputs: self.args.outputs,
             builder_approval: approval,
         };
-        let kind = SpanKind::TopLevel { builder_roles: self.args.builder_roles, assertions: self.options.assertions };
+        let kind = SpanKind::TopLevel { builder_roles: self.args.builder_roles };
         let stated = check.check(built.instructions(), kind)?.stated;
 
         let payers = SpanPayers::of(self.recipe, &signer_inputs)?;
@@ -128,23 +119,14 @@ impl TopLevelSegment<'_, '_> {
     fn built(&self) -> Result<BuiltSpan> {
         let sysvar = &self.accounts.instructions;
         let first = position::first_after(sysvar)?;
-        require!(self.args.layout.asserted == self.options.assertions, RegistryError::WrongSegmentLayout);
 
-        let scratch = self.options.assertions.then_some(self.accounts.scratch.address());
-
-        BuiltSpan::new(sysvar, first, usize::from(self.args.layout.built), scratch)
+        BuiltSpan::new(sysvar, first, usize::from(self.args.layout.built), Some(self.accounts.scratch.address()))
     }
 
     /// The guards that `begin_intent` writes once it releases the accounts that it reads, after it
     /// checks that `end_intent` evaluates them.
-    fn guards(&self, roles: &CheckedRoles, built: &BuiltSpan) -> Result<Option<Vec<u8>>> {
-        let assertions = self.options.assertions;
-        check_guarded(self.guarded, roles.named(), self.recipe.payers().fee, assertions)?;
-
-        if !assertions {
-            return Ok(None);
-        }
-
+    fn guards(&self, roles: &CheckedRoles, built: &BuiltSpan) -> Result<Vec<u8>> {
+        check_guarded(self.guarded, roles.named(), self.recipe.payers().fee)?;
         position::check_end(&self.accounts.instructions, built.range().end, self.accounts.scratch.address())?;
 
         let guards = SegmentGuards {
@@ -155,7 +137,7 @@ impl TopLevelSegment<'_, '_> {
             rent_cap: self.args.layout.rent_cap,
         };
 
-        guards.snapshot().map(Some)
+        guards.snapshot()
     }
 }
 

@@ -1,5 +1,5 @@
 //! A read's `intent` output as JSON (`DESIGN.md`, 4.20): the stated intent's interface and
-//! implementation by name and version, its inputs and options, and its interface's display. A
+//! implementation by name and version, its inputs, and its interface's display. A
 //! client takes it as an output intent, or shows the display as a title. A read proves nothing, so a vote
 //! that takes it as an output intent still builds it and compares it with the stored instructions.
 //!
@@ -21,7 +21,7 @@ use crate::registry::VersionChoice;
 const DISPLAY_ROUNDS: usize = 2;
 
 /// The stated intent in `stated`, the document's bytes, as `{ "interface", "implementation", "inputs",
-/// "options", "display" }`. `display` is null when it names an output.
+/// "display" }`. `display` is null when it names an output.
 pub(crate) async fn stated_intent_json(chain: &CachedRpc, stated: &[u8]) -> Result<Value, ServiceError> {
     let intent = Intent::parse(stated).map_err(ServiceError::bad_document)?;
     let interface = version_choice(DocumentKind::Interface, intent.interface());

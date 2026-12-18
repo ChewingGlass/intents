@@ -31,14 +31,14 @@ fn plan(squad: &Squad, name: &str, inputs: &str, fee_payer: &Keypair) -> Result<
   "kind": "intent",
   "interface": "chewing.glass/multisig.{name}@^1",
   "implementation": "chewing.glass/squads.v4.{name}@^1",
-  "inputs": {{ "member": "{member}", "multisig": "{}", "transactionIndex": "{TRANSACTION_INDEX}"{inputs} }},
-  "options": {{ "verifyIntent": false }}
+  "inputs": {{ "member": "{member}", "multisig": "{}", "transactionIndex": "{TRANSACTION_INDEX}"{inputs} }}
 }}"#,
         solana(&squad.multisig),
     );
     let interface = definition(&format!("interfaces/multisig/{name}"))?;
     let implementation = definition(&format!("implementations/squads/v4/{name}"))?;
-    let documents = Documents::compile(&[&interface], &[&implementation], &intent, &fee_payer.pubkey())?;
+    let documents = Documents::compile(&[&interface], &[&implementation], &intent, &fee_payer.pubkey())
+        .map(Documents::built_only)?;
 
     prepare(&squad.svm, &documents).map_err(|error| error.to_string())
 }

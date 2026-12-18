@@ -363,31 +363,6 @@ fn schedule(guarded: &mut Guarded, digest: Address) -> Result<TransactionMetadat
     send(&mut setup.svm, &transaction, &[&setup.payer])
 }
 
-#[test]
-fn assign_counts_the_system_wallets_entire_balance_even_without_intent_assertions() {
-    let interface = include_str!("guard/assign-interface.json");
-    let implementation = include_str!("guard/assign-system.json");
-    let mut guarded = Guarded::for_definition(interface, implementation).unwrap();
-    guarded.set_rules(&[cap(Address::default(), SOL)], &[]).unwrap();
-    let setup = &mut guarded.setup;
-    let wallet = setup.wallet.system_address();
-    let program = registry::ID;
-    let request = format!(
-        r#"{{"spec":"intents@1","kind":"intent","interface":"chewing.glass/test.assign@^1",
-            "implementation":"chewing.glass/test.systemAssign@^1","options":{{"assertions":false}},
-            "inputs":{{"wallet":"{wallet}","program":"{program}"}}}}"#
-    );
-    let documents = setup.published.compile(&request, &setup.payer.pubkey()).unwrap();
-    let plan = prepare(&setup.svm, &documents).unwrap();
-    let transaction = setup.signed(&plan, None).unwrap();
-
-    let error = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap_err();
-    assert!(error.is(scope_guard::GuardError::SpendLimit), "{error}");
-    let wallet = setup.svm.get_account(&wallet).unwrap();
-    assert_eq!(wallet.owner, Address::default());
-    assert_eq!(wallet.lamports, 5 * SOL);
-}
-
 /// The rent that a first label costs, from a wallet with no breaker rule that the label could meet.
 fn label_rent() -> Result<u64, Failure> {
     let mut guarded = Guarded::for_definition(super::rent::LABELS_ADD_INTERFACE, super::rent::LABELS_ADD)?;

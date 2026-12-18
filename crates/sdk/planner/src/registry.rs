@@ -53,11 +53,10 @@ pub(crate) struct BeginIntent<'v> {
 }
 
 /// The instructions of a segment after `begin_intent`, which `begin_intent` checks, so a signer
-/// can read the segment from the data: the built instructions, then `end_intent` when `asserted`.
+/// can read the segment from the data: the built instructions, then `end_intent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SegmentCounts {
     pub(crate) built: u8,
-    pub(crate) asserted: bool,
 }
 
 impl BeginIntent<'_> {
@@ -135,7 +134,7 @@ impl BeginIntent<'_> {
             &length(self.builder_bumps)?.to_le_bytes(),
             self.builder_bumps,
             &self.rent_cap.to_le_bytes(),
-            &[guarded, self.counts.built, u8::from(self.counts.asserted)],
+            &[guarded, self.counts.built],
             &self.expires_at.to_le_bytes(),
             &nested,
         ]

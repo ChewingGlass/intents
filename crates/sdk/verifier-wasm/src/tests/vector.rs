@@ -116,7 +116,6 @@ fn requested(system: Address) -> Value {
     json!({
         "interface": "chewing.glass/token.transfer@^1",
         "implementation": "chewing.glass/system.token.transfer@^1",
-        "options": { "assertions": false },
         "inputs": {
             "from": base58(&system),
             "to": base58(&RECIPIENT),
@@ -137,7 +136,7 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str) 
         intent,
         &[0; 16],
         &RENT_CAP.to_le_bytes(),
-        &[0, 1, 0],
+        &[0, 1],
         &EXPIRES_AT.to_le_bytes(),
         &NO_NESTED_INTENT,
     ]
@@ -231,7 +230,7 @@ impl Fixture {
         let compiled = catalog.compile_intent(&source).unwrap();
         let versions = VersionAddresses::for_intent(&Intent::parse(&compiled.bytes).unwrap()).unwrap();
         let text = format!(
-            "chewing.glass/system.token.transfer@1.0.3\n\ntransfer 1.5 SOL from {} to {}\n\nChecked: instructions",
+            "chewing.glass/system.token.transfer@1.0.3\n\ntransfer 1.5 SOL from {} to {}",
             base58(&system),
             base58(&RECIPIENT)
         );

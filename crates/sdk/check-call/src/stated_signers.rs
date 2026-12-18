@@ -124,7 +124,6 @@ impl Derived {
             "interface": standing_in.get("interface"),
             "implementation": standing_in.get("implementation"),
             "inputs": standing_in.get("inputs"),
-            "options": standing_in.get("options").cloned().unwrap_or_else(|| json!({})),
         })
         .to_string();
         let compiled =

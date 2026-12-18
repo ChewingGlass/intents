@@ -153,7 +153,6 @@ impl From<PlanError> for ServiceError {
             | PlanError::TooManyRounds
             | PlanError::RemoteRecipe
             | PlanError::RemoteOutput(_)
-            | PlanError::RemoteNeedsAssertions
             | PlanError::ShieldedNote
             | PlanError::ShieldedSpend
             | PlanError::ShieldedCircuit
@@ -170,7 +169,6 @@ impl From<PlanError> for ServiceError {
             | PlanError::FrozenUnused
             | PlanError::ProviderSigner(_)
             | PlanError::OutOfOrder
-            | PlanError::Unavailable(_)
             | PlanError::CheckFailed(_)
             | PlanError::ClustersDiffer
             | PlanError::NotAnOrganization(_)

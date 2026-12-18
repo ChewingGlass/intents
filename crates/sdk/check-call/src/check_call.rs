@@ -134,7 +134,7 @@ impl CheckCall {
         let guarded = if raised_writes.is_empty() {
             tail.iter().skip(chain_len).map(|meta| meta.address).collect()
         } else {
-            guard_raised_writes(segment, &arguments, &fee_payer, raised_writes)?
+            guarded_by_span(segment, raised_writes, &fee_payer)
         };
         let addresses = tail.iter().take(chain_len).map(|meta| meta.address).chain(guarded.iter().copied()).collect();
         let indexed = IndexedInstructionsWriter::new(addresses, segment.iter()).map_err(text)?;
@@ -229,19 +229,6 @@ fn new_signers(inputs: &[SignerInput], pdas: &[Address], fee_payer: &Address) ->
             false => Ok(NewSigner { address: input.address, input: input.name.clone() }),
         })
         .collect()
-}
-
-fn guard_raised_writes(
-    segment: &[Instruction],
-    arguments: &VerifyArgsView<'_>,
-    fee_payer: &Address,
-    raised_writes: &[Address],
-) -> Result<Vec<Address>, String> {
-    if !arguments.layout.asserted().ok_or("the assertion flag is invalid")? {
-        return Ok(Vec::new());
-    }
-
-    Ok(guarded_by_span(segment, raised_writes, fee_payer))
 }
 
 /// The accounts that `span` can change, with each account of `raised_writes` taken as writable. The

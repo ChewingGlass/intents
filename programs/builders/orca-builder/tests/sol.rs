@@ -105,8 +105,7 @@ fn documents(wallets: &Wallets, swap: &Swap<'_>) -> Result<Documents, String> {
         r#"{{ "spec": "intents@1", "kind": "intent",
              "interface": "chewing.glass/token.swap@^1",
              "implementation": "chewing.glass/{}@^1",
-             "inputs": {{ "owner": "{}", "sell": "{}", "buy": "{}", "amount": "{}", "minOut": "{}", "pool": "{}" }},
-             "options": {{ "verifyIntent": false }} }}"#,
+             "inputs": {{ "owner": "{}", "sell": "{}", "buy": "{}", "amount": "{}", "minOut": "{}", "pool": "{}" }} }}"#,
         swap.id,
         wallets.owner.pubkey(),
         swap.sell,
@@ -122,6 +121,7 @@ fn documents(wallets: &Wallets, swap: &Swap<'_>) -> Result<Documents, String> {
         &intent,
         &wallets.fee_payer.pubkey(),
     )
+    .map(Documents::built_only)
 }
 
 /// The swap at 2.0.0, whose pool is an input of the Orca implementation.
@@ -130,8 +130,7 @@ fn documents_2(wallets: &Wallets, swap: &Swap<'_>) -> Result<Documents, String> 
         r#"{{ "spec": "intents@1", "kind": "intent",
              "interface": "chewing.glass/token.swap@^2",
              "implementation": "chewing.glass/{}@^2",
-             "inputs": {{ "owner": "{}", "sell": "{}", "buy": "{}", "amount": "{}", "minOut": "{}", "pool": "{}" }},
-             "options": {{ "verifyIntent": false }} }}"#,
+             "inputs": {{ "owner": "{}", "sell": "{}", "buy": "{}", "amount": "{}", "minOut": "{}", "pool": "{}" }} }}"#,
         swap.id,
         wallets.owner.pubkey(),
         swap.sell,
@@ -142,6 +141,7 @@ fn documents_2(wallets: &Wallets, swap: &Swap<'_>) -> Result<Documents, String> 
     );
 
     Documents::compile(&[SWAP_2], &[swap.implementation], &intent, &wallets.fee_payer.pubkey())
+        .map(Documents::built_only)
 }
 
 fn sol_for_usdc(amount: u64, min_out: u64) -> Swap<'static> {

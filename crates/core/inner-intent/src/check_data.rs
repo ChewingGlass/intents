@@ -8,7 +8,6 @@ use crate::InnerError;
 
 /// What the crate reads of the check's data, once, in [`crate::InnerIntent::as_pda`].
 pub(crate) struct CheckData<'a> {
-    pub(crate) intent: &'a [u8],
     pub(crate) rent_cap_lamports: u64,
     pub(crate) expires_at: u64,
     chain_len: usize,
@@ -26,14 +25,12 @@ impl<'a> CheckData<'a> {
     pub(crate) fn read(check: &'a [u8]) -> Result<Self, InnerError> {
         let mut reader = Reader { bytes: check, at: 8 };
 
-        let intent = reader.vec()?;
-        for _ in 0..3 {
+        for _ in 0..4 {
             reader.vec()?;
         }
 
         let layout = reader.take(SEGMENT_LAYOUT_LEN)?.first_chunk::<SEGMENT_LAYOUT_LEN>().ok_or(InnerError::BadData)?;
         let layout = SegmentLayoutView::from_bytes(layout);
-        layout.asserted().ok_or(InnerError::BadData)?;
         let [chain_len] = *reader.take(1)?.first_chunk::<1>().ok_or(InnerError::BadData)?;
         let instructions = reader.vec()?;
         let mut cursor =
@@ -49,7 +46,6 @@ impl<'a> CheckData<'a> {
         }
 
         Ok(Self {
-            intent,
             rent_cap_lamports: layout.rent_cap_lamports(),
             expires_at: layout.expires_at(),
             chain_len: usize::from(chain_len),

@@ -73,20 +73,7 @@ pub struct IntentRequest {
     pub implementation: Option<String>,
     pub inputs: Map<String, Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub options: Option<IntentOptions>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_intents: Option<Vec<OutputIntentRequest>>,
-    #[serde(flatten)]
-    pub extra: Map<String, Value>,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IntentOptions {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub assertions: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub verify_intent: Option<bool>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

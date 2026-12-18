@@ -109,7 +109,6 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
     sweep(&ephemeral_signers, &vault, &remaining)?;
 
     let scratch = rest.get(SCRATCH).ok_or(VerifyError::WrongAccount)?;
-    require!(args.asserted, VerifyError::Uncovered);
     require!(scratch.address().as_array() == &binding.0, VerifyError::WrongAccount);
     let end = instructions.get(segment.assert).ok_or(VerifyError::Uncovered)?;
     require!(ends(end, &vault, scratch), VerifyError::WrongAccount);
@@ -239,7 +238,7 @@ fn check_data(args: &StoredCheck<'_>, instructions: &[u8]) -> Result<Vec<u8>> {
         Ok([&len.to_le_bytes()[..], bytes].concat())
     };
     let rent_cap = args.rent_cap.to_le_bytes();
-    let counts = [args.guarded, args.built, u8::from(args.asserted)];
+    let counts = [args.guarded, args.built];
 
     Ok([
         &BEGIN_INNER_INTENT[..],

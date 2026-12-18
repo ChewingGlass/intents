@@ -81,7 +81,7 @@ pub use id::{parse_version, Id, IdRange};
 pub use implementation::CompiledImplementation;
 pub use intent::CompiledIntent;
 pub use interface::CompiledInterface;
-pub use plan::{CompiledPlan, PlanOutput, PlanPayers, DEFAULT_VALID_FOR_SECONDS};
+pub use plan::{CompiledPlan, Delivery, PlanOutput, PlanPayers, DEFAULT_VALID_FOR_SECONDS};
 pub use program::{
     idl_texts, resolve_interface_group, resolve_program, stubs, CompiledProgram, IdlTexts, Origin, ProgramText,
     ResolvedDocument, Stub, Stubs, STUB_PREFIX,

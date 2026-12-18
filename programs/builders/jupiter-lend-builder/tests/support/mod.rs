@@ -179,13 +179,13 @@ fn plan(setup: &Setup, name: &str, definitions: [&str; 2], inputs: &str) -> Resu
   "kind": "intent",
   "interface": "chewing.glass/{name}@^1",
   "implementation": "chewing.glass/jupiter.lend.{name}@^1",
-  "inputs": {{ "owner": "{}", {inputs} }},
-  "options": {{ "verifyIntent": false }}
+  "inputs": {{ "owner": "{}", {inputs} }}
 }}"#,
         setup.wallets.owner.pubkey(),
     );
     let [interface, implementation] = definitions;
     let documents = Documents::compile(&[interface], &[implementation], &intent, &setup.wallets.fee_payer.pubkey())
+        .map(Documents::built_only)
         .map_err(Failure::Compile)?;
 
     prepare_measured(&setup.svm, &documents).map_err(Failure::Plan)

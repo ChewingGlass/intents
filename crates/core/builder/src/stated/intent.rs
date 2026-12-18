@@ -179,11 +179,7 @@ impl SegmentParts {
         message_accounts: Vec<Address>,
     ) -> Result<Box<CheckedSegment>, Refusal> {
         let named = self.instructions.iter().flat_map(|instruction| &instruction.accounts);
-        let options = recipe.intent().options().map_err(|_| Refusal::BadIntent)?;
-        let guarded = match options.assertions {
-            true => guarded_addresses(named.map(|(address, role)| Meta { address: *address, role: *role }), payer),
-            false => Vec::new(),
-        };
+        let guarded = guarded_addresses(named.map(|(address, role)| Meta { address: *address, role: *role }), payer);
         let index = |kind, id| index_address(kind, id).ok_or(Refusal::BadIntent);
         let ids = recipe.intent();
         let [interface_version, implementation_version] = versions;
@@ -205,7 +201,6 @@ impl SegmentParts {
             ],
             chain: self.chain,
             guarded,
-            asserted: options.assertions,
             builder: self.builder,
             instructions: self.instructions,
             message_accounts,

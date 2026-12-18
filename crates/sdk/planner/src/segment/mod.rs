@@ -72,6 +72,7 @@ pub(crate) struct SegmentPlace<'a> {
     pub(crate) scratch: Address,
     pub(crate) labels: Option<Address>,
     pub(crate) display_names: &'a [intents_render::Name],
+    pub(crate) delivery: crate::Delivery,
 }
 
 pub(crate) struct SegmentPlanner<'a> {
@@ -92,6 +93,7 @@ pub(crate) struct SegmentPlanner<'a> {
     labels: Option<Address>,
     /// The labels that only the display prints, after the book's.
     display_names: &'a [intents_render::Name],
+    delivery: crate::Delivery,
     extra_accounts: Vec<Address>,
     builder_simulations: usize,
     /// The stated intent's build, which the builder names as `{builder.intent}`, once planned.

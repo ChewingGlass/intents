@@ -151,21 +151,15 @@ impl Published {
     }
 }
 
-/// The layout of a segment of `built` instructions with no assertions, which expires when a plan
-/// made now does. `token.transfer` has no outputs.
+/// The layout of a segment of `built` instructions with no guarded accounts, which expires when a
+/// plan made now does. [`with_verify`] adds the guarded accounts. `token.transfer` has no outputs.
 pub fn unguarded(svm: &LiteSVM, built: u8, rent_cap: u64) -> SegmentLayout {
     let clock = Address::from_str_const("SysvarC1ock11111111111111111111111111111111");
     let data = svm.get_account(&clock).map(|account| account.data).unwrap_or_default();
     let now = data.get(32..40).and_then(|timestamp| timestamp.try_into().ok()).map_or(0, i64::from_le_bytes);
     let expires_at = u64::try_from(now).unwrap_or(0).saturating_add(intents_compiler::DEFAULT_VALID_FOR_SECONDS);
 
-    SegmentLayout {
-        rent_cap,
-        guarded_accounts: registry::intent_args::AccountCount::new(0),
-        built,
-        asserted: false,
-        expires_at,
-    }
+    SegmentLayout { rent_cap, guarded_accounts: registry::intent_args::AccountCount::new(0), built, expires_at }
 }
 
 /// The number of instructions of a plan with no onchain checks, which holds only the built ones.
@@ -185,14 +179,48 @@ pub fn builder_roles(plan: &Plan) -> Vec<registry::intent_args::BuilderRole> {
         .collect()
 }
 
-/// `plan` with `verify` first, and the highest budget, because the plan's budget does not include
-/// `verify`.
+/// `plan` with `verify` first and `end_intent` after the built instructions, and the highest budget,
+/// because the plan's budget does not include them. `verify` gains the guarded accounts of the
+/// built instructions and the highest rent cap.
 pub fn with_verify(plan: &Plan, verify: Instruction) -> Plan {
-    let instructions = std::iter::once(verify).chain(plan.transaction.instructions.iter().cloned()).collect();
+    let [verify, end] = guarded_checks(plan, verify);
+    let built = plan.transaction.instructions.iter().cloned();
+    let instructions = std::iter::once(verify).chain(built).chain([end]).collect();
     let budget =
         intents_planner::Budget { heap_size: plan.transaction.budget.heap_size, ..intents_planner::Budget::MAXIMUM };
 
     Plan { transaction: Transaction { instructions, budget, ..plan.transaction.clone() }, ..plan.clone() }
+}
+
+/// The layout and the 5 bytes of no nested intent end `begin_intent`'s data.
+const LAYOUT_FROM_END: usize = intents_spec::invocation::verify_args::SEGMENT_LAYOUT_LEN + 5;
+/// The fee payer's scratch account in `begin_intent`'s accounts.
+const SCRATCH: usize = 7;
+
+fn guarded_checks(plan: &Plan, mut verify: Instruction) -> [Instruction; 2] {
+    let fee_payer = plan.transaction.fee_payer;
+    let named = plan.transaction.instructions.iter().flat_map(|instruction| &instruction.accounts);
+    let named = named.map(|meta| intents_guards::Meta { address: meta.address, role: meta.role });
+    let guarded = intents_guards::guarded_addresses(named, &fee_payer);
+    let readonly = |address: &intents_spec::Address| AccountMeta { address: *address, role: AccountRole::Readonly };
+
+    let rent_cap_and_guarded =
+        [&u64::MAX.to_le_bytes()[..], &[u8::try_from(guarded.len()).unwrap_or(u8::MAX)]].concat();
+    let start = verify.data.len().checked_sub(LAYOUT_FROM_END);
+    let layout = start.and_then(|start| verify.data.get_mut(start..)).and_then(|rest| rest.get_mut(..9));
+    layout.into_iter().for_each(|layout| layout.copy_from_slice(&rent_cap_and_guarded));
+    verify.accounts.extend(guarded.iter().map(readonly));
+
+    let payer = AccountMeta { address: fee_payer, role: AccountRole::WritableSigner };
+    let scratch = verify.accounts.get(SCRATCH).copied();
+    let others = guarded.iter().filter(|address| **address != fee_payer).map(readonly);
+    let end = Instruction {
+        program: spec_address(&registry::ID),
+        accounts: [payer].into_iter().chain(scratch).chain(others).collect(),
+        data: intents_spec::END_INTENT.to_vec(),
+    };
+
+    [verify, end]
 }
 
 /// A transfer of the System program, as an instruction that no `begin_intent` covers.

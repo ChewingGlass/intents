@@ -39,9 +39,6 @@ pub enum PlanError {
     /// The endpoint names this output with another address than the implementation binds, or leaves out
     /// an output that the implementation does not bind.
     RemoteOutput(u8),
-    /// A remote or shielded recipe with `begin_intent` needs the assertions, because
-    /// `begin_intent` cannot rebuild its instructions.
-    RemoteNeedsAssertions,
     /// A shielded recipe's note is not one owner, a 32-byte asset, and an 8-byte amount.
     ShieldedNote,
     /// The caller's shielded spend calls another program than the recipe's pool, or holds no
@@ -83,8 +80,6 @@ pub enum PlanError {
     ProviderSigner(intents_spec::Address),
     /// `next` ran while a simulation has no answer, or `simulated` ran with no simulation asked.
     OutOfOrder,
-    /// The intent asks for a check that prepare cannot build yet, by its option name.
-    Unavailable(&'static str),
     /// A postcondition or a payer rule does not hold in the simulation of the final transaction.
     CheckFailed(String),
     /// The implementations of a plan are for different clusters.
@@ -216,9 +211,6 @@ impl fmt::Display for PlanError {
                 "the provider signed for {}, which the implementation does not list and the transaction does not create",
                 base58(address)
             ),
-            Self::RemoteNeedsAssertions => f.write_str(
-                "a remote or shielded recipe needs `assertions`, because begin_intent cannot rebuild its instructions",
-            ),
             Self::ShieldedNote => f.write_str("a shielded note is not one owner, a 32-byte asset, and an 8-byte amount"),
             Self::ShieldedSpend => f.write_str("the shielded spend calls another program than the pool, or is empty"),
             Self::ShieldedNotAlone => {
@@ -243,10 +235,6 @@ impl fmt::Display for PlanError {
                 f.write_str("the output intent builds other instructions than the accounts hold, so it is not their intent")
             }
             Self::OutOfOrder => f.write_str("the planner steps ran out of order"),
-            Self::Unavailable(option) => write!(
-                f,
-                "the intent sets `options.{option}`, and prepare cannot build that check yet. Set it to false to plan without it."
-            ),
             Self::CheckFailed(check) => write!(f, "the simulation breaks a guarantee: {check}"),
             Self::UnknownSigner(address) => write!(f, "{} signs, and no role names it", base58(address)),
             Self::PayerSigner(address) => {
@@ -279,7 +267,7 @@ impl fmt::Display for PlanError {
             Self::NoInstructions => f.write_str("the recipe built no instructions"),
             Self::DoesNotFit { limit, used, max } => write!(
                 f,
-                "the transaction needs {used} {}, and the limit is {max}. Turn off `assertions` or `verifyIntent` in an intent, or plan fewer intents.",
+                "the transaction needs {used} {}, and the limit is {max}. Plan fewer intents.",
                 limit.as_text()
             ),
             Self::NoRegistryAddress => f.write_str("no bump puts a registry address off the curve"),

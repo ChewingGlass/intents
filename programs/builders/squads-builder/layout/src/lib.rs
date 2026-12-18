@@ -13,9 +13,7 @@ mod check;
 mod compact;
 
 pub use bound::BoundIntent;
-pub use check::{
-    BadStoredCheck, ExpandedCheck, StoredCheck, StoredSegment, ASSERTED, NO_EXPIRY, RENT_CAP, VERIFY_STORED_INTENT,
-};
+pub use check::{BadStoredCheck, ExpandedCheck, StoredCheck, StoredSegment, NO_EXPIRY, RENT_CAP, VERIFY_STORED_INTENT};
 pub use compact::{
     execute_order, squads_message, squads_message_with_tables, LookupTable, SquadsMessage, SquadsMessageError,
     TableMessage,

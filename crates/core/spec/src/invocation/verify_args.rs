@@ -4,7 +4,7 @@
 //! step with the layout.
 //!
 //! The data is Anchor's 8-byte discriminator, then the registry's `BeginIntentArgs` in borsh:
-//! `intent`, `builder_roles`, `outputs`, `bumps` and `builder_bumps` as `Vec<u8>`, the 19-byte
+//! `intent`, `builder_roles`, `outputs`, `bumps` and `builder_bumps` as `Vec<u8>`, the 18-byte
 //! segment layout, then the nested intents ([`NestedView`]). `begin_inner_intent` takes
 //! [`InnerArgsView`].
 
@@ -20,15 +20,13 @@ use crate::{Address, SpecError};
 #[cfg(not(target_os = "solana"))]
 pub const DISCRIMINATOR_LEN: usize = 8;
 
-/// `rent_cap: u64`, the counts of guarded accounts and built instructions, whether `end_intent`
-/// evaluates guards after them, then `expires_at: u64`.
-pub const SEGMENT_LAYOUT_LEN: usize = 8 + 3 + 8;
+/// `rent_cap: u64`, the counts of guarded accounts and built instructions, then `expires_at: u64`.
+pub const SEGMENT_LAYOUT_LEN: usize = 8 + 2 + 8;
 
 const GUARDED_AT: usize = 8;
 const BUILT_AT: usize = 9;
-const ASSERTED_AT: usize = 10;
 
-const _: () = assert!(GUARDED_AT < BUILT_AT && BUILT_AT < ASSERTED_AT && ASSERTED_AT < SEGMENT_LAYOUT_LEN);
+const _: () = assert!(GUARDED_AT < BUILT_AT && BUILT_AT < SEGMENT_LAYOUT_LEN);
 
 /// `begin_intent`'s arguments, borrowed from its data.
 #[cfg(not(target_os = "solana"))]
@@ -140,7 +138,7 @@ impl AccountSlot {
 }
 
 /// The segment layout of `begin_intent`: the rent cap, the guarded accounts, the built
-/// instructions, whether the begin call writes guards for `end_intent`, and the expiry.
+/// instructions, and the expiry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SegmentLayoutView<'a> {
     bytes: &'a [u8; SEGMENT_LAYOUT_LEN],
@@ -313,16 +311,6 @@ impl<'a> SegmentLayoutView<'a> {
         self.count(BUILT_AT)
     }
 
-    /// Whether the begin call writes guards that `end_intent` evaluates, or `None` for a byte that
-    /// is not a borsh `bool`.
-    pub fn asserted(&self) -> Option<bool> {
-        match self.count(ASSERTED_AT) {
-            0 => Some(false),
-            1 => Some(true),
-            _ => None,
-        }
-    }
-
     pub fn expires_at(&self) -> u64 {
         let [.., a, b, c, d, e, f, g, h] = *self.bytes;
 
@@ -391,18 +379,14 @@ mod tests {
     fn reads_each_argument_in_place() {
         let mut layout = [0u8; SEGMENT_LAYOUT_LEN];
         layout[..8].copy_from_slice(&2_039_280u64.to_le_bytes());
-        layout[GUARDED_AT..=ASSERTED_AT].copy_from_slice(&[3, 4, 1]);
-        layout[11..].copy_from_slice(&77u64.to_le_bytes());
+        layout[GUARDED_AT..=BUILT_AT].copy_from_slice(&[3, 4]);
+        layout[10..].copy_from_slice(&77u64.to_le_bytes());
         let bytes = data([b"intent", b"", b"out", b"b", b"bb"], layout, &nested(&[], None, 0));
         let args = VerifyArgsView::parse(&bytes).unwrap();
 
         assert_eq!((args.intent, args.bumps, args.builder_bumps), (&b"intent"[..], &b"b"[..], &b"bb"[..]));
         assert_eq!(args.outputs, b"out");
         assert_eq!([args.layout.guarded().count(), usize::from(args.layout.built())], [3, 4]);
-        assert_eq!(args.layout.asserted(), Some(true));
-        let mut other = layout;
-        other[ASSERTED_AT] = 2;
-        assert_eq!(SegmentLayoutView { bytes: &other }.asserted(), None);
         assert_eq!(args.layout.expires_at(), 77);
         assert_eq!(args.layout.rent_cap_lamports(), 2_039_280);
         assert_eq!(args.nested.accounts(), Ok(0));
@@ -440,7 +424,7 @@ mod tests {
         #[test]
         fn written_arguments_read_back(
             parts in proptest::array::uniform5(proptest::collection::vec(any::<u8>(), 0..24)),
-            layout in proptest::array::uniform19(any::<u8>()),
+            layout in proptest::array::uniform18(any::<u8>()),
             builder_program_data in any::<u8>(),
         ) {
             let [intent, roles, outputs, bumps, builder_bumps] = &parts;

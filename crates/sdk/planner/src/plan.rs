@@ -244,11 +244,26 @@ pub(crate) fn organization<C: Chain>(chain: &C, publisher: &Address) -> Result<S
     }
 }
 
-/// The intent's part of the plan message, with the publisher's name read from its account.
-pub(crate) fn message_part<C: Chain>(values: &Values<'_, '_, C>) -> Result<MessagePart, PlanError> {
+/// The intent's part of the plan message, with the publisher's name read from its account. A
+/// built-only plan runs no onchain check, so its part says so in place of the registry's checks.
+pub(crate) fn message_part<C: Chain>(
+    values: &Values<'_, '_, C>,
+    delivery: crate::Delivery,
+) -> Result<MessagePart, PlanError> {
     let publisher = values.recipe.implementation().id().publisher;
+    let part = values.transaction_part(&organization(values.chain, &publisher)?, Column::Message)?;
 
-    Ok(values.transaction_part(&organization(values.chain, &publisher)?, Column::Message)?)
+    Ok(match delivery {
+        crate::Delivery::Registry => part,
+        crate::Delivery::BuiltOnly => MessagePart { details: unchecked(&part.details), ..part },
+    })
+}
+
+fn unchecked(details: &str) -> String {
+    match details.split_once('\n') {
+        Some((_, builder)) => format!("Checked: none (simulation only)\n{builder}"),
+        None => "Checked: none (simulation only)".to_owned(),
+    }
 }
 
 /// Each present signer input of the interface, in order, with the state of its account in `chain`

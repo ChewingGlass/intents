@@ -9,6 +9,5 @@
     "mint": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
     "amount": "100000000",
     "memo": null
-  },
-  "options": { "assertions": false, "verifyIntent": false }
+  }
 }

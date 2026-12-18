@@ -123,7 +123,7 @@ impl Described {
             return Err(needs_output_intent(name, "the read returned no intent"));
         };
 
-        let fields = ["interface", "implementation", "inputs", "options"];
+        let fields = ["interface", "implementation", "inputs"];
         let mut output_intent: Map<String, Value> =
             fields.iter().filter_map(|key| Some(((*key).to_owned(), stated.get(*key)?.clone()))).collect();
         output_intent.insert("rentPayer".to_owned(), payer);

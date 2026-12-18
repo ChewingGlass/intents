@@ -124,8 +124,7 @@ fn intent(interface: &str, implementation: &str, inputs: &str) -> String {
         r#"{{ "spec": "intents@1", "kind": "intent",
              "interface": "chewing.glass/{interface}@^{major}",
              "implementation": "chewing.glass/{implementation}@^{major}",
-             "inputs": {{ {inputs} }},
-             "options": {{ "verifyIntent": false }} }}"#
+             "inputs": {{ {inputs} }} }}"#
     )
 }
 
@@ -134,7 +133,7 @@ fn compile(documents: [&str; 2], id: &str, inputs: &str, fee_payer: &Address) ->
     let text = intent(id, &implementation, inputs);
     let [interface, implementation] = documents;
 
-    Documents::compile(&[interface], &[implementation], &text, fee_payer)
+    Documents::compile(&[interface], &[implementation], &text, fee_payer).map(Documents::built_only)
 }
 
 struct Open {
@@ -359,8 +358,7 @@ fn swap_sol_for_usdc(svm: &mut LiteSVM, wallets: &Wallets, amount: u64) -> Resul
     let text = format!(
         r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.swap@^1",
              "implementation": "chewing.glass/orca.whirlpools.swap.fromSol@^1",
-             "inputs": {{ "owner": "{}", "sell": "{SYSTEM_PROGRAM}", "buy": "{USDC}", "amount": "{amount}", "minOut": "1", "pool": "{SOL_USDC_POOL}" }},
-             "options": {{ "verifyIntent": false }} }}"#,
+             "inputs": {{ "owner": "{}", "sell": "{SYSTEM_PROGRAM}", "buy": "{USDC}", "amount": "{amount}", "minOut": "1", "pool": "{SOL_USDC_POOL}" }} }}"#,
         wallets.owner.pubkey()
     );
     let documents = Documents::compile(
@@ -368,7 +366,8 @@ fn swap_sol_for_usdc(svm: &mut LiteSVM, wallets: &Wallets, amount: u64) -> Resul
         &[SWAP_QUOTE_IMPLEMENTATION, FROM_SOL_IMPLEMENTATION],
         &text,
         &wallets.fee_payer.pubkey(),
-    )?;
+    )
+    .map(Documents::built_only)?;
 
     land(svm, wallets, &documents)
 }

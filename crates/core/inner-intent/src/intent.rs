@@ -89,16 +89,6 @@ impl<'a> InnerIntent<'a> {
         let data = CheckData::read(check)?;
         policy.refuse_foreign_book(data.book.as_ref(), &pda)?;
 
-        if rent_payer.address() == pda.address() {
-            let options = intents_spec::Intent::parse(data.intent)
-                .and_then(|intent| intent.options())
-                .map_err(|_| InnerError::BadData)?;
-
-            if !options.assertions {
-                return Err(InnerError::RentWithoutAssertions);
-            }
-        }
-
         Ok(Self { accounts, check, data, pda })
     }
 

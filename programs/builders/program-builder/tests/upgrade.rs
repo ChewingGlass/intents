@@ -65,15 +65,14 @@ fn documents(setup: &Setup, implementation: &str) -> Result<Documents, String> {
   "kind": "intent",
   "interface": "chewing.glass/program.upgrade@^2",
   "implementation": "chewing.glass/bpf.program.upgrade@^2",
-  "inputs": {{ "authority": "{}", "program": "{}", "buffer": "{}" }},
-  "options": {{ "verifyIntent": false }}
+  "inputs": {{ "authority": "{}", "program": "{}", "buffer": "{}" }}
 }}"#,
         setup.authority.pubkey(),
         setup.program,
         setup.buffer,
     );
 
-    Documents::compile(&[INTERFACE], &[implementation], &intent, &setup.authority.pubkey())
+    Documents::compile(&[INTERFACE], &[implementation], &intent, &setup.authority.pubkey()).map(Documents::built_only)
 }
 
 fn debug(error: impl core::fmt::Debug) -> String {

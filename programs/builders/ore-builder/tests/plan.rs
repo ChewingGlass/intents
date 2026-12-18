@@ -72,13 +72,12 @@ fn documents(wallets: &Wallets, squares: &[u8], max_spend: u64) -> Result<Docume
   "kind": "intent",
   "interface": "ore.com/miner.deploy@^1",
   "implementation": "ore.com/ore.miner.deploy@^1",
-  "inputs": {{ "owner": "{}", "amount": "{AMOUNT}", "squares": [{squares}], "maxSpend": "{max_spend}" }},
-  "options": {{ "verifyIntent": false }}
+  "inputs": {{ "owner": "{}", "amount": "{AMOUNT}", "squares": [{squares}], "maxSpend": "{max_spend}" }}
 }}"#,
         wallets.owner.pubkey(),
     );
 
-    Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &wallets.fee_payer.pubkey())
+    Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &wallets.fee_payer.pubkey()).map(Documents::built_only)
 }
 
 /// The first data byte of each built instruction, which names the ORE instruction.

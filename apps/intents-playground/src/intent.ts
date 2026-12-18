@@ -5,11 +5,6 @@ import type { InterfaceDocument, ListedInterface } from "@intents/client/service
 /// What the person typed into each input, by input name. An amount is a decimal.
 export type FormValues = Record<string, string>;
 
-export interface IntentOptions {
-  verifyIntent: boolean;
-  assertions: boolean;
-}
-
 /// An amount as a decimal, which the service converts to the base units of its mint.
 export interface DecimalAmount {
   decimal: string;
@@ -73,11 +68,8 @@ export function intentJson(
   listed: ListedInterface,
   document: InterfaceDocument,
   values: FormValues,
-  implementation: { id: string; version: string } | null,
-  options: IntentOptions
+  implementation: { id: string; version: string } | null
 ) {
-  const changed = Object.entries(options).filter(([, value]) => !value);
-
   return {
     spec: "intents@1",
     kind: "intent",
@@ -85,7 +77,6 @@ export function intentJson(
     implementation:
       implementation === null ? null : caretRange(implementation.id, implementation.version),
     inputs: intentInputs(document, values),
-    ...(changed.length > 0 ? { options: Object.fromEntries(changed) } : {}),
     ...(outputIntents(document, values).length > 0
       ? { outputIntents: outputIntents(document, values) }
       : {}),
@@ -95,15 +86,21 @@ export function intentJson(
 /// What `prepare` returns: a compiled transaction, or the instructions alone.
 export type Output = "transaction" | "instructions";
 
-/// A plan's intents leave out `spec` and `kind`, which the plan states once.
-export function planRequest(intent: object, feePayer: string, output: Output) {
+/// A plan's intents leave out `spec` and `kind`, which the plan states once. A provider's signed
+/// transaction is the whole plan, so it runs without the registry and returns a transaction.
+export function planRequest(intent: object, feePayer: string, output: Output, frozen: boolean) {
   const { spec: _spec, kind: _kind, ...planned } = intent as Record<string, unknown>;
+  const options = frozen
+    ? { delivery: "builtOnly" }
+    : output === "instructions"
+      ? { output }
+      : null;
 
   return {
     spec: "intents@1",
     kind: "plan",
     payers: { fee: feePayer },
-    ...(output === "instructions" ? { options: { output } } : {}),
+    ...(options === null ? {} : { options }),
     intents: [planned],
   };
 }

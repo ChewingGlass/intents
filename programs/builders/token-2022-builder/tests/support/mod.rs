@@ -184,6 +184,7 @@ impl Chain {
             &self.intent(mint, amount, memo).replace("token2022.transfer@", &format!("{id}@")),
             &self.wallets.fee_payer.pubkey(),
         )
+        .map(Documents::built_only)
     }
 
     fn intent(&self, mint: &Address, amount: u64, memo: Option<&str>) -> String {
@@ -195,8 +196,7 @@ impl Chain {
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/token2022.transfer@^1",
-  "inputs": {{ "from": "{}", "to": "{}", "mint": "{mint}", "amount": "{amount}"{memo} }},
-  "options": {{ "verifyIntent": false }}
+  "inputs": {{ "from": "{}", "to": "{}", "mint": "{mint}", "amount": "{amount}"{memo} }}
 }}"#,
             self.wallets.from.pubkey(),
             self.wallets.to.pubkey(),

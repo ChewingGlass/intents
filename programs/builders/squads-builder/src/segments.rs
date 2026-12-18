@@ -65,10 +65,6 @@ pub fn coverage(instructions: &[LoadedInstruction<'_>], binding: Option<&Address
             return Err(Refusal::Uncovered);
         }
 
-        if !check.asserted {
-            return Err(Refusal::AssertionsRequired);
-        }
-
         let assert = span.end;
         if !instructions.get(assert).is_some_and(is_end_intent) {
             return Err(Refusal::Uncovered);
@@ -155,7 +151,7 @@ mod tests {
     }
 
     #[test]
-    fn coverage_requires_an_assertion_for_each_stored_segment() {
+    fn coverage_requires_end_intent_after_each_stored_segment() {
         let binding = Address([1; 32]);
         let header = [&VERIFY_STORED_INTENT[..], &2u32.to_le_bytes(), &[0, 1]].concat();
         let instructions = [
@@ -163,6 +159,6 @@ mod tests {
             LoadedInstruction { program: Address([2; 32]), accounts: Vec::new(), data: &[] },
         ];
 
-        assert!(matches!(coverage(&instructions, Some(&binding)), Err(Refusal::AssertionsRequired)));
+        assert!(matches!(coverage(&instructions, Some(&binding)), Err(Refusal::Uncovered)));
     }
 }

@@ -145,10 +145,7 @@ impl Compiled {
             .unwrap()
             .bytes
             .clone();
-        let intent = SYSTEM_TRANSFER.replace("system.token.transfer", "privacyRings.token.transfer").replace(
-            r#""options": { "assertions": false, "verifyIntent": false }"#,
-            r#""options": { "assertions": true, "verifyIntent": true }"#,
-        );
+        let intent = SYSTEM_TRANSFER.replace("system.token.transfer", "privacyRings.token.transfer");
         let intent = catalog.compile_intent(&intent).unwrap().bytes;
 
         Self { interface, implementation, intent, payer: account(PAYER), rent_payer: account(PAYER) }
@@ -180,6 +177,7 @@ pub(crate) fn request<'a>(intents: &[&'a Compiled], priority_fee_lamports: u64) 
         expires_at: None,
         labels: None,
         display_names: &[],
+        delivery: crate::Delivery::BuiltOnly,
     }
 }
 

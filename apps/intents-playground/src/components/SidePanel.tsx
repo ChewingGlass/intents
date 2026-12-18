@@ -14,7 +14,7 @@ import { InterfaceTab } from "@/components/InterfaceTab";
 import { AddressRow, Row } from "@/components/Plan";
 import { ReadConsole } from "@/components/ReadConsole";
 import { Switch } from "@/components/Switch";
-import type { IntentOptions, Output } from "@/intent";
+import type { Output } from "@/intent";
 import { useBunker, useImplementationVersion } from "@/queries";
 
 export type Tab = "try" | "interface" | "implementation";
@@ -23,8 +23,6 @@ interface Props {
   tab: Tab;
   request: object;
   requestKey: string;
-  options: IntentOptions;
-  onOptions: (options: IntentOptions) => void;
   listed: ListedInterface | null;
   implementation: ListedImplementation | null;
   /// The selected implementation's recipe, as the service matched it.
@@ -153,35 +151,19 @@ function Attacks(props: Props) {
   );
 }
 
-/// What the chain checks and what the plan returns. Each one is a field of the request.
+/// What the plan returns. It is a field of the request.
 function Options(props: Props) {
-  const frozen = props.recipe === "remote transaction";
-  const check = (key: "verifyIntent" | "assertions") => (checked: boolean) =>
-    props.onOptions({ ...props.options, [key]: checked });
+  if (props.recipe === "remote transaction") return null;
 
   return (
     <details className="options">
       <summary>Request options</summary>
       <Switch
-        label="begin_intent"
-        sub="The chain rebuilds the instructions from the registry."
-        checked={props.options.verifyIntent}
-        onChange={check("verifyIntent")}
+        label="Instructions only"
+        sub="You compile the transaction yourself."
+        checked={props.output === "instructions"}
+        onChange={(checked) => props.onOutput(checked ? "instructions" : "transaction")}
       />
-      <Switch
-        label="end_intent"
-        sub="The registry checks each guarantee after the instructions. It needs begin_intent."
-        checked={props.options.assertions}
-        onChange={check("assertions")}
-      />
-      {!frozen && (
-        <Switch
-          label="Instructions only"
-          sub="You compile the transaction yourself."
-          checked={props.output === "instructions"}
-          onChange={(checked) => props.onOutput(checked ? "instructions" : "transaction")}
-        />
-      )}
     </details>
   );
 }

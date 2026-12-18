@@ -32,7 +32,7 @@ pub use flow::AtomicFlowText;
 #[cfg(not(target_os = "solana"))]
 pub use guarantee::REMOTE_BUILD;
 #[cfg(not(target_os = "solana"))]
-pub use intent::{checks_text, PayerNames};
+pub use intent::PayerNames;
 pub use intent::{network_name, printable, rent_line, sol, MessagePart, NestedChecks, Publisher};
 pub use intents_spec::time::utc_time;
 pub use names::{Name, NameSource};

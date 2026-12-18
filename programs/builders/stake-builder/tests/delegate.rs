@@ -62,13 +62,12 @@ fn documents(setup: &Setup, amount: u64) -> Result<Documents, String> {
   "kind": "intent",
   "interface": "chewing.glass/stake.delegate@^2",
   "implementation": "chewing.glass/stakeProgram.delegate@^2",
-  "inputs": {{ "owner": "{}", "validator": "{VOTE}", "amount": "{amount}" }},
-  "options": {{ "verifyIntent": false }}
+  "inputs": {{ "owner": "{}", "validator": "{VOTE}", "amount": "{amount}" }}
 }}"#,
         setup.owner.pubkey(),
     );
 
-    Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &setup.fee_payer.pubkey())
+    Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &setup.fee_payer.pubkey()).map(Documents::built_only)
 }
 
 fn stake_address(owner: &Address, index: u8) -> Option<Address> {
@@ -163,11 +162,12 @@ fn a_zero_amount_is_refused() {
     let intent = format!(
         r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/stake.delegate@^2",
   "implementation": "chewing.glass/stakeProgram.delegate@^2",
-  "inputs": {{ "owner": "{}", "validator": "{VOTE}", "amount": "0" }}, "options": {{ "verifyIntent": false }} }}"#,
+  "inputs": {{ "owner": "{}", "validator": "{VOTE}", "amount": "0" }} }}"#,
         setup.owner.pubkey(),
     );
-    let documents =
-        Documents::compile(&[INTERFACE], &[unchecked.as_str()], &intent, &setup.fee_payer.pubkey()).unwrap();
+    let documents = Documents::compile(&[INTERFACE], &[unchecked.as_str()], &intent, &setup.fee_payer.pubkey())
+        .map(Documents::built_only)
+        .unwrap();
     let result = prepare(&setup.svm, &documents);
 
     let refusal = Refusal::ZeroAmount;

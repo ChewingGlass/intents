@@ -71,12 +71,11 @@ fn documents(wallets: &Wallets, operation: &str, amounts: &str) -> Result<Docume
         r#"{{ "spec": "intents@1", "kind": "intent",
              "interface": "chewing.glass/vault.{operation}@^1",
              "implementation": "chewing.glass/kamino.lend.vault.{operation}@^1",
-             "inputs": {{ "owner": "{}", "vault": "{RESERVE}", "asset": "{USDC}", {amounts} }},
-             "options": {{ "verifyIntent": false }} }}"#,
+             "inputs": {{ "owner": "{}", "vault": "{RESERVE}", "asset": "{USDC}", {amounts} }} }}"#,
         wallets.owner.pubkey(),
     );
 
-    Documents::compile(&[interface], &[implementation], &intent, &wallets.fee_payer.pubkey())
+    Documents::compile(&[interface], &[implementation], &intent, &wallets.fee_payer.pubkey()).map(Documents::built_only)
 }
 
 fn programs(plan: &Plan) -> Vec<String> {
@@ -156,12 +155,12 @@ fn a_sol_deposit_into_a_reserve_of_another_mint_is_refused() {
              "interface": "chewing.glass/vault.deposit@^1",
              "implementation": "chewing.glass/kamino.lend.vault.deposit.sol@^1",
              "inputs": {{ "owner": "{}", "vault": "{RESERVE}", "asset": "11111111111111111111111111111111",
-                         "amount": "1000000", "minShares": "1" }},
-             "options": {{ "verifyIntent": false }} }}"#,
+                         "amount": "1000000", "minShares": "1" }} }}"#,
         wallets.owner.pubkey(),
     );
     let documents =
         Documents::compile(&[DEPOSIT_INTERFACE], &[SOL_DEPOSIT_IMPLEMENTATION], &intent, &wallets.fee_payer.pubkey())
+            .map(Documents::built_only)
             .unwrap();
 
     assert_eq!(prepare(&svm, &documents).err(), refused(Refusal::NotWrappedSol));

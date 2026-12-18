@@ -38,7 +38,6 @@ mod tests {
         StoredCheck {
             at: 0,
             built: 1,
-            asserted: true,
             tables: 0,
             chain_len: 0,
             guarded: 0,

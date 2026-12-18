@@ -110,8 +110,7 @@ fn intent(interface: &str, implementation: &str, wallets: &Wallets, amounts: &st
   "kind": "intent",
   "interface": "chewing.glass/{interface}@^1",
   "implementation": "chewing.glass/{implementation}@^1",
-  "inputs": {{ "owner": "{}", "vault": "{VAULT}", "asset": "{USDC}", {amounts} }},
-  "options": {{ "verifyIntent": false }}
+  "inputs": {{ "owner": "{}", "vault": "{VAULT}", "asset": "{USDC}", {amounts} }}
 }}"#,
         wallets.owner.pubkey(),
     )

@@ -36,7 +36,7 @@ use crate::verify::program_recipe::BuilderApproval;
 use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
 use crate::verify::scope_guard::{GuardInputs, GuardSpan, GuardStart};
 use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind, SpanPayers};
-use crate::verify::{check_options, check_unexpired, position, resolve, signer_inputs, PayerAddresses};
+use crate::verify::{check_unexpired, position, resolve, signer_inputs, PayerAddresses};
 
 /// Checks the intent, renders its part of the text, then writes both to the new scratch account.
 /// The scratch account is created after every read, because the System program writes the fee
@@ -155,8 +155,8 @@ fn checked_part<'a>(
     Ok(CheckedPart { text, assertions, scope_guard })
 }
 
-/// The recipe that a check resolved, the assertions that it writes or `None` when the intent turns
-/// them off, and the accounts that the scope guard tracks.
+/// The recipe that a check resolved, the assertions that it writes or `None` for a preview, and the
+/// accounts that the scope guard tracks.
 struct Checked<'d> {
     recipe: Recipe<'d>,
     assertions: Option<Vec<u8>>,
@@ -177,8 +177,6 @@ fn checked<'d>(
 
     let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
     let ApprovedRecipe { mut recipe, pin } = versions.recipe(args.intent, payers, bumps)?;
-    let options = check_options(&recipe)?;
-    require!(args.layout.asserted == options.assertions, RegistryError::WrongSegmentLayout);
     let parts = parts(nested.own, args)?;
     let chain = PassedAccounts::borrow(parts.chain)?;
     resolve(&mut recipe, &chain)?;
@@ -199,9 +197,9 @@ fn checked<'d>(
     drop(chain);
 
     let signed = args.unchecked_outputs.signed_text();
-    check_signed_text_payers(signed.as_ref(), payers, &signers, &parts.span, options.assertions)?;
+    check_signed_text_payers(signed.as_ref(), payers, &signers)?;
     let named = checked_roles(&recipe, &parts, payers, signers)?;
-    check_guarded(parts.guarded, &named, payers.fee, options.assertions)?;
+    check_guarded(parts.guarded, &named, payers.fee)?;
 
     let scratch = spec_address(accounts.scratch.address());
     require!(named.iter().all(|meta| meta.address != scratch), RegistryError::ScratchInSpan);
@@ -214,7 +212,7 @@ fn checked<'d>(
         guarded: parts.guarded,
         rent_cap: args.layout.rent_cap,
     };
-    let assertions = (options.assertions && !preview).then(|| guards.snapshot()).transpose()?;
+    let assertions = (!preview).then(|| guards.snapshot()).transpose()?;
     let tracked = guard
         .filter(|_| !preview)
         .map(|guard| guard.tracked(&named, parts.indexed_accounts, payers.fee))
@@ -224,21 +222,12 @@ fn checked<'d>(
 }
 
 /// The label owner signs the text, so neither payer may be a signer input that the label owner is
-/// not, and a span that spends rent must write guards that bound it.
-fn check_signed_text_payers(
-    signed: Option<&SignedText>,
-    payers: Payers<'_>,
-    signers: &[SpecAddress],
-    span: &[SpanInstruction<'_>],
-    assertions: bool,
-) -> Result<()> {
+/// not.
+fn check_signed_text_payers(signed: Option<&SignedText>, payers: Payers<'_>, signers: &[SpecAddress]) -> Result<()> {
     let Some(signed) = signed else { return Ok(()) };
     let label_owner = spec_address(&signed.label_owner);
     require!(!signers.contains(payers.fee), RegistryError::UnexpectedSigner);
     require!(payers.rent == &label_owner || !signers.contains(payers.rent), RegistryError::UnexpectedSigner);
-
-    let spends_rent = span.iter().any(|instruction| instruction.names(payers.rent));
-    require!(!spends_rent || assertions, RegistryError::WrongSegmentLayout);
 
     Ok(())
 }

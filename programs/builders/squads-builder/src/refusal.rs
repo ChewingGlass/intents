@@ -30,7 +30,6 @@ pub enum Refusal {
     BadMembers,
     CreationFee,
     Unchecked,
-    AssertionsRequired,
     AlreadyVoted,
     NoRoom,
 }
@@ -64,7 +63,6 @@ impl intents_builder::refusal::Refusal for Refusal {
             Self::BadMembers => "badMembers",
             Self::CreationFee => "creationFee",
             Self::Unchecked => "unchecked",
-            Self::AssertionsRequired => "assertionsRequired",
             Self::AlreadyVoted => "alreadyVoted",
             Self::NoRoom => "noRoom",
         }
@@ -104,7 +102,6 @@ impl intents_builder::refusal::Refusal for Refusal {
             }
             Self::BadMembers => "the members are empty or repeat, or the threshold is outside 1 to the member count",
             Self::CreationFee => "the Squads program config charges a fee to create a multisig",
-            Self::AssertionsRequired => "each stored intent requires settlement assertions",
             Self::Unchecked => "no stored check holds the transaction's intent, so it was proposed outside the registry",
             Self::AlreadyVoted => "the member already cast this vote on the proposal",
             Self::NoRoom => "the proposal account has no room for another cancellation",
@@ -158,7 +155,6 @@ mod tests {
             (Refusal::NotEphemeralSigner, "notEphemeralSigner", "a signer input of the stated intent is neither the vault nor the transaction's ephemeral signer at its position"),
             (Refusal::BadMembers, "badMembers", "the members are empty or repeat, or the threshold is outside 1 to the member count"),
             (Refusal::CreationFee, "creationFee", "the Squads program config charges a fee to create a multisig"),
-            (Refusal::AssertionsRequired, "assertionsRequired", "each stored intent requires settlement assertions"),
             (Refusal::Unchecked, "unchecked", "no stored check holds the transaction's intent, so it was proposed outside the registry"),
             (Refusal::AlreadyVoted, "alreadyVoted", "the member already cast this vote on the proposal"),
             (Refusal::NoRoom, "noRoom", "the proposal account has no room for another cancellation"),

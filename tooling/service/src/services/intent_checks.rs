@@ -64,7 +64,7 @@ async fn builds(
     claim: &Claim,
     funder: Option<Funder>,
 ) -> Result<bool, ServiceError> {
-    let mut output_intent: Map<String, Value> = ["interface", "implementation", "inputs", "options"]
+    let mut output_intent: Map<String, Value> = ["interface", "implementation", "inputs"]
         .iter()
         .filter_map(|key| Some(((*key).to_owned(), stated.get(*key)?.clone())))
         .collect();

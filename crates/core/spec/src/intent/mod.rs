@@ -1,15 +1,13 @@
-//! The intent: the interface and implementation versions, the options, and one value for each input
+//! The intent: the interface and implementation versions, and one value for each input
 //! of the interface and of the implementation. [`IntentDoc`] is the spec of the stored form.
 //! `begin_intent` takes these bytes as its instruction data.
 
-mod options;
 mod view;
 
 use crate::limits::INTENT_INPUTS;
 use crate::wire::{DocumentHeaderV1, DocumentIdV1, Reserved};
 use crate::{document, Table, Text};
 
-pub use options::{IntentFlags, IntentOptions};
 pub use view::Intent;
 
 /// An intent. This struct is the fixed part as it is stored. `layout.txt` beside it lists each
@@ -20,7 +18,8 @@ pub struct IntentDoc {
     /// Exact versions. The service pins the ranges of the JSON intent at `prepare`.
     pub interface: DocumentIdV1,
     pub implementation: DocumentIdV1,
-    pub flags: IntentFlags,
+    /// No flag is defined, so `parse` refuses a nonzero byte.
+    pub flags: Reserved<1>,
     /// One `Text` for each input of the interface and then of the implementation. Each range holds
     /// the input in borsh, so an optional input starts with its tag.
     #[table(max = INTENT_INPUTS)]
@@ -31,8 +30,8 @@ pub struct IntentDoc {
 #[cfg(test)]
 mod tests {
     use super::IntentDoc;
-    use crate::wire::{describe, Builder, DocumentIdV1, Overflow};
-    use crate::{IntentFlags, Text};
+    use crate::wire::{describe, Builder, DocumentIdV1, Overflow, Reserved};
+    use crate::Text;
 
     const SNAPSHOT: &str = include_str!("layout.txt");
     const SNAPSHOT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/intent/layout.txt");
@@ -50,7 +49,7 @@ mod tests {
         let builder = Builder::<IntentDoc> {
             interface: DocumentIdV1::default(),
             implementation: DocumentIdV1::default(),
-            flags: IntentFlags::empty(),
+            flags: Reserved::ZERO,
             intent_inputs: &[Text::default(); 256],
             pool: &[],
         };

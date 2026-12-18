@@ -8,14 +8,9 @@ import { SettingsRunDialog } from "@/components/SettingsRunDialog";
 import { SidePanel, type Tab } from "@/components/SidePanel";
 import { VectorWallets } from "@/components/VectorWallets";
 import { describe } from "@/errors";
-import type { IntentOptions, Output } from "@/intent";
+import type { Output } from "@/intent";
 import { useAdapterMode, useRefreshRing, useRegistry, useWallets } from "@/queries";
 import { useIntentRequest, useSelection } from "@/workspace";
-
-const DEFAULT_OPTIONS: IntentOptions = {
-  verifyIntent: true,
-  assertions: true,
-};
 
 export function App() {
   const [vector, setVector] = useState(location.hash === "#vectors");
@@ -32,7 +27,6 @@ export function App() {
 function RegistryApp() {
   const registry = useRegistry();
   const wallets = useWallets();
-  const [options, setOptions] = useState(DEFAULT_OPTIONS);
   const [tab, setTab] = useState<Tab>("try");
   const [tamper, setTamper] = useState(false);
   const [output, setOutput] = useState<Output>("transaction");
@@ -46,7 +40,6 @@ function RegistryApp() {
     wallets.data ?? [],
     selection.pinned,
     selection.showUnapproved,
-    options,
     output
   );
   const { selected } = form;
@@ -85,8 +78,6 @@ function RegistryApp() {
             tab={tab}
             request={form.request}
             requestKey={JSON.stringify({ request: form.request, tamper, malicious })}
-            options={options}
-            onOptions={setOptions}
             listed={listed}
             implementation={selectedImplementation}
             recipe={selected?.recipe ?? null}

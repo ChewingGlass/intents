@@ -74,8 +74,7 @@ fn usdc_for_sol(wallets: &Wallets, pool: &Address, min_out: u64, version: Versio
         r#"{{ "spec": "intents@1", "kind": "intent",
              "interface": "chewing.glass/token.swap@^{major}",
              "implementation": "chewing.glass/orca.whirlpools.swap.toSol@^{major}",
-             "inputs": {{ "owner": "{}", "sell": "{DEVNET_USDC}", "buy": "{SYSTEM_PROGRAM}", "amount": "{USDC}", "minOut": "{min_out}", "pool": "{pool}" }},
-             "options": {{ "verifyIntent": false }} }}"#,
+             "inputs": {{ "owner": "{}", "sell": "{DEVNET_USDC}", "buy": "{SYSTEM_PROGRAM}", "amount": "{USDC}", "minOut": "{min_out}", "pool": "{pool}" }} }}"#,
         wallets.owner.pubkey(),
     );
     let fee_payer = wallets.fee_payer.pubkey();
@@ -86,8 +85,9 @@ fn usdc_for_sol(wallets: &Wallets, pool: &Address, min_out: u64, version: Versio
             &[SWAP_QUOTE_IMPLEMENTATION, TO_SOL_1X],
             &intent,
             &fee_payer,
-        ),
-        Version::Two => Documents::compile(&[SWAP_2], &[TO_SOL_2], &intent, &fee_payer),
+        )
+        .map(Documents::built_only),
+        Version::Two => Documents::compile(&[SWAP_2], &[TO_SOL_2], &intent, &fee_payer).map(Documents::built_only),
     }
 }
 

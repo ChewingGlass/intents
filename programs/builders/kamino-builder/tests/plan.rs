@@ -36,6 +36,7 @@ fn deposit_documents(wallets: &Wallets, amount: u64, min_shares: u64) -> Result<
         &deposit_intent(wallets, amount, min_shares),
         &wallets.fee_payer.pubkey(),
     )
+    .map(Documents::built_only)
 }
 
 fn withdraw_documents(wallets: &Wallets, shares: u64, min_amount: u64) -> Result<Documents, String> {
@@ -45,6 +46,7 @@ fn withdraw_documents(wallets: &Wallets, shares: u64, min_amount: u64) -> Result
         &withdraw_intent(wallets, shares, min_amount),
         &wallets.fee_payer.pubkey(),
     )
+    .map(Documents::built_only)
 }
 
 /// The program of each instruction, in base58.

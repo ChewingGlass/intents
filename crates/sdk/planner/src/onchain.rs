@@ -44,7 +44,6 @@ pub(crate) struct OnchainInputs<'o, 'a> {
 
 impl OnchainInputs<'_, '_> {
     pub(crate) fn checks(&self) -> Result<OnchainChecks, PlanError> {
-        let options = self.recipe.intent().options()?;
         let fee_payer = self.recipe.payers().fee;
         let changeable = |meta: &AccountMeta| match self.observed.contains(&meta.address) {
             true => meta.role.union(intents_spec::AccountRole::Writable),
@@ -54,17 +53,13 @@ impl OnchainInputs<'_, '_> {
             instruction.accounts.iter().map(|meta| Meta { address: meta.address, role: changeable(meta) })
         });
         let named: Vec<_> = named.collect();
-        let guarded = if options.assertions { guarded_addresses(named.iter().copied(), fee_payer) } else { Vec::new() };
+        let guarded = guarded_addresses(named.iter().copied(), fee_payer);
         let signers = span_signers(named, fee_payer);
+        let guards_len = self.guards_len(&guarded, &signers)?;
 
-        let guards_len = match options.assertions {
-            true => self.guards_len(&guarded, &signers)?,
-            false => 0,
-        };
-
-        let counts = SegmentCounts { built: count(self.built.instructions.len())?, asserted: options.assertions };
-        let verify = options.verify_intent.then(|| self.verify_instruction(&guarded, counts)).transpose()?;
-        let assert = options.assertions.then(|| end_intent(fee_payer, &guarded)).transpose()?;
+        let counts = SegmentCounts { built: count(self.built.instructions.len())? };
+        let verify = Some(self.verify_instruction(&guarded, counts)?);
+        let assert = Some(end_intent(fee_payer, &guarded)?);
 
         Ok(OnchainChecks { verify, assert, guards_len })
     }

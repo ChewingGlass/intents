@@ -95,13 +95,12 @@ fn documents(setup: &Setup, amount: u64, min_out: u64) -> Result<Documents, Stri
   "kind": "intent",
   "interface": "chewing.glass/stake.liquid@^2",
   "implementation": "chewing.glass/splStakePool.liquid@^2",
-  "inputs": {{ "owner": "{}", "pool": "{POOL}", "amount": "{amount}", "minOut": "{min_out}" }},
-  "options": {{ "verifyIntent": false }}
+  "inputs": {{ "owner": "{}", "pool": "{POOL}", "amount": "{amount}", "minOut": "{min_out}" }}
 }}"#,
         setup.owner.pubkey(),
     );
 
-    Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &setup.fee_payer.pubkey())
+    Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &setup.fee_payer.pubkey()).map(Documents::built_only)
 }
 
 fn plan(setup: &Setup) -> Result<Plan, String> {

@@ -162,6 +162,7 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
         intent,
         fee_payer: payer,
         rent_payer: payer,
+        delivery: Default::default(),
     };
     let plan = prepare(&svm, &add_documents(intent)).unwrap();
     assert!(

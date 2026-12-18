@@ -30,26 +30,25 @@ fn setup() -> Result<Setup, Failure> {
     Ok(Setup { svm, published, fee_payer, from, to: Keypair::new() })
 }
 
-fn intent(setup: &Setup, amount: u64, options: &str) -> String {
+fn intent(setup: &Setup, amount: u64) -> String {
     format!(
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/system.token.transfer@^1",
-  "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }},
-  "options": {options}
+  "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }}
 }}"#,
         setup.from.pubkey(),
         setup.to.pubkey(),
     )
 }
 
-fn plan(setup: &Setup, intents: &[(u64, &str)]) -> Result<Plan, Failure> {
+fn plan(setup: &Setup, amounts: &[u64]) -> Result<Plan, Failure> {
     let fee_payer = setup.fee_payer.pubkey();
-    let documents = intents
+    let documents = amounts
         .iter()
-        .map(|(amount, options)| setup.published.compile(&intent(setup, *amount, options), &fee_payer))
+        .map(|amount| setup.published.compile(&intent(setup, *amount), &fee_payer))
         .collect::<Result<Vec<_>, _>>()?;
 
     prepare_intents(&setup.svm, &documents.iter().collect::<Vec<_>>()).map_err(|error| failure(format!("{error}")))
@@ -58,7 +57,7 @@ fn plan(setup: &Setup, intents: &[(u64, &str)]) -> Result<Plan, Failure> {
 #[test]
 fn renders_the_message_of_a_plan_of_two_intents() {
     let setup = setup().unwrap();
-    let plan = plan(&setup, &[(SOL, "{}"), (2 * SOL, "{}")]).unwrap();
+    let plan = plan(&setup, &[SOL, 2 * SOL]).unwrap();
 
     let verified = verify(&setup.svm, &plan.transaction).unwrap();
 
@@ -97,7 +96,7 @@ fn the_implementation_line_uses_its_own_organization() {
     publisher.publish(&mut setup.svm, "transfer", &implementation, Some(interface_index)).unwrap();
     let version = DocumentTarget::of(&implementation).unwrap().version;
     interface_owner.approve(&mut setup.svm, &interface_owner.approval(&interface_index, &index), &version).unwrap();
-    let text = intent(&setup, SOL, "{}").replace("chewing.glass/system.token.transfer", "publisher.example/transfer");
+    let text = intent(&setup, SOL).replace("chewing.glass/system.token.transfer", "publisher.example/transfer");
     let documents = Documents::from_compiled(catalog.compile_intent(&text).unwrap(), &setup.fee_payer.pubkey());
     let plan = prepare_intents(&setup.svm, &[&documents]).unwrap();
 
@@ -111,7 +110,7 @@ fn the_implementation_line_uses_its_own_organization() {
 #[test]
 fn lists_an_instruction_outside_every_segment() {
     let setup = setup().unwrap();
-    let mut plan = plan(&setup, &[(SOL, "{}")]).unwrap();
+    let mut plan = plan(&setup, &[SOL]).unwrap();
     plan.transaction.instructions.push(system_transfer(&setup.fee_payer.pubkey(), &setup.from.pubkey(), 1));
 
     let verified = verify(&setup.svm, &plan.transaction).unwrap();
@@ -120,27 +119,12 @@ fn lists_an_instruction_outside_every_segment() {
     assert_eq!(verified.unverified, [plan.transaction.instructions.len() - 1]);
 }
 
-/// An intent with `verifyIntent` off proves nothing, so its part of the message is missing and its
-/// instructions are listed.
-#[test]
-fn an_intent_without_verify_intent_is_not_in_the_message() {
-    let setup = setup().unwrap();
-    let plan = plan(&setup, &[(SOL, "{}"), (2 * SOL, r#"{ "verifyIntent": false }"#)]).unwrap();
-
-    let verified = verify(&setup.svm, &plan.transaction).unwrap();
-
-    assert_ne!(verified.message, plan.message);
-    assert_eq!(verified.message.matches("chewing.glass/system.token.transfer@1.0.3").count(), 1);
-    assert!(!verified.message.contains("||"));
-    assert_eq!(verified.unverified, (3..plan.transaction.instructions.len()).collect::<Vec<_>>());
-}
-
 /// The documents come from the registry's version accounts, so an account in their place that is
 /// not one fails.
 #[test]
 fn refuses_documents_outside_the_registry() {
     let setup = setup().unwrap();
-    let mut plan = plan(&setup, &[(SOL, "{}")]).unwrap();
+    let mut plan = plan(&setup, &[SOL]).unwrap();
     let verify_position = plan.intents[0].verify.unwrap();
     plan.transaction.instructions[verify_position].accounts[5].address = spec_address(&setup.from.pubkey());
 
@@ -154,7 +138,7 @@ fn refuses_documents_outside_the_registry() {
 #[test]
 fn begin_intent_refuses_a_layout_or_outputs_that_lie() {
     let mut setup = setup().unwrap();
-    let plan = plan(&setup, &[(SOL, "{}")]).unwrap();
+    let plan = plan(&setup, &[SOL]).unwrap();
     let signers = [&setup.fee_payer, &setup.from];
     let verify_position = plan.intents[0].verify.unwrap();
 
@@ -162,7 +146,7 @@ fn begin_intent_refuses_a_layout_or_outputs_that_lie() {
     for (change, refusal) in [(-1, RegistryError::WrongSegmentLayout), (1, RegistryError::RegistryInstructionInSpan)] {
         let mut lying = plan.clone();
         let data = &mut lying.transaction.instructions[verify_position].data;
-        let built = data.len() - 15;
+        let built = data.len() - 14;
         data[built] = data[built].saturating_add_signed(change);
         let failed = send_plan(&mut setup.svm, &lying, &signers).unwrap_err();
         assert!(failed.is(refusal), "{failed}");
@@ -171,8 +155,8 @@ fn begin_intent_refuses_a_layout_or_outputs_that_lie() {
     let mut other_outputs = plan.clone();
     let data = &mut other_outputs.transaction.instructions[verify_position].data;
     // The SOL transfer's implementation has no program address and no builder, so both bump vectors are
-    // empty: 4 bytes each before the 19-byte layout and the 5 bytes of no nested intent.
-    let bumps = data.len() - 5 - 19 - 4 - 4;
+    // empty: 4 bytes each before the 18-byte layout and the 5 bytes of no nested intent.
+    let bumps = data.len() - 5 - 18 - 4 - 4;
     let outputs = bumps - 4;
     let rest = data.split_off(bumps);
     data.truncate(outputs);
@@ -187,7 +171,7 @@ fn begin_intent_refuses_a_layout_or_outputs_that_lie() {
 #[test]
 fn refuses_a_transaction_that_another_fee_payer_pays() {
     let setup = setup().unwrap();
-    let plan = plan(&setup, &[(SOL, "{}")]).unwrap();
+    let plan = plan(&setup, &[SOL]).unwrap();
     let mut paid_by_another = plan.transaction.clone();
     paid_by_another.fee_payer = spec_address(&Address::new_unique());
 
@@ -200,7 +184,7 @@ fn refuses_a_transaction_that_another_fee_payer_pays() {
 #[test]
 fn begin_intent_refuses_an_expired_intent() {
     let mut setup = setup().unwrap();
-    let plan = plan(&setup, &[(SOL, "{}")]).unwrap();
+    let plan = plan(&setup, &[SOL]).unwrap();
     let signers = [&setup.fee_payer, &setup.from];
     let data = &plan.transaction.instructions[plan.intents[0].verify.unwrap()].data;
     let expires_at = u64::from_le_bytes(data[data.len() - 13..data.len() - 5].try_into().unwrap());

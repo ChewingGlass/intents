@@ -95,8 +95,7 @@ fn documents(wallets: &Wallets, request: &Request<'_>) -> Result<Documents, Stri
         r#"{{ "spec": "intents@1", "kind": "intent",
              "interface": "chewing.glass/vault.{operation}@^1",
              "implementation": "chewing.glass/{id}@^1",
-             "inputs": {{ "owner": "{owner}", "vault": "{RESERVE}", "asset": "{asset}", {amounts} }},
-             "options": {{ "verifyIntent": false }} }}"#,
+             "inputs": {{ "owner": "{owner}", "vault": "{RESERVE}", "asset": "{asset}", {amounts} }} }}"#,
         id = request.id,
         owner = wallets.owner.pubkey(),
         asset = request.asset,
@@ -104,6 +103,7 @@ fn documents(wallets: &Wallets, request: &Request<'_>) -> Result<Documents, Stri
     );
 
     Documents::compile(&[request.interface], &[request.implementation], &intent, &wallets.fee_payer.pubkey())
+        .map(Documents::built_only)
 }
 
 fn sol_deposit(amount: u64, min_shares: u64) -> Request<'static> {

@@ -24,8 +24,20 @@ pub struct CompiledPlan<'c> {
     /// How long after planning the transaction can land. `begin_intent` refuses it after that.
     pub valid_for_seconds: u64,
     pub output: PlanOutput,
+    pub delivery: Delivery,
     /// The signer's book, whose labels the messages print (`DESIGN.md`, 4.5).
     pub labels: Option<Address>,
+}
+
+/// How a plan delivers the built instructions. The signed intent does not hold it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Delivery {
+    /// The registry builds the instructions onchain and checks the postconditions.
+    #[default]
+    Registry,
+    /// The transaction holds only the built instructions, with no registry call. A builder's own
+    /// tests and a provider's signed transaction use it.
+    BuiltOnly,
 }
 
 /// About one blockhash lifetime.
@@ -46,11 +58,17 @@ struct PlanOptions {
     priority_fee_lamports: u64,
     valid_for_seconds: u64,
     output: PlanOutput,
+    delivery: Delivery,
 }
 
 impl Default for PlanOptions {
     fn default() -> Self {
-        Self { priority_fee_lamports: 0, valid_for_seconds: DEFAULT_VALID_FOR_SECONDS, output: PlanOutput::default() }
+        Self {
+            priority_fee_lamports: 0,
+            valid_for_seconds: DEFAULT_VALID_FOR_SECONDS,
+            output: PlanOutput::default(),
+            delivery: Delivery::default(),
+        }
     }
 }
 
@@ -109,6 +127,7 @@ fn compile<'c>(value: &Value, catalog: &'c Catalog, sink: &mut Sink) -> Option<C
         priority_fee_lamports: options?.priority_fee_lamports,
         valid_for_seconds: options?.valid_for_seconds,
         output: options?.output,
+        delivery: options?.delivery,
         labels: match labels {
             None => None,
             Some(book) => Some(Address(book?)),
@@ -153,9 +172,22 @@ fn read_options(node: &Node<'_>, sink: &mut Sink) -> Option<PlanOptions> {
             None
         }
     });
+    let delivery = object.field("delivery").map_or(Some(Delivery::Registry), |node| match node.str(sink)? {
+        "registry" => Some(Delivery::Registry),
+        "builtOnly" => Some(Delivery::BuiltOnly),
+        _ => {
+            sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, "`delivery` is `registry` or `builtOnly`"));
+            None
+        }
+    });
     object.finish(sink);
 
-    Some(PlanOptions { priority_fee_lamports: priority_fee?, valid_for_seconds: valid_for_seconds?, output: output? })
+    Some(PlanOptions {
+        priority_fee_lamports: priority_fee?,
+        valid_for_seconds: valid_for_seconds?,
+        output: output?,
+        delivery: delivery?,
+    })
 }
 
 fn read_u64(node: &Node<'_>, sink: &mut Sink) -> Option<u64> {
@@ -187,7 +219,6 @@ fn check_cluster(cluster: &Address, intents: &[Option<CompiledIntent<'_>>], poin
 
 #[cfg(test)]
 mod tests {
-    use intents_spec::Intent;
 
     use super::*;
     use crate::test_support::{edit, full_catalog};
@@ -237,25 +268,6 @@ mod tests {
     }
 
     #[test]
-    fn an_intent_turns_off_its_own_checks() {
-        let text = edit(
-            PLAN,
-            r#""amount": "250000000"
-      },
-      "options": { "verifyIntent": false }"#,
-            r#""amount": "250000000"
-      }"#,
-        );
-        let catalog = full_catalog();
-        let plan = compile_plan(&text, &catalog).unwrap();
-        let verifies =
-            |index: usize| Intent::parse(&plan.intents[index].bytes).unwrap().options().unwrap().verify_intent;
-
-        assert!(!verifies(0));
-        assert!(verifies(1));
-    }
-
-    #[test]
     fn refuses_an_empty_plan_and_payers_in_an_intent() {
         let empty = r#"{ "spec": "intents@1", "kind": "plan", "payers": { "fee": "11111111111111111111111111111111" }, "intents": [] }"#;
         let report = compile_plan(empty, &full_catalog()).unwrap_err();
@@ -264,10 +276,10 @@ mod tests {
         let own_payers = edit(
             PLAN,
             r#""memo": null
-      },"#,
+      }"#,
             r#""memo": null
       },
-      "payers": { "fee": "11111111111111111111111111111111" },"#,
+      "payers": { "fee": "11111111111111111111111111111111" }"#,
         );
         let report = compile_plan(&own_payers, &full_catalog()).unwrap_err();
         assert_eq!(report.codes(), [Code::UnknownKey]);

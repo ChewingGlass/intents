@@ -43,7 +43,6 @@ fn decode<'t>(
 ) -> Result<DecodedVerify<'t>, VerifyError> {
     let bad = || VerifyError::BadBeginIntent(position);
     let args = VerifyArgsView::parse(&instruction.data).map_err(|_| bad())?;
-    let asserted = args.layout.asserted().ok_or_else(bad)?;
 
     if instruction.accounts.get(FEE_PAYER).map(|meta| meta.address) != Some(transaction.fee_payer) {
         return Err(VerifyError::WrongFeePayer(position));
@@ -51,19 +50,10 @@ fn decode<'t>(
 
     let built_start = position.checked_add(1).ok_or_else(bad)?;
     let built_end = built_start.checked_add(usize::from(args.layout.built())).ok_or_else(bad)?;
-    let end = built_end.checked_add(usize::from(asserted)).ok_or_else(bad)?;
-
-    if end > transaction.instructions.len() {
-        return Err(VerifyError::BadSegment(position));
-    }
-
     let end_call = transaction.instructions.get(built_end).filter(|end_call| is_end_intent(end_call));
-
-    if asserted && end_call.is_none() {
-        return Err(VerifyError::BadSegment(position));
-    }
-
+    let end_call = end_call.ok_or(VerifyError::BadSegment(position))?;
     check_scratch(transaction, position, instruction, end_call)?;
+    let end = built_end.checked_add(1).ok_or_else(bad)?;
 
     Ok(DecodedVerify {
         position,
@@ -87,20 +77,20 @@ fn check_scratch(
     transaction: &Transaction,
     position: usize,
     begin: &Instruction,
-    end: Option<&Instruction>,
+    end: &Instruction,
 ) -> Result<(), VerifyError> {
     let expected = scratch_address(&transaction.fee_payer)?;
     let names_scratch = |instruction: &Instruction, at: usize| {
         instruction.accounts.get(at).is_some_and(|meta| meta.address == expected)
     };
 
-    match names_scratch(begin, SCRATCH) && end.is_none_or(|end| names_scratch(end, END_SCRATCH)) {
+    match names_scratch(begin, SCRATCH) && names_scratch(end, END_SCRATCH) {
         true => Ok(()),
         false => Err(VerifyError::WrongScratch(position)),
     }
 }
 
-/// The registry's `end_intent`, which ends a segment whose intent keeps its assertions.
+/// The registry's `end_intent`, which ends each segment.
 fn is_end_intent(instruction: &Instruction) -> bool {
     instruction.program == REGISTRY_PROGRAM && instruction.data == intents_spec::END_INTENT
 }

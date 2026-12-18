@@ -107,7 +107,7 @@ pub enum SpanKind<'r> {
     /// `begin_intent`. `builder_roles` is what the caller claims. The builder's hash proves it for a
     /// program recipe, and nothing does for a remote one, so `CheckedRoles` checks it against the
     /// sysvar.
-    TopLevel { builder_roles: &'r [BuilderRole], assertions: bool },
+    TopLevel { builder_roles: &'r [BuilderRole] },
     /// `begin_inner_intent`. The caller runs each instruction with the roles of the span.
     Inner,
     /// An output intent of an intent output, whose instructions a multisig runs later.
@@ -171,7 +171,7 @@ impl SpanCheck<'_, '_> {
             RecipeKind::Static => self.check_static(span, kind),
             RecipeKind::Program => self.check_program(span, kind),
             RecipeKind::Remote | RecipeKind::Shielded => match kind {
-                SpanKind::TopLevel { builder_roles, assertions } => self.check_remote(span, builder_roles, assertions),
+                SpanKind::TopLevel { builder_roles } => self.check_remote(span, builder_roles),
                 SpanKind::Inner | SpanKind::OutputIntent => Err(RegistryError::WrongRecipeKind.into()),
             },
             RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => {
@@ -213,13 +213,7 @@ impl SpanCheck<'_, '_> {
         Ok(CheckedSpan { stated })
     }
 
-    fn check_remote(
-        &self,
-        span: &[SpanInstruction<'_>],
-        builder_roles: &[BuilderRole],
-        assertions: bool,
-    ) -> Result<CheckedSpan> {
-        require!(assertions, RegistryError::RemoteNeedsAssertions);
+    fn check_remote(&self, span: &[SpanInstruction<'_>], builder_roles: &[BuilderRole]) -> Result<CheckedSpan> {
         remote_recipe::check_outputs(self.recipe, self.outputs)?;
         remote_recipe::check_programs(self.recipe, span)?;
 
@@ -363,7 +357,7 @@ mod tests {
     }
 
     const TOP_LEVEL: SpanKind<'static> =
-        SpanKind::TopLevel { builder_roles: &[BuilderRole::new(AccountRole::Readonly)], assertions: true };
+        SpanKind::TopLevel { builder_roles: &[BuilderRole::new(AccountRole::Readonly)] };
 
     #[test]
     fn only_the_top_level_skips_the_role_compare() {
@@ -384,7 +378,7 @@ mod tests {
             assert_eq!(kind.section_roles(&span).unwrap(), roles(&span));
         }
 
-        let short = SpanKind::TopLevel { builder_roles: &[], assertions: true };
+        let short = SpanKind::TopLevel { builder_roles: &[] };
         assert!(short.section_roles(&span).is_err());
     }
 

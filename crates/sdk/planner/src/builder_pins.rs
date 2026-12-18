@@ -16,8 +16,9 @@ pub(crate) fn for_segment<C: Chain>(
     recipe: &Recipe<'_>,
     output_intents: &[PlannedOutputIntent],
     chain: &C,
+    delivery: crate::Delivery,
 ) -> Result<PinAccounts, PlanError> {
-    if !recipe.intent().options()?.verify_intent {
+    if delivery == crate::Delivery::BuiltOnly {
         return Ok(PinAccounts::Ready(Vec::new()));
     }
 

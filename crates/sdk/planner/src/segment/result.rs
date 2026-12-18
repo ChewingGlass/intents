@@ -50,9 +50,7 @@ impl<'a> SegmentPlanner<'a> {
         rent_cap: u64,
         program_data: &[Address],
     ) -> Result<OnchainChecks, PlanError> {
-        let options = self.recipe.intent().options()?;
-
-        if !options.verify_intent && !options.assertions {
+        if self.delivery == crate::Delivery::BuiltOnly {
             return Ok(OnchainChecks::default());
         }
 

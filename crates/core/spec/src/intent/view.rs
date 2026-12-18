@@ -1,4 +1,3 @@
-use super::options::IntentOptions;
 use super::IntentDoc;
 use crate::wire::document::{CheckedPart, DocumentView};
 use crate::wire::{DocumentIdV1, IntentInputs};
@@ -11,7 +10,10 @@ pub type Intent<'a> = DocumentView<'a, IntentDoc>;
 impl CheckedPart for IntentDoc {
     fn validate(intent: &Intent<'_>) -> Result<(), SpecError> {
         intent.check_layout()?;
-        IntentOptions::from_flags(intent.fixed().flags)?;
+
+        if !intent.fixed().flags.is_zero() {
+            return Err(SpecError::BadCode);
+        }
 
         let pool = intent.pool()?;
 
@@ -26,10 +28,6 @@ impl<'a> Intent<'a> {
 
     pub fn implementation(&self) -> &'a DocumentIdV1 {
         &self.fixed().implementation
-    }
-
-    pub fn options(&self) -> Result<IntentOptions, SpecError> {
-        IntentOptions::from_flags(self.fixed().flags)
     }
 
     /// The borsh bytes of input `index`.
@@ -65,7 +63,6 @@ mod tests {
         assert_eq!(intent.intent_inputs().unwrap().len(), 5);
         assert_eq!(intent.input(Index::new(3)).unwrap(), 100_000_000u64.to_le_bytes());
         assert_eq!(intent.input(Index::new(4)).unwrap(), [0]);
-        assert_eq!(intent.options(), Ok(IntentOptions::default()));
     }
 
     #[test]
@@ -78,9 +75,9 @@ mod tests {
     }
 
     #[test]
-    fn refuses_an_unknown_option() {
+    fn refuses_a_flag() {
         let mut fixture = IntentFixture::token_transfer();
-        fixture.flags = crate::IntentFlags::from_bits(0x10);
+        fixture.flags = 4;
 
         assert_eq!(Intent::parse(&fixture.build()).err(), Some(SpecError::BadCode));
     }

@@ -77,13 +77,12 @@ fn documents(wallets: &Wallets, amount: u64) -> Result<Documents, String> {
   "kind": "intent",
   "interface": "ore.com/stake.deposit@^1",
   "implementation": "ore.com/ore.stake.deposit@^1",
-  "inputs": {{ "owner": "{}", "amount": "{amount}" }},
-  "options": {{ "verifyIntent": false }}
+  "inputs": {{ "owner": "{}", "amount": "{amount}" }}
 }}"#,
         wallets.owner.pubkey(),
     );
 
-    Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &wallets.fee_payer.pubkey())
+    Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &wallets.fee_payer.pubkey()).map(Documents::built_only)
 }
 
 fn u64_at(svm: &LiteSVM, address: &Address, offset: usize) -> Option<u64> {

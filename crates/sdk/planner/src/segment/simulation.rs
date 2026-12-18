@@ -74,14 +74,15 @@ impl<'a> SegmentPlanner<'a> {
                 StatedMessage::Rendered(display) => StatedMessage::text(display),
             };
 
-        let program_data = match builder_pins::for_segment(&self.recipe, &built.output_intents, earlier.chain)? {
-            PinAccounts::Fetch(addresses) => {
-                self.state = State::Built(Box::new(built));
+        let program_data =
+            match builder_pins::for_segment(&self.recipe, &built.output_intents, earlier.chain, self.delivery)? {
+                PinAccounts::Fetch(addresses) => {
+                    self.state = State::Built(Box::new(built));
 
-                return Ok(SegmentStep::Fetch(addresses));
-            }
-            PinAccounts::Ready(program_data) => program_data,
-        };
+                    return Ok(SegmentStep::Fetch(addresses));
+                }
+                PinAccounts::Ready(program_data) => program_data,
+            };
 
         let rendered = MessageNames { book, names, stated_intent, stated_display };
         self.simulate_built(built, earlier, rendered, program_data)
@@ -133,7 +134,7 @@ impl<'a> SegmentPlanner<'a> {
         }
 
         let guarantees = values.guarantees()?;
-        let message = message_part(&values)?;
+        let message = message_part(&values, self.delivery)?;
         let output_intent_displays: Vec<String> =
             built.output_intents.iter().map(|output_intent| output_intent.display.clone()).collect();
         let display_names: Vec<Name> = book.iter().chain(self.display_names).chain(&names).cloned().collect();

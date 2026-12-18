@@ -234,7 +234,7 @@ impl InterfaceFixture {
 
 pub(crate) struct IntentFixture {
     pub(crate) intent_inputs: Vec<Text>,
-    pub(crate) flags: crate::IntentFlags,
+    pub(crate) flags: u8,
     pool: Pool,
 }
 
@@ -250,14 +250,14 @@ impl IntentFixture {
             pool.text(&[0]),
         ];
 
-        Self { intent_inputs, flags: crate::IntentFlags::empty(), pool }
+        Self { intent_inputs, flags: 0, pool }
     }
 
     pub(crate) fn build(&self) -> Vec<u8> {
         let builder = crate::wire::Builder::<crate::IntentDoc> {
             interface: crate::wire::DocumentIdV1::default(),
             implementation: crate::wire::DocumentIdV1::default(),
-            flags: self.flags,
+            flags: bytemuck::cast([self.flags]),
             intent_inputs: &self.intent_inputs,
             pool: &self.pool.bytes,
         };

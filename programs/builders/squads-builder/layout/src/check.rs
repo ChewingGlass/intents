@@ -21,12 +21,12 @@ pub const VERIFY_STORED_INTENT: [u8; 8] = [229, 58, 26, 117, 21, 172, 90, 185];
 /// The `expires_at` of a check whose proposer set no expiry. `begin_inner_intent` never refuses it.
 pub const NO_EXPIRY: u64 = u64::MAX;
 
-/// The flag of a check whose intent keeps its assertions, so `end_intent` follows its segment.
-pub const ASSERTED: u8 = 0x40;
 /// The flag of a check that holds a rent cap. A check without it has a rent cap of zero, and a
 /// proposal stays 8 bytes shorter for each check.
 pub const RENT_CAP: u8 = 0x80;
-/// The bits of the byte that hold `built`, so a segment holds at most 63 instructions.
+/// The bits of the byte that hold `built`, so a segment holds at most 63 instructions. A proposal
+/// stored before every intent kept its assertions also sets bit `0x40`. A reader ignores that bit,
+/// so such a proposal still runs, and a writer never sets it.
 const BUILT: u8 = 0x3f;
 
 /// The stored check data does not parse.
@@ -38,11 +38,8 @@ pub struct BadStoredCheck;
 pub struct StoredCheck<'a> {
     /// The check's own position in the stored message.
     pub at: u8,
-    /// The instructions of the segment, which follow the check.
+    /// The instructions of the segment, which follow the check. `end_intent` follows them.
     pub built: u8,
-    /// Whether the registry's `end_intent` follows the segment, because the intent keeps its
-    /// assertions.
-    pub asserted: bool,
     /// The lookup tables of the stored message among the check's accounts, after its fixed ones.
     pub tables: u8,
     pub chain_len: u8,
@@ -59,13 +56,11 @@ pub struct StoredCheck<'a> {
     pub builder_bumps: &'a [u8],
 }
 
-/// The position and the length of a stored check's segment, and whether `end_intent` follows
-/// it, from its data with the discriminator.
+/// The position and the length of a stored check's segment, from its data with the discriminator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoredSegment {
     pub at: u8,
     pub built: u8,
-    pub asserted: bool,
 }
 
 impl StoredSegment {
@@ -73,7 +68,7 @@ impl StoredSegment {
     pub fn of(data: &[u8]) -> Option<Self> {
         let [at, packed, ..] = *argument(data).ok()? else { return None };
 
-        Some(Self { at, built: packed & BUILT, asserted: packed & ASSERTED != 0 })
+        Some(Self { at, built: packed & BUILT })
     }
 }
 
@@ -109,7 +104,7 @@ impl ExpandedCheck {
         let ([at, packed], encoded) = argument.split_first_chunk::<2>().ok_or(BadStoredCheck)?;
         let body = expand_references(encoded, accounts).map_err(|_| BadStoredCheck)?;
 
-        Ok(Self { at: *at, built: packed & BUILT, flags: packed & !BUILT, body })
+        Ok(Self { at: *at, built: packed & BUILT, flags: packed & RENT_CAP, body })
     }
 
     pub fn check(&self) -> Result<StoredCheck<'_>, BadStoredCheck> {
@@ -126,7 +121,6 @@ impl ExpandedCheck {
         let check = StoredCheck {
             at: self.at,
             built: self.built,
-            asserted: self.flags & ASSERTED != 0,
             tables: *tables,
             chain_len: *chain_len,
             guarded: *guarded,
@@ -164,11 +158,9 @@ impl<'a> StoredCheck<'a> {
             Ok(body)
         })?;
         let encoded = reference_accounts(&body, accounts).map_err(|_| BadStoredCheck)?;
-        let flags = match (self.asserted, self.rent_cap) {
-            (true, 0) => ASSERTED,
-            (true, _) => ASSERTED | RENT_CAP,
-            (false, 0) => 0,
-            (false, _) => RENT_CAP,
+        let flags = match self.rent_cap {
+            0 => 0,
+            _ => RENT_CAP,
         };
         let built = match self.built & !BUILT {
             0 => self.built,
@@ -206,7 +198,6 @@ mod tests {
         StoredCheck {
             at: 2,
             built: 3,
-            asserted: true,
             tables: 1,
             chain_len: 4,
             guarded: 0,
@@ -237,7 +228,7 @@ mod tests {
         let expanded = ExpandedCheck::read(&data, &[ACCOUNT]).unwrap();
 
         assert_eq!(expanded.check(), Ok(check()));
-        assert_eq!(StoredSegment::of(&data), Some(StoredSegment { at: 2, built: 3, asserted: true }));
+        assert_eq!(StoredSegment::of(&data), Some(StoredSegment { at: 2, built: 3 }));
         assert!(data.len() < check().write(&[]).unwrap().len());
     }
 
@@ -251,11 +242,20 @@ mod tests {
         assert_eq!(StoredSegment::of(&[0; 14]), None);
     }
 
+    #[test]
+    fn a_check_stored_with_the_legacy_bit_reads_the_same() {
+        let mut data = check().write(&[ACCOUNT]).unwrap();
+        data[13] |= 0x40;
+
+        assert_eq!(StoredSegment::of(&data), Some(StoredSegment { at: 2, built: 3 }));
+        assert_eq!(ExpandedCheck::read(&data, &[ACCOUNT]).unwrap().check(), Ok(check()));
+    }
+
     /// Arbitrary bytes never panic, and every check that reads writes back to the same bytes.
     #[test]
     fn arbitrary_bytes_never_panic() {
         let data = check().write(&[ACCOUNT]).unwrap();
-        let no_rent = StoredCheck { rent_cap: 0, asserted: false, ..check() };
+        let no_rent = StoredCheck { rent_cap: 0, ..check() };
         assert_eq!(round_trip(&no_rent.write(&[ACCOUNT]).unwrap()), no_rent.write(&[ACCOUNT]));
 
         for end in 0..data.len() {

@@ -36,15 +36,14 @@ struct Setup {
     to: Keypair,
 }
 
-fn intent(setup: &Setup, amount: u64, options: &str) -> String {
+fn intent(setup: &Setup, amount: u64) -> String {
     format!(
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/test-builder-transfer@^1",
-  "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }},
-  "options": {options}
+  "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }}
 }}"#,
         setup.from.pubkey(),
         setup.to.pubkey(),
@@ -72,12 +71,8 @@ fn plan_and_verify_with_roles(
     extra: bool,
     roles: Option<&[BuilderRole]>,
 ) -> Result<Plan, Failure> {
-    let planned = setup.published.compile(
-        &intent(setup, amount, r#"{ "assertions": false, "verifyIntent": false }"#),
-        &setup.fee_payer.pubkey(),
-    )?;
-    let verified =
-        setup.published.compile(&intent(setup, amount, r#"{ "assertions": false }"#), &setup.fee_payer.pubkey())?;
+    let planned = setup.published.compile(&intent(setup, amount), &setup.fee_payer.pubkey())?.built_only();
+    let verified = setup.published.compile(&intent(setup, amount), &setup.fee_payer.pubkey())?;
     let plan = prepare(&setup.svm, &planned).map_err(|error| failure(format!("{error}")))?;
 
     let builder_simulations: usize = plan.intents.iter().map(|intent| intent.builder_simulations).sum();
@@ -131,7 +126,7 @@ fn verifies_a_two_round_builder_transfer() {
     println!("begin_intent, test-builder-transfer: {units} CU");
 
     assert_eq!(setup.svm.get_account(&setup.to.pubkey()).map(|account| account.lamports), Some(2 * SOL));
-    assert!(units < 25_000, "begin_intent used {units} CU");
+    assert!(units < 35_000, "begin_intent and end_intent used {units} CU");
 }
 
 #[test]
@@ -146,7 +141,7 @@ fn refuses_instructions_that_differ_from_the_builder() {
     assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
 
     let mut removed = plan.clone();
-    removed.transaction.instructions.pop();
+    removed.transaction.instructions.truncate(1);
     let failed = send_plan(&mut setup.svm, &removed, &[&setup.fee_payer]).unwrap_err();
     assert!(failed.is(RegistryError::SpanPastEnd), "{failed}");
 
@@ -204,8 +199,7 @@ fn register_pin(setup: &Setup, authority: &Keypair, deployment_slot: u64) -> Res
 }
 
 fn prepare_verified(setup: &Setup, amount: u64) -> Result<Plan, Failure> {
-    let documents =
-        setup.published.compile(&intent(setup, amount, r#"{ "assertions": false }"#), &setup.fee_payer.pubkey())?;
+    let documents = setup.published.compile(&intent(setup, amount), &setup.fee_payer.pubkey())?;
 
     prepare(&setup.svm, &documents).map_err(|error| failure(error.to_string()))
 }

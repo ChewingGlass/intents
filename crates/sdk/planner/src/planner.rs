@@ -13,6 +13,7 @@ use crate::programs::{CLOCK_SYSVAR, CLOCK_UNIX_TIMESTAMP};
 use crate::projection::{Projected, Projection};
 use crate::segment::{Earlier, Segment, SegmentPlace, SegmentPlanner, SegmentStep};
 use crate::{AccountMap, Budget, Instruction, IntentDocuments, Plan, PlanError, RequiredSignature, Simulation};
+use intents_compiler::Delivery;
 
 /// What `prepare` plans: one or more intents, and the payers and priority fee of the transaction.
 #[derive(Clone, Debug)]
@@ -30,6 +31,7 @@ pub struct PlanRequest<'a> {
     /// Labels that only the display prints, such as the entries of the organization lists that the
     /// person chose. No message prints them (`DESIGN.md`, 4.5).
     pub display_names: &'a [intents_render::Name],
+    pub delivery: Delivery,
 }
 use crate::{FrozenTransaction, RemoteAnswer, RemoteCall, ShieldedCall, SimulationResult, Transaction};
 
@@ -116,7 +118,12 @@ impl<'a> Planner<'a> {
             .intents
             .iter()
             .map(|documents| {
-                let place = SegmentPlace { scratch, labels: request.labels, display_names: request.display_names };
+                let place = SegmentPlace {
+                    scratch,
+                    labels: request.labels,
+                    display_names: request.display_names,
+                    delivery: request.delivery,
+                };
 
                 SegmentPlanner::new(*documents, request.payers, request.priority_fee_lamports, place)
             })
@@ -606,10 +613,10 @@ mod tests {
     fn assertions_guard_the_segment() {
         let documents = Compiled::compile(
             include_str!("../../../../definitions/chewing.glass/implementations/splToken/transfer.json"),
-            &include_str!("../../../../fixtures/intents/spl-token-transfer.json")
-                .replace(r#""assertions": false, "verifyIntent": false"#, ""),
+            include_str!("../../../../fixtures/intents/spl-token-transfer.json"),
         );
-        let mut planner = Planner::new(&request(&[&documents], 5_000), SCRATCH).unwrap();
+        let request = PlanRequest { delivery: crate::Delivery::Registry, ..request(&[&documents], 5_000) };
+        let mut planner = Planner::new(&request, SCRATCH).unwrap();
         let mut accounts = chain();
 
         let guarded = spl_final_simulation(&mut planner, &mut accounts);

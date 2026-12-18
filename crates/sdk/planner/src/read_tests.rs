@@ -290,6 +290,7 @@ fn a_plan_refuses_a_read_interface() {
         expires_at: None,
         labels: None,
         display_names: &[],
+        delivery: crate::Delivery::BuiltOnly,
     };
 
     assert!(matches!(Planner::new(&request, SCRATCH), Err(PlanError::ReadInterface)));

@@ -63,7 +63,7 @@ mod tests {
     /// The data of a `begin_intent` with empty arguments and `rent_cap`.
     fn begin_intent(rent_cap: u64) -> Instruction {
         let empty = 0u32.to_le_bytes();
-        let layout = [&rent_cap.to_le_bytes()[..], &[0; 11]].concat();
+        let layout = [&rent_cap.to_le_bytes()[..], &[0; 10]].concat();
         let no_nested_intent = [0; 5];
         let data =
             [&instruction_discriminator("begin_intent")[..], &empty.repeat(5), &layout, &no_nested_intent].concat();

@@ -213,12 +213,12 @@ impl Built {
         frozen: FrozenTransaction,
         answered_outputs: &[RemoteOutput],
         priority_fee_lamports: u64,
+        delivery: crate::Delivery,
     ) -> Result<Self, PlanError> {
-        let options = recipe.intent().options()?;
         let payers = recipe.payers();
 
-        if options.verify_intent || options.assertions {
-            return Err(PlanError::RemoteTransaction("set `verifyIntent` and `assertions` to false to accept it"));
+        if delivery != crate::Delivery::BuiltOnly {
+            return Err(PlanError::RemoteTransaction("plan it with the built-only delivery to accept it"));
         }
 
         if frozen.transaction.fee_payer != *payers.fee {

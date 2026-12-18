@@ -13,10 +13,6 @@ use crate::intents::{around, built_count, publish_transfer, system_transfer, ung
 use crate::svm::{funded, send_plan, svm, units_consumed, Failure, SOL};
 use crate::token::{associated_token_account, set_mint, set_token_account, token_amount};
 
-/// The options of the intent that the planner takes, and of the one in `begin_intent`.
-const PLANNED: &str = r#"{ "assertions": false, "verifyIntent": false }"#;
-const VERIFIED: &str = r#"{ "assertions": false }"#;
-
 struct Wallets {
     fee_payer: Keypair,
     from: Keypair,
@@ -37,15 +33,14 @@ fn setup(implementation: &'static str, approve: bool) -> Result<Setup, Failure> 
     Ok(Setup { svm, published, wallets })
 }
 
-fn intent(implementation: &str, wallets: &Wallets, mint: &Address, amount: u64, options: &str) -> String {
+fn intent(implementation: &str, wallets: &Wallets, mint: &Address, amount: u64) -> String {
     format!(
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/{implementation}@^1",
-  "inputs": {{ "from": "{}", "to": "{}", "mint": "{mint}", "amount": "{amount}" }},
-  "options": {options}
+  "inputs": {{ "from": "{}", "to": "{}", "mint": "{mint}", "amount": "{amount}" }}
 }}"#,
         wallets.from.pubkey(),
         wallets.to.pubkey(),
@@ -61,10 +56,11 @@ struct Verified {
 fn plan_and_verify(setup: &Setup, implementation: &str, mint: &Address, amount: u64) -> Result<Verified, Failure> {
     let planned = setup
         .published
-        .compile(&intent(implementation, &setup.wallets, mint, amount, PLANNED), &setup.wallets.fee_payer.pubkey())?;
+        .compile(&intent(implementation, &setup.wallets, mint, amount), &setup.wallets.fee_payer.pubkey())?
+        .built_only();
     let verified = setup
         .published
-        .compile(&intent(implementation, &setup.wallets, mint, amount, VERIFIED), &setup.wallets.fee_payer.pubkey())?;
+        .compile(&intent(implementation, &setup.wallets, mint, amount), &setup.wallets.fee_payer.pubkey())?;
     let plan = prepare(&setup.svm, &planned).map_err(|error| crate::svm::failure(format!("{error}")))?;
     let layout = unguarded(&setup.svm, built_count(&plan), 0);
     let verify = setup.published.verify_instruction(&setup.svm, &verified, &[], &[], layout)?;
@@ -83,7 +79,7 @@ fn verifies_a_system_transfer() {
     println!("begin_intent, system.token.transfer: {units} CU");
 
     assert_eq!(setup.svm.get_account(&setup.wallets.to.pubkey()).map(|account| account.lamports), Some(2 * SOL));
-    assert!(units < 15_000, "begin_intent used {units} CU");
+    assert!(units < 25_000, "begin_intent and end_intent used {units} CU");
 }
 
 #[test]
@@ -160,8 +156,8 @@ fn refuses_an_unapproved_implementation() {
     let failed = send_plan(&mut setup.svm, &with_verify(&verified.plan, verified.verify), &signers).unwrap_err();
     assert!(failed.is(RegistryError::NotApproved), "{failed}");
 
-    let waiving = PLANNED.replace("{ ", r#"{ "allowUnapproved": true, "#);
-    let to = intent("system.token.transfer", &setup.wallets, &system_program(), SOL, &waiving);
+    let to = intent("system.token.transfer", &setup.wallets, &system_program(), SOL)
+        .replace("\"inputs\"", "\"options\": { \"allowUnapproved\": true },\n  \"inputs\"");
     assert!(setup.published.compile(&to, &setup.wallets.fee_payer.pubkey()).is_err());
 }
 
@@ -178,28 +174,6 @@ fn refuses_an_interface_version_other_than_the_one_under_the_head() {
 
     let failed = send_plan(&mut setup.svm, &with_verify(&verified.plan, verified.verify), &signers).unwrap_err();
     assert!(failed.is(RegistryError::InterfaceNotResolved), "{failed}");
-}
-
-#[test]
-fn refuses_an_intent_that_turns_verification_off() {
-    let mut setup = setup(definitions::SYSTEM_TRANSFER, true).unwrap();
-    let planned = setup
-        .published
-        .compile(
-            &intent("system.token.transfer", &setup.wallets, &system_program(), SOL, PLANNED),
-            &setup.wallets.fee_payer.pubkey(),
-        )
-        .unwrap();
-    let plan = prepare(&setup.svm, &planned).unwrap();
-    let verify = setup
-        .published
-        .verify_instruction(&setup.svm, &planned, &[], &[], unguarded(&setup.svm, built_count(&plan), 0))
-        .unwrap();
-    let signers = [&setup.wallets.fee_payer, &setup.wallets.from];
-
-    let failed = send_plan(&mut setup.svm, &with_verify(&plan, verify), &signers).unwrap_err();
-
-    assert!(failed.is(RegistryError::VerificationOff), "{failed}");
 }
 
 #[test]
@@ -260,7 +234,7 @@ fn verifies_an_spl_token_transfer() {
     assert_eq!(token_amount(&setup.svm, &tokens.source), Some(400_000_000));
     // The wallets are random, so the bump search of each associated token account varies the
     // count in steps of 1,500 CU.
-    assert!(units < 36_000, "begin_intent used {units} CU");
+    assert!(units < 45_000, "begin_intent and end_intent used {units} CU");
 }
 
 #[test]

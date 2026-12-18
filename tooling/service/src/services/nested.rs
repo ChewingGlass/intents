@@ -1,7 +1,7 @@
 //! Nested intents in a plan request (`DESIGN.md`, 4.7). A stated intent is an input whose value is
-//! an intent: `{ "interface", "implementation", "inputs", "options" }`. An output intent is the intent that
+//! an intent: `{ "interface", "implementation", "inputs" }`. An output intent is the intent that
 //! an intent output's accounts hold, in the intent's `output_intents` list, with the account that pays its
-//! rent: `{ "interface", "implementation", "inputs", "options", "rentPayer" }`. Their documents load
+//! rent: `{ "interface", "implementation", "inputs", "rentPayer" }`. Their documents load
 //! with the request's. A nested intent's amounts are in base units.
 
 use serde_json::{json, Value};
@@ -88,7 +88,6 @@ pub fn compile_output_intents(
                 "interface": output_intent.get("interface"),
                 "implementation": output_intent.get("implementation"),
                 "inputs": output_intent.get("inputs"),
-                "options": output_intent.get("options").cloned().unwrap_or_else(|| json!({})),
             })
             .to_string();
             let compiled = catalog.compile_intent(&text).map_err(|report| ServiceError::compile(&report, &text))?;

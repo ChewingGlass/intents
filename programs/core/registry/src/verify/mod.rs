@@ -31,7 +31,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::{EngineError, Payers, Recipe, Resolution};
-use intents_spec::{Address as SpecAddress, IntentOptions, RecipeKind};
+use intents_spec::{Address as SpecAddress, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::intent_args::AccountCount;
@@ -43,8 +43,7 @@ pub use inner::begin_inner_intent;
 pub use nested::UncheckedOutputs;
 pub use top_level::begin_intent;
 
-/// The rent cap, the counts of the accounts and the instructions of the segment, whether its guards
-/// wait in the scratch account, and the expiry.
+/// The rent cap, the counts of the accounts and the instructions of the segment, and the expiry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct SegmentLayout {
     /// The most that the rent payer spends on new accounts in the segment.
@@ -53,9 +52,6 @@ pub struct SegmentLayout {
     pub guarded_accounts: AccountCount,
     /// The instructions after the begin call that it checks.
     pub built: u8,
-    /// Whether the begin call writes guards that `end_intent` evaluates. It must be the intent's
-    /// `assertions` option.
-    pub asserted: bool,
     /// The Unix time after which a begin call refuses to run. The message shows it, so a signer
     /// knows how long the signed transaction can land.
     pub expires_at: u64,
@@ -88,13 +84,6 @@ fn check_unexpired(expires_at: u64) -> Result<()> {
     require!(now <= expires_at, RegistryError::IntentExpired);
 
     Ok(())
-}
-
-fn check_options(recipe: &Recipe<'_>) -> Result<IntentOptions> {
-    let options = recipe.intent().options().map_err(|error| refused(error.into()))?;
-    require!(options.verify_intent, RegistryError::VerificationOff);
-
-    Ok(options)
 }
 
 /// One `resolve` completes, because every account is in the instruction. Each resolved address

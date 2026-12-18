@@ -138,8 +138,7 @@ impl Actor<'_> {
         let rent_payer = output_intent.get("rentPayer").and_then(Value::as_str).and_then(from_base58);
         let rent_payer = rent_payer.ok_or("an output intent names its `rentPayer`")?;
         let text = json!({ "spec": "intents@1", "kind": "intent", "interface": output_intent.get("interface"),
-                           "implementation": output_intent.get("implementation"), "inputs": output_intent.get("inputs"),
-                           "options": output_intent.get("options").cloned().unwrap_or_else(|| json!({})) })
+                           "implementation": output_intent.get("implementation"), "inputs": output_intent.get("inputs") })
         .to_string();
         let compiled =
             self.catalog.compile_intent(&text).map_err(|report| report.render("the output intent", &text))?;

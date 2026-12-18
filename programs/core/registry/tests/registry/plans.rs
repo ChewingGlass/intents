@@ -3,18 +3,12 @@
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use intents_planner::Plan;
-use intents_program_testing::{definitions, prepare, prepare_intents, Documents};
+use intents_program_testing::{definitions, prepare, prepare_intents};
 
-use crate::intents::{builder_roles, publish_transfer, unguarded, Published};
-use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
+use crate::intents::publish_transfer;
+use crate::svm::{funded, send_plan, svm, Failure, SOL};
 use crate::token::{associated_token_account, set_mint, set_token_account, token_amount};
 
-/// The sender's transfer funds the new wallet, so the rent payer pays no rent.
-const NO_RENT: u64 = 0;
-
-const TEST_BUILDER_TRANSFER: &str =
-    include_str!("../../../../testing/test-builder/fixtures/test-builder-transfer.json");
 const TEST_BUILDER_PAID_TRANSFER: &str =
     include_str!("../../../../testing/test-builder/fixtures/test-builder-paid-transfer.json");
 
@@ -36,35 +30,11 @@ fn intent(implementation: &str, wallets: &Wallets, amount: u64) -> String {
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/{implementation}@^1",
-  "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }},
-  "options": {{ "assertions": false }}
+  "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }}
 }}"#,
         wallets.from.pubkey(),
         wallets.to.pubkey(),
     )
-}
-
-fn verify_at(plan: &Plan, intent: usize) -> Result<&intents_planner::Instruction, Failure> {
-    plan.intents
-        .get(intent)
-        .and_then(|intent| intent.verify)
-        .and_then(|position| plan.transaction.instructions.get(position))
-        .ok_or_else(|| failure(format!("intent {intent} has no begin_intent")))
-}
-
-#[test]
-fn the_planner_builds_the_begin_intent_of_a_client() {
-    let mut svm = svm().unwrap();
-    let published = publish_transfer(&mut svm, definitions::SYSTEM_TRANSFER, true).unwrap();
-    let wallets = wallets(&mut svm).unwrap();
-    let documents =
-        published.compile(&intent("system.token.transfer", &wallets, SOL), &wallets.fee_payer.pubkey()).unwrap();
-
-    let plan = prepare(&svm, &documents).unwrap();
-    let by_hand = published.verify_instruction(&svm, &documents, &[], &[], unguarded(&svm, 1, NO_RENT)).unwrap();
-
-    assert_eq!(verify_at(&plan, 0).unwrap(), &by_hand);
-    assert_eq!(plan.intents[0].span, 1..2);
 }
 
 /// Each `begin_intent` covers the one transfer after it, so the second `begin_intent` is outside
@@ -81,45 +51,11 @@ fn verifies_a_plan_of_two_intents() {
 
     let plan = prepare_intents(&svm, &[&first, &second]).unwrap();
     let spans: Vec<_> = plan.intents.iter().map(|intent| (intent.verify, intent.span.clone())).collect();
-    assert_eq!(spans, [(Some(0), 1..2), (Some(2), 3..4)]);
+    assert_eq!(spans, [(Some(0), 1..2), (Some(3), 4..5)]);
 
     send_plan(&mut svm, &plan, &[&wallets.fee_payer, &wallets.from]).unwrap();
 
     assert_eq!(svm.get_account(&wallets.to.pubkey()).map(|account| account.lamports), Some(3 * SOL));
-}
-
-/// The planner passes the accounts of the builder's last round, and the builder's roles.
-#[test]
-fn verifies_a_builder_that_the_planner_planned() {
-    let mut svm = svm().unwrap();
-    let published: Published = publish_transfer(&mut svm, TEST_BUILDER_TRANSFER, true).unwrap();
-    let wallets = wallets(&mut svm).unwrap();
-    let documents: Documents =
-        published.compile(&intent("test-builder-transfer", &wallets, 2 * SOL), &wallets.fee_payer.pubkey()).unwrap();
-
-    let plan = prepare(&svm, &documents).unwrap();
-    let span = plan.intents[0].span.clone();
-    let built = Plan {
-        transaction: intents_planner::Transaction {
-            instructions: plan.transaction.instructions[span].to_vec(),
-            ..plan.transaction.clone()
-        },
-        ..plan.clone()
-    };
-    let by_hand = published
-        .verify_instruction(
-            &svm,
-            &documents,
-            &[test_builder::EXTRA_ACCOUNT],
-            &builder_roles(&built),
-            unguarded(&svm, 1, NO_RENT),
-        )
-        .unwrap();
-    assert_eq!(verify_at(&plan, 0).unwrap(), &by_hand);
-
-    send_plan(&mut svm, &plan, &[&wallets.fee_payer, &wallets.from]).unwrap();
-
-    assert_eq!(svm.get_account(&wallets.to.pubkey()).map(|account| account.lamports), Some(2 * SOL));
 }
 
 /// The builder hashes the rent payer's address in place of the placeholder, both when another

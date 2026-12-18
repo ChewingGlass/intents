@@ -73,7 +73,7 @@ pub use implementation::{
 };
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{BinaryNode, BinaryOp, EventLayout, LocatedField};
-pub use intent::{Intent, IntentOptions};
+pub use intent::Intent;
 pub use intents_spec_derive::{document, Entry};
 #[cfg(not(target_os = "solana"))]
 pub use interface::{
@@ -105,7 +105,7 @@ pub use implementation::{
     ImplementationSourcedInputV1, InstructionV1, LandedV1, NameV1, OutputBindingV1, ReadBindingV1, SegmentV1,
     ShieldedV1, StatedSignersV1,
 };
-pub use intent::{IntentDoc, IntentFlags};
+pub use intent::IntentDoc;
 pub use interface::{
     Display, InputFlags, InputKindV1, InputOrOutput, InputV1, IntentCheckV1, InterfaceDoc, InterfaceFlags,
     InterfaceReadV1, LandedOutputV1, OutputFlags, OutputIntentSourceV1, OutputV1, ReadInputV1, SourcedInputV1,

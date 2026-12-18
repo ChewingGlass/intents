@@ -98,8 +98,7 @@ pub fn swap_documents(wallets: &Wallets, swap: &Swap) -> Result<Documents, Strin
   "kind": "intent",
   "interface": "chewing.glass/token.swap@^1",
   "implementation": "chewing.glass/orca.whirlpools.swap@^1",
-  "inputs": {{ "owner": "{}", "sell": "{}", "buy": "{}", "amount": "{}", "minOut": "{}", "pool": "{}" }},
-  "options": {{ "verifyIntent": false }}
+  "inputs": {{ "owner": "{}", "sell": "{}", "buy": "{}", "amount": "{}", "minOut": "{}", "pool": "{}" }}
 }}"#,
         wallets.owner.pubkey(),
         swap.sell,
@@ -115,6 +114,7 @@ pub fn swap_documents(wallets: &Wallets, swap: &Swap) -> Result<Documents, Strin
         &intent,
         &wallets.fee_payer.pubkey(),
     )
+    .map(Documents::built_only)
 }
 
 /// The plan and the number of builder simulations before it.

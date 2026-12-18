@@ -68,5 +68,6 @@ pub fn plan_request<'a>(request: &'a CompiledPlan<'_>) -> PlanRequest<'a> {
         expires_at: None,
         labels: request.labels,
         display_names: &[],
+        delivery: request.delivery,
     }
 }

@@ -90,6 +90,7 @@ pub use landed::{
 pub use stated::{stored_display, StoredDisplay};
 pub use stated_check::{CheckStep, StatedCheck};
 
+pub use intents_compiler::Delivery;
 pub use plan::{Digests, KeptOutput, Plan, PlannedIntent, SignerInput};
 pub use planner::{PlanRequest, Planner, Step};
 pub use programs::{ASSOCIATED_TOKEN_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};

@@ -9,6 +9,5 @@
     "mint": "11111111111111111111111111111111",
     "amount": "250000000",
     "pool": "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE"
-  },
-  "options": { "assertions": false, "verifyIntent": false }
+  }
 }

@@ -48,7 +48,6 @@ fn requested_intent() -> Value {
     json!({
         "interface": "chewing.glass/token.transfer@^1",
         "implementation": "chewing.glass/system.token.transfer@^1",
-        "options": { "assertions": false },
         "inputs": {
             "from": base58(&FEE_PAYER),
             "to": base58(&RECIPIENT),
@@ -91,7 +90,7 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
         &compiled.bytes,
         &[0; 16],
         &[0; 8],
-        &[0, 1, 0],
+        &[0, 1],
         &300u64.to_le_bytes(),
         &[0; 5],
     ]
@@ -123,7 +122,17 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
         .to_vec(),
         data: [2u32.to_le_bytes().as_slice(), &1_500_000_000u64.to_le_bytes()].concat(),
     };
-    let transaction = Transaction { instructions: vec![verify, transfer], ..transaction() };
+    let end = Instruction {
+        program: REGISTRY_PROGRAM,
+        accounts: [
+            AccountMeta { address: FEE_PAYER, role: AccountRole::WritableSigner },
+            AccountMeta { address: scratch, role: AccountRole::Writable },
+            readonly(RECIPIENT),
+        ]
+        .to_vec(),
+        data: intents_spec::END_INTENT.to_vec(),
+    };
+    let transaction = Transaction { instructions: vec![verify, transfer, end], ..transaction() };
     let message = WireMessage::compile(&transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
     let accounts = vec![
         (versions.interface, Some(version(INTERFACE_DISCRIMINATOR, &compiled.interface.bytes))),
