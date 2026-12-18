@@ -1,36 +1,10 @@
-//! The data of `Verify` and `BeginFlowStep` after the tag. Vector fixes the shape of `Verify`: the
-//! tag 0 starts it and the owner's signature ends it. So a fixed head and the slices after it
-//! describe the data, not a borsh struct.
+//! The data of `Verify` after Vector's tag. Vector fixes the shape of `Verify`: the tag 0 starts it
+//! and the owner's signature ends it. So a fixed head and the slices after it describe the data, not
+//! a borsh struct.
 
-use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
-use intents_spec::wire::{PodU16, PodU64, Zero2, Zero4};
+use bytemuck::{CheckedBitPattern, NoUninit};
+use intents_spec::wire::{PodU16, Zero2, Zero4};
 use solana_program_error::ProgramError;
-
-use crate::error::VectorTextError;
-
-/// The fixed fields that start the data of `Verify`. The envelope follows, then the invocation and
-/// the signature.
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-pub struct VerifyHeadV1 {
-    pub issued_at: PodU64,
-    pub envelope_len: PodU16,
-}
-
-/// The fixed fields that start the data of `BeginFlowStep`. The invocation follows.
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-pub struct StepHeadV1 {
-    pub issued_at: PodU64,
-    pub text_hash: TextHash,
-}
-
-const _: () = {
-    assert!(size_of::<VerifyHeadV1>() == 10);
-    assert!(core::mem::offset_of!(VerifyHeadV1, envelope_len) == 8);
-    assert!(size_of::<StepHeadV1>() == 40);
-    assert!(core::mem::offset_of!(StepHeadV1, text_hash) == 8);
-};
 
 /// The head of `Verify`'s data. The envelope, the text, the direct arguments and the signature
 /// follow, in that order. The signature runs to the end, or a buffer holds it.
@@ -49,14 +23,30 @@ pub enum VerifyRequestV2 {
 
 const _: () = assert!(core::mem::size_of::<VerifyRequestV2>() == 7);
 
-/// The SHA-256 of the text of a flow step.
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
-pub struct TextHash([u8; 32]);
+const HEAD_LEN: usize = size_of::<VerifyRequestV2>();
 
-impl TextHash {
-    pub fn of(text: &[u8]) -> Self {
-        Self(solana_sha256_hasher::hash(text).to_bytes())
+/// The lengths of the slices that follow the head, before the signature.
+struct SliceLengths {
+    envelope: usize,
+    text: usize,
+    direct: usize,
+}
+
+impl VerifyRequestV2 {
+    fn lengths(self) -> SliceLengths {
+        let (envelope, text, direct) = match self {
+            Self::Execute { envelope_len, text_len, .. } | Self::RelayedCancel { envelope_len, text_len, .. } => {
+                (envelope_len, text_len, PodU16::new(0))
+            }
+            Self::Direct { envelope_len, text_len, direct_len } => (envelope_len, text_len, direct_len),
+            Self::Cancel { envelope_len, .. } => (envelope_len, PodU16::new(0), PodU16::new(0)),
+        };
+
+        SliceLengths {
+            envelope: usize::from(envelope.get()),
+            text: usize::from(text.get()),
+            direct: usize::from(direct.get()),
+        }
     }
 }
 
@@ -74,110 +64,77 @@ impl<'a> Envelope<'a> {
     }
 }
 
-/// The data of `Verify` before the signature is split from the invocation.
+/// The data of `Verify` before the signature is split from the slices.
 pub struct VerifyData<'a> {
-    head: &'a VerifyHeadV1,
+    head: VerifyRequestV2,
     envelope: Envelope<'a>,
     after_envelope: &'a [u8],
 }
 
 pub struct VerifyArgs<'a> {
-    pub issued_at: u64,
     pub envelope: Envelope<'a>,
-    pub invocation: &'a [u8],
-    pub signature: &'a [u8],
-}
-
-pub struct CancelArgs<'a> {
-    pub envelope: Envelope<'a>,
+    pub request: Request<'a>,
     pub signature: &'a [u8],
 }
 
 pub enum Request<'a> {
-    Intent(VerifyArgs<'a>),
-    Cancel(CancelArgs<'a>),
+    Intent(IntentRequest<'a>),
+    /// A relayed cancel holds the registry's relay line. An unpaid cancel holds no text.
+    Cancel {
+        relay_text: Option<&'a [u8]>,
+    },
 }
 
-/// A fixed head at the start of some data, and the bytes after it.
-struct Headed<'a, T> {
-    head: &'a T,
-    rest: &'a [u8],
+/// The registry part of the signed text, and the registry check that renders it.
+pub struct IntentRequest<'a> {
+    pub text: &'a [u8],
+    pub check: IntentCheck<'a>,
 }
 
-impl<'a, T: Pod> Headed<'a, T> {
-    fn read(data: &'a [u8]) -> Result<Self, ProgramError> {
-        let (head, rest) = data.split_at_checked(size_of::<T>()).ok_or(ProgramError::InvalidInstructionData)?;
-        let head = bytemuck::try_from_bytes(head).map_err(|_| ProgramError::InvalidInstructionData)?;
-
-        Ok(Self { head, rest })
-    }
+pub enum IntentCheck<'a> {
+    /// `check_render` of one `execute`.
+    Render,
+    /// `check_direct`, with the borsh `DirectArgs` that the verifier passes on unread.
+    Direct(&'a [u8]),
 }
 
 impl<'a> VerifyData<'a> {
     pub fn read(data: &'a [u8]) -> Result<Self, ProgramError> {
-        let Headed { head, rest } = Headed::<VerifyHeadV1>::read(data)?;
-        let (envelope, after_envelope) =
-            rest.split_at_checked(usize::from(head.envelope_len.get())).ok_or(ProgramError::InvalidInstructionData)?;
+        let bad = ProgramError::InvalidInstructionData;
+        let (head, rest) = data.split_first_chunk::<HEAD_LEN>().ok_or(bad.clone())?;
+        let head = *bytemuck::checked::try_from_bytes::<VerifyRequestV2>(head).map_err(|_| bad.clone())?;
+        let (envelope, after_envelope) = rest.split_at_checked(head.lengths().envelope).ok_or(bad)?;
 
         Ok(Self { head, envelope: Envelope(envelope), after_envelope })
     }
 
-    /// Whether nothing follows the envelope. Only a cancel whose signature a buffer holds has this
-    /// shape.
-    pub fn ends_at_envelope(&self) -> bool {
-        self.after_envelope.is_empty()
+    /// A cancel names its signature buffer in another account slot than an intent.
+    pub fn is_cancel(&self) -> bool {
+        matches!(self.head, VerifyRequestV2::Cancel { .. } | VerifyRequestV2::RelayedCancel { .. })
     }
 
-    /// The arguments, with the signature of `signature_len` bytes at the end of the data.
+    /// The arguments, with the signature of `signature_len` bytes at the end of the data. The text
+    /// and the direct arguments fill the bytes between the envelope and the signature exactly.
     pub fn args(self, signature_len: usize) -> Result<VerifyArgs<'a>, ProgramError> {
-        let invocation_len =
-            self.after_envelope.len().checked_sub(signature_len).ok_or(ProgramError::InvalidInstructionData)?;
-        let (invocation, signature) =
-            self.after_envelope.split_at_checked(invocation_len).ok_or(ProgramError::InvalidInstructionData)?;
-
-        Ok(VerifyArgs { issued_at: self.head.issued_at.get(), envelope: self.envelope, invocation, signature })
-    }
-}
-
-impl<'a> VerifyArgs<'a> {
-    /// Every intent has a nonempty compact invocation, so an empty one marks a cancel.
-    pub fn request(self) -> Result<Request<'a>, ProgramError> {
-        if !self.invocation.is_empty() {
-            return Ok(Request::Intent(self));
+        let bad = ProgramError::InvalidInstructionData;
+        let lengths = self.head.lengths();
+        let body_len = self.after_envelope.len().checked_sub(signature_len).ok_or(bad.clone())?;
+        let (body, signature) = self.after_envelope.split_at_checked(body_len).ok_or(bad.clone())?;
+        let (text, direct) = body.split_at_checked(lengths.text).ok_or(bad.clone())?;
+        if direct.len() != lengths.direct {
+            return Err(bad);
         }
 
-        if self.issued_at != 0 {
-            return Err(VectorTextError::CancelArguments.into());
-        }
+        let request = match self.head {
+            VerifyRequestV2::Execute { .. } => Request::Intent(IntentRequest { text, check: IntentCheck::Render }),
+            VerifyRequestV2::Direct { .. } => {
+                Request::Intent(IntentRequest { text, check: IntentCheck::Direct(direct) })
+            }
+            VerifyRequestV2::Cancel { .. } => Request::Cancel { relay_text: None },
+            VerifyRequestV2::RelayedCancel { .. } => Request::Cancel { relay_text: Some(text) },
+        };
 
-        Ok(Request::Cancel(CancelArgs { envelope: self.envelope, signature: self.signature }))
-    }
-}
-
-/// The data of `BeginFlowStep` after its tag. `Verify` reads the same data of each later step.
-pub struct StepArgs<'a> {
-    head: &'a StepHeadV1,
-    pub invocation: &'a [u8],
-}
-
-impl<'a> StepArgs<'a> {
-    pub fn read(data: &'a [u8]) -> Result<Self, ProgramError> {
-        let Headed { head, rest } = Headed::<StepHeadV1>::read(data)?;
-
-        Ok(Self { head, invocation: rest })
-    }
-
-    pub fn issued_at(&self) -> u64 {
-        self.head.issued_at.get()
-    }
-
-    /// Refuses a step whose text differs from the one that the owner signed in the flow.
-    pub fn check_text(&self, text: &[u8]) -> Result<(), ProgramError> {
-        if TextHash::of(text) != self.head.text_hash {
-            return Err(ProgramError::InvalidInstructionData);
-        }
-
-        Ok(())
+        Ok(VerifyArgs { envelope: self.envelope, request, signature })
     }
 }
 
@@ -186,15 +143,15 @@ mod tests {
     use alloc::vec::Vec;
 
     use super::*;
-    use crate::text::vector_cancel_message;
-    use crate::Cluster;
 
-    fn data(issued_at: u64, invocation: &[u8]) -> Vec<u8> {
-        [&issued_at.to_le_bytes()[..], &[1, 0, 7], invocation, &[9; 4]].concat()
+    const SIGNATURE: [u8; 4] = [9; 4];
+
+    fn data(head: VerifyRequestV2, slices: &[&[u8]]) -> Vec<u8> {
+        [&[bytemuck::bytes_of(&head)], slices, &[&SIGNATURE[..]]].concat().concat()
     }
 
-    fn read(data: &[u8]) -> Result<Request<'_>, ProgramError> {
-        VerifyData::read(data)?.args(4)?.request()
+    fn args(data: &[u8]) -> Result<VerifyArgs<'_>, ProgramError> {
+        VerifyData::read(data)?.args(SIGNATURE.len())
     }
 
     fn decode(head: &[u8]) -> Result<VerifyRequestV2, bytemuck::checked::CheckedCastError> {
@@ -238,69 +195,40 @@ mod tests {
     }
 
     #[test]
-    fn a_step_reads_its_window_and_checks_its_text() {
-        let data = [&7u64.to_le_bytes()[..], &TextHash::of(b"text").0, &[3]].concat();
-        let step = StepArgs::read(&data).unwrap();
-
-        assert_eq!((step.issued_at(), step.invocation), (7, &[3][..]));
-        assert_eq!(step.check_text(b"text"), Ok(()));
-        assert_eq!(step.check_text(b"other"), Err(ProgramError::InvalidInstructionData));
-    }
-
-    #[test]
-    fn an_empty_invocation_is_a_cancel() {
-        let data = data(0, &[]);
-        let Ok(Request::Cancel(cancel)) = read(&data) else {
-            panic!("expected a cancel");
+    fn each_request_reads_its_envelope_text_direct_arguments_and_signature() -> Result<(), ProgramError> {
+        let len = PodU16::new;
+        let direct = data(
+            VerifyRequestV2::Direct { envelope_len: len(1), text_len: len(2), direct_len: len(3) },
+            &[&[7], b"ab", &[1, 2, 3]],
+        );
+        let VerifyArgs { envelope, request: Request::Intent(intent), signature } = args(&direct)? else {
+            panic!("a direct request is an intent");
         };
 
-        assert_eq!((cancel.envelope.bytes(), cancel.signature), (&[7][..], &[9; 4][..]));
-    }
+        assert_eq!((envelope.bytes(), intent.text, signature), (&[7][..], &b"ab"[..], &SIGNATURE[..]));
+        assert!(matches!(intent.check, IntentCheck::Direct([1, 2, 3])));
 
-    #[test]
-    fn a_cancel_refuses_a_window() {
-        let data = data(1, &[]);
-        let request = read(&data);
-
-        assert!(matches!(request, Err(error) if error == VectorTextError::CancelArguments.into()));
-    }
-
-    #[test]
-    fn an_invocation_is_an_intent() {
-        let data = data(5, &[3]);
-        let request = read(&data);
-
-        assert!(matches!(request, Ok(Request::Intent(args)) if args.issued_at == 5 && args.invocation == [3]));
-    }
-
-    /// `apps/wallet/src/devnet/cancel.test.ts` pins the same texts.
-    #[test]
-    fn the_cancel_text_names_the_lane_and_has_no_window() {
-        let lane = intents_spec::Address([1; 32]);
-        let suffix = "\nNetwork: Devnet\nNonce: 8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR";
-
-        assert_eq!(
-            vector_cancel_message(Cluster::Devnet, None, &[2; 32], None),
-            alloc::format!("cancel every unsent text{suffix}")
+        let relayed = data(
+            VerifyRequestV2::RelayedCancel { envelope_len: len(0), text_len: len(2), zero: Zero2::default() },
+            &[b"ab"],
         );
-        assert_eq!(
-            vector_cancel_message(Cluster::Devnet, Some(&lane), &[2; 32], None),
-            alloc::format!("cancel every unsent text in lane 4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi{suffix}")
-        );
+        assert!(matches!(args(&relayed)?.request, Request::Cancel { relay_text: Some(b"ab") }));
+
+        let cancel = data(VerifyRequestV2::Cancel { envelope_len: len(1), zero: Zero4::default() }, &[&[7]]);
+        assert!(matches!(args(&cancel)?.request, Request::Cancel { relay_text: None }));
+
+        Ok(())
     }
 
     #[test]
-    fn a_relayed_cancel_text_has_the_relay_line_before_the_network() {
-        let recipient = intents_spec::Address([1; 32]);
-        let fee = crate::RelayFee {
-            mint: intents_spec::Address::default(),
-            amount: core::num::NonZeroU64::MIN.saturating_add(4_999),
-            recipient,
-        };
+    fn a_body_longer_or_shorter_than_its_stated_slices_fails() {
+        let head =
+            VerifyRequestV2::Execute { envelope_len: PodU16::new(0), text_len: PodU16::new(2), zero: Zero2::default() };
+        let cancel = VerifyRequestV2::Cancel { envelope_len: PodU16::new(0), zero: Zero4::default() };
 
-        assert_eq!(
-            vector_cancel_message(Cluster::Devnet, None, &[2; 32], Some(&fee)),
-            "cancel every unsent text\nRelay: 0.000005 SOL to 4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi\nNetwork: Devnet\nNonce: 8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
-        );
+        assert!(args(&data(head, &[b"ab"])).is_ok());
+        for request in [data(head, &[b"a"]), data(head, &[b"abc"]), data(cancel, &[b"a"])] {
+            assert_eq!(args(&request).err(), Some(ProgramError::InvalidInstructionData));
+        }
     }
 }

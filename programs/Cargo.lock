@@ -5405,6 +5405,7 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "intents-owner-schemes",
+ "intents-spec",
  "intents-vector-text",
  "text-verifier",
  "vector-interface",
@@ -5431,7 +5432,6 @@ name = "text-verifier"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
- "intents-inner-intent",
  "intents-owner-schemes",
  "intents-spec",
  "intents-vector-text",

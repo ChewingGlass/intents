@@ -7,7 +7,7 @@ pub const SIGNATURE_BUFFER_SEED: &[u8] = b"signature";
 
 /// The `Verify` account after the nonce slot of an intent.
 pub const INTENT_BUFFER_SLOT: usize = 6;
-/// The `Verify` account after the nonce slot of a cancel.
+/// The `Verify` account after the nonce slot of a cancel or a relayed cancel.
 pub const CANCEL_BUFFER_SLOT: usize = 4;
 
 #[derive(Clone, Copy)]
@@ -36,7 +36,7 @@ impl SignatureLocation {
     /// same key over the same text, so the choice selects no other check.
     pub fn buffer_slot(&self, data: &VerifyData<'_>) -> Option<BufferSlot> {
         let Self::InlineOrBuffer(size) = *self else { return None };
-        let index = match data.ends_at_envelope() {
+        let index = match data.is_cancel() {
             true => CANCEL_BUFFER_SLOT,
             false => INTENT_BUFFER_SLOT,
         };

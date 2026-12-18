@@ -1,28 +1,28 @@
-//! The Vector account of a verifier: its identity, its addresses, its scope and its nonces.
+//! The Vector account of a verifier: its identity, its addresses and its nonces.
 
-use intents_engine::{create_program_address, find_program_address};
-use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope};
-use intents_spec::{Address as SpecAddress, REGISTRY_PROGRAM};
+use intents_engine::create_program_address;
+use intents_spec::registry::vector_identity::VectorIdentityTail;
+use intents_spec::Address as SpecAddress;
 use solana_address::Address;
 use solana_program_error::ProgramError;
 
 use crate::vector::{IdentityBytes, NonceAccount, VectorHeader, VECTOR_SEED};
 use crate::Deployment;
 
-/// The identity of a verifier: `key || scope || index`, then what `Expand` added.
+/// The identity of a verifier: `key || scope || index`, then what `Expand` added. The registry
+/// finds the scope from the system wallet, so the verifier only checks that the tail parses.
 pub struct Identity<'a> {
     pub key: &'a [u8],
     pub added: &'a [u8],
-    pub scope: VectorScope,
 }
 
 impl<'a> Identity<'a> {
     pub fn read(data: &'a [u8], key_len: usize) -> Result<Self, ProgramError> {
         let identity = IdentityBytes::read(data).ok_or(ProgramError::InvalidAccountData)?;
         let (key, tail) = identity.key.split_at_checked(key_len).ok_or(ProgramError::InvalidAccountData)?;
-        let tail = VectorIdentityTail::parse(tail).map_err(|_| ProgramError::InvalidAccountData)?;
+        VectorIdentityTail::parse(tail).map_err(|_| ProgramError::InvalidAccountData)?;
 
-        Ok(Self { key, added: identity.added, scope: tail.scope })
+        Ok(Self { key, added: identity.added })
     }
 
     /// The identity of an account that names this verifier. The caller checks that Vector owns it.
@@ -46,7 +46,6 @@ pub struct Wallet {
     address: Address,
     main_nonce: [u8; 32],
     system: Address,
-    scope: VectorScope,
 }
 
 impl Wallet {
@@ -57,7 +56,7 @@ impl Wallet {
         deployment: &Deployment<'_>,
         key_len: usize,
     ) -> Result<Self, ProgramError> {
-        let scope = Identity::of_verifier(data, deployment, key_len)?.scope;
+        Identity::of_verifier(data, deployment, key_len)?;
         let header = VectorHeader::read_initialized(data)?;
         let vector = SpecAddress(deployment.vector.to_bytes());
         let main = create_program_address(&[VECTOR_SEED, &header.seed], header.bump, &vector);
@@ -69,7 +68,7 @@ impl Wallet {
         let system = create_program_address(&[address.as_ref()], header.system_bump, &vector);
         let system = Address::new_from_array(system.ok_or(ProgramError::InvalidSeeds)?.0);
 
-        Ok(Self { address: *address, main_nonce: header.nonce, system, scope })
+        Ok(Self { address: *address, main_nonce: header.nonce, system })
     }
 
     pub fn address(&self) -> &Address {
@@ -78,20 +77,6 @@ impl Wallet {
 
     pub fn system(&self) -> &Address {
         &self.system
-    }
-
-    /// The registry account that governs the wallet. An own scope is the PDA of the system wallet, so the
-    /// account must exist: the registry refuses a missing or foreign account.
-    pub fn scope(&self) -> Result<Address, ProgramError> {
-        let system = SpecAddress(self.system.to_bytes());
-        let derive_own = |seeds: &[&[u8]]| find_program_address(seeds, &REGISTRY_PROGRAM);
-        let scope = self.scope.address(&system, derive_own).map_err(|_| ProgramError::InvalidSeeds)?;
-
-        Ok(Address::new_from_array(scope.0))
-    }
-
-    pub fn has_own_scope(&self) -> bool {
-        matches!(self.scope, VectorScope::Own)
     }
 
     pub fn main_nonce(&self) -> [u8; 32] {

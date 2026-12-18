@@ -33,10 +33,9 @@ macro_rules! program {
         pub const CLUSTER: $crate::__private::Cluster = $crate::__private::Cluster::Localnet;
 
         pub mod vector {
-            use anchor_lang::pinocchio::error::ProgramError::InvalidArgument;
             use anchor_lang::prelude::*;
-            use $crate::__private::{INSTRUCTIONS_SYSVAR, REGISTRY};
-            use $crate::instructions::{BeginFlowStepAccounts, VerifyAccounts, VERIFY_ACCOUNTS_LEN};
+            use $crate::__private::INSTRUCTIONS_SYSVAR;
+            use $crate::instructions::{VerifyAccounts, VERIFY_ACCOUNTS_LEN};
             use $crate::VerifierProgram;
 
             use super::Verifier;
@@ -56,32 +55,9 @@ macro_rules! program {
 
             const _: () = assert!(<Verify as TryAccounts>::HEADER_SIZE == VERIFY_ACCOUNTS_LEN);
 
-            /// A later step of a flow. `text_verifier::instructions::begin_flow_step` gives its rules.
-            #[derive(Accounts)]
-            #[allow(dead_code, reason = "only the constraints read the registry")]
-            pub struct BeginFlowStep {
-                #[account(owner = VECTOR_PROGRAM @ ProgramError::InvalidAccountOwner)]
-                pub vector: UncheckedAccount,
-                #[account(address = INSTRUCTIONS_SYSVAR @ ProgramError::UnsupportedSysvar)]
-                pub instructions: UncheckedAccount,
-                #[account(address = REGISTRY @ InvalidArgument, constraint = registry.executable() @ InvalidArgument)]
-                pub registry: UncheckedAccount,
-                pub nonce_or_vector: UncheckedAccount,
-            }
-
             impl $crate::instructions::VerifyAccountsStruct for Verify {
                 fn verify_accounts(&self) -> VerifyAccounts<'_> {
                     VerifyAccounts { vector: self.vector.account(), instructions: self.instructions.account() }
-                }
-            }
-
-            impl $crate::instructions::BeginFlowStepAccountsStruct for BeginFlowStep {
-                fn begin_flow_step_accounts(&self) -> BeginFlowStepAccounts<'_> {
-                    BeginFlowStepAccounts {
-                        vector: self.vector.account(),
-                        instructions: self.instructions.account(),
-                        nonce_or_vector: self.nonce_or_vector.account(),
-                    }
                 }
             }
         }

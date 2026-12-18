@@ -30,12 +30,6 @@ pub mod text_ed25519 {
         text_verifier::instructions::verify::<Verifier, _>(ctx)
     }
 
-    #[discrim = 0x88]
-    #[access_control(text_verifier::instructions::require_top_level())]
-    pub fn begin_flow_step(ctx: &mut Context<BeginFlowStep>) -> Result<()> {
-        text_verifier::instructions::begin_flow_step::<Verifier, _>(ctx)
-    }
-
     #[discrim = 0x80]
     #[access_control(args.check())]
     pub fn initialize_pause(ctx: &mut Context<InitializePause>, args: InitializePauseArgs) -> Result<()> {

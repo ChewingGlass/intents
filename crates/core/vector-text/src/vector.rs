@@ -109,7 +109,7 @@ pub fn is_close(data: &[u8]) -> bool {
     data == [CLOSE]
 }
 
-/// Whether `data` starts an instruction that a span may sign as the Vector address.
+/// Whether `data` starts an instruction that a direct op may sign as the Vector address.
 pub fn is_wallet_instruction(data: &[u8]) -> bool {
     data.first().is_some_and(|tag| [MIGRATE, WITHDRAW, CLOSE, CLOSE_NONCE].contains(tag))
 }
