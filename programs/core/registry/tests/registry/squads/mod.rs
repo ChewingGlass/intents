@@ -9,6 +9,7 @@ mod approve;
 mod attacks;
 mod batch;
 mod batch_attacks;
+mod batch_parts;
 mod checked;
 mod config;
 mod execute;
