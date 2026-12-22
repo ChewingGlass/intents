@@ -5,7 +5,7 @@
 
 use intents_spec::wire::Inputs;
 use intents_spec::PostConditionV1;
-use intents_spec::{Address, Check, Index, ValueRef};
+use intents_spec::{Address, Check, Index, InputSource, ValueRef};
 
 use crate::borsh::unsigned;
 use crate::value::{Context, Outputs, TypedBytes};
@@ -101,7 +101,12 @@ impl<'a> Recipe<'a> {
                 (true, _) => Err(EngineError::BadCondition),
             };
 
-            address.map(|address| address.map(|address| PresentSigner { index, address }))
+            let kind = match self.interface().input_source(Index::new(index))? {
+                Some(InputSource::New(_)) => SignerKind::NewAccount,
+                Some(InputSource::From { .. } | InputSource::Default { .. }) | None => SignerKind::Authority,
+            };
+
+            address.map(|address| address.map(|address| PresentSigner { index, address, kind }))
         };
 
         Ok(signers.map(present).filter_map(Result::transpose))
@@ -113,6 +118,17 @@ impl<'a> Recipe<'a> {
 pub struct PresentSigner {
     pub index: u8,
     pub address: Address,
+    pub kind: SignerKind,
+}
+
+/// What the interface declares a signer input to be. A balance does not tell, because a wallet can
+/// hold nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignerKind {
+    /// A wallet, or another key that holds authority.
+    Authority,
+    /// An account that the step creates, from an input that the interface marks `new`.
+    NewAccount,
 }
 
 impl<C: Chain> Context<'_, C> {

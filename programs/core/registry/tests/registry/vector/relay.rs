@@ -69,7 +69,7 @@ fn a_relayed_intent_spends_the_relayers_lamports() {
     let mut plan =
         setup.paid_plan("system.token.transfer", relayer, Address::default(), SOL.div_euclid(2), relay_fee()).unwrap();
     let refused = relayed(&setup, &plan).unwrap_err();
-    assert_eq!(refused.error, "the signer input `from` names an account that exists, so no new key signs for it");
+    assert_eq!(refused.error, "the signer input `from` names an authority other than the wallet");
 
     plan.intents[0].signer_inputs.clear();
     let statement = setup.prepare(&plan, None).unwrap();

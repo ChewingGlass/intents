@@ -1,4 +1,4 @@
-use intents_engine::{Chain, NoAccounts, Recipe};
+use intents_engine::{Chain, NoAccounts, Recipe, SignerKind};
 use intents_spec::{Address, RecipeKind};
 
 use crate::execute::{ExecuteStep, ResultTopUp, StepInputs};
@@ -59,12 +59,11 @@ impl<'a> SegmentPlanner<'a> {
         Ok(())
     }
 
-    /// The segment's step of `execute`. Its principals are the signer inputs that pay nothing and
-    /// that held lamports or data.
+    /// The segment's step of `execute`. Its principals are the authority inputs that pay nothing.
     pub(super) fn step(&self, part: StepPart<'_>, rent_cap: u64) -> Result<ExecuteStep, PlanError> {
         let payers = self.recipe.payers();
-        let pays = |address: &Address| address == payers.fee || address == payers.rent;
-        let principals = part.signer_inputs.iter().filter(|input| input.existed && !pays(&input.address));
+        let authorities = part.signer_inputs.iter().filter(|input| input.kind == SignerKind::Authority);
+        let principals = authorities.filter(|input| !payers.pays(&input.address));
         let inputs = StepInputs {
             recipe: &self.recipe,
             intent: self.documents.intent,

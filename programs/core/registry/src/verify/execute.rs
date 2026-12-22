@@ -18,7 +18,7 @@ use alloc::vec::Vec;
 use core::num::NonZeroU64;
 
 use anchor_lang::prelude::*;
-use intents_engine::Recipe;
+use intents_engine::{PresentSigner, Recipe, SignerKind};
 use intents_guards::{guarded_addresses, Meta, Snapshot};
 use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind, Runs};
 use pinocchio::cpi::invoke_with_slice;
@@ -26,7 +26,6 @@ use pinocchio::instruction::{InstructionAccount, InstructionView};
 
 use crate::error::RegistryError;
 use crate::instructions::{Execute, ExecuteArgs, StepArgs};
-use crate::state::fresh::FreshAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{
@@ -39,9 +38,9 @@ use crate::verify::program_recipe::{self, BuilderApproval, CalledRecipe, RentPay
 use crate::verify::registry::ApprovedRecipe;
 use crate::verify::scope::{self, Governing};
 use crate::verify::span::{self, SpanInstruction, SpanRules};
-use crate::verify::step::{LoadedStep, Lookup};
+use crate::verify::step::{check_new_accounts, LoadedStep, Lookup};
 use crate::verify::PayerAddresses;
-use crate::verify::{check_unexpired, recipe_kind, refused, resolve, signer_inputs, static_recipe};
+use crate::verify::{check_unexpired, present_signers, recipe_kind, refused, resolve, signer_addresses, static_recipe};
 
 pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs<'_>) -> Result<()> {
     check_unexpired(args.expires_at)?;
@@ -81,7 +80,7 @@ struct Principal {
 /// What the scopes of a step's principals read.
 struct ScopedStep<'s, 'a> {
     recipe: &'s Recipe<'a>,
-    signer_inputs: &'s [SpecAddress],
+    signers: &'s [PresentSigner],
     chained: ChainedMask,
 }
 
@@ -123,19 +122,26 @@ impl Bundle {
         self.hooks.iter().flat_map(GuardHooks::executors)
     }
 
-    /// Each step principal is a signer input that is neither payer nor a fresh account. Its
+    /// Each step principal is the declared principal, or an authority input that is no payer. Its
     /// governing scope binds once its own scope is `Enforced`. Only the declared principal's guards
     /// run, so any other principal with a guarded scope fails.
     fn check_scopes(&self, scoped: &ScopedStep<'_, '_>, lookup: &Lookup<'_>) -> Result<()> {
         let payers = scoped.recipe.payers();
-        let fresh = |input: &SpecAddress| lookup.view(input).is_some_and(|view| FreshAccount::of(&view).is_some());
-        let principal = |input: &&SpecAddress| *input != payers.fee && *input != payers.rent && !fresh(input);
+        let bound = |signer: &&PresentSigner| match signer.kind {
+            SignerKind::Authority => self.declared(&signer.address).is_some() || !payers.pays(&signer.address),
+            SignerKind::NewAccount => false,
+        };
 
-        scoped.signer_inputs.iter().filter(principal).try_for_each(|input| self.check_scope(scoped, input, lookup))
+        let mut principals = scoped.signers.iter().filter(bound);
+        principals.try_for_each(|signer| self.check_scope(scoped, &signer.address, lookup))
+    }
+
+    fn declared(&self, address: &SpecAddress) -> Option<&Principal> {
+        self.principal.as_ref().filter(|principal| spec_address(principal.signer.address()) == *address)
     }
 
     fn check_scope(&self, scoped: &ScopedStep<'_, '_>, input: &SpecAddress, lookup: &Lookup<'_>) -> Result<()> {
-        let declared = self.principal.as_ref().filter(|principal| spec_address(principal.signer.address()) == *input);
+        let declared = self.declared(input);
         let found;
         let governing = match declared {
             Some(principal) => principal.governing.as_ref(),
@@ -242,11 +248,15 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
     let result_account = ResultAccount::top_up(&recipe, loaded.chain, lookup.rent_payer())?;
     let chain = PassedAccounts::borrow_except(loaded.chain, result_account.map(|account| account.position))?;
     resolve(&mut recipe, &chain)?;
-    let signer_inputs = signer_inputs(&recipe)?;
-    let scoped = ScopedStep { recipe: &recipe, signer_inputs: &signer_inputs, chained: ChainedMask::of(step) };
+    let signers = present_signers(&recipe)?;
+    let principal = bundle.principal.iter().map(|principal| spec_address(principal.signer.address()));
+    let wallets: Vec<SpecAddress> = principal.chain([payers.fee, payers.rent]).collect();
+    check_new_accounts(&signers, &wallets, |address| lookup.view(address))?;
+    let scoped = ScopedStep { recipe: &recipe, signers: &signers, chained: ChainedMask::of(step) };
     bundle.check_scopes(&scoped, lookup)?;
     links.chained_inputs.check_sinks(&recipe, step.outputs)?;
 
+    let signer_inputs = signer_addresses(&signers);
     let source = BuildSource {
         chain: &chain,
         step,
@@ -380,15 +390,14 @@ impl CheckedStep<'_, '_> {
         self.read_outputs.iter().map(unmeasured).collect()
     }
 
-    /// Each signer input that signs the transaction, the fee payer, the rent payer, and each fresh
-    /// account among the accounts.
+    /// The fee payer, the rent payer, and each signer input that signs the transaction. No other
+    /// signer of the transaction signs a built instruction, because no guard keeps its accounts.
     fn allowed_signers(&self) -> Vec<SpecAddress> {
         let signs = |input: &SpecAddress| self.lookup.view(input).is_some_and(|view| Signer::load(view).is_ok());
         let signing_inputs = self.signer_inputs.iter().copied().filter(signs);
         let payers = self.lookup.fixed.iter().take(2).map(|view| spec_address(view.address()));
-        let fresh = self.lookup.remaining.iter().filter(|view| FreshAccount::of(view).is_some());
 
-        signing_inputs.chain(payers).chain(fresh.map(|view| spec_address(view.address()))).collect()
+        signing_inputs.chain(payers).collect()
     }
 
     /// The accounts that the built instructions can change, as `guarded_addresses` orders them.

@@ -1,6 +1,6 @@
 //! Where a client takes each input's value from (`DESIGN.md`, 4.21): a read interface's output, a
-//! default that the person can change, or a fresh key. No one signs them and no check reads them,
-//! because the postconditions bound every value whatever its source.
+//! default that the person can change, or a fresh key. The postconditions bound a value whatever its
+//! source, so a program reads only which signer inputs are [`InputSource::New`].
 
 use crate::Entry;
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
@@ -8,15 +8,15 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 use super::view::Interface;
 use crate::wire::{Checked, Zero, Zero1, Zero4, Zero6};
 use crate::wire::{Index, Inputs, Range, ReadInputs, Reads};
-use crate::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
 use crate::{
     values::counts::Counts,
     values::input_checks::{check_one_source_each, check_read_inputs},
     values::refs::InputTable,
     wire::repeat::repeated_after,
-    Place, SpecError, ValueType,
+    Place, ValueType,
 };
+use crate::{DocumentRefV1, SpecError};
 use crate::{Text, ValueRef};
 
 /// A read interface that the client runs before it plans, by name. `interface` names the lowest
@@ -53,7 +53,8 @@ pub enum InputSource {
     From { read: Index<Reads>, output: Text, zero: Zero1 } = 1,
     /// The client fills the input with this value and offers it as an option the person can change.
     Default { value: ValueRef, zero: Zero4 } = 2,
-    /// The client makes a fresh key for the input, which signs.
+    /// The client makes a fresh key for the input, which signs. `execute` refuses an account that
+    /// holds anything.
     New(Zero6) = 3,
 }
 
@@ -87,7 +88,6 @@ impl SourcedInputV1 {
 
 impl<'a> Interface<'a> {
     /// The source of input `input`, or `None` when the person states it.
-    #[cfg(not(target_os = "solana"))]
     pub fn input_source(&self, input: Index<Inputs>) -> Result<Option<InputSource>, SpecError> {
         self.input_sources()?.iter().find(|entry| entry.input == input).map(|entry| entry.source.get()).transpose()
     }

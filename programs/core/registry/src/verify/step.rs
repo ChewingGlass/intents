@@ -4,12 +4,12 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_engine::Payers;
+use intents_builder::account::is_uninitialized;
+use intents_engine::{Payers, PresentSigner, SignerKind};
 use intents_spec::{Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
 use crate::instructions::StepArgs;
-use crate::state::fresh::FreshAccount;
 use crate::verify::chained::ChainedMask;
 use crate::verify::nested::StepAccounts;
 use crate::verify::registry::{ApprovedRecipe, ApprovedVersions};
@@ -90,15 +90,32 @@ impl<'a> LoadedStep<'a> {
     }
 }
 
-/// Each signer input is in `allowed` or looks new. The verifier calls a check with every account
-/// unsigned, so `execute` checks the signer flags when the call runs.
+/// Each signer input is one of `wallets` or a new account. The verifier calls a check with every
+/// account unsigned, so `execute` checks the signer flags when the call runs.
 pub fn check_signer_inputs(
-    signer_inputs: &[SpecAddress],
-    allowed: &[SpecAddress],
+    signers: &[PresentSigner],
+    wallets: &[SpecAddress],
     find: impl Fn(&SpecAddress) -> Option<AccountView>,
 ) -> Result<()> {
-    let new = |input: &SpecAddress| find(input).is_some_and(|view| FreshAccount::looks_new(&view).is_some());
-    require!(signer_inputs.iter().all(|input| allowed.contains(input) || new(input)), RegistryError::UnexpectedSigner);
+    let mut authorities = signers.iter().filter(|signer| signer.kind == SignerKind::Authority);
+    require!(authorities.all(|signer| wallets.contains(&signer.address)), RegistryError::UnexpectedSigner);
+
+    check_new_accounts(signers, wallets, find)
+}
+
+/// Each input that the interface declares a new account holds nothing yet, and is neither one of
+/// `wallets` nor another signer input. A wallet can hold nothing too, so its content proves nothing.
+pub fn check_new_accounts(
+    signers: &[PresentSigner],
+    wallets: &[SpecAddress],
+    find: impl Fn(&SpecAddress) -> Option<AccountView>,
+) -> Result<()> {
+    // allow-account-check: no account type proves an empty balance
+    let empty = |view: AccountView| is_uninitialized(&view) && view.lamports() == 0;
+    let named_once = |address| signers.iter().filter(|signer| signer.address == address).count() == 1;
+    let mut created = signers.iter().filter(|signer| signer.kind == SignerKind::NewAccount).map(|new| new.address);
+    let valid = |new: SpecAddress| find(&new).is_some_and(empty) && named_once(new) && !wallets.contains(&new);
+    require!(created.all(valid), RegistryError::NotNewAccount);
 
     Ok(())
 }

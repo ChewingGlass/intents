@@ -8,7 +8,7 @@
 
 use base64::Engine as _;
 use intents_check_call::vector::{VectorPrograms, VectorWallet};
-use intents_engine::Payers;
+use intents_engine::{Payers, SignerKind};
 use intents_planner::{
     json::{base58, from_base58},
     render_review_call, AccountMap, LandedCall, LandedCallStep, Transaction,
@@ -231,11 +231,19 @@ impl VectorReview<'_> {
         }
     }
 
-    /// The new accounts that the intent names as signer inputs, which sign the transaction.
+    /// The declared new accounts of the intent, which sign the transaction. Every other signer input is
+    /// the wallet, whose program signs for it.
     fn co_signers(&self, requested: &RequestedIntent, payers: Payers<'_>) -> Result<Bound<Vec<Address>>, String> {
         let own = [*payers.rent, self.operation.authority];
-        let mut co_signers = requested.signer_inputs(self.input, payers)?;
-        co_signers.retain(|address| !own.contains(address));
+        let signers = requested.signer_inputs(self.input, payers)?;
+        let (created, authorities): (Vec<_>, Vec<_>) =
+            signers.into_iter().partition(|signer| signer.kind == SignerKind::NewAccount);
+
+        if authorities.iter().any(|signer| !own.contains(&signer.address)) {
+            return Err("the intent names an authority other than the wallet".to_owned());
+        }
+
+        let co_signers: Vec<Address> = created.into_iter().map(|signer| signer.address).collect();
         let missing = self.input.missing(co_signers.iter().copied());
 
         Ok(match missing.is_empty() {

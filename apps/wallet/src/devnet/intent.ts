@@ -169,12 +169,12 @@ export async function planIntents(
   const follows = intents.some(({ interface: name }) => name.startsWith(FOLLOW_INTERFACE));
   if (migrates || follows) return prepared(false);
 
-  return postQuantum === undefined ? prepared(true) : relayedOrDirect(prepared, newKeys);
+  return relayedOrUnrelayed(prepared, newKeys);
 }
 
-/// The service relays an ML-DSA-44 text. When it refuses the relay, the page plans a text without
-/// new keys for the payer. A direct send cannot carry the signature of a new key.
-async function relayedOrDirect(
+/// When the service refuses the relay, the page plans a text without new keys for the owner's payer.
+/// That send cannot carry the signature of a new key.
+async function relayedOrUnrelayed(
   prepared: (relay: boolean) => Promise<Planned>,
   newKeys: readonly NewKey[]
 ): Promise<Planned> {
@@ -188,7 +188,8 @@ async function relayedOrDirect(
   }
 }
 
-/// Whether the service refused the relay because the owner's signature does not fit inline.
+/// Whether the service refused the relay but takes the text without it. An ML-DSA-44 signature can
+/// be too long to relay, and a guarded scope refuses the relay fee of a direct op.
 const refusesRelay = (failure: DevnetFailure): boolean =>
   failure.kind === "service" && failure.message.includes(WITHOUT_RELAY_HINT);
 

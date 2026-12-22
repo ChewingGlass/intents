@@ -19,11 +19,12 @@ const PREVIEW = {
   keptOutputs: [],
 };
 
+const prepare = vi.fn();
 const submit = vi.fn();
 const relayed = vi.fn();
 vi.mock("@/devnet/vector", async (original) => ({
   ...(await original<typeof import("@/devnet/vector")>()),
-  prepareText: async () => PREVIEW,
+  prepareText: async (...input: unknown[]) => prepare(...input) ?? PREVIEW,
   submitText: (...input: unknown[]) => submit(...input),
   relaySigned: (...input: unknown[]) => relayed(...input),
 }));
@@ -325,6 +326,38 @@ describe("a request with a new key", () => {
     ).rejects.toBeDefined();
     expect(key.sign).not.toHaveBeenCalled();
     expect(relayed).not.toHaveBeenCalled();
+  });
+});
+
+describe("a plan whose relay the service refuses", () => {
+  const reason = "the guards cannot count the relay fee; send it without the relay";
+  const refuseRelay = () =>
+    prepare.mockImplementationOnce(() => {
+      throw new DevnetError({
+        kind: "service",
+        code: "refused",
+        message: reason,
+        findings: [],
+        logs: [],
+        refusal: null,
+      });
+    });
+
+  it("goes to an Ed25519 owner's own wallet, which pays", async () => {
+    review.mockResolvedValue(REVIEWED);
+    refuseRelay();
+    const { plan } = await import("@/devnet/intent");
+    const planned = await plan(intent, session, []);
+
+    expect(planned.relay).toBe(false);
+    expect(prepare).toHaveBeenLastCalledWith(expect.objectContaining({ relay: false }));
+  });
+
+  it("keeps the refusal when a new key must sign", async () => {
+    refuseRelay();
+    const { plan } = await import("@/devnet/intent");
+
+    await expect(plan(intent, session, [newKey("mint")])).rejects.toBeInstanceOf(DevnetError);
   });
 });
 

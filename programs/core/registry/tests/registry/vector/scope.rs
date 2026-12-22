@@ -267,10 +267,8 @@ fn an_amount_limit_refuses_the_wrong_mint() {
     set_mint(&mut setup.svm, &mint, 6).unwrap();
     set_token_account(&mut setup.svm, &source, &mint, &owner, 5_000_000).unwrap();
     set_token_account(&mut setup.svm, &destination, &mint, &recipient, 0).unwrap();
-    let plan = setup.plan("splToken.transfer", owner, mint, 1_000_000).unwrap();
-    let transaction = setup.signed(&plan, None).unwrap();
 
-    let rejected = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap_err();
+    let rejected = setup.plan("splToken.transfer", owner, mint, 1_000_000).unwrap_err();
     assert!(rejected.is(RegistryError::OutOfScope), "{rejected}");
 }
 

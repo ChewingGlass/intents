@@ -104,7 +104,7 @@ pub use remote::{
     VerifiedProvider,
 };
 
-pub use intents_engine::{Absence, Landed, Payers, TokenBalance};
+pub use intents_engine::{Absence, Landed, Payers, SignerKind, TokenBalance};
 pub use intents_render::{utc_time, with_decimals, Name, NameSource};
 pub use shielded::{ShieldedCall, ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend};
 pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};

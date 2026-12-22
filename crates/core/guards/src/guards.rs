@@ -8,11 +8,11 @@
 //! loses at most the rent cap, and another fee payer loses nothing, because the runtime takes the fee
 //! before the span.
 //!
-//! A frame guard needs no postcondition. A System account that exists before the span and signs in
-//! it keeps the System program as its owner and keeps its data length, so the span cannot use the
-//! key's signature to assign the account to another program or to allocate it. A program address
-//! cannot sign a transaction, so an associated token account that someone funded before it exists
-//! can still be created.
+//! A frame guard needs no postcondition. A System account that signs in the span keeps the System
+//! program as its owner and keeps its data length, at any balance. So the span cannot use the key's
+//! signature to assign the account to another program or to allocate it. Only a signer input that the
+//! interface declares a new account has no frame. A program address cannot sign a transaction, so an
+//! associated token account that someone funded before it exists can still be created.
 
 use alloc::vec::Vec;
 
@@ -78,8 +78,8 @@ pub(crate) struct GuardInputs<'g> {
     pub(crate) named_atas: Vec<NamedAta>,
     pub(crate) payers: Payers<'g>,
     pub(crate) rent_cap: u64,
-    /// The accounts that sign in the span.
-    pub(crate) signers: &'g [Address],
+    /// The accounts that sign in the span, without the declared new accounts.
+    pub(crate) framed: Vec<Address>,
     pub(crate) kinds: Vec<DeclaredKind<'g>>,
 }
 
@@ -191,9 +191,7 @@ impl GuardInputs<'_> {
     }
 
     fn frame_accounts(&self) -> impl Iterator<Item = &GuardedAccount<'_>> {
-        self.accounts.iter().filter(|account| {
-            account.owner == SYSTEM_PROGRAM && account.lamports > 0 && self.signers.contains(&account.address)
-        })
+        self.accounts.iter().filter(|account| account.owner == SYSTEM_PROGRAM && self.framed.contains(&account.address))
     }
 
     /// Whether a `closes` postcondition closes the token account that `held` describes.

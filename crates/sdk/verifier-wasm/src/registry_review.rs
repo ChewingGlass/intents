@@ -111,7 +111,7 @@ fn requested_signers(input: &Input, requested: &[RequestedIntent], payers: Payer
     let mut allowed = vec![*payers.fee, *payers.rent];
 
     for whole in requested {
-        allowed.extend(whole.signer_inputs(input, payers)?);
+        allowed.extend(whole.signer_inputs(input, payers)?.into_iter().map(|signer| signer.address));
     }
 
     Ok(allowed)

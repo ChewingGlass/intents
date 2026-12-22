@@ -206,6 +206,11 @@ fn mint_row(name: &'static str, before: State, after: State, holds: bool) -> Row
     Row { name, at: MINT, before, after, holds }
 }
 
+/// A row whose account is the signing sender, which a program takes over.
+fn sender_row(name: &'static str, lamports: u64, after: State) -> Row {
+    Row { name, at: FROM, before: state(SYSTEM_PROGRAM, lamports, Vec::new()), after, holds: false }
+}
+
 fn rows() -> Vec<Row> {
     let system = |lamports, data| state(SYSTEM_PROGRAM, lamports, data);
     let t22 = |data: Vec<u8>| state(TOKEN_2022_PROGRAM, RENT, data);
@@ -332,6 +337,14 @@ fn rows() -> Vec<Row> {
             t22(fee_token(FROM)),
             t22(fee_token(FROM)),
             true
+        ),
+        sender_row("a funded sender passes to a program", SOL, state(POOL_PROGRAM, SOL, Vec::new())),
+        sender_row("an empty sender passes to a program", 0, state(POOL_PROGRAM, 0, Vec::new())),
+        sender_row("an empty sender passes to a program that funds it", 0, state(POOL_PROGRAM, SOL, Vec::new())),
+        sender_row(
+            "an empty sender passes to a program that writes data",
+            0,
+            state(POOL_PROGRAM, SOL, alloc::vec![1; 16])
         ),
     ]
 }

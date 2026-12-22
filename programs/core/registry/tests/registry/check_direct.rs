@@ -41,6 +41,7 @@ struct Direct {
     setup: Transfer,
     principal: Keypair,
     authority: Address,
+    amount: u64,
 }
 
 /// One call of `check_direct_v1`: the step, the calls that the caller runs, and the relay fee that
@@ -56,7 +57,10 @@ struct DirectCall {
 impl Direct {
     /// The principal is `from` itself, as in System mode.
     fn new(implementation: &'static str) -> Self {
-        let mut setup = Transfer::new(implementation).unwrap();
+        Self::of(Transfer::new(implementation).unwrap())
+    }
+
+    fn of(mut setup: Transfer) -> Self {
         let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
         clock.unix_timestamp = NOW;
         setup.svm.set_sysvar(&clock);
@@ -64,20 +68,23 @@ impl Direct {
         own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
         let authority = setup.from.pubkey();
 
-        Self { principal: setup.from.insecure_clone(), authority, setup }
+        Self { principal: setup.from.insecure_clone(), authority, amount: AMOUNT, setup }
     }
 
     /// A principal other than `from`, as in Vector mode, where `from` is the Vector address.
     fn for_another_principal(implementation: &'static str) -> Self {
-        let mut direct = Self::new(implementation);
-        direct.principal = funded(&mut direct.setup.svm, SOL).unwrap();
-        own_scope::create(&mut direct.setup.svm, &direct.setup.fee_payer, &direct.principal.pubkey()).unwrap();
+        Self::new(implementation).with_another_principal()
+    }
 
-        direct
+    fn with_another_principal(mut self) -> Self {
+        self.principal = funded(&mut self.setup.svm, SOL).unwrap();
+        own_scope::create(&mut self.setup.svm, &self.setup.fee_payer, &self.principal.pubkey()).unwrap();
+
+        self
     }
 
     fn step(&self) -> TestStep {
-        let step = self.setup.step("system.token.transfer", &system_program(), AMOUNT).unwrap();
+        let step = self.setup.step("system.token.transfer", &system_program(), self.amount).unwrap();
 
         TestStep {
             message_accounts: vec![spec_address(&self.setup.published.organization.address)],
@@ -89,7 +96,7 @@ impl Direct {
     /// The transfer as the caller runs it, the relay transfer to the fee payer when there is a fee,
     /// and the text of both.
     fn call(&self, relay_fee: Option<u64>) -> DirectCall {
-        let transfer = system_transfer(&self.setup.from.pubkey(), &self.setup.to.pubkey(), AMOUNT);
+        let transfer = system_transfer(&self.setup.from.pubkey(), &self.setup.to.pubkey(), self.amount);
         let fee_payer = self.setup.fee_payer.pubkey();
         let relay = relay_fee.map(|lamports| relayed(&self.authority, &fee_payer, lamports));
 
@@ -99,7 +106,7 @@ impl Direct {
     }
 
     fn text(&self, relay_fee: Option<u64>) -> String {
-        let request = self.setup.intent("system.token.transfer", &system_program(), AMOUNT);
+        let request = self.setup.intent("system.token.transfer", &system_program(), self.amount);
         let documents = self.setup.published.compile(&request, &self.setup.fee_payer.pubkey()).unwrap();
         let part = prepare(&self.setup.svm, &documents).unwrap().intents[0].text.clone();
         let fee_payer = spec_address(&self.setup.fee_payer.pubkey());
@@ -270,17 +277,21 @@ fn check_direct_refuses_a_guarded_scope() {
     assert!(failed.is(RegistryError::GuardedDirect), "{failed}");
 }
 
-/// The transfer is from a new account, which neither key controls, so the guarded scope lets it
-/// pass. The text is rendered while `from` still holds lamports.
+/// The transfer of nothing is from a declared new account, which neither key controls, so the guarded scope lets
+/// it pass.
 #[test]
 fn a_guarded_scope_passes_a_direct_op_that_writes_no_account_of_the_principal() {
-    let mut direct = Direct::for_another_principal(direct_transfer());
+    let from = r#""name": "from", "type": "address", "signer": true"#;
+    let created_sender = definitions::TOKEN_TRANSFER.replace(from, &format!(r#"{from}, "new": true"#));
+    let setup = Transfer::of(created_sender.leak(), direct_transfer()).unwrap();
+    let mut direct = Direct::of(setup).with_another_principal();
     direct.name_a_guard();
     direct.authority = Keypair::new().pubkey();
-    let call = direct.call(None);
+    direct.amount = 0;
     let mut emptied = direct.setup.svm.get_account(&direct.setup.from.pubkey()).unwrap();
     emptied.lamports = 0;
     direct.setup.svm.set_account(direct.setup.from.pubkey(), emptied).unwrap();
+    let call = direct.call(None);
 
     direct.check(&call).unwrap();
 }

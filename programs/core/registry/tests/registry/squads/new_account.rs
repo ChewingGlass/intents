@@ -23,7 +23,7 @@ use crate::vector as fixture;
 
 /// A transfer to the new account, then an assign of it to `owner`. Both need the new account's
 /// signature, and neither fails when the account holds lamports already.
-pub(super) const ACCOUNT_CREATE: &str = r#"{
+pub(crate) const ACCOUNT_CREATE: &str = r#"{
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/account.create",
@@ -31,7 +31,7 @@ pub(super) const ACCOUNT_CREATE: &str = r#"{
   "index": { "approveNewVersions": false, "approvals": { "chewing.glass/system.account.create": ["1.0.0"] } },
   "inputs": [
     { "name": "payer", "type": "address", "signer": true },
-    { "name": "account", "type": "address", "signer": true },
+    { "name": "account", "type": "address", "signer": true, "new": true },
     { "name": "lamports", "type": "u64" },
     { "name": "owner", "type": "address" }
   ],
@@ -43,7 +43,7 @@ pub(super) const ACCOUNT_CREATE: &str = r#"{
   ]
 }"#;
 
-pub(super) const SYSTEM_ACCOUNT_CREATE: &str = r#"{
+pub(crate) const SYSTEM_ACCOUNT_CREATE: &str = r#"{
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/system.account.create",
@@ -71,9 +71,9 @@ pub(super) const SYSTEM_ACCOUNT_CREATE: &str = r#"{
   ]
 }"#;
 
-pub(super) const LAMPORTS: u64 = 1_000_000;
+pub(crate) const LAMPORTS: u64 = 1_000_000;
 /// Any program: the new account holds no data, so its owner reads nothing.
-pub(super) const OWNER: Address = Address::new_from_array([7; 32]);
+pub(crate) const OWNER: Address = Address::new_from_array([7; 32]);
 
 /// Publishes `account.create` with its System implementation, approved.
 pub(super) fn publish_account_create(setup: &mut Setup) -> Result<(), Failure> {
@@ -323,7 +323,7 @@ fn an_ml_dsa_44_wallet_creates_an_account_whose_key_its_caller_generated() {
 }
 
 /// The new account holds lamports before the plan, so a key that the caller generated may not be its
-/// only key. The call is refused before the owner reads any text.
+/// only key. The planner refuses it before the owner reads any text.
 #[test]
 fn a_vector_call_refuses_a_new_signer_whose_account_exists() {
     let account = Keypair::new();
@@ -335,10 +335,9 @@ fn a_vector_call_refuses_a_new_signer_whose_account_exists() {
     let system = Address::default();
     let creation = Creation { payer: &voter, account: &account.pubkey(), owner: &system, fee_payer: &fee_payer };
     let documents = create_documents(&member.squads, &creation).unwrap();
-    let plan = prepare_for_voter(&member.squads, &documents, &[]).unwrap();
 
-    let refused = member.with_wallet(|wallet| vector_call(wallet.setup(), &plan)).unwrap_err();
-    assert!(refused.to_string().contains("`account` names an account that exists"), "{refused}");
+    let refused = prepare_for_voter(&member.squads, &documents, &[]).unwrap_err();
+    assert!(refused.to_string().contains("NotNewAccount(\"account\")"), "{refused}");
 }
 
 /// A planned instruction other than the plan's `execute` has no place in the Vector transaction.
@@ -384,8 +383,8 @@ fn the_builder_refuses_a_new_account_that_is_no_ephemeral_signer() {
     assert!(refused.to_string().contains("notEphemeralSigner"), "{refused}");
 }
 
-/// Someone funds the ephemeral signer after the proposal. The registry then takes it for a wallet,
-/// and the stored `execute` names no scope of it. The execution fails and the vault keeps its SOL.
+/// Someone funds the ephemeral signer after the proposal. The step then creates an account that
+/// exists, so the execution fails and the vault keeps its SOL.
 /// A second proposal has another ephemeral signer, and it runs.
 #[test]
 fn a_new_account_that_someone_funded_is_created_by_a_second_proposal() {
@@ -401,7 +400,7 @@ fn a_new_account_that_someone_funded_is_created_by_a_second_proposal() {
     let vault_before = setup.svm.get_balance(&setup.vault);
 
     let failed = send_plan(&mut setup.svm, &execute, &[&member]).unwrap_err();
-    assert!(failed.is(RegistryError::ScopeMissing) && failed_in(&failed, &registry::ID), "{failed}");
+    assert!(failed.is(RegistryError::NotNewAccount) && failed_in(&failed, &registry::ID), "{failed}");
     assert_eq!(setup.svm.get_balance(&setup.vault), vault_before);
 
     let index = NEXT_INDEX + 1;

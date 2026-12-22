@@ -12,7 +12,9 @@ use std::num::NonZeroU64;
 
 use solana_address::Address as SolanaAddress;
 
-use intents_planner::{AccountMeta, Instruction, Plan, PlannedIntent, PlannedLabels, SignerInput, Transaction};
+use intents_planner::{
+    AccountMeta, Instruction, Plan, PlannedIntent, PlannedLabels, SignerInput, SignerKind, Transaction,
+};
 use intents_render::{base58, bundle_text, printed_text, relay_line, RelayLine, RentLine, StepText};
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::invocation::direct_args::DirectArgsView;
@@ -243,7 +245,7 @@ impl VectorTransaction {
         let tail = tail(&execute.accounts, &[], &plan.intents, labels.as_ref());
         let verify = build.verify(&VerifyRequest::Execute { text: &registry }, &tail)?;
         let inputs: Vec<&SignerInput> = plan.intents.iter().flat_map(|intent| &intent.signer_inputs).collect();
-        let new_signers = new_signers(&inputs, system, &plan.transaction.fee_payer)?;
+        let new_signers = new_signers(&inputs, system)?;
 
         build.finish(
             plan,
@@ -302,7 +304,7 @@ impl VectorTransaction {
         .bytes()
         .map_err(crate::text)?;
         let verify = build.verify(&VerifyRequest::Direct { text: &registry, direct: &direct }, &tail)?;
-        let new_signers = new_signers(&intent.signer_inputs.iter().collect::<Vec<_>>(), authority, &fee_payer)?;
+        let new_signers = new_signers(&intent.signer_inputs.iter().collect::<Vec<_>>(), authority)?;
 
         build.finish(
             plan,
@@ -537,20 +539,17 @@ fn tail(
     })
 }
 
-/// The signer inputs other than `authority`. A key that the caller generated for this request names
-/// a new account, so an input whose account existed is refused: it could be an account that the
-/// caller controls some other way, or the fee payer.
-fn new_signers(inputs: &[&SignerInput], authority: Address, fee_payer: &Address) -> Result<Vec<Address>, CallError> {
+/// The declared new accounts, whose keys the caller generated for this request. `authority` is the
+/// only other signer input, because the wallet's program signs only for it.
+fn new_signers(inputs: &[&SignerInput], authority: Address) -> Result<Vec<Address>, CallError> {
     inputs
         .iter()
-        .filter(|input| input.address != authority)
-        .map(|input| match input.existed || input.address == *fee_payer {
-            true => Err(format!(
-                "the signer input `{}` names an account that exists, so no new key signs for it",
-                input.name
-            )
-            .into()),
-            false => Ok(input.address),
+        .filter(|input| input.kind == SignerKind::NewAccount || input.address != authority)
+        .map(|input| match input.kind {
+            SignerKind::NewAccount => Ok(input.address),
+            SignerKind::Authority => {
+                Err(format!("the signer input `{}` names an authority other than the wallet", input.name).into())
+            }
         })
         .collect()
 }
@@ -655,27 +654,33 @@ mod tests {
         assert!(require_one_step_per_intent(1, 2).is_err());
     }
 
-    fn input(name: &str, address: Address, existed: bool) -> SignerInput {
-        SignerInput { name: name.to_owned(), address, existed }
+    fn input(name: &str, address: Address, kind: SignerKind) -> SignerInput {
+        SignerInput { name: name.to_owned(), address, kind }
     }
 
-    /// The system wallet signs by seeds, so only the mint signs the outer transaction.
+    /// The system wallet signs by seeds, so only the mint signs the outer transaction. An authority
+    /// other than the wallet has no signature, whatever its account holds.
     #[test]
-    fn every_signer_input_but_the_authority_is_a_new_signer() {
-        let inputs = [input("creator", WALLET.system, true), input("mint", MINT, false)];
+    fn only_a_declared_new_account_is_a_new_signer() {
+        let wallet = input("creator", WALLET.system, SignerKind::Authority);
+        let mint = input("mint", MINT, SignerKind::NewAccount);
+        let other = input("mint", MINT, SignerKind::Authority);
 
-        assert_eq!(new_signers(&inputs.iter().collect::<Vec<_>>(), WALLET.system, &FEE_PAYER), Ok(vec![MINT]));
+        assert_eq!(new_signers(&[&wallet, &mint], WALLET.system), Ok(vec![MINT]));
+        assert!(new_signers(&[&wallet, &other], WALLET.system).is_err());
     }
 
-    /// An existing account, or the fee payer, may have another key holder than the caller.
+    /// A wallet that holds nothing looks like a new account.
     #[test]
-    fn refuses_a_new_signer_whose_account_existed_or_that_pays() {
-        let existing = [input("mint", MINT, true)];
-        let paying = [input("mint", FEE_PAYER, false)];
+    fn the_wallet_is_never_a_new_signer() {
+        let wallet = input("account", WALLET.system, SignerKind::NewAccount);
+        let named = new_signers(&[&wallet], WALLET.system).unwrap();
+        let transaction = built(vec![signer(WALLET.system)]);
 
-        for inputs in [existing, paying] {
-            assert!(new_signers(&inputs.iter().collect::<Vec<_>>(), WALLET.system, &FEE_PAYER).is_err());
-        }
+        assert_eq!(
+            signing_new_accounts(&transaction, CORE, &named, WALLET),
+            Err(CallError::NewSignerIsWallet { address: WALLET.system })
+        );
     }
 
     fn labels(hints: &[u16], owner_label: Option<&str>) -> PlannedLabels {

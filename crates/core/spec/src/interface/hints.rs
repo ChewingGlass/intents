@@ -1,7 +1,8 @@
 //! The checks of what the client-hint tables hold: suggestions, keywords, input sources and reads,
-//! the rank rule, and output intent sources. No program reads a hint, so `publish` skips these
-//! checks, and every offchain reader runs them through [`Interface::parse`]. A document whose hints
-//! fail them still publishes, and no client can use it.
+//! the rank rule, and output intent sources. `publish` skips these checks. `execute` reads one hint,
+//! whether a signer input is new, and validates its bytes there. Every offchain reader runs the
+//! checks through [`Interface::parse`]. A document whose hints fail them still publishes, and no
+//! client can use it.
 
 use super::entries::InputV1;
 use super::rank::{bound_rank, rank_faults, RankedInput};

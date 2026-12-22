@@ -754,12 +754,11 @@ pin, or list an account.
 | :-- | :-- |
 | `input:<name>` | An interface input with `"signer": true` |
 | `payer:fee`, `payer:rent` | The plan request |
-| `builder` | A builder's `Ready` result: a new account whose key the plan's caller holds |
 | `provider` | A provider's signed transaction (4.16) |
 
 The service holds no key, so it signs for no role. A program that signs for its PDA by seeds, such
-as a bunker or a Squads vault, refuses a `builder` or `provider` signer. Its new accounts are signer
-inputs.
+as a bunker or a Squads vault, refuses a `provider` signer. A new account that signs is always a signer
+input that the interface declares `new`, also when a builder creates it.
 
 `verify` simulates the final transaction and checks:
 
@@ -843,14 +842,16 @@ An address book can appear only for the reviewer selected locally from the trans
 
 **New accounts that sign.** Some operations create an account whose address must sign, such as
 Pump.fun's `create_v2` mint and Metaplex Core's `CreateV2` asset. The interface names the account as
-a signer input, such as `token.launch`'s `mint`. Under a wallet whose PDA signs by seeds, every
-signer input other than the PDA is a new account:
+a signer input with `"new": true` (4.21), such as `token.launch`'s `mint`. Only that declaration makes
+a signer input a new account. A balance does not, because a sponsored wallet, or a wallet that an
+earlier step emptied, also holds no lamports. Every other signer input is an authority. Under a wallet
+whose PDA signs by seeds, the PDA is the only authority:
 
-1. The planner records each signer input of the interface, by name, with whether its account held
-   lamports or data before the transaction. `CheckCall` marks exactly these inputs as signers of the
-   outer call, never the PDA, and never from the built instructions' flags. It refuses an input whose
-   account existed or that is the fee payer, so the key cannot be one that the caller controls some
-   other way.
+1. The planner records each signer input of the interface, by name, with what the interface declares
+   it to be. It refuses a declared new account that holds lamports or data, or that is a payer, so the
+   key cannot be one that the caller controls some other way. `CheckCall` marks exactly the declared
+   new accounts as signers of the outer call, never the PDA, and never from the built instructions'
+   flags. It refuses an authority other than the PDA.
 2. A bunker's caller generates the key, puts its address in the input, and co-signs the final
    transaction. The signed step lists `signers`: the fee payer as `payer:fee`, and each new account as
    `input:<name>`. The list is information only. A client signs only with keys that it generated for
@@ -863,9 +864,11 @@ signer input other than the PDA is a new account:
    to `POST /v1/vector-wallets/relay` with `signatures`. The gateway checks each signature before
    Kora signs (4.7).
 4. A Squads proposal names Squads' ephemeral signers (4.7.1).
-5. Onchain, `execute` lets a key sign a built instruction only when it is a signer input, a payer, or
-   a new account: no lamports, no data, and owned by System (`FreshAccount`). A payer that is no
-   signer input sits only in a funder slot that funds only rent (F33).
+5. Onchain, `execute` lets a key sign a built instruction only when it is a signer input or a payer. A
+   payer that is no signer input sits only in a funder slot that funds only rent (F33). A declared new
+   account has no lamports and no data when its step runs, and System owns it. It is not the declared
+   principal, not a payer, and not a second signer input of the step (`NotNewAccount`). It has no
+   scope, and no guard keeps it a System account. Every other signer input has both.
 
 A malicious service can name another address as a new account. The owner's text shows the address,
 and the client's key cannot sign for it. A key that the client generated signs only a transaction
@@ -888,7 +891,7 @@ own guard requires no lamports, and its owner's bound rises by them.
 what the instructions claim to do:
 
 1. A guarded account that holds nothing before the span can end as a token account: one with no
-   lamports, a System account with no data that does not sign, or a blank token account. If it
+   lamports, a System account with no data, or a blank token account. If it
    ends owned by a signer input, it has no close authority, and no delegate unless a `delegates`
    of that owner and mint names it, for at most its `max`. If it ends owned by another key, it is
    not the associated token account of a signer input under either token program. A blank
@@ -917,9 +920,9 @@ guards and evaluates them, so the planner and `execute` share one evaluator.
    declared authority that a signer input holds, at any offset (rule 3).
 3. `execute` evaluates the guards of a step right after the step's calls. It fails unless each value
    moved within its bound. A new ATA holds at least its
-   inflow, its owner, and no delegate or close authority. A System account that exists and signs
-   in the span keeps its owner and its data length, so the span cannot assign it to another
-   program or allocate it with the key's signature.
+   inflow, its owner, and no delegate or close authority. A System account that signs
+   in the span keeps its owner and its data length at any balance, so the span cannot assign it to
+   another program or allocate it with the key's signature. A declared new account has no such guard.
 4. The rent cap is the rent-exempt minimum of each account that the simulation shows as new, with
    the prefund that a funder slot declares, and no more than the rent payer loses in the simulation,
    less its fee. Another signer, such as an
@@ -1062,8 +1065,9 @@ change what a step runs.
    `invokesOnly` (4.16). Only a trusted build emits an administration
    instruction of the registry (4.10), and no build emits one that checks or runs intents. No
    instruction names the PDA that signs for a guard hook or the builder's result account.
-8. A signer of an instruction is a signer input that signs the transaction, a payer, or a new account.
-   A payer that is no signer input sits only in a funder slot.
+8. A signer of an instruction is a signer input that signs the transaction, or a payer. A payer that
+   is no signer input sits only in a funder slot. No other signer of the transaction signs an
+   instruction, because no guard keeps its accounts.
 
 It then reads the guarded accounts, runs the instructions, and evaluates the guards (4.5). The guards
 of a step stay in memory. A step reads the accounts as the step before it left them.
@@ -1115,7 +1119,9 @@ the age of the text. Neither one writes an account or checks a signature.
 The calls of a direct op enter a program that an `execute` would have on the stack, such as Vector or
 Squads. The runtime refuses such a call, so a direct op runs outside `execute`. It has a static recipe or a
 pinned builder, it stores no `execute`, and no guard hook runs. So a guarded scope refuses a direct op
-that writes an account that the principal or the authority controls. A role can differ from the build
+that writes an account that the principal or the authority controls. It also refuses the relay fee of a
+direct op, because the fee moves the authority's SOL and no hook counts it. The owner's own payer then
+pays the network fee, and `prepare` says so. A role can differ from the build
 only at the authority, which can gain a flag and never drops one.
 
 **Bunker.** A bunker is a Vector account whose owner signs text in place of transactions. A
@@ -1316,6 +1322,7 @@ These sends go direct, with the owner's payer:
 | :-- | :-- |
 | `Migrate` | The relay does not admit it. A `Migrate` cannot create an account with a new key. |
 | The cancel of a shared, locked or guarded scope | The relay refuses it |
+| A direct op under a guarded scope | The registry refuses its relay fee. The page plans it again for the owner's own payer. |
 | A text above 1,400,000 CU | No transaction can hold it, and Kora's simulation fails it. The wallet does not send it again without the relay. |
 
 **Page-side reviews.** The wallet reviews each transaction in `@intents/verifier` before the owner
@@ -1624,8 +1631,8 @@ creates the transaction with that many ephemeral signers. `squads.v4.propose` de
 as its stated signers (4.21), so a client sets each new account that the request leaves out, and the
 person never names one (`intents_client::set_stated_signers`).
 
-Anyone who knows the next index can send lamports to an ephemeral signer. The registry then reads it
-as a wallet that signs and has no scope, so the `execute` fails with `ScopeMissing`. The members
+Anyone who knows the next index can send lamports to an ephemeral signer. The account is
+then not new, so the `execute` fails with `NotNewAccount`. The members
 propose the transaction again. The vault loses nothing.
 
 **Builds that change.** A proposal stores the outputs and the accounts of its intent, and not its
@@ -3185,7 +3192,9 @@ postconditions bound every value, whatever its source.
    intent leaves out with its default, so the service plans the intent. It does this only when the
    implementation's message prints the input, or when the interface is a read. So the signer reads
    each value that a default gives. An optional input that states `null` stays absent.
-3. `new`: the client makes a fresh key for the input. Only a signer address takes it.
+3. `new`: the client makes a fresh key for the input. Only a signer address takes it. The compiled
+   interface carries it, and the registry reads it: such an input is a new account, not a wallet
+   (4.5).
 4. A signer without `new` is the person's own account.
 5. A read input that the interface leaves unbound is an option of the action, and takes the read
    interface's own `default`, such as `slippageBps` with default 100 on `token.swap.quote`.
@@ -3511,7 +3520,8 @@ document's publisher. A caller cannot supply either. The `Checked:` line of a st
 for the old layout does not authorize the new one. The change adds no dependency.
 
 **New accounts that sign.** This Critical change adds a signer that is neither a payer nor the PDA
-(4.5). The interface, not the built instructions, chooses which accounts sign. A malicious service can
+(4.5). The interface, not the built instructions, chooses which accounts sign. It also chooses which of
+them is new, because an attacker can empty a wallet to make it look new. A malicious service can
 only name another new account, which the owner's text shows and the client's key cannot sign for.
 A malicious relay cannot sign for the new account, and Kora refuses a co-signer. A malicious proposer
 cannot name an account that Squads does not sign for, because the builder requires the ephemeral
@@ -3723,7 +3733,7 @@ Production is a separate project with its own design document.
 | A stated release in Squads v4 | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and the Squads suite runs a Vector member (4.7.1) |
 | Registry scopes, own scopes and the scope guard (4.7.2, 4.7.5) | In LiteSVM, a scoped wallet sends, proposes and approves only in-scope intents. An out-of-scope send or stored intent fails with `OutOfScope`, a raw proposal with `UncheckedOutput`, a transfer over its limit fails, and every forbidden change fails with `ScopeLocked` (`vector/scope.rs`, `vector/own_scope.rs`, `squads/scope.rs`). The guard refuses a transfer over the breaker, a run before its delay and a run inside its cooldown (`scope-guard/tests/hooks.rs`). On devnet a wallet widens its own scope and adds and removes entries in one text. |
 | A bunker's private spends | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`experiments/private-bunker/spike/tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`experiments/private-bunker/programs/private-earn/tests`). |
-| New accounts that sign (4.5, 4.7.1) | In LiteSVM, a Vector wallet creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account that existed, and an address other than the ephemeral signer, fail (`squads/new_account.rs`). |
+| New accounts that sign (4.5, 4.7.1) | In LiteSVM, a Vector wallet creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account that existed, and an address other than the ephemeral signer, fail (`squads/new_account.rs`). A wallet that holds no lamports keeps its owner, its tokens and its scope, and it never fills a `new` input (`empty_signer.rs`). |
 | Labels (4.5): books, lists, `labels.add`, hints, and suggestions | In LiteSVM, a transfer prints a label that `labels.add` set, and a bunker's Squads vote reads its stored transaction in the vault's labels and lands. Another book, or a label changed after signing, fails (`programs/core/registry/tests/registry/labels.rs`, `squads/labels.rs`). |
 | Landed outputs (4.1) | In LiteSVM with mainnet kvault, a Kamino deposit and a withdrawal across two reserves report their balance changes. |
 

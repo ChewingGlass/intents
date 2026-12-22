@@ -123,6 +123,10 @@ pub struct Payers<'a> {
 }
 
 impl<'a> Payers<'a> {
+    pub fn pays(&self, address: &Address) -> bool {
+        address == self.fee || address == self.rent
+    }
+
     /// The rent payer for the placeholder, or the address itself for any other address.
     #[cfg(not(target_os = "solana"))]
     pub fn replace_placeholder<'b>(&self, address: &'b Address) -> &'b Address

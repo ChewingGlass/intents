@@ -3,7 +3,7 @@
 
 use alloc::vec::Vec;
 
-use intents_engine::{Condition, EngineError, Recipe};
+use intents_engine::{Condition, EngineError, PresentSigner, Recipe, SignerKind};
 use intents_spec::Address;
 
 use crate::coverage::RemoteBuild;
@@ -54,16 +54,20 @@ impl Guard<'_, '_> {
         let named_atas: Vec<_> = self.recipe.associated_token_accounts().collect();
 
         let remote = RemoteBuild::of(self.recipe.implementation().recipe().map_err(EngineError::from)?);
+        let inputs = self.recipe.present_signers()?.collect::<Result<Vec<PresentSigner>, _>>()?;
+        let created = |signer: &Address| {
+            inputs.iter().any(|input| input.kind == SignerKind::NewAccount && input.address == *signer)
+        };
 
         Ok(GuardInputs {
             conditions,
-            owners: self.recipe.present_signer_inputs()?.collect::<Result<Vec<_>, _>>()?,
+            owners: inputs.iter().map(|input| input.address).collect(),
             remote,
             accounts: self.accounts,
             named_atas,
             payers: self.recipe.payers(),
             rent_cap: self.rent_cap,
-            signers: self.signers,
+            framed: self.signers.iter().filter(|signer| !created(signer)).copied().collect(),
             kinds: self.recipe.account_kinds().collect::<Result<Vec<_>, _>>()?,
         })
     }
