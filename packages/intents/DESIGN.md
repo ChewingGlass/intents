@@ -105,6 +105,65 @@ the service writes the intent, so a waiver in it would let the service choose to
    provider's signed transaction (4.16).
 4. `landing` is `inOrder`: the caller sends each transaction after the one before it lands (4.19).
 
+**Amount from an earlier intent.** An amount can read what an earlier intent of the same plan adds. A
+swap whose SOL the next intent sends:
+
+```json
+"intents": [
+  {
+    "interface": "chewing.glass/token.swap@^2",
+    "implementation": "chewing.glass/orca.whirlpools.swap.toSol@^2",
+    "inputs": { "owner": "7xKX…", "sell": "EPjF…", "buy": "1111…", "amount": "100000000", "minOut": "500000000", "pool": "Czfq…" }
+  },
+  {
+    "interface": "chewing.glass/token.transfer@^1",
+    "implementation": "chewing.glass/system.token.transfer@^1",
+    "inputs": {
+      "from": "7xKX…",
+      "to": "9aBc…",
+      "mint": "1111…",
+      "amount": { "from": { "intent": 0, "output": "received" } }
+    }
+  }
+]
+```
+
+1. `intent` is the position of an earlier intent. `output` is a landed output of its interface, by
+   its declared name.
+2. The compiler refuses an unknown name, the same or a later intent, and a second read of one
+   output. It also refuses a value that is not a required `u64` amount, an output that is not an
+   increase, an input that no outflow limits, and a recipe that `execute` does not build. Each
+   refusal names the intent and the field.
+3. The intent states zero for the input, and `execute` fills in the amount that it measures (4.7).
+4. The planner simulates the earlier intents and takes what they add as an **estimate**. The estimate
+   sizes the quote, the accounts, and the compute budget of the later intent. It enters no signed
+   byte and no signed text.
+5. The answer gives each estimate next to its reference, so a client can label it as an estimate.
+   `POST /v1/vector-wallets/prepare` gives one list for each intent:
+
+```json
+"chained": [
+  [],
+  [
+    {
+      "input": "amount",
+      "from": { "intent": 0, "output": "received" },
+      "estimate": { "amount": "519000000", "mint": "1111…" }
+    }
+  ]
+]
+```
+
+6. The planner refuses the plan before a signature when the estimate is below a minimum that the
+   later intent has for the input. A stake of at least 1 SOL that reads an estimate of 0.89 SOL is
+   such a plan.
+7. The caller states the later intent's own `minOut`. The wallet quotes it for the `minOut` of the
+   earlier intent and not for the estimate, so the smallest accepted swap still satisfies it.
+8. A plan that renders can still fail when it runs. The amount can land below a minimum of the later
+   intent. The outputs of the later intent can also depend on the amount, and `execute` refuses an
+   output that differs from the signed one. The transaction then reverts, and the earlier intent
+   with it.
+
 **Interface.**
 
 ```json
@@ -284,8 +343,9 @@ landed output in `landed` to a balance change.
 2. A balance change reads the whole transaction, so it is absent when the transaction holds other
    intents.
 3. No signer sees a landed output. Lint refuses it in a postcondition, an `applies` hint, or a
-   plan's message. An output without a value is absent with a reason (`unbound`, `noBalance`,
-   `opposite`, `shared`), never zero.
+   plan's message. A later intent that reads the output prints its name and no value (4.7). An
+   output without a value is absent with a reason (`unbound`, `noBalance`, `opposite`, `shared`),
+   never zero.
 
 `POST /v1/landed` takes `{ signature, plan }` and returns each intent's outputs and absences, or
 `notFoundYet` while the RPC does not hold the transaction. `continue` reads each step's transaction
@@ -640,6 +700,10 @@ every feature, so a feature that the cluster has not activated can change a resu
 **Plans.** The planner plans each intent of a request in order, as one segment. Each simulation runs the earlier segments first. A segment simulates with a
 placeholder rent cap, and the planner then writes the measured cap, the only byte that differs from
 the landed transaction. The last simulation sets the budget.
+
+**Chained inputs.** The planner reads the balance increase of the earlier segment from its simulation
+and plans the later segment at that estimate (4.1). It writes zero in that input of the `execute`
+that the caller signs.
 
 **Projected state.** A ring spend can run in one program instruction with the intents after it. Its
 proof binds them, so it cannot run first in a simulation (4.17). The planner then starts each
@@ -1314,18 +1378,26 @@ After the pause ends, an unexpired text can run. The maximum message age bounds 
 
 | Path | CU | Bytes |
 | :-- | --: | --: |
-| Ed25519 SOL send | 94,220 | 917 |
-| Ed25519 USDC send | 133,257 | 1,098 |
-| ML-DSA-44 SOL send, signature buffer | 350,376 | 886 |
-| Ed25519 SOL send with a relay fee, main nonce | 109,215 | 935 |
-| Ed25519 SOL send with a relay fee, nonce account | 112,674 | 968 |
-| Guarded Ed25519 USDC send | 151,453 | 1,238 |
-| ML-DSA-44 relayed SOL send, signature inline | 364,105 | 3,324 |
-| Relayed flow of two SOL sends | 245,431 | |
+| Ed25519 SOL send | 99,111 | 1,352 |
+| Ed25519 USDC send | 134,626 | 1,567 |
+| ML-DSA-44 SOL send, signature buffer | 354,701 | 1,321 |
+| Ed25519 SOL send with a relay fee, main nonce | 110,990 | 1,425 |
+| Ed25519 SOL send with a relay fee, nonce account | 112,707 | 1,458 |
+| Guarded Ed25519 USDC send | 159,549 | 1,742 |
+| ML-DSA-44 relayed SOL send, signature inline | 358,027 | 3,784 |
 
 The derivation of the own scope costs about 3,100 CU for Ed25519 and 5,000 CU for ML-DSA-44. The
-guarded USDC send is above the 1,232-byte packet limit with every address inline, so the network
-needs a lookup table or fewer bytes for it.
+paths are above the 1,232 bytes of a legacy transaction with every address inline, so each one needs
+a v1 transaction or a lookup table.
+
+Plans whose second intent reads the first one, with an Ed25519 fee payer and no Vector text. The CU
+and the bytes are of the transaction that `e2e/run.mjs` lands on a local fork of mainnet:
+
+| Chain | CU | Bytes |
+| :-- | --: | --: |
+| Orca swap of USDC to SOL, then a send of the SOL received | 156,879 | 1,995 |
+| Orca swap of USDC to SOL, then a Jito stake of the SOL received | 233,534 | 2,346 |
+| Kamino vault withdrawal, then a deposit of the USDC paid | 528,202 | 2,353 |
 
 **Multisig members.** A proposal states the transaction as an `intent` input, whose value is the
 inner intent's document. The planner writes the `registry.execute` that runs this intent with the
@@ -2479,6 +2551,11 @@ never deployed. It verifies each plan with `@intents/verifier` in the browser be
 Two switches show the checks: a malicious remote endpoint, which the assertions refuse, and a
 tampered plan, which the registry refuses onchain.
 
+A plan can hold several intents. An amount field then lists the outputs of the earlier intents that
+it can read (`packages/intents-command/src/chain.ts`). The wallet does the same with a next step:
+`send received usdc to bob` after a swap. Both show the reference as the amount, and the estimate
+apart from it with the label "Estimate".
+
 ### 4.15 Async settlement
 
 Some providers take the money at once and settle later: an order at the next NAV strike, a
@@ -3347,6 +3424,7 @@ sign-off are open ([plan](research/vector-text-verifiers.md#internal-review)).
 | :-- | :-- |
 | A relay changes the fee or its recipient | The registry renders the `Relay:` line from the fee and the fee payer of the call, so the signature binds both |
 | A relay changes or reorders a flow step | The signature covers the ordered step text, and one `execute` runs the steps in that order. |
+| A service states a false estimate for an amount that reads an earlier step | The text holds no estimate. `execute` spends only what the earlier step added, and that step's minimum is in the text. The client labels the number as an estimate. |
 | A relay runs an operation with a cancel signature | A cancel requires the cancel shape, and no intent text equals a cancel text |
 | A cancel bypasses a frozen scope or a pause | A cancel moves only the nonce that its `Advance` names |
 | A third party creates a wallet for an owner's key | Discovery derives addresses and uses no scan, so it never lists that wallet |
