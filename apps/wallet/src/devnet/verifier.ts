@@ -13,17 +13,15 @@ import {
   type DerivedVectorWallet,
   deriveVectorWallet as deriveWallet,
   type ExpectedInstruction,
-  type FollowedScope,
-  guardRegistrations,
   type ReviewedVectorCreate,
   reviewVectorCreate as reviewCreate,
   type ScopeName,
   type VectorCreateRequest,
 } from "@intents/client/vector-create-review";
+import { type FollowSetupRequest, followSetup } from "@intents/client/vector-follow-setup";
 import {
   type ReviewedScopeSetup,
   reviewScopeSetup as reviewSetup,
-  SCOPE_GUARD_PROGRAM,
   type ScopeSetupRequest,
 } from "@intents/client/vector-setup-review";
 import {
@@ -40,6 +38,7 @@ import type {
 } from "@intents/verifier";
 import { Verifier } from "@intents/verifier";
 import { RPC_URL, SIGNING_RPC } from "@/devnet/config";
+import { readAccount } from "@/devnet/rpc";
 
 let loading: Promise<Verifier> | null = null;
 
@@ -89,13 +88,9 @@ export async function reviewVectorCancel(
 /// The service's scope setup transactions, reviewed in the page against the ones that the page
 /// builds from its own request. A refusal throws a `VectorCreateRefused`.
 export async function reviewScopeSetup(
-  request: Omit<ScopeSetupRequest, "programs" | "guardProgram">
+  request: Omit<ScopeSetupRequest, "programs">
 ): Promise<ReviewedScopeSetup> {
-  return reviewSetup(await verifier(), {
-    ...request,
-    programs: DEVNET_VECTOR_PROGRAMS,
-    guardProgram: SCOPE_GUARD_PROGRAM,
-  });
+  return reviewSetup(await verifier(), { ...request, programs: DEVNET_VECTOR_PROGRAMS });
 }
 
 /// The page payer's signature buffer fill and close, reviewed in the page against the messages that
@@ -114,13 +109,15 @@ export async function signatureBufferOf(writer: string): Promise<string> {
   return bufferOf(await verifier(), DEVNET_VECTOR_PROGRAMS.mlDsa44Verifier, writer);
 }
 
-/// The registration of `systemWallet` with each guard of `scope`, built in the page.
-export async function guardRegistrationsOf(
-  scope: FollowedScope,
-  payer: string,
-  systemWallet: string
+/// The guard registrations that a direct send of the plan can put before its Verify, built in the
+/// page. A guard program that the page does not know throws a `VectorCreateRefused`.
+export async function followSetupOf(
+  request: Omit<FollowSetupRequest, "registry">
 ): Promise<ExpectedInstruction[]> {
-  return guardRegistrations(await verifier(), scope, payer, systemWallet);
+  return followSetup(await verifier(), readAccount, {
+    ...request,
+    registry: DEVNET_VECTOR_PROGRAMS.registry,
+  });
 }
 
 export async function readRegistryInterfaces(

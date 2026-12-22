@@ -178,6 +178,7 @@ export async function prepareText(
   }
 
   const setup = await followSetup(await verifier(), readAccount, {
+    registry: DEVNET_VECTOR_PROGRAMS.registry,
     plan,
     payer: signer,
     systemWallet: bunker.systemWallet,

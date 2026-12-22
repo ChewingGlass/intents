@@ -4,6 +4,7 @@
 
 import type { Verifier } from "@intents/verifier";
 import { base58, fromBase58, fromBase64 } from "#/encoding";
+import type { PageAccount } from "#/page-account";
 import { concat, equal } from "#/transaction-layout";
 import { type DecodedInstruction, type DecodedV1Message, decodeV1Message } from "#/v1-message";
 
@@ -30,6 +31,9 @@ export const DEVNET_VECTOR_PROGRAMS: VectorPrograms = {
   mlDsa44Verifier: ML_DSA_44_VERIFIER,
 };
 
+// biome-ignore lint/security/noSecrets: a public program id.
+export const SCOPE_GUARD_PROGRAM = "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm";
+
 /// The programs of a cluster, or `null` for a chain that the page has no constants for.
 export function vectorProgramsOf(chain: string): VectorPrograms | null {
   return chain === "solana:devnet" || chain === "devnet" ? DEVNET_VECTOR_PROGRAMS : null;
@@ -40,17 +44,38 @@ export type CreateOwner =
   | { scheme: "ed25519"; key: string }
   | { scheme: "mlDsa44"; publicKey: string };
 
-/// The guard program and config that a scope account names. The page reads them from the scope
-/// account through its own RPC, because a wallet that follows a guarded scope registers with each guard.
+/// The guard program and config that a scope account names. Any authority of a scope can name any
+/// program, so a registration takes a `KnownGuard`.
 export interface GuardTarget {
   program: string;
   config: string;
 }
 
+/// A guard whose program the page trusts with the payer's signature. The payer signs a
+/// registration, so another program could spend from the payer.
+export class KnownGuard implements GuardTarget {
+  readonly program: string;
+  readonly config: string;
+  declare protected readonly checked: true;
+
+  private constructor({ program, config }: GuardTarget) {
+    this.program = program;
+    this.config = config;
+  }
+
+  static of(target: GuardTarget): KnownGuard {
+    if (target.program !== SCOPE_GUARD_PROGRAM) {
+      throw new VectorCreateRefused(`the scope names the unknown guard program ${target.program}`);
+    }
+
+    return new KnownGuard(target);
+  }
+}
+
 /// A shared scope that a new wallet follows, with every guard that the scope account names.
 export interface FollowedScope {
   address: string;
-  guards: readonly GuardTarget[];
+  guards: readonly KnownGuard[];
 }
 
 export interface VectorCreateRequest {
@@ -341,9 +366,11 @@ const SCOPE_GUARD_BYTES = 64;
 const MAX_SCOPE_GUARDS = 4;
 const SCOPE_HEADER_END = 384;
 
-/// Every guard of a registry scope account. Throws on bytes that are no scope account.
-export function scopeGuardsOf(data: Uint8Array): GuardTarget[] {
+/// Every guard of a scope account of the program `registry`. Throws on an account that is no scope,
+/// and on a guard that the page does not know.
+export function scopeGuardsOf({ owner, data }: PageAccount, registry: string): KnownGuard[] {
   if (
+    owner !== registry ||
     data.length < SCOPE_HEADER_END ||
     SCOPE_ACCOUNT_DISCRIMINATOR.some((byte, at) => data[at] !== byte) ||
     (data[SCOPE_GUARD_COUNT_OFFSET] ?? 0) > MAX_SCOPE_GUARDS
@@ -354,10 +381,10 @@ export function scopeGuardsOf(data: Uint8Array): GuardTarget[] {
   return Array.from({ length: data[SCOPE_GUARD_COUNT_OFFSET] ?? 0 }, (_, slot) => {
     const at = SCOPE_FIRST_GUARD_OFFSET + slot * SCOPE_GUARD_BYTES;
 
-    return {
+    return KnownGuard.of({
       program: base58(data.slice(at, at + 32)),
       config: base58(data.slice(at + 32, at + 64)),
-    };
+    });
   });
 }
 

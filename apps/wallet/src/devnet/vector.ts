@@ -4,7 +4,11 @@
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
 import type { ChainedInput } from "@intents/client/service";
-import { type CreateOwner, DEVNET_VECTOR_PROGRAMS } from "@intents/client/vector-create-review";
+import {
+  type CreateOwner,
+  DEVNET_VECTOR_PROGRAMS,
+  KnownGuard,
+} from "@intents/client/vector-create-review";
 import { guardCapOf } from "@intents/client/vector-setup-review";
 import { z } from "zod";
 
@@ -256,7 +260,9 @@ export async function createWallet(
 
   const own = await reviewVectorCreate({
     follows:
-      follows === null ? null : { address: follows, guards: (await readScope(follows)).guards },
+      follows === null
+        ? null
+        : { address: follows, guards: (await readScope(follows)).guards.map(KnownGuard.of) },
     owner: ownerOf(route),
     index,
     payer,

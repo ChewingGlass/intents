@@ -2,7 +2,6 @@ use std::num::NonZeroU64;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use solana_address::Address as Pubkey;
 
 use intents_check_call::vector::{derive_wallet, initialize, GuardAccounts, VectorPrograms};
 use intents_client::json::{base58, base64};
@@ -15,9 +14,11 @@ use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 
 use crate::{Service, ServiceError};
 
-use super::{execution::address, refused};
-
-const GUARD: Address = Address(Pubkey::from_str_const("3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm").to_bytes());
+use super::{
+    execution::address,
+    known_guard::{KnownGuard, SCOPE_GUARD},
+    refused,
+};
 
 /// The tags of the registry's `ScopeUpdate` that a setup sends.
 const UPDATE_ADD_GUARD: u8 = 3;
@@ -54,7 +55,7 @@ pub(crate) async fn setup(service: &Service, request: Setup) -> Result<Value, Se
         .transpose()
         .map_err(|_| refused("the guard cap must be a positive lamport amount"))?;
     let config = limit
-        .map(|_| find_program_address(&[GUARD_CONFIG_SEED, &scope.0], &GUARD))
+        .map(|_| find_program_address(&[GUARD_CONFIG_SEED, &scope.0], &SCOPE_GUARD))
         .transpose()
         .map_err(|error| refused(error.to_string()))?;
     let setup = ScopeSetup { payer, scope, wallet: wallet.system, config };
@@ -122,10 +123,10 @@ impl ScopeSetup {
         let mut stages = vec![vec![create]];
         let mut finish = vec![own_scope_creation(self.payer, self.wallet)?];
         if let Some((config, limit)) = self.config.zip(limit) {
-            let counter = find_program_address(&[GUARD_COUNTER_SEED, &self.scope.0, &self.wallet.0], &GUARD)
+            let counter = find_program_address(&[GUARD_COUNTER_SEED, &self.scope.0, &self.wallet.0], &SCOPE_GUARD)
                 .map_err(|error| refused(error.to_string()))?;
             stages.push(vec![self.configure(config, limit)]);
-            let guard = GuardAccounts { program: GUARD, config, counter };
+            let guard = KnownGuard::try_from(GuardAccounts { program: SCOPE_GUARD, config, counter })?;
             finish.extend([guard_registration(self.payer, self.scope, self.wallet, guard), self.attach(config)?]);
         }
 
@@ -143,14 +144,14 @@ impl ScopeSetup {
         let data = [&b"ScopeCfg"[..], &header, &self.scope.0, &mint, &[0; 656]].concat();
 
         Instruction {
-            program: GUARD,
+            program: SCOPE_GUARD,
             accounts: vec![payer(self.payer), read(self.scope), write(config), read(Address::default())],
             data,
         }
     }
 
     fn attach(&self, config: Address) -> Result<Instruction, ServiceError> {
-        self.update(UPDATE_ADD_GUARD, &[GUARD.0, config.0].concat())
+        self.update(UPDATE_ADD_GUARD, &[SCOPE_GUARD.0, config.0].concat())
     }
 
     fn authority(&self) -> Result<Instruction, ServiceError> {
@@ -173,8 +174,10 @@ pub(super) fn guard_registration(
     payer_address: Address,
     scope: Address,
     wallet: Address,
-    guard: GuardAccounts,
+    guard: KnownGuard,
 ) -> Instruction {
+    let guard = guard.accounts();
+
     Instruction {
         program: guard.program,
         accounts: vec![

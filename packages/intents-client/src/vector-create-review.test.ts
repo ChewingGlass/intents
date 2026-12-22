@@ -9,7 +9,9 @@ import {
   DEVNET_VECTOR_PROGRAMS,
   deriveVectorWallet,
   type FollowedScope,
+  KnownGuard,
   reviewVectorCreate,
+  SCOPE_GUARD_PROGRAM,
   scopeGuardsOf,
   VectorCreateRefused,
   type VectorCreateRequest,
@@ -161,10 +163,11 @@ const withMessage = (honestCreate: Honest, at: number, instructions: DecodedInst
   ),
 });
 
-const GUARD = {
-  program: base58(new Uint8Array(32).fill(4)),
+const GUARD = KnownGuard.of({
+  program: SCOPE_GUARD_PROGRAM,
   config: base58(new Uint8Array(32).fill(3)),
-};
+});
+const HOSTILE_PROGRAM = base58(new Uint8Array(32).fill(4));
 
 const UNGUARDED: FollowedScope = { address: SHARED_SCOPE, guards: [] };
 const GUARDED: FollowedScope = { address: SHARED_SCOPE, guards: [GUARD] };
@@ -186,7 +189,8 @@ describe("reviewVectorCreate accepts the honest create", () => {
   });
 
   it("for a guarded shared scope, with a registration for each guard", async () => {
-    const twoGuards = { ...GUARDED, guards: [GUARD, { ...GUARD, program: SHARED_SCOPE }] };
+    const second = KnownGuard.of({ program: SCOPE_GUARD_PROGRAM, config: SHARED_SCOPE });
+    const twoGuards = { ...GUARDED, guards: [GUARD, second] };
     const create = honest(ED25519, twoGuards);
 
     expect(create.instructions[0]).toHaveLength(5);
@@ -434,26 +438,55 @@ describe("reviewVectorCreate refuses", () => {
   });
 });
 
+describe("KnownGuard", () => {
+  it("refuses a guard program other than the scope guard, and names it", () => {
+    expect(() => KnownGuard.of({ program: HOSTILE_PROGRAM, config: GUARD.config })).toThrow(
+      `unknown guard program ${HOSTILE_PROGRAM}`
+    );
+  });
+
+  it("is the only guard that a review accepts", () => {
+    const hostile = { program: HOSTILE_PROGRAM, config: GUARD.config };
+    // @ts-expect-error a plain guard target did not pass the check of `KnownGuard.of`.
+    const follows: FollowedScope = { address: SHARED_SCOPE, guards: [hostile] };
+
+    expect(follows.guards).toHaveLength(1);
+  });
+});
+
 describe("scopeGuardsOf", () => {
-  const scopeAccount = (guards: number, program: number, config: number) => {
+  const scopeAccount = (guards: number, program = SCOPE_GUARD_PROGRAM) => {
     const data = new Uint8Array(384);
     data.set([212, 27, 141, 63, 221, 164, 102, 214]);
     data[8 + 109] = guards;
-    data.fill(program, 124, 156);
-    data.fill(config, 156, 188);
+    Array.from({ length: Math.min(guards, 4) }, (_, slot) =>
+      data.set([...fromBase58(program), ...fromBase58(GUARD.config)], 124 + 64 * slot)
+    );
 
     return data;
   };
+  const guardsOf = (data: Uint8Array, owner = PROGRAMS.registry) =>
+    scopeGuardsOf({ owner, data }, PROGRAMS.registry);
 
   it("reads every guard of a scope, and none for a scope without one", () => {
-    expect(scopeGuardsOf(scopeAccount(1, 4, 3))).toEqual([GUARD]);
-    expect(scopeGuardsOf(scopeAccount(2, 4, 3))).toHaveLength(2);
-    expect(scopeGuardsOf(scopeAccount(0, 0, 0))).toEqual([]);
+    expect(guardsOf(scopeAccount(1))).toEqual([GUARD]);
+    expect(guardsOf(scopeAccount(2))).toEqual([GUARD, GUARD]);
+    expect(guardsOf(scopeAccount(0))).toEqual([]);
   });
 
   it("refuses bytes that are no scope", () => {
-    expect(() => scopeGuardsOf(new Uint8Array(384))).toThrow(VectorCreateRefused);
-    expect(() => scopeGuardsOf(new Uint8Array(10))).toThrow(VectorCreateRefused);
-    expect(() => scopeGuardsOf(scopeAccount(5, 4, 3))).toThrow(VectorCreateRefused);
+    expect(() => guardsOf(new Uint8Array(384))).toThrow(VectorCreateRefused);
+    expect(() => guardsOf(new Uint8Array(10))).toThrow(VectorCreateRefused);
+    expect(() => guardsOf(scopeAccount(5))).toThrow(VectorCreateRefused);
+  });
+
+  it("refuses a scope account that another program owns", () => {
+    expect(() => guardsOf(scopeAccount(1), HOSTILE_PROGRAM)).toThrow(/not a registry scope/);
+  });
+
+  it("refuses a scope that names a hostile guard program", () => {
+    expect(() => guardsOf(scopeAccount(1, HOSTILE_PROGRAM))).toThrow(
+      `unknown guard program ${HOSTILE_PROGRAM}`
+    );
   });
 });

@@ -2,6 +2,7 @@
 import { base58 } from "@intents/client/encoding";
 import { describe, expect, it } from "vitest";
 
+import { REGISTRY } from "./registry-labels";
 import { parseScope } from "./scope";
 import { lockPermits } from "./scope-edit";
 
@@ -24,10 +25,12 @@ function frozenScopeAccount(rules: readonly string[]): Uint8Array {
   return bytes;
 }
 
+const scopeAccount = (data: Uint8Array, owner = REGISTRY) => ({ owner, data });
+
 describe("a frozen scope", () => {
   it("reads as frozen, without an authority, with its rules", () => {
     const rules = ["org:solana.org", "org:chewing.glass"];
-    const scope = parseScope("frozen", frozenScopeAccount(rules));
+    const scope = parseScope("frozen", scopeAccount(frozenScopeAccount(rules)));
 
     expect(scope.lock).toBe("frozen");
     expect(scope.authority).toBe(base58(new Uint8Array(32)));
@@ -47,7 +50,7 @@ describe("a frozen scope", () => {
     bytes.fill(6, 8 + 212, 8 + 244);
     bytes.fill(7, 8 + 76, 8 + 108);
     const address = (byte: number) => base58(new Uint8Array(32).fill(byte));
-    const scope = parseScope("guarded", bytes);
+    const scope = parseScope("guarded", scopeAccount(bytes));
 
     expect(scope.guards).toEqual([
       { program: address(3), config: address(4) },
@@ -56,10 +59,16 @@ describe("a frozen scope", () => {
     expect(scope.follows).toBe(address(7));
   });
 
+  it("refuses an account that another program owns", () => {
+    const account = scopeAccount(frozenScopeAccount([]), base58(new Uint8Array(32).fill(9)));
+
+    expect(() => parseScope("forged", account)).toThrow(/scope account is invalid/);
+  });
+
   it("refuses a guard count above the registry's four", () => {
     const bytes = frozenScopeAccount([]);
     bytes[8 + 109] = 5;
 
-    expect(() => parseScope("guarded", bytes)).toThrow();
+    expect(() => parseScope("guarded", scopeAccount(bytes))).toThrow();
   });
 });

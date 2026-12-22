@@ -10,6 +10,7 @@ import {
 
 import { fromBase64, toBase64 } from "#/encoding";
 import { vectorEnvelope } from "#/owner-signature";
+import type { ReadAccount } from "#/page-account";
 import { post } from "#/service";
 import {
   type ExpectedInstruction,
@@ -18,8 +19,8 @@ import {
   scopeGuardsOf,
   vectorProgramsOf,
 } from "#/vector-create-review";
-import { followSetup, type ReadAccount } from "#/vector-follow-setup";
-import { guardCapOf, reviewScopeSetup, SCOPE_GUARD_PROGRAM } from "#/vector-setup-review";
+import { followSetup } from "#/vector-follow-setup";
+import { guardCapOf, reviewScopeSetup } from "#/vector-setup-review";
 import { reviewVectorSubmit } from "#/vector-submit-review";
 
 /// The verifier and the signer's own RPC that review each text before the owner signs it.
@@ -255,7 +256,7 @@ class VectorPageController {
     const reviewed = await reviewVectorCreate(review.verifier, {
       programs,
       owner: { scheme: "ed25519", key: owner },
-      follows: await this.followedScope(),
+      follows: await this.followedScope(programs.registry),
       index: walletIndex,
       payer: owner,
       fundLamports: null,
@@ -287,7 +288,6 @@ class VectorPageController {
 
     const reviewed = await reviewScopeSetup(review.verifier, {
       programs,
-      guardProgram: SCOPE_GUARD_PROGRAM,
       owner,
       scopeIndex: setup.scopeIndex,
       walletIndex,
@@ -304,7 +304,7 @@ class VectorPageController {
     }
   }
 
-  private async followedScope(): Promise<FollowedScope | null> {
+  private async followedScope(registry: string): Promise<FollowedScope | null> {
     const address = this.scope.value;
     if (address === "") return null;
 
@@ -312,7 +312,7 @@ class VectorPageController {
     if (account === null)
       throw new Error("The page cannot read the scope account to review the create.");
 
-    return { address, guards: scopeGuardsOf(account) };
+    return { address, guards: scopeGuardsOf(account, registry) };
   }
 
   private async prepare(action: Action): Promise<void> {
@@ -322,7 +322,9 @@ class VectorPageController {
     const payer = this.owner().account.address;
     const intent = this.intentOf(action, wallet);
     const review = this.page.review;
-    if (review === undefined) throw new Error("This page has no text review, so it cannot sign.");
+    const programs = vectorProgramsOf(this.page.chain);
+    if (review === undefined || programs === null)
+      throw new Error("This page has no text review, so it cannot sign.");
 
     const plan = { spec: "intents@1", kind: "plan", payers: { fee: payer }, intents: [intent] };
     const preview = await post<Preview>(this.page.service, "/v1/vector-wallets/prepare", {
@@ -354,6 +356,7 @@ class VectorPageController {
     }
 
     const setup = await followSetup(review.verifier, this.page.readAccount, {
+      registry: programs.registry,
       plan,
       payer,
       systemWallet: wallet.systemWallet,

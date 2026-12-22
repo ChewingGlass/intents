@@ -1,6 +1,7 @@
 // The instructions that the service can put before the `Verify` of a direct send. The fee payer pays
 // them and the text does not name them, so the page builds them from its own reads.
 
+import type { ReadAccount } from "#/page-account";
 import {
   type AddressDeriver,
   type ExpectedInstruction,
@@ -11,10 +12,8 @@ import {
 
 const FOLLOW_INTERFACE = "chewing.glass/scope.follow";
 
-/// The bytes of an account from the page's own RPC, or `null` when it does not exist.
-export type ReadAccount = (address: string) => Promise<Uint8Array | null>;
-
 export interface FollowSetupRequest {
+  registry: string;
   /// The plan that the page sent.
   plan: object;
   payer: string;
@@ -26,7 +25,7 @@ export interface FollowSetupRequest {
 export async function followSetup(
   deriver: AddressDeriver,
   readAccount: ReadAccount,
-  { plan, payer, systemWallet }: FollowSetupRequest
+  { registry, plan, payer, systemWallet }: FollowSetupRequest
 ): Promise<ExpectedInstruction[]> {
   const address = followedScopeOf(plan);
   if (address === null) return [];
@@ -34,7 +33,7 @@ export async function followSetup(
   const account = await readAccount(address);
   if (account === null) throw new Error("The page cannot read the followed scope to review it.");
 
-  const guards = scopeGuardsOf(account);
+  const guards = scopeGuardsOf(account, registry);
   const counters = await Promise.all(
     guards.map((guard) => readAccount(guardCounter(deriver, address, guard, systemWallet)))
   );

@@ -47,7 +47,7 @@ import {
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the helper by path.
 import { DEVNET_VECTOR_PROGRAMS, reviewVectorCreate, scopeGuardsOf } from "../packages/intents-client/src/vector-create-review.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the helper by path.
-import { reviewScopeSetup, SCOPE_GUARD_PROGRAM } from "../packages/intents-client/src/vector-setup-review.ts";
+import { reviewScopeSetup } from "../packages/intents-client/src/vector-setup-review.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
 import { mlDsa44PublicKey, mlDsa44Sign } from "../packages/owner-keys/src/signers/ml-dsa-44.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the verifier by path.
@@ -511,7 +511,16 @@ async function expectReviewedCreate(created, { owner, payer, index, followed, fu
   const follows =
     followedAccount === null
       ? null
-      : { address: followed, guards: scopeGuardsOf(Buffer.from(followedAccount.value.data[0], "base64")) };
+      : {
+          address: followed,
+          guards: scopeGuardsOf(
+            {
+              owner: followedAccount.value.owner,
+              data: Buffer.from(followedAccount.value.data[0], "base64"),
+            },
+            DEVNET_VECTOR_PROGRAMS.registry
+          ),
+        };
 
   const verifier = await Verifier.load(
     readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
@@ -540,7 +549,6 @@ async function expectReviewedSetup(setup, body) {
   );
   const reviewed = await reviewScopeSetup(verifier, {
     programs: DEVNET_VECTOR_PROGRAMS,
-    guardProgram: SCOPE_GUARD_PROGRAM,
     owner: body.owner,
     scopeIndex: body.scopeIndex,
     walletIndex: body.walletIndex,

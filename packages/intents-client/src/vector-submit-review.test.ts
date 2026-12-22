@@ -8,6 +8,8 @@ import {
   DEVNET_VECTOR_PROGRAMS,
   type ExpectedInstruction,
   guardRegistrations,
+  KnownGuard,
+  SCOPE_GUARD_PROGRAM,
 } from "#/vector-create-review";
 import {
   reviewVectorSubmit,
@@ -18,7 +20,10 @@ import {
 const PROGRAMS = DEVNET_VECTOR_PROGRAMS;
 const OWNER = PAYER;
 const address = (byte: number) => base58(new Uint8Array(32).fill(byte));
-const FOLLOWED = { address: address(20), guards: [{ program: address(21), config: address(22) }] };
+const FOLLOWED = {
+  address: address(20),
+  guards: [KnownGuard.of({ program: SCOPE_GUARD_PROGRAM, config: address(22) })],
+};
 const WALLET = address(11);
 const SYSTEM_WALLET = address(12);
 const RECIPIENT = address(13);

@@ -5,11 +5,7 @@ import { base58 } from "#/encoding";
 import { v1Message } from "#/test-messages";
 import type { DecodedInstruction } from "#/v1-message";
 import { DEVNET_VECTOR_PROGRAMS, VectorCreateRefused } from "#/vector-create-review";
-import {
-  reviewScopeSetup,
-  SCOPE_GUARD_PROGRAM,
-  type ScopeSetupRequest,
-} from "#/vector-setup-review";
+import { reviewScopeSetup, type ScopeSetupRequest } from "#/vector-setup-review";
 import setups from "./fixtures/hosted-setups.json";
 
 const OWNER = base58(new Uint8Array(32).fill(7));
@@ -28,7 +24,6 @@ const request = (
   messages: readonly string[] = fixture.answer.messageBytes
 ): ScopeSetupRequest => ({
   programs: DEVNET_VECTOR_PROGRAMS,
-  guardProgram: SCOPE_GUARD_PROGRAM,
   owner: fixture.request.owner,
   scopeIndex: fixture.request.scopeIndex,
   walletIndex: fixture.request.walletIndex,

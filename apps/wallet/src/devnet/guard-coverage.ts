@@ -2,8 +2,7 @@
 // the implementation documents. A document that does not load counts as unguarded, because the page
 // cannot tell what it writes.
 
-import { DEVNET_VECTOR_PROGRAMS } from "@intents/client/vector-create-review";
-import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-setup-review";
+import { DEVNET_VECTOR_PROGRAMS, SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 
 import { implementationDocument, registryListing } from "@/devnet/documents";
 import {

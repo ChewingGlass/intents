@@ -28,6 +28,7 @@ use crate::{Service, ServiceError};
 
 use super::buffer::SignatureBuffer;
 use super::cancel::{read_lane, wallet_and_lane};
+use super::known_guard::KnownGuard;
 use super::refused;
 use super::scheme::Scheme;
 use super::slot::holds_inline_signature;
@@ -93,7 +94,11 @@ pub(crate) async fn create(service: &Service, request: Create) -> Result<Value, 
     let steps = initialize_steps(programs, verifier, payer, &key, tail).map_err(refused)?;
     let followed = request.follows.as_deref().map(address).transpose()?;
     let guards = match followed {
-        Some(scope) => scope_policy(service, scope, wallet.system).await?.registrations(payer, wallet.system),
+        Some(scope) => {
+            let policy = scope_policy(service, scope, wallet.system).await?;
+
+            policy.registrations(&policy.known_guards()?, payer, wallet.system)
+        }
         None => Vec::new(),
     };
     let funding = request.fund_lamports.as_ref().map(JsonInteger::number).transpose()?.filter(|lamports| *lamports > 0);
@@ -687,12 +692,14 @@ pub(super) async fn scope_policy(
 }
 
 impl ScopePolicy {
-    /// The registration of `system` with each guard, which `payer` pays.
-    fn registrations(&self, payer: Address, system: Address) -> Vec<Instruction> {
-        self.guards
-            .iter()
-            .map(|guard| super::setup::guard_registration(payer, self.governing, system, *guard))
-            .collect()
+    /// The guards of the scope, or a refusal when one of them is not the scope guard.
+    fn known_guards(&self) -> Result<Vec<KnownGuard>, ServiceError> {
+        self.guards.iter().map(|guard| KnownGuard::try_from(*guard)).collect()
+    }
+
+    /// The registration of `system` with each of `guards`, which `payer` pays.
+    fn registrations(&self, guards: &[KnownGuard], payer: Address, system: Address) -> Vec<Instruction> {
+        guards.iter().map(|guard| super::setup::guard_registration(payer, self.governing, system, *guard)).collect()
     }
 }
 
@@ -741,13 +748,12 @@ async fn follow_setup(
     let scope = address(follows.as_str().ok_or_else(|| refused("the followed scope is a base58 address"))?)?;
     let system = wallet.addresses.system;
     let policy = scope_policy(service, scope, system).await?;
-    let counters: Vec<Address> = policy.guards.iter().map(|guard| guard.counter).collect();
+    let guards = policy.known_guards()?;
+    let counters: Vec<Address> = guards.iter().map(|guard| guard.accounts().counter).collect();
     let held = service.chain.accounts(&counters, Freshness::Uncached).await?;
-    let missing = ScopePolicy {
-        guards: policy.guards.iter().zip(held).filter(|(_, held)| held.is_none()).map(|(guard, _)| *guard).collect(),
-        ..policy
-    };
-    if missing.guards.is_empty() {
+    let missing: Vec<KnownGuard> =
+        guards.into_iter().zip(held).filter(|(_, held)| held.is_none()).map(|(guard, _)| guard).collect();
+    if missing.is_empty() {
         return Ok(Vec::new());
     }
 
@@ -755,15 +761,47 @@ async fn follow_setup(
     let payer = payer
         .ok_or_else(|| refused("the guard registration of a follow needs a fee payer; send it without the relay"))?;
 
-    Ok(missing.registrations(address(payer)?, system))
+    Ok(policy.registrations(&missing, address(payer)?, system))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::known_guard::SCOPE_GUARD;
     use super::*;
 
     fn options(priority_fee_lamports: Option<JsonInteger>) -> PlanOptions {
         PlanOptions { priority_fee_lamports, ..PlanOptions::default() }
+    }
+
+    fn policy_of(guard_programs: &[Address]) -> ScopePolicy {
+        let guard = |program: &Address| GuardAccounts {
+            program: *program,
+            config: Address([5; 32]),
+            counter: Address([6; 32]),
+        };
+
+        ScopePolicy {
+            governing: Address([4; 32]),
+            maximum_age: MessageAge::DEFAULT,
+            guards: guard_programs.iter().map(guard).collect(),
+        }
+    }
+
+    #[test]
+    fn a_registration_names_the_scope_guard() {
+        let (payer, system) = (Address([1; 32]), Address([2; 32]));
+        let policy = policy_of(&[SCOPE_GUARD]);
+        let registrations = policy.registrations(&policy.known_guards().unwrap(), payer, system);
+
+        assert_eq!(registrations.iter().map(|built| built.program).collect::<Vec<_>>(), [SCOPE_GUARD]);
+    }
+
+    #[test]
+    fn a_scope_with_another_guard_program_is_refused() {
+        let hostile = Address([9; 32]);
+        let refused = policy_of(&[SCOPE_GUARD, hostile]).known_guards().err().map(|error| error.message);
+
+        assert_eq!(refused, Some(format!("the scope names the unknown guard program {}", base58(&hostile))));
     }
 
     #[test]
