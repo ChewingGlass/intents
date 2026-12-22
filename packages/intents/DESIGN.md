@@ -1923,12 +1923,13 @@ verifier program:
   keeps the size of its entry and never takes the tag of another variant. The spec version stays `1`.
 - `ChainedInputV1` names a step and an output, and not the kind of the source. JSON does the same
   with `{ "from": { "intent", "output" } }`. So a new source changes neither.
-- A computed value has no inflow that gives it a minimum. The amount that the intent states is then
-  the maximum, and the signed text says `at most`. A measured increase keeps `at least`. The source
-  selects the rule, so `execute` needs no new argument.
-- `publish` must refuse a `landed` binding whose source it does not know. Otherwise a document from
-  before the upgrade gets a meaning that no check saw. `publish` must do this before the first
-  release of chaining.
+- A measured increase needs no limit in the intent. The next step spends only what the source step
+  added, so the amount that the intent states is fixed at zero. A computed value has no balance
+  behind it, so the owner must sign its maximum. The amount that the intent states then holds that
+  maximum, and the signed text says `at most`. The rule arrives with the source. The source selects
+  the rule, so `execute` needs no new argument.
+- `publish` refuses a `landed` binding whose source it does not know. Otherwise a document from
+  before an upgrade gets a meaning that no check saw.
 - An older client refuses a document that holds a new variant, and still reads every other document.
   Upgrade the registry, the service, and the wallet first. Publish a definition that uses the new
   source after that.
