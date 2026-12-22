@@ -93,9 +93,7 @@ pub(crate) async fn create(service: &Service, request: Create) -> Result<Value, 
     let steps = initialize_steps(programs, verifier, payer, &key, tail).map_err(refused)?;
     let followed = request.follows.as_deref().map(address).transpose()?;
     let guards = match followed {
-        Some(scope) => {
-            scope_policy(service, scope, wallet.system).await?.registrations(payer, wallet.system)
-        }
+        Some(scope) => scope_policy(service, scope, wallet.system).await?.registrations(payer, wallet.system),
         None => Vec::new(),
     };
     let funding = request.fund_lamports.as_ref().map(JsonInteger::number).transpose()?.filter(|lamports| *lamports > 0);

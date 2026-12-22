@@ -22,9 +22,7 @@ use intents_spec::Address;
 
 use crate::{Service, ServiceError};
 
-use super::execution::{
-    account, address, chain_time, own_scope, relay_quote, require_rent_funds, scope_policy,
-};
+use super::execution::{account, address, chain_time, own_scope, relay_quote, require_rent_funds, scope_policy};
 use super::refused;
 use super::scheme::Scheme;
 use super::slot::holds_inline_signature;
