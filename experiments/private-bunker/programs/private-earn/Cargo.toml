@@ -27,11 +27,11 @@ anchor-lang.workspace = true
 bytemuck.workspace = true
 intents-bunker-proof = { path = "../bunker-proof", optional = true }
 intents-private-text = { path = "../../private-text", optional = true }
-intents-engine = { path = "../../../../crates/core/engine" }
-intents-render = { path = "../../../../crates/core/render", optional = true }
+intents-engine = { git = "ssh://git@github.com/ChewingGlass/intents.git", rev = "e600d32618857db49e4052f24515fbf96f0df39d" }
+intents-render = { git = "ssh://git@github.com/ChewingGlass/intents.git", rev = "e600d32618857db49e4052f24515fbf96f0df39d", optional = true }
 intents-spec.workspace = true
 pinocchio.workspace = true
-intents-inner-intent = { path = "../../../../crates/core/inner-intent" }
+intents-inner-intent = { git = "ssh://git@github.com/ChewingGlass/intents.git", rev = "e600d32618857db49e4052f24515fbf96f0df39d" }
 solana-sha256-hasher.workspace = true
 
 [dev-dependencies]

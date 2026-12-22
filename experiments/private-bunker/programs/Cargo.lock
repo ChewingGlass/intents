@@ -1547,6 +1547,7 @@ dependencies = [
 [[package]]
 name = "intents-engine"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "bytemuck",
  "intents-spec",
@@ -1557,6 +1558,7 @@ dependencies = [
 [[package]]
 name = "intents-inner-intent"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "intents-spec",
  "pinocchio",
@@ -1576,6 +1578,7 @@ dependencies = [
 [[package]]
 name = "intents-render"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "five8",
  "intents-engine",
@@ -1585,8 +1588,20 @@ dependencies = [
 [[package]]
 name = "intents-spec"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "bytemuck",
+ "intents-spec-derive",
+]
+
+[[package]]
+name = "intents-spec-derive"
+version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

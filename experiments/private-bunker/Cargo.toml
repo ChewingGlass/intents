@@ -1,5 +1,6 @@
 # The offchain crates of the private bunker experiment. This workspace has its own Cargo.lock, so the
-# repository's workspaces never build it. Its crates depend on the core crates by path.
+# repository's workspaces never build it. Its crates pin the last core crates that match the ring
+# program: it calls the registry's `begin_inner_intent` and `end_intent`, which are not in this tree.
 [workspace]
 resolver = "2"
 members = ["private-text", "spike"]
@@ -15,13 +16,13 @@ rust-version = "1.95"
 
 [workspace.dependencies]
 bs58 = "=0.5.1"
-intents-client = { path = "../../crates/sdk/client" }
-intents-compiler = { path = "../../crates/sdk/compiler" }
-intents-planner = { path = "../../crates/sdk/planner" }
-intents-privacy-rings = { path = "../../crates/builders/privacy-rings" }
+intents-client = { git = "ssh://git@github.com/ChewingGlass/intents.git", rev = "e600d32618857db49e4052f24515fbf96f0df39d" }
+intents-compiler = { git = "ssh://git@github.com/ChewingGlass/intents.git", rev = "e600d32618857db49e4052f24515fbf96f0df39d" }
+intents-planner = { git = "ssh://git@github.com/ChewingGlass/intents.git", rev = "e600d32618857db49e4052f24515fbf96f0df39d" }
+intents-privacy-rings = { git = "ssh://git@github.com/ChewingGlass/intents.git", rev = "e600d32618857db49e4052f24515fbf96f0df39d" }
 intents-private-text = { path = "private-text" }
-intents-registry-client = { path = "../../crates/sdk/registry-client" }
-intents-spec = { path = "../../crates/core/spec" }
+intents-registry-client = { git = "ssh://git@github.com/ChewingGlass/intents.git", rev = "e600d32618857db49e4052f24515fbf96f0df39d" }
+intents-spec = { git = "ssh://git@github.com/ChewingGlass/intents.git", rev = "e600d32618857db49e4052f24515fbf96f0df39d" }
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 sha2 = "=0.11.1"
 solana-address = { version = ">=2.7.0, <2.10.0", default-features = false }

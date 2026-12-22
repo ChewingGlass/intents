@@ -2583,6 +2583,7 @@ dependencies = [
 [[package]]
 name = "intents-chain"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "base64 0.23.1",
  "bs58",
@@ -2609,8 +2610,8 @@ dependencies = [
 [[package]]
 name = "intents-check-call"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
- "intents-compact-invocation",
  "intents-compiler",
  "intents-engine",
  "intents-guards",
@@ -2628,6 +2629,7 @@ dependencies = [
 [[package]]
 name = "intents-client"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "base64 0.23.1",
  "bs58",
@@ -2657,15 +2659,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "intents-compact-invocation"
-version = "0.1.0"
-dependencies = [
- "intents-spec",
-]
-
-[[package]]
 name = "intents-compiler"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "bs58",
  "bytemuck",
@@ -2677,6 +2673,7 @@ dependencies = [
 [[package]]
 name = "intents-engine"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "bytemuck",
  "intents-spec",
@@ -2687,6 +2684,7 @@ dependencies = [
 [[package]]
 name = "intents-guards"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "intents-engine",
  "intents-spec",
@@ -2696,6 +2694,7 @@ dependencies = [
 [[package]]
 name = "intents-message"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "intents-planner",
  "intents-spec",
@@ -2712,6 +2711,7 @@ dependencies = [
 [[package]]
 name = "intents-owner-schemes"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "brine-ed25519",
  "bytemuck",
@@ -2723,6 +2723,7 @@ dependencies = [
 [[package]]
 name = "intents-planner"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "base64 0.23.1",
  "bs58",
@@ -2741,6 +2742,7 @@ dependencies = [
 [[package]]
 name = "intents-privacy-rings"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "sha2 0.11.1",
  "solana-address 2.7.0",
@@ -2812,6 +2814,7 @@ dependencies = [
 [[package]]
 name = "intents-registry-client"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "bytemuck",
  "intents-engine",
@@ -2822,6 +2825,7 @@ dependencies = [
 [[package]]
 name = "intents-render"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "five8 1.0.0",
  "intents-engine",
@@ -2831,16 +2835,28 @@ dependencies = [
 [[package]]
 name = "intents-spec"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "bytemuck",
+ "intents-spec-derive",
+]
+
+[[package]]
+name = "intents-spec-derive"
+version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
 name = "intents-vector-text"
 version = "0.1.0"
+source = "git+ssh://git@github.com/ChewingGlass/intents.git?rev=e600d32618857db49e4052f24515fbf96f0df39d#e600d32618857db49e4052f24515fbf96f0df39d"
 dependencies = [
  "bytemuck",
- "intents-compact-invocation",
  "intents-render",
  "intents-spec",
  "solana-address 2.7.0",
@@ -5294,8 +5310,9 @@ dependencies = [
 
 [[package]]
 name = "solana-ml-dsa"
-version = "0.2.0"
-source = "git+https://github.com/blueshift-gg/solana-ml-dsa?rev=5a9aec2807e35b76722894cb6c93c11a219c6d3a#5a9aec2807e35b76722894cb6c93c11a219c6d3a"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a3b2840a15081fc4be37b89d0bb5f38e37816db317eda08a9304ecc6143d736f"
 dependencies = [
  "solana-shake",
 ]

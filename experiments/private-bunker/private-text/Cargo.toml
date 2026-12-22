@@ -8,11 +8,11 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-intents-render = { path = "../../../crates/core/render" }
-intents-spec = { path = "../../../crates/core/spec" }
+intents-render = { git = "ssh://git@github.com/ChewingGlass/intents.git", rev = "e600d32618857db49e4052f24515fbf96f0df39d" }
+intents-spec = { git = "ssh://git@github.com/ChewingGlass/intents.git", rev = "e600d32618857db49e4052f24515fbf96f0df39d" }
 
 [dev-dependencies]
-intents-owner-schemes = { path = "../../../crates/core/owner-schemes" }
+intents-owner-schemes = { git = "ssh://git@github.com/ChewingGlass/intents.git", rev = "e600d32618857db49e4052f24515fbf96f0df39d" }
 
 # `solana-sha256-hasher` hashes with the syscall in a program, and with `sha2` elsewhere.
 [target.'cfg(target_os = "solana")'.dependencies]

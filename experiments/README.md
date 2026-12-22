@@ -1,7 +1,7 @@
 # Experiments
 
 An experiment is code that is not part of the protocol, its SDK or its tooling. It can depend on
-the core crates, the SDK and the tooling. Nothing outside `experiments/` depends on it. No
+the core crates, the SDK and the tooling, by path or at a pinned revision. Nothing outside `experiments/` depends on it. No
 workspace of the repository holds it, so `ship`, the CI and the root `just` recipes do not build
 or test it.
 
@@ -59,10 +59,13 @@ These are stale or broken:
 
 ### Dependencies
 
-- The core crates and the SDK by path: `spec`, `engine`, `render`, `inner-intent`, `owner-schemes`,
-  `client`, `compiler`, `planner`, `registry-client`, `privacy-rings`, and the tooling crate `chain`.
+- The core crates and the SDK at the git revision `e600d326`: `spec`, `engine`, `render`,
+  `inner-intent`, `owner-schemes`, `client`, `compiler`, `planner`, `registry-client`,
+  `privacy-rings`, and the tooling crate `chain`. The ring program calls the registry's
+  `begin_inner_intent` and `end_intent`, which exist at that revision and not in this tree. A move to
+  the current crates needs a port to the registry's `execute`.
 - `programs/build-sbf.sh` builds the ring program. The spike's surfnet tests load the registry's
-  build from `programs/target/deploy`.
+  build from `programs/target/deploy`, which must come from a checkout of `e600d326`.
 - The `spr-*` 0.10.0 crates of Privacy Rings, and the Zolana artifacts that
   `programs/tools/fetch-zolana.mjs` fetches for a surfnet.
 - The `xark` CLI 0.4.0 for the circuits' builds, keys and verifiers.

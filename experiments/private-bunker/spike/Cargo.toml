@@ -69,7 +69,7 @@ required-features = ["private-earn"]
 
 # The Zolana crates are the revision that `intents-privacy-rings` pins.
 [dependencies]
-intents-chain = { path = "../../../tooling/chain", optional = true }
+intents-chain = { git = "ssh://git@github.com/ChewingGlass/intents.git", rev = "e600d32618857db49e4052f24515fbf96f0df39d", optional = true }
 intents-client = { workspace = true, optional = true }
 intents-compiler = { workspace = true, optional = true }
 intents-planner = { workspace = true, optional = true }
