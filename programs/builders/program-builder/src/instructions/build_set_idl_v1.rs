@@ -14,7 +14,7 @@ use alloc::format;
 use alloc::string::String;
 
 use anchor_lang::prelude::*;
-use intents_builder::account::{data, ProgramAccount};
+use intents_builder::account::{AddressOnly, Loaded, ProgramAccount};
 use intents_builder::loader::program_data_authority;
 use intents_builder::{Build, Meta};
 
@@ -36,7 +36,7 @@ const SET_DATA: u8 = 3;
 const DIRECT: u8 = 0;
 
 /// A buffer or a metadata account. The first byte says which.
-struct MetadataState;
+pub struct MetadataState;
 
 impl ProgramAccount for MetadataState {
     const OWNER: Address = PROGRAM_METADATA;
@@ -45,60 +45,58 @@ impl ProgramAccount for MetadataState {
 
 #[derive(Accounts)]
 pub struct BuildSetIdlV1 {
-    pub authority: UncheckedAccount,
-    pub program: UncheckedAccount,
-    pub buffer: UncheckedAccount,
-    pub metadata: UncheckedAccount,
-    pub program_data: UncheckedAccount,
+    pub authority: AddressOnly,
+    pub program: AddressOnly,
+    pub buffer: Loaded<MetadataState>,
+    /// A program can have no IDL yet.
+    pub metadata: Loaded<Option<MetadataState>>,
+    pub program_data: Loaded<Option<LoaderState>>,
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildSetIdlV1>, bumps: &[u8]) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildSetIdlV1 as TryAccounts>::HEADER_SIZE, remaining, bumps)?;
 
-    finish(set_idl(&mut build, &SetIdlAccounts::from(&ctx.accounts)), build)
+    let accounts = &ctx.accounts;
+    let set_idl_accounts = SetIdlAccounts {
+        authority: &accounts.authority,
+        program: &accounts.program,
+        buffer: &accounts.buffer,
+        metadata: &accounts.metadata,
+        program_data: &accounts.program_data,
+    };
+
+    finish(set_idl(&mut build, &set_idl_accounts), build)
 }
 
 /// The accounts that an IDL set reads, which `build_release_v1` takes too.
 pub(crate) struct SetIdlAccounts<'a> {
-    pub authority: &'a UncheckedAccount,
-    pub program: &'a UncheckedAccount,
-    pub buffer: &'a UncheckedAccount,
-    pub metadata: &'a UncheckedAccount,
-    pub program_data: &'a UncheckedAccount,
-}
-
-impl<'a> From<&'a BuildSetIdlV1> for SetIdlAccounts<'a> {
-    fn from(accounts: &'a BuildSetIdlV1) -> Self {
-        Self {
-            authority: &accounts.authority,
-            program: &accounts.program,
-            buffer: &accounts.buffer,
-            metadata: &accounts.metadata,
-            program_data: &accounts.program_data,
-        }
-    }
+    pub authority: &'a Address,
+    pub program: &'a Address,
+    pub buffer: &'a Loaded<MetadataState>,
+    pub metadata: &'a Loaded<Option<MetadataState>>,
+    pub program_data: &'a Loaded<Option<LoaderState>>,
 }
 
 /// The authority is the metadata account's own, or the program's upgrade authority for a canonical
 /// account, as the program metadata program decides.
 pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> core::result::Result<(), Stop> {
-    let metadata = data::<MetadataState>(accounts.metadata).ok_or(Refusal::NotMetadata)?;
-    let buffer = data::<MetadataState>(accounts.buffer).ok_or(Refusal::NotMetadata)?;
-    let names_program = metadata.get(PROGRAM) == Some(accounts.program.address().as_ref());
+    let metadata = accounts.metadata.data_created().ok_or(Refusal::NotMetadata)?;
+    let buffer = accounts.buffer.data()?;
+    let names_program = metadata.get(PROGRAM) == Some(accounts.program.as_ref());
 
     if metadata.first() != Some(&METADATA) || !names_program || metadata.get(MUTABLE) != Some(&1) {
         return Err(Refusal::NotMetadata.into());
     }
 
-    let own_authority = metadata.get(AUTHORITY) == Some(accounts.authority.address().as_ref());
+    let own_authority = metadata.get(AUTHORITY) == Some(accounts.authority.as_ref());
     let upgrade_authority = metadata.get(CANONICAL) == Some(&1) && upgrades(accounts);
 
     if !own_authority && !upgrade_authority {
         return Err(Refusal::NotTheAuthority.into());
     }
 
-    if buffer.get(AUTHORITY) != Some(accounts.authority.address().as_ref()) {
+    if buffer.get(AUTHORITY) != Some(accounts.authority.as_ref()) {
         return Err(Refusal::BufferAuthority.into());
     }
 
@@ -114,9 +112,9 @@ pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> c
 
     let metas = [
         Meta::writable(accounts.metadata.address()),
-        Meta::signer(accounts.authority.address()),
+        Meta::signer(accounts.authority),
         Meta::readonly(accounts.buffer.address()),
-        Meta::readonly(accounts.program.address()),
+        Meta::readonly(accounts.program),
         Meta::readonly(accounts.program_data.address()),
     ];
     let data = [SET_DATA, encoding, compression, format, DIRECT];
@@ -125,8 +123,10 @@ pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> c
 }
 
 fn upgrades(accounts: &SetIdlAccounts<'_>) -> bool {
-    data::<LoaderState>(accounts.program_data)
-        .is_some_and(|data| program_data_authority(&data) == Some(accounts.authority.address().as_array()))
+    accounts
+        .program_data
+        .data_created()
+        .is_some_and(|data| program_data_authority(&data) == Some(accounts.authority.as_array()))
 }
 
 /// The stored bytes' format, encoding and compression, such as `json/utf8/zlib`. Each word names one

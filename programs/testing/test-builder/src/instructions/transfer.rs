@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use intents_builder::account::is_uninitialized;
+use intents_builder::account::{is_uninitialized, AddressOnly};
 use intents_builder::refusal::common::Common;
 use intents_builder::refusal::{finish, Stop};
 use intents_builder::{Build, BuildError, CreateAccountWithSeed, Meta};
@@ -12,8 +12,8 @@ const PAID_SEED: &str = "intents-paid-transfer";
 
 #[derive(Accounts)]
 pub struct BuildTransferV1 {
-    pub from: UncheckedAccount,
-    pub to: UncheckedAccount,
+    pub from: AddressOnly,
+    pub to: AddressOnly,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]

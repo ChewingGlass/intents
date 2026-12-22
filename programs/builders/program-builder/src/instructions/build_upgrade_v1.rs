@@ -8,15 +8,14 @@
 //!   `"otter_verify"`, the authority, and the program. The record is the authority's claim. A verified
 //!   build service rebuilds the commit and compares its hash with the executable hash.
 //!
-//! The loader sends the buffer's lamports to `spill`. The builder refuses a spill other than the
-//! authority, so the lamports return to the signer that the message names.
+//! The loader sends the buffer's lamports to `spill`. The accounts struct takes only the authority as
+//! the spill, so the lamports return to the signer that the message names.
 
 use anchor_lang::prelude::*;
-use intents_builder::account::{data, ProgramAccount};
+use intents_builder::account::{AddressOnly, Loaded, ProgramAccount};
 use intents_builder::loader::{buffer_authority, program_data_authority, state, BUFFER_HEADER, LOADER, PROGRAM};
 use intents_builder::programs::{CLOCK_SYSVAR, RENT_SYSVAR};
 use intents_builder::{Build, Meta};
-use pinocchio::account::AccountView;
 
 use crate::refusal::{finish, Refusal, Stop};
 
@@ -24,7 +23,7 @@ use crate::refusal::{finish, Refusal, Stop};
 const UPGRADE: [u8; 4] = [3, 0, 0, 0];
 
 /// An account of the loader. The `loader` parsers check which of its states the account holds.
-pub(crate) struct LoaderState;
+pub struct LoaderState;
 
 impl ProgramAccount for LoaderState {
     const OWNER: Address = LOADER;
@@ -33,54 +32,29 @@ impl ProgramAccount for LoaderState {
 
 #[derive(Accounts)]
 pub struct BuildUpgradeV1 {
-    pub authority: UncheckedAccount,
-    pub program: UncheckedAccount,
-    pub buffer: UncheckedAccount,
-    pub spill: UncheckedAccount,
-    pub program_data: UncheckedAccount,
-    pub verify_record: UncheckedAccount,
+    pub authority: AddressOnly,
+    pub program: Loaded<LoaderState>,
+    /// A buffer that an upgrade used does not exist any more.
+    pub buffer: Loaded<Option<LoaderState>>,
+    #[account(address = *authority.address())]
+    pub spill: AddressOnly,
+    /// The program data of a closed program does not exist any more.
+    pub program_data: Loaded<Option<LoaderState>>,
+    pub verify_record: Loaded<Option<VerifyRecord>>,
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildUpgradeV1>, bumps: &[u8]) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildUpgradeV1 as TryAccounts>::HEADER_SIZE, remaining, bumps)?;
 
-    finish(upgrade(&mut build, &UpgradeAccounts::from(&ctx.accounts)), build)
+    finish(upgrade(&mut build, &ctx.accounts), build)
 }
 
-/// The accounts that an upgrade reads, which `build_release_v1` takes too.
-pub(crate) struct UpgradeAccounts<'a> {
-    pub authority: &'a UncheckedAccount,
-    pub program: &'a UncheckedAccount,
-    pub buffer: &'a UncheckedAccount,
-    pub spill: &'a UncheckedAccount,
-    pub program_data: &'a UncheckedAccount,
-    pub verify_record: &'a UncheckedAccount,
-}
-
-impl<'a> From<&'a BuildUpgradeV1> for UpgradeAccounts<'a> {
-    fn from(accounts: &'a BuildUpgradeV1) -> Self {
-        Self {
-            authority: &accounts.authority,
-            program: &accounts.program,
-            buffer: &accounts.buffer,
-            spill: &accounts.spill,
-            program_data: &accounts.program_data,
-            verify_record: &accounts.verify_record,
-        }
-    }
-}
-
-pub(crate) fn upgrade(build: &mut Build<'_>, accounts: &UpgradeAccounts<'_>) -> core::result::Result<(), Stop> {
+pub(crate) fn upgrade(build: &mut Build<'_>, accounts: &BuildUpgradeV1) -> core::result::Result<(), Stop> {
     let authority = accounts.authority.address();
-
-    if accounts.spill.address() != authority {
-        return Err(Refusal::SpillNotAuthority.into());
-    }
-
-    let program = data::<LoaderState>(accounts.program).ok_or(Refusal::NotUpgradeable)?;
-    let buffer = data::<LoaderState>(accounts.buffer).ok_or(Refusal::NotUpgradeable)?;
-    let program_data = data::<LoaderState>(accounts.program_data).ok_or(Refusal::NotUpgradeable)?;
+    let program = accounts.program.data()?;
+    let buffer = accounts.buffer.data_created().ok_or(Refusal::NotUpgradeable)?;
+    let program_data = accounts.program_data.data_created().ok_or(Refusal::NotUpgradeable)?;
     let named_data = state(&program, PROGRAM).and_then(|rest| rest.get(..32));
 
     if named_data != Some(accounts.program_data.address().as_ref()) {
@@ -98,7 +72,7 @@ pub(crate) fn upgrade(build: &mut Build<'_>, accounts: &UpgradeAccounts<'_>) -> 
     let executable = buffer.get(BUFFER_HEADER..).ok_or(Refusal::NotUpgradeable)?;
     let end = executable.iter().rposition(|byte| *byte != 0).map_or(0, |last| last.saturating_add(1));
     let hash = solana_sha256_hasher::hashv(&[executable.get(..end).unwrap_or_default()]).to_bytes();
-    let record = VerifyRecord::read(accounts.verify_record.account());
+    let record = RecordTexts::read(&accounts.verify_record);
 
     build.output_bytes(&hash)?;
     build.output_bytes(record.repository.as_bytes())?;
@@ -117,26 +91,28 @@ pub(crate) fn upgrade(build: &mut Build<'_>, accounts: &UpgradeAccounts<'_>) -> 
     Ok(build.instruction(&LOADER, &metas, &UPGRADE)?)
 }
 
-/// What the authority's verify record names, or `none` when it has none.
-struct VerifyRecord {
-    repository: alloc::string::String,
-    commit: alloc::string::String,
-}
-
 /// `BuildParams` of the verify program.
+pub struct VerifyRecord;
+
 impl ProgramAccount for VerifyRecord {
     const OWNER: Address = Address::from_str_const("verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC");
     const DISCRIMINATOR: &'static [u8] = &[0xce, 0x65, 0xc2, 0x88, 0x87, 0x71, 0x73, 0x0c];
 }
 
-impl VerifyRecord {
+/// What the authority's verify record names, or `none` when it has none.
+struct RecordTexts {
+    repository: alloc::string::String,
+    commit: alloc::string::String,
+}
+
+impl RecordTexts {
     /// The record's program, its signer, and its version come before the repository and the commit.
-    fn read(view: &AccountView) -> Self {
-        Self::parse(view).unwrap_or_else(|| Self { repository: "none".into(), commit: "none".into() })
+    fn read(record: &Loaded<Option<VerifyRecord>>) -> Self {
+        Self::parse(record).unwrap_or_else(|| Self { repository: "none".into(), commit: "none".into() })
     }
 
-    fn parse(view: &AccountView) -> Option<Self> {
-        let data = data::<Self>(view)?;
+    fn parse(record: &Loaded<Option<VerifyRecord>>) -> Option<Self> {
+        let data = record.data_created()?;
         let mut rest = data.get(72..)?;
         let mut text = || {
             let (len, tail) = rest.split_first_chunk::<4>()?;

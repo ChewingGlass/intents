@@ -15,12 +15,17 @@ const PROGRAM_TESTING: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../cra
 const INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/program/setIdl.json");
 const IMPLEMENTATION: &str =
     include_str!("../../../../definitions/chewing.glass/implementations/pmp/program/setIdl.json");
+const RELEASE_INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/program/release.json");
+const RELEASE: &str = include_str!("../../../../definitions/chewing.glass/implementations/bpf/program/release.json");
 const SOL: u64 = 1_000_000_000;
 const HEADER_LEN: usize = 96;
 
 struct Setup {
     svm: LiteSVM,
     documents: Documents,
+    authority: Address,
+    program: Address,
+    buffer: Address,
 }
 
 /// A canonical metadata account with no authority of its own, a buffer that the signer holds, and
@@ -59,7 +64,7 @@ fn setup(program_data_owner: Address) -> Result<Setup, String> {
     );
     let documents = Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &authority)?.built_only();
 
-    Ok(Setup { svm, documents })
+    Ok(Setup { svm, documents, authority, program, buffer })
 }
 
 fn padded_header(mut fields: Vec<u8>) -> Vec<u8> {
@@ -89,10 +94,42 @@ fn the_upgrade_authority_sets_a_canonical_idl() {
 }
 
 #[test]
-fn program_data_that_the_loader_does_not_own_names_no_authority() {
+fn program_data_that_the_loader_does_not_own_is_refused() {
     let setup = setup(Address::new_unique()).unwrap();
 
     let refused = prepare(&setup.svm, &setup.documents);
 
-    assert!(matches!(refused, Err(PlanError::Refused { code, .. }) if code == "notTheAuthority"));
+    assert!(
+        matches!(&refused, Err(PlanError::Simulation { error, .. }) if error.contains("InvalidAccountData")),
+        "{refused:?}"
+    );
+}
+
+/// A release takes the accounts of the upgrade first, then those of the IDL set.
+#[test]
+fn a_release_builds_the_upgrade_and_the_idl_set() {
+    let mut setup = setup(LOADER).unwrap();
+    let Setup { authority, program, buffer: idl_buffer, .. } = setup;
+    let buffer = Address::new_unique();
+    let held = [&1u32.to_le_bytes()[..], &[1], authority.as_ref(), EXECUTABLE].concat();
+    set_account(&mut setup.svm, buffer, LOADER, held).unwrap();
+    let intent = format!(
+        r#"{{
+  "spec": "intents@1",
+  "kind": "intent",
+  "interface": "chewing.glass/program.release@^2",
+  "implementation": "chewing.glass/bpf.program.release@^2",
+  "inputs": {{
+    "authority": "{authority}",
+    "program": "{program}",
+    "buffer": "{buffer}",
+    "idlBuffer": "{idl_buffer}"
+  }}
+}}"#
+    );
+    let documents = Documents::compile(&[RELEASE_INTERFACE], &[RELEASE], &intent, &authority).unwrap().built_only();
+
+    let plan = prepare(&setup.svm, &documents).unwrap();
+
+    assert!(plan.message.contains("json/utf8/zlib"), "{}", plan.message);
 }

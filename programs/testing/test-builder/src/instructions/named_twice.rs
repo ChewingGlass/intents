@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use intents_builder::account::AddressOnly;
 use intents_builder::{Build, Meta};
 
 use crate::instructions::transfer::{transfer_data, BuildTransferV1, BuildTransferV1Args};
@@ -6,7 +7,7 @@ use crate::instructions::transfer::{transfer_data, BuildTransferV1, BuildTransfe
 /// A builder instruction that only names an account. It changes nothing.
 #[derive(Accounts)]
 pub struct NoteV1 {
-    pub account: UncheckedAccount,
+    pub account: AddressOnly,
 }
 
 /// Names `from` without the signer role twice: once in an instruction of its own, and once after

@@ -4,45 +4,34 @@
 //! set's.
 
 use anchor_lang::prelude::*;
+use intents_builder::account::Loaded;
 use intents_builder::Build;
 
-use crate::build_set_idl_v1::{set_idl, SetIdlAccounts};
-use crate::build_upgrade_v1::{upgrade, UpgradeAccounts};
+use crate::build_set_idl_v1::{set_idl, MetadataState, SetIdlAccounts};
+use crate::build_upgrade_v1::upgrade;
 use crate::refusal::finish;
 
 #[derive(Accounts)]
 pub struct BuildReleaseV1 {
-    pub authority: UncheckedAccount,
-    pub program: UncheckedAccount,
-    pub buffer: UncheckedAccount,
-    pub spill: UncheckedAccount,
-    pub program_data: UncheckedAccount,
-    pub verify_record: UncheckedAccount,
-    pub idl_buffer: UncheckedAccount,
-    pub metadata: UncheckedAccount,
+    pub upgrade: Nested<crate::build_upgrade_v1::BuildUpgradeV1>,
+    pub idl_buffer: Loaded<MetadataState>,
+    /// A program can have no IDL yet.
+    pub metadata: Loaded<Option<MetadataState>>,
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildReleaseV1>, bumps: &[u8]) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildReleaseV1 as TryAccounts>::HEADER_SIZE, remaining, bumps)?;
     let accounts = &ctx.accounts;
-    let upgrade_accounts = UpgradeAccounts {
-        authority: &accounts.authority,
-        program: &accounts.program,
-        buffer: &accounts.buffer,
-        spill: &accounts.spill,
-        program_data: &accounts.program_data,
-        verify_record: &accounts.verify_record,
-    };
     let set_idl_accounts = SetIdlAccounts {
-        authority: &accounts.authority,
-        program: &accounts.program,
+        authority: &accounts.upgrade.authority,
+        program: accounts.upgrade.program.address(),
         buffer: &accounts.idl_buffer,
         metadata: &accounts.metadata,
-        program_data: &accounts.program_data,
+        program_data: &accounts.upgrade.program_data,
     };
 
-    let built = upgrade(&mut build, &upgrade_accounts).and_then(|()| set_idl(&mut build, &set_idl_accounts));
+    let built = upgrade(&mut build, &accounts.upgrade).and_then(|()| set_idl(&mut build, &set_idl_accounts));
 
     finish(built, build)
 }

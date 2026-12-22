@@ -80,7 +80,8 @@ fn debug(error: impl core::fmt::Debug) -> String {
 }
 
 /// The implementation takes the authority as the spill. An implementation that takes another key
-/// would send the buffer's lamports where the signer cannot see, so the builder refuses it.
+/// would send the buffer's lamports where the signer cannot see, so the address constraint of the spill
+/// refuses it with `ConstraintAddress`.
 #[test]
 fn the_builder_refuses_a_spill_other_than_the_authority() {
     let setup = setup().unwrap();
@@ -97,7 +98,10 @@ fn the_builder_refuses_a_spill_other_than_the_authority() {
 
     let refused = prepare(&setup.svm, &documents(&setup, &implementation).unwrap());
 
-    assert!(matches!(refused, Err(PlanError::Refused { code, .. }) if code == "spillNotAuthority"));
+    assert!(
+        matches!(&refused, Err(PlanError::Simulation { error, .. }) if error.contains("Custom(2012)")),
+        "{refused:?}"
+    );
 }
 
 #[test]

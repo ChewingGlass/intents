@@ -7,7 +7,6 @@ pub enum Refusal {
     NotTheAuthority,
     BufferAuthority,
     NotMetadata,
-    SpillNotAuthority,
 }
 
 impl intents_builder::refusal::Refusal for Refusal {
@@ -17,7 +16,6 @@ impl intents_builder::refusal::Refusal for Refusal {
             Self::NotTheAuthority => "notTheAuthority",
             Self::BufferAuthority => "bufferAuthority",
             Self::NotMetadata => "notMetadata",
-            Self::SpillNotAuthority => "spillNotAuthority",
         }
     }
 
@@ -29,7 +27,6 @@ impl intents_builder::refusal::Refusal for Refusal {
             Self::NotMetadata => {
                 "the metadata account is not a mutable metadata account of the program, or the buffer is not a buffer"
             }
-            Self::SpillNotAuthority => "the buffer's lamports go only to the upgrade authority",
         }
     }
 }
