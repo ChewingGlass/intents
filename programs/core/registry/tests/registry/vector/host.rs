@@ -3,7 +3,7 @@ use intents_check_call::vector::{bind_message, derive_wallet, VectorPrograms, Ve
 use intents_message::{MessageVersion, WireMessage};
 use intents_planner::Transaction;
 use intents_program_testing::send_v1_transaction;
-use intents_spec::registry::vector_identity::VectorIdentityTail;
+use intents_vector_text::identity::VectorIdentityTail;
 
 use super::*;
 

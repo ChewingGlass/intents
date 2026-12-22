@@ -11,8 +11,9 @@ use intents_registry_client::{
 };
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::invocation::execute_args::{AccountCount, AccountSlot, ChainedInputV1, ExecuteArgsView, StepView};
-use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET};
 use intents_spec::{AccountRole, Intent};
+use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
+use intents_vector_text::vector::IDENTITY_OFFSET;
 use intents_vector_text::MessageAge;
 use serde_json::Value;
 use std::num::NonZeroU64;
@@ -141,7 +142,7 @@ fn wallet_account_of(programs: VectorPrograms, verifier: Address, key: &[u8]) ->
     let mut header = [[33; 32], seed, verifier.0].concat();
     header.extend_from_slice(&[0; 8]);
     header.extend_from_slice(&[bump, system_bump, stored_len[0], stored_len[1]]);
-    header.resize(VECTOR_KEY_OFFSET, 0);
+    header.resize(IDENTITY_OFFSET, 0);
 
     (vector, account(programs.core, [header, key.to_vec(), tail.to_vec()].concat()))
 }

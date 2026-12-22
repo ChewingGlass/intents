@@ -1,15 +1,13 @@
 //! The entries of a scope change as the signer reads them: `<rule>`, or
 //! `<rule> where <input> <op> <value> and <input> <op> <value>`. The builder reads the interface
-//! version of each rule with limits, and the mint of each amount limit. It prints every entry again
-//! from the parsed values and refuses an entry that prints otherwise. So the message prints each
-//! entry as the registry stores it, and an amount shows in its mint's decimals.
+//! version of each rule with limits, and the mint of each amount limit. Each parser accepts only the
+//! form that the values print as, so one entry has one text. An amount is in its mint's decimals.
 //!
 //! A limit value is an integer, a decimal amount, `true` or `false`, a Base58 address, a string,
 //! or the hex of bytes. A string cannot hold `;`, ` and ` or a control character, so the printed
 //! entries split one way. An array input has no limit here. The registry instruction checks every
 //! entry again.
 
-use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use intents_spec::{AmountUnit, BaseType, Implementation, Interface, ValueRef, ValueType};
@@ -17,7 +15,7 @@ use intents_spec::{AmountUnit, BaseType, Implementation, Interface, ValueRef, Va
 use anchor_lang::prelude::*;
 use intents_builder::token::Mint;
 use intents_builder::Build;
-use intents_render::{base58, decimal_digits, hex_bytes, with_decimals};
+use intents_render::{base58, decimal_digits, hex_bytes};
 use intents_spec::registry::scope::{ScopeOp, MAX_LIMITS};
 use intents_spec::registry::scope_rule::ScopeRule;
 use intents_spec::values::mint::{mint_decimals, NATIVE_MINT};
@@ -28,9 +26,9 @@ use pinocchio::account::AccountView;
 use crate::builder::accounts::{index_address, index_lists, organization_address, read_index, version_address};
 use crate::builder::refusal::{Refusal, Stop};
 use crate::state::index::InterfaceIndex;
-use crate::state::semver;
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::state::wire::SemverV1;
+use crate::state::{semver, stored_version};
 use crate::{ScopeEntryArgs, ScopeLimitArgs};
 
 /// What a build adds to a scope instruction. Each entry's `interface` and `implementation` index
@@ -103,13 +101,8 @@ pub fn compile(build: &mut Build<'_>, texts: &[String]) -> core::result::Result<
     let mint_views = build.require_accounts(&mints)?;
 
     let decimals = MintDecimals { mints: &mints, views: mint_views };
-    let compiled = finish(&entries, &limited, &typed, &addresses, &decimals)?;
-    let canonical = compiled.printed.len() == texts.len() && compiled.printed.iter().zip(texts).all(|(a, b)| a == b);
 
-    match canonical {
-        true => Ok(compiled.entries),
-        false => Err(Refusal::BadScopeLimit.into()),
-    }
+    finish(&entries, &limited, &typed, &addresses, &decimals)
 }
 
 fn parse_entry(text: &str) -> core::result::Result<EntryText<'_>, Refusal> {
@@ -120,13 +113,11 @@ fn parse_entry(text: &str) -> core::result::Result<EntryText<'_>, Refusal> {
     let rule = ScopeRule::parse(rule).map_err(|_| Refusal::BadScopeRule)?;
     let limits: Vec<LimitText<'_>> =
         limits.map(|limits| limits.split(" and ").map(parse_limit).collect()).transpose()?.unwrap_or_default();
-    let bounded = limits.len() <= MAX_LIMITS;
-    let limitable = limits.is_empty() || matches!(rule, ScopeRule::Interface { .. } | ScopeRule::Implementation { .. });
+    let limitable = limits.is_empty() || !matches!(rule, ScopeRule::Organization { .. });
 
-    match (rule, bounded && limitable) {
-        (ScopeRule::Wrapper { .. }, _) => Err(Refusal::BadScopeRule),
-        (_, false) => Err(Refusal::BadScopeLimit),
-        (_, true) => Ok(EntryText { rule, limits }),
+    match limits.len() <= MAX_LIMITS && limitable {
+        true => Ok(EntryText { rule, limits }),
+        false => Err(Refusal::BadScopeLimit),
     }
 }
 
@@ -168,7 +159,7 @@ fn locate<'a>(build: &mut Build<'a>, entries: &[EntryText<'_>]) -> core::result:
         let implements = implements(view)?;
         let publisher = Address::new_from_array(implements.publisher.0);
         implemented.push(index_address(build, DocumentKind::Interface, &publisher, &implements.name_hash)?);
-        implementations.push(Implemented { version: *view.address(), lowest: implements_version(&implements) });
+        implementations.push(Implemented { version: *view.address(), lowest: stored_version(&implements.version) });
     }
 
     let implemented_views = build.require_accounts(&implemented)?;
@@ -218,7 +209,7 @@ fn first_account(build: &mut Build<'_>, rule: Option<&ScopeRule<'_>>) -> core::r
                 &exact,
             )
         }
-        Some(ScopeRule::Organization { .. } | ScopeRule::Wrapper { .. }) | None => Err(Refusal::BadScopeLimit.into()),
+        Some(ScopeRule::Organization { .. }) | None => Err(Refusal::BadScopeLimit.into()),
     }
 }
 
@@ -227,10 +218,6 @@ fn implements(view: &AccountView) -> core::result::Result<intents_spec::wire::Do
     let implementation = Implementation::parse_published(version.as_slice()).map_err(|_| Refusal::BadDocument)?;
 
     Ok(*implementation.implements())
-}
-
-fn implements_version(id: &intents_spec::wire::DocumentIdV1) -> SemverV1 {
-    semver(id.version.major.get(), id.version.minor.get(), id.version.patch.get())
 }
 
 fn interface_version(build: &mut Build<'_>, limited: &LimitedEntry<'_>) -> core::result::Result<Address, Stop> {
@@ -349,26 +336,24 @@ impl MintDecimals<'_> {
     }
 }
 
-struct Finished {
-    entries: CompiledEntries,
-    printed: Vec<String>,
-}
-
 fn finish(
     entries: &[EntryText<'_>],
     limited: &[LimitedEntry<'_>],
     typed: &[Vec<TypedLimit<'_>>],
     versions: &[Address],
     decimals: &MintDecimals<'_>,
-) -> core::result::Result<Finished, Stop> {
+) -> core::result::Result<CompiledEntries, Stop> {
     let mut compiled = CompiledEntries { args: Vec::new(), version_accounts: Vec::new() };
-    let mut printed: Vec<String> = Vec::new();
     let mut limited = limited.iter().zip(typed).zip(versions).peekable();
 
     for (at, entry) in entries.iter().enumerate() {
         let rule = entry.rule.to_string();
         let Some(((this, typed), interface_version)) = limited.next_if(|((this, _), _)| this.entry == at) else {
-            printed.push(rule.clone());
+            // Without this check, limits that lost their interface compile to a rule with no limit.
+            if !entry.limits.is_empty() {
+                return Err(Refusal::BadScopeLimit.into());
+            }
+
             compiled.args.push(ScopeEntryArgs { rule, limits: Vec::new(), interface: None, implementation: None });
             continue;
         };
@@ -376,20 +361,17 @@ fn finish(
         let interface = Some(account_position(&mut compiled.version_accounts, *interface_version)?);
         let implementation =
             this.implementation.map(|version| account_position(&mut compiled.version_accounts, version)).transpose()?;
-        let encoded: Vec<EncodedLimit> = entry
+        let limits: Vec<ScopeLimitArgs> = entry
             .limits
             .iter()
             .zip(typed)
             .map(|(limit, typed)| encode_limit(entry, limit, typed, decimals))
             .collect::<core::result::Result<_, _>>()?;
-        let limits: Vec<String> = encoded.iter().map(|limit| limit.text.clone()).collect();
 
-        printed.push(format!("{rule} where {}", limits.join(" and ")));
-        let limits = encoded.into_iter().map(|limit| limit.args).collect();
         compiled.args.push(ScopeEntryArgs { rule, limits, interface, implementation });
     }
 
-    Ok(Finished { entries: compiled, printed })
+    Ok(compiled)
 }
 
 fn account_position(accounts: &mut Vec<Address>, address: Address) -> core::result::Result<u8, Refusal> {
@@ -404,88 +386,54 @@ fn account_position(accounts: &mut Vec<Address>, address: Address) -> core::resu
     u8::try_from(position).map_err(|_| Refusal::BadScopeLimit)
 }
 
-struct EncodedLimit {
-    args: ScopeLimitArgs,
-    text: String,
-}
-
 fn encode_limit(
     entry: &EntryText<'_>,
     limit: &LimitText<'_>,
     typed: &TypedLimit<'_>,
     decimals: &MintDecimals<'_>,
-) -> core::result::Result<EncodedLimit, Refusal> {
+) -> core::result::Result<ScopeLimitArgs, Refusal> {
     let places = match typed.unit {
-        LimitUnit::Plain => None,
-        LimitUnit::DecimalsInput(name) => Some(parse_unsigned(sibling(entry, name)?, 0, 1)?.digits),
+        LimitUnit::Plain => 0,
+        LimitUnit::DecimalsInput(name) => {
+            u8::try_from(parse_unsigned(sibling(entry, name)?, 0, 1)?).map_err(|_| Refusal::BadScopeLimit)?
+        }
         LimitUnit::FixedMint(_) | LimitUnit::MintInput(_) => {
             let mint = mint_of(entry, typed.unit)?.ok_or(Refusal::BadScopeLimit)?;
-            Some(u128::from(decimals.of(&mint)?))
+            decimals.of(&mint)?
         }
     };
-    let places = places.map(u8::try_from).transpose().map_err(|_| Refusal::BadScopeLimit)?;
-    let printed = print_value(typed.kind, limit.value, places)?;
-    let op = match limit.op {
-        ScopeOp::Equal => "==",
-        ScopeOp::Less => "<",
-        ScopeOp::AtMost => "<=",
-        ScopeOp::Greater => ">",
-        ScopeOp::AtLeast => ">=",
-    };
-    let args = ScopeLimitArgs {
+
+    Ok(ScopeLimitArgs {
         input: anchor_lang::sha256(limit.input.as_bytes()),
-        value: printed.value,
+        value: encode_value(typed.kind, limit.value, places)?,
         operator: u8::from(limit.op),
         value_type: u8::from(typed.kind),
-    };
-
-    Ok(EncodedLimit { args, text: format!("{} {op} {}", limit.input, printed.text) })
+    })
 }
 
-/// A limit value as the registry stores it, and as the text prints it.
-struct PrintedValue {
-    value: [u8; 32],
-    text: String,
-}
-
-fn print_value(kind: ValueType, text: &str, places: Option<u8>) -> core::result::Result<PrintedValue, Refusal> {
+fn encode_value(kind: ValueType, text: &str, places: u8) -> core::result::Result<[u8; 32], Refusal> {
     if kind.array {
         return Err(Refusal::BadScopeLimit);
     }
 
     match kind.base {
-        BaseType::Bool => {
-            let value = match text {
-                "true" => 1,
-                "false" => 0,
-                _ => return Err(Refusal::BadScopeLimit),
-            };
-
-            Ok(PrintedValue { value: padded(&[value])?, text: text.into() })
-        }
-        BaseType::Address | BaseType::Mint => {
-            let address = parse_address(text)?;
-
-            Ok(PrintedValue { value: address.to_bytes(), text: base58(&intents_spec::Address(address.to_bytes())) })
-        }
-        BaseType::String => Ok(PrintedValue { value: anchor_lang::sha256(text.as_bytes()), text: text.into() }),
-        BaseType::Bytes => {
-            let bytes = hex_bytes(text).ok_or(Refusal::BadScopeLimit)?;
-
-            Ok(PrintedValue { value: anchor_lang::sha256(&bytes), text: text.into() })
-        }
+        BaseType::Bool => match text {
+            "true" => padded(&[1]),
+            "false" => padded(&[0]),
+            _ => Err(Refusal::BadScopeLimit),
+        },
+        BaseType::Address | BaseType::Mint => parse_address(text).map(|address| address.to_bytes()),
+        BaseType::String => Ok(anchor_lang::sha256(text.as_bytes())),
+        BaseType::Bytes => hex_bytes(text).map(|bytes| anchor_lang::sha256(&bytes)).ok_or(Refusal::BadScopeLimit),
         BaseType::U8 | BaseType::U16 | BaseType::U32 | BaseType::U64 | BaseType::U128 => {
             let width = kind.base.integer_len().ok_or(Refusal::BadScopeLimit)?;
-            let parsed = parse_unsigned(text, places.unwrap_or(0), width)?;
 
-            Ok(PrintedValue {
-                value: padded(parsed.bytes.get(..width).ok_or(Refusal::BadScopeLimit)?)?,
-                text: parsed.text,
-            })
+            padded(&parse_unsigned(text, places, width)?.to_le_bytes())
         }
         BaseType::I8 | BaseType::I16 | BaseType::I32 | BaseType::I64 | BaseType::I128 => {
             let width = kind.base.integer_len().ok_or(Refusal::BadScopeLimit)?;
-            print_signed(text, places, width)
+
+            encode_signed(text, places, width)
         }
         BaseType::Intent | BaseType::StatedIntent => Err(Refusal::BadScopeLimit),
     }
@@ -498,32 +446,24 @@ fn padded(bytes: &[u8]) -> core::result::Result<[u8; 32], Refusal> {
     Ok(value)
 }
 
-struct ParsedUnsigned {
-    digits: u128,
-    bytes: [u8; 16],
-    text: String,
-}
-
 /// A decimal with at most `places` digits after the point, in the form that `with_decimals`
 /// prints, which fits in `width` bytes. `places` is zero for an integer.
-fn parse_unsigned(text: &str, places: u8, width: usize) -> core::result::Result<ParsedUnsigned, Refusal> {
+fn parse_unsigned(text: &str, places: u8, width: usize) -> core::result::Result<u128, Refusal> {
     let digits = decimal_digits(text, Some(places)).ok_or(Refusal::BadScopeLimit)?;
     let value: u128 = digits.parse().map_err(|_| Refusal::BadScopeLimit)?;
-    let bytes = value.to_le_bytes();
-    if bytes.get(width..).is_some_and(|high| high.iter().any(|byte| *byte != 0)) {
+    if value.to_le_bytes().get(width..).is_some_and(|high| high.iter().any(|byte| *byte != 0)) {
         return Err(Refusal::BadScopeLimit);
     }
 
-    Ok(ParsedUnsigned { digits: value, bytes, text: decimal_text(value, places) })
+    Ok(value)
 }
 
-fn print_signed(text: &str, places: Option<u8>, width: usize) -> core::result::Result<PrintedValue, Refusal> {
+fn encode_signed(text: &str, places: u8, width: usize) -> core::result::Result<[u8; 32], Refusal> {
     let (negative, magnitude) = match text.strip_prefix('-') {
         Some(magnitude) => (true, magnitude),
         None => (false, text),
     };
-    let parsed = parse_unsigned(magnitude, places.unwrap_or(0), 16)?;
-    let magnitude = i128::try_from(parsed.digits).map_err(|_| Refusal::BadScopeLimit)?;
+    let magnitude = i128::try_from(parse_unsigned(magnitude, places, 16)?).map_err(|_| Refusal::BadScopeLimit)?;
     let value = match negative {
         true if magnitude == 0 => return Err(Refusal::BadScopeLimit),
         true => magnitude.checked_neg().ok_or(Refusal::BadScopeLimit)?,
@@ -537,16 +477,7 @@ fn print_signed(text: &str, places: Option<u8>, width: usize) -> core::result::R
         return Err(Refusal::BadScopeLimit);
     }
 
-    let sign = if negative { "-" } else { "" };
-
-    Ok(PrintedValue {
-        value: padded(bytes.get(..width).ok_or(Refusal::BadScopeLimit)?)?,
-        text: format!("{sign}{}", parsed.text),
-    })
-}
-
-fn decimal_text(value: u128, places: u8) -> String {
-    with_decimals(value.to_string(), Some(places))
+    padded(bytes.get(..width).ok_or(Refusal::BadScopeLimit)?)
 }
 
 fn parse_address(text: &str) -> core::result::Result<Address, Refusal> {
@@ -560,7 +491,6 @@ fn parse_address(text: &str) -> core::result::Result<Address, Refusal> {
     }
 }
 
-/// Lowercase hex, two digits for each byte.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -568,7 +498,7 @@ mod tests {
     /// The forms that a scope limit accepts are the ones that `with_decimals` prints.
     #[test]
     fn an_unsigned_limit_takes_only_the_printed_form() {
-        let parsed = |text: &str, places: u8| parse_unsigned(text, places, 16).map(|parsed| parsed.digits).ok();
+        let parsed = |text: &str, places: u8| parse_unsigned(text, places, 16).ok();
 
         assert_eq!(parsed("0", 0), Some(0));
         assert_eq!(parsed("10", 0), Some(10));

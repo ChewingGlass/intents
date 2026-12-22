@@ -32,7 +32,9 @@ pub struct GuardBefore {
 
 /// The after claim lists no steps, so this hook stamps each step's schedule and cooldown. A call
 /// that fails after it reverts the stamps with the rest of the transaction.
-pub(crate) fn guard_before(accounts: &mut GuardBefore, remaining: &[AccountView], claim: &BeforeClaim) -> Result<()> {
+pub(crate) fn guard_before(ctx: &mut Context<GuardBefore>, claim: &BeforeClaim) -> Result<()> {
+    let remaining = ctx.remaining_accounts();
+    let accounts = &mut ctx.accounts;
     let counter_view = *accounts.counter.account();
     let named =
         ClaimedAccounts { scope: accounts.scope.account(), counter: &counter_view, principal: &accounts.principal };

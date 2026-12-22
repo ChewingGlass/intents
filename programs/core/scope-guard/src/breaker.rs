@@ -1,6 +1,8 @@
 use anchor_lang::prelude::*;
 use bytemuck::Zeroable;
+use intents_accounts::ProgramHasher;
 use intents_spec::registry::guard_hook::GuardStepV2;
+use intents_spec::registry::scope_rule;
 use intents_spec::wire::{DocumentIdV1, PodU64};
 use intents_spec::Address as SpecAddress;
 
@@ -9,9 +11,7 @@ use crate::holdings::Losses;
 use crate::state::{ConfigV1, CounterV1, Debt, MintRule, Scheduled, Stamp};
 
 pub fn interface_key(id: &DocumentIdV1) -> [u8; 32] {
-    let bytes = [&id.publisher.0[..], &id.name_hash, &id.version.major.get().to_le_bytes()].concat();
-
-    anchor_lang::sha256(&bytes)
+    scope_rule::interface_key::<ProgramHasher>(&id.publisher, &id.name_hash, id.version.major.get())
 }
 
 pub fn check_timing(config: &ConfigV1, counter: &CounterV1, step: &GuardStepV2, now: u64) -> Result<()> {

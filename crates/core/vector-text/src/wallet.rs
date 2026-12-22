@@ -1,7 +1,7 @@
 //! The Vector account of a verifier: its identity, its addresses and its nonces.
 
+use crate::identity::VectorIdentityTail;
 use intents_engine::create_program_address;
-use intents_spec::registry::vector_identity::VectorIdentityTail;
 use intents_spec::Address as SpecAddress;
 use solana_address::Address;
 use solana_program_error::ProgramError;

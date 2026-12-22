@@ -13,11 +13,10 @@ use intents_check_call::vector::{
 use intents_planner::{Plan, PlanRequest, Transaction};
 use intents_program_testing::{budget_instructions, definitions, fixture_program, prepare_request, Documents};
 use intents_spec::chain::loader::LOADER;
-use intents_spec::registry::vector_identity::{
-    VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET, VECTOR_VERIFIER_OFFSET,
-};
 use intents_spec::AccountRole;
+use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 use intents_vector_text::passthrough::{ADVANCE, PASSTHROUGH};
+use intents_vector_text::vector::IDENTITY_OFFSET;
 use intents_vector_text::{Cluster, MessageAge, VectorTextError, VECTOR_ID};
 use pinocchio::error::ProgramError;
 use vector_signer::{VectorAccount, VectorSigner};
@@ -515,9 +514,9 @@ fn vector_binary_matches_the_pinned_abi() {
     assert_eq!(VECTOR_ID.to_string(), "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV");
     assert_eq!([ADVANCE, PASSTHROUGH], [0, 1]);
     assert_eq!(wallet.owner, VECTOR_ID);
-    assert_eq!(wallet.data.get(VECTOR_VERIFIER_OFFSET..96), Some(VERIFIER.as_ref()));
+    assert_eq!(wallet.data.get(64..96), Some(VERIFIER.as_ref()));
     assert_eq!(wallet.data.get(106..108), Some(&67u16.to_le_bytes()[..]));
-    assert_eq!(wallet.data.get(VECTOR_KEY_OFFSET..144), Some(setup.owner.pubkey().as_ref()));
+    assert_eq!(wallet.data.get(IDENTITY_OFFSET..144), Some(setup.owner.pubkey().as_ref()));
     assert_ne!(wallet.data.get(..32), Some(&[0; 32][..]));
 }
 

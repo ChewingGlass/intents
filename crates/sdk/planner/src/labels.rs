@@ -6,7 +6,7 @@
 use intents_engine::Chain;
 use intents_render::{printed_text, Name, NameSource};
 use intents_spec::invocation::execute_args::LabelHintsView;
-use intents_spec::registry::labels::{repeats_a_label, Labels};
+use intents_spec::registry::labels::Labels;
 use intents_spec::wire::PodU16;
 use intents_spec::Address;
 
@@ -32,7 +32,7 @@ pub(crate) fn book_names<C: Chain>(
         return Err(PlanError::NotTheSignersBook(*book));
     }
 
-    let names = labels
+    labels
         .entries
         .iter()
         .map(|entry| {
@@ -40,13 +40,7 @@ pub(crate) fn book_names<C: Chain>(
 
             Ok(Name { address: entry.address, label: label.to_owned(), source: NameSource::SignersBook { owner } })
         })
-        .collect::<Result<Vec<_>, PlanError>>()?;
-
-    if repeats_a_label(names.iter().map(|name| (name.address, name.label.as_str()))) {
-        return Err(PlanError::BookRepeatsALabel(*book));
-    }
-
-    Ok(names)
+        .collect()
 }
 
 pub(crate) fn book_owner(book: &Address, signers: &[Address]) -> Option<Address> {

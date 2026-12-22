@@ -1000,8 +1000,7 @@ rules make a book label name exactly one address:
    book of a signer input. A Vector verifier accepts only its vault's book. The CLI takes the book of the
    reviewer that it selects from the signers.
 2. A book holds each label once, in any case. The registry refuses an add of a label that another
-   address holds. The planner refuses a book that holds one label twice, and the registry refuses
-   two hinted entries with one label. Only a book from before this rule can hold them.
+   address holds. The add is the only write of a label, so no reader checks the book again.
 3. `check_label_for_address` refuses a reserved label: `none`, `your vault`, `SOL` for any mint
    other than native SOL, and an own label for any address other than the book's owner. An own
    label is `Vault <n>` or `my vault`. A label is shorter than an address, so it cannot read as one.
@@ -1693,8 +1692,8 @@ it. A wallet's own scope governs it, or names the scope that does. `check_render
 a multisig can name one scope whose authority is the multisig's vault, so no member widens its own
 limits.
 
-**Account.** `ScopeV1` holds the authority, the lock, the maximum message age, an optional guard and
-the entries. The authority pays the rent of the entries and receives the refund. A scope account
+**Account.** `ScopeV1` holds the authority, the lock, the maximum message age, up to four guards,
+the scope that it follows, and the entries. The authority pays the rent of the entries and receives the refund. A scope account
 never closes, because a missing scope would open or strand every account that names it.
 
 | Scope | Address | Authority | Content at creation |
@@ -1768,21 +1767,22 @@ kind, and a cancellation that the proposal account has no room for.
 | Lock | Refuses |
 | :-- | :-- |
 | `editable` | Nothing |
-| `narrowOnly` | `scope.widen`, a longer maximum message age, and a guard that is cleared or replaced. It permits a guard on a scope that has none. |
-| `frozen` | Every change except `scope.setAuthority` |
+| `narrowOnly` | `scope.widen`, a longer maximum message age, a shorter loosening delay, `scope.removeGuard` and `scope.follow`. It permits `scope.addGuard`. |
+| `frozen` | Every change except `scope.setAuthority` and `scope.cancelChange` |
 
 A cancel does not read the entries. An owner under a frozen scope with no entries can cancel its
 unsent texts.
 
 **Loosening delay.** The scope header holds a loosening delay in hours, which only the scope's
 authority sets with `scope.setLoosenDelay`. A longer delay applies at once. While the delay is above
-zero, a loosening of an editable scope waits: a widening, a longer maximum message age, a cleared or
-replaced guard, a shorter delay, and a new authority, which could cancel the owner's pending changes. The first run of the change records its digest and ready time
+zero, a loosening of an editable scope waits: a widening, a longer maximum message age, a removed
+guard, a change of the followed scope, a shorter delay, and a new authority, which could cancel the
+owner's pending changes. The first run of the change records its digest and ready time
 in the scope's pending account, `["scope_change", scope]`. A second run of the same change at or
 after the ready time applies it, and an earlier run refuses. `scope.cancelChange` clears the pending
 change, and a different loosening replaces it. A tightening applies at once. The authority pays the
 pending account's rent when it sets a delay, so a loosening moves no lamports. The scope guard
-narrows only the config that a delayed scope's guard names. A wider config waits for a cleared
+narrows only the config that a delayed scope's guard names. A wider config waits for a removed
 guard. A new scope has no delay.
 
 **Threat model.** This is a Critical change under SDLC §2. The full table and the tests are in the
@@ -1798,7 +1798,7 @@ guard. A new scope has no delay.
 | A third party creates a wallet's own scope first | `create_own_scope` fixes the content and is idempotent |
 | The registry admin changes the scope defaults | A change applies only to scopes created later. Each wallet can narrow its scope. |
 | A limit on an amount ignores the mint | An ordered amount limit requires an `==` limit on its mint |
-| A guarded account drops its guard | `narrowOnly` and `frozen` refuse a cleared or replaced guard |
+| A guarded account drops its guard | `narrowOnly` and `frozen` refuse to remove a guard |
 | One owner text loosens an editable scope | A loosening waits for the scope's delay, and the authority can cancel it |
 
 #### 4.7.3 Bunker admin intents
@@ -1812,7 +1812,9 @@ Every change to a bunker is an intent that the owner signs and that the current 
 | `scope.widen` | `chewing.glass/intents.scope.widen` | The authority | Adds entries |
 | `scope.narrow` | `chewing.glass/intents.scope.narrow` | The authority | Removes entries, or sets stricter limits on an entry |
 | `scope.setMaxMessageAge` | `chewing.glass/intents.scope.setMaxMessageAge` | The authority | The maximum message age |
-| `scope.setGuard` | `chewing.glass/intents.scope.setGuard` | The authority | Sets or clears the guard |
+| `scope.addGuard` | `chewing.glass/intents.scope.addGuard` | The authority | Adds a guard |
+| `scope.removeGuard` | `chewing.glass/intents.scope.removeGuard` | The authority | Removes the guard of a program |
+| `scope.follow` | `chewing.glass/intents.scope.follow` | The authority | The scope that replaces every setting of this one |
 | `scope.setLock` | `chewing.glass/intents.scope.setLock` | The authority | Moves the lock to a stricter value |
 | `scope.setAuthority` | `chewing.glass/intents.scope.setAuthority` | The authority | The authority |
 | `scope.setLoosenDelay` | `chewing.glass/intents.scope.setLoosenDelay` | The authority | The loosening delay |
@@ -1822,8 +1824,8 @@ Every change to a bunker is an intent that the owner signs and that the current 
 | `vector.close`, `vector.closeNonce` | `vector.account.close`, `vector.account.closeNonce` | Vector account | Closes the account or a nonce account |
 | `system.token.transfer` | `vector.account.withdraw` | Vector account | Moves SOL that the Vector program owns |
 
-The scope intents call the registry's `build_admin_v1`. The builder prints each entry from the
-parsed values, and refuses an entry that prints otherwise, so the text shows the entry as the
+The scope intents call the registry's `build_admin_v1`. The builder accepts each
+part of an entry only in the one form that its value prints as, so the text shows the entry as the
 registry stores it. A change of one value prints the value that it changes. An `Own` wallet's system
 wallet is the authority of its scope, so the owner edits the scope with one text and no `Migrate`.
 

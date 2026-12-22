@@ -8,7 +8,7 @@ use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DIS
 use intents_spec::Address;
 
 use crate::test_support::{account, chain, Compiled};
-use crate::{Account, AccountMap, PlanError};
+use crate::{Account, AccountMap};
 
 const FROM: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
 const TO: &str = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
@@ -96,17 +96,6 @@ fn a_label_of_the_signers_book_prints_in_place_of_its_address() {
         message(TRANSFER, "null", &chain, &names).unwrap(),
         r#"transfer 100 BNKR from "my vault" to solflare-main"#
     );
-}
-
-#[test]
-fn a_book_that_holds_a_label_twice_in_any_case_is_refused() {
-    let mut chain = chain_with_mint(mint(&[]));
-    let book_address = intents_registry_client::labels_address(&account(FROM), "").unwrap();
-    chain.insert_fetched(&[book_address], vec![Some(book(&[(MINT, "BNKR"), (TO, "bnkr")]))]);
-
-    let refused = crate::labels::book_names(&chain, Some(&book_address), &[account(FROM)]);
-
-    assert_eq!(refused, Err(PlanError::BookRepeatsALabel(book_address)));
 }
 
 #[test]

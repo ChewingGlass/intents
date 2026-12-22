@@ -3,17 +3,18 @@ use anchor_lang::prelude::*;
 use bytemuck::Pod;
 use intents_builder::account::AddressOnly;
 use intents_spec::values::message_coverage::unprinted_inputs;
-use intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind};
-use intents_spec::{check_minor_successor, template::unambiguous, Circuit, Implementation, Interface};
+use intents_spec::wire::{DocumentIdV1, DocumentKind};
+use intents_spec::{check_minor_successor, template::unambiguous, Implementation, Interface};
 
+use crate::document::{Document, View};
 use crate::error::RegistryError;
-use crate::state::buffer::{BufferAccount, MAX_DOCUMENT_LEN};
+use crate::state::buffer::BufferAccount;
 use crate::state::index::{self, Index, IndexAccount, InterfaceIndex, VersionEntryV1, VersionIndexV1};
 use crate::state::organization::OrganizationV1;
 use crate::state::tail::create_with_tail;
 use crate::state::version::{version_id, CircuitV1, ImplementationV1, InterfaceV1, InterfaceVersion};
 use crate::state::wire::{PodBool, PodU64, SemverV1};
-use crate::state::{created, spec_address, stored_version, MaybeCreated, ProgramHasher, INDEX_SEED};
+use crate::state::{created, spec_address, stored_version, MaybeCreated, INDEX_SEED};
 
 /// Publishes the document in `buffer` as a new version of `index`, and closes the buffer. The head
 /// does not move. `interface_index` and `interface_version` are the interface's index and the
@@ -47,56 +48,54 @@ pub struct Publish {
     pub higher_version: Option<InterfaceVersion>,
 }
 
-/// The index that the document's kind and id derive.
+/// The index that the document's kind and id derive, and the version that `publish` adds to it.
 struct Target {
     kind: DocumentKind,
     name_hash: [u8; 32],
     bump: u8,
+    version: SemverV1,
 }
 
-/// The version that `publish` adds, whether the interface's policy approves it, and its tier.
-struct Published {
-    target: Target,
-    version: SemverV1,
+/// The tier of an implementation version, and whether the interface's policy approves it.
+#[derive(Default)]
+struct Approval {
     approved: bool,
     tier: u8,
 }
 
-impl Published {
-    fn new(target: Target, id: &DocumentIdV1, approved: bool, tier: u8) -> Self {
-        Self { target, version: stored_version(&id.version), approved, tier }
-    }
-
-    fn entry(&self, publish_slot: u64) -> VersionEntryV1 {
-        VersionEntryV1 {
-            version: self.version,
-            publish_slot: PodU64::from(publish_slot),
-            approved: PodBool::from(self.approved),
-            removed: PodBool::from(false),
-            tier: self.tier,
-        }
-    }
-}
-
 pub fn publish(ctx: &mut Context<Publish>, document_hash: [u8; 32]) -> Result<()> {
     let accounts = &ctx.accounts;
-    let document = accounts.buffer.as_slice();
+    let bytes = accounts.buffer.as_slice();
+    require!(anchor_lang::sha256(bytes) == document_hash, RegistryError::WrongDocumentHash);
 
-    require!(document.len() <= MAX_DOCUMENT_LEN, RegistryError::DocumentTooLarge);
-    require!(anchor_lang::sha256(document) == document_hash, RegistryError::WrongDocumentHash);
+    let document = Document::parse(bytes)?;
+    let target = accounts.target(&document)?;
+    let approval = match document.view {
+        View::Interface(interface) => {
+            accounts.check_neighbours(&target, &interface)?;
+            Approval::default()
+        }
+        View::Implementation(implementation) => accounts.check_implementation(&implementation)?,
+        View::Circuit => Approval::default(),
+    };
 
-    let published = accounts.check_document(document)?;
     match created(&accounts.index)? {
-        Some(index) => check_unpublished(&Index::of(&index)?, &published.version)?,
-        None => accounts.create_index(&published.target)?,
+        Some(index) => check_unpublished(&Index::of(&index)?, &target.version)?,
+        None => accounts.create_index(&target)?,
     }
 
-    let publish_slot = Clock::get()?.slot;
-    accounts.create_version(&published.target, &published.version, publish_slot, document)?;
+    let publish_slot = PodU64::from(Clock::get()?.slot);
+    accounts.create_version(&target, publish_slot, bytes)?;
 
-    let mut index = IndexAccount::load_mut(*accounts.index)?;
+    let entry = VersionEntryV1 {
+        version: target.version,
+        publish_slot,
+        approved: PodBool::from(approval.approved),
+        removed: PodBool::from(false),
+        tier: approval.tier,
+    };
 
-    index::insert_version(&mut index, &accounts.payer, published.entry(publish_slot))
+    index::insert_version(&mut IndexAccount::load_mut(*accounts.index)?, &accounts.payer, entry)
 }
 
 /// A version that the index lists, removed or not, cannot be published again.
@@ -133,67 +132,20 @@ fn may_publish(
     })
 }
 
-/// The kind that the document's header states. The kind's own parse checks the rest.
-fn document_kind(document: &[u8]) -> Result<DocumentKind> {
-    let kind = document.get(core::mem::offset_of!(DocumentHeaderV1, kind)).ok_or(RegistryError::BadDocument)?;
-
-    DocumentKind::try_from(*kind).map_err(|_| RegistryError::BadDocument.into())
-}
-
 impl Publish {
-    /// Validates the document with its view and the limits, and checks that its id names the index.
-    /// Every message prints the document's name, and every seed uses its hash, so the name must
-    /// hash to the id's name hash.
-    fn check_document(&self, document: &[u8]) -> Result<Published> {
-        let kind = document_kind(document)?;
-
-        match kind {
-            DocumentKind::Interface => self.check_interface(document),
-            DocumentKind::Implementation => self.check_implementation(document),
-            DocumentKind::Circuit => self.check_circuit(document),
-            DocumentKind::Intent => Err(RegistryError::WrongIndexKind.into()),
-        }
-    }
-
-    fn check_interface(&self, document: &[u8]) -> Result<Published> {
-        let interface = Interface::parse_without_hints(document).map_err(|_| RegistryError::BadDocument)?;
-        crate::limits::check_interface(&interface)?;
-        interface.bound_name::<ProgramHasher>().map_err(|_| RegistryError::WrongNameHash)?;
-
-        let target = self.target(DocumentKind::Interface, interface.id())?;
-        self.check_neighbours(&target, &interface)?;
-
-        Ok(Published::new(target, interface.id(), false, 0))
-    }
-
-    fn check_implementation(&self, document: &[u8]) -> Result<Published> {
-        let implementation = Implementation::parse_without_hints(document).map_err(|_| RegistryError::BadDocument)?;
-        crate::limits::check_implementation(&implementation)?;
-        implementation.bound_name::<ProgramHasher>().map_err(|_| RegistryError::WrongNameHash)?;
+    fn check_implementation(&self, implementation: &Implementation<'_>) -> Result<Approval> {
         require!(*implementation.cluster() == crate::CLUSTER, RegistryError::WrongCluster);
-
-        let target = self.target(DocumentKind::Implementation, implementation.id())?;
-        self.check_implements(&implementation)?;
-        self.check_fits_interface(&implementation)?;
+        self.check_implements(implementation)?;
+        self.check_fits_interface(implementation)?;
 
         let tier = implementation.tier().map_err(|_| RegistryError::BadDocument)?;
-        let approved = self.policy_approves(tier)?;
 
-        Ok(Published::new(target, implementation.id(), approved, tier))
+        Ok(Approval { approved: self.policy_approves(tier)?, tier })
     }
 
-    fn check_circuit(&self, document: &[u8]) -> Result<Published> {
-        let circuit = Circuit::parse(document).map_err(|_| RegistryError::BadDocument)?;
-        crate::limits::check_circuit(&circuit)?;
-        circuit.bound_name::<ProgramHasher>().map_err(|_| RegistryError::WrongNameHash)?;
-
-        let target = self.target(DocumentKind::Circuit, circuit.id())?;
-
-        Ok(Published::new(target, circuit.id(), false, 0))
-    }
-
-    /// The index at the address that `kind` and the document's id derive.
-    fn target(&self, kind: DocumentKind, id: &DocumentIdV1) -> Result<Target> {
+    /// The index at the address that the document's kind and id derive.
+    fn target(&self, document: &Document<'_>) -> Result<Target> {
+        let Document { kind, id, .. } = *document;
         require!(id.publisher == spec_address(self.organization.address()), RegistryError::WrongDocumentId);
 
         let kind_seed = [u8::from(kind)];
@@ -201,7 +153,7 @@ impl Publish {
         let (address, bump) = anchor_lang::find_program_address(&seeds, &crate::ID);
         require!(address == *self.index.address(), RegistryError::WrongAccount);
 
-        Ok(Target { kind, name_hash: id.name_hash, bump })
+        Ok(Target { kind, name_hash: id.name_hash, bump, version: stored_version(&id.version) })
     }
 
     /// Creates the index with the organization authority as its authorities. A later change names
@@ -230,7 +182,7 @@ impl Publish {
     /// the new one's.
     fn check_neighbours(&self, target: &Target, interface: &Interface<'_>) -> Result<()> {
         let Some(index) = created(&self.index)? else { return Ok(()) };
-        let neighbours = Index::of(&index)?.neighbours(&stored_version(&interface.id().version));
+        let neighbours = Index::of(&index)?.neighbours(&target.version);
         let lower = self.neighbour(target, neighbours.lower, self.lower_version.as_ref())?;
         let higher = self.neighbour(target, neighbours.higher, self.higher_version.as_ref())?;
 
@@ -318,8 +270,8 @@ impl Publish {
         Ok(Index::of(interface_index)?.policy_approves(self.index.address(), &Index::of(&implementation)?, tier))
     }
 
-    fn create_version(&self, target: &Target, version: &SemverV1, publish_slot: u64, document: &[u8]) -> Result<()> {
-        let id = version_id(self.organization.address(), &target.name_hash, version);
+    fn create_version(&self, target: &Target, publish_slot: PodU64, document: &[u8]) -> Result<()> {
+        let id = version_id(self.organization.address(), &target.name_hash, &target.version);
         let address_seeds = intents_spec::version_seeds(target.kind, &id).ok_or(RegistryError::WrongIndexKind)?;
 
         let (address, bump) = anchor_lang::find_program_address(&address_seeds, &crate::ID);
@@ -328,7 +280,7 @@ impl Publish {
 
         let [kind_seed, organization_seed, name_seed, major, minor, patch] = address_seeds;
         let signer_seeds: [&[u8]; 7] = [kind_seed, organization_seed, name_seed, major, minor, patch, &[bump]];
-        let header = InterfaceV1 { version: *version, publish_slot: PodU64::from(publish_slot) };
+        let header = InterfaceV1 { version: target.version, publish_slot };
 
         match target.kind {
             DocumentKind::Interface => self.write_version::<InterfaceV1>(header, document, &signer_seeds),

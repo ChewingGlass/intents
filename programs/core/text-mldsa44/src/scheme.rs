@@ -3,7 +3,7 @@
 
 use anchor_lang::prelude::*;
 use intents_owner_schemes::ml_dsa_44::{message_mu, PreparedKey, PreparedPoly, Signature, VerifyingKey};
-use intents_spec::registry::vector_identity::VECTOR_IDENTITY_TAIL_LEN;
+use intents_vector_text::identity::VECTOR_IDENTITY_TAIL_LEN;
 use intents_vector_text::signature::SignatureLocation;
 use intents_vector_text::vector::IDENTITY_OFFSET;
 use intents_vector_text::VectorTextError;

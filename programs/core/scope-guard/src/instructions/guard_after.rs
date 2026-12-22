@@ -28,7 +28,9 @@ pub struct GuardAfter {
     pub principal: MeasuredWallet,
 }
 
-pub(crate) fn guard_after(accounts: &mut GuardAfter, remaining: &[AccountView], claim: &AfterClaim) -> Result<()> {
+pub(crate) fn guard_after(ctx: &mut Context<GuardAfter>, claim: &AfterClaim) -> Result<()> {
+    let remaining = ctx.remaining_accounts();
+    let accounts = &mut ctx.accounts;
     let counter_view = *accounts.counter.account();
     let named =
         ClaimedAccounts { scope: accounts.scope.account(), counter: &counter_view, principal: &accounts.principal };

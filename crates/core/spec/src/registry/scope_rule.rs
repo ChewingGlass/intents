@@ -17,7 +17,7 @@ const SCOPE_KEY_TAG: &[u8] = b"intents-bunker/scope/v1";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScopeError {
-    /// The text is not `org:`, `interface:`, `impl:` or `wrapper:` and a valid id.
+    /// The text is not `org:`, `interface:` or `impl:` and a valid id.
     BadName,
     /// The text names a valid rule in another form, such as a version with a leading zero.
     NotCanonical,
@@ -37,7 +37,6 @@ pub enum ScopeKind {
     Organization,
     Interface,
     Implementation,
-    Wrapper,
 }
 
 impl ScopeKind {
@@ -46,7 +45,6 @@ impl ScopeKind {
             Self::Organization => 1,
             Self::Interface => 2,
             Self::Implementation => 3,
-            Self::Wrapper => 4,
         }
     }
 }
@@ -61,9 +59,6 @@ pub enum ScopeRule<'a> {
     Interface { organization: &'a str, name: &'a str, major: u16 },
     /// `impl:<organization>/<name>@<major>.<minor>.<patch>`: one implementation version.
     Implementation { organization: &'a str, name: &'a str, version: ExactVersion },
-    /// `wrapper:<organization>/<name>@<major>.<minor>.<patch>`: one implementation version, which
-    /// checks its stated inner intent itself, as a guard program does.
-    Wrapper { organization: &'a str, name: &'a str, version: ExactVersion },
 }
 
 impl<'a> ScopeRule<'a> {
@@ -93,16 +88,7 @@ impl<'a> ScopeRule<'a> {
             });
         }
 
-        if let Some(rest) = text.strip_prefix("wrapper:") {
-            let ExactId { organization, name, version } = exact(rest)?;
-
-            return Ok(Self::Wrapper { organization, name, version });
-        }
-
-        let rest = text.strip_prefix("impl:").ok_or(ScopeError::BadName)?;
-        let ExactId { organization, name, version } = exact(rest)?;
-
-        Ok(Self::Implementation { organization, name, version })
+        implementation(text.strip_prefix("impl:").ok_or(ScopeError::BadName)?)
     }
 
     pub fn kind(&self) -> ScopeKind {
@@ -110,7 +96,6 @@ impl<'a> ScopeRule<'a> {
             Self::Organization { .. } => ScopeKind::Organization,
             Self::Interface { .. } => ScopeKind::Interface,
             Self::Implementation { .. } => ScopeKind::Implementation,
-            Self::Wrapper { .. } => ScopeKind::Wrapper,
         }
     }
 
@@ -120,8 +105,7 @@ impl<'a> ScopeRule<'a> {
         match self {
             Self::Organization { organization }
             | Self::Interface { organization, .. }
-            | Self::Implementation { organization, .. }
-            | Self::Wrapper { organization, .. } => organization,
+            | Self::Implementation { organization, .. } => organization,
         }
     }
 
@@ -132,9 +116,6 @@ impl<'a> ScopeRule<'a> {
             Self::Interface { name, major, .. } => interface_key::<H>(publisher, &H::sha256(name.as_bytes()), *major),
             Self::Implementation { name, version, .. } => {
                 implementation_key::<H>(publisher, &H::sha256(name.as_bytes()), *version)
-            }
-            Self::Wrapper { name, version, .. } => {
-                exact_key::<H>(ScopeKind::Wrapper, publisher, &H::sha256(name.as_bytes()), *version)
             }
         }
     }
@@ -148,22 +129,12 @@ impl fmt::Display for ScopeRule<'_> {
             Self::Implementation { organization, name, version } => {
                 write!(f, "impl:{organization}/{name}@{}.{}.{}", version.major, version.minor, version.patch)
             }
-            Self::Wrapper { organization, name, version } => {
-                write!(f, "wrapper:{organization}/{name}@{}.{}.{}", version.major, version.minor, version.patch)
-            }
         }
     }
 }
 
-/// The text after `impl:` or `wrapper:`.
-struct ExactId<'a> {
-    organization: &'a str,
-    name: &'a str,
-    version: ExactVersion,
-}
-
 /// `<organization>/<name>@<major>.<minor>.<patch>`. A range such as `^1` refuses.
-fn exact(text: &str) -> Result<ExactId<'_>, ScopeError> {
+fn implementation(text: &str) -> Result<ScopeRule<'_>, ScopeError> {
     let (organization, rest) = text.split_once('/').ok_or(ScopeError::BadName)?;
     let (name, version) = rest.split_once('@').ok_or(ScopeError::BadName)?;
     let mut parts = version.split('.');
@@ -172,7 +143,7 @@ fn exact(text: &str) -> Result<ExactId<'_>, ScopeError> {
     };
     let version = ExactVersion { major: number(major)?, minor: number(minor)?, patch: number(patch)? };
 
-    Ok(ExactId { organization: id_part(organization)?, name: id_part(name)?, version })
+    Ok(ScopeRule::Implementation { organization: id_part(organization)?, name: id_part(name)?, version })
 }
 
 fn id_part(part: &str) -> Result<&str, ScopeError> {
@@ -192,39 +163,28 @@ fn number(digits: &str) -> Result<u16, ScopeError> {
 }
 
 pub fn organization_key<H: NameHasher>(publisher: &Address) -> [u8; 32] {
-    hash::<H>(&[SCOPE_KEY_TAG, &[ScopeKind::Organization.get()], &publisher.0])
+    H::sha256(&[SCOPE_KEY_TAG, &[ScopeKind::Organization.get()], &publisher.0].concat())
 }
 
 pub fn interface_key<H: NameHasher>(publisher: &Address, name_hash: &[u8; 32], major: u16) -> [u8; 32] {
-    hash::<H>(&[SCOPE_KEY_TAG, &[ScopeKind::Interface.get()], &publisher.0, name_hash, &major.to_le_bytes()])
+    H::sha256(&[SCOPE_KEY_TAG, &[ScopeKind::Interface.get()], &publisher.0, name_hash, &major.to_le_bytes()].concat())
 }
 
 pub fn implementation_key<H: NameHasher>(publisher: &Address, name_hash: &[u8; 32], version: ExactVersion) -> [u8; 32] {
-    exact_key::<H>(ScopeKind::Implementation, publisher, name_hash, version)
-}
-
-/// The key of the `wrapper:` rule of the implementation `id`.
-pub fn wrapper_key<H: NameHasher>(id: &DocumentIdV1) -> [u8; 32] {
-    exact_key::<H>(ScopeKind::Wrapper, &id.publisher, &id.name_hash, exact_version(id))
-}
-
-fn exact_key<H: NameHasher>(
-    kind: ScopeKind,
-    publisher: &Address,
-    name_hash: &[u8; 32],
-    version: ExactVersion,
-) -> [u8; 32] {
     let ExactVersion { major, minor, patch } = version;
 
-    hash::<H>(&[
-        SCOPE_KEY_TAG,
-        &[kind.get()],
-        &publisher.0,
-        name_hash,
-        &major.to_le_bytes(),
-        &minor.to_le_bytes(),
-        &patch.to_le_bytes(),
-    ])
+    H::sha256(
+        &[
+            SCOPE_KEY_TAG,
+            &[ScopeKind::Implementation.get()],
+            &publisher.0,
+            name_hash,
+            &major.to_le_bytes(),
+            &minor.to_le_bytes(),
+            &patch.to_le_bytes(),
+        ]
+        .concat(),
+    )
 }
 
 fn exact_version(id: &DocumentIdV1) -> ExactVersion {
@@ -232,28 +192,14 @@ fn exact_version(id: &DocumentIdV1) -> ExactVersion {
 }
 
 /// The keys that permit an implementation: its organization, the interface that it implements at
-/// that major version, itself, and itself as a wrapper. `implementation` and `implements` come from
-/// the implementation's registry version account.
-pub fn candidate_keys<H: NameHasher>(implementation: &DocumentIdV1, implements: &DocumentIdV1) -> [[u8; 32]; 4] {
+/// that major version, and itself. `implementation` and `implements` come from the implementation's
+/// registry version account.
+pub fn candidate_keys<H: NameHasher>(implementation: &DocumentIdV1, implements: &DocumentIdV1) -> [[u8; 32]; 3] {
     [
         organization_key::<H>(&implementation.publisher),
         interface_key::<H>(&implements.publisher, &implements.name_hash, implements.version.major.get()),
         implementation_key::<H>(&implementation.publisher, &implementation.name_hash, exact_version(implementation)),
-        wrapper_key::<H>(implementation),
     ]
-}
-
-/// The longest hash input: the tag, the kind, the organization's account, the name hash and three
-/// `u16` version parts.
-const KEY_INPUT_MAX: usize = SCOPE_KEY_TAG.len() + 1 + 32 + 32 + 3 * 2;
-
-/// Hashes the parts joined. A key input fits `KEY_INPUT_MAX`, so the join needs no allocation.
-fn hash<H: NameHasher>(parts: &[&[u8]]) -> [u8; 32] {
-    let mut joined = [0u8; KEY_INPUT_MAX];
-    let len =
-        parts.iter().flat_map(|part| part.iter()).zip(joined.iter_mut()).map(|(byte, slot)| *slot = *byte).count();
-
-    H::sha256(joined.get(..len).unwrap_or_default())
 }
 
 #[cfg(test)]

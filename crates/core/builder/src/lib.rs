@@ -96,6 +96,6 @@ pub mod wrapped_sol;
 
 pub use build::Build;
 pub use error::BuildError;
-pub use intents_accounts::{account, loader};
+pub use intents_accounts::{account, loader, ProgramHasher};
 pub use meta::{Meta, RENT_PAYER};
 pub use system::{CreateAccount, CreateAccountWithSeed};

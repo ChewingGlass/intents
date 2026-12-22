@@ -12,7 +12,7 @@ use intents_render::{
     base58, bundle_text, printable, printed_text, ChainedText, Name, NameSource, Publisher, RelayLine, RenderError,
     RentLine, StepText, Values,
 };
-use intents_spec::registry::labels::{repeats_a_label, LABELS_SEED, OWN_BOOK_NAME_HASH};
+use intents_spec::registry::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
 use intents_spec::Address as SpecAddress;
 use intents_spec::{MessageAge, MessageWindow};
 
@@ -154,10 +154,6 @@ fn book_names(chain: &PassedAccounts<'_>, labels: Option<&LabelHints<'_>>, owner
         .enumerate()
         .any(|(at, name)| hinted.iter().skip(at.saturating_add(1)).any(|other| other.address == name.address));
     require!(!repeated, RegistryError::WrongLabelHint);
-    require!(
-        !repeats_a_label(hinted.iter().map(|name| (name.address, name.label.as_str()))),
-        RegistryError::LabelTaken
-    );
 
     Ok(hinted)
 }

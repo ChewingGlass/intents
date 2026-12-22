@@ -25,7 +25,7 @@ pub(crate) fn kept_ranges(
 ) -> Result<Vec<Range<u16>>, GuardError> {
     let held = authorities(state, account.data)?
         .into_iter()
-        .filter(|authority| fixed.iter().any(|owner| authority.names(account.data, owner)));
+        .filter(|authority| authority.set_key(account.data).is_some_and(|key| fixed.contains(&key)));
 
     Ok(held.fold(Vec::new(), |mut kept, authority| {
         if !kept.contains(&authority.kept) {
@@ -56,7 +56,7 @@ pub(crate) fn withdrawers(
 
             Ok(key.into_iter().collect())
         }
-        AccountState::Declared => declared_keys(account, kinds),
+        AccountState::Declared => Ok(declared_keys(account, kinds)?.into_iter().map(|declared| declared.key).collect()),
         AccountState::Nonce
         | AccountState::Stake
         | AccountState::Mint
@@ -66,11 +66,7 @@ pub(crate) fn withdrawers(
         | AccountState::Vote => Ok(authorities(state, data)?
             .into_iter()
             .filter(|authority| authority.withdraws)
-            .filter(|authority| {
-                let start = usize::from(authority.kept.start);
-                authority.set_tag.is_none_or(|tag| data.get(start..).is_some_and(|rest| rest.starts_with(tag)))
-            })
-            .filter_map(|authority| key_at(data, authority.key))
+            .filter_map(|authority| authority.set_key(data))
             .filter(|key| key.0 != [0; 32])
             .collect()),
         AccountState::Absent | AccountState::Wallet | AccountState::Loader | AccountState::Unknown => Ok(Vec::new()),
@@ -117,17 +113,23 @@ fn token_authorities(data: &[u8]) -> Vec<Address> {
     keys.into_iter().flatten().filter_map(|at| u16::try_from(at).ok().and_then(|at| key_at(data, at))).collect()
 }
 
+/// A set key of a declared kind. `kept` is its tag and its bytes.
+struct DeclaredKey {
+    key: Address,
+    kept: Range<u16>,
+}
+
 /// Each set key of each declared kind that `account` matches.
-fn declared_keys(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Result<Vec<Address>, GuardError> {
+fn declared_keys(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Result<Vec<DeclaredKey>, GuardError> {
     let matching = kinds.iter().filter(|kind| kind.matches(&account.owner, account.data));
 
     matching.flat_map(DeclaredKind::authorities).try_fold(Vec::new(), |mut keys, authority| {
         let authority = authority?;
-        let tag_start = usize::from(authority.bytes().start);
-        let set = account.data.get(tag_start..).is_some_and(|rest| rest.starts_with(authority.tag));
+        let kept = authority.bytes();
+        let set = account.data.get(usize::from(kept.start)..).is_some_and(|rest| rest.starts_with(authority.tag));
 
         if let Some(key) = key_at(account.data, authority.offset).filter(|_| set) {
-            keys.push(key);
+            keys.push(DeclaredKey { key, kept });
         }
 
         Ok(keys)
@@ -165,22 +167,9 @@ pub(crate) fn declared_ranges(
     kinds: &[DeclaredKind<'_>],
     owners: &[Address],
 ) -> Result<Vec<Range<u16>>, GuardError> {
-    let matching = kinds.iter().filter(|kind| kind.matches(&account.owner, account.data));
+    let held = declared_keys(account, kinds)?.into_iter().filter(|declared| owners.contains(&declared.key));
 
-    matching.flat_map(DeclaredKind::authorities).try_fold(Vec::new(), |mut guards, authority| {
-        let authority = authority?;
-        let kept = authority.bytes();
-        let at = |range: Range<u16>| account.data.get(usize::from(range.start)..usize::from(range.end));
-        let set = at(kept.start..authority.offset) == Some(authority.tag);
-        let key = at(authority.offset..kept.end);
-        let held = set && owners.iter().any(|owner| key == Some(&owner.0[..]));
-
-        if held {
-            guards.push(kept);
-        }
-
-        Ok(guards)
-    })
+    Ok(held.map(|declared| declared.kept).collect())
 }
 
 #[cfg(test)]

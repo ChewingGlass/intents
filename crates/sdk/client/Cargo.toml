@@ -39,6 +39,7 @@ solana-transaction = "=4.3.0"
 tokio = { version = "=1.54.1", features = ["net"] }
 
 [dev-dependencies]
+intents-vector-text.workspace = true
 tokio = { version = "=1.54.1", features = ["macros", "rt"] }
 wincode = "=0.6.3"
 

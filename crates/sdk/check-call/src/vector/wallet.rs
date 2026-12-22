@@ -6,8 +6,9 @@ use intents_planner::{AccountMeta, Instruction};
 use intents_registry_client::{find_program_address, own_scope_address};
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::registry::scope::{GuardTarget, GUARD_COUNTER_SEED};
-use intents_spec::registry::vector_identity::{VectorIdentityTail, VECTOR_IDENTITY_TAIL_LEN, VECTOR_KEY_OFFSET};
 use intents_spec::{AccountRole, Address};
+use intents_vector_text::identity::{VectorIdentityTail, VECTOR_IDENTITY_TAIL_LEN};
+use intents_vector_text::vector::IDENTITY_OFFSET;
 
 pub const MAINNET_VECTOR: Address = Cluster::Mainnet.vector();
 const ED25519: Address =
@@ -161,8 +162,8 @@ pub fn initialize_steps(
     let mut later = first.clone();
     later.data.truncate(1);
 
-    let whole = [VECTOR_KEY_OFFSET, key.len(), VECTOR_IDENTITY_TAIL_LEN, added].into_iter().sum::<usize>();
-    let mut len = VECTOR_KEY_OFFSET.saturating_add(first.data.len().saturating_sub(1));
+    let whole = [IDENTITY_OFFSET, key.len(), VECTOR_IDENTITY_TAIL_LEN, added].into_iter().sum::<usize>();
+    let mut len = IDENTITY_OFFSET.saturating_add(first.data.len().saturating_sub(1));
     let mut limit = MAX_ACCOUNT_GROWTH;
     let mut steps = vec![first];
     loop {
@@ -198,7 +199,7 @@ impl<'a> VectorWallet<'a> {
             return Err("the account is not owned by Vector".into());
         }
 
-        let (header, identity) = data.split_first_chunk::<VECTOR_KEY_OFFSET>().ok_or("short Vector account")?;
+        let (header, identity) = data.split_first_chunk::<IDENTITY_OFFSET>().ok_or("short Vector account")?;
         let nonce = read32(header, 0)?;
         let seed = read32(header, 32)?;
         let verifier = Address(read32(header, 64)?);
@@ -280,7 +281,7 @@ fn pda(seeds: &[&[u8]], core: &Address) -> Result<Address, String> {
 
 #[cfg(test)]
 mod tests {
-    use intents_spec::registry::vector_identity::VectorScope;
+    use intents_vector_text::identity::VectorScope;
 
     use super::*;
 

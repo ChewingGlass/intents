@@ -19,8 +19,8 @@ use intents_owner_schemes::ml_dsa_44::verify_public_key;
 use intents_planner::{with_decimals, Budget, Instruction, Plan, Transaction};
 use intents_registry_client::own_scope_address;
 use intents_spec::registry::scope::Scope;
-use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope};
 use intents_spec::{Address, REGISTRY_PROGRAM};
+use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 
 use crate::planning::{lookup_tables, planned_until, rent_cap, PlanTerms, Planned, Planning};
 use crate::requests::plan::{JsonInteger, PlanOptions, PlanRequest};

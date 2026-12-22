@@ -79,7 +79,7 @@ describe("admittedBy", () => {
   it("admits one implementation version, and nothing for an unknown kind", () => {
     expect(ids("impl:ore.com/ore.mine@1.0.0")).toEqual(["ore.com/ore.mine"]);
     expect(ids("impl:ore.com/ore.mine@2.0.0")).toEqual([]);
-    expect(ids("wrapper:ore.com/ore.mine")).toEqual([]);
+    expect(ids("unknown:ore.com/ore.mine")).toEqual([]);
   });
 });
 

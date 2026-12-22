@@ -1,14 +1,14 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use bytemuck::Zeroable;
+use bytemuck::{CheckedBitPattern, NoUninit, Zeroable};
 use intents_guards::{sol_controllers, GuardedAccount};
 use intents_spec::chain::token::{DelegationState, TokenAccount, TokenProgram, TOKEN_2022_PROGRAM, WRAPPED_SOL};
-use intents_spec::wire::PodU64;
+use intents_spec::wire::{Checked, PodU64};
 use intents_spec::Address as SpecAddress;
 use vector_signer::VectorAccount;
 
-use crate::code::{CloseAuthority, CloseAuthorityCode, TokenKind, TokenKindCode};
+use crate::code::{CloseAuthority, TokenKind};
 use crate::state::{address, Holding};
 
 pub const SOL: SpecAddress = SpecAddress([0; 32]);
@@ -98,8 +98,8 @@ fn with_tokens(holding: Holding, token: &TokenAccount<'_>, wallet: &SpecAddress)
 
     Ok(Holding {
         mint: identity.mint,
-        closes: CloseAuthorityCode::new(closes),
-        token_kind: TokenKindCode::new(token_kind),
+        closes: closes.into(),
+        token_kind: token_kind.into(),
         delegate,
         allowance: PodU64::new(allowance),
         tokens: PodU64::new(tokens),
@@ -153,10 +153,10 @@ impl Losses {
 
     pub fn track(&mut self, before: &Holding, after: &Holding) -> Result<()> {
         self.of(SOL)?.add(before.lamports.get(), after.lamports.get())?;
-        let before_kind = before.token_kind.get()?;
-        let after_kind = after.token_kind.get()?;
+        let before_kind = decode(before.token_kind)?;
+        let after_kind = decode(after.token_kind)?;
         let keeps_close_authority =
-            before.closes.get()? == CloseAuthority::Other || after.closes.get()? == CloseAuthority::Wallet;
+            decode(before.closes)? == CloseAuthority::Other || decode(after.closes)? == CloseAuthority::Wallet;
         let retained = before_kind == after_kind && before.mint == after.mint && keeps_close_authority;
 
         if before_kind != TokenKind::None {
@@ -179,6 +179,10 @@ impl Losses {
     }
 }
 
+fn decode<E: CheckedBitPattern + NoUninit>(code: Checked<E, 1>) -> Result<E> {
+    code.get().map_err(|_| ProgramError::InvalidAccountData)
+}
+
 fn add(total: u128, amount: u64) -> Result<u128> {
     total.checked_add(u128::from(amount)).ok_or(ProgramError::ArithmeticOverflow)
 }
@@ -192,8 +196,8 @@ mod tests {
     fn tokens(amount: u64) -> Holding {
         Holding {
             mint: USDC,
-            token_kind: TokenKindCode::new(TokenKind::Spl),
-            closes: CloseAuthorityCode::new(CloseAuthority::Wallet),
+            token_kind: TokenKind::Spl.into(),
+            closes: CloseAuthority::Wallet.into(),
             tokens: PodU64::new(amount),
             ..Holding::zeroed()
         }
@@ -232,9 +236,7 @@ mod tests {
 
     #[test]
     fn losing_token_ownership_or_close_authority_counts_the_entire_balance() {
-        for after in
-            [Holding::zeroed(), Holding { closes: CloseAuthorityCode::new(CloseAuthority::Other), ..tokens(25) }]
-        {
+        for after in [Holding::zeroed(), Holding { closes: CloseAuthority::Other.into(), ..tokens(25) }] {
             let mut losses = Losses::new(0);
             losses.track(&tokens(25), &after).unwrap();
             assert_eq!(debit(&losses, USDC), Ok(25));
@@ -243,13 +245,11 @@ mod tests {
 
     #[test]
     fn a_token_2022_holding_counts_its_losses_as_spl_token_does() {
-        let held = Holding { token_kind: TokenKindCode::new(TokenKind::Token2022), ..tokens(25) };
+        let held = Holding { token_kind: TokenKind::Token2022.into(), ..tokens(25) };
         let approved = Holding { delegate: SpecAddress([3; 32]), allowance: PodU64::new(10), ..held };
-        for (after, loss) in [
-            (Holding::zeroed(), 25),
-            (Holding { closes: CloseAuthorityCode::new(CloseAuthority::Other), ..held }, 25),
-            (approved, 10),
-        ] {
+        for (after, loss) in
+            [(Holding::zeroed(), 25), (Holding { closes: CloseAuthority::Other.into(), ..held }, 25), (approved, 10)]
+        {
             let mut losses = Losses::new(0);
             losses.track(&held, &after).unwrap();
             assert_eq!(debit(&losses, USDC), Ok(loss));

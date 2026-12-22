@@ -7,7 +7,7 @@ use anchor_lang::solana_program::instruction::Instruction;
 use anchor_v2_testing::litesvm::types::TransactionMetadata;
 use intents_spec::builder::pin::BuilderPinV1;
 use intents_spec::registry::scope::Scope;
-use intents_spec::registry::vector_identity::VectorScope;
+use intents_vector_text::identity::VectorScope;
 use intents_vector_text::VectorTextError;
 use registry::instruction as ix;
 use registry::state::index::VersionIndexV1;

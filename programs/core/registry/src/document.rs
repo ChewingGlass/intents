@@ -1,0 +1,65 @@
+//! A document as `publish` stores it. The builder and the instruction both read it here.
+
+use anchor_lang::prelude::*;
+use intents_spec::limits::check_implementation;
+use intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind, DocumentView, NamedPart};
+use intents_spec::{Circuit, DocumentName, Implementation, Interface};
+
+use crate::error::RegistryError;
+use crate::state::buffer::MAX_DOCUMENT_LEN;
+use crate::state::ProgramHasher;
+
+/// A document that passes its kind's checks and the limits of DESIGN.md 4.9. Every message prints
+/// the name, and every seed uses its hash, so the name hashes to the id's name hash.
+pub(crate) struct Document<'a> {
+    pub kind: DocumentKind,
+    pub id: &'a DocumentIdV1,
+    pub name: DocumentName<'a>,
+    pub view: View<'a>,
+}
+
+/// What `publish` reads of each kind after [`Document::parse`]. A circuit has no more checks.
+#[derive(Clone, Copy)]
+pub(crate) enum View<'a> {
+    Interface(Interface<'a>),
+    Implementation(Implementation<'a>),
+    Circuit,
+}
+
+impl<'a> Document<'a> {
+    /// The 10,000-byte limit also bounds the seed, segment, and pool tables, which the views do not
+    /// expose whole.
+    pub fn parse(bytes: &'a [u8]) -> Result<Self> {
+        require!(bytes.len() <= MAX_DOCUMENT_LEN, RegistryError::DocumentTooLarge);
+        let kind = bytes.get(core::mem::offset_of!(DocumentHeaderV1, kind)).ok_or(RegistryError::BadDocument)?;
+
+        match DocumentKind::try_from(*kind).map_err(|_| RegistryError::BadDocument)? {
+            DocumentKind::Interface => {
+                let interface = Interface::parse_without_hints(bytes).map_err(|_| RegistryError::BadDocument)?;
+                interface.check_limits().map_err(|_| RegistryError::BadDocument)?;
+
+                Self::named(interface, View::Interface(interface))
+            }
+            DocumentKind::Implementation => {
+                let implementation =
+                    Implementation::parse_without_hints(bytes).map_err(|_| RegistryError::BadDocument)?;
+                check_implementation(&implementation).map_err(|_| RegistryError::BadDocument)?;
+
+                Self::named(implementation, View::Implementation(implementation))
+            }
+            DocumentKind::Circuit => {
+                let circuit = Circuit::parse(bytes).map_err(|_| RegistryError::BadDocument)?;
+                circuit.check_limits().map_err(|_| RegistryError::BadDocument)?;
+
+                Self::named(circuit, View::Circuit)
+            }
+            DocumentKind::Intent => Err(RegistryError::WrongIndexKind.into()),
+        }
+    }
+
+    fn named<T: NamedPart>(document: DocumentView<'a, T>, view: View<'a>) -> Result<Self> {
+        let name = document.bound_name::<ProgramHasher>().map_err(|_| RegistryError::WrongNameHash)?;
+
+        Ok(Self { kind: T::KIND, id: document.id(), name, view })
+    }
+}
