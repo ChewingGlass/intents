@@ -541,10 +541,10 @@ const FLOWS = {
       [payer, sender],
     );
     expect((await tokenAmount(rpc, sender.address, JUPITER_SHARES)) >= 90_000_000n, "the sender holds at least 90 jlUSDT");
-    const jupiterLanded = await landedOf(jupiterDeposit);
+    const jupiterMinted = (await landedOf(jupiterDeposit)).intents[0].outputs.sharesMinted;
     expect(
-      jupiterLanded.intents[0].absent.sharesMinted === "unbound" && jupiterLanded.intents[0].outputs.sharesMinted === undefined,
-      "an implementation that binds no landed output leaves it absent, not zero",
+      jupiterMinted?.amount === (await tokenAmount(rpc, sender.address, JUPITER_SHARES)).toString() && jupiterMinted.mint === JUPITER_SHARES,
+      `the landed read reports the ${jupiterMinted?.uiAmountString} jlUSDT that the deposit minted`,
     );
   },
   async kamino({ sender, receiver, payer, authority }) {
