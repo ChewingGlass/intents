@@ -310,5 +310,8 @@ async fn a_relayed_direct_op_without_a_guard_passes_the_guard_rule() {
     let (status, body) = prepare(false, true).await;
 
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-    assert_eq!(body["error"]["message"], "a Vector administration op cannot pay a relay fee");
+    assert_eq!(
+        body["error"]["message"],
+        "a Vector administration op cannot pay a relay fee; send it without the relay"
+    );
 }

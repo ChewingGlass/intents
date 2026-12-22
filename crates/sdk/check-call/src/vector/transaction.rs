@@ -392,7 +392,9 @@ impl<'b> Build<'b> {
             (_, 0) => Err("a direct op has no instruction".into()),
             (0, _) => Ok(system),
             (all, len) if all == len && self.terms.relay_fee.is_none() => Ok(vector),
-            (all, len) if all == len => Err("a Vector administration op cannot pay a relay fee".into()),
+            (all, len) if all == len => {
+                Err("a Vector administration op cannot pay a relay fee; send it without the relay".into())
+            }
             _ => Err("a direct op must use one signing address".into()),
         }
     }
