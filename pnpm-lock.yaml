@@ -13,6 +13,9 @@ importers:
       '@intents/client':
         specifier: workspace:*
         version: link:../../packages/intents-client
+      '@intents/command':
+        specifier: workspace:*
+        version: link:../../packages/intents-command
       '@intents/verifier':
         specifier: workspace:*
         version: link:../../packages/intents-verifier

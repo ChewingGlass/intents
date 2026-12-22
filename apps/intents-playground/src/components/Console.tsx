@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api, type Prover, type Wallet } from "@/api";
 import { Snippets } from "@/components/Code";
 import { JsonView } from "@/components/JsonView";
-import { Instructions, ProposedAs, StepRows } from "@/components/Plan";
+import { Estimates, Instructions, ProposedAs, StepRows } from "@/components/Plan";
 import { errorMessage } from "@/errors";
 import { explorerUrl, programError, shortAddress } from "@/known";
 import { balanceChanges } from "@/landed";
@@ -517,6 +517,7 @@ function SignView(props: { step: SignStep; check: Check | undefined; wallets: Wa
   return (
     <>
       <Approval message={step.message} wallets={props.wallets} />
+      <Estimates chained={step.intents.map((planned) => planned.chained ?? [])} />
       <CheckLine check={props.check} />
       <ProposedAs step={step} />
       <details className="inside">

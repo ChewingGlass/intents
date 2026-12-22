@@ -1,5 +1,6 @@
-import type { Recipe, SignStep } from "@intents/client/service";
+import type { ChainedInput, Recipe, SignStep } from "@intents/client/service";
 import { JsonView } from "@/components/JsonView";
+import { TokenAmount } from "@/components/TokenAmount";
 import { explorerUrl, shortAddress } from "@/known";
 import { nameOf } from "@/names";
 import { useListEntries } from "@/queries";
@@ -63,6 +64,20 @@ export function StepRows({ step, recipe }: { step: SignStep; recipe: Recipe | nu
         <Row label="Expires at block height" value={transaction.lastValidBlockHeight} />
       )}
     </div>
+  );
+}
+
+/// The estimate of each amount that an earlier intent adds, by the intent that spends it. It stands
+/// apart from the text, because the signer approves the source and not a number.
+export function Estimates({ chained }: { chained: readonly (readonly ChainedInput[])[] }) {
+  return chained.flatMap((inputs, position) =>
+    inputs.map(({ from, estimate }) => (
+      <div key={`${from.intent}/${from.output}`} className="callout callout-amber">
+        Estimate, not in the signed text: intent {position + 1} spends about{" "}
+        <TokenAmount mint={estimate.mint} amount={estimate.amount} />. It spends all that intent{" "}
+        {from.intent + 1} adds when the transaction lands, which can be more or less.
+      </div>
+    ))
   );
 }
 

@@ -8,6 +8,8 @@ import {
   type ListedInterface,
 } from "@intents/client/service";
 import type { Wallet } from "@/api";
+import type { Chaining, EarlierIntent } from "@/chained";
+import { EarlierIntents } from "@/components/EarlierIntents";
 import { WalletSelect } from "@/components/Field";
 import { InputField } from "@/components/InputField";
 import { PrivacyRing } from "@/components/PrivacyRing";
@@ -15,7 +17,7 @@ import { WalletMenu } from "@/components/WalletMenu";
 import type { FormValues } from "@/intent";
 import type { Suggestion } from "@/labels";
 import { useImplementationVersion } from "@/queries";
-import { type Rendered, useRendered } from "@/rendered";
+import { type RenderedIntent, useRendered } from "@/rendered";
 
 interface Props {
   listed: ListedInterface;
@@ -31,6 +33,10 @@ interface Props {
   implementation: ListedImplementation | null;
   candidatesError: string | null;
   selected: Candidate | null;
+  earlier: readonly EarlierIntent[];
+  chaining: Chaining;
+  onAddIntent: (() => void) | null;
+  onRemoveLastIntent: () => void;
   onValue: (name: string, value: string) => void;
   onFeePayer: (address: string) => void;
   onSelect: (candidate: Candidate) => void;
@@ -42,7 +48,8 @@ interface Props {
 /// them.
 export function InterfacePage(props: Props) {
   const { listed, document, values, wallets } = props;
-  const rendered = useRendered(JSON.stringify(props.request));
+  const plan = useRendered(JSON.stringify(props.request));
+  const rendered = plan?.intents.at(-1) ?? null;
 
   return (
     <section className="interface-page">
@@ -66,6 +73,14 @@ export function InterfacePage(props: Props) {
         {listed.paused && (
           <div className="callout callout-amber">Paused by the registry. No intent of it runs.</div>
         )}
+        {!document.read && (
+          <EarlierIntents
+            earlier={props.earlier}
+            rendered={plan}
+            onAdd={props.onAddIntent}
+            onRemoveLast={props.onRemoveLastIntent}
+          />
+        )}
         <div className="card f-section">
           <div className="section-title">Inputs</div>
           {document.inputs.map((input) => (
@@ -75,6 +90,7 @@ export function InterfacePage(props: Props) {
               values={values}
               wallets={wallets}
               suggestions={props.suggestions}
+              chaining={props.chaining}
               onChange={props.onValue}
             />
           ))}
@@ -117,7 +133,11 @@ function ReadNote() {
 /// The interface's guarantees, which every implementation keeps, then what the selected
 /// implementation adds. An implementation can add guarantees and never remove one. Once the service
 /// plans the request, its sentences replace the checks.
-function Guarantees({ document, implementation, rendered }: Props & { rendered: Rendered | null }) {
+function Guarantees({
+  document,
+  implementation,
+  rendered,
+}: Props & { rendered: RenderedIntent | null }) {
   const read = useImplementationVersion(implementation?.id ?? null, implementation?.shown ?? null);
   const added = (read.data?.document.postConditions ?? []).map(checkText);
 

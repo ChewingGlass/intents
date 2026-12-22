@@ -1,7 +1,9 @@
 import type { Input } from "@intents/client/service";
 import { useState } from "react";
 import type { Wallet } from "@/api";
+import type { Chaining } from "@/chained";
 import { AddLabel } from "@/components/AddLabel";
+import { ChainField } from "@/components/ChainField";
 import type { FormValues } from "@/intent";
 import { entryKind, inputKind, type Suggestion } from "@/labels";
 
@@ -11,6 +13,7 @@ interface Props {
   wallets: Wallet[];
   /// The entries of the interface's suggestions list, or `null` when it names none.
   suggestions: Suggestion[] | null;
+  chaining: Chaining;
   onChange: (name: string, value: string) => void;
 }
 
@@ -93,7 +96,9 @@ export function InputField(props: Props) {
 }
 
 /// An input whose value is one value: a choice of known ones, or typed.
-function ValueField({ input, values, wallets, suggestions, onChange }: Props) {
+function ValueField({ input, values, wallets, suggestions, chaining, onChange }: Props) {
+  const sources = chaining.sources[input.name] ?? [];
+  const picked = chaining.picked[input.name] ?? null;
   const value = values[input.name] ?? "";
   const offered = choices(input, wallets, suggestions);
   const typed = value !== "" && !offered.some((choice) => choice.value === value);
@@ -111,7 +116,15 @@ function ValueField({ input, values, wallets, suggestions, onChange }: Props) {
         </span>
       </label>
 
-      {offered.length > 0 ? (
+      {sources.length > 0 && (
+        <ChainField
+          input={input.name}
+          sources={sources}
+          picked={picked}
+          onPick={(from) => chaining.pick(input.name, from)}
+        />
+      )}
+      {picked !== null ? null : offered.length > 0 ? (
         <div className="f-row">
           <select
             id={`input-${input.name}`}
@@ -154,7 +167,7 @@ function ValueField({ input, values, wallets, suggestions, onChange }: Props) {
         <AddLabel address={value.trim()} kind={inputKind(input)} />
       )}
 
-      {input.amountMint !== null && (
+      {input.amountMint !== null && picked === null && (
         <div className="input-hint">{amountHint(input.amountMint)}</div>
       )}
     </div>

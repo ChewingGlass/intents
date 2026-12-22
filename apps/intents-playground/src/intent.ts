@@ -5,13 +5,6 @@ import type { InterfaceDocument, ListedInterface } from "@intents/client/service
 /// What the person typed into each input, by input name. An amount is a decimal.
 export type FormValues = Record<string, string>;
 
-/// An amount as a decimal, which the service converts to the base units of its mint.
-export interface DecimalAmount {
-  decimal: string;
-}
-
-type InputValue = string | DecimalAmount | object | null;
-
 /// JSON text as its value, or the text itself when it does not parse, so that the service names the
 /// mistake.
 function parsed(text: string): object | string {
@@ -22,13 +15,18 @@ function parsed(text: string): object | string {
   }
 }
 
-/// The inputs as an intent writes them. An amount is a decimal, and a stated intent is its JSON. A
-/// required input that is empty is left out, so that the service names it.
+/// The inputs as an intent writes them. An amount is a decimal, which the service converts to the
+/// base units of its mint, and a stated intent is its JSON. A
+/// required input that is empty is left out, so that the service names it. An input of `chained`
+/// takes its value there and not from the form.
 export function intentInputs(
   document: InterfaceDocument,
-  values: FormValues
-): Record<string, InputValue> {
-  const entries = document.inputs.flatMap((input): [string, InputValue][] => {
+  values: FormValues,
+  chained: Readonly<Record<string, unknown>>
+): Record<string, unknown> {
+  const entries = document.inputs.flatMap((input): [string, unknown][] => {
+    if (input.name in chained) return [[input.name, chained[input.name]]];
+
     const text = (values[input.name] ?? "").trim();
 
     if (text === "") {
@@ -52,8 +50,7 @@ export function caretRange(id: string, version: string): string {
 
 export function intentJson(
   listed: ListedInterface,
-  document: InterfaceDocument,
-  values: FormValues,
+  inputs: Record<string, unknown>,
   implementation: { id: string; version: string } | null
 ) {
   return {
@@ -62,17 +59,23 @@ export function intentJson(
     interface: caretRange(listed.id ?? "", listed.shown ?? "1.0.0"),
     implementation:
       implementation === null ? null : caretRange(implementation.id, implementation.version),
-    inputs: intentInputs(document, values),
+    inputs,
   };
 }
 
 /// What `prepare` returns: a compiled transaction, or the instructions alone.
 export type Output = "transaction" | "instructions";
 
-/// A plan's intents leave out `spec` and `kind`, which the plan states once. A provider's signed
-/// transaction is the whole plan, so it runs without the registry and returns a transaction.
-export function planRequest(intent: object, feePayer: string, output: Output, frozen: boolean) {
-  const { spec: _spec, kind: _kind, ...planned } = intent as Record<string, unknown>;
+/// A plan's intents leave out `spec` and `kind`, which the plan states once.
+function planned(intent: object): object {
+  const { spec: _spec, kind: _kind, ...rest } = intent as Record<string, unknown>;
+
+  return rest;
+}
+
+/// The plan of `intents`, in the order that they run. A provider's signed transaction is the whole
+/// plan, so it runs without the registry and returns a transaction.
+export function planRequest(intents: object[], feePayer: string, output: Output, frozen: boolean) {
   const options = frozen
     ? { delivery: "builtOnly" }
     : output === "instructions"
@@ -84,6 +87,6 @@ export function planRequest(intent: object, feePayer: string, output: Output, fr
     kind: "plan",
     payers: { fee: feePayer },
     ...(options === null ? {} : { options }),
-    intents: [planned],
+    intents: intents.map(planned),
   };
 }

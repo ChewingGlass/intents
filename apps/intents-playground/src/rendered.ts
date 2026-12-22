@@ -1,4 +1,4 @@
-// The service's words for the form's latest plan: the display of its first intent and the sentence
+// The service's words for the form's latest plan: the display of each intent and the sentence
 // of each guarantee. The interface page shows them in place of its templates, so the page renders no
 // template itself.
 
@@ -9,6 +9,10 @@ import { useSyncExternalStore } from "react";
 export interface Rendered {
   /// The plan request, as JSON, that the service rendered.
   request: string;
+  intents: RenderedIntent[];
+}
+
+export interface RenderedIntent {
   display: string;
   guarantees: string[];
 }
@@ -23,8 +27,10 @@ export function keepRendered(request: string, answer: Answer): void {
 
   latest.set({
     request,
-    display: step.intents[0]?.display ?? "",
-    guarantees: step.intents.flatMap((planned) => planned.guarantees ?? []),
+    intents: step.intents.map(({ display, guarantees }) => ({
+      display,
+      guarantees: guarantees ?? [],
+    })),
   });
 }
 

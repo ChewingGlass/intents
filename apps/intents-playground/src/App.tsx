@@ -131,6 +131,10 @@ function InterfaceView({ listed, form, wallets, implementation, onPin }: Interfa
       implementation={implementation}
       candidatesError={form.matches.error === null ? null : describe(form.matches.error)}
       selected={form.selected}
+      earlier={form.earlier}
+      chaining={form.chaining}
+      onAddIntent={form.addIntent}
+      onRemoveLastIntent={form.removeLastIntent}
       onValue={form.setValue}
       onFeePayer={form.setFeePayer}
       onSelect={(candidate) => onPin(candidate.id)}

@@ -3,7 +3,13 @@
 // `POST /v1/vector-wallets/submit`, and the owner's transaction that carries the signed text.
 
 import { useEffect, useRef, useState } from "react";
-import { type Bunker, prepareText, sendOwnerTransaction, signText } from "@/bunker";
+import {
+  type Bunker,
+  type PreparedText,
+  prepareText,
+  sendOwnerTransaction,
+  signText,
+} from "@/bunker";
 import {
   type BunkerAction,
   type BunkerCall,
@@ -14,6 +20,7 @@ import {
 } from "@/bunker-run";
 import { Snippets } from "@/components/Code";
 import { Card, ErrorView, OutcomeHead, RunButton, timed } from "@/components/Console";
+import { Estimates } from "@/components/Plan";
 import { explorerUrl, shortAddress } from "@/known";
 import { useConnectedWallet } from "@/queries";
 import { prepareTextSnippets, submitTextSnippets } from "@/snippets";
@@ -196,9 +203,7 @@ function ActionCard(props: {
           title="signMessage, then POST /v1/vector-wallets/submit"
           host="your wallet"
         >
-          {prepared !== null && (
-            <SignedTextView text={prepared.reviewed.text} signer={prepared.prepared.signer} />
-          )}
+          {prepared !== null && <SignedTextView prepared={prepared} />}
           <Snippets snippets={submitTextSnippets(prepared?.prepared.preview ?? "")} />
           <RunButton
             label="Sign the text in your wallet"
@@ -222,8 +227,8 @@ function ActionCard(props: {
 }
 
 /// The text as the owner's wallet shows it, byte for byte, after the browser's review of it.
-function SignedTextView(props: { text: string; signer: string }) {
-  const bytes = new TextEncoder().encode(props.text).length;
+function SignedTextView({ prepared: { prepared, reviewed } }: { prepared: PreparedText }) {
+  const bytes = new TextEncoder().encode(reviewed.text).length;
 
   return (
     <div className="bunker-signs">
@@ -232,11 +237,12 @@ function SignedTextView(props: { text: string; signer: string }) {
           ✓ The browser checked this text against the chain.
         </span>
         <span className="section-sub">
-          {bytes} bytes of UTF-8, signed by {shortAddress(props.signer)}. The Vector wallet runs
+          {bytes} bytes of UTF-8, signed by {shortAddress(prepared.signer)}. The Vector wallet runs
           nothing else.
         </span>
       </div>
-      <pre className="bunker-text">{props.text}</pre>
+      <pre className="bunker-text">{reviewed.text}</pre>
+      <Estimates chained={prepared.chained ?? []} />
     </div>
   );
 }
@@ -248,10 +254,7 @@ function CallCard({ number, call }: { number: number; call: BunkerCall }) {
         <Card number={number} title="POST /v1/vector-wallets/prepare" host="intents service">
           <OutcomeHead outcome={call.outcome} okLabel="Prepared and reviewed" />
           {call.outcome.ok ? (
-            <SignedTextView
-              text={call.outcome.value.reviewed.text}
-              signer={call.outcome.value.prepared.signer}
-            />
+            <SignedTextView prepared={call.outcome.value} />
           ) : (
             <ErrorView error={call.outcome.error} />
           )}

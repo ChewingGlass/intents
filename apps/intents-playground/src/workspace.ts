@@ -8,11 +8,13 @@ import type {
   ListedInterface,
   Registry,
 } from "@intents/client/service";
+import type { ChainSource } from "@intents/command/chain";
 import { useMemo, useState } from "react";
 import type { Wallet } from "@/api";
+import { type Chaining, type EarlierIntent, useChaining } from "@/chained";
 import { type FormValues, intentInputs, intentJson, type Output, planRequest } from "@/intent";
 import { entryKind, type Suggestion } from "@/labels";
-import { useInterfaceForm, useMatches, useSuggestions } from "@/queries";
+import { useInterfaceForm, useInterfaceVersion, useMatches, useSuggestions } from "@/queries";
 
 /// The interface that the page opens on, when the registry lists it with a version.
 const FIRST_INTERFACE = "chewing.glass/token.transfer";
@@ -62,10 +64,12 @@ export function useIntentRequest(
   showUnapproved: boolean,
   output: Output
 ) {
+  const [earlier, setEarlier] = useState<EarlierIntent[]>([]);
   const [edits, setEdits] = useState<Record<string, FormValues>>({});
   const [chosenFeePayer, setChosenFeePayer] = useState<string | null>(null);
   const interfaceId = listed?.id ?? null;
   const document = useInterfaceForm(interfaceId, listed?.shown ?? null).data ?? null;
+  const definition = useInterfaceVersion(interfaceId, listed?.shown ?? null).data?.document ?? null;
   const suggestions = useSuggestions(document?.suggestions ?? null);
 
   // A new interface's form starts from defaults that work, and keeps what the user changed in it.
@@ -77,6 +81,7 @@ export function useIntentRequest(
     [document, wallets, suggestions, edits, interfaceId]
   );
 
+  const chaining = useChaining(definition, values, earlier);
   const feePayer = chosenFeePayer ?? walletNamed(wallets, "alice");
 
   const matches = useMatches(
@@ -85,7 +90,7 @@ export function useIntentRequest(
     document === null
       ? null
       : {
-          inputs: intentInputs(document, values),
+          inputs: intentInputs(document, values, pickedAs(chaining.picked, minimumOf)),
           payers: { fee: feePayer },
           all: showUnapproved,
         }
@@ -96,16 +101,16 @@ export function useIntentRequest(
     candidates?.find((candidate) => candidate.status === "applies") ??
     null;
 
-  const intent = useMemo(
-    () =>
-      listed === null || document === null ? {} : intentJson(listed, document, values, selected),
-    [listed, document, values, selected]
-  );
+  const inputs =
+    document === null ? {} : intentInputs(document, values, pickedAs(chaining.picked, readingOf));
+  const intent = listed === null ? {} : intentJson(listed, inputs, selected);
   const frozen = selected?.recipe === "remote transaction";
-  const request = useMemo(
-    () => planRequest(intent, feePayer, output, frozen),
-    [intent, feePayer, frozen, output]
-  );
+  const before = document?.read === true ? [] : earlier.map((member) => member.intent);
+  const request = planRequest([...before, intent], feePayer, output, frozen);
+  const addIntent =
+    definition === null || document?.read !== false || selected === null || frozen
+      ? null
+      : () => setEarlier([...earlier, { definition, inputs, intent }]);
 
   const setValue = (name: string, value: string) =>
     setEdits((previous) => ({
@@ -123,10 +128,21 @@ export function useIntentRequest(
     matches,
     candidates,
     selected,
-    intent,
     request,
+    earlier,
+    chaining,
+    addIntent,
+    removeLastIntent: () => setEarlier(earlier.slice(0, -1)),
   };
 }
+
+/// The value of each picked input: the reference in a plan, or the source's minimum in a match,
+/// which reads one intent alone.
+const pickedAs = (picked: Chaining["picked"], value: (source: ChainSource) => unknown) =>
+  Object.fromEntries(Object.entries(picked).map(([input, source]) => [input, value(source)]));
+
+const readingOf = ({ from }: ChainSource) => ({ from });
+const minimumOf = ({ minimum }: ChainSource) => minimum;
 
 function walletNamed(wallets: Wallet[], name: string): string {
   return wallets.find((wallet) => wallet.name === name)?.address ?? wallets[0]?.address ?? "";
