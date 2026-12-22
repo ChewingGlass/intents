@@ -128,6 +128,7 @@ impl HookedGuard {
         let program = find(&target.program)?;
         let config = find(&target.config)?;
         let counter = entry.counter.of(lookup.remaining).copied().ok_or(RegistryError::WrongGuardAccounts)?;
+        // allow-account-check: the scope names the guard program that owns the counter
         require!(counter.is_writable() && counter.owned_by(program.address()), RegistryError::WrongGuardAccounts);
 
         let registry = spec_address(&crate::ID);
@@ -145,6 +146,7 @@ fn tracked(remaining: &[AccountView], principal: &AccountView, counters: &[&Acco
         view.address() == principal.address() || counters.iter().any(|counter| counter.address() == view.address())
     };
 
+    // allow-account-check: the hook tracks each account that the call can change
     remaining.iter().filter(|view| view.is_writable() && !excluded(view)).fold(Vec::new(), |mut tracked, view| {
         if !tracked.iter().any(|seen: &AccountView| seen.address() == view.address()) {
             tracked.push(*view);

@@ -344,6 +344,7 @@ impl MintDecimals<'_> {
         let position = self.mints.iter().position(|known| known == mint).ok_or(Refusal::NoMint)?;
         let view = self.views.get(position).ok_or(Refusal::NoMint)?;
         let data = view.try_borrow().map_err(|_| Refusal::NoMint)?;
+        // allow-account-check: `mint_decimals` checks the owner against each token program
         let owner = intents_spec::Address(view.owner().to_bytes());
 
         mint_decimals(&spec_mint, Some(MintAccount { owner: &owner, data: &data })).ok_or(Refusal::NoMint)

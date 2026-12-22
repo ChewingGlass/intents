@@ -9,7 +9,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
-use intents_guards::{controlled_by, GuardedAccount, Meta};
+use intents_guards::{controlled_by, Meta};
 use intents_render::RelayLine;
 use intents_spec::builder::IndexedInstructions;
 use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind, Runs};
@@ -21,6 +21,7 @@ use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::execute::check_programs;
+use crate::verify::guards::guarded;
 use crate::verify::inner::check_signers;
 use crate::verify::program_recipe::{self, BuilderApproval, BuiltList, CalledRecipe, RentPayer};
 use crate::verify::registry::ApprovedRecipe;
@@ -211,12 +212,7 @@ impl DirectOp<'_> {
         let controlled = |meta: &Meta| -> Result<bool> {
             let view = find(self.passed, &meta.address).ok_or(RegistryError::WrongInstruction)?;
             let data = view.try_borrow()?;
-            let account = GuardedAccount {
-                address: meta.address,
-                owner: spec_address(view.owner()),
-                lamports: view.lamports(),
-                data: &data,
-            };
+            let account = guarded(&view, &data);
             let held = controlled_by(&account, &kinds, &owners).map_err(|_| RegistryError::AssertionsRefused)?;
 
             Ok(owners.contains(&meta.address) || held)

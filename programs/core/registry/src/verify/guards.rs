@@ -82,10 +82,11 @@ pub(super) fn evaluate<'v>(snapshot: &[u8], views: impl Iterator<Item = &'v Acco
     })
 }
 
-fn guarded<'d>(view: &AccountView, data: &'d [u8]) -> GuardedAccount<'d> {
+pub(super) fn guarded<'d>(view: &AccountView, data: &'d [u8]) -> GuardedAccount<'d> {
     GuardedAccount {
         address: spec_address(view.address()),
         owner: spec_address(view.owner()),
+        // allow-account-check: a guard reads an account of any program
         lamports: view.lamports(),
         data,
     }

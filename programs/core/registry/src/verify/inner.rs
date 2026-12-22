@@ -144,6 +144,7 @@ fn raise_writes(
             let view = view.ok_or(RegistryError::WrongInstruction)?;
             let payer = meta.address == *payers.fee || meta.address == *payers.rent;
 
+            // allow-account-check: the calling program chooses the accounts and their roles
             match view.is_writable() && !payer {
                 true => Ok(Meta { address: meta.address, role: meta.role.union(AccountRole::Writable) }),
                 false => Ok(meta),

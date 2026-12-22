@@ -63,6 +63,7 @@ impl<'a> ResultAccount<'a> {
 
         let view = table.get(position).ok_or(RegistryError::WrongRecipeAccount)?;
         let minimum = Rent::get()?.try_minimum_balance(RESULT_ACCOUNT_LEN)?;
+        // allow-account-check: the implementation names the account, which can be empty
         let topped_up = minimum.saturating_sub(view.lamports());
 
         if topped_up > 0 {
@@ -309,6 +310,7 @@ impl<'a> BuilderCall<'a> {
             bytemuck::try_from_bytes(pointer).map_err(|_| RegistryError::WrongResultAccount)?;
 
         let named = self.accounts.get(usize::from(pointer.account_index)).map(|view| view.address());
+        // allow-account-check: the implementation names the program that owns the account
         let owned = account.owned_by(&self.program) && account.data_len() == RESULT_ACCOUNT_LEN;
         let built_here = named == Some(account.address()) && pointer.kind.get() == Ok(ResultKind::Built);
         require!(owned && built_here, RegistryError::WrongResultAccount);

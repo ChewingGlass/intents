@@ -46,6 +46,7 @@ impl Chain for PassedAccounts<'_> {
         Some(AccountData {
             owner: bytemuck::try_from_bytes(view.owner().as_ref()).ok()?,
             data,
+            // allow-account-check: the engine reads any account that a recipe names
             lamports: view.lamports(),
         })
     }
