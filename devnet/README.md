@@ -94,9 +94,10 @@ node e2e/vector.mjs --funder <keypair> --service <url> --doppler
 ### Pauses
 
 Each text verifier has a pause account. The verifier's upgrade authority creates it once, and until
-it exists every Vector execute fails. The script skips an account that exists. Pass the multisig
-vault as `--pause-admin`. Omit `--pause-authority` to use the upgrade authority as the initial pause
-authority.
+it exists every Vector execute fails. Run this script before you finalize a verifier. A finalized
+program has no upgrade authority, so nothing can create its pause account later. The script skips an
+account that exists. Pass the multisig vault as `--pause-admin`. Omit `--pause-authority` to use the
+upgrade authority as the initial pause authority.
 
 The pause admin deploy changes the account layout of the registry config. Close and recreate the
 devnet registry config after the deploy. The programs have no instruction to close it.

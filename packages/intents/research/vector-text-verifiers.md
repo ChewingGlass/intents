@@ -347,11 +347,10 @@ owner's signature over the cancel text. A failed check is `CancelSignature`. A n
 or an extra account is `CancelArguments`.
 
 A relayed cancel puts a `Passthrough` of the wallet immediately after `Advance`. It signs as the
-system PDA and makes one call: a System transfer from the system PDA to a writable signer of the
-transaction. Any other call is `CancelNotAlone`. The pause account and the scope follow the
-signature inputs. The verifier refuses the cancel while paused, and refuses a scope that is shared,
-not `editable`, or guarded with `CancelRelayScope`. The `Relay:` line of the cancel text names the
-transfer's amount and recipient.
+system PDA and makes one call: a registry `execute` with no steps that pays the relay fee. Any other
+call is `CancelNotAlone`. The pause account and the scope follow the signature inputs. The verifier
+refuses the cancel while paused. The `Relay:` line of the cancel text names the fee's amount and
+recipient.
 
 The invocation's built count fixes the boundary inside each `Passthrough`.
 The verifier requires `end_intent` at that boundary. One SOL transfer may follow it, in a single
@@ -537,12 +536,9 @@ permits.
 An unpaid cancel does not read the scope. It runs nothing as the wallet, so the scope has nothing to
 check. An owner under a frozen scope with no entries can still cancel its unsent texts.
 
-A relayed cancel pays the relay fee from the vault, outside any registry check, so no guard counts
-it. The verifier accepts it only under an editable own scope with no guard. The owner's key is the
-authority of that scope, and an intent under it can pay any relay fee, so the fee gives the key
-little that it does not have. The verifier does not read the entries. An editable own scope whose
-entries permit no intent still lets a relayed cancel pay a fee. A shared,
-`narrowOnly`, `frozen` or guarded scope refuses a relayed cancel, and the owner sends an unpaid cancel.
+A relayed cancel pays the relay fee from the vault through a registry `execute` with no steps. The
+scope's guard counts the fee and can refuse it. No lock and no entry limits the fee, so a scope whose
+entries permit no intent still lets a relayed cancel pay it.
 
 **Rules.** Three rules of 4.7.2: `org:`, `interface:` and `impl:`. The `wrapper:` rule is deleted.
 The entry key is the SHA-256 of the rule, as 4.7.2 defines it, and the check reads the ids only from
@@ -800,7 +796,7 @@ pub struct ScopeLimit {
   the cancel text and a preview that `submit` finishes as it finishes an intent. Without `relay`,
   the payer signs and pays. With `relay`, the request names no payer. The text has a `Relay:` line,
   the vault pays the fee inside the signed text, and Kora sends the cancel. The service refuses a
-  relayed cancel when the scope is shared, not editable or guarded, or when the verifier is paused.
+  relayed cancel when the verifier is paused or when the vault cannot pay the fee.
   The refusal says to send an unpaid cancel, which has no such condition. Without `lane` the cancel
   moves the main nonce. The wallet's account menu has "Cancel unsent texts". The wallet
   renders the cancel text from the nonce that its own RPC reads. It reads the transaction with

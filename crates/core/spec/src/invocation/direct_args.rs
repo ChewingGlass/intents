@@ -1,6 +1,6 @@
 //! The borsh `DirectArgs` of the registry's `check_direct_v1`, which a direct op's `Verify` holds
 //! after its text. The registry decodes them with Anchor. The step's positions index the tail of
-//! `Verify`, its rent cap is zero, and it supplies no instruction and chains no input.
+//! `Verify`. It supplies no instruction and chains no input, and the registry ignores its rent cap.
 
 use alloc::vec::Vec;
 
