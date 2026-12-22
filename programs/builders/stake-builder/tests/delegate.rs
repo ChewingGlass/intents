@@ -171,7 +171,7 @@ fn a_zero_amount_is_refused() {
     let result = prepare(&setup.svm, &documents);
 
     let refusal = Refusal::ZeroAmount;
-    let expected = PlanError::Refused { code: refusal.code().into(), message: refusal.message().into() };
+    let expected = PlanError::Refused { code: refusal.text().code.into(), message: refusal.text().message.into() };
     assert_eq!(result.err(), Some(expected));
 }
 

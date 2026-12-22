@@ -217,7 +217,7 @@ fn a_due_update_of_a_long_validator_list_is_refused() {
     setup.svm.set_account(VALIDATOR_LIST, list).unwrap();
 
     let refusal = Refusal::PoolUpdateTooLarge;
-    let expected = PlanError::Refused { code: refusal.code().into(), message: refusal.message().into() };
+    let expected = PlanError::Refused { code: refusal.text().code.into(), message: refusal.text().message.into() };
     assert_eq!(plan(&setup).err(), Some(debug(expected)));
 }
 
@@ -228,7 +228,7 @@ fn a_zero_amount_is_refused() {
     let result = prepare(&setup.svm, &documents(&setup, 0, 0).unwrap());
 
     let refusal = Refusal::ZeroAmount;
-    let expected = PlanError::Refused { code: refusal.code().into(), message: refusal.message().into() };
+    let expected = PlanError::Refused { code: refusal.text().code.into(), message: refusal.text().message.into() };
     assert_eq!(result.err(), Some(expected));
 }
 

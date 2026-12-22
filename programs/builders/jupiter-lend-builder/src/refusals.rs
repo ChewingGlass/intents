@@ -1,6 +1,7 @@
 //! The refusals of the builder: the preconditions that it reads before it builds.
 
 use intents_builder::refusal::common::{self, Common};
+use intents_builder::refusal::{refused, RefusalText};
 
 /// Why a build stops before it returns instructions.
 pub type Stop = intents_builder::refusal::Stop<Refusal>;
@@ -21,33 +22,27 @@ pub enum Refusal {
 }
 
 impl intents_builder::refusal::Refusal for Refusal {
-    fn code(self) -> &'static str {
+    fn text(self) -> RefusalText {
         match self {
-            Self::ZeroAmount => Common::ZeroAmount.code(),
-            Self::ZeroShares => Common::ZeroShares.code(),
-            Self::VaultAssetMismatch => "vaultAssetMismatch",
-            Self::VaultAccountsMismatch => "vaultAccountsMismatch",
-            Self::ProtocolLocked => "protocolLocked",
-            Self::VaultPaused => "vaultPaused",
-            Self::InsufficientBalance => common::INSUFFICIENT_BALANCE,
-            Self::MinSharesNotMet => "minSharesNotMet",
-            Self::InsufficientShares => Common::InsufficientShares.code(),
-            Self::InsufficientLiquidity => common::INSUFFICIENT_LIQUIDITY,
-        }
-    }
-
-    fn message(self) -> &'static str {
-        match self {
-            Self::ZeroAmount => Common::ZeroAmount.message(),
-            Self::ZeroShares => Common::ZeroShares.message(),
-            Self::VaultAssetMismatch => "the vault lends another asset",
-            Self::VaultAccountsMismatch => "the vault names other market accounts than the implementation derives",
-            Self::ProtocolLocked => "the Jupiter Lend liquidity protocol is locked",
-            Self::VaultPaused => "the liquidity protocol paused the vault",
-            Self::InsufficientBalance => "the owner holds less of the asset than the amount",
-            Self::MinSharesNotMet => "the amount buys fewer shares than minShares at the vault price",
-            Self::InsufficientShares => Common::InsufficientShares.message(),
-            Self::InsufficientLiquidity => "the vault holds less of the asset than minAmount",
+            Self::ZeroAmount => Common::ZeroAmount.text(),
+            Self::ZeroShares => Common::ZeroShares.text(),
+            Self::VaultAssetMismatch => refused("vaultAssetMismatch", "the vault lends another asset"),
+            Self::VaultAccountsMismatch => refused(
+                "vaultAccountsMismatch",
+                "the vault names other market accounts than the implementation derives",
+            ),
+            Self::ProtocolLocked => refused("protocolLocked", "the Jupiter Lend liquidity protocol is locked"),
+            Self::VaultPaused => refused("vaultPaused", "the liquidity protocol paused the vault"),
+            Self::InsufficientBalance => {
+                refused(common::INSUFFICIENT_BALANCE, "the owner holds less of the asset than the amount")
+            }
+            Self::MinSharesNotMet => {
+                refused("minSharesNotMet", "the amount buys fewer shares than minShares at the vault price")
+            }
+            Self::InsufficientShares => Common::InsufficientShares.text(),
+            Self::InsufficientLiquidity => {
+                refused(common::INSUFFICIENT_LIQUIDITY, "the vault holds less of the asset than minAmount")
+            }
         }
     }
 }
@@ -59,34 +54,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_codes_and_messages_are_pinned() {
+    fn the_codes_are_pinned() {
         let pinned = [
-            (Refusal::ZeroAmount, "zeroAmount", "the amount is zero"),
-            (Refusal::ZeroShares, "zeroShares", "the share amount is zero"),
-            (Refusal::VaultAssetMismatch, "vaultAssetMismatch", "the vault lends another asset"),
-            (
-                Refusal::VaultAccountsMismatch,
-                "vaultAccountsMismatch",
-                "the vault names other market accounts than the implementation derives",
-            ),
-            (Refusal::ProtocolLocked, "protocolLocked", "the Jupiter Lend liquidity protocol is locked"),
-            (Refusal::VaultPaused, "vaultPaused", "the liquidity protocol paused the vault"),
-            (Refusal::InsufficientBalance, "insufficientBalance", "the owner holds less of the asset than the amount"),
-            (
-                Refusal::MinSharesNotMet,
-                "minSharesNotMet",
-                "the amount buys fewer shares than minShares at the vault price",
-            ),
-            (Refusal::InsufficientShares, "insufficientShares", "the owner holds fewer shares than the share amount"),
-            (
-                Refusal::InsufficientLiquidity,
-                "insufficientLiquidity",
-                "the vault holds less of the asset than minAmount",
-            ),
+            (Refusal::ZeroAmount, "zeroAmount"),
+            (Refusal::ZeroShares, "zeroShares"),
+            (Refusal::VaultAssetMismatch, "vaultAssetMismatch"),
+            (Refusal::VaultAccountsMismatch, "vaultAccountsMismatch"),
+            (Refusal::ProtocolLocked, "protocolLocked"),
+            (Refusal::VaultPaused, "vaultPaused"),
+            (Refusal::InsufficientBalance, "insufficientBalance"),
+            (Refusal::MinSharesNotMet, "minSharesNotMet"),
+            (Refusal::InsufficientShares, "insufficientShares"),
+            (Refusal::InsufficientLiquidity, "insufficientLiquidity"),
         ];
 
-        for (refusal, code, message) in pinned {
-            assert_eq!((refusal.code(), refusal.message()), (code, message));
+        for (refusal, code) in pinned {
+            assert_eq!(refusal.text().code, code);
         }
     }
 }

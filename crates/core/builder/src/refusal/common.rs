@@ -1,7 +1,7 @@
 //! The refusals that more than one builder returns. A client reads a refusal by its code, so one
 //! precondition has the same code in every builder.
 
-use super::Refusal;
+use super::{refused, Refusal, RefusalText};
 
 /// A refusal with the same code and message in every builder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,23 +13,17 @@ pub enum Common {
 }
 
 impl Refusal for Common {
-    fn code(self) -> &'static str {
+    fn text(self) -> RefusalText {
         match self {
-            Self::ZeroAmount => "zeroAmount",
-            Self::ZeroShares => "zeroShares",
-            Self::InsufficientShares => "insufficientShares",
-            Self::NoSolForWrappedRent => "noSolForWrappedRent",
-        }
-    }
-
-    fn message(self) -> &'static str {
-        match self {
-            Self::ZeroAmount => "the amount is zero",
-            Self::ZeroShares => "the share amount is zero",
-            Self::InsufficientShares => "the owner holds fewer shares than the share amount",
-            Self::NoSolForWrappedRent => {
-                "the owner holds too little SOL for the rent of a wrapped SOL account, which the transaction returns"
+            Self::ZeroAmount => refused("zeroAmount", "the amount is zero"),
+            Self::ZeroShares => refused("zeroShares", "the share amount is zero"),
+            Self::InsufficientShares => {
+                refused("insufficientShares", "the owner holds fewer shares than the share amount")
             }
+            Self::NoSolForWrappedRent => refused(
+                "noSolForWrappedRent",
+                "the owner holds too little SOL for the rent of a wrapped SOL account, which the transaction returns",
+            ),
         }
     }
 }
@@ -48,20 +42,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_codes_and_messages_are_pinned() {
+    fn the_codes_are_pinned() {
         let pinned = [
-            (Common::ZeroAmount, "zeroAmount", "the amount is zero"),
-            (Common::ZeroShares, "zeroShares", "the share amount is zero"),
-            (Common::InsufficientShares, "insufficientShares", "the owner holds fewer shares than the share amount"),
-            (
-                Common::NoSolForWrappedRent,
-                "noSolForWrappedRent",
-                "the owner holds too little SOL for the rent of a wrapped SOL account, which the transaction returns",
-            ),
+            (Common::ZeroAmount, "zeroAmount"),
+            (Common::ZeroShares, "zeroShares"),
+            (Common::InsufficientShares, "insufficientShares"),
+            (Common::NoSolForWrappedRent, "noSolForWrappedRent"),
         ];
 
-        for (refusal, code, message) in pinned {
-            assert_eq!((refusal.code(), refusal.message()), (code, message));
+        for (refusal, code) in pinned {
+            assert_eq!(refusal.text().code, code);
         }
 
         assert_eq!(

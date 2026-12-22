@@ -102,7 +102,7 @@ fn landed_values(
 }
 
 fn refused(code: Refusal) -> Option<PlanError> {
-    Some(PlanError::Refused { code: code.code().into(), message: code.message().into() })
+    Some(PlanError::Refused { code: code.text().code.into(), message: code.text().message.into() })
 }
 
 #[test]

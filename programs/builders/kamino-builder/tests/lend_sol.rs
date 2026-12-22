@@ -131,7 +131,7 @@ fn programs(plan: &Plan) -> Vec<String> {
 }
 
 fn refused(code: Refusal) -> Option<PlanError> {
-    Some(PlanError::Refused { code: code.code().into(), message: code.message().into() })
+    Some(PlanError::Refused { code: code.text().code.into(), message: code.text().message.into() })
 }
 
 fn lamports(svm: &anchor_v2_testing::litesvm::LiteSVM, address: &Address) -> u64 {
