@@ -10,7 +10,9 @@ use std::num::NonZeroU64;
 use intents_engine::{blank_private_inputs, find_program_address, Chain, Payers, Recipe, Rent};
 use intents_guards::{guarded_addresses, span_signers, Guard, GuardedAccount, Meta};
 use intents_spec::builder::RESULT_ACCOUNT_LEN;
-use intents_spec::invocation::execute_args::{AccountCount, AccountSlot, ExecuteArgsView, GuardView, StepView};
+use intents_spec::invocation::execute_args::{
+    AccountCount, AccountSlot, ChainedInputV1, ExecuteArgsView, GuardView, StepView,
+};
 use intents_spec::registry::guard_hook::executor_seeds;
 use intents_spec::registry::scope::{Enforcement, Scope, GUARD_COUNTER_SEED};
 use intents_spec::{AccountRole, AccountV1, Address, Index, RecipeKind};
@@ -27,6 +29,7 @@ pub(crate) const PLACEHOLDER_RENT_CAP: u64 = u64::MAX;
 #[derive(Clone, Debug)]
 pub(crate) struct ExecuteStep {
     intent: Vec<u8>,
+    chained: Vec<ChainedInputV1>,
     outputs: Vec<u8>,
     bumps: Vec<u8>,
     builder_bumps: Vec<u8>,
@@ -70,6 +73,7 @@ impl ResultTopUp {
 pub(crate) struct StepInputs<'s, 'a> {
     pub(crate) recipe: &'s Recipe<'a>,
     pub(crate) intent: &'s [u8],
+    pub(crate) chained: &'s [ChainedInputV1],
     pub(crate) built: &'s Built,
     pub(crate) extra_accounts: &'s [Address],
     pub(crate) rent_cap: u64,
@@ -108,6 +112,7 @@ impl StepInputs<'_, '_> {
 
         Ok(ExecuteStep {
             intent,
+            chained: self.chained.to_vec(),
             outputs: self.built.outputs.clone(),
             bumps: self.recipe.bumps()?.as_slice().to_vec(),
             builder_bumps: self.built.builder_bumps.clone(),
@@ -268,7 +273,7 @@ impl ExecuteStep {
             supplied: &self.supplied,
             nested_calls: &self.nested_calls,
             builder_program_data: self.builder_program_data,
-            chained: None,
+            chained: (!self.chained.is_empty()).then_some(self.chained.as_slice()),
         }
     }
 }

@@ -1,5 +1,6 @@
 use super::*;
 use intents_compiler::Catalog;
+use intents_planner::Estimates;
 use intents_spec::Address;
 
 #[test]
@@ -26,7 +27,7 @@ fn plans_an_spl_transfer_over_rpc() {
         .unwrap();
     let plan = catalog.compile_plan(include_str!("../../../../fixtures/plans/mainnet/usdc-transfer.json")).unwrap();
 
-    let prepared = Client::new(url).prepare(&plan_request(&plan)).unwrap();
+    let prepared = Client::new(url).prepare(&plan_request(&plan, &Estimates::default())).unwrap();
 
     assert_eq!(prepared.plan.intents[0].span.len(), 2);
     assert_eq!(prepared.compiled.unwrap().message.version(), MessageVersion::V1);

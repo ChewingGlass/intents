@@ -160,7 +160,8 @@ impl<'a> Recipe<'a> {
     }
 
     /// [`Recipe::parse`] for an intent whose amounts are placeholders, which no amount bound checks.
-    /// Only a client that finds an output before it knows the amounts uses it.
+    /// A client that finds an output before it knows the amounts uses it, and a reader of an
+    /// intent that landed.
     #[cfg(not(target_os = "solana"))]
     pub fn parse_unbounded(
         interface: &'a [u8],

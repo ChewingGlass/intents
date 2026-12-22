@@ -4,7 +4,7 @@
 use base64::Engine as _;
 use serde_json::{json, Value};
 
-use intents_planner::{Instruction, Plan, PlannedIntent, VerifiedTransaction};
+use intents_planner::{ChainedAmount, Instruction, Plan, PlannedIntent, VerifiedTransaction};
 use intents_spec::Address;
 
 use intents_planner::json::verified_json;
@@ -81,6 +81,7 @@ fn simulation_json(plan: &Plan) -> Value {
 pub fn intent_json(intent: &PlannedIntent) -> Value {
     json!({
         "intent": base64(&intent.intent),
+        "chained": intent.chained.iter().map(chained_json).collect::<Value>(),
         "display": intent.display,
         "guarantees": intent.guarantees,
         "digests": { "interface": digest(&intent.digests.interface), "implementation": digest(&intent.digests.implementation) },
@@ -99,6 +100,16 @@ pub fn intent_json(intent: &PlannedIntent) -> Value {
             .iter()
             .map(|kept| json!({ "name": kept.name, "kind": kept.kind, "value": kept.value }))
             .collect::<Vec<_>>(),
+    })
+}
+
+/// An input that spends what an earlier intent adds. `from` is the reference that the owner signs.
+/// `estimate` is what the simulation added, in base units, and no signed byte holds it.
+fn chained_json(chained: &ChainedAmount) -> Value {
+    json!({
+        "input": chained.input,
+        "from": { "intent": u8::from(chained.reference.step), "output": chained.output },
+        "estimate": { "amount": chained.estimate.to_string(), "mint": base58(&chained.mint) },
     })
 }
 

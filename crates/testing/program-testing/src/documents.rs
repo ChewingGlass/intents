@@ -1,5 +1,5 @@
 use intents_compiler::{Catalog, CompiledIntent};
-use intents_planner::{Delivery, IntentDocuments, Payers, PlanRequest};
+use intents_planner::{ChainedInputV1, Delivery, Estimates, IntentDocuments, Payers, PlanRequest};
 use intents_spec::Address;
 
 use crate::ORGANIZATIONS;
@@ -12,6 +12,8 @@ pub struct Documents {
     pub fee_payer: Address,
     pub rent_payer: Address,
     pub delivery: Delivery,
+    pub chained: Vec<ChainedInputV1>,
+    pub estimates: Estimates,
 }
 
 impl Documents {
@@ -56,6 +58,8 @@ impl Documents {
             fee_payer: Address(fee_payer.to_bytes()),
             rent_payer: Address(fee_payer.to_bytes()),
             delivery: Delivery::Registry,
+            chained: compiled.chained,
+            estimates: Estimates::default(),
         }
     }
 
@@ -83,6 +87,7 @@ impl Documents {
             principal: None,
             issued_at: 0,
             relay_fee: None,
+            estimates: &self.estimates,
         }
     }
 
@@ -92,6 +97,7 @@ impl Documents {
             implementation: &self.implementation,
             intent: &self.intent,
             nested: &[],
+            chained: &self.chained,
         }
     }
 }

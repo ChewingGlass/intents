@@ -8,7 +8,7 @@ use intents_chain::{CachedRpc, Freshness};
 use intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
 use intents_planner::{render_landed_call, AccountMap, LandedCall, LandedCallStep, Name, RenderedCall};
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
-use intents_spec::{Address, Intent};
+use intents_spec::{Address, Intent, Interface};
 
 use crate::registry::VersionChoice;
 use crate::ServiceError;
@@ -138,7 +138,7 @@ fn documents_and_publishers(calls: &[IntentCall<'_>]) -> Vec<Address> {
     addresses
 }
 
-fn version(kind: DocumentKind, id: &DocumentIdV1) -> VersionChoice {
+pub(super) fn version(kind: DocumentKind, id: &DocumentIdV1) -> VersionChoice {
     VersionChoice { kind, organization: id.publisher, name_hash: id.name_hash, version: id.version }
 }
 
@@ -168,7 +168,8 @@ pub(super) fn intent_json(
     intent
 }
 
-/// The intent with its interface and implementation by name and version, and its inputs by name.
+/// The intent with its interface and implementation by name and version, and its inputs by name. An
+/// input that reads an earlier intent is the reference that a plan request holds.
 fn decompiled(call: &LandedCall<'_>, accounts: &AccountMap) -> Result<Value, String> {
     let intent = Intent::parse(call.intent()).map_err(|error| error.to_string())?;
     let document = |kind, id: &DocumentIdV1| {
@@ -189,5 +190,30 @@ fn decompiled(call: &LandedCall<'_>, accounts: &AccountMap) -> Result<Value, Str
         .collect();
     let documents = IntentDocumentBytes { interface: &interface, implementation: &implementation };
 
-    decompile_intent(call.intent(), documents, &organizations).map_err(|error| error.to_string())
+    let mut intent = decompile_intent(call.intent(), documents, &organizations).map_err(|error| error.to_string())?;
+
+    if let Some(inputs) = intent.get_mut("inputs").and_then(Value::as_object_mut) {
+        inputs.extend(references(call, &interface, accounts)?);
+    }
+
+    Ok(intent)
+}
+
+/// Each chained input by name, as `{ "from": { "intent", "output" } }`.
+fn references(call: &LandedCall<'_>, interface: &[u8], accounts: &AccountMap) -> Result<Vec<(String, Value)>, String> {
+    let texts = call.chained_texts(accounts).map_err(|error| error.to_string())?;
+    let texts = texts.ok_or("the interface of an earlier intent is not on the chain")?;
+    let interface = Interface::parse(interface).map_err(|error| error.to_string())?;
+    let inputs = interface.inputs().map_err(|error| error.to_string())?;
+
+    texts
+        .into_iter()
+        .map(|text| {
+            let input = inputs.get(usize::from(text.input)).ok_or("a chained input is not in the interface")?;
+            let name = interface.text(input.name).map_err(|error| error.to_string())?;
+            let name = std::str::from_utf8(name).map_err(|error| error.to_string())?;
+
+            Ok((name.to_owned(), json!({ "from": { "intent": text.step, "output": text.output } })))
+        })
+        .collect()
 }

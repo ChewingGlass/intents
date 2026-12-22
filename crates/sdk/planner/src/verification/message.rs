@@ -1,4 +1,5 @@
 use intents_engine::{Chain, Payers, Recipe, Resolution};
+use intents_spec::invocation::execute_args::ChainedInputV1;
 use intents_spec::wire::DocumentKind;
 use intents_spec::{Address, Intent, RecipeKind};
 
@@ -74,18 +75,19 @@ pub(super) fn part<C: Chain>(
     let interface_version = account(verify, INTERFACE_VERSION)?;
     let implementation_version = account(verify, IMPLEMENTATION_VERSION)?;
 
-    let (Some(interface), Some(implementation)) =
-        (chain.account(&interface_version), chain.account(&implementation_version))
+    let (Some(interface), Some(implementation), Some(chained)) =
+        (chain.account(&interface_version), chain.account(&implementation_version), verify.chained_texts(chain)?)
     else {
-        return Ok(Part::Missing(vec![interface_version, implementation_version]));
+        let sources = verify.chained.iter().map(|source| source.interface_version);
+
+        return Ok(Part::Missing([interface_version, implementation_version].into_iter().chain(sources).collect()));
     };
 
     let interface = document(&interface_version, &interface, DocumentKind::Interface, intent.interface())?;
     let implementation =
         document(&implementation_version, &implementation, DocumentKind::Implementation, intent.implementation())?;
     let whole = whole.ok_or(VerifyError::BadExecute(verify.position))?;
-    let mut recipe = Recipe::parse(interface, implementation, whole, payers).map_err(PlanError::from)?;
-    state_recipe_accounts(&mut recipe, verify)?;
+    let mut recipe = verify.recipe(interface, implementation, whole, payers)?;
 
     if let Resolution::Missing(missing) = recipe.resolve(chain).map_err(PlanError::from)? {
         return Ok(Part::Missing(missing.addresses().copied().collect()));
@@ -106,8 +108,13 @@ pub(super) fn part<C: Chain>(
         NestedText::Rendered(nested) => nested.text,
     };
 
-    let values =
-        Values { outputs: verify.outputs, nested: nested.as_deref(), names: &names, ..Values::new(&recipe, chain) };
+    let values = Values {
+        outputs: verify.outputs,
+        nested: nested.as_deref(),
+        names: &names,
+        chained: &chained,
+        ..Values::new(&recipe, chain)
+    };
 
     let missing: Vec<Address> = values
         .message_accounts()
@@ -139,6 +146,7 @@ pub struct PassedStep<'a> {
     pub intent: &'a [u8],
     pub rent_payer: Address,
     pub nested: Vec<&'a [u8]>,
+    pub chained: Vec<ChainedInputV1>,
 }
 
 /// Reads each step of `execute`.
@@ -164,7 +172,12 @@ fn step_supplied(verify: &DecodedVerify<'_>) -> Result<Vec<crate::Instruction>, 
 }
 
 fn passed_step<'a>(verify: &DecodedVerify<'a>) -> Result<PassedStep<'a>, VerifyError> {
-    Ok(PassedStep { intent: verify.intent, rent_payer: account(verify, RENT_PAYER)?, nested: verify.nested.clone() })
+    Ok(PassedStep {
+        intent: verify.intent,
+        rent_payer: account(verify, RENT_PAYER)?,
+        nested: verify.nested.clone(),
+        chained: verify.chained_inputs(),
+    })
 }
 
 fn recipe_part<C: Chain>(

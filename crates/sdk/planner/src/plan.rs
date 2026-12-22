@@ -1,9 +1,10 @@
 use core::ops::Range;
+use intents_spec::invocation::execute_args::ChainedInputV1;
 use intents_spec::{Address, Index, ValueRef};
 
 use intents_engine::{Chain, Recipe};
 
-use intents_render::{base58, network_name, sol, Column, MessagePart, Values};
+use intents_render::{base58, network_name, sol, ChainedText, Column, MessagePart, Values};
 
 use crate::simulation::StagedBuild;
 use crate::{AccountMeta, FrozenTransaction, Instruction, PlanError, RequiredSignature, SignerRole, Transaction};
@@ -31,6 +32,8 @@ pub struct PlannedIntent {
     /// The whole intent document. A private intent goes onchain with its private inputs blanked,
     /// so a signer's verifier reads its message from this.
     pub intent: Vec<u8>,
+    /// The inputs that `intent` states as zero, because each one takes what an earlier intent adds.
+    pub chained: Vec<ChainedAmount>,
     /// The intent's canonical text without rent, as the registry renders it.
     pub text: String,
     /// The amount mints and document publishers that the renderer reads.
@@ -63,6 +66,24 @@ pub struct PlannedIntent {
     pub signer_inputs: Vec<SignerInput>,
     /// Each output that names a label kind, with its value, so a client can keep the account.
     pub kept_outputs: Vec<KeptOutput>,
+}
+
+/// An input that takes a landed output of an earlier intent. `execute` gives it the amount that lands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChainedAmount {
+    pub reference: ChainedInputV1,
+    pub input: String,
+    pub output: String,
+    /// The mint of the amount, and the System address for SOL.
+    pub mint: Address,
+    /// What the simulation added. The landed amount can differ, so no signed byte holds this.
+    pub estimate: u64,
+}
+
+impl ChainedAmount {
+    pub(crate) fn text(&self) -> ChainedText<'_> {
+        ChainedText { input: self.reference.input, output: &self.output, step: self.reference.step.into() }
+    }
 }
 
 /// An output that the interface gives a label kind, such as a new multisig, and its value as text.

@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use serde_json::Value;
 
 use intents_client::{json, plan_request, Client, ClientError};
-use intents_planner::{BoundOutputSearch, BoundOutputStep, Payers, PlanError};
+use intents_planner::{BoundOutputSearch, BoundOutputStep, Estimates, Payers, PlanError};
 
 use intents_compiler::diagnostic::Report;
 use intents_compiler::{
@@ -81,7 +81,8 @@ pub fn run(args: &PrepareArgs) -> Result<Outcome, String> {
         }
     };
 
-    let plan_request = plan_request(&request);
+    let estimates = Estimates::default();
+    let plan_request = plan_request(&request, &estimates);
     let prepared = match request.output {
         PlanOutput::Transaction => client.prepare(&plan_request),
         PlanOutput::Instructions => client.prepare_instructions(&plan_request),

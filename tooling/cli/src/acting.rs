@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 use intents_client::json::{base58, from_hex};
 use intents_client::{plan_request, set_stated_signers, Client, Keypair, Signer as _};
 use intents_compiler::{decompile_implementation, decompile_interface, Catalog, IdRange, Organizations};
-use intents_planner::{outputs_json, Funder, ReadRequest};
+use intents_planner::{outputs_json, Estimates, Funder, ReadRequest};
 use intents_spec::{Address, Interface};
 
 use crate::lint::publisher;
@@ -122,7 +122,8 @@ impl Actor<'_> {
         set_stated_signers(self.catalog, &mut request)?;
         let text = request.to_string();
         let plan = self.catalog.compile_plan(&text).map_err(|report| report.render("the request", &text))?;
-        let mut planner_request = plan_request(&plan);
+        let estimates = Estimates::default();
+        let mut planner_request = plan_request(&plan, &estimates);
 
         if let Some(first) = planner_request.intents.first_mut() {
             first.nested = stored;

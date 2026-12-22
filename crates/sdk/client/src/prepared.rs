@@ -1,7 +1,7 @@
 use solana_hash::Hash;
 
 use intents_compiler::CompiledPlan;
-use intents_planner::{IntentDocuments, Payers, Plan, PlanError, PlanRequest};
+use intents_planner::{Estimates, IntentDocuments, Payers, Plan, PlanError, PlanRequest};
 
 use crate::{ClientError, MessageVersion, WireMessage};
 /// A plan, with its transaction compiled for the signers when the request asks for one.
@@ -49,8 +49,8 @@ pub fn instructions_only(plan: Plan) -> Result<Prepared, ClientError> {
     Ok(Prepared { plan, compiled: None })
 }
 
-/// The planner's request for a compiled plan request.
-pub fn plan_request<'a>(request: &'a CompiledPlan<'_>) -> PlanRequest<'a> {
+/// The planner's request for a compiled plan request. `estimates` is an empty store.
+pub fn plan_request<'a>(request: &'a CompiledPlan<'_>, estimates: &'a Estimates) -> PlanRequest<'a> {
     PlanRequest {
         intents: request
             .intents
@@ -60,6 +60,7 @@ pub fn plan_request<'a>(request: &'a CompiledPlan<'_>) -> PlanRequest<'a> {
                 implementation: &intent.implementation.bytes,
                 intent: &intent.bytes,
                 nested: &[],
+                chained: &intent.chained,
             })
             .collect(),
         payers: Payers { fee: &request.payers.fee, rent: &request.payers.rent },
@@ -72,5 +73,6 @@ pub fn plan_request<'a>(request: &'a CompiledPlan<'_>) -> PlanRequest<'a> {
         principal: None,
         issued_at: 0,
         relay_fee: None,
+        estimates,
     }
 }

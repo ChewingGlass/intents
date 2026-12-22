@@ -8,7 +8,9 @@
     reason = "the fixtures panic like the tests that call them"
 )]
 
-use anchor_v2_testing::Signer;
+use anchor_lang::Address;
+use anchor_v2_testing::litesvm::LiteSVM;
+use anchor_v2_testing::{Keypair, Signer};
 use intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction, Plan};
 use intents_program_testing::{definitions, prepare};
 use intents_render::{bundle_text, RelayLine, StepText};
@@ -83,27 +85,38 @@ impl Rendered {
         self.check_calls(calls, form, text)
     }
 
-    /// Calls `check_render_v1` with `calls` over the accounts that they name, each readonly.
     pub fn check_calls<'i>(
         &mut self,
         calls: impl ExactSizeIterator<Item = &'i Instruction>,
         form: BundleForm,
         text: &str,
     ) -> Result<(), Failure> {
-        let writer = IndexedInstructionsWriter::new(Vec::new(), calls).map_err(|error| failure(error.to_string()))?;
-        let readonly = |address: &intents_spec::Address| AccountMeta { address: *address, role: AccountRole::Readonly };
-        let principal = spec_address(&self.setup.from.pubkey());
-        let data = check_render_data(&principal, form, &writer.bytes, text.as_bytes())
-            .map_err(|error| failure(format!("{error:?}")))?;
-        let check = Instruction {
-            program: spec_address(&registry::ID),
-            accounts: writer.addresses.iter().map(readonly).collect(),
-            data,
-        };
-        let plan = single_plan(spec_address(&self.setup.fee_payer.pubkey()), check);
-
-        send_plan(&mut self.setup.svm, &plan, &[&self.setup.fee_payer]).map(drop)
+        check_calls(&mut self.setup.svm, &self.setup.fee_payer, &self.setup.from.pubkey(), calls, form, text)
     }
+}
+
+/// Calls `check_render_v1` for `principal`, with `calls` over the accounts that they name, each
+/// readonly.
+pub fn check_calls<'i>(
+    svm: &mut LiteSVM,
+    fee_payer: &Keypair,
+    principal: &Address,
+    calls: impl ExactSizeIterator<Item = &'i Instruction>,
+    form: BundleForm,
+    text: &str,
+) -> Result<(), Failure> {
+    let writer = IndexedInstructionsWriter::new(Vec::new(), calls).map_err(|error| failure(error.to_string()))?;
+    let readonly = |address: &intents_spec::Address| AccountMeta { address: *address, role: AccountRole::Readonly };
+    let data = check_render_data(&spec_address(principal), form, &writer.bytes, text.as_bytes())
+        .map_err(|error| failure(format!("{error:?}")))?;
+    let check = Instruction {
+        program: spec_address(&registry::ID),
+        accounts: writer.addresses.iter().map(readonly).collect(),
+        data,
+    };
+    let plan = single_plan(spec_address(&fee_payer.pubkey()), check);
+
+    send_plan(svm, &plan, &[fee_payer]).map(drop)
 }
 
 fn now() -> u64 {

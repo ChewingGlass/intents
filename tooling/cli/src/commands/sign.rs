@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use intents_client::{json, plan_request, remote, Client, Keypair, MessageVersion, Signer, WireMessage};
 use intents_planner::json::presigned_from_json;
-use intents_planner::{Budget, ProviderSignature, Transaction, VerifiedTransaction};
+use intents_planner::{Budget, Estimates, ProviderSignature, Transaction, VerifiedTransaction};
 use intents_spec::Address;
 
 use crate::args::{address, keypair, rpc_url};
@@ -235,7 +235,11 @@ fn reviewed(plan: PlanFile, client: &Client, policy: &ReviewPolicy<'_>) -> Resul
 
     let compiled_request = catalog.compile_plan(&text).map_err(|report| report.render("request", &text))?;
     let verified = client
-        .verify_provider_transaction(&plan_request(&compiled_request), &plan.compiled, plan.presigned)
+        .verify_provider_transaction(
+            &plan_request(&compiled_request, &Estimates::default()),
+            &plan.compiled,
+            plan.presigned,
+        )
         .map_err(|error| error.to_string())?;
 
     let matches = verified.message() == plan.message;

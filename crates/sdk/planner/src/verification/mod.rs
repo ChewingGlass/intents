@@ -14,6 +14,7 @@ use intents_spec::Address;
 use crate::shielded::ShieldedSpend;
 use intents_render::MessagePart;
 
+mod chained;
 mod decode;
 mod error;
 mod landed_call;
@@ -24,7 +25,7 @@ mod transaction;
 pub use error::VerifyError;
 pub use landed_call::{render_landed_call, render_review_call, LandedCall, LandedCallStep, RenderedCall};
 pub use message::{passed_steps, supplied_instructions, PassedStep};
-pub use movement::{MovementDirection, ReviewedMovement};
+pub use movement::{MovementAmount, MovementDirection, ReviewedMovement};
 pub use transaction::verify_transaction;
 /// A step's accounts as the verifier reads them: the fee payer, the rent payer, the two indexes,
 /// the two versions, then the recipe's accounts, with the nested intent's documents last.
@@ -82,6 +83,7 @@ struct DecodedVerify<'t> {
     /// The instructions of a remote or a shielded recipe, as `IndexedInstructions` over the recipe's
     /// accounts.
     supplied: &'t [u8],
+    chained: Vec<chained::ChainedSource<'t>>,
     recipe_accounts: RecipeAccounts,
 }
 

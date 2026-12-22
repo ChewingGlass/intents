@@ -25,15 +25,15 @@ use crate::token::{associated_token_account, set_token_account, token_amount};
 
 const BUILDERS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../builders");
 const DEPLOY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/deploy");
-const NATIVE: &str = "11111111111111111111111111111111";
-const USDC: Address = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
-const JITO_SOL: Address = Address::from_str_const("J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn");
-const JITO_POOL: &str = "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb";
-const SOL_USDC_POOL: &str = "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE";
+pub const NATIVE: &str = "11111111111111111111111111111111";
+pub const USDC: Address = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+pub const JITO_SOL: Address = Address::from_str_const("J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn");
+pub const JITO_POOL: &str = "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb";
+pub const SOL_USDC_POOL: &str = "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE";
 /// The epoch in which the stake pool's fixture is up to date. A stake in a later epoch also updates
 /// the pool, and the two intents then name more accounts than a transaction takes.
 const POOL_EPOCH: u64 = 1_226;
-const USDC_UNIT: u64 = 1_000_000;
+pub const USDC_UNIT: u64 = 1_000_000;
 
 /// A deployed program: its address, then its crate under `builders` and the file of its fixture, or
 /// its file in the deploy folder.
@@ -58,16 +58,16 @@ impl Deployed {
 }
 
 /// Whether the state after a transaction replaces the state before it.
-enum Kept {
+pub enum Kept {
     Yes,
     No,
 }
 
-struct Wallets {
-    svm: LiteSVM,
-    catalog: Catalog,
-    fee_payer: Keypair,
-    owner: Keypair,
+pub struct Wallets {
+    pub svm: LiteSVM,
+    pub catalog: Catalog,
+    pub fee_payer: Keypair,
+    pub owner: Keypair,
 }
 
 impl Wallets {
@@ -111,7 +111,7 @@ impl Wallets {
         prepare_intents(&self.svm, intents).map_err(|error| failure(error.to_string()))
     }
 
-    fn holding(&self, mint: &Address) -> u64 {
+    pub fn holding(&self, mint: &Address) -> u64 {
         token_amount(&self.svm, &associated_token_account(&self.owner.pubkey(), mint)).unwrap_or(0)
     }
 
@@ -122,7 +122,7 @@ impl Wallets {
     }
 
     /// Sends `plan` and prints what it costs. The heap is the smallest frame that the plan lands with.
-    fn send(&mut self, name: &str, plan: &Plan, kept: Kept) -> Result<(), Failure> {
+    pub fn send(&mut self, name: &str, plan: &Plan, kept: Kept) -> Result<(), Failure> {
         let signers = [&self.fee_payer, &self.owner];
         let heap = (32..=256).step_by(8).map(|kilobytes| kilobytes * 1024).find(|heap_size| {
             let mut limited = plan.clone();
@@ -180,7 +180,7 @@ const SWAP_AND_STAKE: [Deployed; 5] = [
 ];
 
 /// An owner with 100 USDC, who swaps it for SOL.
-fn swapping_owner() -> Result<Wallets, Failure> {
+pub fn swapping_owner() -> Result<Wallets, Failure> {
     let accounts = [
         "orca-builder/fixtures/accounts.json",
         "orca-builder/fixtures/sol-accounts.json",
@@ -221,7 +221,7 @@ fn stake(wallets: &Wallets, amount: u64) -> Result<Documents, Failure> {
 }
 
 /// The SOL that the swap alone adds to the owner.
-fn swapped_alone(wallets: &Wallets, min_out: u64) -> Result<u64, Failure> {
+pub fn swapped_alone(wallets: &Wallets, min_out: u64) -> Result<u64, Failure> {
     let plan = wallets.plan(&[&swap(wallets, min_out)?])?;
     let mut svm = wallets.svm.clone();
     let before = lamports(&svm, &wallets.owner.pubkey());
@@ -231,7 +231,7 @@ fn swapped_alone(wallets: &Wallets, min_out: u64) -> Result<u64, Failure> {
 }
 
 /// The JitoSOL that a stake of `amount` alone gives.
-fn staked_alone(wallets: &Wallets, amount: u64) -> Result<u64, Failure> {
+pub fn staked_alone(wallets: &Wallets, amount: u64) -> Result<u64, Failure> {
     let mut svm = wallets.svm.clone();
     let plan = wallets.plan(&[&stake(wallets, amount)?])?;
     send_plan(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner])?;
@@ -240,7 +240,7 @@ fn staked_alone(wallets: &Wallets, amount: u64) -> Result<u64, Failure> {
     token_amount(&svm, &account).ok_or_else(|| failure("no JitoSOL".into()))
 }
 
-const MIN_SWAPPED: u64 = 10_000_000;
+pub const MIN_SWAPPED: u64 = 10_000_000;
 
 /// The stake takes every lamport that the swap added, which is more than the swap ensures. The SOL
 /// that the owner held before does not move.

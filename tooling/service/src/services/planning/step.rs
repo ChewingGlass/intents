@@ -7,7 +7,7 @@ use crate::stored_executes::{add_stored_executes, take_stored_executes, FoundExe
 use crate::{Service, ServiceError};
 use intents_client::{instructions_only, json as plan_json, prepared};
 use intents_compiler::PlanOutput;
-use intents_planner::{Payers, Plan, RemoteAnswer, ShieldedCall};
+use intents_planner::{Estimates, Payers, Plan, RemoteAnswer, ShieldedCall};
 use serde_json::Value;
 
 /// A plan request as `DESIGN.md`, section 4.1, writes it. The documents come from the registry.
@@ -176,7 +176,13 @@ pub(crate) async fn planned_until(
     let text = request.to_string();
     let compiled = catalog.compile_plan(&text).map_err(|report| ServiceError::compile(&report, &text))?;
     let display_names = crate::labels::display_names(service, &display_lists).await?;
-    let inputs = PlannerInputs { compiled: &compiled, stored: &stored, display_names: &display_names, terms };
+    let inputs = PlannerInputs {
+        compiled: &compiled,
+        stored: &stored,
+        display_names: &display_names,
+        terms,
+        estimates: Estimates::default(),
+    };
     let plan_request = inputs.request();
 
     Ok(match plan(service, &plan_request, answer).await? {

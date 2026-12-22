@@ -159,11 +159,12 @@ fn value_json(index: u8, value: u128, amounts: &[(LandedMint, u8)]) -> Value {
     }
 }
 
-/// A landed output reads no payer, so the recipe takes the zero address for both.
+/// A landed output reads no payer, so the recipe takes the zero address for both. `execute` checked
+/// the amounts, and the intent states zero for an input that it measured, so no bound runs again.
 fn recipe<'a>(intent: &LandedIntent<'a>) -> Result<Recipe<'a>, PlanError> {
     const NO_PAYER: Address = Address([0; 32]);
 
-    Ok(Recipe::parse(
+    Ok(Recipe::parse_unbounded(
         intent.interface,
         intent.implementation,
         intent.intent,

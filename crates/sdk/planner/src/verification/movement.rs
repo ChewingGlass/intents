@@ -9,12 +9,19 @@ pub enum MovementDirection {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MovementAmount {
+    Stated(u128),
+    /// The landed output of an earlier step, as the text names it. Its amount is not known yet.
+    Chained(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReviewedMovement {
     pub direction: MovementDirection,
     pub condition: usize,
     pub mint: Address,
     pub mint_reference: String,
-    pub amount: u128,
+    pub amount: MovementAmount,
     pub decimals: Option<u8>,
 }
 
@@ -39,10 +46,13 @@ pub(super) fn movements<C: Chain>(
                 return Ok(None);
             }
 
-            let amount = values.bound(movement.amount)?;
+            let amount = match values.chained_bound(movement.amount) {
+                Some(chained) => MovementAmount::Chained(chained.amount()?),
+                None => MovementAmount::Stated(values.bound(movement.amount)?),
+            };
 
             // A literal bound of zero states that nothing moves, such as `"max": "0"`.
-            if amount == 0 && movement.amount.literal().is_some() {
+            if amount == MovementAmount::Stated(0) && movement.amount.literal().is_some() {
                 return Ok(None);
             }
 

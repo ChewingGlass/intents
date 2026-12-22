@@ -4,7 +4,7 @@ use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_compiler::Catalog;
-use intents_planner::{AccountMeta, Instruction, Plan, RemoteAnswer};
+use intents_planner::{AccountMeta, Instruction, Plan, PlanError, RemoteAnswer};
 use intents_program_testing::{definitions, prepare_answering, Documents};
 use intents_spec::invocation::execute_args::{AccountSlot, ChainedInputV1, ExecuteArgsView, StepView};
 use intents_spec::wire::DocumentKind;
@@ -580,6 +580,28 @@ fn execute_refuses_a_chain_below_a_minimum_of_its_spender() {
             (sent, _) => panic!("a gain of {gain}: {sent:?}"),
         }
     }
+}
+
+/// The planner names the minimum before the person signs. The signed intent states zero.
+#[test]
+fn the_planner_refuses_a_chain_whose_estimate_is_below_a_minimum() {
+    let wallets = Wallets::new().unwrap();
+    let earn = wallets.earn(&NATIVE, 0).unwrap();
+    let mut spend = wallets.spend(&NATIVE, 60).unwrap();
+    spend.chained = vec![reads(input::SPEND_AMOUNT, 0, landed::RECEIVED)];
+    spend.intent = with_zero(&spend.intent, &spend.chained).unwrap();
+    let plan = |gain| {
+        let answer = RemoteAnswer::instructions(vec![wallets.pays(gain)], Vec::new());
+        prepare_answering(&wallets.svm, &[&earn, &spend], vec![answer])
+    };
+
+    let refused = plan(59).unwrap_err();
+    let PlanError::ChainedBelowMinimum { input, estimate, minimum } = refused else { panic!("{refused}") };
+    assert_eq!((input.as_str(), estimate, minimum), ("amount", 59, 60));
+
+    let planned = plan(60).unwrap();
+    assert_eq!(planned.intents[1].chained[0].estimate, 60);
+    assert_eq!(planned.intents[1].intent, spend.intent);
 }
 
 #[test]

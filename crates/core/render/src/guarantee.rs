@@ -209,7 +209,8 @@ impl<C: Chain> Values<'_, '_, C> {
         }
     }
 
-    fn chained_bound(&self, bound: ValueRef) -> Option<&ChainedText<'_>> {
+    /// The chained input that `bound` reads, whose stated amount is zero.
+    pub fn chained_bound(&self, bound: ValueRef) -> Option<&ChainedText<'_>> {
         match bound {
             ValueRef::Input(input) => self.chained_input(input),
             ValueRef::None(_)

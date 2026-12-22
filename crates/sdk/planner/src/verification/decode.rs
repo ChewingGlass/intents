@@ -8,6 +8,7 @@ use intents_spec::{Address, Implementation, Intent, Interface, SpecError, EXECUT
 use crate::registry::{version_address, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 use crate::{AccountMeta, Instruction, PlanError, Transaction};
 
+use super::chained::ChainedSource;
 use super::{DecodedVerify, RecipeAccounts, VerifyError, IMPLEMENTATION_VERSION, INTERFACE_VERSION};
 
 /// Every step of every `execute` of the transaction, in order.
@@ -45,7 +46,13 @@ pub(super) fn decode_steps<'t>(
     };
     let payers = StepPayers { fee: *fee_payer, rent: *rent_payer };
 
-    args.steps.iter().map(|step| decode_step(position, *step, args.expires_at, payers, remaining)).collect()
+    args.steps.iter().try_fold(Vec::new(), |earlier, step| {
+        let decoded = decode_step(position, *step, args.expires_at, payers, remaining)?;
+        let chained = step.chained.into_iter().flatten().map(|reference| ChainedSource::of(*reference, &earlier));
+        let chained = chained.collect::<Option<Vec<_>>>().ok_or(VerifyError::BadExecute(position))?;
+
+        Ok(earlier.into_iter().chain([DecodedVerify { chained, ..decoded }]).collect())
+    })
 }
 
 /// The payers that start a step's accounts.
@@ -55,7 +62,7 @@ pub(super) struct StepPayers {
     pub(super) rent: AccountMeta,
 }
 
-/// `step` with its accounts looked up in `remaining` by their positions.
+/// `step` with its accounts looked up in `remaining` by their positions, and with no chained input.
 pub(super) fn decode_step<'t>(
     position: usize,
     step: StepView<'t>,
@@ -64,10 +71,6 @@ pub(super) fn decode_step<'t>(
     remaining: &[AccountMeta],
 ) -> Result<DecodedVerify<'t>, VerifyError> {
     let bad = || VerifyError::BadExecute(position);
-
-    if step.chained.is_some() {
-        return Err(bad());
-    }
 
     let own = step.accounts.iter().map(|at| remaining.get(usize::from(*at)).copied().ok_or_else(bad));
 
@@ -81,6 +84,7 @@ pub(super) fn decode_step<'t>(
         expires_at,
         nested: nested_data(step.nested_calls).map_err(|_| bad())?,
         supplied: step.supplied,
+        chained: Vec::new(),
         recipe_accounts: RecipeAccounts::Derived,
     })
 }

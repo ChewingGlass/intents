@@ -6,7 +6,8 @@
 use std::num::NonZeroU64;
 
 use intents_engine::{Chain, Payers, RENT_SYSVAR};
-use intents_spec::Address;
+use intents_spec::wire::LandedOutputs;
+use intents_spec::{Address, Index};
 
 use crate::accounts::Overlay;
 use intents_render::MessagePart;
@@ -15,8 +16,12 @@ use crate::execute::{BundleTerms, ExecuteStep};
 use crate::plan::{plan_message, MessageHeader, PlannedIntent};
 use crate::programs::{CLOCK_SYSVAR, CLOCK_UNIX_TIMESTAMP};
 use crate::projection::{Projected, Projection};
-use crate::segment::{Delivered, Earlier, Segment, SegmentForm, SegmentPlace, SegmentPlanner, SegmentStep};
-use crate::{AccountMap, Budget, Instruction, IntentDocuments, Plan, PlanError, RequiredSignature, Simulation};
+use crate::segment::{
+    Delivered, Earlier, LandedEstimate, Segment, SegmentForm, SegmentPlace, SegmentPlanner, SegmentStep,
+};
+use crate::{
+    AccountMap, Budget, Estimates, Instruction, IntentDocuments, Plan, PlanError, RequiredSignature, Simulation,
+};
 use intents_compiler::Delivery;
 
 /// What `prepare` plans: one or more intents, and the payers and priority fee of the transaction.
@@ -43,8 +48,22 @@ pub struct PlanRequest<'a> {
     pub issued_at: u64,
     /// Lamports from the principal to the fee payer, which `execute` carries.
     pub relay_fee: Option<NonZeroU64>,
+    /// An empty store, where the planner keeps each chained intent at its estimate.
+    pub estimates: &'a Estimates,
 }
 use crate::{FrozenTransaction, RemoteAnswer, RemoteCall, ShieldedCall, SimulationResult, Transaction};
+
+impl PlanRequest<'_> {
+    /// The landed outputs of the intent at `position` that a later intent reads.
+    fn read_outputs(&self, position: usize) -> Vec<Index<LandedOutputs>> {
+        let references = self.intents.iter().flat_map(|intent| intent.chained);
+
+        references
+            .filter(|reference| usize::from(reference.step) == position)
+            .map(|reference| reference.output)
+            .collect()
+    }
+}
 
 /// The Clock sysvar's `unix_timestamp`.
 fn clock_unix_seconds(data: &[u8]) -> Result<u64, PlanError> {
@@ -91,6 +110,8 @@ pub struct Planner<'a> {
     direct: Option<ExecuteStep>,
     signatures: Vec<RequiredSignature>,
     after: AccountMap,
+    /// For each planned segment, the outputs that a later segment reads.
+    landed: Vec<Vec<LandedEstimate>>,
     last: Option<Measured>,
     frozen: Option<FrozenTransaction>,
     projection: Option<Projection>,
@@ -113,12 +134,15 @@ impl<'a> Planner<'a> {
         let segments = request
             .intents
             .iter()
-            .map(|documents| {
+            .zip(0usize..)
+            .map(|(documents, position)| {
                 let place = SegmentPlace {
                     scratch,
                     labels: request.labels,
                     display_names: request.display_names,
                     delivery: request.delivery,
+                    estimates: request.estimates,
+                    read_outputs: request.read_outputs(position),
                 };
 
                 SegmentPlanner::new(*documents, request.payers, request.priority_fee_lamports, place)
@@ -166,6 +190,7 @@ impl<'a> Planner<'a> {
             direct: None,
             signatures: Vec::new(),
             after: AccountMap::default(),
+            landed: Vec::new(),
             last: None,
             frozen: None,
             projection: None,
@@ -231,6 +256,7 @@ impl<'a> Planner<'a> {
                 terms: &self.terms,
                 fee,
                 chain: &overlay,
+                landed: &self.landed,
                 state: &self.projected,
             };
             let segment = self.segments.get_mut(self.intents.len()).ok_or(PlanError::OutOfOrder)?;
@@ -311,6 +337,7 @@ impl<'a> Planner<'a> {
         self.signatures.extend(new_signatures);
 
         self.after.update_observed(segment.observed);
+        self.landed.push(segment.landed);
         self.last = Some(Measured {
             fee: segment.fee,
             units_consumed: segment.units_consumed,

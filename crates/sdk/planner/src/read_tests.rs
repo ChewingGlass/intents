@@ -277,12 +277,14 @@ fn a_remote_read_refuses_an_output_of_another_type() {
 fn a_plan_refuses_a_read_interface() {
     let documents = ReadDocuments::token_balance();
     let payer = account(OWNER);
+    let estimates = crate::Estimates::default();
     let request = crate::PlanRequest {
         intents: vec![crate::IntentDocuments {
             interface: &documents.interface,
             implementation: &documents.implementation,
             intent: &documents.intent,
             nested: &[],
+            chained: &[],
         }],
         payers: crate::Payers { fee: &payer, rent: &payer },
         priority_fee_lamports: 0,
@@ -294,6 +296,7 @@ fn a_plan_refuses_a_read_interface() {
         principal: None,
         issued_at: 0,
         relay_fee: None,
+        estimates: &estimates,
     };
 
     assert!(matches!(Planner::new(&request, SCRATCH), Err(PlanError::ReadInterface)));

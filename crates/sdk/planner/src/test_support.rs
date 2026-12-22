@@ -6,7 +6,9 @@ use intents_spec::builder::{BuiltHeaderV1, ResultKind, ResultPointerV1};
 use intents_spec::wire::{PodU16, PodU32};
 use intents_spec::{AccountRole, Address};
 
-use crate::{Account, AccountMap, IntentDocuments, Payers, PlanRequest, ReturnData, SimulationResult};
+use crate::{
+    Account, AccountMap, ChainedInputV1, Estimates, IntentDocuments, Payers, PlanRequest, ReturnData, SimulationResult,
+};
 
 pub(crate) const BUILDER: Address = Address([0x42; 32]);
 pub(crate) const SCRATCH: Address = Address([0x5c; 32]);
@@ -74,12 +76,22 @@ pub(crate) struct Compiled {
     pub(crate) intent: Vec<u8>,
     payer: Address,
     rent_payer: Address,
+    chained: Vec<ChainedInputV1>,
+    estimates: Estimates,
 }
 
 impl Compiled {
     /// The documents of one intent, whose plan `payer` pays the fee and the rent of.
     pub(crate) fn new(interface: Vec<u8>, implementation: Vec<u8>, intent: Vec<u8>, payer: Address) -> Self {
-        Self { interface, implementation, intent, payer, rent_payer: payer }
+        Self {
+            interface,
+            implementation,
+            intent,
+            payer,
+            rent_payer: payer,
+            chained: Vec::new(),
+            estimates: Estimates::default(),
+        }
     }
 
     pub(crate) fn documents(&self) -> IntentDocuments<'_> {
@@ -88,6 +100,7 @@ impl Compiled {
             implementation: &self.implementation,
             intent: &self.intent,
             nested: &[],
+            chained: &self.chained,
         }
     }
 
@@ -109,7 +122,7 @@ impl Compiled {
 
         let intent = catalog.compile_intent(intent).unwrap().bytes;
 
-        Self { interface, implementation, intent, payer: account(PAYER), rent_payer: account(PAYER) }
+        Self::new(interface, implementation, intent, account(PAYER))
     }
 
     pub(crate) fn system_transfer(intent: &str) -> Self {
@@ -152,7 +165,7 @@ impl Compiled {
         let intent = SYSTEM_TRANSFER.replace("system.token.transfer", "privacyRings.token.transfer");
         let intent = catalog.compile_intent(&intent).unwrap().bytes;
 
-        Self { interface, implementation, intent, payer: account(PAYER), rent_payer: account(PAYER) }
+        Self::new(interface, implementation, intent, account(PAYER))
     }
 
     /// The Token-2022 implementation, with its builder at `BUILDER`. The sender pays the rent.
@@ -185,6 +198,7 @@ pub(crate) fn request<'a>(intents: &[&'a Compiled], priority_fee_lamports: u64) 
         principal: None,
         issued_at: 0,
         relay_fee: None,
+        estimates: &first.estimates,
     }
 }
 

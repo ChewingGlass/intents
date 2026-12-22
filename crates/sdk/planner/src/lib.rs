@@ -40,6 +40,7 @@
 mod accounts;
 mod bound_output;
 mod builder_pins;
+mod chained;
 mod error;
 mod execute;
 mod input_accounts;
@@ -80,6 +81,7 @@ mod test_support;
 
 pub use accounts::{Account, AccountMap};
 pub use bound_output::{BoundOutputSearch, BoundOutputStep};
+pub use chained::{unmeasured_inputs, Estimates};
 pub use error::{Limit, PlanError};
 pub use execute::{fee_only_execute, scope_reads, FeeOnlyWindow};
 pub use instruction::{AccountMeta, IndexedInstructionsWriter, Instruction};
@@ -90,7 +92,8 @@ pub use landed::{
 pub use nested::{stored_display, StoredDisplay};
 
 pub use intents_compiler::Delivery;
-pub use plan::{Digests, KeptOutput, Plan, PlannedIntent, SignerInput};
+pub use intents_spec::invocation::execute_args::ChainedInputV1;
+pub use plan::{ChainedAmount, Digests, KeptOutput, Plan, PlannedIntent, SignerInput};
 pub use planner::{PlanRequest, Planner, Step};
 pub use programs::{ASSOCIATED_TOKEN_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 pub use read::{Funder, ReadAmount, ReadRequest, ReadResult, ReadStep, Reader};
@@ -108,8 +111,8 @@ pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
 pub use transaction::{estimated_fee, Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM};
 pub use verifier::{
     passed_steps, render_landed_call, render_review_call, supplied_instructions, verify_transaction, LandedCall,
-    LandedCallStep, MovementDirection, PassedStep, RenderedCall, ReviewedMovement, VerifiedIntent, VerifiedTransaction,
-    VerifyError, VerifyStep,
+    LandedCallStep, MovementAmount, MovementDirection, PassedStep, RenderedCall, ReviewedMovement, VerifiedIntent,
+    VerifiedTransaction, VerifyError, VerifyStep,
 };
 
 /// The compiled documents of one intent.
@@ -121,4 +124,7 @@ pub struct IntentDocuments<'a> {
     /// The instruction data of each stored `execute` that an intent output names, in order. Without
     /// it, the message says that nothing checks the stored transaction.
     pub nested: &'a [Vec<u8>],
+    /// The inputs that read a landed output of an earlier intent of the request. `intent` states zero
+    /// for each one.
+    pub chained: &'a [ChainedInputV1],
 }

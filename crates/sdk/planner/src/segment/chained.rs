@@ -1,0 +1,153 @@
+//! Inputs that read a landed output of an earlier segment. The signed intent states zero for one.
+//! The planner measures what the earlier segment added in its simulation, as `execute` does, and
+//! plans the segment at that estimate. No signed byte and no text holds the estimate.
+
+use intents_engine::{EngineError, Recipe};
+use intents_guards::{GuardedAccount, HoldingBefore};
+use intents_render::{printable, ChainedText};
+use intents_spec::invocation::execute_args::ChainedInputV1;
+use intents_spec::wire::{AppliesChecks, LandedOutputs};
+use intents_spec::{Address, Applies, Index, InputRef, Intent};
+
+use crate::plan::ChainedAmount;
+use crate::verify::{guarded, Snapshot};
+use crate::PlanError;
+
+use super::{Checking, SegmentPlanner};
+
+/// What the simulation of a segment added to a landed output that a later segment reads.
+#[derive(Clone, Debug)]
+pub(crate) struct LandedEstimate {
+    pub(crate) output: Index<LandedOutputs>,
+    name: String,
+    mint: Address,
+    amount: u64,
+}
+
+impl SegmentPlanner<'_> {
+    /// Binds the recipe again with each chained input at what its source added.
+    pub(super) fn estimate(&mut self, landed: &[Vec<LandedEstimate>]) -> Result<(), PlanError> {
+        let documents = self.documents;
+        let intent = Intent::parse(documents.intent)?;
+        let chained = documents.chained.iter().map(|reference| self.chained_amount(*reference, landed));
+        let chained = chained.collect::<Result<Vec<_>, _>>()?;
+        let mut estimated = documents.intent.to_vec();
+
+        for amount in &chained {
+            let range = intent.input_range(amount.reference.input.into())?;
+            let stated = estimated.get_mut(range).and_then(|stated| <&mut [u8; 8]>::try_from(stated).ok());
+
+            *stated.ok_or(PlanError::ChainedSource(amount.reference.input.into()))? = amount.estimate.to_le_bytes();
+        }
+
+        let estimated = self.estimates.keep(estimated);
+        let payers = self.recipe.payers();
+        let recipe = Recipe::parse(documents.interface, documents.implementation, estimated, payers);
+
+        self.recipe = recipe.map_err(|error| self.below_minimum(error, &chained))?;
+        self.chained = chained;
+
+        Ok(())
+    }
+
+    fn chained_amount(
+        &self,
+        reference: ChainedInputV1,
+        landed: &[Vec<LandedEstimate>],
+    ) -> Result<ChainedAmount, PlanError> {
+        let earlier = landed.get(usize::from(reference.step)).into_iter().flatten();
+        let mut added = earlier.filter(|landed| landed.output == reference.output && landed.amount > 0);
+        let source = added.next().ok_or(PlanError::ChainedSource(reference.input.into()))?;
+        let interface = self.recipe.interface();
+        let input = interface.inputs()?.get(usize::from(reference.input)).ok_or(intents_spec::SpecError::BadIndex)?;
+
+        Ok(ChainedAmount {
+            reference,
+            input: printable(interface.text(input.name)?)?.to_owned(),
+            output: source.name.clone(),
+            mint: source.mint,
+            estimate: source.amount,
+        })
+    }
+
+    /// Names the minimum that an estimate does not reach. `execute` would refuse the step at that
+    /// amount, after the person signs.
+    fn below_minimum(&self, error: EngineError, chained: &[ChainedAmount]) -> PlanError {
+        let EngineError::AppliesFailed { applies } = error else { return error.into() };
+        let Some((input, minimum)) = self.minimum(applies) else { return error.into() };
+
+        match chained.iter().find(|amount| InputRef::Interface(amount.reference.input) == input) {
+            Some(ChainedAmount { input, estimate, .. }) => {
+                PlanError::ChainedBelowMinimum { input: input.clone(), estimate: *estimate, minimum }
+            }
+            None => error.into(),
+        }
+    }
+
+    fn minimum(&self, applies: Index<AppliesChecks>) -> Option<(InputRef, u64)> {
+        let checks = self.recipe.implementation().applies_checks().ok()?;
+
+        match checks.get(usize::from(applies))?.applies().ok()? {
+            Applies::InputAtLeast { input, bound, .. } => Some((input, bound.get())),
+            Applies::Owner { .. }
+            | Applies::InputPresent { .. }
+            | Applies::InputAbsent { .. }
+            | Applies::InputEquals { .. }
+            | Applies::InputNotEquals { .. }
+            | Applies::HasExtension { .. }
+            | Applies::LacksExtension { .. } => None,
+        }
+    }
+
+    pub(super) fn chained_texts(&self) -> Vec<ChainedText<'_>> {
+        self.chained.iter().map(ChainedAmount::text).collect()
+    }
+
+    /// What the calls of the segment added to each output that a later segment reads. `execute`
+    /// measures after the network fee and after the top-up of the result account, so neither counts.
+    pub(super) fn landed_estimates(
+        &self,
+        checking: &Checking,
+        snapshots: &[Snapshot],
+        fee: u64,
+    ) -> Result<Vec<LandedEstimate>, PlanError> {
+        let payers = self.recipe.payers();
+        let top_up = checking.result.map_or(0, |result| result.lamports);
+        let less_top_up = |account: GuardedAccount<'_>| match account.address == *payers.rent {
+            true => account.lamports.saturating_sub(top_up),
+            false => account.lamports,
+        };
+        let without_fee = |account: GuardedAccount<'_>| match account.address == *payers.fee {
+            true => account.lamports.saturating_add(fee),
+            false => account.lamports,
+        };
+        let before: Vec<GuardedAccount<'_>> = snapshots
+            .iter()
+            .map(|snapshot| guarded(snapshot.address, &snapshot.before))
+            .map(|account| GuardedAccount { lamports: less_top_up(account), ..account })
+            .collect();
+        let after: Vec<GuardedAccount<'_>> = snapshots
+            .iter()
+            .map(|snapshot| guarded(snapshot.address, &snapshot.after))
+            .map(|account| GuardedAccount { lamports: without_fee(account), ..account })
+            .collect();
+
+        self.read_outputs.iter().map(|output| self.landed_estimate(checking, *output, &before, &after)).collect()
+    }
+
+    fn landed_estimate(
+        &self,
+        checking: &Checking,
+        output: Index<LandedOutputs>,
+        before: &[GuardedAccount<'_>],
+        after: &[GuardedAccount<'_>],
+    ) -> Result<LandedEstimate, PlanError> {
+        let increase = self.recipe.landed_increase(&checking.built.outputs, output)?;
+        let increase = increase.ok_or(PlanError::NoLandedIncrease(output.into()))?;
+        let kinds = self.recipe.account_kinds().collect::<Result<Vec<_>, _>>()?;
+        let held = HoldingBefore::of(increase.holding.owner, increase.holding.mint, before, &kinds);
+        let amount = held.and_then(|held| held.received(after)).map_err(PlanError::Guard)?;
+
+        Ok(LandedEstimate { output, name: printable(increase.name)?.to_owned(), mint: increase.holding.mint, amount })
+    }
+}

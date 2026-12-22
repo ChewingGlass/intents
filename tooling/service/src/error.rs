@@ -180,6 +180,10 @@ impl From<PlanError> for ServiceError {
             | PlanError::BadTemplate
             | PlanError::UnsafeText
             | PlanError::ChainedInputOmitted
+            | PlanError::ChainedSource(_)
+            | PlanError::NoLandedIncrease(_)
+            | PlanError::ChainNotExecuted
+            | PlanError::ChainedBelowMinimum { .. }
             | PlanError::Unresolved
             | PlanError::NotAMint(_)
             | PlanError::CannotProject(_)

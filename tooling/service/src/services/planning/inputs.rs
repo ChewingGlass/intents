@@ -1,5 +1,5 @@
 use intents_compiler::CompiledPlan;
-use intents_planner::{IntentDocuments, Payers, PlanRequest};
+use intents_planner::{Estimates, IntentDocuments, Payers, PlanRequest};
 
 pub(super) struct PlannerInputs<'a, 'c> {
     pub compiled: &'a CompiledPlan<'c>,
@@ -7,6 +7,7 @@ pub(super) struct PlannerInputs<'a, 'c> {
     pub stored: &'a [Vec<Vec<u8>>],
     pub display_names: &'a [intents_planner::Name],
     pub terms: PlanTerms,
+    pub estimates: Estimates,
 }
 
 /// What a signed text states beside its intents. `expires_at` is the Clock time after which the
@@ -30,6 +31,7 @@ impl<'a> PlannerInputs<'a, '_> {
                 interface: &intent.interface.bytes,
                 implementation: &intent.implementation.bytes,
                 intent: &intent.bytes,
+                chained: &intent.chained,
                 nested: self.stored.get(index).map(Vec::as_slice).unwrap_or_default(),
             })
             .collect();
@@ -46,6 +48,7 @@ impl<'a> PlannerInputs<'a, '_> {
             principal: self.terms.principal,
             issued_at: self.terms.issued_at,
             relay_fee: self.terms.relay_fee,
+            estimates: &self.estimates,
         }
     }
 }

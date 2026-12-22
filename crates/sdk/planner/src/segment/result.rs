@@ -24,12 +24,13 @@ impl<'a> SegmentPlanner<'a> {
     pub(super) fn checked(&mut self, checking: Checking, result: SimulationResult) -> Result<(), PlanError> {
         let snapshots = snapshots(&checking, &result)?;
         let fee = result.fee.unwrap_or(checking.estimated_fee);
+        let segment_fee = fee.saturating_sub(checking.earlier_fee);
         let verification = Verification::new(
             &self.recipe,
             &checking.built.outputs,
             &snapshots,
             &checking.built.instructions,
-            fee.saturating_sub(checking.earlier_fee),
+            segment_fee,
             checking.rent,
         )?
         .with_result_top_up(checking.result.map_or(0, |result| result.lamports));
@@ -37,6 +38,7 @@ impl<'a> SegmentPlanner<'a> {
         verification.check(&checking.guarantees)?;
         check_provider_signers(&self.recipe, &checking.built, &snapshots)?;
 
+        let landed = self.landed_estimates(&checking, &snapshots, segment_fee)?;
         let rent_cap = verification.rent_cap();
         let message = checking.message.clone().with_rent_cap(rent_cap);
         let step = StepPart {
@@ -51,7 +53,8 @@ impl<'a> SegmentPlanner<'a> {
             SegmentForm::Execute => (Delivered::Execute(self.step(step, rent_cap)?), message),
         };
 
-        self.state = State::Planned(Box::new(self.segment(checking, delivered, message, result)?));
+        self.state =
+            State::Planned(Box::new(Segment { landed, ..self.segment(checking, delivered, message, result)? }));
 
         Ok(())
     }
@@ -64,7 +67,8 @@ impl<'a> SegmentPlanner<'a> {
         let principals = part.signer_inputs.iter().filter(|input| input.existed && !pays(&input.address));
         let inputs = StepInputs {
             recipe: &self.recipe,
-            intent: self.intent,
+            intent: self.documents.intent,
+            chained: self.documents.chained,
             built: part.built,
             extra_accounts: &self.extra_accounts,
             rent_cap,
@@ -87,7 +91,8 @@ impl<'a> SegmentPlanner<'a> {
         Ok(Segment {
             message,
             intent: PlannedIntent {
-                intent: self.intent.to_vec(),
+                intent: self.documents.intent.to_vec(),
+                chained: self.chained.clone(),
                 text: checking.message.text(),
                 message_accounts: checking.message_accounts,
                 input_accounts: crate::input_accounts::input_accounts(&self.recipe)?,
@@ -106,6 +111,7 @@ impl<'a> SegmentPlanner<'a> {
                 kept_outputs: crate::plan::kept_outputs(self.recipe.interface(), &checking.built.outputs),
             },
             delivered,
+            landed: Vec::new(),
             frozen: checking.built.frozen,
             built: checking.built.instructions,
             signatures: checking.signatures,

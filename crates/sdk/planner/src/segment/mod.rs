@@ -9,17 +9,20 @@
 //! the same way.
 
 use intents_engine::{Recipe, Rent};
-use intents_spec::Address;
+use intents_spec::wire::LandedOutputs;
+use intents_spec::{Address, Index};
 
 use crate::execute::{BundleTerms, ExecuteStep};
 use crate::labels::PlannedLabels;
 use crate::nested::NestedCall;
-use crate::plan::{Built, PlannedIntent};
+use crate::plan::{Built, ChainedAmount, PlannedIntent};
 use crate::remote::RemoteCall;
 use crate::shielded::{ShieldedCall, ShieldedSpend};
 use crate::simulation::StagedCall;
 use crate::stated_execute::StatedExecutePlanner;
-use crate::{Account, Digests, FrozenTransaction, Instruction, RequiredSignature, Simulation};
+use crate::{
+    Account, Digests, Estimates, FrozenTransaction, Instruction, IntentDocuments, RequiredSignature, Simulation,
+};
 use intents_render::MessagePart;
 
 /// A builder asks for accounts in at most 4 rounds. The census needs at most 3.
@@ -33,6 +36,8 @@ pub(crate) struct Earlier<'e, C> {
     pub(crate) terms: &'e BundleTerms,
     pub(crate) fee: u64,
     pub(crate) chain: &'e C,
+    /// For each earlier segment, the outputs that a later segment reads.
+    pub(crate) landed: &'e [Vec<LandedEstimate>],
     /// What a spend that runs with the intents leaves, which every simulation starts from.
     pub(crate) state: &'e [(Address, Account)],
 }
@@ -52,6 +57,7 @@ pub(crate) struct Segment {
     pub(crate) message: MessagePart,
     pub(crate) delivered: Delivered,
     pub(crate) built: Vec<Instruction>,
+    pub(crate) landed: Vec<LandedEstimate>,
     pub(crate) frozen: Option<FrozenTransaction>,
     pub(crate) signatures: Vec<RequiredSignature>,
     pub(crate) observed: Vec<ObservedAccount>,
@@ -86,18 +92,24 @@ pub(crate) struct ObservedAccount {
 }
 
 /// Where a segment sits in the plan, and what it shares with the other segments.
-#[derive(Clone, Copy)]
 pub(crate) struct SegmentPlace<'a> {
     /// Any address that holds no account, where a builder simulation writes its result.
     pub(crate) scratch: Address,
     pub(crate) labels: Option<Address>,
     pub(crate) display_names: &'a [intents_render::Name],
     pub(crate) delivery: crate::Delivery,
+    pub(crate) estimates: &'a Estimates,
+    /// The landed outputs of the segment that a later segment reads.
+    pub(crate) read_outputs: Vec<Index<LandedOutputs>>,
 }
 
 pub(crate) struct SegmentPlanner<'a> {
     recipe: Recipe<'a>,
-    intent: &'a [u8],
+    documents: IntentDocuments<'a>,
+    /// The chained inputs, once the planner knows their estimates.
+    chained: Vec<ChainedAmount>,
+    estimates: &'a Estimates,
+    read_outputs: Vec<Index<LandedOutputs>>,
     digests: Digests,
     priority_fee_lamports: u64,
     pub(crate) form: SegmentForm,
@@ -116,6 +128,8 @@ pub(crate) struct SegmentPlanner<'a> {
 }
 
 enum State {
+    /// The chained inputs have no estimate yet, so no account of the recipe is known.
+    Estimating,
     Resolving,
     /// The planner builds the stored `execute` before the builder runs.
     Stating(Box<StatedExecutePlanner>),
@@ -156,7 +170,9 @@ struct Checking {
     signer_inputs: Vec<crate::SignerInput>,
 }
 
+mod chained;
 mod construction;
 mod result;
 mod simulation;
+pub(crate) use chained::LandedEstimate;
 use result::StepPart;

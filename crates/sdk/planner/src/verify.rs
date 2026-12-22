@@ -83,7 +83,7 @@ fn token_identity(account: &Account) -> Option<TokenIdentity> {
     token_account(account)?.identity()
 }
 
-fn guarded(address: Address, account: &Account) -> GuardedAccount<'_> {
+pub(crate) fn guarded(address: Address, account: &Account) -> GuardedAccount<'_> {
     GuardedAccount { address, owner: account.owner, lamports: account.lamports, data: &account.data }
 }
 

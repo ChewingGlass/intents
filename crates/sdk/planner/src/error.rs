@@ -106,6 +106,18 @@ pub enum PlanError {
     UnsafeText,
     /// The message has no place for an input that reads an output of an earlier step.
     ChainedInputOmitted,
+    /// This input reads an output that no earlier intent of the plan increases.
+    ChainedSource(u8),
+    /// An earlier intent does not bind this landed output to an increase of a balance.
+    NoLandedIncrease(u8),
+    /// Only `execute` gives an input what an earlier intent adds, and this plan runs without it.
+    ChainNotExecuted,
+    /// The simulation adds less than the later step accepts.
+    ChainedBelowMinimum {
+        input: String,
+        estimate: u64,
+        minimum: u64,
+    },
     /// A value names an account that is not resolved, or whose data is not fetched.
     Unresolved,
     /// The account that an `amount` display names is not a mint.
@@ -265,6 +277,18 @@ impl fmt::Display for PlanError {
             Self::UnsafeText => f.write_str("the message holds text that is not printable ASCII"),
             Self::ChainedInputOmitted => {
                 f.write_str("the message does not print an input that reads an output of an earlier step")
+            }
+            Self::ChainedSource(input) => {
+                write!(f, "input {input} reads an output that no earlier intent increases")
+            }
+            Self::NoLandedIncrease(output) => {
+                write!(f, "landed output {output} is not an increase of a balance, so no later intent can read it")
+            }
+            Self::ChainNotExecuted => {
+                f.write_str("an input reads an output of an earlier intent, which only `execute` gives to it")
+            }
+            Self::ChainedBelowMinimum { input, estimate, minimum } => {
+                write!(f, "the earlier intent adds about {estimate} for `{input}`, below its minimum of {minimum}")
             }
             Self::Unresolved => f.write_str("a value names an account that is not loaded"),
             Self::NotAMint(address) => write!(f, "{} is not a mint", base58(address)),

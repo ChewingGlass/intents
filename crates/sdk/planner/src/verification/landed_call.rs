@@ -5,9 +5,9 @@
 //! state that changed after the call ran. A review derives them from the chain, because the call
 //! has not run. The data that the text reads is the chain's data now.
 
-use intents_engine::{Chain, Payers, Recipe, Resolution};
-use intents_render::{Column, Name, Values};
-use intents_spec::invocation::execute_args::{ExecuteArgsView, LabelHintsView, StepView};
+use intents_engine::{Chain, Payers, Resolution};
+use intents_render::{ChainedText, Column, Name, Values};
+use intents_spec::invocation::execute_args::{ChainedInputV1, ExecuteArgsView, LabelHintsView, StepView};
 use intents_spec::wire::DocumentKind;
 use intents_spec::{AccountRole, Address, Intent, EXECUTE};
 
@@ -16,7 +16,7 @@ use crate::registry::REGISTRY_PROGRAM;
 use crate::{AccountMeta, PlanError};
 
 use super::decode::{account, decode_step, decode_steps, document, full_intent, StepPayers};
-use super::message::{part, state_recipe_accounts, Labeled};
+use super::message::{part, Labeled};
 use super::movement::{movements, ReviewedMovement};
 use super::{
     DecodedVerify, Part, RecipeAccounts, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, RENT_PAYER,
@@ -70,6 +70,11 @@ impl<'d> LandedCall<'d> {
         let authority = AccountMeta { address: authority, role: AccountRole::Readonly };
         let payers = StepPayers { fee: authority, rent: authority };
 
+        // A direct op holds one step, which has no earlier step to read.
+        if step.chained.is_some() {
+            return Err(VerifyError::BadExecute(0));
+        }
+
         Ok(Self::labeled(decode_step(0, step, expires_at, payers, &readonly(remaining))?, labels))
     }
 
@@ -84,6 +89,18 @@ impl<'d> LandedCall<'d> {
     /// The intent as the call holds it. A private intent holds its private inputs blanked.
     pub fn intent(&self) -> &'d [u8] {
         self.step.intent
+    }
+
+    /// The inputs that read a landed output of an earlier step of the call. The intent states zero
+    /// for each one.
+    pub fn chained_inputs(&self) -> Vec<ChainedInputV1> {
+        self.step.chained_inputs()
+    }
+
+    /// The name of the output that each of [`Self::chained_inputs`] reads. `None` until `chain` holds
+    /// the interface of each source.
+    pub fn chained_texts<'c, C: Chain>(&self, chain: &'c C) -> Result<Option<Vec<ChainedText<'c>>>, VerifyError> {
+        self.step.chained_texts(chain)
     }
 
     pub fn expires_at(&self) -> u64 {
@@ -223,8 +240,8 @@ fn display<C: Chain>(
     };
     let interface = document_of(INTERFACE_VERSION, DocumentKind::Interface, intent.interface())?;
     let implementation = document_of(IMPLEMENTATION_VERSION, DocumentKind::Implementation, intent.implementation())?;
-    let mut recipe = Recipe::parse(interface, implementation, whole, payers).map_err(PlanError::from)?;
-    state_recipe_accounts(&mut recipe, verify)?;
+    let mut recipe = verify.recipe(interface, implementation, whole, payers)?;
+    let chained = verify.chained_texts(chain)?.ok_or_else(bad)?;
 
     if let Resolution::Missing(_) = recipe.resolve(chain).map_err(PlanError::from)? {
         return Err(bad());
@@ -245,6 +262,7 @@ fn display<C: Chain>(
         outputs: verify.outputs,
         names: &names,
         nested: nested.text.as_deref(),
+        chained: &chained,
         ..Values::new(&recipe, chain)
     };
     let template = recipe.interface().display().map_err(PlanError::from)?;

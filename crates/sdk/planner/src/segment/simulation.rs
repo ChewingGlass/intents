@@ -96,10 +96,12 @@ impl<'a> SegmentPlanner<'a> {
         let unnamed_rent_payer = (result.is_some() && !changeable.contains(&rent_payer)).then_some(rent_payer);
         let observe: Vec<Address> = changeable.into_iter().chain(unnamed_rent_payer).collect();
 
+        let chained = self.chained_texts();
         let values = Values {
             outputs: &built.outputs,
             nested: nested.text.as_deref(),
             names: &names,
+            chained: &chained,
             ..Values::new(&self.recipe, earlier.chain)
         };
 

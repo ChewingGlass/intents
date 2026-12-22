@@ -3,6 +3,7 @@ use sha2::{Digest as _, Sha256};
 use intents_engine::{Chain, Payers, Recipe, Resolution};
 use intents_spec::{Address, RecipeKind, Runs};
 
+use crate::chained::unmeasured_inputs;
 use crate::nested::{self, NestedCall};
 use crate::plan::{builder_program, Built};
 use crate::remote::{self, RemoteAnswer, RemoteBody};
@@ -27,7 +28,11 @@ impl<'a> SegmentPlanner<'a> {
         priority_fee_lamports: u64,
         place: SegmentPlace<'a>,
     ) -> Result<Self, PlanError> {
-        let recipe = Recipe::parse(documents.interface, documents.implementation, documents.intent, payers)?;
+        let IntentDocuments { interface, implementation, intent, chained, .. } = documents;
+        let recipe = match chained.is_empty() {
+            true => Recipe::parse(interface, implementation, intent, payers)?,
+            false => Recipe::parse_unmeasured(interface, implementation, intent, payers, unmeasured_inputs(chained))?,
+        };
 
         if recipe.interface().is_read() {
             return Err(PlanError::ReadInterface);
@@ -38,8 +43,8 @@ impl<'a> SegmentPlanner<'a> {
         }
 
         let digests = Digests {
-            interface: Sha256::digest(documents.interface).into(),
-            implementation: Sha256::digest(documents.implementation).into(),
+            interface: Sha256::digest(interface).into(),
+            implementation: Sha256::digest(implementation).into(),
         };
 
         let form = match (place.delivery, recipe.implementation().runs()?) {
@@ -48,9 +53,16 @@ impl<'a> SegmentPlanner<'a> {
             (crate::Delivery::Registry, Runs::Execute) => SegmentForm::Execute,
         };
 
+        if !chained.is_empty() && form != SegmentForm::Execute {
+            return Err(PlanError::ChainNotExecuted);
+        }
+
         Ok(Self {
             recipe,
-            intent: documents.intent,
+            documents,
+            chained: Vec::new(),
+            estimates: place.estimates,
+            read_outputs: place.read_outputs,
             digests,
             priority_fee_lamports,
             form,
@@ -61,12 +73,19 @@ impl<'a> SegmentPlanner<'a> {
             extra_accounts: Vec::new(),
             builder_simulations: 0,
             nested: documents.nested.iter().map(|data| NestedCall::stored(data)).collect(),
-            state: State::Resolving,
+            state: match chained.is_empty() {
+                true => State::Resolving,
+                false => State::Estimating,
+            },
         })
     }
 
     pub(crate) fn next<C: Chain>(&mut self, earlier: &Earlier<'_, C>) -> Result<SegmentStep, PlanError> {
         match core::mem::replace(&mut self.state, State::Finished) {
+            State::Estimating => {
+                self.estimate(earlier.landed)?;
+                self.resolve(earlier)
+            }
             State::Resolving => self.resolve(earlier),
             State::Stating(stating) => self.plan_stated_execute(*stating, earlier),
             State::Building => self.simulate_builder(earlier),
@@ -93,7 +112,8 @@ impl<'a> SegmentPlanner<'a> {
 
                 Ok(())
             }
-            other @ (State::Resolving
+            other @ (State::Estimating
+            | State::Resolving
             | State::Building
             | State::AwaitingRemote
             | State::AwaitingSpend(_)
@@ -138,7 +158,8 @@ impl<'a> SegmentPlanner<'a> {
                 self.state = State::Built(Box::new(shielded::built(&self.recipe, &spend, answer)?));
                 Ok(())
             }
-            other @ (State::Resolving
+            other @ (State::Estimating
+            | State::Resolving
             | State::Stating(_)
             | State::Building
             | State::AwaitingBuilder(_)

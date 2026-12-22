@@ -32,6 +32,8 @@ use super::landed::{LandedRead, ProgramCall, RegistryCall};
 use super::render::{as_signed, intent_json, labels_covered, page_calls, IntentCall, MAX_RENDER_ROUNDS};
 use super::{failure_reason, landed_steps, signed_by_wallet, PageQuery, MAX_PAGE};
 
+mod chained;
+
 const TRANSFER_IN: &str = include_str!("fixtures/transfer-in.json");
 const TRANSFER_IN_SIGNATURE: &str =
     "48LypJwkkJWy8LZy3Cy4Tfcg3UYYCBBZ62yqPZf2ASYkL6QLaiavAPtQQkpYov2dreHkeKvoXbsWadqTCfQB9zHV";

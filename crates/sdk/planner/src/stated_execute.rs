@@ -209,6 +209,7 @@ impl StatedExecutePlanner {
         let inputs = StepInputs {
             recipe,
             intent: &self.intent,
+            chained: &[],
             built,
             extra_accounts: &self.extra_accounts,
             rent_cap: self.terms.rent_cap,
