@@ -211,6 +211,7 @@ impl DirectOp<'_> {
         let owners = [self.principal, self.authority];
         let controlled = |meta: &Meta| -> Result<bool> {
             let view = find(self.passed, &meta.address).ok_or(RegistryError::WrongInstruction)?;
+            #[allow(clippy::disallowed_methods, reason = "the instruction can write an account of any program")]
             let data = view.try_borrow()?;
             let account = guarded(&view, &data);
             let held = controlled_by(&account, &kinds, &owners).map_err(|_| RegistryError::AssertionsRefused)?;

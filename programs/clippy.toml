@@ -3,3 +3,18 @@ allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
 allow-print-in-tests = true
+
+# A reader audits an instruction from its accounts struct, so checks belong there. `AGENTS.md`,
+# section "Account checks", names the replacements. Clippy reads only the nearest `clippy.toml`, so a
+# program crate must not have its own. Anchor's macros call `is_signer`, `owned_by` and `lamports`, so
+# `program-testing/tests/account_checks.rs` finds those in the source instead.
+disallowed-types = [
+    { path = "anchor_lang::accounts::UncheckedAccount", reason = "it proves nothing: use a type or a constraint that says what the program checks" },
+]
+disallowed-methods = [
+    { path = "solana_account_view::AccountView::is_writable", reason = "use `#[account(mut)]` in the accounts struct" },
+    { path = "solana_account_view::AccountView::executable", reason = "use `Program<T>` in the accounts struct" },
+    { path = "solana_account_view::AccountView::owner", reason = "use an account type or `owner =` in the accounts struct" },
+    { path = "solana_account_view::AccountView::try_borrow", reason = "use an account type, which checks the owner and the discriminator before it reads" },
+    { path = "solana_account_view::AccountView::try_borrow_mut", reason = "use an account type, which checks the owner and the discriminator before it writes" },
+]

@@ -26,6 +26,9 @@ impl<'a, T: TryAccounts> Hook<'a, T> {
     }
 }
 
+#[allow(clippy::disallowed_types, reason = "a wallet that any program can own, whose value the hook measures")]
+pub type MeasuredWallet = UncheckedAccount;
+
 /// The accounts that the claim names.
 pub struct ClaimedAccounts<'a> {
     pub scope: &'a AccountView,

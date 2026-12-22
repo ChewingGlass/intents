@@ -28,10 +28,11 @@ impl HoldingReader {
     /// What `wallet` holds in the account at `view`.
     pub fn read(view: &AccountView, wallet: &SpecAddress) -> Result<Holding> {
         let key = address(view);
-        // allow-account-check: the guard measures an account of any program
+        #[allow(clippy::disallowed_methods, reason = "the guard measures an account of any program")]
         let owner = SpecAddress(view.owner().to_bytes());
         // allow-account-check: a balance is what the guard measures
         let lamports = view.lamports();
+        #[allow(clippy::disallowed_methods, reason = "the guard measures an account of any program")]
         let data = view.try_borrow()?;
 
         if key == *wallet {

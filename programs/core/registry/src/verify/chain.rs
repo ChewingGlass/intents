@@ -22,6 +22,7 @@ impl<'a> PassedAccounts<'a> {
     /// Leaves the account at `unborrowed` without a borrow, so that the builder can write it. The
     /// chain then holds no data for that account.
     pub fn borrow_except(views: &'a [AccountView], unborrowed: Option<usize>) -> Result<Self> {
+        #[allow(clippy::disallowed_methods, reason = "a recipe can name an account of any program")]
         let borrow = |(position, view): (usize, &'a AccountView)| match Some(position) == unborrowed {
             true => Ok(None),
             false => view.try_borrow().map(Some),
@@ -44,6 +45,7 @@ impl Chain for PassedAccounts<'_> {
         let data = self.data.get(position)?.as_ref()?;
 
         Some(AccountData {
+            #[allow(clippy::disallowed_methods, reason = "the engine reads the owner of any account")]
             owner: bytemuck::try_from_bytes(view.owner().as_ref()).ok()?,
             data,
             // allow-account-check: the engine reads any account that a recipe names

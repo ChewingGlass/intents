@@ -17,6 +17,7 @@ pub const LOADER: Address = Address::new_from_array(intents_spec::chain::loader:
 pub struct UpgradeableProgram;
 
 impl AccountKind for UpgradeableProgram {
+    #[allow(clippy::disallowed_methods, reason = "this is the typed loader, and `Program<T>` names one program")]
     fn matches(account: &AccountView) -> bool {
         // allow-account-check: this is the typed loader
         account.executable() && account.owned_by(&LOADER)

@@ -22,13 +22,19 @@ the constraints of each field say what the program proves about that account.
 - Use `Signer`, `Account<T>`, `Slab<H, T>`, `Program<T>`, `Sysvar<T>`, and the constraints `address`,
   `owner`, `seeds`, `has_one` and `constraint`. Read them in the source of the pinned Anchor version,
   because Anchor v1 documentation differs.
-- Do not use `UncheckedAccount`. When no Anchor type fits, such as an account of another program, write
-  a type that implements `AnchorAccount` and checks the account in `load`. An account that the program
-  reads only as an address gets a type that exposes only the address.
+- Do not use `UncheckedAccount`. `crates/core/accounts` has the types for the other cases: `Loaded<T>`
+  for an account of another program, `AddressOnly` for an account that the program reads only as an
+  address, and `SolPayer` for an account that pays SOL. The registry's `MaybeCreated<A>` is an `A`, or
+  an address where no program created an account yet. When none fits, implement `AccountKind`.
 - Do not call `is_signer`, `is_writable`, `owner`, `owned_by`, `executable` or `try_borrow` in a handler.
   Use the type or the constraint that makes the same check.
 - An account that the program finds in the remaining accounts goes through one typed loader. The loader
   is the only way to its bytes, and it checks the owner and the discriminator first.
+- `programs/clippy.toml` and `crates/testing/program-testing/tests/account_checks.rs` enforce these rules.
+  Do not add a `clippy.toml` to a program crate, because it turns the bans off there. A real exception
+  carries `#[allow(clippy::…, reason = "…")]`, or an `// allow-account-check: <reason>` comment for
+  a call that only the test bans. The derive copies the type of a field, so an `#[allow]` on the field
+  has no effect. Put it on a type alias that says what the account is.
 - The registry and the planner call a builder with readonly, unsigned accounts. A builder cannot use
   `Signer`. The registry checks the signatures.
 

@@ -7,6 +7,9 @@ use crate::state::index::{self, ImplementationIndex, InterfaceIndex};
 use crate::state::organization::OrganizationV1;
 use crate::state::wire::PodBool;
 
+#[allow(clippy::disallowed_types, reason = "an unlisting accepts an index that no longer parses")]
+type UnparsedIndex = UncheckedAccount;
+
 /// The rent of a removed list entry goes to `recipient`. An unlisting reads the implementation
 /// index only as a key in the interface's list, so the approve authority can unlist an
 /// implementation whose index no longer parses.
@@ -19,8 +22,7 @@ pub struct Unapprove {
     #[account(mut)]
     pub interface_index: InterfaceIndex,
     #[account(mut)]
-    // allow-account-check: an unlisting accepts an index that no longer parses
-    pub implementation_index: UncheckedAccount,
+    pub implementation_index: UnparsedIndex,
     #[account(mut)]
     pub recipient: AddressOnly,
 }

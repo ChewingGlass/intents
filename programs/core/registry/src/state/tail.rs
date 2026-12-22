@@ -29,6 +29,7 @@ pub(crate) fn create_with_tail<H: SlabInit + SlabSchema + Pod>(
     *super::create::<TailAccount<H>>(view, payer, space, seeds)? = header;
 
     let mut created = *view;
+    #[allow(clippy::disallowed_methods, reason = "`Slab` sets the length of a tail only one item at a time")]
     created
         .try_borrow_mut()?
         .get_mut(..tail_offset::<H>())

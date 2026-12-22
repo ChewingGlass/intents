@@ -3,7 +3,7 @@ use intents_builder::account::AddressOnly;
 use intents_spec::registry::labels::LABELS_SEED;
 
 use crate::error::RegistryError;
-use crate::state::labels::{self, LabelsAccount};
+use crate::state::labels::{self, LabelsAccount, LabelsOwner};
 
 #[derive(Accounts)]
 // Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
@@ -15,8 +15,7 @@ pub struct RemoveLabels {
     pub recipient: AddressOnly,
     #[account(constraint = labels::authorizes(&owner, authority.address())? @ RegistryError::WrongAuthority)]
     pub authority: Signer,
-    // allow-account-check: the authority itself, which any program can own, or an organization
-    pub owner: UncheckedAccount,
+    pub owner: LabelsOwner,
     #[account(mut, seeds = [LABELS_SEED, owner.address().as_ref(), _args.name_hash.as_ref()], bump)]
     pub labels: LabelsAccount,
 }

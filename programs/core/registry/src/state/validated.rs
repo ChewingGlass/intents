@@ -39,6 +39,7 @@ impl<T: Layout> Validated<T> {
         // allow-account-check: Anchor has no typed account that releases the data between reads
         require!(self.view.owned_by(&crate::ID), RegistryError::WrongAccount);
 
+        #[allow(clippy::disallowed_methods, reason = "this is the typed loader")]
         let data = self.view.try_borrow()?;
         require!(data.starts_with(T::DISCRIMINATOR), RegistryError::WrongAccount);
 

@@ -26,7 +26,7 @@ pub const VERIFY_ACCOUNTS_LEN: usize = 3;
 /// tail. A cancel adds `NonceAccounts` and the buffer. A relayed cancel then adds `RegistryAccounts`
 /// and the tail.
 pub fn verify<P: VerifierProgram>(accounts: &VerifyAccounts<'_, P>) -> Result<()> {
-    // allow-account-check: `Sysvar` proves the account, and gives no access to its bytes
+    #[allow(clippy::disallowed_methods, reason = "`Sysvar` proves the account, and gives no access to its bytes")]
     let sysvar = accounts.instructions.account().try_borrow()?;
     let transaction = Transaction::read(&sysvar)?;
     let data = VerifyData::read(own_data(&transaction, &P::ID, 0)?)?;

@@ -5,7 +5,7 @@ use intents_spec::wire::PodU64;
 
 use crate::breaker;
 use crate::clock::now;
-use crate::hook::ClaimedAccounts;
+use crate::hook::{ClaimedAccounts, MeasuredWallet};
 use crate::state::{ConfigV1, CounterV1, REGISTRY};
 
 /// The registry's hook before the steps of an `execute` call. It records the holdings of the
@@ -27,8 +27,7 @@ pub struct GuardBefore {
     )]
     pub counter: Account<CounterV1>,
     #[account(address = counter.wallet_address() @ ProgramError::InvalidArgument)]
-    // allow-account-check: a wallet that any program can own, whose value the hook measures
-    pub principal: UncheckedAccount,
+    pub principal: MeasuredWallet,
 }
 
 /// The after claim lists no steps, so this hook stamps each step's schedule and cooldown. A call

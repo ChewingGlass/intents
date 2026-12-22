@@ -318,6 +318,7 @@ impl<'a> BuilderCall<'a> {
         let start = usize::try_from(pointer.offset.get()).map_err(|_| RegistryError::WrongResultAccount)?;
         let len = usize::try_from(pointer.len.get()).map_err(|_| RegistryError::WrongResultAccount)?;
         let end = start.checked_add(len).ok_or(RegistryError::WrongResultAccount)?;
+        #[allow(clippy::disallowed_methods, reason = "the check above proves the owner, which a recipe names")]
         let data = account.try_borrow()?;
         let bytes = data.get(start..end).ok_or(RegistryError::WrongResultAccount)?;
         let built = BuiltV1::parse(bytes).map_err(|_| RegistryError::BadBuilderResult)?;

@@ -5,7 +5,7 @@ use intents_spec::registry::guard_hook::{AfterClaim, EXECUTOR_SEED};
 use crate::breaker;
 use crate::clock::now;
 use crate::holdings::Losses;
-use crate::hook::ClaimedAccounts;
+use crate::hook::{ClaimedAccounts, MeasuredWallet};
 use crate::state::{CounterV1, REGISTRY};
 
 /// The registry's hook after the steps of an `execute` call. It charges the principal's losses in
@@ -25,8 +25,7 @@ pub struct GuardAfter {
     )]
     pub counter: Account<CounterV1>,
     #[account(address = counter.wallet_address() @ ProgramError::InvalidArgument)]
-    // allow-account-check: a wallet that any program can own, whose value the hook measures
-    pub principal: UncheckedAccount,
+    pub principal: MeasuredWallet,
 }
 
 pub(crate) fn guard_after(accounts: &mut GuardAfter, remaining: &[AccountView], claim: &AfterClaim) -> Result<()> {

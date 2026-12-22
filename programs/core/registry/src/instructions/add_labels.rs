@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 use intents_spec::registry::labels::{LabelsHeaderV1, HEADER_LEN, LABELS_SEED};
 
 use crate::error::RegistryError;
-use crate::state::labels::{self, LabelsAccount};
+use crate::state::labels::{self, LabelsAccount, LabelsOwner};
 use crate::state::{load_or_create, spec_address, MaybeCreated};
 
 /// The list is the PDA of `owner` and the name's hash. A user's book has the user as `owner` and the
@@ -16,8 +16,7 @@ pub struct AddLabels {
     pub payer: Signer,
     #[account(constraint = labels::authorizes(&owner, authority.address())? @ RegistryError::WrongAuthority)]
     pub authority: Signer,
-    // allow-account-check: the authority itself, which any program can own, or an organization
-    pub owner: UncheckedAccount,
+    pub owner: LabelsOwner,
     /// Created here when it is missing, because a list grows past any size that `init` fixes.
     #[account(mut, seeds = [LABELS_SEED, owner.address().as_ref(), _args.name_hash.as_ref()], bump)]
     pub labels: MaybeCreated<LabelsAccount>,

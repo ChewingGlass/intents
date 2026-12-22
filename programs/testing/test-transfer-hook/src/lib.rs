@@ -32,10 +32,13 @@ fn process_instruction(program_id: &Address, accounts: &mut [AccountView], data:
 
     let counter = accounts.get_mut(COUNTER_INDEX).ok_or(ProgramError::NotEnoughAccountKeys)?;
 
+    #[allow(clippy::disallowed_methods, reason = "a program without Anchor has no accounts struct")]
+    // allow-account-check: a program without Anchor has no accounts struct
     if !counter.owned_by(program_id) || !counter.is_writable() {
         return Err(ProgramError::InvalidAccountData);
     }
 
+    #[allow(clippy::disallowed_methods, reason = "a program without Anchor has no account types")]
     let mut counter_data = counter.try_borrow_mut()?;
     let count = counter_data.first_chunk_mut::<8>().ok_or(ProgramError::AccountDataTooSmall)?;
     *count = u64::from_le_bytes(*count).saturating_add(1).to_le_bytes();

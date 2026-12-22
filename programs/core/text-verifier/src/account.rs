@@ -46,8 +46,8 @@ impl<'a> SignatureBuffer<'a> {
         (account.owned_by(&P::ID) && account.data_len() == len).then_some(Self(account))
     }
 
+    #[allow(clippy::disallowed_methods, reason = "`load` is the only constructor, and it checks the owner")]
     pub fn signature(&self) -> Result<Ref<'a, [u8]>> {
-        // allow-account-check: `load` is the only constructor
         self.0.try_borrow()
     }
 }

@@ -119,7 +119,7 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
 
 /// Moves the lamports of each ephemeral signer that someone funded to the vault. An ephemeral signer
 /// that the message names without a signature, or a message without the System program, keeps them.
-#[allow(clippy::disallowed_methods, reason = "the sweep moves the lamports themselves, not a test of existence")]
+#[allow(clippy::disallowed_methods, reason = "the sweep reads the role that Squads gave each account")]
 fn sweep(ephemeral_signers: &EphemeralSigners, vault: &SpecAddress, accounts: &[AccountView]) -> Result<()> {
     let find = |address: &SpecAddress| accounts.iter().find(|view| view.address().as_array() == &address.0);
     let (Some(vault), Some(system)) = (find(vault).filter(|view| view.is_writable()), find(&SYSTEM_SPEC)) else {

@@ -14,12 +14,15 @@ pub fn check_deployment(
 ) -> Result<()> {
     require!(spec_address(program.address()) == pin.program, RegistryError::BuilderDeployment);
 
+    #[allow(clippy::disallowed_methods, reason = "`UpgradeableProgram` proves the account and has no typed data")]
     let program = program.try_borrow()?;
     let address = program_data_address(&program).ok_or(RegistryError::BuilderDeployment)?;
     let data_account =
         program_data.iter().find(|view| view.address().as_ref() == address).ok_or(RegistryError::BuilderDeployment)?;
-    // allow-account-check: no account type proves that an account does not run
-    require!(!data_account.executable(), RegistryError::BuilderDeployment);
+
+    #[allow(clippy::disallowed_methods, reason = "no account type proves that an account does not run")]
+    let runs = data_account.executable();
+    require!(!runs, RegistryError::BuilderDeployment);
 
     let data = data::<ProgramData>(data_account).ok_or(RegistryError::BuilderDeployment)?;
     let deployed = program_data_slot(&data).ok_or(RegistryError::BuilderDeployment)?;

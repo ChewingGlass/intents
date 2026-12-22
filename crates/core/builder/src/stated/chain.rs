@@ -45,7 +45,7 @@ impl<'a> ViewChain<'a> {
 }
 
 impl Chain for ViewChain<'_> {
-    #[allow(clippy::disallowed_methods, reason = "the engine reads the chain's state as it is, lamports included")]
+    #[allow(clippy::disallowed_methods, reason = "the engine reads the owner of any account")]
     fn account(&self, address: &Address) -> Option<AccountData<'_>> {
         let position = self.views.iter().position(|view| view.address().as_ref() == address.0)?;
         let view = self.views.get(position)?;

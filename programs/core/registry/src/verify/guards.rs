@@ -29,6 +29,7 @@ impl SegmentGuards<'_, '_> {
     /// The guards' bytes. A caller builds them before the payer funds the scratch account, and
     /// `end_intent` returns that rent before it evaluates them, so no bound counts the rent.
     pub fn snapshot(&self) -> Result<Vec<u8>> {
+        #[allow(clippy::disallowed_methods, reason = "a guard reads an account of any program")]
         let data = self.guarded.iter().map(AccountView::try_borrow).collect::<core::result::Result<Vec<_>, _>>()?;
         let accounts: Vec<GuardedAccount<'_>> =
             self.guarded.iter().zip(&data).map(|(view, data)| guarded(view, data)).collect();
@@ -73,6 +74,7 @@ pub fn end_intent(payer: &AccountView, scratch: &ScratchAccount, passed: &[Accou
 }
 
 pub(super) fn evaluate<'v>(snapshot: &[u8], views: impl Iterator<Item = &'v AccountView> + Clone) -> Result<()> {
+    #[allow(clippy::disallowed_methods, reason = "a guard reads an account of any program")]
     let data = views.clone().map(AccountView::try_borrow).collect::<core::result::Result<Vec<Ref<'_, [u8]>>, _>>()?;
     let after: Vec<GuardedAccount<'_>> = views.zip(&data).map(|(view, data)| guarded(view, data)).collect();
 
@@ -85,6 +87,7 @@ pub(super) fn evaluate<'v>(snapshot: &[u8], views: impl Iterator<Item = &'v Acco
 pub(super) fn guarded<'d>(view: &AccountView, data: &'d [u8]) -> GuardedAccount<'d> {
     GuardedAccount {
         address: spec_address(view.address()),
+        #[allow(clippy::disallowed_methods, reason = "a guard records the owner of an account of any program")]
         owner: spec_address(view.owner()),
         // allow-account-check: a guard reads an account of any program
         lamports: view.lamports(),

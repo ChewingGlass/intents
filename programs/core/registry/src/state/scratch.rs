@@ -77,6 +77,7 @@ pub fn create_scratch(payer: &Signer, scratch: &Signer, guards: &[u8]) -> Result
     created.invoke()?;
 
     let mut view = *scratch.account();
+    #[allow(clippy::disallowed_methods, reason = "no account type writes the tail of the new account")]
     let mut data = view.try_borrow_mut()?;
     let (fixed, rest) = data.split_at_mut_checked(INTENT_SCRATCH_HEADER_LEN).ok_or(RegistryError::WrongAccount)?;
     let (discriminator, fixed) = fixed.split_at_mut(8);

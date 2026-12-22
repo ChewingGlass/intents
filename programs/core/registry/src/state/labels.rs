@@ -33,6 +33,9 @@ impl SpecLayout for LabelsHeaderV1 {
     }
 }
 
+#[allow(clippy::disallowed_types, reason = "the authority itself, which any program can own, or an organization")]
+pub type LabelsOwner = UncheckedAccount;
+
 /// Whether `authority` may change the lists of `owner`: the owner itself, or the authority of the
 /// organization that `owner` is.
 pub fn authorizes(owner: &AccountView, authority: &Address) -> Result<bool> {

@@ -16,7 +16,6 @@ impl<'a> FreshAccount<'a> {
 
     /// A new account by its content only. A check that the verifier calls by CPI reads every
     /// account as readonly and unsigned, so `execute` checks the signer flag later.
-    #[allow(clippy::disallowed_methods, reason = "a new account is one that holds no lamports")]
     pub fn looks_new(view: &'a AccountView) -> Option<Self> {
         // allow-account-check: no account type proves an empty balance
         (is_uninitialized(view) && view.lamports() == 0).then_some(Self(view))

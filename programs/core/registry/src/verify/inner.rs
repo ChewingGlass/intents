@@ -144,8 +144,10 @@ fn raise_writes(
             let view = view.ok_or(RegistryError::WrongInstruction)?;
             let payer = meta.address == *payers.fee || meta.address == *payers.rent;
 
-            // allow-account-check: the calling program chooses the accounts and their roles
-            match view.is_writable() && !payer {
+            #[allow(clippy::disallowed_methods, reason = "the calling program chooses the accounts and their roles")]
+            let raised = view.is_writable() && !payer;
+
+            match raised {
                 true => Ok(Meta { address: meta.address, role: meta.role.union(AccountRole::Writable) }),
                 false => Ok(meta),
             }

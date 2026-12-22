@@ -15,11 +15,12 @@ use alloc::vec::Vec;
 use intents_spec::{AmountUnit, BaseType, Implementation, Interface, ValueRef, ValueType};
 
 use anchor_lang::prelude::*;
+use intents_builder::token::Mint;
 use intents_builder::Build;
 use intents_render::{base58, decimal_digits, hex_bytes, with_decimals};
 use intents_spec::registry::scope::{ScopeOp, MAX_LIMITS};
 use intents_spec::registry::scope_rule::ScopeRule;
-use intents_spec::values::mint::{mint_decimals, MintAccount, NATIVE_MINT};
+use intents_spec::values::mint::{mint_decimals, NATIVE_MINT};
 use intents_spec::wire::DocumentKind;
 use intents_spec::InputV1;
 use pinocchio::account::AccountView;
@@ -343,11 +344,8 @@ impl MintDecimals<'_> {
 
         let position = self.mints.iter().position(|known| known == mint).ok_or(Refusal::NoMint)?;
         let view = self.views.get(position).ok_or(Refusal::NoMint)?;
-        let data = view.try_borrow().map_err(|_| Refusal::NoMint)?;
-        // allow-account-check: `mint_decimals` checks the owner against each token program
-        let owner = intents_spec::Address(view.owner().to_bytes());
 
-        mint_decimals(&spec_mint, Some(MintAccount { owner: &owner, data: &data })).ok_or(Refusal::NoMint)
+        Mint::read(view).map(|mint| mint.decimals).ok_or(Refusal::NoMint)
     }
 }
 

@@ -128,8 +128,10 @@ impl HookedGuard {
         let program = find(&target.program)?;
         let config = find(&target.config)?;
         let counter = entry.counter.of(lookup.remaining).copied().ok_or(RegistryError::WrongGuardAccounts)?;
+        #[allow(clippy::disallowed_methods, reason = "the counter is a remaining account")]
         // allow-account-check: the scope names the guard program that owns the counter
-        require!(counter.is_writable() && counter.owned_by(program.address()), RegistryError::WrongGuardAccounts);
+        let guard_writes = counter.is_writable() && counter.owned_by(program.address());
+        require!(guard_writes, RegistryError::WrongGuardAccounts);
 
         let registry = spec_address(&crate::ID);
         let executor = intents_engine::find_program_address_and_bump(&executor_seeds(&target.program), &registry)
@@ -141,12 +143,12 @@ impl HookedGuard {
 }
 
 /// Each writable remaining account once, in position order, except the principal and the counters.
+#[allow(clippy::disallowed_methods, reason = "the hook tracks each account that the call can change")]
 fn tracked(remaining: &[AccountView], principal: &AccountView, counters: &[&AccountView]) -> Vec<AccountView> {
     let excluded = |view: &AccountView| {
         view.address() == principal.address() || counters.iter().any(|counter| counter.address() == view.address())
     };
 
-    // allow-account-check: the hook tracks each account that the call can change
     remaining.iter().filter(|view| view.is_writable() && !excluded(view)).fold(Vec::new(), |mut tracked, view| {
         if !tracked.iter().any(|seen: &AccountView| seen.address() == view.address()) {
             tracked.push(*view);

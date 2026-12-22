@@ -145,7 +145,6 @@ pub struct SolPayer(AccountView);
 address_account!(SolPayer);
 
 impl SolPayer {
-    #[allow(clippy::disallowed_methods, reason = "the balance pays, and does not tell whether the account exists")]
     pub fn sol_balance(&self) -> u64 {
         // allow-account-check: no Anchor type reads a balance
         self.0.lamports()
