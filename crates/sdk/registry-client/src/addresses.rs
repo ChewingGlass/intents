@@ -79,13 +79,6 @@ mod tests {
     }
 
     #[test]
-    fn the_end_discriminator_is_anchors() {
-        let digest: [u8; 32] = Sha256::digest(b"global:end_intent").into();
-
-        assert_eq!(digest[..8], intents_spec::END_INTENT);
-    }
-
-    #[test]
     fn the_constant_is_the_upgradeable_loader() {
         assert_eq!(bs58::encode(UPGRADEABLE_LOADER.0).into_string(), "BPFLoaderUpgradeab1e11111111111111111111111");
     }

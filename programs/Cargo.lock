@@ -3100,7 +3100,6 @@ dependencies = [
  "serde_json",
  "solana-account",
  "solana-clock 4.0.0",
- "solana-instruction 4.0.0",
  "solana-sha256-hasher 3.1.0",
  "squads-builder",
  "squads-builder-layout",

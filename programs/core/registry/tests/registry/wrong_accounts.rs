@@ -1,8 +1,8 @@
 //! A wrong account in each field whose type or constraint checks it.
 
 use anchor_lang::prelude::ProgramError;
-use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
-use anchor_lang::{Address, InstructionData};
+use anchor_lang::solana_program::instruction::Instruction;
+use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_registry_client as registry_client;
@@ -217,21 +217,4 @@ fn the_loader_accounts_are_those_of_the_loader() {
         let refused = send(&mut svm, &[call], &[&organization.authority]).unwrap_err();
         assert!(refused.is(ProgramError::InvalidAccountData), "{refused}");
     }
-}
-
-#[test]
-fn end_intent_pays_only_an_account_of_the_system_program() {
-    let mut svm = svm().unwrap();
-    let relay = funded(&mut svm, SOL).unwrap();
-    let other = Address::new_unique();
-    let [_, token_account] = other_layouts();
-    svm.set_account(other, token_account).unwrap();
-    let end = Instruction {
-        program_id: registry::ID,
-        accounts: vec![AccountMeta::new(other, false), AccountMeta::new(Address::new_unique(), false)],
-        data: registry::instruction::EndIntent {}.data(),
-    };
-
-    let refused = send(&mut svm, &[end], &[&relay]).unwrap_err();
-    assert!(refused.is(ProgramError::IllegalOwner), "{refused}");
 }

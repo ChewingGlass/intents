@@ -6,7 +6,6 @@
 
 pub mod add_labels;
 pub mod approve;
-pub mod begin_inner_intent;
 pub mod build_admin_v1;
 pub mod change_scope;
 pub mod check_direct;
@@ -14,7 +13,6 @@ pub mod check_render;
 pub mod close_buffer;
 pub mod create_organization;
 pub mod create_own_scope;
-pub mod end_intent;
 pub mod execute;
 pub mod initialize_config;
 pub mod loosen_scope;
@@ -35,7 +33,6 @@ pub mod write_buffer;
 
 pub use add_labels::*;
 pub use approve::*;
-pub use begin_inner_intent::*;
 pub use build_admin_v1::*;
 pub use change_scope::*;
 pub use check_direct::*;
@@ -43,7 +40,6 @@ pub use check_render::*;
 pub use close_buffer::*;
 pub use create_organization::*;
 pub use create_own_scope::*;
-pub use end_intent::*;
 pub use execute::*;
 pub use initialize_config::*;
 pub use loosen_scope::*;

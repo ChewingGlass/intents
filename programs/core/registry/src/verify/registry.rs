@@ -1,4 +1,4 @@
-//! The registry part of `execute` and `begin_inner_intent`: the indexes name the documents, neither
+//! The registry part of a check: the indexes name the documents, neither
 //! is paused, and the implementation version is approved. No intent can waive the approval.
 //! [`check_passed_indexes`] also checks the kinds of the indexes and the interface of the
 //! implementation index. Every intent that a check uses passes its two indexes here: its own, and

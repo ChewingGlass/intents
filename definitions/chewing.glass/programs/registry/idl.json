@@ -109,71 +109,6 @@
       ]
     },
     {
-      "name": "begin_inner_intent",
-      "docs": [
-        "Checks instructions passed as data, which the calling program runs by CPI, and writes their",
-        "guards to the intent scratch account."
-      ],
-      "discriminator": [
-        211,
-        254,
-        226,
-        7,
-        227,
-        103,
-        172,
-        233
-      ],
-      "accounts": [
-        {
-          "name": "fee_payer",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "rent_payer",
-          "docs": [
-            "The intent names it as the rent payer."
-          ]
-        },
-        {
-          "name": "interface_index",
-          "address": "implementation_index.interface"
-        },
-        {
-          "name": "implementation_index"
-        },
-        {
-          "name": "interface_version"
-        },
-        {
-          "name": "implementation_version"
-        },
-        {
-          "name": "scratch",
-          "docs": [
-            "A new account, which the handler creates."
-          ],
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": [
-        {
-          "name": "args",
-          "type": {
-            "defined": {
-              "name": "BeginInnerIntentArgs"
-            }
-          }
-        }
-      ]
-    },
-    {
       "name": "build_admin_v1",
       "discriminator": [
         155,
@@ -436,34 +371,6 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": []
-    },
-    {
-      "name": "end_intent",
-      "docs": [
-        "Evaluates the guards that a begin call wrote, after the instructions, and closes the",
-        "intent scratch account to its payer."
-      ],
-      "discriminator": [
-        80,
-        207,
-        37,
-        20,
-        172,
-        58,
-        24,
-        2
-      ],
-      "accounts": [
-        {
-          "name": "payer",
-          "writable": true
-        },
-        {
-          "name": "scratch",
-          "writable": true
         }
       ],
       "args": []
@@ -2145,296 +2052,276 @@
     },
     {
       "code": 6025,
-      "name": "WrongSegmentLayout",
-      "msg": "The layout states other counts than the segment holds"
-    },
-    {
-      "code": 6026,
       "name": "WrongOutputs",
       "msg": "The outputs differ from the implementation's or the builder's"
     },
     {
-      "code": 6027,
+      "code": 6026,
       "name": "ProgramNotListed",
       "msg": "A built instruction calls a program that the implementation's invokesOnly does not list"
     },
     {
-      "code": 6028,
+      "code": 6027,
       "name": "WrongRecipeKind",
-      "msg": "A begin call cannot check a recipe that returns a whole transaction"
+      "msg": "The instruction does not take a recipe of this kind"
     },
     {
-      "code": 6029,
+      "code": 6028,
       "name": "WrongCluster",
       "msg": "The implementation is for another cluster than the registry serves"
     },
     {
-      "code": 6030,
+      "code": 6029,
       "name": "OrganizationsGated",
       "msg": "Only the registry admin creates organizations while the registry gates them"
     },
     {
-      "code": 6031,
+      "code": 6030,
       "name": "NotUpgradeAuthority",
       "msg": "The signer is not the upgrade authority of the registry program"
     },
     {
-      "code": 6032,
+      "code": 6031,
       "name": "IntentExpired",
       "msg": "The intent expired: the cluster's clock is past the layout's expiry"
     },
     {
-      "code": 6033,
+      "code": 6032,
       "name": "WrongReplacement",
       "msg": "The replacement is not another index of the same kind and interface"
     },
     {
-      "code": 6034,
+      "code": 6033,
       "name": "PostconditionFailed",
       "msg": "A postcondition of the intent does not hold after its instructions"
     },
     {
-      "code": 6035,
+      "code": 6034,
       "name": "UnexpectedSigner",
       "msg": "A built instruction names a signer that is no payer, no signer input, and no builder account"
     },
     {
-      "code": 6036,
+      "code": 6035,
       "name": "BadMessage",
       "msg": "The intent's message does not render: an account is missing, or the text is not printable"
     },
     {
-      "code": 6037,
+      "code": 6036,
       "name": "WrongNestedIntent",
       "msg": "The nested call does not parse, its accounts are wrong, or the step names no nested call"
     },
     {
-      "code": 6038,
+      "code": 6037,
       "name": "NestedCallDiffers",
       "msg": "The nested call is not the one that the stated intent or the intent output names"
     },
     {
-      "code": 6039,
+      "code": 6038,
       "name": "NestedIntent",
       "msg": "A nested intent holds an intent of its own, or the check admits none"
     },
     {
-      "code": 6040,
+      "code": 6039,
       "name": "WrongStoredMessage",
       "msg": "The stored message is not one call of the registry with the data of the nested call"
     },
     {
-      "code": 6041,
+      "code": 6040,
       "name": "BadLabel",
       "msg": "A label is 1 to 30 printable characters without '|', '{', or '}', and a kind is 1 to 31 of a-z, 0-9, and '.'"
     },
     {
-      "code": 6042,
+      "code": 6041,
       "name": "LabelTaken",
       "msg": "The list holds this label for another address"
     },
     {
-      "code": 6043,
+      "code": 6042,
       "name": "TooManyKinds",
       "msg": "A list holds at most 255 kinds"
     },
     {
-      "code": 6044,
+      "code": 6043,
       "name": "UnknownLabel",
       "msg": "The list does not hold this address"
     },
     {
-      "code": 6045,
+      "code": 6044,
       "name": "WrongLabelHint",
       "msg": "A label hint names no entry of the list for that address, or names an address twice"
     },
     {
-      "code": 6046,
+      "code": 6045,
       "name": "UnevenLabels",
       "msg": "The lists of addresses, labels, and kinds differ in length"
     },
     {
-      "code": 6047,
-      "name": "ScratchInSpan",
-      "msg": "A built instruction names the intent scratch account of the segment"
-    },
-    {
-      "code": 6048,
+      "code": 6046,
       "name": "IncompatibleVersion",
       "msg": "A minor version of an interface moves or changes an input, an output, or a postcondition of another"
     },
     {
-      "code": 6049,
+      "code": 6047,
       "name": "PayerOutsideFunderSlot",
       "msg": "A built instruction names a payer outside a funder slot, where it could pay more than rent"
     },
     {
-      "code": 6050,
-      "name": "ScratchNotNew",
-      "msg": "An intent scratch account that signs must be new: no lamports, no data, and owned by System"
-    },
-    {
-      "code": 6051,
+      "code": 6048,
       "name": "UncheckedOutput",
       "msg": "Nothing checks the stored message that the intent output names when it runs"
     },
     {
-      "code": 6052,
+      "code": 6049,
       "name": "InterfaceNotResolved",
       "msg": "The intent names an interface version other than the one that the implementation's range resolves to under the head"
     },
     {
-      "code": 6053,
-      "name": "InnerIntentAtTopLevel",
-      "msg": "begin_inner_intent runs only by CPI, from the program that runs its instructions"
-    },
-    {
-      "code": 6054,
+      "code": 6050,
       "name": "DefinitionPaused",
       "msg": "The definition pause authority paused an interface or an implementation that the intent uses"
     },
     {
-      "code": 6055,
+      "code": 6051,
       "name": "NotPauseAuthority",
       "msg": "The signer is not the definition pause authority"
     },
     {
-      "code": 6056,
+      "code": 6052,
       "name": "AmbiguousMessage",
       "msg": "The message can print the same text for two intents, because a value can run into the text after it"
     },
     {
-      "code": 6057,
+      "code": 6053,
       "name": "UnprintedInput",
       "msg": "The message does not print an interface input that can change what the transaction does"
     },
     {
-      "code": 6058,
+      "code": 6054,
       "name": "BuilderDeployment",
       "msg": "The builder does not match the approved deployment"
     },
     {
-      "code": 6059,
+      "code": 6055,
       "name": "BuilderPinExists",
       "msg": "This implementation version already has an immutable builder pin"
     },
     {
-      "code": 6060,
+      "code": 6056,
       "name": "NotPauseAdmin",
       "msg": "The signer is not the definition pause admin"
     },
     {
-      "code": 6061,
+      "code": 6057,
       "name": "OutOfScope",
       "msg": "This intent is outside the scope"
     },
     {
-      "code": 6062,
+      "code": 6058,
       "name": "InvalidScope",
       "msg": "A scope account or rule is invalid"
     },
     {
-      "code": 6063,
+      "code": 6059,
       "name": "ScopeLocked",
       "msg": "The scope lock refuses this change"
     },
     {
-      "code": 6064,
+      "code": 6060,
       "name": "InvalidScopeLimit",
       "msg": "The scope limit is invalid for this interface"
     },
     {
-      "code": 6065,
+      "code": 6061,
       "name": "ScopeGuardUnavailable",
       "msg": "The scope guard is unavailable"
     },
     {
-      "code": 6066,
+      "code": 6062,
       "name": "ScopeChangeNotReady",
       "msg": "The scope's loosening delay has not passed"
     },
     {
-      "code": 6067,
+      "code": 6063,
       "name": "NoSteps",
       "msg": "execute holds no step"
     },
     {
-      "code": 6068,
+      "code": 6064,
       "name": "WrongStepAccounts",
       "msg": "A step names an account position past the remaining accounts, or fewer than its four documents"
     },
     {
-      "code": 6069,
+      "code": 6065,
       "name": "ScopeMissing",
       "msg": "A principal's own scope account is not among the accounts"
     },
     {
-      "code": 6070,
+      "code": 6066,
       "name": "WrongResultAccount",
       "msg": "The builder did not write its result into the result account that it owns"
     },
     {
-      "code": 6071,
+      "code": 6067,
       "name": "RentCapExceeded",
       "msg": "The top-up of the result account is more than the step's rent cap"
     },
     {
-      "code": 6072,
+      "code": 6068,
       "name": "PrincipalNotSigner",
       "msg": "The principal does not sign the call"
     },
     {
-      "code": 6073,
+      "code": 6069,
       "name": "RelayFeeInvalid",
       "msg": "The relay fee is zero, has no principal to pay it, or the principal is the fee payer"
     },
     {
-      "code": 6074,
+      "code": 6070,
       "name": "WrongGuardAccounts",
       "msg": "The guard entries are not the guards of the principal's scope, or a guard account is wrong or missing"
     },
     {
-      "code": 6075,
+      "code": 6071,
       "name": "FollowsChain",
       "msg": "A scope follows a scope that follows another"
     },
     {
-      "code": 6076,
+      "code": 6072,
       "name": "RunsDirect",
       "msg": "The implementation runs as a direct op, which execute refuses"
     },
     {
-      "code": 6077,
+      "code": 6073,
       "name": "NotDirect",
       "msg": "check_direct accepts only an implementation that runs as a direct op"
     },
     {
-      "code": 6078,
+      "code": 6074,
       "name": "DirectDiffers",
       "msg": "The calls differ from what the implementation builds for the direct op"
     },
     {
-      "code": 6079,
+      "code": 6075,
       "name": "GuardedDirect",
       "msg": "A guarded scope refuses a direct op that writes an account of the principal"
     },
     {
-      "code": 6080,
+      "code": 6076,
       "name": "WrongBundleForm",
       "msg": "The bundle form does not match the steps of execute"
     },
     {
-      "code": 6081,
+      "code": 6077,
       "name": "TextDiffers",
       "msg": "The text differs from the text that the registry renders"
     },
     {
-      "code": 6082,
+      "code": 6078,
       "name": "ReservedAccountInSpan",
       "msg": "A built instruction names an executor PDA of the bundle or the step's result account"
     },
     {
-      "code": 6083,
+      "code": 6079,
       "name": "UnpinnedDirectBuilder",
       "msg": "A direct op that a builder builds needs a builder pin on its implementation version"
     }
@@ -2789,87 +2676,6 @@
             "name": "new_authority",
             "type": {
               "option": "pubkey"
-            }
-          }
-        ]
-      }
-    },
-    {
-      "name": "BeginInnerIntentArgs",
-      "type": {
-        "kind": "struct",
-        "fields": [
-          {
-            "name": "intent",
-            "docs": [
-              "The intent in its compact binary form (`intents_spec::Intent`)."
-            ],
-            "type": "bytes"
-          },
-          {
-            "name": "outputs",
-            "docs": [
-              "The interface's outputs, each in borsh, in interface order."
-            ],
-            "type": "bytes"
-          },
-          {
-            "name": "bumps",
-            "type": "bytes"
-          },
-          {
-            "name": "builder_bumps",
-            "type": "bytes"
-          },
-          {
-            "name": "layout",
-            "type": {
-              "defined": {
-                "name": "SegmentLayout"
-              }
-            }
-          },
-          {
-            "name": "chain_len",
-            "docs": [
-              "The implementation's table and a builder's last round, which start the remaining accounts."
-            ],
-            "type": {
-              "defined": {
-                "name": "AccountCount"
-              }
-            }
-          },
-          {
-            "name": "instructions",
-            "docs": [
-              "`intents_spec::builder::IndexedInstructions`, which the calling program runs."
-            ],
-            "type": "bytes"
-          },
-          {
-            "name": "builder_program_data",
-            "docs": [
-              "The program data accounts that end the accounts, which approve the builder's pin."
-            ],
-            "type": {
-              "defined": {
-                "name": "AccountCount"
-              }
-            }
-          },
-          {
-            "name": "labels",
-            "docs": [
-              "`None` costs one byte when a text prints no label, and a v1 transaction has few bytes to",
-              "spare."
-            ],
-            "type": {
-              "option": {
-                "defined": {
-                  "name": "LabelHints"
-                }
-              }
             }
           }
         ]
@@ -4112,50 +3918,6 @@
             "type": {
               "vec": "string"
             }
-          }
-        ]
-      }
-    },
-    {
-      "name": "SegmentLayout",
-      "docs": [
-        "The rent cap, the counts of the accounts and the instructions of the segment, and the expiry."
-      ],
-      "type": {
-        "kind": "struct",
-        "fields": [
-          {
-            "name": "rent_cap",
-            "docs": [
-              "The most that the rent payer spends on new accounts in the segment."
-            ],
-            "type": "u64"
-          },
-          {
-            "name": "guarded_accounts",
-            "docs": [
-              "The guarded accounts, which end the accounts of the instruction."
-            ],
-            "type": {
-              "defined": {
-                "name": "AccountCount"
-              }
-            }
-          },
-          {
-            "name": "built",
-            "docs": [
-              "The instructions after the begin call that it checks."
-            ],
-            "type": "u8"
-          },
-          {
-            "name": "expires_at",
-            "docs": [
-              "The Unix time after which a begin call refuses to run. The message shows it, so a signer",
-              "knows how long the signed transaction can land."
-            ],
-            "type": "u64"
           }
         ]
       }

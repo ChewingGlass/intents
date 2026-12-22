@@ -1,6 +1,6 @@
 //! `chewing.glass/intents.registry.setDefinitionPaused`: the definition pause authority pauses, or
-//! the pause admin pauses or unpauses, one interface or implementation. While a document is paused, `execute` and
-//! `begin_inner_intent` refuse every intent that uses it, nested ones too.
+//! the pause admin pauses or unpauses, one interface or implementation. While a document is paused,
+//! `execute` refuses every intent that uses it, nested ones too.
 
 use anchor_lang::prelude::*;
 use intents_builder::Build;

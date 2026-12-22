@@ -1,4 +1,4 @@
-//! The argument types that `execute`, the checks and `begin_inner_intent` share. Anchor reads them with
+//! The argument types that `execute` and the checks share. Anchor reads them with
 //! wincode. A slice of a `#[repr(C)]` type of bytes is a cast of the data, so no field here
 //! allocates.
 

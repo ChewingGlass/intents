@@ -3,7 +3,6 @@
 //! - `execute`: [`execute`], with the guards' hooks in [`guard_hooks`].
 //! - `check_render_v1` and `check_direct_v1`: [`check_render`] and [`check_direct`], which render
 //!   the signed text in [`text`].
-//! - `begin_inner_intent`: [`inner`]. `end_intent`: [`guards`].
 //!
 //! Each check loads a step's documents in [`registry`] through [`step`], checks the built
 //! instructions in [`span`], and checks a stored `execute` in [`nested`] and [`stored_message`].
@@ -14,9 +13,7 @@ mod check_render;
 mod execute;
 mod guard_hooks;
 mod guards;
-mod inner;
 mod nested;
-mod position;
 mod program_recipe;
 #[cfg(kani)]
 mod proofs;
@@ -36,29 +33,12 @@ use intents_engine::{EngineError, Payers, Recipe, Resolution};
 use intents_spec::{Address as SpecAddress, RecipeKind};
 
 use crate::error::RegistryError;
-use crate::intent_args::AccountCount;
 use crate::state::spec_address;
 use chain::PassedAccounts;
 
 pub use check_direct::check_direct;
 pub use check_render::check_render;
 pub use execute::execute;
-pub use guards::end_intent;
-pub use inner::begin_inner_intent;
-
-/// The rent cap, the counts of the accounts and the instructions of the segment, and the expiry.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct SegmentLayout {
-    /// The most that the rent payer spends on new accounts in the segment.
-    pub rent_cap: u64,
-    /// The guarded accounts, which end the accounts of the instruction.
-    pub guarded_accounts: AccountCount,
-    /// The instructions after the begin call that it checks.
-    pub built: u8,
-    /// The Unix time after which a begin call refuses to run. The message shows it, so a signer
-    /// knows how long the signed transaction can land.
-    pub expires_at: u64,
-}
 
 /// The fee payer's and the rent payer's addresses, which the engine's [`Payers`] borrows.
 struct PayerAddresses {

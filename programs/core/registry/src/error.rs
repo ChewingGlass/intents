@@ -52,13 +52,11 @@ pub enum RegistryError {
     WrongGuardedAccounts,
     #[msg("The registry cannot guard the postconditions of the intent")]
     AssertionsRefused,
-    #[msg("The layout states other counts than the segment holds")]
-    WrongSegmentLayout,
     #[msg("The outputs differ from the implementation's or the builder's")]
     WrongOutputs,
     #[msg("A built instruction calls a program that the implementation's invokesOnly does not list")]
     ProgramNotListed,
-    #[msg("A begin call cannot check a recipe that returns a whole transaction")]
+    #[msg("The instruction does not take a recipe of this kind")]
     WrongRecipeKind,
     #[msg("The implementation is for another cluster than the registry serves")]
     WrongCluster,
@@ -98,20 +96,14 @@ pub enum RegistryError {
     WrongLabelHint,
     #[msg("The lists of addresses, labels, and kinds differ in length")]
     UnevenLabels,
-    #[msg("A built instruction names the intent scratch account of the segment")]
-    ScratchInSpan,
     #[msg("A minor version of an interface moves or changes an input, an output, or a postcondition of another")]
     IncompatibleVersion,
     #[msg("A built instruction names a payer outside a funder slot, where it could pay more than rent")]
     PayerOutsideFunderSlot,
-    #[msg("An intent scratch account that signs must be new: no lamports, no data, and owned by System")]
-    ScratchNotNew,
     #[msg("Nothing checks the stored message that the intent output names when it runs")]
     UncheckedOutput,
     #[msg("The intent names an interface version other than the one that the implementation's range resolves to under the head")]
     InterfaceNotResolved,
-    #[msg("begin_inner_intent runs only by CPI, from the program that runs its instructions")]
-    InnerIntentAtTopLevel,
     #[msg("The definition pause authority paused an interface or an implementation that the intent uses")]
     DefinitionPaused,
     #[msg("The signer is not the definition pause authority")]

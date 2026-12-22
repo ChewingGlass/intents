@@ -84,7 +84,7 @@ pub use interface::{check_minor_successor, AmountUnit, CompatError, InputSource,
 #[cfg(not(target_os = "solana"))]
 pub use message_window::CLOCK_SKEW_SECONDS;
 pub use message_window::{MessageAge, MessageWindow, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS};
-pub use registry::{is_id_part, version_seeds, END_INTENT, EXECUTE, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
+pub use registry::{is_id_part, version_seeds, EXECUTE, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 pub use template::{PayerRole, Placeholder, Template, TemplatePart, TemplateScope};
 pub use values::input_schema::{InputField, InputSchema};
 pub use values::post_condition::{

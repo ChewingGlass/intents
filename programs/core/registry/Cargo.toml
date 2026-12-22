@@ -34,7 +34,6 @@ intents-engine = { path = "../../../crates/core/engine" }
 intents-render = { path = "../../../crates/core/render" }
 intents-guards = { path = "../../../crates/core/guards" }
 intents-spec.workspace = true
-solana-instruction.workspace = true
 
 [dev-dependencies]
 solana-clock = { version = "=4.0.0", features = ["wincode"] }

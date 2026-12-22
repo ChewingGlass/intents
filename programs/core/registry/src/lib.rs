@@ -1,6 +1,5 @@
 //! The registry of intents: organizations, interfaces, implementations, their versions and
-//! approvals, and the intent checks: `execute`, the verifier's `check_render_v1` and
-//! `check_direct_v1`, and the Squads hook path `begin_inner_intent` and `end_intent`.
+//! approvals, `execute`, and the verifier's checks `check_render_v1` and `check_direct_v1`.
 //! `packages/intents/DESIGN.md`, sections 4.6 and 4.10, gives the design. The registry renders
 //! and checks an intent. It holds no key and verifies no signature.
 //!
@@ -22,7 +21,6 @@ extern crate alloc;
 
 pub use error::RegistryError;
 pub use instructions::*;
-pub use verify::SegmentLayout;
 
 declare_id!("RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky");
 
@@ -171,18 +169,6 @@ pub mod registry {
     #[access_control(ctx.accounts.check_implementation(version.as_ref()))]
     pub fn unapprove(ctx: &mut Context<Unapprove>, version: Option<VersionArgs>) -> Result<()> {
         instructions::unapprove(ctx, version)
-    }
-
-    /// Checks instructions passed as data, which the calling program runs by CPI, and writes their
-    /// guards to the intent scratch account.
-    pub fn begin_inner_intent(ctx: &mut Context<BeginInnerIntent>, args: BeginInnerIntentArgs<'_>) -> Result<()> {
-        instructions::begin_inner_intent(ctx, args)
-    }
-
-    /// Evaluates the guards that a begin call wrote, after the instructions, and closes the
-    /// intent scratch account to its payer.
-    pub fn end_intent(ctx: &mut Context<EndIntent>) -> Result<()> {
-        instructions::end_intent(ctx)
     }
 
     /// Builds each step and runs its instructions by CPI, under the step's postconditions.

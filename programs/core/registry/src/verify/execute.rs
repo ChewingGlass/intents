@@ -28,18 +28,16 @@ use crate::state::fresh::FreshAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
-use crate::verify::guards::{evaluate, SegmentGuards};
-use crate::verify::inner::check_signers;
+use crate::verify::guards::{evaluate, snapshot};
 use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::{self, BuilderApproval, CalledRecipe, RentPayer, ResultAccount};
 use crate::verify::registry::ApprovedRecipe;
 use crate::verify::scope::{self, Governing};
-use crate::verify::span::{self, SpanInstruction, SpanPayers};
+use crate::verify::span::{self, check_signers, SpanInstruction, SpanPayers};
 use crate::verify::step::{LoadedStep, Lookup};
 use crate::verify::PayerAddresses;
 use crate::verify::{
-    check_unexpired, position, recipe_kind, refused, remote_recipe, resolve, signer_inputs, static_recipe,
-    stored_message,
+    check_unexpired, recipe_kind, refused, remote_recipe, resolve, signer_inputs, static_recipe, stored_message,
 };
 
 const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
@@ -155,7 +153,7 @@ impl Bundle {
 struct PreparedStep {
     calls: Vec<Call>,
     snapshot: Vec<u8>,
-    /// The fee payer, then each other account that the guards name, as `end_intent` orders them.
+    /// The fee payer, then each other account that the guards name.
     guarded: Vec<AccountView>,
 }
 
@@ -283,10 +281,9 @@ impl BuildSource<'_, '_> {
 
 /// The instructions that the step supplies, whose accounts are positions in `own`.
 fn supplied<'s>(step: &StepArgs<'s>, recipe: &Recipe<'_>, own: &[AccountView]) -> Result<Built<'s>> {
-    let indexed = span::indexed(step.supplied)?;
-    require!(!indexed.is_empty(), RegistryError::WrongInstruction);
+    let instructions = span::from_indexed(step.supplied, own)?;
+    require!(!instructions.is_empty(), RegistryError::WrongInstruction);
 
-    let instructions = span::from_indexed(&indexed, own)?;
     remote_recipe::check_outputs(recipe, step.outputs)?;
     remote_recipe::check_programs(recipe, &instructions)?;
 
@@ -317,9 +314,7 @@ impl CheckedStep<'_, '_> {
 
         let fee_payer = *self.lookup.fee_payer();
         let guarded = self.guarded(&named)?;
-        let guards =
-            SegmentGuards { recipe: self.recipe, outputs, named: &named, guarded: &guarded, rent_cap: self.rent_cap };
-        let snapshot = guards.snapshot()?;
+        let snapshot = snapshot(self.recipe, outputs, &named, &guarded, self.rent_cap)?;
 
         let fee = spec_address(fee_payer.address());
         let evaluated =
@@ -365,11 +360,47 @@ fn refuse_registry_instructions(built: &Built<'_>) -> Result<()> {
     let registry = spec_address(&crate::ID);
     let trusted = built.builder == Some(registry);
     let refused = |instruction: &SpanInstruction<'_>| {
-        instruction.program == registry && (!trusted || position::checks_intents(&crate::ID, &instruction.data))
+        instruction.program == registry && !(trusted && is_administration(&instruction.data))
     };
     require!(!built.instructions.iter().any(refused), RegistryError::RegistryInstructionInSpan);
 
     Ok(())
+}
+
+/// Whether `data` calls an administration instruction or changes a labels list. Those can be an
+/// intent's instructions, such as an approval that the registry builder builds.
+fn is_administration(data: &[u8]) -> bool {
+    use crate::instruction as registry;
+
+    const ADMINISTRATION: [&[u8]; 25] = [
+        registry::AddLabels::DISCRIMINATOR,
+        registry::RemoveLabels::DISCRIMINATOR,
+        registry::Approve::DISCRIMINATOR,
+        registry::Unapprove::DISCRIMINATOR,
+        registry::UpdateIndex::DISCRIMINATOR,
+        registry::UpdateApprovals::DISCRIMINATOR,
+        registry::Remove::DISCRIMINATOR,
+        registry::SetOrganizationAuthority::DISCRIMINATOR,
+        registry::Publish::DISCRIMINATOR,
+        registry::CreateOrganization::DISCRIMINATOR,
+        registry::SetConfig::DISCRIMINATOR,
+        registry::SetDefinitionPaused::DISCRIMINATOR,
+        registry::SetDefinitionPauseAuthority::DISCRIMINATOR,
+        registry::SetDefinitionPauseAdmin::DISCRIMINATOR,
+        registry::ScopeCreate::DISCRIMINATOR,
+        registry::ScopeWiden::DISCRIMINATOR,
+        registry::ScopeNarrow::DISCRIMINATOR,
+        registry::ScopeSetMaximumAge::DISCRIMINATOR,
+        registry::ScopeAddGuard::DISCRIMINATOR,
+        registry::ScopeRemoveGuard::DISCRIMINATOR,
+        registry::ScopeSetFollows::DISCRIMINATOR,
+        registry::ScopeSetLock::DISCRIMINATOR,
+        registry::ScopeSetAuthority::DISCRIMINATOR,
+        registry::ScopeSetLoosenDelay::DISCRIMINATOR,
+        registry::ScopeCancelChange::DISCRIMINATOR,
+    ];
+
+    ADMINISTRATION.iter().any(|discriminator| data.starts_with(discriminator))
 }
 
 /// No built instruction names an executor PDA of the bundle or the step's result account.
@@ -421,13 +452,15 @@ mod tests {
         let other_builder = Some(SpecAddress([7; 32]));
 
         assert!(!refuses(registry::Approve::DISCRIMINATOR, registry_build));
+        assert!(!refuses(registry::AddLabels::DISCRIMINATOR, registry_build));
         assert!(refuses(registry::Approve::DISCRIMINATOR, other_builder));
         assert!(refuses(registry::Approve::DISCRIMINATOR, None));
 
         for data in [
             registry::Execute::DISCRIMINATOR,
             registry::BuildAdminV1::DISCRIMINATOR,
-            registry::EndIntent::DISCRIMINATOR,
+            registry::CheckRenderV1::DISCRIMINATOR,
+            registry::CheckDirectV1::DISCRIMINATOR,
         ] {
             assert!(refuses(data, registry_build));
         }

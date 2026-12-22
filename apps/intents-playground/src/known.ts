@@ -6,7 +6,7 @@
 const PROGRAM_ERRORS: Record<string, Record<string, string>> = {
   RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky: {
     "0x1784": "WrongInstruction: an instruction differs from what the implementation builds",
-    "0x1792": "PostconditionFailed: a guarantee does not hold after the instructions",
+    "0x1791": "PostconditionFailed: a guarantee does not hold after the instructions",
   },
 };
 

@@ -258,8 +258,8 @@ rate limit of the public mainnet RPC. `deploy-surfnet.mjs` then fails with 429. 
 shared surfnet. Start a private one with `-p 8898 -w 8897`, and stop it when you finish.
 
 An onchain refusal is a custom error code. A registry code is 6000 plus the index of its variant in
-`programs/core/registry/src/error.rs`, such as 6026 for `WrongInstructionsHash`. The index in
-`InstructionError` names the instruction. `PostconditionFailed` (6045) from `end_intent` is a
+`programs/core/registry/src/error.rs`, such as 6005 for `WrongBuffer`. The index in
+`InstructionError` names the instruction. `PostconditionFailed` (6033) is a
 guarantee that does not hold, and its log names the reason.
 
 ## 7. Report

@@ -1,6 +1,5 @@
-//! The instructions that a check reads, in one shape. `begin_inner_intent` and a direct op read
-//! them from `IndexedInstructions`, where each role is the role that the caller runs the
-//! instruction with.
+//! The instructions of a step in one shape, whatever builds or supplies them, and the rules over
+//! their signers and payers.
 
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
@@ -10,12 +9,11 @@ use intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemC
 use intents_engine::Recipe;
 use intents_guards::Meta;
 use intents_spec::builder::{IndexedInstruction, IndexedInstructions, PassedAccountIndex};
-use intents_spec::{Address as SpecAddress, RecipeKind};
+use intents_spec::Address as SpecAddress;
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
-use crate::verify::chain::PassedAccounts;
-use crate::verify::{position, program_recipe, recipe_kind, refused, static_recipe};
+use crate::verify::refused;
 
 const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
 
@@ -40,16 +38,13 @@ pub fn indexed(calls: &[u8]) -> Result<Vec<IndexedInstruction<'_>>> {
     Ok(parsed.map_err(|_| RegistryError::WrongInstruction)?)
 }
 
-/// `built` with each index looked up in `accounts`.
-pub fn from_indexed<'d>(
-    built: &[IndexedInstruction<'d>],
-    accounts: &[AccountView],
-) -> Result<Vec<SpanInstruction<'d>>> {
+/// The instructions of `calls`, with each index looked up in `accounts`.
+pub fn from_indexed<'d>(calls: &'d [u8], accounts: &[AccountView]) -> Result<Vec<SpanInstruction<'d>>> {
     let address = |index: PassedAccountIndex| {
         index.of(accounts).map(|view| spec_address(view.address())).ok_or(RegistryError::WrongInstruction)
     };
 
-    built
+    indexed(calls)?
         .iter()
         .map(|instruction| {
             let metas = instruction.accounts.iter().map(|meta| {
@@ -67,69 +62,22 @@ pub fn from_indexed<'d>(
         .collect()
 }
 
-/// Fails when a registry instruction that checks intents is in the span, because it would put one
-/// intent's instructions inside another's segment.
-pub fn refuse_intent_checks(span: &[SpanInstruction<'_>]) -> Result<()> {
-    let inside = span.iter().any(|instruction| {
-        position::checks_intents(&Address::new_from_array(instruction.program.0), &instruction.data)
-    });
-    require!(!inside, RegistryError::RegistryInstructionInSpan);
-
-    Ok(())
-}
-
 /// Each account of the span with its role in the span.
 pub fn roles(span: &[SpanInstruction<'_>]) -> Vec<Meta> {
     span.iter().flat_map(|instruction| instruction.accounts.iter().copied()).collect()
 }
 
-/// What a span is checked against besides its instructions.
-pub struct SpanCheck<'v, 'a> {
-    pub recipe: &'v Recipe<'v>,
-    /// The present signer inputs of `recipe`, which the caller reads once.
-    pub signer_inputs: &'v [SpecAddress],
-    pub chain: &'v PassedAccounts<'a>,
-    pub rent_payer: &'a AccountView,
-    pub outputs: &'v [u8],
-    pub builder_approval: program_recipe::BuilderApproval<'a>,
+/// A CPI passes on each signature that the caller has. So an account that a built instruction names
+/// as a signer must be in `allowed`. Otherwise a key that no postcondition guards could sign.
+pub fn check_signers(named: &[Meta], allowed: &[SpecAddress]) -> Result<()> {
+    require!(signers_allowed(named, allowed), RegistryError::UnexpectedSigner);
+
+    Ok(())
 }
 
-impl SpanCheck<'_, '_> {
-    /// Fails unless the span is what the recipe builds. A remote or a shielded recipe fails, because
-    /// nothing rebuilds what it supplies.
-    pub fn check(&self, span: &[SpanInstruction<'_>]) -> Result<()> {
-        require!(!self.recipe.interface().is_read(), RegistryError::WrongRecipeKind);
-
-        match recipe_kind(self.recipe)? {
-            RecipeKind::Static => self.check_static(span),
-            RecipeKind::Program => self.check_program(span),
-            RecipeKind::Remote
-            | RecipeKind::Shielded
-            | RecipeKind::RemoteTransaction
-            | RecipeKind::Read
-            | RecipeKind::RemoteOutputs => Err(RegistryError::WrongRecipeKind.into()),
-        }
-    }
-
-    fn check_static(&self, span: &[SpanInstruction<'_>]) -> Result<()> {
-        require!(static_recipe::outputs(self.recipe)? == self.outputs, RegistryError::WrongOutputs);
-
-        static_recipe::compare(self.recipe, self.chain, span)
-    }
-
-    /// The builder library gives each entry of an address that signs the intent the signer role
-    /// ([`intents_spec::AccountRole::signed_if`]). So an entry of such an address that runs without
-    /// the signer role differs from the build.
-    fn check_program(&self, span: &[SpanInstruction<'_>]) -> Result<()> {
-        let rent_payer = program_recipe::RentPayer { view: self.rent_payer, result_account: None };
-        let called = program_recipe::CalledRecipe { recipe: self.recipe, signer_inputs: self.signer_inputs };
-        let built = program_recipe::call(called, self.chain, rent_payer, &[], self.builder_approval)?;
-        require!(built.outputs == self.outputs, RegistryError::WrongOutputs);
-        require!(span.len() == built.instructions.len(), RegistryError::WrongSegmentLayout);
-        require!(built.instructions == span, RegistryError::WrongInstruction);
-
-        Ok(())
-    }
+/// Whether every signer of `named` is in `allowed`. `proofs.rs` proves it.
+pub fn signers_allowed(named: &[Meta], allowed: &[SpecAddress]) -> bool {
+    named.iter().filter(|meta| meta.role.signer()).all(|meta| allowed.contains(&meta.address))
 }
 
 /// The payers that may sit only in a funder slot, and the slots that the approved

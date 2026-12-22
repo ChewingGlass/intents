@@ -21,11 +21,10 @@ use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::execute::{check_programs, BuildSource};
 use crate::verify::guards::guarded;
-use crate::verify::inner::check_signers;
 use crate::verify::nested::refuse_nested;
 use crate::verify::program_recipe::{BuilderApproval, RentPayer};
 use crate::verify::registry::ApprovedRecipe;
-use crate::verify::span::{self, SpanInstruction, SpanPayers};
+use crate::verify::span::{self, check_signers, SpanInstruction, SpanPayers};
 use crate::verify::step::{check_signer_inputs, step_accounts, LoadedStep};
 use crate::verify::text::{self, RenderedStep, StepPart};
 use crate::verify::{recipe_kind, refused, resolve, scope, signer_inputs, PayerAddresses};
@@ -78,7 +77,7 @@ struct RelayTransfer {
 
 impl<'a> DirectCalls<'a> {
     fn parse(passed: &[AccountView], calls: &'a [u8], relay_fee: Option<u64>, authority: &SpecAddress) -> Result<Self> {
-        let mut span = span::from_indexed(&span::indexed(calls)?, passed)?;
+        let mut span = span::from_indexed(calls, passed)?;
         require!(!span.is_empty(), RegistryError::WrongInstruction);
 
         let registry = spec_address(&crate::ID);
