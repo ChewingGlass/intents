@@ -187,6 +187,11 @@ to copy. A new builder:
   authority at a fixed offset, such as a multisig's config authority or a position's owner, so
   rule 3 keeps it. State `setsAuthority` when the operation passes that authority on (DESIGN.md
   4.5).
+- An implementation that stores another intent for later, such as a multisig proposal, passes
+  `{builder.nestedCall}` to its builder in borsh. It marks the account that pays when the intent
+  runs with `statedPayer`. It declares in `storedMessage` the program, the data prefix and the
+  offset of the message, so the registry checks what the transaction stores. Its `expiresAt` and
+  `rentCap` inputs set the expiry and the rent cap of the stored `execute` (DESIGN.md 4.7).
 - The interface's `keywords` list the words that a person might type instead of the verb, such as
   `earn` and `yield` for `vault.deposit`. Leave out protocol names, because a client finds those
   from the implementations.

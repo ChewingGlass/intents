@@ -438,8 +438,8 @@ content a plan.
    text omits it. The registry still refuses a text before its start.
    A fully checked intent states no `Checked:` line. A weaker check, such as guarantees only or a
    remote builder, states one. A nested intent always states one, because its instructions run in a
-   later transaction, and only a stored check runs its checks there. `Checked: none` says that nothing
-   checks them. The signer is an address like any other: the text prints its
+   later transaction, and only a stored `execute` runs its checks there. `Checked: none` says that
+   nothing checks them. The signer is an address like any other: the text prints its
    address, or the label of its own book when the book has one.
 3. An id, `organization/name@version`, names one document (4.10, rule 6), so the message holds no
    digest and no guarantees.
@@ -535,15 +535,15 @@ borsh.
    earlier accounts with `Build::earlier_accounts`, never by position in the remaining accounts.
    `MoreAccounts` is only for data that the static language cannot read, such as a TLV extension.
 2. Every account is readonly, and none is a payer. A built instruction names the rent payer with
-   `PAYER_RENT_PLACEHOLDER`, only in a funder slot. No instruction names the fee payer. In hashed
-   mode the rent payer follows as the last account, and the library writes its address in place of
-   the placeholder.
+   `PAYER_RENT_PLACEHOLDER`, only in a funder slot. No instruction names the fee payer. The last
+   account is the scratch account in staged mode and the rent payer in executed mode, and the result
+   names the placeholder by that position.
 3. Data: the implementation's segments. `{builder.bumps}` passes the builder's bumps as a borsh `Vec<u8>`.
 
 | Mode | When | Result |
 | :-- | :-- | :-- |
 | Staged | Stack height 1: only a simulation sends it | The full result in a scratch account, with a `ResultPointerV1` in return data |
-| Hashed | Under CPI from `begin_intent` or a wallet | A `HashedReadyV1` in return data: the SHA-256 of the instruction section with the rent payer's address, then the outputs |
+| Executed | Under CPI from the registry | A `BuiltV1` in return data, or in the result account that the implementation declares, with a `ResultPointerV1` in return data |
 
 The simulation first creates the scratch account, 10,240 bytes that the builder owns, with no key
 and no rent.
@@ -564,14 +564,14 @@ pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, amount: u64, memo: 
 ```
 
 1. `require_accounts` returns `None` when the caller did not pass the accounts, and `finish` then
-   writes `MoreAccounts`. In hashed mode a missing account is an error.
-2. `refuse(code, message)` writes `Refused` in staged mode and fails in hashed mode.
+   writes `MoreAccounts`. In executed mode a missing account is an error.
+2. `refuse(code, message)` writes `Refused` in staged mode and fails in executed mode.
 3. `program_address` and `associated_token_address` search for the canonical bump in staged mode,
-   and `Ready` returns the bumps in order. In hashed mode each takes the next stated bump, with the
+   and `Ready` returns the bumps in order. In executed mode each takes the next stated bump, with the
    canonical check of 4.6. A missing, non-canonical, or left-over bump fails the builder. The search
    is in the `offchain` module, which does not compile for Solana.
 4. `stated(chosen)` records a choice that the build makes from live state in the same bytes as the
-   bumps, and returns the planner's bytes in hashed mode, so the hashed build makes the same choice.
+   bumps, and returns the planner's bytes in executed mode, so the executed build makes the same choice.
    The planner states the bytes, so a builder checks them against live state and uses them only for
    a choice that another program checks. The Orca builder states the tick array that holds the price
    when the plan is made. It names five arrays around it, and refuses once the price is more than one
@@ -600,14 +600,13 @@ pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, amount: u64, memo: 
 pub const RESULT_READY: u8 = 1;
 pub const RESULT_MORE_ACCOUNTS: u8 = 2;
 pub const RESULT_REFUSED: u8 = 3;
-pub const RESULT_HASHED_READY: u8 = 4;
 pub const PAYER_RENT_PLACEHOLDER: [u8; 32] = *b"intents/payer/rent\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
 
 #[repr(C)] pub struct ResultPointerV1 { pub kind: u8, pub account_index: u8, pub offset: PodU32, pub len: PodU32 }
 #[repr(C)] pub struct ReadyHeaderV1 { pub num_instructions: u8, pub num_signers: u8, pub outputs_len: PodU16, pub num_bumps: u8 }
 #[repr(C)] pub struct InstructionHeaderV1 { pub program: [u8; 32], pub num_accounts: u8, pub data_len: PodU16 }
 #[repr(C)] pub struct AccountMetaV1 { pub address: [u8; 32], pub role: u8 }
-#[repr(C)] pub struct HashedReadyV1 { pub kind: u8, pub instructions_hash: [u8; 32], pub num_instructions: u8, pub num_signers: u8, pub outputs_len: PodU16 }
+#[repr(C)] pub struct BuiltHeaderV1 { pub kind: u8, pub outputs_len: PodU16, pub stated_len: PodU16, pub inline_count: u8 }
 ```
 
 | Result | Bytes |
@@ -616,7 +615,7 @@ pub const PAYER_RENT_PLACEHOLDER: [u8; 32] = *b"intents/payer/rent\0\0\0\0\0\0\0
 | `MoreAccounts` | A count, then 32 bytes for each address. At most 4 rounds and 64 accounts. |
 | `Refused` | Code length, message length, the code, and the message |
 
-Return data holds 1,024 bytes, so the signers and outputs of `HashedReadyV1` fit in 987. A changed
+Return data holds 1,024 bytes. A builder whose `BuiltV1` can be longer needs a result account. A changed
 call is a new instruction, such as `build_deposit_v2`.
 
 ### 4.3 Trust
@@ -689,7 +688,7 @@ pin, or list an account.
 | Cached accounts | 256 MiB, least recently read first. The followed and pinned accounts stay. |
 | Followed accounts | One websocket for all. 4,096 accounts from the start-up read, which refuses more, and the 64 programs that simulations ran most recently. |
 | LiteSVM | A new one after 512 MiB of written accounts. |
-| History | An event search reads 2 pages and 20 transactions. An output intent search reads 2 pages. |
+| History | An event search reads 2 pages and 20 transactions. A search for a stored `execute` reads 2 pages. |
 | Remote answers | 2 MiB (4.16). |
 | Private bunker (4.17) | 2 chain reads at once, each at most 10 pages and 200 new transactions of a history that the service keeps, and 4 circuit files streamed at once. |
 
@@ -1012,8 +1011,8 @@ the expiry. It checks:
 2. Each account of the implementation resolves to the account at its place.
 3. Static recipe: it builds the instructions once and compares each with its place in the span,
    byte for byte.
-4. Program recipe: it calls the builder in hashed mode with the rent payer, serializes the span as
-   it is, and compares the hash. Nothing maps back, so an owner can also pay the rent. Each output
+4. Program recipe: it calls the builder in executed mode with the rent payer, and runs the instructions
+   that the builder returns. An owner can also pay the rent. Each output
    that the implementation binds must be the address of its account.
 5. Remote recipe: it checks the assertions and each built program against `invokesOnly` (4.16).
 6. It builds the guards from the postconditions and the guarded accounts as they are at that
@@ -1023,7 +1022,7 @@ the expiry. It checks:
    signature that another instruction raises fails, because the span could use the key's authority
    and no postcondition of the intent bounds it. A raised write makes the account guarded (rule 1
    of the assertions).
-8. Each intent output's output intent builds the instructions that the output hashes (4.7).
+8. The implementation names no stored `execute` (4.7).
 
 A span that runs past the transaction fails, and so does a span that holds a registry instruction
 that checks intents (4.10). A state change between `prepare` and landing fails the transaction.
@@ -1079,20 +1078,19 @@ execution changes what runs, within the postconditions. The wallet must not enab
 because a PDA signs only by CPI.
 
 **`begin_inner_intent`.** `begin_intent` reads only top-level instructions. A program that signs an
-intent's instructions for a PDA, such as the ring program of 4.17, calls `begin_inner_intent` by
-CPI with the built instructions as data, each account an index into its own accounts, and the other
+intent's instructions for a PDA, such as the ring program of 4.17, calls `begin_inner_intent` by CPI
+with the built instructions as data, each account an index into its own accounts, and the other
 arguments of `begin_intent`. It is the only intent endpoint that a program calls by CPI, and it
 checks static and program recipes. It fails at the top level of a transaction, and it refuses a
-registry intent instruction among the built instructions, as `begin_intent` refuses one in its
-span. Its eight fixed accounts are the fee payer, the rent payer, the
-two indexes, the two versions, the scratch account and the System program. The scratch account is
-the fee payer's PDA or a new account that signs. The call always writes the guards and the intent's
-part of the text to the scratch account, because return data holds at most 1,024 bytes and a text
-can be longer. The last argument is the output policy: it allows or refuses an output intent of an output
-that nothing checks. The calling program picks it from its own state, never from the request. The
-caller runs the instructions, then calls `end_intent`, which evaluates the guards and closes the
-scratch account to its payer. No built instruction may name the scratch account. A built signer
-must be a payer, a signer input, or an account that the builder creates.
+registry intent instruction among the built instructions, as `begin_intent` refuses one in its span.
+Its eight fixed accounts are the fee payer, the rent payer, the two indexes, the two versions, the
+scratch account and the System program. The scratch account is the fee payer's PDA or a new account
+that signs. The call always writes the guards and the intent's part of the text to the scratch
+account, because return data holds at most 1,024 bytes and a text can be longer. It refuses a recipe
+that names a stored `execute` (4.7). The caller runs the instructions, then calls `end_intent`,
+which evaluates the guards and closes the scratch account to its payer. No built instruction may
+name the scratch account. A built signer must be a payer, a signer input, or an account that the
+builder creates.
 
 **Bunker.** A bunker is a Vector account whose owner signs text in place of transactions. A
 browser wallet shows the text as it signs. Blueshift's Vector program
@@ -1356,25 +1354,31 @@ guarded USDC send is above the 1,232-byte packet limit with every address inline
 needs a lookup table or fewer bytes for it.
 
 **Multisig members.** A proposal states the transaction as an `intent` input, whose value is the
-inner intent's document. `{inputs.transaction.interface}` and `{inputs.transaction.implementation}`
-are the registry's version accounts of the documents that it names. The implementation passes them
-to its builder, with the document as an argument. The builder reads both documents, resolves the
-inner intent over `MoreAccounts` rounds, and builds a static recipe with the engine. A builder under
-CPI returns only a hash, so for a program recipe the planner simulates the inner builder at the top
-level and passes its result as `{builder.intent}`. The multisig's builder compiles that build into
-the multisig's instructions.
+inner intent's document. The planner writes the `registry.execute` that runs this intent with the
+multisig's vault as both payers. The step of the proposal carries that call as its nested call
+(`intents_spec::invocation::nested_call`), and the builder reads it as `{builder.nestedCall}`. The
+multisig's builder stores it as the one instruction of the vault transaction (4.7.1).
 
-The registry checks the build, not the multisig's builder. It calls the inner builder by CPI with
-the stated payer as the rent payer, and the build's hash and outputs must equal the inner builder's.
-The stated payer is the account of the builder's call that the implementation marks `statedPayer`,
-here the multisig's vault 0. A static recipe's build must hold the outputs that the engine binds.
-The inner builder can be the registry itself, because the runtime lets a program call itself, and
-refuses a call back into the registry from the multisig's builder. `begin_intent` also checks that
-the inner implementation is approved. The message shows the inner implementation's message with the
-build's outputs, such as an upgrade's executable hash.
+The registry checks the stored message, not the multisig's builder. The implementation declares
+where its instructions hold a message:
+
+```json
+"storedMessage": {
+  "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+  "dataPrefix": "30fa4ea8d0e2dad3",
+  "offset": "10"
+}
+```
+
+Every built instruction of that program and prefix must hold a message with exactly one instruction,
+which calls the registry with the data of the nested call. The registry then reads the stored
+`execute`: its step must hold the stated intent of the input, whose documents are approved, not
+paused and in the scope. The message shows the inner implementation's message with the outputs that
+the stored step states, such as an upgrade's executable hash. The stored `execute` builds the
+intent when it runs, and it fails when an output differs.
 
 `bpf.program.release` is one program recipe: its builder emits the loader upgrade and the program
-metadata `SetData`, so one stated intent and one check cover both:
+metadata `SetData`, so one stated intent covers both:
 
 ```
 propose tx 2 of <multisig> as <bunker system wallet>
@@ -1382,28 +1386,20 @@ propose tx 2 of <multisig> as <bunker system wallet>
   upgrade program <program> to executable with SHA-256 <hash> from buffer <buffer>; its upgrade authority's verify record names <repository> at commit <commit>; set its IDL to json/utf8/uncompressed bytes with SHA-256 <hash> from buffer <idl buffer>
 ```
 
-An approval or an execution names a stored transaction. Its `intent` output binds that
-transaction's instructions in message form, where each account takes the union of its roles, and
-what checks them when they run (`intents_engine::intent_output`):
+An approval or an execution names a stored transaction. Its `intent` output holds one hash of what
+the transaction stores (`intents_engine::StoredCall`):
 
-- nothing: `SHA-256(0 ‖ form)`;
-- one intent: `SHA-256(1 ‖ len ‖ intent ‖ form)`.
+- a stored `execute`: `SHA-256(1 ‖ the data of the execute)`;
+- a message of another form: `SHA-256(0 ‖ the message)`.
 
-`form` is the SHA-256 of the message form. The stored checks, the `verify_intent_v1` instructions of
-4.7.1, are not in the form, because the bound intents stand for them. The output intent's `Checked:` line
-says what checks the transaction when it runs. The registry derives it from the output: the
-output intent's own checks when the output binds the output intent, and `none` when it binds nothing.
-The transaction carries an output intent: the intent that builds those instructions, and its accounts.
-`begin_intent` and `begin_inner_intent` build the output intent as `begin_inner_intent` builds any intent,
-and accept it only when the output binds its instructions and either nothing or the output intent itself.
-So an output intent that builds the stored instructions but is not what the stored checks verify does not
-match, and the vote never renders an intent that the execution does not
-check. The message renders the outcome where the message names the output.
+The step of the vote carries the stored `execute` as its nested call. The registry accepts it only
+when it hashes to the output, and renders its intent where the message names the output. So the text
+of a vote always shows the arguments that run. A step that carries no nested call for the output
+renders the hash of the message and `Checked: none`. A text that an owner signs refuses such an
+output.
 
-For a transaction that an intent proposed, the service takes the output intent from the read that the
-interface names for the output (4.21): the intent that the first stored check holds, with the vault
-as the rent payer. Any other transaction needs the caller's output intent. A member,
-or a bunker's owner, reads what the vote is for:
+The service takes the stored `execute` from the read that the interface names for the output (4.21).
+A member, or a bunker's owner, reads what the vote is for:
 
 ```
 chewing.glass/squads.v4.approve@1.3.1
@@ -1431,20 +1427,19 @@ when the members fit, and no payer for other changes.
 `squads-builder`. Another multisig version is another builder, with no change to the verifiers or the
 registry.
 
-1. A stored transaction holds a check before each intent's instructions (4.7.1). A nested message
-   states its implementation, its outcome, and what checks it when it runs.
-2. An output intent or a stated intent has a static or a program recipe. It
-   holds no intent, and its builder names no signer. A stated intent's message names no account
-   and no payer.
+1. A stored transaction holds one `registry.execute` (4.7.1). A nested message states its
+   implementation, its outcome, and what checks it when it runs.
+2. A stated intent has a static or a program recipe that runs in `execute`. It holds no intent, and
+   its message names no account and no payer.
 3. A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for the
    tables. Its account indexes run over every table's writable keys, then every table's readonly
    keys. `vault_transaction_execute` takes the loaded accounts table by table, writable then
    readonly. `ResolvedKeys` (`intents-engine`) owns both orders. A proposal loads keys from the
    proposer's tables (4.7.1). The builder refuses a proposal that does not fit one Squads
    transaction. Batches wait for a design of approvals across transactions.
-4. An approval with its output intent is about 1,560 bytes, so it needs a v1 transaction.
-5. A proposal of `bpf.program.release` is 3,280 bytes, 3,143 under a Vector account, and its
-   execution uses 389,256 compute units. A Vector propose of a stored transfer is 2,189 bytes. Each fits a v1 transaction's 4,096 bytes. The
+4. An approval of a stored SOL transfer is 1,400 bytes, so it needs a v1 transaction.
+5. A proposal of `bpf.program.release` is 2,752 bytes, 3,821 under a Vector account, and its
+   execution uses 108,121 compute units. Each fits a v1 transaction's 4,096 bytes. The
    tests refuse to send a larger transaction, because LiteSVM runs one of any size.
 
 **Program administration.** `program.upgrade` runs the upgradeable loader's `Upgrade` from a buffer
@@ -1454,166 +1449,127 @@ names what lands: the SHA-256 of the executable with its trailing zeros trimmed,
 get-program-hash` computes it, or of the IDL's stored bytes, with their format. An upgrade's message
 also names the repository and commit of the verify record (`otter_verify`) of the authority, which
 the builder requires to be the program's upgrade authority. The record is the authority's claim,
-which a verified build service checks by a rebuild. A stored check builds again when it runs and
+which a verified build service checks by a rebuild. A stored `execute` builds the intent when it runs and
 compares each output, so a changed buffer or record stops the execution. Hashing a large executable
 costs about one compute unit for every two bytes. The loader sends the buffer's lamports to `spill`.
 The implementation passes the authority as `spill`, and an address constraint of the builder refuses
 another key.
 
-#### 4.7.1 Verification stored in the Squads transaction
+#### 4.7.1 The execute that a Squads transaction stores
 
-Status: stages 1 and 2 built, with the proposer's expiry and rent cap, and lookup tables. The
-change is Critical under SDLC §2, because it changes authorization and onchain logic, and needs a
-security review before production.
+Status: built. The change is Critical under SDLC §2, because it changes authorization and onchain
+logic, and needs a security review before production.
 
-A **stored check** is a `squads-builder.verify_intent_v1` instruction in the vault transaction. It is
-not the registry's `begin_intent`, which runs once in the transaction that proposes or votes. A
-proposal stores a check before each intent's instructions, so Squads checks the intent whenever it
-executes the transaction, from any client:
+A Squads proposal stores exactly one instruction, `registry.execute` with the arguments of one
+intent:
 
 ```
-squads-builder.verify_intent_v1   the intent, its outputs, and the builder's roles
-[built × N]
-registry.end_intent            when the intent keeps its assertions
+vault transaction message
+  registry.execute   one step: the intent, its outputs, bumps, rent cap and accounts
+                     expires_at
 ```
 
-**Execution.** Squads runs `verify_intent_v1` as a sibling of its segment. The check:
+Squads calls the registry when it executes the transaction, from any client. The registry builds the
+intent, makes its calls with the vault's signature, and evaluates its guards. The registry stays the
+only verifier, and it knows nothing about Squads.
 
-1. Authenticates the vault transaction account: its owner, discriminator, and address from the
-   stored bump. It reads the stored message with `ResolvedKeys`.
-2. Requires the transaction's ephemeral signer 0 as a signer. Squads derives that signer from the
-   transaction's address and signs for it only while it executes that transaction. So a check that
-   another transaction of the vault stores cannot read this one.
-3. Requires that every instruction of the message is a check at the position that its data names,
-   an instruction of the segment after a check, or the registry's `end_intent` after a segment
-   whose check says so. That `end_intent` names the vault and the binding signer. No
-   instruction of a segment calls `squads-builder` or names the binding signer.
-4. Requires each role in the message to hold the builder's role. A raised signature fails, except
-   the vault's, which pays as a fee payer does. A raised write holds, and the check passes each
-   account to `begin_inner_intent` writable as the message makes it, so the registry guards the raised
-   write. The propose builder guards an account that one segment writes in every segment that
-   names it.
-5. Finds the intent that the check verifies with `BoundIntent::of` (`squads-builder-layout`), from
-   this check. A stored message holds exactly one check, whose intent is whole.
-6. Calls `registry.begin_inner_intent` with the segment's instructions as data, as a Vector verifier does,
-   and the output policy that allows unchecked outputs. The registry writes the guards and the
-   intent's part of the text to the binding signer as its scratch account, which the vault funds.
-   The check therefore names the text's accounts, such as the amount mints and the publisher.
-   `end_intent` after the segment evaluates the guards and refunds the vault.
+**Form.** `StoredExecute::parse` (`intents_spec::invocation::nested_call`) is the one reader of a
+stored call. It accepts one step with no nested call and no supplied instructions. It refuses a
+principal, a relay fee, guards and labels, because the text that the members sign would not state
+them. The registry and `squads-builder` both use it.
 
-The registry stays the only verifier, and `squads-builder` holds no copy of its code. The registry
-trusts `squads-builder` to read the stored message faithfully. `Passthrough` → Squads → `squads-builder` →
-registry → builder is five frames, the limit. A top-level execute is four. A stated intent whose
-builder is `squads-builder` reenters it, so the propose builder refuses it (`reentersBuilder`).
+**Proposal.** Two programs check a proposal:
 
-**Wire.** The check's argument is its position, then its segment's length in the low 6 bits of a
-byte whose top 2 bits are its flags (asserted, and whether it holds a rent cap), then a body in the
-form of
-`intents_spec::invocation`, which references the check's accounts (`StoredCheck`,
-`squads-builder-layout`). That library, which `squads-builder` owns, also writes Squads' compact
-message. `ResolvedKeys` (`intents-message`) owns the two orders of a message's loaded keys. Each check holds the proposer's expiry, which it passes to `begin_inner_intent`.
+- The registry checks the whole form of the stored message (4.7): one instruction, its program, its
+  data, and no bytes after the lookups.
+- `squads-builder` checks what only Squads defines. The first two accounts of the stored `execute`
+  are the vault. The expiry and the rent cap equal the inputs (`otherExecute`). Each new account is
+  an ephemeral signer of the transaction (`notEphemeralSigner`).
 
-**Approval.** A vote checks the coverage of rule 3. Its optional `expiresAt` and `rentCap` outputs
-state the bounds of the stored checks: the earliest expiry, and the vault's loss in lamports beyond
-each intent when every segment is guarded. The text prints each in an optional segment, as
-`, expiry <unix time>` and `, rent cap <lamports> lamports`. The vote's `transaction` output binds the segments' instructions and the intent that each
-check verifies, from `BoundIntent` (4.7). Each account takes its role in the message, so a write
-that the message raises shows, except the vault's: a check raises the vault to a writable signer to
-fund the scratch account, so the vault takes the roles that the checks state. The vote's output intent is the
-one check's intent. `multisig.approve` and `multisig.execute`
-name it as the `intent` output of the `multisig.storedIntent` read (4.21), which
-`squads.v4.storedIntent` serves, so the service fills it and a caller names none. A transaction without checks, such as one from the Squads app, needs the
-caller's output intent, and its block states `Checked: none`.
+Neither checks the other accounts of the stored instruction. A wrong account makes the `execute`
+fail when it runs.
+
+**Vote.** `squads-builder` reads the stored message. A message with one `registry.execute` that
+`StoredExecute` accepts, with the vault as both payers, is checked. A message of any other form, such
+as one from the Squads app, is unchecked. The optional `expiresAt` and `rentCap` outputs state the
+bounds of a stored `execute`. The text prints each in an optional segment. The builder refuses a vote
+on a stored `execute` after its expiry.
+
+`multisig.approve` and `multisig.execute` name the `execute` output of the `multisig.storedIntent`
+read (4.21), which `squads.v4.storedIntent` serves, so the service fills the nested call. The read
+refuses an unchecked transaction with the code `unchecked`.
+
+**Execution.** `multisig.execute` is a direct op whose builder is pinned. The call depth is
+`Passthrough`, Squads, the registry, then the program of the step. The builder of the step runs at
+the depth of that program. The runtime refuses a call back into a program that is on the stack, so a
+stored step cannot call Squads.
 
 **Proposer's options.** `multisig.propose` takes three optional inputs:
 
-- `expiresAt`: the Unix time after which every check refuses its segment. The builder refuses a time
-  that has passed. The proposal states the Unix time, each vote states it in UTC, and a vote
-  refuses the transaction after that time.
+- `expiresAt`: the Unix time after which the stored `execute` fails. The builder refuses a time that
+  has passed. The proposal states the Unix time, and each vote states it in UTC.
 - `lookupTables`: tables that the stored message loads keys from. A key that is no signer and no
-  program loads from the first table that holds it. Each check names the tables, so that it can
-  read the stored message. The builder refuses a table that loads no key, and a deactivated table,
-  because its program closes it and the transaction then cannot run.
-- `rentCap`: the lamports that the vault may lose in each segment beyond what the intent states,
-  zero when it is absent. Each check passes it to `begin_inner_intent` as the rent cap of the guards,
-  which bound every lamport that the vault loses beyond the stated outflows, rent or not. The
-  proposal states it in lamports, because an amount display names a mint or a decimals input, and
-  the interface has neither. Each vote states it in SOL in those words when it is above zero.
-  A cap of zero fails any transaction that creates an account, so the wallet states a measured cap
-  when the command states none. `POST /v1/proposals/rent` plans the transaction with the vault as
-  its fee and rent payer and answers the rent cap of its `begin_intent`. The cap goes into the
-  wallet's own request, so the member's review matches the plan, and the proposal's text states it.
+  program loads from the first table that holds it. The builder refuses a table that loads no key,
+  and a deactivated table, because its program closes it and the transaction then cannot run.
+- `rentCap`: the lamports that the vault may lose beyond what the intent states, zero when it is
+  absent. The guards of the step bound every lamport that the vault loses beyond the stated outflows,
+  rent or not. The proposal states it in lamports, because an amount display names a mint or a
+  decimals input, and the interface has neither. Each vote states it in SOL when it is above zero. A
+  cap of zero fails any transaction that creates an account, so the wallet states a measured cap when
+  the command states none. `POST /v1/proposals/rent` plans the transaction with the vault as its fee
+  and rent payer and answers the rent cap of its step. The cap goes into the wallet's own request, so
+  the member's review matches the plan, and the proposal's text states it.
 
 A proposal leaves out an option that it does not set.
 
 **New accounts.** Squads signs for a vault transaction's ephemeral signers by seeds, and only while
-it executes that transaction. Signer 0 binds the checks. The stated intents' signer inputs other
-than the vault are new accounts, once each, in the interfaces' order, and take signers 1, 2, and so
-on. The propose builder requires each to equal `ephemeral_signer_address(transaction, i)`
-(`notEphemeralSigner`). It creates the
-transaction with that many ephemeral signers, and the compact message accepts them as signers.
-`squads.v4.propose` declares these addresses as its stated signers (4.21), so a client,
-the service or `intents prepare`, sets each new account that the request leaves out, and the
-person never names one (`intents_client::set_stated_signers`). Anyone who knows the next
-index can fund an ephemeral signer. The first stored check moves those lamports to the vault while
-Squads signs for the ephemeral signers, so a program that creates the account there still runs. The
-binding signer is one of them, so the registry finds it new when it writes the guards there.
+it executes that transaction. The signer inputs of the stated intent other than the vault are new
+accounts, once each, in the interface's order, and take signers 0, 1, and so on. The propose builder
+creates the transaction with that many ephemeral signers. `squads.v4.propose` declares these addresses
+as its stated signers (4.21), so a client sets each new account that the request leaves out, and the
+person never names one (`intents_client::set_stated_signers`).
 
-**Builds that change.** A proposal stores the build of its intent. When the transaction runs, each
-check builds the intent again, and a build that changed makes the execution fail. The members then
-reject the proposal and propose again. So a builder does not make its instructions depend on state
-that anyone can change, such as whether an associated token account exists: it creates the account
-idempotently every time. The propose builder refuses only a recipe that the registry
-cannot build again: a remote, shielded, or read recipe (`notBuildable`).
+Anyone who knows the next index can send lamports to an ephemeral signer. The registry then reads it
+as a wallet that signs and has no scope, so the `execute` fails with `ScopeMissing`. The members
+propose the transaction again. The vault loses nothing.
+
+**Builds that change.** A proposal stores the outputs and the accounts of its intent, and not its
+instructions. The `execute` fails when an output or an account changed. The members then reject the
+proposal and propose again. So a builder does not name accounts that depend on state that anyone can
+change. The registry refuses a stated intent with a remote, shielded or read recipe, or one that does
+not run in `execute`.
 
 The vault funds a new account that a stored intent creates, such as a first deposit's collateral
 account. The guards count that rent against the proposal's `rentCap`, so such a proposal needs a
 rent cap that covers it, or its execution fails.
 
-**Stage 2: guarantees.** Stage 1 checks instructions and outputs. Stage 2 checks the
-postconditions too. The check's `begin_inner_intent` writes the guards to the binding signer, which the
-vault funds, as `begin_intent` writes the fee payer's scratch account (4.5). Squads signs for that account
-only while it executes this transaction, so it needs no address search, and two transactions of the
-vault never share one. The stored `end_intent` after the segment evaluates the guards and closes
-the account to the vault. The check requires that instruction, so a stored intent's guarantees hold
-whenever Squads executes it, from any client. The stored message holds the System program and the
-`end_intent` of each segment, so a two-step release proposal grew from 4,033 bytes to 4,047. The
-IDL step's `end_intent` also reads the accounts that the upgrade step writes, which Squads runs
-writable in both steps, so the proposal is 4,051 bytes.
+**Cost.** In LiteSVM, for a stored transfer of 1 SOL (`squads/measure.rs`):
 
-In LiteSVM an execution of a stored 1 SOL transfer costs about 174,800 compute units against 164,500
-in stage 1, in 1,661 bytes against 1,718, and 22 accounts against 23. The stored check costs 19,000
-units against 10,600: the guards take about 6,500 and the scratch account's creation 1,600. The stored
-`end_intent` takes 930, and Squads' own work grows by about 4,500 for that instruction and its
-accounts. The execute intent's `end_intent` takes 1,350 in place of 13,100 of assertions.
-Binding the checked intents and guarding raised writes add about 1,700 units to that execution, and
-about 3,000 with a lookup table. The text that each check renders into the scratch account brings
-that execution to about 223,000 units in 1,591 bytes (`squads/measure.rs`). They add about 18,000 to a release's execution, about 4%, because
-its IDL step guards the two accounts that its upgrade step writes.
+| Action | Compute units | Bytes |
+| :-- | --: | --: |
+| Propose | 122,149 | 2,081 |
+| Approve | 56,948 | 1,400 |
+| Execute | 50,511 | 566 |
+| Execute with a lookup table | 51,503 | 599 |
 
-**Not built.**
-
-1. The document IDs of a stored intent take 140 bytes, which the version accounts could supply.
+A proposal carries the stated intent twice, once as its input and once in the stored `execute`.
 
 | Dependency | Fails, lies, or disappears |
 | :-- | :-- |
-| A definition | Absent, changed, or unapproved: verification fails. |
-| A builder | A changed build fails execution. A compromised builder keeps its existing trust. |
-| `squads-builder` | Its upgrade authority can make the registry check other instructions. |
+| A definition | Absent, changed, or unapproved: the `execute` fails. |
+| A builder | A changed output or account fails the `execute`. A compromised builder keeps its existing trust. |
+| `squads-builder` | Its upgrade authority can make a proposal that the members cannot execute, or make a vote on another transaction. The registry still checks what a proposal stores. |
 | Squads | The vault cannot execute. A compromised Squads can use the vault's authority. |
 | RPC or the service | Proposal or approval can fail. The onchain checks decide authorization. |
 | A lookup table | Closed: the transaction cannot run. A key at an index never changes, so a table cannot change the instructions. |
 
-The tests (`squads/checked.rs`) execute directly through Squads, and refuse a stored instruction
-that the intent does not build, a check that reads another transaction of the vault, a check at
-another position, roles that differ from the builder's, a check after its expiry, and a stored
-intent whose instructions move more than its outflow, which `end_intent` fails. `squads/attacks.rs` holds the shapes that an audit proved, each refused: a check that
-verifies a carried intent under another output intent, an output intent that builds the instructions but is not
-what the checks verify, a stored message that raises a write that no check states, and the relay
-shapes of 4.5. A stored message that loads keys from a table executes, and a table that loads no key is
-refused (`squads/lookup.rs`). A Vector member proposes, approves and executes five frames deep, guarded and
-unguarded (`squads/vector_member.rs`). Kamino Lend deposits and withdrawals of USDC and SOL execute after
-another deposit and 1,000 slots change the reserve, and a first deposit without a rent cap fails
+The tests (`squads/checked.rs`) execute directly through Squads, and refuse a stored `execute` after
+its expiry and one that moves more than its outflow. `squads/attacks.rs` refuses a stored message with
+an extra instruction, another program or other arguments, a vote that names other arguments than the
+stored ones, and a nested `execute` of an `execute`. A stored message that loads keys from a table executes, and a table that
+loads no key is refused (`squads/lookup.rs`). A Vector member proposes, approves and executes, guarded
+and unguarded (`squads/vector_member.rs`). Kamino Lend deposits and withdrawals of USDC and SOL execute
+after another deposit and 1,000 slots change the reserve, and a first deposit without a rent cap fails
 when it runs (`squads/kamino.rs`). A vault sends a Token-2022 mint with token metadata, also after
 someone creates the recipient's token account. A proposal of a hook mint's send fails when it runs
 after the hook's meta list changes (`squads/token2022.rs`).
@@ -1668,19 +1624,19 @@ SHA-256, so a stale edit cannot select another entry.
 2. An ordered limit on an amount requires an `==` limit on its mint in the same entry.
 3. A limit fails when the input has no value at the check, such as a private input or an input that
    a step output fills.
-4. Limits apply to every intent in the tree: stated intents and output intents.
+4. Limits apply to every intent in the tree, also to the one of a stored `execute`.
 5. Limits hold for one intent at a time. Spending over time belongs to the guard (4.7.5).
 
 **Check.** An intent passes an entry when it matches the rule and every limit holds. It passes the
 scope when one entry passes. Every implementation in the tree must pass, outer and inner, or the
 check fails with `OutOfScope`. The verifier calls `begin_inner_intent` with the output policy that
-refuses unchecked outputs, so a raw Squads proposal with no stored check fails with
+refuses unchecked outputs, so a vote on a Squads transaction of another form fails with
 `UncheckedOutput`. The registry checks a scope when an intent runs, so a narrowed scope refuses an
 unsent text that it does not permit.
 
-**Nesting.** A Squads vote binds the stored intents that its output intent names. So a scope of
-`{multisig.approve@^2, token.transfer@^1}` lets the vault approve only proposals whose stored intents
-are transfers. A Squads configuration change is an interface of its own, such as
+**Nesting.** A Squads vote binds the intent of the stored `execute`. So a scope of
+`{multisig.approve@^2, token.transfer@^1}` lets the vault approve only proposals whose stored intent
+is a transfer. A Squads configuration change is an interface of its own, such as
 `multisig.proposeAddMember`.
 
 **Rejection.** `multisig.reject` (`squads.v4.reject`) has no intent output, so its check reads no
@@ -1872,7 +1828,7 @@ range, which resolves against the head (4.10). `prepare` pins the exact version.
 | Change | Interface | Implementation |
 | :-- | :-- | :-- |
 | Major | An input or output removed or retyped, or a postcondition loosened | A new builder, call, or endpoint, a changed static instruction, or a loosened postcondition |
-| Minor | An optional input added, a postcondition tightened, or input sources, output intent sources, intent checks, label kinds, or `"affects": false` added or changed | A postcondition tightened, an optional input handled, or a funder slot, an account kind, or stated signers added |
+| Minor | An optional input added, a postcondition tightened, or input sources, output intent sources, label kinds, or `"affects": false` added or changed | A postcondition tightened, an optional input handled, or a funder slot, an account kind, or stated signers added |
 | Patch | Display wording | Message wording, or a read binding added or changed |
 
 An implementation binds its interface's inputs and outputs by position, so a later version in a
@@ -1921,8 +1877,8 @@ The registry and onchain readers use only the binary form.
    document that the registry published. An accessor still fails on an index out of bounds.
    `parse` builds only off chain. `publish` calls `parse_without_hints`, which reads each
    client-hint table as opaque bytes: the table lies inside the document, and its count is within
-   its limit. The client hints are the input sources and reads, the output intent sources, the intent
-   checks, the keywords, the rank rule, the suggestions and input kinds, the landed outputs, the
+   its limit. The client hints are the input sources and reads, the output intent sources,
+   the keywords, the rank rule, the suggestions and input kinds, the landed outputs, the
    events, the compute nodes, the read bindings, and the `applies` messages. No program
    reads one. A document whose hints fail `parse` still publishes, and every client refuses it.
 5. `parse` checks that each name is an id part. `publish` also checks that the name hashes to the
@@ -1961,7 +1917,6 @@ pub struct InterfaceDocV1 {
     pub input_sources: TableRefV1,
     pub keywords: TableRefV1,
     pub output_intent_sources: TableRefV1,
-    pub intent_checks: TableRefV1,
     pub pool: PoolRefV1,
     pub flags: u8,
 }
@@ -2004,6 +1959,7 @@ pub struct ImplementationDocV1 {
     pub own_input_sources: TableRefV1,
     pub read_inputs: TableRefV1,
     pub shielded: ShieldedV1,
+    pub stored_message: StoredMessageV1,
     pub pool: PoolRefV1,
 }
 
@@ -2025,7 +1981,6 @@ pub struct ImplementationDocV1 {
 #[repr(C)] pub struct ReadInputV1 { pub name: PoolRefV1, pub value: ValueRefV1 }
 #[repr(C)] pub struct InputSourceV1 { pub input: u8, pub kind: u8, pub payload: [u8; 6] }
 #[repr(C)] pub struct OutputIntentSourceV1 { pub output: u8, pub read: u8, pub intent: PoolRefV1 }
-#[repr(C)] pub struct IntentCheckV1 { pub output: u8, pub builds: u8, pub rent_payer: u8 }
 
 #[repr(C)] pub struct ComputeNodeV1 { pub op: u8, pub value_type: u8, pub payload: [u8; 6] }
 #[repr(C)] pub struct ReadBindingV1 { pub read: PoolRefV1, pub implementation: DocumentRefV1, pub inputs: RangeV1 }
@@ -2037,6 +1992,7 @@ pub struct ImplementationDocV1 {
 #[repr(C)] pub struct AccountKindV1 { pub name: PoolRefV1, pub owner: ValueRefV1, pub discriminator: PoolRefV1, pub data_len: PodU16, pub authorities: RangeV1 }
 #[repr(C)] pub struct AuthorityV1 { pub offset: PodU16, pub tag: PoolRefV1 }
 #[repr(C)] pub struct StatedSignersV1 { pub program: ValueRefV1, pub seeds: RangeV1, pub first: u8 }
+#[repr(C)] pub struct StoredMessageV1 { pub program: ValueRefV1, pub data_prefix: PoolRefV1, pub offset: u8 }
 #[repr(C)] pub struct ShieldedV1 { pub protocol: u8, pub deposits: u8, pub withdrawals: u8, pub circuit: DocumentRefV1 }
 ```
 
@@ -2044,7 +2000,7 @@ pub struct ImplementationDocV1 {
 interface's inputs, then the implementation's. Every part of a recipe is a plain field of the fixed
 part. A table that the recipe does not use is empty, and the shielded part is zero unless the
 recipe is shielded, so a document has one encoding. `const` assertions pin the size of each fixed
-part, 169 bytes for an interface and 361 for an implementation, and its offsets.
+part, 167 bytes for an interface and 368 for an implementation, and its offsets.
 
 - `output_amount_mints` holds one `ValueRefV1` for each output: the mint of its `amount` display,
   or source `0`. An `amount` display can name its mint as an address of the addresses table.
@@ -2053,8 +2009,7 @@ part, 169 bytes for an interface and 361 for an implementation, and its offsets.
 - `InterfaceReadV1` names a read interface at its lowest version, and a range of `ReadInputV1`, each
   bound to an input or a literal (4.21). `InputSourceV1` holds `1` from (the read's index and the
   output's name), `2` default (a `ValueRefV1`), or `3` new.
-- A `OutputIntentSourceV1` names a read and its `intent` output. Each `IntentCheckV1` holds three indexes
-  into the read's own outputs (4.20).
+- A `OutputIntentSourceV1` names a read and its output that holds a stored `execute` (4.21).
 - `applies_messages` holds no entry, or one `PoolRefV1` for each `applies` hint. A bound hint holds
   its `u64` bound in `discriminator`, and an extension hint a Token-2022 extension type as a `u16`.
 - The account flag `4` marks the stated payer (4.7). The names table holds `NameV1` entries (4.5).
@@ -2072,7 +2027,7 @@ part, 169 bytes for an interface and 361 for an implementation, and its offsets.
 
 | Code | Values |
 | :-- | :-- |
-| `ValueRefV1` source | `0` none, `1` input, `2` output, `3` payer (`0` fee, `1` rent), `4` account, `5` address, `6` literal, `7` builder bumps, `8` the interface version account of a stated intent input, `9` its implementation version account, `10` the stated build, `11` implementation input |
+| `ValueRefV1` source | `0` none, `1` input, `2` output, `3` payer (`0` fee, `1` rent), `4` account, `5` address, `6` literal, `7` builder bumps, `10` the nested call, `11` implementation input |
 | Account flag | `1` writable, `2` signer, `4` stated payer |
 | Account source | `1` value, `2` static, `3` PDA, `4` ATA, `5` account bytes |
 | Segment source | `1` literal, `2` reference, `3` account bytes |
@@ -2215,8 +2170,8 @@ fast, such as a malicious builder. It is separate from each interface's approve 
    Both changes preserve every definition pause. A pause has no expiry.
    `set_config` only changes the registry admin and organization gating.
 3. `check_indexes` refuses a paused interface or implementation with `DefinitionPaused`. Every intent
-   that a check uses passes its two indexes there: its own, each stated intent's and each
-   output intent's. A Squads stored check passes the same indexes when Squads executes,
+   that a check uses passes its two indexes there: its own, and the one of a stored
+   `execute`. The stored `execute` checks its own indexes when Squads runs it,
    so a pause after a proposal stops its execution. The check fails closed: an index that does not
    parse refuses.
 4. The registry builder builds `registry.setDefinitionPaused` for the pause authority or the pause
@@ -2243,8 +2198,8 @@ discriminator. The changes take each document as its id, such as
 the message is the document that the change touches. The outputs name what changes: the approved
 versions after the change, or the head or the authority that it replaces.
 
-1. `begin_intent` calls these builders by CPI into the registry itself. Under a Squads proposal,
-   the registry, not the Squads builder, calls them to check the stated build (4.7).
+1. `execute` calls these builders by CPI into the registry itself, also when Squads runs a stored
+   `execute` (4.7.1).
 2. Only `publish` is an intent of an upload. A writer fills the buffer with no authority check. The
    message names the document's id and SHA-256 from the buffer, so a buffer that changes after the
    plan fails `begin_intent`. A missing index is created, with the organization authority as its
@@ -2985,8 +2940,7 @@ error `ambiguousImplementation`. The batch loads its documents in three calls: t
 reads name, the approved implementation indexes, and then the versions with their organizations.
 The reads then run in rounds over one account map. Each round fetches the accounts of every read,
 every `applies` check, and every builder simulation together, in one `getMultipleAccounts` for each
-100 addresses. So the batch fetches no account twice. A read's own error fails only that read. A
-stated intent's check runs after the rounds, one read at a time, as in `POST /v1/read`.
+100 addresses. So the batch fetches no account twice. A read's own error fails only that read.
 
 **Trust.** A read proves nothing onchain, and the reader checks only that each output is a value of
 its type. An endpoint's list is advisory. A write bounds what it moves with its own postconditions,
@@ -3003,23 +2957,13 @@ one more for the accounts and the input mints, so a cold `token.balance` is 2 ca
 adds the accounts of each builder round and the output mints: 6 calls for `kamino.vault.position`.
 With the version indexes cached, `multisig.state`, `multisig.proposals`, `stake.list`,
 `vault.position` of a Kamino Lend reserve, and `stake.liquid.value` each take 2 calls.
-`multisig.storedIntent` takes 1 call with the stated intent's documents cached, and its check adds
-none for a static recipe. Cold, the documents and their organizations take 1 more call, and the
-check's indexes 1 more. A program recipe's check adds 1 call for each builder round.
+`multisig.storedIntent` takes 1 call with the stated intent's documents cached. Cold, the documents
+and their organizations take 1 more call.
 
-**What an `intent` output builds.** A read's `intent` output can name a `bytes`
-output of the same read that holds an intent output (4.7.1), and an address output that pays the
-intent's rent. `POST /v1/read` then builds the stated intent with that payer,
-as a vote builds its output intent, and adds `matches` to the intent's JSON: `true`, `false`, or `null`
-with `unchecked`, the reason that the build failed. A client names a stored transaction by its
-intent only when `matches` is `true`, which also means that the stored checks verify that intent.
-The check is advisory as the read is, and a vote still builds its output intent. The service takes a
-output intent only from a read of an approved implementation, whatever `allowUnapproved` a direct read
-states.
-
-```json
-{ "name": "intent", "type": "intent", "builds": "{outputs.instructionsHash}", "rentPayer": "{outputs.rentPayer}" }
-```
+**An `intent` output of a read.** `multisig.storedIntent` returns the intent of a stored `execute`
+and the instruction data of that `execute`, so a client can show the intent and state the data in a
+vote. The read is advisory. The registry compares the stated data with the hash that the vote's
+builder reads from the chain (4.7).
 
 **Positions.** A wallet values a held token through a read, and names no protocol. The organization's
 list names each place, such as a vault or a stake pool, by the label kind of the read's place input.
@@ -3111,14 +3055,13 @@ add the address that a landed intent output. No message prints it. A read's arra
 lists the entries of that kind, such as `stake.list`'s `accounts` of `stake.account`, so a client
 finds the read by the kind of its input.
 
-**Output intent sources.** An `intent` output names where its output intent comes from: an `intent` output of
-a read. The read's intent check names the output that pays the output intent's rent (4.20). The
-implementation binds the read as it binds any read. The service runs the read for an intent that
-holds no `outputIntents`. The output intent proves nothing until `begin_intent` builds it and compares it with
-the output, so a wrong read fails the plan.
+**Output intent sources.** An `intent` output names where its stored `execute` comes from: a `bytes`
+output of a read. The implementation binds the read as it binds any read. The service runs the read
+for an intent that holds no `storedExecute`. The registry compares the call with the output, so a
+wrong read fails the plan. The service takes it only from a read of an approved implementation.
 
 ```json
-{ "name": "transaction", "type": "intent", "from": "{reads.stored.outputs.intent}" }
+{ "name": "transaction", "type": "intent", "from": "{reads.stored.outputs.execute}" }
 ```
 
 **Stated signers.** A program that runs a stated intent later signs for an account only by seeds.
@@ -3131,7 +3074,7 @@ refuses another address. The builder checks the same addresses, so the declarati
 ```json
 "statedSigners": { "pda": { "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "seeds": [
   { "value": "multisig", "encoding": "utf8" }, { "value": "{accounts.transaction}", "encoding": "address" },
-  { "value": "ephemeral_signer", "encoding": "utf8" }] }, "first": "1" }
+  { "value": "ephemeral_signer", "encoding": "utf8" }] }, "first": "0" }
 ```
 
 **Implementation inputs.** An implementation declares inputs of its own, which only it reads, such
@@ -3379,9 +3322,8 @@ proposal, approval or execution. Two approved implementations can render one sen
 names only the outer implementation lets one signature cover either inner one. Each nested block now
 starts with its implementation id. The registry takes the name and version from the version account
 that the intent's ids derive, and the organization name from the registry account at that
-document's publisher. A caller cannot supply either. The `Checked:` line of an output intent comes from the
-intent output that the registry compares, not from a builder's text. The planner passes the stated
-intent's publishers to a check that renders a text, and `begin_intent` skips that text. A signature
+document's publisher. A caller cannot supply either. The `Checked:` line of a stored
+`execute` comes from the intent output that the registry compares, not from a builder's text. A signature
 for the old layout does not authorize the new one. The change adds no dependency.
 
 **New accounts that sign.** This Critical change adds a signer that is neither a payer nor the PDA
@@ -3583,17 +3525,17 @@ Production is a separate project with its own design document.
 | The intents ring program with share notes and a float, `begin_inner_intent`, `end_intent`, and projected state | Private Kamino and Jupiter Lend positions enter and exit on a mainnet fork (4.17). The float refuses a lower balance, a new buffer token account above its bound, a closed one, and a new delegate (`experiments/private-bunker/programs/private-earn/src/buffer.rs`). |
 | The Vector Bunker (4.7): both text verifiers, `begin_inner_intent`, relay fees, flows, cancels and the pause | In LiteSVM, SOL and USDC sends land from a text signature for Ed25519 and ML-DSA-44. Other text, a replay, another key, a mixed span, an extra `Passthrough` and a changed fee fail (`programs/core/registry/tests/registry/vector`). On devnet, `e2e/vector.mjs` sends through an external payer, through Kora, from a guarded scope and from an ML-DSA-44 wallet, and cancels unsent texts. |
 | Opening, discovery, page-side reviews and co-signed relays (4.7) | `e2e/vector.mjs` opens a bunker with `bunker.open`, migrates it to a new key, and mints a Token-2022 token with a generated key through `/v1/vector-wallets/relay`, inline and through the signature buffer. The hosted run asserts that the service's create and setup pass the page's review. |
-| Squads v4 propose, approve, and execute, for a keypair member and a Vector member | Each lands in LiteSVM with the mainnet Squads v4 program, for a Vector member guarded and unguarded. An output intent, a stated intent, a stored transaction, or a bunker text that differs fails (`programs/core/registry/tests/registry/squads`). |
-| The stored check of 4.7.1 with its guards (stage 2), the proposer's expiry and rent cap, and lookup tables | A direct Squads execution runs it. A changed instruction, a check that reads another transaction, a moved check, changed roles, an expired check, and a stored intent that moves more than its outflow fail, and a remote recipe is refused (`squads/checked.rs`). A checked message that loads keys from a table executes (`squads/lookup.rs`). A Kamino Lend deposit and withdrawal execute after the reserve changes (`squads/kamino.rs`). A Token-2022 send executes after someone creates the recipient's account, and fails after its hook's meta list changes (`squads/token2022.rs`). |
+| Squads v4 propose, approve, and execute, for a keypair member and a Vector member | Each lands in LiteSVM with the mainnet Squads v4 program, for a Vector member guarded and unguarded. A stated intent, a stored `execute`, or a bunker text that differs fails (`programs/core/registry/tests/registry/squads`). |
+| The stored `execute` of 4.7.1, the proposer's expiry and rent cap, and lookup tables | A direct Squads execution runs it. A stored message with an extra instruction, another program or other arguments, and a nested `execute` of an `execute` fail (`squads/attacks.rs`). An expired `execute` and a stored intent that moves more than its outflow fail (`squads/checked.rs`). A stored message that loads keys from a table executes (`squads/lookup.rs`). A Kamino Lend deposit and withdrawal execute after the reserve changes (`squads/kamino.rs`). A Token-2022 send executes after someone creates the recipient's account, and fails after its hook's meta list changes (`squads/token2022.rs`). |
 | Program upgrades and IDLs as intents | Both land in LiteSVM with their hashes in the message. The builder refuses an IDL buffer that another key controls (`programs/core/registry/tests/registry/upgrade.rs`). |
 | Funder slots and account kinds in the implementation (4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. `end_intent` refuses a declared authority that changes (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
-| Output intent sources, `intent` read outputs, and stated signers (4.21) | On devnet the wallet proposes, approves, and executes a vault send with an expiry and a member's addition and removal through the service, which fills each vote's output intent from `multisig.storedIntent` and each new account from the stated signers. A stored transaction whose transfer changed after the proposal fails onchain with `WrongInstruction`, and the service refuses its vote. `apply --multisig` publishes a document and sets its head through a two-member multisig. LiteSVM: `squads/checked.rs`, `squads/lookup.rs`, and `squads-builder/tests/read.rs`. |
+| Output intent sources, `intent` read outputs, and stated signers (4.21) | The service fills each vote's stored `execute` from `multisig.storedIntent` and each new account from the stated signers. LiteSVM: `squads/checked.rs`, `squads/lookup.rs`, and `squads-builder/tests/read.rs`. |
 | What a read's `intent` output builds (4.20) | On devnet `multisig.storedIntent` 2.0.0 answers `matches: false` for proposal 7 of the "team" multisig, whose stored transfer of 0.003 SOL states 0.002 SOL, and `matches: true` for proposal 6. The wallet names a proposal by its intent only on a match. LiteSVM: `squads/checked.rs` reads a stored transfer of 2 SOL under a stated 1 SOL. |
 | Every registry authority as an intent (4.10) | On devnet the two-member "team.test" multisig moved the registry admin from its vault back to the deploy key with `set-registry-admin --multisig`, and moved the update authority of `team.test/note.balance` with `apply --multisig`. LiteSVM: `configuration.rs` creates an organization, gates, moves the admin, and changes a labels list. `squads/administration.rs` moves the admin through Squads. |
 | The registry's administration as intents (4.10) | Each change lands in LiteSVM and on a mainnet fork, and on devnet through a multisig proposal. A buffer that changes after the plan fails (`programs/core/registry/tests/registry/administration.rs`). |
 | Reads (4.20) | On a mainnet fork, `token.balance` takes 2 RPC calls, and `kamino.vault.position` 6. On devnet the wallet reads its token names, positions, stake accounts, and multisigs only through `POST /v1/reads`. A cold load of the test vault sends 2 to 4 batches, which take 5 to 9 `getMultipleAccounts` in all. |
 | `bpf.program.release` as one program recipe | One transaction upgrades a program and sets its IDL, with one `begin_intent` (`e2e/squads.mjs`, `upgrade.rs`) |
-| A stated release and its output intent in Squads v4, and `begin_inner_intent` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and the Squads suite runs a Vector member five frames deep (4.7.1) |
+| A stated release in Squads v4 | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and the Squads suite runs a Vector member (4.7.1) |
 | Registry scopes, own scopes and the scope guard (4.7.2, 4.7.5) | In LiteSVM, a scoped wallet sends, proposes and approves only in-scope intents. An out-of-scope send or stored intent fails with `OutOfScope`, a raw proposal with `UncheckedOutput`, a transfer over its limit fails, and every forbidden change fails with `ScopeLocked` (`vector/scope.rs`, `vector/own_scope.rs`, `squads/scope.rs`). The guard refuses a transfer over the breaker, a run before its delay and a run inside its cooldown (`scope-guard/tests/hooks.rs`). On devnet a wallet widens its own scope and adds and removes entries in one text. |
 | A bunker's private spends | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`experiments/private-bunker/spike/tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`experiments/private-bunker/programs/private-earn/tests`). |
 | New accounts that sign (4.5, 4.7.1) | In LiteSVM, a Vector wallet creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account that existed, and an address other than the ephemeral signer, fail (`squads/new_account.rs`). |
