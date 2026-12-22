@@ -1466,8 +1466,8 @@ the builder requires to be the program's upgrade authority. The record is the au
 which a verified build service checks by a rebuild. A stored check builds again when it runs and
 compares each output, so a changed buffer or record stops the execution. Hashing a large executable
 costs about one compute unit for every two bytes. The loader sends the buffer's lamports to `spill`.
-The implementation passes the authority as `spill`, and the builder refuses another key
-(`spillNotAuthority`).
+The implementation passes the authority as `spill`, and an address constraint of the builder refuses
+another key.
 
 #### 4.7.1 Verification stored in the Squads transaction
 
