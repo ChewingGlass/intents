@@ -26,8 +26,7 @@ import {
 } from "@/devnet/errors";
 import { type OwnerTextSignature, signOwnerText } from "@/devnet/owner";
 import { landAsPayer, type Payer, routeOf } from "@/devnet/payer";
-import { confirm, multipleAccounts, sendTransaction } from "@/devnet/rpc";
-import { readScope } from "@/devnet/scope";
+import { confirm, sendTransaction } from "@/devnet/rpc";
 import type { Session } from "@/devnet/session";
 import {
   type CoSignature,
@@ -41,7 +40,7 @@ import {
 } from "@/devnet/vector";
 import {
   approveVectorRelay,
-  guardRegistrationsOf,
+  followSetupOf,
   reviewSignatureBuffer,
   reviewVectorText,
   signatureBufferOf,
@@ -126,7 +125,6 @@ const MIGRATE_INTERFACE = "chewing.glass/vector.migrate@";
 /// A follow can register the wallet with the guards of the followed scope, which the relayer does not
 /// pay. A new wallet's vault also holds no SOL for the relay fee yet.
 const FOLLOW_INTERFACE = "chewing.glass/scope.follow@";
-const GUARD_REGISTRATION_COUNTER_POSITION = 4;
 
 /// Plans `intent` for the session's account. Each new key signs the relayed transaction beside Kora.
 export function plan(
@@ -148,7 +146,11 @@ export async function planIntents(
   if (migrates && newKeys.length > 0)
     fail({ kind: "wallet", reason: "A Migrate cannot create an account with a new key." });
 
-  const setups = await setupsBeforeVerify(intents, session);
+  const registrations = await followSetupOf({
+    plan: { intents },
+    payer: postQuantum?.payer.address ?? session.owner.address,
+    systemWallet: session.wallet.vault,
+  });
   const prepared = (relay: boolean) =>
     plannedWith(
       {
@@ -162,35 +164,12 @@ export async function planIntents(
           : {}),
       },
       intents,
-      setups
+      [registrations]
     );
   const follows = intents.some(({ interface: name }) => name.startsWith(FOLLOW_INTERFACE));
   if (migrates || follows) return prepared(false);
 
   return postQuantum === undefined ? prepared(true) : relayedOrDirect(prepared, newKeys);
-}
-
-/// The setups that the service puts before the Verify: the registration with each guard of a
-/// followed scope whose counter the wallet does not have, which the page builds from its own reads.
-async function setupsBeforeVerify(
-  intents: readonly IntentRequest[],
-  session: Session
-): Promise<ExpectedInstruction[][]> {
-  const follow = intents.find(({ interface: name }) => name.startsWith(FOLLOW_INTERFACE));
-  const followed = follow?.inputs.follows;
-  if (typeof followed !== "string") return [[]];
-
-  const payer = session.postQuantum?.payer.address ?? session.owner.address;
-  const scope = { address: followed, guards: (await readScope(followed)).guards };
-  const registrations = await guardRegistrationsOf(scope, payer, session.wallet.vault);
-  const counters = registrations.map(
-    ({ accounts }) =>
-      accounts[GUARD_REGISTRATION_COUNTER_POSITION]?.address ??
-      fail({ kind: "wallet", reason: "A guard registration names no counter." })
-  );
-  const held = await multipleAccounts(counters);
-
-  return [registrations.filter((_, at) => held[at] === null)];
 }
 
 /// The service relays an ML-DSA-44 text. When it refuses the relay, the page plans a text without

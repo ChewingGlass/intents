@@ -1,25 +1,22 @@
-// The Vector account routes of the service, and the addresses of a Vector account that the page
-// derives itself. The service lists the wallets of one key, and the page keeps only the ones whose
-// address its own derivation reproduces, so a service cannot name another account as the owner's.
+// The Vector account routes of the service. The service lists the wallets of one key, and
+// the page keeps only the ones that the key derives or whose account stores the key.
 
-import { fromBase58, toBase64 } from "@intents/client/encoding";
+import { toBase64 } from "@intents/client/encoding";
 import type { ChainedInput } from "@intents/client/service";
-import { type CreateOwner, DEVNET_VECTOR_PROGRAMS } from "@intents/client/vector-create-review";
+import type { WalletOrigin } from "@intents/client/vector-confirmed-wallet";
+import {
+  type CreateOwner,
+  DEVNET_VECTOR_PROGRAMS,
+  KnownGuard,
+} from "@intents/client/vector-create-review";
 import { guardCapOf } from "@intents/client/vector-setup-review";
 import { z } from "zod";
 
-import { utf8 } from "@/devnet/bytes";
 import type { OwnerTextSignature } from "@/devnet/owner";
-import { REGISTRY } from "@/devnet/registry-labels";
 import { readScope } from "@/devnet/scope";
 import { serviceCall } from "@/devnet/service-call";
 import { servicePost } from "@/devnet/service-http";
-import {
-  deriveVectorWallet,
-  programAddress,
-  reviewScopeSetup,
-  reviewVectorCreate,
-} from "@/devnet/verifier";
+import { confirmedWallets, reviewScopeSetup, reviewVectorCreate } from "@/devnet/verifier";
 
 export const VECTOR_PROGRAM = DEVNET_VECTOR_PROGRAMS.vector;
 export const ED25519_VERIFIER = DEVNET_VECTOR_PROGRAMS.ed25519Verifier;
@@ -28,19 +25,8 @@ export const ML_DSA_44_VERIFIER = DEVNET_VECTOR_PROGRAMS.mlDsa44Verifier;
 /// One discovery batch loads at most 100 addresses, so the derived part stays well below that.
 const DISCOVERY_THROUGH = 9;
 
-/// The scope that a wallet's identity names. An own scope is the registry account at the wallet's
-/// system wallet, and a shared scope is an account that other wallets can name too.
-export type IdentityScope = { kind: "own" } | { kind: "shared"; address: string };
-
 /// The own scope of a wallet that exists, with the address of its account.
 export type WalletScope = { kind: "own"; address: string };
-
-export const OWN_SCOPE: IdentityScope = { kind: "own" };
-
-/// The account of the own scope of the wallet whose system wallet is `vault`.
-export function ownScopeAddress(vault: string): Promise<string> {
-  return programAddress(REGISTRY, [utf8("scope"), fromBase58(vault)]);
-}
 
 /// A Vector account of the owner's key. `vault` is its system PDA, which holds the funds and owns the
 /// label book.
@@ -50,16 +36,13 @@ export interface VectorWallet {
   /// The registry scope that limits the wallet.
   scope: WalletScope;
   index: number;
-  /// A wallet that a `Migrate` moved to this key keeps the address of its first identity.
-  migrated: boolean;
+  origin: WalletOrigin;
 }
 
+/// The page confirms the address, and it finds every other field itself.
 const Card = z.object({
   address: z.string(),
-  systemWallet: z.string(),
-  scope: z.string(),
   index: z.number().int().min(0).max(65_535),
-  migrated: z.boolean(),
 });
 
 const Discovered = z.object({ wallets: z.array(Card) });
@@ -151,25 +134,7 @@ const ownerOf = (route: OwnerRoute): CreateOwner =>
     ? { scheme: "ed25519", key: route.owner }
     : { scheme: "mlDsa44", publicKey: route.owner };
 
-export interface Identity {
-  owner: CreateOwner;
-  scope: IdentityScope;
-  index: number;
-}
-
-/// The Vector account and its vault for an identity, as Vector derives them.
-export async function deriveWallet({
-  owner,
-  scope,
-  index,
-}: Identity): Promise<Pick<VectorWallet, "address" | "vault">> {
-  const derived = await deriveVectorWallet(owner, scope, index);
-
-  return { address: derived.wallet, vault: derived.systemWallet };
-}
-
-/// The wallets of `owner` that the service finds, and that the page's own derivation confirms. A
-/// wallet that a `Migrate` moved here cannot be derived from this key, so only its vault is checked.
+/// The wallets of `owner` that the service finds and the page confirms.
 export async function discoverWallets(
   route: OwnerRoute,
   recorded: readonly string[]
@@ -186,42 +151,15 @@ export async function discoverWallets(
       Discovered
     )
   );
-  const checked = await Promise.all(
-    found.wallets.map(async (card): Promise<VectorWallet | null> => {
-      const vault = await programAddress(VECTOR_PROGRAM, [fromBase58(card.address)]);
-      if (vault !== card.systemWallet) return null;
+  const confirmed = await confirmedWallets(ownerOf(route), found.wallets);
 
-      const scope = await confirmedScope(card, vault);
-      if (scope === null) return null;
-
-      const own = await deriveWallet({
-        owner: ownerOf(route),
-        scope: OWN_SCOPE,
-        index: card.index,
-      });
-      if (!card.migrated && own.address !== card.address) return null;
-
-      return {
-        address: card.address,
-        vault: card.systemWallet,
-        scope,
-        index: card.index,
-        migrated: card.migrated,
-      };
-    })
-  );
-
-  return checked.filter((wallet): wallet is VectorWallet => wallet !== null);
-}
-
-/// The scope that a card names, or `null` when it is not the own scope at the wallet's vault.
-async function confirmedScope(
-  card: Pick<z.infer<typeof Card>, "scope">,
-  vault: string
-): Promise<WalletScope | null> {
-  return card.scope === (await ownScopeAddress(vault))
-    ? { kind: "own", address: card.scope }
-    : null;
+  return confirmed.map(({ address, systemWallet, scope, index, origin }) => ({
+    address,
+    vault: systemWallet,
+    scope: { kind: "own", address: scope },
+    index,
+    origin,
+  }));
 }
 
 /// The messages that open the wallet at `index`, in the order that they land. The payer signs and
@@ -256,7 +194,9 @@ export async function createWallet(
 
   const own = await reviewVectorCreate({
     follows:
-      follows === null ? null : { address: follows, guards: (await readScope(follows)).guards },
+      follows === null
+        ? null
+        : { address: follows, guards: (await readScope(follows)).guards.map(KnownGuard.of) },
     owner: ownerOf(route),
     index,
     payer,
@@ -276,7 +216,7 @@ export async function createWallet(
       vault: own.systemWallet,
       scope: { kind: "own", address: own.scope },
       index,
-      migrated: false,
+      origin: "derived",
     },
     messages,
   };
@@ -331,7 +271,7 @@ export async function createScopedWallet(
       vault: own.systemWallet,
       scope: { kind: "own", address: own.ownScope },
       index: choice.walletIndex,
-      migrated: false,
+      origin: "derived",
     },
     follows: own.scope,
     messages: setup.messageBytes,

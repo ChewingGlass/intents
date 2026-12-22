@@ -57,7 +57,8 @@ export async function openFirstWalletUnder(
 
 /// Finds the accounts of `owner` and acts as the one to start with. An owner with none gets a first
 /// account under the scope that `choose` answers. `choose` hears the account found, so a retry after
-/// a failed custom edit can resume it. The vault stays unfunded.
+/// a failed custom edit can resume it. The session also lists the accounts that the owner must
+/// select. The vault stays unfunded.
 export async function openOrFindWallet(
   owner: OwnerSigner,
   access: PostQuantumAccess | undefined,
@@ -68,7 +69,7 @@ export async function openOrFindWallet(
   const opened = await openFirstWalletUnder(owner, await choose(existing), access, existing);
   rememberActiveWallet(owner.address, opened.wallet.address);
 
-  return { ...opened, wallets: existing === null ? opened.wallets : found };
+  return { ...opened, wallets: existing === null ? [...opened.wallets, ...found] : found };
 }
 
 const sessionOf = (

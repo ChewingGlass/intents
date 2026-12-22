@@ -9,6 +9,7 @@ import {
   parseRegistryInterface,
   parseSignedVectorText,
   parseStep,
+  parseVectorWallet,
 } from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
 import { ReviewedTransaction, type SigningReviewRequest } from "#/signing-review";
@@ -19,7 +20,9 @@ import type {
   LandedIntentOutputs,
   ReviewedVectorText,
   SignedVectorText,
+  VectorAccountInput,
   VectorApproval,
+  VectorWalletIdentity,
   VerifiedTransaction,
   VerifyStep,
 } from "#/types";
@@ -140,6 +143,15 @@ export class Verifier {
     const input = new TextEncoder().encode(JSON.stringify({ program, seeds: encoded }));
 
     return parseProgramAddress(this.#module.call(input, "programAddress"));
+  }
+
+  /// The identity that a Vector account stores. An account that Vector does not own, or that holds
+  /// no opened wallet, throws a `VerifyError` named `vectorWallet`.
+  vectorWallet({ data, ...account }: VectorAccountInput): VectorWalletIdentity {
+    const encoded = btoa(Array.from(data, (byte) => String.fromCharCode(byte)).join(""));
+    const input = new TextEncoder().encode(JSON.stringify({ ...account, data: encoded }));
+
+    return parseVectorWallet(this.#module.call(input, "vectorWallet"));
   }
 
   async registryInterfaces(

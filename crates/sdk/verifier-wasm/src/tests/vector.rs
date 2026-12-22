@@ -23,6 +23,7 @@ use crate::request_documents::{plan_source, VersionAddresses};
 use crate::signing_review::signing_review_json;
 
 mod chained;
+mod stored_wallet;
 
 const OWNER_KEY: [u8; 32] = [13; 32];
 const ML_DSA_44_KEY: [u8; 1_312] = [15; 1_312];

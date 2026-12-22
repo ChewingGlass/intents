@@ -6,6 +6,7 @@ mod buffer;
 mod cancel;
 mod discovery;
 mod execution;
+mod known_guard;
 mod relay;
 mod scheme;
 mod setup;

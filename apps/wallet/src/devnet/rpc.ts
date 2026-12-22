@@ -1,7 +1,8 @@
 // Devnet's JSON-RPC. Each call decodes its answer with a schema, so a value of another shape fails
 // and never reaches the page as a guess. A rate-limited call retries with a growing delay.
 
-import { toBase64 } from "@intents/client/encoding";
+import { fromBase64, toBase64 } from "@intents/client/encoding";
+import type { PageAccount } from "@intents/client/page-account";
 import { z } from "zod";
 
 import { RPC_URL } from "@/devnet/config";
@@ -98,6 +99,13 @@ export function accountInfo(
     [address, { encoding: "base64", commitment: "confirmed", ...context }],
     z.object({ value: AccountData })
   ).then(({ value }) => value);
+}
+
+/// The account in the form that the reviews of `@intents/client` read.
+export async function readAccount(address: string): Promise<PageAccount | null> {
+  const account = await accountInfo(address);
+
+  return account === null ? null : { owner: account.owner, data: fromBase64(account.data[0]) };
 }
 
 /// Each account in the order of `addresses`, with `null` for one that does not exist.

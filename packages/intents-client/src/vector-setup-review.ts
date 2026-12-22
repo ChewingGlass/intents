@@ -8,12 +8,13 @@ import {
   type AddressDeriver,
   deriveVectorWallet,
   type ExpectedInstruction,
-  type GuardTarget,
   guardRegistrations,
   INITIALIZE,
+  KnownGuard,
   ownScopeOf,
   readonly,
   reviewMessage,
+  SCOPE_GUARD_PROGRAM,
   SYSTEM_PROGRAM,
   sha256,
   signerWritable,
@@ -23,9 +24,6 @@ import {
   vectorInstruction,
   writable,
 } from "#/vector-create-review";
-
-// biome-ignore lint/security/noSecrets: a public program id.
-export const SCOPE_GUARD_PROGRAM = "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm";
 
 /// The tags of the registry's `ScopeUpdate` that a setup sends.
 const SCOPE_UPDATE_TAG = { AddGuard: 3, SetAuthority: 7 } as const;
@@ -45,7 +43,6 @@ const ENTRY_WITHOUT_LIMITS_AND_PINS = new Uint8Array(6);
 /// pays and signs every message.
 export interface ScopeSetupRequest {
   programs: VectorPrograms;
-  guardProgram: string;
   owner: string;
   scopeIndex: number;
   walletIndex: number;
@@ -70,7 +67,7 @@ export async function reviewScopeSetup(
   deriver: AddressDeriver,
   request: ScopeSetupRequest
 ): Promise<ReviewedScopeSetup> {
-  const { programs, guardProgram, owner: payer } = request;
+  const { programs, owner: payer } = request;
   const ownerKey = fromBase58(payer);
   const scope = deriver.programAddress(programs.registry, [
     utf8("scope"),
@@ -85,7 +82,7 @@ export async function reviewScopeSetup(
     request.walletIndex
   );
   const ownScope = await ownScopeOf(deriver, programs.registry, payer, systemWallet);
-  const guard = guardOf(deriver, request, scope, guardProgram);
+  const guard = guardOf(deriver, request, scope);
   const registry = programs.registry;
   const update = { registry, payer, scope, pending: scopeChange(deriver, registry, scope) };
   const create = await scopeCreate(registry, payer, scope, request);
@@ -135,7 +132,7 @@ export async function reviewScopeSetup(
 }
 
 interface ScopeGuard {
-  target: GuardTarget;
+  target: KnownGuard;
   lamports: bigint;
 }
 
@@ -150,8 +147,7 @@ export function guardCapOf(lamports: string): bigint {
 function guardOf(
   deriver: AddressDeriver,
   request: ScopeSetupRequest,
-  scope: string,
-  guardProgram: string
+  scope: string
 ): ScopeGuard | null {
   if (request.guardLamports === null) return null;
 
@@ -159,9 +155,12 @@ function guardOf(
     throw new VectorCreateRefused("the guard cap is not a positive u64 lamport amount");
   }
 
-  const config = deriver.programAddress(guardProgram, [utf8("guard"), fromBase58(scope)]);
+  const config = deriver.programAddress(SCOPE_GUARD_PROGRAM, [utf8("guard"), fromBase58(scope)]);
 
-  return { target: { program: guardProgram, config }, lamports: request.guardLamports };
+  return {
+    target: KnownGuard.of({ program: SCOPE_GUARD_PROGRAM, config }),
+    lamports: request.guardLamports,
+  };
 }
 
 async function scopeCreate(

@@ -10,7 +10,14 @@ import {
 
 import { fromBase64, toBase64 } from "#/encoding";
 import { vectorEnvelope } from "#/owner-signature";
+import type { ReadAccount } from "#/page-account";
 import { post } from "#/service";
+import {
+  type ConfirmedWallet,
+  discoverConfirmedWallets,
+  MIGRATED_WALLET_WARNING,
+  startsAutomatically,
+} from "#/vector-confirmed-wallet";
 import {
   type ExpectedInstruction,
   type FollowedScope,
@@ -18,8 +25,8 @@ import {
   scopeGuardsOf,
   vectorProgramsOf,
 } from "#/vector-create-review";
-import { followSetup, type ReadAccount } from "#/vector-follow-setup";
-import { guardCapOf, reviewScopeSetup, SCOPE_GUARD_PROGRAM } from "#/vector-setup-review";
+import { followSetup } from "#/vector-follow-setup";
+import { guardCapOf, reviewScopeSetup } from "#/vector-setup-review";
 import { reviewVectorSubmit } from "#/vector-submit-review";
 
 /// The verifier and the signer's own RPC that review each text before the owner signs it.
@@ -31,18 +38,11 @@ export interface VectorTextReview {
 export interface VectorPage {
   service: string;
   chain: string;
-  /// A page without a review cannot sign a text.
+  /// A page without a review cannot confirm a wallet or sign a text.
   review?: VectorTextReview;
-  /// The review of a create or a text that follows a shared scope reads the scope's guards here.
+  /// The page confirms a wallet, and reads the guards of a followed scope, from these accounts.
   readAccount: ReadAccount;
   send(transaction: Uint8Array): Promise<string>;
-}
-
-interface Wallet {
-  address: string;
-  systemWallet: string;
-  index: number;
-  scope: string;
 }
 
 type Preview = {
@@ -74,7 +74,7 @@ export function mountVectorWallets(root: HTMLElement, page: VectorPage): () => v
 
 class VectorPageController {
   private connected: Connected | null = null;
-  private wallets: Wallet[] = [];
+  private wallets: ConfirmedWallet[] = [];
   private preview: ReviewedPreview | null = null;
   private readonly connectButtons = document.createElement("div");
   private readonly status = document.createElement("p");
@@ -109,7 +109,7 @@ class VectorPageController {
     const name = button("Review wallet label", () => this.run(() => this.prepare("label")));
     const follow = button("Review joining the scope", () => this.run(() => this.prepare("follow")));
     this.sign.onclick = () => this.run(() => this.submit());
-    this.selected.onchange = () => this.clearPreview();
+    this.selected.onchange = () => this.select();
 
     this.actions.append(
       field("Wallet", this.selected),
@@ -174,16 +174,33 @@ class VectorPageController {
     this.sign.disabled = true;
   }
 
+  private select(): void {
+    this.clearPreview();
+    const recorded = recordedWallets(this.owner().account.address);
+    const wallet = this.wallets.find((entry) => entry.address === this.selected.value);
+    this.status.textContent =
+      wallet === undefined || startsAutomatically(wallet, recorded) ? "" : MIGRATED_WALLET_WARNING;
+  }
+
   private async discover(): Promise<void> {
     this.clearPreview();
     const owner = this.owner().account.address;
-    const answer = await post<{ wallets: Wallet[] }>(
+    const recorded = recordedWallets(owner);
+    const review = this.page.review;
+    if (review === undefined) throw new Error("This page cannot confirm the wallets of a key.");
+
+    this.wallets = await discoverConfirmedWallets(
       this.page.service,
-      "/v1/vector-wallets/discover",
-      { owner, through: 99, wallets: recordedWallets(owner) }
+      {
+        verifier: review.verifier,
+        readAccount: this.page.readAccount,
+        cluster: this.page.chain.replace(/^solana:/, ""),
+      },
+      owner,
+      recorded
     );
-    this.wallets = answer.wallets;
     this.selected.replaceChildren(
+      new Option("Select a wallet", ""),
       ...this.wallets.map((wallet) => {
         const known = window.localStorage.getItem(`intents:vector-label:${wallet.address}`);
         return new Option(
@@ -192,6 +209,8 @@ class VectorPageController {
         );
       })
     );
+    this.selected.value =
+      this.wallets.find((wallet) => startsAutomatically(wallet, recorded))?.address ?? "";
 
     this.status.textContent = this.wallets.length === 0 ? "No Vector wallets found." : "";
   }
@@ -255,7 +274,7 @@ class VectorPageController {
     const reviewed = await reviewVectorCreate(review.verifier, {
       programs,
       owner: { scheme: "ed25519", key: owner },
-      follows: await this.followedScope(),
+      follows: await this.followedScope(programs.registry),
       index: walletIndex,
       payer: owner,
       fundLamports: null,
@@ -287,7 +306,6 @@ class VectorPageController {
 
     const reviewed = await reviewScopeSetup(review.verifier, {
       programs,
-      guardProgram: SCOPE_GUARD_PROGRAM,
       owner,
       scopeIndex: setup.scopeIndex,
       walletIndex,
@@ -304,7 +322,7 @@ class VectorPageController {
     }
   }
 
-  private async followedScope(): Promise<FollowedScope | null> {
+  private async followedScope(registry: string): Promise<FollowedScope | null> {
     const address = this.scope.value;
     if (address === "") return null;
 
@@ -312,7 +330,7 @@ class VectorPageController {
     if (account === null)
       throw new Error("The page cannot read the scope account to review the create.");
 
-    return { address, guards: scopeGuardsOf(account) };
+    return { address, guards: scopeGuardsOf(account, registry) };
   }
 
   private async prepare(action: Action): Promise<void> {
@@ -322,7 +340,9 @@ class VectorPageController {
     const payer = this.owner().account.address;
     const intent = this.intentOf(action, wallet);
     const review = this.page.review;
-    if (review === undefined) throw new Error("This page has no text review, so it cannot sign.");
+    const programs = vectorProgramsOf(this.page.chain);
+    if (review === undefined || programs === null)
+      throw new Error("This page has no text review, so it cannot sign.");
 
     const plan = { spec: "intents@1", kind: "plan", payers: { fee: payer }, intents: [intent] };
     const preview = await post<Preview>(this.page.service, "/v1/vector-wallets/prepare", {
@@ -354,6 +374,7 @@ class VectorPageController {
     }
 
     const setup = await followSetup(review.verifier, this.page.readAccount, {
+      registry: programs.registry,
       plan,
       payer,
       systemWallet: wallet.systemWallet,
@@ -364,7 +385,7 @@ class VectorPageController {
     this.sign.disabled = false;
   }
 
-  private intentOf(action: Action, wallet: Wallet) {
+  private intentOf(action: Action, wallet: ConfirmedWallet) {
     switch (action) {
       case "send":
         return {
@@ -435,6 +456,7 @@ class VectorPageController {
     });
 
     this.status.textContent = `Confirmed ${await this.send(result.messageBytes)}`;
+    recordWallet(owner.account.address, preview.wallet);
     const saved = this.label.value.trim();
     if (saved !== "" && preview.text.startsWith("chewing.glass/intents.labels.add")) {
       window.localStorage.setItem(`intents:vector-label:${preview.wallet}`, saved);

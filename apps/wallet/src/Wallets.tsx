@@ -1,4 +1,7 @@
+import { MIGRATED_WALLET_WARNING } from "@intents/client/vector-confirmed-wallet";
+import { RiAlertFill } from "@remixicon/react";
 import { Address } from "@solana/ui/address";
+import { Alert } from "@solana/ui/alert";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { Field } from "@solana/ui/field";
@@ -9,7 +12,7 @@ import { useState } from "react";
 import { nextOwnIndex, openAnotherBunker } from "@/devnet/open-bunker";
 import { useBook } from "@/devnet/queries";
 import { useScope } from "@/devnet/scope";
-import type { Session } from "@/devnet/session";
+import { type Session, startsUnasked } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import type { VectorWallet } from "@/devnet/vector";
 import { Page } from "./Shell";
@@ -97,26 +100,38 @@ export function useWalletLabel(wallet: VectorWallet): string {
   return own?.name ?? `Bunker ${wallet.index}`;
 }
 
+/// One wallet. The first click on a wallet that must not start by itself shows the warning, and the
+/// second click switches.
 function WalletRow(props: {
   wallet: VectorWallet;
   current: boolean;
   onSwitch: (wallet: VectorWallet) => void;
 }) {
+  const { owner } = useSession();
   const label = useWalletLabel(props.wallet);
+  const [warned, setWarned] = useState(false);
+  const select = () =>
+    warned || startsUnasked(owner, props.wallet) ? props.onSwitch(props.wallet) : setWarned(true);
 
   return (
     <List.Item>
       <span className="flex min-w-0 flex-1 flex-col gap-2xs">
         <span className="type-body-sm-strong">{label}</span>
         <Address value={props.wallet.vault} />
+        {warned && !props.current && (
+          <Alert.Root tone="warning">
+            <RiAlertFill aria-hidden />
+            <Alert.Description>{MIGRATED_WALLET_WARNING}</Alert.Description>
+          </Alert.Root>
+        )}
       </span>
       <Button
         size="xs"
         variant={props.current ? "secondary" : "ghost"}
         disabled={props.current}
-        onClick={() => props.onSwitch(props.wallet)}
+        onClick={select}
       >
-        {props.current ? "In use" : "Use"}
+        {props.current ? "In use" : warned ? "Use anyway" : "Use"}
       </Button>
     </List.Item>
   );

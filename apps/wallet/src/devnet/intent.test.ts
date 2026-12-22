@@ -49,7 +49,7 @@ vi.mock("@/devnet/verifier", () => ({
   approveVectorRelay: (...input: unknown[]) => approve(...input),
   reviewSignatureBuffer: (...input: unknown[]) => reviewBuffer(...input),
   signatureBufferOf: async () => "buffer",
-  guardRegistrationsOf: async () => [],
+  followSetupOf: async () => [],
 }));
 
 const submitReview = vi.fn();
@@ -63,7 +63,7 @@ const wallet: VectorWallet = {
   vault: "vault",
   scope: { kind: "own", address: "scope" },
   index: 0,
-  migrated: false,
+  origin: "derived",
 };
 const session = { owner: { address: "owner" }, wallet, wallets: [wallet] } as unknown as Session;
 const intent = { interface: "a/b@^1", implementation: "a/b.c@^1", inputs: {} };

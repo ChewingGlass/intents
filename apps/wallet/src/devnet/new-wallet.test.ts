@@ -9,7 +9,7 @@ const wallet: VectorWallet = {
   vault: "vault",
   scope: { kind: "own", address: "scope" },
   index: 0,
-  migrated: false,
+  origin: "derived",
 };
 
 const calls = vi.hoisted(() => ({
@@ -229,5 +229,16 @@ describe("the first account of an Ed25519 owner", () => {
 
     expect(session.wallets).toEqual([wallet]);
     expect(calls.openWallet).not.toHaveBeenCalled();
+  });
+
+  it("opens an account and lists the ones that the owner must select", async () => {
+    const { openOrFindWallet } = await import("@/devnet/new-wallet");
+    const migrated: VectorWallet = { ...wallet, address: "migrated", origin: "migrated" };
+    calls.findWallets.mockResolvedValue([migrated]);
+
+    const session = await openOrFindWallet(owner, undefined, async () => ({ kind: "default" }));
+
+    expect(session.wallet).toBe(wallet);
+    expect(session.wallets).toEqual([wallet, migrated]);
   });
 });

@@ -1,0 +1,15 @@
+{
+  "ownerKey": "swqrv48gsrwpBFbftEwnP2vB4jckpvfGJfXkwaniLCC",
+  "wallet": {
+    "systemWallet": "7v2aFF1U67m7a8Mo5uNtm6bFrzparx5cZ6eJeRL3ivMN",
+    "verifier": "3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM",
+    "key": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0=",
+    "index": 0
+  },
+  "account": {
+    "cluster": "devnet",
+    "address": "2mJg5CQMX5LipQ1TeD5DxaEXnBdUT32gqHTWkiapT2VB",
+    "owner": "AoigpuRz2TBSP2jPUPTWvxsdY9i5DMqM1GhB3vyrSWPU",
+    "data": "ISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFSs14yYTGF8SsbFfypHBBqk6eheJ28TAyMR9MFW141naAAAAAAAAAAD//kMAAAAAAA0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  }
+}

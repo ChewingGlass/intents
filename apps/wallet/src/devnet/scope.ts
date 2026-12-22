@@ -2,13 +2,15 @@
 // authority of an own scope is the account's vault. A shared scope has the authority that its
 // creator chose.
 
-import { base58, fromBase64 } from "@intents/client/encoding";
+import { base58 } from "@intents/client/encoding";
+import type { PageAccount } from "@intents/client/page-account";
 import type { GuardTarget } from "@intents/client/vector-create-review";
 import { useQuery } from "@tanstack/react-query";
 
 import { dataView } from "@/devnet/bytes";
 import { fail } from "@/devnet/errors";
-import { accountInfo } from "@/devnet/rpc";
+import { REGISTRY } from "@/devnet/registry-labels";
+import { readAccount } from "@/devnet/rpc";
 import type { Session } from "@/devnet/session";
 
 const DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
@@ -72,13 +74,14 @@ function malformed(): never {
 }
 
 /// The scope account at `address`, as the registry lays it out: an 8-byte discriminator, a 372-byte
-/// header, a u32 count, then 400-byte entries.
-export function parseScope(address: string, bytes: Uint8Array): ScopeView {
+/// header, a u32 count, then 400-byte entries. An account that another program owns is refused.
+export function parseScope(address: string, { owner, data: bytes }: PageAccount): ScopeView {
   const view = dataView(bytes);
   const entryCount = bytes.length < HEADER_LENGTH ? 0 : view.getUint32(ENTRY_COUNT_OFFSET, true);
   const lock = LOCKS[bytes[ACCOUNT_PREFIX + 1] ?? LOCKS.length];
   const guardCount = bytes[GUARD_COUNT_OFFSET] ?? 0;
   if (
+    owner !== REGISTRY ||
     lock === undefined ||
     guardCount > MAX_GUARDS ||
     !DISCRIMINATOR.every((byte, index) => bytes[index] === byte) ||
@@ -135,8 +138,8 @@ export function useScope(session: Session): ScopeView | undefined {
 }
 
 export async function readScope(address: string): Promise<ScopeView> {
-  const account = await accountInfo(address);
+  const account = await readAccount(address);
   if (account === null) return fail({ kind: "wallet", reason: "The scope account is missing." });
 
-  return parseScope(address, fromBase64(account.data[0]));
+  return parseScope(address, account);
 }

@@ -2,6 +2,7 @@
 // RPC in `VITE_PLAYGROUND_PAGE_RPC`, which the browser calls itself.
 
 import { fromBase64 } from "@intents/client/encoding";
+import type { PageAccount } from "@intents/client/page-account";
 import type { SigningRpc } from "@intents/verifier";
 
 export const PAGE_RPC = import.meta.env.VITE_PLAYGROUND_PAGE_RPC ?? "/rpc";
@@ -28,8 +29,8 @@ export async function pageRpc(method: string, params: unknown[]): Promise<unknow
   return response.json();
 }
 
-/// The account bytes from the page's own RPC, or `null` when the account does not exist.
-export async function readAccount(address: string): Promise<Uint8Array | null> {
+/// The account from the page's own RPC, or `null` when the account does not exist.
+export async function readAccount(address: string): Promise<PageAccount | null> {
   const answer = await pageRpc("getAccountInfo", [
     address,
     { encoding: "base64", commitment: "confirmed" },
@@ -39,9 +40,11 @@ export async function readAccount(address: string): Promise<Uint8Array | null> {
 
   const data = nested(value, "data");
   const encoded = Array.isArray(data) ? data[0] : undefined;
-  if (typeof encoded !== "string") throw new Error("The RPC answered an account without data.");
+  const owner = nested(value, "owner");
+  if (typeof encoded !== "string" || typeof owner !== "string")
+    throw new Error("The RPC answered an account without data or an owner.");
 
-  return fromBase64(encoded);
+  return { owner, data: fromBase64(encoded) };
 }
 
 /// The property at `path` of a JSON answer, or `null` when a step is missing or null.
