@@ -1,0 +1,56 @@
+//! `read_batch_part_v1`: what the transactions `first..=last` of a batch store, for the
+//! `multisig.batch.part` read. A part of an approval states each `execute` as its nested calls. A
+//! stored message of another form reads as an empty `execute`.
+
+use alloc::vec::Vec;
+
+use anchor_lang::prelude::*;
+use intents_builder::account::Loaded;
+use intents_builder::Build;
+
+use crate::batch::{Batch, BatchTransaction};
+use crate::refusal::{finish, Stop};
+use crate::squads::Settings;
+use crate::vault_execute::StoredForm;
+
+#[derive(Accounts)]
+pub struct ReadBatchPartV1 {
+    pub multisig: Loaded<Settings<'static>>,
+    pub batch: Loaded<Batch<'static>>,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ReadBatchPartV1Args<'a> {
+    pub transaction_index: u64,
+    pub first: u32,
+    pub last: u32,
+    pub bumps: &'a [u8],
+}
+
+pub(crate) fn handler(ctx: &mut Context<ReadBatchPartV1>, args: ReadBatchPartV1Args<'_>) -> Result<()> {
+    let remaining = ctx.remaining_accounts();
+    let mut build = Build::new(ctx.program_id, <ReadBatchPartV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+
+    finish(read_batch_part(&mut build, &ctx.accounts, &args), build)
+}
+
+fn read_batch_part(
+    build: &mut Build<'_>,
+    accounts: &ReadBatchPartV1,
+    args: &ReadBatchPartV1Args<'_>,
+) -> core::result::Result<(), Stop> {
+    let data = accounts.batch.data()?;
+    let batch = Batch::read(&data)?;
+    batch.require(accounts.multisig.address(), args.transaction_index)?;
+
+    let transactions = batch.transactions(build, args.first..=args.last)?;
+    let messages = transactions.iter().map(BatchTransaction::message).collect::<core::result::Result<Vec<_>, _>>()?;
+    let forms = StoredForm::read_all(build, &messages, &batch.vault()?)?;
+    let executes: Vec<&[u8]> =
+        forms.iter().map(|form| form.execute.as_ref().map_or(&[][..], |execute| execute.data)).collect();
+
+    build.output_count(executes.len())?;
+    executes.iter().try_for_each(|execute| build.output_bytes(execute))?;
+
+    Ok(())
+}

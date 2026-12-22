@@ -8,9 +8,10 @@
 //! A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for them.
 
 use alloc::vec::Vec;
+use core::ops::RangeInclusive;
 
 use anchor_lang::prelude::*;
-use intents_builder::account::{self, AddressOnly, Loaded};
+use intents_builder::account::{self, AccountData, AddressOnly, Loaded};
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 
@@ -18,6 +19,7 @@ use crate::batch::{Batch, BatchTransaction};
 use crate::config::{ConfigTransaction, MembersChange};
 use crate::message::LoadedMessage;
 use crate::refusal::{finish, Refusal, Stop};
+use crate::review::Review;
 use crate::squads::{
     multisig_len, Multisig, Proposal, Reader, Settings, SquadsSigners, StoredTransaction, VaultTransaction, ACTIVE,
     APPROVED, BATCH_EXECUTE_TRANSACTION, CONFIG_TRANSACTION_EXECUTE, EXECUTE, PROPOSAL_APPROVE, PROPOSAL_CANCEL,
@@ -49,6 +51,16 @@ pub struct BuildExecuteBatchV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
+/// The arguments of `BuildVoteV1Args`, and the places in the batch of the first and the last
+/// transaction that the approval states.
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct BuildApproveBatchV1Args<'a> {
+    pub transaction_index: u64,
+    pub first: u32,
+    pub last: u32,
+    pub bumps: &'a [u8],
+}
+
 pub(crate) fn handler(ctx: &mut Context<BuildVoteV1>, vote: Vote, args: BuildVoteV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildVoteV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
@@ -60,7 +72,12 @@ pub(crate) fn handler(ctx: &mut Context<BuildVoteV1>, vote: Vote, args: BuildVot
 pub(crate) enum Vote {
     ApproveTransaction,
     ExecuteTransaction,
-    ApproveBatch,
+    /// A part of an approval, which states the transactions `first..=last`. The part that states the
+    /// last transaction of the batch casts the vote.
+    ApproveBatch {
+        first: u32,
+        last: u32,
+    },
     /// An execution of one transaction of a batch, which must be the next one.
     ExecuteBatch {
         number: u32,
@@ -90,7 +107,7 @@ impl Vote {
         let member = accounts.member.address().as_array();
 
         match self {
-            Self::ApproveTransaction | Self::ApproveBatch | Self::ApproveConfig => {
+            Self::ApproveTransaction | Self::ApproveBatch { .. } | Self::ApproveConfig => {
                 approvable(&settings, &proposal, transaction_index)?;
                 not_cast(proposal.approved, member)?;
             }
@@ -120,12 +137,19 @@ impl Vote {
 
                 self.build_transaction(build, accounts, &stored)
             }
-            Self::ApproveBatch | Self::ExecuteBatch { .. } => {
-                let data = account::data::<Batch>(&accounts.transaction).ok_or(Refusal::NotSquads)?;
+            Self::ApproveBatch { first, last } => {
+                let data = batch_data(accounts)?;
                 let batch = Batch::read(&data)?;
-                require_ours(ours(batch.multisig) && batch.index == transaction_index)?;
+                batch.require(accounts.multisig.address(), transaction_index)?;
 
-                self.build_batch(build, accounts, &batch)
+                self.build_batch_approval(build, accounts, &batch, first..=last)
+            }
+            Self::ExecuteBatch { number } => {
+                let data = batch_data(accounts)?;
+                let batch = Batch::read(&data)?;
+                batch.require(accounts.multisig.address(), transaction_index)?;
+
+                self.build_batch_execution(build, accounts, &batch, number)
             }
             Self::ApproveConfig | Self::ExecuteConfig => {
                 let data = account::data::<ConfigTransaction>(&accounts.transaction).ok_or(Refusal::NotSquads)?;
@@ -139,7 +163,7 @@ impl Vote {
                     }
                     Self::ApproveTransaction
                     | Self::ExecuteTransaction
-                    | Self::ApproveBatch
+                    | Self::ApproveBatch { .. }
                     | Self::ExecuteBatch { .. }
                     | Self::ApproveConfig
                     | Self::Reject
@@ -173,31 +197,37 @@ impl Vote {
         self.emit(build, accounts, &metas)
     }
 
-    /// An approval covers every transaction of the batch, and an execution the one that it states. An
-    /// empty batch has nothing to approve.
-    fn build_batch(
+    /// The review records the stated transactions, and fails unless the member already read the ones
+    /// before them. So the part that states the last transaction can cast the vote.
+    fn build_batch_approval(
         self,
         build: &mut Build<'_>,
         accounts: &BuildVoteV1,
         batch: &Batch<'_>,
+        stated: RangeInclusive<u32>,
     ) -> core::result::Result<(), Stop> {
-        if let Self::ExecuteBatch { number } = self {
-            return self.build_batch_execution(build, accounts, batch, number);
-        }
-
-        if batch.numbers().is_empty() {
+        if stated.is_empty() {
             return Err(Refusal::NothingLeft.into());
         }
 
-        let transactions = batch.transactions(build, batch.numbers())?;
+        let transactions = batch.transactions(build, stated.clone())?;
         let messages =
             transactions.iter().map(BatchTransaction::message).collect::<core::result::Result<Vec<_>, _>>()?;
         let forms = StoredForm::read_all(build, &messages, &batch.vault()?)?;
 
+        build.output(&batch.size.to_le_bytes());
         build.output_count(forms.len())?;
         output_forms(build, &forms)?;
 
-        self.emit(build, accounts, &[])
+        let review = Review::of(build, accounts.proposal.address(), accounts.member.address())?;
+        review.record(build, stated.clone())?;
+
+        if *stated.end() == batch.size {
+            self.emit(build, accounts, &[])?;
+            review.close(build)?;
+        }
+
+        Ok(())
     }
 
     /// Squads executes the transactions in order, so `number` must be the next one.
@@ -230,7 +260,7 @@ impl Vote {
         let proposal = accounts.proposal.address();
         let transaction = accounts.transaction.address();
         let (metas, data): (Vec<Meta>, &[u8]) = match self {
-            Self::ApproveTransaction | Self::ApproveBatch | Self::ApproveConfig => (
+            Self::ApproveTransaction | Self::ApproveBatch { .. } | Self::ApproveConfig => (
                 alloc::vec![Meta::readonly(multisig), Meta::writable_signer(member), Meta::writable(proposal)],
                 &PROPOSAL_APPROVE,
             ),
@@ -298,6 +328,10 @@ fn config_funding(
     };
 
     Some([payer, Meta::readonly(&SYSTEM)])
+}
+
+fn batch_data(accounts: &BuildVoteV1) -> core::result::Result<AccountData<'_, Batch<'static>>, Refusal> {
+    account::data::<Batch>(&accounts.transaction).ok_or(Refusal::NotSquads)
 }
 
 fn require_ours(ours: bool) -> core::result::Result<(), Stop> {

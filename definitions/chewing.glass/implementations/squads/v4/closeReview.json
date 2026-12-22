@@ -1,0 +1,109 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/squads.v4.closeReview",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/multisig.closeReview@^1",
+  "applies": [
+    {
+      "account": "{inputs.multisig}",
+      "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "discriminator": "e07479ba44a14fec",
+      "message": "the multisig is not a Squads v4 multisig"
+    }
+  ],
+  "message": "close the review of batch {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "multisig",
+        "address": "{inputs.multisig}"
+      },
+      {
+        "name": "recipient",
+        "address": "{inputs.member}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "proposal",
+        "address": {
+          "pda": {
+            "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+            "seeds": [
+              {
+                "value": "multisig",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.multisig}",
+                "encoding": "address"
+              },
+              {
+                "value": "transaction",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.transactionIndex}",
+                "encoding": "u64le"
+              },
+              {
+                "value": "proposal",
+                "encoding": "utf8"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "review",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+            "seeds": [
+              {
+                "value": "review",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{accounts.proposal}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.member}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "instructions": [
+      {
+        "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+        "accounts": [
+          "recipient",
+          "recipient",
+          "proposal",
+          "review"
+        ],
+        "data": [
+          {
+            "value": "2844a732dfb6bb42",
+            "encoding": "hex"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr"
+      ]
+    }
+  ]
+}

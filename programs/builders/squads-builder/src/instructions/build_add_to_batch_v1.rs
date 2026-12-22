@@ -144,7 +144,7 @@ impl Addition<'_> {
 /// make new accounts would make the same ones.
 fn check_first_new_accounts(build: &mut Build<'_>, batch: &Batch<'_>) -> core::result::Result<(), Stop> {
     let makes_accounts = batch
-        .transactions(build, batch.numbers())?
+        .transactions(build, 1..=batch.size)?
         .iter()
         .map(|transaction| Ok(!transaction.ephemeral_bumps()?.is_empty()))
         .collect::<core::result::Result<Vec<_>, Refusal>>()?;

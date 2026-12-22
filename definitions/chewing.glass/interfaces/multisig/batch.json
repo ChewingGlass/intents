@@ -2,17 +2,21 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/multisig.batch",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
       "chewing.glass/squads.v4.batch": [
-        "1.0.0"
+        "2.0.0"
       ]
     }
   },
   "read": true,
   "inputs": [
+    {
+      "name": "member",
+      "type": "address"
+    },
     {
       "name": "multisig",
       "type": "address",
@@ -30,16 +34,14 @@
       "type": "u32"
     },
     {
-      "name": "executes",
-      "type": {
-        "array": "bytes"
-      }
+      "name": "nextExecution",
+      "type": "u32"
     },
     {
-      "name": "nextExecution",
+      "name": "nextReview",
       "type": "u32"
     }
   ],
-  "display": "Batch {inputs.transactionIndex} of {inputs.multisig}",
+  "display": "Batch {inputs.transactionIndex} of {inputs.multisig} for {inputs.member}",
   "postConditions": []
 }

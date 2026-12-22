@@ -106,6 +106,20 @@ pub(super) fn borsh_vec(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     rest.split_at_checked(usize::try_from(u32::from_le_bytes(*len)).ok()?)
 }
 
+/// A borsh `Vec<Vec<u8>>` from the front of `bytes`.
+pub(super) fn borsh_vecs(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let (count, mut rest) = bytes.split_first_chunk::<4>()?;
+
+    (0..u32::from_le_bytes(*count))
+        .map(|_| {
+            let (item, after) = borsh_vec(rest)?;
+            rest = after;
+
+            Some(item.to_vec())
+        })
+        .collect()
+}
+
 /// The stored `execute` of the transaction at `index`.
 fn stored(setup: &Setup, index: u64) -> Result<StoredRead, Failure> {
     stored_read(setup, index)?.ok_or_else(|| failure("the transaction stores no `execute`".to_owned()))

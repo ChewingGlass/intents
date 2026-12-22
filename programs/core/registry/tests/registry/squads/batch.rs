@@ -2,6 +2,7 @@
 //! them, and executes them one at a time. The texts and the checks are those of a single proposal.
 
 use core::num::NonZeroU64;
+use core::ops::RangeInclusive;
 
 use anchor_v2_testing::Signer;
 
@@ -14,59 +15,68 @@ use crate::token::{associated_token_account, set_mint, set_token_account, token_
 use crate::vector::scope::entry;
 
 pub(super) const BATCH: u64 = NEXT_INDEX;
-const AMOUNT: u64 = 250_000;
+pub(super) const AMOUNT: u64 = 250_000;
 const TOKEN_ACCOUNT_LEN: usize = 165;
-const RELAY_FEE: NonZeroU64 = NonZeroU64::new(5_000).unwrap();
+pub(super) const RELAY_FEE: NonZeroU64 = NonZeroU64::new(5_000).unwrap();
 /// The most bytes of a v1 transaction.
 const TRANSACTION_LIMIT: usize = 4_096;
 
-/// The outputs of the `multisig.batch` read. The `execute` of an unchecked transaction is empty.
+/// The outputs of the `multisig.batch` read for the setup's voter.
 pub(super) struct BatchRead {
     next_number: u32,
-    pub(super) executes: Vec<Vec<u8>>,
     next_execution: u32,
+    pub(super) next_review: u32,
 }
 
 impl BatchRead {
     pub(super) fn of(setup: &Setup) -> Result<Self, Failure> {
-        let inputs = format!(r#"{{ "multisig": "{}", "transactionIndex": "{BATCH}" }}"#, setup.multisig);
-        let intent = crate::intents::intent_text("multisig.batch", "squads.v4.batch", &inputs);
-        let documents = intents_program_testing::Documents::compile(
-            &[&read("interfaces/multisig.batch")?],
-            &[&read("implementations/squads.v4.batch")?],
-            &intent,
-            &setup.proposer.pubkey(),
-        )
-        .map_err(failure)?;
-        let outputs = intents_program_testing::read(&setup.svm, &documents).map_err(failure)?.result.outputs;
+        let inputs = format!(
+            r#"{{ "member": "{}", "multisig": "{}", "transactionIndex": "{BATCH}" }}"#,
+            setup.voter, setup.multisig
+        );
+        let outputs = read_outputs(setup, "batch", &inputs)?;
+        let (counts, _) = outputs.as_chunks::<4>();
+        let counts: &[_; 3] = counts.try_into().map_err(|_| ends_too_soon())?;
+        let [next_number, next_execution, next_review] = counts.map(u32::from_le_bytes);
 
-        Self::parse(&outputs).ok_or_else(|| failure("the read's outputs end too soon".to_owned()))
+        Ok(Self { next_number, next_execution, next_review })
     }
 
-    fn parse(outputs: &[u8]) -> Option<Self> {
-        let (next_number, rest) = outputs.split_first_chunk()?;
-        let (count, mut rest) = rest.split_first_chunk()?;
-        let executes = (0..u32::from_le_bytes(*count))
-            .map(|_| {
-                let (execute, after) = checked::borsh_vec(rest)?;
-                rest = after;
-
-                Some(execute.to_vec())
-            })
-            .collect::<Option<_>>()?;
-        let (next_execution, _) = rest.split_first_chunk()?;
-
-        Some(Self {
-            next_number: u32::from_le_bytes(*next_number),
-            executes,
-            next_execution: u32::from_le_bytes(*next_execution),
-        })
+    /// The number of transactions that the batch holds.
+    pub(super) fn size(&self) -> u32 {
+        self.next_number.saturating_sub(1)
     }
+}
 
-    /// The `execute` of each checked transaction, which a vote on the batch states.
-    fn checked(&self) -> Vec<Vec<u8>> {
-        self.executes.iter().filter(|execute| !execute.is_empty()).cloned().collect()
-    }
+/// The `execute` of each transaction that the `multisig.batch.part` read returns. The `execute` of an
+/// unchecked transaction is empty.
+pub(super) fn part_executes(setup: &Setup, part: &RangeInclusive<u32>) -> Result<Vec<Vec<u8>>, Failure> {
+    let inputs = format!(
+        r#"{{ "multisig": "{}", "transactionIndex": "{BATCH}", "first": {}, "last": {} }}"#,
+        setup.multisig,
+        part.start(),
+        part.end()
+    );
+    let outputs = read_outputs(setup, "batch.part", &inputs)?;
+
+    checked::borsh_vecs(&outputs).ok_or_else(ends_too_soon)
+}
+
+fn read_outputs(setup: &Setup, name: &str, inputs: &str) -> Result<Vec<u8>, Failure> {
+    let (interface, implementation) = (format!("multisig.{name}"), format!("squads.v4.{name}"));
+    let documents = intents_program_testing::Documents::compile(
+        &[&read(&format!("interfaces/{interface}"))?],
+        &[&read(&format!("implementations/{implementation}"))?],
+        &crate::intents::intent_text(&interface, &implementation, inputs),
+        &setup.proposer.pubkey(),
+    )
+    .map_err(failure)?;
+
+    Ok(intents_program_testing::read(&setup.svm, &documents).map_err(failure)?.result.outputs)
+}
+
+fn ends_too_soon() -> Failure {
+    failure("the read's outputs end too soon".to_owned())
 }
 
 /// One action on the batch. `inputs` are its JSON members after the member, the multisig and the
@@ -90,8 +100,19 @@ impl Action {
         Self { inputs, ..Self::plain("addToBatch") }
     }
 
+    /// The approval of the transactions that the voter did not review yet.
     pub(super) fn approve(setup: &Setup) -> Result<Self, Failure> {
-        Ok(Self { executes: BatchRead::of(setup)?.checked(), ..Self::plain("approveBatch") })
+        let batch = BatchRead::of(setup)?;
+
+        Self::approve_part(setup, batch.next_review..=batch.size())
+    }
+
+    /// The approval of `part`, which shows the `execute` of each of its checked transactions.
+    pub(super) fn approve_part(setup: &Setup, part: RangeInclusive<u32>) -> Result<Self, Failure> {
+        let inputs = format!(r#", "first": {}, "last": {}"#, part.start(), part.end());
+        let executes = part_executes(setup, &part)?.into_iter().filter(|execute| !execute.is_empty()).collect();
+
+        Ok(Self { inputs, executes, ..Self::plain("approveBatch") })
     }
 
     pub(super) fn execute(number: u32) -> Self {
@@ -130,9 +151,9 @@ impl Action {
 }
 
 /// A send of [`AMOUNT`] of a new mint from the vault to a new owner, who has no token account.
-struct TokenSend {
+pub(super) struct TokenSend {
     mint: Address,
-    to: Address,
+    pub(super) to: Address,
 }
 
 impl TokenSend {
@@ -153,7 +174,7 @@ impl TokenSend {
         stated_text("token.transfer", "splToken.transfer", &inputs)
     }
 
-    fn received(&self, setup: &Setup) -> Option<u64> {
+    pub(super) fn received(&self, setup: &Setup) -> Option<u64> {
         token_amount(&setup.svm, &associated_token_account(&self.to, &self.mint))
     }
 }
@@ -202,7 +223,7 @@ impl Member {
 }
 
 /// A relayed Vector member's open batch of `count` token sends.
-fn open_token_batch(scoping: Scoping, count: u32) -> Result<(Member, Vec<TokenSend>), Failure> {
+pub(super) fn open_token_batch(scoping: Scoping, count: u32) -> Result<(Member, Vec<TokenSend>), Failure> {
     let mut member = Member::new(scoping)?;
     member.pay_relay_fee(Some(RELAY_FEE));
     member.land_batch(&Action::plain("createBatch"))?;

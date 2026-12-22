@@ -2,20 +2,21 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/multisig.executeBatch",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
       "chewing.glass/squads.v4.executeBatch": [
-        "1.0.0"
+        "1.1.0"
       ]
     }
   },
   "reads": [
     {
       "name": "batch",
-      "interface": "chewing.glass/multisig.batch@^1",
+      "interface": "chewing.glass/multisig.batch@^2",
       "inputs": {
+        "member": "{inputs.member}",
         "multisig": "{inputs.multisig}",
         "transactionIndex": "{inputs.transactionIndex}"
       }

@@ -16,7 +16,7 @@ use intents_registry_client::instruction_discriminator;
 use registry::RegistryError;
 
 use super::attacks::{assert_only_the_stated_message_is_stored, messages_of_another_form, transfer_text, Storer};
-use super::batch::{land, Action, BatchRead, BATCH};
+use super::batch::{land, part_executes, Action, BATCH};
 use super::checked::{failed_in, Compact};
 use super::propose::vote_of_the_vault;
 use super::raw_batch::{add_args, RawBatch};
@@ -25,16 +25,12 @@ use crate::svm::send_plan;
 
 const ADD_TO_BATCH: Storer = Storer {
     interface: "multisig.addToBatch",
-    range: "^1",
+    range: "^1.1",
     verb: "add tx {inputs.transactionNumber} to batch {inputs.transactionIndex}",
     discriminator: [0x59, 0x64, 0xe0, 0x12, 0x45, 0x46, 0x36, 0x4c],
     message_offset: 9,
     inputs: r#", "transactionNumber": 1"#,
 };
-
-/// The builder's framework error for a build that derives more addresses than the signed args hold
-/// bumps for. A batch that grew has one more transaction address.
-const WRONG_BUMPS: &str = "custom program error: 0x5d1b0007";
 
 /// The message of the transfer of `amount` that a registry proposal stores.
 fn transfer_message(setup: &Setup, amount: u64, expires_at: Option<u64>) -> Result<Compact, Failure> {
@@ -129,7 +125,8 @@ fn a_vote_cannot_reorder_the_transactions() {
 }
 
 /// Squads adds nothing to an active batch. The test puts the draft back, adds a transaction and opens
-/// the batch again, so a vote signed over one transaction meets a batch of two.
+/// the batch again, so a vote signed over one transaction meets a batch of two. The
+/// signed text states the size of the batch, which the builder outputs.
 #[test]
 fn a_vote_signed_before_the_batch_grew_is_refused() {
     let mut member = Member::new(Scoping::Open).unwrap();
@@ -149,7 +146,7 @@ fn a_vote_signed_before_the_batch_grew_is_refused() {
     batch.activate(&mut member.squads).unwrap();
 
     let refused = member.send(&signed).unwrap_err();
-    assert!(refused.to_string().contains(WRONG_BUMPS), "{refused}");
+    assert!(refused.is(RegistryError::WrongOutputs), "{refused}");
     assert_eq!(proposal_status(&member.squads, BATCH), Some(ACTIVE));
 }
 
@@ -169,7 +166,7 @@ fn a_keypair_vote_signed_before_the_batch_grew_is_refused() {
     batch.activate(&mut setup).unwrap();
 
     let refused = send_plan(&mut setup.svm, &plan, &[&member]).unwrap_err();
-    assert!(refused.to_string().contains(WRONG_BUMPS), "{refused}");
+    assert!(refused.is(RegistryError::WrongOutputs), "{refused}");
     assert_eq!(proposal_status(&setup, BATCH), Some(ACTIVE));
 }
 
@@ -183,7 +180,7 @@ fn an_unchecked_transaction_in_a_batch_is_shown_and_a_vector_vote_fails() {
     open_batch(&mut member.squads, &[honest.clone(), unchecked.clone(), honest]).unwrap();
     let approve = Action::approve(&member.squads).unwrap();
     assert_eq!(approve.executes.len(), 2);
-    assert!(BatchRead::of(&member.squads).unwrap().executes[1].is_empty());
+    assert!(part_executes(&member.squads, &(1..=3)).unwrap()[1].is_empty());
 
     let plan = member.plan_batch(&approve).unwrap();
     assert_eq!(plan.message.matches(NOT_CHECKED).count(), 1, "{}", plan.message);

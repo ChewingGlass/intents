@@ -2,22 +2,33 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/multisig.approveBatch",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
       "chewing.glass/squads.v4.approveBatch": [
-        "1.0.0"
+        "2.0.0"
       ]
     }
   },
   "reads": [
     {
       "name": "batch",
-      "interface": "chewing.glass/multisig.batch@^1",
+      "interface": "chewing.glass/multisig.batch@^2",
       "inputs": {
+        "member": "{inputs.member}",
         "multisig": "{inputs.multisig}",
         "transactionIndex": "{inputs.transactionIndex}"
+      }
+    },
+    {
+      "name": "part",
+      "interface": "chewing.glass/multisig.batch.part@^1",
+      "inputs": {
+        "multisig": "{inputs.multisig}",
+        "transactionIndex": "{inputs.transactionIndex}",
+        "first": "{inputs.first}",
+        "last": "{inputs.last}"
       }
     }
   ],
@@ -36,15 +47,28 @@
       "name": "transactionIndex",
       "type": "u64",
       "labelKind": "batch"
+    },
+    {
+      "name": "first",
+      "type": "u32",
+      "from": "{reads.batch.outputs.nextReview}"
+    },
+    {
+      "name": "last",
+      "type": "u32"
     }
   ],
   "outputs": [
+    {
+      "name": "size",
+      "type": "u32"
+    },
     {
       "name": "transactions",
       "type": {
         "array": "intent"
       },
-      "from": "{reads.batch.outputs.executes}"
+      "from": "{reads.part.outputs.executes}"
     },
     {
       "name": "expiresAt",
@@ -57,7 +81,7 @@
       "optional": true
     }
   ],
-  "display": "Approve batch {inputs.transactionIndex} of {inputs.multisig}: {outputs.transactions}",
+  "display": "Approve transactions {inputs.first} to {inputs.last} of {outputs.size} in batch {inputs.transactionIndex} of {inputs.multisig}: {outputs.transactions}",
   "postConditions": [
     {
       "noOtherOutflows": {
@@ -69,15 +93,18 @@
     {
       "inputs": {
         "multisig": "Team",
-        "transactionIndex": "1"
+        "transactionIndex": "1",
+        "first": "1",
+        "last": "2"
       },
       "outputs": {
+        "size": "5",
         "transactions": [
           "send 0.001 SOL to Alice",
           "send 0.002 SOL to Bob"
         ]
       },
-      "sentence": "Approve batch 1 of Team: send 0.001 SOL to Alice, send 0.002 SOL to Bob"
+      "sentence": "Approve transactions 1 to 2 of 5 in batch 1 of Team: send 0.001 SOL to Alice, send 0.002 SOL to Bob"
     }
   ]
 }

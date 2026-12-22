@@ -48,20 +48,21 @@
       ]
     },
     "multisig.addToBatch": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/squads.v4.addToBatch": [
-            "1.0.0"
+            "1.1.0"
           ]
         }
       },
       "reads": [
         {
           "name": "batch",
-          "interface": "chewing.glass/multisig.batch@^1",
+          "interface": "chewing.glass/multisig.batch@^2",
           "inputs": {
+            "member": "{inputs.member}",
             "multisig": "{inputs.multisig}",
             "transactionIndex": "{inputs.transactionIndex}"
           }
@@ -213,22 +214,33 @@
       ]
     },
     "multisig.approveBatch": {
-      "version": "1.0.0",
+      "version": "2.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/squads.v4.approveBatch": [
-            "1.0.0"
+            "2.0.0"
           ]
         }
       },
       "reads": [
         {
           "name": "batch",
-          "interface": "chewing.glass/multisig.batch@^1",
+          "interface": "chewing.glass/multisig.batch@^2",
           "inputs": {
+            "member": "{inputs.member}",
             "multisig": "{inputs.multisig}",
             "transactionIndex": "{inputs.transactionIndex}"
+          }
+        },
+        {
+          "name": "part",
+          "interface": "chewing.glass/multisig.batch.part@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}",
+            "transactionIndex": "{inputs.transactionIndex}",
+            "first": "{inputs.first}",
+            "last": "{inputs.last}"
           }
         }
       ],
@@ -247,15 +259,28 @@
           "name": "transactionIndex",
           "type": "u64",
           "labelKind": "batch"
+        },
+        {
+          "name": "first",
+          "type": "u32",
+          "from": "{reads.batch.outputs.nextReview}"
+        },
+        {
+          "name": "last",
+          "type": "u32"
         }
       ],
       "outputs": [
+        {
+          "name": "size",
+          "type": "u32"
+        },
         {
           "name": "transactions",
           "type": {
             "array": "intent"
           },
-          "from": "{reads.batch.outputs.executes}"
+          "from": "{reads.part.outputs.executes}"
         },
         {
           "name": "expiresAt",
@@ -268,7 +293,7 @@
           "optional": true
         }
       ],
-      "display": "Approve batch {inputs.transactionIndex} of {inputs.multisig}: {outputs.transactions}",
+      "display": "Approve transactions {inputs.first} to {inputs.last} of {outputs.size} in batch {inputs.transactionIndex} of {inputs.multisig}: {outputs.transactions}",
       "postConditions": [
         {
           "noOtherOutflows": {
@@ -280,15 +305,64 @@
         {
           "inputs": {
             "multisig": "Team",
-            "transactionIndex": "1"
+            "transactionIndex": "1",
+            "first": "1",
+            "last": "2"
           },
           "outputs": {
+            "size": "5",
             "transactions": [
               "send 0.001 SOL to Alice",
               "send 0.002 SOL to Bob"
             ]
           },
-          "sentence": "Approve batch 1 of Team: send 0.001 SOL to Alice, send 0.002 SOL to Bob"
+          "sentence": "Approve transactions 1 to 2 of 5 in batch 1 of Team: send 0.001 SOL to Alice, send 0.002 SOL to Bob"
+        }
+      ]
+    },
+    "multisig.closeReview": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.closeReview": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "batch"
+        }
+      ],
+      "outputs": [],
+      "display": "Close the review of batch {inputs.transactionIndex} of {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "3"
+          },
+          "sentence": "Close the review of batch 3 of Team"
         }
       ]
     },
@@ -347,17 +421,21 @@
       ]
     },
     "multisig.batch": {
-      "version": "1.0.0",
+      "version": "2.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/squads.v4.batch": [
-            "1.0.0"
+            "2.0.0"
           ]
         }
       },
       "read": true,
       "inputs": [
+        {
+          "name": "member",
+          "type": "address"
+        },
         {
           "name": "multisig",
           "type": "address",
@@ -375,17 +453,57 @@
           "type": "u32"
         },
         {
+          "name": "nextExecution",
+          "type": "u32"
+        },
+        {
+          "name": "nextReview",
+          "type": "u32"
+        }
+      ],
+      "display": "Batch {inputs.transactionIndex} of {inputs.multisig} for {inputs.member}",
+      "postConditions": []
+    },
+    "multisig.batch.part": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.batch.part": [
+            "1.0.0"
+          ]
+        }
+      },
+      "read": true,
+      "inputs": [
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "batch"
+        },
+        {
+          "name": "first",
+          "type": "u32"
+        },
+        {
+          "name": "last",
+          "type": "u32"
+        }
+      ],
+      "outputs": [
+        {
           "name": "executes",
           "type": {
             "array": "bytes"
           }
-        },
-        {
-          "name": "nextExecution",
-          "type": "u32"
         }
       ],
-      "display": "Batch {inputs.transactionIndex} of {inputs.multisig}",
+      "display": "Transactions {inputs.first} to {inputs.last} of batch {inputs.transactionIndex} of {inputs.multisig}",
       "postConditions": []
     },
     "multisig.cancel": {
@@ -604,20 +722,21 @@
       ]
     },
     "multisig.executeBatch": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/squads.v4.executeBatch": [
-            "1.0.0"
+            "1.1.0"
           ]
         }
       },
       "reads": [
         {
           "name": "batch",
-          "interface": "chewing.glass/multisig.batch@^1",
+          "interface": "chewing.glass/multisig.batch@^2",
           "inputs": {
+            "member": "{inputs.member}",
             "multisig": "{inputs.multisig}",
             "transactionIndex": "{inputs.transactionIndex}"
           }

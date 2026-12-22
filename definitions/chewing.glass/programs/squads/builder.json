@@ -91,7 +91,7 @@
           "name": "args",
           "type": {
             "defined": {
-              "name": "BuildVoteV1Args"
+              "name": "BuildApproveBatchV1Args"
             }
           }
         }
@@ -449,6 +449,91 @@
       ]
     },
     {
+      "name": "close_review",
+      "discriminator": [
+        40,
+        68,
+        167,
+        50,
+        223,
+        182,
+        187,
+        66
+      ],
+      "accounts": [
+        {
+          "name": "recipient",
+          "writable": true
+        },
+        {
+          "name": "member",
+          "signer": true
+        },
+        {
+          "name": "proposal"
+        },
+        {
+          "name": "review",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  118,
+                  105,
+                  101,
+                  119
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "proposal"
+              },
+              {
+                "kind": "account",
+                "path": "member"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "read_batch_part_v1",
+      "discriminator": [
+        96,
+        51,
+        246,
+        233,
+        137,
+        145,
+        47,
+        139
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        },
+        {
+          "name": "batch"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ReadBatchPartV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "read_batch_v1",
       "discriminator": [
         130,
@@ -465,7 +550,19 @@
           "name": "multisig"
         },
         {
+          "name": "member"
+        },
+        {
           "name": "batch"
+        },
+        {
+          "name": "proposal",
+          "docs": [
+            "The implementation derives `review` from it."
+          ]
+        },
+        {
+          "name": "review"
         }
       ],
       "args": [
@@ -565,6 +662,101 @@
           }
         }
       ]
+    },
+    {
+      "name": "record_review",
+      "discriminator": [
+        1,
+        141,
+        23,
+        217,
+        227,
+        152,
+        34,
+        226
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "member",
+          "signer": true
+        },
+        {
+          "name": "proposal"
+        },
+        {
+          "name": "review",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  118,
+                  105,
+                  101,
+                  119
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "proposal"
+              },
+              {
+                "kind": "account",
+                "path": "member"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "RecordReviewArgs"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "ReviewV1",
+      "discriminator": [
+        68,
+        31,
+        182,
+        168,
+        24,
+        27,
+        209,
+        107
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "NotActive",
+      "msg": "the proposal does not take votes"
+    },
+    {
+      "code": 6001,
+      "name": "OutOfOrder",
+      "msg": "the part does not start after the last transaction that the member reviewed"
     }
   ],
   "types": [
@@ -613,6 +805,34 @@
           {
             "name": "nested_call",
             "type": "bytes"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildApproveBatchV1Args",
+      "docs": [
+        "The arguments of `BuildVoteV1Args`, and the places in the batch of the first and the last",
+        "transaction that the approval states."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "transaction_index",
+            "type": "u64"
+          },
+          {
+            "name": "first",
+            "type": "u32"
+          },
+          {
+            "name": "last",
+            "type": "u32"
           },
           {
             "name": "bumps",
@@ -740,6 +960,37 @@
       }
     },
     {
+      "name": "PodU32",
+      "type": {
+        "kind": "type",
+        "alias": "u32"
+      }
+    },
+    {
+      "name": "ReadBatchPartV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "transaction_index",
+            "type": "u64"
+          },
+          {
+            "name": "first",
+            "type": "u32"
+          },
+          {
+            "name": "last",
+            "type": "u32"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
       "name": "ReadBatchV1Args",
       "type": {
         "kind": "struct",
@@ -791,6 +1042,49 @@
           {
             "name": "bumps",
             "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RecordReviewArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "first",
+            "type": "u32"
+          },
+          {
+            "name": "last",
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReviewV1",
+      "docs": [
+        "The member read the transactions `1..=count`. Its address is the PDA of `REVIEW_SEED`, the",
+        "proposal and the member.",
+        "",
+        "A build writes its result into any writable account of this program that its caller passes last.",
+        "This account is shorter than every result, so that write fails."
+      ],
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "count",
+            "type": {
+              "defined": {
+                "name": "PodU32"
+              }
+            }
           }
         ]
       }

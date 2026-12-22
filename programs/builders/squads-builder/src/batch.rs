@@ -22,7 +22,7 @@ pub struct Batch<'d> {
     pub index: u64,
     pub vault_index: u8,
     vault_bump: u8,
-    size: u32,
+    pub size: u32,
     executed: u32,
 }
 
@@ -44,14 +44,17 @@ impl<'d> Batch<'d> {
         Ok(Self { multisig, creator, index, vault_index, vault_bump, size, executed })
     }
 
+    /// Refuses a batch of another multisig or index.
+    pub fn require(&self, multisig: &Address, index: u64) -> Result<(), Refusal> {
+        match self.multisig == multisig.as_array() && self.index == index {
+            true => Ok(()),
+            false => Err(Refusal::WrongTransaction),
+        }
+    }
+
     /// The vault that signs each transaction's instructions.
     pub fn vault(&self) -> Result<SpecAddress, Refusal> {
         vault_address(self.multisig, self.vault_index, self.vault_bump)
-    }
-
-    /// The numbers of every transaction. The first is 1.
-    pub fn numbers(&self) -> RangeInclusive<u32> {
-        1..=self.size
     }
 
     /// The number of the one transaction that Squads executes next.

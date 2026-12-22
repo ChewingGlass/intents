@@ -2,14 +2,14 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.batch",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "nextNumber": "The number that the next added transaction takes.",
-    "executes": "The instruction data of each stored `execute`, in order, which an approval states. A stored message of another form reads as no bytes.",
-    "nextExecution": "The number of the transaction that Squads executes next, or 0 when none is left."
+    "nextExecution": "The number of the transaction that Squads executes next, or 0 when none is left.",
+    "nextReview": "The number of the first transaction that the member did not review. The next part of an approval starts with it."
   },
-  "implements": "chewing.glass/multisig.batch@^1",
+  "implements": "chewing.glass/multisig.batch@^2",
   "applies": [
     {
       "account": "{inputs.multisig}",
@@ -24,7 +24,7 @@
       "message": "the transaction is not a Squads v4 batch"
     }
   ],
-  "message": "batch {inputs.transactionIndex} of {inputs.multisig}",
+  "message": "batch {inputs.transactionIndex} of {inputs.multisig} for {inputs.member}",
   "recipe": {
     "kind": "program",
     "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
@@ -32,6 +32,10 @@
       {
         "name": "multisig",
         "address": "{inputs.multisig}"
+      },
+      {
+        "name": "member",
+        "address": "{inputs.member}"
       },
       {
         "name": "batch",
@@ -54,6 +58,58 @@
               {
                 "value": "{inputs.transactionIndex}",
                 "encoding": "u64le"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "proposal",
+        "address": {
+          "pda": {
+            "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+            "seeds": [
+              {
+                "value": "multisig",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.multisig}",
+                "encoding": "address"
+              },
+              {
+                "value": "transaction",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.transactionIndex}",
+                "encoding": "u64le"
+              },
+              {
+                "value": "proposal",
+                "encoding": "utf8"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "review",
+        "address": {
+          "pda": {
+            "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+            "seeds": [
+              {
+                "value": "review",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{accounts.proposal}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.member}",
+                "encoding": "address"
               }
             ]
           }

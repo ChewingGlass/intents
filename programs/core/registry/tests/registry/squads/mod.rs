@@ -268,7 +268,7 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
 
 /// The interfaces that the tests read from the definitions, with their Squads implementations: the
 /// config changes, the rejection, the cancellation and the batches.
-const FILED_PAIRS: [(&str, &str); 15] = [
+const FILED_PAIRS: [(&str, &str); 16] = [
     ("labels.add", "intents.labels.add"),
     ("labels.remove", "intents.labels.remove"),
     ("multisig.reject", "squads.v4.reject"),
@@ -284,6 +284,7 @@ const FILED_PAIRS: [(&str, &str); 15] = [
     ("multisig.activateBatch", "squads.v4.activateBatch"),
     ("multisig.approveBatch", "squads.v4.approveBatch"),
     ("multisig.executeBatch", "squads.v4.executeBatch"),
+    ("multisig.closeReview", "squads.v4.closeReview"),
 ];
 
 /// The implementations that run as a direct op, so the organization pins their builder.

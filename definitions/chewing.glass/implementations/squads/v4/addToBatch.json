@@ -2,11 +2,11 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.addToBatch",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/multisig.addToBatch@^1",
+  "implements": "chewing.glass/multisig.addToBatch@^1.1",
   "reads": {
-    "batch": "chewing.glass/squads.v4.batch@^1"
+    "batch": "chewing.glass/squads.v4.batch@^2"
   },
   "applies": [
     {

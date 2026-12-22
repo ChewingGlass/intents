@@ -2,11 +2,12 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.approveBatch",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/multisig.approveBatch@^1",
+  "implements": "chewing.glass/multisig.approveBatch@^2",
   "reads": {
-    "batch": "chewing.glass/squads.v4.batch@^1"
+    "batch": "chewing.glass/squads.v4.batch@^2",
+    "part": "chewing.glass/squads.v4.batch.part@^1"
   },
   "applies": [
     {
@@ -22,7 +23,7 @@
       "message": "the transaction is not a Squads v4 batch"
     }
   ],
-  "message": "approve batch {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {outputs.expiresAt}][, rent cap {outputs.rentCap} lamports]{outputs.transactions}",
+  "message": "approve txs {inputs.first} to {inputs.last} of {outputs.size} in batch {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}; tx {outputs.size} casts the vote[, expiry {outputs.expiresAt}][, rent cap {outputs.rentCap} lamports]{outputs.transactions}",
   "recipe": {
     "kind": "program",
     "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
@@ -102,6 +103,14 @@
         "encoding": "u64le"
       },
       {
+        "value": "{inputs.first}",
+        "encoding": "u32le"
+      },
+      {
+        "value": "{inputs.last}",
+        "encoding": "u32le"
+      },
+      {
         "value": "{builder.bumps}",
         "encoding": "borsh"
       }
@@ -110,7 +119,8 @@
   "postConditions": [
     {
       "invokesOnly": [
-        "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
+        "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+        "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr"
       ]
     }
   ],
@@ -140,6 +150,18 @@
         }
       },
       "label": "multisig vault 0"
+    }
+  ],
+  "funderSlots": [
+    {
+      "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+      "dataPrefix": "018d17d9e39822e2",
+      "account": "0"
+    },
+    {
+      "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+      "dataPrefix": "2844a732dfb6bb42",
+      "account": "0"
     }
   ]
 }

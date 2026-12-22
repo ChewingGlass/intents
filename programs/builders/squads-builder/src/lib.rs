@@ -2,8 +2,12 @@
 //! returns the Squads v4 instructions of one action: a new multisig (`instructions/build_create_v1.rs`),
 //! a proposal of a stated intent (`instructions/build_propose_v1.rs`), an addition of one to a batch
 //! (`instructions/build_add_to_batch_v1.rs`), or a vote on a stored transaction or batch
-//! (`instructions/vote.rs`). Four reads return a multisig's state, its open proposals, and the intents
-//! that a stored transaction or batch holds (`instructions/read_*.rs`).
+//! (`instructions/vote.rs`). Five reads return a multisig's state, its open proposals, how far a batch
+//! is, and the intents that a stored transaction or batch holds (`instructions/read_*.rs`).
+//!
+//! An approval of a batch also returns `record_review` and `close_review`, two instructions of this
+//! program that keep how far a member reviewed the batch (`review.rs`).
+//!
 //! The implementation derives the transaction and the proposal from the multisig and the index, so
 //! the builder only reads them, and it refuses an action that Squads would refuse.
 //!
@@ -20,6 +24,7 @@ mod instructions;
 mod message;
 mod new_message;
 mod refusal;
+pub mod review;
 mod squads;
 mod vault_execute;
 
@@ -55,8 +60,19 @@ pub mod squads_builder {
         instructions::vote::handler(ctx, Vote::ExecuteTransaction, args)
     }
 
-    pub fn build_approve_batch_v1(ctx: &mut Context<BuildVoteV1>, args: BuildVoteV1Args<'_>) -> Result<()> {
-        instructions::vote::handler(ctx, Vote::ApproveBatch, args)
+    pub fn build_approve_batch_v1(ctx: &mut Context<BuildVoteV1>, args: BuildApproveBatchV1Args<'_>) -> Result<()> {
+        let vote = Vote::ApproveBatch { first: args.first, last: args.last };
+        let args = BuildVoteV1Args { transaction_index: args.transaction_index, bumps: args.bumps };
+
+        instructions::vote::handler(ctx, vote, args)
+    }
+
+    pub fn record_review(ctx: &mut Context<RecordReview>, args: RecordReviewArgs) -> Result<()> {
+        instructions::record_review::handler(ctx, args)
+    }
+
+    pub fn close_review(ctx: &mut Context<CloseReview>) -> Result<()> {
+        instructions::close_review::handler(ctx)
     }
 
     pub fn build_execute_batch_v1(ctx: &mut Context<BuildVoteV1>, args: BuildExecuteBatchV1Args<'_>) -> Result<()> {
@@ -96,6 +112,10 @@ pub mod squads_builder {
 
     pub fn read_batch_v1(ctx: &mut Context<ReadBatchV1>, args: ReadBatchV1Args<'_>) -> Result<()> {
         instructions::read_batch_v1::handler(ctx, args)
+    }
+
+    pub fn read_batch_part_v1(ctx: &mut Context<ReadBatchPartV1>, args: ReadBatchPartV1Args<'_>) -> Result<()> {
+        instructions::read_batch_part_v1::handler(ctx, args)
     }
 
     pub fn read_stored_intent_v3(

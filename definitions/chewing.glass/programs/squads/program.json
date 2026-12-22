@@ -235,9 +235,9 @@
           "encoding": "borsh"
         }
       },
-      "implements": "chewing.glass/multisig.addToBatch@^1",
+      "implements": "chewing.glass/multisig.addToBatch@^1.1",
       "reads": {
-        "batch": "chewing.glass/squads.v4.batch@^1"
+        "batch": "chewing.glass/squads.v4.batch@^2"
       },
       "applies": [
         {
@@ -451,7 +451,9 @@
       "inputs": {
         "multisig": "accounts.multisig",
         "member": "accounts.member",
-        "transactionIndex": "data.args.transaction_index"
+        "transactionIndex": "data.args.transaction_index",
+        "first": "data.args.first",
+        "last": "data.args.last"
       },
       "accounts": {
         "transaction": {
@@ -509,9 +511,10 @@
           }
         }
       },
-      "implements": "chewing.glass/multisig.approveBatch@^1",
+      "implements": "chewing.glass/multisig.approveBatch@^2",
       "reads": {
-        "batch": "chewing.glass/squads.v4.batch@^1"
+        "batch": "chewing.glass/squads.v4.batch@^2",
+        "part": "chewing.glass/squads.v4.batch.part@^1"
       },
       "applies": [
         {
@@ -527,11 +530,12 @@
           "message": "the transaction is not a Squads v4 batch"
         }
       ],
-      "message": "approve batch {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {outputs.expiresAt}][, rent cap {outputs.rentCap} lamports]{outputs.transactions}",
+      "message": "approve txs {inputs.first} to {inputs.last} of {outputs.size} in batch {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}; tx {outputs.size} casts the vote[, expiry {outputs.expiresAt}][, rent cap {outputs.rentCap} lamports]{outputs.transactions}",
       "postConditions": [
         {
           "invokesOnly": [
-            "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
+            "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+            "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr"
           ]
         }
       ],
@@ -561,6 +565,122 @@
             }
           },
           "label": "multisig vault 0"
+        }
+      ],
+      "funderSlots": [
+        {
+          "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+          "dataPrefix": "018d17d9e39822e2",
+          "account": "0"
+        },
+        {
+          "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+          "dataPrefix": "2844a732dfb6bb42",
+          "account": "0"
+        }
+      ]
+    },
+    "v4.closeReview": {
+      "implements": "chewing.glass/multisig.closeReview@^1",
+      "applies": [
+        {
+          "account": "{inputs.multisig}",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "e07479ba44a14fec",
+          "message": "the multisig is not a Squads v4 multisig"
+        }
+      ],
+      "message": "close the review of batch {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "multisig",
+            "address": "{inputs.multisig}"
+          },
+          {
+            "name": "recipient",
+            "address": "{inputs.member}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "proposal",
+            "address": {
+              "pda": {
+                "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+                "seeds": [
+                  {
+                    "value": "multisig",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.multisig}",
+                    "encoding": "address"
+                  },
+                  {
+                    "value": "transaction",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.transactionIndex}",
+                    "encoding": "u64le"
+                  },
+                  {
+                    "value": "proposal",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "review",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+                "seeds": [
+                  {
+                    "value": "review",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{accounts.proposal}",
+                    "encoding": "address"
+                  },
+                  {
+                    "value": "{inputs.member}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+            "accounts": [
+              "recipient",
+              "recipient",
+              "proposal",
+              "review"
+            ],
+            "data": [
+              {
+                "value": "2844a732dfb6bb42",
+                "encoding": "hex"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr"
+          ]
         }
       ]
     },
@@ -655,7 +775,115 @@
       "builder": "read_batch_v1",
       "inputs": {
         "multisig": "accounts.multisig",
+        "member": "accounts.member",
         "transactionIndex": "data.args.transaction_index"
+      },
+      "accounts": {
+        "batch": {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "transaction",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.transactionIndex}",
+                  "encoding": "u64le"
+                }
+              ]
+            }
+          }
+        },
+        "proposal": {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "transaction",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.transactionIndex}",
+                  "encoding": "u64le"
+                },
+                {
+                  "value": "proposal",
+                  "encoding": "utf8"
+                }
+              ]
+            }
+          }
+        },
+        "review": {
+          "address": {
+            "pda": {
+              "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+              "seeds": [
+                {
+                  "value": "review",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{accounts.proposal}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "{inputs.member}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "implements": "chewing.glass/multisig.batch@^2",
+      "annotations": {
+        "nextNumber": "The number that the next added transaction takes.",
+        "nextExecution": "The number of the transaction that Squads executes next, or 0 when none is left.",
+        "nextReview": "The number of the first transaction that the member did not review. The next part of an approval starts with it."
+      },
+      "applies": [
+        {
+          "account": "{inputs.multisig}",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "e07479ba44a14fec",
+          "message": "the multisig is not a Squads v4 multisig"
+        },
+        {
+          "account": "{accounts.batch}",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "9cc2462c1658892c",
+          "message": "the transaction is not a Squads v4 batch"
+        }
+      ],
+      "message": "batch {inputs.transactionIndex} of {inputs.multisig} for {inputs.member}"
+    },
+    "v4.batch.part": {
+      "builder": "read_batch_part_v1",
+      "inputs": {
+        "multisig": "accounts.multisig",
+        "transactionIndex": "data.args.transaction_index",
+        "first": "data.args.first",
+        "last": "data.args.last"
       },
       "accounts": {
         "batch": {
@@ -684,11 +912,9 @@
           }
         }
       },
-      "implements": "chewing.glass/multisig.batch@^1",
+      "implements": "chewing.glass/multisig.batch.part@^1",
       "annotations": {
-        "nextNumber": "The number that the next added transaction takes.",
-        "executes": "The instruction data of each stored `execute`, in order, which an approval states. A stored message of another form reads as no bytes.",
-        "nextExecution": "The number of the transaction that Squads executes next, or 0 when none is left."
+        "executes": "The instruction data of each stored `execute`, in order, which an approval states. A stored message of another form reads as no bytes."
       },
       "applies": [
         {
@@ -704,7 +930,7 @@
           "message": "the transaction is not a Squads v4 batch"
         }
       ],
-      "message": "batch {inputs.transactionIndex} of {inputs.multisig}"
+      "message": "txs {inputs.first} to {inputs.last} of batch {inputs.transactionIndex} of {inputs.multisig}"
     },
     "v4.cancel": {
       "builder": "build_cancel_v1",
@@ -1112,9 +1338,9 @@
           }
         }
       },
-      "implements": "chewing.glass/multisig.executeBatch@^1",
+      "implements": "chewing.glass/multisig.executeBatch@^1.1",
       "reads": {
-        "batch": "chewing.glass/squads.v4.batch@^1"
+        "batch": "chewing.glass/squads.v4.batch@^2"
       },
       "applies": [
         {
