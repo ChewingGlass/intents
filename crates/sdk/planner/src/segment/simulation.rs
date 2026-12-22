@@ -245,7 +245,7 @@ impl<'a> SegmentPlanner<'a> {
         mut output_intent_planning: OutputIntentPlanning<'a>,
         earlier: &Earlier<'_, C>,
     ) -> Result<SegmentStep, PlanError> {
-        let step = match output_intent_planning.current.next(earlier, self.funder, self.scratch)? {
+        let step = match output_intent_planning.current.next(earlier, *self.recipe.payers().fee, self.scratch)? {
             OutputIntentStep::Fetch(addresses) => SegmentStep::Fetch(addresses),
             OutputIntentStep::Simulate(simulation) => SegmentStep::Simulate(simulation),
             OutputIntentStep::Planned(planned) => {

@@ -101,8 +101,6 @@ pub(crate) struct SegmentPlanner<'a> {
     output_intents: &'a [OutputIntent<'a>],
     digests: Digests,
     priority_fee_lamports: u64,
-    /// The account that pays a builder simulation's fee and scratch rent.
-    pub(crate) funder: Address,
     pub(crate) form: SegmentForm,
     scratch: Address,
     /// The signer's book, whose labels the message prints.

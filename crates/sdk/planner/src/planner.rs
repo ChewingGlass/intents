@@ -176,13 +176,6 @@ impl<'a> Planner<'a> {
         })
     }
 
-    /// The account that pays a builder simulation's fee and scratch rent. It defaults to the fee
-    /// payer.
-    pub fn with_funder(mut self, funder: Address) -> Self {
-        self.segments.iter_mut().for_each(|segment| segment.funder = funder);
-        self
-    }
-
     /// Plans the intents to run after a spend in one program instruction, as a ring program runs
     /// them. Every simulation starts from the state that the spend's public legs leave: its
     /// withdrawals and its deposits.

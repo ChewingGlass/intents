@@ -36,7 +36,6 @@ impl<'a> SegmentPlanner<'a> {
             implementation: Sha256::digest(documents.implementation).into(),
         };
 
-        let funder = *payers.fee;
         let form = match (place.delivery, recipe.implementation().runs()?) {
             (crate::Delivery::BuiltOnly, _) => SegmentForm::BuiltOnly,
             (crate::Delivery::Registry, Runs::Direct) => SegmentForm::Direct,
@@ -49,7 +48,6 @@ impl<'a> SegmentPlanner<'a> {
             output_intents: documents.output_intents,
             digests,
             priority_fee_lamports,
-            funder,
             form,
             scratch: place.scratch,
             labels: place.labels,
@@ -230,7 +228,7 @@ impl<'a> SegmentPlanner<'a> {
         let call = self.recipe.stated_builder_call(earlier.chain, &self.extra_accounts, stated_build)?;
         let simulation = Simulation {
             state: earlier.state.to_vec(),
-            ..Simulation::staged(&call, &signing, earlier.instructions, self.funder, self.scratch)?
+            ..Simulation::staged(&call, &signing, earlier.instructions, *self.recipe.payers().fee, self.scratch)?
         };
 
         self.builder_simulations = self.builder_simulations.saturating_add(1);
@@ -244,7 +242,7 @@ impl<'a> SegmentPlanner<'a> {
         mut stating: StatedBuildPlanner,
         earlier: &Earlier<'_, C>,
     ) -> Result<SegmentStep, PlanError> {
-        let step = match stating.next(earlier, self.funder, self.scratch)? {
+        let step = match stating.next(earlier, *self.recipe.payers().fee, self.scratch)? {
             StatedBuildStep::Fetch(addresses) => SegmentStep::Fetch(addresses),
             StatedBuildStep::Simulate(simulation) => SegmentStep::Simulate(simulation),
             StatedBuildStep::Built(build) => {
