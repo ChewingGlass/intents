@@ -1,8 +1,8 @@
 // A Vector wallet as a member of a Squads v4 multisig on a surfnet that forks mainnet, through the
 // service: the owner signs the text of a proposal, an approval, and an execution of a SOL transfer
 // from the multisig's vault, and the treasury pays. The proposal states the transfer as an intent.
-// The vote and the execution send no output intent: the service reads it from the stored transaction's
-// check. The wallet's system address is the member. Then the wallet proposes, approves, and
+// The vote and the execution send no stored `execute`: the service reads it from the stored
+// transaction. The wallet's system address is the member. Then the wallet proposes, approves, and
 // executes a release of a program whose upgrade authority is the vault: one intent that upgrades
 // the program and sets its IDL. At the same time, a keypair authority releases a program through
 // `POST /v1/intents` in one transaction. Run it with
@@ -207,7 +207,7 @@ async function proposals() {
   const index = ((await lastIndex(multisig)) + 1n).toString();
   const voter = { member: member.systemWallet, multisig, transactionIndex: index };
 
-  log("the wallet proposes the transfer, which the stored checks refuse after an hour");
+  log("the wallet proposes the transfer, which the stored execute refuses after an hour");
   const expiresAt = Math.floor(Date.now() / 1000) + 3600;
   const proposed = await send(
     plan({
@@ -226,13 +226,14 @@ async function proposals() {
   expect(proposed.text.includes(checkedLine), "the text shows the transfer's checks");
 
   const read = await call(SERVICE, "/v1/read", {
-    interface: "chewing.glass/multisig.storedIntent@^2",
-    implementation: "chewing.glass/squads.v4.storedIntent@^2",
+    interface: "chewing.glass/multisig.storedIntent@^3",
+    implementation: "chewing.glass/squads.v4.storedIntent@^3",
     inputs: { multisig, transactionIndex: String(index) },
   });
-  expect(read.outputs.intent.matches === true, "the storedIntent read builds the stated transfer and finds the stored instructions");
+  const stored = read.outputs.intent;
+  expect(stored.implementation.startsWith("chewing.glass/system.token.transfer@") && stored.inputs.to === bob.address, "the storedIntent read gives the transfer that the stored execute runs");
 
-  /// A vote names the stored transaction only. The service reads the stored intent from its check.
+  /// A vote names the stored transaction only. The service reads its stored execute.
   const vote = (verb, inputs = voter) => ({
     interface: `chewing.glass/multisig.${verb}@^2`,
     implementation: `chewing.glass/squads.v4.${verb}@^2`,
@@ -240,16 +241,15 @@ async function proposals() {
   });
 
   const previewed = await call(SERVICE, "/v1/prepare", plan(vote("approve")));
-  const [found] = previewed.intents[0].foundOutputIntents ?? [];
-  expect(found?.implementation?.startsWith("chewing.glass/system.token.transfer@") && found?.inputs.to === bob.address, "the service finds the transfer in the stored check");
-  expect(found?.rentPayer === vault, "the multisig's vault pays the output intent's rent");
+  const found = previewed.intents[0].foundStoredExecute;
+  expect(found?.data === read.outputs.execute && found?.intent.inputs.to === bob.address, "the service finds the transfer in the stored execute");
   expect(previewed.message.includes(transferText), "the vote's message shows the transfer");
 
   log("the wallet approves it");
   const approved = await send(plan(vote("approve")));
   log(`  text: ${approved.text}`);
   expect(approved.text.includes(`approve tx ${index} of ${multisig}`), "the text names the transaction");
-  expect(approved.text.includes(expiry), "the approval names the expiry of the stored checks");
+  expect(approved.text.includes(expiry), "the approval names the expiry of the stored execute");
   expect(approved.text.includes(transferText), "the approval shows the transfer");
   expect(approved.text.includes(checkedLine), "the approval shows the transfer's checks");
 

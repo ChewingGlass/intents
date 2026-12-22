@@ -1253,8 +1253,8 @@ async function proposeAndApprove({ owner, payer, wallet, multisig, transaction }
 }
 
 /// Sends from a multisig's vault. A Token-2022 send is proposed and approved while the vault holds
-/// no SOL. The stored check lends its guard account's rent from the vault, so the vault gets SOL
-/// before the send executes. A SOL send then runs to its execution.
+/// no SOL. The stored `execute` pays the rent of the recipient's token account from the vault, so the
+/// vault gets SOL before the send executes. A SOL send then runs to its execution.
 /// The wallet's system wallet is the member that proposes, approves and executes each send.
 async function multisigSends({ owner, payer, wallet, mint }) {
   await confirmedFunding(wallet.systemWallet, MEMBER_FUNDS);
