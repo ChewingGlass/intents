@@ -30,25 +30,28 @@ impl HoldingReader {
         let key = address(view);
         // allow-account-check: the guard measures an account of any program
         let owner = SpecAddress(view.owner().to_bytes());
+        // allow-account-check: a balance is what the guard measures
+        let lamports = view.lamports();
         let data = view.try_borrow()?;
 
         if key == *wallet {
             let system_account = owner == SOL && data.is_empty();
 
-            // allow-account-check: a balance is what the guard measures
-            return Ok(lamports_holding(if system_account { view.lamports() } else { 0 }));
+            return Ok(lamports_holding(if system_account { lamports } else { 0 }));
         }
 
+        // `Withdraw` and `Close` can take the lamports of the wallet's own Vector account, with its rent
+        // reserve. Any other Vector account, such as a nonce account, holds none of the wallet's SOL.
         // allow-account-check: the owner selects how the guard measures the account
         if view.owned_by(&VECTOR) {
-            return Ok(lamports_holding(wallet_vector_lamports(view, &data, wallet)?));
+            let own = system_wallet(view, &data).is_ok_and(|signer| signer.as_ref() == wallet.0);
+
+            return Ok(lamports_holding(if own { lamports } else { 0 }));
         }
 
-        // allow-account-check: a balance is what the guard measures
-        let account = GuardedAccount { address: key, owner, lamports: view.lamports(), data: &data };
+        let account = GuardedAccount { address: key, owner, lamports, data: &data };
         let controls = sol_controllers(&account, &[]).map_err(|_| ProgramError::InvalidAccountData)?;
-        // allow-account-check: a balance is what the guard measures
-        let holding = lamports_holding(if controls.contains(wallet) { view.lamports() } else { 0 });
+        let holding = lamports_holding(if controls.contains(wallet) { lamports } else { 0 });
 
         let Some(token) = TokenAccount::parse(&owner, &data) else {
             // A Token-2022 mint or multisig can hold the wallet's tokens, so the guard refuses it. An
@@ -101,19 +104,6 @@ fn with_tokens(holding: Holding, token: &TokenAccount<'_>, wallet: &SpecAddress)
         tokens: PodU64::new(tokens),
         ..holding
     })
-}
-
-/// The lamports of `wallet`'s own Vector account, which `Withdraw` and `Close` can take. `Close` takes
-/// the rent reserve too, so the count includes it. Any other Vector-owned account, such as a nonce
-/// account, holds none of the wallet's SOL.
-fn wallet_vector_lamports(vector: &AccountView, data: &[u8], wallet: &SpecAddress) -> Result<u64> {
-    let Ok(signer) = system_wallet(vector, data) else { return Ok(0) };
-    if signer.as_ref() != wallet.0 {
-        return Ok(0);
-    }
-
-    // allow-account-check: a balance is what the guard measures
-    Ok(vector.lamports())
 }
 
 pub struct Loss {
