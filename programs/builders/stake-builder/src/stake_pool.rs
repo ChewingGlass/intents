@@ -3,13 +3,12 @@
 //! discriminator.
 
 use bytemuck::{Pod, Zeroable};
-use pinocchio::account::{AccountView, Ref};
+use intents_builder::account::ProgramAccount;
 use pinocchio::address::Address;
 use pinocchio::error::ProgramError;
 
 use crate::SPL_STAKE_POOL;
 
-const STAKE_POOL_TYPE: u8 = 1;
 const VALIDATOR_LIST_TYPE: u8 = 2;
 
 /// The head of a `StakePool`, up to its last update epoch. The rest has fields of variable length.
@@ -72,6 +71,11 @@ const _: () = assert!(core::mem::offset_of!(ValidatorStakeInfoV1, transient_seed
 const _: () = assert!(core::mem::offset_of!(ValidatorStakeInfoV1, validator_seed_suffix) == 36);
 const _: () = assert!(core::mem::offset_of!(ValidatorStakeInfoV1, vote_account_address) == 41);
 
+impl ProgramAccount for StakePoolHeadV1 {
+    const OWNER: Address = SPL_STAKE_POOL;
+    const DISCRIMINATOR: &'static [u8] = &[1];
+}
+
 impl StakePoolHeadV1 {
     pub fn validator_list(&self) -> Address {
         Address::new_from_array(self.validator_list)
@@ -103,20 +107,6 @@ impl ValidatorStakeInfoV1 {
     pub fn validator_seed(&self) -> Option<&[u8; 4]> {
         (self.validator_seed_suffix != [0; 4]).then_some(&self.validator_seed_suffix)
     }
-}
-
-/// The head of `pool`, read in place. The stake pool program must own it.
-pub fn read_pool(pool: &AccountView) -> Result<Ref<'_, StakePoolHeadV1>, ProgramError> {
-    if !pool.owned_by(&SPL_STAKE_POOL) {
-        return Err(ProgramError::InvalidAccountOwner);
-    }
-
-    Ref::filter_map(pool.try_borrow()?, |data| {
-        data.get(..core::mem::size_of::<StakePoolHeadV1>())
-            .and_then(|bytes| bytemuck::try_from_bytes::<StakePoolHeadV1>(bytes).ok())
-            .filter(|head| head.account_type == STAKE_POOL_TYPE)
-    })
-    .map_err(|_| ProgramError::InvalidAccountData)
 }
 
 /// The entries in use of a validator list's `data`.

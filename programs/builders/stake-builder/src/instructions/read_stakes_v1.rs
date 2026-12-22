@@ -5,6 +5,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::account::{data, ProgramAccount};
 use intents_builder::Build;
 use pinocchio::account::AccountView;
 use pinocchio::sysvars::clock::Clock;
@@ -14,8 +15,14 @@ use crate::instructions::build_delegate_v1::{seed, stake_account_at, SEED_COUNT}
 use crate::refusal::{finish, Stop};
 use crate::STAKE_PROGRAM;
 
-/// `StakeStateV2::Stake`, then the delegation's voter, stake, activation and deactivation epochs.
-const STAKE_STATE: [u8; 4] = 2u32.to_le_bytes();
+/// `StakeStateV2::Stake`: the delegation's voter, stake, activation and deactivation epochs.
+struct DelegatedStake;
+
+impl ProgramAccount for DelegatedStake {
+    const OWNER: Address = STAKE_PROGRAM;
+    const DISCRIMINATOR: &'static [u8] = &2u32.to_le_bytes();
+}
+
 const VOTER: usize = 124;
 const DELEGATED: usize = 156;
 const ACTIVATION_EPOCH: usize = 164;
@@ -59,11 +66,7 @@ fn read_stakes(build: &mut Build<'_>, owner: &Address) -> core::result::Result<(
     let accounts = build.require_accounts(&addresses)?;
 
     let epoch = Clock::get()?.epoch;
-    let delegated = accounts
-        .iter()
-        .map(|account| delegated(account, epoch))
-        .collect::<core::result::Result<Vec<_>, ProgramError>>()?;
-    let delegated: Vec<Delegated> = delegated.into_iter().flatten().collect();
+    let delegated: Vec<Delegated> = accounts.iter().filter_map(|account| delegated(account, epoch)).collect();
 
     build.output_count(delegated.len())?;
     delegated.iter().for_each(|stake| build.output(stake.account.as_ref()));
@@ -78,27 +81,17 @@ fn read_stakes(build: &mut Build<'_>, owner: &Address) -> core::result::Result<(
 }
 
 /// The delegation in `account`, or `None` for an address with no delegated stake account.
-fn delegated(account: &AccountView, epoch: u64) -> core::result::Result<Option<Delegated>, ProgramError> {
-    if !account.owned_by(&STAKE_PROGRAM) {
-        return Ok(None);
-    }
-
-    let data = account.try_borrow()?;
+fn delegated(account: &AccountView, epoch: u64) -> Option<Delegated> {
+    let data = data::<DelegatedStake>(account)?;
     let field = |offset: usize| data.get(offset..).and_then(<[u8]>::first_chunk::<8>).copied().map(u64::from_le_bytes);
-    let voter = data.get(VOTER..).and_then(<[u8]>::first_chunk::<32>).copied();
-    let state = data.first_chunk::<4>();
+    let voter = data.get(VOTER..).and_then(<[u8]>::first_chunk::<32>).copied()?;
+    let lamports = field(DELEGATED)?;
 
-    let (Some(voter), Some(lamports), Some(activation), Some(deactivation), Some(&STAKE_STATE)) =
-        (voter, field(DELEGATED), field(ACTIVATION_EPOCH), field(DEACTIVATION_EPOCH), state)
-    else {
-        return Ok(None);
-    };
-
-    let status = match (deactivation == NOT_DEACTIVATING, activation >= epoch) {
+    let status = match (field(DEACTIVATION_EPOCH)? == NOT_DEACTIVATING, field(ACTIVATION_EPOCH)? >= epoch) {
         (false, _) => "deactivating",
         (true, true) => "activating",
         (true, false) => "active",
     };
 
-    Ok(Some(Delegated { account: *account.address(), voter, lamports, status }))
+    Some(Delegated { account: *account.address(), voter, lamports, status })
 }

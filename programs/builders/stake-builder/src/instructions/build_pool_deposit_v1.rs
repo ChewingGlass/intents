@@ -11,6 +11,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::account::read;
 use intents_builder::programs::{CLOCK_SYSVAR, SYSTEM};
 use intents_builder::{Build, BuildError, Meta};
 use pinocchio::account::AccountView;
@@ -18,7 +19,7 @@ use pinocchio::sysvars::clock::Clock;
 use pinocchio::sysvars::Sysvar;
 
 use crate::refusal::{finish, Refusal, Stop};
-use crate::stake_pool::{read_pool, validator_entries, StakePoolHeadV1, ValidatorStakeInfoV1};
+use crate::stake_pool::{validator_entries, StakePoolHeadV1, ValidatorStakeInfoV1};
 use crate::{SPL_STAKE_POOL, STAKE_HISTORY, STAKE_PROGRAM};
 
 const UPDATE_VALIDATOR_LIST_BALANCE: u8 = 6;
@@ -83,7 +84,7 @@ fn build_pool_deposit(
         return Err(Refusal::ZeroAmount.into());
     }
 
-    let head = read_pool(pool)?;
+    let head = read::<StakePoolHeadV1>(pool).ok_or(ProgramError::InvalidAccountData)?;
     let withdraw_authority = build.program_address(&[pool.address().as_ref(), b"withdraw"], &SPL_STAKE_POOL)?;
     let stake_pool = StakePool { address: pool.address(), head: &head, withdraw_authority };
 
