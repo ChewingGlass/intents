@@ -3042,7 +3042,7 @@ Any other list comes from an endpoint, because a recipe never calls `getProgramA
 | Recipe | Form | Example |
 | :-- | :-- | :-- |
 | Static read | `{ "kind": "read", "accounts": [ … ], "outputs": { "amount": <compute node> } }` | `splToken.balance` and `token2022.balance` read the owner's ATA. The `applies` owner hint on the mint picks one. |
-| Program read | A builder instruction, such as `read_position_v1`, run in staged simulations over its `MoreAccounts` rounds | `kamino.vault.position` returns the shares, their value in the asset, and both mints. `squads.v4.proposals` lists open proposals, and `stakeProgram.list` lists stake accounts. |
+| Program read | A builder instruction, such as `read_position_v1`, run in staged simulations over its `MoreAccounts` rounds | `kamino.vault.position` returns the shares, their value in the asset, and both mints. `squads.v4.proposals` lists the open proposals among the last 20 and states the first index of that window. A row that it cannot read is listed as unknown. `squads.v4.proposals` does not show the transactions of a batch. `stakeProgram.list` lists stake accounts. |
 | Remote read | `{ "kind": "remote", "url": "…", "returns": "outputs" }`. The endpoint answers `{ "kind": "outputs", "outputs": { … } }`. | `kamino.vault.list` lists the vaults of an asset from Kamino's API |
 
 **Computed outputs.** A static read computes each output from a small expression, such as a token

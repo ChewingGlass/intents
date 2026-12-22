@@ -1449,10 +1449,11 @@
       "inputs": {
         "multisig": "accounts.multisig"
       },
-      "implements": "chewing.glass/multisig.proposals@^2",
+      "implements": "chewing.glass/multisig.proposals@^3",
       "annotations": {
-        "window": "squads-builder reads the proposals of the last 20 transactions. A config proposal's change is in words, and a vault proposal's is empty.",
-        "statuses": "active or approved.",
+        "window": "squads-builder reads the proposals of the last 20 transactions. firstIndex is the first of them, so an open proposal before it is not listed.",
+        "statuses": "active, approved, or unknown for a proposal that squads-builder cannot read.",
+        "changes": "Empty for a vault transaction. For a config change, a batch or a transaction that squads-builder cannot read, the change is in words.",
         "executable": "The proposal is approved and its time lock has passed."
       },
       "applies": [
@@ -1463,7 +1464,7 @@
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
-      "message": "open proposals among the last 20 txs of multisig {inputs.multisig}"
+      "message": "open proposals of multisig {inputs.multisig} from tx {outputs.firstIndex} on; earlier txs are not listed"
     },
     "v4.propose": {
       "builder": "build_propose_v1",
@@ -2350,7 +2351,7 @@
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
-      "message": "multisig {inputs.multisig} approves with {outputs.threshold} members, runs from vault {outputs.vault}, and stores its next tx at {outputs.nextTransactionIndex}"
+      "message": "multisig {inputs.multisig} approves with {outputs.threshold} members, runs from vault {outputs.vault}, and stores its next tx at {outputs.nextTransactionIndex}; config authority {outputs.configAuthority} changes it with no vote (an address of all 1s is none)"
     },
     "v4.storedIntent": {
       "builder": "read_stored_intent_v3",

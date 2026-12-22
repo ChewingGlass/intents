@@ -2,27 +2,83 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/multisig.proposals",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/squads.v4.proposals": ["1.1.1"]
+      "chewing.glass/squads.v4.proposals": [
+        "1.1.1"
+      ]
     }
   },
   "read": true,
   "inputs": [
-    { "name": "multisig", "type": "address", "labelKind": "multisig" }
+    {
+      "name": "multisig",
+      "type": "address",
+      "labelKind": "multisig"
+    }
   ],
   "outputs": [
-    { "name": "indexes", "type": { "array": "u64" }, "labelKind": "proposal" },
-    { "name": "statuses", "type": { "array": "string" } },
-    { "name": "approvalCounts", "type": { "array": "u16" } },
-    { "name": "approvers", "type": { "array": "address" } },
-    { "name": "transactions", "type": { "array": "address" } },
-    { "name": "changes", "type": { "array": "string" } },
-    { "name": "rejectionCounts", "type": { "array": "u16" } },
-    { "name": "rejecters", "type": { "array": "address" } },
-    { "name": "executable", "type": { "array": "bool" } }
+    {
+      "name": "firstIndex",
+      "type": "u64"
+    },
+    {
+      "name": "indexes",
+      "type": {
+        "array": "u64"
+      },
+      "labelKind": "proposal"
+    },
+    {
+      "name": "statuses",
+      "type": {
+        "array": "string"
+      }
+    },
+    {
+      "name": "approvalCounts",
+      "type": {
+        "array": "u16"
+      }
+    },
+    {
+      "name": "approvers",
+      "type": {
+        "array": "address"
+      }
+    },
+    {
+      "name": "transactions",
+      "type": {
+        "array": "address"
+      }
+    },
+    {
+      "name": "changes",
+      "type": {
+        "array": "string"
+      }
+    },
+    {
+      "name": "rejectionCounts",
+      "type": {
+        "array": "u16"
+      }
+    },
+    {
+      "name": "rejecters",
+      "type": {
+        "array": "address"
+      }
+    },
+    {
+      "name": "executable",
+      "type": {
+        "array": "bool"
+      }
+    }
   ],
   "display": "Open proposals of multisig {inputs.multisig}",
   "postConditions": []

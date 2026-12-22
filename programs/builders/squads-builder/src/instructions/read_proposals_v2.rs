@@ -4,7 +4,10 @@
 //! the transaction at each index of the window, and round 2 reads them.
 //!
 //! A proposal is open when it is active or approved and no later config change made it stale. Squads
-//! still executes an approved vault transaction that went stale, so that one is open too.
+//! still executes an approved vault transaction or batch that went stale, so that one is open too.
+//!
+//! The read hides nothing that Squads holds in the window. A proposal or a transaction that it cannot
+//! read has a row that says so. The first output is the first index of the window.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -15,17 +18,23 @@ use intents_builder::Build;
 use intents_engine::find_program_address;
 use intents_spec::Address as SpecAddress;
 use pinocchio::account::AccountView;
-use pinocchio::error::ProgramError;
 
+use crate::batch::Batch;
 use crate::config::ConfigTransaction;
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{Proposal, Settings, VaultTransaction, ACTIVE, APPROVED, SEED_PREFIX, SEED_TRANSACTION, SQUADS};
+use crate::squads::{
+    Proposal, Settings, StoredTransaction, VaultTransaction, ACTIVE, APPROVED, CANCELLED, SEED_PREFIX,
+    SEED_TRANSACTION, SQUADS,
+};
 
 /// The most recent transactions that the read looks at.
 pub const PROPOSAL_WINDOW: u64 = 20;
 const SEED_PROPOSAL: &[u8] = b"proposal";
 /// The words of a config change that `ConfigTransaction` cannot read, such as a spending limit.
-const UNREAD_CHANGE: &str = "change a spending limit";
+const UNREAD_CHANGE: &str =
+    "a change of the multisig that this list cannot read; it can change members, the threshold or spending limits";
+const BATCH: &str = "a batch, whose transactions this list does not show";
+const UNREAD_TRANSACTION: &str = "a transaction of a kind that this list cannot read";
 
 #[derive(Accounts)]
 pub struct ReadProposalsV2 {
@@ -63,6 +72,8 @@ fn read_proposals(
     let data = multisig.data()?;
     let settings = Settings::read(&data)?;
     let first = settings.transaction_index.saturating_sub(PROPOSAL_WINDOW).saturating_add(1);
+    build.output(&first.to_le_bytes());
+
     let indexes: Vec<u64> = (first..=settings.transaction_index).collect();
     let addresses = indexes
         .iter()
@@ -76,10 +87,9 @@ fn read_proposals(
     let open = indexes
         .iter()
         .zip(accounts.as_chunks::<2>().0)
-        .map(|(index, [proposal, transaction])| open_proposal(*index, proposal, transaction, stale_index))
-        .collect::<core::result::Result<Vec<_>, ProgramError>>()?;
+        .filter_map(|(index, [proposal, transaction])| open_proposal(*index, proposal, transaction, stale_index))
+        .collect::<Vec<_>>();
 
-    let open = open.into_iter().flatten().collect::<Vec<_>>();
     write_outputs(build, &open)?;
 
     write_vote_outputs(build, &open, &settings, clock)
@@ -98,51 +108,51 @@ fn proposal_accounts(multisig: &Address, index: u64) -> core::result::Result<[Ad
     Ok([derive(&proposal)?, derive(&transaction)?])
 }
 
-/// The proposal at `index` when it is open. An index whose accounts Squads does not hold, such as
-/// an executed transaction that was closed, has none.
-fn open_proposal(
-    index: u64,
-    proposal: &AccountView,
-    transaction: &AccountView,
-    stale_index: u64,
-) -> core::result::Result<Option<Open>, ProgramError> {
-    let Some(data) = account::data::<Proposal>(proposal) else { return Ok(None) };
-    let Ok(read) = Proposal::read(&data) else { return Ok(None) };
-    let vault = account::data::<VaultTransaction>(transaction).is_some();
-    let open = match index <= stale_index {
-        true => read.status == APPROVED && vault,
-        false => read.status == ACTIVE || read.status == APPROVED,
+/// The proposal at `index` when it is open, or when the read cannot tell. An index whose proposal
+/// Squads does not hold, such as an executed transaction that was closed, has none.
+fn open_proposal(index: u64, proposal: &AccountView, transaction: &AccountView, stale_index: u64) -> Option<Open> {
+    account::data::<StoredTransaction>(proposal)?;
+
+    let data = account::data::<Proposal>(proposal);
+    let read = data.as_ref().and_then(|data| Proposal::read(data).ok()).filter(|read| read.status <= CANCELLED);
+    let config = account::data::<ConfigTransaction>(transaction).is_some();
+    let status = match read.as_ref().map(|read| read.status) {
+        None => "unknown",
+        Some(ACTIVE) if index > stale_index => "active",
+        Some(APPROVED) if index > stale_index || !config => "approved",
+        Some(_) => return None,
     };
 
-    if !open || read.transaction_index != index {
-        return Ok(None);
-    }
-
-    let change = match (vault, account::data::<ConfigTransaction>(transaction)) {
-        (true, _) => String::new(),
-        (false, Some(config)) => {
-            ConfigTransaction::read(&config).map_or_else(|_| UNREAD_CHANGE.into(), |stored| stored.change)
-        }
-        (false, None) => return Ok(None),
-    };
-    let status = match read.status {
-        APPROVED => "approved",
-        _ => "active",
-    };
-
-    Ok(Some(Open {
+    Some(Open {
         index,
         status,
-        approved: read.approved.to_vec(),
-        rejected: read.rejected.to_vec(),
-        approved_at: read.status_since.filter(|_| read.status == APPROVED),
+        approved: read.as_ref().map_or_else(Vec::new, |read| read.approved.to_vec()),
+        rejected: read.as_ref().map_or_else(Vec::new, |read| read.rejected.to_vec()),
+        approved_at: read.as_ref().filter(|read| read.status == APPROVED).and_then(|read| read.status_since),
         transaction: *transaction.address(),
-        change,
-    }))
+        change: change_words(transaction),
+    })
 }
 
-/// The outputs in the interface's order: the indexes, the statuses, each proposal's count of
-/// approvals, the approvers of every proposal in order, the transactions, and the config changes.
+/// What `transaction` does, in words. A vault transaction has none, because its stored intent names it.
+fn change_words(transaction: &AccountView) -> String {
+    if account::data::<VaultTransaction>(transaction).is_some() {
+        return String::new();
+    }
+
+    if account::data::<Batch>(transaction).is_some() {
+        return BATCH.into();
+    }
+
+    account::data::<ConfigTransaction>(transaction).map_or_else(
+        || UNREAD_TRANSACTION.into(),
+        |config| ConfigTransaction::read(&config).map_or_else(|_| UNREAD_CHANGE.into(), |stored| stored.change),
+    )
+}
+
+/// The outputs after the first index, in the interface's order: the indexes, the statuses, each
+/// proposal's count of approvals, the approvers of every proposal in order, the transactions, and
+/// the changes.
 fn write_outputs(build: &mut Build<'_>, open: &[Open]) -> core::result::Result<(), Stop> {
     build.output_count(open.len())?;
     open.iter().for_each(|proposal| build.output(&proposal.index.to_le_bytes()));

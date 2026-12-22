@@ -36,6 +36,8 @@ pub const DRAFT: u8 = 0;
 pub const ACTIVE: u8 = 1;
 /// `ProposalStatus::Approved`, the only status that executes.
 pub const APPROVED: u8 = 3;
+/// `ProposalStatus::Cancelled`, the last status that Squads defines.
+pub const CANCELLED: u8 = 6;
 
 /// Borsh read from the front of an account's data, past its discriminator.
 pub struct Reader<'d>(&'d [u8]);
@@ -215,7 +217,7 @@ impl NamedTransaction<'_> {
 }
 
 /// A transaction of any kind that a proposal votes on, such as a vault, a config or a batch
-/// transaction.
+/// transaction. It matches every account of Squads.
 pub struct StoredTransaction;
 
 impl ProgramAccount for StoredTransaction {
