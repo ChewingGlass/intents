@@ -1,7 +1,6 @@
 //! The arguments of the registry's `execute`, read in place from its instruction data. The planner
-//! writes them with [`ExecuteArgsWriter`]. The verifier, the service and the tests read them with
-//! [`ExecuteArgsView`]. The registry reads the same bytes with Anchor, and a registry test checks that
-//! the two decoders agree.
+//! writes an [`ExecuteArgsView`], and the verifier, the service and the tests read one. The registry
+//! reads the same bytes with Anchor, and a registry test checks that the two decoders agree.
 //!
 //! allow-verbose: this is the wire layout that the planner, the verifier-wasm and the service write and read.
 //! The data is the 8-byte `EXECUTE` discriminator, then in borsh: the steps (a `u32` count, then per
@@ -15,6 +14,7 @@ use alloc::vec::Vec;
 use core::mem::size_of;
 
 use super::cursor::ByteCursor;
+use super::{count, write_vec};
 use crate::wire::PodU16;
 use crate::{Address, SpecError};
 
@@ -45,57 +45,61 @@ pub struct GuardView<'a> {
     pub tail: &'a [u8],
 }
 
-/// The arguments of `execute`, borrowed from its data after the discriminator.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The arguments of `execute`, with the bytes of each step and guard borrowed.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExecuteArgsView<'a> {
-    step_count: u32,
-    steps: &'a [u8],
+    pub steps: Vec<StepView<'a>>,
     pub expires_at: u64,
     pub issued_at: u64,
     pub principal: Option<AccountSlot>,
     pub relay_fee: Option<u64>,
-    guard_count: u32,
-    guards: &'a [u8],
+    pub guards: Vec<GuardView<'a>>,
     pub labels: Option<LabelHintsView<'a>>,
 }
 
 impl<'a> ExecuteArgsView<'a> {
-    /// The whole of `data` must be the arguments, with nothing after them.
+    /// The whole of `data`, which follows the discriminator, must be the arguments.
     pub fn parse(data: &'a [u8]) -> Result<Self, SpecError> {
         let mut cursor = ByteCursor::new(data, SpecError::Truncated);
-        let step_count = cursor.u32()?;
-        let steps = consumed(&mut cursor, |cursor| (0..step_count).try_for_each(|_| StepView::read(cursor).map(drop)))?;
-        let expires_at = cursor.u64()?;
-        let issued_at = cursor.u64()?;
-        let principal = cursor.option_tag()?.then(|| cursor.byte().map(AccountSlot::new)).transpose()?;
-        let relay_fee = cursor.option_tag()?.then(|| cursor.u64()).transpose()?;
-        let guard_count = cursor.u32()?;
-        let guards =
-            consumed(&mut cursor, |cursor| (0..guard_count).try_for_each(|_| GuardView::read(cursor).map(drop)))?;
-        let labels = cursor.option_tag()?.then(|| LabelHintsView::read(&mut cursor)).transpose()?;
+        let args = Self {
+            steps: (0..cursor.u32()?).map(|_| StepView::read(&mut cursor)).collect::<Result<_, _>>()?,
+            expires_at: cursor.u64()?,
+            issued_at: cursor.u64()?,
+            principal: cursor.option_tag()?.then(|| cursor.byte().map(AccountSlot::new)).transpose()?,
+            relay_fee: cursor.option_tag()?.then(|| cursor.u64()).transpose()?,
+            guards: (0..cursor.u32()?).map(|_| GuardView::read(&mut cursor)).collect::<Result<_, _>>()?,
+            labels: LabelHintsView::read_option(&mut cursor)?,
+        };
 
-        if !cursor.rest().is_empty() {
-            return Err(SpecError::LengthMismatch);
+        match cursor.rest().is_empty() {
+            true => Ok(args),
+            false => Err(SpecError::LengthMismatch),
+        }
+    }
+
+    /// The discriminator and the arguments.
+    pub fn instruction_data(&self) -> Result<Vec<u8>, SpecError> {
+        let mut data = crate::EXECUTE.to_vec();
+        data.extend_from_slice(&count(self.steps.len())?);
+        self.steps.iter().try_for_each(|step| step.write(&mut data))?;
+        data.extend_from_slice(&self.expires_at.to_le_bytes());
+        data.extend_from_slice(&self.issued_at.to_le_bytes());
+        write_option(&mut data, self.principal.map(|slot| [slot.get()]));
+        write_option(&mut data, self.relay_fee.map(u64::to_le_bytes));
+        data.extend_from_slice(&count(self.guards.len())?);
+        for guard in &self.guards {
+            data.push(guard.counter.get());
+            write_vec(&mut data, guard.tail)?;
         }
 
-        Ok(Self { step_count, steps, expires_at, issued_at, principal, relay_fee, guard_count, guards, labels })
-    }
+        LabelHintsView::write_option(self.labels, &mut data)?;
 
-    pub fn steps(&self) -> impl Iterator<Item = Result<StepView<'a>, SpecError>> {
-        let mut cursor = ByteCursor::new(self.steps, SpecError::Truncated);
-
-        (0..self.step_count).map(move |_| StepView::read(&mut cursor))
-    }
-
-    pub fn guards(&self) -> impl Iterator<Item = Result<GuardView<'a>, SpecError>> {
-        let mut cursor = ByteCursor::new(self.guards, SpecError::Truncated);
-
-        (0..self.guard_count).map(move |_| GuardView::read(&mut cursor))
+        Ok(data)
     }
 }
 
 impl<'a> StepView<'a> {
-    fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
+    pub(super) fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
         Ok(Self {
             intent: cursor.u32_vec()?,
             outputs: cursor.u32_vec()?,
@@ -109,7 +113,19 @@ impl<'a> StepView<'a> {
         })
     }
 
-    #[cfg(not(target_os = "solana"))]
+    pub(super) fn write(&self, data: &mut Vec<u8>) -> Result<(), SpecError> {
+        [self.intent, self.outputs, self.bumps, self.builder_bumps]
+            .into_iter()
+            .try_for_each(|bytes| write_vec(data, bytes))?;
+        data.extend_from_slice(&self.rent_cap.to_le_bytes());
+        write_vec(data, self.accounts)?;
+        data.push(self.chain_len.get());
+        write_vec(data, self.supplied)?;
+        data.extend_from_slice(self.nested);
+
+        Ok(())
+    }
+
     pub fn nested(&self) -> Result<NestedView<'a>, SpecError> {
         let mut cursor = ByteCursor::new(self.nested, SpecError::Truncated);
 
@@ -135,80 +151,7 @@ fn consumed<'a, T>(
     start.get(..len).ok_or(SpecError::Truncated)
 }
 
-/// The arguments of `execute`, which [`Self::instruction_data`] writes with the discriminator.
-#[cfg(not(target_os = "solana"))]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ExecuteArgsWriter<'a> {
-    pub steps: Vec<StepView<'a>>,
-    pub expires_at: u64,
-    pub issued_at: u64,
-    pub principal: Option<AccountSlot>,
-    pub relay_fee: Option<u64>,
-    pub guards: Vec<GuardView<'a>>,
-    pub labels: Option<LabelHintsView<'a>>,
-}
-
-#[cfg(not(target_os = "solana"))]
-impl ExecuteArgsWriter<'_> {
-    pub fn instruction_data(&self) -> Result<Vec<u8>, SpecError> {
-        let mut data = crate::EXECUTE.to_vec();
-        data.extend_from_slice(&count(self.steps.len())?);
-        for step in &self.steps {
-            write_step(&mut data, step)?;
-        }
-
-        data.extend_from_slice(&self.expires_at.to_le_bytes());
-        data.extend_from_slice(&self.issued_at.to_le_bytes());
-        write_option(&mut data, self.principal.map(|slot| [slot.get()]));
-        write_option(&mut data, self.relay_fee.map(u64::to_le_bytes));
-        data.extend_from_slice(&count(self.guards.len())?);
-        for guard in &self.guards {
-            data.push(guard.counter.get());
-            write_vec(&mut data, guard.tail)?;
-        }
-
-        match &self.labels {
-            None => data.push(0),
-            Some(labels) => {
-                data.push(1);
-                data.extend_from_slice(&labels.book.0);
-                data.extend_from_slice(&count(labels.entries.len())?);
-                data.extend_from_slice(bytemuck::cast_slice(labels.entries));
-            }
-        }
-
-        Ok(data)
-    }
-}
-
-#[cfg(not(target_os = "solana"))]
-fn write_step(data: &mut Vec<u8>, step: &StepView<'_>) -> Result<(), SpecError> {
-    [step.intent, step.outputs, step.bumps, step.builder_bumps]
-        .into_iter()
-        .try_for_each(|bytes| write_vec(data, bytes))?;
-    data.extend_from_slice(&step.rent_cap.to_le_bytes());
-    write_vec(data, step.accounts)?;
-    data.push(step.chain_len.get());
-    write_vec(data, step.supplied)?;
-    data.extend_from_slice(step.nested);
-
-    Ok(())
-}
-
-pub(crate) fn count(len: usize) -> Result<[u8; 4], SpecError> {
-    u32::try_from(len).map(u32::to_le_bytes).map_err(|_| SpecError::OutOfBounds)
-}
-
-/// Writes `bytes` as a borsh `Vec<u8>`.
-pub(crate) fn write_vec(data: &mut Vec<u8>, bytes: &[u8]) -> Result<(), SpecError> {
-    data.extend_from_slice(&count(bytes.len())?);
-    data.extend_from_slice(bytes);
-
-    Ok(())
-}
-
-#[cfg(not(target_os = "solana"))]
-fn write_option<const N: usize>(data: &mut Vec<u8>, value: Option<[u8; N]>) {
+pub(super) fn write_option<const N: usize>(data: &mut Vec<u8>, value: Option<[u8; N]>) {
     match value {
         None => data.push(0),
         Some(bytes) => {
@@ -221,7 +164,6 @@ fn write_option<const N: usize>(data: &mut Vec<u8>, value: Option<[u8; N]>) {
 /// The registry's `nested` and `builder_program_data`, whose accounts end the instruction's
 /// accounts in that order. `nested` is `NestedIntents` in borsh inside a `Vec<u8>`, or empty for
 /// none.
-#[cfg(not(target_os = "solana"))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NestedView<'a> {
     pub output_intents: Vec<OutputIntentView<'a>>,
@@ -229,8 +171,6 @@ pub struct NestedView<'a> {
     /// builder reads it. The stated intent's two indexes follow the output intents' accounts.
     pub stated_build: Option<&'a [u8]>,
     pub builder_program_data: AccountCount,
-    /// The three fields as the data holds them.
-    pub bytes: &'a [u8],
 }
 
 /// The registry's `LabelHints`: the signer's label book and the entries of it that the text prints.
@@ -241,7 +181,6 @@ pub struct LabelHintsView<'a> {
 }
 
 /// The registry's `OutputIntentArgsV1`.
-#[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutputIntentView<'a> {
     pub accounts_len: AccountCount,
@@ -300,7 +239,7 @@ impl AccountSlot {
 }
 
 impl<'a> LabelHintsView<'a> {
-    pub fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
+    fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
         let book = Address(*cursor.array::<32>()?);
         let count = usize::try_from(cursor.u32()?).map_err(|_| SpecError::OutOfBounds)?;
         let len = count.checked_mul(size_of::<PodU16>()).ok_or(SpecError::OutOfBounds)?;
@@ -308,22 +247,32 @@ impl<'a> LabelHintsView<'a> {
 
         Ok(Self { book, entries })
     }
+
+    pub(super) fn read_option(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Option<Self>, SpecError> {
+        cursor.option_tag()?.then(|| Self::read(cursor)).transpose()
+    }
+
+    pub(super) fn write_option(labels: Option<Self>, data: &mut Vec<u8>) -> Result<(), SpecError> {
+        write_option(data, labels.map(|labels| labels.book.0));
+        let Some(labels) = labels else { return Ok(()) };
+        data.extend_from_slice(&count(labels.entries.len())?);
+        data.extend_from_slice(bytemuck::cast_slice(labels.entries));
+
+        Ok(())
+    }
 }
 
-/// Reads past `nested` and `builder_program_data`, which only the registry reads in full.
-pub fn skip_nested(cursor: &mut ByteCursor<'_, SpecError>) -> Result<(), SpecError> {
+/// Reads past `nested` and `builder_program_data`.
+fn skip_nested(cursor: &mut ByteCursor<'_, SpecError>) -> Result<(), SpecError> {
     cursor.u32_vec()?;
 
     cursor.byte().map(drop)
 }
 
-#[cfg(not(target_os = "solana"))]
 impl<'a> NestedView<'a> {
     pub fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
-        let bytes = consumed(cursor, skip_nested)?;
-        let mut fields = ByteCursor::new(bytes, SpecError::Truncated);
-        let encoded = fields.u32_vec()?;
-        let builder_program_data = AccountCount::new(fields.byte()?);
+        let encoded = cursor.u32_vec()?;
+        let builder_program_data = AccountCount::new(cursor.byte()?);
         let (output_intents, stated_build) = match encoded.is_empty() {
             true => (Vec::new(), None),
             false => {
@@ -342,7 +291,7 @@ impl<'a> NestedView<'a> {
             }
         };
 
-        Ok(Self { output_intents, stated_build, builder_program_data, bytes })
+        Ok(Self { output_intents, stated_build, builder_program_data })
     }
 
     /// The stated intent's interface index and implementation index, or none.
@@ -366,7 +315,6 @@ impl<'a> NestedView<'a> {
     }
 }
 
-#[cfg(not(target_os = "solana"))]
 impl<'a> OutputIntentView<'a> {
     fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
         let &[accounts_len, chain_len, rent_payer] = cursor.array::<3>()?;

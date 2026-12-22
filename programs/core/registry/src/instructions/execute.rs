@@ -73,7 +73,7 @@ pub fn execute(ctx: &mut Context<Execute>, args: ExecuteArgs<'_>) -> Result<()> 
 #[cfg(test)]
 mod tests {
     use anchor_lang::{wincode, InstructionData, BORSH_CONFIG};
-    use intents_spec::invocation::execute_args::{self as view, ExecuteArgsView, ExecuteArgsWriter, LabelHintsView};
+    use intents_spec::invocation::execute_args::{self as view, ExecuteArgsView, LabelHintsView};
     use intents_spec::wire::PodU16;
 
     use super::*;
@@ -92,7 +92,7 @@ mod tests {
             supplied: &[],
             nested: &[0, 0, 0, 0, 2],
         };
-        let written = ExecuteArgsWriter {
+        let written = ExecuteArgsView {
             steps: alloc::vec![step],
             expires_at: 6,
             issued_at: 7,
@@ -104,10 +104,8 @@ mod tests {
         let data = written.instruction_data().unwrap();
         let body = &data[8..];
         let args: ExecuteArgs<'_> = wincode::config::deserialize_exact(body, BORSH_CONFIG).unwrap();
-        let parsed = ExecuteArgsView::parse(body).unwrap();
 
         assert_eq!(crate::instruction::Execute { args }.data(), data);
-        assert_eq!(parsed.steps().collect::<core::result::Result<alloc::vec::Vec<_>, _>>().unwrap(), written.steps);
-        assert_eq!(parsed.labels, written.labels);
+        assert_eq!(ExecuteArgsView::parse(body), Ok(written));
     }
 }

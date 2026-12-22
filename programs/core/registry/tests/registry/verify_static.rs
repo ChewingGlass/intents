@@ -44,10 +44,9 @@ fn step_accounts(plan: &Plan) -> Result<Vec<u8>, Failure> {
     let unparsed = |error: intents_spec::SpecError| failure(format!("{error:?}"));
     let execute = plan.transaction.instructions.first().ok_or_else(|| failure("no execute".into()))?;
     let data = execute.data.strip_prefix(&intents_spec::EXECUTE[..]).ok_or_else(|| failure("not execute".into()))?;
-    let step =
-        ExecuteArgsView::parse(data).map_err(unparsed)?.steps().next().ok_or_else(|| failure("no step".into()))?;
+    let args = ExecuteArgsView::parse(data).map_err(unparsed)?;
 
-    Ok(step.map_err(unparsed)?.accounts.to_vec())
+    args.steps.first().map(|step| step.accounts.to_vec()).ok_or_else(|| failure("no step".into()))
 }
 
 /// The position of `address` among the remaining accounts.

@@ -9,7 +9,7 @@ use intents_registry_client::{
     REGISTRY_PROGRAM, VERSION_DOCUMENT_OFFSET,
 };
 use intents_spec::chain::cluster::Cluster;
-use intents_spec::invocation::execute_args::{AccountCount, AccountSlot, ExecuteArgsWriter, StepView};
+use intents_spec::invocation::execute_args::{AccountCount, AccountSlot, ExecuteArgsView, StepView};
 use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET};
 use intents_spec::{AccountRole, Intent};
 use intents_vector_text::MessageAge;
@@ -151,7 +151,7 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str, 
         supplied: &[],
         nested: &NO_NESTED_INTENT,
     };
-    let args = ExecuteArgsWriter {
+    let args = ExecuteArgsView {
         steps: vec![step; bundle.steps],
         expires_at: EXPIRES_AT,
         issued_at: ISSUED_AT,

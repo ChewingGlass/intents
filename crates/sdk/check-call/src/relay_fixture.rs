@@ -3,7 +3,7 @@
 
 use intents_planner::{AccountMeta, Instruction, Transaction};
 use intents_spec::chain::cluster::Cluster;
-use intents_spec::invocation::execute_args::{AccountSlot, ExecuteArgsWriter};
+use intents_spec::invocation::execute_args::{AccountSlot, ExecuteArgsView};
 use intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 
 use crate::relay_payer::RELAY_BUDGET;
@@ -73,7 +73,7 @@ impl RelayFixture {
     /// `execute` with no step, whose principal is the system wallet, then `extra`.
     pub fn fee_only_execute(&self, extra: &[AccountMeta]) -> Result<Instruction, &'static str> {
         let wallet = self.wallet()?;
-        let writer = ExecuteArgsWriter {
+        let args = ExecuteArgsView {
             steps: Vec::new(),
             expires_at: 0,
             issued_at: 0,
@@ -87,7 +87,7 @@ impl RelayFixture {
         Ok(Instruction {
             program: REGISTRY_PROGRAM,
             accounts: fixed.into_iter().chain(extra.iter().copied()).collect(),
-            data: writer.instruction_data().map_err(|_| "no execute data")?,
+            data: args.instruction_data().map_err(|_| "no execute data")?,
         })
     }
 

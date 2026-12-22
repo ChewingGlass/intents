@@ -14,7 +14,7 @@ use intents_spec::{AccountRole, Address, Intent, EXECUTE};
 use crate::registry::REGISTRY_PROGRAM;
 use crate::{AccountMeta, PlanError};
 
-use super::decode::{account, decode_execute, decode_step, document, full_intent, StepPayers};
+use super::decode::{account, decode_step, decode_steps, document, full_intent, StepPayers};
 use super::message::{output_intent_messages, part, state_recipe_accounts, Labeled, OutputIntentTexts, Rendering};
 use super::movement::{movements, ReviewedMovement};
 use super::{
@@ -51,14 +51,11 @@ impl<'d> LandedCall<'d> {
     /// Each step of a call of `execute`, or none for another call. `accounts` are the call's
     /// accounts in order.
     pub fn parse(data: &'d [u8], accounts: &[Address]) -> Result<Vec<Self>, VerifyError> {
-        if !data.starts_with(&EXECUTE) {
-            return Ok(Vec::new());
-        }
+        let Some(data) = data.strip_prefix(&EXECUTE[..]) else { return Ok(Vec::new()) };
+        let args = ExecuteArgsView::parse(data).map_err(|_| VerifyError::BadExecute(0))?;
+        let steps = decode_steps(0, &args, &readonly(accounts))?;
 
-        let args = data.get(EXECUTE.len()..).map(ExecuteArgsView::parse);
-        let labels = args.and_then(Result::ok).ok_or(VerifyError::BadExecute(0))?.labels;
-
-        Ok(decode_execute(0, data, &readonly(accounts))?.into_iter().map(|step| Self::labeled(step, labels)).collect())
+        Ok(steps.into_iter().map(|step| Self::labeled(step, args.labels)).collect())
     }
 
     /// The step of a direct op, which `check_direct_v1` builds with `authority` as both payers. Its

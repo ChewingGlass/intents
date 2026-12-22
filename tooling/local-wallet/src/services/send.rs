@@ -336,7 +336,7 @@ mod signing_tests {
 #[cfg(test)]
 mod tests {
     use intents_planner::{AccountMeta, IndexedInstructionsWriter, ShieldedCircuit, ShieldedNote, VerifiedIntent};
-    use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsWriter, StepView};
+    use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsView, StepView};
     use intents_spec::wire::DocumentIdV1;
     use intents_spec::{AccountRole, ShieldedProtocol};
 
@@ -409,7 +409,7 @@ mod tests {
             supplied,
             nested: &NO_NESTED,
         });
-        let writer = ExecuteArgsWriter {
+        let args = ExecuteArgsView {
             steps: views.collect(),
             expires_at: 0,
             issued_at: 0,
@@ -425,7 +425,7 @@ mod tests {
         Instruction {
             program: REGISTRY_PROGRAM,
             accounts: accounts.map(|address| AccountMeta { address, role: AccountRole::Readonly }).collect(),
-            data: writer.instruction_data().unwrap(),
+            data: args.instruction_data().unwrap(),
         }
     }
 

@@ -89,7 +89,11 @@ pub fn intent_json(intent: &PlannedIntent) -> Value {
         "verify": intent.verify,
         "span": { "start": intent.span.start, "end": intent.span.end },
         "builderSimulations": intent.builder_simulations,
-        "labels": intent.labels.as_ref().map(|labels| json!({ "book": base58(&labels.book), "hints": labels.hints })),
+        "labels": intent.labels.as_ref().map(|labels| {
+            let hints: Vec<u16> = labels.hints.iter().map(|hint| hint.get()).collect();
+
+            json!({ "book": base58(&labels.book), "hints": hints })
+        }),
         "keptOutputs": intent
             .kept_outputs
             .iter()

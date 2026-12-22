@@ -16,10 +16,10 @@
 use std::collections::BTreeMap;
 
 use anchor_v2_testing::{Message, VersionedMessage, VersionedTransaction};
-use intents_check_call::vector::CheckDirectView;
 use intents_planner::{
     render_landed_call, Account, AccountMap, IntentDocuments, LandedCall, LandedCallStep, PlanRequest,
 };
+use intents_spec::invocation::direct_args::CheckDirectView;
 use serde_json::{json, Value};
 
 use super::labels::write_book;

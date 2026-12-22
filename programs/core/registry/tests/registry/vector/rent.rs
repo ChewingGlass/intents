@@ -69,7 +69,7 @@ fn rent_cap(plan: &Plan) -> u64 {
     let data = plan.transaction.instructions.iter().find_map(|ix| ix.data.strip_prefix(&intents_spec::EXECUTE[..]));
     let args = ExecuteArgsView::parse(data.unwrap()).unwrap();
 
-    args.steps().next().unwrap().unwrap().rent_cap
+    args.steps[0].rent_cap
 }
 
 /// The text's lines from its `Rent:` line to the end.

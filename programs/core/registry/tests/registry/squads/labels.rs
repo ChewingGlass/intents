@@ -7,6 +7,7 @@ use anchor_v2_testing::Signer;
 use intents_planner::{IntentDocuments, Plan, PlanRequest};
 use intents_registry_client as registry_client;
 use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
+use intents_spec::wire::PodU16;
 use intents_squads::{INITIATE, VOTE};
 use registry::RegistryError;
 
@@ -87,7 +88,10 @@ fn a_vector_vote_prints_the_vaults_labels_in_the_stored_transaction() {
     let book = write_book(setup, &voter, &labels).unwrap();
 
     let plan = labeled_vote(&member.squads, &fee_payer, book).unwrap();
-    assert_eq!(plan.intents[0].labels.as_ref().map(|labels| labels.hints.clone()), Some(vec![0, 1, 2, 3]));
+    assert_eq!(
+        plan.intents[0].labels.as_ref().map(|labels| labels.hints.clone()),
+        Some([0, 1, 2, 3].map(PodU16::new).to_vec())
+    );
 
     let text = member.text(&plan).unwrap();
     let read = format!(

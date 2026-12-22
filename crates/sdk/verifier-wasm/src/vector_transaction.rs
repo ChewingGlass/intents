@@ -4,8 +4,9 @@
 
 use std::num::NonZeroU64;
 
-use intents_check_call::vector::{pause_address, signature_buffer, DirectArgsView, VectorWallet};
+use intents_check_call::vector::{pause_address, signature_buffer, VectorWallet};
 use intents_planner::{json::from_base58, AccountMeta, Instruction, LandedCall, Transaction};
+use intents_spec::invocation::direct_args::DirectArgsView;
 use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::{Address, EXECUTE, REGISTRY_PROGRAM};
 use intents_vector_text::args::VerifyRequestV2;

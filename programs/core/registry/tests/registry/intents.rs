@@ -7,7 +7,7 @@ use intents_compiler::Catalog;
 use intents_engine::{Payers, Recipe, Resolution};
 use intents_planner::{AccountMap, AccountMeta, Instruction, Plan};
 use intents_program_testing::{definitions, fetch, Documents};
-use intents_spec::invocation::execute_args::{ExecuteArgsView, ExecuteArgsWriter, StepView};
+use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
 use intents_spec::AccountRole;
 
 use crate::fixture::{DocumentTarget, Organization};
@@ -113,18 +113,10 @@ pub fn with_steps<'p>(plan: &'p Plan, change: impl Fn(StepView<'p>) -> StepView<
     let execute = plan.transaction.instructions.get(position).ok_or_else(|| failure("no execute".into()))?;
     let data = execute.data.strip_prefix(&intents_spec::EXECUTE[..]).ok_or_else(|| failure("not execute".into()))?;
     let args = ExecuteArgsView::parse(data).map_err(unparsed)?;
-    let writer = ExecuteArgsWriter {
-        steps: args.steps().map(|step| step.map(&change)).collect::<Result<_, _>>().map_err(unparsed)?,
-        expires_at: args.expires_at,
-        issued_at: args.issued_at,
-        principal: args.principal,
-        relay_fee: args.relay_fee,
-        guards: args.guards().collect::<Result<_, _>>().map_err(unparsed)?,
-        labels: args.labels,
-    };
+    let changed_args = ExecuteArgsView { steps: args.steps.iter().copied().map(change).collect(), ..args };
     let mut changed = plan.clone();
     let instruction = changed.transaction.instructions.get_mut(position).ok_or_else(|| failure("no execute".into()))?;
-    instruction.data = writer.instruction_data().map_err(unparsed)?;
+    instruction.data = changed_args.instruction_data().map_err(unparsed)?;
 
     Ok(changed)
 }

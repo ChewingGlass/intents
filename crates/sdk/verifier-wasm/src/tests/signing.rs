@@ -5,7 +5,7 @@ use intents_registry_client::{
     name_hash, organization_address, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR,
     VERSION_DOCUMENT_OFFSET,
 };
-use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsWriter, StepView};
+use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsView, StepView};
 use intents_spec::{AccountRole, Intent};
 use serde_json::Value;
 
@@ -96,7 +96,7 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
         supplied: &[],
         nested: &[0; 5],
     };
-    let args = ExecuteArgsWriter {
+    let args = ExecuteArgsView {
         steps: vec![step],
         expires_at: 300,
         issued_at: 0,

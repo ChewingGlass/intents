@@ -30,9 +30,8 @@ fn planned_rent_cap(plan: &Plan) -> Result<u64, Failure> {
         execute.and_then(|at| plan.transaction.instructions.get(at)).ok_or_else(|| failure("no execute".into()))?;
     let data = execute.data.strip_prefix(&intents_spec::EXECUTE[..]).ok_or_else(|| failure("not execute".into()))?;
     let args = ExecuteArgsView::parse(data).map_err(|error| failure(format!("{error:?}")))?;
-    let step = args.steps().next().ok_or_else(|| failure("no step".into()))?;
 
-    step.map(|step| step.rent_cap).map_err(|error| failure(format!("{error:?}")))
+    args.steps.first().map(|step| step.rent_cap).ok_or_else(|| failure("no step".into()))
 }
 
 /// The length of the `BuiltV1` at the start of `data`: the one prefix that parses whole.

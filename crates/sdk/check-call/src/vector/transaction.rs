@@ -15,12 +15,12 @@ use solana_address::Address as SolanaAddress;
 use intents_planner::{AccountMeta, Instruction, Plan, PlannedIntent, PlannedLabels, SignerInput, Transaction};
 use intents_render::{base58, bundle_text, printed_text, relay_line, RelayLine, RentLine, StepText};
 use intents_spec::chain::cluster::Cluster;
-use intents_spec::invocation::execute_args::{ExecuteArgsView, ExecuteArgsWriter, LabelHintsView, StepView};
+use intents_spec::invocation::direct_args::DirectArgsView;
+use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
 use intents_spec::wire::PodU16;
 use intents_spec::{AccountRole, Address, EXECUTE, REGISTRY_PROGRAM};
 use intents_vector_text::{vector_cancel_message, vector_message_suffix, MessageAge, MessageWindow};
 
-use super::direct_args::DirectArgs;
 use super::instructions::{advance, passthrough, read, transfer, VerifyRequest, SYSVAR};
 use super::MESSAGE_PLACEHOLDER;
 use super::{pause_address, signature_buffer, VectorAddresses, VectorLane, VectorPrograms, VectorWallet};
@@ -185,10 +185,6 @@ impl<'i> ExecuteCall<'i> {
 
         Ok(())
     }
-
-    fn steps(&self) -> Result<Vec<StepView<'i>>, CallError> {
-        self.args.steps().collect::<Result<_, _>>().map_err(|error| crate::text(error).into())
-    }
 }
 
 /// What every transaction of one wallet and one set of terms shares.
@@ -220,7 +216,7 @@ impl VectorTransaction {
         let steps = plan
             .intents
             .iter()
-            .zip(call.steps()?)
+            .zip(&call.args.steps)
             .map(|(intent, step)| StepText { part: &intent.text, rent: rent_payer.line(step.rent_cap) })
             .collect::<Vec<_>>();
         let registry = build.registry_text(&steps, call.args.expires_at, plan.transaction.fee_payer, system)?;
@@ -246,7 +242,7 @@ impl VectorTransaction {
         let build = Build::new(wallet, terms);
         let [intent] = plan.intents.as_slice() else { return Err("a direct op is the only intent of its plan".into()) };
         let call = ExecuteCall::read(intent.direct.as_ref().ok_or("the intent does not run direct")?)?;
-        let [step] = call.steps()?[..] else { return Err("a direct op has one step".into()) };
+        let [step] = call.args.steps[..] else { return Err("a direct op has one step".into()) };
         let built = &plan.transaction.instructions;
         let authority = build.authority(built)?;
         let fee_payer = plan.transaction.fee_payer;
@@ -278,14 +274,15 @@ impl VectorTransaction {
         };
         let positions = step.accounts.iter().map(position).collect::<Option<Vec<u8>>>();
         let positions = positions.ok_or("a direct op names too many accounts")?;
-        let direct = DirectArgs {
-            step: StepView { accounts: &positions, ..step },
+        let direct = DirectArgsView {
+            step: StepView { accounts: &positions, rent_cap: 0, supplied: &[], ..step },
             expires_at: call.args.expires_at,
             issued_at: call.args.issued_at,
             relay_fee: terms.relay_fee.map(NonZeroU64::get),
-            labels: labels.as_ref(),
+            labels: labels.as_ref().map(PlannedLabels::view),
         }
-        .bytes()?;
+        .bytes()
+        .map_err(crate::text)?;
         let verify = build.verify(&VerifyRequest::Direct { text: &registry, direct: &direct }, &tail)?;
         let new_signers = new_signers(&intent.signer_inputs.iter().collect::<Vec<_>>(), authority, &fee_payer)?;
 
@@ -319,7 +316,7 @@ impl VectorTransaction {
             CancelPayment::Relayed(execute) => {
                 let call = ExecuteCall::read(execute)?;
                 call.require_terms(wallet.addresses.system, terms.relay_fee)?;
-                if !call.steps()?.is_empty() {
+                if !call.args.steps.is_empty() {
                     return Err("a relayed cancel runs no step".into());
                 }
 
@@ -491,10 +488,10 @@ impl PayerText {
 fn bundle_labels<'l>(labels: impl Iterator<Item = &'l PlannedLabels>) -> Option<PlannedLabels> {
     let labeled: Vec<&PlannedLabels> = labels.collect();
     let first = labeled.first()?;
-    let hints: BTreeSet<u16> = labeled.iter().flat_map(|labels| labels.hints.iter().copied()).collect();
+    let hints: BTreeSet<u16> = labeled.iter().flat_map(|labels| &labels.hints).map(|hint| hint.get()).collect();
     let owner_label = labeled.iter().find_map(|labels| labels.owner_label.clone());
 
-    Some(PlannedLabels { book: first.book, hints: hints.into_iter().collect(), owner_label })
+    Some(PlannedLabels { book: first.book, hints: hints.into_iter().map(PodU16::new).collect(), owner_label })
 }
 
 /// `planned` with the labels that the registry renders its text with. `execute` itself reads no label.
@@ -503,19 +500,9 @@ fn with_labels(
     call: &ExecuteCall<'_>,
     labels: Option<&PlannedLabels>,
 ) -> Result<Instruction, CallError> {
-    let entries: Vec<PodU16> =
-        labels.map(|labels| labels.hints.iter().copied().map(PodU16::new).collect()).unwrap_or_default();
-    let writer = ExecuteArgsWriter {
-        steps: call.steps()?,
-        expires_at: call.args.expires_at,
-        issued_at: call.args.issued_at,
-        principal: call.args.principal,
-        relay_fee: call.args.relay_fee,
-        guards: call.args.guards().collect::<Result<_, _>>().map_err(crate::text)?,
-        labels: labels.map(|labels| LabelHintsView { book: labels.book, entries: &entries }),
-    };
+    let args = ExecuteArgsView { labels: labels.map(PlannedLabels::view), ..call.args.clone() };
 
-    Ok(Instruction { data: writer.instruction_data().map_err(crate::text)?, ..planned.clone() })
+    Ok(Instruction { data: args.instruction_data().map_err(crate::text)?, ..planned.clone() })
 }
 
 /// The registry program, `first` in order, then each address of `called`, of the intents' message
@@ -673,7 +660,11 @@ mod tests {
     }
 
     fn labels(hints: &[u16], owner_label: Option<&str>) -> PlannedLabels {
-        PlannedLabels { book: Address([5; 32]), hints: hints.to_vec(), owner_label: owner_label.map(str::to_owned) }
+        PlannedLabels {
+            book: Address([5; 32]),
+            hints: hints.iter().copied().map(PodU16::new).collect(),
+            owner_label: owner_label.map(str::to_owned),
+        }
     }
 
     #[test]

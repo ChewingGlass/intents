@@ -5,7 +5,7 @@
 use alloc::vec::Vec;
 
 use super::seeds::{CHECK_DIRECT_V1, CHECK_RENDER_V1};
-use crate::invocation::execute_args::write_vec;
+use crate::invocation::write_vec;
 use crate::wire::code::wire_code;
 use crate::{Address, SpecError};
 

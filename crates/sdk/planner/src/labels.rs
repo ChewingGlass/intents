@@ -5,7 +5,9 @@
 
 use intents_engine::Chain;
 use intents_render::{printed_text, Name, NameSource};
+use intents_spec::invocation::execute_args::LabelHintsView;
 use intents_spec::registry::labels::{repeats_a_label, Labels};
+use intents_spec::wire::PodU16;
 use intents_spec::Address;
 
 use crate::PlanError;
@@ -59,11 +61,11 @@ pub(crate) fn book_owner(book: &Address, signers: &[Address]) -> Option<Address>
 /// after the text can print that label in them.
 pub(crate) fn planned_labels(book: Option<&Address>, entries: &[Name], text: &str) -> Option<PlannedLabels> {
     let names_owner = |name: &Name| name.source.book_owner() == Some(&name.address);
-    let hints: Vec<u16> = entries
+    let hints: Vec<PodU16> = entries
         .iter()
         .zip(0u16..)
         .filter(|(name, _)| text.contains(&printed_text(&name.label)) || names_owner(name))
-        .map(|(_, hint)| hint)
+        .map(|(_, hint)| PodU16::new(hint))
         .collect();
     let owner_label = entries.iter().find(|name| names_owner(name)).map(|name| name.label.clone());
 
@@ -75,19 +77,14 @@ pub(crate) fn planned_labels(book: Option<&Address>, entries: &[Name], text: &st
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlannedLabels {
     pub book: Address,
-    pub hints: Vec<u16>,
+    pub hints: Vec<PodU16>,
     pub owner_label: Option<String>,
 }
 
 impl PlannedLabels {
-    /// `execute`'s `labels` in borsh: `0`, or `1`, the book, the count of hints and
-    /// each hint.
-    pub fn check_argument(labels: Option<&Self>) -> Result<Vec<u8>, PlanError> {
-        let Some(labels) = labels else { return Ok(vec![0]) };
-        let count = crate::output_intent::borsh_len(labels.hints.len())?;
-        let hints = labels.hints.iter().flat_map(|hint| hint.to_le_bytes());
-
-        Ok([1].into_iter().chain(labels.book.0).chain(count).chain(hints).collect())
+    /// The labels as the registry takes them.
+    pub fn view(&self) -> LabelHintsView<'_> {
+        LabelHintsView { book: self.book, entries: &self.hints }
     }
 }
 
@@ -105,8 +102,7 @@ mod tests {
         let book = Address([9; 32]);
 
         let labels = planned_labels(Some(&book), &names, "transfer 1 of USDC to someone").unwrap();
-        assert_eq!(labels.hints, [0]);
-        assert_eq!(PlannedLabels::check_argument(Some(&labels)).unwrap().len(), 1 + 32 + 4 + 2);
+        assert_eq!(labels.hints, [PodU16::new(0)]);
         assert_eq!(planned_labels(Some(&book), &names, "nothing").map(|labels| labels.hints), Some(Vec::new()));
         assert!(planned_labels(None, &names, "USDC").is_none());
     }
@@ -123,7 +119,7 @@ mod tests {
 
         let labels = planned_labels(Some(&Address([9; 32])), &[name], &text).unwrap();
 
-        assert_eq!(labels.hints, [0]);
+        assert_eq!(labels.hints, [PodU16::new(0)]);
     }
 
     #[test]
@@ -135,7 +131,7 @@ mod tests {
         ];
 
         let labels = planned_labels(Some(&Address([9; 32])), &names, "transfer 1 USDC to someone").unwrap();
-        assert_eq!(labels.hints, [0, 1]);
+        assert_eq!(labels.hints, [0, 1].map(PodU16::new));
         assert_eq!(labels.owner_label.as_deref(), Some("my vault"));
         let unnamed = planned_labels(Some(&Address([9; 32])), &names[..1], "nothing").unwrap();
         assert_eq!(unnamed.owner_label, None);

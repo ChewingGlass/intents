@@ -27,23 +27,24 @@ pub(super) fn decode_all(transaction: &Transaction) -> Result<Vec<DecodedVerify<
 
 /// Each step of the `execute` at `position`, with its accounts looked up by their positions.
 pub(super) fn decode(position: usize, instruction: &Instruction) -> Result<Vec<DecodedVerify<'_>>, VerifyError> {
-    decode_execute(position, &instruction.data, &instruction.accounts)
+    let data = instruction.data.strip_prefix(&EXECUTE[..]);
+    let args = data.map(ExecuteArgsView::parse).and_then(Result::ok).ok_or(VerifyError::BadExecute(position))?;
+
+    decode_steps(position, &args, &instruction.accounts)
 }
 
-/// Each step of an `execute` whose data is `data` and whose accounts are `accounts`.
-pub(super) fn decode_execute<'t>(
+/// Each step of `args`, the arguments of an `execute` whose accounts are `accounts`.
+pub(super) fn decode_steps<'t>(
     position: usize,
-    data: &'t [u8],
+    args: &ExecuteArgsView<'t>,
     accounts: &[AccountMeta],
 ) -> Result<Vec<DecodedVerify<'t>>, VerifyError> {
-    let bad = || VerifyError::BadExecute(position);
-    let args = data.get(EXECUTE.len()..).map(ExecuteArgsView::parse).ok_or_else(bad)?.map_err(|_| bad())?;
-    let [fee_payer, rent_payer, _system, remaining @ ..] = accounts else { return Err(bad()) };
+    let [fee_payer, rent_payer, _system, remaining @ ..] = accounts else {
+        return Err(VerifyError::BadExecute(position));
+    };
     let payers = StepPayers { fee: *fee_payer, rent: *rent_payer };
 
-    args.steps()
-        .map(|step| decode_step(position, step.map_err(|_| bad())?, args.expires_at, payers, remaining))
-        .collect()
+    args.steps.iter().map(|step| decode_step(position, *step, args.expires_at, payers, remaining)).collect()
 }
 
 /// The payers that start a step's accounts.

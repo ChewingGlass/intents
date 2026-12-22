@@ -139,7 +139,7 @@ fn refuses_a_bump_that_is_not_canonical() {
     set_token_account(&mut setup.svm, &source, &mint, &setup.from.pubkey(), 500_000_000).unwrap();
     let plan = plan(&setup, "splToken.transfer", &mint, 100_000_000, &setup.from.pubkey()).unwrap();
     let execute = &plan.transaction.instructions[0].data[8..];
-    let canonical = ExecuteArgsView::parse(execute).unwrap().steps().next().unwrap().unwrap().bumps.to_vec();
+    let canonical = ExecuteArgsView::parse(execute).unwrap().steps[0].bumps.to_vec();
     assert_eq!(canonical.len(), 2);
 
     for offset in [0, 1] {

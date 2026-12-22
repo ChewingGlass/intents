@@ -43,13 +43,9 @@ pub(crate) fn rent_cap(transaction: &Transaction) -> Result<u64, ServiceError> {
         .iter()
         .filter(|instruction| instruction.program == REGISTRY_PROGRAM)
         .filter_map(|instruction| instruction.data.strip_prefix(&EXECUTE[..]));
-    let steps = executes.map(|data| ExecuteArgsView::parse(data).map_err(unparsed)).collect::<Result<Vec<_>, _>>()?;
+    let calls = executes.map(|data| ExecuteArgsView::parse(data).map_err(unparsed)).collect::<Result<Vec<_>, _>>()?;
 
-    steps
-        .iter()
-        .flat_map(ExecuteArgsView::steps)
-        .try_fold(0, |largest, step| step.map(|step| largest.max(step.rent_cap)))
-        .map_err(unparsed)
+    Ok(calls.iter().flat_map(|args| &args.steps).map(|step| step.rent_cap).max().unwrap_or(0))
 }
 
 fn refused(reason: impl Into<String>) -> ServiceError {
@@ -60,7 +56,7 @@ fn refused(reason: impl Into<String>) -> ServiceError {
 mod tests {
     use super::*;
     use intents_planner::{Budget, Instruction};
-    use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsWriter, StepView};
+    use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsView, StepView};
     use intents_spec::Address;
 
     /// An `execute` of steps with empty arguments and these rent caps.
@@ -76,7 +72,7 @@ mod tests {
             supplied: &[],
             nested: &[0; 5],
         };
-        let args = ExecuteArgsWriter {
+        let args = ExecuteArgsView {
             steps: rent_caps.iter().map(step).collect(),
             expires_at: 0,
             issued_at: 0,

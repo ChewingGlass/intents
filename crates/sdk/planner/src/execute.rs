@@ -10,7 +10,7 @@ use std::num::NonZeroU64;
 use intents_engine::{blank_private_inputs, find_program_address, Chain, Payers, Recipe, Rent};
 use intents_guards::{guarded_addresses, span_signers, Guard, GuardedAccount, Meta};
 use intents_spec::builder::RESULT_ACCOUNT_LEN;
-use intents_spec::invocation::execute_args::{AccountCount, AccountSlot, ExecuteArgsWriter, GuardView, StepView};
+use intents_spec::invocation::execute_args::{AccountCount, AccountSlot, ExecuteArgsView, GuardView, StepView};
 use intents_spec::registry::guard_hook::executor_seeds;
 use intents_spec::registry::scope::{Enforcement, Scope, GUARD_COUNTER_SEED};
 use intents_spec::{AccountRole, AccountV1, Address, Index, RecipeKind};
@@ -230,7 +230,7 @@ impl BundleTerms {
             None => Vec::new(),
         };
 
-        let writer = ExecuteArgsWriter {
+        let args = ExecuteArgsView {
             steps: steps.iter().zip(&positions).map(|(step, positions)| step.view(positions)).collect(),
             expires_at: self.expires_at,
             issued_at: self.issued_at,
@@ -255,7 +255,7 @@ impl BundleTerms {
         Ok(Instruction {
             program: REGISTRY_PROGRAM,
             accounts: fixed.into_iter().chain(remaining.0).collect(),
-            data: writer.instruction_data()?,
+            data: args.instruction_data()?,
         })
     }
 }

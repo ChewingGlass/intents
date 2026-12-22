@@ -24,11 +24,12 @@ use serde_json::{json, Value};
 use solana_signature::Signature;
 
 use intents_chain::SignedEntry;
-use intents_check_call::vector::{CheckDirectView, VectorPrograms};
+use intents_check_call::vector::VectorPrograms;
 use intents_client::json::from_base58;
 use intents_planner::{LandedCall, Name};
 use intents_registry_client::find_program_address;
 
+use intents_spec::invocation::direct_args::CheckDirectView;
 use intents_spec::Address;
 
 use crate::{Service, ServiceError};
