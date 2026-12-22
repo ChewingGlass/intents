@@ -1,9 +1,10 @@
 use anchor_lang::prelude::*;
+use intents_builder::account::is_uninitialized;
 
 use crate::error::RegistryError;
 use crate::state::buffer::{BufferAccount, BufferV1, MAX_DOCUMENT_LEN};
 use crate::state::tail::create_with_tail;
-use crate::state::{absent, BUFFER_SEED};
+use crate::state::{MaybeCreated, BUFFER_SEED};
 
 /// The first write creates the buffer at the size of the whole document, and the writer pays its
 /// rent. Each later write must come from the same writer and name the same length. The handler
@@ -16,7 +17,7 @@ pub struct WriteBuffer {
     #[account(mut)]
     pub writer: Signer,
     #[account(mut, seeds = [BUFFER_SEED, writer.address().as_ref(), &_buffer_id.to_le_bytes()], bump)]
-    pub buffer: UncheckedAccount,
+    pub buffer: MaybeCreated<BufferAccount>,
     pub system_program: Program<System>,
 }
 
@@ -43,13 +44,13 @@ pub fn write_buffer(ctx: &mut Context<WriteBuffer>, args: WriteBufferArgs<'_>) -
     let buffer_id = args.buffer_id.to_le_bytes();
     let seeds: [&[u8]; 4] = [BUFFER_SEED, writer.address().as_ref(), &buffer_id, &[ctx.bumps.buffer]];
 
-    let mut buffer = match absent(buffer.account()) {
+    let mut buffer = match is_uninitialized(buffer) {
         true => {
             let header = BufferV1 { authority: *writer.address() };
 
-            create_with_tail(buffer.account(), writer, header, document_len, &seeds)?
+            create_with_tail(buffer, writer, header, document_len, &seeds)?
         }
-        false => BufferAccount::load_mut(*buffer.account())?,
+        false => BufferAccount::load_mut(**buffer)?,
     };
     require!(buffer.authority == *writer.address() && buffer.len() == document_len, RegistryError::WrongBuffer);
 

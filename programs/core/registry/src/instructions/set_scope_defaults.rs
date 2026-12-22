@@ -9,7 +9,7 @@ use crate::instructions::change_scope::{compile_entries, maximum_age, ScopeEntry
 use crate::state::config::RegistryConfigV1;
 use crate::state::scope::{set_entries, space, ScopeDefaultsAccount};
 use crate::state::spec_header::SpecHeader;
-use crate::state::{load_or_create, CONFIG_SEED};
+use crate::state::{load_or_create, MaybeCreated, CONFIG_SEED};
 
 /// The admin writes the scope defaults at the PDA of `"scope defaults"`. The config has a fixed size
 /// and the entries do not, so the defaults are a separate account.
@@ -21,7 +21,7 @@ pub struct SetScopeDefaults {
     pub admin: Signer,
     /// Created or resized here.
     #[account(mut, seeds = [SCOPE_DEFAULTS_SEED], bump)]
-    pub defaults: UncheckedAccount,
+    pub defaults: MaybeCreated<ScopeDefaultsAccount>,
     pub system_program: Program<System>,
 }
 
@@ -38,8 +38,7 @@ pub fn set_scope_defaults(ctx: &mut Context<SetScopeDefaults>, args: SetScopeDef
     let accounts = &ctx.accounts;
     let seeds = [SCOPE_DEFAULTS_SEED, &[ctx.bumps.defaults]];
     let size = space::<SpecHeader<ScopeDefaultsHeader>>(entries.len())?;
-    let mut defaults: ScopeDefaultsAccount =
-        load_or_create(accounts.defaults.account(), &accounts.admin, size, &seeds)?;
+    let mut defaults = load_or_create(&accounts.defaults, &accounts.admin, size, &seeds)?;
 
     *defaults = ScopeDefaultsHeader { version: SCOPE_DEFAULTS_VERSION, reserved: Reserved::ZERO, maximum_age }.into();
 

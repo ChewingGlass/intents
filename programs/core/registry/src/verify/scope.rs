@@ -5,6 +5,7 @@ use core::cmp::Ordering;
 use intents_spec::{BaseType, Interface, ValueRef, ValueType};
 
 use anchor_lang::prelude::*;
+use intents_builder::account::is_uninitialized;
 use intents_engine::Recipe;
 use intents_spec::invocation::cursor::ByteCursor;
 use intents_spec::registry::scope::{own_scope_seeds, Enforcement, GuardTarget, ScopeEntry, ScopeLimit, ScopeOp};
@@ -14,7 +15,7 @@ use intents_spec::{Address as SpecAddress, InputV1, MessageAge};
 
 use crate::error::RegistryError;
 use crate::state::scope::ScopeAccount;
-use crate::state::{absent, spec_address, ProgramHasher};
+use crate::state::{spec_address, ProgramHasher};
 
 /// The scope that rules a principal: its own scope, or the scope that its own scope follows. It
 /// holds no borrow, so a CPI can pass the scope account.
@@ -56,7 +57,7 @@ pub fn governing(
         .ok_or(RegistryError::InvalidScope)?;
     let own = find(&own_address).ok_or(RegistryError::ScopeMissing)?;
 
-    if absent(&own) {
+    if is_uninitialized(&own) {
         return Ok(None);
     }
 

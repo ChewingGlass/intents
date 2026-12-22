@@ -19,8 +19,11 @@ pub mod validated;
 pub mod version;
 pub mod wire;
 
+use core::marker::PhantomData;
+
 use anchor_lang::accounts::AccountInitialize;
 use anchor_lang::prelude::*;
+use intents_builder::account::{is_uninitialized, AccountKind, Loaded};
 
 use crate::error::RegistryError;
 use wire::SemverV1;
@@ -37,23 +40,33 @@ impl intents_spec::NameHasher for ProgramHasher {
     }
 }
 
-/// Whether no account exists at the address of `view`.
-pub(crate) fn absent(view: &AccountView) -> bool {
-    // allow-account-check: Anchor has no type for an address that may hold no account
-    view.data_len() == 0 && view.owned_by(&System::id())
+/// An account that the Anchor type `A` loads.
+pub struct LoadsAs<A>(PhantomData<A>);
+
+impl<A: AnchorAccount> AccountKind for LoadsAs<A> {
+    fn matches(account: &AccountView) -> bool {
+        A::load(*account).is_ok()
+    }
 }
 
-/// The account of `view`, created with `space` bytes when it is absent. Anchor's `init_if_needed`
-/// refuses an existing account whose size differs from `space`.
+/// An `A`, or an address where no program created an account yet.
+pub type MaybeCreated<A> = Loaded<Option<LoadsAs<A>>>;
+
+pub(crate) fn created<A: AnchorAccount>(account: &MaybeCreated<A>) -> Result<Option<A>> {
+    (!is_uninitialized(account)).then(|| A::load(**account)).transpose()
+}
+
+/// The account, created with `space` bytes when no program created it yet. Anchor's
+/// `init_if_needed` refuses an existing account whose size differs from `space`.
 pub(crate) fn load_or_create<A: AccountInitialize + AnchorAccount>(
-    view: &AccountView,
+    account: &MaybeCreated<A>,
     payer: &Signer,
     space: usize,
     seeds: &[&[u8]],
 ) -> Result<A> {
-    match absent(view) {
-        true => create(view, payer, space, seeds),
-        false => A::load_mut(*view),
+    match is_uninitialized(account) {
+        true => create(account, payer, space, seeds),
+        false => A::load_mut(**account),
     }
 }
 

@@ -10,7 +10,7 @@ use crate::state::organization::OrganizationV1;
 use crate::state::tail::create_with_tail;
 use crate::state::version::{version_id, CircuitV1, ImplementationV1, InterfaceV1, InterfaceVersion};
 use crate::state::wire::{PodBool, PodU64, SemverV1};
-use crate::state::{absent, spec_address, stored_version, ProgramHasher, INDEX_SEED};
+use crate::state::{created, spec_address, stored_version, MaybeCreated, ProgramHasher, INDEX_SEED};
 
 /// Publishes the document in `buffer` as a new version of `index`, and closes the buffer. The head
 /// does not move. `interface_index` and `interface_version` are the interface's index and the
@@ -25,7 +25,7 @@ pub struct Publish {
     pub organization: Account<OrganizationV1>,
     /// The document's index. The first version creates it.
     #[account(mut)]
-    pub index: UncheckedAccount,
+    pub index: MaybeCreated<IndexAccount>,
     #[account(mut, close = buffer_writer)]
     pub buffer: BufferAccount,
     /// Receives the rent of the buffer.
@@ -81,7 +81,7 @@ pub fn publish(ctx: &mut Context<Publish>, document_hash: [u8; 32]) -> Result<()
     require!(anchor_lang::sha256(document) == document_hash, RegistryError::WrongDocumentHash);
 
     let published = accounts.check_document(document)?;
-    match existing_index(&accounts.index)? {
+    match created(&accounts.index)? {
         Some(index) => check_unpublished(&Index::of(&index)?, &published.version)?,
         None => accounts.create_index(&published.target)?,
     }
@@ -89,7 +89,7 @@ pub fn publish(ctx: &mut Context<Publish>, document_hash: [u8; 32]) -> Result<()
     let publish_slot = Clock::get()?.slot;
     accounts.create_version(&published.target, &published.version, publish_slot, document)?;
 
-    let mut index = IndexAccount::load_mut(*accounts.index.account())?;
+    let mut index = IndexAccount::load_mut(*accounts.index)?;
 
     index::insert_version(&mut index, &accounts.payer, published.entry(publish_slot))
 }
@@ -117,19 +117,15 @@ fn published_interface(version: &InterfaceVersion) -> Result<Interface<'_>> {
 }
 
 /// The update authority publishes to an index. Only the organization authority creates one.
-fn may_publish(organization: &Account<OrganizationV1>, index: &UncheckedAccount, signer: &Address) -> Result<bool> {
-    Ok(match existing_index(index)? {
+fn may_publish(
+    organization: &Account<OrganizationV1>,
+    index: &MaybeCreated<IndexAccount>,
+    signer: &Address,
+) -> Result<bool> {
+    Ok(match created(index)? {
         Some(index) => organization.authorizes(&index.update_authority, signer),
         None => *signer == organization.authority,
     })
-}
-
-/// The index, or `None` before the first version creates it.
-fn existing_index(index: &UncheckedAccount) -> Result<Option<IndexAccount>> {
-    match absent(index.account()) {
-        true => Ok(None),
-        false => IndexAccount::load(*index.account()).map(Some),
-    }
 }
 
 /// The kind that the document's header states. The kind's own parse checks the rest.
@@ -219,7 +215,7 @@ impl Publish {
         let seeds: [&[u8]; 5] = [INDEX_SEED, &kind_seed, organization.as_ref(), &target.name_hash, &bump];
         let new = VersionIndexV1::new(target.kind, organization, target.name_hash, Address::default());
 
-        create_with_tail(self.index.account(), &self.payer, VersionIndexV1 { interface, ..new }, 0, &seeds)?;
+        create_with_tail(&self.index, &self.payer, VersionIndexV1 { interface, ..new }, 0, &seeds)?;
 
         Ok(())
     }
@@ -228,7 +224,7 @@ impl Publish {
     /// new version must keep the layout of the version below it, and the version above it must keep
     /// the new one's.
     fn check_neighbours(&self, target: &Target, interface: &Interface<'_>) -> Result<()> {
-        let Some(index) = existing_index(&self.index)? else { return Ok(()) };
+        let Some(index) = created(&self.index)? else { return Ok(()) };
         let neighbours = Index::of(&index)?.neighbours(&stored_version(&interface.id().version));
         let lower = self.neighbour(target, neighbours.lower, self.lower_version.as_ref())?;
         let higher = self.neighbour(target, neighbours.higher, self.higher_version.as_ref())?;
@@ -285,7 +281,7 @@ impl Publish {
     fn check_implements(&self, implementation: &Implementation<'_>) -> Result<()> {
         let interface_index = self.interface_index.as_ref().ok_or(RegistryError::WrongAccount)?;
 
-        if let Some(index) = existing_index(&self.index)? {
+        if let Some(index) = created(&self.index)? {
             require!(index.interface == *interface_index.address(), RegistryError::WrongAccount);
         }
 
@@ -307,7 +303,7 @@ impl Publish {
 
     fn policy_approves(&self, tier: u8) -> Result<bool> {
         let interface_index = self.interface_index.as_ref().ok_or(RegistryError::WrongAccount)?;
-        let Some(implementation) = existing_index(&self.index)? else { return Ok(false) };
+        let Some(implementation) = created(&self.index)? else { return Ok(false) };
 
         Ok(Index::of(interface_index)?.policy_approves(self.index.address(), &Index::of(&implementation)?, tier))
     }

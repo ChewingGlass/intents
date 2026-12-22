@@ -3,7 +3,7 @@ use intents_spec::registry::labels::{LabelsHeaderV1, HEADER_LEN, LABELS_SEED};
 
 use crate::error::RegistryError;
 use crate::state::labels::{self, LabelsAccount};
-use crate::state::{load_or_create, spec_address};
+use crate::state::{load_or_create, spec_address, MaybeCreated};
 
 /// The list is the PDA of `owner` and the name's hash. A user's book has the user as `owner` and the
 /// hash of the empty name. An organization's list has the organization account as `owner`.
@@ -20,7 +20,7 @@ pub struct AddLabels {
     pub owner: UncheckedAccount,
     /// Created here when it is missing, because a list grows past any size that `init` fixes.
     #[account(mut, seeds = [LABELS_SEED, owner.address().as_ref(), _args.name_hash.as_ref()], bump)]
-    pub labels: UncheckedAccount,
+    pub labels: MaybeCreated<LabelsAccount>,
     pub system_program: Program<System>,
 }
 
@@ -43,7 +43,7 @@ pub fn add_labels(ctx: &mut Context<AddLabels>, args: ChangeLabelsArgs) -> Resul
 
     let owner = accounts.owner.address();
     let seeds: [&[u8]; 4] = [LABELS_SEED, owner.as_ref(), &args.name_hash, &[ctx.bumps.labels]];
-    let mut list: LabelsAccount = load_or_create(accounts.labels.account(), &accounts.payer, HEADER_LEN, &seeds)?;
+    let mut list = load_or_create(&accounts.labels, &accounts.payer, HEADER_LEN, &seeds)?;
     *list = LabelsHeaderV1 {
         authority: spec_address(owner),
         owner: spec_address(owner),
