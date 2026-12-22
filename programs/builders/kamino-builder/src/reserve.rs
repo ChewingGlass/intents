@@ -32,21 +32,16 @@ pub(crate) fn listed(reserve: &AccountView) -> Result<Ref<'_, ReserveV1>, Progra
     read(reserve).ok_or(ProgramError::InvalidAccountData)
 }
 
-/// The tokens that the vault's collateral in `reserve` redeems for.
+/// The tokens that the vault's collateral in `reserve` redeems for, as klend prices collateral: what
+/// the reserve holds and lends, less its fees, for each collateral token.
 pub(crate) fn invested(allocation: &VaultAllocation, reserve: &Reserve) -> Option<u128> {
-    redeemable(allocation.ctoken_allocation, reserve)
-}
-
-/// The tokens that `collateral` of `reserve` redeems for, as klend prices collateral: what the
-/// reserve holds and lends, less its fees, for each collateral token.
-pub(crate) fn redeemable(collateral: u64, reserve: &Reserve) -> Option<u128> {
     let supply = reserve.collateral.mint_total_supply;
 
     if supply == 0 {
         return Some(0);
     }
 
-    u128::from(collateral).checked_mul(total_liquidity(reserve)?)?.checked_div(u128::from(supply))
+    u128::from(allocation.ctoken_allocation).checked_mul(total_liquidity(reserve)?)?.checked_div(u128::from(supply))
 }
 
 /// What the vault can withdraw from `reserve` now: its invested tokens, at most the liquidity that

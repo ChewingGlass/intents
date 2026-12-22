@@ -288,8 +288,8 @@
     "facets": "0b3dd4f768eaab7d3204201ab137816516bcce222290832829edeadedacf39c8"
   },
   "chewing.glass/kamino.lend.vault.position": {
-    "version": "1.0.4",
-    "sha256": "f78a9624faf84995cc5dc254de7aa185ee1a0ddcb8e28f3abdcba6e56cb96e7d",
+    "version": "1.0.5",
+    "sha256": "bbe8811a7118c0c2cb720ad27727b18e353611560be42ee9b7a1a54e6cad8fed",
     "implements": "chewing.glass/vault.position@^1.2",
     "facets": "a0375c70dfab59dd1614444148f9d6b719fd667955b5942b8428099795bf713b"
   },
