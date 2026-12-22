@@ -42,7 +42,7 @@ const VECTOR_SQUADS_EXECUTE: &str = include_str!("fixtures/vector-squads-execute
 const VECTOR_SQUADS_EXECUTE_ACCOUNTS: &str = include_str!("fixtures/vector-squads-execute-accounts.json");
 /// The wallet that approved, and the multisig's vault and the recipient that its book labels.
 const VOTER: &str = "2ESBwPXT3iZsAGjTBzRx3vYEMqowSRms6SCk55PVV4dL";
-const MULTISIG_VAULT: &str = "6LyQy7BNMQiBEndTdq2qN5YfyoW9JoeqyJYSH6UT8SGo";
+const MULTISIG_VAULT: &str = "7tnQjfz7FNXdJsAynhBmo4mn1HpzMEKcnRpYPmZN9rwt";
 const RECIPIENT: &str = "1117mWrzzrZr312ebPDHu8tbfMwFNvCvMbr6WepCNG";
 /// The address that the registry's tests load the text verifier at, `text_ed25519::ID`
 /// (`3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM`).
@@ -224,8 +224,8 @@ fn a_nested_intent_prints_the_labels_of_its_parents_text_only_when_they_are_prov
     assert!(unlabeled.text.contains(MULTISIG_VAULT) && unlabeled.text.contains(RECIPIENT), "{}", unlabeled.text);
 }
 
-/// The step of a direct op is in the `check_direct_v1` of its `Verify`, and its text prints the
-/// stored transfer. The stored `execute` that Squads runs is a call of its own, which the wallet did
+/// The step of a direct op is in the `check_direct_v1` of its `Verify`, and its text names the
+/// transaction and not the stored transfer. The stored `execute` that Squads runs is a call of its own, which the wallet did
 /// not sign.
 #[test]
 fn a_direct_op_renders_from_the_check_of_its_verify() {
@@ -236,8 +236,7 @@ fn a_direct_op_renders_from_the_check_of_its_verify() {
     let text = |call: &IntentCall<'_>| recorded_from(&call.call, VECTOR_SQUADS_EXECUTE_ACCOUNTS).rendered.text;
 
     assert_eq!(by_verifier, [true, false]);
-    assert!(text(&execute).contains("execute tx 2 of"), "{}", text(&execute));
-    assert!(text(&execute).contains("transfer 1 SOL from treasury to Bob"), "{}", text(&execute));
+    assert!(text(&execute).ends_with("execute tx 2 of \"Ops multisig\" as \"my vault\""), "{}", text(&execute));
     assert!(text(&stored).starts_with("chewing.glass/system.token.transfer@"), "{}", text(&stored));
 }
 
