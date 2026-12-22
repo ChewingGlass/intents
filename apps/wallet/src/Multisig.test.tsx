@@ -184,7 +184,7 @@ describe("the multisig page", () => {
       description: "a stored transaction that the builder cannot read",
       reading: {
         kind: "stale" as const,
-        reason: "an instruction of the stored transaction is outside every checked segment",
+        reason: "a Squads account has data that the builder cannot read",
       },
       approvals: [VAULT],
       voting: { kind: "known" as const, rejected: [], executable: true },
@@ -225,7 +225,7 @@ describe("the multisig page", () => {
 
     expect(markup).toContain("#3 <span>A stored transaction that the builder cannot read</span>");
     expect(markup).toContain(
-      "It cannot execute. The builder cannot read its checks: an instruction of the stored transaction is outside every checked segment."
+      "It cannot execute. The builder cannot read its transaction: a Squads account has data that the builder cannot read."
     );
     expect(markup).toContain("Cannot execute");
     expect(markup).not.toContain("Ready to execute");

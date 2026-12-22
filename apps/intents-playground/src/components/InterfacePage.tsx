@@ -9,10 +9,10 @@ import {
 } from "@intents/client/service";
 import type { Wallet } from "@/api";
 import { WalletSelect } from "@/components/Field";
-import { InputField, IntentJsonField } from "@/components/InputField";
+import { InputField } from "@/components/InputField";
 import { PrivacyRing } from "@/components/PrivacyRing";
 import { WalletMenu } from "@/components/WalletMenu";
-import { type FormValues, outputIntentKey } from "@/intent";
+import type { FormValues } from "@/intent";
 import type { Suggestion } from "@/labels";
 import { useImplementationVersion } from "@/queries";
 import { type Rendered, useRendered } from "@/rendered";
@@ -78,21 +78,6 @@ export function InterfacePage(props: Props) {
               onChange={props.onValue}
             />
           ))}
-          {document.outputs
-            .filter((output) => output.type === "intent")
-            .map((output) => (
-              <details key={output.name} className="options">
-                <summary>Override what {output.name} holds</summary>
-                <IntentJsonField
-                  id={`outputIntent-${output.name}`}
-                  label={`${output.name} (outputIntent)`}
-                  tag="intent output"
-                  value={values[outputIntentKey(output.name)] ?? ""}
-                  hint="The service reads the intent from the transaction's proposal. Set it only for a transaction proposed outside intents, with `rentPayer`, such as the multisig's vault. The registry checks it against the output."
-                  onChange={(text) => props.onValue(outputIntentKey(output.name), text)}
-                />
-              </details>
-            ))}
           {!document.read && (
             <WalletSelect
               id="fee-payer"

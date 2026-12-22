@@ -1,7 +1,7 @@
 // Every way a devnet call fails. `DevnetError` carries one failure, and `describe` must name each
 // kind, so a new kind with no message breaks the build.
 
-/// A builder's refusal, such as the Squads builder's `uncovered`, with its code and its message.
+/// A builder's refusal, such as the Squads builder's `unchecked`, with its code and its message.
 export interface BuilderRefusal {
   code: string;
   message: string;

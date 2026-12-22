@@ -66,17 +66,17 @@ export function StepRows({ step, recipe }: { step: SignStep; recipe: Recipe | nu
   );
 }
 
-/// The intent of each stored transaction that the step votes on, which the service read from the
-/// transaction's first stored check. The signer's message shows what it does.
+/// The intent of each stored transaction that the step votes on, which the service read from its
+/// stored `execute`. The signer's message shows what it does.
 export function ProposedAs({ step }: { step: SignStep }) {
-  const found = step.intents.flatMap((planned) => planned.foundOutputIntents ?? []);
+  const found = step.intents.flatMap((planned) => planned.foundStoredExecute ?? []);
 
-  return found.map((outputIntent) => (
-    <details key={JSON.stringify(outputIntent)} className="inside">
+  return found.map(({ data, intent }) => (
+    <details key={data} className="inside">
       <summary>
-        Proposed as {outputIntent.interface} through {outputIntent.implementation}
+        Proposed as {intent.interface} through {intent.implementation}
       </summary>
-      <JsonView value={outputIntent} />
+      <JsonView value={intent} />
     </details>
   ));
 }

@@ -229,8 +229,7 @@ function UnnamedReason({ reading }: { reading: ProposalReading }): ReactElement 
     case "stale":
       return (
         <p className="type-body-xs text-danger">
-          It cannot execute. The builder cannot read its checks: {reading.reason}. A transaction
-          that an earlier version of the programs stored can hold checks that they no longer run.
+          It cannot execute. The builder cannot read its transaction: {reading.reason}.
         </p>
       );
     case "unread":

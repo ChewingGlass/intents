@@ -24,8 +24,8 @@ export interface DescribedProposal {
   addresses: string[];
 }
 
-/// A stored transaction that the builder refuses to read, such as one that an earlier version of
-/// the programs stored. The builder builds no approval or execution of it.
+/// A stored transaction that the builder refuses to read, such as one with data that it does not
+/// know. The builder builds no approval or execution of it.
 export interface StaleProposal {
   kind: "stale";
   reason: string;

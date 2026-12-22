@@ -28,7 +28,7 @@ const proposal = (status: string, approvals: string[]): Proposal => ({
 
 const stale = (status: string, approvals: string[]): Proposal => ({
   ...proposal(status, approvals),
-  reading: { kind: "stale", reason: "an instruction is outside every checked segment" },
+  reading: { kind: "stale", reason: "a Squads account has data that the builder cannot read" },
 });
 
 const rejectedBy = (voter: string): Proposal => ({

@@ -6,9 +6,7 @@ import { readMultisig } from "@/devnet/multisig-reading";
 import type { OfferedRead, ReadOutputs } from "@/devnet/reads";
 import { serviceCall } from "@/devnet/service-call";
 
-// The devnet multisig "Ops" after the post-quantum upgrade. Squads stored its transaction 3 before
-// the upgrade, and the builder refuses to read it. The Squads builder pins these bytes in
-// `programs/builders/squads-builder/src/segments.rs`.
+// The devnet multisig "Ops", with a stored transaction 3 that the builder refuses to read.
 
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const OPS = "FCr6FRnrhVRFoz35b8P4MUcry1mwBcJXHMMu5YgpEshD";
@@ -25,10 +23,17 @@ const SQUADS_V4 = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
 const OPS_DATA = `4HR5ukShT+wTdgdQD5acJg/hj7MPD1i9VxUZTu8/TeFEmcBPAG9JdAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAwAAAAAAAAAAAAAAAAAAAAD+AgAAAG9yvJAfB8NI3b1TM4YUYbxgp7C+NScVM+qm2r/huA8AB9TIkClV3Ur0zjTuK3yNd4wgkwnumyA0U1xDnf1gBWRYBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`;
 
 const ANOTHER_TRANSACTION = "11111111111111111111111111111112";
+const UNCHECKED_TRANSACTION = "11111111111111111111111111111113";
 
-const UNCOVERED = {
-  code: "uncovered",
-  message: "an instruction of the stored transaction is outside every checked segment",
+const BAD_ACCOUNT = {
+  code: "badAccount",
+  message: "a Squads account has data that the builder cannot read",
+};
+
+const UNCHECKED = {
+  code: "unchecked",
+  message:
+    "the transaction does not store one registry execute, so it was proposed outside the registry",
 };
 
 const STATE: ReadOutputs = {
@@ -97,8 +102,8 @@ describe("readMultisig", () => {
 
   it("keeps the multisig when the builder refuses a stored transaction, and marks it stale", async () => {
     storedIntent.mockRejectedValueOnce(
-      await serviceFailure(`the builder refused: uncovered: ${UNCOVERED.message}`, {
-        refusal: UNCOVERED,
+      await serviceFailure(`the builder refused: badAccount: ${BAD_ACCOUNT.message}`, {
+        refusal: BAD_ACCOUNT,
       })
     );
 
@@ -111,7 +116,7 @@ describe("readMultisig", () => {
         index: "3",
         transaction: TRANSACTION_3,
         description: "a stored transaction that the builder cannot read",
-        reading: { kind: "stale", reason: UNCOVERED.message },
+        reading: { kind: "stale", reason: BAD_ACCOUNT.message },
       }),
     ]);
   });
@@ -121,7 +126,7 @@ describe("readMultisig", () => {
     storedIntent
       .mockRejectedValueOnce(await serviceFailure("the RPC call failed", null))
       .mockResolvedValueOnce({
-        intent: { interface: "a/b@1", display: "send 1 SOL", matches: true },
+        intent: { interface: "a/b@1", display: "send 1 SOL" },
       });
 
     const first = await readMultisig(OPS, NOTHING_OFFERED);
@@ -129,5 +134,21 @@ describe("readMultisig", () => {
 
     expect(first.proposals[0]?.reading).toEqual({ kind: "unread", reason: "the RPC call failed" });
     expect(second.proposals[0]?.description).toBe("send 1 SOL");
+  });
+
+  it("names a transaction that is not one `execute` as proposed outside the registry", async () => {
+    proposals.mockReturnValue({ ...PROPOSALS, transactions: [UNCHECKED_TRANSACTION] });
+    storedIntent.mockRejectedValueOnce(
+      await serviceFailure(`the builder refused: unchecked: ${UNCHECKED.message}`, {
+        refusal: UNCHECKED,
+      })
+    );
+
+    const multisig = await readMultisig(OPS, NOTHING_OFFERED);
+
+    expect(multisig.proposals[0]).toMatchObject({
+      description: "a transaction proposed outside the registry",
+      reading: { kind: "described", addresses: [] },
+    });
   });
 });

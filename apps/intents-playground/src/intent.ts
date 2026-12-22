@@ -45,20 +45,6 @@ export function intentInputs(
   return Object.fromEntries(entries);
 }
 
-/// The form key of the output intent of an intent output.
-export function outputIntentKey(output: string): string {
-  return `outputIntent:${output}`;
-}
-
-/// The output intent of each intent output that the form holds, as JSON, in the order of the outputs.
-function outputIntents(document: InterfaceDocument, values: FormValues): (object | string)[] {
-  return document.outputs
-    .filter((output) => output.type === "intent")
-    .map((output) => (values[outputIntentKey(output.name)] ?? "").trim())
-    .filter((text) => text !== "")
-    .map(parsed);
-}
-
 /// `chewing.glass/token.transfer@^1` for version `1.2.0`.
 export function caretRange(id: string, version: string): string {
   return `${id}@^${version.split(".")[0]}`;
@@ -77,9 +63,6 @@ export function intentJson(
     implementation:
       implementation === null ? null : caretRange(implementation.id, implementation.version),
     inputs: intentInputs(document, values),
-    ...(outputIntents(document, values).length > 0
-      ? { outputIntents: outputIntents(document, values) }
-      : {}),
   };
 }
 

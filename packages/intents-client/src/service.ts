@@ -102,8 +102,8 @@ export function boundImplementation(binding: string | ReadBinding): string {
 export type PostCondition = Record<string, unknown>;
 
 /// An output, and the kind of label that a client keeps for its address, such as
-/// `multisig`. An `intent` output can name the read output that gives its output intent,
-/// which the service fills. A read's `intent` output names its rent payer.
+/// `multisig`. An `intent` output can name in `from` the read output that gives its stored
+/// `execute`, which the service fills.
 export interface InterfaceOutput {
   name: string;
   type: string | { array: string };
@@ -312,14 +312,17 @@ export interface PlannedInstruction {
   data: string;
 }
 
-/// The output intent of an intent output, which the service read through the read that the interface
-/// names for the output (`DESIGN.md`, 4.21). Its amounts are in base units.
-export interface FoundOutputIntent {
-  interface: string;
-  implementation: string;
-  inputs: Record<string, unknown>;
-  options: Record<string, boolean>;
-  rentPayer: string;
+/// The stored `execute` of an intent output, which the service read through the read that the
+/// interface names for the output (`DESIGN.md`, 4.21). `data` is its instruction data in hex, and a
+/// request states it as `storedExecute`. `intent` is what it runs, with its amounts in base units.
+export interface FoundStoredExecute {
+  data: string;
+  intent: {
+    interface: string;
+    implementation: string;
+    inputs: Record<string, unknown>;
+    display: string | null;
+  };
 }
 
 /// `instructions` and `computeBudget` are absent for a provider's signed transaction. `transaction`
@@ -339,9 +342,8 @@ export interface Plan {
     verify: number | null;
     span: { start: number; end: number };
     builderSimulations: number;
-    /// The output intents that the request did not hold, which the service read from the stored
-    /// transaction's first check.
-    foundOutputIntents?: FoundOutputIntent[];
+    /// Present when the request did not state the stored `execute` and the service read it.
+    foundStoredExecute?: FoundStoredExecute;
   }[];
   request: unknown;
   signers: { address: string; role: string }[];

@@ -26,7 +26,7 @@ describe("serviceCall", () => {
   });
 
   it("keeps a builder's refusal code", async () => {
-    const refusal = { code: "uncovered", message: "an instruction is outside every segment" };
+    const refusal = { code: "expired", message: "the expiry of the proposal has passed" };
     const refused = new ServiceError(422, "plan", "the builder refused", { refusal });
 
     const failure = await serviceCall(() => Promise.reject(refused)).catch((error: unknown) =>

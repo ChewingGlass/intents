@@ -67,7 +67,7 @@ export function VectorAccount() {
             size="sm"
           />
           <p className="type-body-sm text-subtle">
-            <Ticks text="A bunker votes as a Squads member. The stored `verify_intent_v1` check runs again at execute." />
+            <Ticks text="A bunker votes as a Squads member. The proposal stores the registry's `execute`, which checks the intent again when it runs." />
           </p>
         </section>
       </div>
