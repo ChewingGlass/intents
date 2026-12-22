@@ -1884,6 +1884,37 @@ hash of each document layout next to the version byte, so CI fails on a layout c
 decision. The first release of the version byte `1` deploys to fresh registry state, because earlier
 builds wrote documents with another layout under the same byte.
 
+**Later sources of a landed output (not built).** A chained input reads a landed output that the
+registry measures as a balance increase. Some values are in no balance, such as a debt or a
+position's liquidity. An intent that needs one adds a source, in this order of preference:
+
+1. A `computed` source, which names a node of the implementation's compute nodes (4.20). It needs
+   `field`, `sub`, and one new node that reads a field before the step runs. `ensure` and `equals`
+   already express a check of the account's discriminator, and `field` already names the owner
+   program.
+2. The return data of the step's program.
+3. A value that the builder reports in one more CPI after the step.
+
+Token and SOL amounts stay measured increases. A computed value can name a whole balance, and the
+next step could then spend what the owner held before.
+
+These rules let a source arrive with no change to a published document, a stored `execute`, or a
+verifier program:
+
+- A source is a variant of `LandedSource`, and a node is a variant of `ComputeNode`. A new variant
+  keeps the size of its entry and never takes the tag of another variant. The spec version stays `1`.
+- `ChainedInputV1` names a step and an output, and not the kind of the source. JSON does the same
+  with `{ "from": { "intent", "output" } }`. So a new source changes neither.
+- A computed value has no inflow that gives it a minimum. The amount that the intent states is then
+  the maximum, and the signed text says `at most`. A measured increase keeps `at least`. The source
+  selects the rule, so `execute` needs no new argument.
+- `publish` must refuse a `landed` binding whose source it does not know. Otherwise a document from
+  before the upgrade gets a meaning that no check saw. `publish` must do this before the first
+  release of chaining.
+- An older client refuses a document that holds a new variant, and still reads every other document.
+  Upgrade the registry, the service, and the wallet first. Publish a definition that uses the new
+  source after that.
+
 **Value types.** `u8` to `u128`, `i8` to `i128`, `bool`, `address`, `mint`, `string`, `bytes`, and
 arrays of them, and `intent` (4.7). An `intent` input is an intent that the signer states, at most
 one for each interface. An `intent` output is one that the recipe's accounts hold. In JSON an
