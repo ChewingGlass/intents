@@ -287,6 +287,36 @@ fn a_claim_of_another_scope_or_principal_fails() {
 }
 
 #[test]
+fn an_account_of_another_scope_or_wallet_is_refused() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let head = harness.head(1, &[], 0).unwrap();
+    let before = harness.before(&head, &[step(1, 1)], &[]);
+    let after = harness.after(&head, &[]);
+
+    for field in [1, 4] {
+        let mut wrong_before = before.clone();
+        wrong_before.accounts[field].pubkey = Address::new_unique();
+        assert!(refused_with(&harness.send(&[wrong_before]), "InvalidArgument"));
+
+        let mut wrong_after = after.clone();
+        wrong_after.accounts[field].pubkey = Address::new_unique();
+        assert!(refused_with(&harness.send(&[before.clone(), wrong_after]), "InvalidArgument"));
+    }
+
+    harness.send(&[before, after]).unwrap();
+    let scope = core::mem::replace(&mut harness.scope, Address::new_unique());
+    let counter = counter_address(&scope, &harness.principal.pubkey());
+    let accounts = vec![
+        AccountMeta::new_readonly(harness.principal.pubkey(), true),
+        AccountMeta::new_readonly(harness.scope, false),
+        AccountMeta::new(counter, false),
+    ];
+    let data = [scope_guard::SCHEDULE.as_slice(), &[1; 32], &60_u32.to_le_bytes()].concat();
+    let schedule = Instruction { program_id: scope_guard::ID, accounts, data };
+    assert!(refused_with(&harness.send(&[schedule]), "InvalidArgument"));
+}
+
+#[test]
 fn the_after_hook_needs_an_open_before_hook() {
     let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
     let after = harness.after(&harness.head(1, &[], 0).unwrap(), &[]);
