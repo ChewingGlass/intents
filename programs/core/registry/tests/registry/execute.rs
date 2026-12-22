@@ -338,6 +338,25 @@ impl Transfer {
     }
 }
 
+/// The implementation's address table holds the System program, and its `invokesOnly` does not. The
+/// planner refuses the plan, so the step states the transfer itself.
+#[test]
+fn execute_refuses_a_static_call_that_invokes_only_does_not_list() {
+    let memo_only = definitions::SYSTEM_TRANSFER.replace(
+        r#""postConditions": ["#,
+        r#""postConditions": [{ "invokesOnly": ["MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"] },"#,
+    );
+    let mut setup = Transfer::new(Box::leak(memo_only.into_boxed_str())).unwrap();
+    let text = setup.intent("system.token.transfer", &system_program(), SOL);
+    let transfer = crate::intents::system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
+    let step = setup.supplied_step(&text, vec![transfer], false).unwrap();
+    let bundle = setup.bundle(&[step]).unwrap();
+
+    let failed = setup.send(&bundle).unwrap_err();
+
+    assert!(failed.is(RegistryError::ProgramNotListed), "{failed}");
+}
+
 #[test]
 fn execute_runs_a_static_transfer() {
     let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();

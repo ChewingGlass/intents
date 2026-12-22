@@ -15,7 +15,7 @@ use intents_engine::Chain;
 use intents_spec::values::mint::{NATIVE_MINT, NATIVE_MINT_DECIMALS};
 use intents_spec::wire::ImplementationAddresses;
 use intents_spec::PostConditionV1;
-use intents_spec::{Address, Check, Range, RecipeKind, SpecError, ValueRef, REGISTRY_PROGRAM};
+use intents_spec::{Address, Check, Range, RecipeKind, ValueRef, REGISTRY_PROGRAM};
 
 use crate::chained::ChainedText;
 use crate::template::{base58, with_decimals};
@@ -255,10 +255,7 @@ impl<C: Chain> Values<'_, '_, C> {
     /// Other programs, such as the registry, also run at the top level of the transaction, so the
     /// sentence names the intent's instructions.
     fn invokes_only(&self, programs: Range<ImplementationAddresses>) -> Result<String, RenderError> {
-        let addresses = self.recipe.implementation().implementation_addresses()?;
-        let start = usize::from(programs.first());
-        let end = start.saturating_add(usize::from(programs.count()));
-        let programs = addresses.get(start..end).ok_or(SpecError::BadIndex)?;
+        let programs = self.recipe.implementation().resolve(programs)?;
         let names: Vec<String> = programs.iter().map(|program| self.program_name(program)).collect();
 
         Ok(match names.split_last() {

@@ -41,7 +41,7 @@ use crate::verify::scope::{self, Governing};
 use crate::verify::span::{self, SpanInstruction, SpanRules};
 use crate::verify::step::{LoadedStep, Lookup};
 use crate::verify::PayerAddresses;
-use crate::verify::{check_unexpired, recipe_kind, remote_recipe, resolve, signer_inputs, static_recipe};
+use crate::verify::{check_unexpired, recipe_kind, refused, resolve, signer_inputs, static_recipe};
 
 pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs<'_>) -> Result<()> {
     check_unexpired(args.expires_at)?;
@@ -313,13 +313,20 @@ impl BuildSource<'_, '_> {
     }
 }
 
-/// The instructions that the step supplies, whose accounts are positions in `own`.
+/// An output is one address of 32 bytes.
+const OUTPUT_LEN: usize = 32;
+
+/// The instructions that the step supplies, whose accounts are positions in `own`. The step states
+/// every output, and each output that the implementation binds is the implementation's.
 fn supplied<'s>(step: &StepArgs<'s>, recipe: &Recipe<'_>, own: &[AccountView]) -> Result<Built<'s>> {
     let instructions = span::from_indexed(step.supplied, own)?;
     require!(!instructions.is_empty(), RegistryError::WrongInstruction);
 
-    remote_recipe::check_outputs(recipe, step.outputs)?;
-    remote_recipe::check_programs(recipe, &instructions)?;
+    let count = recipe.interface().outputs().map_err(|error| refused(error.into()))?.len();
+    let (outputs, rest) = step.outputs.as_chunks::<OUTPUT_LEN>();
+    require!(outputs.len() == count && rest.is_empty(), RegistryError::WrongOutputs);
+
+    recipe.check_bound_outputs(step.outputs).map_err(refused)?;
 
     Ok(Built { instructions, builder: None })
 }

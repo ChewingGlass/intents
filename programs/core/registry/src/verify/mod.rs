@@ -21,7 +21,6 @@ mod program_recipe;
 #[cfg(kani)]
 mod proofs;
 mod registry;
-mod remote_recipe;
 pub(crate) mod scope;
 mod span;
 mod static_recipe;

@@ -1052,11 +1052,13 @@ change what a step runs.
 4. Program recipe: it calls the builder in executed mode with the rent payer, and takes the
    instructions that the builder returns. Each output that the implementation binds must be the
    address of its account.
-5. Remote or shielded recipe: it takes the instructions that the step supplies, and checks each
-   program against `invokesOnly` (4.16). No other recipe can supply instructions.
+5. Remote or shielded recipe: it takes the instructions that the step supplies. No other recipe can
+   supply instructions.
 6. The outputs equal the outputs that the step states.
-7. An instruction calls only a program of the implementation's address table, System, Token,
-   Token-2022, or the associated token account program. Only a trusted build emits an administration
+7. An instruction calls only a program that every `invokesOnly` of the implementation lists. A
+   static or program recipe with no `invokesOnly` calls only a program of its address table, System,
+   Token, Token-2022, or the associated token account program. A remote or shielded recipe must state
+   `invokesOnly` (4.16). Only a trusted build emits an administration
    instruction of the registry (4.10), and no build emits one that checks or runs intents. No
    instruction names the PDA that signs for a guard hook or the builder's result account.
 8. A signer of an instruction is a signer input that signs the transaction, a payer, or a new account.

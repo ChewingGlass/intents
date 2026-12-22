@@ -74,6 +74,27 @@ fn refuses_instructions_that_differ_from_the_builder() {
     assert!(setup.svm.get_account(&setup.to.pubkey()).is_none());
 }
 
+/// The builder returns a System transfer. A build with no `invokesOnly` may call System always.
+#[test]
+fn refuses_a_builder_call_that_invokes_only_does_not_list() {
+    let memo_only = IMPLEMENTATION.replacen(
+        r#""recipe": {"#,
+        r#""postConditions": [{ "invokesOnly": ["MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"] }],
+  "recipe": {"#,
+        1,
+    );
+    let mut setup = Transfer::new(Box::leak(memo_only.into_boxed_str())).unwrap();
+    let text = setup.intent(NAME, &system_program(), SOL);
+    let transfer = crate::intents::system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
+    let step = setup.supplied_step(&text, vec![transfer], false).unwrap();
+    let step = TestStep { extra_accounts: vec![spec_address(&test_builder::EXTRA_ACCOUNT)], ..step };
+    let bundle = setup.bundle(&[step]).unwrap();
+
+    let failed = setup.send(&bundle).unwrap_err();
+
+    assert!(failed.is(RegistryError::ProgramNotListed), "{failed}");
+}
+
 #[test]
 fn the_builder_fails_without_the_accounts_of_its_last_round() {
     let mut setup = setup().unwrap();

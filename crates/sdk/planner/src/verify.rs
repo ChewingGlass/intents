@@ -6,7 +6,7 @@ use intents_engine::{NoAccounts, Recipe};
 use intents_spec::wire::ImplementationAddresses;
 use intents_spec::PostConditionV1;
 use intents_spec::Range;
-use intents_spec::{Address, Check, Holding, RecipeKind, SpecError};
+use intents_spec::{Address, Check, Holding, RecipeKind};
 
 use crate::remote::signer_inputs;
 use crate::{Account, Instruction, PlanError};
@@ -388,10 +388,7 @@ impl<'v, 'a> Verification<'v, 'a> {
     }
 
     fn invokes_only(&self, programs: Range<ImplementationAddresses>) -> Result<bool, PlanError> {
-        let addresses = self.values.recipe.implementation().implementation_addresses()?;
-        let start = usize::from(programs.first());
-        let allowed =
-            addresses.get(start..start.saturating_add(usize::from(programs.count()))).ok_or(SpecError::BadIndex)?;
+        let allowed = self.values.recipe.implementation().resolve(programs)?;
 
         Ok(self.instructions.iter().all(|instruction| allowed.contains(&instruction.program)))
     }
