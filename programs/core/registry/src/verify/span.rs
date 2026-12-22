@@ -10,13 +10,15 @@ use anchor_lang::prelude::*;
 use intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall};
 use intents_engine::{MessageInstruction, Recipe};
 use intents_guards::Meta;
-use intents_spec::builder::{write_instruction, AccountMetaV1, IndexedInstruction, PassedAccountIndex};
+use intents_spec::builder::{
+    write_instruction, AccountMetaV1, IndexedInstruction, IndexedInstructions, PassedAccountIndex,
+};
 use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
-use crate::verify::{position, program_recipe, refused, static_recipe};
+use crate::verify::{position, program_recipe, recipe_kind, refused, static_recipe};
 
 const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
 
@@ -31,6 +33,13 @@ impl SpanInstruction<'_> {
     pub fn names(&self, address: &SpecAddress) -> bool {
         self.accounts.iter().any(|meta| meta.address == *address)
     }
+}
+
+/// The instructions of `calls`, in the `IndexedInstructions` layout.
+pub fn indexed(calls: &[u8]) -> Result<Vec<IndexedInstruction<'_>>> {
+    let parsed = IndexedInstructions::parse(calls).and_then(Iterator::collect);
+
+    Ok(parsed.map_err(|_| RegistryError::WrongInstruction)?)
 }
 
 /// `built` with each index looked up in `accounts`.
@@ -113,7 +122,7 @@ impl SpanCheck<'_, '_> {
     pub fn check(&self, span: &[SpanInstruction<'_>], kind: SpanKind) -> Result<()> {
         require!(!(kind.refuses_reads() && self.recipe.interface().is_read()), RegistryError::WrongRecipeKind);
 
-        match self.recipe.implementation().recipe().map_err(|error| refused(error.into()))? {
+        match recipe_kind(self.recipe)? {
             RecipeKind::Static => self.check_static(span),
             RecipeKind::Program => self.check_program(span),
             RecipeKind::Remote

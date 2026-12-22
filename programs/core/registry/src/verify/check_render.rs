@@ -8,7 +8,6 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use anchor_lang::{wincode, BORSH_CONFIG};
 use intents_render::RelayLine;
-use intents_spec::builder::IndexedInstructions;
 use intents_spec::registry::EXECUTE;
 use intents_spec::{Address as SpecAddress, Runs};
 
@@ -19,6 +18,7 @@ use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::registry::ApprovedRecipe;
+use crate::verify::span;
 use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
 use crate::verify::text::{self, RenderedStep, StepPart};
 use crate::verify::{resolve, scope, signer_inputs, PayerAddresses};
@@ -60,8 +60,7 @@ struct ExecuteCall<'a> {
 
 impl<'a> ExecuteCall<'a> {
     fn parse(passed: &[AccountView], calls: &'a [u8]) -> Result<Self> {
-        let parsed = IndexedInstructions::parse(calls).map_err(|_| RegistryError::WrongInstruction)?;
-        let calls = parsed.collect::<core::result::Result<Vec<_>, _>>().map_err(|_| RegistryError::WrongInstruction)?;
+        let calls = span::indexed(calls)?;
         let [call] = calls.as_slice() else { return Err(RegistryError::WrongInstruction.into()) };
 
         let program = call.program.of(passed).ok_or(RegistryError::WrongInstruction)?;

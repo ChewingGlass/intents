@@ -83,6 +83,10 @@ fn signer_inputs(recipe: &Recipe<'_>) -> Result<Vec<SpecAddress>> {
     recipe.present_signer_inputs().map_err(refused)?.map(|owner| owner.map_err(refused)).collect()
 }
 
+fn recipe_kind(recipe: &Recipe<'_>) -> Result<RecipeKind> {
+    recipe.implementation().recipe().map_err(|error| refused(error.into()))
+}
+
 /// Refuses after `expires_at`, in Unix seconds.
 fn check_unexpired(expires_at: u64) -> Result<()> {
     let now = u64::try_from(Clock::get()?.unix_timestamp).map_err(|_| RegistryError::IntentExpired)?;
@@ -99,8 +103,7 @@ fn resolve(recipe: &mut Recipe<'_>, chain: &PassedAccounts<'_>) -> Result<()> {
     }
 
     let table_len = recipe.implementation().accounts().map_err(|error| refused(error.into()))?.len();
-    let program_recipe =
-        recipe.implementation().recipe().map_err(|error| refused(error.into()))? == RecipeKind::Program;
+    let program_recipe = recipe_kind(recipe)? == RecipeKind::Program;
     let passed = chain.views.len();
 
     require!(passed == table_len || (program_recipe && passed > table_len), RegistryError::WrongRecipeAccount);

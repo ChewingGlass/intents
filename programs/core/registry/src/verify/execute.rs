@@ -17,7 +17,6 @@ use core::num::NonZeroU64;
 use anchor_lang::prelude::*;
 use intents_engine::{Recipe, ASSOCIATED_TOKEN_PROGRAM};
 use intents_guards::{guarded_addresses, Meta};
-use intents_spec::builder::IndexedInstructions;
 use intents_spec::chain::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind, Runs};
 use pinocchio::cpi::invoke_with_slice;
@@ -39,7 +38,9 @@ use crate::verify::span::{self, SpanInstruction, SpanPayers};
 use crate::verify::stated::StatedText;
 use crate::verify::step::{LoadedStep, Lookup};
 use crate::verify::PayerAddresses;
-use crate::verify::{check_unexpired, position, refused, remote_recipe, resolve, signer_inputs, static_recipe};
+use crate::verify::{
+    check_unexpired, position, recipe_kind, refused, remote_recipe, resolve, signer_inputs, static_recipe,
+};
 
 const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
 
@@ -222,13 +223,19 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, bundle: &Bundle) -> Result<
 
     let source = BuildSource {
         chain: &chain,
-        own: loaded.nested.own,
         step,
+        signer_inputs: &signer_inputs,
         approval: BuilderApproval { pin, program_data: loaded.nested.program_data },
-        rent_payer: RentPayer { view: lookup.rent_payer(), result_account },
         stated_build: &loaded.nested.stated_build,
     };
-    let built = source.build(&recipe, &signer_inputs)?;
+    let built = match recipe_kind(&recipe)? {
+        RecipeKind::Static => source.build_static(&recipe)?,
+        RecipeKind::Program => source.call_builder(&recipe, RentPayer { view: lookup.rent_payer(), result_account })?,
+        RecipeKind::Remote | RecipeKind::Shielded => supplied(step, &recipe, loaded.nested.own)?,
+        RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => {
+            return Err(RegistryError::WrongRecipeKind.into());
+        }
+    };
     loaded.nested.check_stated(&recipe, StatedText::Skipped)?;
     loaded.nested.check_output_intents(&recipe, step.outputs, &[], UncheckedOutputs::Allowed)?;
 
@@ -242,72 +249,56 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, bundle: &Bundle) -> Result<
 }
 
 /// What a step's build reads besides the recipe.
-struct BuildSource<'s, 'a> {
-    chain: &'s PassedAccounts<'a>,
-    own: &'a [AccountView],
-    step: &'s StepArgs<'s>,
-    approval: BuilderApproval<'a>,
-    rent_payer: RentPayer<'a>,
-    stated_build: &'s [u8],
+pub(super) struct BuildSource<'s, 'a> {
+    pub chain: &'s PassedAccounts<'a>,
+    pub step: &'s StepArgs<'s>,
+    pub signer_inputs: &'s [SpecAddress],
+    pub approval: BuilderApproval<'a>,
+    pub stated_build: &'s [u8],
 }
 
-/// The built instructions, and the program that built them: `None` for a static recipe, which
-/// the registry builds, and for supplied instructions, which nothing builds.
-struct Built<'d> {
-    instructions: Vec<SpanInstruction<'d>>,
+/// The built instructions, and the program that built them. The registry builds a static recipe.
+/// Nothing builds supplied instructions.
+pub(super) struct Built<'d> {
+    pub instructions: Vec<SpanInstruction<'d>>,
     builder: Option<SpecAddress>,
-    supplied: bool,
 }
 
-impl<'s> BuildSource<'s, '_> {
-    fn build(&self, recipe: &Recipe<'_>, signer_inputs: &[SpecAddress]) -> Result<Built<'s>> {
-        let outputs = self.step.outputs;
+impl BuildSource<'_, '_> {
+    pub fn build_static(&self, recipe: &Recipe<'_>) -> Result<Built<'static>> {
+        require!(self.step.supplied.is_empty(), RegistryError::WrongRecipeKind);
+        require!(static_recipe::outputs(recipe)? == self.step.outputs, RegistryError::WrongOutputs);
 
-        match recipe.implementation().recipe().map_err(|error| refused(error.into()))? {
-            RecipeKind::Static => {
-                require!(self.step.supplied.is_empty(), RegistryError::WrongRecipeKind);
-                require!(static_recipe::outputs(recipe)? == outputs, RegistryError::WrongOutputs);
-
-                Ok(Built { instructions: static_recipe::build(recipe, self.chain)?, builder: None, supplied: false })
-            }
-            RecipeKind::Program => self.call_builder(recipe, signer_inputs),
-            RecipeKind::Remote | RecipeKind::Shielded => {
-                let supplied = self.supplied()?;
-                remote_recipe::check_outputs(recipe, outputs)?;
-                remote_recipe::check_programs(recipe, &supplied)?;
-
-                Ok(Built { instructions: supplied, builder: None, supplied: true })
-            }
-            RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => {
-                Err(RegistryError::WrongRecipeKind.into())
-            }
-        }
+        Ok(Built { instructions: static_recipe::build(recipe, self.chain)?, builder: Some(spec_address(&crate::ID)) })
     }
 
     /// A build too large for return data goes to the implementation's result account, so a hash
     /// of the instructions fails here.
-    fn call_builder(&self, recipe: &Recipe<'_>, signer_inputs: &[SpecAddress]) -> Result<Built<'s>> {
-        let called = CalledRecipe { recipe, signer_inputs };
-        let built = program_recipe::call(called, self.chain, self.rent_payer, self.stated_build, self.approval)?;
-        require!(built.outputs == self.step.outputs, RegistryError::WrongOutputs);
+    pub fn call_builder(&self, recipe: &Recipe<'_>, rent_payer: RentPayer<'_>) -> Result<Built<'static>> {
         require!(self.step.supplied.is_empty(), RegistryError::WrongRecipeKind);
+
+        let called = CalledRecipe { recipe, signer_inputs: self.signer_inputs };
+        let built = program_recipe::call(called, self.chain, rent_payer, self.stated_build, self.approval)?;
+        require!(built.outputs == self.step.outputs, RegistryError::WrongOutputs);
 
         let BuiltList::Listed(instructions) = built.instructions else {
             return Err(RegistryError::BadBuilderResult.into());
         };
 
-        Ok(Built { instructions, builder: Some(built.builder), supplied: false })
+        Ok(Built { instructions, builder: Some(built.builder) })
     }
+}
 
-    fn supplied(&self) -> Result<Vec<SpanInstruction<'s>>> {
-        let indexed = IndexedInstructions::parse(self.step.supplied)
-            .map_err(|_| RegistryError::WrongInstruction)?
-            .collect::<core::result::Result<Vec<_>, _>>()
-            .map_err(|_| RegistryError::WrongInstruction)?;
-        require!(!indexed.is_empty(), RegistryError::WrongInstruction);
+/// The instructions that the step supplies, whose accounts are positions in `own`.
+fn supplied<'s>(step: &StepArgs<'s>, recipe: &Recipe<'_>, own: &[AccountView]) -> Result<Built<'s>> {
+    let indexed = span::indexed(step.supplied)?;
+    require!(!indexed.is_empty(), RegistryError::WrongInstruction);
 
-        span::from_indexed(&indexed, self.own)
-    }
+    let instructions = span::from_indexed(&indexed, own)?;
+    remote_recipe::check_outputs(recipe, step.outputs)?;
+    remote_recipe::check_programs(recipe, &instructions)?;
+
+    Ok(Built { instructions, builder: None })
 }
 
 /// The rules over a step's built instructions, then the snapshot of its guards.
@@ -380,7 +371,7 @@ pub(super) fn check_programs(recipe: &Recipe<'_>, built: &[SpanInstruction<'_>])
 /// only an administration call. So no build runs `execute` again or any other intent check.
 fn refuse_registry_instructions(built: &Built<'_>) -> Result<()> {
     let registry = spec_address(&crate::ID);
-    let trusted = !built.supplied && built.builder.is_none_or(|builder| builder == registry);
+    let trusted = built.builder == Some(registry);
     let refused = |instruction: &SpanInstruction<'_>| {
         instruction.program == registry && (!trusted || position::checks_intents(&crate::ID, &instruction.data))
     };
@@ -422,8 +413,8 @@ mod tests {
         }
     }
 
-    fn refuses(data: &'static [u8], builder: Option<SpecAddress>, supplied: bool) -> bool {
-        let built = Built { instructions: alloc::vec![registry_call(data)], builder, supplied };
+    fn refuses(data: &'static [u8], builder: Option<SpecAddress>) -> bool {
+        let built = Built { instructions: alloc::vec![registry_call(data)], builder };
 
         refuse_registry_instructions(&built).is_err()
     }
@@ -434,21 +425,19 @@ mod tests {
     fn only_a_trusted_build_emits_an_administration_call() {
         use crate::instruction as registry;
 
-        let registry_builder = Some(spec_address(&crate::ID));
+        let registry_build = Some(spec_address(&crate::ID));
         let other_builder = Some(SpecAddress([7; 32]));
 
-        assert!(!refuses(registry::Approve::DISCRIMINATOR, None, false));
-        assert!(!refuses(registry::Approve::DISCRIMINATOR, registry_builder, false));
-        assert!(refuses(registry::Approve::DISCRIMINATOR, other_builder, false));
-        assert!(refuses(registry::Approve::DISCRIMINATOR, None, true));
+        assert!(!refuses(registry::Approve::DISCRIMINATOR, registry_build));
+        assert!(refuses(registry::Approve::DISCRIMINATOR, other_builder));
+        assert!(refuses(registry::Approve::DISCRIMINATOR, None));
 
         for data in [
             registry::Execute::DISCRIMINATOR,
             registry::BuildAdminV1::DISCRIMINATOR,
             registry::EndIntent::DISCRIMINATOR,
         ] {
-            assert!(refuses(data, None, false));
-            assert!(refuses(data, registry_builder, false));
+            assert!(refuses(data, registry_build));
         }
     }
 }

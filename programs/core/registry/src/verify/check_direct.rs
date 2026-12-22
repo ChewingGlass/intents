@@ -11,7 +11,6 @@ use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_guards::{controlled_by, Meta};
 use intents_render::RelayLine;
-use intents_spec::builder::IndexedInstructions;
 use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind, Runs};
 
 use crate::error::RegistryError;
@@ -20,15 +19,15 @@ use crate::intent_args::LabelHints;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
-use crate::verify::execute::check_programs;
+use crate::verify::execute::{check_programs, BuildSource};
 use crate::verify::guards::guarded;
 use crate::verify::inner::check_signers;
-use crate::verify::program_recipe::{self, BuilderApproval, BuiltList, CalledRecipe, RentPayer};
+use crate::verify::program_recipe::{BuilderApproval, RentPayer};
 use crate::verify::registry::ApprovedRecipe;
 use crate::verify::span::{self, SpanInstruction, SpanPayers};
 use crate::verify::step::{check_signer_inputs, step_accounts, LoadedStep};
 use crate::verify::text::{self, RenderedStep, StepPart};
-use crate::verify::{refused, resolve, scope, signer_inputs, static_recipe, PayerAddresses};
+use crate::verify::{recipe_kind, refused, resolve, scope, signer_inputs, PayerAddresses};
 
 const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
 /// The System program's `Transfer` instruction index, which starts its data.
@@ -78,10 +77,7 @@ struct RelayTransfer {
 
 impl<'a> DirectCalls<'a> {
     fn parse(passed: &[AccountView], calls: &'a [u8], relay_fee: Option<u64>, authority: &SpecAddress) -> Result<Self> {
-        let parsed = IndexedInstructions::parse(calls).map_err(|_| RegistryError::WrongInstruction)?;
-        let indexed =
-            parsed.collect::<core::result::Result<Vec<_>, _>>().map_err(|_| RegistryError::WrongInstruction)?;
-        let mut span = span::from_indexed(&indexed, passed)?;
+        let mut span = span::from_indexed(&span::indexed(calls)?, passed)?;
         require!(!span.is_empty(), RegistryError::WrongInstruction);
 
         let registry = spec_address(&crate::ID);
@@ -160,13 +156,14 @@ impl DirectOp<'_> {
         check_signer_inputs(&signer_inputs, &signers, |address| find(self.passed, address))?;
         scope::check(Some(self.scope), &recipe)?;
 
-        let source = DirectBuild {
+        let source = BuildSource {
             chain: &chain,
+            step: self.step,
             signer_inputs: &signer_inputs,
             approval: BuilderApproval { pin, program_data: loaded.nested.program_data },
             stated_build: &loaded.nested.stated_build,
         };
-        let built = source.build(&recipe, self.step, self.passed, &self.rent_payer)?;
+        let built = self.build(&source, &recipe)?;
         self.check_built(&recipe, &signer_inputs, &built, supplied)?;
         drop(chain);
 
@@ -180,6 +177,28 @@ impl DirectOp<'_> {
         };
 
         part.render(&self.authority, 0)
+    }
+
+    /// A static recipe, or a builder call with every account readonly. A remote or a shielded
+    /// recipe fails, because nothing rebuilds what it supplies. A direct op has no postconditions, so
+    /// an unpinned builder could change what it does after publish.
+    fn build(&self, source: &BuildSource<'_, '_>, recipe: &Recipe<'_>) -> Result<Vec<SpanInstruction<'static>>> {
+        let built = match recipe_kind(recipe)? {
+            RecipeKind::Static => source.build_static(recipe)?,
+            RecipeKind::Program => {
+                require!(source.approval.pin.is_some(), RegistryError::UnpinnedDirectBuilder);
+
+                let view = find(self.passed, &self.rent_payer).ok_or(RegistryError::WrongRecipeAccount)?;
+                source.call_builder(recipe, RentPayer { view: &view, result_account: None })?
+            }
+            RecipeKind::Remote
+            | RecipeKind::Shielded
+            | RecipeKind::RemoteTransaction
+            | RecipeKind::Read
+            | RecipeKind::RemoteOutputs => return Err(RegistryError::WrongRecipeKind.into()),
+        };
+
+        Ok(built.instructions)
     }
 
     fn check_built(
@@ -224,58 +243,6 @@ impl DirectOp<'_> {
         require!(!writes_controlled, RegistryError::GuardedDirect);
 
         Ok(())
-    }
-}
-
-/// What a direct op's build reads besides the recipe.
-struct DirectBuild<'s, 'a> {
-    chain: &'s PassedAccounts<'a>,
-    signer_inputs: &'s [SpecAddress],
-    approval: BuilderApproval<'a>,
-    stated_build: &'s [u8],
-}
-
-impl DirectBuild<'_, '_> {
-    /// A static recipe, or a builder call with every account readonly. A remote or a shielded
-    /// recipe fails, because nothing rebuilds what it supplies. A direct op has no postconditions, so
-    /// an unpinned builder could change what it does after publish.
-    fn build(
-        &self,
-        recipe: &Recipe<'_>,
-        step: &StepArgs<'_>,
-        passed: &[AccountView],
-        rent_payer: &SpecAddress,
-    ) -> Result<Vec<SpanInstruction<'static>>> {
-        require!(step.supplied.is_empty(), RegistryError::WrongRecipeKind);
-
-        match recipe.implementation().recipe().map_err(|error| refused(error.into()))? {
-            RecipeKind::Static => {
-                require!(static_recipe::outputs(recipe)? == step.outputs, RegistryError::WrongOutputs);
-
-                static_recipe::build(recipe, self.chain)
-            }
-            RecipeKind::Program => {
-                require!(self.approval.pin.is_some(), RegistryError::UnpinnedDirectBuilder);
-
-                let view = passed.iter().find(|view| view.address().as_ref() == rent_payer.0);
-                let rent_payer =
-                    RentPayer { view: view.ok_or(RegistryError::WrongRecipeAccount)?, result_account: None };
-                let called = CalledRecipe { recipe, signer_inputs: self.signer_inputs };
-                let built = program_recipe::call(called, self.chain, rent_payer, self.stated_build, self.approval)?;
-                require!(built.outputs == step.outputs, RegistryError::WrongOutputs);
-
-                let BuiltList::Listed(instructions) = built.instructions else {
-                    return Err(RegistryError::BadBuilderResult.into());
-                };
-
-                Ok(instructions)
-            }
-            RecipeKind::Remote
-            | RecipeKind::Shielded
-            | RecipeKind::RemoteTransaction
-            | RecipeKind::Read
-            | RecipeKind::RemoteOutputs => Err(RegistryError::WrongRecipeKind.into()),
-        }
     }
 }
 
