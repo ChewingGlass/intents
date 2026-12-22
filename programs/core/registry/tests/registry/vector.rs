@@ -339,7 +339,7 @@ impl TextTransaction {
 fn buffer_of(call: &VectorTransaction) -> Option<intents_spec::Address> {
     let verify = call.transaction.instructions.first()?;
 
-    verify.accounts.get(6).map(|meta| meta.address)
+    verify.accounts.get(4).map(|meta| meta.address)
 }
 
 /// The instructions that [`send`] lands for `transaction`: its budget, then its own instructions,

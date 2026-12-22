@@ -176,18 +176,12 @@ impl VectorLayout<'_> {
         let wallet = self.wallet;
         let vector = wallet.addresses.vector;
         let addresses: Vec<Address> = verify.accounts.iter().map(|meta| meta.address).collect();
-        let [account, _message, instructions, pause, registry, nonce, rest @ ..] = addresses.as_slice() else {
+        let [account, _message, instructions, nonce, rest @ ..] = addresses.as_slice() else {
             return Err("the Verify has too few accounts".to_owned());
         };
 
-        if verify.program != wallet.verifier
-            || *account != vector
-            || *instructions != sysvar()?
-            || *pause != pause_address(&wallet.verifier)?
-            || *registry != REGISTRY_PROGRAM
-            || *nonce != vector
-        {
-            return Err("the Verify names another wallet, verifier, registry or nonce".to_owned());
+        if verify.program != wallet.verifier || *account != vector || *instructions != sysvar()? || *nonce != vector {
+            return Err("the Verify names another wallet, verifier or nonce".to_owned());
         }
 
         let head = verify.data.get(VERIFY_HEAD).and_then(|head| bytemuck::checked::try_from_bytes(head).ok());
@@ -260,8 +254,9 @@ fn relay_payment(calls: &[InnerCall<'_>], system: Address, transaction: &Transac
         .filter(|_| payment.program == Address::default() && accounts == [system, transaction.fee_payer])
 }
 
-/// The tail of `Verify`, which starts with the registry program. An ML-DSA-44 `Verify` holds its
-/// signature inline, or names the signature buffer of `writer` before the tail.
+/// The tail of `Verify`, which starts with the registry program. The pause and the registry come
+/// before it. An ML-DSA-44 `Verify` holds its signature inline, or first names the signature buffer
+/// of `writer`.
 fn signature_location<'a>(
     wallet: &VectorWallet<'_>,
     writer: Option<&Address>,
@@ -271,14 +266,12 @@ fn signature_location<'a>(
         (32, _) | (_, None) => None,
         (_, Some(writer)) => Some(signature_buffer(&wallet.verifier, writer)?),
     };
+    let registry_accounts = [pause_address(&wallet.verifier)?, REGISTRY_PROGRAM];
     let tail = buffered.and_then(|buffer| rest.strip_prefix(&[buffer][..])).unwrap_or(rest);
 
-    match tail.first() == Some(&REGISTRY_PROGRAM) {
-        true => Ok(tail),
-        false => {
-            Err("the Verify names another signature buffer, or its tail does not start with the registry".to_owned())
-        }
-    }
+    tail.strip_prefix(&registry_accounts[..]).filter(|tail| tail.first() == Some(&REGISTRY_PROGRAM)).ok_or_else(|| {
+        "the Verify names another signature buffer or pause, or its tail does not start with the registry".to_owned()
+    })
 }
 
 fn sysvar() -> Result<Address, String> {

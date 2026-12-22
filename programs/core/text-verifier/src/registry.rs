@@ -11,6 +11,16 @@ use intents_vector_text::REGISTRY;
 use pinocchio::cpi::invoke_signed_with_slice;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 
+use crate::VerifierProgram;
+
+/// The accounts after `RegistryAccounts`, whose constraints hold: the verifier runs, and the program
+/// is the registry.
+pub fn registry_tail<P: VerifierProgram>(accounts: &[AccountView]) -> Result<&[AccountView]> {
+    P::RegistryAccounts::try_accounts(&P::ID, accounts, &[])?;
+
+    accounts.get(P::RegistryAccounts::HEADER_SIZE..).ok_or(ProgramError::NotEnoughAccountKeys)
+}
+
 /// The arguments that both checks take.
 pub struct RegistryCheck<'a> {
     pub tail: &'a [AccountView],

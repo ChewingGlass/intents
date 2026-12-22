@@ -27,8 +27,8 @@ const ED25519_SIGNATURE: usize = 64;
 pub const ML_DSA_44_SIGNATURE: usize = 2_420;
 const ED25519_KEY: usize = 32;
 const MESSAGE_ACCOUNT: usize = 1;
-/// The account of an intent's `Verify` after its nonce slot (`vector-text`, `INTENT_BUFFER_SLOT`).
-const INTENT_BUFFER_SLOT: usize = 6;
+/// The account of `Verify` after its nonce slot.
+const BUFFER_SLOT: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApprovalError {
@@ -87,7 +87,7 @@ impl HeldSignature {
 
     /// The account that [`HeldSignature::locate`] reads for an ML-DSA-44 owner.
     pub fn buffer_slot(transaction: &Transaction) -> Option<Address> {
-        verify_of(transaction).ok()?.accounts.get(INTENT_BUFFER_SLOT).map(|meta| meta.address)
+        verify_of(transaction).ok()?.accounts.get(BUFFER_SLOT).map(|meta| meta.address)
     }
 
     /// Finds the signature in `transaction` as the verifier of `wallet` does. `slot` is the account at
@@ -108,7 +108,7 @@ impl HeldSignature {
             return Ok(Self(Held::Inline { len: ED25519_SIGNATURE }));
         }
 
-        let buffer = verify.accounts.get(INTENT_BUFFER_SLOT).map(|meta| meta.address);
+        let buffer = verify.accounts.get(BUFFER_SLOT).map(|meta| meta.address);
         match (buffer, slot) {
             (Some(address), Some(account))
                 if account.owner == wallet.verifier && account.data.len() == ML_DSA_44_SIGNATURE =>
@@ -216,11 +216,11 @@ mod tests {
         }
     }
 
-    /// The unsigned transaction of `prepare`. A buffered `Verify` names the buffer at slot 6.
+    /// The unsigned transaction of `prepare`. A buffered `Verify` names the buffer at slot 4.
     fn unsigned(buffered: bool) -> Transaction {
         let mut verify = instruction(VERIFIER, [&[0; 11][..], &[1, 2]].concat());
         verify.accounts[MESSAGE_ACCOUNT].address = MESSAGE_PLACEHOLDER;
-        verify.accounts.extend([meta(3), meta(4), meta(5), meta(1)]);
+        verify.accounts.extend([meta(3), meta(1)]);
         verify.accounts.push(AccountMeta { address: if buffered { BUFFER } else { Address([7; 32]) }, ..meta(0) });
 
         Transaction {
@@ -257,7 +257,7 @@ mod tests {
         SignedVector::split(transaction, &located(key, transaction, slot))
     }
 
-    /// An account at slot 6 that the verifier owns, holding `data`.
+    /// An account at slot 4 that the verifier owns, holding `data`.
     fn buffer(data: &[u8]) -> Option<SlotAccount<'_>> {
         Some(SlotAccount { owner: VERIFIER, data })
     }

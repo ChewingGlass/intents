@@ -20,8 +20,7 @@ use crate::account::NonceOrVector;
 use crate::instructions::VerifyAccounts;
 use crate::intent::{effective_nonce, passed_calls};
 use crate::owner::OwnerSignature;
-use crate::registry::RegistryCheck;
-use crate::state::Leading;
+use crate::registry::{registry_tail, RegistryCheck};
 use crate::{SignatureScheme, VerifierProgram};
 
 pub fn verify<P: VerifierProgram>(
@@ -30,10 +29,7 @@ pub fn verify<P: VerifierProgram>(
     relay_text: Option<&[u8]>,
     owner: OwnerSignature<'_>,
 ) -> Result<()> {
-    let Leading { accounts, remaining } = Leading::<P::NonceAccounts>::read(&P::ID, verify.remaining)?;
-    let nonce_or_vector = accounts.as_ref();
-    let remaining = owner.accounts_after_buffer(remaining)?;
-    let vector = verify.vector;
+    let VerifyAccounts { vector, nonce_or_vector, remaining, .. } = *verify;
     let wallet = Wallet::read(vector.address(), &vector.data()?, &P::DEPLOYMENT, P::Scheme::KEY_LEN)?;
 
     let relay_line = match relay_text {
@@ -66,7 +62,7 @@ fn relay<P: VerifierProgram>(
     accounts: &[AccountView],
     relay_text: &[u8],
 ) -> Result<()> {
-    let Leading { remaining: tail, .. } = Leading::<P::RegistryAccounts>::read(&P::ID, accounts)?;
+    let tail = registry_tail::<P>(accounts)?;
     let shape = Shape::check(transaction, &P::DEPLOYMENT, wallet.address(), nonce_or_vector.address())
         .map_err(|_| VectorTextError::CancelNotAlone)?;
     let calls = passed_calls(&shape, wallet, tail)?;

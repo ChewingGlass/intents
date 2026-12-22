@@ -13,7 +13,6 @@ macro_rules! program {
         impl $crate::VerifierProgram for Verifier {
             type Scheme = $scheme;
             type RegistryAccounts = pause::RegistryAccounts;
-            type NonceAccounts = vector::NonceAccounts;
 
             const ID: anchor_lang::prelude::Address = crate::ID;
             const CLUSTER: $crate::__private::Cluster = CLUSTER;
@@ -31,11 +30,9 @@ macro_rules! program {
 
         pub mod vector {
             use anchor_lang::prelude::*;
-            use $crate::__private::{CANCEL_BUFFER_SLOT, INTENT_BUFFER_SLOT};
             use $crate::account::{AddressOnly, NonceOrVector, VectorAccount};
-            use $crate::instructions::{VerifyAccounts, VERIFY_ACCOUNTS_LEN};
+            use $crate::instructions::VerifyAccounts;
 
-            use super::pause::RegistryAccounts;
             use super::Verifier;
 
             /// Vector's `Verify`. `text_verifier::instructions::verify` gives its rules.
@@ -45,30 +42,15 @@ macro_rules! program {
                 /// The message that the transaction signs, an address with no account. `Advance` checks it.
                 pub message: AddressOnly,
                 pub instructions: Sysvar<SysvarInstructions>,
-            }
-
-            /// The nonce that `Advance` moves. An intent adds it after `RegistryAccounts`, and a cancel first.
-            #[derive(Accounts)]
-            pub struct NonceAccounts {
+                /// The nonce that `Advance` moves.
                 pub nonce_or_vector: NonceOrVector<Verifier>,
-            }
-
-            const INTENT_LEN: usize = CANCEL_LEN + <RegistryAccounts as TryAccounts>::HEADER_SIZE;
-            const CANCEL_LEN: usize = VERIFY_ACCOUNTS_LEN + <NonceAccounts as TryAccounts>::HEADER_SIZE;
-            const _: () = assert!(<Verify as TryAccounts>::HEADER_SIZE == VERIFY_ACCOUNTS_LEN);
-            const _: () = assert!(INTENT_LEN == INTENT_BUFFER_SLOT && CANCEL_LEN == CANCEL_BUFFER_SLOT);
-
-            impl AsRef<NonceOrVector<Verifier>> for NonceAccounts {
-                fn as_ref(&self) -> &NonceOrVector<Verifier> {
-                    &self.nonce_or_vector
-                }
             }
 
             pub fn verify(ctx: &mut Context<Verify>) -> Result<()> {
                 let remaining = ctx.remaining_accounts();
-                let Verify { vector, instructions, .. } = &ctx.accounts;
+                let Verify { vector, instructions, nonce_or_vector, .. } = &ctx.accounts;
 
-                $crate::instructions::verify(&VerifyAccounts { vector, instructions, remaining })
+                $crate::instructions::verify(&VerifyAccounts { vector, instructions, nonce_or_vector, remaining })
             }
         }
 

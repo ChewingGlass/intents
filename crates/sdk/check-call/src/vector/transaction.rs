@@ -429,14 +429,14 @@ impl<'b> Build<'b> {
         }
     }
 
-    /// `Verify` of an intent: the wallet, the pause, the registry, the nonce slot, the buffer, then `tail`.
+    /// `Verify` of an intent: the wallet, the nonce slot, the buffer, the pause, the registry, then `tail`.
     fn verify(&self, request: &VerifyRequest<'_>, tail: &[Address]) -> Result<Instruction, CallError> {
         let wallet = self.wallet;
         let nonce_or_vector = self.terms.lane.map_or(wallet.addresses.vector, |lane| lane.address);
-        let fixed =
-            [wallet.addresses.vector, MESSAGE_PLACEHOLDER, SYSVAR, pause_address(&wallet.verifier)?, REGISTRY_PROGRAM];
+        let fixed = [wallet.addresses.vector, MESSAGE_PLACEHOLDER, SYSVAR, nonce_or_vector];
+        let registry = [pause_address(&wallet.verifier)?, REGISTRY_PROGRAM];
         let accounts: Vec<Address> =
-            fixed.into_iter().chain([nonce_or_vector]).chain(self.buffer()?).chain(tail.iter().copied()).collect();
+            fixed.into_iter().chain(self.buffer()?).chain(registry).chain(tail.iter().copied()).collect();
 
         self.instruction(&accounts, request)
     }
