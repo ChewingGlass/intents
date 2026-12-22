@@ -248,7 +248,7 @@ impl<'a> Planner<'a> {
             }
 
             let overlay = Overlay { after: &self.after, base: chain };
-            let instructions = self.instructions(&overlay)?;
+            let instructions = self.instructions(chain)?;
             let fee = self.last.as_ref().map_or(0, |last| last.fee);
             let earlier = Earlier {
                 instructions: &instructions,
@@ -352,9 +352,8 @@ impl<'a> Planner<'a> {
     /// The last simulation ran the whole transaction, so it measures the budget. A provider's
     /// transaction keeps its own budget and priority fee, and is the whole plan.
     fn finish<C: Chain>(&mut self, chain: &C) -> Result<Plan, PlanError> {
-        let overlay = Overlay { after: &self.after, base: chain };
-        let instructions = self.instructions(&overlay)?;
-        let direct = self.direct.as_ref().map(|step| self.terms.execute(self.payers, &[step], &overlay)).transpose()?;
+        let instructions = self.instructions(chain)?;
+        let direct = self.direct.as_ref().map(|step| self.terms.execute(self.payers, &[step], chain)).transpose()?;
         let last = self.last.take().ok_or(PlanError::OutOfOrder)?;
         let frozen = self.frozen.take();
 

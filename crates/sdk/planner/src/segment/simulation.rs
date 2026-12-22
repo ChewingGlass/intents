@@ -26,7 +26,7 @@ impl<'a> SegmentPlanner<'a> {
         }
 
         // Every message of the segment, nested ones included, reads the signer's book.
-        if let Some(book) = self.labels.filter(|book| earlier.chain.account(book).is_none()) {
+        if let Some(book) = self.labels.filter(|book| earlier.chain.base.account(book).is_none()) {
             self.state = State::Built(Box::new(built));
             return Ok(SegmentStep::Fetch(vec![book]));
         }
@@ -34,7 +34,7 @@ impl<'a> SegmentPlanner<'a> {
         let payers = self.recipe.payers();
         let signers: Vec<Address> =
             remote::signer_inputs(&self.recipe)?.into_iter().chain([*payers.fee, *payers.rent]).collect();
-        let book = book_names(earlier.chain, self.labels.as_ref(), &signers)?;
+        let book = book_names(earlier.chain.base, self.labels.as_ref(), &signers)?;
         let names: Vec<Name> = book.iter().cloned().chain(self.names(earlier.chain)?).collect();
 
         let (message, display) = match (
@@ -182,7 +182,7 @@ impl<'a> SegmentPlanner<'a> {
                 let steps: Vec<_> = earlier.steps.iter().chain([&step]).collect();
                 // `execute` pays the relay fee after the steps, so the guarantees of a step never see it.
                 let terms = BundleTerms { relay_fee: None, ..*earlier.terms };
-                let execute = terms.execute(self.recipe.payers(), &steps, earlier.chain)?;
+                let execute = terms.execute(self.recipe.payers(), &steps, earlier.chain.base)?;
 
                 self.transaction(core::iter::once(&execute))
             }
@@ -211,7 +211,7 @@ impl<'a> SegmentPlanner<'a> {
         let unpaid = signers.iter().filter(|signer| *signer != payers.fee && *signer != payers.rent);
         let candidates: Vec<Address> = unpaid.copied().chain(earlier.terms.principal).collect();
 
-        scope_reads(earlier.chain, &candidates)
+        scope_reads(earlier.chain.base, &candidates)
     }
 }
 

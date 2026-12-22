@@ -287,6 +287,22 @@ fn follow_names_the_scope_that_it_replaces() {
     assert_eq!(changes.stored(&scope).unwrap().header.follows(), None);
 }
 
+/// The scope that governs the wallet when the transaction starts is the one that `execute` names, so
+/// the accounts of a follow do not name the followed scope, and those of a leave do.
+#[test]
+fn a_wallet_follows_a_scope_with_its_own_scope_and_leaves_it() {
+    let mut changes = ScopeChanges::new(scope_definitions!("follow")).unwrap();
+    let followed = changes.payer_scope(vec![rule_entry("org:chewing.glass")]).unwrap();
+    let vault = changes.vault();
+    let own = own_scope::address(&vault);
+
+    changes.run("follow", &format!(r#"{{"authority":"{vault}","scope":"{own}","follows":"{followed}"}}"#)).unwrap();
+    assert_eq!(changes.stored(&own).unwrap().header.follows(), Some(spec_address(&followed)));
+
+    changes.run("follow", &format!(r#"{{"authority":"{vault}","scope":"{own}"}}"#)).unwrap();
+    assert_eq!(changes.stored(&own).unwrap().header.follows(), None);
+}
+
 fn guard_target() -> GuardTarget {
     GuardTarget { program: spec_address(&Address::new_unique()), config: spec_address(&Address::new_unique()) }
 }

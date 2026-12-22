@@ -1024,7 +1024,8 @@ list's later edits never reach the book.
 
 A plan request names the signer's book in `labels`. The planner and a signer's verifier render with
 every entry of the book, and an entry whose address the text never prints changes nothing. Each entry
-whose label the text holds becomes a hint, the entry's index. `check_render_v1` and
+whose label the text holds becomes a hint, the entry's index. Every step of a flow renders with the
+book as it is before the first step, because `check_render_v1` checks the text before any step runs. `check_render_v1` and
 `check_direct_v1` take the book and the hints and build the same names, so it renders the same text. A label that appears by chance
 costs a hint and changes no text. The book costs its
 address twice, as an account and in the data, and each label 2 bytes. A label of 4 characters in

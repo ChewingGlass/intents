@@ -12,6 +12,7 @@ use intents_engine::{Recipe, Rent};
 use intents_spec::wire::LandedOutputs;
 use intents_spec::{Address, Index};
 
+use crate::accounts::Overlay;
 use crate::execute::{BundleTerms, ExecuteStep};
 use crate::labels::PlannedLabels;
 use crate::nested::NestedCall;
@@ -35,7 +36,7 @@ pub(crate) struct Earlier<'e, C> {
     pub(crate) steps: &'e [ExecuteStep],
     pub(crate) terms: &'e BundleTerms,
     pub(crate) fee: u64,
-    pub(crate) chain: &'e C,
+    pub(crate) chain: &'e Overlay<'e, C>,
     /// For each earlier segment, the outputs that a later segment reads.
     pub(crate) landed: &'e [Vec<LandedEstimate>],
     /// What a spend that runs with the intents leaves, which every simulation starts from.

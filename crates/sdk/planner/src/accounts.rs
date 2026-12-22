@@ -51,7 +51,8 @@ impl Chain for AccountMap {
     }
 }
 
-/// The chain after the earlier segments: the accounts that they changed, over `base`.
+/// The chain after the earlier segments: the accounts that they changed, over `base`. The registry
+/// reads the label book and the principal's scope before any step runs, so both come from `base`.
 pub(crate) struct Overlay<'o, C> {
     pub(crate) after: &'o AccountMap,
     pub(crate) base: &'o C,

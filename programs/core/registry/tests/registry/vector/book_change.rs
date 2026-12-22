@@ -68,6 +68,40 @@ fn the_main_nonce_signs_a_book_change_and_stales_the_lane_texts() {
     assert_eq!(failed.error, verify_error(VectorTextError::LaneWritesOwnBook), "{failed}");
 }
 
+/// The registry checks the text of a flow before any step runs, so the second step cannot print the
+/// label that the first step adds.
+#[test]
+fn a_flow_that_labels_the_wallet_prints_its_address_in_each_step() {
+    let mut setup = book_setup().unwrap();
+    let wallet = setup.wallet.system_address();
+    let [label_wallet, label_bob] = [(wallet, "Savings"), (Address::new_unique(), "Bob")].map(|(address, label)| {
+        let request = format!(
+            r#"{{"spec":"intents@1","kind":"intent","interface":"chewing.glass/labels.add@^1",
+                "implementation":"chewing.glass/intents.labels.add@^1",
+                "inputs":{{"owner":"{wallet}","addresses":["{address}"],"labels":["{label}"],"kinds":["wallet"]}}}}"#
+        );
+
+        setup.published.compile(&request, &setup.payer.pubkey()).unwrap().with_rent_payer(&wallet)
+    });
+    let book = registry_client::labels_address(&spec_address(&wallet), "").unwrap();
+    let request = intents_planner::PlanRequest {
+        intents: vec![label_wallet.as_intent(), label_bob.as_intent()],
+        labels: Some(book),
+        principal: Some(spec_address(&wallet)),
+        issued_at: NOW,
+        ..label_wallet.request()
+    };
+    let plan = intents_program_testing::prepare_request(&setup.svm, &request, Vec::new()).unwrap();
+    let statement = setup.prepare(&plan, None).unwrap();
+    let rent_payers = statement.text.lines().filter(|line| line.ends_with(&format!(" SOL from {wallet}")));
+    assert_eq!(rent_payers.count(), 2, "{}", statement.text);
+
+    let signature = setup.owner.sign_message(statement.text.as_bytes());
+    let transaction = statement.instructions(signature.as_ref(), None).unwrap();
+
+    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
+}
+
 #[test]
 fn only_the_wallet_writes_its_book() {
     let mut setup = book_setup().unwrap();
