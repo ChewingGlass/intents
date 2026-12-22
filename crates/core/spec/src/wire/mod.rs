@@ -28,7 +28,7 @@ pub use document::{
     CheckedPart, DocumentHeaderV1, DocumentIdV1, DocumentKind, DocumentView, FixedPart, NamedPart, RecipePart,
     SemverV1, MAGIC, SPEC_VERSION,
 };
-pub use pod::{PodBool, PodI128, PodU16, PodU32, PodU64};
+pub use pod::{PodBool, PodU16, PodU32, PodU64};
 
 pub(crate) use canonical::follow;
 pub use checked::Checked;
@@ -41,4 +41,4 @@ pub use refs::{Index, Range, RangeV1, Reserved, Table, TableOf, TableRefV1, Text
 pub use tables::*;
 pub(crate) use writer::Writer;
 pub use writer::{Buildable, Builder, Overflow};
-pub use zero::{Zero, Zero1, Zero10, Zero16, Zero2, Zero24, Zero3, Zero4, Zero5, Zero6, Zero7, Zero9};
+pub use zero::{Zero, Zero1, Zero10, Zero2, Zero3, Zero4, Zero5, Zero6, Zero7, Zero9};

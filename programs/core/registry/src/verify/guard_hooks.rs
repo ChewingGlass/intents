@@ -208,7 +208,6 @@ impl Claim {
         Ok([&GUARD_BEFORE_V2[..], bytes_of(&head), cast_slice(&self.steps), &self.step_args].concat())
     }
 
-    /// No step measures a result yet, so the after claim lists none.
     fn after(&self, guard: &HookedGuard) -> Result<Vec<u8>> {
         Ok([&GUARD_AFTER_V2[..], bytes_of(&self.head(guard)?)].concat())
     }

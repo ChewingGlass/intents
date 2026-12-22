@@ -8,14 +8,13 @@
 //! `tail_count` tail accounts. All accounts but the counter are read-only.
 //!
 //! The before data is `GUARD_BEFORE_V2`, the head, `step_count` steps, then the `StepArgs` bytes of
-//! each step after a `u16` length. The after data is `GUARD_AFTER_V2`, the head, then the measured
-//! results in step order.
+//! each step after a `u16` length. The after data is `GUARD_AFTER_V2`, then the head.
 
 use bytemuck::{Pod, Zeroable};
 
 use crate::wire::region::Cursor;
-use crate::wire::{Checked, DocumentIdV1, GuardSteps, Index, LandedOutputs, PodU16, PodU64, Reserved};
-use crate::{Address, ResultValueV1, SpecError, RESULT_VALUE_LEN};
+use crate::wire::{DocumentIdV1, PodU16, PodU64, Reserved};
+use crate::{Address, SpecError};
 
 pub const GUARD_BEFORE_V2: [u8; 8] = [216, 229, 105, 5, 254, 242, 233, 60];
 pub const GUARD_AFTER_V2: [u8; 8] = [48, 174, 185, 54, 59, 222, 251, 74];
@@ -55,15 +54,6 @@ pub struct GuardStepV2 {
     pub implementation: DocumentIdV1,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
-pub struct GuardResultV2 {
-    pub step: Index<GuardSteps>,
-    pub landed: Index<LandedOutputs>,
-    pub reserved: Reserved<6>,
-    pub value: Checked<ResultValueV1, RESULT_VALUE_LEN>,
-}
-
 const _: () = {
     use core::mem::{align_of, offset_of, size_of};
 
@@ -81,11 +71,6 @@ const _: () = {
     assert!(size_of::<GuardStepV2>() == 172 && align_of::<GuardStepV2>() == 1);
     assert!(offset_of!(GuardStepV2, interface) == 32);
     assert!(offset_of!(GuardStepV2, implementation) == 102);
-
-    assert!(size_of::<GuardResultV2>() == 41 && align_of::<GuardResultV2>() == 1);
-    assert!(offset_of!(GuardResultV2, landed) == 1);
-    assert!(offset_of!(GuardResultV2, reserved) == 2);
-    assert!(offset_of!(GuardResultV2, value) == 8);
 };
 
 fn parse_head<'a>(cursor: &mut Cursor<'a>, discriminator: [u8; 8]) -> Result<&'a GuardClaimHeadV2, SpecError> {
@@ -168,46 +153,19 @@ impl<'a> Iterator for StepArgs<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct AfterClaim<'a> {
     head: &'a GuardClaimHeadV2,
-    results: &'a [GuardResultV2],
 }
 
 impl<'a> AfterClaim<'a> {
-    /// Each result names a step of the claim, in ascending order of step and then landed output.
     pub fn parse(data: &'a [u8]) -> Result<Self, SpecError> {
         let mut cursor = Cursor::new(data);
         let head = parse_head(&mut cursor, GUARD_AFTER_V2)?;
-        let results: &[GuardResultV2] =
-            bytemuck::try_cast_slice(cursor.rest()).map_err(|_| SpecError::LengthMismatch)?;
+        cursor.finish()?;
 
-        for result in results {
-            if u8::from(result.step) >= head.step_count {
-                return Err(SpecError::BadIndex);
-            }
-
-            if !result.reserved.is_zero() {
-                return Err(SpecError::NotCanonical);
-            }
-
-            result.value.get()?;
-        }
-
-        let ordered = results.windows(2).all(|pair| match pair {
-            [left, right] => (left.step, left.landed) < (right.step, right.landed),
-            _ => true,
-        });
-        if !ordered {
-            return Err(SpecError::BadIndex);
-        }
-
-        Ok(Self { head, results })
+        Ok(Self { head })
     }
 
     pub fn head(&self) -> &'a GuardClaimHeadV2 {
         self.head
-    }
-
-    pub fn results(&self) -> &'a [GuardResultV2] {
-        self.results
     }
 }
 
@@ -240,15 +198,6 @@ mod tests {
         GuardStepV2 { digest: [seed; 32], interface: id(seed), implementation: id(seed.wrapping_add(1)) }
     }
 
-    fn result(step: u8, landed: u8, value: ResultValueV1) -> GuardResultV2 {
-        GuardResultV2 {
-            step: Index::new(step),
-            landed: Index::new(landed),
-            reserved: Reserved::ZERO,
-            value: Checked::new(value),
-        }
-    }
-
     fn before_bytes(head: &GuardClaimHeadV2, steps: &[GuardStepV2], args: &[Vec<u8>]) -> Vec<u8> {
         let mut bytes = [GUARD_BEFORE_V2.as_slice(), bytes_of(head)].concat();
         steps.iter().for_each(|step| bytes.extend_from_slice(bytes_of(step)));
@@ -256,13 +205,6 @@ mod tests {
             bytes.extend_from_slice(&u16::try_from(arg.len()).unwrap().to_le_bytes());
             bytes.extend_from_slice(arg);
         }
-
-        bytes
-    }
-
-    fn after_bytes(head: &GuardClaimHeadV2, results: &[GuardResultV2]) -> Vec<u8> {
-        let mut bytes = [GUARD_AFTER_V2.as_slice(), bytes_of(head)].concat();
-        results.iter().for_each(|result| bytes.extend_from_slice(bytes_of(result)));
 
         bytes
     }
@@ -297,15 +239,12 @@ mod tests {
     }
 
     #[test]
-    fn the_step_and_result_bytes_are_pinned() {
+    fn the_step_bytes_are_pinned() {
         let step = step(9);
         let bytes = bytes_of(&step);
         assert_eq!(bytes.get(..32), Some(&[9; 32][..]));
         assert_eq!(bytes.get(32..64), Some(&[9; 32][..]));
         assert_eq!(bytes.get(102..134), Some(&[10; 32][..]));
-
-        let result = result(1, 2, ResultValueV1::amount(5));
-        assert_eq!(bytes_of(&result).get(..10), Some(&[1, 2, 0, 0, 0, 0, 0, 0, 2, 5][..]));
     }
 
     #[test]
@@ -328,26 +267,11 @@ mod tests {
     }
 
     #[test]
-    fn an_after_claim_refuses_a_result_out_of_order_or_past_the_steps() {
-        let amount = ResultValueV1::amount(1);
-        let parse = |results: &[GuardResultV2]| AfterClaim::parse(&after_bytes(&head(2, 0), results)).err();
+    fn an_after_claim_is_its_head_alone() {
+        let bytes = [GUARD_AFTER_V2.as_slice(), bytes_of(&head(2, 7))].concat();
 
-        assert_eq!(parse(&[result(0, 0, amount), result(1, 0, amount)]), None);
-        assert_eq!(parse(&[result(1, 0, amount), result(0, 0, amount)]), Some(SpecError::BadIndex));
-        assert_eq!(parse(&[result(0, 1, amount), result(0, 1, amount)]), Some(SpecError::BadIndex));
-        assert_eq!(parse(&[result(2, 0, amount)]), Some(SpecError::BadIndex));
-
-        let mut partial = after_bytes(&head(2, 0), &[result(0, 0, amount)]);
-        partial.pop();
-        assert_eq!(AfterClaim::parse(&partial).err(), Some(SpecError::LengthMismatch));
-    }
-
-    fn arb_value() -> impl Strategy<Value = ResultValueV1> {
-        prop_oneof![
-            any::<i128>().prop_map(ResultValueV1::token_balance_change),
-            any::<u64>().prop_map(ResultValueV1::amount),
-            any::<[u8; 32]>().prop_map(|bytes| ResultValueV1::Address(Address(bytes))),
-        ]
+        assert_eq!(AfterClaim::parse(&bytes).map(|claim| *claim.head()), Ok(head(2, 7)));
+        assert_eq!(AfterClaim::parse(&[bytes.as_slice(), &[0]].concat()).err(), Some(SpecError::LengthMismatch));
     }
 
     proptest! {
@@ -377,22 +301,6 @@ mod tests {
             prop_assert_eq!(claim.head(), &head);
             prop_assert_eq!(claim.steps(), steps.as_slice());
             prop_assert!(claim.step_args().eq(args.iter().map(Vec::as_slice)));
-        }
-
-        #[test]
-        fn an_after_claim_round_trips(values in proptest::collection::vec(arb_value(), 0..6)) {
-            let results: Vec<GuardResultV2> = values
-                .iter()
-                .enumerate()
-                .map(|(index, value)| result(u8::try_from(index).unwrap(), 0, *value))
-                .collect();
-            let head = head(6, 0);
-            let bytes = after_bytes(&head, &results);
-            let claim = AfterClaim::parse(&bytes).unwrap();
-
-            prop_assert_eq!(claim.head(), &head);
-            prop_assert_eq!(claim.results(), results.as_slice());
-            prop_assert!(claim.results().iter().zip(&values).all(|(result, value)| result.value.get() == Ok(*value)));
         }
     }
 }

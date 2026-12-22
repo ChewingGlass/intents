@@ -30,7 +30,6 @@ macro_rules! pod_integer {
 pod_integer!(PodU16, u16, 2);
 pod_integer!(PodU32, u32, 4);
 pod_integer!(PodU64, u64, 8);
-pod_integer!(PodI128, i128, 16);
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
@@ -64,7 +63,6 @@ mod tests {
         assert_eq!(PodU16::new(0x0102).0, [0x02, 0x01]);
         assert_eq!(PodU32::new(7).get(), 7);
         assert_eq!(PodU64::new(u64::MAX).get(), u64::MAX);
-        assert_eq!(PodI128::new(-1).0, [0xff; 16]);
     }
 
     #[test]
@@ -72,7 +70,6 @@ mod tests {
         assert_eq!(core::mem::align_of::<PodU16>(), 1);
         assert_eq!(core::mem::align_of::<PodU32>(), 1);
         assert_eq!(core::mem::align_of::<PodU64>(), 1);
-        assert_eq!(core::mem::align_of::<PodI128>(), 1);
         assert_eq!(core::mem::align_of::<PodBool>(), 1);
     }
 }
