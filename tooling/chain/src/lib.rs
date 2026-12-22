@@ -47,7 +47,7 @@ use crate::subscriptions::Commands;
 pub use crate::cache::{CacheLimits, Footprint, Freshness};
 pub use crate::calls::{counted, request_calls, Counted, RpcBudget, RpcCalls};
 pub use crate::follows::{FollowFootprint, FollowLimits};
-pub use crate::history::{Confirmed, Found, SearchBound, SearchLimit, SignedEntry};
+pub use crate::history::{Confirmed, SignedEntry};
 pub use crate::simulator::simulation_accounts;
 
 /// About one slot.
