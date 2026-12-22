@@ -81,11 +81,15 @@
           "signer": true
         },
         {
-          "name": "organization"
+          "name": "organization",
+          "relations": [
+            "interface_index"
+          ]
         },
         {
           "name": "interface_index",
-          "writable": true
+          "writable": true,
+          "address": "implementation_index.interface"
         },
         {
           "name": "implementation_index",
@@ -136,7 +140,8 @@
           ]
         },
         {
-          "name": "interface_index"
+          "name": "interface_index",
+          "address": "implementation_index.interface"
         },
         {
           "name": "implementation_index"
@@ -266,7 +271,8 @@
         {
           "name": "writer",
           "writable": true,
-          "signer": true
+          "signer": true,
+          "address": "buffer.authority"
         },
         {
           "name": "buffer",
@@ -606,7 +612,8 @@
           "docs": [
             "Receives the rent of the buffer."
           ],
-          "writable": true
+          "writable": true,
+          "address": "buffer.authority"
         },
         {
           "name": "version",
@@ -667,7 +674,10 @@
           "signer": true
         },
         {
-          "name": "organization"
+          "name": "organization",
+          "relations": [
+            "index"
+          ]
         },
         {
           "name": "index",
@@ -725,9 +735,6 @@
         },
         {
           "name": "labels",
-          "docs": [
-            "Its size follows the entries, so no fixed-size account type fits."
-          ],
           "writable": true
         }
       ],
@@ -852,9 +859,6 @@
         },
         {
           "name": "scope",
-          "docs": [
-            "Created here. Its size follows the entries."
-          ],
           "writable": true
         },
         {
@@ -1372,10 +1376,14 @@
           "signer": true
         },
         {
-          "name": "organization"
+          "name": "organization",
+          "relations": [
+            "interface_index"
+          ]
         },
         {
-          "name": "interface_index"
+          "name": "interface_index",
+          "address": "implementation_index.interface"
         },
         {
           "name": "implementation_index",
@@ -1734,7 +1742,10 @@
           "signer": true
         },
         {
-          "name": "organization"
+          "name": "organization",
+          "relations": [
+            "interface_index"
+          ]
         },
         {
           "name": "interface_index",
@@ -1780,7 +1791,10 @@
           "signer": true
         },
         {
-          "name": "organization"
+          "name": "organization",
+          "relations": [
+            "index"
+          ]
         },
         {
           "name": "index",
@@ -1816,7 +1830,10 @@
           "signer": true
         },
         {
-          "name": "organization"
+          "name": "organization",
+          "relations": [
+            "index"
+          ]
         },
         {
           "name": "index",
@@ -1902,6 +1919,45 @@
   ],
   "accounts": [
     {
+      "name": "BufferV1",
+      "discriminator": [
+        208,
+        142,
+        219,
+        56,
+        250,
+        138,
+        180,
+        232
+      ]
+    },
+    {
+      "name": "ImplementationV1",
+      "discriminator": [
+        65,
+        167,
+        68,
+        231,
+        67,
+        72,
+        161,
+        41
+      ]
+    },
+    {
+      "name": "InterfaceV1",
+      "discriminator": [
+        57,
+        128,
+        27,
+        73,
+        123,
+        154,
+        34,
+        182
+      ]
+    },
+    {
       "name": "OrganizationV1",
       "discriminator": [
         179,
@@ -1938,6 +1994,19 @@
         89,
         144,
         162
+      ]
+    },
+    {
+      "name": "VersionIndexV1",
+      "discriminator": [
+        177,
+        63,
+        132,
+        129,
+        187,
+        8,
+        159,
+        245
       ]
     }
   ],
@@ -2824,6 +2893,22 @@
       }
     },
     {
+      "name": "BufferV1",
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
       "name": "BuildAdminV1Args",
       "type": {
         "kind": "struct",
@@ -3281,6 +3366,34 @@
       }
     },
     {
+      "name": "ImplementationV1",
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "version",
+            "type": {
+              "defined": {
+                "name": "SemverV1"
+              }
+            }
+          },
+          {
+            "name": "publish_slot",
+            "type": {
+              "defined": {
+                "name": "PodU64"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "IndexUpdate",
       "type": {
         "kind": "enum",
@@ -3330,6 +3443,34 @@
           {
             "name": "pause_admin",
             "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "InterfaceV1",
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "version",
+            "type": {
+              "defined": {
+                "name": "SemverV1"
+              }
+            }
+          },
+          {
+            "name": "publish_slot",
+            "type": {
+              "defined": {
+                "name": "PodU64"
+              }
+            }
           }
         ]
       }
@@ -3537,6 +3678,20 @@
       "type": {
         "kind": "type",
         "alias": "bool"
+      }
+    },
+    {
+      "name": "PodU16",
+      "type": {
+        "kind": "type",
+        "alias": "u16"
+      }
+    },
+    {
+      "name": "PodU32",
+      "type": {
+        "kind": "type",
+        "alias": "u32"
       }
     },
     {
@@ -4039,6 +4194,38 @@
       }
     },
     {
+      "name": "SemverV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "major",
+            "type": {
+              "defined": {
+                "name": "PodU16"
+              }
+            }
+          },
+          {
+            "name": "minor",
+            "type": {
+              "defined": {
+                "name": "PodU16"
+              }
+            }
+          },
+          {
+            "name": "patch",
+            "type": {
+              "defined": {
+                "name": "PodU16"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "SetBuilderPinArgs",
       "type": {
         "kind": "struct",
@@ -4235,6 +4422,129 @@
           {
             "name": "document",
             "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VersionIndexV1",
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "kind",
+            "docs": [
+              "`DocumentKind::Interface`, `DocumentKind::Implementation`, or `DocumentKind::Circuit`. It is a",
+              "seed."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "organization",
+            "type": "pubkey"
+          },
+          {
+            "name": "name_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "update_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "approve_authority",
+            "docs": [
+              "Zero on an implementation index."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "interface",
+            "docs": [
+              "The interface's index, on an implementation index. It never changes."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "approve_new_versions",
+            "type": {
+              "defined": {
+                "name": "PodBool"
+              }
+            }
+          },
+          {
+            "name": "has_head",
+            "type": {
+              "defined": {
+                "name": "PodBool"
+              }
+            }
+          },
+          {
+            "name": "head",
+            "type": {
+              "defined": {
+                "name": "SemverV1"
+              }
+            }
+          },
+          {
+            "name": "version_count",
+            "type": {
+              "defined": {
+                "name": "PodU32"
+              }
+            }
+          },
+          {
+            "name": "deprecated",
+            "docs": [
+              "A deprecated document still plans. Readers warn its callers and name the replacement."
+            ],
+            "type": {
+              "defined": {
+                "name": "PodBool"
+              }
+            }
+          },
+          {
+            "name": "replaced_by",
+            "docs": [
+              "The index of the document that replaces this one, of the same kind, or zero."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "end_of_life",
+            "docs": [
+              "The Unix time after which the publisher stops supporting the document, or zero."
+            ],
+            "type": {
+              "defined": {
+                "name": "PodU64"
+              }
+            }
+          },
+          {
+            "name": "paused",
+            "docs": [
+              "Set by a definition pause role. While it holds, no intent that uses the document begins."
+            ],
+            "type": {
+              "defined": {
+                "name": "PodBool"
+              }
+            }
           }
         ]
       }
