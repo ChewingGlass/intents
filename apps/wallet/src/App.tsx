@@ -36,6 +36,7 @@ import { isTemporaryTestKeyWallet } from "@/devnet/test-key";
 import type { VectorWallet } from "@/devnet/vector";
 import { walletClient } from "@/devnet/wallets";
 import { ActivityList } from "./Activity";
+import { BatchPage } from "./Batch";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
 import { type Activity, type Landed, landedOnDevnet, type WalletState } from "./data";
@@ -309,6 +310,7 @@ function RoutePage(props: {
       return <RotationPage onLanded={state.onLanded} onRotated={props.onSession} />;
     case "join":
     case "multisig":
+    case "batch":
       return (
         <MultisigRoute
           {...shared}
@@ -321,11 +323,11 @@ function RoutePage(props: {
   }
 }
 
-/// A followed multisig's page, or the page that adds a multisig that the owner's book does not follow.
+/// A page of a followed multisig, or the page that adds a multisig that the owner's book does not follow.
 function MultisigRoute(props: {
   wallet: WalletState;
   onLanded: (landed: Landed) => Promise<void>;
-  route: Extract<Route, { page: "join" | "multisig" }>;
+  route: Extract<Route, { page: "join" | "multisig" | "batch" }>;
   onRoute: (route: Route) => void;
   /** The followed multisigs that devnet has not answered for yet. */
   reading: string[];
@@ -333,7 +335,7 @@ function MultisigRoute(props: {
 }) {
   const { route, wallet } = props;
   const queryClient = useQueryClient();
-  const address = route.page === "multisig" ? route.address : undefined;
+  const address = route.page === "join" ? undefined : route.address;
   const multisig = wallet.multisigs.find((followed) => followed.address === address);
 
   const onAdd = async (read: MultisigReading, landed: Landed) => {
@@ -341,6 +343,17 @@ function MultisigRoute(props: {
     await props.onLanded(landed);
     props.onRoute({ page: "multisig", address: read.address });
   };
+
+  if (multisig !== undefined && route.page === "batch")
+    return (
+      <BatchPage
+        key={hashOf(route)}
+        wallet={wallet}
+        onLanded={props.onLanded}
+        multisig={multisig}
+        index={route.index}
+      />
+    );
 
   if (multisig !== undefined)
     return <MultisigPage key={multisig.address} {...props} multisig={multisig} />;

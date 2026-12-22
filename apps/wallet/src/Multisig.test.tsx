@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import { historyKey } from "@/devnet/queries";
 import { MultisigPage } from "@/Multisig";
 import { GUARD_ACCOUNT_MIN_BYTES } from "@/model/vault-funding";
+import { batchMultisig, batchProposal } from "@/test/batch";
 import { testWallet } from "@/test/wallet";
 import { SOL } from "@/tokens";
 
@@ -119,6 +120,38 @@ describe("the multisig page", () => {
     const unlabeled = page([]);
     expect(unlabeled).not.toMatch(/>You</);
     expect(unlabeled.match(/Not in your contacts/g)).toHaveLength(2);
+  });
+
+  it("lists a batch with its progress and a link to its page, and without vote buttons", () => {
+    const ops = batchMultisig([batchProposal({}, { reviewed: 3 })]);
+    const wallet = testWallet({ offered: OFFERED, multisigs: [ops] });
+    const context = {
+      wallet,
+      offered: OFFERED,
+      scope: { kind: "wallet" as const },
+      matches: new Map(),
+      fits: new Map(),
+      quotes: NO_QUOTES,
+      lookups: NO_LOOKUPS,
+      probes: NO_PROBES,
+      recent: [],
+    };
+    const markup = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <MultisigPage
+          wallet={wallet}
+          onLanded={() => undefined}
+          multisig={ops}
+          commands={{ context, onStart: () => undefined }}
+        />
+      </QueryClientProvider>
+    );
+
+    expect(markup).toContain("A batch of 8 transactions");
+    expect(markup).toContain("0 of 1 approvals");
+    expect(markup).toContain("Your recorded review covers 3 of 8.");
+    expect(markup).toContain(`href="#ms-${ops.address}/batch/7"`);
+    expect(markup).not.toContain(">Approve<");
   });
 
   it("names each address of a proposal by the book, in full, with a copy button", () => {

@@ -8,6 +8,7 @@ import { NO_QUOTES } from "@intents/command/quotes";
 import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
+import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { Timeline } from "@solana/ui/timeline";
@@ -15,7 +16,9 @@ import { type ReactElement, useState } from "react";
 
 import { ActivityList } from "@/Activity";
 import { followedRow } from "@/devnet/followed-multisigs";
+import type { ProposalNaming } from "@/devnet/proposal-names";
 import { useRentExemption } from "@/devnet/queries";
+import { batchProgressWords } from "@/model/batch";
 import {
   fundedVotes,
   GUARD_ACCOUNT_MIN_BYTES,
@@ -25,12 +28,19 @@ import {
 import { proposalVotes } from "@/model/votes";
 import { NamedText } from "@/NamedText";
 import { type NamedPart, namedParts, nameText, shownName } from "@/names";
-import type { Landed, MultisigAccount, Proposal, ProposalReading, WalletState } from "./data";
+import type {
+  BatchProgress,
+  Landed,
+  MultisigAccount,
+  Proposal,
+  ProposalReading,
+  WalletState,
+} from "./data";
 import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
 import { useProposalButtons, VoteButtonRow, VoteMenu } from "./ProposalActions";
 import { RowActions, type RowCommands } from "./RowActions";
-import { Page, waitingOnYou } from "./Shell";
+import { hashOf, Page, waitingOnYou } from "./Shell";
 
 interface Props {
   wallet: WalletState;
@@ -164,9 +174,19 @@ function Proposals(props: ProposalProps) {
         <p className="type-body-sm text-subtle">No proposals yet.</p>
       ) : (
         <Timeline.Root line aria-label="Proposals">
-          {props.multisig.proposals.map((proposal) => (
-            <ProposalRow key={proposal.index} {...props} proposal={proposal} />
-          ))}
+          {props.multisig.proposals.map((proposal) =>
+            proposal.batch === null ? (
+              <ProposalRow key={proposal.index} {...props} proposal={proposal} />
+            ) : (
+              <BatchRow
+                key={proposal.index}
+                multisig={props.multisig}
+                wallet={props.context.wallet}
+                proposal={proposal}
+                batch={proposal.batch}
+              />
+            )
+          )}
         </Timeline.Root>
       )}
     </section>
@@ -206,10 +226,46 @@ function ProposalRow(props: ProposalProps & { proposal: Proposal }) {
   );
 }
 
+/// A batch takes its votes on its own page, which shows every transaction.
+function BatchRow(props: {
+  multisig: MultisigAccount;
+  wallet: WalletState;
+  proposal: Proposal;
+  batch: BatchProgress;
+}) {
+  const { proposal, multisig } = props;
+  const href = hashOf({ page: "batch", address: multisig.address, index: proposal.index });
+
+  return (
+    <Timeline.Item status="current">
+      <Timeline.Indicator />
+      <Timeline.Content>
+        <Timeline.Title className="wrap-anywhere">
+          #{proposal.index} <NamedText parts={proposalParts(proposal, multisig, props.wallet)} />
+        </Timeline.Title>
+        <Timeline.Description>
+          {batchProgressWords(proposal.status, props.batch)}
+        </Timeline.Description>
+        <UnnamedReason reading={proposal.reading} />
+        <Button
+          className="self-start"
+          size="xs"
+          variant="secondary"
+          render={<a href={href} />}
+          nativeButton={false}
+        >
+          Open batch
+        </Button>
+      </Timeline.Content>
+      <ProposalStatus proposal={proposal} threshold={multisig.threshold} />
+    </Timeline.Item>
+  );
+}
+
 /// A display prints an address short, so the intent's addresses and the members say which address
 /// a short run is.
-function proposalParts(
-  proposal: Proposal,
+export function proposalParts(
+  proposal: ProposalNaming,
   multisig: MultisigAccount,
   wallet: WalletState
 ): NamedPart[] {
@@ -222,7 +278,7 @@ function proposalParts(
 }
 
 /// Why the row cannot say what the proposal does.
-function UnnamedReason({ reading }: { reading: ProposalReading }): ReactElement | null {
+export function UnnamedReason({ reading }: { reading: ProposalReading }): ReactElement | null {
   switch (reading.kind) {
     case "described":
       return null;
@@ -237,7 +293,7 @@ function UnnamedReason({ reading }: { reading: ProposalReading }): ReactElement 
   }
 }
 
-function ProposalStatus({ proposal, threshold }: { proposal: Proposal; threshold: number }) {
+export function ProposalStatus({ proposal, threshold }: { proposal: Proposal; threshold: number }) {
   if (proposal.reading.kind === "stale") return <Badge tone="danger">Cannot execute</Badge>;
 
   if (proposal.status === "approved") {

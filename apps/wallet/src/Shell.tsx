@@ -53,18 +53,27 @@ export type Route =
   | { page: "wallets" }
   | { page: "organizations" }
   | { page: "join" }
-  | { page: "multisig"; address: string };
+  | { page: "multisig"; address: string }
+  | { page: "batch"; address: string; index: string };
 
 export function hashOf(route: Route): string {
   switch (route.page) {
     case "multisig":
       return `#ms-${encodeURIComponent(route.address)}`;
+    case "batch":
+      return `#ms-${encodeURIComponent(route.address)}/batch/${encodeURIComponent(route.index)}`;
     default:
       return `#${route.page}`;
   }
 }
 
+const BATCH_HASH = /^#ms-([^/]+)\/batch\/(\d+)$/;
+
 export function routeOf(hash: string): Route | null {
+  const [, address, index] = BATCH_HASH.exec(hash) ?? [];
+  if (address !== undefined && index !== undefined)
+    return { page: "batch", address: decodeURIComponent(address), index };
+
   if (hash.startsWith("#ms-"))
     return { page: "multisig", address: decodeURIComponent(hash.slice(4)) };
 
@@ -201,7 +210,8 @@ function VaultLinks(props: Pick<SidebarProps, "route" | "current">) {
 
 /// The followed multisigs, each with the proposals that wait on the vault, and the page that adds one.
 function MultisigLinks(props: SidebarProps) {
-  const is = (route: Route) => sameRoute(route, props.route);
+  const { route } = props;
+  const shown = route.page === "batch" || route.page === "multisig" ? route.address : null;
 
   return (
     <Sidebar.Group>
@@ -216,7 +226,7 @@ function MultisigLinks(props: SidebarProps) {
           <Sidebar.Item
             className="min-w-0 flex-1"
             href={hashOf({ page: "multisig", address: multisig.address })}
-            selected={is({ page: "multisig", address: multisig.address })}
+            selected={shown === multisig.address}
             data-label={multisig.name}
           >
             <TeamIcon />
@@ -231,7 +241,7 @@ function MultisigLinks(props: SidebarProps) {
         </div>
       ))}
       {props.wallet.multisigs.length === 0 && (
-        <Sidebar.Item href="#join" selected={is({ page: "join" })}>
+        <Sidebar.Item href="#join" selected={route.page === "join"}>
           <RiAddLine />
           Create or add one
         </Sidebar.Item>

@@ -71,4 +71,11 @@ describe("the sidebar", () => {
       address: OPS,
     });
   });
+
+  it("routes a batch's page by its multisig and its index", () => {
+    const route = { page: "batch" as const, address: OPS, index: "7" };
+
+    expect(hashOf(route)).toBe(`#ms-${OPS}/batch/7`);
+    expect(routeOf(hashOf(route))).toEqual(route);
+  });
 });
