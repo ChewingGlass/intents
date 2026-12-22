@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use intents_builder::account::AddressOnly;
 
 use crate::error::RegistryError;
 use crate::intent_args::{AccountCount, EncodedNestedIntents, LabelHints};
@@ -12,8 +13,8 @@ use crate::verify::{self, SegmentLayout, UncheckedOutputs};
 pub struct BeginInnerIntent {
     #[account(mut)]
     pub fee_payer: Signer,
-    /// Address only. The intent names it as the rent payer.
-    pub rent_payer: UncheckedAccount,
+    /// The intent names it as the rent payer.
+    pub rent_payer: AddressOnly,
     #[account(address = implementation_index.interface @ RegistryError::WrongAccount)]
     pub interface_index: InterfaceIndex,
     pub implementation_index: ImplementationIndex,

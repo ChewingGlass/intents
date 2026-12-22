@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use intents_builder::account::SolPayer;
 
 use crate::intent_args::{AccountCount, AccountSlot, EncodedNestedIntents, LabelHints};
 use crate::verify;
@@ -8,8 +9,8 @@ use crate::verify;
 pub struct Execute {
     #[account(mut)]
     pub fee_payer: Signer,
-    /// Address only. Each step names it as its rent payer.
-    pub rent_payer: UncheckedAccount,
+    /// Each step names it as its rent payer.
+    pub rent_payer: SolPayer,
     pub system_program: Program<System>,
 }
 

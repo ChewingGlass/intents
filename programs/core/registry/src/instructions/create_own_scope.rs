@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use intents_builder::account::AddressOnly;
 use intents_spec::registry::scope::{
     Enforcement, ScopeGuardsV2, ScopeHeader, ScopeLock, SCOPE_DEFAULTS_SEED, SCOPE_SEED, SCOPE_VERSION,
 };
@@ -14,8 +15,8 @@ use crate::state::{created, load_or_create, spec_address, MaybeCreated};
 pub struct CreateOwnScope {
     #[account(mut)]
     pub payer: Signer,
-    /// Address only. It seeds the scope.
-    pub owner: UncheckedAccount,
+    /// It seeds the scope.
+    pub owner: AddressOnly,
     #[account(seeds = [SCOPE_DEFAULTS_SEED], bump)]
     pub defaults: ScopeDefaultsAccount,
     /// Created here when it is missing. Its size follows the defaults.

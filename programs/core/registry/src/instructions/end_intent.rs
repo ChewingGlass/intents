@@ -9,7 +9,7 @@ use crate::verify;
 #[derive(Accounts)]
 pub struct EndIntent {
     #[account(mut, address = scratch.payer()? @ RegistryError::WrongAccount)]
-    pub payer: UncheckedAccount,
+    pub payer: SystemAccount,
     #[account(mut)]
     pub scratch: ScratchAccount,
 }

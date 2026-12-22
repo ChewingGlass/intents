@@ -10,6 +10,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::account::AddressOnly;
 use intents_builder::Build;
 
 use crate::builder;
@@ -18,7 +19,7 @@ use crate::builder::refusal::finish;
 /// The account of every change: the key that the registry checks.
 #[derive(Accounts)]
 pub struct BuildAdminV1 {
-    pub authority: UncheckedAccount,
+    pub authority: AddressOnly,
 }
 
 /// An implementation, such as `chewing.glass/bpf.program.upgrade@1.1.0`, and the interface that
