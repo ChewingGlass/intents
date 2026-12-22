@@ -48,7 +48,8 @@ impl Actor<'_> {
                 approved.len()
             ));
         };
-        let version = implementation.versions.iter().max().ok_or("the approval names no version")?;
+        let versions = implementation.current_versions(self.catalog);
+        let version = versions.iter().max().ok_or("the approval names no version")?;
 
         Ok(Action {
             interface: format!("{}@{}", interface.id, interface.version),

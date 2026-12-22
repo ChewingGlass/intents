@@ -42,10 +42,15 @@ pub struct DeprecationSettings {
 
 pub struct ApprovedImplementation {
     pub id: Id,
-    pub versions: Vec<SemverV1>,
+    /// Private, because the tree can hold a bumped version. `current_versions` reads it.
+    listed: Vec<SemverV1>,
 }
 
 impl ApprovedImplementation {
+    pub fn new(id: Id, listed: Vec<SemverV1>) -> Self {
+        Self { id, listed }
+    }
+
     /// Each listed version as the tree holds it now. `intents compile` bumps a changed
     /// implementation, so a listed version that the tree lacks stands for the tree's highest
     /// version of the same major above it. A version with no such successor stays as written.
@@ -62,7 +67,7 @@ impl ApprovedImplementation {
                 successors.max().copied().unwrap_or(*listed)
             }
         };
-        let mut versions: Vec<SemverV1> = self.versions.iter().map(current).collect();
+        let mut versions: Vec<SemverV1> = self.listed.iter().map(current).collect();
         versions.dedup();
 
         versions
@@ -276,7 +281,7 @@ fn approvals(value: &Value, findings: &mut Vec<Diagnostic>) -> Vec<ApprovedImple
 
             let versions = list.iter().filter_map(|version| self::version(version, &pointer, findings)).collect();
 
-            Some(ApprovedImplementation { id, versions })
+            Some(ApprovedImplementation::new(id, versions))
         })
         .collect()
 }

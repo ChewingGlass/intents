@@ -313,7 +313,7 @@ fn an_approval_names_the_computed_version() {
     let id = Id { organization: "chewing.glass".into(), name: "splToken.transfer".into() };
     let current = compiled.catalog.implementations().find(|implementation| implementation.id == id).unwrap().version;
     let earlier = SemverV1 { major: current.major, minor: 0.into(), patch: 0.into() };
-    let approved = crate::settings::ApprovedImplementation { id, versions: vec![earlier] };
+    let approved = crate::settings::ApprovedImplementation::new(id, vec![earlier]);
 
     assert_eq!(approved.current_versions(&compiled.catalog), [current]);
 }
