@@ -1,0 +1,98 @@
+//! `chewing.glass/pmp.program.setIdl` for a canonical metadata account, whose authority is the
+//! program's upgrade authority.
+
+use anchor_v2_testing::litesvm::LiteSVM;
+use anchor_v2_testing::{Keypair, Signer};
+use intents_planner::PlanError;
+use intents_program_testing::{fixture_program, prepare, Documents};
+use solana_address::Address;
+
+const PROGRAM_BUILDER: &[u8] = include_bytes!("../../../target/deploy/program_builder.so");
+const EXECUTABLE: &[u8] = include_bytes!("../../../target/deploy/test_builder.so");
+const LOADER: Address = Address::from_str_const("BPFLoaderUpgradeab1e11111111111111111111111");
+const PROGRAM_METADATA: Address = Address::from_str_const("ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S");
+const PROGRAM_TESTING: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../crates/testing/program-testing");
+const INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/program/setIdl.json");
+const IMPLEMENTATION: &str =
+    include_str!("../../../../definitions/chewing.glass/implementations/pmp/program/setIdl.json");
+const SOL: u64 = 1_000_000_000;
+const HEADER_LEN: usize = 96;
+
+struct Setup {
+    svm: LiteSVM,
+    documents: Documents,
+}
+
+/// A canonical metadata account with no authority of its own, a buffer that the signer holds, and
+/// program data that names the signer and that `program_data_owner` owns.
+fn setup(program_data_owner: Address) -> Result<Setup, String> {
+    let mut svm = intents_program_testing::svm()?;
+    svm.add_program(program_builder::ID, PROGRAM_BUILDER).map_err(debug)?;
+    let program_metadata = fixture_program(PROGRAM_TESTING, "program_metadata.so")?;
+    svm.add_program(PROGRAM_METADATA, &program_metadata).map_err(debug)?;
+    let authority = Keypair::new().pubkey();
+    svm.airdrop(&authority, SOL).map_err(debug)?;
+
+    let program = Address::new_unique();
+    svm.add_program(program, EXECUTABLE).map_err(debug)?;
+    let (program_data, _) = Address::find_program_address(&[program.as_ref()], &LOADER);
+    let loader_state = [&3u32.to_le_bytes()[..], &0u64.to_le_bytes(), &[1], authority.as_ref()].concat();
+    set_account(&mut svm, program_data, program_data_owner, [loader_state, EXECUTABLE.to_vec()].concat())?;
+
+    let seed = *b"idl\0\0\0\0\0\0\0\0\0\0\0\0\0";
+    let (metadata, _) = Address::find_program_address(&[program.as_ref(), &seed], &PROGRAM_METADATA);
+    let canonical = [&[2][..], program.as_ref(), &[0; 32], &[1, 1], &seed, &[1, 2, 1]].concat();
+    set_account(&mut svm, metadata, PROGRAM_METADATA, [padded_header(canonical), b"old".to_vec()].concat())?;
+
+    let buffer = Address::new_unique();
+    let held = [&[1][..], &[0; 32], authority.as_ref()].concat();
+    set_account(&mut svm, buffer, PROGRAM_METADATA, [padded_header(held), b"new".to_vec()].concat())?;
+
+    let intent = format!(
+        r#"{{
+  "spec": "intents@1",
+  "kind": "intent",
+  "interface": "chewing.glass/program.setIdl@^1",
+  "implementation": "chewing.glass/pmp.program.setIdl@^1",
+  "inputs": {{ "authority": "{authority}", "program": "{program}", "buffer": "{buffer}" }}
+}}"#
+    );
+    let documents = Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &authority)?.built_only();
+
+    Ok(Setup { svm, documents })
+}
+
+fn padded_header(mut fields: Vec<u8>) -> Vec<u8> {
+    fields.resize(HEADER_LEN, 0);
+
+    fields
+}
+
+fn set_account(svm: &mut LiteSVM, address: Address, owner: Address, data: Vec<u8>) -> Result<(), String> {
+    let lamports = svm.minimum_balance_for_rent_exemption(data.len());
+    let account = solana_account::Account { lamports, data, owner, executable: false, rent_epoch: 0 };
+
+    svm.set_account(address, account).map_err(debug)
+}
+
+fn debug(error: impl core::fmt::Debug) -> String {
+    format!("{error:?}")
+}
+
+#[test]
+fn the_upgrade_authority_sets_a_canonical_idl() {
+    let setup = setup(LOADER).unwrap();
+
+    let plan = prepare(&setup.svm, &setup.documents).unwrap();
+
+    assert!(plan.message.contains("json/utf8/zlib"), "{}", plan.message);
+}
+
+#[test]
+fn program_data_that_the_loader_does_not_own_names_no_authority() {
+    let setup = setup(Address::new_unique()).unwrap();
+
+    let refused = prepare(&setup.svm, &setup.documents);
+
+    assert!(matches!(refused, Err(PlanError::Refused { code, .. }) if code == "notTheAuthority"));
+}
