@@ -8,7 +8,7 @@ use crate::state::CONFIG_SEED;
 
 /// Pauses or unpauses one interface or implementation. The pause admin does both. The pause
 /// authority only pauses, so a stolen hot key cannot end a pause. The instruction never calls
-/// `begin_intent`, so it runs while any document is paused, the pause intents' own too.
+/// `execute` or `begin_inner_intent`, so it runs while any document is paused, the pause intents' own too.
 #[derive(Accounts)]
 // Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
 // warning.

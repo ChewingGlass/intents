@@ -90,14 +90,13 @@ Both sizes are pinned. Its 48-byte account format remains the same.
 
 ## Intent endpoints
 
-The registry has three intent endpoints. `begin_intent` checks the instructions that follow it in
-the transaction. `begin_inner_intent` checks instructions that a program passes as data and runs by
-CPI. `end_intent` evaluates the guards after the span and closes the scratch account to its payer.
+The registry has three intent endpoints. `execute` builds the instructions of each step and runs
+them by CPI. It keeps the guards of a step in memory and evaluates them after the step.
+`begin_inner_intent` checks instructions that a program passes as data and runs by CPI.
+`end_intent` evaluates the guards after the span and closes the scratch account to its payer.
 
-A begin call creates the intent scratch account at the registry PDA of `"intent_scratch"` and the
-fee payer, or at a new account that signs. It refuses a scratch account that a begin call of the
-same slot wrote, and closes one from an earlier slot to its recorded payer. The account holds the
-guards, and for `begin_inner_intent` also the intent's part of the text (`spec::scratch`).
+`begin_inner_intent` creates the intent scratch account at a new account that signs, and writes the
+guards there. The registry writes no text there (`spec::scratch`).
 
 The registry verifies no signature. The bunker reads the text from the scratch account that it
 passed to `begin_inner_intent`, adds its suffix, and verifies the owner's signature by the owner kind

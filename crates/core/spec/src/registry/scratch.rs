@@ -5,7 +5,7 @@
 //! allow-verbose: the registry writes this layout, and a program that runs an intent by CPI reads it.
 //! After the 8-byte discriminator come the fixed part [`IntentScratchHeaderV1`], the guards
 //! (`intents_guards::SnapshotView`), then the intent's part of the text that the owner signs. The
-//! fixed part holds the length of each. A top-level `begin_intent` writes no text.
+//! fixed part holds the length of each. The registry writes an empty text.
 
 use bytemuck::{Pod, Zeroable};
 

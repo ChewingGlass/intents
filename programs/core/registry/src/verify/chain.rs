@@ -7,8 +7,8 @@ use anchor_lang::prelude::*;
 use intents_engine::{AccountData, Chain};
 use pinocchio::account::Ref;
 
-/// The accounts after the fixed ones, with a shared borrow of the data of each. Nothing in
-/// `begin_intent` writes an account, and a readonly CPI accepts a shared borrow.
+/// The accounts after the fixed ones, with a shared borrow of the data of each. A check
+/// writes no account, and a readonly CPI accepts a shared borrow.
 pub struct PassedAccounts<'a> {
     pub views: &'a [AccountView],
     data: Vec<Option<Ref<'a, [u8]>>>,

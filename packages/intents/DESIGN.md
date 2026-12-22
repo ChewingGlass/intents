@@ -849,43 +849,39 @@ The rule reads the authority before and after the span, not during it. A new min
 input controls in the span and passes to another key before the span ends has no supply ceiling.
 
 **Assertions.** The registry checks the postconditions onchain. `intents-guards` builds the
-guards and evaluates them, so the planner, `begin_intent`, a program's `begin_inner_intent`, and
+guards and evaluates them, so the planner, `execute`, a program's `begin_inner_intent`, and
 `end_intent` share one evaluator.
 
 1. The guarded accounts are those that a built instruction names writable, the fee payer, and
    those that the span names readonly and another instruction makes writable. A transaction makes
    an account writable in every instruction, so the span can write those too.
-2. Before the built instructions, `begin_intent` writes the guards to the fee payer's intent
-   scratch account, the registry PDA of `"intent_scratch"` and the payer. Each guard holds its value before the span:
+2. Before the built instructions of a step, `execute` keeps the guards in memory.
+   `begin_inner_intent` writes them to an intent scratch account instead. Each guard holds its value before the span:
    a lamport floor of one account or of a key's SOL, a token amount floor, a supply ceiling, the
    rules of a new account, or the bytes of a field that must keep its value. The fields are a
    token account's owner, delegate, and close authority, the authority fields of a mint and its
    Token-2022 extensions, a stake account, a nonce account, a program's data account, a buffer, a
    lookup table, or a vote account whose authority is a signer input, and the tag and key of a
-   declared authority that a signer input holds, at any offset (rule 3). `begin_intent` accepts
-   only the payer's PDA as the scratch account. `begin_inner_intent` also accepts a new account
-   that signs: no lamports, no data, and owned by System. A plain System create makes it,
+   declared authority that a signer input holds, at any offset (rule 3). `begin_inner_intent`
+   accepts only a new account that signs as the scratch account: no lamports, no data, and owned by System. A plain System create makes it,
    so a wallet that signs the transaction can never be the scratch account that `end_intent`
    closes to the payer.
-3. `end_intent` comes right after the built instructions. It returns the scratch account's rent to
+3. `execute` evaluates the guards of a step right after the step's calls. `end_intent` comes right
+   after the built instructions of `begin_inner_intent`. It returns the scratch account's rent to
    the payer, then fails unless each value moved within its bound. A new ATA holds at least its
    inflow, its owner, and no delegate or close authority. A System account that exists and signs
    in the span keeps its owner and its data length, so the span cannot assign it to another
    program or allocate it with the key's signature. The payer's lamports are read before it funds
    the scratch account and after the refund, so no bound counts that rent.
-4. No built instruction names the scratch account, so only the registry writes it. A begin call
-   refuses a scratch account that a begin call of the same slot wrote, so its bytes always come
-   from that call. The header records that slot. A scratch account from an earlier slot belongs to
-   a transaction that ended, so the next begin call at the PDA closes it to the payer that its
-   header records, with no guard evaluation, and creates a new one. The account exists only
-   between the begin call and `end_intent`, so a second segment of the payer creates it again, and
-   one that is still open stops the next one for the rest of its slot. The signer's verifier refuses a
-   `begin_intent` or an `end_intent` that names another scratch account than the fee payer's PDA.
+4. No built instruction names the scratch account, so only the registry writes it. The scratch
+   account is a new account that signs, so its bytes always come from `begin_inner_intent`. The
+   header records the slot and the payer. The account exists only between `begin_inner_intent` and
+   `end_intent`.
 5. The rent cap is the rent-exempt minimum of each account that the simulation shows as new, with
    the prefund that a funder slot declares, and no more than the rent payer loses in the simulation,
    less its fee. Another signer, such as an
-   owner that a program charges, can fund a new account. The cap is in `begin_intent`'s data and
-   in the message.
+   owner that a program charges, can fund a new account. The cap is the step's `rent_cap` in
+   the data of `execute` and in the message.
 6. The guards need `begin_intent`, so an intent without `verifyIntent` has no guards, and its
    postconditions hold only in the simulation.
 
@@ -1056,12 +1052,6 @@ These bounds hold:
 that the hash of each higher bump is on it, about one extra pair. Any other bump fails the plan, and
 the signer's verifier refuses it (`NonCanonicalBump`). A search costs 1,500 compute units for each
 bump that it tries.
-
-**Cost.** `begin_intent` reads the registry's documents without the checks of `parse`, which
-`publish` already ran. It builds the implementation's instructions once, and the guards with their
-values before the span. In LiteSVM, an SPL Token transfer to a receiver without an ATA costs 52,500 to 60,700
-compute units and 1,017 bytes in all: `begin_intent` 37,000 to 39,200, the scratch account's
-creation included, and `end_intent` 1,863. The range comes from the address searches of new keys.
 
 **Signer.** A signer renders the message from the transaction and the
 registry, never from the service. The planner's `verify_transaction` does it with no IO,
