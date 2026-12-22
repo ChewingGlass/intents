@@ -5,7 +5,7 @@ use intents_engine::token::{TokenAccount as TokenState, TokenIdentity, AMOUNT, M
 use pinocchio::account::{AccountView, Ref};
 use pinocchio::address::Address;
 
-use crate::account::{is_uninitialized, Slot};
+use crate::account::{is_uninitialized, AccountKind, Slot};
 use crate::layout::spec_address;
 use crate::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN, TOKEN_2022};
 use crate::{Build, BuildError, Meta};
@@ -47,6 +47,12 @@ impl TokenAccount<'_> {
 
     pub fn holding(&self, owner: &Address, mint: &Address, token_program: &Address) -> Option<TokenHolding<'_>> {
         self.holds(owner, mint, token_program).then_some(TokenHolding(&self.data))
+    }
+}
+
+impl AccountKind for TokenAccount<'_> {
+    fn matches(account: &AccountView) -> bool {
+        matches!(token_slot(account), Ok(Slot::Initialized(_)))
     }
 }
 

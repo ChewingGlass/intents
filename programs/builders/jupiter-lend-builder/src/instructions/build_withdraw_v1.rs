@@ -4,12 +4,13 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::account::{AddressOnly, Loaded};
 use intents_builder::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN};
-use intents_builder::refusal::Refusal as _;
-use intents_builder::token::token_account_amount;
+use intents_builder::refusal::finish;
+use intents_builder::token::{token_account_amount, TokenAccount};
 use intents_builder::{Build, Meta};
 
-use crate::refusals::Refusal;
+use crate::refusals::{Refusal, Stop};
 use crate::{LENDING_PROGRAM, LIQUIDITY_PROGRAM};
 
 const REDEEM_WITH_MIN_AMOUNT_OUT: [u8; 8] = [235, 189, 237, 56, 166, 180, 184, 149];
@@ -17,11 +18,11 @@ const REDEEM_WITH_MIN_AMOUNT_OUT: [u8; 8] = [235, 189, 237, 56, 166, 180, 184, 1
 #[derive(Accounts)]
 pub struct BuildWithdrawV1 {
     pub market: Nested<crate::market::Market>,
-    pub owner: UncheckedAccount,
-    pub owner_asset_account: UncheckedAccount,
-    pub owner_share_account: UncheckedAccount,
+    pub owner: AddressOnly,
+    pub owner_asset_account: Loaded<Option<TokenAccount<'static>>>,
+    pub owner_share_account: Loaded<Option<TokenAccount<'static>>>,
     /// The liquidity program's claim account of the lending admin for the asset.
-    pub claim_account: UncheckedAccount,
+    pub claim_account: AddressOnly,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -34,30 +35,33 @@ pub struct BuildWithdrawV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<BuildWithdrawV1>, args: BuildWithdrawV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildWithdrawV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
-    let accounts = &ctx.accounts;
 
-    if let Some(refusal) = refusal(accounts, &args)? {
-        return Ok(build.refuse(refusal.code(), refusal.message())?);
-    }
+    finish(build_withdraw(&mut build, &ctx.accounts, &args), build)
+}
+
+fn build_withdraw(
+    build: &mut Build<'_>,
+    accounts: &BuildWithdrawV1,
+    withdrawal: &BuildWithdrawV1Args<'_>,
+) -> core::result::Result<(), Stop> {
+    check(accounts, withdrawal)?;
 
     let asset = accounts.market.asset.address();
 
     build.ensure_associated_token_account(&accounts.owner_asset_account, accounts.owner.address(), asset, &TOKEN)?;
 
-    build.instruction(&LENDING_PROGRAM, &metas(accounts), &data(&args))?;
+    build.instruction(&LENDING_PROGRAM, &metas(accounts), &data(withdrawal))?;
     build.output(accounts.market.share_mint.address().as_ref());
 
-    Ok(build.finish()?)
+    Ok(())
 }
 
-fn refusal(accounts: &BuildWithdrawV1, withdrawal: &BuildWithdrawV1Args<'_>) -> Result<Option<Refusal>> {
+fn check(accounts: &BuildWithdrawV1, withdrawal: &BuildWithdrawV1Args<'_>) -> core::result::Result<(), Stop> {
     if withdrawal.shares == 0 {
-        return Ok(Some(Refusal::ZeroShares));
+        return Err(Refusal::ZeroShares.into());
     }
 
-    if let Some(refusal) = accounts.market.refusal() {
-        return Ok(Some(refusal));
-    }
+    accounts.market.check()?;
 
     let balance = token_account_amount(
         &accounts.owner_share_account,
@@ -67,7 +71,7 @@ fn refusal(accounts: &BuildWithdrawV1, withdrawal: &BuildWithdrawV1Args<'_>) -> 
     )?;
 
     if balance.unwrap_or_default().raw() < withdrawal.shares {
-        return Ok(Some(Refusal::InsufficientShares));
+        return Err(Refusal::InsufficientShares.into());
     }
 
     let liquidity = token_account_amount(
@@ -79,7 +83,10 @@ fn refusal(accounts: &BuildWithdrawV1, withdrawal: &BuildWithdrawV1Args<'_>) -> 
     .unwrap_or_default()
     .raw();
 
-    Ok((liquidity < withdrawal.min_amount).then_some(Refusal::InsufficientLiquidity))
+    match liquidity < withdrawal.min_amount {
+        true => Err(Refusal::InsufficientLiquidity.into()),
+        false => Ok(()),
+    }
 }
 
 /// The accounts of `redeem_with_min_amount_out`, in the order of its IDL.

@@ -2,15 +2,16 @@
 
 use intents_builder::refusal::common::{self, Common};
 
+/// Why a build stops before it returns instructions.
+pub type Stop = intents_builder::refusal::Stop<Refusal>;
+
 /// A precondition that does not hold, as the builder returns it in `Refused`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     ZeroAmount,
     InvalidSquares,
-    NotTheBoard,
     RoundClosed,
     AutomationActive,
-    NotAMiner,
     AlreadyDeployed,
     MaxSpendExceeded,
     InsufficientSol,
@@ -23,10 +24,8 @@ impl intents_builder::refusal::Refusal for Refusal {
         match self {
             Self::ZeroAmount => Common::ZeroAmount.code(),
             Self::InvalidSquares => "invalidSquares",
-            Self::NotTheBoard => "notTheBoard",
             Self::RoundClosed => "roundClosed",
             Self::AutomationActive => "automationActive",
-            Self::NotAMiner => "notAMiner",
             Self::AlreadyDeployed => "alreadyDeployed",
             Self::MaxSpendExceeded => "maxSpendExceeded",
             Self::InsufficientSol | Self::InsufficientOre => common::INSUFFICIENT_BALANCE,
@@ -38,12 +37,10 @@ impl intents_builder::refusal::Refusal for Refusal {
         match self {
             Self::ZeroAmount => Common::ZeroAmount.message(),
             Self::InvalidSquares => "the squares are empty, repeat a square, or name a square above 24",
-            Self::NotTheBoard => "the board is not the ORE board",
             Self::RoundClosed => "the current round takes no deploys until ORE resets the board",
             Self::AutomationActive => {
                 "the owner has an ORE automation, which sets the amount and the squares of a deploy"
             }
-            Self::NotAMiner => "the miner account is not an ORE miner",
             Self::AlreadyDeployed => {
                 "the owner deployed on a square of the request in this round, and ORE skips that square"
             }
@@ -70,14 +67,12 @@ mod tests {
                 "invalidSquares",
                 "the squares are empty, repeat a square, or name a square above 24",
             ),
-            (Refusal::NotTheBoard, "notTheBoard", "the board is not the ORE board"),
             (Refusal::RoundClosed, "roundClosed", "the current round takes no deploys until ORE resets the board"),
             (
                 Refusal::AutomationActive,
                 "automationActive",
                 "the owner has an ORE automation, which sets the amount and the squares of a deploy",
             ),
-            (Refusal::NotAMiner, "notAMiner", "the miner account is not an ORE miner"),
             (
                 Refusal::AlreadyDeployed,
                 "alreadyDeployed",

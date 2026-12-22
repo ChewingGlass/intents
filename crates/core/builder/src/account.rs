@@ -27,27 +27,70 @@ pub trait ProgramAccount {
     const DISCRIMINATOR: &'static [u8];
 }
 
-/// An account that `T::OWNER` owns, whose data starts with `T::DISCRIMINATOR`. It holds no borrow, so
-/// one account can fill two fields.
+/// What [`Loaded`] proves about an account.
+pub trait AccountKind {
+    fn matches(account: &AccountView) -> bool;
+}
+
+/// The data of a program's account type starts with its discriminator.
+impl<T: ProgramAccount> AccountKind for T {
+    fn matches(account: &AccountView) -> bool {
+        data::<T>(account).is_some()
+    }
+}
+
+/// An account that is a `T`, or that no program created yet.
+impl<T: AccountKind> AccountKind for Option<T> {
+    fn matches(account: &AccountView) -> bool {
+        is_uninitialized(account) || T::matches(account)
+    }
+}
+
+/// An account that is a `T`. It holds no borrow, so one account can fill two fields.
 pub struct Loaded<T>(AccountView, PhantomData<T>);
 
 impl<T: ProgramAccount> Loaded<T> {
     pub fn data(&self) -> Result<AccountData<'_, T>, ProgramError> {
         data::<T>(&self.0).ok_or(ProgramError::InvalidAccountData)
     }
+
+    pub fn read(&self) -> Result<Ref<'_, T>, ProgramError>
+    where
+        T: Pod,
+    {
+        read::<T>(&self.0).ok_or(ProgramError::InvalidAccountData)
+    }
 }
 
-impl<T: ProgramAccount> AnchorAccount for Loaded<T> {
+impl<T: ProgramAccount + Pod> Loaded<Option<T>> {
+    /// The account's `T`, or `None` for an account that no program created yet.
+    pub fn read_created(&self) -> Option<Ref<'_, T>> {
+        read::<T>(&self.0)
+    }
+}
+
+/// An account that pays SOL. Any program can own it, because a program can sign for a wallet.
+pub struct SolPayer;
+
+impl AccountKind for SolPayer {
+    fn matches(_: &AccountView) -> bool {
+        true
+    }
+}
+
+impl Loaded<SolPayer> {
+    #[allow(clippy::disallowed_methods, reason = "the balance pays, and does not tell whether the account exists")]
+    pub fn sol_balance(&self) -> u64 {
+        // allow-account-check: no Anchor type reads a balance
+        self.0.lamports()
+    }
+}
+
+impl<T: AccountKind> AnchorAccount for Loaded<T> {
     type Data = AccountView;
 
     fn load(view: AccountView) -> Result<Self, ProgramError> {
-        if !view.owned_by(&T::OWNER) {
-            return Err(ProgramError::IllegalOwner);
-        }
-
-        data::<T>(&view).map(drop).ok_or(ProgramError::InvalidAccountData)?;
-
-        Ok(Self(view, PhantomData))
+        T::matches(&view).then_some(Self(view, PhantomData)).ok_or(ProgramError::InvalidAccountData)
     }
 
     fn account(&self) -> &AccountView {

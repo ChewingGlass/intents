@@ -2,16 +2,16 @@
 
 use intents_builder::refusal::common::{self, Common};
 
+/// Why a build stops before it returns instructions.
+pub type Stop = intents_builder::refusal::Stop<Refusal>;
+
 /// A precondition that does not hold, as the builder returns it in `Refused`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     ZeroAmount,
     ZeroShares,
-    NotAVault,
     VaultAssetMismatch,
-    UnsupportedTokenProgram,
     VaultAccountsMismatch,
-    LiquidityUnreadable,
     ProtocolLocked,
     VaultPaused,
     InsufficientBalance,
@@ -25,11 +25,8 @@ impl intents_builder::refusal::Refusal for Refusal {
         match self {
             Self::ZeroAmount => Common::ZeroAmount.code(),
             Self::ZeroShares => Common::ZeroShares.code(),
-            Self::NotAVault => "notAVault",
             Self::VaultAssetMismatch => "vaultAssetMismatch",
-            Self::UnsupportedTokenProgram => common::UNSUPPORTED_TOKEN_PROGRAM,
             Self::VaultAccountsMismatch => "vaultAccountsMismatch",
-            Self::LiquidityUnreadable => "liquidityUnreadable",
             Self::ProtocolLocked => "protocolLocked",
             Self::VaultPaused => "vaultPaused",
             Self::InsufficientBalance => common::INSUFFICIENT_BALANCE,
@@ -43,11 +40,8 @@ impl intents_builder::refusal::Refusal for Refusal {
         match self {
             Self::ZeroAmount => Common::ZeroAmount.message(),
             Self::ZeroShares => Common::ZeroShares.message(),
-            Self::NotAVault => "the vault is not a Jupiter Lend earn market of the main market",
             Self::VaultAssetMismatch => "the vault lends another asset",
-            Self::UnsupportedTokenProgram => "the asset is not an SPL Token mint",
             Self::VaultAccountsMismatch => "the vault names other market accounts than the implementation derives",
-            Self::LiquidityUnreadable => "the liquidity account or the supply position of the vault is not readable",
             Self::ProtocolLocked => "the Jupiter Lend liquidity protocol is locked",
             Self::VaultPaused => "the liquidity protocol paused the vault",
             Self::InsufficientBalance => "the owner holds less of the asset than the amount",
@@ -69,18 +63,11 @@ mod tests {
         let pinned = [
             (Refusal::ZeroAmount, "zeroAmount", "the amount is zero"),
             (Refusal::ZeroShares, "zeroShares", "the share amount is zero"),
-            (Refusal::NotAVault, "notAVault", "the vault is not a Jupiter Lend earn market of the main market"),
             (Refusal::VaultAssetMismatch, "vaultAssetMismatch", "the vault lends another asset"),
-            (Refusal::UnsupportedTokenProgram, "unsupportedTokenProgram", "the asset is not an SPL Token mint"),
             (
                 Refusal::VaultAccountsMismatch,
                 "vaultAccountsMismatch",
                 "the vault names other market accounts than the implementation derives",
-            ),
-            (
-                Refusal::LiquidityUnreadable,
-                "liquidityUnreadable",
-                "the liquidity account or the supply position of the vault is not readable",
             ),
             (Refusal::ProtocolLocked, "protocolLocked", "the Jupiter Lend liquidity protocol is locked"),
             (Refusal::VaultPaused, "vaultPaused", "the liquidity protocol paused the vault"),

@@ -60,6 +60,14 @@ impl ProgramAccount for MinerHeadV1 {
     const DISCRIMINATOR: &'static [u8] = &[103, 0, 0, 0, 0, 0, 0, 0];
 }
 
+/// The automation of a miner, whose fields the builder does not read.
+pub struct AutomationV1;
+
+impl ProgramAccount for AutomationV1 {
+    const OWNER: Address = ORE_PROGRAM;
+    const DISCRIMINATOR: &'static [u8] = &[];
+}
+
 impl ProgramAccount for StakeHeadV1 {
     const OWNER: Address = STAKE_PROGRAM;
     const DISCRIMINATOR: &'static [u8] = &[108, 0, 0, 0, 0, 0, 0, 0];
