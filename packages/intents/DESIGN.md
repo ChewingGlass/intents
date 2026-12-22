@@ -629,8 +629,8 @@ pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, amount: u64, memo: 
    a choice that another program checks. The Orca builder states the tick array that holds the price
    when the plan is made. It names five arrays around it, and refuses once the price is more than one
    array away (`priceLeftTickWindow`). Whirlpool checks that each array is the pool's.
-5. The library's creates (`create_account_funded_by_payer`, its seeded form, and the ATA creates)
-   name the rent payer. A builder names it in another program's instruction with
+5. The library's creates (`create_account_funded_by_payer`, `allocate_with_seed_funded_by_payer`, and
+   the ATA creates) name the rent payer. A builder names it in another program's instruction with
    `Meta::rent_payer()`, in a slot that the implementation declares (4.5). `Build::instruction`
    fails with `PayerOutsideFunderSlot` for the placeholder in a meta that `Meta::rent_payer` did not
    make, or in a role other than a writable signer. The planner and `execute` refuse the

@@ -60,7 +60,7 @@ fn paid_transfer(
     let views = build.require_accounts(&[paid.address()?])?;
 
     if is_uninitialized(views.first().ok_or(BuildError::WrongAccounts)?) {
-        build.create_account_with_seed_funded_by_payer(&paid)?;
+        build.allocate_with_seed_funded_by_payer(&paid)?;
     }
 
     let metas = [Meta::writable_signer(from), Meta::writable(accounts.to.address())];

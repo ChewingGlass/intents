@@ -13,7 +13,6 @@ use crate::{Build, BuildError, Meta};
 
 const CREATE_ACCOUNT: u32 = 0;
 const TRANSFER: u32 = 2;
-const CREATE_ACCOUNT_WITH_SEED: u32 = 3;
 const ALLOCATE_WITH_SEED: u32 = 9;
 /// A seed of `CreateAccountWithSeed` is at most 32 bytes.
 const MAX_SEED_LEN: usize = 32;
@@ -60,33 +59,8 @@ impl Build<'_> {
         self.instruction(&SYSTEM, &[Meta::rent_payer(), Meta::writable_signer(create.account)], &data)
     }
 
-    /// Returns the new account's address.
-    pub fn create_account_with_seed_funded_by_payer(
-        &mut self,
-        create: &CreateAccountWithSeed<'_>,
-    ) -> Result<Address, BuildError> {
-        let account = create.address()?;
-        let lamports = rent_exempt_minimum(create.space)?;
-        let seed_len = u64::try_from(create.seed.len()).map_err(|_| BuildError::TooLarge)?;
-        let data: Vec<u8> = [
-            &CREATE_ACCOUNT_WITH_SEED.to_le_bytes()[..],
-            create.base.as_ref(),
-            &seed_len.to_le_bytes(),
-            create.seed.as_bytes(),
-            &lamports.to_le_bytes(),
-            &create.space.to_le_bytes(),
-            create.owner.as_ref(),
-        ]
-        .concat();
-        let accounts = [Meta::rent_payer(), Meta::writable(&account), Meta::signer(create.base)];
-
-        self.instruction(&SYSTEM, &accounts, &data)?;
-
-        Ok(account)
-    }
-
     /// The account of `create`, funded with its rent by the rent payer and then allocated and
-    /// assigned with its seed. Unlike `CreateAccountWithSeed`, it works when someone sent lamports
+    /// assigned with its seed. Unlike the System program's `CreateAccountWithSeed`, it works when someone sent lamports
     /// to the address first, so a funded address cannot block the build, and the build is the same
     /// whatever the address holds. The extra lamports stay in the account.
     pub fn allocate_with_seed_funded_by_payer(
