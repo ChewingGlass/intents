@@ -66,6 +66,8 @@ use verification as verifier;
 mod verify;
 
 #[cfg(test)]
+mod chained_text_tests;
+#[cfg(test)]
 mod input_default_tests;
 #[cfg(test)]
 mod message_tests;

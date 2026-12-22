@@ -9,13 +9,15 @@
 //!    So the text of the earlier step names what the later step spends.
 //! 3. One input reads what a step added to a holding. A second input would spend it again.
 
-use alloc::borrow::Cow;
+use alloc::borrow::{Cow, ToOwned};
+use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::Range;
 
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_guards::{GuardedAccount, HoldingBefore};
+use intents_render::{printable, ChainedText};
 use intents_spec::wire::{Inputs, LandedOutputs};
 use intents_spec::{Address as SpecAddress, BaseType, Holding, Index, Intent, RecipeKind, ValueType};
 
@@ -54,9 +56,10 @@ impl ChainedMask {
 }
 
 /// A landed output whose minimum a postcondition enforces.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct EnforcedOutput {
     output: StepOutput,
+    name: String,
     value_type: ValueType,
     holding: Holding<SpecAddress>,
     minimum: u64,
@@ -70,7 +73,9 @@ impl EnforcedOutput {
         let minimum = u64::try_from(increase.minimum).map_err(|_| RegistryError::ChainSourceUnbounded)?;
         require!(minimum > 0, RegistryError::ChainSourceUnbounded);
 
-        Ok(Self { output, value_type: increase.value_type, holding: increase.holding, minimum })
+        let name = printable(increase.name).map_err(|_| RegistryError::ChainSourceUnbounded)?.to_owned();
+
+        Ok(Self { output, name, value_type: increase.value_type, holding: increase.holding, minimum })
     }
 }
 
@@ -91,7 +96,7 @@ impl UnmeasuredOutput {
     }
 
     pub fn measure(&self, after: &[GuardedAccount<'_>]) -> Result<LandedAmount> {
-        Ok(LandedAmount { output: self.output, amount: self.before.received(after).map_err(not_measured)? })
+        Ok(LandedAmount { output: self.output.clone(), amount: self.before.received(after).map_err(not_measured)? })
     }
 }
 
@@ -102,10 +107,17 @@ fn not_measured(error: intents_guards::GuardError) -> anchor_lang::Error {
 }
 
 /// The amount that a landed output has. It is the enforced minimum when the text renders.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct LandedAmount {
     output: EnforcedOutput,
     amount: u64,
+}
+
+impl LandedAmount {
+    /// The amount before the step runs. The text states no other one.
+    pub fn at_minimum(output: EnforcedOutput) -> Self {
+        Self { amount: output.minimum, output }
+    }
 }
 
 /// The landed outputs of the earlier steps that no input has read.
@@ -145,7 +157,7 @@ impl<'b> LandedAmounts<'b> {
     /// Two outputs of one step can measure the same holding, so both are spent.
     fn take_input(&mut self, reference: &ChainedInput) -> Result<ReadInput> {
         let output = StepOutput::of(reference);
-        let landed = self.unspent.iter().find(|landed| landed.output.output == output).copied();
+        let landed = self.unspent.iter().find(|landed| landed.output.output == output).cloned();
         let landed = landed.ok_or(RegistryError::ChainSourceMissing)?;
 
         self.unspent
@@ -166,6 +178,18 @@ struct ReadInput {
 }
 
 impl ChainedInputs {
+    /// Fails unless `intent` states a minimum for each input that its output ensures.
+    pub fn check_stated(&self, intent: &[u8]) -> Result<()> {
+        match self.inputs.is_empty() {
+            true => Ok(()),
+            false => self.stated_ranges(intent).map(drop),
+        }
+    }
+
+    pub fn texts(&self) -> Vec<ChainedText<'_>> {
+        self.inputs.iter().map(ReadInput::text).collect()
+    }
+
     /// `intent` with each chained input at its amount.
     pub fn fill<'i>(&self, intent: &'i [u8]) -> Result<Cow<'i, [u8]>> {
         if self.inputs.is_empty() {
@@ -204,6 +228,12 @@ impl ChainedInputs {
 }
 
 impl ReadInput {
+    fn text(&self) -> ChainedText<'_> {
+        let EnforcedOutput { output, name, .. } = &self.landed.output;
+
+        ChainedText { input: self.input, output: name, step: output.step }
+    }
+
     fn stated_range(&self, intent: &Intent<'_>) -> Result<Range<usize>> {
         let invalid = |_| RegistryError::ChainInputInvalid;
         let stated = intent.input(self.input.into()).map_err(invalid)?;

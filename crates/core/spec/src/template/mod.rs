@@ -3,8 +3,8 @@
 //! a template with [`Template::parts`], so the grammar has one owner.
 //!
 //! `[` and `]` enclose an optional segment, which a renderer leaves out when every value that it
-//! names is absent. A segment holds at least one placeholder and no other segment. `[[` and `]]`
-//! are literal brackets.
+//! names is absent. A segment holds at least one placeholder and no other segment. Literal text
+//! holds no brace and no bracket.
 //!
 //! A walk refuses literal text that [`crate::template::text::signable_literal`] refuses, and a placeholder
 //! that the template's place cannot name. So a template that a document holds reaches signed text
@@ -61,11 +61,10 @@ pub enum Placeholder {
     Account(Index<Accounts>),
 }
 
-/// A piece of a template, in order. `Brace` is an escaped `{`, `}`, `[`, or `]`.
+/// A piece of a template, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TemplatePart<'t> {
     Literal(&'t str),
-    Brace(char),
     Placeholder(Placeholder),
     OptionalStart,
     OptionalEnd,
@@ -123,12 +122,7 @@ impl<'t> Template<'t> {
     pub fn placeholders(&self) -> impl Iterator<Item = Result<Placeholder, SpecError>> + 't {
         self.parts().filter_map(|part| match part {
             Ok(TemplatePart::Placeholder(placeholder)) => Some(Ok(placeholder)),
-            Ok(
-                TemplatePart::Literal(_)
-                | TemplatePart::Brace(_)
-                | TemplatePart::OptionalStart
-                | TemplatePart::OptionalEnd,
-            ) => None,
+            Ok(TemplatePart::Literal(_) | TemplatePart::OptionalStart | TemplatePart::OptionalEnd) => None,
             Err(error) => Some(Err(error)),
         })
     }
@@ -157,10 +151,6 @@ impl<'t> Iterator for Parts<'t> {
         let part = match self.rest {
             [] if self.segment == Segment::Outside => return None,
             [] => Err(SpecError::BadText),
-            [b'{', b'{', after @ ..] => Ok((TemplatePart::Brace('{'), after)),
-            [b'}', b'}', after @ ..] => Ok((TemplatePart::Brace('}'), after)),
-            [b'[', b'[', after @ ..] => Ok((TemplatePart::Brace('['), after)),
-            [b']', b']', after @ ..] => Ok((TemplatePart::Brace(']'), after)),
             [b'{', after @ ..] => self.placeholder(after),
             [b'}', ..] => Err(SpecError::BadText),
             [b'[', after @ ..] => self.open(after),
@@ -349,18 +339,14 @@ mod tests {
 
     #[test]
     fn a_template_splits_into_its_parts() {
-        let parts = parts(b"Send {i3} {{to}} {o0}", TemplateScope::VALUES).unwrap();
+        let parts = parts(b"Send {i3} to {o0}", TemplateScope::VALUES).unwrap();
 
         assert_eq!(
             parts,
             [
                 TemplatePart::Literal("Send "),
                 TemplatePart::Placeholder(Placeholder::Input(Index::new(3))),
-                TemplatePart::Literal(" "),
-                TemplatePart::Brace('{'),
-                TemplatePart::Literal("to"),
-                TemplatePart::Brace('}'),
-                TemplatePart::Literal(" "),
+                TemplatePart::Literal(" to "),
                 TemplatePart::Placeholder(Placeholder::Output(Index::new(0))),
             ]
         );
@@ -368,7 +354,7 @@ mod tests {
 
     #[test]
     fn an_optional_segment_encloses_a_placeholder() {
-        let parts = parts(b"memo[; memo {i4}] [[x]]", TemplateScope::VALUES).unwrap();
+        let parts = parts(b"memo[; memo {i4}] x", TemplateScope::VALUES).unwrap();
 
         assert_eq!(
             parts,
@@ -378,17 +364,14 @@ mod tests {
                 TemplatePart::Literal("; memo "),
                 TemplatePart::Placeholder(Placeholder::Input(Index::new(4))),
                 TemplatePart::OptionalEnd,
-                TemplatePart::Literal(" "),
-                TemplatePart::Brace('['),
-                TemplatePart::Literal("x"),
-                TemplatePart::Brace(']'),
+                TemplatePart::Literal(" x"),
             ]
         );
     }
 
     #[test]
     fn a_segment_holds_a_placeholder_and_no_other_segment() {
-        for bytes in [&b"a [b] c"[..], b"a [{i0}", b"a {i0}]", b"[[{i0}] [{i1}]]]", b"[{i0} [{i1}]]", b"]["] {
+        for bytes in [&b"a [b] c"[..], b"a [{i0}", b"a {i0}]", b"[[{i0}] [{i1}]]", b"[{i0} [{i1}]]", b"]["] {
             assert_eq!(Template::parse(bytes, TemplateScope::VALUES), Err(SpecError::BadText), "{bytes:?}");
         }
 
@@ -406,9 +389,13 @@ mod tests {
         assert_eq!(parts(b"{l2}", TemplateScope::ANY), Err(SpecError::BadText));
     }
 
+    /// Only the renderer prints a brace, around the reference of a chained input.
     #[test]
-    fn a_literal_cannot_forge_a_separator_or_a_line() {
-        for bytes in [&b"send || checked onchain"[..], b"a\nb", b"tab\t", "x\u{202e}".as_bytes(), b"a } b"] {
+    fn a_literal_cannot_forge_a_separator_a_line_or_a_brace() {
+        let braces = [&b"a } b"[..], b"{{step 1 received}}", b"a {{", b"a }}", b"[[x]]", b"a ]]"];
+        let separators = [&b"send || checked onchain"[..], b"a\nb", b"tab\t", "x\u{202e}".as_bytes()];
+
+        for bytes in braces.into_iter().chain(separators) {
             assert_eq!(Template::parse(bytes, TemplateScope::VALUES), Err(SpecError::BadText), "{bytes:?}");
         }
     }
@@ -460,7 +447,6 @@ mod tests {
                 .iter()
                 .map(|part| match part {
                     TemplatePart::Literal(text) => (*text).to_string(),
-                    TemplatePart::Brace(brace) => std::format!("{brace}{brace}"),
                     TemplatePart::Placeholder(placeholder) => placeholder.to_string(),
                     TemplatePart::OptionalStart => "[".to_string(),
                     TemplatePart::OptionalEnd => "]".to_string(),
@@ -476,7 +462,7 @@ mod tests {
 
             #[test]
             fn a_template_that_parses_writes_back_to_its_bytes(
-                text in "([a-z ]{0,6}(\\{[ioax][1-9]?[0-9]\\}|\\{p[01]\\}|\\{\\{|\\}\\}|\\[\\[|\\]\\]|\\[ ?\\{i[0-9]\\} ?\\])?){0,6}"
+                text in "([a-z ]{0,6}(\\{[ioax][1-9]?[0-9]\\}|\\{p[01]\\}|\\[ ?\\{i[0-9]\\} ?\\])?){0,6}"
             ) {
                 let parsed = parts(text.as_bytes(), TemplateScope::ANY);
                 prop_assume!(parsed.is_ok());

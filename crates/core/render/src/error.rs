@@ -15,6 +15,8 @@ pub enum RenderError {
     NoNestedIntent,
     /// A nested intent states or holds an intent of its own.
     NestedIntent,
+    /// The message has no place for an input that reads an output of an earlier step.
+    ChainedInputOmitted,
     /// A stated intent does not bind to its documents.
     Engine(intents_engine::EngineError),
 }
@@ -42,6 +44,9 @@ impl fmt::Display for RenderError {
             Self::NotAMint(address) => write!(f, "{} is not a mint", crate::base58(address)),
             Self::NestedIntent => f.write_str("a nested intent holds an intent of its own"),
             Self::NoNestedIntent => f.write_str("an intent output has no nested intent text"),
+            Self::ChainedInputOmitted => {
+                f.write_str("the message does not print an input that reads an output of an earlier step")
+            }
             Self::Engine(error) => write!(f, "{error}"),
         }
     }

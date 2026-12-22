@@ -494,11 +494,11 @@ input that it does not read.
 
 **Values.** A string that is exactly one reference names a value: `"{inputs.memo}"`,
 `"{outputs.shareMint}"`, `"{payers.rent}"`, `"{accounts.vault}"`, or `"{builder.bumps}"`. Any other
-string is a literal, and `{{` and `}}` are literal braces.
+string is a literal, and `{{` and `}}` are literal braces. A template holds no literal brace.
 
 **Optional segments.** In a template, `[` and `]` enclose a segment that prints only when a value
 that it names is present, such as `[; memo {inputs.memo}]`. A segment holds at least one reference
-and no other segment, and `[[` and `]]` are literal brackets. Put a value in a segment only when its
+and no other segment. A template holds no literal bracket. Put a value in a segment only when its
 absence adds nothing to what runs, such as a memo. An absent value outside a segment prints `none`.
 
 | Address source | Form |
@@ -1136,6 +1136,24 @@ Network: localnet
 Nonce: 9e64c1QxCB4EWSb3ngecuANYQayEP2bfEzgW3CuQorQe
 Valid: until 04:28:40 UTC
 ```
+
+A bundle of two or more intents prints as numbered steps under `Flow`. Steps in a row that share an
+implementation share its line:
+
+```text
+Flow
+chewing.glass/orca.whirlpools.swap.toSol@2.1.0
+  1. > swap 100 of <USDC mint> from <owner> for at least 0.52 SOL in Orca pool <pool>
+chewing.glass/splStakePool.liquid@2.1.0
+  2. > deposit {step 1 received, at least 0.52} SOL from <owner> into stake pool <pool> for at least 0.4 ...
+```
+
+An input that reads an output of an earlier step prints a reference in the place of its amount. The
+reference names the step, the output and the enforced minimum. The braces are characters of the text.
+A template, a label and an output's name cannot hold a brace, and a string that holds one prints in
+quotes, so no other text looks like a reference. The registry refuses a chain when the message does
+not print the input. A guarantee whose maximum is that input names the output and no number:
+`At most the SOL of {step 1 received} leaves <owner>`.
 
 The nonce identifies the wallet, so the text has no account line. The first main nonce hashes the
 Vector seed and a slot hash, and `Migrate` resets it with a new slot hash. A value that the owner

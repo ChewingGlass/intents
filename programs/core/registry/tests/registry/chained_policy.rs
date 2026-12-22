@@ -34,7 +34,7 @@ const SOURCE_ONLY: &str = "interface:chewing.glass/test.earn@^1";
 const TRANSFER_ONLY: &str = "interface:chewing.glass/token.transfer@^1";
 
 /// Publishes the source's documents beside the documents of `setup`.
-fn publish_source(setup: &mut Transfer) -> Published {
+pub fn publish_source(setup: &mut Transfer) -> Published {
     let published = &setup.published.organization;
     let organization = Organization {
         name: published.name.clone(),
@@ -45,9 +45,9 @@ fn publish_source(setup: &mut Transfer) -> Published {
     publish_pair(&mut setup.svm, organization, EARN, EARN_REMOTELY, true).unwrap()
 }
 
-/// The step where the fee payer pays `from` [`GAIN`], at least `minimum`.
-fn source_step(setup: &Transfer, source: &Published, minimum: u64) -> TestStep {
-    let (payer, owner) = (setup.fee_payer.pubkey(), setup.from.pubkey());
+/// The step where `payer` pays `from` [`GAIN`], at least `minimum`.
+pub fn source_step(setup: &Transfer, source: &Published, payer: &Address, minimum: u64) -> TestStep {
+    let owner = setup.from.pubkey();
     let text = format!(
         r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/test.earn@^1",
               "implementation": "chewing.glass/test-remote-earn@^1",
@@ -65,8 +65,8 @@ fn source_step(setup: &Transfer, source: &Published, minimum: u64) -> TestStep {
             accounts.interface_version,
             accounts.implementation_version,
         ],
-        documents: source.compile(&text, &payer).unwrap(),
-        built: vec![system_transfer(&payer, &owner, GAIN)],
+        documents: source.compile(&text, &setup.fee_payer.pubkey()).unwrap(),
+        built: vec![system_transfer(payer, &owner, GAIN)],
         extra_accounts: Vec::new(),
         rent_cap: u64::MAX,
         supplied: true,
@@ -119,7 +119,8 @@ fn a_scope_limit_refuses_a_chained_input() {
     enforce(&mut setup.svm, &setup.from).unwrap();
     let run = |setup: &mut Transfer| {
         setup.svm.expire_blockhash();
-        let plan = chain(setup, source_step(setup, &source, MINIMUM), BundleTerms::default());
+        let plan =
+            chain(setup, source_step(setup, &source, &setup.fee_payer.pubkey(), MINIMUM), BundleTerms::default());
 
         setup.send(&plan)
     };
@@ -168,7 +169,9 @@ impl Delayed {
     }
 
     fn source_step(&self, minimum: u64) -> TestStep {
-        source_step(&self.guarded.setup, &self.source, minimum)
+        let setup = &self.guarded.setup;
+
+        source_step(setup, &self.source, &setup.fee_payer.pubkey(), minimum)
     }
 
     fn run(&mut self, minimum: u64) -> Result<(), Failure> {

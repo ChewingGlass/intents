@@ -104,6 +104,8 @@ pub enum PlanError {
     BadTemplate,
     /// Text in the message is not printable ASCII, so a character could look like another.
     UnsafeText,
+    /// The message has no place for an input that reads an output of an earlier step.
+    ChainedInputOmitted,
     /// A value names an account that is not resolved, or whose data is not fetched.
     Unresolved,
     /// The account that an `amount` display names is not a mint.
@@ -160,6 +162,7 @@ impl From<RenderError> for PlanError {
             RenderError::Spec(error) => Self::Spec(error),
             RenderError::BadTemplate => Self::BadTemplate,
             RenderError::UnsafeText => Self::UnsafeText,
+            RenderError::ChainedInputOmitted => Self::ChainedInputOmitted,
             RenderError::Unresolved => Self::Unresolved,
             RenderError::NotAMint(address) => Self::NotAMint(address),
             RenderError::NestedIntent => Self::NestedIntent,
@@ -260,6 +263,9 @@ impl fmt::Display for PlanError {
             Self::NoUnits => f.write_str("the simulation reports no compute units"),
             Self::BadTemplate => f.write_str("a template does not parse"),
             Self::UnsafeText => f.write_str("the message holds text that is not printable ASCII"),
+            Self::ChainedInputOmitted => {
+                f.write_str("the message does not print an input that reads an output of an earlier step")
+            }
             Self::Unresolved => f.write_str("a value names an account that is not loaded"),
             Self::NotAMint(address) => write!(f, "{} is not a mint", base58(address)),
             Self::CannotProject(reason) => write!(f, "the state after the spend cannot be projected: {reason}"),

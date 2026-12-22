@@ -11,13 +11,14 @@ use crate::{Condition, EngineError, NoAccounts, Recipe};
 /// A landed output that a balance increase gives, with the greatest minimum that a postcondition
 /// enforces for that increase.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EnforcedIncrease {
+pub struct EnforcedIncrease<'a> {
+    pub name: &'a [u8],
     pub value_type: ValueType,
     pub holding: Holding<Address>,
     pub minimum: u128,
 }
 
-impl Recipe<'_> {
+impl<'a> Recipe<'a> {
     /// Landed output `index`, or `None` when no postcondition enforces a minimum for it. The minimum
     /// comes from an inflow to the owner of the mint that the binding names. So a wrong binding
     /// promises nothing that no check enforces.
@@ -25,8 +26,9 @@ impl Recipe<'_> {
         &self,
         outputs: &[u8],
         index: Index<LandedOutputs>,
-    ) -> Result<Option<EnforcedIncrease>, EngineError> {
+    ) -> Result<Option<EnforcedIncrease<'a>>, EngineError> {
         let output = self.interface().landed_outputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
+        let name = self.interface().text(output.name)?;
         let value_type = output.value_type()?;
         let binding = self.implementation().landed()?.iter().find(|binding| binding.output == index);
         let Some(binding) = binding else { return Ok(None) };
@@ -44,7 +46,7 @@ impl Recipe<'_> {
             Ok::<_, EngineError>(greatest.max(minimum.map(|inflow| inflow.amount)))
         })?;
 
-        Ok(minimum.map(|minimum| EnforcedIncrease { value_type, holding, minimum }))
+        Ok(minimum.map(|minimum| EnforcedIncrease { name, value_type, holding, minimum }))
     }
 
     /// The outflows and the delegations whose maximum is `input` of the interface.

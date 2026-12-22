@@ -169,13 +169,15 @@ impl<C: Chain> Values<'_, '_, C> {
 
     fn part(&self, organization: &str, column: Column, place: Place) -> Result<MessagePart, RenderError> {
         let implementation = self.recipe.implementation();
-        let rendered = self.render(implementation.message()?, column)?;
+        let message = implementation.message()?;
+        self.check_chained_printed(message)?;
 
+        let outcome = self.render(message, column)?;
         let checks = checked_text(*implementation, place)?;
 
         Ok(MessagePart {
             implementation: implementation_id(organization, *implementation)?,
-            outcome: rendered,
+            outcome,
             details: checks,
             #[cfg(not(target_os = "solana"))]
             payers: PayerNames::default(),

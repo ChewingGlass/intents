@@ -8,7 +8,8 @@ pub fn signable_value(bytes: &[u8]) -> bool {
 }
 
 /// Whether `bytes` can be the literal text of a template, a URL, or a label: printable ASCII with
-/// no `|`, `{`, or `}`. A template writes a brace only as an escape.
+/// no `|`, `{`, or `}`. Braces enclose the reference of an amount that an earlier step outputs, so
+/// only the renderer writes them.
 pub fn signable_literal(bytes: &[u8]) -> bool {
     signable_value(bytes) && !bytes.iter().any(|byte| matches!(byte, b'|' | b'{' | b'}'))
 }

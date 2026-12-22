@@ -13,6 +13,7 @@ use intents_spec::template::PayerRole;
 use intents_spec::values::mint::NATIVE_MINT;
 use intents_spec::{Address, BaseType, Placeholder, Template, TemplatePart};
 
+use crate::chained::ChainedText;
 use crate::values::{Typed, Value, Values};
 use crate::RenderError;
 
@@ -60,14 +61,20 @@ impl<C: Chain> Values<'_, '_, C> {
         let rendered = template.parts().try_fold(Rendered::default(), |mut rendered, part| {
             match part.map_err(|_| RenderError::BadTemplate)? {
                 TemplatePart::Literal(text) => rendered.text().push_str(text),
-                TemplatePart::Brace(brace) => rendered.text().push(brace),
                 TemplatePart::Placeholder(placeholder) => {
                     let typed = self.typed(placeholder)?;
                     let present = !matches!(typed.value, Value::Absent);
 
                     match nested_block(&typed, column) {
                         Some(block) => rendered.push_block(&block),
-                        None => rendered.push_value(&self.placeholder_text(&typed, column)?, present),
+                        None => {
+                            let text = self.placeholder_text(&typed, column)?;
+                            let text = match self.chained_placeholder(placeholder) {
+                                Some(chained) => chained.amount_with_minimum(&text)?,
+                                None => text,
+                            };
+                            rendered.push_value(&text, present);
+                        }
                     }
                 }
                 TemplatePart::OptionalStart => rendered.segment = Some(Segment::default()),
@@ -88,6 +95,16 @@ impl<C: Chain> Values<'_, '_, C> {
             Placeholder::Payer(PayerRole::Fee) => Ok(address(*self.recipe.payers().fee)),
             Placeholder::Payer(PayerRole::Rent) => Ok(address(*self.recipe.payers().rent)),
             Placeholder::Account(index) => Ok(address(*self.recipe.address(index).ok_or(RenderError::Unresolved)?)),
+        }
+    }
+
+    fn chained_placeholder(&self, placeholder: Placeholder) -> Option<&ChainedText<'_>> {
+        match placeholder {
+            Placeholder::Input(index) => self.chained_input(index),
+            Placeholder::ImplementationInput(_)
+            | Placeholder::Output(_)
+            | Placeholder::Payer(_)
+            | Placeholder::Account(_) => None,
         }
     }
 

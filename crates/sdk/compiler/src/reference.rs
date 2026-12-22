@@ -1,6 +1,7 @@
 //! The string forms of values and templates. A string that is exactly one reference, such as
 //! `"{inputs.memo}"`, names a value. Any other string is a literal. `{{` and `}}` are literal
-//! braces. A reference inside other text is valid only in a template.
+//! braces in a value, and a template holds no literal brace. A reference inside other text is valid
+//! only in a template.
 
 use intents_spec::ValueType;
 
@@ -77,10 +78,10 @@ pub fn parse_template(text: &str) -> Result<Vec<TemplatePart<'_>>, String> {
         }
 
         if tail.starts_with('}') {
-            return Err("a `}` that closes nothing. Write `}}` for a literal brace.".to_owned());
+            return Err("a `}` that closes nothing. In a value, `}}` is a literal brace.".to_owned());
         }
 
-        let close = tail.find('}').ok_or("a `{` that is never closed. Write `{{` for a literal brace.")?;
+        let close = tail.find('}').ok_or("a `{` that is never closed. In a value, `{{` is a literal brace.")?;
         let reference = parse_reference(tail.get(1..close).unwrap_or_default())?;
 
         if !literal.is_empty() {

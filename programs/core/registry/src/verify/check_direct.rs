@@ -175,6 +175,7 @@ impl DirectOp<'_> {
             nested: &loaded.accounts.nested,
             scope: self.scope,
             outputs: self.step.outputs,
+            chained: &[],
             labels: self.labels,
             principal: &self.principal,
             text_accounts: self.passed,

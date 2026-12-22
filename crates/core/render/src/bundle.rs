@@ -137,7 +137,7 @@ mod tests {
 
         assert_eq!(
             bundle_text(&SIGNER, &steps, Some(relay), WINDOW),
-            Ok(format!("Flow\norg/transfer@1.0.0\n  > transfer 1 SOL to Bob\norg/swap@1.0.0\n  > swap 2 SOL\n    Rent: up to 0.1 SOL from Bob\n\nRelay: 0.000005 SOL to {recipient}\n{WINDOW}"))
+            Ok(format!("Flow\norg/transfer@1.0.0\n  1. > transfer 1 SOL to Bob\norg/swap@1.0.0\n  2. > swap 2 SOL\n    Rent: up to 0.1 SOL from Bob\n\nRelay: 0.000005 SOL to {recipient}\n{WINDOW}"))
         );
     }
 

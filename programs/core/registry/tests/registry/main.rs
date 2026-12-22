@@ -5,6 +5,7 @@ mod administration;
 mod chained;
 mod chained_flows;
 mod chained_policy;
+mod chained_render;
 mod check_direct;
 mod check_render;
 mod client;

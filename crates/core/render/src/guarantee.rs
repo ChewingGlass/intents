@@ -15,9 +15,9 @@ use intents_engine::Chain;
 use intents_spec::values::mint::{NATIVE_MINT, NATIVE_MINT_DECIMALS};
 use intents_spec::wire::ImplementationAddresses;
 use intents_spec::PostConditionV1;
-use intents_spec::Range;
-use intents_spec::{Address, Check, RecipeKind, SpecError, REGISTRY_PROGRAM};
+use intents_spec::{Address, Check, Range, RecipeKind, SpecError, ValueRef, REGISTRY_PROGRAM};
 
+use crate::chained::ChainedText;
 use crate::template::{base58, with_decimals};
 use crate::values::Values;
 use crate::RenderError;
@@ -78,7 +78,7 @@ impl<C: Chain> Values<'_, '_, C> {
         let mint_name = |value| address(value).map(|mint| self.mint_name(&mint));
 
         Ok(match condition.decode()? {
-            Check::Outflow { from, mint, max } => self.outflow(address(from)?, address(mint)?, bound(max)?)?,
+            Check::Outflow { from, mint, max } => self.outflow(address(from)?, address(mint)?, max)?,
             Check::Inflow { to, mint, min } => {
                 let (to, mint) = (address(to)?, address(mint)?);
                 let rent = self.rent_clause(&to, &mint, ", less account rent");
@@ -91,7 +91,7 @@ impl<C: Chain> Values<'_, '_, C> {
             Check::Delegates { from, mint, to, max } => format!(
                 "{} may take at most {} from each {} account that this intent writes",
                 name(to)?,
-                self.amount(bound(max)?, &address(mint)?)?,
+                self.maximum(max, &address(mint)?)?,
                 name(from)?
             ),
             Check::NoDelegate { from, mint } => {
@@ -183,20 +183,44 @@ impl<C: Chain> Values<'_, '_, C> {
         }
     }
 
-    /// An outflow bounded at zero says that none of the mint leaves.
-    fn outflow(&self, from: Address, mint: Address, max: u128) -> Result<String, RenderError> {
-        Ok(match max {
-            0 => {
-                let rent = self.rent_clause(&from, &mint, ", except account rent");
+    /// An outflow bounded at zero says that none of the mint leaves. The amount of a chained input is
+    /// above zero, also when the intent states zero.
+    fn outflow(&self, from: Address, mint: Address, max: ValueRef) -> Result<String, RenderError> {
+        if self.chained_maximum(max).is_none() && self.bound(max)? == 0 {
+            let rent = self.rent_clause(&from, &mint, ", except account rent");
 
-                format!("No {} leaves {}{rent}", self.mint_name(&mint), self.name(&from))
-            }
-            _ => {
-                let rent = self.rent_clause(&from, &mint, ", plus account rent");
+            return Ok(format!("No {} leaves {}{rent}", self.mint_name(&mint), self.name(&from)));
+        }
 
-                format!("At most {} leaves {}{rent}", self.amount(max, &mint)?, self.name(&from))
-            }
-        })
+        let rent = self.rent_clause(&from, &mint, ", plus account rent");
+
+        Ok(format!("At most {} leaves {}{rent}", self.maximum(max, &mint)?, self.name(&from)))
+    }
+
+    /// The maximum `max`. The amount of a chained input can be above the stated one, so the maximum
+    /// names the output that the input reads.
+    fn maximum(&self, max: ValueRef, mint: &Address) -> Result<String, RenderError> {
+        match self.chained_maximum(max) {
+            Some(chained) => Ok(format!("the {} of {}", self.mint_name(mint), chained.amount()?)),
+            None => self.amount(self.bound(max)?, mint),
+        }
+    }
+
+    fn chained_maximum(&self, max: ValueRef) -> Option<&ChainedText<'_>> {
+        match max {
+            ValueRef::Input(input) => self.chained_input(input),
+            ValueRef::None(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::Output(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Address(_)
+            | ValueRef::ImplementationAddress(_)
+            | ValueRef::Literal(_)
+            | ValueRef::ImplementationLiteral(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::NestedCall(_) => None,
+        }
     }
 
     /// An amount with the decimals of its mint, then the mint. Without decimals it states base units.

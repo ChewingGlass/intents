@@ -50,7 +50,6 @@ pub fn read_template<'t>(
     while let Some(part) = parts.get(position) {
         match *part {
             TemplatePart::Literal(literal) => rest = rest.strip_prefix(literal).ok_or_else(|| mismatch(rest))?,
-            TemplatePart::Brace(brace) => rest = rest.strip_prefix(brace).ok_or_else(|| mismatch(rest))?,
             TemplatePart::OptionalStart => {
                 let present = match parts.get(position.saturating_add(1)) {
                     Some(TemplatePart::Literal(start)) => rest.starts_with(start),
@@ -61,10 +60,7 @@ pub fn read_template<'t>(
                     let segment = parts.iter().skip(position).take_while(|part| **part != TemplatePart::OptionalEnd);
                     let omitted = segment.filter_map(|part| match part {
                         TemplatePart::Placeholder(placeholder) => Some((*placeholder, Printed::Omitted)),
-                        TemplatePart::Literal(_)
-                        | TemplatePart::Brace(_)
-                        | TemplatePart::OptionalStart
-                        | TemplatePart::OptionalEnd => None,
+                        TemplatePart::Literal(_) | TemplatePart::OptionalStart | TemplatePart::OptionalEnd => None,
                     });
                     read.extend(omitted);
                     position = parts

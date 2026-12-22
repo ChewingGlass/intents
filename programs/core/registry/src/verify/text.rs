@@ -9,8 +9,8 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_render::{
-    base58, bundle_text, printable, printed_text, Name, NameSource, Publisher, RelayLine, RenderError, RentLine,
-    StepText, Values,
+    base58, bundle_text, printable, printed_text, ChainedText, Name, NameSource, Publisher, RelayLine, RenderError,
+    RentLine, StepText, Values,
 };
 use intents_spec::registry::labels::{repeats_a_label, LABELS_SEED, OWN_BOOK_NAME_HASH};
 use intents_spec::Address as SpecAddress;
@@ -32,6 +32,7 @@ pub(super) struct StepPart<'s, 'a> {
     pub nested: &'s [NestedCall<'a>],
     pub scope: &'s ScopeAccount,
     pub outputs: &'s [u8],
+    pub chained: &'s [ChainedText<'s>],
     pub labels: Option<&'s LabelHints<'s>>,
     pub principal: &'s SpecAddress,
     /// Every account that the verifier passes. The accounts that only the text reads, such as the
@@ -71,6 +72,7 @@ impl StepPart<'_, '_> {
             outputs: self.outputs,
             nested: nested.as_deref(),
             names: &labeled,
+            chained: self.chained,
         };
         let part = values.message(&organization).map_err(not_rendered)?.text();
 

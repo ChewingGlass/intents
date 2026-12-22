@@ -179,6 +179,7 @@ impl From<PlanError> for ServiceError {
             | PlanError::NoUnits
             | PlanError::BadTemplate
             | PlanError::UnsafeText
+            | PlanError::ChainedInputOmitted
             | PlanError::Unresolved
             | PlanError::NotAMint(_)
             | PlanError::CannotProject(_)

@@ -162,7 +162,7 @@ pub fn check(template: Template<'_>, slot: impl Fn(Placeholder) -> Result<Slot, 
                 after(segment_end(parts.clone())?, &slot, &mut |next| after_segment(start, next))?;
             }
             TemplatePart::OptionalEnd => segment = Segment::Outside,
-            TemplatePart::Literal(_) | TemplatePart::Brace(_) => {}
+            TemplatePart::Literal(_) => {}
         }
     }
 
@@ -228,7 +228,6 @@ fn after<'t>(
     match rest.next().transpose().map_err(Ambiguity::Template)? {
         None => visit(Next::End),
         Some(TemplatePart::Literal(text)) => visit(Next::Text { text, rest }),
-        Some(TemplatePart::Brace(brace)) => visit(Next::Text { text: brace_text(brace), rest }),
         Some(TemplatePart::Placeholder(placeholder)) => {
             visit(Next::Slot(slot(placeholder).map_err(Ambiguity::Template)?))
         }
@@ -246,15 +245,6 @@ fn segment_end(mut body: Parts<'_>) -> Result<Parts<'_>, Ambiguity> {
     match body.any(|part| part == Ok(TemplatePart::OptionalEnd)) {
         true => Ok(body),
         false => Err(Ambiguity::Template(SpecError::BadText)),
-    }
-}
-
-fn brace_text(brace: char) -> &'static str {
-    match brace {
-        '{' => "{",
-        '}' => "}",
-        '[' => "[",
-        _ => "]",
     }
 }
 

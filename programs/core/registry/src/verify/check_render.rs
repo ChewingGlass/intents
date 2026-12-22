@@ -17,7 +17,7 @@ use crate::intent_args::LabelHints;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
-use crate::verify::chained::ChainedMask;
+use crate::verify::chained::{ChainedMask, EnforcedOutput, LandedAmount, LandedAmounts};
 use crate::verify::registry::ApprovedRecipe;
 use crate::verify::span;
 use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
@@ -45,7 +45,9 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
         principal: &principal,
         labels: execute.labels.as_ref(),
     };
-    let steps = execute.steps.iter().map(|step| bundle.step(step)).collect::<Result<Vec<_>>>()?;
+    let mut landed = LandedAmounts::new(&execute.steps);
+    let steps = execute.steps.iter().enumerate();
+    let steps = steps.map(|(position, step)| bundle.step(position, step, &mut landed)).collect::<Result<Vec<_>>>()?;
 
     let fee_payer = spec_address(lookup.fee_payer().address());
     let relay = execute.relay_fee.map(|lamports| RelayLine { lamports, recipient: &fee_payer });
@@ -102,10 +104,12 @@ struct RenderedBundle<'b> {
 
 impl RenderedBundle<'_> {
     /// The step's text, once it is approved, unpaused and allowed by the scope, and each signer input
-    /// is the principal or a new account.
+    /// is the principal or a new account. A chained input passes the checks of `execute` at the
+    /// minimum of its output, which `landed` holds for the later steps.
     #[inline(never)]
-    fn step(&self, step: &StepArgs<'_>) -> Result<RenderedStep> {
-        require!(step.chained.is_none(), RegistryError::ChainNotAllowed);
+    fn step(&self, position: usize, step: &StepArgs<'_>, landed: &mut LandedAmounts<'_>) -> Result<RenderedStep> {
+        let chained_inputs = landed.take(step)?;
+        chained_inputs.check_stated(step.intent)?;
 
         let passed = self.lookup.step_accounts(step.accounts)?;
         let loaded = LoadedStep::load(&passed, step)?;
@@ -115,12 +119,18 @@ impl RenderedBundle<'_> {
         resolve(&mut recipe, &PassedAccounts::borrow(loaded.chain)?)?;
         check_signer_inputs(&signer_inputs(&recipe)?, &[*self.principal], |address| self.lookup.view(address))?;
         scope::check(Some(self.scope), &recipe, ChainedMask::of(step))?;
+        chained_inputs.check_sinks(&recipe, step.outputs)?;
+
+        let read_outputs = landed.read_outputs(position).into_iter();
+        let at_minimum = |output| EnforcedOutput::of(&recipe, step.outputs, output).map(LandedAmount::at_minimum);
+        landed.add(read_outputs.map(at_minimum).collect::<Result<_>>()?);
 
         let part = StepPart {
             recipe: &recipe,
             nested: &loaded.accounts.nested,
             scope: self.scope,
             outputs: step.outputs,
+            chained: &chained_inputs.texts(),
             labels: self.labels,
             principal: self.principal,
             text_accounts: self.passed,

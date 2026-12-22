@@ -110,7 +110,7 @@ impl Sample<'_> {
         let outputs = self.outputs(random, &mut book)?;
         let names = book.names();
         let mints = Mints::new();
-        let values = Values { recipe: &recipe, chain: &mints, outputs: &outputs, nested: Some(NESTED), names: &names };
+        let values = Values { outputs: &outputs, nested: Some(NESTED), names: &names, ..Values::new(&recipe, &mints) };
 
         read_back(&values, &book)
     }

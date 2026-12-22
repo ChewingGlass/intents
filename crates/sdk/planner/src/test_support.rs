@@ -92,15 +92,19 @@ impl Compiled {
     }
 
     pub(crate) fn compile(implementation: &str, intent: &str) -> Self {
+        let interface = include_str!("../../../../definitions/chewing.glass/interfaces/token/transfer.json");
+
+        Self::compile_with_interface(interface, implementation, intent)
+    }
+
+    pub(crate) fn compile_with_interface(interface: &str, implementation: &str, intent: &str) -> Self {
         let mut catalog = Catalog::default()
             .with_publisher(ORGANIZATION, organization_address())
             .compile_read_interfaces(std::path::Path::new(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../../definitions/chewing.glass/interfaces"
             )));
-        let interface = catalog
-            .compile_interface(include_str!("../../../../definitions/chewing.glass/interfaces/token/transfer.json"));
-        let interface = interface.unwrap().bytes.clone();
+        let interface = catalog.compile_interface(interface).unwrap().bytes.clone();
         let implementation = catalog.compile_implementation(implementation).unwrap().bytes.clone();
 
         let intent = catalog.compile_intent(intent).unwrap().bytes;

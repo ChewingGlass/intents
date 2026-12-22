@@ -1,8 +1,8 @@
 //! Compiles a template to its binary text: each reference becomes a position, such as `{i3}` for
-//! input 3, and literal braces stay escaped. `intents_spec::template` owns the placeholder
+//! input 3. `intents_spec::template` owns the placeholder
 //! grammar, so the compiler writes each placeholder through it.
 
-use intents_spec::template::text::signable_value;
+use intents_spec::template::text::signable_literal;
 use intents_spec::Placeholder;
 
 use crate::diagnostic::{Code, Diagnostic};
@@ -26,14 +26,14 @@ pub fn compile_template(node: &Node<'_>, names: &Names<'_>, sink: &mut Sink) -> 
     let compiled: Option<String> = parts
         .iter()
         .map(|part| match part {
-            TemplatePart::Text(text) if !signable_value(text.as_bytes()) || text.contains('|') => {
+            TemplatePart::Text(text) if !signable_literal(text.as_bytes()) => {
                 sink.push(
                     Diagnostic::new(Code::BadTemplate, &node.pointer, "a template's text is printable ASCII")
-                        .help("a signer reads it, so it holds no line break, no character outside ASCII, and no `|`"),
+                        .help("a signer reads it, so it holds no line break, no character outside ASCII, no `|`, and no brace"),
                 );
                 None
             }
-            TemplatePart::Text(text) => Some(text.replace('{', "{{").replace('}', "}}")),
+            TemplatePart::Text(text) => Some(text.clone()),
             TemplatePart::Reference(reference) => {
                 let resolved = names.resolve(*reference, &node.pointer, sink)?;
 
@@ -62,7 +62,7 @@ pub fn compile_template(node: &Node<'_>, names: &Names<'_>, sink: &mut Sink) -> 
     if intents_spec::Template::check_grammar(&compiled).is_err() {
         sink.push(
             Diagnostic::new(Code::BadTemplate, &node.pointer, "an optional segment does not parse")
-                .help("`[` and `]` enclose a segment with at least one reference and no other segment. Write `[[` and `]]` for literal brackets."),
+                .help("`[` and `]` enclose a segment with at least one reference and no other segment."),
         );
 
         return None;
@@ -91,10 +91,10 @@ mod tests {
         let names = Names::new(&schema, &[], Allowed { payers: false, accounts: false, builder: false });
         let mut sink = Sink::default();
 
-        let value = json!("Send to {inputs.to} {{not a reference}}");
+        let value = json!("Send to {inputs.to} now");
         let compiled = compile_template(&Node::root(&value), &names, &mut sink).unwrap();
 
-        assert_eq!(compiled, b"Send to {i1} {{not a reference}}".to_vec());
+        assert_eq!(compiled, b"Send to {i1} now".to_vec());
         assert!(sink.is_empty());
     }
 
@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn an_optional_segment_holds_a_reference() {
-        assert!(compiled_codes("to {inputs.to}[ via {inputs.to}] [[x]]").is_empty());
+        assert!(compiled_codes("to {inputs.to}[ via {inputs.to}] x").is_empty());
 
         for text in ["to [the] {inputs.to}", "to [{inputs.to}", "to {inputs.to}]", "[a [{inputs.to}]]"] {
             assert_eq!(compiled_codes(text), [Code::BadTemplate], "{text}");
@@ -136,7 +136,13 @@ mod tests {
 
     #[test]
     fn a_template_refuses_text_that_can_forge_a_message() {
-        for text in ["to {inputs.to}\n\nmore", "to {inputs.to} || checked onchain", "pay \u{202e}{inputs.to}"] {
+        for text in [
+            "to {inputs.to}\n\nmore",
+            "to {inputs.to} || checked onchain",
+            "pay \u{202e}{inputs.to}",
+            "{{step 1 received}} to {inputs.to}",
+            "to {inputs.to} [[x]]",
+        ] {
             assert_eq!(compiled_codes(text), [Code::BadTemplate], "{text}");
         }
     }

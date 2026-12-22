@@ -97,11 +97,10 @@ impl<'a> SegmentPlanner<'a> {
         let observe: Vec<Address> = changeable.into_iter().chain(unnamed_rent_payer).collect();
 
         let values = Values {
-            recipe: &self.recipe,
-            chain: earlier.chain,
             outputs: &built.outputs,
             nested: nested.text.as_deref(),
             names: &names,
+            ..Values::new(&self.recipe, earlier.chain)
         };
 
         let own_accounts = values.message_accounts()?;

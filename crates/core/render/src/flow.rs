@@ -4,9 +4,13 @@ use intents_spec::Address;
 
 use crate::{base58, RenderError};
 
+/// The steps of a bundle of two or more, each with its number from 1. A chained input names its
+/// source by that number.
+///
 /// Consecutive steps share an implementation line only when their exact IDs agree.
 pub struct AtomicFlowText {
     text: String,
+    steps: usize,
     implementation: String,
     window: String,
     signer_source: String,
@@ -16,6 +20,7 @@ impl AtomicFlowText {
     pub fn new(signer: &Address) -> Self {
         Self {
             text: String::from("Flow"),
+            steps: 0,
             implementation: String::new(),
             window: String::new(),
             signer_source: format!(" from {} to ", base58(signer)),
@@ -45,6 +50,9 @@ impl AtomicFlowText {
             self.implementation.push_str(implementation);
         }
 
+        self.steps = self.steps.saturating_add(1);
+        self.text.push_str(&format!("\n  {}. ", self.steps));
+
         // The first ` to ` in a compact line fixes where the signer address goes.
         let compact = if outcome.starts_with("transfer ") {
             outcome
@@ -55,13 +63,12 @@ impl AtomicFlowText {
         };
         match compact {
             Some((before, after)) => {
-                self.text.push_str("\n  ");
                 self.text.push_str(before);
                 self.text.push_str(" to ");
                 self.text.push_str(&after.replace('\n', "\n    "));
             }
             None => {
-                self.text.push_str("\n  > ");
+                self.text.push_str("> ");
                 self.text.push_str(&outcome.replace('\n', "\n    "));
             }
         }
@@ -106,7 +113,21 @@ mod tests {
 
         assert_eq!(
             flow.finish(),
-            format!("Flow\norg/transfer@1.0.0\n  transfer 1 SOL to \"go to Bob\"\n  > transfer 1 SOL from Alice to Bob\n  > transfer \"send to me\" from {from} to Bob\n  > transfer 1 SOL to Bob\n  transfer 2 SOL to Bob\n    Rent: up to 0.1 SOL from Bob\n  > transfer 3 SOL from Alice to Bob\n    Rent: up to 0.1 SOL from Bob\n\nValid: until 00:01:00 UTC")
+            format!("Flow\norg/transfer@1.0.0\n  1. transfer 1 SOL to \"go to Bob\"\n  2. > transfer 1 SOL from Alice to Bob\n  3. > transfer \"send to me\" from {from} to Bob\n  4. > transfer 1 SOL to Bob\n  5. transfer 2 SOL to Bob\n    Rent: up to 0.1 SOL from Bob\n  6. > transfer 3 SOL from Alice to Bob\n    Rent: up to 0.1 SOL from Bob\n\nValid: until 00:01:00 UTC")
+        );
+    }
+
+    #[test]
+    fn a_compact_line_keeps_the_reference_of_a_chained_input() {
+        let signer = Address([1; 32]);
+        let mut flow = AtomicFlowText::new(&signer);
+        let amount = "{step 1 received, at least 0.01}";
+        let outcome = format!("transfer {amount} SOL from {} to Bob", base58(&signer));
+        flow.push(&format!("org/transfer@1.0.0\n\n{outcome}\n\nValid: until 00:01:00 UTC")).unwrap();
+
+        assert_eq!(
+            flow.finish(),
+            format!("Flow\norg/transfer@1.0.0\n  1. transfer {amount} SOL to Bob\n\nValid: until 00:01:00 UTC")
         );
     }
 

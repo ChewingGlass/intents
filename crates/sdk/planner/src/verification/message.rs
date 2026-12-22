@@ -106,7 +106,8 @@ pub(super) fn part<C: Chain>(
         NestedText::Rendered(nested) => nested.text,
     };
 
-    let values = Values { recipe: &recipe, chain, outputs: verify.outputs, nested: nested.as_deref(), names: &names };
+    let values =
+        Values { outputs: verify.outputs, nested: nested.as_deref(), names: &names, ..Values::new(&recipe, chain) };
 
     let missing: Vec<Address> = values
         .message_accounts()

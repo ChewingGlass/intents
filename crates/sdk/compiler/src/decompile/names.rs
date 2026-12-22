@@ -140,13 +140,11 @@ impl<'d> Names<'d> {
         unique_name(&self.outputs, index)
     }
 
-    /// Turns `{i3}` back into `{inputs.amount}`. The compiler writes literal braces as `{{` and `}}`,
-    /// and a template keeps them so.
+    /// Turns `{i3}` back into `{inputs.amount}`.
     pub(super) fn template(&self, template: Template<'_>) -> Result<String, DecompileError> {
         template.parts().try_fold(String::with_capacity(template.as_bytes().len()), |mut text, part| {
             match part.map_err(|_| DecompileError::BadTemplate)? {
                 TemplatePart::Literal(literal) => text.push_str(literal),
-                TemplatePart::Brace(brace) => text.extend([brace, brace]),
                 TemplatePart::Placeholder(placeholder) => text.push_str(&self.placeholder(placeholder)?),
                 TemplatePart::OptionalStart => text.push('['),
                 TemplatePart::OptionalEnd => text.push(']'),
@@ -209,12 +207,12 @@ mod tests {
     }
 
     #[test]
-    fn a_template_gets_its_names_and_keeps_its_escapes() {
+    fn a_template_gets_its_names_and_keeps_its_segments() {
         let names = names(&["vault"]);
 
-        assert_eq!(names.text(b"{{x}} {i0}").unwrap(), "{{x}} {inputs.amount}");
+        assert_eq!(names.text(b"x {i0}").unwrap(), "x {inputs.amount}");
         assert_eq!(names.text(b"in {x0}").unwrap(), "in {inputs.pool}");
-        assert_eq!(names.text(b"[[x]][; memo {i0}]").unwrap(), "[[x]][; memo {inputs.amount}]");
+        assert_eq!(names.text(b"x[; memo {i0}]").unwrap(), "x[; memo {inputs.amount}]");
     }
 
     #[test]

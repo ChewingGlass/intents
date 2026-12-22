@@ -41,12 +41,14 @@ pub struct Values<'r, 'a, C> {
     pub nested: Option<&'r str>,
     /// The labels that the message prints in place of their addresses (`names.rs`).
     pub names: &'r [crate::Name],
+    /// The inputs that read a landed output of an earlier step. The caller checked each one.
+    pub chained: &'r [crate::ChainedText<'r>],
 }
 
 impl<'r, 'a, C> Values<'r, 'a, C> {
     /// The values of `recipe` on `chain`, with no outputs, nested call, or names.
     pub fn new(recipe: &'r Recipe<'a>, chain: &'r C) -> Self {
-        Self { recipe, chain, outputs: &[], nested: None, names: &[] }
+        Self { recipe, chain, outputs: &[], nested: None, names: &[], chained: &[] }
     }
 }
 
