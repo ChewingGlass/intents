@@ -7,8 +7,7 @@
   "annotations": {
     "nextNumber": "The number that the next added transaction takes.",
     "executes": "The instruction data of each stored `execute`, in order, which an approval states. A stored message of another form reads as no bytes.",
-    "nextExecution": "The number of the transaction that Squads executes next, or 0 when none is left.",
-    "nextExecute": "The instruction data of that transaction's `execute`."
+    "nextExecution": "The number of the transaction that Squads executes next, or 0 when none is left."
   },
   "implements": "chewing.glass/multisig.batch@^1",
   "applies": [

@@ -16,7 +16,6 @@ pub(super) struct RawBatch {
     proposer: SpecAddress,
     batch: SpecAddress,
     proposal: SpecAddress,
-    vault: SpecAddress,
 }
 
 impl RawBatch {
@@ -28,7 +27,6 @@ impl RawBatch {
             proposer: spec_address(&setup.proposer.pubkey()),
             batch: squads::transaction_address(&multisig, BATCH).map_err(failure)?,
             proposal: squads::proposal_address(&multisig, BATCH).map_err(failure)?,
-            vault: spec_address(&setup.vault),
         };
         let accounts = |multisig: AccountRole, created: SpecAddress| {
             [(batch.multisig, multisig), (created, AccountRole::Writable)].into_iter().chain(batch.payer()).collect()
@@ -43,16 +41,14 @@ impl RawBatch {
 
     /// Adds `message` as transaction `number`.
     pub(super) fn add(&self, setup: &mut Setup, number: u32, message: &Compact) -> Result<(), Failure> {
-        let (index, number) = (BATCH.to_le_bytes(), number.to_le_bytes());
-        let seeds: [&[u8]; 6] = [b"multisig", &self.multisig.0, b"transaction", &index, b"batch_transaction", &number];
-        let (transaction, _) = Address::find_program_address(&seeds, &solana(&squads::SQUADS_PROGRAM));
+        let transaction = batch_transaction(&self.multisig, number);
         let accounts = [
             (self.multisig, AccountRole::Readonly),
             (self.proposal, AccountRole::Readonly),
             (self.batch, AccountRole::Writable),
             (spec_address(&transaction), AccountRole::Writable),
         ];
-        let data = add_args(&message.encode(&[self.vault])?)?;
+        let data = add_args(&message.encode(&message.signers())?)?;
 
         self.send(
             setup,
@@ -100,6 +96,14 @@ impl RawBatch {
 
         send(&mut setup.svm, &proposer, instructions, &[&proposer])
     }
+}
+
+/// The account of transaction `number` of the batch at [`BATCH`].
+pub(super) fn batch_transaction(multisig: &SpecAddress, number: u32) -> Address {
+    let (index, number) = (BATCH.to_le_bytes(), number.to_le_bytes());
+    let seeds: [&[u8]; 6] = [b"multisig", &multisig.0, b"transaction", &index, b"batch_transaction", &number];
+
+    Address::find_program_address(&seeds, &solana(&squads::SQUADS_PROGRAM)).0
 }
 
 pub(super) struct Snapshot {

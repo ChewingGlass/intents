@@ -118,10 +118,10 @@ impl BatchTransaction<'_> {
         Ok(reader.rest())
     }
 
-    pub fn has_ephemeral_signers(&self) -> Result<bool, Refusal> {
+    pub fn ephemeral_bumps(&self) -> Result<&[u8], Refusal> {
         let mut reader = Reader::fields(&self.data);
         reader.byte()?;
 
-        Ok(!reader.list(1)?.is_empty())
+        reader.list(1)
     }
 }

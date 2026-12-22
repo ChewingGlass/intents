@@ -27,7 +27,7 @@ pub(super) fn store(setup: &mut Setup, index: u64, message: &Compact) -> Result<
     let multisig = spec_address(&setup.multisig);
     let proposer = spec_address(&setup.proposer.pubkey());
     let stored = VaultTransaction { multisig: &multisig, index, proposer: &proposer, instructions: &[] };
-    let encoded = message.encode(&[spec_address(&setup.vault)])?;
+    let encoded = message.encode(&message.signers())?;
     let instructions = stored.create_encoded(&encoded, 0).map_err(failure)?;
     let signer = setup.proposer.insecure_clone();
 
@@ -50,7 +50,7 @@ pub(super) fn execute_directly(
     message: &Compact,
     member: &Keypair,
 ) -> Result<(), Failure> {
-    let keys = message.keys_for(&[spec_address(&setup.vault)])?;
+    let keys = message.keys_for(&message.signers())?;
     let execute = squads::execute(&spec_address(&setup.multisig), index, &spec_address(&member.pubkey()), &keys)
         .map_err(failure)?;
 
@@ -228,7 +228,7 @@ fn the_stored_execute_refuses_to_run_after_the_proposers_expiry() {
     setup.svm.set_sysvar(&clock);
 
     let refused = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey()).unwrap_err();
-    assert!(refused.to_string().contains("expired"), "{refused}");
+    assert!(refused.is(RegistryError::IntentExpired), "{refused}");
 
     let failed = execute_directly(&mut setup, NEXT_INDEX, &message, &member).unwrap_err();
     assert!(failed.is(RegistryError::IntentExpired) && failed_in(&failed, &registry::ID), "{failed}");
@@ -276,6 +276,25 @@ impl Compact {
         Self::parse(Self::stored_bytes(plan)?).ok_or_else(|| failure("the stored message does not parse".to_owned()))
     }
 
+    /// The message that holds only `instruction`.
+    pub(super) fn of_instruction(instruction: &Instruction) -> Self {
+        let mut keys: Vec<MessageKey> = Vec::new();
+        let named = instruction.accounts.iter().map(|account| (account.address, account.role));
+        let mut index = |(address, role): (SpecAddress, AccountRole)| {
+            let at = keys.iter().position(|key| key.address == address).unwrap_or_else(|| {
+                keys.push(MessageKey { address, role });
+
+                keys.len() - 1
+            });
+
+            u8::try_from(at).unwrap()
+        };
+        let accounts = named.map(&mut index).collect();
+        let program = index((instruction.program, AccountRole::Readonly));
+
+        Self { keys, instructions: vec![CompactInstruction { program, accounts, data: instruction.data.clone() }] }
+    }
+
     /// The bytes of the message, which can load keys from tables.
     pub(super) fn stored_bytes(plan: &Plan) -> Result<&[u8], Failure> {
         let create = intents_registry_client::instruction_discriminator("vault_transaction_create");
@@ -294,6 +313,11 @@ impl Compact {
     /// The static keys of the message, which loads no keys from tables.
     pub(super) fn keys(&self) -> &[MessageKey] {
         &self.keys
+    }
+
+    /// The keys that sign, which are only the vault in an honest message.
+    pub(super) fn signers(&self) -> Vec<SpecAddress> {
+        self.keys.iter().filter(|key| key.role.signer()).map(|key| key.address).collect()
     }
 
     fn parse(bytes: &[u8]) -> Option<Self> {

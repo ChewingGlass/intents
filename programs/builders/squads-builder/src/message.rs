@@ -9,14 +9,14 @@
 use alloc::vec::Vec;
 
 use intents_builder::account::{self, AccountData, ProgramAccount};
-use intents_builder::Meta;
+use intents_builder::{Build, Meta};
 use intents_message::{MessageKey, ResolvedKeys, TableLookup};
 use intents_spec::{AccountRole, Address};
 use pinocchio::account::AccountView;
 use pinocchio::address::Address as ProgramAddress;
 
-use crate::refusal::Refusal;
-use crate::squads::Reader;
+use crate::refusal::{Refusal, Stop};
+use crate::squads::{Reader, SquadsSigners};
 
 /// An address lookup table.
 pub struct AddressTable;
@@ -169,6 +169,17 @@ pub fn active_table_addresses<'d>(data: &'d AccountData<'_, AddressTable>) -> Re
 }
 
 impl<'d> LoadedMessage<'d> {
+    /// Each of `messages`. The lookup tables that they load keys from take one `MoreAccounts` round.
+    pub fn read_all(build: &mut Build<'_>, messages: &[&'d [u8]]) -> Result<Vec<Self>, Stop> {
+        let stored = messages.iter().map(|bytes| StoredMessage::read(bytes)).collect::<Result<Vec<_>, _>>()?;
+        let mut tables: Vec<_> = stored.iter().flat_map(StoredMessage::lookup_tables).collect();
+        tables.sort_unstable();
+        tables.dedup();
+        let tables = build.require_accounts(&tables)?;
+
+        Ok(stored.into_iter().map(|stored| stored.load(tables)).collect::<Result<_, _>>()?)
+    }
+
     fn checked(self) -> Result<Self, Refusal> {
         let in_keys = |index: &u8| self.keys.get(*index).is_some();
         let valid = self
@@ -196,15 +207,24 @@ impl<'d> LoadedMessage<'d> {
     }
 
     /// The accounts of `vault_transaction_execute` after its fixed ones: each table, then each key
-    /// with its role, in the order that Squads checks them. The vault signs by its seeds, so no key
-    /// is a signer.
-    pub fn execute_metas(&self) -> Vec<Meta> {
+    /// with its role, in the order that Squads checks them. Squads signs for `squads_signers` by their
+    /// seeds, so no key is a signer.
+    ///
+    /// Squads runs the message with the signature of every key that signs the transaction, such as the
+    /// executing member and the fee payer. So a message that names another signer is refused.
+    pub fn execute_metas(&self, squads_signers: &SquadsSigners) -> Result<Vec<Meta>, Refusal> {
+        let mut signers = squads_builder_layout::execute_order(&self.keys).filter(|key| key.role.signer());
+
+        if signers.any(|key| !squads_signers.contains(&key.address)) {
+            return Err(Refusal::ForeignSigner);
+        }
+
         let meta =
             |address: &Address, writable: bool| Meta::new(&ProgramAddress::new_from_array(address.0), false, writable);
         let tables = self.tables.iter().map(|table| meta(table, false));
         let keys = squads_builder_layout::execute_order(&self.keys).map(|key| meta(&key.address, key.role.writable()));
 
-        tables.chain(keys).collect()
+        Ok(tables.chain(keys).collect())
     }
 }
 

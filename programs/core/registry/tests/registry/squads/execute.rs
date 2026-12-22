@@ -13,25 +13,24 @@ fn a_member_executes_a_transaction_that_stores_no_execute() {
     approve_as_proposer(&mut setup).unwrap();
 
     let plan = vote_plan(&setup, Vote::Execute, TRANSACTION_INDEX, &executor.pubkey()).unwrap();
-    let expected = format!("execute tx 1 of {} as {}{UNKNOWN}", setup.multisig, setup.voter);
-    assert!(plan.message.contains(&expected) && plan.message.contains(NOT_CHECKED), "{}", plan.message);
+    let expected = format!("\n\nexecute tx 1 of {} as {}\n", setup.multisig, setup.voter);
+    assert!(plan.message.contains(&expected) && !plan.message.contains(NOT_CHECKED), "{}", plan.message);
 
     send_plan(&mut setup.svm, &plan, &[&executor]).unwrap();
     assert_eq!(lamports(&setup.svm, &setup.to), SOL);
 }
 
-/// The owner reads the transfer in the text that they sign, and the Vector account runs it. A Vector
-/// check refuses the raw first transaction, so the account proposes and approves a stored one.
+/// The vault's first transaction is a raw transfer, which no Vector member can approve. The proposer
+/// approves it, and the text of the execution names it by its index.
 #[test]
-fn a_vector_member_executes_a_transaction_that_its_owner_read() {
+fn a_vector_member_executes_an_approved_transaction_that_stores_no_execute() {
     let mut member = Member::new(Scoping::Open).unwrap();
-    member.propose(NEXT_INDEX).unwrap();
-    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    approve_as_proposer(&mut member.squads).unwrap();
 
-    let plan = member.vote_plan(Vote::Execute, NEXT_INDEX).unwrap();
+    let plan = member.vote_plan(Vote::Execute, TRANSACTION_INDEX).unwrap();
     let text = member.text(&plan).unwrap();
     let setup = &member.squads;
-    let read = format!("execute tx 2 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block());
+    let read = format!("\n\nexecute tx 1 of {} as {}\n\n", setup.multisig, setup.voter);
     assert!(text.contains(&read), "{text}");
     assert!(Setup::fits_a_ledger(&text), "{} bytes", text.len());
 

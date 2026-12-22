@@ -1,15 +1,15 @@
 //! The `registry.execute` that a vault transaction stores (`DESIGN.md`, 4.7.1). A proposal stores it, a
-//! vote and an execution find it, and the `storedIntent` read returns it.
+//! vote finds it, and the `storedIntent` read returns it.
 
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_builder::{Build, Meta};
+use intents_builder::Build;
 use intents_engine::StoredCall;
 use intents_spec::invocation::nested_call::StoredExecute;
 use intents_spec::{Address, REGISTRY_PROGRAM};
 
-use crate::message::{LoadedInstruction, LoadedMessage, StoredMessage};
+use crate::message::{LoadedInstruction, LoadedMessage};
 use crate::refusal::{Refusal, Stop};
 
 /// The `expires_at` of a stored `execute` that never expires.
@@ -65,33 +65,23 @@ impl<'d> VaultExecute<'d> {
 /// A stored message, and the `execute` that is all it holds. A message of another form has none.
 pub struct StoredForm<'d> {
     message: &'d [u8],
-    loaded: LoadedMessage<'d>,
     pub execute: Option<VaultExecute<'d>>,
 }
 
 impl<'d> StoredForm<'d> {
-    /// Each of `messages`, which `vault` signs for. The lookup tables that they load keys from take
-    /// one `MoreAccounts` round.
+    /// Each of `messages`, which `vault` signs for.
     pub fn read_all(
         build: &mut Build<'_>,
         messages: &[&'d [u8]],
         vault: &Address,
     ) -> core::result::Result<Vec<Self>, Stop> {
-        let stored =
-            messages.iter().map(|bytes| StoredMessage::read(bytes)).collect::<core::result::Result<Vec<_>, _>>()?;
-        let mut tables: Vec<_> = stored.iter().flat_map(StoredMessage::lookup_tables).collect();
-        tables.sort_unstable();
-        tables.dedup();
-        let tables = build.require_accounts(&tables)?;
+        let loaded = LoadedMessage::read_all(build, messages)?;
 
         messages
             .iter()
-            .zip(stored)
-            .map(|(message, stored)| {
-                let loaded = stored.load(tables)?;
-                let execute = VaultExecute::stored(&loaded.instructions()?, vault);
-
-                Ok(Self { message, loaded, execute })
+            .zip(loaded)
+            .map(|(message, loaded)| {
+                Ok(Self { message, execute: VaultExecute::stored(&loaded.instructions()?, vault) })
             })
             .collect()
     }
@@ -102,10 +92,6 @@ impl<'d> StoredForm<'d> {
             Some(execute) => StoredCall::Execute(execute.data).output(),
             None => StoredCall::Unchecked(self.message).output(),
         }
-    }
-
-    pub fn execute_metas(&self) -> Vec<Meta> {
-        self.loaded.execute_metas()
     }
 }
 

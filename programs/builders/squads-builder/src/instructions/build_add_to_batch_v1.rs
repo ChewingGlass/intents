@@ -9,7 +9,7 @@ use intents_builder::account::{AddressOnly, Loaded};
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 
-use crate::batch::{Batch, BatchTransaction};
+use crate::batch::Batch;
 use crate::new_message::{CompactMessage, NewMessage};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{Multisig, Proposal, Settings, BATCH_ADD_TRANSACTION, DRAFT, INITIATE, SQUADS};
@@ -146,8 +146,8 @@ fn check_first_new_accounts(build: &mut Build<'_>, batch: &Batch<'_>) -> core::r
     let makes_accounts = batch
         .transactions(build, batch.numbers())?
         .iter()
-        .map(BatchTransaction::has_ephemeral_signers)
-        .collect::<core::result::Result<Vec<_>, _>>()?;
+        .map(|transaction| Ok(!transaction.ephemeral_bumps()?.is_empty()))
+        .collect::<core::result::Result<Vec<_>, Refusal>>()?;
 
     match makes_accounts.contains(&true) {
         true => Err(Refusal::SecondNewAccounts.into()),

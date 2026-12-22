@@ -23,6 +23,7 @@ mod propose;
 mod raw_batch;
 mod release;
 mod scope;
+mod stored_signer;
 pub(crate) mod token2022;
 mod vector_member;
 
@@ -363,6 +364,13 @@ impl Vote {
             Self::Execute => "execute",
         }
     }
+
+    fn range(self) -> &'static str {
+        match self {
+            Self::Approve => "^2",
+            Self::Execute => "^3",
+        }
+    }
 }
 
 /// The proposal by `setup.voter` of the stored transfer again, at the next index. The proposal
@@ -478,13 +486,13 @@ fn propose(
 
 /// `vote` by `setup.voter` on the transaction at `index`. `fee_payer` pays the fee and the rent.
 fn vote_documents(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) -> Result<Documents, Failure> {
-    let verb = vote.verb();
+    let (verb, range) = (vote.verb(), vote.range());
     let intent = format!(
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/multisig.{verb}@^2",
-  "implementation": "chewing.glass/squads.v4.{verb}@^2",
+  "interface": "chewing.glass/multisig.{verb}@{range}",
+  "implementation": "chewing.glass/squads.v4.{verb}@{range}",
   "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{index}" }}
 }}"#,
         setup.voter, setup.multisig,
@@ -493,12 +501,15 @@ fn vote_documents(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) ->
     compile(&setup.organization, vote.interface(), vote.implementation(), &intent, fee_payer)
 }
 
-/// The plan of `vote` on the transaction at `index`, with the `execute` that the transaction stores.
+/// The plan of `vote` on the transaction at `index`. The text of an approval shows the stored `execute`.
 fn vote_plan(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, vote, index, fee_payer)?;
-    let stored: Vec<Vec<u8>> = checked::stored_read(setup, index)?.map(|stored| stored.execute).into_iter().collect();
+    let stored = match vote {
+        Vote::Approve => checked::stored_read(setup, index)?.map(|stored| stored.execute),
+        Vote::Execute => None,
+    };
 
-    prepare_for_voter(setup, &documents, &stored)
+    prepare_for_voter(setup, &documents, stored.as_slice())
 }
 
 /// The proposer approves the proposal itself, which meets the threshold of 1.

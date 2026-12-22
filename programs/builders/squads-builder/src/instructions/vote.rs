@@ -1,9 +1,10 @@
 //! A vote on a stored transaction: an approval, a rejection, a cancellation or an execution. A vault
-//! transaction's vote outputs what the transaction calls (`intents_engine::intent_output`), which the
-//! registry compares with the nested intent of the text. It also outputs the expiry and the rent cap
-//! of the stored `execute`. A config transaction's vote outputs the change in
+//! transaction's approval outputs what the transaction calls (`intents_engine::intent_output`), which
+//! the registry compares with the nested intent of the text. It also outputs the expiry and the rent
+//! cap of the stored `execute`. A config transaction's approval and execution output the change in
 //! words. A rejection and a cancellation output nothing: each names the proposal by its multisig and
 //! index, and authorizes nothing that the transaction holds, so it reads neither kind of transaction.
+//! A vault transaction's execution outputs nothing: the approvals bind what it runs.
 //! A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for them.
 
 use alloc::vec::Vec;
@@ -15,11 +16,12 @@ use intents_builder::{Build, Meta};
 
 use crate::batch::{Batch, BatchTransaction};
 use crate::config::{ConfigTransaction, MembersChange};
+use crate::message::LoadedMessage;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{
-    multisig_len, Multisig, Proposal, Reader, Settings, StoredTransaction, VaultTransaction, ACTIVE, APPROVED,
-    BATCH_EXECUTE_TRANSACTION, CONFIG_TRANSACTION_EXECUTE, EXECUTE, PROPOSAL_APPROVE, PROPOSAL_CANCEL, PROPOSAL_REJECT,
-    SQUADS, VAULT_TRANSACTION_EXECUTE, VOTE,
+    multisig_len, Multisig, Proposal, Reader, Settings, SquadsSigners, StoredTransaction, VaultTransaction, ACTIVE,
+    APPROVED, BATCH_EXECUTE_TRANSACTION, CONFIG_TRANSACTION_EXECUTE, EXECUTE, PROPOSAL_APPROVE, PROPOSAL_CANCEL,
+    PROPOSAL_REJECT, SQUADS, VAULT_TRANSACTION_EXECUTE, VOTE,
 };
 use crate::vault_execute::{bounds_outputs, StoredForm, VaultExecute};
 
@@ -115,10 +117,8 @@ impl Vote {
                 let data = account::data::<VaultTransaction>(&accounts.transaction).ok_or(Refusal::NotSquads)?;
                 let stored = VaultTransaction::read(Reader::fields(&data))?;
                 require_ours(ours(stored.multisig) && stored.index == transaction_index)?;
-                let forms = StoredForm::read_all(build, &[stored.message], &stored.vault()?)?;
-                output_forms(build, &forms)?;
 
-                self.emit(build, accounts, &execute_metas(&forms))
+                self.build_transaction(build, accounts, &stored)
             }
             Self::ApproveBatch | Self::ExecuteBatch { .. } => {
                 let data = account::data::<Batch>(&accounts.transaction).ok_or(Refusal::NotSquads)?;
@@ -151,33 +151,73 @@ impl Vote {
         }
     }
 
-    /// An approval covers every transaction of the batch, and an execution the one that it states.
+    /// Only the approval states what the transaction calls.
+    fn build_transaction(
+        self,
+        build: &mut Build<'_>,
+        accounts: &BuildVoteV1,
+        stored: &VaultTransaction<'_>,
+    ) -> core::result::Result<(), Stop> {
+        let vault = stored.vault()?;
+
+        if matches!(self, Self::ApproveTransaction) {
+            let forms = StoredForm::read_all(build, &[stored.message], &vault)?;
+            output_forms(build, &forms)?;
+
+            return self.emit(build, accounts, &[]);
+        }
+
+        let signers = SquadsSigners::new(vault, accounts.transaction.address(), stored.ephemeral_bumps)?;
+        let metas = execute_metas(build, stored.message, &signers)?;
+
+        self.emit(build, accounts, &metas)
+    }
+
+    /// An approval covers every transaction of the batch, and an execution the one that it states. An
+    /// empty batch has nothing to approve.
     fn build_batch(
         self,
         build: &mut Build<'_>,
         accounts: &BuildVoteV1,
         batch: &Batch<'_>,
     ) -> core::result::Result<(), Stop> {
-        let next = batch.next_to_execute().ok_or(Refusal::NothingLeft)?;
-        let executed = if let Self::ExecuteBatch { number } = self { Some(number) } else { None };
-
-        if executed.is_some_and(|number| number != next) {
-            return Err(Refusal::NotNextNumber.into());
+        if let Self::ExecuteBatch { number } = self {
+            return self.build_batch_execution(build, accounts, batch, number);
         }
 
-        let transactions = batch.transactions(build, executed.map_or(batch.numbers(), |number| number..=number))?;
+        if batch.numbers().is_empty() {
+            return Err(Refusal::NothingLeft.into());
+        }
+
+        let transactions = batch.transactions(build, batch.numbers())?;
         let messages =
             transactions.iter().map(BatchTransaction::message).collect::<core::result::Result<Vec<_>, _>>()?;
         let forms = StoredForm::read_all(build, &messages, &batch.vault()?)?;
 
-        if executed.is_none() {
-            build.output_count(forms.len())?;
-        }
-
+        build.output_count(forms.len())?;
         output_forms(build, &forms)?;
 
-        let transaction = transactions.first().map(|transaction| Meta::readonly(&transaction.address));
-        let optional: Vec<Meta> = transaction.into_iter().chain(execute_metas(&forms)).collect();
+        self.emit(build, accounts, &[])
+    }
+
+    /// Squads executes the transactions in order, so `number` must be the next one.
+    fn build_batch_execution(
+        self,
+        build: &mut Build<'_>,
+        accounts: &BuildVoteV1,
+        batch: &Batch<'_>,
+        number: u32,
+    ) -> core::result::Result<(), Stop> {
+        if number != batch.next_to_execute().ok_or(Refusal::NothingLeft)? {
+            return Err(Refusal::NotNextNumber.into());
+        }
+
+        let transactions = batch.transactions(build, number..=number)?;
+        let transaction = transactions.first().ok_or(Refusal::NothingLeft)?;
+        let signers =
+            SquadsSigners::new(batch.vault()?, accounts.transaction.address(), transaction.ephemeral_bumps()?)?;
+        let metas = execute_metas(build, transaction.message()?, &signers)?;
+        let optional: Vec<Meta> = core::iter::once(Meta::readonly(&transaction.address)).chain(metas).collect();
 
         self.emit(build, accounts, &optional)
     }
@@ -349,8 +389,14 @@ fn output_forms(build: &mut Build<'_>, forms: &[StoredForm<'_>]) -> core::result
     Ok(())
 }
 
-/// The accounts that Squads needs to execute the first message, which is the one that an execution
-/// reads.
-fn execute_metas(forms: &[StoredForm<'_>]) -> Vec<Meta> {
-    forms.first().map(StoredForm::execute_metas).unwrap_or_default()
+/// The accounts that Squads needs to execute `message`.
+fn execute_metas(
+    build: &mut Build<'_>,
+    message: &[u8],
+    signers: &SquadsSigners,
+) -> core::result::Result<Vec<Meta>, Stop> {
+    let loaded = LoadedMessage::read_all(build, &[message])?;
+    let message = loaded.first().ok_or(Refusal::BadAccount)?;
+
+    Ok(message.execute_metas(signers)?)
 }

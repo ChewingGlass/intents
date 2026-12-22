@@ -25,7 +25,6 @@ pub(super) struct BatchRead {
     next_number: u32,
     pub(super) executes: Vec<Vec<u8>>,
     next_execution: u32,
-    next_execute: Vec<u8>,
 }
 
 impl BatchRead {
@@ -55,14 +54,12 @@ impl BatchRead {
                 Some(execute.to_vec())
             })
             .collect::<Option<_>>()?;
-        let (next_execution, rest) = rest.split_first_chunk()?;
-        let (next_execute, _) = checked::borsh_vec(rest)?;
+        let (next_execution, _) = rest.split_first_chunk()?;
 
         Some(Self {
             next_number: u32::from_le_bytes(*next_number),
             executes,
             next_execution: u32::from_le_bytes(*next_execution),
-            next_execute: next_execute.to_vec(),
         })
     }
 
@@ -97,16 +94,12 @@ impl Action {
         Ok(Self { executes: BatchRead::of(setup)?.checked(), ..Self::plain("approveBatch") })
     }
 
-    pub(super) fn execute(number: u32, execute: Vec<u8>) -> Self {
-        let inputs = format!(r#", "transactionNumber": {number}"#);
-
-        Self { inputs, executes: vec![execute], ..Self::plain("executeBatch") }
+    pub(super) fn execute(number: u32) -> Self {
+        Self { inputs: format!(r#", "transactionNumber": {number}"#), ..Self::plain("executeBatch") }
     }
 
     pub(super) fn execute_next(setup: &Setup) -> Result<Self, Failure> {
-        let batch = BatchRead::of(setup)?;
-
-        Ok(Self::execute(batch.next_execution, batch.next_execute))
+        Ok(Self::execute(BatchRead::of(setup)?.next_execution))
     }
 
     pub(super) fn plan(&self, setup: &Setup, fee_payer: &Address) -> Result<Plan, Failure> {
@@ -242,7 +235,9 @@ fn vote_on_three_token_sends(scoping: Scoping) -> Result<(), Failure> {
         assert_eq!(send.received(&member.squads), None);
         let execute = Action::execute_next(&member.squads)?;
         let text = member.land_batch(&execute)?;
-        assert!(text.contains(&format!("execute tx {number} of batch {BATCH} of")), "{text}");
+        let (multisig, voter) = (member.squads.multisig, member.squads.voter);
+        let read = format!("\n\nexecute tx {number} of batch {BATCH} of {multisig} as {voter}\n\n");
+        assert!(text.contains(&read) && !text.contains(&send.to.to_string()), "{text}");
         assert_eq!(send.received(&member.squads), Some(AMOUNT));
     }
 

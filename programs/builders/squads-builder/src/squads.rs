@@ -2,6 +2,8 @@
 //! place. Each account is an Anchor account in borsh: an 8-byte discriminator, then its fields in
 //! order (`Squads-Protocol/v4`, `programs/squads_multisig_program/src/state`).
 
+use alloc::vec::Vec;
+
 use intents_builder::account::{AccountData, ProgramAccount};
 use intents_engine::program_address;
 use intents_spec::Address as SpecAddress;
@@ -245,12 +247,14 @@ impl ProgramAccount for StoredTransaction {
     const DISCRIMINATOR: &'static [u8] = &[];
 }
 
-/// A vault transaction's multisig, its index, its vault, and the message that it stores.
+/// A vault transaction's multisig, its index, its vault, the bumps of its ephemeral signers, and the
+/// message that it stores.
 pub struct VaultTransaction<'d> {
     pub multisig: &'d [u8; 32],
     pub index: u64,
     pub vault_index: u8,
     pub vault_bump: u8,
+    pub ephemeral_bumps: &'d [u8],
     pub message: &'d [u8],
 }
 
@@ -267,9 +271,9 @@ impl<'d> VaultTransaction<'d> {
         reader.address()?;
         let index = reader.u64()?;
         let [_, vault_index, vault_bump] = *reader.array()?;
-        reader.list(1)?;
+        let ephemeral_bumps = reader.list(1)?;
 
-        Ok(Self { multisig, index, vault_index, vault_bump, message: reader.rest() })
+        Ok(Self { multisig, index, vault_index, vault_bump, ephemeral_bumps, message: reader.rest() })
     }
 
     /// The vault that signs the transaction's instructions.
@@ -283,6 +287,28 @@ pub fn vault_address(multisig: &[u8; 32], vault_index: u8, bump: u8) -> Result<S
     let seeds: [&[u8]; 4] = [SEED_PREFIX, multisig, SEED_VAULT, &[vault_index]];
 
     program_address(&seeds, bump, &SQUADS_SPEC).ok_or(Refusal::BadAccount)
+}
+
+/// The addresses that Squads signs a stored message for by their seeds: the vault and the ephemeral
+/// signers.
+pub struct SquadsSigners(Vec<SpecAddress>);
+
+impl SquadsSigners {
+    /// Squads derives the ephemeral signers from `ephemeral_base`, which is the vault transaction or
+    /// the batch, and from the bumps that it stored.
+    pub fn new(vault: SpecAddress, ephemeral_base: &Address, ephemeral_bumps: &[u8]) -> Result<Self, Refusal> {
+        let ephemeral_signers = (0..=u8::MAX).zip(ephemeral_bumps).map(|(index, bump)| {
+            let seeds: [&[u8]; 4] = [SEED_PREFIX, ephemeral_base.as_ref(), SEED_EPHEMERAL_SIGNER, &[index]];
+
+            program_address(&seeds, *bump, &SQUADS_SPEC).ok_or(Refusal::BadAccount)
+        });
+
+        core::iter::once(Ok(vault)).chain(ephemeral_signers).collect::<Result<_, _>>().map(Self)
+    }
+
+    pub fn contains(&self, address: &SpecAddress) -> bool {
+        self.0.contains(address)
+    }
 }
 
 const SQUADS_SPEC: SpecAddress = SpecAddress(SQUADS.to_bytes());

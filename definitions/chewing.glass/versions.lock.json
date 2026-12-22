@@ -487,7 +487,7 @@
   },
   "chewing.glass/multisig.batch": {
     "version": "1.0.0",
-    "sha256": "51be9d1a3e4766493ee28e790d83a6977662986d5a78301f9e500b44086b4a80",
+    "sha256": "a7722f50bfc1197961ea54cc132a73187f20134e3f2679e2adbd65f78c2bf783",
     "implements": "",
     "facets": "7154ea197849d264727349d53cb741bba5cc6b4e61b185f92dd87d96891d9e2e"
   },
@@ -510,14 +510,14 @@
     "facets": "5a8caa7bbe9f6fd10d76f78163527c7b105fbb3a74bfeaf23582989a3130c778"
   },
   "chewing.glass/multisig.execute": {
-    "version": "2.1.0",
-    "sha256": "266bb4839b34d3c6dead7ac3bfdbd17fd2dc8e26d5501324aa1703097b91a96b",
+    "version": "3.0.0",
+    "sha256": "e3192bbae043851c265ca658f6e39fb72cf7d3dd7b1e478daacb394b9af6516b",
     "implements": "",
     "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d"
   },
   "chewing.glass/multisig.executeBatch": {
     "version": "1.0.0",
-    "sha256": "7d64cc74c0eaf7575b09568484b9a3a9758ba4a815421909b10138158184ada7",
+    "sha256": "ad3f2f3c3cb301915cd7081149f2a8618c9826d40bab2eec51145adaa0d14d43",
     "implements": "",
     "facets": "f66cc3d87bf4b3cde0714823e3b3e9becea94aaaa7b33efe1e87528f30ea5e7d"
   },
@@ -1080,16 +1080,16 @@
     "facets": "b259ca32a56d1c5453558eb5a0b677b608556d190dc6d07c73d3847c7ee9bf04"
   },
   "chewing.glass/squads.v4.execute": {
-    "version": "2.1.0",
-    "sha256": "a8c3cd2bf26024328952f599a1c17b0b3aaa15ffb085e9d9eccf400997a127e0",
-    "implements": "chewing.glass/multisig.execute@^2.1",
-    "facets": "6091daf23492402e705bcf7b182b5ad851cb516d99039426cd5ac40a1fa3e501"
+    "version": "3.0.0",
+    "sha256": "c02102fd3722aba3643af819b0625feefdcc170bd1ca50c46dcbaa1306a474f7",
+    "implements": "chewing.glass/multisig.execute@^3",
+    "facets": "7e0523170305e5067dfde9774276543a204c761f664c6d11e32548f611f2af5d"
   },
   "chewing.glass/squads.v4.executeBatch": {
     "version": "1.0.0",
-    "sha256": "8b22fcdf19cc3951320197ca7e6e8cffa5443406adb0007c9a69942f154a4303",
+    "sha256": "8bfa32eef0c65f52278761e19a8f72e98d18158e345d7d1117ee064c4d0681fa",
     "implements": "chewing.glass/multisig.executeBatch@^1",
-    "facets": "0f323609e0eaa60e2bb4f1919cf9c566dd6934af541a523896d8b6faba81cd90"
+    "facets": "0c0943dae00ac16497835f17b5509b317d43551d117551310ea3cd1391639b08"
   },
   "chewing.glass/squads.v4.executeConfig": {
     "version": "1.1.4",

@@ -369,7 +369,7 @@ fn a_vote_signed_for_another_proposal_or_replayed_is_refused() {
 
 /// The scope admits the three votes and a transfer of at most `ceiling` lamports.
 fn votes_and_a_transfer_of_at_most(ceiling: u64) -> Scoping {
-    let votes = ["multisig.propose@^1", "multisig.approve@^2", "multisig.execute@^2"]
+    let votes = ["multisig.propose@^1", "multisig.approve@^2", "multisig.execute@^3"]
         .map(|interface| entry(&format!("interface:chewing.glass/{interface}"), vec![]));
 
     Scoping::Scope(votes.into_iter().chain([capped(ceiling)]).collect())

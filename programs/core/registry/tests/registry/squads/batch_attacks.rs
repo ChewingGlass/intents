@@ -48,7 +48,7 @@ fn transfer_message(setup: &Setup, amount: u64, expires_at: Option<u64>) -> Resu
 }
 
 /// An active batch of `messages` that the proposer stores.
-fn open_batch(setup: &mut Setup, messages: &[Compact]) -> Result<(), Failure> {
+pub(super) fn open_batch(setup: &mut Setup, messages: &[Compact]) -> Result<(), Failure> {
     let batch = RawBatch::create(setup)?;
 
     for (number, message) in (1..).zip(messages) {
@@ -225,7 +225,7 @@ fn an_expired_transaction_stops_a_vote_and_its_execution() {
     expire(&mut setup, expires_at);
 
     let refused = second.plan(&setup, &member.pubkey()).unwrap_err();
-    assert!(refused.to_string().contains("expired"), "{refused}");
+    assert!(refused.is(RegistryError::IntentExpired), "{refused}");
     let failed = send_plan(&mut setup.svm, &planned, &[&member]).unwrap_err();
     assert!(failed.is(RegistryError::IntentExpired) && failed_in(&failed, &registry::ID), "{failed}");
     assert_eq!(lamports(&setup.svm, &setup.to), SOL);
@@ -255,8 +255,7 @@ fn a_batch_executes_only_in_order_and_each_transaction_once() {
     open_batch(&mut setup, &messages).unwrap();
     let approve = Action::approve(&setup).unwrap();
     land(&mut setup, &member, &approve).unwrap();
-    let [first, second] =
-        [0, 1].map(|at| Action::execute(at + 1, approve.executes[usize::try_from(at).unwrap()].clone()));
+    let [first, second] = [1, 2].map(Action::execute);
 
     let early = second.plan(&setup, &member.pubkey()).unwrap_err();
     assert!(early.to_string().contains("notNextNumber"), "{early}");
@@ -270,7 +269,7 @@ fn a_batch_executes_only_in_order_and_each_transaction_once() {
 
     land(&mut setup, &member, &second).unwrap();
     assert_eq!(lamports(&setup.svm, &setup.to), 3 * SOL);
-    let done = Action::execute(3, approve.executes[0].clone()).plan(&setup, &member.pubkey()).unwrap_err();
+    let done = Action::execute(3).plan(&setup, &member.pubkey()).unwrap_err();
     assert!(done.to_string().contains("notApproved"), "{done}");
 }
 

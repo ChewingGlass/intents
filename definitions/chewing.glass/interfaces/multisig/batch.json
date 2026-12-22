@@ -38,10 +38,6 @@
     {
       "name": "nextExecution",
       "type": "u32"
-    },
-    {
-      "name": "nextExecute",
-      "type": "bytes"
     }
   ],
   "display": "Batch {inputs.transactionIndex} of {inputs.multisig}",

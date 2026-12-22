@@ -1226,10 +1226,12 @@ async function confirmedFunding(address, lamports) {
   else await pause(600);
 }
 
+const VOTE_MAJORS = { approve: 2, execute: 3 };
+
 /// A vote on the stored transaction of `voter`, which the service reads from its check.
 const vote = (verb, voter) => ({
-  interface: `chewing.glass/multisig.${verb}@^2`,
-  implementation: `chewing.glass/squads.v4.${verb}@^2`,
+  interface: `chewing.glass/multisig.${verb}@^${VOTE_MAJORS[verb]}`,
+  implementation: `chewing.glass/squads.v4.${verb}@^${VOTE_MAJORS[verb]}`,
   inputs: voter,
 });
 

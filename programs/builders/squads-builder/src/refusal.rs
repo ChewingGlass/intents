@@ -33,6 +33,7 @@ pub enum Refusal {
     NotTheCreator,
     NotADraft,
     SecondNewAccounts,
+    ForeignSigner,
 }
 
 impl intents_builder::refusal::Refusal for Refusal {
@@ -68,6 +69,7 @@ impl intents_builder::refusal::Refusal for Refusal {
             Self::NotTheCreator => "notTheCreator",
             Self::NotADraft => "notADraft",
             Self::SecondNewAccounts => "secondNewAccounts",
+            Self::ForeignSigner => "foreignSigner",
         }
     }
 
@@ -112,6 +114,9 @@ impl intents_builder::refusal::Refusal for Refusal {
             Self::NotADraft => "the batch is open for votes or closed, so it takes no more transactions",
             Self::SecondNewAccounts => {
                 "another transaction of the batch makes new accounts, and a batch can hold only one that does"
+            }
+            Self::ForeignSigner => {
+                "the stored transaction takes the signature of an account that is not the multisig's vault or one of its new accounts"
             }
         }
     }
@@ -197,6 +202,11 @@ mod tests {
                 Refusal::SecondNewAccounts,
                 "secondNewAccounts",
                 "another transaction of the batch makes new accounts, and a batch can hold only one that does",
+            ),
+            (
+                Refusal::ForeignSigner,
+                "foreignSigner",
+                "the stored transaction takes the signature of an account that is not the multisig's vault or one of its new accounts",
             ),
         ];
 

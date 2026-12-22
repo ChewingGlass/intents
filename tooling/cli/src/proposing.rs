@@ -57,7 +57,7 @@ impl Proposer<'_> {
             let action = self.actor.action(vote)?;
             let intent = self.actor.intent(&action, self.inputs(&[("transactionIndex", index.clone())]))?;
             let stored = self.actor.stored_execute(&action, &intent)?;
-            let sent = self.actor.send(intent, &[stored], &[])?;
+            let sent = self.actor.send(intent, stored.as_slice(), &[])?;
             println!("  {vote}: {}", sent.signature);
         }
 
