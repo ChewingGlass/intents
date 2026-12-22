@@ -90,8 +90,8 @@ struct Revision {
 enum Effect {
     Tightens,
     Loosens,
-    /// A new authority could cancel the owner's pending updates, so the handover of an editable
-    /// scope waits like a loosening.
+    /// A new authority could cancel the owner's pending updates, so a handover waits like a
+    /// loosening. No lock forbids it.
     HandsOver,
 }
 
@@ -107,9 +107,9 @@ impl Effect {
     /// Whether the update waits for the scope's delay. Refuses an update that `lock` forbids.
     fn waits_under(self, lock: ScopeLock) -> Result<bool> {
         match (self, lock) {
-            (Self::Loosens | Self::HandsOver, ScopeLock::Editable) => Ok(true),
-            (Self::Tightens, ScopeLock::Editable | ScopeLock::NarrowOnly)
-            | (Self::HandsOver, ScopeLock::NarrowOnly | ScopeLock::Frozen) => Ok(false),
+            (Self::HandsOver, ScopeLock::Editable | ScopeLock::NarrowOnly | ScopeLock::Frozen)
+            | (Self::Loosens, ScopeLock::Editable) => Ok(true),
+            (Self::Tightens, ScopeLock::Editable | ScopeLock::NarrowOnly) => Ok(false),
             (Self::Loosens, ScopeLock::NarrowOnly | ScopeLock::Frozen) | (Self::Tightens, ScopeLock::Frozen) => {
                 Err(RegistryError::ScopeLocked.into())
             }
@@ -283,7 +283,8 @@ impl UpdateScope {
     }
 }
 
-/// A delay above zero creates the pending account, and a delay of zero closes it.
+/// An applied delay clears the pending change, so a change never waits under two delays. A delay of
+/// zero closes the pending account.
 pub fn update_scope(ctx: &mut Context<UpdateScope>, update: ScopeUpdate) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let accounts = &mut ctx.accounts;
@@ -297,7 +298,11 @@ pub fn update_scope(ctx: &mut Context<UpdateScope>, update: ScopeUpdate) -> Resu
 
     match update {
         ScopeUpdate::SetLoosenDelay(0) => accounts.close_pending(),
-        ScopeUpdate::SetLoosenDelay(_) => accounts.open_pending(ctx.bumps.pending).map(drop),
+        ScopeUpdate::SetLoosenDelay(_) => {
+            *accounts.open_pending(ctx.bumps.pending)? = ScopeChangeV1::none();
+
+            Ok(())
+        }
         ScopeUpdate::Widen(_)
         | ScopeUpdate::Narrow(_)
         | ScopeUpdate::SetMaximumAge(_)
