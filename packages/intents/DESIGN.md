@@ -734,6 +734,8 @@ implementation declares every other slot in `funderSlots`, such as Squads'
 "funderSlots": [{ "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "dataPrefix": "dc3c49e01e6c4f9f", "account": "3" }]
 ```
 
+A payer that receives the rent of a closed account needs a slot too.
+
 `program` is an address or `{accounts.<name>}`, `dataPrefix` is hex, and an absent prefix matches
 every instruction of the program. A slot's `"prefund": { "maxLamports" }` bounds the lamports that its
 instruction puts above the rent-exempt minimums of the accounts that it creates. Whirlpool funds a
@@ -1537,20 +1539,32 @@ the stack, so a stored step cannot call Squads.
 | `multisig.createBatch` | Creates the batch and its draft proposal |
 | `multisig.addToBatch` | Stores one intent as the stated transaction number, with the checks of a proposal |
 | `multisig.activateBatch` | Opens the proposal for votes. Squads then takes no more transactions. |
-| `multisig.approveBatch` | Approves every transaction of the batch in one vote |
+| `multisig.approveBatch` | Records that the member read the stated transactions. The part with the last transaction casts the vote. |
+| `multisig.closeReview` | Closes the member's review and returns its rent to the member |
 | `multisig.executeBatch` | Executes the stated transaction, which must be the next one |
-| `multisig.batch` | Reads each stored `execute`, the number of the next addition and the number of the next execution |
+| `multisig.batch` | Reads the numbers of the next addition, the next execution and the member's next review |
+| `multisig.batch.part` | Reads the stored `execute` of each stated transaction |
 
 `multisig.reject` and `multisig.cancel` take a batch index as they take a transaction index.
 
-- **A vote covers the whole batch.** The builder reads the size from the batch and returns one hash for
-  each transaction, in order. The registry requires one nested call for each hash, in the same order. A
-  text for a smaller batch, an omitted transaction and another order all fail.
-- **Bounds.** The approval states the earliest expiry and the sum of the rent caps of the stored
-  executes. It states neither when a transaction is unchecked. A Vector member cannot approve such a
-  batch.
-- **Capacity.** A relayed Vector member approves up to three unlabeled token transfers. A fourth passes
-  the 1,212 bytes of a message. A larger batch can be made, but a Vector member cannot approve it.
+- **An approval in parts.** A part states its first and its last transaction. The builder returns the
+  size of the batch and one hash for each transaction of the part, in order. The registry requires one
+  nested call for each hash, in the same order. An omitted transaction and another order both fail.
+- **The review.** Each part writes the last transaction that the member read to the PDA
+  `["review", proposal, member]` of the builder. A part must start at the next transaction, so the member
+  cannot skip, repeat or overlap one. The part that ends at the size of the batch also casts the vote and
+  closes the review. A missing review counts as zero, so a closed one only makes the member read again.
+- **Trust in the review.** The count is an input of the vote. The upgrade authority of the builder can
+  forge it, and so can a program that a keypair member signs for. A forged count hides transactions from
+  the member. It adds no power, because the member's signature can always vote through Squads.
+- **The rent of the review.** The last part sends it to the rent payer of that part. After a rejection or
+  a cancel, `multisig.closeReview` sends it to the member.
+- **Bounds.** A part states the earliest expiry and the sum of the rent caps of its stored executes. It
+  states neither when a transaction is unchecked. A Vector member cannot approve such a part.
+- **Capacity.** A part of a relayed Vector member carries up to three unlabeled token transfers. The first
+  of several parts carries two, because its text also states the rent. `prepareNextPart` of
+  `@intents/client` reads the next transaction, prepares the longest part that fits, and
+  the caller repeats it until a part casts the vote.
 - **New accounts.** Squads derives the ephemeral signers from the batch and not from the transaction.
   So one transaction of a batch can create accounts, and the builder refuses a second one.
 
