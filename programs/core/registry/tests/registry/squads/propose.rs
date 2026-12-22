@@ -123,3 +123,40 @@ fn a_stated_builder_that_names_the_stated_payer_is_proposed() {
     let plan = propose(&setup, catalog, &transaction, &member.pubkey(), &ProposalOptions::default()).unwrap();
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
 }
+
+/// The vault is a member of another multisig, which has a transaction to vote on. The runtime refuses
+/// a call of Squads by a stored `execute`, because Squads runs that `execute`.
+#[test]
+fn a_proposal_of_a_vote_in_another_multisig_is_refused() {
+    let (mut setup, member) = keypair_setup(INITIATE).unwrap();
+    let vote = vote_of_the_vault(&mut setup).unwrap();
+    let mut catalog = catalog(&setup.organization);
+    catalog.compile_interface(&read("interfaces/multisig.reject").unwrap()).unwrap();
+    catalog.compile_implementation(&read("implementations/squads.v4.reject").unwrap()).unwrap();
+
+    let refused = propose(&setup, catalog, &vote, &member.pubkey(), &ProposalOptions::default()).unwrap_err();
+
+    assert!(refused.to_string().contains("StoredExecuteReenters"), "{refused}");
+}
+
+/// The rejection by the vault of a transaction of another multisig, as a proposal states it.
+fn vote_of_the_vault(setup: &mut Setup) -> Result<String, Failure> {
+    let proposer = setup.proposer.insecure_clone();
+    let vault = squads::Member { key: spec_address(&setup.vault), permissions: VOTE };
+    let multisig = create_multisig(&mut setup.svm, &proposer, vault, &setup.treasury)?;
+    let transfer = [system_transfer(&solana(&squads::vault_address(&multisig).map_err(failure)?), &setup.to, SOL)];
+    let stored = VaultTransaction {
+        multisig: &multisig,
+        index: TRANSACTION_INDEX,
+        proposer: &spec_address(&proposer.pubkey()),
+        instructions: &transfer,
+    };
+    send(&mut setup.svm, &proposer, &stored.create().map_err(failure)?, &[&proposer])?;
+    let inputs = format!(
+        r#"{{ "member": "{}", "multisig": "{}", "transactionIndex": "{TRANSACTION_INDEX}" }}"#,
+        setup.vault,
+        solana(&multisig),
+    );
+
+    Ok(stated_text("multisig.reject", "squads.v4.reject", &inputs))
+}

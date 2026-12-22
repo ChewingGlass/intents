@@ -1375,7 +1375,9 @@ which calls the registry with the data of the nested call. The registry then rea
 `execute`: its step must hold the stated intent of the input, whose documents are approved, not
 paused and in the scope. The message shows the inner implementation's message with the outputs that
 the stored step states, such as an upgrade's executable hash. The stored `execute` builds the
-intent when it runs, and it fails when an output differs.
+intent when it runs, and it fails when an output differs. The runtime refuses a call of the
+multisig's program by the stored `execute`, because that program runs it, so the planner refuses a
+proposal whose intent acts in another multisig.
 
 `bpf.program.release` is one program recipe: its builder emits the loader upgrade and the program
 metadata `SetData`, so one stated intent covers both:

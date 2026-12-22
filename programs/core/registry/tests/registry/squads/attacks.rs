@@ -354,7 +354,7 @@ fn a_vote_cannot_name_a_stored_vote() {
 
     let documents = vote_documents(&setup, Vote::Approve, index, &member.pubkey()).unwrap();
     let refused = prepare_for_voter(&setup, &documents, std::slice::from_ref(&stored)).unwrap_err();
-    assert!(refused.error.contains("BadTemplate"), "{refused}");
+    assert!(refused.error.contains("NestedIntent"), "{refused}");
 
     let mut plan = prepare_for_voter(&setup, &documents, &[]).unwrap();
     let nested_calls = NestedCallView { data: &stored, accounts: &[] }.bytes().unwrap();

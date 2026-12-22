@@ -59,6 +59,11 @@ pub enum PlanError {
     /// A stated intent's recipe is not a static or a program recipe that `execute` runs, or the
     /// outer recipe names no account that pays for it.
     StatedRecipe,
+    /// The stored `execute` states or holds an intent of its own, such as a vote in another multisig.
+    NestedIntent,
+    /// The stated intent calls this program, which also runs the stored `execute`. The runtime
+    /// refuses that second call.
+    StoredExecuteReenters(intents_spec::Address),
     /// The account at a stated intent's version address is not the registry's.
     NotAVersion(intents_spec::Address),
     /// The provider's transaction breaks a rule of `DESIGN.md`, 4.16, which the text names.
@@ -162,6 +167,7 @@ impl From<RenderError> for PlanError {
             RenderError::UnsafeText => Self::UnsafeText,
             RenderError::Unresolved => Self::Unresolved,
             RenderError::NotAMint(address) => Self::NotAMint(address),
+            RenderError::NestedIntent => Self::NestedIntent,
             RenderError::NoNestedIntent => Self::NoNestedCall,
             RenderError::Engine(error) => Self::Engine(error),
         }
@@ -223,6 +229,16 @@ impl fmt::Display for PlanError {
                 f.write_str("the stored execute is not the one that the stated intent or the intent output names")
             }
             Self::StatedRecipe => f.write_str("a stated intent needs a static or program recipe that execute runs"),
+            Self::NestedIntent => f.write_str(
+                "the vault cannot act in another multisig through a stored execute: the stored execute holds an intent \
+                 of its own",
+            ),
+            Self::StoredExecuteReenters(program) => write!(
+                f,
+                "the vault cannot act in another multisig through a stored execute: {} runs the stored execute, and \
+                 the runtime refuses a second call of it",
+                base58(program)
+            ),
             Self::NotAVersion(address) => {
                 write!(f, "{} is not a version account of the registry", base58(address))
             }

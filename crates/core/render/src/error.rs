@@ -13,6 +13,8 @@ pub enum RenderError {
     NotAMint(Address),
     /// An intent output has no nested intent text.
     NoNestedIntent,
+    /// A nested intent states or holds an intent of its own.
+    NestedIntent,
     /// A stated intent does not bind to its documents.
     Engine(intents_engine::EngineError),
 }
@@ -38,6 +40,7 @@ impl fmt::Display for RenderError {
             Self::UnsafeText => f.write_str("the message holds text that is not printable ASCII"),
             Self::Unresolved => f.write_str("a value names an account that is not loaded"),
             Self::NotAMint(address) => write!(f, "{} is not a mint", crate::base58(address)),
+            Self::NestedIntent => f.write_str("a nested intent holds an intent of its own"),
             Self::NoNestedIntent => f.write_str("an intent output has no nested intent text"),
             Self::Engine(error) => write!(f, "{error}"),
         }

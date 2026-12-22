@@ -72,6 +72,8 @@ pub(crate) struct Setup {
     organization: Organization,
     proposer: Keypair,
     voter: Address,
+    /// The account that takes the multisig program's creation fee.
+    treasury: Address,
     multisig: Address,
     vault: Address,
     to: Address,
@@ -145,17 +147,8 @@ fn setup(voter: &Address, permissions: u8) -> Result<Setup, Failure> {
     let organization = publish(&mut svm)?;
 
     let proposer = funded(&mut svm, 10 * SOL)?;
-    let create_key = Keypair::new();
-    let members = [
-        squads::Member { key: spec_address(&proposer.pubkey()), permissions: ALL_PERMISSIONS },
-        squads::Member { key: spec_address(voter), permissions },
-    ];
-    let create_key_address = spec_address(&create_key.pubkey());
-    let create =
-        squads::create_multisig(&members, 1, &create_key_address, &spec_address(&treasury)).map_err(failure)?;
-    send(&mut svm, &proposer, &[create], &[&proposer, &create_key])?;
-
-    let multisig = squads::multisig_address(&create_key_address).map_err(failure)?;
+    let multisig =
+        create_multisig(&mut svm, &proposer, squads::Member { key: spec_address(voter), permissions }, &treasury)?;
     let vault = squads::vault_address(&multisig).map_err(failure)?;
     svm.airdrop(&solana(&vault), 5 * SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
 
@@ -175,11 +168,28 @@ fn setup(voter: &Address, permissions: u8) -> Result<Setup, Failure> {
         organization,
         proposer,
         voter: *voter,
+        treasury,
         multisig: solana(&multisig),
         vault: solana(&vault),
         to,
         vector_terms: None,
     })
+}
+
+/// A multisig of `proposer` and `other`, with a threshold of 1.
+fn create_multisig(
+    svm: &mut LiteSVM,
+    proposer: &Keypair,
+    other: squads::Member,
+    treasury: &Address,
+) -> Result<intents_spec::Address, Failure> {
+    let create_key = Keypair::new();
+    let members = [squads::Member { key: spec_address(&proposer.pubkey()), permissions: ALL_PERMISSIONS }, other];
+    let create_key_address = spec_address(&create_key.pubkey());
+    let create = squads::create_multisig(&members, 1, &create_key_address, &spec_address(treasury)).map_err(failure)?;
+    send(svm, proposer, &[create], &[proposer, &create_key])?;
+
+    squads::multisig_address(&create_key_address).map_err(failure)
 }
 
 /// Publishes `token.transfer` with `system.token.transfer`, and each vote's interface with its Squads

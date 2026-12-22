@@ -212,11 +212,11 @@ fn read_stated_intent(node: &Node<'_>, catalog: &Catalog, sink: &mut Sink) -> Op
         .any(|field| matches!(field.shape.value_type.base, BaseType::Intent | BaseType::StatedIntent));
 
     if holds_intent {
-        sink.push(Diagnostic::new(
-            Code::InvalidValue,
-            &node.pointer,
-            "a stated intent cannot state or hold another intent",
-        ));
+        let reason = "a stated intent cannot state or hold another intent";
+        sink.push(
+            Diagnostic::new(Code::InvalidValue, &node.pointer, reason)
+                .help("a vault cannot propose or vote in another multisig through a stored `execute`"),
+        );
 
         return None;
     }

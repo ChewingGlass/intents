@@ -42,7 +42,7 @@ pub fn nested_intent_text_in<C: Chain>(
     let recipe = Recipe::parse_published(nested.interface, nested.implementation, nested.intent, payers)?;
 
     if recipe.stated_intent()?.is_some() || !intent_outputs(&recipe, nested.outputs)?.is_empty() {
-        return Err(RenderError::BadTemplate);
+        return Err(RenderError::NestedIntent);
     }
 
     let values = Values { outputs: nested.outputs, names, ..Values::new(&recipe, chain) };

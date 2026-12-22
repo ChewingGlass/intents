@@ -30,6 +30,8 @@ pub(crate) struct StatedExecutePlanner {
     versions: [Address; 2],
     /// The account that the outer recipe names to pay for the stated intent.
     vault: Address,
+    /// The program that stores the `execute` and runs it.
+    runner: Option<Address>,
     terms: StoredTerms,
     extra_accounts: Vec<Address>,
     builder_simulations: usize,
@@ -85,6 +87,7 @@ impl StatedExecutePlanner {
             intent: stated.to_vec(),
             versions: intent_versions(&Intent::parse(stated)?)?,
             vault: *recipe.stated_payer()?.ok_or(PlanError::StatedRecipe)?,
+            runner: recipe.stored_message()?.map(|message| message.program),
             terms: StoredTerms::of(recipe)?,
             extra_accounts: Vec::new(),
             builder_simulations: 0,
@@ -185,6 +188,13 @@ impl StatedExecutePlanner {
         Ok(StatedExecuteStep::Simulate(simulation))
     }
 
+    /// The runner calls the registry, so the stated intent cannot call the runner again.
+    fn check_reentry(&self, built: &Built) -> Result<(), PlanError> {
+        let reentered = self.runner.filter(|runner| built.instructions.iter().any(|call| call.program == *runner));
+
+        reentered.map_or(Ok(()), |runner| Err(PlanError::StoredExecuteReenters(runner)))
+    }
+
     /// The stored `execute` of the built step.
     fn planned<C: Chain>(
         &self,
@@ -193,6 +203,8 @@ impl StatedExecutePlanner {
         program_data: &[Address],
         chain: &C,
     ) -> Result<StatedExecuteStep, PlanError> {
+        self.check_reentry(built)?;
+
         let rent = Rent::from_sysvar(chain.account(&RENT_SYSVAR).ok_or(PlanError::Unresolved)?.data)?;
         let inputs = StepInputs {
             recipe,

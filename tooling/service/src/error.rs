@@ -161,6 +161,8 @@ impl From<PlanError> for ServiceError {
             | PlanError::NoNestedCall
             | PlanError::NestedCallDiffers
             | PlanError::StatedRecipe
+            | PlanError::NestedIntent
+            | PlanError::StoredExecuteReenters(_)
             | PlanError::NotAVersion(_)
             | PlanError::RemoteTransaction(_)
             | PlanError::RemoteAnswerKind
