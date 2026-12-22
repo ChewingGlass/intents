@@ -8,6 +8,7 @@
 
 use super::refusal::{Refusal, Stop};
 use super::token_data::{kind, AccountState, Extension, Mint, TokenAccount};
+use crate::account::{data, ProgramAccount};
 use crate::programs::TOKEN_2022;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
@@ -17,6 +18,14 @@ const PAUSABLE_PAUSED_OFFSET: usize = 32;
 const DEFAULT_STATE_FROZEN: u8 = 2;
 /// The offset of `allow_non_confidential_credits` in `ConfidentialTransferAccount`.
 const NON_CONFIDENTIAL_CREDITS_OFFSET: usize = 262;
+
+/// A mint or a token account. The base of neither holds a type tag.
+struct Token2022State;
+
+impl ProgramAccount for Token2022State {
+    const OWNER: Address = TOKEN_2022;
+    const DISCRIMINATOR: &'static [u8] = &[];
+}
 
 /// The accounts of the implementation, as the builder reads them.
 pub struct TransferAccounts<'v> {
@@ -69,11 +78,7 @@ pub struct MintRules {
 }
 
 pub fn check(accounts: &TransferAccounts<'_>, amount: u64, has_memo: bool) -> Result<Preconditions, Stop> {
-    if !accounts.mint.owned_by(&TOKEN_2022) {
-        return Err(Refusal::NotToken2022Mint.into());
-    }
-
-    let mint_data = accounts.mint.try_borrow()?;
+    let mint_data = data::<Token2022State>(accounts.mint).ok_or(Refusal::NotToken2022Mint)?;
     let mint = Mint::new(&mint_data)?;
     let rules = MintRules::of(&mint)?;
 
@@ -137,11 +142,7 @@ fn flag(value: &[u8], offset: usize) -> Result<bool, Refusal> {
 }
 
 fn check_source(source: &AccountView, mint: &Address, amount: u64) -> Result<(), Stop> {
-    if !source.owned_by(&TOKEN_2022) {
-        return Err(Refusal::NoSourceAccount.into());
-    }
-
-    let data = source.try_borrow()?;
+    let data = data::<Token2022State>(source).ok_or(Refusal::NoSourceAccount)?;
     let account = TokenAccount::new(&data)?;
 
     if account.mint()? != *mint {
@@ -164,15 +165,14 @@ fn check_source(source: &AccountView, mint: &Address, amount: u64) -> Result<(),
 /// An account at the destination address that Token-2022 does not own is not a token account yet.
 /// It can hold lamports, and the ATA program still creates the token account there.
 fn check_destination(destination: &AccountView, rules: &MintRules, has_memo: bool) -> Result<Destination, Stop> {
-    if !destination.owned_by(&TOKEN_2022) {
+    let Some(data) = data::<Token2022State>(destination) else {
         if rules.freezes_new_accounts {
             return Err(Refusal::DestinationFrozen.into());
         }
 
         return Ok(Destination::Create);
-    }
+    };
 
-    let data = destination.try_borrow()?;
     let account = TokenAccount::new(&data)?;
 
     match account.state()? {
