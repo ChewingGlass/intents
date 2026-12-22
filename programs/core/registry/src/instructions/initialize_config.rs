@@ -1,5 +1,6 @@
 use anchor_lang::prelude::*;
-use intents_builder::loader::{program_data_authority, LOADER};
+use intents_builder::account::Loaded;
+use intents_builder::loader::{program_data_authority, ProgramData, LOADER};
 
 use crate::error::RegistryError;
 use crate::state::config::RegistryConfigV1;
@@ -23,11 +24,8 @@ pub struct InitializeConfig {
 pub struct UpgradeAuthority {
     #[account(address = stored_upgrade_authority(&program_data)? @ RegistryError::NotUpgradeAuthority)]
     pub authority: Signer,
-    #[account(
-        address = program_data_address() @ RegistryError::NotUpgradeAuthority,
-        owner = LOADER @ RegistryError::NotUpgradeAuthority
-    )]
-    pub program_data: UncheckedAccount,
+    #[account(address = program_data_address() @ RegistryError::NotUpgradeAuthority)]
+    pub program_data: Loaded<ProgramData>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -51,8 +49,8 @@ fn program_data_address() -> Address {
     anchor_lang::find_program_address(&[crate::ID.as_ref()], &LOADER).0
 }
 
-fn stored_upgrade_authority(program_data: &UncheckedAccount) -> Result<Address> {
-    let data = program_data.try_borrow()?;
+fn stored_upgrade_authority(program_data: &Loaded<ProgramData>) -> Result<Address> {
+    let data = program_data.data()?;
     let authority = program_data_authority(&data).ok_or(RegistryError::NotUpgradeAuthority)?;
 
     Ok(Address::new_from_array(*authority))

@@ -9,6 +9,7 @@ use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::account::Loaded;
 use intents_engine::Recipe;
 use intents_guards::Meta;
 use intents_spec::builder::pin::BuilderPin;
@@ -82,8 +83,9 @@ impl BuilderApproval<'_> {
     fn check(&self, builder: &Address, chain: &PassedAccounts<'_>) -> Result<()> {
         let Some(pin) = self.pin else { return Ok(()) };
         let view = chain.view(&spec_address(builder)).ok_or(RegistryError::BuilderDeployment)?;
+        let program = Loaded::load(*view).map_err(|_| RegistryError::BuilderDeployment)?;
 
-        check_deployment(pin, view, self.program_data)
+        check_deployment(pin, &program, self.program_data)
     }
 }
 

@@ -1,4 +1,6 @@
 use anchor_lang::prelude::*;
+use intents_builder::account::Loaded;
+use intents_builder::loader::{ProgramData, UpgradeableProgram};
 use intents_spec::builder::pin::{BuilderPin, BuilderPinV1};
 use intents_spec::{AddressSource, Implementation, RecipeKind};
 
@@ -24,8 +26,8 @@ pub struct SetBuilderPin {
     #[account(mut)]
     pub implementation_index: ImplementationIndex,
     pub implementation_version: ImplementationVersion,
-    pub builder: UncheckedAccount,
-    pub program_data: UncheckedAccount,
+    pub builder: Loaded<UpgradeableProgram>,
+    pub program_data: Loaded<ProgramData>,
     pub system_program: Program<System>,
 }
 
@@ -53,7 +55,7 @@ impl SetBuilderPin {
         require!(implementation.recipe().ok() == Some(RecipeKind::Program), RegistryError::WrongRecipeKind);
         check_statically_named_program(implementation, self.builder.address())?;
 
-        check_deployment(self.pin(args), self.builder.account(), core::slice::from_ref(self.program_data.account()))
+        check_deployment(self.pin(args), &self.builder, core::slice::from_ref(self.program_data.account()))
     }
 
     fn pin(&self, args: &SetBuilderPinArgs) -> BuilderPin {
