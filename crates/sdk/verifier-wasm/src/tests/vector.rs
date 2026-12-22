@@ -127,8 +127,6 @@ fn requested(system: Address) -> Value {
     })
 }
 
-/// An empty `nested` and no builder program data.
-const NO_NESTED_INTENT: [u8; 5] = [0; 5];
 /// The system wallet's position in the remaining accounts of the plan's `execute`.
 const PRINCIPAL: u8 = 5;
 
@@ -149,7 +147,8 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str, 
         accounts: &[0, 1, 2, 3, 4, 5, 6],
         chain_len: AccountCount::new(3),
         supplied: &[],
-        nested: &NO_NESTED_INTENT,
+        nested_call: &[],
+        builder_program_data: AccountCount::new(0),
     };
     let args = ExecuteArgsView {
         steps: vec![step; bundle.steps],

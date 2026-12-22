@@ -221,11 +221,11 @@ mod tests {
         squads_address(&[b"multisig", &MULTISIG.0, b"vault", &[0]])
     }
 
-    /// The new account at position 0 is Squads' ephemeral signer 1 of the transaction at index 2.
-    fn signer_one() -> String {
+    /// The new account at position 0 is Squads' ephemeral signer 0 of the transaction at index 2.
+    fn signer_zero() -> String {
         let transaction = squads_address(&[b"multisig", &MULTISIG.0, b"transaction", &2u64.to_le_bytes()]);
 
-        base58(&squads_address(&[b"multisig", &transaction.0, b"ephemeral_signer", &[1]]))
+        base58(&squads_address(&[b"multisig", &transaction.0, b"ephemeral_signer", &[0]]))
     }
 
     fn proposal(asset: Option<&str>) -> Value {
@@ -253,14 +253,14 @@ mod tests {
         let mut request = proposal(None);
         set_stated_signers(&catalog(), &mut request).unwrap();
 
-        assert_eq!(request.pointer("/intents/0/inputs/transaction/inputs/asset"), Some(&json!(signer_one())));
+        assert_eq!(request.pointer("/intents/0/inputs/transaction/inputs/asset"), Some(&json!(signer_zero())));
     }
 
     #[test]
     fn keeps_the_declared_address_and_refuses_another() {
-        let mut request = proposal(Some(&signer_one()));
+        let mut request = proposal(Some(&signer_zero()));
         set_stated_signers(&catalog(), &mut request).unwrap();
-        assert_eq!(request, proposal(Some(&signer_one())));
+        assert_eq!(request, proposal(Some(&signer_zero())));
 
         let mut request = proposal(Some(&base58(&Address([9; 32]))));
         let refused = set_stated_signers(&catalog(), &mut request).unwrap_err();

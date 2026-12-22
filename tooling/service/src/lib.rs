@@ -65,7 +65,7 @@ type Shared = axum::extract::State<Arc<Service>>;
 use http::with_limits;
 
 use services::{
-    amounts, describe, destinations, implementations, intent_checks, intents, labels, landed, nested, orca_route,
-    output_intents, planning, read, read_batch, registry, resources, shielded, stated_intents,
+    amounts, describe, destinations, implementations, intents, labels, landed, nested, orca_route, planning, read,
+    read_batch, registry, resources, shielded, stated_intents, stored_executes,
 };
 pub use services::{history, kora, listing, prover, vectors, warm};

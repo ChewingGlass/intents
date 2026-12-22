@@ -61,17 +61,9 @@ impl<'d> Names<'d> {
 
     /// A reference such as `{inputs.amount}`. An address or a literal has no reference.
     pub(super) fn reference(&self, value: ValueRef) -> Result<String, DecompileError> {
-        let part = |input: u8, part: &str| {
-            let name = scoped("inputs", &self.inputs, input)?;
-
-            Ok(format!("{}.{part}}}", name.trim_end_matches('}')))
-        };
-
         match value {
             ValueRef::Input(input) => scoped("inputs", &self.inputs, input.into()),
             ValueRef::ImplementationInput(input) => scoped("inputs", &self.implementation_inputs, input.into()),
-            ValueRef::IntentInterface(input) => part(input.into(), "interface"),
-            ValueRef::IntentImplementation(input) => part(input.into(), "implementation"),
             ValueRef::Output(output) => scoped("outputs", &self.outputs, output.into()),
             ValueRef::Account(account) => scoped("accounts", &self.accounts, account.into()),
             ValueRef::Payer(role) => PAYERS
@@ -79,7 +71,7 @@ impl<'d> Names<'d> {
                 .map(|payer| format!("{{payers.{payer}}}"))
                 .ok_or(DecompileError::Spec(SpecError::BadIndex)),
             ValueRef::Bumps(_) => Ok("{builder.bumps}".to_owned()),
-            ValueRef::StatedBuild(_) => Ok("{builder.intent}".to_owned()),
+            ValueRef::NestedCall(_) => Ok("{builder.nestedCall}".to_owned()),
             ValueRef::Address(_)
             | ValueRef::Literal(_)
             | ValueRef::ImplementationAddress(_)
@@ -103,10 +95,8 @@ impl<'d> Names<'d> {
             | ValueRef::Literal(_)
             | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
             | ValueRef::ImplementationInput(_)
-            | ValueRef::StatedBuild(_) => self.reference(value),
+            | ValueRef::NestedCall(_) => self.reference(value),
         }
     }
 

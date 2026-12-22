@@ -1,6 +1,6 @@
 //! An intent whose signer input names a new account (`DESIGN.md`, 4.5). A Vector wallet's caller
 //! generates the key and co-signs the outer transaction. A Squads proposal names the transaction's
-//! ephemeral signer 1, which Squads signs for while it executes the transaction.
+//! ephemeral signer 0, which Squads signs for while it executes the transaction.
 
 use anchor_lang::solana_program::instruction::Instruction as SolanaInstruction;
 use anchor_v2_testing::{Keypair, Signer};
@@ -14,7 +14,9 @@ use intents_program_testing::send_v1_transaction;
 use intents_squads::{ephemeral_signer_address, transaction_address, ALL_PERMISSIONS};
 use intents_vector_text::Cluster;
 use intents_vector_text::MessageAge;
+use registry::RegistryError;
 
+use super::checked::failed_in;
 use super::*;
 use crate::svm::{send, send_plan};
 use crate::vector as fixture;
@@ -109,28 +111,28 @@ fn create_documents(setup: &Setup, creation: &Creation<'_>) -> Result<Documents,
 
 /// The proposal of `account.create` from the vault, of the new account at `account`.
 fn propose_create(setup: &Setup, member: &Address, account: &Address) -> Result<Plan, Failure> {
+    propose_create_at(setup, member, account, NEXT_INDEX)
+}
+
+fn propose_create_at(setup: &Setup, member: &Address, account: &Address, index: u64) -> Result<Plan, Failure> {
     let inputs = account_inputs(&setup.vault, account, &OWNER);
     let transaction = stated_text("account.create", "system.account.create", &inputs);
     let mut catalog = catalog(&setup.organization);
     catalog.compile_interface(ACCOUNT_CREATE).map_err(report)?;
     catalog.compile_implementation(SYSTEM_ACCOUNT_CREATE).map_err(report)?;
 
-    propose(setup, catalog, &transaction, member, &ProposalOptions::default())
+    propose(setup, catalog, &transaction, member, &ProposalOptions::at(index))
 }
 
-/// The ephemeral signer 1 of the proposal's transaction.
+/// The ephemeral signer 0 of the proposal's transaction.
 fn proposed_account(setup: &Setup) -> Result<Address, Failure> {
-    let transaction = transaction_address(&spec_address(&setup.multisig), NEXT_INDEX).map_err(failure)?;
-
-    Ok(solana(&ephemeral_signer_address(&transaction, 1).map_err(failure)?))
+    ephemeral_signer(setup, NEXT_INDEX)
 }
 
-fn create_vote(setup: &Setup, vote: Vote, member: &Address, account: &Address) -> Result<Plan, Failure> {
-    let documents = vote_documents(setup, vote, NEXT_INDEX, member)?;
-    let creation = Creation { payer: &setup.vault, account, owner: &OWNER, fee_payer: &setup.vault };
-    let output_intent = create_documents(setup, &creation)?;
+fn ephemeral_signer(setup: &Setup, index: u64) -> Result<Address, Failure> {
+    let transaction = transaction_address(&spec_address(&setup.multisig), index).map_err(failure)?;
 
-    prepare_for_voter(setup, &documents, &[output_intent.as_output_intent(spec_address(&setup.vault))])
+    Ok(solana(&ephemeral_signer_address(&transaction, 0).map_err(failure)?))
 }
 
 /// The programs of the wallet of `setup`, with its verifier at its test address.
@@ -203,7 +205,7 @@ fn vector_creation_of(account: &Address, scoping: Scoping) -> Result<(Member, Pl
     let voter = member.squads.voter;
     let creation = Creation { payer: &voter, account, owner: &OWNER, fee_payer: &fee_payer };
     let documents = create_documents(&member.squads, &creation)?;
-    let plan = prepare_for_voter(&member.squads, &documents, &[])?;
+    let plan = prepare_for_voter(&member.squads, &documents, None)?;
 
     Ok((member, plan))
 }
@@ -333,7 +335,7 @@ fn a_vector_call_refuses_a_new_signer_whose_account_exists() {
     let system = Address::default();
     let creation = Creation { payer: &voter, account: &account.pubkey(), owner: &system, fee_payer: &fee_payer };
     let documents = create_documents(&member.squads, &creation).unwrap();
-    let plan = prepare_for_voter(&member.squads, &documents, &[]).unwrap();
+    let plan = prepare_for_voter(&member.squads, &documents, None).unwrap();
 
     let refused = member.with_wallet(|wallet| vector_call(wallet.setup(), &plan)).unwrap_err();
     assert!(refused.to_string().contains("`account` names an account that exists"), "{refused}");
@@ -351,7 +353,7 @@ fn a_vector_call_refuses_an_instruction_that_it_cannot_place() {
     assert!(refused.to_string().contains("the plan is not one execute"), "{refused}");
 }
 
-/// The proposal names ephemeral signer 1 as the new account, and Squads signs for it while it
+/// The proposal names ephemeral signer 0 as the new account, and Squads signs for it while it
 /// executes the transaction.
 #[test]
 fn a_member_proposes_and_executes_a_new_account_at_an_ephemeral_signer() {
@@ -363,16 +365,16 @@ fn a_member_proposes_and_executes_a_new_account_at_an_ephemeral_signer() {
     assert!(plan.message.contains(&format!("create {account} with {LAMPORTS} lamports")), "{}", plan.message);
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
 
-    let approve = create_vote(&setup, Vote::Approve, &member.pubkey(), &account).unwrap();
+    let approve = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
     send_plan(&mut setup.svm, &approve, &[&member]).unwrap();
-    let execute = create_vote(&setup, Vote::Execute, &member.pubkey(), &account).unwrap();
+    let execute = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey()).unwrap();
     send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
 
     let created = setup.svm.get_account(&account).unwrap();
     assert_eq!((created.lamports, created.owner), (LAMPORTS, OWNER));
 }
 
-/// A new account that is not the transaction's ephemeral signer 1 has no key that Squads holds.
+/// A new account that is not the transaction's ephemeral signer 0 has no key that Squads holds.
 #[test]
 fn the_builder_refuses_a_new_account_that_is_no_ephemeral_signer() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
@@ -382,26 +384,36 @@ fn the_builder_refuses_a_new_account_that_is_no_ephemeral_signer() {
     assert!(refused.to_string().contains("notEphemeralSigner"), "{refused}");
 }
 
-/// Someone funds the ephemeral signer before the proposal and again before the execution. The first
-/// stored check moves those lamports to the vault, so the creation still runs.
+/// Someone funds the ephemeral signer after the proposal. The registry then takes it for a wallet,
+/// and the stored `execute` names no scope of it. The execution fails and the vault keeps its SOL.
+/// A second proposal has another ephemeral signer, and it runs.
 #[test]
-fn a_new_account_that_someone_funded_is_created_and_the_vault_keeps_the_lamports() {
+fn a_new_account_that_someone_funded_is_created_by_a_second_proposal() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
     publish_account_create(&mut setup).unwrap();
     let account = proposed_account(&setup).unwrap();
-    setup.svm.airdrop(&account, SOL).unwrap();
-
     let plan = propose_create(&setup, &member.pubkey(), &account).unwrap();
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
-    let approve = create_vote(&setup, Vote::Approve, &member.pubkey(), &account).unwrap();
+    let approve = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
     send_plan(&mut setup.svm, &approve, &[&member]).unwrap();
+    let execute = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey()).unwrap();
     setup.svm.airdrop(&account, SOL).unwrap();
-    let vault_before = setup.svm.get_balance(&setup.vault).unwrap();
+    let vault_before = setup.svm.get_balance(&setup.vault);
 
-    let execute = create_vote(&setup, Vote::Execute, &member.pubkey(), &account).unwrap();
-    send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
+    let failed = send_plan(&mut setup.svm, &execute, &[&member]).unwrap_err();
+    assert!(failed.is(RegistryError::ScopeMissing) && failed_in(&failed, &registry::ID), "{failed}");
+    assert_eq!(setup.svm.get_balance(&setup.vault), vault_before);
+
+    let index = NEXT_INDEX + 1;
+    let account = ephemeral_signer(&setup, index).unwrap();
+    let second = propose_create_at(&setup, &member.pubkey(), &account, index).unwrap();
+    send_plan(&mut setup.svm, &second, &[&member]).unwrap();
+
+    for vote in [Vote::Approve, Vote::Execute] {
+        let plan = vote_plan(&setup, vote, index, &member.pubkey()).unwrap();
+        send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
+    }
 
     let created = setup.svm.get_account(&account).unwrap();
     assert_eq!((created.lamports, created.owner), (LAMPORTS, OWNER));
-    assert_eq!(setup.svm.get_balance(&setup.vault), Some(vault_before + 2 * SOL - LAMPORTS));
 }

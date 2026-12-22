@@ -1,6 +1,6 @@
 //! Reads the value that a `ValueRef` names, as an address or as bytes in an encoding.
 
-use intents_spec::wire::{Accounts, ImplementationAddresses, Inputs, Outputs as OutputTable};
+use intents_spec::wire::{Accounts, ImplementationAddresses, Outputs as OutputTable};
 use intents_spec::{Address, BaseType, Encoding, Index, PayerRole, Segment, ValueRef, ValueType};
 use intents_spec::{OutputV1, SegmentV1};
 
@@ -49,12 +49,12 @@ impl<'r> Bytes<'r> {
 }
 
 /// What a read needs: the documents, the addresses resolved so far, the chain, and for a builder
-/// call the stated intent's build.
+/// call the step's nested call.
 pub(crate) struct Context<'r, C> {
     pub(crate) documents: Documents<'r>,
     pub(crate) addresses: &'r Addresses,
     pub(crate) chain: &'r C,
-    pub(crate) stated_build: &'r [u8],
+    pub(crate) nested_call: &'r [u8],
     pub(crate) outputs: Outputs<'r>,
 }
 
@@ -112,7 +112,7 @@ impl<C> Copy for Context<'_, C> {}
 impl<'r, C: Chain> Context<'r, C> {
     /// A context that reads the implementation's table and the bound outputs.
     pub(crate) fn new(documents: Documents<'r>, addresses: &'r Addresses, chain: &'r C) -> Self {
-        Self { documents, addresses, chain, stated_build: &[], outputs: Outputs::Bound }
+        Self { documents, addresses, chain, nested_call: &[], outputs: Outputs::Bound }
     }
 
     pub(crate) fn address(&self, value: ValueRef) -> Result<&'r Address, EngineError> {
@@ -129,13 +129,11 @@ impl<'r, C: Chain> Context<'r, C> {
                     bytemuck::try_from_bytes(self.returned_output(output)?.bytes).map_err(|_| EngineError::BadCondition)
                 }
             },
-            ValueRef::IntentInterface(input) => self.stated_intent(input).map(|stated| &stated.interface),
-            ValueRef::IntentImplementation(input) => self.stated_intent(input).map(|stated| &stated.implementation),
             ValueRef::None(_)
             | ValueRef::Literal(_)
             | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
-            | ValueRef::StatedBuild(_) => Err(EngineError::BadEncoding),
+            | ValueRef::NestedCall(_) => Err(EngineError::BadEncoding),
         }
     }
 
@@ -150,13 +148,6 @@ impl<'r, C: Chain> Context<'r, C> {
 
             Err(EngineError::BadInput { input: held.position })
         })
-    }
-
-    /// The versions of the stated intent at input `input`.
-    fn stated_intent(&self, input: Index<Inputs>) -> Result<&'r crate::stated::StatedVersions, EngineError> {
-        let stated = self.addresses.stated_intent.as_ref().filter(|stated| stated.input == input);
-
-        stated.ok_or(EngineError::BadInput { input: input.into() })
     }
 
     pub(crate) fn static_address(&self, index: Index<ImplementationAddresses>) -> Result<&'r Address, EngineError> {
@@ -231,9 +222,7 @@ impl<'r, C: Chain> Context<'r, C> {
             | ValueRef::Account(_)
             | ValueRef::Address(_)
             | ValueRef::ImplementationAddress(_)
-            | ValueRef::Output(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_) => {
+            | ValueRef::Output(_) => {
                 if !matches!(encoding, Encoding::Address | Encoding::Borsh) {
                     return Err(EngineError::BadEncoding);
                 }
@@ -241,12 +230,12 @@ impl<'r, C: Chain> Context<'r, C> {
                 self.address(value).map(|address| Bytes::borrowed(&address.0))
             }
             ValueRef::Bumps(_) if encoding == Encoding::Borsh => Ok(Bytes::borrowed(self.addresses.builder_bumps())),
-            ValueRef::StatedBuild(_) if encoding == Encoding::Borsh => Ok(Bytes::borrowed(self.stated_build)),
+            ValueRef::NestedCall(_) if encoding == Encoding::Borsh => Ok(Bytes::borrowed(self.nested_call)),
             ValueRef::None(_)
             | ValueRef::Literal(_)
             | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
-            | ValueRef::StatedBuild(_) => Err(EngineError::BadEncoding),
+            | ValueRef::NestedCall(_) => Err(EngineError::BadEncoding),
         }
     }
 

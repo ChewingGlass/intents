@@ -1,19 +1,17 @@
 use anchor_v2_testing::litesvm::LiteSVM;
 
 use intents_planner::{
-    AccountMap, Instruction, IntentDocuments, OutputIntent, Plan, PlanError, PlanRequest, Planner, RemoteAnswer,
-    SimulationResult, Step,
+    AccountMap, Instruction, IntentDocuments, Plan, PlanError, PlanRequest, Planner, RemoteAnswer, SimulationResult,
+    Step,
 };
 
 use crate::{fetch, simulate, Documents, SCRATCH};
-/// [`prepare`] for an intent whose interface has intent outputs, with the output intent of each.
-pub fn prepare_with_output_intents(
-    svm: &LiteSVM,
-    documents: &Documents,
-    output_intents: &[OutputIntent<'_>],
-) -> Result<Plan, PlanError> {
+
+/// [`prepare`] for an intent whose interface has an intent output. `stored` is the instruction data
+/// of the `execute` that the output names.
+pub fn prepare_with_stored(svm: &LiteSVM, documents: &Documents, stored: &[u8]) -> Result<Plan, PlanError> {
     let request = PlanRequest {
-        intents: vec![IntentDocuments { output_intents, ..documents.as_intent() }],
+        intents: vec![IntentDocuments { nested: Some(stored), ..documents.as_intent() }],
         ..documents.request()
     };
 

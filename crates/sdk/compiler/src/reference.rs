@@ -42,19 +42,10 @@ impl Scope {
     }
 }
 
-/// A part of a stated intent input: the version account of its interface or of its
-/// implementation, such as `{inputs.transaction.interface}`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum IntentPart {
-    Interface,
-    Implementation,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reference<'t> {
     pub scope: Scope,
     pub name: &'t str,
-    pub part: Option<IntentPart>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,25 +123,16 @@ fn parse_reference(inner: &str) -> Result<Reference<'_>, String> {
 
     if scope == Scope::Event {
         return match name.split('.').all(is_name) {
-            true => Ok(Reference { scope, name, part: None }),
+            true => Ok(Reference { scope, name }),
             false => Err(format!("`{name}` is not a path. A path is names joined by `.`, such as `amounts.shares`.")),
         };
     }
-
-    let (name, part) = match name.split_once('.') {
-        Some((name, "interface")) => (name, Some(IntentPart::Interface)),
-        Some((name, "implementation")) => (name, Some(IntentPart::Implementation)),
-        Some((_, part)) => {
-            return Err(format!("`{part}` is not a part of an intent. The parts are `interface` and `implementation`."))
-        }
-        None => (name, None),
-    };
 
     if !is_name(name) {
         return Err(format!("`{name}` is not a name. A name has letters, digits, and `_`."));
     }
 
-    Ok(Reference { scope, name, part })
+    Ok(Reference { scope, name })
 }
 
 pub(crate) fn is_name(name: &str) -> bool {
@@ -168,7 +150,6 @@ pub(crate) struct ReadOutputRef<'t> {
     /// The read's position in the list of reads.
     pub(crate) read: usize,
     pub(crate) output: &'t str,
-    pub(crate) position_in_read: usize,
 }
 
 /// `{reads.quote.outputs.minOut}`: an output of one of `reads`, of type `value_type`.
@@ -197,12 +178,12 @@ pub(crate) fn read_output_reference<'v>(
     };
 
     let outputs = reads.get(read)?.outputs;
-    let finding = match outputs.iter().enumerate().find(|(_, output)| output.name == output_name) {
+    let finding = match outputs.iter().find(|output| output.name == output_name) {
         None => format!("the read `{read_name}` has no output `{output_name}`"),
-        Some((_, output)) if output.shape.value_type != value_type => {
+        Some(output) if output.shape.value_type != value_type => {
             format!("the output `{output_name}` is of another type than the value that it fills")
         }
-        Some((position_in_read, _)) => return Some(ReadOutputRef { read, output: output_name, position_in_read }),
+        Some(_) => return Some(ReadOutputRef { read, output: output_name }),
     };
 
     sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, finding));
@@ -214,7 +195,7 @@ mod tests {
     use super::*;
 
     fn reference(scope: Scope, name: &str) -> Reference<'_> {
-        Reference { scope, name, part: None }
+        Reference { scope, name }
     }
 
     #[test]

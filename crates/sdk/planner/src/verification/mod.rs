@@ -9,7 +9,6 @@
 //! version accounts, never from the service. Like the planner, it does no IO: each call returns the
 //! accounts that it needs next, or the result.
 
-use intents_spec::invocation::execute_args::NestedView;
 use intents_spec::Address;
 
 use crate::shielded::ShieldedSpend;
@@ -24,11 +23,11 @@ mod transaction;
 
 pub use error::VerifyError;
 pub use landed_call::{render_landed_call, render_review_call, LandedCall, LandedCallStep, RenderedCall};
-pub use message::{passed_steps, supplied_instructions, PassedOutputIntent, PassedStep};
+pub use message::{passed_steps, supplied_instructions, PassedStep};
 pub use movement::{MovementDirection, ReviewedMovement};
 pub use transaction::verify_transaction;
 /// A step's accounts as the verifier reads them: the fee payer, the rent payer, the two indexes,
-/// the two versions, then the recipe's accounts, with the nested intents' accounts last.
+/// the two versions, then the recipe's accounts, with the nested intent's documents last.
 const FEE_PAYER: usize = 0;
 const RENT_PAYER: usize = 1;
 const INTERFACE_VERSION: usize = 4;
@@ -78,8 +77,8 @@ struct DecodedVerify<'t> {
     bumps: &'t [u8],
     rent_cap: u64,
     expires_at: u64,
-    /// The output intents of the intent outputs, whose accounts end the step's accounts.
-    nested: NestedView<'t>,
+    /// The instruction data of the stored `execute` that the step names.
+    nested: Option<&'t [u8]>,
     /// The instructions of a remote or a shielded recipe, as `IndexedInstructions` over the recipe's
     /// accounts.
     supplied: &'t [u8],

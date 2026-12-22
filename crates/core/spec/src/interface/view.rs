@@ -95,10 +95,8 @@ impl<'a> Interface<'a> {
             | ValueRef::ImplementationAddress(_)
             | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
             | ValueRef::ImplementationInput(_)
-            | ValueRef::StatedBuild(_) => return Err(SpecError::BadIndex),
+            | ValueRef::NestedCall(_) => return Err(SpecError::BadIndex),
         };
 
         match (named_type.base, named_type.array) {

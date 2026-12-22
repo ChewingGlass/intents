@@ -1,5 +1,5 @@
 //! The checks of what the client-hint tables hold: suggestions, keywords, input sources and reads,
-//! the rank rule, output intent sources, intent checks and landed outputs. No program reads a hint, so
+//! the rank rule, output intent sources and landed outputs. No program reads a hint, so
 //! `publish` skips these checks, and every offchain reader runs them through [`Interface::parse`].
 //! A document whose hints fail them still publishes, and no client can use it.
 
@@ -25,7 +25,6 @@ impl Interface<'_> {
         self.check_sources(counts)?;
         self.check_rank()?;
         self.check_output_intent_sources()?;
-        self.check_intent_checks()?;
         self.check_landed_outputs(counts)
     }
 

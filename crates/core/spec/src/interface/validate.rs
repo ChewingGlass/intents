@@ -190,10 +190,8 @@ impl<'a> Interface<'a> {
             | ValueRef::Literal(_)
             | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
             | ValueRef::ImplementationInput(_)
-            | ValueRef::StatedBuild(_) => Err(SpecError::BadIndex),
+            | ValueRef::NestedCall(_) => Err(SpecError::BadIndex),
         }
     }
 
@@ -228,10 +226,8 @@ impl<'a> Interface<'a> {
             | ValueRef::Literal(_)
             | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
             | ValueRef::ImplementationInput(_)
-            | ValueRef::StatedBuild(_) => false,
+            | ValueRef::NestedCall(_) => false,
         };
 
         match optional {

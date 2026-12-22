@@ -1,62 +1,55 @@
-//! The value of an intent output (`DESIGN.md`, 4.7.1): what a stored transaction holds, and what
-//! checks it when it runs. A vote's builder computes it from the stored transaction, and the
-//! registry computes it from the output intent. So an output intent matches only when it names the instructions
-//! and the intents that the stored checks verify.
+//! The value of an intent output (`DESIGN.md`, 4.7.1): what a stored transaction calls. A vote's
+//! builder computes it from the stored transaction, and the registry computes it from the nested
+//! call that the text renders. So the text matches only the call that the transaction holds.
 //!
-//! allow-verbose: a vote's builder, the registry and the planner each build these bytes.
+//! allow-verbose: a vote's builder, the registry and the planner each build these bytes. Each kind
+//! starts with its own tag byte, so values of two kinds never share a preimage:
 //!
-//! `form_hash` is the SHA-256 of the instructions in message form ([`crate::message_form`]). Each
-//! value starts with its own tag byte, so values of two kinds never share a preimage:
-//!
-//! - nothing checks: `SHA-256(0 ‖ form_hash)`;
-//! - one intent checks: `SHA-256(1 ‖ len ‖ intent ‖ form_hash)`.
-//!
-//! `len` is a `u32` in little-endian order.
+//! - one `registry.execute`: `SHA-256(1 ‖ instruction data)`;
+//! - any other message, which nothing checks: `SHA-256(0 ‖ message)`.
 
 use solana_sha256_hasher::hashv;
 
-use crate::EngineError;
+const UNCHECKED: u8 = 0;
+const EXECUTE: u8 = 1;
 
-const NOTHING: u8 = 0;
-const INTENT: u8 = 1;
-
-/// What checks a stored transaction's instructions when it runs.
+/// What a stored transaction calls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CheckedBy<'a> {
-    /// Nothing, such as a transaction from the Squads app.
-    Nothing,
-    /// One intent, which one check verifies.
-    Intent(&'a [u8]),
+pub enum StoredCall<'a> {
+    /// One `registry.execute`, with this instruction data.
+    Execute(&'a [u8]),
+    /// The bytes of a message of another form, such as a transaction from the Squads app.
+    Unchecked(&'a [u8]),
 }
 
-/// The intent output of instructions whose message form hashes to `form_hash`, which `checked_by`
-/// checks when they run.
-pub fn intent_output(form_hash: &[u8; 32], checked_by: &CheckedBy<'_>) -> Result<[u8; 32], EngineError> {
-    let len = |bytes: &[u8]| u32::try_from(bytes.len()).map(u32::to_le_bytes).map_err(|_| EngineError::BadEncoding);
+impl StoredCall<'_> {
+    /// The intent output of a vote on this call.
+    pub fn output(&self) -> [u8; 32] {
+        let (tag, bytes) = match self {
+            Self::Execute(data) => (EXECUTE, data),
+            Self::Unchecked(message) => (UNCHECKED, message),
+        };
 
-    let output = match *checked_by {
-        CheckedBy::Nothing => hashv(&[&[NOTHING], form_hash]),
-        CheckedBy::Intent(intent) => hashv(&[&[INTENT], &len(intent)?, intent, form_hash]),
-    };
-
-    Ok(output.to_bytes())
+        hashv(&[&[tag], bytes]).to_bytes()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const FORM: [u8; 32] = [7; 32];
-
     #[test]
-    fn each_kind_and_each_intent_gives_another_output() {
-        let outputs = [CheckedBy::Nothing, CheckedBy::Intent(&[1, 2]), CheckedBy::Intent(&[1, 3])]
-            .map(|checked_by| intent_output(&FORM, &checked_by).unwrap());
+    fn each_kind_and_each_call_gives_another_output() {
+        let outputs = [
+            StoredCall::Unchecked(&[1, 2]),
+            StoredCall::Unchecked(&[1, 3]),
+            StoredCall::Execute(&[1, 2]),
+            StoredCall::Execute(&[1, 3]),
+        ]
+        .map(|call| call.output());
 
         for (at, output) in outputs.iter().enumerate() {
             assert!(outputs.iter().skip(at + 1).all(|other| other != output));
         }
-
-        assert_ne!(intent_output(&[8; 32], &CheckedBy::Nothing).unwrap(), outputs[0]);
     }
 }

@@ -1,7 +1,5 @@
 //! A vault transaction's stored message: the counts of signers, writable signers, and writable
-//! non-signers, the account keys, the instructions, and the address lookup tables. Each instruction
-//! runs with each account's role in the message, so the message form of the instructions holds those
-//! roles (`intents_engine::message_form`).
+//! non-signers, the account keys, the instructions, and the address lookup tables.
 //!
 //! An instruction's account index runs over the static keys, then every writable key that the
 //! tables load, in table order, then every readonly one. `vault_transaction_execute` takes the
@@ -12,7 +10,6 @@ use alloc::vec::Vec;
 
 use intents_builder::account::{self, AccountData, ProgramAccount};
 use intents_builder::Meta;
-use intents_engine::{intent_output, message_form, CheckedBy, MessageInstruction};
 use intents_message::{MessageKey, ResolvedKeys, TableLookup};
 use intents_spec::{AccountRole, Address};
 use pinocchio::account::AccountView;
@@ -90,7 +87,8 @@ pub struct LoadedMessage<'d> {
 }
 
 impl<'d> StoredMessage<'d> {
-    pub fn read(mut message: Reader<'d>) -> Result<Self, Refusal> {
+    pub fn read(bytes: &'d [u8]) -> Result<Self, Refusal> {
+        let mut message = Reader::new(bytes);
         let signers = usize::from(message.byte()?);
         let writable_signers = usize::from(message.byte()?);
         let writable_non_signers = usize::from(message.byte()?);
@@ -203,63 +201,6 @@ impl<'d> LoadedMessage<'d> {
             .collect()
     }
 
-    /// The intent output of a message that nothing checks when it runs: every instruction with its
-    /// role in the message.
-    pub fn bare_output(&self) -> Result<[u8; 32], Refusal> {
-        let form_hash = self.form_hash((0..self.instructions.len()).map(|position| (position, None)), None)?;
-
-        intent_output(&form_hash, &CheckedBy::Nothing).map_err(|_| Refusal::BadCheck)
-    }
-
-    /// The intent output of the segments that `checked_by` checks. Each account holds its role in
-    /// the message, so a write that the message raises shows. The vault holds the role that the
-    /// checks state, because a check raises the vault to fund the intent scratch account.
-    pub fn checked_output(
-        &self,
-        segments: &[StatedSpan],
-        vault: &Address,
-        checked_by: &CheckedBy<'_>,
-    ) -> Result<[u8; 32], Refusal> {
-        let positions = segments.iter().flat_map(|segment| {
-            let mut roles = segment.roles.as_slice();
-
-            segment.span.clone().map(move |position| {
-                let count = self.instructions.get(position).map_or(0, |instruction| instruction.accounts.len());
-                let (own, rest) = roles.split_at_checked(count).unwrap_or((&[], &[]));
-                roles = rest;
-
-                (position, Some(own))
-            })
-        });
-        let form_hash = self.form_hash(positions, Some(vault))?;
-
-        intent_output(&form_hash, checked_by).map_err(|_| Refusal::BadCheck)
-    }
-
-    fn form_hash<'r>(
-        &self,
-        positions: impl Iterator<Item = (usize, Option<&'r [AccountRole]>)>,
-        vault: Option<&Address>,
-    ) -> Result<[u8; 32], Refusal> {
-        let resolved = positions
-            .map(|(position, roles)| {
-                let instruction = self.instructions.get(position).ok_or(Refusal::BadAccount)?;
-                let program = self.keys.get(instruction.program).ok_or(Refusal::BadAccount)?.address;
-                let stated = roles.is_none_or(|roles| roles.len() == instruction.accounts.len());
-                let vault_role = roles.zip(vault.copied());
-
-                match stated {
-                    true => Ok(Resolved { keys: &self.keys, program, instruction, vault_role }),
-                    false => Err(Refusal::BadCheck),
-                }
-            })
-            .collect::<Result<Vec<Resolved<'_, '_, '_>>, Refusal>>()?;
-        let mut bytes = Vec::new();
-        message_form(&resolved, |piece| bytes.extend_from_slice(piece)).map_err(|_| Refusal::BadAccount)?;
-
-        Ok(solana_sha256_hasher::hashv(&[&bytes]).to_bytes())
-    }
-
     /// The accounts of `vault_transaction_execute` after its fixed ones: each table, then each key
     /// with its role, in the order that Squads checks them. The vault signs by its seeds, so no key
     /// is a signer.
@@ -278,43 +219,4 @@ pub struct LoadedInstruction<'d> {
     pub program: Address,
     pub accounts: Vec<MessageKey>,
     pub data: &'d [u8],
-}
-
-/// A stored instruction with the keys that resolve its indexes.
-/// The instructions of one segment, and the role of each of their accounts that its check states.
-pub struct StatedSpan {
-    pub span: core::ops::Range<usize>,
-    pub roles: Vec<AccountRole>,
-}
-
-struct Resolved<'k, 'd, 'r> {
-    keys: &'k ResolvedKeys,
-    program: Address,
-    instruction: &'k StoredInstruction<'d>,
-    /// The roles that a check states, of which only the vault's replaces its role in the message.
-    vault_role: Option<(&'r [AccountRole], Address)>,
-}
-
-impl MessageInstruction for Resolved<'_, '_, '_> {
-    fn program(&self) -> Address {
-        self.program
-    }
-
-    fn account_count(&self) -> usize {
-        self.instruction.accounts.len()
-    }
-
-    fn account(&self, index: usize) -> Option<(Address, AccountRole)> {
-        let key = self.keys.get(*self.instruction.accounts.get(index)?)?;
-        let role = match self.vault_role {
-            Some((roles, vault)) if key.address == vault => *roles.get(index)?,
-            Some(_) | None => key.role,
-        };
-
-        Some((key.address, role))
-    }
-
-    fn data(&self) -> &[u8] {
-        self.instruction.data
-    }
 }

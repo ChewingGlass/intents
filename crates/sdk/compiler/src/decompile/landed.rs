@@ -33,10 +33,8 @@ impl Document<'_, '_> {
             | ValueRef::Literal(_)
             | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
             | ValueRef::ImplementationInput(_)
-            | ValueRef::StatedBuild(_) => self.names.reference(program)?,
+            | ValueRef::NestedCall(_) => self.names.reference(program)?,
         };
         if event.discriminator != discriminator(&name) {
             return Err(DecompileError::Unrepresentable("an event whose discriminator is not Anchor's"));

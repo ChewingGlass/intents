@@ -1,6 +1,6 @@
 //! `begin_inner_intent`: the check of instructions that a program runs by CPI as its PDA
-//! (`DESIGN.md`, 4.7). Squads calls it from its `verify_intent_v1` hook with a stored transaction's
-//! instructions as data, runs them, then calls `end_intent`. The check writes the guards to the
+//! (`DESIGN.md`, 4.7). The program passes the instructions as data, runs them, then calls
+//! `end_intent`. The check writes the guards to the
 //! scratch account, which is a new account that signs.
 //!
 //! The remaining accounts are the implementation's table and the builder's last round
@@ -23,11 +23,10 @@ use crate::state::scratch::create_scratch;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::guards::{check_guarded, SegmentGuards};
-use crate::verify::nested::NestedIntentAccounts;
+use crate::verify::nested::refuse_nested;
 use crate::verify::program_recipe::BuilderApproval;
 use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
-use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind, SpanPayers};
-use crate::verify::stated::StatedText;
+use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanPayers};
 use crate::verify::{check_unexpired, position, resolve, signer_inputs, PayerAddresses};
 
 /// Checks the intent, then writes its guards to the new scratch account. The scratch account is
@@ -52,12 +51,13 @@ fn checked(accounts: &BeginInnerIntent, passed: &[AccountView], args: &BeginInne
     check_unexpired(args.layout.expires_at)?;
 
     let versions = ApprovedVersions::load(accounts.versions())?;
-    let nested = NestedIntentAccounts::split(passed, args.nested, args.builder_program_data, None)?;
+    let own_len = passed.len().checked_sub(args.builder_program_data.count()).ok_or(RegistryError::WrongAccount)?;
+    let (own, program_data) = passed.split_at(own_len);
     let addresses = PayerAddresses::of(accounts.fee_payer.address(), accounts.rent_payer.address());
     let payers = addresses.borrow();
     let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
     let ApprovedRecipe { mut recipe, pin } = versions.recipe(args.intent, payers, bumps)?;
-    let parts = parts(nested.own, args)?;
+    let parts = parts(own, args)?;
     let chain = PassedAccounts::borrow(parts.chain)?;
     resolve(&mut recipe, &chain)?;
 
@@ -67,13 +67,11 @@ fn checked(accounts: &BeginInnerIntent, passed: &[AccountView], args: &BeginInne
         signer_inputs: &signers,
         chain: &chain,
         rent_payer: accounts.rent_payer.account(),
-        stated_build: &nested.stated_build,
         outputs: args.outputs,
-        builder_approval: BuilderApproval { pin, program_data: nested.program_data },
+        builder_approval: BuilderApproval { pin, program_data },
     };
-    check.check(&parts.span, SpanKind::Inner)?;
-    nested.check_stated(&recipe, StatedText::Skipped)?;
-    nested.check_output_intents(&recipe, args.outputs, &[], args.unchecked_outputs)?;
+    check.check(&parts.span)?;
+    refuse_nested(&recipe, args.outputs)?;
 
     // The guards read the accounts again, and the implementation's table can hold them.
     drop(chain);

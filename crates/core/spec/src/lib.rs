@@ -68,8 +68,8 @@ pub use error::SpecError;
 pub use implementation::{
     key_fits_after_tag, kind_name_fits, AccountPosition, AddressSource, Applies, AppliesKind, CheckedInputs,
     ComputeNode, Encoding, EventType, Implementation, LandedSource, NameAddress, RecipeKind, Runs, Segment,
-    ShieldedEntry, ShieldedProtocol, StatedSigners, KEY_BYTES, MAX_DISCRIMINATOR_BYTES, MAX_KIND_NAME_BYTES,
-    MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR,
+    ShieldedEntry, ShieldedProtocol, StatedSigners, StoredMessage, KEY_BYTES, MAX_DISCRIMINATOR_BYTES,
+    MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR,
 };
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{BinaryNode, BinaryOp, EventLayout, LocatedField};
@@ -104,11 +104,11 @@ pub use implementation::{
     AccountFlags, AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, Discriminator, DocumentRefV1,
     EventFieldV1, EventTypeV1, EventV1, FunderSlotV1, ImplementationDoc, ImplementationInputKindV1,
     ImplementationSourcedInputV1, InstructionV1, LandedV1, NameV1, OutputBindingV1, ReadBindingV1, SegmentV1,
-    ShieldedV1, StatedSignersV1,
+    ShieldedV1, StatedSignersV1, StoredMessageV1,
 };
 pub use intent::IntentDoc;
 pub use interface::{
-    Display, InputFlags, InputKindV1, InputOrOutput, InputV1, IntentCheckV1, InterfaceDoc, InterfaceFlags,
-    InterfaceReadV1, LandedOutputV1, OutputFlags, OutputIntentSourceV1, OutputV1, ReadInputV1, SourcedInputV1,
+    Display, InputFlags, InputKindV1, InputOrOutput, InputV1, InterfaceDoc, InterfaceFlags, InterfaceReadV1,
+    LandedOutputV1, OutputFlags, OutputIntentSourceV1, OutputV1, ReadInputV1, SourcedInputV1,
 };
 pub use values::literal::LiteralV1;

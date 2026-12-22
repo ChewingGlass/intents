@@ -109,7 +109,7 @@ fn is_fee_payer_error(error: &str) -> bool {
 }
 
 /// The System program's log of a transfer from an account with too few lamports, such as a Squads
-/// vault that holds no SOL for the rent that a stored check lends from it.
+/// vault that holds no SOL for the rent that a stored `execute` pays from it.
 fn lamport_shortfall(logs: &[String]) -> Option<String> {
     let line = logs.iter().find_map(|line| line.strip_prefix("Transfer: insufficient lamports "))?;
     let (held, needed) = line.split_once(", need ")?;
@@ -158,13 +158,10 @@ impl From<PlanError> for ServiceError {
             | PlanError::ShieldedCircuit
             | PlanError::ShieldedNotAlone
             | PlanError::DirectNotAlone
-            | PlanError::NoNestedIntent
-            | PlanError::OutputIntentDiffers
-            | PlanError::OutputIntentRecipe
-            | PlanError::NestedIntent
+            | PlanError::NoNestedCall
+            | PlanError::NestedCallDiffers
             | PlanError::StatedRecipe
             | PlanError::NotAVersion(_)
-            | PlanError::OutputIntentCount { .. }
             | PlanError::RemoteTransaction(_)
             | PlanError::RemoteAnswerKind
             | PlanError::FrozenUnused

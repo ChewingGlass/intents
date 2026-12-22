@@ -9,8 +9,8 @@ use super::{Checked, Table, Text};
 use crate::wire::region::Region;
 use crate::{
     AddressSource, Applies, Circuit, CircuitDoc, ComputeNode, Display, Encoding, EventType, Implementation,
-    ImplementationDoc, InputOrOutput, InputSource, InstructionV1, Intent, IntentCheckV1, IntentDoc, Interface,
-    InterfaceDoc, InterfaceReadV1, LandedSource, NameAddress, PostCondition, ProofSystem, RecipeKind, Segment,
+    ImplementationDoc, InputOrOutput, InputSource, InstructionV1, Intent, IntentDoc, Interface, InterfaceDoc,
+    InterfaceReadV1, LandedSource, NameAddress, OutputIntentSourceV1, PostCondition, ProofSystem, RecipeKind, Segment,
     ShieldedProtocol, ValueRef, ValueType,
 };
 
@@ -65,7 +65,7 @@ fn a_table_read_stays_inside_the_bytes() {
     let len: usize = kani::any();
     kani::assume(len <= bytes.len());
     let region = bytes.get(..len).unwrap_or_default();
-    let table = Table::<IntentCheckV1>::new(kani::any(), kani::any());
+    let table = Table::<OutputIntentSourceV1>::new(kani::any(), kani::any());
 
     check(Region::new(region).table(table), region);
 }
@@ -77,7 +77,7 @@ fn a_counted_tail_stays_inside_the_bytes() {
     kani::assume(len <= bytes.len());
     let region = bytes.get(..len).unwrap_or_default();
 
-    check(Region::new(region).counted_tail::<IntentCheckV1>(kani::any()), region);
+    check(Region::new(region).counted_tail::<OutputIntentSourceV1>(kani::any()), region);
 }
 
 const INTERFACE_LEN: usize = core::mem::size_of::<InterfaceDoc>() + 16;
@@ -101,7 +101,6 @@ fn the_interface_accessors_stay_inside_the_bytes() {
     check(interface.read_inputs(&read), &bytes);
     check(interface.keywords(), &bytes);
     check(interface.output_intent_sources(), &bytes);
-    check(interface.intent_checks(), &bytes);
     check(interface.text(Text::from_bytes(kani::any())), &bytes);
 }
 

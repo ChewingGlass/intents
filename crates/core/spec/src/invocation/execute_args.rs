@@ -5,7 +5,7 @@
 //! allow-verbose: this is the wire layout that the planner, the verifier-wasm and the service write and read.
 //! The data is the 8-byte `EXECUTE` discriminator, then in borsh: the steps (a `u32` count, then per
 //! step `intent`, `outputs`, `bumps`, `builder_bumps` as `Vec<u8>`, `rent_cap: u64`, `accounts` as
-//! `Vec<u8>`, `chain_len: u8`, `supplied` as `Vec<u8>`, then `nested` and `builder_program_data`),
+//! `Vec<u8>`, `chain_len: u8`, `supplied` and `nested_call` as `Vec<u8>`, `builder_program_data: u8`),
 //! `expires_at: u64`, `issued_at: u64`, `principal: Option<u8>`, `relay_fee: Option<u64>`, the guards
 //! (a `u32` count, then per guard a `u8` counter position and `tail` as `Vec<u8>`), and
 //! `labels: Option<LabelHints>`.
@@ -14,6 +14,8 @@ use alloc::vec::Vec;
 use core::mem::size_of;
 
 use super::cursor::ByteCursor;
+use super::nested_call::NESTED_DOCUMENT_ACCOUNTS;
+#[cfg(not(target_os = "solana"))]
 use super::{count, write_vec};
 use crate::wire::PodU16;
 use crate::{Address, SpecError};
@@ -32,8 +34,10 @@ pub struct StepView<'a> {
     pub chain_len: AccountCount,
     /// `IndexedInstructions` over the step's accounts, or empty.
     pub supplied: &'a [u8],
-    /// `nested` and `builder_program_data` as the data holds them. [`NestedView::read`] decodes it.
-    pub nested: &'a [u8],
+    /// A [`NestedCallView`](super::nested_call::NestedCallView), or empty.
+    pub nested_call: &'a [u8],
+    /// How many program data accounts of builders end the step's accounts.
+    pub builder_program_data: AccountCount,
 }
 
 /// One guard entry of `execute`.
@@ -78,6 +82,7 @@ impl<'a> ExecuteArgsView<'a> {
     }
 
     /// The discriminator and the arguments.
+    #[cfg(not(target_os = "solana"))]
     pub fn instruction_data(&self) -> Result<Vec<u8>, SpecError> {
         let mut data = crate::EXECUTE.to_vec();
         data.extend_from_slice(&count(self.steps.len())?);
@@ -109,10 +114,12 @@ impl<'a> StepView<'a> {
             accounts: cursor.u32_vec()?,
             chain_len: AccountCount::new(cursor.byte()?),
             supplied: cursor.u32_vec()?,
-            nested: consumed(cursor, skip_nested)?,
+            nested_call: cursor.u32_vec()?,
+            builder_program_data: AccountCount::new(cursor.byte()?),
         })
     }
 
+    #[cfg(not(target_os = "solana"))]
     pub(super) fn write(&self, data: &mut Vec<u8>) -> Result<(), SpecError> {
         [self.intent, self.outputs, self.bumps, self.builder_bumps]
             .into_iter()
@@ -121,15 +128,20 @@ impl<'a> StepView<'a> {
         write_vec(data, self.accounts)?;
         data.push(self.chain_len.get());
         write_vec(data, self.supplied)?;
-        data.extend_from_slice(self.nested);
+        write_vec(data, self.nested_call)?;
+        data.push(self.builder_program_data.get());
 
         Ok(())
     }
 
-    pub fn nested(&self) -> Result<NestedView<'a>, SpecError> {
-        let mut cursor = ByteCursor::new(self.nested, SpecError::Truncated);
+    /// How many accounts end the step's accounts for its nested call and its builders.
+    pub fn nested_accounts(&self) -> usize {
+        let documents = match self.nested_call.is_empty() {
+            true => 0,
+            false => NESTED_DOCUMENT_ACCOUNTS,
+        };
 
-        NestedView::read(&mut cursor)
+        self.builder_program_data.count().saturating_add(documents)
     }
 }
 
@@ -139,18 +151,7 @@ impl<'a> GuardView<'a> {
     }
 }
 
-/// The bytes that `read` takes from the front of `cursor`.
-fn consumed<'a, T>(
-    cursor: &mut ByteCursor<'a, SpecError>,
-    read: impl FnOnce(&mut ByteCursor<'a, SpecError>) -> Result<T, SpecError>,
-) -> Result<&'a [u8], SpecError> {
-    let start = cursor.rest();
-    read(cursor)?;
-    let len = start.len().checked_sub(cursor.rest().len()).ok_or(SpecError::Truncated)?;
-
-    start.get(..len).ok_or(SpecError::Truncated)
-}
-
+#[cfg(not(target_os = "solana"))]
 pub(super) fn write_option<const N: usize>(data: &mut Vec<u8>, value: Option<[u8; N]>) {
     match value {
         None => data.push(0),
@@ -161,39 +162,11 @@ pub(super) fn write_option<const N: usize>(data: &mut Vec<u8>, value: Option<[u8
     }
 }
 
-/// The registry's `nested` and `builder_program_data`, whose accounts end the instruction's
-/// accounts in that order. `nested` is `NestedIntents` in borsh inside a `Vec<u8>`, or empty for
-/// none.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NestedView<'a> {
-    pub output_intents: Vec<OutputIntentView<'a>>,
-    /// The build that the recipe's builder checks, as a borsh `Vec<u8>` with its length, as the
-    /// builder reads it. The stated intent's two indexes follow the output intents' accounts.
-    pub stated_build: Option<&'a [u8]>,
-    pub builder_program_data: AccountCount,
-}
-
 /// The registry's `LabelHints`: the signer's label book and the entries of it that the text prints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LabelHintsView<'a> {
     pub book: Address,
     pub entries: &'a [PodU16],
-}
-
-/// The registry's `OutputIntentArgsV1`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct OutputIntentView<'a> {
-    pub accounts_len: AccountCount,
-    pub chain_len: AccountCount,
-    /// The rent payer's position in the accounts after the two indexes and the two versions.
-    pub rent_payer: AccountSlot,
-    pub intent: &'a [u8],
-    /// The interface's outputs, each in borsh.
-    pub outputs: &'a [u8],
-    pub bumps: &'a [u8],
-    pub builder_bumps: &'a [u8],
-    /// `IndexedInstructions`, which index the accounts after the two indexes and the two versions.
-    pub instructions: &'a [u8],
 }
 
 /// A number of passed accounts that form one run, as the registry's `AccountCount` holds it.
@@ -252,6 +225,7 @@ impl<'a> LabelHintsView<'a> {
         cursor.option_tag()?.then(|| Self::read(cursor)).transpose()
     }
 
+    #[cfg(not(target_os = "solana"))]
     pub(super) fn write_option(labels: Option<Self>, data: &mut Vec<u8>) -> Result<(), SpecError> {
         write_option(data, labels.map(|labels| labels.book.0));
         let Some(labels) = labels else { return Ok(()) };
@@ -259,76 +233,6 @@ impl<'a> LabelHintsView<'a> {
         data.extend_from_slice(bytemuck::cast_slice(labels.entries));
 
         Ok(())
-    }
-}
-
-/// Reads past `nested` and `builder_program_data`.
-fn skip_nested(cursor: &mut ByteCursor<'_, SpecError>) -> Result<(), SpecError> {
-    cursor.u32_vec()?;
-
-    cursor.byte().map(drop)
-}
-
-impl<'a> NestedView<'a> {
-    pub fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
-        let encoded = cursor.u32_vec()?;
-        let builder_program_data = AccountCount::new(cursor.byte()?);
-        let (output_intents, stated_build) = match encoded.is_empty() {
-            true => (Vec::new(), None),
-            false => {
-                let mut nested = ByteCursor::new(encoded, SpecError::Truncated);
-                let count = nested.u32()?;
-                let output_intents =
-                    (0..count).map(|_| OutputIntentView::read(&mut nested)).collect::<Result<Vec<_>, _>>()?;
-                let stated_build =
-                    nested.option_tag()?.then(|| consumed(&mut nested, ByteCursor::u32_vec)).transpose()?;
-
-                if !nested.rest().is_empty() {
-                    return Err(SpecError::LengthMismatch);
-                }
-
-                (output_intents, stated_build)
-            }
-        };
-
-        Ok(Self { output_intents, stated_build, builder_program_data })
-    }
-
-    /// The stated intent's interface index and implementation index, or none.
-    pub fn stated_indexes(&self) -> usize {
-        match self.stated_build {
-            None => 0,
-            Some(_) => 2,
-        }
-    }
-
-    /// How many accounts the nested intents take at the end of the instruction's accounts.
-    pub fn accounts(&self) -> Result<usize, SpecError> {
-        let fixed = self.stated_indexes().checked_add(self.builder_program_data.count());
-
-        self.output_intents
-            .iter()
-            .try_fold(fixed.ok_or(SpecError::OutOfBounds)?, |total, output_intent| {
-                total.checked_add(output_intent.accounts_len.count())
-            })
-            .ok_or(SpecError::OutOfBounds)
-    }
-}
-
-impl<'a> OutputIntentView<'a> {
-    fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
-        let &[accounts_len, chain_len, rent_payer] = cursor.array::<3>()?;
-
-        Ok(Self {
-            accounts_len: AccountCount::new(accounts_len),
-            chain_len: AccountCount::new(chain_len),
-            rent_payer: AccountSlot::new(rent_payer),
-            intent: cursor.u32_vec()?,
-            outputs: cursor.u32_vec()?,
-            bumps: cursor.u32_vec()?,
-            builder_bumps: cursor.u32_vec()?,
-            instructions: cursor.u32_vec()?,
-        })
     }
 }
 

@@ -1,8 +1,7 @@
 //! A vote on a stored transaction: an approval, a rejection, a cancellation or an execution. A vault
-//! transaction's vote outputs the transaction as an intent output (`intents_engine::intent_output`),
-//! which the registry checks the output intent against, and what checks it when it runs. A transaction with
-//! stored checks binds its segments' instructions and the intent that each check verifies, so an output intent
-//! matches only the intents that the execution checks. A config transaction's vote outputs the change in
+//! transaction's vote outputs what the transaction calls (`intents_engine::intent_output`), which the
+//! registry compares with the nested intent of the text. It also outputs the expiry and the rent cap
+//! of the stored `execute`. A config transaction's vote outputs the change in
 //! words. A rejection and a cancellation output nothing: each names the proposal by its multisig and
 //! index, and authorizes nothing that the transaction holds, so it reads neither kind of transaction.
 //! A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for them.
@@ -11,19 +10,17 @@ use anchor_lang::prelude::*;
 use intents_builder::account::{self, AddressOnly, Loaded};
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
-use intents_spec::Address as SpecAddress;
-use squads_builder_layout::{BoundIntent, StoredCheck, NO_EXPIRY};
+use intents_engine::StoredCall;
 
-use crate::checks_output;
 use crate::config::{ConfigTransaction, MembersChange};
 use crate::message::{LoadedMessage, StoredMessage};
 use crate::refusal::{finish, Refusal, Stop};
-use crate::segments::{coverage, Coverage, ReadChecks};
 use crate::squads::{
     multisig_len, Multisig, Proposal, Reader, Settings, StoredTransaction, VaultTransaction, ACTIVE, APPROVED,
     CONFIG_TRANSACTION_EXECUTE, EXECUTE, PROPOSAL_APPROVE, PROPOSAL_CANCEL, PROPOSAL_REJECT, SQUADS,
     VAULT_TRANSACTION_EXECUTE, VOTE,
 };
+use crate::vault_execute::{VaultExecute, NO_VOTE_OUTPUTS};
 
 /// The accounts of an approval, a rejection, a cancellation and an execution.
 #[derive(Accounts)]
@@ -103,24 +100,18 @@ impl Vote {
                 let data = account::data::<VaultTransaction>(&accounts.transaction).ok_or(Refusal::NotSquads)?;
                 let stored = VaultTransaction::read(Reader::fields(&data))?;
                 require_ours(ours(stored.multisig) && stored.index == transaction_index)?;
-                let transaction = SpecAddress(accounts.transaction.address().to_bytes());
-                let binding = stored.binding_signer(&transaction).ok();
                 let vault = stored.vault()?;
                 let message = loaded(build, StoredMessage::read(stored.message)?)?;
-                let instructions = message.instructions()?;
 
-                match coverage(&instructions, binding.as_ref())? {
-                    Coverage::Bare => {
-                        build.output(&message.bare_output()?);
-                        build.output(&checks_output::NO_VOTE_BOUNDS);
+                match VaultExecute::stored(&message.instructions()?, &vault) {
+                    Some(execute) => {
+                        execute.check_unexpired()?;
+                        build.output(&StoredCall::Execute(execute.data).output());
+                        build.output(&execute.vote_outputs());
                     }
-                    Coverage::Checked(segments) => {
-                        let read = ReadChecks::read(&instructions, &segments)?;
-                        let checks = read.checks()?;
-                        let stored = unexpired(&checks)?;
-                        let bound = BoundIntent::of(&checks).map_err(|_| Refusal::BadCheck)?;
-                        build.output(&message.checked_output(&read.stated(&checks)?, &vault, &bound.checked_by())?);
-                        build.output(&stored.vote_outputs());
+                    None => {
+                        build.output(&StoredCall::Unchecked(stored.message).output());
+                        build.output(&NO_VOTE_OUTPUTS);
                     }
                 }
 
@@ -293,23 +284,6 @@ fn executable(settings: &Multisig, proposal: &Proposal<'_>) -> core::result::Res
     }
 
     Ok(())
-}
-
-/// What the stored checks share, with the earliest expiry, which must be in the future. The
-/// registry refuses a segment after its check's expiry, so the transaction cannot run after the
-/// earliest one.
-fn unexpired(checks: &[StoredCheck<'_>]) -> core::result::Result<checks_output::StoredChecks, Stop> {
-    let first = checks_output::StoredChecks { expires_at: NO_EXPIRY, rent_cap: 0 };
-    let shared = checks.iter().fold(first, |shared, check| checks_output::StoredChecks {
-        expires_at: shared.expires_at.min(check.expires_at),
-        rent_cap: shared.rent_cap.max(check.rent_cap),
-    });
-    let now = u64::try_from(Clock::get()?.unix_timestamp).map_err(|_| Refusal::Expired)?;
-
-    match shared.expires_at > now {
-        true => Ok(shared),
-        false => Err(Refusal::Expired.into()),
-    }
 }
 
 /// The stored message with the keys that its tables load.

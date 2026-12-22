@@ -282,7 +282,7 @@ fn a_plan_refuses_a_read_interface() {
             interface: &documents.interface,
             implementation: &documents.implementation,
             intent: &documents.intent,
-            output_intents: &[],
+            nested: None,
         }],
         payers: crate::Payers { fee: &payer, rent: &payer },
         priority_fee_lamports: 0,

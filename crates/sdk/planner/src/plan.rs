@@ -142,9 +142,6 @@ pub(crate) fn plan_message(header: &MessageHeader<'_>, parts: &[MessagePart]) ->
     format!("{intents}\n\nFee: {fee} SOL{from}\nNetwork: {cluster}")
 }
 
-/// Return data holds at most 1,024 bytes. A builder under CPI returns a larger result as its hash.
-const MAX_RETURN_DATA: usize = 1_024;
-
 /// What the recipe built: the instructions, the new accounts a builder signs for, and the outputs.
 pub(crate) struct Built {
     pub(crate) instructions: Vec<Instruction>,
@@ -152,12 +149,8 @@ pub(crate) struct Built {
     pub(crate) outputs: Vec<u8>,
     /// The canonical bumps of a builder's program addresses, which `execute` passes back.
     pub(crate) builder_bumps: Vec<u8>,
-    /// The build does not fit return data, so under `execute` the builder returns only its hash.
-    pub(crate) hashed_under_cpi: bool,
     /// The provider's transaction of a remote recipe that returns one.
     pub(crate) frozen: Option<FrozenTransaction>,
-    /// The output intent of each intent output, in order.
-    pub(crate) output_intents: Vec<crate::output_intent::PlannedOutputIntent>,
 }
 
 impl Built {
@@ -177,9 +170,7 @@ impl Built {
             signers: Vec::new(),
             outputs: outputs.concat(),
             builder_bumps: Vec::new(),
-            hashed_under_cpi: false,
             frozen: None,
-            output_intents: Vec::new(),
         })
     }
 
@@ -218,9 +209,7 @@ impl Built {
             signers: Vec::new(),
             outputs: built.outputs,
             builder_bumps: built.stated,
-            hashed_under_cpi: built.len > MAX_RETURN_DATA,
             frozen: None,
-            output_intents: Vec::new(),
         })
     }
 }
@@ -260,9 +249,9 @@ pub(crate) fn message_part<C: Chain>(
 }
 
 /// A `runs: direct` intent runs outside `execute`, so only a check that its accounts store runs,
-/// such as a Squads transaction's stored check.
+/// such as the `execute` that a Squads transaction stores.
 pub(crate) fn checked_by_store(part: MessagePart) -> MessagePart {
-    with_checked_line(part, "Checked: stored check only")
+    with_checked_line(part, "Checked: stored execute only")
 }
 
 /// `part` with `checked` in place of the first line of its details.

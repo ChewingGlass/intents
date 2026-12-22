@@ -27,7 +27,7 @@ use crate::verify::registry::ApprovedRecipe;
 use crate::verify::span::{self, SpanInstruction, SpanPayers};
 use crate::verify::step::{check_signer_inputs, step_accounts, LoadedStep};
 use crate::verify::text::{self, RenderedStep, StepPart};
-use crate::verify::{recipe_kind, refused, resolve, scope, signer_inputs, PayerAddresses};
+use crate::verify::{recipe_kind, refused, resolve, scope, signer_inputs, stored_message, PayerAddresses};
 
 const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
 /// The System program's `Transfer` instruction index, which starts its data.
@@ -145,7 +145,7 @@ impl DirectOp<'_> {
     #[inline(never)]
     fn check(&self, supplied: &[SpanInstruction<'_>]) -> Result<RenderedStep> {
         let passed = step_accounts(self.passed, self.step.accounts)?;
-        let loaded = LoadedStep::load(&passed, self.step, Some(self.scope))?;
+        let loaded = LoadedStep::load(&passed, self.step)?;
         let payers = PayerAddresses { fee: self.authority, rent: self.rent_payer };
         let ApprovedRecipe { mut recipe, pin } = loaded.recipe(self.step, payers.borrow(), Runs::Direct)?;
         let chain = PassedAccounts::borrow(loaded.chain)?;
@@ -160,16 +160,17 @@ impl DirectOp<'_> {
             chain: &chain,
             step: self.step,
             signer_inputs: &signer_inputs,
-            approval: BuilderApproval { pin, program_data: loaded.nested.program_data },
-            stated_build: &loaded.nested.stated_build,
+            approval: BuilderApproval { pin, program_data: loaded.accounts.program_data },
         };
         let built = self.build(&source, &recipe)?;
         self.check_built(&recipe, &signer_inputs, &built, supplied)?;
+        stored_message::check(&recipe, loaded.accounts.nested.as_ref(), &built)?;
         drop(chain);
 
         let part = StepPart {
             recipe: &recipe,
-            nested: &loaded.nested,
+            nested: loaded.accounts.nested.as_ref(),
+            scope: self.scope,
             outputs: self.step.outputs,
             labels: self.labels,
             principal: &self.principal,

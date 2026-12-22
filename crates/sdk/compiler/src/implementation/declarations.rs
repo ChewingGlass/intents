@@ -4,16 +4,21 @@
 //! "offset", "tag" }] }`. A program or an owner is an address or `{accounts.<name>}`. Bytes are hex,
 //! and integers are strings.
 //!
-//! `statedSigners` is `{ "pda": { "program", "seeds" }, "first": "1" }`. Each signer input
+//! `statedSigners` is `{ "pda": { "program", "seeds" }, "first": "0" }`. Each signer input
 //! of the stated intent other than the stated payer is the program address of the seeds and one more
 //! byte, `first` plus the input's place among those inputs.
+//!
+//! `storedMessage` is `{ "program", "dataPrefix", "offset" }`. Each instruction of the program with
+//! the prefix stores a message, whose `u32` length is at the offset in the data.
 
 use intents_spec::wire::{PodU16, PodU64};
 use intents_spec::{
     key_fits_after_tag, kind_name_fits, AddressSource, BaseType, Interface, Place, ValueRef, MAX_KIND_NAME_BYTES,
     MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
-use intents_spec::{AccountKindV1, AccountPosition, AccountV1, AuthorityV1, FunderSlotV1, StatedSignersV1};
+use intents_spec::{
+    AccountKindV1, AccountPosition, AccountV1, AuthorityV1, FunderSlotV1, StatedSignersV1, StoredMessageV1,
+};
 
 use super::accounts::{read_integer, Table};
 use super::Build;
@@ -94,6 +99,20 @@ impl Build<'_, '_> {
 
         if let Some(first) = first {
             self.stated_signers = Some(StatedSignersV1 { program: program.into(), seeds, first_signer_seed: first });
+        }
+    }
+
+    pub(super) fn read_stored_message(&mut self, node: &Node<'_>) {
+        let Some(mut object) = node.object(self.sink) else { return };
+        let program = object.required("program", self.sink).and_then(|program| self.read_declared_program(&program));
+        let data_prefix =
+            object.required("dataPrefix", self.sink).and_then(|prefix| self.read_match_bytes(&prefix, MAX_MATCH_BYTES));
+        let offset = object.required("offset", self.sink).and_then(|offset| read_integer::<u8>(&offset, self.sink));
+        object.finish(self.sink);
+
+        if let (Some(program), Some(data_prefix), Some(offset)) = (program, data_prefix, offset) {
+            let data_prefix = self.pool.add(&data_prefix);
+            self.stored_message = Some(StoredMessageV1 { program: program.into(), data_prefix, offset });
         }
     }
 

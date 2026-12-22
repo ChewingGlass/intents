@@ -41,10 +41,10 @@ pub use fixtures::{
 };
 pub use landed::landed;
 pub use preparation::{
-    built, prepare, prepare_answering, prepare_intents, prepare_recorded, prepare_request, prepare_with_output_intents,
+    built, prepare, prepare_answering, prepare_intents, prepare_recorded, prepare_request, prepare_with_stored,
     Prepared, PreparedSimulation,
 };
-pub use reading::{check_stated, read, ReadRun};
+pub use reading::{read, ReadRun};
 
 pub use outflow::system_outflow;
 pub use sending::{send, send_instructions, send_transaction, send_v1_transaction, v1_size, SendError};

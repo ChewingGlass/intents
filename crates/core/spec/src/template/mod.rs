@@ -298,9 +298,7 @@ impl TryFrom<ValueRef> for Placeholder {
             | ValueRef::Literal(_)
             | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
-            | ValueRef::StatedBuild(_) => Err(SpecError::BadText),
+            | ValueRef::NestedCall(_) => Err(SpecError::BadText),
         }
     }
 }
@@ -428,10 +426,10 @@ mod tests {
 
     #[test]
     fn a_value_without_text_has_no_placeholder() {
-        let interface = ValueRef::IntentInterface(Index::new(3));
+        let nested = ValueRef::NESTED_CALL;
         let input = ValueRef::Input(Index::new(3));
 
-        assert_eq!(Placeholder::try_from(interface), Err(SpecError::BadText));
+        assert_eq!(Placeholder::try_from(nested), Err(SpecError::BadText));
         assert_eq!(Placeholder::try_from(input), Ok(Placeholder::Input(Index::new(3))));
     }
 

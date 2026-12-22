@@ -22,9 +22,8 @@ wire_code! {
         String = 14,
         Bytes = 15,
         /// Another intent that the recipe's accounts hold, such as a multisig's transaction. Only
-        /// an output has this type. Its value is the SHA-256 of the intent's instructions in
-        /// message form (`intents_engine::message_form`), and the registry checks an output intent
-        /// against it.
+        /// an output has this type. Its value is `intents_engine::intent_output` of the stored
+        /// transaction, and the registry checks the step's nested call against it.
         Intent = 16,
         /// An intent that the signer states, such as a multisig proposal's transaction. Only an
         /// input has this type, and an interface has at most one. Its value is the intent's

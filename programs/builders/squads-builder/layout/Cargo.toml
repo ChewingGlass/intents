@@ -1,6 +1,6 @@
 [package]
 name = "squads-builder-layout"
-description = "The Squads v4 layouts that squads-builder owns: the compact message of a vault transaction, and the data of its stored checks"
+description = "The Squads v4 layouts that squads-builder owns: the compact message of a vault transaction"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,9 +11,6 @@ rust-version.workspace = true
 intents-engine = { path = "../../../../crates/core/engine" }
 intents-message = { path = "../../../../crates/sdk/message", default-features = false }
 intents-spec = { path = "../../../../crates/core/spec" }
-
-[dev-dependencies]
-solana-sha256-hasher = { version = "=3.1.0", features = ["sha2"] }
 
 [lints]
 workspace = true

@@ -1,9 +1,8 @@
 //! A proposal of `chewing.glass/bpf.program.release`, which upgrades a program whose upgrade
-//! authority is the multisig's vault and sets its IDL, in one stored transaction. A vote and the
-//! execution take the release as their output intent.
+//! authority is the multisig's vault and sets its IDL, in one stored transaction.
 
 use anchor_v2_testing::Signer;
-use intents_planner::{OutputIntent, Plan};
+use intents_planner::Plan;
 use intents_program_testing::Documents;
 use intents_squads::{EXECUTE, INITIATE, VOTE};
 
@@ -63,23 +62,6 @@ pub(super) fn propose_release_paid_by(
     propose_release_with(setup, intents, fee_payer, &options)
 }
 
-pub(super) fn vote_on_release(
-    setup: &Setup,
-    intents: &ReleaseIntents,
-    vote: Vote,
-    fee_payer: &Address,
-) -> Result<Plan, Failure> {
-    let documents = vote_documents(setup, vote, NEXT_INDEX, fee_payer)?;
-    let output_intent = OutputIntent {
-        interface: &intents.intent.interface,
-        implementation: &intents.intent.implementation,
-        intent: &intents.intent.intent,
-        rent_payer: spec_address(&setup.vault),
-    };
-
-    prepare_for_voter(setup, &documents, &[output_intent])
-}
-
 /// The release's nested block, with both hashes in its message.
 fn release_text(_setup: &Setup, intents: &ReleaseIntents) -> String {
     format!("\n  chewing.glass/bpf.program.release@2.2.0\n  {}\n", intents.release.release_text())
@@ -97,12 +79,12 @@ fn a_member_proposes_approves_and_executes_a_release() {
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
     assert_eq!(super::checked::stored_intent(&setup, NEXT_INDEX).unwrap(), intents.intent.intent);
 
-    let approve = vote_on_release(&setup, &intents, Vote::Approve, &member.pubkey()).unwrap();
+    let approve = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
     assert!(approve.message.contains(&release_text(&setup, &intents)), "{}", approve.message);
     send_plan(&mut setup.svm, &approve, &[&member]).unwrap();
     assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(APPROVED));
 
-    let execute = vote_on_release(&setup, &intents, Vote::Execute, &member.pubkey()).unwrap();
+    let execute = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey()).unwrap();
     send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
     assert!(intents.release.landed(&setup.svm));
 }
@@ -136,7 +118,7 @@ fn a_vector_member_approves_and_executes_a_release_that_its_owner_read() {
     member.land(&plan).unwrap();
 
     for vote in [Vote::Approve, Vote::Execute] {
-        let plan = vote_on_release(&member.squads, &intents, vote, &fee_payer).unwrap();
+        let plan = vote_plan(&member.squads, vote, NEXT_INDEX, &fee_payer).unwrap();
         let text = member.text(&plan).unwrap();
         assert!(text.contains(&release_text(&member.squads, &intents)), "{text}");
 
@@ -156,9 +138,8 @@ fn a_vector_member_approves_and_executes_a_release_that_its_owner_read() {
 const RELEASE_TEXT_BUDGET: usize = 1_185;
 
 /// Each send refuses a transaction over the 4,096 bytes of a v1 transaction. These budgets keep a
-/// margin under that limit. The stored transaction holds the release's check, its intent and its
-/// outputs. The plain proposal also holds the propose intent's `begin_intent`, its `end_intent` and
-/// the payer's lamport guard. The Vector account's compact invocation references its accounts.
+/// margin under that limit. A proposal holds the arguments of the release twice: once in the stored
+/// `execute`, and once in the proposal's own intent.
 const PLAIN_PROPOSAL_BUDGET: usize = 3_400;
 const VECTOR_PROPOSAL_BUDGET: usize = 4_000;
 /// A plain proposal whose stored message loads every key that it can from one table.
@@ -210,9 +191,9 @@ fn measure_release_proposal() {
     let plan = propose_release(&setup, &intents, &member.pubkey()).unwrap();
     let sent = send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
     println!("MEASURE release proposal: {} CU", sent.compute_units_consumed);
-    let approve = vote_on_release(&setup, &intents, Vote::Approve, &member.pubkey()).unwrap();
+    let approve = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
     send_plan(&mut setup.svm, &approve, &[&member]).unwrap();
-    let execute = vote_on_release(&setup, &intents, Vote::Execute, &member.pubkey()).unwrap();
+    let execute = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey()).unwrap();
     let sent = send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
     let size = intents_program_testing::v1_size(&execute.transaction).unwrap();
     println!("MEASURE release execute: {} CU, {size} bytes", sent.compute_units_consumed);

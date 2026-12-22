@@ -1,9 +1,8 @@
 //! A program recipe: the builder runs again by CPI in executed mode, and returns its instructions
 //! and outputs in `BuiltV1`, with each account as its position in the builder call. In `execute`,
 //! an implementation that flags a result account gets its `BuiltV1` there, and a `ResultPointerV1`
-//! in return data. Elsewhere every account is readonly, and a list too large for return data comes
-//! back as the SHA-256 of the instruction section in `HashedReadyV1`. The caller then supplies the
-//! instructions. The rent payer is the builder's last account, so the placeholder is that position.
+//! in return data. Elsewhere every account is readonly, and the result must fit return data. The
+//! rent payer is the builder's last account, so the placeholder is that position.
 
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
@@ -14,8 +13,8 @@ use intents_engine::Recipe;
 use intents_guards::Meta;
 use intents_spec::builder::pin::BuilderPin;
 use intents_spec::builder::{
-    Built as BuiltV1, BuiltAddress, HashedReady, IndexedInstruction, IndexedMetaV1, PassedAccountIndex, ResultKind,
-    ResultPointerV1, RESULT_ACCOUNT_LEN,
+    Built as BuiltV1, BuiltAddress, IndexedInstruction, IndexedMetaV1, PassedAccountIndex, ResultKind, ResultPointerV1,
+    RESULT_ACCOUNT_LEN,
 };
 use intents_spec::AccountV1;
 use pinocchio::cpi::{get_return_data, invoke_with_slice};
@@ -26,7 +25,7 @@ use crate::state::builder_deployment::check_deployment;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::refused;
-use crate::verify::span::{self, SpanInstruction};
+use crate::verify::span::SpanInstruction;
 
 /// The call of the builder, in the form that a CPI takes.
 struct BuilderCall<'a> {
@@ -93,35 +92,9 @@ impl BuilderApproval<'_> {
 /// What the builder returned in executed mode: its instructions, the interface's outputs in borsh,
 /// and the builder's program.
 pub struct Built {
-    pub instructions: BuiltList,
+    pub instructions: Vec<SpanInstruction<'static>>,
     pub outputs: Vec<u8>,
     pub builder: intents_spec::Address,
-}
-
-pub enum BuiltList {
-    Listed(Vec<SpanInstruction<'static>>),
-    /// The SHA-256 of the instruction section, and the count of its instructions.
-    Hashed {
-        hash: [u8; 32],
-        count: usize,
-    },
-}
-
-impl Built {
-    pub fn len(&self) -> usize {
-        match &self.instructions {
-            BuiltList::Listed(instructions) => instructions.len(),
-            BuiltList::Hashed { count, .. } => *count,
-        }
-    }
-
-    /// Whether `section`, in the layout of the instruction section, holds the built instructions.
-    pub fn holds(&self, section: &[u8]) -> Result<bool> {
-        Ok(match &self.instructions {
-            BuiltList::Listed(instructions) => span::section(instructions, &span::roles(instructions))? == section,
-            BuiltList::Hashed { hash, .. } => anchor_lang::sha256(section) == *hash,
-        })
-    }
 }
 
 /// A recipe whose builder the registry calls, and its present signer inputs, which the caller
@@ -132,34 +105,21 @@ pub struct CalledRecipe<'r> {
     pub signer_inputs: &'r [intents_spec::Address],
 }
 
-/// Calls the builder. `chain` holds the implementation's accounts, then the accounts of the builder's last
-/// round. `stated_build` is the stated intent's build, which the builder names as `{builder.intent}`.
+/// Calls the builder. `chain` holds the implementation's accounts, then the accounts of the
+/// builder's last round. The builder names the step's nested call as `{builder.nestedCall}`. Each
+/// output that the implementation binds must be the address of its account.
 pub fn call<'a>(
     called: CalledRecipe<'_>,
     chain: &PassedAccounts<'a>,
     rent_payer: RentPayer<'a>,
-    stated_build: &[u8],
-    approval: BuilderApproval<'_>,
-) -> Result<Built> {
-    let table_len = called.recipe.implementation().accounts().map_err(|error| refused(error.into()))?.len();
-    let extra_accounts: Vec<intents_spec::Address> =
-        chain.views.get(table_len..).unwrap_or_default().iter().map(|view| spec_address(view.address())).collect();
-
-    call_with(called, chain, &extra_accounts, rent_payer, stated_build, approval)
-}
-
-/// Calls the builder with the accounts of its last round in `extra_accounts`. Each output that the
-/// implementation binds must be the address of its account.
-pub(crate) fn call_with<'a>(
-    called: CalledRecipe<'_>,
-    chain: &PassedAccounts<'a>,
-    extra_accounts: &[intents_spec::Address],
-    rent_payer: RentPayer<'a>,
-    stated_build: &[u8],
+    nested_call: &[u8],
     approval: BuilderApproval<'_>,
 ) -> Result<Built> {
     let recipe = called.recipe;
-    let call = builder_call(called, chain, extra_accounts, rent_payer, stated_build)?;
+    let table_len = recipe.implementation().accounts().map_err(|error| refused(error.into()))?.len();
+    let extra_accounts: Vec<intents_spec::Address> =
+        chain.views.get(table_len..).unwrap_or_default().iter().map(|view| spec_address(view.address())).collect();
+    let call = builder_call(called, chain, &extra_accounts, rent_payer, nested_call)?;
     approval.check(&call.program, chain)?;
     call.invoke()?;
 
@@ -169,14 +129,11 @@ pub(crate) fn call_with<'a>(
     let guarded = guarded_payers(called);
     let built = match call.result_account {
         Some(account) => call.read_result_account(account, return_data.as_slice(), &guarded),
-        None => match BuiltV1::parse(return_data.as_slice()) {
-            Ok(built) => listed(&built, &call.accounts, &guarded),
-            Err(_) => hashed(return_data.as_slice()),
-        },
+        None => call.read(return_data.as_slice(), &guarded),
     }?;
     recipe.check_bound_outputs(&built.outputs).map_err(|_| RegistryError::WrongOutputs)?;
 
-    Ok(Built { builder: spec_address(&call.program), ..built })
+    Ok(built)
 }
 
 /// The fee payer, unless it signs the intent as a signer input or as the rent payer
@@ -190,7 +147,9 @@ fn guarded_payers(CalledRecipe { recipe, signer_inputs }: CalledRecipe<'_>) -> V
 
 /// Each index of the build is a position in the builder call's `accounts`, or an inline address. A
 /// build names a guarded payer as a signer only through the rent payer's slot, the last account.
-fn listed(built: &BuiltV1<'_>, accounts: &[&AccountView], guarded: &[intents_spec::Address]) -> Result<Built> {
+fn listed(built: &BuiltV1<'_>, call: &BuilderCall<'_>, guarded: &[intents_spec::Address]) -> Result<Built> {
+    let accounts = &call.accounts;
+    let builder = spec_address(&call.program);
     let rent_payer_slot = accounts.len().checked_sub(1);
     let address = |index: PassedAccountIndex| match built.locate(index, accounts) {
         Some(BuiltAddress::Account(view)) => Ok(spec_address(view.address())),
@@ -219,22 +178,18 @@ fn listed(built: &BuiltV1<'_>, accounts: &[&AccountView], guarded: &[intents_spe
     };
     let instructions = built.instructions.map(instruction).collect::<Result<_>>()?;
 
-    Ok(Built {
-        instructions: BuiltList::Listed(instructions),
-        outputs: built.outputs.to_vec(),
-        builder: Default::default(),
-    })
+    Ok(Built { instructions, outputs: built.outputs.to_vec(), builder })
 }
 
-/// The builder library writes no signer, so a result that names one is not the library's.
-fn hashed(return_data: &[u8]) -> Result<Built> {
-    let hashed = HashedReady::parse(return_data).map_err(|_| RegistryError::BadBuilderResult)?;
-    require!(hashed.signers.is_empty(), RegistryError::BadBuilderResult);
+/// `nested_call` as a borsh `Vec<u8>`, or empty for a step with none.
+fn as_borsh(nested_call: &[u8]) -> Result<Vec<u8>> {
+    if nested_call.is_empty() {
+        return Ok(Vec::new());
+    }
 
-    let list =
-        BuiltList::Hashed { hash: hashed.fixed.instructions_hash, count: usize::from(hashed.fixed.num_instructions) };
+    let len = u32::try_from(nested_call.len()).map_err(|_| RegistryError::WrongNestedIntent)?;
 
-    Ok(Built { instructions: list, outputs: hashed.outputs.to_vec(), builder: Default::default() })
+    Ok([&len.to_le_bytes()[..], nested_call].concat())
 }
 
 fn builder_call<'a>(
@@ -242,9 +197,10 @@ fn builder_call<'a>(
     chain: &PassedAccounts<'a>,
     extra_accounts: &[intents_spec::Address],
     rent_payer: RentPayer<'a>,
-    stated_build: &[u8],
+    nested_call: &[u8],
 ) -> Result<BuilderCall<'a>> {
-    let call = recipe.stated_builder_call(chain, extra_accounts, stated_build).map_err(refused)?;
+    let nested_call = as_borsh(nested_call)?;
+    let call = recipe.nesting_builder_call(chain, extra_accounts, &nested_call).map_err(refused)?;
 
     let data = call.data().try_fold(Vec::new(), |mut data, segment| {
         data.extend_from_slice(segment.map_err(refused)?.as_slice());
@@ -321,8 +277,13 @@ impl<'a> BuilderCall<'a> {
         #[allow(clippy::disallowed_methods, reason = "the check above proves the owner, which a recipe names")]
         let data = account.try_borrow()?;
         let bytes = data.get(start..end).ok_or(RegistryError::WrongResultAccount)?;
+
+        self.read(bytes, guarded)
+    }
+
+    fn read(&self, bytes: &[u8], guarded: &[intents_spec::Address]) -> Result<Built> {
         let built = BuiltV1::parse(bytes).map_err(|_| RegistryError::BadBuilderResult)?;
 
-        listed(&built, &self.accounts, guarded)
+        listed(&built, self, guarded)
     }
 }

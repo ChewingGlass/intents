@@ -41,6 +41,12 @@ pub mod test_builder {
         instructions::named_twice::build_unsigned_transfer(ctx, args)
     }
 
+    /// One call of `program` with any data, and one empty string output. A hostile builder of a
+    /// proposal can return such a call.
+    pub fn build_call_v1(ctx: &mut Context<BuildCallV1>, args: BuildCallV1Args<'_>) -> Result<()> {
+        instructions::call::build_call(ctx, args)
+    }
+
     pub fn note_v1(_ctx: &mut Context<NoteV1>) -> Result<()> {
         Ok(())
     }

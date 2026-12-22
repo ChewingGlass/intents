@@ -259,10 +259,8 @@ impl<'a> Implementation<'a> {
             | ValueRef::Literal(_)
             | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
             | ValueRef::ImplementationInput(_)
-            | ValueRef::StatedBuild(_) => Ok(()),
+            | ValueRef::NestedCall(_) => Ok(()),
         }
     }
 }

@@ -6,10 +6,10 @@
 
 use serde_json::{json, Map, Value};
 
-use intents_client::json::{base58, from_base58};
+use intents_client::json::{base58, from_hex};
 use intents_client::{plan_request, set_stated_signers, Client, Keypair, Signer as _};
 use intents_compiler::{decompile_implementation, decompile_interface, Catalog, IdRange, Organizations};
-use intents_planner::{outputs_json, Funder, OutputIntent, ReadRequest};
+use intents_planner::{outputs_json, Funder, ReadRequest};
 use intents_spec::{Address, Interface};
 
 use crate::lint::publisher;
@@ -77,6 +77,17 @@ impl Actor<'_> {
         Ok(intent)
     }
 
+    /// The instruction data of the stored `execute` that an output of `action` reads.
+    pub fn stored_execute(&self, action: &Action, intent: &Value) -> Result<Vec<u8>, String> {
+        let described = self.described(action)?;
+        let outputs = described.interface.get("outputs").and_then(Value::as_array).into_iter().flatten();
+        let mut sources = outputs.filter_map(|output| output.get("from").and_then(Value::as_str));
+        let source = sources.next().ok_or_else(|| format!("`{}` reads no stored `execute`", action.interface))?;
+        let data = self.read_output(&described, intent, source)?;
+
+        data.as_str().and_then(from_hex).ok_or_else(|| "the read returned no hex data".to_owned())
+    }
+
     /// The outputs of the read `name` with `inputs`, by name, through the implementation that the
     /// tree approves.
     pub fn read(&self, name: &str, inputs: Map<String, Value>) -> Result<Map<String, Value>, String> {
@@ -102,23 +113,18 @@ impl Actor<'_> {
         outputs_json(&interface, &result.outputs).map_err(|error| error.to_string())
     }
 
-    /// Plans `intent` with its output intents, then signs it with the keypair and `new_keys` and sends it.
-    pub fn send(&self, mut intent: Value, output_intents: &[Value], new_keys: &[&Keypair]) -> Result<Sent, String> {
+    /// Plans `intent` with the `stored` data of the `execute` that it approves, then signs it with the
+    /// keypair and `new_keys` and sends it.
+    pub fn send(&self, mut intent: Value, stored: Option<&[u8]>, new_keys: &[&Keypair]) -> Result<Sent, String> {
         let payer = base58(&self.address());
         let mut request = json!({ "spec": "intents@1", "kind": "plan", "payers": { "fee": payer, "rent": payer }, "intents": [intent.take()] });
         set_stated_signers(self.catalog, &mut request)?;
         let text = request.to_string();
         let plan = self.catalog.compile_plan(&text).map_err(|report| report.render("the request", &text))?;
-        let compiled = output_intents
-            .iter()
-            .map(|output_intent| self.compile_output_intent(output_intent))
-            .collect::<Result<Vec<_>, _>>()?;
-        let output_intents: Vec<OutputIntent<'_>> =
-            compiled.iter().map(CompiledOutputIntent::as_output_intent).collect();
         let mut planner_request = plan_request(&plan);
 
         if let Some(first) = planner_request.intents.first_mut() {
-            first.output_intents = &output_intents;
+            first.nested = stored;
         }
 
         let prepared = self.client.prepare(&planner_request).map_err(|error| error.to_string())?;
@@ -132,23 +138,6 @@ impl Actor<'_> {
         let outputs = outputs_json(&interface, &planned.outputs).map_err(|error| error.to_string())?;
 
         Ok(Sent { signature: signature.to_string(), message: planned.text.clone(), outputs })
-    }
-
-    fn compile_output_intent(&self, output_intent: &Value) -> Result<CompiledOutputIntent, String> {
-        let rent_payer = output_intent.get("rentPayer").and_then(Value::as_str).and_then(from_base58);
-        let rent_payer = rent_payer.ok_or("an output intent names its `rentPayer`")?;
-        let text = json!({ "spec": "intents@1", "kind": "intent", "interface": output_intent.get("interface"),
-                           "implementation": output_intent.get("implementation"), "inputs": output_intent.get("inputs") })
-        .to_string();
-        let compiled =
-            self.catalog.compile_intent(&text).map_err(|report| report.render("the output intent", &text))?;
-
-        Ok(CompiledOutputIntent {
-            interface: compiled.interface.bytes.clone(),
-            implementation: compiled.implementation.bytes.clone(),
-            intent: compiled.bytes,
-            rent_payer,
-        })
     }
 
     /// The action's interface and implementation as JSON, which name each read and its binding.
@@ -220,23 +209,4 @@ pub struct Sent {
 struct Described {
     interface: Value,
     implementation: Value,
-}
-
-/// An output intent compiled against the tree.
-struct CompiledOutputIntent {
-    interface: Vec<u8>,
-    implementation: Vec<u8>,
-    intent: Vec<u8>,
-    rent_payer: Address,
-}
-
-impl CompiledOutputIntent {
-    fn as_output_intent(&self) -> OutputIntent<'_> {
-        OutputIntent {
-            interface: &self.interface,
-            implementation: &self.implementation,
-            intent: &self.intent,
-            rent_payer: self.rent_payer,
-        }
-    }
 }

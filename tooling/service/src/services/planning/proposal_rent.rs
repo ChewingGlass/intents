@@ -1,4 +1,4 @@
-//! The rent cap that a Squads proposal states (`DESIGN.md`, 4.7.1). A stored check lets the vault
+//! The rent cap that a Squads proposal states (`DESIGN.md`, 4.7.1). The stored `execute` lets the vault
 //! lose no lamport beyond the stated intent's outflows unless the proposal states a rent cap, so an
 //! intent that creates an account could never execute. `POST /v1/proposals/rent` answers the rent
 //! that the stated intent spends when the vault runs it, as the planner measures it. The caller
@@ -35,7 +35,7 @@ pub async fn proposal_rent(service: &Service, request: &ProposalRentRequest) -> 
     }
 }
 
-/// The largest rent cap of the steps of `execute`. Each stored check takes the proposal's one cap.
+/// The largest rent cap of the steps of `execute`. A proposal states one cap.
 pub(crate) fn rent_cap(transaction: &Transaction) -> Result<u64, ServiceError> {
     let unparsed = |error| refused(format!("the stated intent's execute does not parse: {error:?}"));
     let executes = transaction
@@ -70,7 +70,8 @@ mod tests {
             accounts: &[],
             chain_len: AccountCount::new(0),
             supplied: &[],
-            nested: &[0; 5],
+            nested_call: &[],
+            builder_program_data: AccountCount::new(0),
         };
         let args = ExecuteArgsView {
             steps: rent_caps.iter().map(step).collect(),

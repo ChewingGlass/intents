@@ -33,37 +33,31 @@ pub struct Proposer<'a> {
 }
 
 impl Proposer<'_> {
-    /// Proposes `intent` at the multisig's next index, with the vault as its signer. The vote's
-    /// output intent is the proposed intent, which the vault pays for.
+    /// Proposes `intent` at the multisig's next index, with the vault as its signer. A vote
+    /// states the stored `execute` that it approves.
     pub fn propose(&self, intent: &RegistryIntent) -> Result<(), String> {
         let registry = self.actor.action(intent.interface)?;
         let vault = Value::from(base58(&self.multisig.vault));
         let mut inputs = intent.inputs.clone();
-        inputs.insert(intent.signer.to_owned(), vault.clone());
+        inputs.insert(intent.signer.to_owned(), vault);
         let stated =
             json!({ "interface": registry.interface, "implementation": registry.implementation, "inputs": inputs });
 
-        let proposal = self
-            .actor
-            .intent(&self.actor.action("multisig.propose")?, self.inputs(&[("transaction", stated.clone())]))?;
+        let proposal =
+            self.actor.intent(&self.actor.action("multisig.propose")?, self.inputs(&[("transaction", stated)]))?;
         let index = proposal.pointer("/inputs/transactionIndex").cloned().ok_or("the proposal has no index")?;
-        let sent = self.actor.send(proposal, &[], &[])?;
+        let sent = self.actor.send(proposal, None, &[])?;
         println!("  proposed as transaction {index}: {}\n    {}", sent.signature, sent.message);
 
         if !self.execute {
             return Ok(());
         }
 
-        let mut output_intent = stated;
-
-        if let Some(fields) = output_intent.as_object_mut() {
-            fields.insert("rentPayer".to_owned(), vault);
-        }
-
         for vote in ["multisig.approve", "multisig.execute"] {
             let action = self.actor.action(vote)?;
             let intent = self.actor.intent(&action, self.inputs(&[("transactionIndex", index.clone())]))?;
-            let sent = self.actor.send(intent, core::slice::from_ref(&output_intent), &[])?;
+            let stored = self.actor.stored_execute(&action, &intent)?;
+            let sent = self.actor.send(intent, Some(&stored), &[])?;
             println!("  {vote}: {}", sent.signature);
         }
 

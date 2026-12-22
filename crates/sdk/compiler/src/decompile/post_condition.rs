@@ -51,10 +51,8 @@ fn arguments(
                 | ValueRef::Address(_)
                 | ValueRef::ImplementationAddress(_)
                 | ValueRef::Bumps(_)
-                | ValueRef::IntentInterface(_)
-                | ValueRef::IntentImplementation(_)
                 | ValueRef::ImplementationInput(_)
-                | ValueRef::StatedBuild(_) => names.value(value)?,
+                | ValueRef::NestedCall(_) => names.value(value)?,
             };
 
             Ok((arg.key.to_owned(), Value::from(value)))

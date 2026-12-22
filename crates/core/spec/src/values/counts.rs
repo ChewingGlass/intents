@@ -28,9 +28,7 @@ impl Counts {
 
         let exists = match value {
             ValueRef::None(_) | ValueRef::Payer(_) => true,
-            ValueRef::Input(input) | ValueRef::IntentInterface(input) | ValueRef::IntentImplementation(input) => {
-                below_known(input.into(), self.inputs)
-            }
+            ValueRef::Input(input) => below_known(input.into(), self.inputs),
             ValueRef::ImplementationInput(input) => below(input.into(), self.implementation_inputs),
             ValueRef::Output(output) => below_known(output.into(), self.outputs),
             ValueRef::Account(account) => below(account.into(), self.accounts),
@@ -38,7 +36,7 @@ impl Counts {
             ValueRef::Literal(literal) => below(literal.into(), self.literals),
             ValueRef::ImplementationAddress(address) => below(address.into(), self.implementation_addresses),
             ValueRef::ImplementationLiteral(literal) => below(literal.into(), self.implementation_literals),
-            ValueRef::Bumps(_) | ValueRef::StatedBuild(_) => self.bumps,
+            ValueRef::Bumps(_) | ValueRef::NestedCall(_) => self.bumps,
         };
 
         if !exists {

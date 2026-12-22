@@ -69,7 +69,6 @@ impl Build {
             .and_then(|display| compile_template(&display, &names, &mut self.sink));
         let inputs: Vec<InputV1> = drafts.iter().map(|draft| self.encode_input(draft, &names)).collect();
         let mut sources = self.sources(reads, &drafts, &output_drafts, &names, catalog);
-        let intent_checks = self.intent_checks(&output_drafts, read);
         let output_mints = self.amount_mints(&output_drafts, &names);
         let landed_mints = self.amount_mints(&landed_drafts, &names);
         self.check_landed_units(&landed_drafts);
@@ -98,7 +97,6 @@ impl Build {
             suggestions: suggestions.as_ref(),
             input_kinds: &input_kinds,
             sources: &sources,
-            intent_checks: &intent_checks,
             keywords: &keywords,
         };
 
@@ -499,19 +497,16 @@ fn read_output<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<OutputDraft<'v>> 
     let amount_unit = object.field("display").and_then(|display| read_display(&display, sink));
     let label_kind = object.field("labelKind").and_then(|kind| read_label_kind(&kind, sink));
     let optional = object.field("optional").and_then(|optional| optional.bool(sink)).unwrap_or(false);
-    let (output_intent, check) = match object.field("builds") {
-        Some(builds) => (None, super::intent_checks::read_check(builds, object.field("rentPayer"), sink)),
-        None => (object.field("from"), None),
-    };
+    let output_intent = object.field("from");
     object.finish(sink);
 
     let display = amount_unit.zip(name_node).map(|(unit, name)| AmountDisplay { name_pointer: name.pointer, unit });
     let field = Field { name: name?, shape: Shape { value_type: value_type?, optional } };
 
-    Some(OutputDraft { field, output_intent, check, display, label_kind })
+    Some(OutputDraft { field, output_intent, display, label_kind })
 }
 
-/// A read's `intent` output holds a stated intent's document, which a client takes as an output intent.
+/// A read's `intent` output holds a stated intent's document.
 fn read_output_type(draft: OutputDraft<'_>, read: bool) -> OutputDraft<'_> {
     let value_type = draft.field.shape.value_type;
 

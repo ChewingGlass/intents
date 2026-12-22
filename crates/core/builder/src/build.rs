@@ -93,8 +93,7 @@ struct IndexedAccount {
 enum Mode {
     /// Scratch is account `scratch_index` of the instruction, its last.
     Staged { scratch: AccountView, scratch_index: u8 },
-    /// The rent payer is the last account. The result names its address in place of the
-    /// placeholder, so the caller runs each instruction as it is.
+    /// The rent payer is the last account.
     Executed { rent_payer: Address, program: Address },
 }
 
@@ -129,11 +128,6 @@ impl<'a> Build<'a> {
         let (extra, signing) = passed.split_at(extra_count);
         let signing = signing.iter().map(|account| *account.address()).collect();
 
-        let rent_payer = match mode {
-            Mode::Staged { .. } => RENT_PAYER,
-            Mode::Executed { rent_payer, .. } => rent_payer,
-        };
-
         let bumps = match mode {
             Mode::Staged { .. } if !stated_bumps.is_empty() => return Err(BuildError::WrongBumps),
             Mode::Staged { .. } => StatedBytes::Found(alloc::vec![signing_count]),
@@ -144,7 +138,7 @@ impl<'a> Build<'a> {
             mode,
             accounts: PassedAccounts { implementation_accounts, named, extra },
             requested: Vec::new(),
-            section: Section::new(rent_payer, signing),
+            section: Section::new(signing),
             outputs: Vec::new(),
             bumps,
         })
@@ -280,10 +274,10 @@ impl<'a> Build<'a> {
                     return write_pointed(account.view, account.index, ResultKind::Built, &result);
                 }
 
-                let result = match result.len() <= MAX_RETURN_DATA {
-                    true => result,
-                    false => layout::hashed(&self.section, &self.outputs)?,
-                };
+                if result.len() > MAX_RETURN_DATA {
+                    return Err(BuildError::TooLarge);
+                }
+
                 set_return_data(&result);
 
                 Ok(())

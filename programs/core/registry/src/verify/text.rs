@@ -20,16 +20,17 @@ use crate::error::RegistryError;
 use crate::intent_args::LabelHints;
 use crate::state::labels::{self, LabelsAccount};
 use crate::state::organization::OrganizationV1;
+use crate::state::scope::ScopeAccount;
 use crate::state::{created, spec_address, MaybeCreated};
 use crate::verify::chain::PassedAccounts;
-use crate::verify::nested::{NestedIntentAccounts, UncheckedOutputs};
-use crate::verify::stated::StatedText;
+use crate::verify::nested::{self, NestedCall, NestedRules};
 
-/// What one step's part renders from. The principal's book labels every message of the step, the
-/// nested ones too, as the planner renders them.
+/// What one step's part renders from. The principal's book labels the step's message and its nested
+/// text, as the planner renders them.
 pub(super) struct StepPart<'s, 'a> {
     pub recipe: &'s Recipe<'a>,
-    pub nested: &'s NestedIntentAccounts<'a>,
+    pub nested: Option<&'s NestedCall<'a>>,
+    pub scope: &'s ScopeAccount,
     pub outputs: &'s [u8],
     pub labels: Option<&'s LabelHints<'s>>,
     pub principal: &'s SpecAddress,
@@ -51,7 +52,7 @@ struct RentPayment {
 
 impl StepPart<'_, '_> {
     /// The step's part, with the `Rent:` line when `rent_payer` is the principal and `rent_cap` is
-    /// not zero. The output intents are checked with `Refused`, as the scope requires.
+    /// not zero.
     #[inline(never)]
     pub fn render(&self, rent_payer: &SpecAddress, rent_cap: u64) -> Result<RenderedStep> {
         let chain = PassedAccounts::borrow(self.text_accounts)?;
@@ -61,18 +62,14 @@ impl StepPart<'_, '_> {
         let principal_label =
             book.iter().find(|name| name.address == *self.principal).map(|name| printed_text(&name.label));
         let labeled: Vec<Name> = book.into_iter().chain(names(self.recipe, &chain)?).collect();
-        let intents =
-            self.nested.check_output_intents(self.recipe, self.outputs, &labeled, UncheckedOutputs::Refused)?;
-        let stated_intent = self
-            .nested
-            .check_stated(self.recipe, StatedText::Rendered { names: &labeled, text_accounts: self.text_accounts })?;
+        nested::check(self.recipe, self.outputs, self.nested, NestedRules::Rendered(self.scope))?;
+        let nested = self.nested.map(|nested| nested.text(&labeled, self.text_accounts)).transpose()?;
         let organization = organization_name(self.text_accounts, &self.recipe.implementation().id().publisher)?;
         let values = Values {
             recipe: self.recipe,
             chain: &chain,
             outputs: self.outputs,
-            intents: &intents,
-            stated_intent: stated_intent.as_deref(),
+            nested: nested.as_deref(),
             names: &labeled,
         };
         let part = values.message(&organization).map_err(not_rendered)?.text();

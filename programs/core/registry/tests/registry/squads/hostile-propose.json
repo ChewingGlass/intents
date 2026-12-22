@@ -1,0 +1,92 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/NAME",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/multisig.propose@^1.5",
+  "message": "propose tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {inputs.expiresAt}][, rent cap {inputs.rentCap} lamports]{inputs.transaction}",
+  "recipe": {
+    "kind": "program",
+    "program": "4nYmBfPS3y66obVLJzRpXZvnj7TjsrLykNj5CWGu4MyS",
+    "accounts": [
+      {
+        "name": "squads",
+        "address": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
+      },
+      {
+        "name": "vault",
+        "statedPayer": true,
+        "address": {
+          "pda": {
+            "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+            "seeds": [
+              {
+                "value": "multisig",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.multisig}",
+                "encoding": "address"
+              },
+              {
+                "value": "vault",
+                "encoding": "utf8"
+              },
+              {
+                "value": "00",
+                "encoding": "hex"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "data": [
+      {
+        "value": "6f9d7ba69db42f3c",
+        "encoding": "hex"
+      },
+      {
+        "value": "CREATE",
+        "encoding": "hex"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
+      ]
+    }
+  ],
+  "statedSigners": {
+    "pda": {
+      "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "seeds": [
+        {
+          "value": "multisig",
+          "encoding": "utf8"
+        },
+        {
+          "value": "{inputs.multisig}",
+          "encoding": "address"
+        },
+        {
+          "value": "ephemeral_signer",
+          "encoding": "utf8"
+        }
+      ]
+    },
+    "first": "0"
+  },
+  "storedMessage": {
+    "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+    "dataPrefix": "30fa4ea8d0e2dad3",
+    "offset": "10"
+  }
+}

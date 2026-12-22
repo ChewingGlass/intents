@@ -1,38 +1,46 @@
-//! A proposal stores a check before the intent's instructions (`DESIGN.md`, 4.7.1), and Squads runs
-//! it whenever it executes the transaction, through intents or not. Each test changes one part of a
-//! stored transaction that the propose builder wrote and stores it again, as anyone who can propose
-//! could.
+//! A proposal stores one instruction, the registry's `execute` of the intent (`DESIGN.md`, 4.7.1).
+//! Squads calls it whenever it executes the transaction, through intents or not, so `execute` builds
+//! and checks the intent then.
 
 use anchor_v2_testing::{Keypair, Signer};
 use intents_engine::MessageInstruction;
 use intents_message::MessageKey;
 use intents_spec::{AccountRole, Address as SpecAddress};
 use intents_squads::{VaultTransaction, ALL_PERMISSIONS};
-use squads_builder_layout::{squads_message, ExpandedCheck, StoredSegment};
+use registry::RegistryError;
+use squads_builder_layout::squads_message;
 
 use super::*;
 use crate::svm::send_plan;
 
 /// A member proposes the transfer of 1 SOL at the next index, and the stored message that the
 /// proposal holds.
-fn proposed(setup: &mut Setup, member: &Keypair) -> Result<Compact, Failure> {
+pub(super) fn proposed(setup: &mut Setup, member: &Keypair) -> Result<Compact, Failure> {
     let plan = propose_plan(setup, &member.pubkey())?;
     send_plan(&mut setup.svm, &plan, &[member])?;
 
     Compact::of_plan(&plan)
 }
 
-/// The proposer stores `message` at `index` with one ephemeral signer, and approves it.
-pub(super) fn store_and_approve(setup: &mut Setup, index: u64, message: &Compact) -> Result<(), Failure> {
+/// The proposer stores `message` at `index`, with an active proposal.
+pub(super) fn store(setup: &mut Setup, index: u64, message: &Compact) -> Result<(), Failure> {
     let multisig = spec_address(&setup.multisig);
     let proposer = spec_address(&setup.proposer.pubkey());
     let stored = VaultTransaction { multisig: &multisig, index, proposer: &proposer, instructions: &[] };
-    let encoded = message.encode(&[spec_address(&setup.vault), message.binding(index, setup)?])?;
-    let mut instructions = stored.create_encoded(&encoded, 1).map_err(failure)?;
-    instructions.push(squads::approve(&multisig, index, &proposer).map_err(failure)?);
+    let encoded = message.encode(&[spec_address(&setup.vault)])?;
+    let instructions = stored.create_encoded(&encoded, 0).map_err(failure)?;
     let signer = setup.proposer.insecure_clone();
 
     send(&mut setup.svm, &signer, &instructions, &[&signer])
+}
+
+/// [`store`], and the proposer approves it.
+pub(super) fn store_and_approve(setup: &mut Setup, index: u64, message: &Compact) -> Result<(), Failure> {
+    store(setup, index, message)?;
+    let proposer = setup.proposer.insecure_clone();
+    let approve = squads::approve(&spec_address(&setup.multisig), index, &spec_address(&proposer.pubkey()));
+
+    send(&mut setup.svm, &proposer, &[approve.map_err(failure)?], &[&proposer])
 }
 
 /// Executes the transaction at `index` directly through Squads, with no intent.
@@ -42,27 +50,30 @@ pub(super) fn execute_directly(
     message: &Compact,
     member: &Keypair,
 ) -> Result<(), Failure> {
-    let keys = message.keys_for(&[spec_address(&setup.vault), message.binding(index, setup)?])?;
+    let keys = message.keys_for(&[spec_address(&setup.vault)])?;
     let execute = squads::execute(&spec_address(&setup.multisig), index, &spec_address(&member.pubkey()), &keys)
         .map_err(failure)?;
 
     send(&mut setup.svm, member, &[execute], &[member])
 }
 
-/// The outputs of the `multisig.storedIntent` read of the transaction at `index`, which loads the
-/// keys of each lookup table that the message names.
+/// The outputs of the `multisig.storedIntent` read.
 pub(super) struct StoredRead {
     pub(super) intent: Vec<u8>,
-    pub(super) rent_payer: SpecAddress,
-    pub(super) instructions_hash: [u8; 32],
+    /// The instruction data of the stored `execute`.
+    pub(super) execute: Vec<u8>,
 }
 
-pub(super) fn stored_read(setup: &Setup, index: u64) -> Result<StoredRead, Failure> {
+/// The read of the transaction at `index`, which loads the keys of each lookup table that the
+/// message names. `None` when the read refuses the message as unchecked.
+pub(super) fn stored_read(setup: &Setup, index: u64) -> Result<Option<StoredRead>, Failure> {
     let definitions = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass");
-    let definition = |path: &str| std::fs::read_to_string(format!("{definitions}/{path}.json")).map_err(failure_of);
+    let definition = |path: &str| {
+        std::fs::read_to_string(format!("{definitions}/{path}.json")).map_err(|error| failure(error.to_string()))
+    };
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^2",
-             "implementation": "chewing.glass/squads.v4.storedIntent@^2",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^3",
+             "implementation": "chewing.glass/squads.v4.storedIntent@^3",
              "inputs": {{ "multisig": "{}", "transactionIndex": "{index}" }} }}"#,
         setup.multisig,
     );
@@ -75,15 +86,17 @@ pub(super) fn stored_read(setup: &Setup, index: u64) -> Result<StoredRead, Failu
         &setup.proposer.pubkey(),
     )
     .map_err(failure)?;
-    let outputs = intents_program_testing::read(&setup.svm, &documents).map_err(failure)?.result.outputs;
+
+    let outputs = match intents_program_testing::read(&setup.svm, &documents) {
+        Ok(read) => read.result.outputs,
+        Err(refused) if refused.contains("unchecked") => return Ok(None),
+        Err(refused) => return Err(failure(refused)),
+    };
     let short = || failure("the read's outputs end too soon".to_owned());
     let (intent, rest) = borsh_vec(&outputs).ok_or_else(short)?;
-    let (rent_payer, rest) = rest.split_first_chunk::<32>().ok_or_else(short)?;
-    let (hash, _) = borsh_vec(rest).ok_or_else(short)?;
-    let instructions_hash = <[u8; 32]>::try_from(hash).map_err(|_| short())?;
-    let (intent, rent_payer) = (intent.to_vec(), *rent_payer);
+    let (execute, _) = borsh_vec(rest).ok_or_else(short)?;
 
-    Ok(StoredRead { intent, rent_payer: SpecAddress(rent_payer), instructions_hash })
+    Ok(Some(StoredRead { intent: intent.to_vec(), execute: execute.to_vec() }))
 }
 
 /// A borsh `Vec<u8>` from the front of `bytes`, and the bytes after it.
@@ -93,13 +106,19 @@ fn borsh_vec(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     rest.split_at_checked(usize::try_from(u32::from_le_bytes(*len)).ok()?)
 }
 
-/// The intent that the stored transaction at `index` holds for a vote's output intent.
-pub(super) fn stored_intent(setup: &Setup, index: u64) -> Result<Vec<u8>, Failure> {
-    Ok(stored_read(setup, index)?.intent)
+/// The stored `execute` of the transaction at `index`.
+fn stored(setup: &Setup, index: u64) -> Result<StoredRead, Failure> {
+    stored_read(setup, index)?.ok_or_else(|| failure("the transaction stores no `execute`".to_owned()))
 }
 
-fn failure_of(error: impl std::fmt::Display) -> Failure {
-    failure(error.to_string())
+/// The intent that the stored transaction at `index` holds.
+pub(super) fn stored_intent(setup: &Setup, index: u64) -> Result<Vec<u8>, Failure> {
+    Ok(stored(setup, index)?.intent)
+}
+
+/// The instruction data of the `execute` that the transaction at `index` stores.
+pub(super) fn stored_execute(setup: &Setup, index: u64) -> Result<Vec<u8>, Failure> {
+    Ok(stored(setup, index)?.execute)
 }
 
 /// The registry and the Squads builder both number their errors from 6000, so a test names the
@@ -108,213 +127,91 @@ pub(super) fn failed_in(failed: &Failure, program: &Address) -> bool {
     failed.to_string().contains(&format!("Program {program} failed"))
 }
 
+/// The proposal of `transfer` at the next index, which the member approves.
+pub(super) fn proposed_and_approved(
+    setup: &mut Setup,
+    member: &Keypair,
+    transfer: Transfer,
+    options: &ProposalOptions,
+) -> Result<Compact, Failure> {
+    let plan = propose_transfer(setup, &member.pubkey(), transfer, options)?;
+    send_plan(&mut setup.svm, &plan, &[member])?;
+    let vote = vote_plan(setup, Vote::Approve, NEXT_INDEX, &member.pubkey())?;
+    send_plan(&mut setup.svm, &vote, &[member])?;
+
+    Compact::of_plan(&plan)
+}
+
 #[test]
 fn a_vote_says_that_the_registry_checks_a_proposed_transaction_when_it_runs() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    proposed(&mut setup, &member).unwrap();
-
-    let output_intent = output_intent_documents(&setup, Transfer::Static, SOL).unwrap();
-    assert_eq!(stored_intent(&setup, NEXT_INDEX).unwrap(), output_intent.intent);
-
-    let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
-    let expected = setup.transfer_block(CHECKED);
-    assert!(vote.message.contains(&expected), "{}", vote.message);
-}
-
-/// The read names the hash of the stored instructions, so a reader that builds the stated intent
-/// finds a transfer of 2 SOL under the stated intent of 1 SOL.
-#[test]
-fn the_read_tells_whether_the_stated_intent_builds_the_stored_instructions() {
-    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    let mut message = proposed(&mut setup, &member).unwrap();
-    let transfer = |lamports: u64| [&2u32.to_le_bytes()[..], &lamports.to_le_bytes()].concat();
-    let changed = message.instructions.iter_mut().filter(|instruction| instruction.data == transfer(SOL));
-    changed.for_each(|instruction| instruction.data = transfer(2 * SOL));
-    let message = message.at_index(NEXT_INDEX + 1, &setup).unwrap();
-    store_and_approve(&mut setup, NEXT_INDEX + 1, &message).unwrap();
-
-    let output_intent = output_intent_documents(&setup, Transfer::Static, SOL).unwrap();
-    let builds = |index: u64| {
-        let read = stored_read(&setup, index).unwrap();
-        assert_eq!(read.intent, output_intent.intent);
-        assert_eq!(read.rent_payer, spec_address(&setup.vault));
-        let stated = output_intent.as_output_intent(read.rent_payer);
-
-        intents_program_testing::check_stated(
-            &setup.svm,
-            &stated,
-            read.instructions_hash,
-            spec_address(&setup.proposer.pubkey()),
-        )
-        .unwrap()
-    };
-
-    assert!(builds(NEXT_INDEX));
-    assert!(!builds(NEXT_INDEX + 1));
-}
-
-/// Squads runs the check when a member executes from any client.
-#[test]
-fn squads_runs_the_check_when_a_member_executes_directly() {
-    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
     let message = proposed(&mut setup, &member).unwrap();
+
+    let transfer = stated_transfer(&setup, Transfer::Static, SOL).unwrap();
+    assert_eq!(stored_intent(&setup, NEXT_INDEX).unwrap(), transfer.intent);
+    assert_eq!(stored_execute(&setup, NEXT_INDEX).unwrap(), message.execute_data().unwrap());
+
     let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
-    send_plan(&mut setup.svm, &vote, &[&member]).unwrap();
+    assert!(vote.message.contains(&setup.transfer_block()), "{}", vote.message);
+}
+
+/// Squads calls `execute` when a member executes from any client.
+#[test]
+fn squads_runs_the_stored_execute_when_a_member_executes_directly() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    let message = proposed_and_approved(&mut setup, &member, Transfer::Static, &ProposalOptions::default()).unwrap();
 
     execute_directly(&mut setup, NEXT_INDEX, &message, &member).unwrap();
     assert_eq!(lamports(&setup.svm, &setup.to), SOL);
 }
 
 /// The pause authority pauses the stored transfer's implementation after the proposal and the
-/// approval. The stored check passes the transfer's index accounts to `begin_inner_intent` when
-/// Squads executes, so the execution refuses, and it runs once the implementation is unpaused.
+/// approval. `execute` reads the transfer's index accounts when Squads calls it, so the execution
+/// fails, and it runs once the implementation is unpaused.
 #[test]
 fn a_definition_paused_after_the_proposal_stops_its_execution() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    let message = proposed(&mut setup, &member).unwrap();
-    let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
-    send_plan(&mut setup.svm, &vote, &[&member]).unwrap();
+    let message = proposed_and_approved(&mut setup, &member, Transfer::Static, &ProposalOptions::default()).unwrap();
 
     let pauser = crate::svm::pause_authority();
-    let index = setup.organization.index(intents_spec::wire::DocumentKind::Implementation, Transfer::Static.name());
+    let index = setup.organization.index(DocumentKind::Implementation, Transfer::Static.name());
     let pause = crate::client::set_definition_paused(&pauser.pubkey(), &index, true);
     crate::svm::send(&mut setup.svm, &[pause], &[&pauser]).unwrap();
 
     let refused = execute_directly(&mut setup, NEXT_INDEX, &message, &member).unwrap_err();
-    assert!(refused.is(registry::RegistryError::DefinitionPaused), "{refused}");
+    assert!(refused.is(RegistryError::DefinitionPaused), "{refused}");
     assert_eq!(lamports(&setup.svm, &setup.to), 0);
 
     let pause_admin = crate::svm::pause_admin();
-    crate::svm::send(
-        &mut setup.svm,
-        &[crate::client::set_definition_paused(&pause_admin.pubkey(), &index, false)],
-        &[&pause_admin],
-    )
-    .unwrap();
+    let unpause = crate::client::set_definition_paused(&pause_admin.pubkey(), &index, false);
+    crate::svm::send(&mut setup.svm, &[unpause], &[&pause_admin]).unwrap();
     execute_directly(&mut setup, NEXT_INDEX, &message, &member).unwrap();
     assert_eq!(lamports(&setup.svm, &setup.to), SOL);
 }
 
-/// Someone funds the binding signer before the execution. The registry writes the guards only to a
-/// binding signer with no lamports, so the first stored check moves them to the vault.
+/// The stored intent states a transfer of 1 SOL, and its implementation sends 2 SOL. The declared
+/// outflow is 1 SOL, so `execute` fails, from any client.
 #[test]
-fn a_funded_binding_signer_still_executes_and_the_vault_keeps_the_lamports() {
+fn the_stored_execute_refuses_an_intent_that_moves_more_than_its_outflow() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    let message = proposed(&mut setup, &member).unwrap();
-    let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
-    send_plan(&mut setup.svm, &vote, &[&member]).unwrap();
+    let message = proposed_and_approved(&mut setup, &member, Transfer::Overdrawn, &ProposalOptions::default()).unwrap();
 
-    let binding = solana(&message.binding(NEXT_INDEX, &setup).unwrap());
-    let dust = setup.svm.minimum_balance_for_rent_exemption(0);
-    setup.svm.airdrop(&binding, dust).unwrap();
-    let vault_before = lamports(&setup.svm, &setup.vault);
-
-    let execute = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey()).unwrap();
-    send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
-
-    assert_eq!(lamports(&setup.svm, &setup.to), SOL);
-    assert_eq!(lamports(&setup.svm, &binding), 0);
-    assert_eq!(lamports(&setup.svm, &setup.vault), vault_before + dust - SOL);
-}
-
-/// The stored intent states a transfer of 1 SOL, and its implementation sends 2 SOL. The check
-/// passes, because the implementation builds those instructions. The guards that the check writes
-/// bound the vault's outflow to 1 SOL, so `end_intent` fails the execution, from any client.
-#[test]
-fn the_guards_refuse_a_stored_intent_that_moves_more_than_its_outflow() {
-    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    let plan = propose_plan_of(&setup, &member.pubkey(), Transfer::Overdrawn).unwrap();
-    send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
-    let message = Compact::of_plan(&plan).unwrap();
-    let vote = vote_plan_of(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey(), Transfer::Overdrawn).unwrap();
-    send_plan(&mut setup.svm, &vote, &[&member]).unwrap();
-
-    let refused = vote_plan_of(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey(), Transfer::Overdrawn);
-    assert!(refused.is_err_and(|failed| failed.error.contains("postcondition: Violated")));
+    let refused = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey());
+    assert!(refused.is_err_and(|failed| failed.error.contains("Violated")));
 
     let failed = execute_directly(&mut setup, NEXT_INDEX, &message, &member).unwrap_err();
-    assert!(failed.is(registry::RegistryError::PostconditionFailed) && failed_in(&failed, &registry::ID), "{failed}");
-    assert!(failed.to_string().contains("postcondition: Violated"), "{failed}");
-    assert_eq!(lamports(&setup.svm, &setup.to), 0);
-}
-
-/// The stored transfer sends 2 SOL, and its check states the intent of 1 SOL.
-#[test]
-fn the_check_refuses_an_instruction_that_its_intent_does_not_build() {
-    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    let mut message = proposed(&mut setup, &member).unwrap();
-    let transfer = |lamports: u64| [&2u32.to_le_bytes()[..], &lamports.to_le_bytes()].concat();
-    let changed = message.instructions.iter_mut().filter(|instruction| instruction.data == transfer(SOL));
-    changed.for_each(|instruction| instruction.data = transfer(2 * SOL));
-
-    let message = message.at_index(NEXT_INDEX + 1, &setup).unwrap();
-    store_and_approve(&mut setup, NEXT_INDEX + 1, &message).unwrap();
-    let failed = execute_directly(&mut setup, NEXT_INDEX + 1, &message, &member).unwrap_err();
-
-    assert!(failed.is(registry::RegistryError::WrongInstruction) && failed_in(&failed, &registry::ID), "{failed}");
-    assert_eq!(lamports(&setup.svm, &setup.to), 0);
-}
-
-/// A second transaction of the vault stores the first one's check, which reads the first
-/// transaction's account, and a transfer of 2 SOL. Only the second transaction's ephemeral signer
-/// signs while it runs, so the check finds that it reads another transaction.
-#[test]
-fn a_check_cannot_read_another_transaction_of_the_vault() {
-    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    let honest = proposed(&mut setup, &member).unwrap();
-    let mut message = honest.clone();
-    let transfer = |lamports: u64| [&2u32.to_le_bytes()[..], &lamports.to_le_bytes()].concat();
-    message.instructions.iter_mut().filter(|instruction| instruction.data == transfer(SOL)).for_each(|instruction| {
-        instruction.data = transfer(2 * SOL);
-    });
-    let substituted = message.with_binding(NEXT_INDEX + 1, &setup).unwrap();
-
-    store_and_approve(&mut setup, NEXT_INDEX + 1, &substituted).unwrap();
-    let failed = execute_directly(&mut setup, NEXT_INDEX + 1, &substituted, &member).unwrap_err();
-
-    assert!(failed.is(squads_builder::VerifyError::NotBound) && failed_in(&failed, &squads_builder::ID), "{failed}");
-    assert_eq!(lamports(&setup.svm, &setup.to), 0);
-}
-
-/// The check names another position, so it covers no segment: a vote to execute refuses the
-/// transaction, and Squads cannot execute it.
-#[test]
-fn a_vote_and_the_execution_refuse_a_check_at_another_position() {
-    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    let message = proposed(&mut setup, &member).unwrap();
-    let moved = message.with_check(|check| check.at = 1).unwrap().at_index(NEXT_INDEX + 1, &setup).unwrap();
-    store_and_approve(&mut setup, NEXT_INDEX + 1, &moved).unwrap();
-
-    let refused = vote_plan(&setup, Vote::Execute, NEXT_INDEX + 1, &member.pubkey()).unwrap_err();
-    assert!(refused.to_string().contains("uncovered"), "{refused}");
-
-    let failed = execute_directly(&mut setup, NEXT_INDEX + 1, &moved, &member).unwrap_err();
-    assert!(failed.is(squads_builder::VerifyError::Uncovered) && failed_in(&failed, &squads_builder::ID), "{failed}");
-}
-
-/// The check states the recipient as readonly, which the transfer's builder does not, so the
-/// registry refuses the instruction.
-#[test]
-fn the_check_refuses_roles_that_differ_from_the_builders() {
-    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    let message = proposed(&mut setup, &member).unwrap();
-    let readonly = message.with_check(|check| check.roles[1] = u8::from(AccountRole::Readonly)).unwrap();
-    let readonly = readonly.at_index(NEXT_INDEX + 1, &setup).unwrap();
-    store_and_approve(&mut setup, NEXT_INDEX + 1, &readonly).unwrap();
-
-    let failed = execute_directly(&mut setup, NEXT_INDEX + 1, &readonly, &member).unwrap_err();
-    assert!(failed.is(registry::RegistryError::WrongInstruction) && failed_in(&failed, &registry::ID), "{failed}");
+    assert!(failed.is(RegistryError::PostconditionFailed) && failed_in(&failed, &registry::ID), "{failed}");
     assert_eq!(lamports(&setup.svm, &setup.to), 0);
 }
 
 /// The proposer's expiry: the proposal and a vote name it, and once it passes a vote refuses the
-/// transaction and the registry refuses its check.
+/// transaction and the stored `execute` refuses to run.
 #[test]
-fn the_check_refuses_to_run_after_the_proposers_expiry() {
+fn the_stored_execute_refuses_to_run_after_the_proposers_expiry() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
     let now = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).unwrap();
     let expires_at = now + 3_600;
-    let expiry = format!(", expiry {expires_at}{}", setup.transfer_block(CHECKED));
+    let expiry = format!(", expiry {expires_at}{}", setup.transfer_block());
 
     let options = ProposalOptions { expires_at: Some(expires_at), ..ProposalOptions::default() };
     let plan = propose_transfer(&setup, &member.pubkey(), Transfer::Static, &options).unwrap();
@@ -334,7 +231,7 @@ fn the_check_refuses_to_run_after_the_proposers_expiry() {
     assert!(refused.to_string().contains("expired"), "{refused}");
 
     let failed = execute_directly(&mut setup, NEXT_INDEX, &message, &member).unwrap_err();
-    assert!(failed.is(registry::RegistryError::IntentExpired) && failed_in(&failed, &registry::ID), "{failed}");
+    assert!(failed.is(RegistryError::IntentExpired) && failed_in(&failed, &registry::ID), "{failed}");
     assert_eq!(lamports(&setup.svm, &setup.to), 0);
 }
 
@@ -370,12 +267,6 @@ pub(super) struct CompactInstruction {
     pub(super) program: u8,
     pub(super) accounts: Vec<u8>,
     pub(super) data: Vec<u8>,
-}
-
-/// A stored check's fields, owned so a test can change them.
-struct OwnedCheck {
-    at: u8,
-    roles: Vec<u8>,
 }
 
 impl Compact {
@@ -471,70 +362,19 @@ impl Compact {
             .collect()
     }
 
-    /// The binding signer of the transaction at `index`.
-    pub(super) fn binding(&self, index: u64, setup: &Setup) -> Result<SpecAddress, Failure> {
-        let transaction = squads::transaction_address(&spec_address(&setup.multisig), index).map_err(failure)?;
+    /// The one instruction of a proposal's message, which holds the stored `execute`.
+    pub(super) fn execute_data(&self) -> Result<&[u8], Failure> {
+        let [execute] = &self.instructions[..] else { return Err(failure("not one instruction".to_owned())) };
 
-        squads::ephemeral_signer_address(&transaction, 0).map_err(failure)
+        Ok(&execute.data)
     }
 
-    /// The message with each check reading the transaction at `index`, and its binding signer.
-    pub(super) fn at_index(&self, index: u64, setup: &Setup) -> Result<Self, Failure> {
-        let multisig = spec_address(&setup.multisig);
-        let [from, to] = [NEXT_INDEX, index].map(|index| squads::transaction_address(&multisig, index));
-        let [from, to] = [from.map_err(failure)?, to.map_err(failure)?];
-        self.renamed(&from, &to)?.with_binding(index, setup)
-    }
+    /// The message whose first instruction has `data`.
+    pub(super) fn with_data(&self, data: Vec<u8>) -> Self {
+        let mut message = self.clone();
+        message.instructions.iter_mut().take(1).for_each(|instruction| instruction.data.clone_from(&data));
 
-    /// The message with the binding signer of the proposal's transaction replaced by the one of the
-    /// transaction at `index`, so Squads signs for it there.
-    fn with_binding(&self, index: u64, setup: &Setup) -> Result<Self, Failure> {
-        self.renamed(&self.binding(NEXT_INDEX, setup)?, &self.binding(index, setup)?)
-    }
-
-    fn renamed(&self, from: &SpecAddress, to: &SpecAddress) -> Result<Self, Failure> {
-        let rename = |address: SpecAddress| if address == *from { *to } else { address };
-        let keys = self.keys.iter().map(|key| MessageKey { address: rename(key.address), ..*key }).collect();
-
-        self.rewritten(keys, |_| {})
-    }
-
-    /// The message with `change` applied to each check.
-    fn with_check(&self, change: impl Fn(&mut OwnedCheck)) -> Result<Self, Failure> {
-        self.rewritten(self.keys.clone(), change)
-    }
-
-    /// The message with `keys`, and each check changed by `change` and written again against its
-    /// accounts, which it references.
-    fn rewritten(&self, keys: Vec<MessageKey>, change: impl Fn(&mut OwnedCheck)) -> Result<Self, Failure> {
-        let addresses = |keys: &[MessageKey], instruction: &CompactInstruction| -> Result<Vec<SpecAddress>, Failure> {
-            let address = |index: &u8| keys.get(usize::from(*index)).map(|key| key.address);
-
-            instruction.accounts.iter().map(address).collect::<Option<_>>().ok_or_else(|| failure("no key".to_owned()))
-        };
-        let bad = |error: squads_builder_layout::BadStoredCheck| failure(format!("{error:?}"));
-        let instructions = self
-            .instructions
-            .iter()
-            .map(|instruction| {
-                if StoredSegment::of(&instruction.data).is_none() {
-                    return Ok(instruction.clone());
-                }
-
-                let expanded =
-                    ExpandedCheck::read(&instruction.data, &addresses(&self.keys, instruction)?).map_err(bad)?;
-                let mut check = expanded.check().map_err(bad)?;
-                let mut owned = OwnedCheck { at: check.at, roles: check.roles.to_vec() };
-                change(&mut owned);
-                check.at = owned.at;
-                check.roles = &owned.roles;
-                let data = check.write(&addresses(&keys, instruction)?).map_err(bad)?;
-
-                Ok(CompactInstruction { data, ..instruction.clone() })
-            })
-            .collect::<Result<_, Failure>>()?;
-
-        Ok(Self { keys, instructions })
+        message
     }
 }
 

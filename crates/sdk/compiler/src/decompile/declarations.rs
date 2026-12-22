@@ -1,5 +1,5 @@
 //! An implementation's funder slots and account kinds, as `funderSlots` and `accountKinds`,
-//! and its stated signers, as `statedSigners`.
+//! its stated signers, as `statedSigners`, and its stored message, as `storedMessage`.
 
 use intents_spec::AddressSource;
 use intents_spec::{AccountKindV1, FunderSlotV1};
@@ -28,6 +28,16 @@ impl Document<'_, '_> {
         let pda = pda.get("pda").cloned().unwrap_or(Value::Null);
 
         Ok(Some(object([("pda", pda), ("first", Value::from(signers.first_signer_seed.to_string()))])))
+    }
+
+    pub(super) fn stored_message(&self) -> Result<Option<Value>, DecompileError> {
+        let Some(message) = self.view.stored_message()? else { return Ok(None) };
+
+        Ok(Some(object([
+            ("program", Value::from(self.names.value(message.program)?)),
+            ("dataPrefix", Value::from(hex(message.data_prefix))),
+            ("offset", Value::from(message.offset.to_string())),
+        ])))
     }
 
     fn funder_slot(&self, slot: &FunderSlotV1) -> Result<Value, DecompileError> {

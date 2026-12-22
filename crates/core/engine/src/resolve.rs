@@ -30,7 +30,6 @@ pub(crate) struct Addresses {
     /// builder call names as `{builder.bumps}`.
     builder_bumps: [u8; BUILDER_BUMPS_LEN],
     builder_bumps_len: usize,
-    pub(crate) stated_intent: Option<crate::stated::StatedVersions>,
 }
 
 /// A borsh `Vec<u8>` of at most 32 bumps.
@@ -45,7 +44,6 @@ impl Default for Addresses {
             stated: AccountSet::default(),
             builder_bumps: [0; BUILDER_BUMPS_LEN],
             builder_bumps_len: 4,
-            stated_intent: None,
         }
     }
 }

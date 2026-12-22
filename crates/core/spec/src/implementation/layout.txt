@@ -89,5 +89,6 @@
            0   4 name: Text
            4   2 value: Checked<ValueRef, 2>
  276  77 shielded: value
- 353   1 runs: value
- 354   7 reserved: value
+ 353   7 stored_message: value
+ 360   1 runs: value
+ 361   7 reserved: value

@@ -1,131 +1,386 @@
-//! The shapes of the attacks that an audit proved against stored Squads checks, one test each.
-//! Each shape is refused, so a change that lets one through fails here.
+//! Attacks on a stored `execute`, one test each. Each one is refused, so a change that lets one
+//! through fails here.
 //!
-//! | Shape | Refused by |
+//! | Attack | Refused by |
 //! | :-- | :-- |
-//! | An output intent builds the instructions but is not what the checks verify | `begin_intent` of the vote |
-//! | The stored message raises a write that no check states | the vote, the registry's guards |
+//! | The message holds more than one `execute`, or an `execute` of another form | a vote's text says that nothing checks it, and a Vector vote fails |
+//! | The `execute` holds other arguments than a vote's text | the planner, and the registry in the vote |
+//! | A proposal's builder stores another message | the registry in the proposal |
+//! | The stored accounts differ from the arguments | `execute` when it runs |
+#![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic, reason = "the helpers panic like their tests")]
 
 use anchor_v2_testing::{Keypair, Signer};
 use intents_engine::{index_address, version_address};
-use intents_spec::wire::DocumentKind;
-use intents_spec::{AccountRole, Intent};
+use intents_message::MessageKey;
+use intents_spec::invocation::execute_args::{AccountSlot, ExecuteArgsView, StepView};
+use intents_spec::invocation::nested_call::{NestedCallView, NESTED_DOCUMENT_ACCOUNTS};
+use intents_spec::{AccountRole, Intent, EXECUTE as EXECUTE_DISCRIMINATOR};
 use intents_squads::ALL_PERMISSIONS;
+use registry::RegistryError;
 
-use super::checked::{execute_directly, failed_in, store_and_approve, Compact};
+use super::checked::{
+    execute_directly, failed_in, proposed, store, store_and_approve, stored_execute, stored_read, Compact,
+    CompactInstruction,
+};
 use super::*;
 use crate::svm::send_plan;
-use crate::token::{associated_token_account, set_mint, set_token_account};
 
-/// A transfer of `amount` lamports from the vault, proposed at the next index, and the stored
-/// message.
-fn proposed_transfer(setup: &mut Setup, member: &Keypair, amount: u64) -> Result<Compact, Failure> {
-    let inputs = format!(
-        r#"{{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }}"#,
-        setup.vault, setup.to,
-    );
-    let transaction = stated_text("token.transfer", "system.token.transfer", &inputs);
-    let mut catalog = catalog(&setup.organization);
-    catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
-    catalog.compile_implementation(definitions::SYSTEM_TRANSFER).map_err(report)?;
-    let plan = propose(setup, catalog, &transaction, &member.pubkey(), &ProposalOptions::default())?;
-    send_plan(&mut setup.svm, &plan, &[member])?;
+/// A `multisig.propose` whose builder, in the test builder's program, returns a Squads call with any data.
+const HOSTILE_PROPOSE: &str = include_str!("hostile-propose.json");
+/// The test builder has no result account, so a create of more bytes does not fit its return data.
+const RETURNED_CREATE: usize = 900;
+const ANOTHER_RENT_PAYER: &str = "another rent payer";
 
-    Compact::of_plan(&plan)
+fn execute_args(data: &[u8]) -> ExecuteArgsView<'_> {
+    ExecuteArgsView::parse(data.strip_prefix(&EXECUTE_DISCRIMINATOR).unwrap()).unwrap()
+}
+
+/// The instruction data of the plan's `execute`.
+fn execute_of(plan: &Plan) -> &[u8] {
+    &plan.transaction.instructions[plan.intents[0].verify.unwrap()].data
+}
+
+/// A System transfer of `lamports` from the vault to the recipient, whose keys `message` holds.
+fn raw_transfer(setup: &Setup, message: &Compact, lamports: u64) -> CompactInstruction {
+    let position = |address: &Address| {
+        let address = spec_address(address);
+
+        u8::try_from(message.keys().iter().position(|key| key.address == address).unwrap()).unwrap()
+    };
+
+    CompactInstruction {
+        program: position(&Address::default()),
+        accounts: vec![position(&setup.vault), position(&setup.to)],
+        data: [&2u32.to_le_bytes()[..], &lamports.to_le_bytes()].concat(),
+    }
+}
+
+/// Each message that differs from the honest proposal's in its form.
+fn messages_of_another_form(setup: &Setup, honest: &Compact) -> Vec<(&'static str, Compact)> {
+    let data = honest.execute_data().unwrap();
+    let args = execute_args(data);
+    let [step] = args.steps[..] else { panic!("not one step") };
+    let nested_call = NestedCallView { data, accounts: &[] }.bytes().unwrap();
+    let to = u8::try_from(honest.keys().iter().position(|key| key.address == spec_address(&setup.to)).unwrap());
+    let to = to.unwrap();
+
+    let with_calls = |instructions: Vec<CompactInstruction>| Compact { instructions, ..honest.clone() };
+    let with_args = |args: ExecuteArgsView<'_>| honest.with_data(args.instruction_data().unwrap());
+    let with_payer = |payer: usize| {
+        let mut message = honest.clone();
+        message.instructions[0].accounts[payer] = to;
+
+        message
+    };
+    let another_program = {
+        let mut message = honest.clone();
+        let program = u8::try_from(message.keys.len()).unwrap();
+        message.keys.push(MessageKey { address: spec_address(&squads_builder::ID), role: AccountRole::Readonly });
+        message.instructions[0].program = program;
+
+        message
+    };
+    let execute = honest.instructions[0].clone();
+
+    vec![
+        ("a transfer after", with_calls(vec![execute.clone(), raw_transfer(setup, honest, SOL)])),
+        ("a transfer before", with_calls(vec![raw_transfer(setup, honest, SOL), execute.clone()])),
+        ("two executes", with_calls(vec![execute.clone(), execute])),
+        ("another program", another_program),
+        ("two steps", with_args(ExecuteArgsView { steps: vec![step, step], ..args.clone() })),
+        (
+            "an execute of an execute",
+            with_args(ExecuteArgsView { steps: vec![StepView { nested_call: &nested_call, ..step }], ..args.clone() }),
+        ),
+        ("a relay fee", with_args(ExecuteArgsView { relay_fee: Some(1), ..args.clone() })),
+        ("a principal", with_args(ExecuteArgsView { principal: Some(AccountSlot::new(0)), ..args.clone() })),
+        ("a validity window", with_args(ExecuteArgsView { issued_at: 1, ..args.clone() })),
+        (ANOTHER_RENT_PAYER, with_payer(1)),
+    ]
+}
+
+/// The proposer stores a message that is not one `execute` of one step. A vote's text says that
+/// nothing checks it, a vote cannot name the honest `execute` for it, and a Vector vote fails.
+#[test]
+fn a_message_of_another_form_is_unchecked_and_a_vector_vote_on_it_fails() {
+    let mut member = Member::new(Scoping::Open).unwrap();
+    member.propose(NEXT_INDEX).unwrap();
+    let honest = stored_message(&member.squads, NEXT_INDEX).unwrap();
+    let messages = messages_of_another_form(&member.squads, &honest);
+
+    for (index, (form, message)) in (NEXT_INDEX + 1..).zip(&messages) {
+        store(&mut member.squads, index, message).unwrap();
+        assert!(stored_read(&member.squads, index).unwrap().is_none(), "{form}");
+
+        let plan = member.vote_plan(Vote::Approve, index).unwrap();
+        assert!(plan.message.contains(NOT_CHECKED) && !plan.message.contains(CHECKED), "{form}: {}", plan.message);
+
+        let refused = member.land(&plan).unwrap_err();
+        assert!(refused.is(RegistryError::UncheckedOutput), "{form}: {refused}");
+        assert_eq!(proposal_status(&member.squads, index), Some(ACTIVE), "{form}");
+
+        let voter = member.squads.voter;
+        let documents = vote_documents(&member.squads, Vote::Approve, index, &voter).unwrap();
+        let lying = prepare_for_voter(&member.squads, &documents, Some(honest.execute_data().unwrap()));
+        assert!(lying.is_err_and(|failed| failed.error.contains("NestedCallDiffers")), "{form}");
+    }
+}
+
+/// The stored `execute` sends 2 SOL. The text of a vote on it says 2 SOL. A vote that names the
+/// `execute` of 1 SOL is refused by the planner, and by the registry when a client lands it anyway.
+#[test]
+fn a_vote_cannot_name_other_arguments_than_the_stored_ones() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    let honest = proposed(&mut setup, &member).unwrap();
+    let mut data = honest.execute_data().unwrap().to_vec();
+    assert_eq!(replace_all(&mut data, &SOL.to_le_bytes(), &(2 * SOL).to_le_bytes()), 1);
+    let index = NEXT_INDEX + 1;
+    store(&mut setup, index, &honest.with_data(data.clone())).unwrap();
+
+    let plan = vote_plan(&setup, Vote::Approve, index, &member.pubkey()).unwrap();
+    assert!(plan.message.contains("transfer 2 SOL"), "{}", plan.message);
+
+    let documents = vote_documents(&setup, Vote::Approve, index, &member.pubkey()).unwrap();
+    let refused = prepare_for_voter(&setup, &documents, Some(honest.execute_data().unwrap()));
+    assert!(refused.is_err_and(|failed| failed.error.contains("NestedCallDiffers")));
+
+    let mut lying = plan;
+    let replaced: usize = lying
+        .transaction
+        .instructions
+        .iter_mut()
+        .map(|instruction| replace_all(&mut instruction.data, &data, honest.execute_data().unwrap()))
+        .sum();
+    assert_eq!(replaced, 1);
+
+    let failed = send_plan(&mut setup.svm, &lying, &[&member]).unwrap_err();
+    assert!(failed.is(RegistryError::NestedCallDiffers) && failed_in(&failed, &registry::ID), "{failed}");
+    assert_eq!(proposal_status(&setup, index), Some(ACTIVE));
 }
 
 /// The overdrawn transfer of 1 SOL builds the same instructions as the stored transfer of 2 SOL, and
-/// a vote names it as the output intent in place of the stored check's intent. `begin_intent` refuses
-/// it, because the vote's output binds what the check verifies.
+/// a vote names its intent and its documents in place of the stored ones. The registry refuses it,
+/// because the vote's output is the hash of the stored `execute`.
 #[test]
-fn a_output_intent_that_builds_the_instructions_is_not_what_the_check_verifies() {
+fn a_vote_cannot_name_another_intent_that_builds_the_same_instructions() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    proposed_transfer(&mut setup, &member, 2 * SOL).unwrap();
-    let honest = output_intent_documents(&setup, Transfer::Static, 2 * SOL).unwrap();
-    let swapped = output_intent_documents(&setup, Transfer::Overdrawn, SOL).unwrap();
+    propose_amount(&mut setup, &member, 2 * SOL).unwrap();
+    let honest = stated_transfer(&setup, Transfer::Static, 2 * SOL).unwrap();
+    let swapped = stated_transfer(&setup, Transfer::Overdrawn, SOL).unwrap();
     assert_eq!(honest.intent.len(), swapped.intent.len());
 
-    let documents = vote_documents(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
-    let mut plan =
-        prepare_for_voter(&setup, &documents, &[honest.as_output_intent(spec_address(&setup.vault))]).unwrap();
+    let mut plan = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
     let id = |intent: &[u8]| *Intent::parse(intent).unwrap().implementation();
     let [honest_id, swapped_id] = [id(&honest.intent), id(&swapped.intent)];
-    let renamed = [
-        (
-            index_address(DocumentKind::Implementation, &honest_id),
-            index_address(DocumentKind::Implementation, &swapped_id),
-        ),
-        (
-            version_address(DocumentKind::Implementation, &honest_id),
-            version_address(DocumentKind::Implementation, &swapped_id),
-        ),
-    ];
+    let renamed = [index_address, version_address]
+        .map(|address| [honest_id, swapped_id].map(|id| address(DocumentKind::Implementation, &id)));
 
     for instruction in &mut plan.transaction.instructions {
         replace_all(&mut instruction.data, &honest.intent, &swapped.intent);
 
         for meta in &mut instruction.accounts {
-            if let Some((_, to)) = renamed.iter().find(|(from, _)| *from == Some(meta.address)) {
+            if let Some([_, to]) = renamed.iter().find(|[from, _]| *from == Some(meta.address)) {
                 meta.address = to.unwrap();
             }
         }
     }
 
     let failed = send_plan(&mut setup.svm, &plan, &[&member]).unwrap_err();
-    assert!(failed.is(registry::RegistryError::OutputIntentDiffers) && failed_in(&failed, &registry::ID), "{failed}");
+    assert!(failed.is(RegistryError::NestedCallDiffers) && failed_in(&failed, &registry::ID), "{failed}");
 }
 
-/// A token transfer from the vault to `to`, whose token account exists, as a proposal's stated
-/// intent or as a vote's output intent.
-fn token_transfer_inputs(setup: &mut Setup) -> Result<String, Failure> {
-    let (vault, to, mint) = (setup.vault, setup.to, Address::new_unique());
-    set_mint(&mut setup.svm, &mint, 6)?;
-    set_token_account(&mut setup.svm, &associated_token_account(&vault, &mint), &mint, &vault, 1_000)?;
-    set_token_account(&mut setup.svm, &associated_token_account(&to, &mint), &mint, &to, 0)?;
+/// A static transfer of `amount` from the vault, as a proposal states it.
+fn transfer_text(setup: &Setup, amount: u64) -> String {
+    let inputs = format!(
+        r#"{{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }}"#,
+        setup.vault, setup.to,
+    );
 
-    Ok(format!(r#"{{ "from": "{vault}", "to": "{to}", "mint": "{mint}", "amount": "10" }}"#))
+    stated_text("token.transfer", "system.token.transfer", &inputs)
 }
 
-/// A member stores a proposed token transfer with the recipient's wallet made writable in the
-/// message, which the transfer names readonly, so Squads runs the transfer with it writable. The
-/// vote binds the message's roles, so no output intent matches it, and the registry guards the raised
-/// write, which the stored check's guarded accounts leave out.
-#[test]
-fn a_stored_message_raises_a_write_that_no_check_states() {
-    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    let inputs = token_transfer_inputs(&mut setup).unwrap();
-    let transaction = stated_text("token.transfer", "splToken.transfer", &inputs);
+fn propose_amount(setup: &mut Setup, member: &Keypair, amount: u64) -> Result<(), Failure> {
     let mut catalog = catalog(&setup.organization);
-    catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report).unwrap();
-    catalog.compile_implementation(definitions::SPL_TOKEN_TRANSFER).map_err(report).unwrap();
-    let plan = propose(&setup, catalog, &transaction, &member.pubkey(), &ProposalOptions::default()).unwrap();
-    send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
-    let honest = Compact::of_plan(&plan).unwrap();
+    catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
+    catalog.compile_implementation(definitions::SYSTEM_TRANSFER).map_err(report)?;
+    let plan = propose(setup, catalog, &transfer_text(setup, amount), &member.pubkey(), &ProposalOptions::default())?;
 
+    send_plan(&mut setup.svm, &plan, &[member]).map(drop)
+}
+
+/// The message that the transaction at `index` stores, from the plan of the same proposal.
+fn stored_message(setup: &Setup, index: u64) -> Result<Compact, Failure> {
+    let rent_payer = Some(setup.proposer.pubkey());
+    let options = ProposalOptions { registry_rent_payer: rent_payer, ..ProposalOptions::at(index.saturating_add(1)) };
+    let plan = propose_transfer(setup, &setup.proposer.pubkey(), Transfer::Static, &options)?;
+    let message = Compact::of_plan(&plan)?;
+
+    (message.execute_data()? == stored_execute(setup, index)?)
+        .then_some(message)
+        .ok_or_else(|| failure("the proposals differ".to_owned()))
+}
+
+/// The proposal of the transfer of 1 SOL through an approved implementation of `multisig.propose`,
+/// whose builder returns a Squads call with `create` as its instruction data. Each `name` is one
+/// implementation.
+fn hostile_proposal(setup: &mut Setup, member: &Keypair, name: &str, create: &[u8]) -> Result<Plan, Failure> {
+    let len = u32::try_from(create.len()).unwrap().to_le_bytes();
+    let borsh = len.iter().chain(create).map(|byte| format!("{byte:02x}")).collect::<String>();
+    let implementation = HOSTILE_PROPOSE.replace("NAME", name).replace("CREATE", &borsh);
+
+    let mut catalog = catalog(&setup.organization);
+    catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
+    catalog.compile_implementation(definitions::SYSTEM_TRANSFER).map_err(report)?;
+    catalog.compile_interface(definitions::MULTISIG_PROPOSE).map_err(report)?;
+    let document = catalog.compile_implementation(&implementation).map_err(report)?.bytes.clone();
+    publish_propose(setup, name, &document)?;
+
+    let intent = format!(
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.propose@^1",
+             "implementation": "chewing.glass/{name}@^1",
+             "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{NEXT_INDEX}",
+                          "transaction": {} }} }}"#,
+        setup.voter,
+        setup.multisig,
+        transfer_text(setup, SOL),
+    );
+    let documents = Documents::from_compiled(catalog.compile_intent(&intent).map_err(report)?, &member.pubkey());
+
+    prepare_for_voter(setup, &documents, None)
+}
+
+fn publish_propose(setup: &mut Setup, name: &str, document: &[u8]) -> Result<(), Failure> {
+    let organization = &setup.organization;
+    let interface = organization.index(DocumentKind::Interface, "multisig.propose");
+    organization.publish(&mut setup.svm, name, document, Some(interface))?;
+    let approval = organization.approval(&interface, &organization.index(DocumentKind::Implementation, name));
+
+    organization.approve(&mut setup.svm, &approval, &DocumentTarget::of(document)?.version)
+}
+
+/// The instruction data of `vault_transaction_create` for `message`.
+fn create_data(setup: &Setup, message: &Compact) -> Vec<u8> {
+    let multisig = spec_address(&setup.multisig);
+    let proposer = spec_address(&setup.voter);
+    let stored = VaultTransaction { multisig: &multisig, index: NEXT_INDEX, proposer: &proposer, instructions: &[] };
+    let encoded = message.encode(&[spec_address(&setup.vault)]).unwrap();
+
+    stored.create_encoded(&encoded, 0).unwrap()[0].data.clone()
+}
+
+/// The registry reads the message that a proposal's builder returns, so a proposal that stores
+/// another message than the `execute` of its intent fails before Squads runs. The same call with the
+/// honest message reaches Squads, which refuses its accounts.
+#[test]
+fn a_proposal_whose_builder_stores_another_message_is_refused() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    let honest = Compact::of_plan(&propose_plan(&setup, &member.pubkey()).unwrap()).unwrap();
+    let mut data = honest.execute_data().unwrap().to_vec();
+    assert_eq!(replace_all(&mut data, &SOL.to_le_bytes(), &(2 * SOL).to_le_bytes()), 1);
+
+    let other_forms = messages_of_another_form(&setup, &honest);
+    let other_forms = other_forms.into_iter().filter(|(form, _)| *form != ANOTHER_RENT_PAYER);
+    let hostile: Vec<(&str, Vec<u8>)> = other_forms
+        .chain([("other arguments", honest.with_data(data))])
+        .map(|(form, message)| (form, create_data(&setup, &message)))
+        .chain([("a call that stores no message", vec![0; 16])])
+        .filter(|(_, create)| create.len() <= RETURNED_CREATE)
+        .collect();
+
+    assert!(hostile.len() > 6, "{}", hostile.len());
+
+    for (at, (form, create)) in hostile.iter().enumerate() {
+        let refused = hostile_proposal(&mut setup, &member, &format!("hostile{at}"), create).unwrap_err();
+        assert!(refused.is(RegistryError::WrongStoredMessage), "{form}: {refused}");
+    }
+
+    let create = create_data(&setup, &honest);
+    let reached = hostile_proposal(&mut setup, &member, "honest", &create).unwrap_err();
+    assert!(failed_in(&reached, &solana(&squads::SQUADS_PROGRAM)), "{reached}");
+}
+
+/// Squads passes an index account as writable. `execute` gives each account of the transfer the role
+/// that the transfer's own build names.
+#[test]
+fn a_role_that_the_stored_message_raises_does_not_reach_the_transfer() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    let honest = proposed(&mut setup, &member).unwrap();
     let index = NEXT_INDEX + 1;
-    let mut raised = honest.at_index(index, &setup).unwrap();
-    let to = spec_address(&setup.to);
-    let key = raised.keys.iter_mut().find(|key| key.address == to).unwrap();
+    let mut raised = honest.clone();
+    let interface = spec_address(&setup.organization.index(DocumentKind::Interface, "token.transfer"));
+    let key = raised.keys.iter_mut().find(|key| key.address == interface).unwrap();
     assert_eq!(key.role, AccountRole::Readonly);
     key.role = AccountRole::Writable;
     store_and_approve(&mut setup, index, &raised).unwrap();
 
-    let output_intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
-             "implementation": "chewing.glass/splToken.transfer@^1", "inputs": {inputs} }}"#
-    );
-    let output_intent = compile(
-        &setup.organization,
-        definitions::TOKEN_TRANSFER,
-        definitions::SPL_TOKEN_TRANSFER,
-        &output_intent,
-        &setup.vault,
-    )
-    .unwrap();
-    let documents = vote_documents(&setup, Vote::Execute, index, &member.pubkey()).unwrap();
-    let vote = prepare_for_voter(&setup, &documents, &[output_intent.as_output_intent(spec_address(&setup.vault))]);
-    assert!(vote.is_err_and(|failed| failed.to_string().contains("OutputIntentDiffers")));
+    execute_directly(&mut setup, index, &raised, &member).unwrap();
+    assert_eq!(lamports(&setup.svm, &setup.to), SOL);
+}
 
-    let failed = execute_directly(&mut setup, index, &raised, &member).unwrap_err();
-    assert!(failed.is(registry::RegistryError::WrongGuardedAccounts) && failed_in(&failed, &registry::ID), "{failed}");
+/// The arguments are the honest ones, and the stored accounts name another recipient. A vote reads
+/// only the arguments. `execute` builds the transfer to the stated recipient, finds another address at
+/// its position, and fails.
+#[test]
+fn a_stored_execute_with_other_accounts_fails_when_it_runs() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    let honest = proposed(&mut setup, &member).unwrap();
+    let index = NEXT_INDEX + 1;
+    let other = Address::new_unique();
+    let mut swapped = honest.clone();
+    let to = spec_address(&setup.to);
+    swapped.keys.iter_mut().find(|key| key.address == to).unwrap().address = spec_address(&other);
+    store_and_approve(&mut setup, index, &swapped).unwrap();
+
+    let failed = execute_directly(&mut setup, index, &swapped, &member).unwrap_err();
+    assert!(failed.is(RegistryError::WrongRecipeAccount) && failed_in(&failed, &registry::ID), "{failed}");
+    assert_eq!([setup.to, other].map(|address| lamports(&setup.svm, &address)), [0; 2]);
+}
+
+/// The proposer stores the `execute` of a vote. A vote on it cannot show what the inner vote approves,
+/// so the registry refuses it.
+#[test]
+fn a_vote_cannot_name_a_stored_vote() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    let honest = proposed(&mut setup, &member).unwrap();
+    let inner = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &member.pubkey()).unwrap();
+    let [inner_step] = execute_args(execute_of(&inner)).steps[..] else { panic!("not one step") };
+    let honest_args = execute_args(honest.execute_data().unwrap());
+    let stored = ExecuteArgsView { steps: vec![inner_step], ..honest_args }.instruction_data().unwrap();
+    let index = NEXT_INDEX + 1;
+    store(&mut setup, index, &honest.with_data(stored.clone())).unwrap();
+
+    let documents = vote_documents(&setup, Vote::Approve, index, &member.pubkey()).unwrap();
+    let refused = prepare_for_voter(&setup, &documents, Some(&stored)).unwrap_err();
+    assert!(refused.error.contains("BadTemplate"), "{refused}");
+
+    let mut plan = prepare_for_voter(&setup, &documents, None).unwrap();
+    let nested_call = NestedCallView { data: &stored, accounts: &[] }.bytes().unwrap();
+    let args = execute_args(execute_of(&plan)).clone();
+    let [step] = args.steps[..] else { panic!("not one step") };
+    // The inner vote has the documents of the outer one.
+    let accounts = [step.accounts, &step.accounts[..NESTED_DOCUMENT_ACCOUNTS]].concat();
+    let steps = vec![StepView { nested_call: &nested_call, accounts: &accounts, ..step }];
+    let data = ExecuteArgsView { steps, ..args }.instruction_data().unwrap();
+    let position = plan.intents[0].verify.unwrap();
+    plan.transaction.instructions[position].data = data;
+
+    let failed = send_plan(&mut setup.svm, &plan, &[&member]).unwrap_err();
+    assert!(failed.is(RegistryError::NestedIntent) && failed_in(&failed, &registry::ID), "{failed}");
+}
+
+/// A proposal cannot hold a vote, whose own output names another nested call.
+#[test]
+fn a_proposal_cannot_hold_a_vote() {
+    let (setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    let inputs = format!(
+        r#"{{ "member": "{}", "multisig": "{}", "transactionIndex": "{TRANSACTION_INDEX}" }}"#,
+        setup.vault, setup.multisig,
+    );
+    let mut catalog = catalog(&setup.organization);
+    catalog.compile_interface(definitions::MULTISIG_APPROVE).map_err(report).unwrap();
+    catalog.compile_implementation(definitions::SQUADS_V4_APPROVE).map_err(report).unwrap();
+    let vote = stated_text("multisig.approve@^2", "squads.v4.approve@^2", &inputs);
+
+    let refused = propose(&setup, catalog, &vote, &member.pubkey(), &ProposalOptions::default()).unwrap_err();
+    assert!(refused.to_string().contains("cannot state or hold another intent"), "{refused}");
 }

@@ -47,6 +47,7 @@ mod instruction;
 pub mod json;
 mod labels;
 mod landed;
+mod nested;
 mod plan;
 mod planner;
 mod programs;
@@ -58,13 +59,10 @@ mod remote;
 mod segment;
 mod shielded;
 mod simulation;
-mod stated;
-mod stated_build;
-mod stated_check;
+mod stated_execute;
 mod transaction;
 mod verification;
 use verification as verifier;
-mod output_intent;
 mod verify;
 
 #[cfg(test)]
@@ -82,14 +80,13 @@ pub use accounts::{Account, AccountMap};
 pub use bound_output::{BoundOutputSearch, BoundOutputStep};
 pub use error::{Limit, PlanError};
 pub use execute::{fee_only_execute, scope_reads, FeeOnlyWindow};
-pub use instruction::{AccountMeta, Instruction};
+pub use instruction::{AccountMeta, IndexedInstructionsWriter, Instruction};
 pub use labels::PlannedLabels;
 pub use landed::{
     absence_text, landed_json, landed_mints, landed_outputs, LandedEvent, LandedIntent, LandedMessage, LandedMint,
     LandedOutput, LandedTransaction,
 };
-pub use stated::{stored_display, StoredDisplay};
-pub use stated_check::{CheckStep, StatedCheck};
+pub use nested::{stored_display, StoredDisplay};
 
 pub use intents_compiler::Delivery;
 pub use plan::{Digests, KeptOutput, Plan, PlannedIntent, SignerInput};
@@ -110,11 +107,9 @@ pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
 pub use transaction::{estimated_fee, Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM};
 pub use verifier::{
     passed_steps, render_landed_call, render_review_call, supplied_instructions, verify_transaction, LandedCall,
-    LandedCallStep, MovementDirection, PassedOutputIntent, PassedStep, RenderedCall, ReviewedMovement, VerifiedIntent,
-    VerifiedTransaction, VerifyError, VerifyStep,
+    LandedCallStep, MovementDirection, PassedStep, RenderedCall, ReviewedMovement, VerifiedIntent, VerifiedTransaction,
+    VerifyError, VerifyStep,
 };
-
-pub use output_intent::IndexedInstructionsWriter;
 
 /// The compiled documents of one intent.
 #[derive(Clone, Copy, Debug)]
@@ -122,16 +117,7 @@ pub struct IntentDocuments<'a> {
     pub interface: &'a [u8],
     pub implementation: &'a [u8],
     pub intent: &'a [u8],
-    /// The intent that each intent output's accounts hold, in the order of the outputs.
-    pub output_intents: &'a [OutputIntent<'a>],
-}
-
-/// An intent that a recipe's accounts hold, such as a multisig's stored transaction, and the
-/// account that pays its rent when it runs.
-#[derive(Clone, Copy, Debug)]
-pub struct OutputIntent<'a> {
-    pub interface: &'a [u8],
-    pub implementation: &'a [u8],
-    pub intent: &'a [u8],
-    pub rent_payer: intents_spec::Address,
+    /// The instruction data of the stored `execute` that the intent output names. Without it, the
+    /// message says that nothing checks the stored transaction.
+    pub nested: Option<&'a [u8]>,
 }

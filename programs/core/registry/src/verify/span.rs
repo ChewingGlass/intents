@@ -1,19 +1,16 @@
-//! The instructions that a check reads, in one shape. `begin_inner_intent`, an output intent and a
-//! direct op read them from `IndexedInstructions`, where each role is the role that the caller runs
-//! the instruction with. Each rule that differs between `begin_inner_intent` and an output intent is
-//! a `match` on [`SpanKind`].
+//! The instructions that a check reads, in one shape. `begin_inner_intent` and a direct op read
+//! them from `IndexedInstructions`, where each role is the role that the caller runs the
+//! instruction with.
 
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall};
-use intents_engine::{MessageInstruction, Recipe};
+use intents_engine::Recipe;
 use intents_guards::Meta;
-use intents_spec::builder::{
-    write_instruction, AccountMetaV1, IndexedInstruction, IndexedInstructions, PassedAccountIndex,
-};
-use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind};
+use intents_spec::builder::{IndexedInstruction, IndexedInstructions, PassedAccountIndex};
+use intents_spec::{Address as SpecAddress, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
@@ -23,6 +20,7 @@ use crate::verify::{position, program_recipe, recipe_kind, refused, static_recip
 const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
 
 /// One instruction of a span, with the address and the role of each account.
+#[derive(PartialEq, Eq)]
 pub struct SpanInstruction<'d> {
     pub program: SpecAddress,
     pub accounts: Vec<Meta>,
@@ -85,24 +83,6 @@ pub fn roles(span: &[SpanInstruction<'_>]) -> Vec<Meta> {
     span.iter().flat_map(|instruction| instruction.accounts.iter().copied()).collect()
 }
 
-/// What differs between the two places that check a span.
-#[derive(Clone, Copy)]
-pub enum SpanKind {
-    /// `begin_inner_intent`. The caller runs each instruction with the roles of the span.
-    Inner,
-    /// An output intent of an intent output, whose instructions a multisig runs later.
-    OutputIntent,
-}
-
-impl SpanKind {
-    fn refuses_reads(self) -> bool {
-        match self {
-            SpanKind::Inner => true,
-            SpanKind::OutputIntent => false,
-        }
-    }
-}
-
 /// What a span is checked against besides its instructions.
 pub struct SpanCheck<'v, 'a> {
     pub recipe: &'v Recipe<'v>,
@@ -110,8 +90,6 @@ pub struct SpanCheck<'v, 'a> {
     pub signer_inputs: &'v [SpecAddress],
     pub chain: &'v PassedAccounts<'a>,
     pub rent_payer: &'a AccountView,
-    /// The stated intent's build, which the builder names as `{builder.intent}`, or empty.
-    pub stated_build: &'v [u8],
     pub outputs: &'v [u8],
     pub builder_approval: program_recipe::BuilderApproval<'a>,
 }
@@ -119,8 +97,8 @@ pub struct SpanCheck<'v, 'a> {
 impl SpanCheck<'_, '_> {
     /// Fails unless the span is what the recipe builds. A remote or a shielded recipe fails, because
     /// nothing rebuilds what it supplies.
-    pub fn check(&self, span: &[SpanInstruction<'_>], kind: SpanKind) -> Result<()> {
-        require!(!(kind.refuses_reads() && self.recipe.interface().is_read()), RegistryError::WrongRecipeKind);
+    pub fn check(&self, span: &[SpanInstruction<'_>]) -> Result<()> {
+        require!(!self.recipe.interface().is_read(), RegistryError::WrongRecipeKind);
 
         match recipe_kind(self.recipe)? {
             RecipeKind::Static => self.check_static(span),
@@ -131,10 +109,6 @@ impl SpanCheck<'_, '_> {
             | RecipeKind::Read
             | RecipeKind::RemoteOutputs => Err(RegistryError::WrongRecipeKind.into()),
         }
-    }
-
-    fn called(&self) -> program_recipe::CalledRecipe<'_> {
-        program_recipe::CalledRecipe { recipe: self.recipe, signer_inputs: self.signer_inputs }
     }
 
     fn check_static(&self, span: &[SpanInstruction<'_>]) -> Result<()> {
@@ -148,37 +122,14 @@ impl SpanCheck<'_, '_> {
     /// the signer role differs from the build.
     fn check_program(&self, span: &[SpanInstruction<'_>]) -> Result<()> {
         let rent_payer = program_recipe::RentPayer { view: self.rent_payer, result_account: None };
-        let built =
-            program_recipe::call(self.called(), self.chain, rent_payer, self.stated_build, self.builder_approval)?;
+        let called = program_recipe::CalledRecipe { recipe: self.recipe, signer_inputs: self.signer_inputs };
+        let built = program_recipe::call(called, self.chain, rent_payer, &[], self.builder_approval)?;
         require!(built.outputs == self.outputs, RegistryError::WrongOutputs);
-        require!(span.len() == built.len(), RegistryError::WrongSegmentLayout);
-        require!(built.holds(&section(span, &roles(span))?)?, RegistryError::WrongInstruction);
+        require!(span.len() == built.instructions.len(), RegistryError::WrongSegmentLayout);
+        require!(built.instructions == span, RegistryError::WrongInstruction);
 
         Ok(())
     }
-}
-
-/// The span in the layout of the builder's instruction section, with the roles of `stated`.
-pub fn section(span: &[SpanInstruction<'_>], stated: &[Meta]) -> Result<Vec<u8>> {
-    let mut stated = stated.iter();
-    let mut bytes = Vec::new();
-
-    for instruction in span {
-        let metas = stated.by_ref().take(instruction.accounts.len());
-        require!(metas.len() == instruction.accounts.len(), RegistryError::WrongInstruction);
-
-        write_instruction(
-            &mut |piece| bytes.extend_from_slice(piece),
-            instruction.program,
-            metas.map(|meta| -> Result<AccountMetaV1> {
-                Ok(AccountMetaV1 { address: meta.address, role: meta.role.into() })
-            }),
-            &instruction.data,
-            || RegistryError::WrongInstruction.into(),
-        )?;
-    }
-
-    Ok(bytes)
 }
 
 /// The payers that may sit only in a funder slot, and the slots that the approved
@@ -241,27 +192,10 @@ fn funds_rent_only(span: &[SpanInstruction<'_>], position: usize) -> Result<bool
     Ok(funding.lamports <= rent)
 }
 
-impl MessageInstruction for SpanInstruction<'_> {
-    fn program(&self) -> SpecAddress {
-        self.program
-    }
-
-    fn account_count(&self) -> usize {
-        self.accounts.len()
-    }
-
-    fn account(&self, index: usize) -> Option<(SpecAddress, AccountRole)> {
-        self.accounts.get(index).map(|meta| (meta.address, meta.role))
-    }
-
-    fn data(&self) -> &[u8] {
-        &self.data
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use intents_engine::ASSOCIATED_TOKEN_PROGRAM;
+    use intents_spec::AccountRole;
 
     use super::*;
 

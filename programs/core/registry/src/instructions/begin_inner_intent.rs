@@ -2,11 +2,11 @@ use anchor_lang::prelude::*;
 use intents_builder::account::AddressOnly;
 
 use crate::error::RegistryError;
-use crate::intent_args::{AccountCount, EncodedNestedIntents, LabelHints};
+use crate::intent_args::{AccountCount, LabelHints};
 use crate::state::fresh::FreshAccount;
 use crate::state::index::{ImplementationIndex, InterfaceIndex};
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
-use crate::verify::{self, SegmentLayout, UncheckedOutputs};
+use crate::verify::{self, SegmentLayout};
 
 /// The accounts of `begin_inner_intent`. `verify::inner` gives the remaining accounts.
 #[derive(Accounts)]
@@ -52,32 +52,15 @@ pub struct BeginInnerIntentArgs<'a> {
     pub chain_len: AccountCount,
     /// `intents_spec::builder::IndexedInstructions`, which the calling program runs.
     pub instructions: &'a [u8],
-    pub nested: EncodedNestedIntents<'a>,
     /// The program data accounts that end the accounts, which approve the builder's pin.
     pub builder_program_data: AccountCount,
     /// `None` costs one byte when a text prints no label, and a v1 transaction has few bytes to
     /// spare.
     pub labels: Option<LabelHints<'a>>,
-    /// The calling program picks it from its own state, never from the request.
-    pub unchecked_outputs: UncheckedOutputs,
 }
 
 pub fn begin_inner_intent(ctx: &mut Context<BeginInnerIntent>, args: BeginInnerIntentArgs<'_>) -> Result<()> {
     let passed = ctx.remaining_accounts();
 
     verify::begin_inner_intent(&ctx.accounts, passed, args)
-}
-
-#[cfg(test)]
-mod tests {
-    use anchor_lang::TryAccounts;
-
-    use super::*;
-
-    #[test]
-    fn squads_passes_the_fixed_accounts_of_begin_inner_intent() {
-        let squads = squads_builder::verify_intent_v1::CHECK_FIXED_ACCOUNTS;
-
-        assert_eq!(<BeginInnerIntent as TryAccounts>::HEADER_SIZE, squads);
-    }
 }

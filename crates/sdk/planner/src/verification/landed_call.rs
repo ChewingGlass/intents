@@ -11,16 +11,16 @@ use intents_spec::invocation::execute_args::{ExecuteArgsView, LabelHintsView, St
 use intents_spec::wire::DocumentKind;
 use intents_spec::{AccountRole, Address, Intent, EXECUTE};
 
+use crate::nested::{NestedText, NestingStep};
 use crate::registry::REGISTRY_PROGRAM;
 use crate::{AccountMeta, PlanError};
 
 use super::decode::{account, decode_step, decode_steps, document, full_intent, StepPayers};
-use super::message::{output_intent_messages, part, state_recipe_accounts, Labeled, OutputIntentTexts, Rendering};
+use super::message::{part, state_recipe_accounts, Labeled};
 use super::movement::{movements, ReviewedMovement};
 use super::{
     DecodedVerify, Part, RecipeAccounts, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, RENT_PAYER,
 };
-use crate::stated::{stated_message, StatedMessage};
 
 /// One step of a landed `execute`, with the labels that the call holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -239,21 +239,12 @@ fn display<C: Chain>(
         .into_iter()
         .chain(display_names.iter().cloned())
         .collect();
-    let nested = &verify.nested;
-    let rendering = Rendering { names: &names, column: Column::Display, outputs: &[] };
-    let OutputIntentTexts::Rendered(intents) = output_intent_messages(verify, nested, chain, rendering)? else {
-        return Err(bad());
-    };
-    let StatedMessage::Rendered(stated) = stated_message(&recipe, nested.stated_build, chain, &names, Column::Display)?
-    else {
-        return Err(bad());
-    };
-    let stated = StatedMessage::text(stated);
+    let nesting = NestingStep { recipe: &recipe, outputs: verify.outputs, call: verify.nested };
+    let NestedText::Rendered(nested) = nesting.text(chain, &names, Column::Display)? else { return Err(bad()) };
     let values = Values {
         outputs: verify.outputs,
         names: &names,
-        intents: &intents,
-        stated_intent: stated.as_deref(),
+        nested: nested.text.as_deref(),
         ..Values::new(&recipe, chain)
     };
     let template = recipe.interface().display().map_err(PlanError::from)?;

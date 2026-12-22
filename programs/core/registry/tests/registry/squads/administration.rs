@@ -1,7 +1,7 @@
 //! Governance of the registry through a multisig. The vault is the approve authority of
 //! `program.upgrade`, and a member proposes `chewing.glass/intents.registry.approve` as a stated
-//! intent, so the proposal's message names the implementation version and the interface. A vote and
-//! the execution take the approval as their output intent, and the execution approves the version.
+//! intent, so the proposal's message names the implementation version and the interface. The
+//! execution approves the version.
 
 use anchor_v2_testing::Signer;
 use intents_spec::wire::DocumentKind;
@@ -9,9 +9,7 @@ use intents_squads::{EXECUTE, INITIATE, VOTE};
 use registry::state::semver;
 
 use super::*;
-use crate::administration::{
-    administration_documents, bpf_upgrade_document, publish_administration, BPF_UPGRADE, OPERATIONS,
-};
+use crate::administration::{bpf_upgrade_document, publish_administration, BPF_UPGRADE};
 use crate::client::IndexChange;
 use crate::fixture::read_index;
 use crate::svm::send_plan;
@@ -55,14 +53,6 @@ fn propose_approval(setup: &Setup, fee_payer: &Address) -> Result<Plan, Failure>
     propose(setup, catalog, &transaction, fee_payer, &ProposalOptions::default())
 }
 
-fn vote_on_approval(setup: &Setup, vote: Vote, fee_payer: &Address) -> Result<Plan, Failure> {
-    let documents = vote_documents(setup, vote, NEXT_INDEX, fee_payer)?;
-    let output_intent =
-        administration_documents(&setup.organization, OPERATIONS[0], &approval_inputs(setup), &setup.vault)?;
-
-    prepare_for_voter(setup, &documents, &[output_intent.as_output_intent(spec_address(&setup.vault))])
-}
-
 fn approves_next_version(setup: &Setup) -> bool {
     let index = setup.organization.index(DocumentKind::Implementation, BPF_UPGRADE);
     let data = setup.svm.get_account(&index).map(|account| account.data).unwrap_or_default();
@@ -88,13 +78,13 @@ fn a_member_proposes_approves_and_executes_a_registry_approval() {
     assert!(plan.message.contains(&proposed), "{}", plan.message);
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
 
-    let approve = vote_on_approval(&setup, Vote::Approve, &member.pubkey()).unwrap();
+    let approve = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
     assert!(approve.message.contains(&approval), "{}", approve.message);
     send_plan(&mut setup.svm, &approve, &[&member]).unwrap();
     assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(APPROVED));
     assert!(!approves_next_version(&setup));
 
-    let execute = vote_on_approval(&setup, Vote::Execute, &member.pubkey()).unwrap();
+    let execute = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey()).unwrap();
     send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
     assert!(approves_next_version(&setup));
 }
@@ -130,11 +120,8 @@ fn a_member_moves_the_registry_admin_that_the_vault_holds() {
     );
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
 
-    let output_intent = administration_documents(&setup.organization, operation, &inputs, &setup.vault).unwrap();
     for vote in [Vote::Approve, Vote::Execute] {
-        let documents = vote_documents(&setup, vote, NEXT_INDEX, &member.pubkey()).unwrap();
-        let plan = prepare_for_voter(&setup, &documents, &[output_intent.as_output_intent(spec_address(&setup.vault))])
-            .unwrap();
+        let plan = vote_plan(&setup, vote, NEXT_INDEX, &member.pubkey()).unwrap();
         send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
     }
 

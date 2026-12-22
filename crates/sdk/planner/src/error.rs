@@ -52,25 +52,15 @@ pub enum PlanError {
     /// A plan holds a `runs: direct` intent and another intent. The direct intent runs outside
     /// `execute`, so it plans alone.
     DirectNotAlone,
-    /// An intent output needs the intent that the recipe's accounts hold, as an output intent.
-    NoNestedIntent,
-    /// The output intent of an intent output builds other instructions than the accounts hold.
-    OutputIntentDiffers,
-    /// An output intent's recipe is not static or program, or its builder names a signer, so `execute`
-    /// cannot check it or a multisig cannot sign it.
-    OutputIntentRecipe,
-    /// An output intent holds an intent output of its own.
-    NestedIntent,
-    /// A stated intent's recipe is not static or program, or its builder names a signer, so a
-    /// multisig's builder cannot build it.
+    /// A step states an intent, and holds no stored `execute` for it.
+    NoNestedCall,
+    /// The nested call is not the one that the stated intent or the intent output names.
+    NestedCallDiffers,
+    /// A stated intent's recipe is not a static or a program recipe that `execute` runs, or the
+    /// outer recipe names no account that pays for it.
     StatedRecipe,
     /// The account at a stated intent's version address is not the registry's.
     NotAVersion(intents_spec::Address),
-    /// The request holds another count of output intents than the interface has intent outputs.
-    OutputIntentCount {
-        outputs: usize,
-        output_intents: usize,
-    },
     /// The provider's transaction breaks a rule of `DESIGN.md`, 4.16, which the text names.
     RemoteTransaction(&'static str),
     /// The endpoint answered instructions for a recipe that takes a transaction, or the reverse.
@@ -172,7 +162,7 @@ impl From<RenderError> for PlanError {
             RenderError::UnsafeText => Self::UnsafeText,
             RenderError::Unresolved => Self::Unresolved,
             RenderError::NotAMint(address) => Self::NotAMint(address),
-            RenderError::NoNestedIntent => Self::NoNestedIntent,
+            RenderError::NoNestedIntent => Self::NoNestedCall,
             RenderError::Engine(error) => Self::Engine(error),
         }
     }
@@ -228,20 +218,13 @@ impl fmt::Display for PlanError {
             Self::ShieldedCircuit => {
                 f.write_str("the recipe's circuit is not a published circuit of its protocol in the registry")
             }
-            Self::NoNestedIntent => f.write_str("an intent output needs the intent that the accounts hold, as an output intent"),
-            Self::OutputIntentRecipe => f.write_str("an output intent needs a static or program recipe whose builder names no signer"),
-            Self::NestedIntent => f.write_str("an output intent holds an intent output of its own"),
-            Self::StatedRecipe => {
-                f.write_str("a stated intent needs a static or program recipe whose builder names no signer")
+            Self::NoNestedCall => f.write_str("the step states an intent and holds no stored execute for it"),
+            Self::NestedCallDiffers => {
+                f.write_str("the stored execute is not the one that the stated intent or the intent output names")
             }
+            Self::StatedRecipe => f.write_str("a stated intent needs a static or program recipe that execute runs"),
             Self::NotAVersion(address) => {
                 write!(f, "{} is not a version account of the registry", base58(address))
-            }
-            Self::OutputIntentCount { outputs, output_intents } => {
-                write!(f, "the interface has {outputs} intent outputs, and the request holds {output_intents} output intents")
-            }
-            Self::OutputIntentDiffers => {
-                f.write_str("the output intent builds other instructions than the accounts hold, so it is not their intent")
             }
             Self::OutOfOrder => f.write_str("the planner steps ran out of order"),
             Self::CheckFailed(check) => write!(f, "the simulation breaks a guarantee: {check}"),

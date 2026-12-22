@@ -1,8 +1,9 @@
 use intents_compiler::{Catalog, CompiledIntent};
-use intents_planner::{Delivery, IntentDocuments, OutputIntent, Payers, PlanRequest};
+use intents_planner::{Delivery, IntentDocuments, Payers, PlanRequest};
 use intents_spec::Address;
 
 use crate::ORGANIZATIONS;
+
 /// The three documents of one intent, compiled, and the accounts that pay for its plan.
 pub struct Documents {
     pub interface: Vec<u8>,
@@ -90,19 +91,7 @@ impl Documents {
             interface: &self.interface,
             implementation: &self.implementation,
             intent: &self.intent,
-            output_intents: &[],
-        }
-    }
-}
-
-impl Documents {
-    /// This intent as the output intent of another intent's output, with `rent_payer` paying its rent.
-    pub fn as_output_intent(&self, rent_payer: Address) -> OutputIntent<'_> {
-        OutputIntent {
-            interface: &self.interface,
-            implementation: &self.implementation,
-            intent: &self.intent,
-            rent_payer,
+            nested: None,
         }
     }
 }

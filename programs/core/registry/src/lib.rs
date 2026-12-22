@@ -22,7 +22,7 @@ extern crate alloc;
 
 pub use error::RegistryError;
 pub use instructions::*;
-pub use verify::{SegmentLayout, UncheckedOutputs};
+pub use verify::SegmentLayout;
 
 declare_id!("RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky");
 

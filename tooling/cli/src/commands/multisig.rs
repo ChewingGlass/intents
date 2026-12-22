@@ -59,7 +59,7 @@ pub fn run(args: &MultisigCreateArgs) -> Result<Outcome, String> {
     .collect();
 
     let intent = actor.intent(&actor.action("multisig.create")?, inputs)?;
-    let sent = actor.send(intent, &[], &[&create_key])?;
+    let sent = actor.send(intent, None, &[&create_key])?;
     let multisig = sent.outputs.get("multisig").cloned().ok_or("the plan names no multisig")?;
     let state = actor.read("multisig.state", [("multisig".to_owned(), multisig.clone())].into_iter().collect())?;
 

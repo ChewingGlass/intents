@@ -47,7 +47,7 @@ impl Budget {
     /// What a simulation used, with a fifth more compute and a tenth more loaded data. State can
     /// change before the transaction lands, and the service's LiteSVM charges some programs less
     /// compute than a cluster does, such as a Kamino vault withdrawal by about a tenth. `execute`
-    /// holds every step's build and guards at once, and a stored check runs a builder by CPI, so a
+    /// holds every step's build and guards at once, and a program recipe can run a stored `execute` by CPI, so a
     /// transaction with either keeps the simulation's heap. Any other transaction needs the smallest.
     pub(crate) fn measured(units_consumed: u64, loaded_accounts_data_size: Option<u32>, large_heap: bool) -> Self {
         let units = u32::try_from(units_consumed.saturating_add(units_consumed / 5))

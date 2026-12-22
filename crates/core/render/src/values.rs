@@ -1,7 +1,6 @@
 //! Reads the values that templates and postconditions name: the intent's inputs, the recipe's
 //! outputs, the payers, the accounts, and the static addresses. Inputs and outputs are borsh.
 
-use alloc::string::String;
 use alloc::vec::Vec;
 
 use intents_engine::{Chain, Recipe};
@@ -36,19 +35,17 @@ pub struct Values<'r, 'a, C> {
     pub chain: &'r C,
     /// The interface's outputs, in order, in borsh.
     pub outputs: &'r [u8],
-    /// The nested text of each intent output's output intent ([`crate::MessagePart::nested_text`]), in
-    /// the order of the outputs. The caller checked each output intent against its output first.
-    pub intents: &'r [String],
-    /// The nested text of the stated intent input, which [`crate::stated_intent_message`] renders.
-    pub stated_intent: Option<&'r str>,
+    /// The nested text of the step's nested call ([`crate::nested_intent_text`]), which the stated
+    /// intent input and each intent output print. The caller checked the call against each output.
+    pub nested: Option<&'r str>,
     /// The labels that the message prints in place of their addresses (`names.rs`).
     pub names: &'r [crate::Name],
 }
 
 impl<'r, 'a, C> Values<'r, 'a, C> {
-    /// The values of `recipe` on `chain`, with no outputs, intent output intents, stated intent, or names.
+    /// The values of `recipe` on `chain`, with no outputs, nested call, or names.
     pub fn new(recipe: &'r Recipe<'a>, chain: &'r C) -> Self {
-        Self { recipe, chain, outputs: &[], intents: &[], stated_intent: None, names: &[] }
+        Self { recipe, chain, outputs: &[], nested: None, names: &[] }
     }
 }
 
@@ -67,7 +64,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         let value_type = input.value_type()?;
 
         if value_type.base == BaseType::StatedIntent {
-            let message = self.stated_intent.ok_or(RenderError::NoNestedIntent)?;
+            let message = self.nested.ok_or(RenderError::NoNestedIntent)?;
 
             return Ok(Typed { value: Value::Text(message), base: BaseType::StatedIntent, decimals: None });
         }
@@ -78,26 +75,20 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         Ok(Typed { value, base: value_type.base, decimals })
     }
 
-    /// An intent output reads as its output intent's message.
+    /// An intent output reads as the text of the nested call.
     pub fn output(&self, index: Index<Outputs>) -> Result<Typed<'r>, RenderError> {
         let mut reader = Reader(self.outputs);
-        let mut intents = self.intents.iter();
         let outputs = self.recipe.interface().outputs()?;
         let earlier = outputs.get(..usize::from(index)).ok_or(SpecError::BadIndex)?;
         let output = outputs.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
 
         for output in earlier {
-            let value_type = output.value_type()?;
-            reader.read(value_type, output.optional())?;
-
-            if value_type.base == BaseType::Intent {
-                intents.next().ok_or(RenderError::NoNestedIntent)?;
-            }
+            reader.read(output.value_type()?, output.optional())?;
         }
 
         let value_type = output.value_type()?;
         let value = match (reader.read(value_type, output.optional())?, value_type.base) {
-            (_, BaseType::Intent) => Value::Text(intents.next().ok_or(RenderError::NoNestedIntent)?),
+            (_, BaseType::Intent) => Value::Text(self.nested.ok_or(RenderError::NoNestedIntent)?),
             (value, _) => value,
         };
         let decimals = self.unit_decimals(output.amount_mint()?)?;
@@ -114,17 +105,11 @@ impl<'r, C: Chain> Values<'r, '_, C> {
             ValueRef::Account(account) => Value::Address(*self.recipe.address(account).ok_or(RenderError::Unresolved)?),
             ValueRef::Address(address) => Value::Address(*self.recipe.interface().entry(address)?),
             ValueRef::ImplementationAddress(address) => Value::Address(*self.recipe.implementation().entry(address)?),
-            ValueRef::IntentInterface(_) => {
-                Value::Address(self.recipe.stated_intent()?.ok_or(RenderError::NoNestedIntent)?.versions.interface)
-            }
-            ValueRef::IntentImplementation(_) => {
-                Value::Address(self.recipe.stated_intent()?.ok_or(RenderError::NoNestedIntent)?.versions.implementation)
-            }
             ValueRef::None(_)
             | ValueRef::Literal(_)
             | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
-            | ValueRef::StatedBuild(_) => Value::Absent,
+            | ValueRef::NestedCall(_) => Value::Absent,
         };
 
         match typed {
@@ -153,10 +138,8 @@ impl<'r, C: Chain> Values<'r, '_, C> {
             | ValueRef::Address(_)
             | ValueRef::ImplementationAddress(_)
             | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
             | ValueRef::ImplementationInput(_)
-            | ValueRef::StatedBuild(_) => self.integer(value),
+            | ValueRef::NestedCall(_) => self.integer(value),
         }
     }
 
@@ -172,9 +155,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
             | ValueRef::Literal(_)
             | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
-            | ValueRef::StatedBuild(_) => Value::Absent,
+            | ValueRef::NestedCall(_) => Value::Absent,
         };
 
         match typed {
@@ -276,8 +257,8 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     }
 }
 
-/// The value of each intent output, in order: the SHA-256 that its output intent must match. The outputs
-/// are borsh, so the reader walks every output to find them.
+/// The value of each intent output, in order: the SHA-256 of the call that a stored
+/// transaction holds (`intents_engine::StoredCall`). The outputs are borsh, so the reader walks every output to find them.
 pub fn intent_outputs(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<Vec<[u8; 32]>, RenderError> {
     let mut reader = Reader(outputs);
 

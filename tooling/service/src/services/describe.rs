@@ -59,10 +59,7 @@ impl Names {
             ValueRef::ImplementationAddress(address) => format!("{{addresses.{}}}", u8::from(address)),
             ValueRef::Literal(literal) => format!("{{literals.{}}}", u8::from(literal)),
             ValueRef::ImplementationLiteral(literal) => format!("{{literals.{}}}", u8::from(literal)),
-            ValueRef::IntentInterface(input) | ValueRef::IntentImplementation(input) => {
-                format!("{{value {}}}", u8::from(input))
-            }
-            ValueRef::None(_) | ValueRef::Bumps(_) | ValueRef::StatedBuild(_) => "{value 0}".to_owned(),
+            ValueRef::None(_) | ValueRef::Bumps(_) | ValueRef::NestedCall(_) => "{value 0}".to_owned(),
         }
     }
 }

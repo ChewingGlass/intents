@@ -1,9 +1,9 @@
 //! An interface's input sources (`DESIGN.md`, 4.21): the read interfaces that a client runs before it
 //! plans, and for each input a read's output, a default, or a fresh key. An intent
-//! output takes its output intent from a read's `intent` output, whose intent check names the rent payer.
+//! output takes its nested intent from a read's `bytes` output, which holds the data of the stored `execute`.
 
 use intents_spec::wire::DocumentIdV1;
-use intents_spec::{BaseType, Index, InputSource, InputTable, Interface, ValueRef, ValueType};
+use intents_spec::{BaseType, Index, InputSource, InputTable, ValueRef, ValueType};
 use intents_spec::{DocumentRefV1, InterfaceReadV1, LiteralV1, OutputIntentSourceV1, ReadInputV1, SourcedInputV1};
 
 use crate::catalog::Catalog;
@@ -28,7 +28,6 @@ pub(super) enum SourceDraft<'v> {
 struct ReadOutput {
     read: u8,
     output: intents_spec::wire::Text,
-    position_in_read: usize,
 }
 
 /// A read whose interface resolved, kept for the `from` of each input.
@@ -109,8 +108,7 @@ impl Build {
         tables
     }
 
-    /// An intent output's output intent is a read's `intent` output, which states the account that pays
-    /// the output intent's rent in its intent check.
+    /// An intent output's nested intent is the stored `execute` that a read returns.
     fn output_intent_source(
         &mut self,
         draft: &OutputDraft<'_>,
@@ -122,27 +120,18 @@ impl Build {
             self.sink.push(Diagnostic::new(
                 Code::InvalidValue,
                 &from.pointer,
-                "only an `intent` output takes an output intent",
+                "only an `intent` output takes a stored `execute`",
             ));
             return None;
         }
 
-        let stated = ValueType { base: BaseType::StatedIntent, array: false };
-        let intent = self.read_output_reference(from, stated, reads)?;
-        let read = reads.get(usize::from(intent.read))?.interface;
-        let checked = Interface::parse(&read.bytes).ok().and_then(|view| {
-            view.intent_check(intents_spec::Index::new(u8::try_from(intent.position_in_read).ok()?)).ok().flatten()
-        });
+        let execute = self.read_output_reference(from, ValueType { base: BaseType::Bytes, array: false }, reads)?;
 
-        if checked.is_none() {
-            self.sink.push(
-                Diagnostic::new(Code::InvalidValue, &from.pointer, "the read's `intent` output names no rent payer")
-                    .help(format!("state `builds` and `rentPayer` on the output in `{}`", read.id)),
-            );
-            return None;
-        }
-
-        Some(OutputIntentSourceV1 { output: Index::new(output), read: Index::new(intent.read), intent: intent.output })
+        Some(OutputIntentSourceV1 {
+            output: Index::new(output),
+            read: Index::new(execute.read),
+            intent: execute.output,
+        })
     }
 
     fn reads<'c>(
@@ -297,11 +286,7 @@ impl Build {
         let found = read_output_reference(node, value_type, &named, &mut self.sink)?;
         let read = self.fit(found.read, &node.pointer)?;
 
-        Some(ReadOutput {
-            read,
-            output: self.pool.add(found.output.as_bytes()),
-            position_in_read: found.position_in_read,
-        })
+        Some(ReadOutput { read, output: self.pool.add(found.output.as_bytes()) })
     }
 
     fn fit(&mut self, value: usize, pointer: &str) -> Option<u8> {

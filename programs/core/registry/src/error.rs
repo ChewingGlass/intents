@@ -76,16 +76,14 @@ pub enum RegistryError {
     UnexpectedSigner,
     #[msg("The intent's message does not render: an account is missing, or the text is not printable")]
     BadMessage,
-    #[msg("The output intents of the intent outputs do not parse, or their count or accounts are wrong")]
+    #[msg("The nested call does not parse, its accounts are wrong, or the step names no nested call")]
     WrongNestedIntent,
-    #[msg("An output intent builds other instructions than the accounts of its intent output hold")]
-    OutputIntentDiffers,
-    #[msg("An output intent holds an intent output of its own")]
+    #[msg("The nested call is not the one that the stated intent or the intent output names")]
+    NestedCallDiffers,
+    #[msg("A nested intent holds an intent of its own, or the check admits none")]
     NestedIntent,
-    #[msg("A stated intent needs its builder, and the implementation names no stated payer")]
-    NoStatedPayer,
-    #[msg("The stated build differs from what the stated intent's own recipe builds")]
-    WrongStatedBuild,
+    #[msg("The stored message is not one call of the registry with the data of the nested call")]
+    WrongStoredMessage,
     #[msg(
         "A label is 1 to 30 printable characters without '|', '{', or '}', and a kind is 1 to 31 of a-z, 0-9, and '.'"
     )]
@@ -108,7 +106,7 @@ pub enum RegistryError {
     PayerOutsideFunderSlot,
     #[msg("An intent scratch account that signs must be new: no lamports, no data, and owned by System")]
     ScratchNotNew,
-    #[msg("An output intent matches its intent output only as instructions that nothing checks when they run")]
+    #[msg("Nothing checks the stored message that the intent output names when it runs")]
     UncheckedOutput,
     #[msg("The intent names an interface version other than the one that the implementation's range resolves to under the head")]
     InterfaceNotResolved,

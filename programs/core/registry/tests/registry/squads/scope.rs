@@ -1,6 +1,6 @@
 //! A Vector account's scope against real intents: a send, a paid send, a Squads vote and proposal,
-//! and a stated intent or an output intent. The registry checks every implementation version account that it
-//! reads, and a scoped account refuses an output intent that nothing checks when it runs.
+//! and the intent of a stored `execute`. The registry checks every implementation version account that
+//! it reads. A scoped account refuses a vote on a stored message that is not one `execute`.
 
 use anchor_v2_testing::Signer;
 use core::num::NonZeroU64;
@@ -10,7 +10,7 @@ use intents_spec::Intent;
 use intents_squads::{EXECUTE, INITIATE, VOTE};
 use registry::RegistryError;
 
-use super::release::{propose_release_paid_by, release_setup, vote_on_release};
+use super::release::{propose_release_paid_by, release_setup};
 use super::*;
 use crate::intents::read;
 use crate::intents::spec_address;
@@ -50,7 +50,7 @@ fn send_plan_of(setup: &Setup, fee_payer: &Address, transfer: Transfer, to: &Add
     let documents =
         compile(&setup.organization, definitions::TOKEN_TRANSFER, transfer.implementation(), &intent, fee_payer)?;
 
-    prepare_for_voter(setup, &documents, &[])
+    prepare_for_voter(setup, &documents, None)
 }
 
 /// The owner's signed send of 1 SOL to a new account, and that account's balance after.
@@ -95,7 +95,7 @@ fn a_version_account_that_the_registry_does_not_own_never_passes() {
     let in_scope = exact(TEST_BUILDER_TRANSFER);
     let planned = exact(definitions::SYSTEM_TRANSFER);
     let mut member = scoped(VOTE, &[in_scope.as_str(), planned.as_str()]).unwrap();
-    let builder = output_intent_documents(&member.squads, Transfer::Builder, SOL).unwrap();
+    let builder = stated_transfer(&member.squads, Transfer::Builder, SOL).unwrap();
     let builder_id = *Intent::parse(&builder.intent).unwrap().implementation();
     let builder_version = version_address(DocumentKind::Implementation, &builder_id).unwrap();
     let real = spec_address(&member.wallet.setup().published.accounts.implementation_version);
@@ -191,15 +191,15 @@ fn a_scoped_member_refuses_an_out_of_scope_stored_intent() {
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), None);
 
     let mut member = builder_proposed_then_narrowed(&[PROPOSE, APPROVE, TRANSFER]).unwrap();
-    let vote = vote_plan_of(&member.squads, Vote::Approve, NEXT_INDEX, &fee_payer, Transfer::Builder).unwrap();
+    let vote = vote_plan(&member.squads, Vote::Approve, NEXT_INDEX, &fee_payer).unwrap();
     let failed = member.land(&vote).unwrap_err();
     assert!(failed.is(RegistryError::OutOfScope), "{failed}");
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 }
 
-/// The setup's first transaction holds raw instructions with no stored check. A Vector check
-/// refuses it for an open scope and for a scoped one, because nothing holds the instructions to a
-/// transfer when they run.
+/// The setup's first transaction holds a raw instruction and no `execute`. A Vector check
+/// refuses it for an open scope and for a scoped one, because nothing checks the instruction when
+/// it runs.
 #[test]
 fn a_vector_member_refuses_a_raw_proposal_in_every_scope() {
     let mut restricted = scoped(VOTE, &[APPROVE, TRANSFER]).unwrap();
@@ -243,18 +243,13 @@ fn a_paused_stated_intent_stops_the_proposal() {
 
 const REJECT: &str = "interface:chewing.glass/multisig.reject@^1";
 
-/// The rejection by `setup.voter` of the transaction at `index`. It has no output intent.
+/// The rejection by `setup.voter` of the transaction at `index`. It names no stored `execute`.
 fn reject_plan(setup: &Setup, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
-    without_output_intents_vote_plan(setup, "reject", index, fee_payer)
+    closing_vote_plan(setup, "reject", index, fee_payer)
 }
 
 /// The vote `verb` by `setup.voter` on the transaction at `index`, which reads no stored intent.
-fn without_output_intents_vote_plan(
-    setup: &Setup,
-    verb: &str,
-    index: u64,
-    fee_payer: &Address,
-) -> Result<Plan, Failure> {
+fn closing_vote_plan(setup: &Setup, verb: &str, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
     let intent = format!(
         r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.{verb}@^1",
              "implementation": "chewing.glass/squads.v4.{verb}@^1",
@@ -265,7 +260,7 @@ fn without_output_intents_vote_plan(
     let implementation = read(&format!("implementations/squads.v4.{verb}"))?;
     let documents = compile(&setup.organization, &interface, &implementation, &intent, fee_payer)?;
 
-    prepare_for_voter(setup, &documents, &[])
+    prepare_for_voter(setup, &documents, None)
 }
 
 /// Whether the proposal at `index` lists the voter among its rejections or approvals.
@@ -285,7 +280,7 @@ fn a_scoped_member_rejects_an_out_of_scope_proposal_that_it_cannot_approve() {
     let mut member = builder_proposed_then_narrowed(&[PROPOSE, APPROVE, REJECT, TRANSFER]).unwrap();
     let fee_payer = member.payer().pubkey();
 
-    let vote = vote_plan_of(&member.squads, Vote::Approve, NEXT_INDEX, &fee_payer, Transfer::Builder).unwrap();
+    let vote = vote_plan(&member.squads, Vote::Approve, NEXT_INDEX, &fee_payer).unwrap();
     let failed = member.land(&vote).unwrap_err();
     assert!(failed.is(RegistryError::OutOfScope), "{failed}");
     assert!(!proposal_names_voter(&member.squads, NEXT_INDEX));
@@ -324,10 +319,10 @@ const CANCELLED: u8 = 6;
 fn a_scoped_member_cancels_an_approved_proposal() {
     let mut member = scoped(VOTE, &[CANCEL]).unwrap();
     let fee_payer = member.payer().pubkey();
-    assert!(without_output_intents_vote_plan(&member.squads, "cancel", TRANSACTION_INDEX, &fee_payer).is_err());
+    assert!(closing_vote_plan(&member.squads, "cancel", TRANSACTION_INDEX, &fee_payer).is_err());
 
     approve_as_proposer(&mut member.squads).unwrap();
-    let cancel = without_output_intents_vote_plan(&member.squads, "cancel", TRANSACTION_INDEX, &fee_payer).unwrap();
+    let cancel = closing_vote_plan(&member.squads, "cancel", TRANSACTION_INDEX, &fee_payer).unwrap();
     let setup = &member.squads;
     let cancels = format!("\ncancel tx {TRANSACTION_INDEX} of {} as {}", setup.multisig, setup.voter);
     assert!(member.text(&cancel).unwrap().contains(&cancels));
@@ -356,7 +351,7 @@ fn a_release_out_of_scope_is_refused() {
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 
     member.narrow_scope(&[RELEASE]).unwrap();
-    let vote = vote_on_release(&member.squads, &intents, Vote::Approve, &fee_payer).unwrap();
+    let vote = vote_plan(&member.squads, Vote::Approve, NEXT_INDEX, &fee_payer).unwrap();
     let failed = member.land(&vote).unwrap_err();
     assert!(failed.is(RegistryError::OutOfScope), "{failed}");
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));

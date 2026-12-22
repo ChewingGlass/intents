@@ -24,13 +24,9 @@ pub enum ValueRef {
     /// The canonical bumps that a builder derives its program addresses with, in borsh. Only a
     /// program recipe's builder call names it.
     Bumps(Zero1) = 7,
-    /// The version account of the interface of the stated intent at this input of the interface.
-    IntentInterface(Index<Inputs>) = 8,
-    /// The version account of the implementation of the stated intent at this input of the interface.
-    IntentImplementation(Index<Inputs>) = 9,
-    /// The stated intent's build, in borsh, which only a program recipe's builder call names
-    /// (`{builder.intent}`). The planner builds it, and the builder checks it.
-    StatedBuild(Zero1) = 10,
+    /// The nested call of the step, in borsh, which only a program recipe's builder call names
+    /// (`{builder.nestedCall}`).
+    NestedCall(Zero1) = 10,
     /// An input that the implementation declares. The intent holds it after the interface's inputs.
     ImplementationInput(Index<ImplementationInputs>) = 11,
     ImplementationAddress(Index<ImplementationAddresses>) = 12,
@@ -55,7 +51,7 @@ pub enum InputTable {
 impl ValueRef {
     pub const NONE: Self = Self::None(Zero1(Zero::Zero));
     pub const BUMPS: Self = Self::Bumps(Zero1(Zero::Zero));
-    pub const STATED_BUILD: Self = Self::StatedBuild(Zero1(Zero::Zero));
+    pub const NESTED_CALL: Self = Self::NestedCall(Zero1(Zero::Zero));
 
     pub fn is_none(&self) -> bool {
         matches!(self, Self::None(_))
@@ -115,9 +111,7 @@ impl ValueRef {
             | Self::Literal(_)
             | Self::ImplementationLiteral(_)
             | Self::Bumps(_)
-            | Self::IntentInterface(_)
-            | Self::IntentImplementation(_)
-            | Self::StatedBuild(_) => None,
+            | Self::NestedCall(_) => None,
         }
     }
 }
@@ -158,7 +152,8 @@ pub enum Place {
     InputBound,
     /// A compute `Value` node.
     ComputeValue,
-    /// A funder slot's program, an account kind's owner, or the program of the stated signers.
+    /// A funder slot's program, an account kind's owner, or the program of the stated signers or
+    /// of the stored message.
     Program,
     EventProgram,
     /// The owner or the mint of a landed balance, which is known after the intent lands.
@@ -181,12 +176,7 @@ impl Place {
             ValueRef::Literal(_) | ValueRef::ImplementationLiteral(_) => {
                 matches!(self, Self::InputBound | Self::ComputeValue)
             }
-            ValueRef::None(_)
-            | ValueRef::Payer(_)
-            | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
-            | ValueRef::StatedBuild(_) => false,
+            ValueRef::None(_) | ValueRef::Payer(_) | ValueRef::Bumps(_) | ValueRef::NestedCall(_) => false,
         }
     }
 }
@@ -211,24 +201,23 @@ mod tests {
     #[test]
     fn value_ref_codes_are_pinned() {
         let codes = [
-            ValueRef::NONE,
-            ValueRef::Input(Index::new(0)),
-            ValueRef::Output(Index::new(0)),
-            ValueRef::Payer(PayerRole::Fee),
-            ValueRef::Account(Index::new(0)),
-            ValueRef::Address(Index::new(0)),
-            ValueRef::Literal(Index::new(0)),
-            ValueRef::BUMPS,
-            ValueRef::IntentInterface(Index::new(0)),
-            ValueRef::IntentImplementation(Index::new(0)),
-            ValueRef::STATED_BUILD,
-            ValueRef::ImplementationInput(Index::new(0)),
-            ValueRef::ImplementationAddress(Index::new(0)),
-            ValueRef::ImplementationLiteral(Index::new(0)),
-        ]
-        .map(|value| Checked::<ValueRef, 2>::new(value).to_bytes());
+            (ValueRef::NONE, 0),
+            (ValueRef::Input(Index::new(0)), 1),
+            (ValueRef::Output(Index::new(0)), 2),
+            (ValueRef::Payer(PayerRole::Fee), 3),
+            (ValueRef::Account(Index::new(0)), 4),
+            (ValueRef::Address(Index::new(0)), 5),
+            (ValueRef::Literal(Index::new(0)), 6),
+            (ValueRef::BUMPS, 7),
+            (ValueRef::NESTED_CALL, 10),
+            (ValueRef::ImplementationInput(Index::new(0)), 11),
+            (ValueRef::ImplementationAddress(Index::new(0)), 12),
+            (ValueRef::ImplementationLiteral(Index::new(0)), 13),
+        ];
 
-        assert_eq!(codes, core::array::from_fn(|code| [u8::try_from(code).unwrap(), 0]));
+        for (value, code) in codes {
+            assert_eq!(Checked::<ValueRef, 2>::new(value).to_bytes(), [code, 0]);
+        }
     }
 
     #[test]

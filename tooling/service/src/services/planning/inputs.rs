@@ -1,34 +1,10 @@
-use intents_compiler::{Catalog, CompiledPlan};
-use intents_planner::{IntentDocuments, OutputIntent, Payers, PlanRequest};
-use serde_json::Value;
-
-use crate::{nested::CompiledOutputIntent, ServiceError};
-
-pub(super) struct Evidence {
-    compiled: Vec<Vec<CompiledOutputIntent>>,
-}
-
-impl Evidence {
-    pub fn compile(catalog: &Catalog, output_intents: &[Vec<Value>]) -> Result<Self, ServiceError> {
-        let compiled = output_intents
-            .iter()
-            .map(|output_intents| crate::nested::compile_output_intents(catalog, output_intents))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        Ok(Self { compiled })
-    }
-
-    pub fn output_intents(&self) -> Vec<Vec<OutputIntent<'_>>> {
-        self.compiled
-            .iter()
-            .map(|output_intents| output_intents.iter().map(CompiledOutputIntent::as_output_intent).collect())
-            .collect()
-    }
-}
+use intents_compiler::CompiledPlan;
+use intents_planner::{IntentDocuments, Payers, PlanRequest};
 
 pub(super) struct PlannerInputs<'a, 'c> {
     pub compiled: &'a CompiledPlan<'c>,
-    pub output_intents: &'a [Vec<OutputIntent<'a>>],
+    /// The stored `execute` of each intent, in the order of the intents.
+    pub stored: &'a [Option<Vec<u8>>],
     pub display_names: &'a [intents_planner::Name],
     pub terms: PlanTerms,
 }
@@ -54,7 +30,7 @@ impl<'a> PlannerInputs<'a, '_> {
                 interface: &intent.interface.bytes,
                 implementation: &intent.implementation.bytes,
                 intent: &intent.bytes,
-                output_intents: self.output_intents.get(index).map(Vec::as_slice).unwrap_or_default(),
+                nested: self.stored.get(index).and_then(Option::as_deref),
             })
             .collect();
 

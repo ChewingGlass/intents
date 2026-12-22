@@ -1,6 +1,5 @@
 //! Compiles an interface: its inputs and outputs, its display, and its post conditions.
 
-mod intent_checks;
 mod read;
 mod sources;
 #[cfg(test)]
@@ -10,7 +9,7 @@ mod write;
 pub(crate) use read::read_label_kind;
 
 use intents_spec::wire::{DocumentIdV1, SemverV1};
-use intents_spec::{InputKindV1, InputV1, IntentCheckV1, PostConditionV1};
+use intents_spec::{InputKindV1, InputV1, PostConditionV1};
 
 use intents_spec::{BaseType, ValueType};
 
@@ -62,10 +61,8 @@ struct InputDraft<'v> {
 /// output is known.
 struct OutputDraft<'v> {
     field: Field,
-    /// `"from"`: the read output that fills the output's output intent.
+    /// `"from"`: the read output that fills an intent output's call.
     output_intent: Option<Node<'v>>,
-    /// `"builds"` and `"rentPayer"`: what a read's `intent` output builds.
-    check: Option<intent_checks::CheckDraft<'v>>,
     display: Option<AmountDisplay<'v>>,
     /// The kind of label that a client keeps for the output's address, such as `multisig`.
     label_kind: Option<String>,
@@ -125,7 +122,6 @@ struct Document<'d> {
     /// The kind of each input that names one, then of each output that names one.
     input_kinds: &'d [(intents_spec::InputOrOutput, String)],
     sources: &'d sources::SourceTables,
-    intent_checks: &'d [IntentCheckV1],
     keywords: &'d [String],
 }
 

@@ -42,7 +42,7 @@ const VECTOR_SQUADS_EXECUTE: &str = include_str!("fixtures/vector-squads-execute
 const VECTOR_SQUADS_EXECUTE_ACCOUNTS: &str = include_str!("fixtures/vector-squads-execute-accounts.json");
 /// The wallet that approved, and the multisig's vault and the recipient that its book labels.
 const VOTER: &str = "2ESBwPXT3iZsAGjTBzRx3vYEMqowSRms6SCk55PVV4dL";
-const MULTISIG_VAULT: &str = "873Czy5qfJHJtaoJS3k6shAa7cqpi2ivdWaCoWBa5dbK";
+const MULTISIG_VAULT: &str = "6LyQy7BNMQiBEndTdq2qN5YfyoW9JoeqyJYSH6UT8SGo";
 const RECIPIENT: &str = "1117mWrzzrZr312ebPDHu8tbfMwFNvCvMbr6WepCNG";
 /// The address that the registry's tests load the text verifier at, `text_ed25519::ID`
 /// (`3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM`).
@@ -204,7 +204,7 @@ fn a_call_that_needs_more_reads_to_drop_its_labels_is_an_error() {
     assert_eq!(refused, "the text cannot render without the labels of today's book");
 }
 
-/// The vote prints its output intent, the stored transfer, with the labels of the wallet's book. It
+/// The vote prints the intent of the stored `execute`, a transfer, with the labels of the wallet's book. It
 /// drops them when the wallet's labels are unproven.
 #[test]
 fn a_nested_intent_prints_the_labels_of_its_parents_text_only_when_they_are_proven() {
@@ -224,20 +224,21 @@ fn a_nested_intent_prints_the_labels_of_its_parents_text_only_when_they_are_prov
     assert!(unlabeled.text.contains(MULTISIG_VAULT) && unlabeled.text.contains(RECIPIENT), "{}", unlabeled.text);
 }
 
-/// The step of a direct op is in the `check_direct_v1` of its `Verify`. The stored check that the
-/// Squads execute runs holds no step, and the execute's text prints the stored transfer.
+/// The step of a direct op is in the `check_direct_v1` of its `Verify`, and its text prints the
+/// stored transfer. The stored `execute` that Squads runs is a call of its own, which the wallet did
+/// not sign.
 #[test]
 fn a_direct_op_renders_from_the_check_of_its_verify() {
     let read = vector_read(VECTOR_SQUADS_EXECUTE);
     let calls = vector_calls(&read);
     let by_verifier: Vec<bool> = calls.iter().map(|call| call.as_ref().unwrap().by_verifier).collect();
-    let execute = wallet_call(&calls);
+    let [execute, stored] = page_calls(std::slice::from_ref(&calls)).try_into().ok().unwrap();
+    let text = |call: &IntentCall<'_>| recorded_from(&call.call, VECTOR_SQUADS_EXECUTE_ACCOUNTS).rendered.text;
 
-    let Recorded { rendered, .. } = recorded_from(&execute.call, VECTOR_SQUADS_EXECUTE_ACCOUNTS);
-
-    assert_eq!(by_verifier, [true]);
-    assert!(rendered.text.contains("execute tx 2 of"), "{}", rendered.text);
-    assert!(rendered.text.contains("transfer 1 SOL from treasury to Bob"), "{}", rendered.text);
+    assert_eq!(by_verifier, [true, false]);
+    assert!(text(&execute).contains("execute tx 2 of"), "{}", text(&execute));
+    assert!(text(&execute).contains("transfer 1 SOL from treasury to Bob"), "{}", text(&execute));
+    assert!(text(&stored).starts_with("chewing.glass/system.token.transfer@"), "{}", text(&stored));
 }
 
 #[test]

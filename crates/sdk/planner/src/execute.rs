@@ -15,10 +15,10 @@ use intents_spec::registry::guard_hook::executor_seeds;
 use intents_spec::registry::scope::{Enforcement, Scope, GUARD_COUNTER_SEED};
 use intents_spec::{AccountRole, AccountV1, Address, Index, RecipeKind};
 
-use crate::output_intent::IndexedInstructionsWriter;
+use crate::nested::NestedCall;
 use crate::plan::Built;
-use crate::registry::{fixed_accounts, nested, stated_indexes, REGISTRY_PROGRAM};
-use crate::{Account, AccountMeta, Instruction, PlanError};
+use crate::registry::{fixed_accounts, REGISTRY_PROGRAM};
+use crate::{Account, AccountMeta, IndexedInstructionsWriter, Instruction, PlanError};
 
 /// The rent cap of the simulation, before it measures the rent. Any rent passes it.
 pub(crate) const PLACEHOLDER_RENT_CAP: u64 = u64::MAX;
@@ -33,7 +33,8 @@ pub(crate) struct ExecuteStep {
     rent_cap: u64,
     chain_len: AccountCount,
     supplied: Vec<u8>,
-    nested: Vec<u8>,
+    nested_call: Vec<u8>,
+    builder_program_data: AccountCount,
     /// The order of `StepArgs::accounts`. Each account has the union of the roles that the built
     /// instructions give it.
     accounts: Vec<AccountMeta>,
@@ -72,7 +73,7 @@ pub(crate) struct StepInputs<'s, 'a> {
     pub(crate) built: &'s Built,
     pub(crate) extra_accounts: &'s [Address],
     pub(crate) rent_cap: u64,
-    pub(crate) stated_build: Option<&'s [u8]>,
+    pub(crate) nested: Option<&'s NestedCall>,
     pub(crate) program_data: &'s [Address],
     /// The signer inputs that are neither a payer nor a new account.
     pub(crate) principals: Vec<Address>,
@@ -81,29 +82,26 @@ pub(crate) struct StepInputs<'s, 'a> {
 
 impl StepInputs<'_, '_> {
     /// The intent goes onchain with its private inputs blanked. A remote or a shielded recipe
-    /// supplies its instructions, and so does a builder whose result fits neither return data nor
-    /// a result account.
+    /// supplies its instructions.
     pub(crate) fn step(self) -> Result<ExecuteStep, PlanError> {
         let chain = self.chain()?;
         let chain_len = AccountCount::of_len(chain.len()).ok_or_else(|| PlanError::too_many_accounts(chain.len()))?;
         let writer = IndexedInstructionsWriter::new(chain, self.built.instructions.iter())?;
 
-        let stated = stated_indexes(self.recipe)?;
-        let nested_accounts = self
-            .built
-            .output_intents
-            .iter()
-            .flat_map(|output_intent| output_intent.accounts.iter().copied())
-            .chain(stated.iter().flatten().copied())
-            .chain(self.program_data.iter().copied());
+        let nested_documents = self.nested.map(NestedCall::documents).transpose()?;
+        let builder_program_data = AccountCount::of_len(self.program_data.len())
+            .ok_or_else(|| PlanError::too_many_accounts(self.program_data.len()))?;
         let own = writer.addresses.iter().map(|address| AccountMeta { address: *address, role: self.role(address) });
-        let accounts =
-            fixed_accounts(self.recipe)?.into_iter().map(readonly).chain(own).chain(nested_accounts.map(readonly));
+        let last = nested_documents.into_iter().flatten().chain(self.program_data.iter().copied());
+        let accounts = fixed_accounts(self.recipe)?.into_iter().map(readonly).chain(own).chain(last.map(readonly));
 
         let supplies = match self.recipe.implementation().recipe()? {
             RecipeKind::Remote | RecipeKind::Shielded => true,
-            RecipeKind::Program => self.built.hashed_under_cpi && self.result.is_none(),
-            RecipeKind::Static | RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => false,
+            RecipeKind::Static
+            | RecipeKind::Program
+            | RecipeKind::RemoteTransaction
+            | RecipeKind::Read
+            | RecipeKind::RemoteOutputs => false,
         };
         let mut intent = self.intent.to_vec();
         blank_private_inputs(&mut intent, self.recipe.interface(), self.recipe.implementation())?;
@@ -116,11 +114,8 @@ impl StepInputs<'_, '_> {
             rent_cap: self.rent_cap,
             chain_len,
             supplied: if supplies { writer.bytes } else { Vec::new() },
-            nested: nested(
-                &self.built.output_intents,
-                stated.map(|_| self.stated_build.unwrap_or_default()),
-                self.program_data.len(),
-            )?,
+            nested_call: self.nested.map(NestedCall::bytes).transpose()?.unwrap_or_default(),
+            builder_program_data,
             accounts: accounts.collect(),
             principals: self.principals,
             tops_up: self.result.is_some_and(|result| result.lamports > 0),
@@ -271,7 +266,8 @@ impl ExecuteStep {
             accounts: positions,
             chain_len: self.chain_len,
             supplied: &self.supplied,
-            nested: &self.nested,
+            nested_call: &self.nested_call,
+            builder_program_data: self.builder_program_data,
         }
     }
 }

@@ -63,21 +63,11 @@ impl MessagePart {
     }
 }
 
-/// What checks a nested intent's instructions when they run, in a later transaction than the one
-/// that its outer intent's signer signs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NestedChecks {
-    /// A stored check runs the checks that the nested intent's options state.
-    Own,
-    /// Nothing checks them, such as a Squads transaction from the Squads app.
-    Nothing,
-}
-
 /// Where an intent's part goes: at the top of a message, or nested in an outer intent's outcome.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Place {
     Top,
-    Nested(NestedChecks),
+    Nested,
 }
 
 impl MessagePart {
@@ -117,13 +107,9 @@ pub fn sol(lamports: u64) -> String {
 /// Program recipes rebuild instructions. External builders permit only program and guarantee checks.
 /// An intent that the chain checks fully, guarantees and rebuilt instructions, states nothing, so
 /// the line shows only when a check is weaker. A nested intent states its checks even when they are
-/// full. They run in a later transaction, only when a stored check runs them, so the text says
-/// whether one does.
+/// full. They run in a later transaction, and a stored message of another form has none
+/// ([`crate::unchecked_message_text`]), so the text says which one it is.
 fn checked_text(implementation: Implementation<'_>, place: Place) -> Result<String, RenderError> {
-    if place == Place::Nested(NestedChecks::Nothing) {
-        return Ok("Checked: none".to_owned());
-    }
-
     let url = || printable(implementation.url()?);
     let (builder, rebuilt) = match implementation.recipe()? {
         RecipeKind::Static | RecipeKind::Program => (String::new(), true),
@@ -174,16 +160,11 @@ impl<C: Chain> Values<'_, '_, C> {
 
     /// The part of a nested intent, whose [`MessagePart::nested_text`] an outer message prints. Its
     /// id is the publisher's name in `publishers`, and the name and version of the implementation.
-    pub fn nested_part(
-        &self,
-        publishers: &[Publisher],
-        column: Column,
-        checks: NestedChecks,
-    ) -> Result<MessagePart, RenderError> {
+    pub fn nested_part(&self, publishers: &[Publisher], column: Column) -> Result<MessagePart, RenderError> {
         let implementation = self.recipe.implementation();
         let organization = Publisher::name_of(publishers, &implementation.id().publisher)?;
 
-        self.part(organization, column, Place::Nested(checks))
+        self.part(organization, column, Place::Nested)
     }
 
     fn part(&self, organization: &str, column: Column, place: Place) -> Result<MessagePart, RenderError> {

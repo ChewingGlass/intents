@@ -1,7 +1,7 @@
 //! Kamino Lend deposits and withdrawals from a Squads vault, over the mainnet reserve fixtures of
-//! `kamino-builder`. The proposal stores the intent with its check. Another wallet then deposits
+//! `kamino-builder`. The proposal stores an `execute` of the intent. Another wallet then deposits
 //! into the reserve and slots pass, so the reserve's amounts and exchange rate change before the
-//! stored intent runs. The check builds the intent again, and the build is the same.
+//! stored intent runs. `execute` builds the intent when it runs.
 
 use anchor_v2_testing::{Keypair, Signer};
 use intents_program_testing::{fixture_program, load_fixture_accounts, prepare};
@@ -169,14 +169,6 @@ fn deposit_elsewhere(setup: &mut Setup, lend: &Lend, amount: u64) -> Result<(), 
     send_plan(&mut setup.svm, &plan, &[&depositor]).map(drop)
 }
 
-/// `vote` on the stored intent, with the intent as its output intent.
-fn lend_vote(setup: &Setup, lend: &Lend, step: Move, vote: Vote, member: &Keypair) -> Result<Plan, Failure> {
-    let documents = vote_documents(setup, vote, NEXT_INDEX, &member.pubkey())?;
-    let output_intent = lend.documents(setup, step, &setup.vault, AMOUNT)?;
-
-    prepare_for_voter(setup, &documents, &[output_intent.as_output_intent(spec_address(&setup.vault))])
-}
-
 /// The member proposes `step` of [`AMOUNT`], another wallet deposits, and slots pass. The member
 /// then approves the proposal and executes it.
 fn propose_then_execute(
@@ -195,9 +187,9 @@ fn propose_then_execute(
     let slot = setup.svm.get_sysvar::<solana_clock::Clock>().slot;
     setup.svm.warp_to_slot(slot.saturating_add(SLOTS_BETWEEN));
 
-    let approve = lend_vote(setup, lend, step, Vote::Approve, member)?;
+    let approve = vote_plan(setup, Vote::Approve, NEXT_INDEX, &member.pubkey())?;
     send_plan(&mut setup.svm, &approve, &[member])?;
-    let execute = lend_vote(setup, lend, step, Vote::Execute, member)?;
+    let execute = vote_plan(setup, Vote::Execute, NEXT_INDEX, &member.pubkey())?;
 
     send_plan(&mut setup.svm, &execute, &[member]).map(drop)
 }

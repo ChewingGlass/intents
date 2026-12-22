@@ -4,8 +4,8 @@ use alloc::vec::Vec;
 
 use bytemuck::bytes_of;
 use intents_spec::builder::{
-    write_instruction, AccountMetaV1, BuiltHeaderV1, HashedReadyV1, IndexedHeaderV1, IndexedMetaV1,
-    MoreAccountsHeaderV1, PassedAccountIndex, RefusedHeaderV1, ResultKind, ResultPointerV1, MAX_HASHED_TAIL,
+    BuiltHeaderV1, IndexedHeaderV1, IndexedMetaV1, MoreAccountsHeaderV1, PassedAccountIndex, RefusedHeaderV1,
+    ResultKind, ResultPointerV1,
 };
 use intents_spec::wire::{PodU16, PodU32};
 use intents_spec::AccountRole;
@@ -19,7 +19,6 @@ use crate::{BuildError, Meta};
 /// result and the executed result give the same roles.
 pub(crate) struct Section {
     instructions: Vec<SectionInstruction>,
-    rent_payer: Address,
     signing: Vec<Address>,
     pub(crate) count: u8,
 }
@@ -31,10 +30,9 @@ struct SectionInstruction {
 }
 
 impl Section {
-    /// `rent_payer` is the address that the section writes where a meta names the rent payer.
     /// `signing` holds the addresses that sign the intent, which the caller passes.
-    pub(crate) fn new(rent_payer: Address, signing: Vec<Address>) -> Self {
-        Self { instructions: Vec::new(), rent_payer, signing, count: 0 }
+    pub(crate) fn new(signing: Vec<Address>) -> Self {
+        Self { instructions: Vec::new(), signing, count: 0 }
     }
 
     /// Only a meta that [`Meta::rent_payer`] made names the rent payer, as a writable signer.
@@ -67,31 +65,6 @@ impl Section {
             });
 
             ResolvedInstruction { program: &instruction.program, accounts: accounts.collect(), data: &instruction.data }
-        })
-    }
-
-    /// The section with the rent payer's address in place of the placeholder, which a hashed result
-    /// hashes.
-    pub(crate) fn bytes(&self) -> Result<Vec<u8>, BuildError> {
-        self.resolved().try_fold(Vec::new(), |mut bytes, instruction| {
-            let accounts = instruction.accounts.iter().map(|meta| {
-                let address = match *meta.address == RENT_PAYER {
-                    true => &self.rent_payer,
-                    false => meta.address,
-                };
-
-                Ok(AccountMetaV1 { address: spec_address(address), role: meta.role.into() })
-            });
-
-            write_instruction(
-                &mut |piece| bytes.extend_from_slice(piece),
-                spec_address(instruction.program),
-                accounts,
-                instruction.data,
-                || BuildError::TooLarge,
-            )?;
-
-            Ok(bytes)
         })
     }
 }
@@ -191,25 +164,6 @@ pub(crate) fn built(
     Ok(bytes)
 }
 
-/// `HashedReadyV1`, then the outputs, for a result whose `BuiltV1` does not fit return data. The hash
-/// covers the instruction section with the rent payer's address, and the caller supplies the
-/// instructions that it hashes.
-pub(crate) fn hashed(section: &Section, outputs: &[u8]) -> Result<Vec<u8>, BuildError> {
-    if outputs.len() > MAX_HASHED_TAIL {
-        return Err(BuildError::TooLarge);
-    }
-
-    let fixed = HashedReadyV1 {
-        kind: ResultKind::HashedReady.into(),
-        instructions_hash: solana_sha256_hasher::hashv(&[&section.bytes()?]).to_bytes(),
-        num_instructions: section.count,
-        num_signers: 0,
-        outputs_len: length(outputs.len())?,
-    };
-
-    Ok([bytes_of(&fixed), outputs].concat())
-}
-
 /// The return data of a staged result, which sits at offset 0 of scratch.
 pub(crate) fn pointer(kind: ResultKind, account_index: u8, len: usize) -> Result<ResultPointerV1, BuildError> {
     Ok(ResultPointerV1 {
@@ -232,7 +186,7 @@ pub(crate) fn spec_address(address: &Address) -> intents_spec::Address {
 mod tests {
     extern crate std;
 
-    use intents_spec::builder::{Built, BuiltAddress, HashedReady, ReadyInstructions, StagedResult};
+    use intents_spec::builder::{Built, BuiltAddress, StagedResult};
 
     use super::*;
 
@@ -270,8 +224,7 @@ mod tests {
     /// so a builder cannot copy the placeholder from a stored message or from instruction data.
     #[test]
     fn a_section_refuses_the_rent_payer_that_no_builder_placed() {
-        let push =
-            |metas: &[Meta]| Section::new(Address::new_from_array([9; 32]), Vec::new()).push(&PROGRAM, metas, &[]);
+        let push = |metas: &[Meta]| Section::new(Vec::new()).push(&PROGRAM, metas, &[]);
 
         assert_eq!(push(&[Meta::writable(&RENT_PAYER)]), Err(BuildError::PayerOutsideFunderSlot));
         assert_eq!(push(&[Meta::writable_signer(&RENT_PAYER)]), Err(BuildError::PayerOutsideFunderSlot));
@@ -280,7 +233,7 @@ mod tests {
 
     #[test]
     fn a_signer_signs_at_each_entry_of_its_address() {
-        let mut section = Section::new(RENT_PAYER, Vec::new());
+        let mut section = Section::new(Vec::new());
         section.push(&PROGRAM, &[Meta::readonly(&OWNER)], &[]).unwrap();
         section
             .push(&PROGRAM, &[Meta::writable_signer(&OWNER), Meta::writable(&OTHER), Meta::readonly(&OWNER)], &[])
@@ -301,7 +254,7 @@ mod tests {
     /// that the rent payer holds a signer elsewhere.
     #[test]
     fn the_rent_payer_is_its_slot_and_does_not_sign_where_its_address_is_named() {
-        let mut section = Section::new(OWNER, Vec::new());
+        let mut section = Section::new(Vec::new());
         section.push(&PROGRAM, &[Meta::rent_payer(), Meta::readonly(&OWNER)], &[]).unwrap();
 
         assert_eq!(roles(&section), [(3, AccountRole::WritableSigner), (1, AccountRole::Readonly)]);
@@ -309,7 +262,7 @@ mod tests {
 
     #[test]
     fn a_built_result_names_an_account_by_its_index_and_any_other_address_inline() {
-        let mut section = Section::new(RENT_PAYER, Vec::new());
+        let mut section = Section::new(Vec::new());
         section.push(&PROGRAM, &[Meta::writable(&OTHER), Meta::rent_payer()], &[12, 0]).unwrap();
         let bytes = built(&section, &[7], &[254], index, 4).unwrap();
         let built = Built::parse(&bytes).unwrap();
@@ -321,7 +274,7 @@ mod tests {
         assert_eq!(bytes.len(), 6 + 1 + 1 + 1 + 4 + 2 * 2 + 2);
 
         let unknown = Address::new_from_array([8; 32]);
-        let mut inline = Section::new(RENT_PAYER, Vec::new());
+        let mut inline = Section::new(Vec::new());
         inline.push(&unknown, &[Meta::readonly(&unknown), Meta::readonly(&OTHER)], &[]).unwrap();
         let bytes = super::built(&inline, &[], &[], index, 4).unwrap();
         let built = Built::parse(&bytes).unwrap();
@@ -354,20 +307,5 @@ mod tests {
             panic!("the result is not a refusal");
         };
         assert_eq!(refused.code, b"vaultPaused");
-    }
-
-    /// The hash covers the section with the rent payer's address in place of the placeholder.
-    #[test]
-    fn a_hashed_result_hashes_the_section_with_the_rent_payer() {
-        let mut section = Section::new(OWNER, Vec::new());
-        section.push(&PROGRAM, &[Meta::writable(&OTHER), Meta::rent_payer()], &[12, 0]).unwrap();
-        let section_bytes = section.bytes().unwrap();
-        let hashed_bytes = hashed(&section, &[]).unwrap();
-        let hashed = HashedReady::parse(&hashed_bytes).unwrap();
-        let instruction = ReadyInstructions::until_end(&section_bytes).next().unwrap().unwrap();
-
-        assert_eq!(hashed.fixed.instructions_hash, solana_sha256_hasher::hashv(&[&section_bytes]).to_bytes());
-        assert_eq!(instruction.accounts[1].address, spec_address(&OWNER));
-        assert!(super::hashed(&section, &[0; 989]).is_err());
     }
 }

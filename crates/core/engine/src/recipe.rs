@@ -54,13 +54,6 @@ pub struct Recipe<'a> {
     complete: bool,
 }
 
-/// An intent that the signer states as an input, such as a multisig proposal's transaction.
-#[derive(Clone, Copy, Debug)]
-pub struct StatedIntent<'a> {
-    pub document: &'a [u8],
-    pub versions: crate::stated::StatedVersions,
-}
-
 pub enum Resolution<'r> {
     /// Every address is derived, every owner hint holds, and the chain holds every account that
     /// the instructions read.
@@ -104,34 +97,20 @@ impl<'a> Recipe<'a> {
     ) -> Result<Self, EngineError> {
         let BoundDocuments { documents, account_checks } =
             Documents::bind(interface, implementation, intent, payers, checked)?;
-        let mut addresses = Addresses::default();
-        addresses.stated_intent = crate::stated::stated_versions(&documents)?;
+        crate::stated::stated_intent(&documents)?;
 
-        Ok(Self { documents, addresses, missing_hints: HintAccounts::default(), account_checks, complete: false })
+        Ok(Self {
+            documents,
+            addresses: Addresses::default(),
+            missing_hints: HintAccounts::default(),
+            account_checks,
+            complete: false,
+        })
     }
 
-    /// The intent that the signer states as an input, and the version accounts that it names.
-    pub fn stated_intent(&self) -> Result<Option<StatedIntent<'a>>, EngineError> {
-        self.addresses
-            .stated_intent
-            .map(|versions| {
-                let document = crate::stated::stated_document(&self.documents, versions.input)?;
-
-                Ok(StatedIntent { document, versions })
-            })
-            .transpose()
-    }
-
-    /// [`Recipe::parse_published`] for a stated intent's build. The stated payer pays both fees, so
-    /// the registry and the planner raise the same entries ([`Recipe::signing_addresses`]). The
-    /// default address names no payer.
-    pub fn parse_stated(
-        interface: &'a [u8],
-        implementation: &'a [u8],
-        intent: &'a [u8],
-        stated_payer: &'a Address,
-    ) -> Result<Self, EngineError> {
-        Self::parse_published(interface, implementation, intent, Payers { fee: stated_payer, rent: stated_payer })
+    /// The document of the intent that the signer states as an input.
+    pub fn stated_intent(&self) -> Result<Option<&'a [u8]>, EngineError> {
+        crate::stated::stated_intent(&self.documents)
     }
 
     /// Parses the intent, and reads the two documents that the registry published without its
@@ -402,17 +381,17 @@ impl<'a> Recipe<'a> {
         chain: &'r C,
         extra_accounts: &'r [Address],
     ) -> Result<BuiltInstruction<'r, C>, EngineError> {
-        self.stated_builder_call(chain, extra_accounts, &[])
+        self.nesting_builder_call(chain, extra_accounts, &[])
     }
 
-    /// `builder_call` with the stated intent's build, a borsh `Vec<u8>`, as `{builder.intent}`.
-    pub fn stated_builder_call<'r, C: Chain>(
+    /// `builder_call` with the step's nested call, a borsh `Vec<u8>`, as `{builder.nestedCall}`.
+    pub fn nesting_builder_call<'r, C: Chain>(
         &'r self,
         chain: &'r C,
         extra_accounts: &'r [Address],
-        stated_build: &'r [u8],
+        nested_call: &'r [u8],
     ) -> Result<BuiltInstruction<'r, C>, EngineError> {
-        let context = Context { stated_build, ..self.context(RecipeKind::Program, chain)? };
+        let context = Context { nested_call, ..self.context(RecipeKind::Program, chain)? };
         let call = self
             .documents
             .implementation

@@ -9,7 +9,6 @@ mod compat;
 mod entries;
 #[cfg(not(target_os = "solana"))]
 mod hints;
-mod intent_checks;
 #[cfg(not(target_os = "solana"))]
 mod keywords;
 mod output_intents;
@@ -30,7 +29,6 @@ pub use entries::{
     Display, InputFlags, InputKindV1, InputOrOutput, InputV1, InterfaceFlags, LandedOutputV1, OutputFlags, OutputV1,
     Rank,
 };
-pub use intent_checks::IntentCheckV1;
 #[cfg(not(target_os = "solana"))]
 pub use keywords::{check_keywords, display_verb, KeywordError, MAX_KEYWORD_LEN};
 pub use output_intents::OutputIntentSourceV1;
@@ -84,8 +82,6 @@ pub struct InterfaceDoc {
     pub keywords: Table<Text>,
     #[table(max = OUTPUTS, hint)]
     pub output_intent_sources: Table<OutputIntentSourceV1>,
-    #[table(max = OUTPUTS, hint)]
-    pub intent_checks: Table<IntentCheckV1>,
     pub reserved: Reserved<8>,
 }
 

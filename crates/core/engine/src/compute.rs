@@ -119,9 +119,7 @@ impl<'r, C: Chain> Context<'r, C> {
             | ValueRef::Output(_)
             | ValueRef::Payer(_)
             | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
-            | ValueRef::StatedBuild(_) => Err(EngineError::Compute),
+            | ValueRef::NestedCall(_) => Err(EngineError::Compute),
         }
     }
 

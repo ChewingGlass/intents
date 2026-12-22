@@ -1,8 +1,8 @@
 //! `chewing.glass/squads.v4.approve` and `chewing.glass/squads.v4.execute` against the mainnet Squads v4
-//! program: a member votes for or executes a vault transaction, and `begin_intent` proves that the
-//! transaction is the intent in the message. The vault transaction sends SOL from the vault, and its
-//! output intent is `chewing.glass/system.token.transfer`. The member is a keypair, or a Vector account whose owner
-//! signs the text.
+//! program: a member votes for or executes a vault transaction, which stores a `registry.execute` of
+//! one intent. The registry prints that intent in the member's text. Most of the vault transactions
+//! send SOL from the vault with `chewing.glass/system.token.transfer`. The member is a keypair, or a
+//! Vector account whose owner signs the text.
 
 mod administration;
 mod approve;
@@ -35,6 +35,7 @@ use crate::fixture::{DocumentTarget, Named, Organization};
 use crate::intents::{catalog, read, report, spec_address, system_transfer};
 use crate::svm::{failure, funded, lamports, svm, Failure, SOL};
 use crate::vector::PlanTerms;
+use checked::stored_execute;
 use intents_spec::wire::DocumentKind;
 use vector_member::{Member, Scoping};
 
@@ -44,7 +45,7 @@ const TEST_BUILDER_TRANSFER: &str =
 const OVERDRAWN_TRANSFER: &str = include_str!("overdrawn-transfer.json");
 /// `system.token.transfer` under another name: the same template, recipe and version.
 const LOOKALIKE_TRANSFER: &str = include_str!("lookalike-transfer.json");
-/// A transfer by an endpoint, which the registry cannot build again when the transaction runs.
+/// A transfer by an endpoint, which the registry cannot build when the transaction runs.
 const REMOTE_TRANSFER: &str = include_str!("remote-transfer.json");
 const SQUADS_BUILDER: &[u8] = include_bytes!("../../../../../target/deploy/squads_builder.so");
 /// `ProgramConfig`: the discriminator, the authority, the creation fee, the treasury, and 64
@@ -58,9 +59,11 @@ const APPROVED: u8 = 3;
 const TRANSACTION_INDEX: u64 = 1;
 pub(crate) const NEXT_INDEX: u64 = 2;
 
-/// The checks line of a stored transaction's nested block: its stored checks, or nothing.
+/// The checks line of a stored transaction's nested block: a stored `execute`, or another message.
 const CHECKED: &str = "Checked: guarantees, instructions";
 const NOT_CHECKED: &str = "Checked: none";
+/// The start of the nested block of a stored message that is not one `execute`.
+const UNKNOWN: &str = "\n  Unknown transaction, SHA-256 ";
 const SYSTEM_TRANSFER_ID: &str = "chewing.glass/system.token.transfer@1.0.3";
 const LOOKALIKE_TRANSFER_ID: &str = "chewing.glass/system.token.lookalikeTransfer@1.0.2";
 
@@ -86,20 +89,17 @@ impl Setup {
         text.len() <= 1_212 && text.bytes().all(|byte| byte == b'\n' || (b' '..=b'~').contains(&byte))
     }
 
-    /// The nested block of the transfer of 1 SOL from the vault to `to`, with its `checks` line.
-    fn transfer_block(&self, checks: &str) -> String {
-        format!("\n  {SYSTEM_TRANSFER_ID}\n  transfer 1 SOL from {} to {}\n  {checks}", self.vault_label(), self.to)
+    /// The nested block of the transfer of 1 SOL from the vault to `to`.
+    fn transfer_block(&self) -> String {
+        format!("\n  {SYSTEM_TRANSFER_ID}\n  transfer 1 SOL from {} to {}\n  {CHECKED}", self.vault_label(), self.to)
     }
 }
 
-/// Plans `documents` for the voter, with each output intent.
-fn prepare_for_voter(
-    setup: &Setup,
-    documents: &Documents,
-    output_intents: &[intents_planner::OutputIntent<'_>],
-) -> Result<Plan, Failure> {
+/// Plans `documents` for the voter. `nested` is the instruction data of the stored `execute` that the
+/// documents vote on.
+fn prepare_for_voter(setup: &Setup, documents: &Documents, nested: Option<&[u8]>) -> Result<Plan, Failure> {
     let request = intents_planner::PlanRequest {
-        intents: vec![intents_planner::IntentDocuments { output_intents, ..documents.as_intent() }],
+        intents: vec![intents_planner::IntentDocuments { nested, ..documents.as_intent() }],
         ..documents.request()
     };
 
@@ -351,7 +351,7 @@ fn propose_plan_of(setup: &Setup, fee_payer: &Address, transfer: Transfer) -> Re
     propose_transfer(setup, fee_payer, transfer, &ProposalOptions::default())
 }
 
-/// The proposer's optional inputs: the Unix time after which the stored checks refuse to run, the
+/// The proposer's optional inputs: the Unix time after which the stored `execute` refuses to run, the
 /// lookup tables that the stored message loads keys from, and the lamports that the vault may lose
 /// beyond what the intent states. `registry_rent_payer` is not an input of the intent. It names who
 /// pays the registry's rent, and the voter pays when it is absent. `transaction_index` is the index
@@ -449,7 +449,7 @@ fn propose(
     let documents = Documents::from_compiled(catalog.compile_intent(&intent).map_err(report)?, fee_payer)
         .with_rent_payer(&rent_payer);
 
-    prepare_for_voter(setup, &documents, &[])
+    prepare_for_voter(setup, &documents, None)
 }
 
 /// `vote` by `setup.voter` on the transaction at `index`. `fee_payer` pays the fee and the rent.
@@ -469,24 +469,12 @@ fn vote_documents(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) ->
     compile(&setup.organization, vote.interface(), vote.implementation(), &intent, fee_payer)
 }
 
-/// The plan of `vote` on the transaction at `index`, with the transfer of 1 SOL as its output intent.
+/// The plan of `vote` on the transaction at `index`, with the `execute` that the transaction stores.
 fn vote_plan(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
-    vote_plan_of(setup, vote, index, fee_payer, Transfer::Static)
-}
-
-/// The plan of `vote` on the transaction at `index`, with the transfer that `transfer` builds as its
-/// output intent.
-fn vote_plan_of(
-    setup: &Setup,
-    vote: Vote,
-    index: u64,
-    fee_payer: &Address,
-    transfer: Transfer,
-) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, vote, index, fee_payer)?;
-    let output_intent = output_intent_documents(setup, transfer, SOL)?;
+    let stored = checked::stored_read(setup, index)?;
 
-    prepare_for_voter(setup, &documents, &[output_intent.as_output_intent(spec_address(&setup.vault))])
+    prepare_for_voter(setup, &documents, stored.as_ref().map(|stored| &stored.execute[..]))
 }
 
 /// The proposer approves the proposal itself, which meets the threshold of 1.
@@ -499,8 +487,8 @@ fn approve_as_proposer(setup: &mut Setup) -> Result<(), Failure> {
     send(&mut setup.svm, &proposer, &[approve], &[&proposer])
 }
 
-/// A SOL transfer of `amount` from the vault, as the output intent of the vote's output.
-fn output_intent_documents(setup: &Setup, transfer: Transfer, amount: u64) -> Result<Documents, Failure> {
+/// A SOL transfer of `amount` from the vault, as a proposal states it.
+fn stated_transfer(setup: &Setup, transfer: Transfer, amount: u64) -> Result<Documents, Failure> {
     let intent = format!(
         r#"{{
   "spec": "intents@1",

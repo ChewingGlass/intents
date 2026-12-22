@@ -173,10 +173,8 @@ pub fn landed_mints(intent: &LandedIntent<'_>) -> Result<Vec<LandedMint>, PlanEr
                 | ValueRef::Literal(_)
                 | ValueRef::ImplementationLiteral(_)
                 | ValueRef::Bumps(_)
-                | ValueRef::IntentInterface(_)
-                | ValueRef::IntentImplementation(_)
                 | ValueRef::ImplementationInput(_)
-                | ValueRef::StatedBuild(_) => None,
+                | ValueRef::NestedCall(_) => None,
             };
 
             Ok(LandedMint { output: index, mint: address.ok_or(PlanError::ReadOutput(index))? })

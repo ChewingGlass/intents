@@ -1,18 +1,16 @@
 [package]
 name = "intents-builder"
 workspace = "../../../programs"
-description = "The builder library: what an intents builder program writes, in staged mode and in hashed mode"
+description = "The builder library: what an intents builder program writes, in staged mode and in executed mode"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
-# Each feature compiles a module only into the builders that use it, so the others build to the same
-# bytes. `stated-intent` names the guarded accounts of a stated intent and binds a flow's steps as
-# the renderer does.
+# The feature compiles its module only into the builders that use it, so the others build to the
+# same bytes.
 [features]
-stated-intent = ["dep:intents-guards", "dep:intents-render"]
 token2022 = []
 
 [dependencies]
@@ -21,8 +19,6 @@ bytemuck.workspace = true
 pinocchio.workspace = true
 intents-accounts = { path = "../accounts" }
 intents-engine = { path = "../engine" }
-intents-guards = { path = "../guards", optional = true }
-intents-render = { path = "../render", optional = true }
 intents-spec.workspace = true
 solana-instruction.workspace = true
 solana-sha256-hasher.workspace = true

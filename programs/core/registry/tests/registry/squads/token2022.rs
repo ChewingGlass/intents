@@ -8,7 +8,7 @@ use intents_spec::AccountRole;
 
 use super::checked::{execute_directly, failed_in, Compact};
 use super::*;
-use crate::svm::{lamports, send_plan};
+use crate::svm::send_plan;
 use crate::token::{
     associated_token_2022_account, associated_token_account, set_mint, set_token_account, token_amount,
 };
@@ -34,9 +34,6 @@ const FUNDED: u64 = 1_000_000;
 const AMOUNT: u64 = 250_000;
 /// A Token-2022 associated token account holds the immutable owner extension, so it is 170 bytes.
 const ATA_LEN: usize = 170;
-/// `SystemError::ResultWithNegativeLamports`: the payer of a transfer or an account creation holds
-/// too few lamports.
-const RESULT_WITH_NEGATIVE_LAMPORTS: u32 = 1;
 
 /// The mint's extensions: a metadata pointer and token metadata, or a transfer hook of the test
 /// hook program.
@@ -225,16 +222,6 @@ impl TokenSend {
 
         propose(setup, catalog, &transaction, fee_payer, &ProposalOptions { rent_cap, ..options })
     }
-
-    /// The plan of `vote` on the proposal, with the send as its output intent.
-    fn vote_plan(&self, setup: &Setup, vote: Vote, fee_payer: &Address) -> Result<Plan, Failure> {
-        let documents = vote_documents(setup, vote, NEXT_INDEX, fee_payer)?;
-        let intent = crate::intents::intent_text("token.transfer", self.name, &self.inputs(setup));
-        let output_intent =
-            compile(&setup.organization, definitions::TOKEN_TRANSFER, self.implementation, &intent, &setup.vault)?;
-
-        prepare_for_voter(setup, &documents, &[output_intent.as_output_intent(spec_address(&setup.vault))])
-    }
 }
 
 impl Token2022 {
@@ -247,9 +234,9 @@ impl Token2022 {
         Ok(plan)
     }
 
-    /// `vote` on the proposal, with the send as its output intent.
+    /// `vote` on the proposal.
     fn vote(&mut self, vote: Vote) -> Result<(), Failure> {
-        let plan = TokenSend::token_2022(self.mint).vote_plan(&self.setup, vote, &self.member.pubkey())?;
+        let plan = vote_plan(&self.setup, vote, NEXT_INDEX, &self.member.pubkey())?;
 
         send_plan(&mut self.setup.svm, &plan, &[&self.member]).map(drop)
     }
@@ -295,7 +282,7 @@ fn a_send_executes_after_someone_creates_the_recipients_account() {
 }
 
 /// The hook's authority changes the extra account meta list after the proposal, so the build of the
-/// intent names another account, and the stored check refuses.
+/// intent names another account, and the stored `execute` refuses.
 #[test]
 fn a_build_that_changed_after_the_proposal_fails_the_execution() {
     let mut token = token2022_setup(Extensions::Hook).unwrap();
@@ -314,11 +301,9 @@ fn a_build_that_changed_after_the_proposal_fails_the_execution() {
     assert_eq!(token.balance(&token.setup.vault), Some(FUNDED));
 }
 
-/// The stored check creates the guard snapshot from the vault's SOL, and `assert_intent` returns the
-/// rent to the vault. So a token send from a vault that holds no SOL fails when it runs. The same
-/// send from a vault that holds SOL leaves that SOL as it was.
+/// `execute` creates no account of its own, so a token send runs from a vault that holds no SOL.
 #[test]
-fn a_token_send_needs_sol_in_the_vault_only_while_it_runs() {
+fn a_token_send_needs_no_sol_in_the_vault() {
     let mut token = token2022_setup(Extensions::Metadata).unwrap();
     let proposal = token.propose().unwrap();
     token.vote(Vote::Approve).unwrap();
@@ -330,17 +315,7 @@ fn a_token_send_needs_sol_in_the_vault_only_while_it_runs() {
 
     let message = Compact::of_plan(&proposal).unwrap();
     let member = token.member.insecure_clone();
-    let failed = execute_directly(&mut token.setup, NEXT_INDEX, &message, &member).unwrap_err();
-
-    assert_eq!(failed.custom_code(), Some(RESULT_WITH_NEGATIVE_LAMPORTS), "{failed}");
-    assert!(failed_in(&failed, &SYSTEM) && failed_in(&failed, &registry::ID), "{failed}");
-    assert_eq!(proposal_status(&token.setup, NEXT_INDEX), Some(APPROVED));
-    assert_eq!(token.balance(&vault), Some(FUNDED));
-
-    token.setup.svm.airdrop(&vault, SOL).unwrap();
     execute_directly(&mut token.setup, NEXT_INDEX, &message, &member).unwrap();
-
-    assert_eq!(lamports(&token.setup.svm, &vault), SOL);
     assert_eq!(token.balance(&token.setup.to), Some(AMOUNT));
 }
 
@@ -356,8 +331,8 @@ fn vector_member_sends_to_itself(send: impl FnOnce(&mut Setup) -> Result<TokenSe
     let options = ProposalOptions { registry_rent_payer: Some(fee_payer), ..ProposalOptions::default() };
 
     member.land(&send.propose(&member.squads, &fee_payer, options)?)?;
-    member.land(&send.vote_plan(&member.squads, Vote::Approve, &fee_payer)?)?;
-    member.land(&send.vote_plan(&member.squads, Vote::Execute, &fee_payer)?)?;
+    member.land(&vote_plan(&member.squads, Vote::Approve, NEXT_INDEX, &fee_payer)?)?;
+    member.land(&vote_plan(&member.squads, Vote::Execute, NEXT_INDEX, &fee_payer)?)?;
 
     assert_eq!(send.balance(&member.squads, &member.squads.vault), Some(FUNDED - AMOUNT));
     assert_eq!(send.balance(&member.squads, &member.squads.voter), Some(AMOUNT));

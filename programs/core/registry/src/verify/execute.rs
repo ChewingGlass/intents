@@ -30,16 +30,16 @@ use crate::verify::chain::PassedAccounts;
 use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
 use crate::verify::guards::{evaluate, SegmentGuards};
 use crate::verify::inner::check_signers;
-use crate::verify::nested::UncheckedOutputs;
-use crate::verify::program_recipe::{self, BuilderApproval, BuiltList, CalledRecipe, RentPayer, ResultAccount};
+use crate::verify::nested::{self, NestedRules};
+use crate::verify::program_recipe::{self, BuilderApproval, CalledRecipe, RentPayer, ResultAccount};
 use crate::verify::registry::ApprovedRecipe;
 use crate::verify::scope::{self, Governing};
 use crate::verify::span::{self, SpanInstruction, SpanPayers};
-use crate::verify::stated::StatedText;
 use crate::verify::step::{LoadedStep, Lookup};
 use crate::verify::PayerAddresses;
 use crate::verify::{
     check_unexpired, position, recipe_kind, refused, remote_recipe, resolve, signer_inputs, static_recipe,
+    stored_message,
 };
 
 const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
@@ -211,7 +211,7 @@ impl Call {
 #[inline(never)]
 fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, bundle: &Bundle) -> Result<PreparedStep> {
     let passed = lookup.step_accounts(step.accounts)?;
-    let loaded = LoadedStep::load(&passed, step, None)?;
+    let loaded = LoadedStep::load(&passed, step)?;
     let payers = PayerAddresses::of(lookup.fee_payer().address(), lookup.rent_payer().address());
     let ApprovedRecipe { mut recipe, pin } = loaded.recipe(step, payers.borrow(), Runs::Execute)?;
 
@@ -225,19 +225,19 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, bundle: &Bundle) -> Result<
         chain: &chain,
         step,
         signer_inputs: &signer_inputs,
-        approval: BuilderApproval { pin, program_data: loaded.nested.program_data },
-        stated_build: &loaded.nested.stated_build,
+        approval: BuilderApproval { pin, program_data: loaded.accounts.program_data },
     };
     let built = match recipe_kind(&recipe)? {
         RecipeKind::Static => source.build_static(&recipe)?,
         RecipeKind::Program => source.call_builder(&recipe, RentPayer { view: lookup.rent_payer(), result_account })?,
-        RecipeKind::Remote | RecipeKind::Shielded => supplied(step, &recipe, loaded.nested.own)?,
+        RecipeKind::Remote | RecipeKind::Shielded => supplied(step, &recipe, loaded.accounts.own)?,
         RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => {
             return Err(RegistryError::WrongRecipeKind.into());
         }
     };
-    loaded.nested.check_stated(&recipe, StatedText::Skipped)?;
-    loaded.nested.check_output_intents(&recipe, step.outputs, &[], UncheckedOutputs::Allowed)?;
+    let nested_call = loaded.accounts.nested.as_ref();
+    nested::check(&recipe, step.outputs, nested_call, NestedRules::Executed)?;
+    stored_message::check(&recipe, nested_call, &built.instructions)?;
 
     let topped_up = result_account.map_or(0, |account| account.topped_up);
     let rent_cap = step.rent_cap.checked_sub(topped_up).ok_or(RegistryError::RentCapExceeded)?;
@@ -254,7 +254,6 @@ pub(super) struct BuildSource<'s, 'a> {
     pub step: &'s StepArgs<'s>,
     pub signer_inputs: &'s [SpecAddress],
     pub approval: BuilderApproval<'a>,
-    pub stated_build: &'s [u8],
 }
 
 /// The built instructions, and the program that built them. The registry builds a static recipe.
@@ -272,20 +271,14 @@ impl BuildSource<'_, '_> {
         Ok(Built { instructions: static_recipe::build(recipe, self.chain)?, builder: Some(spec_address(&crate::ID)) })
     }
 
-    /// A build too large for return data goes to the implementation's result account, so a hash
-    /// of the instructions fails here.
     pub fn call_builder(&self, recipe: &Recipe<'_>, rent_payer: RentPayer<'_>) -> Result<Built<'static>> {
         require!(self.step.supplied.is_empty(), RegistryError::WrongRecipeKind);
 
         let called = CalledRecipe { recipe, signer_inputs: self.signer_inputs };
-        let built = program_recipe::call(called, self.chain, rent_payer, self.stated_build, self.approval)?;
+        let built = program_recipe::call(called, self.chain, rent_payer, self.step.nested_call, self.approval)?;
         require!(built.outputs == self.step.outputs, RegistryError::WrongOutputs);
 
-        let BuiltList::Listed(instructions) = built.instructions else {
-            return Err(RegistryError::BadBuilderResult.into());
-        };
-
-        Ok(Built { instructions, builder: Some(built.builder) })
+        Ok(Built { instructions: built.instructions, builder: Some(built.builder) })
     }
 }
 

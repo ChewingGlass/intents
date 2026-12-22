@@ -216,61 +216,24 @@ fn keywords_are_lowercase_words_other_than_the_verb() {
     }
 }
 
-const STORED_INTENT: &str = r#"{
-  "spec": "intents@1", "kind": "interface", "id": "chewing.glass/multisig.storedIntent", "version": "2.0.0",
-  "read": true,
-  "inputs": [{ "name": "multisig", "type": "address" }],
-  "outputs": [
-    { "name": "intent", "type": "intent", "builds": "{outputs.instructionsHash}", "rentPayer": "{outputs.rentPayer}" },
-    { "name": "rentPayer", "type": "address" },
-    { "name": "instructionsHash", "type": "bytes" }
-  ],
-  "display": "Intent of {inputs.multisig}", "postConditions": []
-}"#;
-
-/// A read's `intent` output names the `bytes` output that it builds and the address output
-/// that pays its rent.
-#[test]
-fn a_reads_intent_output_states_what_it_builds() {
-    let compiled = compile_interface(STORED_INTENT, &publishers()).unwrap();
-    let interface = Interface::parse(&compiled.bytes).unwrap();
-    let check = interface.intent_check(intents_spec::Index::new(0)).unwrap().unwrap();
-
-    assert_eq!([check.output, check.builds, check.rent_payer].map(u8::from), [0, 2, 1]);
-}
-
-#[test]
-fn a_check_names_a_bytes_output_and_an_address_output_of_a_read() {
-    let swapped =
-        edit(STORED_INTENT, r#""builds": "{outputs.instructionsHash}""#, r#""builds": "{outputs.rentPayer}""#);
-    let unpaid = edit(STORED_INTENT, r#", "rentPayer": "{outputs.rentPayer}""#, "");
-    let written = edit(STORED_INTENT, r#""read": true,"#, "");
-
-    for text in [swapped, unpaid, written] {
-        assert!(compile_interface(&text, &publishers()).is_err(), "{text}");
-    }
-}
-
 const STORED_INTENT_TREE: &str =
     include_str!("../../../../../definitions/chewing.glass/interfaces/multisig/storedIntent.json");
 const APPROVE: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/multisig/approve.json");
 
-/// An output intent names the read's `intent` output alone. The read's check of that output names the
-/// rent payer, so a read without a check gives no output intent.
+/// The stored `execute` of an `intent` output is a `bytes` output of a read.
 #[test]
-fn a_output_intent_comes_from_a_read_whose_check_names_the_rent_payer() {
-    let check = r#", "builds": "{outputs.instructionsHash}", "rentPayer": "{outputs.rentPayer}""#;
-    let unchecked = edit(STORED_INTENT_TREE, check, "");
-    let paid_twice = edit(
+fn an_intent_output_takes_a_bytes_output_of_a_read() {
+    let stated = edit(APPROVE, "{reads.stored.outputs.execute}", "{reads.stored.outputs.intent}");
+    let paid = edit(
         APPROVE,
-        r#""from": "{reads.stored.outputs.intent}""#,
-        r#""from": "{reads.stored.outputs.intent}", "rentPayer": "{reads.stored.outputs.rentPayer}""#,
+        r#""from": "{reads.stored.outputs.execute}""#,
+        r#""from": "{reads.stored.outputs.execute}", "rentPayer": "{reads.stored.outputs.execute}""#,
     );
 
     for (read, vote, codes) in [
         (STORED_INTENT_TREE, APPROVE, Ok(())),
-        (unchecked.as_str(), APPROVE, Err(vec![Code::InvalidValue])),
-        (STORED_INTENT_TREE, paid_twice.as_str(), Err(vec![Code::UnknownKey])),
+        (STORED_INTENT_TREE, stated.as_str(), Err(vec![Code::InvalidValue])),
+        (STORED_INTENT_TREE, paid.as_str(), Err(vec![Code::UnknownKey])),
     ] {
         let mut catalog = publishers();
         catalog.compile_interface(read).unwrap();

@@ -8,7 +8,7 @@ use intents_planner::{Instruction, Plan, PlannedIntent, VerifiedTransaction};
 use intents_spec::Address;
 
 use intents_planner::json::verified_json;
-pub use intents_planner::json::{base58, from_base58, hex, spend_json as spend};
+pub use intents_planner::json::{base58, from_base58, from_hex, hex, spend_json as spend};
 
 use crate::Prepared;
 

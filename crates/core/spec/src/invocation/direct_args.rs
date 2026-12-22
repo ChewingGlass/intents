@@ -90,7 +90,8 @@ mod tests {
             accounts: &[0, 1, 2],
             chain_len: AccountCount::new(1),
             supplied: b"supplied",
-            nested: &[0; 5],
+            nested_call: b"nested",
+            builder_program_data: AccountCount::new(1),
         };
         let entries = [2, 7].map(PodU16::new);
         let labels = LabelHintsView { book: Address([4; 32]), entries: &entries };

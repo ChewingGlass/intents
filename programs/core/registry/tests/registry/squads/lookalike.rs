@@ -5,6 +5,7 @@
 use anchor_v2_testing::Signer;
 use intents_squads::{INITIATE, VOTE};
 
+use super::checked::Compact;
 use super::*;
 use crate::svm::send_plan;
 use crate::vector::verify_error;
@@ -68,31 +69,36 @@ fn a_proposal_signature_does_not_authorize_a_lookalike_transfer() {
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 }
 
-/// The stored transaction holds the check of `system.token.transfer`, so the lookalike builds the
-/// same instructions and is no output intent. The planner refuses it, and the honest output intent lands.
+/// The stored `execute` holds the intent of `system.token.transfer`, and the lookalike's `execute`
+/// differs. The planner refuses a vote that names the lookalike's, and the vote with the honest one
+/// lands.
 #[test]
-fn a_stored_check_refuses_a_lookalike_output_intent() {
+fn a_vote_cannot_name_a_lookalike_of_the_stored_intent() {
     let mut member = Member::with_permissions(Scoping::Open, INITIATE | VOTE).unwrap();
+    let lookalike = vector_proposal(&mut member, Transfer::Lookalike).unwrap();
+    let lookalike = Compact::of_plan(&lookalike).unwrap();
     member.propose(NEXT_INDEX).unwrap();
-    let fee_payer = member.payer().pubkey();
 
-    let refused = vote_plan_of(&member.squads, Vote::Approve, NEXT_INDEX, &fee_payer, Transfer::Lookalike);
-    assert!(refused.is_err_and(|failed| failed.error.contains("OutputIntentDiffers")));
+    let voter = member.payer().pubkey();
+    let documents = vote_documents(&member.squads, Vote::Approve, NEXT_INDEX, &voter).unwrap();
+    let refused = prepare_for_voter(&member.squads, &documents, Some(lookalike.execute_data().unwrap()));
+    assert!(refused.is_err_and(|failed| failed.error.contains("NestedCallDiffers")));
     assert_ne!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 
-    let honest = vote_plan_of(&member.squads, Vote::Approve, NEXT_INDEX, &fee_payer, Transfer::Static).unwrap();
+    let honest = vote_plan(&member.squads, Vote::Approve, NEXT_INDEX, &voter).unwrap();
     member.land(&honest).unwrap();
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 }
 
-/// A keypair member's plan of the lookalike lands, so the lookalike is a valid output intent and only the
-/// text tells the two apart.
+/// The text of a vote on a proposed lookalike names the lookalike.
 #[test]
-fn a_member_approves_with_a_lookalike_output_intent() {
-    let (mut setup, voter) = keypair_setup(VOTE).unwrap();
-    let plan = vote_plan_of(&setup, Vote::Approve, TRANSACTION_INDEX, &voter.pubkey(), Transfer::Lookalike).unwrap();
-    assert!(plan.message.contains(LOOKALIKE_TRANSFER_ID), "{}", plan.message);
+fn a_vote_on_a_proposed_lookalike_names_it() {
+    let (mut setup, member) = keypair_setup(INITIATE | VOTE).unwrap();
+    let plan = propose_plan_of(&setup, &member.pubkey(), Transfer::Lookalike).unwrap();
+    send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
 
-    send_plan(&mut setup.svm, &plan, &[&voter]).unwrap();
-    assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
+    let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
+    assert!(vote.message.contains(LOOKALIKE_TRANSFER_ID), "{}", vote.message);
+    send_plan(&mut setup.svm, &vote, &[&member]).unwrap();
+    assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(APPROVED));
 }

@@ -139,6 +139,7 @@ impl Fixture {
             account_kinds: &[],
             authorities: &[],
             stated_signers: crate::StatedSignersV1::default(),
+            stored_message: crate::StoredMessageV1::default(),
             implementation_inputs: &self.own_inputs.inputs,
             implementation_input_kinds: &self.own_inputs.kinds,
             implementation_input_sources: &self.own_inputs.sources,
@@ -227,7 +228,6 @@ impl InterfaceFixture {
             read_inputs: &[],
             keywords: &self.keywords,
             output_intent_sources: &[],
-            intent_checks: &[],
             pool: &self.pool.bytes,
         };
 

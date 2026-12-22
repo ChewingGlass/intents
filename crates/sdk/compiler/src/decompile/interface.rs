@@ -48,10 +48,8 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
             let described =
                 Described { kind: interface.output_kind(intents_spec::Index::new(index))?, unit, source: None };
             let output_intent = super::sources::output_intent_source(&interface, index)?;
-            let references = output_intent
-                .map_or_else(|| super::sources::intent_check(&interface, index), |found| Ok(Some(found)))?;
 
-            output_entry(output, name, described, references, &names)
+            output_entry(output, name, described, output_intent, &names)
         })
         .collect::<Result<_, _>>()?;
     let landed: Vec<Value> = interface
@@ -134,26 +132,16 @@ fn output_entry(
     output: &OutputV1,
     name: &str,
     described: Described<'_>,
-    references: Option<super::sources::OutputReferences>,
+    output_intent: Option<String>,
     names: &Names<'_>,
 ) -> Result<Value, DecompileError> {
-    let named = |key: &str| {
-        references
-            .as_ref()
-            .filter(|references| references.key == key)
-            .map(|references| Value::from(references.intent.as_str()))
-    };
-    let rent_payer = references.as_ref().and_then(|references| references.rent_payer.as_deref()).map(Value::from);
-
     Ok(sparse_object([
         ("name", Some(Value::from(name))),
         ("type", Some(value_type(output.value_type()?))),
         ("optional", output.optional().then_some(Value::Bool(true))),
         ("display", amount_display(described.unit, names)?),
         ("labelKind", described.kind.map(Value::from)),
-        ("from", named("from")),
-        ("builds", named("builds")),
-        ("rentPayer", rent_payer),
+        ("from", output_intent.map(Value::from)),
     ]))
 }
 

@@ -1,5 +1,5 @@
 //! One step of a bundle, read through the positions in `StepArgs::accounts`: its four documents, its
-//! nested intents, and its chain. `execute`, `check_render` and `check_direct` share it.
+//! nested call, and its chain. `execute`, `check_render` and `check_direct` share it.
 
 use alloc::vec::Vec;
 
@@ -10,8 +10,7 @@ use intents_spec::{Address as SpecAddress, Runs};
 use crate::error::RegistryError;
 use crate::instructions::StepArgs;
 use crate::state::fresh::FreshAccount;
-use crate::state::scope::ScopeAccount;
-use crate::verify::nested::NestedIntentAccounts;
+use crate::verify::nested::StepAccounts;
 use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
 
 /// The accounts of an `execute` call: the fee payer, the rent payer and the System program, then
@@ -53,22 +52,19 @@ pub fn step_accounts(accounts: &[AccountView], positions: &[u8]) -> Result<Vec<A
 /// A step's documents and accounts, borrowed in place.
 pub struct LoadedStep<'a> {
     pub versions: ApprovedVersions<'a>,
-    pub nested: NestedIntentAccounts<'a>,
+    pub accounts: StepAccounts<'a>,
     /// The implementation's table and a builder's last round.
     pub chain: &'a [AccountView],
 }
 
 impl<'a> LoadedStep<'a> {
-    /// `passed` holds the step's accounts in the order of its positions. `scope` checks the nested
-    /// intents.
-    pub fn load(passed: &'a [AccountView], step: &StepArgs<'a>, scope: Option<&'a ScopeAccount>) -> Result<Self> {
+    /// `passed` holds the step's accounts in the order of its positions.
+    pub fn load(passed: &'a [AccountView], step: &StepArgs<'a>) -> Result<Self> {
         let (fixed, rest) = passed.split_first_chunk::<4>().ok_or(RegistryError::WrongStepAccounts)?;
-        let nested = NestedIntentAccounts::split(rest, step.nested, step.builder_program_data, scope)?;
-        let chain = step.chain_len.first(nested.own).ok_or(RegistryError::WrongRecipeAccount)?;
-        let [interface_index, implementation_index, interface, implementation] = fixed;
-        let versions = ApprovedVersions::load([interface_index, implementation_index, interface, implementation])?;
+        let accounts = StepAccounts::split(rest, step)?;
+        let chain = step.chain_len.first(accounts.own).ok_or(RegistryError::WrongRecipeAccount)?;
 
-        Ok(Self { versions, nested, chain })
+        Ok(Self { versions: ApprovedVersions::load(fixed.each_ref())?, accounts, chain })
     }
 
     /// The step's approved recipe. A read fails, and so does an implementation that does not run

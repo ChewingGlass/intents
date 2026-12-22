@@ -2,8 +2,7 @@
 
 use serde_json::{Map, Value};
 
-use intents_spec::wire::Outputs;
-use intents_spec::{Index, InputSource, Interface, SpecError, ValueRef};
+use intents_spec::{InputSource, Interface, SpecError, ValueRef};
 
 use super::intent::input_value;
 use super::json::{object, utf8};
@@ -75,41 +74,14 @@ pub(super) fn input_source(
     }))
 }
 
-/// The outputs that an `intent` output names: the read output that fills its output intent, as
-/// `{reads.<read>.outputs.<output>}` under `from`, or a read's own outputs that state what it builds
-/// and who pays its rent, as `{outputs.<output>}` under `builds` and `rentPayer`.
-pub(super) struct OutputReferences {
-    pub(super) key: &'static str,
-    pub(super) intent: String,
-    pub(super) rent_payer: Option<String>,
-}
-
-pub(super) fn output_intent_source(
-    interface: &Interface<'_>,
-    output: u8,
-) -> Result<Option<OutputReferences>, DecompileError> {
+/// The read output that holds the stored `execute` of an `intent` output, as
+/// `{reads.<read>.outputs.<output>}`.
+pub(super) fn output_intent_source(interface: &Interface<'_>, output: u8) -> Result<Option<String>, DecompileError> {
     let Some(source) = interface.output_intent_source(intents_spec::Index::new(output))? else { return Ok(None) };
     let read = interface.reads()?.get(usize::from(source.read)).ok_or(SpecError::BadIndex)?;
     let read_name = utf8(interface.text(read.name)?)?;
-    let intent = format!("{{reads.{read_name}.outputs.{}}}", utf8(interface.text(source.intent)?)?);
 
-    Ok(Some(OutputReferences { key: "from", intent, rent_payer: None }))
-}
-
-pub(super) fn intent_check(interface: &Interface<'_>, output: u8) -> Result<Option<OutputReferences>, DecompileError> {
-    let Some(check) = interface.intent_check(intents_spec::Index::new(output))? else { return Ok(None) };
-    let outputs = interface.outputs()?;
-    let reference = |index: Index<Outputs>| {
-        let output = outputs.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
-
-        Ok::<_, DecompileError>(format!("{{outputs.{}}}", utf8(interface.text(output.name)?)?))
-    };
-
-    Ok(Some(OutputReferences {
-        key: "builds",
-        intent: reference(check.builds)?,
-        rent_payer: Some(reference(check.rent_payer)?),
-    }))
+    Ok(Some(format!("{{reads.{read_name}.outputs.{}}}", utf8(interface.text(source.intent)?)?)))
 }
 
 /// An input's reference, or a literal as JSON writes it.
@@ -129,9 +101,7 @@ fn bound_value(interface: &Interface<'_>, value: ValueRef, names: &Names<'_>) ->
         | ValueRef::ImplementationAddress(_)
         | ValueRef::ImplementationLiteral(_)
         | ValueRef::Bumps(_)
-        | ValueRef::IntentInterface(_)
-        | ValueRef::IntentImplementation(_)
         | ValueRef::ImplementationInput(_)
-        | ValueRef::StatedBuild(_) => names.reference(value).map(Value::from),
+        | ValueRef::NestedCall(_) => names.reference(value).map(Value::from),
     }
 }

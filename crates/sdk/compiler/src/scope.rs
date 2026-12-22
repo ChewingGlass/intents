@@ -6,13 +6,13 @@ use intents_spec::{BaseType, Index, PayerRole, ValueRef, ValueType};
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::Shape;
 use crate::reader::{list, Sink};
-use crate::reference::{IntentPart, Reference, Scope};
+use crate::reference::{Reference, Scope};
 use crate::suggest::closest;
 
 const PAYERS: [&str; 2] = ["fee", "rent"];
 /// `{builder.bumps}`: the canonical bumps of the builder's program addresses, in borsh.
-/// `{builder.intent}`: the stated intent's build, which the builder checks.
-const BUILDER: [&str; 2] = ["bumps", "intent"];
+/// `{builder.nestedCall}`: the stored `execute` that the step stores or approves, in borsh.
+const BUILDER: [&str; 2] = ["bumps", "nestedCall"];
 const BYTES: Shape = Shape { value_type: ValueType { base: BaseType::Bytes, array: false }, optional: false };
 const ADDRESS: Shape = Shape { value_type: ValueType { base: BaseType::Address, array: false }, optional: false };
 
@@ -98,10 +98,6 @@ impl<'s> Names<'s> {
             return None;
         }
 
-        if let Some(part) = reference.part {
-            return self.intent_part(reference, part, pointer, sink);
-        }
-
         let found = match reference.scope {
             Scope::Inputs => find(&self.schema.inputs, reference.name, |input| ValueRef::Input(Index::new(input)))
                 .or_else(|| {
@@ -123,8 +119,8 @@ impl<'s> Names<'s> {
 
                 account.map(|account| Resolved { value: ValueRef::Account(Index::new(account)), shape: ADDRESS })
             }
-            Scope::Builder if reference.name == "intent" => {
-                Some(Resolved { value: ValueRef::STATED_BUILD, shape: BYTES })
+            Scope::Builder if reference.name == "nestedCall" => {
+                Some(Resolved { value: ValueRef::NESTED_CALL, shape: BYTES })
             }
             Scope::Builder if reference.name == "bumps" => Some(Resolved { value: ValueRef::BUMPS, shape: BYTES }),
             Scope::Builder => None,
@@ -153,39 +149,6 @@ impl<'s> Names<'s> {
         sink.push(Diagnostic::new(Code::ReferenceNotAllowed, pointer, message));
 
         None
-    }
-
-    /// A version account of a stated intent input, which is an address.
-    fn intent_part(
-        &self,
-        reference: Reference<'_>,
-        part: IntentPart,
-        pointer: &str,
-        sink: &mut Sink,
-    ) -> Option<Resolved> {
-        let source = match part {
-            IntentPart::Interface => ValueRef::IntentInterface,
-            IntentPart::Implementation => ValueRef::IntentImplementation,
-        };
-        let stated = |field: &&Field| field.shape.value_type.base == BaseType::StatedIntent;
-        let found = (reference.scope == Scope::Inputs)
-            .then(|| self.schema.inputs.iter().position(|field| field.name == reference.name))
-            .flatten()
-            .filter(|index| self.schema.inputs.get(*index).as_ref().is_some_and(stated))
-            .and_then(|index| u8::try_from(index).ok());
-
-        match found {
-            Some(index) => Some(Resolved { value: source(Index::new(index)), shape: ADDRESS }),
-            None => {
-                let message = format!(
-                    "`{}` is not an intent input, so it has no `interface` or `implementation`",
-                    reference.name
-                );
-                sink.push(Diagnostic::new(Code::UnknownReference, pointer, message));
-
-                None
-            }
-        }
     }
 
     fn unknown(&self, reference: Reference<'_>, pointer: &str) -> Diagnostic {
@@ -262,14 +225,11 @@ mod tests {
         let names = Names::new(&schema, &[], Allowed { payers: true, accounts: false, builder: false });
         let mut sink = Sink::default();
 
-        let amount =
-            names.resolve(Reference { scope: Scope::Inputs, name: "amount", part: None }, "/x", &mut sink).unwrap();
-        let rent =
-            names.resolve(Reference { scope: Scope::Payers, name: "rent", part: None }, "/x", &mut sink).unwrap();
+        let amount = names.resolve(Reference { scope: Scope::Inputs, name: "amount" }, "/x", &mut sink).unwrap();
+        let rent = names.resolve(Reference { scope: Scope::Payers, name: "rent" }, "/x", &mut sink).unwrap();
 
         assert_eq!(amount.value, ValueRef::Input(Index::new(1)));
-        let pool =
-            names.resolve(Reference { scope: Scope::Inputs, name: "pool", part: None }, "/x", &mut sink).unwrap();
+        let pool = names.resolve(Reference { scope: Scope::Inputs, name: "pool" }, "/x", &mut sink).unwrap();
         assert_eq!(pool.value, ValueRef::ImplementationInput(Index::new(0)));
         assert_eq!(rent.value, ValueRef::Payer(PayerRole::Rent));
         assert!(sink.is_empty());
@@ -281,7 +241,7 @@ mod tests {
         let names = Names::new(&schema, &[], Allowed { payers: true, accounts: false, builder: false });
         let mut sink = Sink::default();
 
-        assert!(names.resolve(Reference { scope: Scope::Payers, name: "fee", part: None }, "/x", &mut sink).is_none());
+        assert!(names.resolve(Reference { scope: Scope::Payers, name: "fee" }, "/x", &mut sink).is_none());
         assert_eq!(sink.into_diagnostics().first().unwrap().code, Code::ReferenceNotAllowed);
     }
 
@@ -291,10 +251,8 @@ mod tests {
         let names = Names::new(&schema, &[], Allowed { payers: false, accounts: false, builder: false });
         let mut sink = Sink::default();
 
-        assert!(names
-            .resolve(Reference { scope: Scope::Inputs, name: "amout", part: None }, "/x", &mut sink)
-            .is_none());
-        assert!(names.resolve(Reference { scope: Scope::Payers, name: "fee", part: None }, "/y", &mut sink).is_none());
+        assert!(names.resolve(Reference { scope: Scope::Inputs, name: "amout" }, "/x", &mut sink).is_none());
+        assert!(names.resolve(Reference { scope: Scope::Payers, name: "fee" }, "/y", &mut sink).is_none());
 
         let diagnostics = sink.into_diagnostics();
         assert_eq!(diagnostics.first().unwrap().help.as_deref(), Some("did you mean `{inputs.amount}`?"));

@@ -4,46 +4,10 @@ use intents_engine::{AccountData, Chain, Recipe};
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
 use intents_spec::{Address, Intent};
 
-use crate::output_intent::{borsh_len, PlannedOutputIntent};
 use crate::PlanError;
 
 pub use intents_registry_client::REGISTRY_PROGRAM;
 pub(crate) use intents_spec::VERSION_HEADER_LEN;
-
-/// The registry's `nested` and `builder_program_data` in borsh. `nested` is empty with no
-/// output intent and no stated intent. `stated_build` is already a borsh `Vec<u8>`.
-pub(crate) fn nested(
-    output_intents: &[PlannedOutputIntent],
-    stated_build: Option<&[u8]>,
-    program_data: usize,
-) -> Result<Vec<u8>, PlanError> {
-    let output_intent_bytes: Vec<u8> =
-        output_intents.iter().flat_map(|output_intent| output_intent.bytes.iter().copied()).collect();
-    let stated = match stated_build {
-        None => vec![0],
-        Some(build) => [&[1][..], build].concat(),
-    };
-    let program_data = u8::try_from(program_data).map_err(|_| PlanError::too_many_accounts(program_data))?;
-
-    let nested = match output_intents.is_empty() && stated_build.is_none() {
-        true => Vec::new(),
-        false => [&borsh_len(output_intents.len())?[..], &output_intent_bytes, &stated].concat(),
-    };
-
-    Ok([&borsh_len(nested.len())?[..], &nested, &[program_data]].concat())
-}
-
-/// The interface index and the implementation index of the stated intent, whose approval
-/// `execute` checks.
-pub(crate) fn stated_indexes(recipe: &Recipe<'_>) -> Result<Option<[Address; 2]>, PlanError> {
-    let Some(stated) = recipe.stated_intent()? else { return Ok(None) };
-    let intent = intents_spec::Intent::parse(stated.document)?;
-
-    Ok(Some([
-        index_address(DocumentKind::Interface, intent.interface())?,
-        index_address(DocumentKind::Implementation, intent.implementation())?,
-    ]))
-}
 
 /// The document in a version account, or `None` when the registry does not own the account.
 pub(crate) fn version_document<'c>(account: &AccountData<'c>) -> Option<&'c [u8]> {
@@ -59,9 +23,14 @@ pub(crate) fn read_version<'c, C: Chain>(chain: &'c C, address: &Address) -> Res
 
 /// An intent's two indexes and two versions.
 pub(crate) fn fixed_accounts(recipe: &Recipe<'_>) -> Result<[Address; 4], PlanError> {
-    let interface = recipe.interface().id();
-    let implementation = recipe.implementation().id();
+    document_accounts(recipe.interface().id(), recipe.implementation().id())
+}
 
+/// The two indexes and the two versions of an intent's documents.
+pub(crate) fn document_accounts(
+    interface: &DocumentIdV1,
+    implementation: &DocumentIdV1,
+) -> Result<[Address; 4], PlanError> {
     Ok([
         index_address(DocumentKind::Interface, interface)?,
         index_address(DocumentKind::Implementation, implementation)?,

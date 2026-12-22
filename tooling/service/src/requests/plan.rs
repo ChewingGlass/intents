@@ -72,18 +72,10 @@ pub struct IntentRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub implementation: Option<String>,
     pub inputs: Map<String, Value>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub output_intents: Option<Vec<OutputIntentRequest>>,
+    #[serde(default, rename = "storedExecute", skip_serializing_if = "Option::is_none")]
+    pub stored_execute: Option<String>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OutputIntentRequest {
-    #[serde(flatten)]
-    pub intent: IntentRequest,
-    pub rent_payer: String,
 }
 
 impl PlanRequest {

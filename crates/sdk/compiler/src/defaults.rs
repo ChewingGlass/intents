@@ -89,10 +89,8 @@ impl<'d> Defaults<'d> {
             | ValueRef::ImplementationAddress(_)
             | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
             | ValueRef::ImplementationInput(_)
-            | ValueRef::StatedBuild(_) => None,
+            | ValueRef::NestedCall(_) => None,
         }
     }
 

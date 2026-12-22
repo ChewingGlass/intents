@@ -152,7 +152,7 @@ pub fn key_fits_after_tag(offset: u16, tag_len: usize) -> bool {
     u16::try_from(tag_len).is_ok_and(|tag_len| offset >= tag_len) && offset.checked_add(KEY_BYTES).is_some()
 }
 
-fn check_program(counts: Counts, program: Checked<ValueRef, 2>) -> Result<(), SpecError> {
+pub(super) fn check_program(counts: Counts, program: Checked<ValueRef, 2>) -> Result<(), SpecError> {
     let program = program.get()?;
 
     if !Place::Program.allows(program) {
@@ -162,7 +162,7 @@ fn check_program(counts: Counts, program: Checked<ValueRef, 2>) -> Result<(), Sp
     counts.check_value(program)
 }
 
-fn check_len(bytes: &[u8], max: usize) -> Result<(), SpecError> {
+pub(super) fn check_len(bytes: &[u8], max: usize) -> Result<(), SpecError> {
     match bytes.len() <= max {
         true => Ok(()),
         false => Err(SpecError::BadCode),

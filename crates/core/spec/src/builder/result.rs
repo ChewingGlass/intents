@@ -2,7 +2,7 @@
 //! has no byte that its fields do not account for.
 
 use super::indexed::{IndexedInstructions, PassedAccountIndex};
-use super::stored::{AccountMetaV1, BuiltHeaderV1, HashedReadyV1, InstructionHeaderV1, ResultKind};
+use super::stored::{AccountMetaV1, BuiltHeaderV1, ResultKind};
 #[cfg(not(target_os = "solana"))]
 use super::stored::{MoreAccountsHeaderV1, RefusedHeaderV1, ResultPointerV1};
 use crate::wire::region::Cursor;
@@ -34,7 +34,6 @@ impl<'a> StagedResult<'a> {
             ResultKind::Built => Built::parse(bytes).map(Self::Built),
             ResultKind::MoreAccounts => more_accounts(bytes).map(Self::MoreAccounts),
             ResultKind::Refused => Refused::parse(bytes).map(Self::Refused),
-            ResultKind::HashedReady => Err(SpecError::WrongKind),
         }
     }
 }
@@ -69,100 +68,9 @@ impl<'a> Refused<'a> {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct ReadyInstruction<'a> {
-    pub program: &'a Address,
-    pub accounts: &'a [AccountMetaV1],
-    pub data: &'a [u8],
-}
-
 impl AccountMetaV1 {
     pub fn role(&self) -> Result<AccountRole, SpecError> {
         self.role.get()
-    }
-}
-
-/// The instructions of an instruction section, in order. After an error it yields nothing more.
-#[derive(Clone, Copy)]
-pub struct ReadyInstructions<'a> {
-    cursor: Cursor<'a>,
-    remaining: Remaining,
-}
-
-#[derive(Clone, Copy)]
-enum Remaining {
-    Count(u8),
-    UntilEnd,
-}
-
-impl<'a> ReadyInstructions<'a> {
-    pub fn new(section: &'a [u8], num_instructions: u8) -> Self {
-        Self { cursor: Cursor::new(section), remaining: Remaining::Count(num_instructions) }
-    }
-
-    /// The instructions of a section that holds no count: each instruction to the end of the bytes.
-    pub fn until_end(section: &'a [u8]) -> Self {
-        Self { cursor: Cursor::new(section), remaining: Remaining::UntilEnd }
-    }
-
-    /// Reads every instruction, and checks that the section holds nothing after the last one.
-    pub fn end(mut self) -> Result<(), SpecError> {
-        self.try_for_each(|instruction| instruction.map(|_| ()))?;
-
-        self.cursor.finish()
-    }
-
-    fn read(&mut self) -> Result<ReadyInstruction<'a>, SpecError> {
-        let header: &InstructionHeaderV1 = self.cursor.fixed()?;
-        let accounts = self.cursor.entries(usize::from(header.num_accounts))?;
-        let data = self.cursor.take(usize::from(header.data_len.get()))?;
-
-        Ok(ReadyInstruction { program: &header.program, accounts, data })
-    }
-}
-
-impl<'a> Iterator for ReadyInstructions<'a> {
-    type Item = Result<ReadyInstruction<'a>, SpecError>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        match self.remaining {
-            Remaining::Count(count) => self.remaining = Remaining::Count(count.checked_sub(1)?),
-            Remaining::UntilEnd if self.cursor.rest().is_empty() => return None,
-            Remaining::UntilEnd => {}
-        }
-
-        let instruction = self.read();
-
-        if instruction.is_err() {
-            self.remaining = Remaining::Count(0);
-        }
-
-        Some(instruction)
-    }
-}
-
-/// The return data of a builder under CPI whose `BuiltV1` does not fit.
-#[derive(Clone, Copy)]
-pub struct HashedReady<'a> {
-    pub fixed: &'a HashedReadyV1,
-    pub signers: &'a [Address],
-    pub outputs: &'a [u8],
-}
-
-impl<'a> HashedReady<'a> {
-    pub fn parse(return_data: &'a [u8]) -> Result<Self, SpecError> {
-        let mut cursor = Cursor::new(return_data);
-        let fixed: &HashedReadyV1 = cursor.fixed()?;
-
-        if fixed.kind.get()? != ResultKind::HashedReady {
-            return Err(SpecError::WrongKind);
-        }
-
-        let signers = cursor.entries(usize::from(fixed.num_signers))?;
-        let outputs = cursor.take(usize::from(fixed.outputs_len.get()))?;
-        cursor.finish()?;
-
-        Ok(Self { fixed, signers, outputs })
     }
 }
 
@@ -221,35 +129,7 @@ mod tests {
 
     use super::*;
     use crate::builder::PassedAccountIndex;
-    use crate::wire::{Checked, PodU16, PodU32};
-
-    fn instruction(program: u8, accounts: &[(u8, u8)], data: &[u8]) -> Vec<u8> {
-        let header = InstructionHeaderV1 {
-            program: Address([program; 32]),
-            num_accounts: u8::try_from(accounts.len()).unwrap(),
-            data_len: PodU16::new(u16::try_from(data.len()).unwrap()),
-        };
-
-        let metas = accounts.iter().flat_map(|(address, role)| {
-            bytes_of(&AccountMetaV1 { address: Address([*address; 32]), role: Checked::from_bytes([*role]) }).to_vec()
-        });
-
-        bytes_of(&header).iter().copied().chain(metas).chain(data.iter().copied()).collect()
-    }
-
-    #[test]
-    fn reads_a_section_to_its_end() {
-        let section = [instruction(1, &[(2, 1), (3, 2)], &[12, 0]), instruction(4, &[], &[1])].concat();
-        let first = ReadyInstructions::until_end(&section).next().unwrap().unwrap();
-
-        assert_eq!(first.program, &Address([1; 32]));
-        assert_eq!(first.accounts[1].role(), Ok(AccountRole::ReadonlySigner));
-        assert_eq!(first.data, [12, 0]);
-
-        let truncated = &section[..section.len() - 1];
-        assert_eq!(ReadyInstructions::until_end(&section).filter(Result::is_ok).count(), 2);
-        assert_eq!(ReadyInstructions::until_end(truncated).last().unwrap().err(), Some(SpecError::Truncated));
-    }
+    use crate::wire::{PodU16, PodU32};
 
     #[test]
     fn a_staged_result_follows_its_pointer_into_scratch() {
@@ -272,7 +152,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_more_accounts_and_a_hashed_result() {
+    fn reads_a_request_for_more_accounts() {
         let more = [&[2u8][..], &[1; 32], &[2; 32]].concat();
         let pointer = ResultPointerV1 {
             kind: ResultKind::MoreAccounts.into(),
@@ -286,20 +166,6 @@ mod tests {
         };
 
         assert_eq!(addresses, [Address([1; 32]), Address([2; 32])]);
-
-        let fixed = HashedReadyV1 {
-            kind: ResultKind::HashedReady.into(),
-            instructions_hash: [8; 32],
-            num_instructions: 2,
-            num_signers: 0,
-            outputs_len: PodU16::new(1),
-        };
-
-        let hashed_bytes = [bytes_of(&fixed), &[4]].concat();
-        let hashed = HashedReady::parse(&hashed_bytes).unwrap();
-        assert_eq!(hashed.outputs, [4]);
-        assert_eq!(hashed.fixed.instructions_hash, [8; 32]);
-        assert_eq!(hashed.fixed.num_instructions, 2);
     }
 
     #[test]

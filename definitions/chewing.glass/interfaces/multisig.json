@@ -2,19 +2,19 @@
   "organization": "chewing.glass",
   "interfaces": {
     "multisig.approve": {
-      "version": "2.0.0",
+      "version": "2.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/squads.v4.approve": [
-            "2.0.1"
+            "2.1.0"
           ]
         }
       },
       "reads": [
         {
           "name": "stored",
-          "interface": "chewing.glass/multisig.storedIntent@^2",
+          "interface": "chewing.glass/multisig.storedIntent@^3",
           "inputs": {
             "multisig": "{inputs.multisig}",
             "transactionIndex": "{inputs.transactionIndex}"
@@ -42,7 +42,7 @@
         {
           "name": "transaction",
           "type": "intent",
-          "from": "{reads.stored.outputs.intent}"
+          "from": "{reads.stored.outputs.execute}"
         },
         {
           "name": "expiresAt",
@@ -245,19 +245,19 @@
       ]
     },
     "multisig.execute": {
-      "version": "2.0.0",
+      "version": "2.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/squads.v4.execute": [
-            "2.0.1"
+            "2.1.0"
           ]
         }
       },
       "reads": [
         {
           "name": "stored",
-          "interface": "chewing.glass/multisig.storedIntent@^2",
+          "interface": "chewing.glass/multisig.storedIntent@^3",
           "inputs": {
             "multisig": "{inputs.multisig}",
             "transactionIndex": "{inputs.transactionIndex}"
@@ -285,7 +285,7 @@
         {
           "name": "transaction",
           "type": "intent",
-          "from": "{reads.stored.outputs.intent}"
+          "from": "{reads.stored.outputs.execute}"
         },
         {
           "name": "expiresAt",
@@ -457,7 +457,7 @@
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/squads.v4.propose": [
-            "1.4.2"
+            "1.4.4"
           ]
         }
       },
@@ -907,12 +907,12 @@
       "postConditions": []
     },
     "multisig.storedIntent": {
-      "version": "2.0.0",
+      "version": "3.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/squads.v4.storedIntent": [
-            "2.0.3"
+            "3.0.0"
           ]
         }
       },
@@ -932,16 +932,10 @@
       "outputs": [
         {
           "name": "intent",
-          "type": "intent",
-          "builds": "{outputs.instructionsHash}",
-          "rentPayer": "{outputs.rentPayer}"
+          "type": "intent"
         },
         {
-          "name": "rentPayer",
-          "type": "address"
-        },
-        {
-          "name": "instructionsHash",
+          "name": "execute",
           "type": "bytes"
         }
       ],

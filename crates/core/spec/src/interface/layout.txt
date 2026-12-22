@@ -45,8 +45,4 @@
            0   1 output: Index<Outputs>
            1   1 read: Index<Reads>
            2   4 intent: Text
- 159   3 intent_checks: table of IntentCheckV1 (3 bytes), max 32, hint
-           0   1 output: Index<Outputs>
-           1   1 builds: Index<Outputs>
-           2   1 rent_payer: Index<Outputs>
- 162   8 reserved: value
+ 159   8 reserved: value

@@ -87,7 +87,7 @@ impl Compiled {
             interface: &self.interface,
             implementation: &self.implementation,
             intent: &self.intent,
-            output_intents: &[],
+            nested: None,
         }
     }
 

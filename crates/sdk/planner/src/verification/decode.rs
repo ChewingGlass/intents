@@ -1,8 +1,9 @@
 use intents_engine::{blank_private_inputs, Chain};
 use intents_spec::builder::{IndexedInstructions, PassedAccountIndex};
 use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
+use intents_spec::invocation::nested_call::NestedCallView;
 use intents_spec::wire::DocumentKind;
-use intents_spec::{Address, Implementation, Intent, Interface, EXECUTE};
+use intents_spec::{Address, Implementation, Intent, Interface, SpecError, EXECUTE};
 
 use crate::registry::{version_address, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 use crate::{AccountMeta, Instruction, PlanError, Transaction};
@@ -73,10 +74,17 @@ pub(super) fn decode_step<'t>(
         bumps: step.bumps,
         rent_cap: step.rent_cap,
         expires_at,
-        nested: step.nested().map_err(|_| bad())?,
+        nested: nested_data(step.nested_call).map_err(|_| bad())?,
         supplied: step.supplied,
         recipe_accounts: RecipeAccounts::Derived,
     })
+}
+
+fn nested_data(nested_call: &[u8]) -> Result<Option<&[u8]>, SpecError> {
+    match nested_call.is_empty() {
+        true => Ok(None),
+        false => NestedCallView::parse(nested_call).map(|nested| Some(nested.data)),
+    }
 }
 
 /// `IndexedInstructions` over `accounts`, as instructions.

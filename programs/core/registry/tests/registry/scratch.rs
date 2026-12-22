@@ -1,6 +1,5 @@
-//! `begin_inner_intent`, the Squads hook, takes a new account that signs as its intent scratch
-//! account. It runs only by CPI, from a program that runs the intent's instructions and then calls
-//! `end_intent`.
+//! `begin_inner_intent` takes a new account that signs as its intent scratch account. It runs only by
+//! CPI, from a program that runs the intent's instructions and then calls `end_intent`.
 
 use anchor_lang::prelude::ErrorCode;
 use anchor_lang::Address;
@@ -9,7 +8,7 @@ use anchor_v2_testing::{Keypair, Signer};
 use intents_planner::{AccountMeta, Instruction};
 use intents_program_testing::{definitions, send_instructions};
 use intents_spec::AccountRole;
-use registry::intent_args::{AccountCount, EncodedNestedIntents};
+use registry::intent_args::AccountCount;
 use registry::RegistryError;
 
 use crate::client::system_program;
@@ -45,10 +44,8 @@ fn a_top_level_begin_inner_intent_is_refused() {
         },
         chain_len: AccountCount::new(0),
         instructions: &[],
-        nested: EncodedNestedIntents::NONE,
         builder_program_data: AccountCount::new(0),
         labels: None,
-        unchecked_outputs: registry::UncheckedOutputs::Allowed,
     };
     let documents = &published.accounts;
     let readonly = |address: &Address| AccountMeta { address: spec_address(address), role: AccountRole::Readonly };

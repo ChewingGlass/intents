@@ -2,7 +2,7 @@ use base64::Engine as _;
 use intents_compiler::Catalog;
 use intents_engine::{blank_private_inputs, Payers, Recipe};
 use intents_planner::{
-    json::{base58, from_base58},
+    json::{base58, from_base58, from_hex},
     passed_steps, Instruction, PassedStep, REGISTRY_PROGRAM,
 };
 use intents_spec::{Address, Implementation, Intent, Interface, EXECUTE};
@@ -136,33 +136,36 @@ fn bind(input: &Input, step: &PassedStep<'_>, expected: &Value, payers: Payers<'
         return Err("the transaction has another rent payer".to_owned());
     }
 
-    let output_intents = &step.output_intents;
-    let expected_output_intents = match expected.get("outputIntents") {
-        Some(value) => value.as_array().ok_or("the request has invalid output intents")?.as_slice(),
-        None => &[],
-    };
-    if output_intents.len() != expected_output_intents.len() {
-        return Err("the transaction has another number of output intents".to_owned());
+    let bound = whole_request(input, step.intent, expected, payers)?;
+
+    if matches!(bound, Binding::Known(_)) {
+        check_stored_execute(input, step, expected)?;
     }
 
-    for (output_intent, expected) in output_intents.iter().zip(expected_output_intents) {
-        let payer = address(expected, "rentPayer")?;
-        if payer != output_intent.rent_payer {
-            return Err("the output intent names another rent payer".to_owned());
-        }
+    Ok(bound)
+}
 
-        let mut expected = expected.as_object().cloned().ok_or("the output intent is invalid")?;
-        expected.remove("rentPayer");
-        let expected = Value::Object(expected);
-        let payers = Payers { fee: &payer, rent: &payer };
-        match whole_request(input, output_intent.intent, &expected, payers)? {
-            Binding::Fetch(addresses) => return Ok(Binding::Fetch(addresses)),
-            Binding::Known(whole) if whole == output_intent.intent => {}
-            Binding::Known(_) => return Err("the output intent changes the locally requested intent".to_owned()),
-        }
+/// A vote approves only the stored `execute` that the request names. `verify_decoded` compares the
+/// nested call of a proposal with its stated intent.
+fn check_stored_execute(input: &Input, step: &PassedStep<'_>, expected: &Value) -> Result<(), String> {
+    let intent = Intent::parse(step.intent).map_err(error)?;
+    let documents = VersionAddresses::for_intent(&intent)?.documents(input)?;
+    let interface = Interface::parse(documents.interface).map_err(error)?;
+
+    if nested_request(&interface, &intent, expected)?.is_some() {
+        return Ok(());
     }
 
-    whole_request(input, step.intent, expected, payers)
+    let requested = expected
+        .get("storedExecute")
+        .map(|data| data.as_str().and_then(from_hex).ok_or("the request's `storedExecute` is not hex data"))
+        .transpose()?;
+
+    if requested.as_deref() != step.nested {
+        return Err("the transaction approves another stored `execute` than the request".to_owned());
+    }
+
+    Ok(())
 }
 
 pub(crate) fn whole_request(

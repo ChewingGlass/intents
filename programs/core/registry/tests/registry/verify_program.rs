@@ -153,7 +153,8 @@ fn an_approved_builder_pin_checks_the_deployment_before_the_builder_runs() {
     let execute = &accepted.transaction.instructions[accepted.intents[0].verify.unwrap()];
     assert!(execute.accounts.iter().any(|meta| meta.address == program_data));
     let step = ExecuteArgsView::parse(&execute.data[8..]).unwrap().steps[0];
-    assert_eq!(step.nested().unwrap().accounts(), Ok(1));
+    assert!(step.nested_call.is_empty());
+    assert_eq!(step.builder_program_data.get(), 1);
     let last = step.accounts.last().map(|position| usize::from(*position) + 3);
     assert_eq!(last.and_then(|position| execute.accounts.get(position)).map(|meta| meta.address), Some(program_data));
     send_plan(&mut setup.svm, &accepted, &signers).unwrap();

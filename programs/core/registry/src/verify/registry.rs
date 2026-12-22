@@ -1,13 +1,14 @@
 //! The registry part of `execute` and `begin_inner_intent`: the indexes name the documents, neither
 //! is paused, and the implementation version is approved. No intent can waive the approval.
 //! [`check_passed_indexes`] also checks the kinds of the indexes and the interface of the
-//! implementation index, which the account types and constraints of `begin_inner_intent` check too. Every intent that a check uses passes its
-//! two indexes here: its own, each stated intent's and each output intent's. So one paused flag stops
-//! each of them.
+//! implementation index. Every intent that a check uses passes its two indexes here: its own, and
+//! its nested call's. So one paused flag stops both.
 //!
 //! The engine's `bind` checks that the documents are the ones that the intent names. A version
 //! account that the registry owns holds the document of the id in it, because `publish` creates
 //! it only at the address of that id. So no address needs to be derived here.
+
+use alloc::boxed::Box;
 
 use anchor_lang::prelude::*;
 use anchor_lang::AnchorAccount;
@@ -22,17 +23,16 @@ use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::state::{compare_versions, spec_address, stored_version};
 use crate::verify::refused;
 
-/// The two version accounts of an intent, borrowed in place, and its two indexes. `execute`,
-/// `begin_inner_intent` and each output intent load their own intent here. A stated intent finds its
-/// accounts in another way, so it does not.
+/// The two version accounts of an intent, borrowed in place, and its two indexes.
 pub struct ApprovedVersions<'v> {
     indexes: [&'v AccountView; 2],
-    interface: InterfaceVersion,
-    implementation: ImplementationVersion,
+    pub interface: InterfaceVersion,
+    pub implementation: ImplementationVersion,
 }
 
+/// The recipe is on the heap, because a caller's stack frame cannot hold the copies that a move makes.
 pub struct ApprovedRecipe<'a> {
-    pub recipe: Recipe<'a>,
+    pub recipe: Box<Recipe<'a>>,
     pub pin: Option<BuilderPin>,
 }
 
@@ -82,7 +82,7 @@ impl<'v> ApprovedVersions<'v> {
     ) -> Result<ApprovedRecipe<'d>> {
         let interface = self.interface.as_slice();
         let implementation = self.implementation.as_slice();
-        let mut recipe = Recipe::parse_published(interface, implementation, intent, payers).map_err(refused)?;
+        let mut recipe = Box::new(Recipe::parse_published(interface, implementation, intent, payers).map_err(refused)?);
         recipe.state_bumps(bumps.implementation).map_err(refused)?;
         recipe.state_builder_bumps(bumps.builder).map_err(refused)?;
 
@@ -116,7 +116,7 @@ impl<'d> DocumentIds<'d> {
 
 /// The documents that `ids` names are approved and not paused, and the interface version is the one
 /// that the implementation's range resolves to. Returns the builder pin of the implementation version.
-pub fn check_passed_indexes(
+fn check_passed_indexes(
     interface_index: &AccountView,
     implementation_index: &AccountView,
     ids: DocumentIds<'_>,

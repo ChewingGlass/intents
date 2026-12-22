@@ -1,7 +1,6 @@
-//! Where a client takes the output intent of an intent output from (`DESIGN.md`, 4.21): a read's `intent`
-//! output. The intent check of that output names the output that pays the output intent's rent. Nobody
-//! signs them, and no check reads them, because `begin_intent` builds the output intent and compares it
-//! with the output.
+//! Where a client takes the call of an intent output from (`DESIGN.md`, 4.21): a `bytes` output of a
+//! read, which holds the instruction data of the stored `execute`. Nobody signs it, and no check
+//! reads it, because the registry compares the call with the output.
 
 use crate::Entry;
 use bytemuck::{Pod, Zeroable};
@@ -13,7 +12,7 @@ use crate::Text;
 #[cfg(not(target_os = "solana"))]
 use crate::{wire::repeat::repeated_after, BaseType, SpecError, ValueType};
 
-/// The output intent of output `output` is output `intent` of read `read`, by the name of one of the read
+/// The call of output `output` is output `intent` of read `read`, by the name of one of the read
 /// interface's outputs.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
@@ -29,7 +28,7 @@ const _: () = assert!(core::mem::align_of::<OutputIntentSourceV1>() == 1);
 
 #[cfg(not(target_os = "solana"))]
 impl<'a> Interface<'a> {
-    /// The source of the output intent of output `output`, or `None` when the caller states it.
+    /// The source of the call of intent output `output`, or `None` when the caller states it.
     pub fn output_intent_source(&self, output: Index<Outputs>) -> Result<Option<&'a OutputIntentSourceV1>, SpecError> {
         Ok(self.output_intent_sources()?.iter().find(|source| source.output == output))
     }

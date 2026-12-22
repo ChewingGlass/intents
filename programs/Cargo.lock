@@ -1881,8 +1881,6 @@ dependencies = [
  "bytemuck",
  "intents-accounts",
  "intents-engine",
- "intents-guards",
- "intents-render",
  "intents-spec",
  "pinocchio",
  "solana-address 2.7.0",
@@ -5291,7 +5289,6 @@ dependencies = [
  "bytemuck",
  "intents-builder",
  "intents-engine",
- "intents-guards",
  "intents-message",
  "intents-planner",
  "intents-program-testing",
@@ -5312,7 +5309,6 @@ dependencies = [
  "intents-engine",
  "intents-message",
  "intents-spec",
- "solana-sha256-hasher 3.1.0",
 ]
 
 [[package]]

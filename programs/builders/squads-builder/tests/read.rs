@@ -121,9 +121,9 @@ fn lists_open_proposals_with_votes_changes_and_execution_readiness() {
     assert_eq!(locked.last_chunk::<2>(), Some(&[0, 0]));
 }
 
-/// A transaction that no intent proposed holds no stored check, so the read has no intent to give.
+/// A transaction that no intent proposed stores no `execute`, so the read has no intent to give.
 #[test]
-fn refuses_the_intent_of_a_transaction_with_no_stored_check() {
+fn refuses_the_intent_of_a_transaction_with_no_stored_execute() {
     let mut squad = squad(1).unwrap();
     let member = squad.members[0].insecure_clone();
     let proposer = spec(&member.pubkey());
@@ -132,8 +132,8 @@ fn refuses_the_intent_of_a_transaction_with_no_stored_check() {
     send(&mut squad.svm, &member, &create, &[&member]).unwrap();
 
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^2",
-             "implementation": "chewing.glass/squads.v4.storedIntent@^2",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^3",
+             "implementation": "chewing.glass/squads.v4.storedIntent@^3",
              "inputs": {{ "multisig": "{}", "transactionIndex": "1" }} }}"#,
         solana(&squad.multisig),
     );

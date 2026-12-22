@@ -256,12 +256,6 @@
           "name": "proposal"
         },
         {
-          "name": "interface"
-        },
-        {
-          "name": "implementation"
-        },
-        {
           "name": "vault"
         },
         {
@@ -384,16 +378,16 @@
       ]
     },
     {
-      "name": "read_stored_intent_v2",
+      "name": "read_stored_intent_v3",
       "discriminator": [
-        221,
-        47,
-        154,
-        224,
-        77,
-        184,
-        233,
-        29
+        146,
+        37,
+        239,
+        53,
+        169,
+        36,
+        103,
+        237
       ],
       "accounts": [
         {
@@ -408,84 +402,11 @@
           "name": "args",
           "type": {
             "defined": {
-              "name": "ReadStoredIntentV2Args"
+              "name": "ReadStoredIntentV3Args"
             }
           }
         }
       ]
-    },
-    {
-      "name": "verify_intent_v1",
-      "discriminator": [
-        229,
-        58,
-        26,
-        117,
-        21,
-        172,
-        90,
-        185
-      ],
-      "accounts": [
-        {
-          "name": "transaction"
-        },
-        {
-          "name": "binding",
-          "signer": true
-        },
-        {
-          "name": "registry",
-          "address": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
-        }
-      ],
-      "args": [
-        {
-          "name": "args",
-          "type": {
-            "defined": {
-              "name": "VerifyIntentV1Args"
-            }
-          }
-        }
-      ]
-    }
-  ],
-  "errors": [
-    {
-      "code": 6000,
-      "name": "WrongTransaction",
-      "msg": "The transaction account is not the Squads vault transaction that executes"
-    },
-    {
-      "code": 6001,
-      "name": "NotBound",
-      "msg": "The binding signer is not the executing transaction's first ephemeral signer"
-    },
-    {
-      "code": 6002,
-      "name": "NotTheVault",
-      "msg": "The payer of the check is not the transaction's vault"
-    },
-    {
-      "code": 6003,
-      "name": "Uncovered",
-      "msg": "An instruction of the stored transaction is outside every checked segment, or a segment is malformed"
-    },
-    {
-      "code": 6004,
-      "name": "WrongRole",
-      "msg": "A role in the stored transaction differs from the role that the check states"
-    },
-    {
-      "code": 6005,
-      "name": "WrongAccount",
-      "msg": "An account of a segment is not among the check's accounts"
-    },
-    {
-      "code": 6006,
-      "name": "BadData",
-      "msg": "The check's data does not parse"
     }
   ],
   "types": [
@@ -519,11 +440,10 @@
     {
       "name": "BuildProposeV1Args",
       "docs": [
-        "`intent` is the stated intent's document, which names the interface and the implementation in",
-        "the version accounts. `expires_at` is the Unix time after which the stored checks refuse to run.",
-        "The stored message loads keys from `lookup_tables`. `rent_cap` is the most that the vault spends",
-        "on new accounts in each segment, zero when it is absent. `stated_build` is the planner's build of",
-        "a program recipe."
+        "`expires_at` is the Unix time after which the stored `execute` does not run. The stored message",
+        "loads keys from `lookup_tables`. `rent_cap` is the most that the vault spends on new accounts,",
+        "zero when it is absent. `nested_call` is the `execute` to store. The registry checks that it runs",
+        "the stated intent."
       ],
       "type": {
         "kind": "struct",
@@ -531,10 +451,6 @@
           {
             "name": "transaction_index",
             "type": "u64"
-          },
-          {
-            "name": "intent",
-            "type": "bytes"
           },
           {
             "name": "expires_at",
@@ -562,7 +478,7 @@
             }
           },
           {
-            "name": "stated_build",
+            "name": "nested_call",
             "type": "bytes"
           },
           {
@@ -613,7 +529,7 @@
       }
     },
     {
-      "name": "ReadStoredIntentV2Args",
+      "name": "ReadStoredIntentV3Args",
       "type": {
         "kind": "struct",
         "fields": [
@@ -623,22 +539,6 @@
           },
           {
             "name": "bumps",
-            "type": "bytes"
-          }
-        ]
-      }
-    },
-    {
-      "name": "VerifyIntentV1Args",
-      "docs": [
-        "The stored check (`squads_builder_layout::StoredCheck`), which references the instruction's",
-        "accounts."
-      ],
-      "type": {
-        "kind": "struct",
-        "fields": [
-          {
-            "name": "check",
             "type": "bytes"
           }
         ]

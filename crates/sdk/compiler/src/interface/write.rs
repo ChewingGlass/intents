@@ -58,7 +58,6 @@ impl Build {
             read_inputs: &document.sources.read_inputs,
             keywords: &pooled.keywords,
             output_intent_sources: &document.sources.output_intent_sources,
-            intent_checks: document.intent_checks,
             pool: self.pool.bytes()?,
         };
 

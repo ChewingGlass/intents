@@ -1,89 +1,133 @@
-//! `build_propose_v1` reads the stated intent's documents only from the registry's version accounts.
+//! `build_propose_v1` stores one `registry.execute`, with the payer, the expiry and the rent cap of
+//! the proposal's inputs.
 
 mod common;
 
 use anchor_v2_testing::{Keypair, Signer};
-use intents_spec::REGISTRY_PROGRAM;
+use intents_planner::Instruction;
+use intents_spec::builder::AccountMetaV1;
+use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsView, StepView};
+use intents_spec::invocation::nested_call::NestedCallView;
+use intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 use intents_squads as squads;
 
-use common::{set_account, solana, spec, squad, staged_build};
+use common::{debug, spec, squad, staged_build, Squad};
 
 /// `build_propose_v1` of the squads builder.
 const BUILD_PROPOSE: [u8; 8] = [0x42, 0xaa, 0x06, 0xaf, 0xee, 0x3e, 0x1b, 0xed];
 const TRANSACTION_INDEX: u64 = 1;
-/// The version and the publish slot of a version account, after its discriminator.
-const VERSION_FIXED: [u8; 14] = [0; 14];
-const DOCUMENT: [u8; 64] = [1; 64];
-const SYSTEM_PROGRAM: intents_spec::Address = intents_spec::Address([0; 32]);
+const SYSTEM_PROGRAM: Address = Address([0; 32]);
+const NO_EXPIRY: u64 = u64::MAX;
 
-fn anchor_account(name: &str) -> [u8; 8] {
-    let digest = solana_sha256_hasher::hash(format!("account:{name}").as_bytes()).to_bytes();
+/// `bumps` holds only the signing count, and the call passes no signing account.
+const NO_BUMPS: [u8; 5] = [1, 0, 0, 0, 0];
 
-    digest.first_chunk::<8>().copied().unwrap_or_default()
+fn step<'a>() -> StepView<'a> {
+    StepView {
+        intent: b"intent",
+        outputs: &[],
+        bumps: &[],
+        builder_bumps: &[],
+        rent_cap: 0,
+        accounts: &[],
+        chain_len: AccountCount::default(),
+        supplied: &[],
+        nested_call: &[],
+        builder_program_data: AccountCount::default(),
+    }
 }
 
-/// The refusal of a proposal whose interface and implementation accounts the registry owns with
-/// these discriminators, over a document that does not parse.
-fn refusal_with(discriminators: [[u8; 8]; 2]) -> Result<String, String> {
-    let mut squad = squad(1)?;
-    let member = spec(&squad.members.remove(0).pubkey());
-    let [interface, implementation] = [(); 2].map(|()| spec(&Keypair::new().pubkey()));
-
-    for (address, discriminator) in [interface, implementation].iter().zip(discriminators) {
-        let document_len = u32::try_from(DOCUMENT.len()).map_err(|error| error.to_string())?.to_le_bytes();
-        let data = [&discriminator[..], &VERSION_FIXED, &document_len, &DOCUMENT].concat();
-        set_account(&mut squad.svm, &solana(address), &REGISTRY_PROGRAM, data)?;
+fn args(step: StepView<'_>, expires_at: u64) -> ExecuteArgsView<'_> {
+    ExecuteArgsView {
+        steps: vec![step],
+        expires_at,
+        issued_at: 0,
+        principal: None,
+        relay_fee: None,
+        guards: Vec::new(),
+        labels: None,
     }
+}
 
-    // `{builder.bumps}` holds only the signing count, and the call passes no signing account.
-    let bumps = [1, 0, 0, 0, 0];
-    let intent = [&4u32.to_le_bytes()[..], &[1; 4]].concat();
-    let none = [0u8];
-    // A build of four empty lists, so the builder reaches the documents.
-    let stated_build = [&16u32.to_le_bytes()[..], &[0; 16]].concat();
-    let args = [&TRANSACTION_INDEX.to_le_bytes()[..], &intent, &none, &none, &none, &stated_build, &bumps].concat();
-    let accounts = [
+/// The vault as both payers of `execute`, the System program, then `more`.
+fn accounts(vault: &Address, more: &[(Address, AccountRole)]) -> Vec<AccountMetaV1> {
+    let vault = (*vault, AccountRole::WritableSigner);
+
+    [vault, vault, (SYSTEM_PROGRAM, AccountRole::Readonly)]
+        .iter()
+        .chain(more)
+        .map(|(address, role)| AccountMetaV1 { address: *address, role: (*role).into() })
+        .collect()
+}
+
+/// The instructions of a proposal that states no expiry and no rent cap, by the only member.
+fn propose(squad: &mut Squad, data: &[u8], accounts: &[AccountMetaV1]) -> Result<Vec<Instruction>, String> {
+    let member = spec(&squad.members.first().ok_or("no member")?.pubkey());
+    let nested_call = NestedCallView { data, accounts }.bytes().map_err(debug)?;
+    let nested_len = u32::try_from(nested_call.len()).map_err(debug)?.to_le_bytes();
+    let absent = [0u8];
+    let args = [&TRANSACTION_INDEX.to_le_bytes()[..], &absent, &absent, &absent, &nested_len, &nested_call, &NO_BUMPS];
+    let named = [
         squad.multisig,
         member,
         squads::transaction_address(&squad.multisig, TRANSACTION_INDEX)?,
         squads::proposal_address(&squad.multisig, TRANSACTION_INDEX)?,
-        interface,
-        implementation,
         squad.vault,
         SYSTEM_PROGRAM,
         spec(&Keypair::new().pubkey()),
     ];
 
-    match staged_build(&mut squad.svm, &[&BUILD_PROPOSE[..], &args].concat(), &accounts, &member) {
-        Ok(_) => Err("the builder built the proposal".into()),
-        Err(refusal) => Ok(refusal),
-    }
-}
-
-fn is_wrong_account(refusal: Result<String, String>) -> bool {
-    refusal.is_ok_and(|refusal| refusal.starts_with("InstructionError(3, InvalidAccountData)"))
-}
-
-/// A registry buffer holds bytes that its writer chose, so a document there is not a published one.
-#[test]
-fn a_registry_buffer_is_not_a_version_of_the_stated_intent() {
-    let buffer = anchor_account("BufferV1");
-
-    assert!(is_wrong_account(refusal_with([buffer, anchor_account("ImplementationV1")])));
-    assert!(is_wrong_account(refusal_with([anchor_account("InterfaceV1"), buffer])));
+    staged_build(&mut squad.svm, &[&BUILD_PROPOSE[..], &args.concat()].concat(), &named, &member)
 }
 
 #[test]
-fn an_interface_version_is_not_the_stated_intents_implementation() {
-    let interface = anchor_account("InterfaceV1");
+fn stores_the_nested_call_as_the_one_instruction() {
+    let mut squad = squad(1).unwrap();
+    let vault = squad.vault;
+    let data = args(step(), NO_EXPIRY).instruction_data().unwrap();
 
-    assert!(is_wrong_account(refusal_with([interface, interface])));
+    let built = propose(&mut squad, &data, &accounts(&vault, &[])).unwrap();
+    let data_len = u16::try_from(data.len()).unwrap().to_le_bytes();
+    let message = [
+        &[1, 1, 0, 3][..],
+        &vault.0,
+        &SYSTEM_PROGRAM.0,
+        &REGISTRY_PROGRAM.0,
+        &[1, 2, 3, 0, 0, 1],
+        &data_len,
+        &data,
+        &[0],
+    ]
+    .concat();
+    let message_len = u32::try_from(message.len()).unwrap().to_le_bytes();
+
+    assert_eq!(built.len(), 2);
+    assert_eq!(built[0].data[8..], [&[0, 0][..], &message_len, &message, &[0]].concat());
 }
 
-/// The version accounts pass, so the builder reads their documents, which do not parse.
 #[test]
-fn the_builder_reads_the_documents_of_version_accounts() {
-    let versions = [anchor_account("InterfaceV1"), anchor_account("ImplementationV1")];
+fn refuses_an_execute_that_differs_from_the_inputs() {
+    let mut squad = squad(1).unwrap();
+    let (vault, stranger) = (squad.vault, spec(&Keypair::new().pubkey()));
+    let refused = |squad: &mut Squad, args: ExecuteArgsView<'_>, payer: &Address| {
+        propose(squad, &args.instruction_data().unwrap(), &accounts(payer, &[])).unwrap_err()
+    };
 
-    assert_eq!(refusal_with(versions), Ok("badIntent".into()));
+    assert_eq!(refused(&mut squad, args(step(), NO_EXPIRY), &stranger), "otherExecute");
+    assert_eq!(refused(&mut squad, args(step(), 4_000_000_000), &vault), "otherExecute");
+    assert_eq!(refused(&mut squad, args(StepView { rent_cap: 1, ..step() }, NO_EXPIRY), &vault), "otherExecute");
+    assert_eq!(refused(&mut squad, args(StepView { nested_call: &[1], ..step() }, NO_EXPIRY), &vault), "otherExecute");
+}
+
+/// The multisig signs for the vault and for the transaction's ephemeral signers only.
+#[test]
+fn refuses_a_new_account_that_is_no_ephemeral_signer() {
+    let mut squad = squad(1).unwrap();
+    let vault = squad.vault;
+    let data = args(step(), NO_EXPIRY).instruction_data().unwrap();
+    let new_account = (spec(&Keypair::new().pubkey()), AccountRole::WritableSigner);
+
+    let refused = propose(&mut squad, &data, &accounts(&vault, &[new_account])).unwrap_err();
+
+    assert_eq!(refused, "notEphemeralSigner");
 }

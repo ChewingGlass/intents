@@ -30,10 +30,7 @@
           "signer": true
         },
         {
-          "name": "owner",
-          "docs": [
-            "The authority itself or an organization, so no one account type fits."
-          ]
+          "name": "owner"
         },
         {
           "name": "labels",
@@ -136,7 +133,7 @@
         {
           "name": "rent_payer",
           "docs": [
-            "Address only. The intent names it as the rent payer."
+            "The intent names it as the rent payer."
           ]
         },
         {
@@ -154,7 +151,11 @@
         },
         {
           "name": "scratch",
-          "writable": true
+          "docs": [
+            "A new account, which the handler creates."
+          ],
+          "writable": true,
+          "signer": true
         },
         {
           "name": "system_program",
@@ -378,7 +379,7 @@
         {
           "name": "owner",
           "docs": [
-            "Address only. It seeds the scope."
+            "It seeds the scope."
           ]
         },
         {
@@ -491,7 +492,7 @@
         {
           "name": "rent_payer",
           "docs": [
-            "Address only. Each step names it as its rent payer."
+            "Each step names it as its rent payer."
           ]
         },
         {
@@ -617,6 +618,9 @@
         },
         {
           "name": "version",
+          "docs": [
+            "Created here, at the address that the document derives. A create refuses an existing account."
+          ],
           "writable": true
         },
         {
@@ -625,6 +629,9 @@
         },
         {
           "name": "interface_version",
+          "docs": [
+            "An account that no program created belongs to a version that nobody published."
+          ],
           "optional": true
         },
         {
@@ -689,6 +696,9 @@
         },
         {
           "name": "recipient",
+          "docs": [
+            "Receives the rent of the version account."
+          ],
           "writable": true
         }
       ],
@@ -728,10 +738,7 @@
           "signer": true
         },
         {
-          "name": "owner",
-          "docs": [
-            "The authority itself or an organization, so no one account type fits."
-          ]
+          "name": "owner"
         },
         {
           "name": "labels",
@@ -2199,240 +2206,235 @@
     {
       "code": 6037,
       "name": "WrongNestedIntent",
-      "msg": "The output intents of the intent outputs do not parse, or their count or accounts are wrong"
+      "msg": "The nested call does not parse, its accounts are wrong, or the step names no nested call"
     },
     {
       "code": 6038,
-      "name": "OutputIntentDiffers",
-      "msg": "An output intent builds other instructions than the accounts of its intent output hold"
+      "name": "NestedCallDiffers",
+      "msg": "The nested call is not the one that the stated intent or the intent output names"
     },
     {
       "code": 6039,
       "name": "NestedIntent",
-      "msg": "An output intent holds an intent output of its own"
+      "msg": "A nested intent holds an intent of its own, or the check admits none"
     },
     {
       "code": 6040,
-      "name": "NoStatedPayer",
-      "msg": "A stated intent needs its builder, and the implementation names no stated payer"
+      "name": "WrongStoredMessage",
+      "msg": "The stored message is not one call of the registry with the data of the nested call"
     },
     {
       "code": 6041,
-      "name": "WrongStatedBuild",
-      "msg": "The stated build differs from what the stated intent's own recipe builds"
-    },
-    {
-      "code": 6042,
       "name": "BadLabel",
       "msg": "A label is 1 to 30 printable characters without '|', '{', or '}', and a kind is 1 to 31 of a-z, 0-9, and '.'"
     },
     {
-      "code": 6043,
+      "code": 6042,
       "name": "LabelTaken",
       "msg": "The list holds this label for another address"
     },
     {
-      "code": 6044,
+      "code": 6043,
       "name": "TooManyKinds",
       "msg": "A list holds at most 255 kinds"
     },
     {
-      "code": 6045,
+      "code": 6044,
       "name": "UnknownLabel",
       "msg": "The list does not hold this address"
     },
     {
-      "code": 6046,
+      "code": 6045,
       "name": "WrongLabelHint",
       "msg": "A label hint names no entry of the list for that address, or names an address twice"
     },
     {
-      "code": 6047,
+      "code": 6046,
       "name": "UnevenLabels",
       "msg": "The lists of addresses, labels, and kinds differ in length"
     },
     {
-      "code": 6048,
+      "code": 6047,
       "name": "ScratchInSpan",
       "msg": "A built instruction names the intent scratch account of the segment"
     },
     {
-      "code": 6049,
+      "code": 6048,
       "name": "IncompatibleVersion",
       "msg": "A minor version of an interface moves or changes an input, an output, or a postcondition of another"
     },
     {
-      "code": 6050,
+      "code": 6049,
       "name": "PayerOutsideFunderSlot",
       "msg": "A built instruction names a payer outside a funder slot, where it could pay more than rent"
     },
     {
-      "code": 6051,
+      "code": 6050,
       "name": "ScratchNotNew",
       "msg": "An intent scratch account that signs must be new: no lamports, no data, and owned by System"
     },
     {
-      "code": 6052,
+      "code": 6051,
       "name": "UncheckedOutput",
-      "msg": "An output intent matches its intent output only as instructions that nothing checks when they run"
+      "msg": "Nothing checks the stored message that the intent output names when it runs"
     },
     {
-      "code": 6053,
+      "code": 6052,
       "name": "InterfaceNotResolved",
       "msg": "The intent names an interface version other than the one that the implementation's range resolves to under the head"
     },
     {
-      "code": 6054,
+      "code": 6053,
       "name": "InnerIntentAtTopLevel",
       "msg": "begin_inner_intent runs only by CPI, from the program that runs its instructions"
     },
     {
-      "code": 6055,
+      "code": 6054,
       "name": "DefinitionPaused",
       "msg": "The definition pause authority paused an interface or an implementation that the intent uses"
     },
     {
-      "code": 6056,
+      "code": 6055,
       "name": "NotPauseAuthority",
       "msg": "The signer is not the definition pause authority"
     },
     {
-      "code": 6057,
+      "code": 6056,
       "name": "AmbiguousMessage",
       "msg": "The message can print the same text for two intents, because a value can run into the text after it"
     },
     {
-      "code": 6058,
+      "code": 6057,
       "name": "UnprintedInput",
       "msg": "The message does not print an interface input that can change what the transaction does"
     },
     {
-      "code": 6059,
+      "code": 6058,
       "name": "BuilderDeployment",
       "msg": "The builder does not match the approved deployment"
     },
     {
-      "code": 6060,
+      "code": 6059,
       "name": "BuilderPinExists",
       "msg": "This implementation version already has an immutable builder pin"
     },
     {
-      "code": 6061,
+      "code": 6060,
       "name": "NotPauseAdmin",
       "msg": "The signer is not the definition pause admin"
     },
     {
-      "code": 6062,
+      "code": 6061,
       "name": "OutOfScope",
       "msg": "This intent is outside the scope"
     },
     {
-      "code": 6063,
+      "code": 6062,
       "name": "InvalidScope",
       "msg": "A scope account or rule is invalid"
     },
     {
-      "code": 6064,
+      "code": 6063,
       "name": "ScopeLocked",
       "msg": "The scope lock refuses this change"
     },
     {
-      "code": 6065,
+      "code": 6064,
       "name": "InvalidScopeLimit",
       "msg": "The scope limit is invalid for this interface"
     },
     {
-      "code": 6066,
+      "code": 6065,
       "name": "ScopeGuardUnavailable",
       "msg": "The scope guard is unavailable"
     },
     {
-      "code": 6067,
+      "code": 6066,
       "name": "ScopeChangeNotReady",
       "msg": "The scope's loosening delay has not passed"
     },
     {
-      "code": 6068,
+      "code": 6067,
       "name": "NoSteps",
       "msg": "execute holds no step"
     },
     {
-      "code": 6069,
+      "code": 6068,
       "name": "WrongStepAccounts",
       "msg": "A step names an account position past the remaining accounts, or fewer than its four documents"
     },
     {
-      "code": 6070,
+      "code": 6069,
       "name": "ScopeMissing",
       "msg": "A principal's own scope account is not among the accounts"
     },
     {
-      "code": 6071,
+      "code": 6070,
       "name": "WrongResultAccount",
       "msg": "The builder did not write its result into the result account that it owns"
     },
     {
-      "code": 6072,
+      "code": 6071,
       "name": "RentCapExceeded",
       "msg": "The top-up of the result account is more than the step's rent cap"
     },
     {
-      "code": 6073,
+      "code": 6072,
       "name": "PrincipalNotSigner",
       "msg": "The principal does not sign the call"
     },
     {
-      "code": 6074,
+      "code": 6073,
       "name": "RelayFeeInvalid",
       "msg": "The relay fee is zero, has no principal to pay it, or the principal is the fee payer"
     },
     {
-      "code": 6075,
+      "code": 6074,
       "name": "WrongGuardAccounts",
       "msg": "The guard entries are not the guards of the principal's scope, or a guard account is wrong or missing"
     },
     {
-      "code": 6076,
+      "code": 6075,
       "name": "FollowsChain",
       "msg": "A scope follows a scope that follows another"
     },
     {
-      "code": 6077,
+      "code": 6076,
       "name": "RunsDirect",
       "msg": "The implementation runs as a direct op, which execute refuses"
     },
     {
-      "code": 6078,
+      "code": 6077,
       "name": "NotDirect",
       "msg": "check_direct accepts only an implementation that runs as a direct op"
     },
     {
-      "code": 6079,
+      "code": 6078,
       "name": "DirectDiffers",
       "msg": "The calls differ from what the implementation builds for the direct op"
     },
     {
-      "code": 6080,
+      "code": 6079,
       "name": "GuardedDirect",
       "msg": "A guarded scope refuses a direct op that writes an account of the principal"
     },
     {
-      "code": 6081,
+      "code": 6080,
       "name": "WrongBundleForm",
       "msg": "The bundle form does not match the steps of execute"
     },
     {
-      "code": 6082,
+      "code": 6081,
       "name": "TextDiffers",
       "msg": "The text differs from the text that the registry renders"
     },
     {
-      "code": 6083,
+      "code": 6082,
       "name": "ReservedAccountInSpan",
       "msg": "A built instruction names an executor PDA of the bundle or the step's result account"
     },
     {
-      "code": 6084,
+      "code": 6083,
       "name": "UnpinnedDirectBuilder",
       "msg": "A direct op that a builder builds needs a builder pin on its implementation version"
     }
@@ -2441,7 +2443,7 @@
     {
       "name": "AccountCount",
       "docs": [
-        "A number of passed accounts that form one run, such as the accounts of an output intent."
+        "A number of passed accounts that form one run, such as an implementation's table."
       ],
       "type": {
         "kind": "struct",
@@ -2846,14 +2848,6 @@
             "type": "bytes"
           },
           {
-            "name": "nested",
-            "type": {
-              "defined": {
-                "name": "EncodedNestedIntents"
-              }
-            }
-          },
-          {
             "name": "builder_program_data",
             "docs": [
               "The program data accounts that end the accounts, which approve the builder's pin."
@@ -2875,17 +2869,6 @@
                 "defined": {
                   "name": "LabelHints"
                 }
-              }
-            }
-          },
-          {
-            "name": "unchecked_outputs",
-            "docs": [
-              "The calling program picks it from its own state, never from the request."
-            ],
-            "type": {
-              "defined": {
-                "name": "UncheckedOutputs"
               }
             }
           }
@@ -3239,22 +3222,6 @@
                 }
               }
             }
-          }
-        ]
-      }
-    },
-    {
-      "name": "EncodedNestedIntents",
-      "docs": [
-        "[`NestedIntents`] in borsh, or empty for none. It is decoded only when it is not empty: as a",
-        "field of the arguments, the list of output intents costs each begin call about 160 CU."
-      ],
-      "type": {
-        "kind": "struct",
-        "fields": [
-          {
-            "name": "bytes",
-            "type": "bytes"
           }
         ]
       }
@@ -4321,8 +4288,8 @@
             "name": "accounts",
             "docs": [
               "The position of each account of the step in the remaining accounts: the two indexes and the",
-              "two versions, `chain_len` accounts, any other account that the step reads, then the nested",
-              "intents' accounts and `builder_program_data` accounts. A position may repeat across steps."
+              "two versions, `chain_len` accounts, any other account that the step reads, the four document",
+              "accounts of `nested_call`, then `builder_program_data` accounts. A position may repeat."
             ],
             "type": "bytes"
           },
@@ -4341,20 +4308,17 @@
             "name": "supplied",
             "docs": [
               "`IndexedInstructions` over the step's accounts. A remote or a shielded recipe supplies its",
-              "instructions here, and a builder whose result does not fit return data names its hash."
+              "instructions here. It is empty for any other recipe."
             ],
             "type": "bytes"
           },
           {
-            "name": "nested",
+            "name": "nested_call",
             "docs": [
-              "The output intents and the stated intent of a Squads step."
+              "The `execute` that the step stores, or that it approves, as",
+              "`intents_spec::invocation::nested_call::NestedCallView`. Empty for none."
             ],
-            "type": {
-              "defined": {
-                "name": "EncodedNestedIntents"
-              }
-            }
+            "type": "bytes"
           },
           {
             "name": "builder_program_data",
@@ -4366,24 +4330,6 @@
                 "name": "AccountCount"
               }
             }
-          }
-        ]
-      }
-    },
-    {
-      "name": "UncheckedOutputs",
-      "docs": [
-        "Whether an output intent may match an intent output that nothing checks when it runs, such as a",
-        "transaction from the Squads app. A check under a scope passes `Refused`."
-      ],
-      "type": {
-        "kind": "enum",
-        "variants": [
-          {
-            "name": "Allowed"
-          },
-          {
-            "name": "Refused"
           }
         ]
       }

@@ -121,10 +121,9 @@ fn record_the_labeled_vector_votes() {
 fn record(member: &mut Member, vote: Vote, book: intents_spec::Address, name: &str) {
     let fee_payer = member.payer().pubkey();
     let documents = vote_documents(&member.squads, vote, NEXT_INDEX, &fee_payer).unwrap();
-    let output_intent = output_intent_documents(&member.squads, Transfer::Static, SOL).unwrap();
-    let output_intents = [output_intent.as_output_intent(spec_address(&member.squads.vault))];
+    let stored = stored_execute(&member.squads, NEXT_INDEX).unwrap();
     let request = PlanRequest {
-        intents: vec![IntentDocuments { output_intents: &output_intents, ..documents.as_intent() }],
+        intents: vec![IntentDocuments { nested: Some(&stored), ..documents.as_intent() }],
         labels: Some(book),
         ..documents.request()
     };
@@ -196,17 +195,16 @@ fn landed_steps<'d>(data: &'d [u8], accounts: &[intents_spec::Address]) -> Vec<L
     }
 }
 
-/// Each account that renders the one intent of `calls`, with and without its labels.
+/// Each account that renders the intents of `calls`, with and without their labels.
 fn rendered_accounts(svm: &LiteSVM, calls: &[(Vec<u8>, Vec<intents_spec::Address>)]) -> BTreeMap<String, Value> {
     let parsed: Vec<LandedCall<'_>> = calls.iter().flat_map(|(data, accounts)| landed_steps(data, accounts)).collect();
-    let [call] = parsed.as_slice() else { panic!("expected one intent call, found {}", parsed.len()) };
 
     let mut recorded: BTreeMap<String, Value> = BTreeMap::new();
-    for call in [call, &call.without_hints()] {
+    for call in parsed.iter().flat_map(|call| [call.clone(), call.without_hints()]) {
         let mut accounts = AccountMap::default();
 
         for _ in 0..MAX_ROUNDS {
-            match render_landed_call(call, &accounts, &[]).unwrap() {
+            match render_landed_call(&call, &accounts, &[]).unwrap() {
                 LandedCallStep::Done(_) => break,
                 LandedCallStep::Fetch(addresses) => {
                     let fetched: Vec<Option<Account>> = addresses

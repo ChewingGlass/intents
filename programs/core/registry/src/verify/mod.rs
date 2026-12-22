@@ -6,7 +6,7 @@
 //! - `begin_inner_intent`: [`inner`]. `end_intent`: [`guards`].
 //!
 //! Each check loads a step's documents in [`registry`] through [`step`], checks the built
-//! instructions in [`span`], and checks each nested intent in [`nested`] and [`stated`].
+//! instructions in [`span`], and checks a stored `execute` in [`nested`] and [`stored_message`].
 
 mod chain;
 mod check_direct;
@@ -24,10 +24,9 @@ mod registry;
 mod remote_recipe;
 pub(crate) mod scope;
 mod span;
-mod stated;
-mod stated_build;
 mod static_recipe;
 mod step;
+mod stored_message;
 mod text;
 
 use alloc::vec::Vec;
@@ -46,7 +45,6 @@ pub use check_render::check_render;
 pub use execute::execute;
 pub use guards::end_intent;
 pub use inner::begin_inner_intent;
-pub use nested::UncheckedOutputs;
 
 /// The rent cap, the counts of the accounts and the instructions of the segment, and the expiry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]

@@ -94,7 +94,8 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
         accounts: &[0, 1, 2, 3, 4, 5, 6],
         chain_len: AccountCount::new(3),
         supplied: &[],
-        nested: &[0; 5],
+        nested_call: &[],
+        builder_program_data: AccountCount::new(0),
     };
     let args = ExecuteArgsView {
         steps: vec![step],
@@ -149,4 +150,20 @@ fn registry_review_binds_the_original_recipient_and_decimal() {
     let mut substituted = request;
     substituted["request"]["intents"][0]["inputs"]["amount"] = json!({ "decimal": "1.6" });
     assert_eq!(review(&substituted, &fixture.message, &fixture.accounts)["error"]["code"], "signingReview");
+}
+
+/// The transaction names no stored `execute`, so its text says that nothing checks a vote.
+#[test]
+fn a_request_that_names_a_stored_execute_refuses_a_transaction_without_it() {
+    let mut intent = requested_intent();
+    let fixture = registry_fixture(&intent);
+    intent["storedExecute"] = json!("0102");
+    let request = json!({
+        "kind": "registry",
+        "request": { "payers": { "fee": base58(&FEE_PAYER) }, "intents": [intent] },
+    });
+
+    let review_result = review(&request, &fixture.message, &fixture.accounts);
+    let detail = review_result["error"].to_string();
+    assert!(detail.contains("another stored `execute`"), "{review_result}");
 }

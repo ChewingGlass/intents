@@ -110,7 +110,7 @@ pub async fn reads(service: &Service, body: &ReadsRequest) -> Result<Value, Serv
         let loaded = loaded.as_ref().map_err(clone_error)?;
         let implementation = loaded.implementations.get(finished.chosen).ok_or(PlanError::OutOfOrder)?;
 
-        answer(service, &loaded.interface, &implementation.document, &finished.result, funder).await
+        answer(service, &loaded.interface, &implementation.document, &finished.result).await
     });
     let reads: Vec<Value> = future::join_all(answers)
         .await

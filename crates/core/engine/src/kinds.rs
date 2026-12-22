@@ -1,5 +1,5 @@
-//! The funder slots and the account kinds that an implementation declares, with each
-//! program resolved. A program that names an account needs [`Recipe::resolve`] first.
+//! The funder slots, the account kinds and the stored message that an implementation declares,
+//! with each program resolved. A program that names an account needs [`Recipe::resolve`] first.
 
 use intents_spec::{AccountKindV1, AuthorityV1, FunderSlotV1};
 use intents_spec::{Address, Implementation, ValueRef, KEY_BYTES};
@@ -56,7 +56,29 @@ impl<'a> DeclaredKind<'a> {
     }
 }
 
+/// Which instructions store the stated intent's message. `offset` is where the `u32` length of the
+/// message starts in the instruction data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeclaredStoredMessage<'a> {
+    pub program: Address,
+    pub data_prefix: &'a [u8],
+    pub offset: usize,
+}
+
 impl<'a> Recipe<'a> {
+    /// The stored message that the implementation declares.
+    pub fn stored_message(&self) -> Result<Option<DeclaredStoredMessage<'a>>, EngineError> {
+        let Some(declared) = self.implementation().stored_message()? else {
+            return Ok(None);
+        };
+
+        Ok(Some(DeclaredStoredMessage {
+            program: *self.address_context().address(declared.program)?,
+            data_prefix: declared.data_prefix,
+            offset: declared.offset,
+        }))
+    }
+
     /// Each funder slot that the implementation declares.
     pub fn funder_slots(&self) -> impl Iterator<Item = Result<FunderSlot<'a>, EngineError>> + '_ {
         let implementation = *self.implementation();

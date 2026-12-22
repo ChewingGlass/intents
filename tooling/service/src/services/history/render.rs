@@ -14,7 +14,7 @@ use crate::registry::VersionChoice;
 use crate::ServiceError;
 
 /// A call reads its versions first, then the accounts that its recipe resolves, its mints, and
-/// the signer's book. Nested output intents take a round each.
+/// the signer's book. A stored `execute` takes a round for each level.
 pub const MAX_RENDER_ROUNDS: usize = 6;
 
 /// A registry call that holds an intent. `by_verifier` is set when the call ran inside the `Verify`

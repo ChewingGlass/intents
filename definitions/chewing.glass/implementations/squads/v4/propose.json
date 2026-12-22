@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.propose",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.propose@^1.5",
   "reads": {
@@ -86,14 +86,6 @@
         }
       },
       {
-        "name": "interface",
-        "address": "{inputs.transaction.interface}"
-      },
-      {
-        "name": "implementation",
-        "address": "{inputs.transaction.implementation}"
-      },
-      {
         "name": "vault",
         "statedPayer": true,
         "address": {
@@ -155,10 +147,6 @@
         "encoding": "u64le"
       },
       {
-        "value": "{inputs.transaction}",
-        "encoding": "borsh"
-      },
-      {
         "value": "{inputs.expiresAt}",
         "encoding": "borsh"
       },
@@ -171,7 +159,7 @@
         "encoding": "borsh"
       },
       {
-        "value": "{builder.intent}",
+        "value": "{builder.nestedCall}",
         "encoding": "borsh"
       },
       {
@@ -257,6 +245,11 @@
         }
       ]
     },
-    "first": "1"
+    "first": "0"
+  },
+  "storedMessage": {
+    "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+    "dataPrefix": "30fa4ea8d0e2dad3",
+    "offset": "10"
   }
 }

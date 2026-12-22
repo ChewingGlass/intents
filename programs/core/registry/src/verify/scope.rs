@@ -200,9 +200,7 @@ fn require_mint_limit(interface: &Interface<'_>, input: &InputV1, limits: &[Scop
         | ValueRef::ImplementationAddress(_)
         | ValueRef::ImplementationLiteral(_)
         | ValueRef::Bumps(_)
-        | ValueRef::IntentInterface(_)
-        | ValueRef::IntentImplementation(_)
-        | ValueRef::StatedBuild(_)
+        | ValueRef::NestedCall(_)
         | ValueRef::ImplementationInput(_) => Err(RegistryError::InvalidScopeLimit.into()),
     }
 }

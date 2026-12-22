@@ -6,24 +6,20 @@
 //! The implementation derives the transaction and the proposal from the multisig and the index, so
 //! the builder only reads them, and it refuses an action that Squads would refuse.
 //!
-//! A proposal stores a check before the intent's instructions (`instructions/verify_intent_v1.rs`),
-//! which Squads runs when it executes the transaction.
+//! A proposal stores one instruction, the `registry.execute` of the stated intent
+//! (`vault_execute.rs`), which Squads runs when it executes the transaction.
 
 use anchor_lang::prelude::*;
 
 extern crate alloc;
 
-mod checks_output;
-mod compile;
 mod config;
-mod error;
 mod instructions;
 mod message;
 mod refusal;
-mod segments;
 mod squads;
+mod vault_execute;
 
-pub use error::VerifyError;
 pub use instructions::*;
 pub use refusal::Refusal;
 pub use squads::SQUADS;
@@ -68,10 +64,6 @@ pub mod squads_builder {
         instructions::vote::handler(ctx, Vote::Cancel, args)
     }
 
-    pub fn verify_intent_v1(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Args<'_>) -> Result<()> {
-        instructions::verify_intent_v1::handler(ctx, args)
-    }
-
     pub fn build_execute_config_v1(ctx: &mut Context<BuildVoteV1>, args: BuildVoteV1Args<'_>) -> Result<()> {
         instructions::vote::handler(ctx, Vote::ExecuteConfig, args)
     }
@@ -84,10 +76,10 @@ pub mod squads_builder {
         instructions::read_proposals_v2::handler(ctx, args)
     }
 
-    pub fn read_stored_intent_v2(
-        ctx: &mut Context<ReadStoredIntentV2>,
-        args: ReadStoredIntentV2Args<'_>,
+    pub fn read_stored_intent_v3(
+        ctx: &mut Context<ReadStoredIntentV3>,
+        args: ReadStoredIntentV3Args<'_>,
     ) -> Result<()> {
-        instructions::read_stored_intent_v2::handler(ctx, args)
+        instructions::read_stored_intent_v3::handler(ctx, args)
     }
 }

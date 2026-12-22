@@ -117,12 +117,11 @@ mod tests {
         sink.into_result(Some(())).err().map(|report| report.codes()).unwrap_or_default()
     }
 
-    /// A stated intent's interface is a version account, which no placeholder prints. Before the
-    /// placeholder had one owner, it compiled to `{a1}`, which prints account 1.
+    /// A stated intent's interface is a version account, which no text names.
     #[test]
-    fn a_template_refuses_a_value_that_it_cannot_print() {
-        assert_eq!(compiled_codes("under {inputs.transaction.interface}"), [Code::ReferenceNotAllowed]);
-        assert_eq!(compiled_codes("under {inputs.transaction.implementation}"), [Code::ReferenceNotAllowed]);
+    fn a_template_refuses_a_part_of_an_intent() {
+        assert_eq!(compiled_codes("under {inputs.transaction.interface}"), [Code::BadTemplate]);
+        assert_eq!(compiled_codes("under {inputs.transaction.implementation}"), [Code::BadTemplate]);
         assert!(compiled_codes("to {inputs.to}").is_empty());
     }
 

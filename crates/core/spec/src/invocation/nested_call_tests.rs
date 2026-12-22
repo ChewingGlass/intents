@@ -1,0 +1,91 @@
+extern crate std;
+
+use proptest::prelude::*;
+use std::vec::Vec;
+
+use super::*;
+use crate::invocation::execute_args::{AccountCount, AccountSlot, GuardView, LabelHintsView};
+use crate::{AccountRole, Address};
+
+fn step<'a>() -> StepView<'a> {
+    StepView {
+        intent: b"intent",
+        outputs: &[],
+        bumps: &[],
+        builder_bumps: &[],
+        rent_cap: 7,
+        accounts: &[1],
+        chain_len: AccountCount::default(),
+        supplied: &[],
+        nested_call: &[],
+        builder_program_data: AccountCount::default(),
+    }
+}
+
+fn args<'a>() -> ExecuteArgsView<'a> {
+    ExecuteArgsView {
+        steps: std::vec![step()],
+        expires_at: 30,
+        issued_at: 0,
+        principal: None,
+        relay_fee: None,
+        guards: Vec::new(),
+        labels: None,
+    }
+}
+
+fn stored(args: &ExecuteArgsView<'_>) -> Result<(), SpecError> {
+    StoredExecute::parse(&args.instruction_data().unwrap()).map(drop)
+}
+
+#[test]
+fn a_stored_execute_states_one_step_and_nothing_else() {
+    let data = args().instruction_data().unwrap();
+    let read = StoredExecute::parse(&data).unwrap();
+
+    assert_eq!((read.step(), read.expires_at()), (&step(), 30));
+    assert_eq!(StoredExecute::parse(&data[1..]), Err(SpecError::WrongKind));
+    assert_eq!(StoredExecute::parse(&[data.as_slice(), &[0]].concat()), Err(SpecError::LengthMismatch));
+
+    let refused = [
+        ExecuteArgsView { steps: Vec::new(), ..args() },
+        ExecuteArgsView { steps: std::vec![step(), step()], ..args() },
+        ExecuteArgsView { steps: std::vec![StepView { nested_call: &[1], ..step() }], ..args() },
+        ExecuteArgsView { steps: std::vec![StepView { supplied: &[1], ..step() }], ..args() },
+        ExecuteArgsView { issued_at: 1, ..args() },
+        ExecuteArgsView { principal: Some(AccountSlot::new(0)), ..args() },
+        ExecuteArgsView { relay_fee: Some(0), ..args() },
+        ExecuteArgsView { guards: std::vec![GuardView { counter: AccountSlot::new(0), tail: &[] }], ..args() },
+        ExecuteArgsView { labels: Some(LabelHintsView { book: Address([7; 32]), entries: &[] }), ..args() },
+    ];
+
+    for args in refused {
+        assert_eq!(stored(&args), Err(SpecError::BadRecipe), "{args:?}");
+    }
+}
+
+proptest! {
+    #[test]
+    fn arbitrary_bytes_never_panic(bytes in proptest::collection::vec(any::<u8>(), 0..160)) {
+        let _ = NestedCallView::parse(&bytes);
+        let _ = StoredExecute::parse(&[&EXECUTE[..], &bytes].concat());
+    }
+
+    #[test]
+    fn a_written_call_reads_back(
+        data in proptest::collection::vec(any::<u8>(), 0..40),
+        addresses in proptest::collection::vec(any::<[u8; 32]>(), 0..4),
+    ) {
+        let accounts: Vec<_> = addresses
+            .into_iter()
+            .map(|address| AccountMetaV1 { address: Address(address), role: AccountRole::Writable.into() })
+            .collect();
+        let call = NestedCallView { data: &data, accounts: &accounts };
+        let bytes = call.bytes().unwrap();
+
+        prop_assert_eq!(NestedCallView::parse(&bytes), Ok(call));
+
+        let longer = [bytes.as_slice(), &[0]].concat();
+        prop_assert_eq!(NestedCallView::parse(&longer), Err(SpecError::LengthMismatch));
+    }
+}

@@ -13,13 +13,13 @@ use intents_spec::Address;
 
 use crate::execute::{BundleTerms, ExecuteStep};
 use crate::labels::PlannedLabels;
-use crate::output_intent::OutputIntentPlanner;
+use crate::nested::NestedCall;
 use crate::plan::{Built, PlannedIntent};
 use crate::remote::RemoteCall;
 use crate::shielded::{ShieldedCall, ShieldedSpend};
 use crate::simulation::StagedCall;
-use crate::stated_build::StatedBuildPlanner;
-use crate::{Account, Digests, FrozenTransaction, Instruction, OutputIntent, RequiredSignature, Simulation};
+use crate::stated_execute::StatedExecutePlanner;
+use crate::{Account, Digests, FrozenTransaction, Instruction, RequiredSignature, Simulation};
 use intents_render::MessagePart;
 
 /// A builder asks for accounts in at most 4 rounds. The census needs at most 3.
@@ -98,7 +98,6 @@ pub(crate) struct SegmentPlace<'a> {
 pub(crate) struct SegmentPlanner<'a> {
     recipe: Recipe<'a>,
     intent: &'a [u8],
-    output_intents: &'a [OutputIntent<'a>],
     digests: Digests,
     priority_fee_lamports: u64,
     pub(crate) form: SegmentForm,
@@ -110,15 +109,16 @@ pub(crate) struct SegmentPlanner<'a> {
     delivery: crate::Delivery,
     extra_accounts: Vec<Address>,
     builder_simulations: usize,
-    /// The stated intent's build, which the builder names as `{builder.intent}`, once planned.
-    stated_build: Option<Vec<u8>>,
-    state: State<'a>,
+    /// The stored `execute` that the intent output names, or the one that the planner built for the
+    /// stated intent.
+    nested: Option<NestedCall>,
+    state: State,
 }
 
-enum State<'a> {
+enum State {
     Resolving,
-    /// The planner builds the stated intent before the builder runs.
-    Stating(Box<StatedBuildPlanner>),
+    /// The planner builds the stored `execute` before the builder runs.
+    Stating(Box<StatedExecutePlanner>),
     Building,
     /// A simulation of a builder call has no answer yet.
     AwaitingBuilder(StagedCall),
@@ -127,16 +127,9 @@ enum State<'a> {
     /// The caller has not built the spend of this statement yet.
     AwaitingSpend(Box<ShieldedSpend>),
     Built(Box<Built>),
-    /// The segment is built, and the planner plans the output intent of its next intent output.
-    OutputIntentPlanning(Box<OutputIntentPlanning<'a>>),
     AwaitingChecks(Box<Checking>),
     Planned(Box<Segment>),
     Finished,
-}
-
-struct OutputIntentPlanning<'a> {
-    built: Built,
-    current: OutputIntentPlanner<'a>,
 }
 
 /// The segment, simulated after the earlier segments, with what the plan needs once the simulation
@@ -166,5 +159,4 @@ struct Checking {
 mod construction;
 mod result;
 mod simulation;
-pub(crate) use construction::{staged, Staged};
 use result::StepPart;

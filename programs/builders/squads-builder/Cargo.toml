@@ -21,17 +21,16 @@ no-log-ix-name = []
 anchor-lang.workspace = true
 bytemuck.workspace = true
 pinocchio.workspace = true
-intents-builder = { path = "../../../crates/core/builder", features = ["stated-intent"] }
+intents-builder = { path = "../../../crates/core/builder" }
 intents-engine = { path = "../../../crates/core/engine" }
-intents-guards = { path = "../../../crates/core/guards" }
 intents-message = { path = "../../../crates/sdk/message", default-features = false }
 intents-render = { path = "../../../crates/core/render" }
 intents-spec.workspace = true
-solana-sha256-hasher.workspace = true
 squads-builder-layout = { path = "layout" }
 
 [dev-dependencies]
 anchor-v2-testing.workspace = true
+solana-sha256-hasher.workspace = true
 intents-planner = { path = "../../../crates/sdk/planner" }
 intents-program-testing = { path = "../../../crates/testing/program-testing" }
 intents-squads = { path = "../../../crates/builders/squads" }

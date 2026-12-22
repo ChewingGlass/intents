@@ -3,14 +3,16 @@ use sha2::{Digest as _, Sha256};
 use intents_engine::{Chain, Payers, Recipe, Resolution};
 use intents_spec::{Address, RecipeKind, Runs};
 
+use crate::nested::NestedCall;
 use crate::plan::{builder_program, Built};
 use crate::remote::{self, RemoteAnswer, RemoteBody};
 use crate::shielded::{self};
 use crate::simulation::{state_signing_accounts, BuilderAnswer, BuilderResult, StagedCall};
-use crate::stated_build::{StatedBuildPlanner, StatedBuildStep};
+use crate::stated_execute::{StatedExecutePlanner, StatedExecuteStep};
 use crate::{Digests, IntentDocuments, PlanError, Simulation, SimulationResult};
 
 use super::{Earlier, SegmentForm, SegmentPlace, SegmentPlanner, SegmentStep, State, MAX_BUILDER_ROUNDS};
+
 /// What a segment would fetch now: whether its recipe resolves without more accounts, and the
 /// accounts that it names and the chain does not hold.
 pub(crate) struct FetchNeed {
@@ -31,6 +33,10 @@ impl<'a> SegmentPlanner<'a> {
             return Err(PlanError::ReadInterface);
         }
 
+        if documents.nested.is_some() && recipe.stated_intent()?.is_some() {
+            return Err(PlanError::NestedCallDiffers);
+        }
+
         let digests = Digests {
             interface: Sha256::digest(documents.interface).into(),
             implementation: Sha256::digest(documents.implementation).into(),
@@ -45,7 +51,6 @@ impl<'a> SegmentPlanner<'a> {
         Ok(Self {
             recipe,
             intent: documents.intent,
-            output_intents: documents.output_intents,
             digests,
             priority_fee_lamports,
             form,
@@ -55,7 +60,7 @@ impl<'a> SegmentPlanner<'a> {
             delivery: place.delivery,
             extra_accounts: Vec::new(),
             builder_simulations: 0,
-            stated_build: None,
+            nested: documents.nested.map(NestedCall::stored),
             state: State::Resolving,
         })
     }
@@ -63,12 +68,9 @@ impl<'a> SegmentPlanner<'a> {
     pub(crate) fn next<C: Chain>(&mut self, earlier: &Earlier<'_, C>) -> Result<SegmentStep, PlanError> {
         match core::mem::replace(&mut self.state, State::Finished) {
             State::Resolving => self.resolve(earlier),
-            State::Stating(stating) => self.plan_stated_build(*stating, earlier),
+            State::Stating(stating) => self.plan_stated_execute(*stating, earlier),
             State::Building => self.simulate_builder(earlier),
             State::Built(built) => self.simulate_segment(*built, earlier),
-            State::OutputIntentPlanning(output_intent_planning) => {
-                self.plan_output_intent(*output_intent_planning, earlier)
-            }
             State::Planned(segment) => Ok(SegmentStep::Planned(segment)),
             awaiting @ (State::AwaitingBuilder(_)
             | State::AwaitingChecks(_)
@@ -89,11 +91,6 @@ impl<'a> SegmentPlanner<'a> {
                 stating.simulated(result)?;
                 self.state = State::Stating(stating);
 
-                Ok(())
-            }
-            State::OutputIntentPlanning(mut output_intent_planning) => {
-                output_intent_planning.current.simulated(result)?;
-                self.state = State::OutputIntentPlanning(output_intent_planning);
                 Ok(())
             }
             other @ (State::Resolving
@@ -146,7 +143,6 @@ impl<'a> SegmentPlanner<'a> {
             | State::Building
             | State::AwaitingBuilder(_)
             | State::Built(_)
-            | State::OutputIntentPlanning(_)
             | State::AwaitingChecks(_)
             | State::Planned(_)
             | State::Finished) => {
@@ -208,8 +204,8 @@ impl<'a> SegmentPlanner<'a> {
 
         match self.recipe.implementation().recipe()? {
             RecipeKind::Static => self.simulate_segment(Built::from_static(&self.recipe, earlier.chain)?, earlier),
-            RecipeKind::Program => match StatedBuildPlanner::new(&self.recipe)? {
-                Some(stating) if self.stated_build.is_none() => self.plan_stated_build(stating, earlier),
+            RecipeKind::Program => match StatedExecutePlanner::new(&self.recipe)? {
+                Some(stating) if self.nested.is_none() => self.plan_stated_execute(stating, earlier),
                 _ => self.simulate_builder(earlier),
             },
             RecipeKind::Remote | RecipeKind::RemoteTransaction => self.call_remote(),
@@ -223,9 +219,9 @@ impl<'a> SegmentPlanner<'a> {
             return Err(PlanError::TooManyRounds);
         }
 
-        let stated_build = self.stated_build.as_deref().unwrap_or_default();
-        let signing = state_signing_accounts(&mut self.recipe, earlier.chain, &self.extra_accounts, stated_build)?;
-        let call = self.recipe.stated_builder_call(earlier.chain, &self.extra_accounts, stated_build)?;
+        let nested_call = self.nested.as_ref().map(NestedCall::as_borsh).transpose()?.unwrap_or_default();
+        let signing = state_signing_accounts(&mut self.recipe, earlier.chain, &self.extra_accounts, &nested_call)?;
+        let call = self.recipe.nesting_builder_call(earlier.chain, &self.extra_accounts, &nested_call)?;
         let simulation = Simulation {
             state: earlier.state.to_vec(),
             ..Simulation::staged(&call, &signing, earlier.instructions, *self.recipe.payers().fee, self.scratch)?
@@ -237,16 +233,16 @@ impl<'a> SegmentPlanner<'a> {
         Ok(SegmentStep::Simulate(simulation))
     }
 
-    pub(super) fn plan_stated_build<C: Chain>(
+    pub(super) fn plan_stated_execute<C: Chain>(
         &mut self,
-        mut stating: StatedBuildPlanner,
+        mut stating: StatedExecutePlanner,
         earlier: &Earlier<'_, C>,
     ) -> Result<SegmentStep, PlanError> {
         let step = match stating.next(earlier, *self.recipe.payers().fee, self.scratch)? {
-            StatedBuildStep::Fetch(addresses) => SegmentStep::Fetch(addresses),
-            StatedBuildStep::Simulate(simulation) => SegmentStep::Simulate(simulation),
-            StatedBuildStep::Built(build) => {
-                self.stated_build = Some(build);
+            StatedExecuteStep::Fetch(addresses) => SegmentStep::Fetch(addresses),
+            StatedExecuteStep::Simulate(simulation) => SegmentStep::Simulate(simulation),
+            StatedExecuteStep::Planned(nested) => {
+                self.nested = Some(nested);
 
                 return self.simulate_builder(earlier);
             }
@@ -258,10 +254,12 @@ impl<'a> SegmentPlanner<'a> {
     }
 
     pub(super) fn builder_result(&mut self, call: StagedCall, result: SimulationResult) -> Result<(), PlanError> {
-        match staged(&self.recipe, call, result)? {
-            Staged::Ready(built) => self.state = State::Built(built),
-            Staged::MoreAccounts(addresses) => {
-                self.extra_accounts.extend(addresses);
+        match BuilderAnswer::read(call, result)?.result()? {
+            BuilderResult::Built(built) => {
+                self.state = State::Built(Box::new(Built::from_staged(&self.recipe, built)?));
+            }
+            BuilderResult::MoreAccounts(addresses) => {
+                self.extra_accounts.extend_from_slice(addresses);
                 self.state = State::Building;
             }
         }
@@ -272,18 +270,5 @@ impl<'a> SegmentPlanner<'a> {
     /// The builder program of a program recipe.
     pub(super) fn builder(&self) -> Option<Address> {
         builder_program(&self.recipe)
-    }
-}
-pub(crate) enum Staged {
-    Ready(Box<Built>),
-    MoreAccounts(Vec<Address>),
-}
-
-/// Reads the result that the builder of `call` wrote to scratch in a staged simulation. A refusal is
-/// an error.
-pub(crate) fn staged(recipe: &Recipe<'_>, call: StagedCall, result: SimulationResult) -> Result<Staged, PlanError> {
-    match BuilderAnswer::read(call, result)?.result()? {
-        BuilderResult::Built(built) => Ok(Staged::Ready(Box::new(Built::from_staged(recipe, built)?))),
-        BuilderResult::MoreAccounts(addresses) => Ok(Staged::MoreAccounts(addresses.to_vec())),
     }
 }

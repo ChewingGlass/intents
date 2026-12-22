@@ -2,7 +2,7 @@
 
 use intents_engine::{BuiltInstruction, Chain, EngineError, Recipe, Rent};
 use intents_spec::builder::{
-    Built, BuiltAddress, IndexedInstruction, IndexedMetaV1, ResultPointerV1, StagedResult, PAYER_RENT_PLACEHOLDER,
+    Built, BuiltAddress, IndexedInstruction, IndexedMetaV1, StagedResult, PAYER_RENT_PLACEHOLDER,
 };
 use intents_spec::{AccountRole, Address};
 
@@ -75,12 +75,10 @@ pub(crate) struct StagedBuild {
     pub(crate) instructions: Vec<Instruction>,
     pub(crate) outputs: Vec<u8>,
     pub(crate) stated: Vec<u8>,
-    /// The bytes of the result, which a builder under CPI returns as data when they fit.
-    pub(crate) len: usize,
 }
 
 impl StagedBuild {
-    fn of(built: &Built<'_>, accounts: &[Address], len: usize) -> Result<Self, PlanError> {
+    fn of(built: &Built<'_>, accounts: &[Address]) -> Result<Self, PlanError> {
         let address = |index: intents_spec::builder::PassedAccountIndex| match built.locate(index, accounts) {
             Some(BuiltAddress::Account(address) | BuiltAddress::Inline(address)) => Ok(*address),
             None => Err(PlanError::NoBuilderResult),
@@ -95,7 +93,7 @@ impl StagedBuild {
         };
         let instructions = built.instructions.map(|indexed| instruction(indexed?)).collect::<Result<_, _>>()?;
 
-        Ok(Self { instructions, outputs: built.outputs.to_vec(), stated: built.stated.to_vec(), len })
+        Ok(Self { instructions, outputs: built.outputs.to_vec(), stated: built.stated.to_vec() })
     }
 }
 
@@ -113,20 +111,10 @@ impl BuilderAnswer {
         Ok(Self { call, return_data: return_data.data, scratch: scratch.data })
     }
 
-    /// The `len` of the result pointer in the return data.
-    fn result_len(&self) -> Result<usize, PlanError> {
-        let start = core::mem::offset_of!(ResultPointerV1, len);
-        let len = self.return_data.get(start..).and_then(<[u8]>::first_chunk::<4>).ok_or(PlanError::NoBuilderResult)?;
-
-        usize::try_from(u32::from_le_bytes(*len)).map_err(|_| PlanError::NoBuilderResult)
-    }
-
     /// The staged result. A refusal is an error.
     pub(crate) fn result(&self) -> Result<BuilderResult<'_>, PlanError> {
         match StagedResult::parse(&self.return_data, &self.scratch)? {
-            StagedResult::Built(built) => {
-                Ok(BuilderResult::Built(StagedBuild::of(&built, &self.call.accounts, self.result_len()?)?))
-            }
+            StagedResult::Built(built) => Ok(BuilderResult::Built(StagedBuild::of(&built, &self.call.accounts)?)),
             StagedResult::MoreAccounts(addresses) => Ok(BuilderResult::MoreAccounts(addresses)),
             StagedResult::Refused(refused) => {
                 let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
@@ -263,9 +251,9 @@ pub(crate) fn state_signing_accounts<C: Chain>(
     recipe: &mut Recipe<'_>,
     chain: &C,
     extra_accounts: &[Address],
-    stated_build: &[u8],
+    nested_call: &[u8],
 ) -> Result<Vec<Address>, EngineError> {
-    let call = recipe.stated_builder_call(chain, extra_accounts, stated_build)?;
+    let call = recipe.nesting_builder_call(chain, extra_accounts, nested_call)?;
     let signing = call.accounts().try_fold(Vec::new(), |mut signing: Vec<Address>, account| {
         let address = *account?.address;
         if !signing.contains(&address) && recipe.signs_intent(&address)? {

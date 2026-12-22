@@ -1,7 +1,6 @@
 //! A read's `intent` output as JSON (`DESIGN.md`, 4.20): the stated intent's interface and
 //! implementation by name and version, its inputs, and its interface's display. A
-//! client takes it as an output intent, or shows the display as a title. A read proves nothing, so a vote
-//! that takes it as an output intent still builds it and compares it with the stored instructions.
+//! client shows the display as a title. A read proves nothing.
 //!
 //! One `getMultipleAccounts` reads the two documents and their organizations, and at most one more
 //! reads the mints whose decimals the display takes.
@@ -88,10 +87,10 @@ mod tests {
     const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
     const ORGANIZATION: Address = Address([7; 32]);
 
-    /// The read returns a stored intent as JSON, and a vote takes that JSON as its output intent. The
-    /// output intent compiles to the bytes that the read decompiled.
+    /// The read returns a stored intent as JSON, and a proposal takes that JSON as its stated intent. It
+    /// compiles to the bytes that the read decompiled.
     #[test]
-    fn the_stated_intent_decompiles_to_the_output_intent_that_compiles_to_it() {
+    fn the_stated_intent_decompiles_to_json_that_compiles_to_it() {
         let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).unwrap();
         let mut catalog = Catalog::default().with_publisher("chewing.glass", ORGANIZATION);
         catalog.compile_interface(&read("interfaces/token/transfer")).unwrap();
@@ -109,13 +108,11 @@ mod tests {
         };
         let organizations = Organizations::from([(ORGANIZATION, "chewing.glass".to_owned())]);
 
-        let mut output_intent = decompile_intent(&compiled.bytes, documents, &organizations).unwrap();
-        output_intent["rentPayer"] = Value::from(bs58::encode([3; 32]).into_string());
-        let recompiled = crate::nested::compile_output_intents(&catalog, &[output_intent]).unwrap();
+        let mut stated = decompile_intent(&compiled.bytes, documents, &organizations).unwrap();
+        stated["spec"] = Value::from("intents@1");
+        stated["kind"] = Value::from("intent");
+        let recompiled = catalog.compile_intent(&stated.to_string()).unwrap();
 
-        assert_eq!(
-            recompiled.first().map(|output_intent| output_intent.intent.as_slice()),
-            Some(compiled.bytes.as_slice())
-        );
+        assert_eq!(recompiled.bytes, compiled.bytes);
     }
 }

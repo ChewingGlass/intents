@@ -402,7 +402,8 @@ mod tests {
             accounts,
             chain_len: AccountCount::of_len(accounts.len()).unwrap(),
             supplied,
-            nested: &NO_NESTED,
+            nested_call: &[],
+            builder_program_data: AccountCount::new(0),
         });
         let args = ExecuteArgsView {
             steps: views.collect(),
@@ -423,9 +424,6 @@ mod tests {
             data: args.instruction_data().unwrap(),
         }
     }
-
-    /// No output intent, no stated build, and no builder program data.
-    const NO_NESTED: [u8; 5] = [0; 5];
 
     /// One verified intent for each of `spends`, each a step of the `execute` at `position`.
     fn verified_steps(

@@ -3,8 +3,8 @@
 //! its registry `execute`: a top-level one, or one that a program makes by CPI, such as a Vector
 //! `Passthrough`, which RPC lists among the inner instructions. A Vector direct op carries its one
 //! step in the `check_direct_v1` that its `Verify` makes. The registry keeps every published
-//! version, so each intent renders from the exact documents that it names. A Squads stored check
-//! holds no step. A transaction with no step is `other`.
+//! version, so each intent renders from the exact documents that it names. An `execute` that
+//! a Squads execution runs is one of those calls. A transaction with no step is `other`.
 //!
 //! A page costs one `getSignaturesForAddress`, one `getTransaction` for each signature that the
 //! service has not read, at most `READS_AT_ONCE` at a time, and at most
@@ -291,23 +291,25 @@ fn is_wallet(vector: &Address, wallet: &Address, programs: &VectorPrograms) -> b
     vector == wallet || find_program_address(&[&vector.0], &programs.core).is_ok_and(|system| &system == wallet)
 }
 
-/// For each registry call, whether the signature of `wallet` covers it. The `execute` of a
-/// `Passthrough` takes the result of the last `Verify` before it, whose check rendered its text.
+/// For each registry call, whether the signature of `wallet` covers its text. The `execute` of a
+/// `Passthrough` takes the result of the last `Verify` before it, whose check rendered its text. A
+/// direct op's `Verify` rendered the op, so an `execute` that the op runs has no signed text.
 fn signed_by_wallet(calls: &[landed::RegistryCall], programs: &VectorPrograms, wallet: &Address) -> Vec<bool> {
-    let mut verify_signed = false;
+    let mut execute_signed = false;
 
     calls
         .iter()
-        .map(|call| {
-            let covered = call.parent.as_ref().map_or(Cover::Uncovered, |parent| cover(parent, programs, wallet));
-
-            match covered {
-                Cover::OwnVerify => verify_signed = true,
-                Cover::OtherVerify => verify_signed = false,
-                Cover::Passthrough | Cover::Uncovered => {}
+        .map(|call| match call.parent.as_ref().map_or(Cover::Uncovered, |parent| cover(parent, programs, wallet)) {
+            Cover::OwnVerify => {
+                execute_signed = CheckDirectView::parse(&call.data).is_none();
+                true
             }
-
-            covered != Cover::Uncovered && verify_signed
+            Cover::OtherVerify => {
+                execute_signed = false;
+                false
+            }
+            Cover::Passthrough => execute_signed,
+            Cover::Uncovered => false,
         })
         .collect()
 }

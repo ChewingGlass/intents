@@ -2,11 +2,11 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/multisig.storedIntent",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/squads.v4.storedIntent": ["2.0.3"]
+      "chewing.glass/squads.v4.storedIntent": ["3.0.0"]
     }
   },
   "read": true,
@@ -15,9 +15,8 @@
     { "name": "transactionIndex", "type": "u64", "labelKind": "proposal" }
   ],
   "outputs": [
-    { "name": "intent", "type": "intent", "builds": "{outputs.instructionsHash}", "rentPayer": "{outputs.rentPayer}" },
-    { "name": "rentPayer", "type": "address" },
-    { "name": "instructionsHash", "type": "bytes" }
+    { "name": "intent", "type": "intent" },
+    { "name": "execute", "type": "bytes" }
   ],
   "display": "Intent of transaction {inputs.transactionIndex} of {inputs.multisig}",
   "postConditions": []

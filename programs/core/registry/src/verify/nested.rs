@@ -1,282 +1,150 @@
-//! Output intents of intent outputs. An intent output binds the instructions that the recipe's accounts
-//! hold, such as a multisig's stored transaction, and what checks them when they run
-//! (`intents_engine::intent_output`). Its output intent is the intent that should build them. The
-//! registry builds the output intent as `begin_inner_intent` builds any intent, and compares the output with
-//! the output intent's instructions and either nothing or the output intent itself as what checks them. It
-//! renders the output intent's nested text, so a signer reads the implementation, what the accounts hold, and what checks it when it runs. A
-//! output intent's own instructions do not run here, so its postconditions are not checked.
+//! The nested call of a step: the `execute` that a multisig proposal stores, or that a vote
+//! approves. It runs later, when the multisig calls it, and it builds and checks its step then.
+//! Here the registry checks that it is the call that the step names, that its documents are
+//! approved, and renders its text. The four document accounts of its intent follow the step's own
+//! accounts (`intents_spec::invocation::nested_call`).
 //!
-//! A stated intent input is checked in `stated.rs`.
-//!
-//! The data is [`EncodedNestedIntents`]. Each output intent's accounts end the instruction's accounts, in the same
-//! order. The stated intent's two indexes follow them. A
-//! stated intent's versions are among the recipe's accounts. An output intent or a stated intent cannot
-//! hold an intent of its own.
+//! A nested intent cannot hold an intent of its own.
 
 use alloc::string::String;
-use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_engine::{intent_output, message_form, CheckedBy, Payers, Recipe};
-use intents_render::{intent_outputs, Column, MessagePart, Name, NestedChecks, Values};
-use intents_spec::builder::IndexedInstructions;
+use intents_engine::{Payers, Recipe, StoredCall};
+use intents_render::{intent_outputs, nested_intent_text, Name, NestedIntent};
+use intents_spec::invocation::nested_call::{NestedCallView, StoredExecute, NESTED_DOCUMENT_ACCOUNTS};
+use intents_spec::{Address as SpecAddress, RecipeKind, Runs};
 
 use crate::error::RegistryError;
-use crate::intent_args::{AccountCount, EncodedNestedIntents, OutputIntentArgsV1, StatedArgsV1};
+use crate::instructions::StepArgs;
 use crate::state::scope::ScopeAccount;
-use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
-use crate::verify::program_recipe::BuilderApproval;
-use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
-use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind};
-use crate::verify::stated::{Stated, StatedText};
+use crate::verify::registry::{ApprovedVersions, StatedBumps};
 use crate::verify::text::{not_rendered, publisher};
-use crate::verify::{refused, resolve};
+use crate::verify::{recipe_kind, refused, scope};
 
-/// The stated build behind its 4-byte length, because the builder reads `{builder.intent}` as a
-/// borsh `Vec<u8>`. Empty with no stated intent.
-fn stated_build(stated: Option<StatedArgsV1<'_>>) -> Result<Vec<u8>> {
-    let Some(stated) = stated else { return Ok(Vec::new()) };
-    let len = u32::try_from(stated.build.len()).map_err(|_| RegistryError::WrongNestedIntent)?;
-
-    Ok([&len.to_le_bytes()[..], stated.build].concat())
-}
-
-/// The stated intent's interface index and implementation index, or none.
-fn stated_indexes(stated: Option<StatedArgsV1<'_>>) -> usize {
-    match stated {
-        None => 0,
-        Some(_) => 2,
-    }
-}
-
-struct OutputIntent<'a> {
-    args: OutputIntentArgsV1<'a>,
-    accounts: &'a [AccountView],
-}
-
-/// The accounts before the nested intents' accounts, each output intent, and the stated intents' indexes.
-pub struct NestedIntentAccounts<'a> {
+/// The accounts of a step after its own documents, split by what reads them.
+pub struct StepAccounts<'a> {
+    /// The recipe's accounts and the accounts that supplied instructions name.
     pub own: &'a [AccountView],
-    output_intents: Vec<OutputIntent<'a>>,
-    stated_indexes: &'a [AccountView],
+    pub nested: Option<NestedCall<'a>>,
     pub program_data: &'a [AccountView],
-    /// The stated intent's build as a borsh `Vec<u8>`, which the recipe's builder checks, or empty.
-    pub stated_build: Vec<u8>,
-    scope: Option<&'a ScopeAccount>,
 }
 
-impl<'a> NestedIntentAccounts<'a> {
-    pub fn split(
-        passed: &'a [AccountView],
-        nested: EncodedNestedIntents<'a>,
-        builder_program_data: AccountCount,
-        scope: Option<&'a ScopeAccount>,
-    ) -> Result<Self> {
-        let nested = nested.decode().map_err(|_| RegistryError::WrongNestedIntent)?;
-        let ordinary =
-            passed.len().checked_sub(builder_program_data.count()).ok_or(RegistryError::WrongNestedIntent)?;
-        let (passed, program_data) = passed.split_at(ordinary);
-        let stated_build = stated_build(nested.stated)?;
-        let nested_accounts =
-            nested.output_intents.iter().try_fold(stated_indexes(nested.stated), |total, output_intent| {
-                total.checked_add(output_intent.accounts_len.count())
-            });
-        let own_len = nested_accounts
-            .and_then(|total| passed.len().checked_sub(total))
-            .ok_or(RegistryError::WrongNestedIntent)?;
-        let (own, mut rest) = passed.split_at(own_len);
-        let output_intents = nested
-            .output_intents
-            .into_iter()
-            .map(|args| {
-                let (accounts, tail) = rest.split_at(args.accounts_len.count());
-                rest = tail;
+impl<'a> StepAccounts<'a> {
+    pub fn split(passed: &'a [AccountView], step: &StepArgs<'a>) -> Result<Self> {
+        let ordinary = passed.len().checked_sub(step.builder_program_data.count());
+        let (rest, program_data) = passed.split_at(ordinary.ok_or(RegistryError::WrongStepAccounts)?);
 
-                OutputIntent { args, accounts }
-            })
-            .collect();
-
-        Ok(Self { own, output_intents, stated_indexes: rest, stated_build, program_data, scope })
-    }
-
-    /// The stated intent's text, once each implementation is approved (`stated.rs`).
-    pub fn check_stated(&self, recipe: &Recipe<'_>, text: StatedText<'_>) -> Result<Option<String>> {
-        Stated {
-            own: self.own,
-            indexes: self.stated_indexes,
-            build: &self.stated_build,
-            program_data: self.program_data,
-            scope: self.scope,
+        if step.nested_call.is_empty() {
+            return Ok(Self { own: rest, nested: None, program_data });
         }
-        .check(recipe, text)
-    }
 
-    /// Checks each output intent against its intent output, and returns each output intent's message in order,
-    /// with the outer message's `names`.
-    pub fn check_output_intents(
-        &self,
-        recipe: &Recipe<'_>,
-        outputs: &[u8],
-        names: &[Name],
-        unchecked: UncheckedOutputs,
-    ) -> Result<Vec<String>> {
-        let expected = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;
-        require!(expected.len() == self.output_intents.len(), RegistryError::WrongNestedIntent);
+        let (own, documents) =
+            rest.split_last_chunk::<NESTED_DOCUMENT_ACCOUNTS>().ok_or(RegistryError::WrongNestedIntent)?;
 
-        let context = OutputIntentContext { names, unchecked, program_data: self.program_data, scope: self.scope };
-
-        expected
-            .iter()
-            .zip(&self.output_intents)
-            .map(|(output, output_intent)| output_intent.check(output, &context))
-            .collect()
+        Ok(Self { own, nested: Some(NestedCall::load(step.nested_call, documents)?), program_data })
     }
 }
 
-/// Whether an output intent may match an intent output that nothing checks when it runs, such as a
-/// transaction from the Squads app. A check under a scope passes `Refused`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
-pub enum UncheckedOutputs {
-    Allowed,
-    Refused,
-}
-
-struct OutputIntentContext<'a> {
-    names: &'a [Name],
-    unchecked: UncheckedOutputs,
-    program_data: &'a [AccountView],
-    scope: Option<&'a ScopeAccount>,
-}
-
-impl OutputIntent<'_> {
-    /// Its own frame: inlined into the iteration of [`NestedIntentAccounts::check_output_intents`], it overflows the 4 KB frame.
-    #[inline(never)]
-    fn check(&self, output: &[u8; 32], context: &OutputIntentContext<'_>) -> Result<String> {
-        let args = &self.args;
-        let [interface_index, implementation_index, interface_version, implementation_version, rest @ ..] =
-            self.accounts
-        else {
-            return Err(RegistryError::WrongNestedIntent.into());
-        };
-        let rent_payer = args.rent_payer.of(rest).ok_or(RegistryError::WrongNestedIntent)?;
-        let built = IndexedInstructions::parse(args.instructions)
-            .map_err(|_| RegistryError::WrongNestedIntent)?
-            .collect::<core::result::Result<Vec<_>, _>>()
-            .map_err(|_| RegistryError::WrongNestedIntent)?;
-        let part = Part {
-            intent: args.intent,
-            outputs: args.outputs,
-            bumps: args.bumps,
-            builder_bumps: args.builder_bumps,
-            fixed: [interface_index, implementation_index, interface_version, implementation_version],
-            chain: args.chain_len.first(rest).ok_or(RegistryError::WrongNestedIntent)?,
-        };
-
-        let span = span::from_indexed(&built, rest)?;
-        let form_hash = message_form_hash(&span)?;
-        let checked_by = CheckedBy::Intent(args.intent);
-        let output_of = |checked_by: &CheckedBy<'_>| intent_output(&form_hash, checked_by).map_err(refused);
-        let checks = match output_of(&checked_by)? == *output {
-            true => NestedChecks::Own,
-            false => {
-                require!(output_of(&CheckedBy::Nothing)? == *output, RegistryError::OutputIntentDiffers);
-                require!(context.unchecked == UncheckedOutputs::Allowed, RegistryError::UncheckedOutput);
-
-                NestedChecks::Nothing
-            }
-        };
-        let shown = Shown { names: context.names, checks, program_data: context.program_data, scope: context.scope };
-
-        Ok(part.check(&span, rest, rent_payer, shown)?.nested_text())
-    }
-}
-
-/// The intent whose instructions an output intent holds. Its two indexes and two versions, its implementation's table and a builder's last round.
-pub(crate) struct Part<'a> {
-    pub(crate) intent: &'a [u8],
-    pub(crate) outputs: &'a [u8],
-    pub(crate) bumps: &'a [u8],
-    pub(crate) builder_bumps: &'a [u8],
-    pub(crate) fixed: [&'a AccountView; 4],
-    pub(crate) chain: &'a [AccountView],
-}
-
-/// How an output intent's text shows: with the outer message's names, and what checks its instructions
-/// when they run, as its intent output binds it.
+/// What a nested intent must pass besides its approval.
 #[derive(Clone, Copy)]
-pub(crate) struct Shown<'n> {
-    pub(crate) names: &'n [Name],
-    pub(crate) checks: NestedChecks,
-    pub(crate) program_data: &'n [AccountView],
-    pub(crate) scope: Option<&'n ScopeAccount>,
+pub enum NestedRules<'s> {
+    /// `execute`: a vote may approve a message that nothing checks, such as one from the Squads app.
+    Executed,
+    /// A signed text: the scope must allow the nested intent, and an unchecked message fails.
+    Rendered(&'s ScopeAccount),
 }
 
-impl Part<'_> {
-    /// Checks `built` against what the part builds, and renders the part's nested part as `shown`
-    /// says. `accounts` are the accounts that the instructions index.
-    pub(crate) fn check(
-        &self,
-        built: &[SpanInstruction<'_>],
-        accounts: &[AccountView],
-        rent_payer: &AccountView,
-        shown: Shown<'_>,
-    ) -> Result<MessagePart> {
-        let payer = spec_address(rent_payer.address());
-        let versions = ApprovedVersions::load(self.fixed)?;
-        let payers = Payers { fee: &payer, rent: &payer };
-        let bumps = StatedBumps { implementation: self.bumps, builder: self.builder_bumps };
-        let ApprovedRecipe { mut recipe, pin } = versions.recipe(self.intent, payers, bumps)?;
-        super::scope::check(shown.scope, &recipe)?;
-        let nested = intent_outputs(&recipe, self.outputs).map_err(|_| RegistryError::WrongOutputs)?;
-        require!(nested.is_empty(), RegistryError::NestedIntent);
+pub struct NestedCall<'a> {
+    data: &'a [u8],
+    stored: StoredExecute<'a>,
+    versions: ApprovedVersions<'a>,
+}
 
-        let chain = PassedAccounts::borrow(self.chain)?;
-        resolve(&mut recipe, &chain)?;
+impl<'a> NestedCall<'a> {
+    fn load(bytes: &'a [u8], documents: &'a [AccountView; NESTED_DOCUMENT_ACCOUNTS]) -> Result<Self> {
+        let call = NestedCallView::parse(bytes).map_err(|_| RegistryError::WrongNestedIntent)?;
+        let stored = StoredExecute::parse(call.data).map_err(|_| RegistryError::WrongNestedIntent)?;
 
-        let signer_inputs = super::signer_inputs(&recipe)?;
-        let check = SpanCheck {
-            recipe: &recipe,
-            signer_inputs: &signer_inputs,
-            chain: &chain,
-            rent_payer,
-            stated_build: &[],
-            outputs: self.outputs,
-            builder_approval: BuilderApproval { pin, program_data: shown.program_data },
+        Ok(Self { data: call.data, stored, versions: ApprovedVersions::load(documents.each_ref())? })
+    }
+
+    /// The instruction data of the stored `execute`.
+    pub fn data(&self) -> &'a [u8] {
+        self.data
+    }
+
+    /// Fails unless the documents are approved and the intent is one that `execute` can run with
+    /// no supplied instructions.
+    #[inline(never)]
+    fn check(&self, rules: NestedRules<'_>) -> Result<()> {
+        let nobody = SpecAddress::default();
+        let step = self.stored.step();
+        let bumps = StatedBumps { implementation: step.bumps, builder: step.builder_bumps };
+        let payers = Payers { fee: &nobody, rent: &nobody };
+        let recipe = self.versions.recipe(step.intent, payers, bumps)?.recipe;
+
+        let runs = self.versions.runs()? == Runs::Execute && !recipe.interface().is_read();
+        let built = matches!(recipe_kind(&recipe)?, RecipeKind::Static | RecipeKind::Program);
+        require!(runs && built, RegistryError::WrongRecipeKind);
+        refuse_nested(&recipe, step.outputs)?;
+
+        match rules {
+            NestedRules::Executed => Ok(()),
+            NestedRules::Rendered(scope) => scope::check(Some(scope), &recipe),
+        }
+    }
+
+    /// The nested text, with the outer message's `names`. `text_accounts` hold the accounts that
+    /// only the text reads, such as the publisher's organization.
+    #[inline(never)]
+    pub fn text(&self, names: &[Name], text_accounts: &[AccountView]) -> Result<String> {
+        let step = self.stored.step();
+        let nested = NestedIntent {
+            interface: self.versions.interface.as_slice(),
+            implementation: self.versions.implementation.as_slice(),
+            intent: step.intent,
+            outputs: step.outputs,
         };
-        check.check(built, SpanKind::OutputIntent)?;
+        let implementation = intents_spec::Implementation::parse_published(nested.implementation)
+            .map_err(|error| refused(error.into()))?;
+        let publishers = [publisher(text_accounts, implementation)?];
 
-        let values = Values {
-            recipe: &recipe,
-            chain: &PassedAccounts::borrow(accounts)?,
-            outputs: self.outputs,
-            intents: &[],
-            stated_intent: None,
-            names: shown.names,
-        };
-        let publishers = [publisher(accounts, *recipe.implementation())?];
-        values.nested_part(&publishers, Column::Message, shown.checks).map_err(not_rendered)
+        nested_intent_text(&nested, &PassedAccounts::borrow(text_accounts)?, names, &publishers).map_err(not_rendered)
     }
 }
 
-fn message_form_hash(span: &[SpanInstruction<'_>]) -> Result<[u8; 32]> {
-    let mut bytes = Vec::new();
-    message_form(span, |piece| bytes.extend_from_slice(piece)).map_err(refused)?;
+/// Fails unless `nested` is the call that the recipe names. The recipe names a call by its stated
+/// intent, or by an intent output, which is the hash of the call.
+pub fn check(
+    recipe: &Recipe<'_>,
+    outputs: &[u8],
+    nested: Option<&NestedCall<'_>>,
+    rules: NestedRules<'_>,
+) -> Result<()> {
+    let stated = recipe.stated_intent().map_err(refused)?;
+    let hashes = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;
+    let Some(nested) = nested else {
+        let checked = matches!(rules, NestedRules::Executed) || hashes.is_empty();
+        require!(stated.is_none(), RegistryError::WrongNestedIntent);
+        require!(checked, RegistryError::UncheckedOutput);
 
-    Ok(anchor_lang::sha256(&bytes))
+        return Ok(());
+    };
+    require!(stated.is_some() || !hashes.is_empty(), RegistryError::WrongNestedIntent);
+
+    let hash = StoredCall::Execute(nested.data).output();
+    let holds_the_stated = stated.is_none_or(|stated| stated == nested.stored.step().intent);
+    require!(holds_the_stated && hashes.iter().all(|output| *output == hash), RegistryError::NestedCallDiffers);
+
+    nested.check(rules)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// Fails when the recipe names a nested call.
+pub fn refuse_nested(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<()> {
+    let hashes = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;
+    let stated = recipe.stated_intent().map_err(refused)?;
+    require!(stated.is_none() && hashes.is_empty(), RegistryError::NestedIntent);
 
-    #[test]
-    fn the_stated_build_keeps_its_borsh_length() {
-        let stated = Some(StatedArgsV1 { build: &[7, 8] });
-
-        assert_eq!(stated_build(stated).unwrap(), [2, 0, 0, 0, 7, 8]);
-        assert_eq!(stated_indexes(stated), 2);
-        assert!(stated_build(None).unwrap().is_empty());
-        assert_eq!(stated_indexes(None), 0);
-    }
+    Ok(())
 }

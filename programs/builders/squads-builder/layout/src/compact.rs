@@ -83,7 +83,7 @@ pub fn squads_message<I: MessageInstruction>(
 
 /// The compact message of `instructions`, which loads from `tables` every key that it can. A
 /// signer and a program stay static, and a key that two tables hold loads from the first. Every
-/// table must load a key, because a caller names each table to the stored checks.
+/// table must load a key, because an unused table only costs bytes.
 pub fn squads_message_with_tables<I: MessageInstruction>(
     instructions: &[I],
     signers: &[Address],

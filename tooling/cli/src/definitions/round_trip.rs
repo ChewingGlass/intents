@@ -108,17 +108,9 @@ impl Sample<'_> {
         }
 
         let outputs = self.outputs(random, &mut book)?;
-        let intents = vec![NESTED.to_owned(); self.intent_outputs()?];
         let names = book.names();
         let mints = Mints::new();
-        let values = Values {
-            recipe: &recipe,
-            chain: &mints,
-            outputs: &outputs,
-            intents: &intents,
-            stated_intent: Some(NESTED),
-            names: &names,
-        };
+        let values = Values { recipe: &recipe, chain: &mints, outputs: &outputs, nested: Some(NESTED), names: &names };
 
         read_back(&values, &book)
     }
@@ -179,12 +171,6 @@ impl Sample<'_> {
             })
             .collect::<Result<Vec<_>, String>>()
             .map(|outputs| outputs.concat())
-    }
-
-    fn intent_outputs(&self) -> Result<usize, String> {
-        let outputs = self.view.outputs().map_err(|error| error.to_string())?;
-
-        Ok(outputs.iter().filter(|output| output.value_type().is_ok_and(|kind| kind.base == BaseType::Intent)).count())
     }
 }
 

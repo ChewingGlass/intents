@@ -25,7 +25,7 @@ pub const SQUADS_PROGRAM: Address = Address([
     191, 104, 212, 172, 156, 183, 168,
 ]);
 /// `Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr`, the builder of the Squads implementations, whose
-/// `verify_intent_v1` a proposal stores.
+/// `execute` a proposal stores.
 pub const SQUADS_BUILDER_PROGRAM: Address = Address([
     6, 158, 120, 32, 183, 207, 11, 110, 100, 193, 71, 67, 40, 135, 95, 167, 127, 112, 246, 173, 82, 119, 28, 100, 65,
     187, 65, 151, 149, 27, 124, 73,

@@ -4,15 +4,14 @@ use intents_spec::Address;
 use crate::builder_pins::{self, PinAccounts};
 use crate::execute::{scope_reads, BundleTerms, GuardInputs, ResultTopUp, PLACEHOLDER_RENT_CAP};
 use crate::labels::{book_names, planned_labels};
-use crate::output_intent::{OutputIntentPlanner, OutputIntentStep};
+use crate::nested::{NestedText, NestingStep, RenderedNested};
 use crate::plan::{message_part, signatures, signer_inputs, Built};
 use crate::remote::{self};
-use crate::stated::{stated_message, StatedMessage, StatedText};
 use crate::{Account, FixedMessage, PlanError, Simulation, Transaction};
-use intents_render::{intent_outputs, Column, Name, Values};
+use intents_render::{Column, Name, Values};
 
 use super::result::snapshot_of;
-use super::{Checking, Earlier, OutputIntentPlanning, SegmentForm, SegmentPlanner, SegmentStep, State, StepPart};
+use super::{Checking, Earlier, SegmentForm, SegmentPlanner, SegmentStep, State, StepPart};
 impl<'a> SegmentPlanner<'a> {
     /// Renders what needs account data, then simulates the segment after the earlier segments. The
     /// fee payer and the segment's writable accounts are snapshot first, because only they can
@@ -32,60 +31,48 @@ impl<'a> SegmentPlanner<'a> {
             return Ok(SegmentStep::Fetch(vec![book]));
         }
 
-        let expected = intent_outputs(&self.recipe, &built.outputs)?;
         let payers = self.recipe.payers();
         let signers: Vec<Address> =
             remote::signer_inputs(&self.recipe)?.into_iter().chain([*payers.fee, *payers.rent]).collect();
         let book = book_names(earlier.chain, self.labels.as_ref(), &signers)?;
         let names: Vec<Name> = book.iter().cloned().chain(self.names(earlier.chain)?).collect();
 
-        if expected.len() != self.output_intents.len() {
-            return Err(PlanError::OutputIntentCount {
-                outputs: expected.len(),
-                output_intents: self.output_intents.len(),
-            });
-        }
+        let (message, display) = match (
+            self.nested_text(&built.outputs, earlier.chain, &names, Column::Message)?,
+            self.nested_text(&built.outputs, earlier.chain, &names, Column::Display)?,
+        ) {
+            (NestedText::Rendered(message), NestedText::Rendered(display)) => (message, display),
+            (NestedText::Missing(addresses), _) | (_, NestedText::Missing(addresses)) => {
+                self.state = State::Built(Box::new(built));
 
-        if let Some((output_intent, output)) = self.output_intents.iter().zip(&expected).nth(built.output_intents.len())
-        {
-            let current = OutputIntentPlanner::new(output_intent, *output, names)?;
+                return Ok(SegmentStep::Fetch(addresses));
+            }
+        };
 
-            return self.plan_output_intent(OutputIntentPlanning { built, current }, earlier);
-        }
+        let program_data = match builder_pins::for_segment(&self.recipe, earlier.chain, self.delivery)? {
+            PinAccounts::Fetch(addresses) => {
+                self.state = State::Built(Box::new(built));
 
-        let stated_intent =
-            match stated_message(&self.recipe, self.stated_build.as_deref(), earlier.chain, &names, Column::Message)? {
-                StatedMessage::Missing(addresses) => {
-                    self.state = State::Built(Box::new(built));
+                return Ok(SegmentStep::Fetch(addresses));
+            }
+            PinAccounts::Ready(program_data) => program_data,
+        };
 
-                    return Ok(SegmentStep::Fetch(addresses));
-                }
-                StatedMessage::Rendered(message) => message,
-            };
+        let rendered = MessageNames { book, names, nested: message, nested_display: display.text };
 
-        let column = Column::Display;
-        let stated_display =
-            match stated_message(&self.recipe, self.stated_build.as_deref(), earlier.chain, &names, column)? {
-                StatedMessage::Missing(addresses) => {
-                    self.state = State::Built(Box::new(built));
-
-                    return Ok(SegmentStep::Fetch(addresses));
-                }
-                StatedMessage::Rendered(display) => StatedMessage::text(display),
-            };
-
-        let program_data =
-            match builder_pins::for_segment(&self.recipe, &built.output_intents, earlier.chain, self.delivery)? {
-                PinAccounts::Fetch(addresses) => {
-                    self.state = State::Built(Box::new(built));
-
-                    return Ok(SegmentStep::Fetch(addresses));
-                }
-                PinAccounts::Ready(program_data) => program_data,
-            };
-
-        let rendered = MessageNames { book, names, stated_intent, stated_display };
         self.simulate_built(built, earlier, rendered, program_data)
+    }
+
+    fn nested_text<C: Chain>(
+        &self,
+        outputs: &[u8],
+        chain: &C,
+        names: &[Name],
+        column: Column,
+    ) -> Result<NestedText, PlanError> {
+        let call = self.nested.as_ref().map(|nested| nested.data.as_slice());
+
+        NestingStep { recipe: &self.recipe, outputs, call }.text(chain, names, column)
     }
 
     fn simulate_built<C: Chain>(
@@ -95,9 +82,7 @@ impl<'a> SegmentPlanner<'a> {
         rendered: MessageNames,
         program_data: Vec<Address>,
     ) -> Result<SegmentStep, PlanError> {
-        let MessageNames { book, names, stated_intent, stated_display } = rendered;
-        let stated_publishers = stated_intent.as_ref().map(|stated| stated.publishers.clone()).unwrap_or_default();
-        let stated_intent = StatedMessage::text(stated_intent);
+        let MessageNames { book, names, nested, nested_display } = rendered;
 
         let fee_payer = *self.recipe.payers().fee;
         let segment = Transaction::unbudgeted(fee_payer, built.instructions.clone());
@@ -111,22 +96,17 @@ impl<'a> SegmentPlanner<'a> {
         let unnamed_rent_payer = (result.is_some() && !changeable.contains(&rent_payer)).then_some(rent_payer);
         let observe: Vec<Address> = changeable.into_iter().chain(unnamed_rent_payer).collect();
 
-        let intents: Vec<String> =
-            built.output_intents.iter().map(|output_intent| output_intent.message.clone()).collect();
         let values = Values {
             recipe: &self.recipe,
             chain: earlier.chain,
             outputs: &built.outputs,
-            intents: &intents,
-            stated_intent: stated_intent.as_deref(),
+            nested: nested.text.as_deref(),
             names: &names,
         };
 
-        let message_accounts: Vec<Address> = values
-            .message_accounts()?
-            .into_iter()
-            .chain(stated_publishers.into_iter().filter(|publisher| !values.publishers().contains(publisher)))
-            .collect();
+        let own_accounts = values.message_accounts()?;
+        let only_nested = nested.accounts.iter().filter(|address| !own_accounts.contains(address)).copied();
+        let message_accounts: Vec<Address> = own_accounts.iter().copied().chain(only_nested).collect();
         let signer_addresses = remote::signer_inputs(&self.recipe)?;
         let scopes = self.scope_reads(earlier, &signer_addresses)?;
         let read =
@@ -146,15 +126,8 @@ impl<'a> SegmentPlanner<'a> {
 
         let guarantees = values.guarantees()?;
         let message = message_part(&values, self.delivery)?;
-        let output_intent_displays: Vec<String> =
-            built.output_intents.iter().map(|output_intent| output_intent.display.clone()).collect();
         let display_names: Vec<Name> = book.iter().chain(self.display_names).chain(&names).cloned().collect();
-        let shown = Values {
-            intents: &output_intent_displays,
-            stated_intent: stated_display.as_deref(),
-            names: &display_names,
-            ..values
-        };
+        let shown = Values { nested: nested_display.as_deref(), names: &display_names, ..values };
         let display = shown.render(self.recipe.interface().display()?, Column::Display)?;
         let signatures = signatures(&values, &segment, &built)?;
         let signer_inputs = signer_inputs(&values)?;
@@ -239,31 +212,11 @@ impl<'a> SegmentPlanner<'a> {
 
         scope_reads(earlier.chain, &candidates)
     }
-
-    pub(super) fn plan_output_intent<C: Chain>(
-        &mut self,
-        mut output_intent_planning: OutputIntentPlanning<'a>,
-        earlier: &Earlier<'_, C>,
-    ) -> Result<SegmentStep, PlanError> {
-        let step = match output_intent_planning.current.next(earlier, *self.recipe.payers().fee, self.scratch)? {
-            OutputIntentStep::Fetch(addresses) => SegmentStep::Fetch(addresses),
-            OutputIntentStep::Simulate(simulation) => SegmentStep::Simulate(simulation),
-            OutputIntentStep::Planned(planned) => {
-                output_intent_planning.built.output_intents.push(planned);
-
-                return self.simulate_segment(output_intent_planning.built, earlier);
-            }
-        };
-
-        self.state = State::OutputIntentPlanning(Box::new(output_intent_planning));
-
-        Ok(step)
-    }
 }
 
 struct MessageNames {
     book: Vec<Name>,
     names: Vec<Name>,
-    stated_intent: Option<StatedText>,
-    stated_display: Option<String>,
+    nested: RenderedNested,
+    nested_display: Option<String>,
 }

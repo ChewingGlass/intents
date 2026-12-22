@@ -64,7 +64,7 @@ mod intent_output;
 mod kinds;
 #[cfg(not(target_os = "solana"))]
 mod landed;
-mod message_form;
+mod message_instruction;
 pub mod payers;
 mod pda;
 mod private;
@@ -87,11 +87,11 @@ pub use conditions::{Condition, PresentSigner};
 pub use documents::Checked;
 pub use error::EngineError;
 pub use instructions::{BuiltAccount, BuiltInstruction, Instructions};
-pub use intent_output::{intent_output, CheckedBy};
-pub use kinds::{DeclaredAuthority, DeclaredKind};
+pub use intent_output::StoredCall;
+pub use kinds::{DeclaredAuthority, DeclaredKind, DeclaredStoredMessage};
 #[cfg(not(target_os = "solana"))]
 pub use landed::{decode_event, Absence, DecodedEvent, Emitted, EventField, Landed, Landing, Scalar, TokenBalance};
-pub use message_form::{message_form, MessageInstruction};
+pub use message_instruction::MessageInstruction;
 pub use payers::{FunderSlot, Payers};
 pub use pda::{
     associated_token_account, create_program_address, find_program_address, find_program_address_and_bump,
@@ -99,8 +99,8 @@ pub use pda::{
 };
 #[cfg(not(target_os = "solana"))]
 pub use private::blank_private_inputs;
-pub use recipe::{Bumps, Missing, NamedAta, Recipe, Resolution, StatedIntent};
+pub use recipe::{Bumps, Missing, NamedAta, Recipe, Resolution};
 #[cfg(not(target_os = "solana"))]
 pub use rent::{rent_exempt_minimum, Rent, RENT_SYSVAR};
-pub use stated::{index_address, version_address, StatedVersions};
+pub use stated::{index_address, version_address};
 pub use value::Bytes;

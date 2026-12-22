@@ -1,9 +1,10 @@
 //! `chewing.glass/squads.v4.propose`: a keypair or a Vector account proposes the transfer at the next index.
-//! The stored transaction then holds the intent, so a vote on it plans with the same output intent.
+//! The stored transaction then holds the intent, so a vote on it shows the same text.
 
 use anchor_v2_testing::Signer;
 use intents_squads::{EXECUTE, INITIATE, VOTE};
 
+use super::checked::Compact;
 use super::*;
 use crate::svm::send_plan;
 
@@ -12,21 +13,19 @@ fn a_member_proposes_a_transaction_that_the_message_names() {
     let (mut setup, proposer) = keypair_setup(INITIATE | VOTE).unwrap();
 
     let plan = propose_plan(&setup, &proposer.pubkey()).unwrap();
-    let expected =
-        format!("propose tx 2 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(CHECKED));
+    let expected = format!("propose tx 2 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block());
     assert!(plan.message.contains(&expected), "{}", plan.message);
 
     send_plan(&mut setup.svm, &plan, &[&proposer]).unwrap();
     assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
 
-    let vote = vote_plan_of(&setup, Vote::Approve, NEXT_INDEX, &proposer.pubkey(), Transfer::Static).unwrap();
+    let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &proposer.pubkey()).unwrap();
     send_plan(&mut setup.svm, &vote, &[&proposer]).unwrap();
     assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(APPROVED));
 }
 
 /// The test builder builds the stated transfer, over a round that asks for an extra account. The
-/// planner passes its build to the Squads builder, which checks it against the test builder. The
-/// proposal is then approved and executed, with the test builder's transfer as the output intent.
+/// stored `execute` calls the test builder again when the proposal runs.
 #[test]
 fn a_member_proposes_an_intent_that_a_builder_builds() {
     let (mut setup, member) = keypair_setup(INITIATE | VOTE | EXECUTE).unwrap();
@@ -41,9 +40,9 @@ fn a_member_proposes_an_intent_that_a_builder_builds() {
     );
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
 
-    let vote = vote_plan_of(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey(), Transfer::Builder).unwrap();
+    let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
     send_plan(&mut setup.svm, &vote, &[&member]).unwrap();
-    let execute = vote_plan_of(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey(), Transfer::Builder).unwrap();
+    let execute = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey()).unwrap();
     send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
 
     assert_eq!(lamports(&setup.svm, &setup.to), SOL);
@@ -59,7 +58,7 @@ fn a_vector_member_proposes_a_transaction_that_its_owner_read() {
     let text = member.text(&plan).unwrap();
 
     let setup = &member.squads;
-    let read = format!("propose tx 2 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(CHECKED));
+    let read = format!("propose tx 2 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block());
     assert!(text.contains(&read), "{text}");
     assert!(Setup::fits_a_ledger(&text), "{} bytes", text.len());
 
@@ -67,25 +66,24 @@ fn a_vector_member_proposes_a_transaction_that_its_owner_read() {
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 }
 
-/// The planner's build of the stated intent states 2 SOL. The registry calls the stated intent's
-/// builder, which builds 1 SOL.
+/// The nested call sends 2 SOL, and the intent that the proposal states sends 1 SOL.
 #[test]
-fn begin_intent_refuses_a_stated_build_that_its_builder_does_not_build() {
+fn a_nested_call_of_another_intent_than_the_stated_one_is_refused() {
     let (mut setup, proposer) = keypair_setup(INITIATE).unwrap();
-    let plan = propose_plan_of(&setup, &proposer.pubkey(), Transfer::Builder).unwrap();
-    let transfer_data = |lamports: u64| [&[2, 0, 0, 0][..], &lamports.to_le_bytes()].concat();
+    let plan = propose_plan(&setup, &proposer.pubkey()).unwrap();
+    let message = Compact::of_plan(&plan).unwrap();
+    let honest = message.execute_data().unwrap();
+    let mut other = honest.to_vec();
+    assert_eq!(replace_all(&mut other, &SOL.to_le_bytes(), &(2 * SOL).to_le_bytes()), 1);
 
-    let mut lying = plan.clone();
-    let replaced: usize = lying
-        .transaction
-        .instructions
-        .iter_mut()
-        .map(|instruction| replace_all(&mut instruction.data, &transfer_data(SOL), &transfer_data(2 * SOL)))
-        .sum();
+    let mut lying = plan;
+    let instructions = &mut lying.transaction.instructions;
+    let replaced: usize =
+        instructions.iter_mut().map(|instruction| replace_all(&mut instruction.data, honest, &other)).sum();
     assert_eq!(replaced, 1);
 
     let failed = send_plan(&mut setup.svm, &lying, &[&proposer]).unwrap_err();
-    assert!(failed.is(registry::RegistryError::WrongStatedBuild), "{failed}");
+    assert!(failed.is(registry::RegistryError::NestedCallDiffers), "{failed}");
     assert_eq!(proposal_status(&setup, NEXT_INDEX), None);
 }
 
@@ -105,14 +103,14 @@ fn a_vector_member_proposes_an_intent_that_a_builder_builds() {
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 }
 
-/// The stated transfer from ephemeral signer 1 pays the vault, which the outer recipe names as the
+/// The stated transfer from ephemeral signer 0 pays the vault, which the outer recipe names as the
 /// stated payer. The registry and the planner parse the stated intent with the same payer, so both
 /// pass the vault to the test builder as an account that signs the intent, and the proposal lands.
 #[test]
 fn a_stated_builder_that_names_the_stated_payer_is_proposed() {
     let (mut setup, member) = keypair_setup(INITIATE).unwrap();
     let transaction = intents_squads::transaction_address(&spec_address(&setup.multisig), NEXT_INDEX).unwrap();
-    let sender = solana(&intents_squads::ephemeral_signer_address(&transaction, 1).unwrap());
+    let sender = solana(&intents_squads::ephemeral_signer_address(&transaction, 0).unwrap());
     let inputs = format!(
         r#"{{ "from": "{sender}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }}"#,
         setup.vault,

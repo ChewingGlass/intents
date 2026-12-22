@@ -2,15 +2,15 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/multisig.execute",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/squads.v4.execute": ["2.0.1"]
+      "chewing.glass/squads.v4.execute": ["2.1.0"]
     }
   },
   "reads": [
-    {"name": "stored", "interface": "chewing.glass/multisig.storedIntent@^2", "inputs": {"multisig": "{inputs.multisig}", "transactionIndex": "{inputs.transactionIndex}"}}
+    {"name": "stored", "interface": "chewing.glass/multisig.storedIntent@^3", "inputs": {"multisig": "{inputs.multisig}", "transactionIndex": "{inputs.transactionIndex}"}}
   ],
   "inputs": [
     { "name": "member", "type": "address", "signer": true },
@@ -18,7 +18,7 @@
     { "name": "transactionIndex", "type": "u64", "labelKind": "proposal" }
   ],
   "outputs": [
-    { "name": "transaction", "type": "intent", "from": "{reads.stored.outputs.intent}" },
+    { "name": "transaction", "type": "intent", "from": "{reads.stored.outputs.execute}" },
     { "name": "expiresAt", "type": "u64", "optional": true },
     { "name": "rentCap", "type": "u64", "optional": true }
   ],

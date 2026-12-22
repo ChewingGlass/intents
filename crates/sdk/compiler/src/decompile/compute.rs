@@ -70,10 +70,8 @@ impl Document<'_, '_> {
                 | ValueRef::Payer(_)
                 | ValueRef::Account(_)
                 | ValueRef::Bumps(_)
-                | ValueRef::IntentInterface(_)
-                | ValueRef::IntentImplementation(_)
                 | ValueRef::ImplementationInput(_)
-                | ValueRef::StatedBuild(_) => Value::from(self.names.reference(value)?),
+                | ValueRef::NestedCall(_) => Value::from(self.names.reference(value)?),
             },
             ComputeNode::Field { account, owner, offset, value_type } => object([(
                 field_key(value_type.base)?,

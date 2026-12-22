@@ -105,7 +105,7 @@ impl RenderedBundle<'_> {
     #[inline(never)]
     fn step(&self, step: &StepArgs<'_>) -> Result<RenderedStep> {
         let passed = self.lookup.step_accounts(step.accounts)?;
-        let loaded = LoadedStep::load(&passed, step, Some(self.scope))?;
+        let loaded = LoadedStep::load(&passed, step)?;
         let payers = PayerAddresses::of(self.lookup.fee_payer().address(), self.lookup.rent_payer().address());
         let ApprovedRecipe { mut recipe, .. } = loaded.recipe(step, payers.borrow(), Runs::Execute)?;
 
@@ -115,7 +115,8 @@ impl RenderedBundle<'_> {
 
         let part = StepPart {
             recipe: &recipe,
-            nested: &loaded.nested,
+            nested: loaded.accounts.nested.as_ref(),
+            scope: self.scope,
             outputs: step.outputs,
             labels: self.labels,
             principal: self.principal,

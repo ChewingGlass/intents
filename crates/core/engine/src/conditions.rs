@@ -152,9 +152,7 @@ impl<C: Chain> Context<'_, C> {
             | ValueRef::Literal(_)
             | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
-            | ValueRef::StatedBuild(_) => Err(EngineError::BadCondition),
+            | ValueRef::NestedCall(_) => Err(EngineError::BadCondition),
         }
     }
 
@@ -180,9 +178,7 @@ impl<C: Chain> Context<'_, C> {
             | ValueRef::Address(_)
             | ValueRef::ImplementationAddress(_)
             | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
-            | ValueRef::StatedBuild(_) => return Err(EngineError::BadCondition),
+            | ValueRef::NestedCall(_) => return Err(EngineError::BadCondition),
         };
 
         if typed.value_type.array {

@@ -1,6 +1,6 @@
 //! Stored transactions that load keys from address lookup tables. A vote's builder reads each table in
 //! a `MoreAccounts` round, and a member approves and executes the transaction through intents. A
-//! proposal can store a checked message that loads keys from the proposer's tables.
+//! proposal can store an `execute` that loads keys from the proposer's tables.
 
 use anchor_v2_testing::Signer;
 use intents_squads::{ALL_PERMISSIONS, EXECUTE, VOTE};
@@ -75,14 +75,13 @@ fn a_member_approves_and_executes_a_transaction_that_loads_keys_from_a_table() {
 }
 
 /// The table holds every key of the plain proposal's stored message that is no signer and no
-/// program, so the proposal with the table stores a smaller message. Each check names the table and
-/// reads the stored message through it when Squads runs it.
+/// program, so the proposal with the table stores a smaller message.
 #[test]
-fn a_proposal_stores_checks_and_instructions_that_load_keys_from_a_table() {
+fn a_proposal_stores_an_execute_that_loads_keys_from_a_table() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
     let plain = propose_plan(&setup, &member.pubkey()).unwrap();
     let stored = Compact::of_plan(&plain).unwrap();
-    let programs = [solana(&intents_spec::Address(squads_builder::ID.to_bytes())), Address::default(), registry::ID];
+    let programs = [Address::default(), registry::ID];
     let loadable: Vec<Address> = stored
         .keys()
         .iter()
@@ -96,13 +95,12 @@ fn a_proposal_stores_checks_and_instructions_that_load_keys_from_a_table() {
     let options = ProposalOptions { lookup_tables: vec![table], ..ProposalOptions::default() };
     let plan = propose_transfer(&setup, &member.pubkey(), Transfer::Static, &options).unwrap();
     let [plain_len, table_len] = [&plain, &plan].map(|plan| Compact::stored_bytes(plan).unwrap().len());
-    // A loaded key takes an index byte in place of its 32 bytes. The lookup and the table's own key
-    // take 67 bytes.
-    assert_eq!(plain_len - table_len, 31 * loadable.len() - 67, "{table_len} of {plain_len}");
+    // A loaded key takes an index byte in place of its 32 bytes. The lookup takes 34 bytes.
+    assert_eq!(plain_len - table_len, 31 * loadable.len() - 34, "{table_len} of {plain_len}");
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
 
-    let output_intent = output_intent_documents(&setup, Transfer::Static, SOL).unwrap();
-    assert_eq!(stored_intent(&setup, NEXT_INDEX).unwrap(), output_intent.intent);
+    let stated = stated_transfer(&setup, Transfer::Static, SOL).unwrap();
+    assert_eq!(stored_intent(&setup, NEXT_INDEX).unwrap(), stated.intent);
 
     let approve = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
     assert!(approve.message.contains(CHECKED), "{}", approve.message);

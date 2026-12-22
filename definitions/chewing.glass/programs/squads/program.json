@@ -77,9 +77,9 @@
           }
         }
       },
-      "implements": "chewing.glass/multisig.approve@^2",
+      "implements": "chewing.glass/multisig.approve@^2.1",
       "reads": {
-        "stored": "chewing.glass/squads.v4.storedIntent@^2.0.3"
+        "stored": "chewing.glass/squads.v4.storedIntent@^3"
       },
       "applies": [
         {
@@ -406,9 +406,9 @@
           }
         }
       },
-      "implements": "chewing.glass/multisig.execute@^2",
+      "implements": "chewing.glass/multisig.execute@^2.1",
       "reads": {
-        "stored": "chewing.glass/squads.v4.storedIntent@^2.0.3"
+        "stored": "chewing.glass/squads.v4.storedIntent@^3"
       },
       "applies": [
         {
@@ -594,7 +594,6 @@
         "multisig": "accounts.multisig",
         "member": "accounts.member",
         "transactionIndex": "data.args.transaction_index",
-        "transaction": "data.args.intent",
         "expiresAt": "data.args.expires_at",
         "lookupTables": "data.args.lookup_tables",
         "rentCap": "data.args.rent_cap"
@@ -654,12 +653,6 @@
             }
           }
         },
-        "interface": {
-          "address": "{inputs.transaction.interface}"
-        },
-        "implementation": {
-          "address": "{inputs.transaction.implementation}"
-        },
         "vault": {
           "address": {
             "pda": {
@@ -707,8 +700,8 @@
         }
       },
       "data": {
-        "args.stated_build": {
-          "value": "{builder.intent}",
+        "args.nested_call": {
+          "value": "{builder.nestedCall}",
           "encoding": "borsh"
         }
       },
@@ -802,7 +795,12 @@
             }
           ]
         },
-        "first": "1"
+        "first": "0"
+      },
+      "storedMessage": {
+        "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+        "dataPrefix": "30fa4ea8d0e2dad3",
+        "offset": "10"
       }
     },
     "v4.propose.quote": {
@@ -1505,7 +1503,7 @@
       "message": "multisig {inputs.multisig} approves with {outputs.threshold} members, runs from vault {outputs.vault}, and stores its next tx at {outputs.nextTransactionIndex}"
     },
     "v4.storedIntent": {
-      "builder": "read_stored_intent_v2",
+      "builder": "read_stored_intent_v3",
       "inputs": {
         "multisig": "accounts.multisig",
         "transactionIndex": "data.args.transaction_index"
@@ -1537,11 +1535,10 @@
           }
         }
       },
-      "implements": "chewing.glass/multisig.storedIntent@^2",
+      "implements": "chewing.glass/multisig.storedIntent@^3",
       "annotations": {
-        "intent": "The intent that the first stored check of the vault transaction holds: a stated flow's intent, or the intent of its one segment.",
-        "rentPayer": "Squads vault 0, which pays the stated intent's rent.",
-        "instructionsHash": "The SHA-256 of the stored segments' instructions in message form, as a vote's transaction output holds it."
+        "intent": "The intent of the one step of the `execute` that the vault transaction stores.",
+        "execute": "The instruction data of that `execute`, which a vote states as its stored `execute`."
       },
       "applies": [
         {
@@ -1551,7 +1548,7 @@
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
-      "message": "tx {inputs.transactionIndex} of {inputs.multisig} holds an intent that vault {outputs.rentPayer} pays for"
+      "message": "tx {inputs.transactionIndex} of {inputs.multisig} stores an execute"
     }
   }
 }

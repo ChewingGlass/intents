@@ -260,7 +260,7 @@ impl<'a> Planner<'a> {
         Ok(self.built.iter().cloned().chain(execute).collect())
     }
 
-    /// A step of `execute`, or a program recipe, whose builder a stored check can run by CPI.
+    /// A step of `execute`, or a program recipe, which can run a stored `execute` by CPI.
     fn large_heap(&self) -> bool {
         !self.steps.is_empty() || self.intents.iter().any(|intent| intent.builder.is_some())
     }
@@ -626,7 +626,7 @@ mod tests {
         assert_eq!(plan.transaction.instructions, intent.built);
         assert_eq!((intent.verify, intent.span.clone()), (None, 0..2));
         assert!(intent.direct.as_ref().is_some_and(|step| step.data.starts_with(&intents_spec::EXECUTE)));
-        assert!(plan.message.contains("\n\nChecked: stored check only\n"), "{}", plan.message);
+        assert!(plan.message.contains("\n\nChecked: stored execute only\n"), "{}", plan.message);
     }
 
     fn builder_planner(documents: &Compiled) -> (Planner<'_>, AccountMap) {

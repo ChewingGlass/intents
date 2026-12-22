@@ -39,7 +39,7 @@ mod tests {
 
     use super::*;
     use crate::instructions::{CheckDirect, CheckDirectArgs, DirectArgs, StepArgs};
-    use crate::intent_args::{AccountCount, EncodedNestedIntents};
+    use crate::intent_args::AccountCount;
 
     /// Neither check names an account, so a verifier passes every account readonly.
     #[test]
@@ -64,7 +64,7 @@ mod tests {
             accounts: &[0, 1, 2, 3],
             chain_len: AccountCount::new(0),
             supplied: &[],
-            nested: EncodedNestedIntents::NONE,
+            nested_call: &[],
             builder_program_data: AccountCount::new(0),
         };
         let direct = DirectArgs { step, expires_at: 7, issued_at: 8, relay_fee: Some(9), labels: None };

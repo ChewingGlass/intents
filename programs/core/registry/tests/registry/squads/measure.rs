@@ -33,11 +33,15 @@ fn proposed_and_approved(setup: &mut Setup, member: &Keypair, options: &Proposal
 #[ignore]
 fn measure_squads_execute_of_a_stored_transfer() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    proposed_and_approved(&mut setup, &member, &ProposalOptions::default()).unwrap();
+    let propose = propose_transfer(&setup, &member.pubkey(), Transfer::Static, &ProposalOptions::default()).unwrap();
+    let sent = send_plan(&mut setup.svm, &propose, &[&member]).unwrap();
+    report("squads propose of a 1 SOL transfer", &propose, &sent).unwrap();
 
-    let execute = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey()).unwrap();
-    let sent = send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
-    report("squads execute of a stored 1 SOL transfer", &execute, &sent).unwrap();
+    for (vote, name) in [(Vote::Approve, "approve"), (Vote::Execute, "execute")] {
+        let plan = vote_plan(&setup, vote, NEXT_INDEX, &member.pubkey()).unwrap();
+        let sent = send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
+        report(&format!("squads {name} of a stored 1 SOL transfer"), &plan, &sent).unwrap();
+    }
 }
 
 #[test]

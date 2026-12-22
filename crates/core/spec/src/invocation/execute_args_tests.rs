@@ -6,8 +6,6 @@ use std::vec::Vec;
 use super::*;
 use crate::EXECUTE;
 
-const NO_NESTED: &[u8] = &[0, 0, 0, 0, 0];
-
 fn step<'a>(fields: &'a [Vec<u8>; 6], rent_cap: u64, chain_len: u8) -> StepView<'a> {
     let [intent, outputs, bumps, builder_bumps, accounts, supplied] = fields;
 
@@ -20,7 +18,8 @@ fn step<'a>(fields: &'a [Vec<u8>; 6], rent_cap: u64, chain_len: u8) -> StepView<
         accounts,
         chain_len: AccountCount::new(chain_len),
         supplied,
-        nested: NO_NESTED,
+        nested_call: &[],
+        builder_program_data: AccountCount::default(),
     }
 }
 
@@ -38,7 +37,7 @@ fn the_tail_fields_follow_the_steps_in_order() {
         labels: Some(LabelHintsView { book: Address([7; 32]), entries: &entries }),
     };
     let data = args.instruction_data().unwrap();
-    let steps_end = 8 + 4 + (4 + 1) + 3 * 4 + 8 + (4 + 2) + 1 + 4 + NO_NESTED.len();
+    let steps_end = 8 + 4 + (4 + 1) + 3 * 4 + 8 + (4 + 2) + 1 + 4 + (4 + 1);
     let tail = &data[steps_end..];
 
     assert_eq!(&data[..8], &EXECUTE);
@@ -48,7 +47,8 @@ fn the_tail_fields_follow_the_steps_in_order() {
     assert_eq!(&tail[39 + 32..], &[1, 0, 0, 0, 9, 0]);
 
     assert_eq!(ExecuteArgsView::parse(&data[8..]), Ok(args));
-    assert_eq!(step(&fields, 7, 1).nested().and_then(|nested| nested.accounts()), Ok(0));
+    assert_eq!(step(&fields, 7, 1).nested_accounts(), 0);
+    assert_eq!(StepView { nested_call: &[1], ..step(&fields, 7, 1) }.nested_accounts(), 4);
     assert_eq!(ExecuteArgsView::parse(&[&data[8..], &[0]].concat()), Err(SpecError::LengthMismatch));
 }
 
@@ -59,9 +59,7 @@ fn bytes() -> impl Strategy<Value = Vec<u8>> {
 proptest! {
     #[test]
     fn arbitrary_bytes_never_panic(data in proptest::collection::vec(any::<u8>(), 0..160)) {
-        if let Ok(view) = ExecuteArgsView::parse(&data) {
-            view.steps.iter().for_each(|step| drop(step.nested()));
-        }
+        let _ = ExecuteArgsView::parse(&data);
     }
 
     #[test]
