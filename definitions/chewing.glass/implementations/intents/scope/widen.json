@@ -2,10 +2,10 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.scope.widen",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.widen@^1",
-  "message": "add rules to scope {inputs.scope} as {inputs.authority}: {inputs.entries}; pay at most {inputs.maxRent} SOL of rent; under a loosening delay, a first signature only records it in place of any waiting change, and a second after the delay applies it",
+  "message": "add rules to scope {inputs.scope} as {inputs.authority}: {inputs.entries}; pay at most {inputs.maxRent} SOL of rent; under a loosening delay, this change replaces any waiting one and needs a second signature after the delay",
   "recipe": {
     "kind": "program",
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",

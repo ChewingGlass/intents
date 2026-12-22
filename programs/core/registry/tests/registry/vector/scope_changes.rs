@@ -17,9 +17,8 @@ use super::*;
 const CAPPED: &str =
     "interface:chewing.glass/token.transfer@^1 where amount <= 1.5 and mint == 11111111111111111111111111111111";
 
-const WAITS_FOR_A_SECOND_SIGNATURE: &str =
-    "under a loosening delay, a first signature only records it in place of any \
-     waiting change, and a second after the delay applies it";
+const WAITS_FOR_A_SECOND_SIGNATURE: &str = "under a loosening delay, this change replaces any waiting one and needs a \
+     second signature after the delay";
 
 macro_rules! scope_definitions {
     ($name:literal) => {
@@ -242,7 +241,7 @@ fn set_max_message_age_names_the_age_that_it_replaces() {
         .unwrap();
 
     assert!(text.contains("to 120 seconds") && text.contains("in place of 300 seconds"), "{text}");
-    assert!(text.contains("a first signature for a longer age only records it"), "{text}");
+    assert!(text.contains("a longer age replaces any waiting change and needs a second signature"), "{text}");
     assert_eq!(changes.stored(&scope).unwrap().header.maximum_age.get(), 120);
 }
 
@@ -361,7 +360,7 @@ fn set_loosen_delay_lengthens_at_once_and_a_shorter_delay_waits() {
 
     assert!(text.contains("to 24 hours") && text.contains("in place of 0 hours"), "{text}");
     assert!(text.contains("this cancels any other waiting change"), "{text}");
-    assert!(text.contains("a first signature for a shorter delay only records it"), "{text}");
+    assert!(text.contains("a shorter delay needs a second signature after the old delay"), "{text}");
     assert_eq!(changes.stored(&scope).unwrap().header.loosen_delay_hours.get(), 24);
     changes.run("setLoosenDelay", &delay(1)).unwrap();
     assert_eq!(changes.stored(&scope).unwrap().header.loosen_delay_hours.get(), 24);

@@ -2,10 +2,10 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.scope.setLoosenDelay",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.setLoosenDelay@^1",
-  "message": "set loosening delay of scope {inputs.scope} to {inputs.hours} hours as {inputs.authority}, in place of {outputs.previous} hours; pay at most {inputs.maxRent} SOL of rent; this cancels any other waiting change; a first signature for a shorter delay only records it, and a second after the old delay applies it",
+  "message": "set loosening delay of scope {inputs.scope} to {inputs.hours} hours as {inputs.authority}, in place of {outputs.previous} hours; pay at most {inputs.maxRent} SOL of rent; this cancels any other waiting change; a shorter delay needs a second signature after the old delay",
   "recipe": {
     "kind": "program",
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",

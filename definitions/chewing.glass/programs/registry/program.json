@@ -600,7 +600,7 @@
         "args.change": "SetScopeAuthority"
       },
       "implements": "chewing.glass/scope.setAuthority@^1",
-      "message": "set authority of scope {inputs.scope} to {inputs.newAuthority} as {inputs.authority}, in place of {outputs.previous}; only the new authority can then change the scope; under a loosening delay, a first signature only records it in place of any waiting change, and a second after the delay applies it",
+      "message": "set authority of scope {inputs.scope} to {inputs.newAuthority} as {inputs.authority}, in place of {outputs.previous}; only the new authority can then change the scope; under a loosening delay, this change replaces any waiting one and needs a second signature after the delay",
       "postConditions": [
         {
           "invokesOnly": [
@@ -641,7 +641,7 @@
         "args.change": "SetScopeFollows"
       },
       "implements": "chewing.glass/scope.follow@^1",
-      "message": "set scope {inputs.scope} to follow {inputs.follows} as {inputs.authority}, in place of {outputs.previous}; under a loosening delay, a first signature only records it in place of any waiting change, and a second after the delay applies it",
+      "message": "set scope {inputs.scope} to follow {inputs.follows} as {inputs.authority}, in place of {outputs.previous}; under a loosening delay, this change replaces any waiting one and needs a second signature after the delay",
       "postConditions": [
         {
           "invokesOnly": [
@@ -661,7 +661,7 @@
         "args.change": "RemoveScopeGuard"
       },
       "implements": "chewing.glass/scope.removeGuard@^1",
-      "message": "remove guard {inputs.program} from scope {inputs.scope} as {inputs.authority}; before the change, the scope has {outputs.previous}; under a loosening delay, a first signature only records it in place of any waiting change, and a second after the delay applies it",
+      "message": "remove guard {inputs.program} from scope {inputs.scope} as {inputs.authority}; before the change, the scope has {outputs.previous}; under a loosening delay, this change replaces any waiting one and needs a second signature after the delay",
       "postConditions": [
         {
           "invokesOnly": [
@@ -701,7 +701,7 @@
         "args.change": "SetScopeLoosenDelay"
       },
       "implements": "chewing.glass/scope.setLoosenDelay@^1",
-      "message": "set loosening delay of scope {inputs.scope} to {inputs.hours} hours as {inputs.authority}, in place of {outputs.previous} hours; pay at most {inputs.maxRent} SOL of rent; this cancels any other waiting change; a first signature for a shorter delay only records it, and a second after the old delay applies it",
+      "message": "set loosening delay of scope {inputs.scope} to {inputs.hours} hours as {inputs.authority}, in place of {outputs.previous} hours; pay at most {inputs.maxRent} SOL of rent; this cancels any other waiting change; a shorter delay needs a second signature after the old delay",
       "postConditions": [
         {
           "invokesOnly": [
@@ -721,7 +721,7 @@
         "args.change": "SetScopeMaximumAge"
       },
       "implements": "chewing.glass/scope.setMaxMessageAge@^1",
-      "message": "set maximum message age of scope {inputs.scope} to {inputs.seconds} seconds as {inputs.authority}, in place of {outputs.previous} seconds; under a loosening delay, a first signature for a longer age only records it in place of any waiting change, and a second after the delay applies it",
+      "message": "set maximum message age of scope {inputs.scope} to {inputs.seconds} seconds as {inputs.authority}, in place of {outputs.previous} seconds; under a loosening delay, a longer age replaces any waiting change and needs a second signature after the delay",
       "postConditions": [
         {
           "invokesOnly": [
@@ -741,7 +741,7 @@
         "args.change": "WidenScope"
       },
       "implements": "chewing.glass/scope.widen@^1",
-      "message": "add rules to scope {inputs.scope} as {inputs.authority}: {inputs.entries}; pay at most {inputs.maxRent} SOL of rent; under a loosening delay, a first signature only records it in place of any waiting change, and a second after the delay applies it",
+      "message": "add rules to scope {inputs.scope} as {inputs.authority}: {inputs.entries}; pay at most {inputs.maxRent} SOL of rent; under a loosening delay, this change replaces any waiting one and needs a second signature after the delay",
       "postConditions": [
         {
           "invokesOnly": [
