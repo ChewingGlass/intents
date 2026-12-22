@@ -18,6 +18,7 @@
     "./store": "./src/store.ts",
     "./test-wallet": "./src/test-wallet.ts",
     "./owner-signature": "./src/owner-signature.ts",
+    "./batch-review": "./src/batch-review.ts",
     "./own-scope": "./src/own-scope.ts",
     "./open-bunker": "./src/open-bunker.ts",
     "./vector-create-review": "./src/vector-create-review.ts",
