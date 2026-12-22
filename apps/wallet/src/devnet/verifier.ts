@@ -8,14 +8,15 @@ import {
   type VectorCancelRequest,
 } from "@intents/client/vector-cancel-review";
 import {
+  type ConfirmedWallet,
+  confirmedWallets as confirmWallets,
+} from "@intents/client/vector-confirmed-wallet";
+import {
   type CreateOwner,
   DEVNET_VECTOR_PROGRAMS,
-  type DerivedVectorWallet,
-  deriveVectorWallet as deriveWallet,
   type ExpectedInstruction,
   type ReviewedVectorCreate,
   reviewVectorCreate as reviewCreate,
-  type ScopeName,
   type VectorCreateRequest,
 } from "@intents/client/vector-create-review";
 import { type FollowSetupRequest, followSetup } from "@intents/client/vector-follow-setup";
@@ -61,13 +62,14 @@ export async function programAddress(
   return (await verifier()).programAddress(program, seeds);
 }
 
-/// The Vector account of an owner key, a scope and an index, derived in the page.
-export async function deriveVectorWallet(
+/// The wallets among the service's `claims` that the owner's key controls, confirmed in the page.
+export async function confirmedWallets(
   owner: CreateOwner,
-  scope: ScopeName,
-  index: number
-): Promise<DerivedVectorWallet> {
-  return deriveWallet(await verifier(), DEVNET_VECTOR_PROGRAMS, owner, scope, index);
+  claims: Parameters<typeof confirmWallets>[2]
+): Promise<ConfirmedWallet[]> {
+  const chain = { verifier: await verifier(), readAccount, cluster: "devnet" };
+
+  return confirmWallets(chain, owner, claims);
 }
 
 /// The service's create transactions, reviewed in the page against the ones that the page builds

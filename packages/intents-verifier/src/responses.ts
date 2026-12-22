@@ -8,6 +8,7 @@ import type {
   VectorRelayStep,
   VectorServiceChoices,
   VectorTextReviewStep,
+  VectorWalletIdentity,
   VerifiedIntent,
   VerifiedTransaction,
   VerifyStep,
@@ -240,6 +241,23 @@ export function parseProgramAddress(value: unknown): string {
   if (typeof response.address === "string") return response.address;
 
   throw new VerifyError("badOutput", "the verifier returned no program address");
+}
+
+export function parseVectorWallet(value: unknown): VectorWalletIdentity {
+  const { wallet } = answer(value);
+  if (
+    record(wallet) &&
+    typeof wallet.systemWallet === "string" &&
+    typeof wallet.verifier === "string" &&
+    typeof wallet.key === "string" &&
+    typeof wallet.index === "number"
+  ) {
+    const { systemWallet, verifier, key, index } = wallet;
+
+    return { systemWallet, verifier, key, index };
+  }
+
+  throw new VerifyError("badOutput", "the verifier returned no Vector wallet");
 }
 
 export function parseRegistryInterface(value: unknown): Record<string, unknown> {

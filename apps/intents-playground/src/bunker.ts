@@ -13,6 +13,10 @@ import { fromBase64, toBase64 } from "@intents/client/encoding";
 import { vectorEnvelope } from "@intents/client/owner-signature";
 import { createStore } from "@intents/client/store";
 import {
+  type ConfirmedWallet,
+  discoverConfirmedWallets,
+} from "@intents/client/vector-confirmed-wallet";
+import {
   DEVNET_VECTOR_PROGRAMS,
   type ExpectedInstruction,
   reviewVectorCreate,
@@ -20,11 +24,9 @@ import {
 import { followSetup } from "@intents/client/vector-follow-setup";
 import {
   createVectorWallet,
-  discoverVectorWallets,
   type PreparedVectorIntent,
   prepareVectorIntent,
   submitVectorIntent,
-  type VectorWalletCard,
 } from "@intents/client/vector-routes";
 import { reviewVectorSubmit } from "@intents/client/vector-submit-review";
 import type { ReviewedVectorText } from "@intents/verifier";
@@ -36,10 +38,9 @@ const SERVICE = "/api";
 const BUNKER_MODE_KEY = "intents-playground.bunkerMode";
 const RECORDED_LIMIT = 50;
 const WALLET_INDEX = 0;
-const DISCOVER_THROUGH = 99;
 
 /// The Vector wallet that Bunker mode acts through. `systemWallet` is the address that funds sit in.
-export type Bunker = Pick<VectorWalletCard, "address" | "systemWallet" | "scope">;
+export type Bunker = Pick<ConfirmedWallet, "address" | "systemWallet" | "scope">;
 
 /// Whether the browser wallet acts through its Vector wallet. The browser keeps it across reloads,
 /// and it starts off where the browser keeps nothing.
@@ -94,12 +95,8 @@ function recordWallet(owner: string, wallet: string): void {
 /// The owner's first Vector wallet. The owner creates it with one transaction when none exists.
 export async function bunkerOf(connected: Connected): Promise<Bunker> {
   const owner = connected.account.address;
-  const found = await discoverVectorWallets(SERVICE, {
-    owner,
-    through: DISCOVER_THROUGH,
-    wallets: recordedWallets(owner),
-  });
-  const [first] = found.wallets;
+  const chain = { verifier: await verifier(), readAccount, cluster: "devnet" };
+  const [first] = await discoverConfirmedWallets(SERVICE, chain, owner, recordedWallets(owner));
   if (first !== undefined) return first;
 
   const created = await createVectorWallet(SERVICE, {
@@ -109,7 +106,7 @@ export async function bunkerOf(connected: Connected): Promise<Bunker> {
   });
   if (!("messageBytes" in created)) throw new Error("The owner's key must be an Ed25519 key.");
 
-  const reviewed = await reviewVectorCreate(await verifier(), {
+  const reviewed = await reviewVectorCreate(chain.verifier, {
     programs: DEVNET_VECTOR_PROGRAMS,
     owner: { scheme: "ed25519", key: owner },
     follows: null,

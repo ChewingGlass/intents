@@ -41,11 +41,12 @@ mod tests;
 mod vector_review;
 mod vector_signed_message;
 mod vector_transaction;
+mod vector_wallet;
 mod verification;
 
 pub use abi::{
     input, intent_amounts, landed, output, registry_interface, signing_review, vector_relay, vector_signed_message,
-    verify,
+    vector_wallet, verify,
 };
 pub use input::{Input, InputError};
 pub use verification::{step, Step, StepError};

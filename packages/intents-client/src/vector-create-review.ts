@@ -216,7 +216,7 @@ export async function deriveVectorWallet(
   return { wallet, systemWallet, owner, tail };
 }
 
-function ownerKey(programs: VectorPrograms, owner: CreateOwner): OwnerKey {
+export function ownerKey(programs: VectorPrograms, owner: CreateOwner): OwnerKey {
   const key = owner.scheme === "ed25519" ? fromBase58(owner.key) : fromBase64(owner.publicKey);
   const length = owner.scheme === "ed25519" ? ED25519_KEY_BYTES : ML_DSA_44_KEY_BYTES;
   if (key.length !== length) throw new VectorCreateRefused("the owner key has the wrong length");
@@ -296,6 +296,12 @@ export function vectorInstruction(
   };
 }
 
+export const ownScopeAddress = (
+  deriver: AddressDeriver,
+  registry: string,
+  systemWallet: string
+): string => deriver.programAddress(registry, [utf8("scope"), fromBase58(systemWallet)]);
+
 /// The own scope of the wallet, and the permissionless instruction that creates it.
 export async function ownScopeOf(
   deriver: AddressDeriver,
@@ -303,7 +309,7 @@ export async function ownScopeOf(
   payer: string,
   systemWallet: string
 ): Promise<{ address: string; creation: ExpectedInstruction }> {
-  const ownScope = deriver.programAddress(registry, [utf8("scope"), fromBase58(systemWallet)]);
+  const ownScope = ownScopeAddress(deriver, registry, systemWallet);
   const scopeDefaults = deriver.programAddress(registry, [utf8("scope defaults")]);
   const discriminator = (await sha256(utf8("global:create_own_scope"))).slice(0, 8);
 

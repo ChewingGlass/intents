@@ -93,7 +93,7 @@ export async function migrateOwner(
 
   recordWallet(newOwner.address, session.wallet.address);
   rememberActiveWallet(newOwner.address, session.wallet.address);
-  const wallet = { ...session.wallet, migrated: true };
+  const wallet = { ...session.wallet, origin: "migrated" as const };
 
   return { signature, session: { owner: newOwner, wallet, wallets: [wallet] } };
 }

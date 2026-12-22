@@ -26,6 +26,22 @@ export interface VerifiedTransaction {
   unverified: number[];
 }
 
+/// A Vector account as the caller's RPC answers it. `owner` is the program that owns it.
+export interface VectorAccountInput {
+  cluster: string;
+  address: string;
+  owner: string;
+  data: Uint8Array;
+}
+
+/// The identity that a Vector account stores. `key` is the base64 of the owner's whole key.
+export interface VectorWalletIdentity {
+  systemWallet: string;
+  verifier: string;
+  key: string;
+  index: number;
+}
+
 /// An account with its data decoded. `null` stands for an account that does not exist.
 export interface Account {
   owner: string;

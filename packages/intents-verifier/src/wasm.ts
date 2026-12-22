@@ -11,6 +11,7 @@ interface Exports {
   programAddress(): number;
   vectorRelay(): number;
   vectorSignedMessage(): number;
+  vectorWallet(): number;
   output(): number;
 }
 
@@ -36,6 +37,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     program_address,
     vector_relay,
     vector_signed_message,
+    vector_wallet,
     output,
   } = instance.exports;
 
@@ -50,6 +52,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     typeof program_address !== "function" ||
     typeof vector_relay !== "function" ||
     typeof vector_signed_message !== "function" ||
+    typeof vector_wallet !== "function" ||
     typeof output !== "function"
   ) {
     throw new VerifyError("noModule", "the module is not the intents verifier");
@@ -66,6 +69,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     programAddress: () => Number(program_address()),
     vectorRelay: () => Number(vector_relay()),
     vectorSignedMessage: () => Number(vector_signed_message()),
+    vectorWallet: () => Number(vector_wallet()),
     output: () => Number(output()),
   };
 }
@@ -78,7 +82,8 @@ type Entry =
   | "intentAmounts"
   | "programAddress"
   | "vectorRelay"
-  | "vectorSignedMessage";
+  | "vectorSignedMessage"
+  | "vectorWallet";
 
 export class WasmModule {
   readonly #exports: Exports;

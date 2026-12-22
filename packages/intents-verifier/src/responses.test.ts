@@ -64,6 +64,7 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
     "registry_interface",
     "intent_amounts",
     "vector_signed_message",
+    "vector_wallet",
     "output",
   ];
   assert.ok(required.every((name) => exports.includes(name)));

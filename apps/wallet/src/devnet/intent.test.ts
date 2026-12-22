@@ -63,7 +63,7 @@ const wallet: VectorWallet = {
   vault: "vault",
   scope: { kind: "own", address: "scope" },
   index: 0,
-  migrated: false,
+  origin: "derived",
 };
 const session = { owner: { address: "owner" }, wallet, wallets: [wallet] } as unknown as Session;
 const intent = { interface: "a/b@^1", implementation: "a/b.c@^1", inputs: {} };

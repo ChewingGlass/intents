@@ -9,7 +9,7 @@ const wallet: VectorWallet = {
   vault: "vault",
   scope: { kind: "own", address: "scope" },
   index: 0,
-  migrated: false,
+  origin: "derived",
 };
 
 const calls = vi.hoisted(() => ({

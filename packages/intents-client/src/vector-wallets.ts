@@ -12,6 +12,7 @@ import { fromBase64, toBase64 } from "#/encoding";
 import { vectorEnvelope } from "#/owner-signature";
 import type { ReadAccount } from "#/page-account";
 import { post } from "#/service";
+import { type ConfirmedWallet, discoverConfirmedWallets } from "#/vector-confirmed-wallet";
 import {
   type ExpectedInstruction,
   type FollowedScope,
@@ -32,18 +33,11 @@ export interface VectorTextReview {
 export interface VectorPage {
   service: string;
   chain: string;
-  /// A page without a review cannot sign a text.
+  /// A page without a review cannot confirm a wallet or sign a text.
   review?: VectorTextReview;
-  /// The review of a create or a text that follows a shared scope reads the scope's guards here.
+  /// The page confirms a wallet, and reads the guards of a followed scope, from these accounts.
   readAccount: ReadAccount;
   send(transaction: Uint8Array): Promise<string>;
-}
-
-interface Wallet {
-  address: string;
-  systemWallet: string;
-  index: number;
-  scope: string;
 }
 
 type Preview = {
@@ -75,7 +69,7 @@ export function mountVectorWallets(root: HTMLElement, page: VectorPage): () => v
 
 class VectorPageController {
   private connected: Connected | null = null;
-  private wallets: Wallet[] = [];
+  private wallets: ConfirmedWallet[] = [];
   private preview: ReviewedPreview | null = null;
   private readonly connectButtons = document.createElement("div");
   private readonly status = document.createElement("p");
@@ -178,12 +172,19 @@ class VectorPageController {
   private async discover(): Promise<void> {
     this.clearPreview();
     const owner = this.owner().account.address;
-    const answer = await post<{ wallets: Wallet[] }>(
+    const review = this.page.review;
+    if (review === undefined) throw new Error("This page cannot confirm the wallets of a key.");
+
+    this.wallets = await discoverConfirmedWallets(
       this.page.service,
-      "/v1/vector-wallets/discover",
-      { owner, through: 99, wallets: recordedWallets(owner) }
+      {
+        verifier: review.verifier,
+        readAccount: this.page.readAccount,
+        cluster: this.page.chain.replace(/^solana:/, ""),
+      },
+      owner,
+      recordedWallets(owner)
     );
-    this.wallets = answer.wallets;
     this.selected.replaceChildren(
       ...this.wallets.map((wallet) => {
         const known = window.localStorage.getItem(`intents:vector-label:${wallet.address}`);
@@ -367,7 +368,7 @@ class VectorPageController {
     this.sign.disabled = false;
   }
 
-  private intentOf(action: Action, wallet: Wallet) {
+  private intentOf(action: Action, wallet: ConfirmedWallet) {
     switch (action) {
       case "send":
         return {
