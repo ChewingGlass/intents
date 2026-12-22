@@ -9,7 +9,7 @@ use core::marker::PhantomData;
 use core::ops::Deref;
 
 use anchor_lang::prelude::*;
-use anchor_lang::{AccountClose, AnchorAccount, CpiHandle, CpiHandleMut, ToCpiHandle, ToCpiHandleMut};
+use anchor_lang::{AccountClose, AnchorAccount};
 use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
@@ -75,30 +75,6 @@ impl<T> Deref for Validated<T> {
 
     fn deref(&self) -> &AccountView {
         &self.view
-    }
-}
-
-impl<T> AsRef<AccountView> for Validated<T> {
-    fn as_ref(&self) -> &AccountView {
-        &self.view
-    }
-}
-
-impl<T> AsRef<Address> for Validated<T> {
-    fn as_ref(&self) -> &Address {
-        self.view.address()
-    }
-}
-
-impl<T: Layout> ToCpiHandle for Validated<T> {
-    fn to_cpi_handle(&self) -> CpiHandle<'_> {
-        self.cpi_handle()
-    }
-}
-
-impl<T: Layout> ToCpiHandleMut for Validated<T> {
-    fn try_to_cpi_handle_mut(&mut self) -> Result<CpiHandleMut<'_>> {
-        self.try_cpi_handle_mut()
     }
 }
 
