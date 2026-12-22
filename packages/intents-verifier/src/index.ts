@@ -8,7 +8,6 @@ export type {
   Account,
   LandedIntentInput,
   LandedIntentOutputs,
-  Range,
   ReviewedVectorText,
   ShieldedStatement,
   SignedForm,

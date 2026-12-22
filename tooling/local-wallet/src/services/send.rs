@@ -192,18 +192,13 @@ fn review(review: &Review<'_>) -> Result<Vec<Vec<u8>>, WalletError> {
     top_level_pool_instructions(review).chain(supplied).map(|pool| review_spend(review.built, &pool)).collect()
 }
 
+/// An intent runs its instructions inside `execute`, so none holds a top-level pool instruction.
 fn top_level_pool_instructions<'r>(review: &'r Review<'r>) -> impl Iterator<Item = PoolInstruction<'r>> {
-    let required = |position: usize| {
-        let holder = review.verified.intents.iter().find(|intent| intent.built.contains(&position));
-
-        holder.and_then(|intent| intent.spend.as_ref())
-    };
-
     review.instructions.iter().enumerate().filter(|(_, instruction)| instruction.program == review.pool).map(
-        move |(position, instruction)| PoolInstruction {
+        |(position, instruction)| PoolInstruction {
             place: Place::TopLevel(position),
             instruction: instruction.clone(),
-            required: required(position),
+            required: None,
         },
     )
 }
@@ -438,11 +433,7 @@ mod tests {
         spends: Vec<Option<ShieldedSpend>>,
         unverified: Vec<usize>,
     ) -> VerifiedTransaction {
-        let segment = position..position.saturating_add(1);
-        let intents = spends
-            .into_iter()
-            .map(|spend| VerifiedIntent { verify: position, built: segment.clone(), segment: segment.clone(), spend })
-            .collect();
+        let intents = spends.into_iter().map(|spend| VerifiedIntent { verify: position, spend }).collect();
 
         VerifiedTransaction { message: String::new(), intents, unverified }
     }

@@ -1,7 +1,6 @@
 import { VerifyError } from "#/error";
 import type {
   LandedIntentOutputs,
-  Range,
   ShieldedStatement,
   SignedForm,
   SignedVectorText,
@@ -34,10 +33,6 @@ function strings(value: unknown): value is string[] {
 
 function position(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-function range(value: unknown): value is Range {
-  return record(value) && position(value.start) && position(value.end);
 }
 
 function note(value: unknown): boolean {
@@ -79,13 +74,7 @@ function shielded(value: unknown): value is ShieldedStatement {
 }
 
 function intent(value: unknown): value is VerifiedIntent {
-  return (
-    record(value) &&
-    position(value.verify) &&
-    range(value.built) &&
-    range(value.segment) &&
-    (value.spend === null || shielded(value.spend))
-  );
+  return record(value) && position(value.verify) && (value.spend === null || shielded(value.spend));
 }
 
 function verified(value: unknown): value is VerifiedTransaction {

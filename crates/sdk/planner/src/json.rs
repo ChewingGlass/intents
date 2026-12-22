@@ -46,14 +46,12 @@ pub fn spend_json(spend: &ShieldedSpend) -> Value {
     })
 }
 
-/// What a transaction proves to its signer: its message, the positions of each intent's
-/// instructions, and the instructions that no intent covers.
+/// What a transaction proves to its signer: its message, the position of each intent's
+/// `execute`, and the instructions that no intent covers.
 pub fn verified_json(verified: &VerifiedTransaction) -> Map<String, Value> {
     let intent = |intent: &VerifiedIntent| {
         json!({
             "verify": intent.verify,
-            "built": { "start": intent.built.start, "end": intent.built.end },
-            "segment": { "start": intent.segment.start, "end": intent.segment.end },
             "spend": intent.spend.as_ref().map(spend_json),
         })
     };

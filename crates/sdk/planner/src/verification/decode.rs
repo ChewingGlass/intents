@@ -75,7 +75,6 @@ pub(super) fn decode_step<'t>(
         expires_at,
         nested: step.nested().map_err(|_| bad())?,
         supplied: step.supplied,
-        segment: position..position.saturating_add(1),
         recipe_accounts: RecipeAccounts::Derived,
     })
 }

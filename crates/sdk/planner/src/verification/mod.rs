@@ -9,8 +9,6 @@
 //! version accounts, never from the service. Like the planner, it does no IO: each call returns the
 //! accounts that it needs next, or the result.
 
-use core::ops::Range;
-
 use intents_spec::invocation::execute_args::NestedView;
 use intents_spec::Address;
 
@@ -28,7 +26,7 @@ pub use error::VerifyError;
 pub use landed_call::{render_landed_call, render_review_call, LandedCall, LandedCallStep, RenderedCall};
 pub use message::{passed_steps, supplied_instructions, PassedOutputIntent, PassedStep};
 pub use movement::{MovementDirection, ReviewedMovement};
-pub use transaction::{verify_transaction, verify_transaction_labeled, verify_transaction_labeled_with_fee};
+pub use transaction::verify_transaction;
 /// A step's accounts as the verifier reads them: the fee payer, the rent payer, the two indexes,
 /// the two versions, then the recipe's accounts, with the nested intents' accounts last.
 const FEE_PAYER: usize = 0;
@@ -60,11 +58,8 @@ pub struct VerifiedTransaction {
 /// Where one intent's step is in the transaction.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VerifiedIntent {
+    /// The position of the `execute` that builds and runs the intent's instructions.
     pub verify: usize,
-    /// The `execute` that builds and runs the intent's instructions.
-    pub built: Range<usize>,
-    /// The `execute`, which every step of the transaction shares.
-    pub segment: Range<usize>,
     /// For a shielded recipe, the spend that the intent requires. `execute` limits the built
     /// instructions to the pool, and the notes inside them are hidden, so only a signer that knows
     /// their plaintext can check them against this.
@@ -88,7 +83,6 @@ struct DecodedVerify<'t> {
     /// The instructions of a remote or a shielded recipe, as `IndexedInstructions` over the recipe's
     /// accounts.
     supplied: &'t [u8],
-    segment: Range<usize>,
     recipe_accounts: RecipeAccounts,
 }
 

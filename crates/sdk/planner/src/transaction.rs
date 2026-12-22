@@ -132,7 +132,7 @@ impl Transaction {
         unique(core::iter::once(self.fee_payer).chain(signers))
     }
 
-    pub(crate) fn fee(&self) -> u64 {
+    pub fn fee(&self) -> u64 {
         let signatures = u64::try_from(self.signers().len()).unwrap_or(u64::MAX);
 
         estimated_fee(signatures, self.priority_fee_lamports)

@@ -1,8 +1,6 @@
 use anchor_v2_testing::litesvm::LiteSVM;
 
-use intents_planner::{
-    verify_transaction_labeled, AccountMap, Transaction, VerifiedTransaction, VerifyError, VerifyStep,
-};
+use intents_planner::{verify_transaction, AccountMap, Transaction, VerifiedTransaction, VerifyError, VerifyStep};
 
 use crate::fetch;
 /// Verifies `transaction` as a signer does, answering each fetch from `svm`. The signer knows no
@@ -30,7 +28,7 @@ pub fn verify_labeled(
     let mut accounts = AccountMap::default();
 
     loop {
-        match verify_transaction_labeled(transaction, &accounts, known, book)? {
+        match verify_transaction(transaction, &accounts, known, book, transaction.fee())? {
             VerifyStep::Fetch(addresses) => {
                 let fetched = addresses.iter().map(|address| fetch(svm, address)).collect();
                 accounts.insert_fetched(&addresses, fetched);

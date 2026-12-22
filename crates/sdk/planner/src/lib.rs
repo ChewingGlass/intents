@@ -109,10 +109,9 @@ pub use shielded::{ShieldedCall, ShieldedCircuit, ShieldedLeg, ShieldedNote, Shi
 pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
 pub use transaction::{estimated_fee, Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM};
 pub use verifier::{
-    passed_steps, render_landed_call, render_review_call, supplied_instructions, verify_transaction,
-    verify_transaction_labeled, verify_transaction_labeled_with_fee, LandedCall, LandedCallStep, MovementDirection,
-    PassedOutputIntent, PassedStep, RenderedCall, ReviewedMovement, VerifiedIntent, VerifiedTransaction, VerifyError,
-    VerifyStep,
+    passed_steps, render_landed_call, render_review_call, supplied_instructions, verify_transaction, LandedCall,
+    LandedCallStep, MovementDirection, PassedOutputIntent, PassedStep, RenderedCall, ReviewedMovement, VerifiedIntent,
+    VerifiedTransaction, VerifyError, VerifyStep,
 };
 
 pub use output_intent::IndexedInstructionsWriter;

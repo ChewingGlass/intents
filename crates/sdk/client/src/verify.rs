@@ -5,8 +5,7 @@
 use std::fmt;
 
 use intents_planner::{
-    estimated_fee, verify_transaction_labeled_with_fee, AccountMap, Transaction, VerifiedIntent, VerifiedTransaction,
-    VerifyStep,
+    estimated_fee, verify_transaction, AccountMap, Transaction, VerifiedIntent, VerifiedTransaction, VerifyStep,
 };
 use intents_spec::Address;
 
@@ -189,7 +188,7 @@ impl VerificationAccounts<'_> {
         let mut accounts = AccountMap::default();
 
         for _ in 0..MAX_FETCH_ROUNDS {
-            match verify_transaction_labeled_with_fee(transaction, &accounts, known, book, fee)? {
+            match verify_transaction(transaction, &accounts, known, book, fee)? {
                 VerifyStep::Fetch(addresses) => accounts.insert_fetched(&addresses, self.read(&addresses)?),
                 VerifyStep::Done(verified) => return Ok(*verified),
             }
@@ -217,7 +216,7 @@ mod tests {
     use super::*;
 
     fn verified(intents: usize, unverified: Vec<usize>) -> VerifiedTransaction {
-        let intent = VerifiedIntent { verify: 1, built: 2..3, segment: 1..4, spend: None };
+        let intent = VerifiedIntent { verify: 1, spend: None };
 
         VerifiedTransaction { message: "transfer".to_owned(), intents: vec![intent; intents], unverified }
     }

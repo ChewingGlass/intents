@@ -12,31 +12,13 @@ use super::{
     DecodedVerify, Part, Rendered, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep, RECIPE_ACCOUNTS,
     RENT_PAYER,
 };
+
 /// Verifies `transaction` against `chain`, which holds the accounts that earlier steps asked for.
 /// `known` holds the intents that the caller knows, such as the ones of its plan request. A private
 /// intent goes onchain with its private inputs blanked, so the message renders from the one of
-/// `known` that blanks to the onchain bytes.
+/// `known` that blanks to the onchain bytes. Each message prints the labels of `book`, as the
+/// planner renders them (`crate::labels`), and states `fee_lamports` as the network fee.
 pub fn verify_transaction<C: Chain>(
-    transaction: &Transaction,
-    chain: &C,
-    known: &[&[u8]],
-) -> Result<VerifyStep, VerifyError> {
-    verify_transaction_labeled(transaction, chain, known, None)
-}
-
-/// [`verify_transaction`] for a signer with a book: each message prints the book's labels, as the
-/// planner renders them (`crate::labels`).
-pub fn verify_transaction_labeled<C: Chain>(
-    transaction: &Transaction,
-    chain: &C,
-    known: &[&[u8]],
-    book: Option<&Address>,
-) -> Result<VerifyStep, VerifyError> {
-    verify_transaction_labeled_with_fee(transaction, chain, known, book, transaction.fee())
-}
-
-/// Verifies a transaction with the fee estimate calculated from its message header.
-pub fn verify_transaction_labeled_with_fee<C: Chain>(
     transaction: &Transaction,
     chain: &C,
     known: &[&[u8]],
@@ -168,7 +150,7 @@ impl<'t> TransactionReview<'t> {
         let parts: Vec<MessagePart> = rendered.iter().map(|record| record.part.part.clone()).collect();
         let header = MessageHeader { cluster: cluster.as_ref(), fee_lamports };
 
-        let in_segment = |position: &usize| self.verifies.iter().any(|verify| verify.segment.contains(position));
+        let in_segment = |position: &usize| self.verifies.iter().any(|verify| verify.position == *position);
         let unverified = (0..self.transaction.instructions.len())
             .filter(|position| !in_segment(position))
             .filter(|position| {
@@ -182,8 +164,6 @@ impl<'t> TransactionReview<'t> {
                 .into_iter()
                 .map(|CheckedPart { verify, part }| VerifiedIntent {
                     verify: verify.position,
-                    built: verify.segment.clone(),
-                    segment: verify.segment.clone(),
                     spend: part.shielded.map(|shielded| shielded.spend),
                 })
                 .collect(),

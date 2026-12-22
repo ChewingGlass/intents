@@ -63,12 +63,10 @@ fn renders_the_message_of_a_plan_of_two_intents() {
     let verified = verify(&setup.svm, &plan.transaction).unwrap();
 
     assert_eq!(verified.message, plan.message);
-    let verified_spans: Vec<_> = verified.intents.iter().map(|intent| intent.built.clone()).collect();
-    let planned_spans: Vec<_> = plan.intents.iter().map(|intent| intent.span.clone()).collect();
-    assert_eq!(verified_spans, planned_spans);
     // One `execute` holds both transfers.
     assert_eq!(verified.intents.iter().map(|intent| intent.verify).collect::<Vec<_>>(), [0, 0]);
-    assert_eq!(verified.intents.last().map(|intent| intent.segment.end), Some(plan.transaction.instructions.len()));
+    assert_eq!(plan.intents.iter().map(|intent| intent.span.clone()).collect::<Vec<_>>(), [0..1, 0..1]);
+    assert_eq!(plan.transaction.instructions.len(), 1);
     assert!(verified.unverified.is_empty());
 }
 

@@ -5,8 +5,7 @@ use intents_chain::{CachedRpc, Freshness};
 use intents_client::message::{read_transaction, LookupTable, WireMessage};
 use intents_client::{json as plan_json, remote};
 use intents_planner::{
-    verify_transaction_labeled, AccountMap, ProviderSignature, RemoteAnswer, VerifiedProvider, VerifiedTransaction,
-    VerifyStep,
+    verify_transaction, AccountMap, ProviderSignature, RemoteAnswer, VerifiedProvider, VerifiedTransaction, VerifyStep,
 };
 use intents_spec::Address;
 use serde_json::{json, Value};
@@ -101,7 +100,7 @@ async fn verified(
     let known: Vec<&[u8]> = known.iter().map(Vec::as_slice).collect();
 
     for _ in 0..MAX_VERIFY_ROUNDS {
-        match verify_transaction_labeled(transaction, &accounts, &known, book)? {
+        match verify_transaction(transaction, &accounts, &known, book, transaction.fee())? {
             VerifyStep::Fetch(addresses) => {
                 let fetched = chain.accounts(&addresses, Freshness::Live).await?;
                 accounts.insert_fetched(&addresses, fetched);

@@ -7,8 +7,6 @@ import type { VerifiedIntent, VerifiedTransaction } from "#/types";
 
 const INTENT: VerifiedIntent = {
   verify: 1,
-  built: { start: 2, end: 3 },
-  segment: { start: 1, end: 4 },
   spend: null,
 };
 const PROVEN: VerifiedTransaction = { message: "transfer", intents: [INTENT], unverified: [] };

@@ -93,7 +93,7 @@ pub(crate) fn verify_decoded(
     let known: Vec<&[u8]> = known.iter().map(Vec::as_slice).collect();
     let fee = decoded.wire.estimated_fee(decoded.transaction.priority_fee_lamports);
 
-    match intents_planner::verify_transaction_labeled_with_fee(&decoded.transaction, &accounts, &known, book, fee)
+    match intents_planner::verify_transaction(&decoded.transaction, &accounts, &known, book, fee)
         .map_err(StepError::Verify)?
     {
         VerifyStep::Fetch(addresses) => Ok(Step::Fetch(addresses)),
