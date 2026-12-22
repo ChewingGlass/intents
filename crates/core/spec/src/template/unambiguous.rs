@@ -6,11 +6,12 @@
 //! values and optional segments, and `publish` checks them again. A nested block starts on a new
 //! line and ends the template.
 
+use crate::implementation::input_is_checked;
 use crate::template::text::is_token_byte;
 use crate::template::Parts;
 use crate::{
-    AppliesKind, BaseType, CheckedInputs, Implementation, InputSchema, Interface, Placeholder, SpecError, Template,
-    TemplatePart, ValueRef, ValueType,
+    AppliesKind, BaseType, Implementation, InputSchema, Interface, Placeholder, SpecError, Template, TemplatePart,
+    ValueRef, ValueType,
 };
 
 /// How a placeholder's value prints in a message.
@@ -120,8 +121,9 @@ pub fn check_message(interface: Interface<'_>, implementation: Implementation<'_
     let template = implementation.message().map_err(Ambiguity::Template)?;
     let applies = implementation.applies_checks().map_err(Ambiguity::Template)?;
     let schema = InputSchema::new(interface, implementation);
-    let required = CheckedInputs::of(applies, &[AppliesKind::InputPresent]);
-    let present = |value: ValueRef| value.input_ref().is_some_and(|input| required.contains(input));
+    let present = |value: ValueRef| {
+        value.input_ref().is_some_and(|input| input_is_checked(applies, &[AppliesKind::InputPresent], input))
+    };
 
     check(template, |placeholder| Slot::of(&schema, placeholder, present))
 }

@@ -66,10 +66,9 @@ pub use chain::account::{account_fixed, account_fixed_mut};
 pub use circuit::{Circuit, ProofSystem};
 pub use error::SpecError;
 pub use implementation::{
-    key_fits_after_tag, kind_name_fits, AccountPosition, AddressSource, Applies, AppliesKind, CheckedInputs,
-    ComputeNode, Encoding, Implementation, LandedSource, NameAddress, RecipeKind, Runs, Segment, ShieldedEntry,
-    ShieldedProtocol, StatedSigners, KEY_BYTES, MAX_DISCRIMINATOR_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES,
-    MAX_TAG_BYTES,
+    key_fits_after_tag, kind_name_fits, AccountPosition, AddressSource, Applies, AppliesKind, ComputeNode, Encoding,
+    Implementation, LandedSource, NameAddress, RecipeKind, Runs, Segment, ShieldedEntry, ShieldedProtocol,
+    StatedSigners, KEY_BYTES, MAX_DISCRIMINATOR_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{BinaryNode, BinaryOp};

@@ -22,7 +22,8 @@ mod validate;
 mod view;
 
 pub use account::AddressSource;
-pub use applies::{Applies, AppliesKind, AppliesV1, CheckedInputs, Discriminator, MAX_DISCRIMINATOR_BYTES};
+pub(crate) use applies::input_is_checked;
+pub use applies::{Applies, AppliesKind, AppliesV1, Discriminator, MAX_DISCRIMINATOR_BYTES};
 #[cfg(not(target_os = "solana"))]
 pub use compute::{BinaryNode, BinaryOp};
 pub use compute::{ComputeNode, ComputeNodeV1};
