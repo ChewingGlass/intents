@@ -5,7 +5,7 @@
 //! passes, and its value is not counted.
 
 use anchor_lang::prelude::*;
-use anchor_lang::{AccountCursor, TryAccounts};
+use anchor_lang::AccountCursor;
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::registry::guard_hook::{AfterClaim, BeforeClaim, GUARD_AFTER_V2, GUARD_BEFORE_V2};
 
@@ -22,7 +22,6 @@ pub mod state;
 pub use breaker::interface_key;
 pub use code::{CloseAuthority, MintMode, TokenKind};
 pub use error::GuardError;
-use hook::Hook;
 use instructions::*;
 use state::ConfigV1;
 
@@ -49,13 +48,19 @@ pub const CANCEL: &[u8; 8] = b"ScopeCan";
 /// Sends an instruction to its handler by the opcode at the start of its data.
 pub fn route(program_id: &Address, cursor: &mut AccountCursor, data: &[u8], accounts: usize) -> Result<()> {
     require!(program_id == &ID, ProgramError::IncorrectProgramId);
-    let (opcode, data) = data.split_first_chunk().ok_or(ProgramError::InvalidInstructionData)?;
+    let (opcode, next) = data.split_first_chunk().ok_or(ProgramError::InvalidInstructionData)?;
 
-    match (opcode, data) {
+    match (opcode, next) {
+        (&GUARD_BEFORE_V2, _) => run_handler::<GuardBefore, _>(program_id, cursor, data, accounts, |ctx, ()| {
+            guard_before(ctx, &BeforeClaim::parse(data).map_err(|_| ProgramError::InvalidInstructionData)?)
+        }),
+        (&GUARD_AFTER_V2, _) => run_handler::<GuardAfter, _>(program_id, cursor, data, accounts, |ctx, ()| {
+            guard_after(ctx, &AfterClaim::parse(data).map_err(|_| ProgramError::InvalidInstructionData)?)
+        }),
         (CONFIGURE, next) => run_handler::<Configure, _>(program_id, cursor, next, accounts, |ctx, ()| {
             configure(ctx, ConfigV1::parse(next)?)
         }),
-        (REGISTER, []) => run_handler::<Register, _>(program_id, cursor, data, accounts, |ctx, ()| register(ctx)),
+        (REGISTER, []) => run_handler::<Register, _>(program_id, cursor, next, accounts, |ctx, ()| register(ctx)),
         (SCHEDULE, args) => run_handler::<Schedule, _>(program_id, cursor, args, accounts, |ctx, ()| {
             schedule(ctx, ScheduleArgs::parse(args)?)
         }),
@@ -64,33 +69,4 @@ pub fn route(program_id: &Address, cursor: &mut AccountCursor, data: &[u8], acco
         }),
         _ => Err(ProgramError::InvalidInstructionData),
     }
-}
-
-/// Whether the instruction is a hook of the registry. The entrypoint gives a hook its accounts as one
-/// slice, which pinocchio's parser fills faster than Anchor's cursor.
-#[cfg_attr(not(target_os = "solana"), allow(dead_code, reason = "only the SBF entrypoint routes hooks"))]
-pub(crate) fn is_hook(data: &[u8]) -> bool {
-    data.starts_with(&GUARD_BEFORE_V2) || data.starts_with(&GUARD_AFTER_V2)
-}
-
-/// Sends a hook of the registry to its handler. The registry calls both hooks in every guarded call.
-/// The hook handlers are not public, so the compiler inlines them here. Public handlers cost about 100
-/// CU more per hook.
-#[cfg_attr(not(target_os = "solana"), allow(dead_code, reason = "only the SBF entrypoint routes hooks"))]
-pub(crate) fn route_hook(program_id: &Address, accounts: &mut [AccountView], data: &[u8]) -> Result<()> {
-    require!(program_id == &ID, ProgramError::IncorrectProgramId);
-
-    if data.starts_with(&GUARD_BEFORE_V2) {
-        let claim = BeforeClaim::parse(data).map_err(|_| ProgramError::InvalidInstructionData)?;
-        let mut hook = Hook::<GuardBefore>::load(program_id, accounts)?;
-        guard_before(&mut hook.accounts, hook.remaining, &claim)?;
-
-        return hook.accounts.exit_accounts(data);
-    }
-
-    let claim = AfterClaim::parse(data).map_err(|_| ProgramError::InvalidInstructionData)?;
-    let mut hook = Hook::<GuardAfter>::load(program_id, accounts)?;
-    guard_after(&mut hook.accounts, hook.remaining, &claim)?;
-
-    hook.accounts.exit_accounts(data)
 }

@@ -4,27 +4,11 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use anchor_lang::TryAccounts;
 use bytemuck::Zeroable;
 use intents_spec::registry::guard_hook::GuardClaimHeadV2;
 
 use crate::holdings::HoldingReader;
 use crate::state::{address, Holding, MAX_TRACKED};
-
-/// A hook's declared accounts, and the accounts after them.
-pub struct Hook<'a, T> {
-    pub accounts: T,
-    pub remaining: &'a [AccountView],
-}
-
-impl<'a, T: TryAccounts> Hook<'a, T> {
-    pub fn load(program_id: &Address, views: &'a [AccountView]) -> Result<Self> {
-        let (declared, remaining) = views.split_at_checked(T::HEADER_SIZE).ok_or(ProgramError::NotEnoughAccountKeys)?;
-        let (accounts, _, _) = T::try_accounts(program_id, declared, &[])?;
-
-        Ok(Self { accounts, remaining })
-    }
-}
 
 #[allow(clippy::disallowed_types, reason = "a wallet that any program can own, whose value the hook measures")]
 pub type MeasuredWallet = UncheckedAccount;
