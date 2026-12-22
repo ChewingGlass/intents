@@ -7,18 +7,17 @@ use super::*;
 use crate::{Index, EXECUTE};
 
 fn step<'a>(
-    fields: &'a [Vec<u8>; 6],
+    fields: &'a [Vec<u8>; 5],
     rent_cap: u64,
     chain_len: u8,
     chained: Option<&'a [ChainedInputV1]>,
 ) -> StepView<'a> {
-    let [intent, outputs, bumps, builder_bumps, accounts, supplied] = fields;
+    let [intent, outputs, builder_stated, accounts, supplied] = fields;
 
     StepView {
         intent,
         outputs,
-        bumps,
-        builder_bumps,
+        builder_stated,
         rent_cap,
         accounts,
         chain_len: AccountCount::new(chain_len),
@@ -35,7 +34,7 @@ fn chained([input, step, output]: [u8; 3]) -> ChainedInputV1 {
 
 #[test]
 fn the_tail_fields_follow_the_steps_in_order() {
-    let fields = [b"i".to_vec(), Vec::new(), Vec::new(), Vec::new(), std::vec![3, 4], Vec::new()];
+    let fields = [b"i".to_vec(), Vec::new(), Vec::new(), std::vec![3, 4], Vec::new()];
     let entries = [PodU16::new(9)];
     let chain = [chained([3, 0, 1])];
     let args = ExecuteArgsView {
@@ -48,7 +47,7 @@ fn the_tail_fields_follow_the_steps_in_order() {
         labels: Some(LabelHintsView { book: Address([7; 32]), entries: &entries }),
     };
     let data = args.instruction_data().unwrap();
-    let steps_end = 8 + 4 + (4 + 1) + 3 * 4 + 8 + (4 + 2) + 1 + 4 + (4 + 1) + (1 + 4 + 3);
+    let steps_end = 8 + 4 + (4 + 1) + 2 * 4 + 8 + (4 + 2) + 1 + 4 + (4 + 1) + (1 + 4 + 3);
     let tail = &data[steps_end..];
 
     assert_eq!(&data[..8], &EXECUTE);
@@ -78,7 +77,7 @@ proptest! {
 
     #[test]
     fn written_args_read_back(
-        steps in proptest::collection::vec((proptest::array::uniform6(bytes()), any::<u64>(), any::<u8>(), chains()), 0..3),
+        steps in proptest::collection::vec((proptest::array::uniform5(bytes()), any::<u64>(), any::<u8>(), chains()), 0..3),
         times in any::<[u64; 2]>(),
         principal in proptest::option::of(any::<u8>()),
         relay_fee in proptest::option::of(any::<u64>()),

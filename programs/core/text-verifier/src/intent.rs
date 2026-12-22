@@ -16,8 +16,7 @@ use intents_vector_text::{vector_message_suffix, VectorTextError};
 use crate::account::{NonceOrVector, VectorAccount};
 use crate::instructions::VerifyAccounts;
 use crate::owner::OwnerSignature;
-use crate::registry::RegistryCheck;
-use crate::state::Leading;
+use crate::registry::{registry_tail, RegistryCheck};
 use crate::{SignatureScheme, VerifierProgram};
 
 pub fn verify<P: VerifierProgram>(
@@ -26,11 +25,8 @@ pub fn verify<P: VerifierProgram>(
     request: IntentRequest<'_>,
     owner: OwnerSignature<'_>,
 ) -> Result<()> {
-    let Leading { remaining, .. } = Leading::<P::RegistryAccounts>::read(&P::ID, verify.remaining)?;
-    let Leading { accounts, remaining } = Leading::<P::NonceAccounts>::read(&P::ID, remaining)?;
-    let nonce_or_vector = accounts.as_ref();
-    let tail = owner.accounts_after_buffer(remaining)?;
-    let vector = verify.vector;
+    let VerifyAccounts { vector, nonce_or_vector, remaining, .. } = *verify;
+    let tail = registry_tail::<P>(remaining)?;
 
     let wallet = Wallet::read(vector.address(), &vector.data()?, &P::DEPLOYMENT, P::Scheme::KEY_LEN)?;
     let shape = Shape::check(transaction, &P::DEPLOYMENT, vector.address(), nonce_or_vector.address())?;

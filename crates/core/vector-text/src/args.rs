@@ -108,11 +108,6 @@ impl<'a> VerifyData<'a> {
         Ok(Self { head, envelope: Envelope(envelope), after_envelope })
     }
 
-    /// A cancel names its signature buffer in another account slot than an intent.
-    pub fn is_cancel(&self) -> bool {
-        matches!(self.head, VerifyRequestV2::Cancel { .. } | VerifyRequestV2::RelayedCancel { .. })
-    }
-
     /// The arguments, with the signature of `signature_len` bytes at the end of the data. The text
     /// and the direct arguments fill the bytes between the envelope and the signature exactly.
     pub fn args(self, signature_len: usize) -> Result<VerifyArgs<'a>, ProgramError> {

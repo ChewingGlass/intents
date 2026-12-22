@@ -28,11 +28,6 @@ impl OwnerSignature<'_> {
 
         verify_owner::<P::Scheme>(identity.key, identity.added, self.envelope, parts, signature)
     }
-
-    /// The accounts after the nonce slot, without the signature buffer that starts them.
-    pub fn accounts_after_buffer<'a>(&self, accounts: &'a [AccountView]) -> Result<&'a [AccountView]> {
-        accounts.get(usize::from(self.buffer.is_some())..).ok_or(ProgramError::NotEnoughAccountKeys)
-    }
 }
 
 /// Refuses a signature that the owner of the identity `identity || .. || added` did not make over

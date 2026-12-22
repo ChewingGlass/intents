@@ -590,7 +590,8 @@ borsh.
    `PAYER_RENT_PLACEHOLDER`, only in a funder slot. No instruction names the fee payer. The last
    account is the scratch account in staged mode and the rent payer in executed mode, and the result
    names the placeholder by that position.
-3. Data: the implementation's segments. `{builder.bumps}` passes the builder's bumps as a borsh `Vec<u8>`.
+3. Data: the implementation's segments. `{builder.bumps}` passes the stated bytes as a borsh `Vec<u8>`:
+   the count of the signing accounts, then the choices that the builder recorded with `stated`.
 
 | Mode | When | Result |
 | :-- | :-- | :-- |
@@ -618,12 +619,10 @@ pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, amount: u64, memo: 
 1. `require_accounts` returns `None` when the caller did not pass the accounts, and `finish` then
    writes `MoreAccounts`. In executed mode a missing account is an error.
 2. `refuse(code, message)` writes `Refused` in staged mode and fails in executed mode.
-3. `program_address` and `associated_token_address` search for the canonical bump in staged mode,
-   and `Ready` returns the bumps in order. In executed mode each takes the next stated bump, with the
-   canonical check of 4.6. A missing, non-canonical, or left-over bump fails the builder. The search
-   is in the `offchain` module, which does not compile for Solana.
-4. `stated(chosen)` records a choice that the build makes from live state in the same bytes as the
-   bumps, and returns the planner's bytes in executed mode, so the executed build makes the same choice.
+3. `program_address` and `associated_token_address` search for the canonical bump in both modes.
+4. `stated(chosen)` records a choice that the build makes from live state, and returns the planner's
+   bytes in executed mode, so the executed build makes the same choice. A missing or left-over byte
+   fails the builder.
    The planner states the bytes, so a builder checks them against live state and uses them only for
    a choice that another program checks. The Orca builder states the tick array that holds the price
    when the plan is made. It names five arrays around it, and refuses once the price is more than one
@@ -655,7 +654,7 @@ pub const RESULT_REFUSED: u8 = 3;
 pub const PAYER_RENT_PLACEHOLDER: [u8; 32] = *b"intents/payer/rent\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
 
 #[repr(C)] pub struct ResultPointerV1 { pub kind: u8, pub account_index: u8, pub offset: PodU32, pub len: PodU32 }
-#[repr(C)] pub struct ReadyHeaderV1 { pub num_instructions: u8, pub num_signers: u8, pub outputs_len: PodU16, pub num_bumps: u8 }
+#[repr(C)] pub struct ReadyHeaderV1 { pub num_instructions: u8, pub num_signers: u8, pub outputs_len: PodU16, pub num_stated: u8 }
 #[repr(C)] pub struct InstructionHeaderV1 { pub program: [u8; 32], pub num_accounts: u8, pub data_len: PodU16 }
 #[repr(C)] pub struct AccountMetaV1 { pub address: [u8; 32], pub role: u8 }
 #[repr(C)] pub struct BuiltHeaderV1 { pub kind: u8, pub outputs_len: PodU16, pub stated_len: PodU16, pub inline_count: u8 }
@@ -663,7 +662,7 @@ pub const PAYER_RENT_PLACEHOLDER: [u8; 32] = *b"intents/payer/rent\0\0\0\0\0\0\0
 
 | Result | Bytes |
 | :-- | :-- |
-| `Ready` | Header, the outputs in borsh, 32 bytes for each signer, one byte for each bump, then the instruction section: for each instruction, its header, its `AccountMetaV1` entries, and its data |
+| `Ready` | Header, the outputs in borsh, 32 bytes for each signer, the stated bytes, then the instruction section: for each instruction, its header, its `AccountMetaV1` entries, and its data |
 | `MoreAccounts` | A count, then 32 bytes for each address. At most 4 rounds and 64 accounts. |
 | `Refused` | Code length, message length, the code, and the message |
 
@@ -833,9 +832,6 @@ one operation:
    such as a Whirlpool deposit's plan price.
 5. The relay fee is one SOL transfer from the vault to the fee payer that the text names.
 6. The order of the accounts changes nothing that the registry compares.
-
-History renders a text that states `Commitment v1:` with the rules from before quotes. It renders a
-text from before that line with the legacy rules when only they match the owner's signature.
 
 **CLI signing assurance.** A provider simulation can become stale before settlement.
 The signer supplies the original request independently of the plan and opts into simulation-only signing with a local flag.
@@ -1039,8 +1035,8 @@ change what a step runs.
   each address once. The `accounts` of a step are positions in them: the two indexes, the two
   versions, the implementation's accounts, a builder's extra accounts, and the program data accounts
   of a pinned builder.
-- Step: the intent, the outputs, the bumps of the implementation and of the builder, the rent cap, the
-  positions, and the supplied instructions of a remote or shielded recipe.
+- Step: the intent, the outputs, the bytes stated to the builder, the rent cap, the positions,
+  and the supplied instructions of a remote or shielded recipe.
 - Call: the steps, the expiry and the start of the window, the principal, the relay fee, the guard
   accounts, and the label hints. Only `check_render_v1` and `check_direct_v1` read the start of the
   window and the label hints (4.7).
@@ -1054,11 +1050,13 @@ change what a step runs.
 4. Program recipe: it calls the builder in executed mode with the rent payer, and takes the
    instructions that the builder returns. Each output that the implementation binds must be the
    address of its account.
-5. Remote or shielded recipe: it takes the instructions that the step supplies, and checks each
-   program against `invokesOnly` (4.16). No other recipe can supply instructions.
+5. Remote or shielded recipe: it takes the instructions that the step supplies. No other recipe can
+   supply instructions.
 6. The outputs equal the outputs that the step states.
-7. An instruction calls only a program of the implementation's address table, System, Token,
-   Token-2022, or the associated token account program. Only a trusted build emits an administration
+7. An instruction calls only a program that every `invokesOnly` of the implementation lists. A
+   static or program recipe with no `invokesOnly` calls only a program of its address table, System,
+   Token, Token-2022, or the associated token account program. A remote or shielded recipe must state
+   `invokesOnly` (4.16). Only a trusted build emits an administration
    instruction of the registry (4.10), and no build emits one that checks or runs intents. No
    instruction names the PDA that signs for a guard hook or the builder's result account.
 8. A signer of an instruction is a signer input that signs the transaction, a payer, or a new account.
@@ -1073,11 +1071,10 @@ is a transfer from the principal to the fee payer after those hooks.
 
 A state change between `prepare` and landing can fail the transaction.
 
-**Bumps.** Only the canonical bump is supported, and the plan states the bump of each PDA and ATA.
-The registry derives each address with one SHA-256, and checks that the hash is off the curve and
-that the hash of each higher bump is on it, about one extra pair. Any other bump fails the plan, and
-the signer's verifier refuses it (`NonCanonicalBump`). A search costs 1,500 compute units for each
-bump that it tries.
+**Bumps.** Only the canonical bump is supported, and no plan states one. The registry searches for
+the bump of each PDA and ATA, with one SHA-256 and one curve check for each bump that it tries, about
+two on average. Both are syscalls that cost far less than the 1,500 compute units of the runtime's
+address syscall.
 
 **Signer.** A signer renders the message from the transaction and the
 registry, never from the service. The planner's `verify_transaction` does it with no IO,
@@ -1506,7 +1503,7 @@ intent:
 
 ```
 vault transaction message
-  registry.execute   one step: the intent, its outputs, bumps, rent cap and accounts
+  registry.execute   one step: the intent, its outputs, stated bytes, rent cap and accounts
                      expires_at
 ```
 

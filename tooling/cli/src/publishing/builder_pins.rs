@@ -8,7 +8,7 @@ use intents_registry_client::builder_program_data_address;
 use intents_spec::builder::pin::BuilderPin;
 use intents_spec::chain::loader::program_data_slot;
 use intents_spec::wire::DocumentKind;
-use intents_spec::{Address, AddressSource, Implementation, RecipeKind, Runs};
+use intents_spec::{Address, Implementation, RecipeKind, Runs};
 
 use crate::tree::Kind;
 
@@ -101,15 +101,5 @@ fn direct_builder(implementation: &CompiledImplementation) -> Result<Option<Addr
         return Ok(None);
     }
 
-    static_program(&view)
-        .map(Some)
-        .ok_or_else(|| format!("{}: the recipe names its builder by no static address", implementation.id))
-}
-
-fn static_program(view: &Implementation<'_>) -> Option<Address> {
-    let call = view.instructions().ok()?.first()?;
-    let program = view.accounts().ok()?.get(usize::from(call.program))?.address().ok()?;
-    let AddressSource::Static { address, .. } = program else { return None };
-
-    view.implementation_addresses().ok()?.get(usize::from(address)).copied()
+    view.builder().copied().map(Some).map_err(failed)
 }

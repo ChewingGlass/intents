@@ -8,7 +8,7 @@ use crate::nested::{NestedText, NestingStep};
 use crate::plan::organization;
 use crate::shielded::{self};
 use crate::PlanError;
-use intents_render::{Column, MessagePart, Name, NameSource, Values};
+use intents_render::{Column, MessagePart, Name, Values};
 
 use super::decode::{account, decode, document, indexed_instructions};
 use super::{
@@ -22,7 +22,6 @@ pub(super) struct Labeled<'l> {
     pub(super) signers: &'l [Address],
     /// The entries of the book that a registry check names. A registry check prints only these.
     pub(super) hints: Option<&'l [u16]>,
-    pub(super) column: Column,
 }
 
 impl Labeled<'_> {
@@ -34,22 +33,10 @@ impl Labeled<'_> {
             Some(hints) => hints.iter().filter_map(|hint| book.get(usize::from(*hint)).cloned()).collect(),
         };
 
-        let owner = self
-            .book
-            .filter(|_| self.column == Column::LegacyMessage)
-            .and_then(|book| crate::labels::book_owner(book, self.signers))
-            .map(|owner| Name {
-                address: owner,
-                label: "your vault".to_owned(),
-                source: NameSource::SignersBook { owner },
-            });
-
-        Ok(owner.into_iter().chain(entries).chain(own_names(recipe, chain)?).collect())
+        Ok(entries.into_iter().chain(own_names(recipe, chain)?).collect())
     }
 }
 
-/// The intent's part of the message, rendered from the documents in the version accounts and the
-/// whole intent.
 /// Takes the implementation's accounts from the instruction of a landed call. A derived recipe
 /// resolves them from the chain.
 pub(super) fn state_recipe_accounts(recipe: &mut Recipe<'_>, verify: &DecodedVerify<'_>) -> Result<(), VerifyError> {
@@ -58,11 +45,13 @@ pub(super) fn state_recipe_accounts(recipe: &mut Recipe<'_>, verify: &DecodedVer
         RecipeAccounts::Landed => {
             let landed: Vec<Address> = verify.accounts.iter().skip(RECIPE_ACCOUNTS).map(|meta| meta.address).collect();
 
-            recipe.state_landed_accounts(&landed, verify.bumps).map_err(|error| PlanError::from(error).into())
+            recipe.state_landed_accounts(&landed).map_err(|error| PlanError::from(error).into())
         }
     }
 }
 
+/// The intent's part of the message, rendered from the documents in the version accounts and the
+/// whole intent.
 pub(super) fn part<C: Chain>(
     verify: &DecodedVerify<'_>,
     whole: Option<&[u8]>,
@@ -93,17 +82,13 @@ pub(super) fn part<C: Chain>(
         return Ok(Part::Missing(missing.addresses().copied().collect()));
     }
 
-    if recipe.bumps().map_err(PlanError::from)?.as_slice() != verify.bumps {
-        return Err(VerifyError::NonCanonicalBump(verify.position));
-    }
-
     if let Some(book) = book.filter(|book| chain.account(book).is_none()) {
         return Ok(Part::Missing(vec![*book]));
     }
 
     let names = labeled.names(chain, &recipe)?;
     let nesting = NestingStep { recipe: &recipe, outputs: verify.outputs, calls: &verify.nested };
-    let nested = match nesting.text(chain, &names, labeled.column)? {
+    let nested = match nesting.text(chain, &names, Column::Message)? {
         NestedText::Missing(addresses) => return Ok(Part::Missing(addresses)),
         NestedText::Rendered(nested) => nested.text,
     };
@@ -128,8 +113,7 @@ pub(super) fn part<C: Chain>(
     }
 
     let publisher = recipe.implementation().id().publisher;
-    let message =
-        values.transaction_part(&organization(chain, &publisher)?, labeled.column).map_err(PlanError::from)?;
+    let message = values.transaction_part(&organization(chain, &publisher)?).map_err(PlanError::from)?;
     recipe_part(&recipe, chain, message, verify.rent_cap)
 }
 

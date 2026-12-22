@@ -110,22 +110,6 @@ impl<'a> Documents<'a> {
         Ok(HeldInput { declaration: field.declaration, bytes, position: field.position })
     }
 
-    /// The accounts of the implementation that are program addresses, PDAs and ATAs, in implementation order.
-    pub(crate) fn program_addresses(&self) -> Result<crate::resolve::AccountSet, EngineError> {
-        let accounts = self.implementation.accounts()?;
-
-        accounts.iter().zip((0u8..).map(Index::new)).try_fold(
-            crate::resolve::AccountSet::default(),
-            |mut set, (account, index)| {
-                if matches!(account.address()?, AddressSource::Pda { .. } | AddressSource::Ata { .. }) {
-                    set.insert(index);
-                }
-
-                Ok(set)
-            },
-        )
-    }
-
     fn check_implements(&self) -> Result<(), EngineError> {
         let implements = self.implementation.implements();
         let interface = self.interface.id();

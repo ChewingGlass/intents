@@ -128,13 +128,7 @@ impl<'a> Interface<'a> {
         let bit = |index: u8| 1u64.checked_shl(u32::from(index)).unwrap_or(0);
         let shown = self.display()?.placeholders().fold(0, |shown, placeholder| match placeholder {
             Ok(Placeholder::Input(index)) => shown | bit(u8::from(index)),
-            Ok(
-                Placeholder::ImplementationInput(_)
-                | Placeholder::Output(_)
-                | Placeholder::Payer(_)
-                | Placeholder::Account(_),
-            )
-            | Err(_) => shown,
+            Ok(Placeholder::ImplementationInput(_) | Placeholder::Output(_)) | Err(_) => shown,
         });
         let sourced = self.input_sources()?.iter().fold(0, |sourced, entry| sourced | bit(entry.input.into()));
 

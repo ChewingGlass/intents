@@ -70,11 +70,10 @@
 //! - [`account::is_uninitialized`] and [`token::token_slot`] tell an account that a program has not created yet
 //!   from one that it has, by the owner and the data. An address that holds only lamports is not
 //!   created yet, because a create allocates and assigns over the lamports.
-//! - [`Build::program_address`] and [`Build::associated_token_address`] derive addresses. In staged
-//!   mode each searches for the canonical bump, and the result returns the bumps in order. In
-//!   executed mode each takes the next bump that the registry passes as `{builder.bumps}`, and
-//!   derives with one hash instead of a search. A bump that is missing, not canonical, or left over
-//!   fails the builder.
+//! - [`Build::program_address`] and [`Build::associated_token_address`] derive addresses with a
+//!   search for the canonical bump.
+//! - [`Build::stated`] records a choice in staged mode, and the registry passes it back in
+//!   `{builder.bumps}`. A byte that is missing or left over fails the builder.
 
 #![no_std]
 

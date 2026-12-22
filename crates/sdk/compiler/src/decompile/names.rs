@@ -187,11 +187,10 @@ fn scoped(scope: &str, names: &[String], index: u8) -> Result<String, DecompileE
 #[cfg(test)]
 mod tests {
     use super::*;
-    use intents_spec::TemplateScope;
 
     impl Names<'_> {
         fn text(&self, bytes: &[u8]) -> Result<String, DecompileError> {
-            self.template(Template::parse(bytes, TemplateScope::VALUES).map_err(|_| DecompileError::BadTemplate)?)
+            self.template(Template::parse(bytes).map_err(|_| DecompileError::BadTemplate)?)
         }
     }
 

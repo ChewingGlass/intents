@@ -5,7 +5,7 @@
 use intents_spec::wire::ReadBindings;
 use intents_spec::wire::{Index, Text};
 use intents_spec::{ImplementationInputKindV1, ImplementationSourcedInputV1, InputV1};
-use intents_spec::{Placeholder, Template, TemplateScope, ValueType};
+use intents_spec::{Placeholder, Template, ValueType};
 
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
@@ -124,7 +124,7 @@ impl Build<'_, '_> {
     /// The message prints every implementation input, so the signed text names each value. The
     /// spec refuses an implementation that hides one, and this finding says which.
     pub(super) fn check_own_inputs_printed(&mut self, message: &[u8], pointer: &str) {
-        let Ok(template) = Template::parse(message, TemplateScope::VALUES) else { return };
+        let Ok(template) = Template::parse(message) else { return };
         let printed = |index: u8| {
             template.placeholders().any(|found| found == Ok(Placeholder::ImplementationInput(Index::new(index))))
         };

@@ -9,8 +9,6 @@ use anchor_lang::prelude::*;
 use intents_vector_text::signature::SignatureLocation;
 use intents_vector_text::{Cluster, Deployment};
 
-use crate::account::NonceOrVector;
-
 extern crate alloc;
 
 pub mod account;
@@ -29,7 +27,6 @@ pub use owner::verify_owner;
 pub trait VerifierProgram: Sized {
     type Scheme: SignatureScheme;
     type RegistryAccounts: TryAccounts;
-    type NonceAccounts: TryAccounts + AsRef<NonceOrVector<Self>>;
 
     const ID: Address;
     const CLUSTER: Cluster;
@@ -70,6 +67,5 @@ pub enum Envelopes {
 #[doc(hidden)]
 pub mod __private {
     pub use intents_accounts::loader::LOADER;
-    pub use intents_vector_text::signature::{CANCEL_BUFFER_SLOT, INTENT_BUFFER_SLOT};
     pub use intents_vector_text::Cluster;
 }

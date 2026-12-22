@@ -10,7 +10,7 @@ use crate::reference::{Reference, Scope};
 use crate::suggest::closest;
 
 const PAYERS: [&str; 2] = ["fee", "rent"];
-/// `{builder.bumps}`: the canonical bumps of the builder's program addresses, in borsh.
+/// `{builder.bumps}`: the signing count, then the builder's choices, in borsh.
 /// `{builder.nestedCall}`: the stored `execute` that the step stores or approves, in borsh.
 const BUILDER: [&str; 2] = ["bumps", "nestedCall"];
 const BYTES: Shape = Shape { value_type: ValueType { base: BaseType::Bytes, array: false }, optional: false };

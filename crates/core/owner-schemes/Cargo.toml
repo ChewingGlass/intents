@@ -1,6 +1,6 @@
 [package]
 name = "intents-owner-schemes"
-description = "The signature schemes of an owner, one module for each, behind one trait"
+description = "The signature schemes of an owner, one module for each"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

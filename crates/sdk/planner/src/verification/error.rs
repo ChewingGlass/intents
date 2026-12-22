@@ -11,9 +11,6 @@ pub enum VerifyError {
     /// A step of the `execute` at this position is not whole: its supplied instructions do not
     /// decode, or its part does not render.
     BadSegment(usize),
-    /// A step of the `execute` at this position states a bump that is not the canonical bump of a
-    /// program address of its implementation.
-    NonCanonicalBump(usize),
     /// An `execute` names another fee payer than the transaction's.
     WrongFeePayer(usize),
     /// The `execute` instructions name different rent payers.
@@ -39,9 +36,6 @@ impl core::fmt::Display for VerifyError {
             Self::Plan(error) => write!(f, "{error}"),
             Self::BadExecute(position) => write!(f, "the execute at {position} does not decode"),
             Self::BadSegment(position) => write!(f, "a step of the execute at {position} is not whole"),
-            Self::NonCanonicalBump(position) => {
-                write!(f, "the execute at {position} states a bump that is not canonical")
-            }
             Self::WrongFeePayer(position) => write!(f, "the execute at {position} names another fee payer"),
             Self::PayersDiffer => f.write_str("the execute instructions name different rent payers"),
             Self::ExpiriesDiffer => f.write_str("the execute instructions name different expiries"),

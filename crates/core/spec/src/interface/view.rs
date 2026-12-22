@@ -1,7 +1,7 @@
 #[cfg(not(target_os = "solana"))]
 use super::entries::InputOrOutput;
 use super::InterfaceDoc;
-use crate::template::{Template, TemplateScope};
+use crate::template::Template;
 use crate::wire::document::{DocumentView, NamedPart, RecipePart};
 use crate::wire::DocumentIdV1;
 #[cfg(not(target_os = "solana"))]
@@ -108,7 +108,7 @@ impl<'a> Interface<'a> {
 
     /// The template for people, such as `Send {i3} {i2} to {i1}`.
     pub fn display(&self) -> Result<Template<'a>, SpecError> {
-        Ok(Template::unchecked(self.text(self.fixed().display)?, TemplateScope::VALUES))
+        Ok(Template::unchecked(self.text(self.fixed().display)?))
     }
 
     /// Whether the interface reads chain state and builds no instructions.

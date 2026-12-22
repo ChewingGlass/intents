@@ -31,10 +31,9 @@ impl<'a> DirectArgsView<'a> {
             labels: LabelHintsView::read_option(&mut cursor)?,
         };
 
-        match cursor.rest().is_empty() {
-            true => Ok(args),
-            false => Err(SpecError::LengthMismatch),
-        }
+        cursor.finish()?;
+
+        Ok(args)
     }
 
     pub fn bytes(&self) -> Result<Vec<u8>, SpecError> {
@@ -84,8 +83,7 @@ mod tests {
         let step = StepView {
             intent: b"intent",
             outputs: b"o",
-            bumps: &[254],
-            builder_bumps: &[],
+            builder_stated: &[1],
             rent_cap: 9,
             accounts: &[0, 1, 2],
             chain_len: AccountCount::new(1),

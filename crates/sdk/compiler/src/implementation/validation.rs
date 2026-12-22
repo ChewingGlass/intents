@@ -2,8 +2,7 @@ use intents_spec::template::unambiguous::{self, Ambiguity};
 use intents_spec::values::message_coverage::unprinted_inputs;
 use intents_spec::{AccountV1, PostConditionV1};
 use intents_spec::{
-    Applies, CheckKind, Implementation, Index, InputRef, Interface, Placeholder, RecipeKind, Stater, Template,
-    TemplateScope, ValueRef,
+    Applies, CheckKind, Implementation, Index, InputRef, Interface, Placeholder, RecipeKind, Stater, Template, ValueRef,
 };
 
 use crate::diagnostic::{Code, Diagnostic};
@@ -90,7 +89,7 @@ impl Build<'_, '_> {
         let interface_conditions = Interface::parse(interface).and_then(|interface| interface.post_conditions());
         let conditions = self.post_conditions.iter().chain(interface_conditions.unwrap_or_default());
         let subjects: Vec<u8> = conditions.filter_map(post_condition_subject).collect();
-        let printed: Vec<u8> = Template::parse(message, TemplateScope::VALUES)
+        let printed: Vec<u8> = Template::parse(message)
             .map(|template| {
                 let placeholders = template.placeholders().filter_map(|placeholder| match placeholder {
                     Ok(Placeholder::Input(index)) => Some(u8::from(index)),
@@ -131,7 +130,7 @@ impl Build<'_, '_> {
     /// `publish` refuses the same implementation.
     pub(super) fn check_message_coverage(&mut self, message: &[u8], interface: &[u8], pointer: &str) {
         let Ok(interface) = Interface::parse(interface) else { return };
-        let Ok(template) = Template::parse(message, TemplateScope::VALUES) else { return };
+        let Ok(template) = Template::parse(message) else { return };
         let Ok(unprinted) = unprinted_inputs(&interface, template, &self.applies) else { return };
         let unprinted: Vec<String> = unprinted
             .filter_map(|index| self.schema.inputs.get(usize::from(index)).map(|field| field.name.clone()))

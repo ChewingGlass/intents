@@ -34,21 +34,21 @@ pub struct TestStep {
 struct OwnAccounts {
     addresses: Vec<intents_spec::Address>,
     supplied: Vec<u8>,
-    bumps: crate::intents::ImplementationAccounts,
+    builder_stated: Vec<u8>,
     positions: Vec<u8>,
 }
 
 impl TestStep {
     fn own(&self, svm: &LiteSVM) -> Result<OwnAccounts, Failure> {
-        let bumps = implementation_accounts(svm, &self.documents)?;
-        let first = bumps.addresses.iter().map(spec_address).chain(self.extra_accounts.iter().copied()).collect();
+        let table = implementation_accounts(svm, &self.documents)?;
+        let first = table.addresses.iter().map(spec_address).chain(self.extra_accounts.iter().copied()).collect();
         let writer =
             IndexedInstructionsWriter::new(first, self.built.iter()).map_err(|error| failure(error.to_string()))?;
         let supplied = if self.supplied { writer.bytes } else { Vec::new() };
         let unnamed = self.message_accounts.iter().filter(|address| !writer.addresses.contains(address));
         let addresses = writer.addresses.iter().chain(unnamed).copied().collect();
 
-        Ok(OwnAccounts { addresses, supplied, bumps, positions: Vec::new() })
+        Ok(OwnAccounts { addresses, supplied, builder_stated: table.builder_stated, positions: Vec::new() })
     }
 
     fn chain_len(&self, svm: &LiteSVM) -> Result<u8, Failure> {
@@ -77,8 +77,7 @@ impl PositionedStep {
         registry::StepArgs {
             intent: &self.intent,
             outputs: &[],
-            bumps: &self.own.bumps.bumps,
-            builder_bumps: &self.own.bumps.builder_bumps,
+            builder_stated: &self.own.builder_stated,
             rent_cap: self.rent_cap,
             accounts: &self.own.positions,
             chain_len: registry::intent_args::AccountCount::new(self.chain_len),
@@ -132,8 +131,7 @@ impl BundleAccounts {
         Ok(registry::StepArgs {
             intent: &step.documents.intent,
             outputs: &[],
-            bumps: &own.bumps.bumps,
-            builder_bumps: &own.bumps.builder_bumps,
+            builder_stated: &own.builder_stated,
             rent_cap: step.rent_cap,
             accounts: &own.positions,
             chain_len: registry::intent_args::AccountCount::new(step.chain_len(svm)?),
@@ -336,6 +334,25 @@ impl Transfer {
     pub fn send(&mut self, plan: &Plan) -> Result<(), Failure> {
         send_plan(&mut self.svm, plan, &[&self.fee_payer, &self.from]).map(|_| ())
     }
+}
+
+/// The implementation's address table holds the System program, and its `invokesOnly` does not. The
+/// planner refuses the plan, so the step states the transfer itself.
+#[test]
+fn execute_refuses_a_static_call_that_invokes_only_does_not_list() {
+    let memo_only = definitions::SYSTEM_TRANSFER.replace(
+        r#""postConditions": ["#,
+        r#""postConditions": [{ "invokesOnly": ["MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"] },"#,
+    );
+    let mut setup = Transfer::new(Box::leak(memo_only.into_boxed_str())).unwrap();
+    let text = setup.intent("system.token.transfer", &system_program(), SOL);
+    let transfer = crate::intents::system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
+    let step = setup.supplied_step(&text, vec![transfer], false).unwrap();
+    let bundle = setup.bundle(&[step]).unwrap();
+
+    let failed = setup.send(&bundle).unwrap_err();
+
+    assert!(failed.is(RegistryError::ProgramNotListed), "{failed}");
 }
 
 #[test]

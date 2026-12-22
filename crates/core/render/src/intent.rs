@@ -151,28 +151,24 @@ pub fn printable(bytes: &[u8]) -> Result<&str, RenderError> {
 impl<C: Chain> Values<'_, '_, C> {
     /// The organization name comes from its registry account. The implementation fixes the interface.
     pub fn message(&self, organization: &str) -> Result<MessagePart, RenderError> {
-        self.message_in(organization, Column::Message)
-    }
-
-    pub fn message_in(&self, organization: &str, column: Column) -> Result<MessagePart, RenderError> {
-        self.part(organization, column, Place::Top)
+        self.part(organization, Place::Top)
     }
 
     /// The part of a nested intent, whose [`MessagePart::nested_text`] an outer message prints. Its
     /// id is the publisher's name in `publishers`, and the name and version of the implementation.
-    pub fn nested_part(&self, publishers: &[Publisher], column: Column) -> Result<MessagePart, RenderError> {
+    pub fn nested_part(&self, publishers: &[Publisher]) -> Result<MessagePart, RenderError> {
         let implementation = self.recipe.implementation();
         let organization = Publisher::name_of(publishers, &implementation.id().publisher)?;
 
-        self.part(organization, column, Place::Nested)
+        self.part(organization, Place::Nested)
     }
 
-    fn part(&self, organization: &str, column: Column, place: Place) -> Result<MessagePart, RenderError> {
+    fn part(&self, organization: &str, place: Place) -> Result<MessagePart, RenderError> {
         let implementation = self.recipe.implementation();
         let message = implementation.message()?;
         self.check_chained_printed(message)?;
 
-        let outcome = self.render(message, column)?;
+        let outcome = self.render(message, Column::Message)?;
         let checks = checked_text(*implementation, place)?;
 
         Ok(MessagePart {
@@ -186,17 +182,16 @@ impl<C: Chain> Values<'_, '_, C> {
 
     /// The part of a transaction's text, with the payers that its `Rent:` and `Fee:` lines name.
     #[cfg(not(target_os = "solana"))]
-    pub fn transaction_part(&self, organization: &str, column: Column) -> Result<MessagePart, RenderError> {
+    pub fn transaction_part(&self, organization: &str) -> Result<MessagePart, RenderError> {
         let payers = self.recipe.payers();
-        let payers =
-            PayerNames { fee: self.payer_name(payers.fee, column)?, rent: self.payer_name(payers.rent, column)? };
+        let payers = PayerNames { fee: self.payer_name(payers.fee)?, rent: self.payer_name(payers.rent)? };
 
-        Ok(MessagePart { payers, ..self.message_in(organization, column)? })
+        Ok(MessagePart { payers, ..self.message(organization)? })
     }
 
     /// `payer` as the text names it, or `None` when it is the intent's one signer input.
     #[cfg(not(target_os = "solana"))]
-    fn payer_name(&self, payer: &Address, column: Column) -> Result<Option<String>, RenderError> {
+    fn payer_name(&self, payer: &Address) -> Result<Option<String>, RenderError> {
         let signers = self.recipe.present_signers()?.map(|signer| signer.map(|signer| signer.address));
         let signers = signers.collect::<Result<Vec<Address>, _>>()?;
 
@@ -204,7 +199,7 @@ impl<C: Chain> Values<'_, '_, C> {
             return Ok(None);
         }
 
-        Ok(Some(self.named(payer, column).unwrap_or_else(|| crate::base58(payer))))
+        Ok(Some(self.named(payer, Column::Message).unwrap_or_else(|| crate::base58(payer))))
     }
 }
 

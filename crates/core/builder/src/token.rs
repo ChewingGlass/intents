@@ -188,10 +188,9 @@ pub fn associated_token_amount(
 }
 
 impl Build<'_> {
-    /// The associated token account of `owner` for `mint`, derived with the next bump, as
-    /// [`Build::program_address`] derives it.
+    /// The associated token account of `owner` for `mint`.
     pub fn associated_token_address(
-        &mut self,
+        &self,
         owner: &Address,
         mint: &Address,
         token_program: &Address,

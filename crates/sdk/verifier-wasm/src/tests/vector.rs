@@ -206,8 +206,7 @@ fn step<'s>(stated: &'s Stated, accounts: &'s [u8]) -> StepView<'s> {
     StepView {
         intent: &stated.intent,
         outputs: &[],
-        bumps: &[],
-        builder_bumps: &[],
+        builder_stated: &[],
         rent_cap: RENT_CAP,
         accounts,
         chain_len: AccountCount::new(3),
@@ -617,7 +616,7 @@ fn an_mldsa44_text_reviews_with_its_signature_inline_or_in_the_buffer() {
 #[test]
 fn an_mldsa44_text_refuses_the_buffer_of_another_writer() {
     let mut fixture = Fixture::mldsa44(SignatureSlot::Buffer { writer: FEE_PAYER });
-    fixture.call.transaction.instructions[0].accounts[6].address = Address([99; 32]);
+    fixture.call.transaction.instructions[0].accounts[4].address = Address([99; 32]);
     fixture.message =
         WireMessage::compile(&fixture.call.transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
     let reviewed = fixture.review(&fixture.request);

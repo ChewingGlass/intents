@@ -158,10 +158,8 @@ impl StakePool<'_> {
         Ok(())
     }
 
-    /// The validator stake account and the transient stake account of `entry`. The engine states at
-    /// most 32 bytes to a builder, and an update names 2 accounts for each validator, so each
-    /// address derives with a search and not with a stated bump. The stake pool program checks each
-    /// address.
+    /// The validator stake account and the transient stake account of `entry`. The
+    /// stake pool program checks each address.
     fn stake_accounts(&self, entry: &ValidatorStakeInfoV1) -> core::result::Result<[Address; 2], ProgramError> {
         let vote = entry.vote_account_address.as_slice();
         let pool = self.address.as_ref();

@@ -79,7 +79,6 @@ pub(super) fn decode_step<'t>(
         accounts: [Ok(payers.fee), Ok(payers.rent)].into_iter().chain(own).collect::<Result<_, _>>()?,
         intent: step.intent,
         outputs: step.outputs,
-        bumps: step.bumps,
         rent_cap: step.rent_cap,
         expires_at,
         nested: nested_data(step.nested_calls).map_err(|_| bad())?,

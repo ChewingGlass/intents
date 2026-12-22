@@ -12,7 +12,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::wire::region::Cursor;
+use crate::invocation::cursor::ByteCursor;
 use crate::wire::{DocumentIdV1, PodU16, PodU64, Reserved};
 use crate::{Address, SpecError};
 
@@ -74,7 +74,10 @@ const _: () = {
     assert!(offset_of!(GuardStepV2, implementation) == 102);
 };
 
-fn parse_head<'a>(cursor: &mut Cursor<'a>, discriminator: [u8; 8]) -> Result<&'a GuardClaimHeadV2, SpecError> {
+fn parse_head<'a>(
+    cursor: &mut ByteCursor<'a, SpecError>,
+    discriminator: [u8; 8],
+) -> Result<&'a GuardClaimHeadV2, SpecError> {
     if cursor.take(8)? != discriminator {
         return Err(SpecError::WrongKind);
     }
@@ -101,11 +104,11 @@ pub struct BeforeClaim<'a> {
 
 impl<'a> BeforeClaim<'a> {
     pub fn parse(data: &'a [u8]) -> Result<Self, SpecError> {
-        let mut cursor = Cursor::new(data);
+        let mut cursor = ByteCursor::new(data, SpecError::Truncated);
         let head = parse_head(&mut cursor, GUARD_BEFORE_V2)?;
         let steps = cursor.entries(usize::from(head.step_count))?;
         let step_args = cursor.rest();
-        let mut args = StepArgs { cursor: Cursor::new(step_args) };
+        let mut args = StepArgs { cursor: ByteCursor::new(step_args, SpecError::Truncated) };
         for _ in steps {
             args.next_args()?;
         }
@@ -125,12 +128,12 @@ impl<'a> BeforeClaim<'a> {
 
     /// The `StepArgs` bytes of each step, in step order.
     pub fn step_args(&self) -> StepArgs<'a> {
-        StepArgs { cursor: Cursor::new(self.step_args) }
+        StepArgs { cursor: ByteCursor::new(self.step_args, SpecError::Truncated) }
     }
 }
 
 pub struct StepArgs<'a> {
-    cursor: Cursor<'a>,
+    cursor: ByteCursor<'a, SpecError>,
 }
 
 impl<'a> StepArgs<'a> {
@@ -158,7 +161,7 @@ pub struct AfterClaim<'a> {
 
 impl<'a> AfterClaim<'a> {
     pub fn parse(data: &'a [u8]) -> Result<Self, SpecError> {
-        let mut cursor = Cursor::new(data);
+        let mut cursor = ByteCursor::new(data, SpecError::Truncated);
         let head = parse_head(&mut cursor, GUARD_AFTER_V2)?;
         cursor.finish()?;
 

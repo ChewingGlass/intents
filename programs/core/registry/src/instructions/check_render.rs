@@ -58,8 +58,7 @@ mod tests {
         let step = StepArgs {
             intent: b"intent",
             outputs: &[],
-            bumps: &[5],
-            builder_bumps: &[6],
+            builder_stated: &[5, 6],
             rent_cap: 0,
             accounts: &[0, 1, 2, 3],
             chain_len: AccountCount::new(0),

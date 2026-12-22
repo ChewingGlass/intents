@@ -1,10 +1,35 @@
 use bytemuck::{CheckedBitPattern, NoUninit};
 
-use crate::template::PayerRole;
 use crate::wire::{
     Accounts, Addresses, ImplementationAddresses, ImplementationInputs, ImplementationLiterals, Index, Inputs,
     Literals, Outputs, Zero, Zero1,
 };
+use crate::SpecError;
+
+/// The payer that a `ValueRef::Payer` names.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, CheckedBitPattern, NoUninit)]
+pub enum PayerRole {
+    Fee = 0,
+    Rent = 1,
+}
+
+impl PayerRole {
+    pub fn from_index(index: u8) -> Result<Self, SpecError> {
+        match index {
+            0 => Ok(Self::Fee),
+            1 => Ok(Self::Rent),
+            _ => Err(SpecError::BadIndex),
+        }
+    }
+
+    pub fn index(self) -> u8 {
+        match self {
+            Self::Fee => 0,
+            Self::Rent => 1,
+        }
+    }
+}
 
 /// A value that an entry names. Each variant holds an index into the table that it names, so a
 /// reader cannot read one table through the index of another. A table of the implementation has
@@ -21,8 +46,8 @@ pub enum ValueRef {
     Account(Index<Accounts>) = 4,
     Address(Index<Addresses>) = 5,
     Literal(Index<Literals>) = 6,
-    /// The canonical bumps that a builder derives its program addresses with, in borsh. Only a
-    /// program recipe's builder call names it.
+    /// The bytes stated to a builder in borsh, the signing count then the builder's choices. Only a
+    /// program recipe's builder call names it (`{builder.bumps}`).
     Bumps(Zero1) = 7,
     /// The nested call of the step, in borsh, which only a program recipe's builder call names
     /// (`{builder.nestedCall}`).

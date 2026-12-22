@@ -46,7 +46,7 @@ pub fn compile_template(node: &Node<'_>, names: &Names<'_>, sink: &mut Sink) -> 
                                 &node.pointer,
                                 format!("a template cannot print `{}`", reference.name),
                             )
-                            .help("a template prints an input, an output, a payer, or an account"),
+                            .help("a template prints an input or an output"),
                         );
                         None
                     }
@@ -59,7 +59,7 @@ pub fn compile_template(node: &Node<'_>, names: &Names<'_>, sink: &mut Sink) -> 
 
     let compiled = compiled?.into_bytes();
 
-    if intents_spec::Template::check_grammar(&compiled).is_err() {
+    if intents_spec::Template::parse(&compiled).is_err() {
         sink.push(
             Diagnostic::new(Code::BadTemplate, &node.pointer, "an optional segment does not parse")
                 .help("`[` and `]` enclose a segment with at least one reference and no other segment."),

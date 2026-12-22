@@ -185,39 +185,12 @@ impl AppliesV1 {
     }
 }
 
-/// The inputs that the checks of some kinds read, one bit for each input of each table.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct CheckedInputs {
-    interface: u64,
-    implementation: u64,
-}
-
-impl CheckedInputs {
-    /// A check that does not decode reads no input.
-    pub fn of(applies: &[AppliesV1], kinds: &[AppliesKind]) -> Self {
-        let bit = |index: u8| 1u64.checked_shl(u32::from(index)).unwrap_or(0);
-
-        applies
-            .iter()
-            .filter_map(|stored| stored.applies().ok())
-            .filter(|check| kinds.contains(&check.kind()))
-            .filter_map(|check| check.input())
-            .fold(Self::default(), |inputs, input| match input {
-                InputRef::Interface(input) => Self { interface: inputs.interface | bit(input.into()), ..inputs },
-                InputRef::Implementation(input) => {
-                    Self { implementation: inputs.implementation | bit(input.into()), ..inputs }
-                }
-            })
-    }
-
-    pub fn contains(&self, input: InputRef) -> bool {
-        let has = |bits: u64, index: u8| bits.checked_shr(u32::from(index)).is_some_and(|bits| bits & 1 == 1);
-
-        match input {
-            InputRef::Interface(input) => has(self.interface, input.into()),
-            InputRef::Implementation(input) => has(self.implementation, input.into()),
-        }
-    }
+/// Whether a check of one of `kinds` reads `input`. A check that does not decode reads no input.
+pub(crate) fn input_is_checked(applies: &[AppliesV1], kinds: &[AppliesKind], input: InputRef) -> bool {
+    applies
+        .iter()
+        .filter_map(|stored| stored.applies().ok())
+        .any(|check| kinds.contains(&check.kind()) && check.input() == Some(input))
 }
 
 #[cfg(test)]
@@ -276,16 +249,16 @@ mod tests {
     }
 
     #[test]
-    fn checked_inputs_hold_the_inputs_of_the_kinds_asked_for() {
+    fn an_input_is_checked_only_by_the_kinds_asked_for() {
         let implementation_input = InputRef::Implementation(Index::new(2));
         let applies = [
             AppliesV1::new(Applies::input_present(interface_input(1))),
             AppliesV1::new(Applies::input_absent(interface_input(3))),
             AppliesV1::new(Applies::input_present(implementation_input)),
         ];
-        let present = CheckedInputs::of(&applies, &[AppliesKind::InputPresent]);
+        let present = |input| input_is_checked(&applies, &[AppliesKind::InputPresent], input);
 
-        assert!(present.contains(interface_input(1)) && present.contains(implementation_input));
-        assert!(!present.contains(interface_input(3)) && !present.contains(InputRef::Implementation(Index::new(1))));
+        assert!(present(interface_input(1)) && present(implementation_input));
+        assert!(!present(interface_input(3)) && !present(InputRef::Implementation(Index::new(1))));
     }
 }

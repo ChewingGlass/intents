@@ -17,7 +17,7 @@ pub(crate) struct Counts {
     pub(crate) literals: usize,
     pub(crate) implementation_addresses: usize,
     pub(crate) implementation_literals: usize,
-    /// Whether the place can name the builder's bumps: only a program recipe's builder call can.
+    /// Whether the place can name `{builder.bumps}`: only a program recipe's builder call can.
     pub(crate) bumps: bool,
 }
 

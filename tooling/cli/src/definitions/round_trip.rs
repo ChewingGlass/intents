@@ -215,9 +215,6 @@ fn read_back<C: Chain>(values: &Values<'_, '_, C>, book: &Book) -> Result<(), St
             Placeholder::Input(index) => values.input(index),
             Placeholder::ImplementationInput(index) => values.implementation_input(index),
             Placeholder::Output(index) => values.output(index),
-            Placeholder::Payer(_) | Placeholder::Account(_) => {
-                return Ok(());
-            }
         }
         .map_err(|error| format!("{error:?}"))?;
         let held = owned(&typed.value);

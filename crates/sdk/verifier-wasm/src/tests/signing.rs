@@ -88,8 +88,7 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
     let step = StepView {
         intent: &compiled.bytes,
         outputs: &[],
-        bumps: &[],
-        builder_bumps: &[],
+        builder_stated: &[],
         rent_cap: 0,
         accounts: &[0, 1, 2, 3, 4, 5, 6],
         chain_len: AccountCount::new(3),

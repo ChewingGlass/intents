@@ -6,11 +6,12 @@
 //! values and optional segments, and `publish` checks them again. A nested block starts on a new
 //! line and ends the template.
 
+use crate::implementation::input_is_checked;
 use crate::template::text::is_token_byte;
 use crate::template::Parts;
 use crate::{
-    AppliesKind, BaseType, CheckedInputs, Implementation, InputSchema, Interface, Placeholder, SpecError, Template,
-    TemplatePart, ValueRef, ValueType,
+    AppliesKind, BaseType, Implementation, InputSchema, Interface, Placeholder, SpecError, Template, TemplatePart,
+    ValueRef, ValueType,
 };
 
 /// How a placeholder's value prints in a message.
@@ -52,9 +53,6 @@ impl Slot {
                 let output = outputs.get(usize::from(index)).copied().ok_or(SpecError::BadIndex)?;
 
                 (output.value_type()?, output.optional())
-            }
-            Placeholder::Payer(_) | Placeholder::Account(_) => {
-                return Ok(Self::Value(ValueSlot { address: true, ..ValueSlot::default() }));
             }
         };
         let value = |address| Self::Value(ValueSlot { list: value_type.array, address, optional });
@@ -120,8 +118,9 @@ pub fn check_message(interface: Interface<'_>, implementation: Implementation<'_
     let template = implementation.message().map_err(Ambiguity::Template)?;
     let applies = implementation.applies_checks().map_err(Ambiguity::Template)?;
     let schema = InputSchema::new(interface, implementation);
-    let required = CheckedInputs::of(applies, &[AppliesKind::InputPresent]);
-    let present = |value: ValueRef| value.input_ref().is_some_and(|input| required.contains(input));
+    let present = |value: ValueRef| {
+        value.input_ref().is_some_and(|input| input_is_checked(applies, &[AppliesKind::InputPresent], input))
+    };
 
     check(template, |placeholder| Slot::of(&schema, placeholder, present))
 }
@@ -251,21 +250,17 @@ fn segment_end(mut body: Parts<'_>) -> Result<Parts<'_>, Ambiguity> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::TemplateScope;
 
     const TEXT: Slot = Slot::Value(ValueSlot { list: false, address: false, optional: false });
     const ADDRESS: Slot = Slot::Value(ValueSlot { list: false, address: true, optional: false });
     const LIST: Slot = Slot::Value(ValueSlot { list: true, address: true, optional: true });
 
     fn checked(template: &str, slots: &[Slot]) -> Result<(), Ambiguity> {
-        let template = Template::parse(template.as_bytes(), TemplateScope::VALUES).unwrap();
+        let template = Template::parse(template.as_bytes()).unwrap();
 
         check(template, |placeholder| match placeholder {
             Placeholder::Input(index) => slots.get(usize::from(index)).copied().ok_or(SpecError::BadIndex),
-            Placeholder::ImplementationInput(_)
-            | Placeholder::Output(_)
-            | Placeholder::Payer(_)
-            | Placeholder::Account(_) => Err(SpecError::BadIndex),
+            Placeholder::ImplementationInput(_) | Placeholder::Output(_) => Err(SpecError::BadIndex),
         })
     }
 

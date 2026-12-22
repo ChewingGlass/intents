@@ -8,6 +8,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_engine::payers::SYSTEM_PROGRAM;
 use intents_engine::Recipe;
 use intents_guards::{controlled_by, Meta};
 use intents_render::RelayLine;
@@ -20,17 +21,16 @@ use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
-use crate::verify::execute::{check_programs, BuildSource};
+use crate::verify::execute::BuildSource;
 use crate::verify::guards::guarded;
 use crate::verify::nested::refuse_nested;
 use crate::verify::program_recipe::{BuilderApproval, RentPayer};
 use crate::verify::registry::ApprovedRecipe;
-use crate::verify::span::{self, check_signers, SpanInstruction, SpanPayers};
+use crate::verify::span::{self, SpanInstruction, SpanRules};
 use crate::verify::step::{check_signer_inputs, step_accounts, LoadedStep};
 use crate::verify::text::{self, RenderedStep, StepPart};
 use crate::verify::{recipe_kind, refused, resolve, scope, signer_inputs, PayerAddresses};
 
-const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
 /// The System program's `Transfer` instruction index, which starts its data.
 const TRANSFER: [u8; 4] = [2, 0, 0, 0];
 
@@ -215,13 +215,10 @@ impl DirectOp<'_> {
         supplied: &[SpanInstruction<'_>],
     ) -> Result<()> {
         compare(built, supplied, &self.authority)?;
-        check_programs(recipe, built)?;
 
-        let named = span::roles(built);
         let allowed: Vec<SpecAddress> =
             signer_inputs.iter().copied().chain([self.authority, self.rent_payer]).collect();
-        check_signers(&named, &allowed)?;
-        SpanPayers::of(recipe, signer_inputs)?.check_slots(built)?;
+        let named = SpanRules { recipe, signer_inputs }.check(built, &allowed)?;
 
         match self.guarded {
             true => self.refuse_controlled_writes(recipe, &named),

@@ -1,7 +1,7 @@
 //! The Ed25519 scheme: an owner signs the raw text, or a Solana off-chain message around it.
 
 use anchor_lang::prelude::*;
-use intents_owner_schemes::{Ed25519, OwnerScheme};
+use intents_owner_schemes::ed25519;
 use intents_vector_text::signature::SignatureLocation;
 use intents_vector_text::VectorTextError;
 
@@ -11,7 +11,7 @@ pub struct Ed25519Text;
 
 impl SignatureScheme for Ed25519Text {
     const KEY_LEN: usize = 32;
-    const SIGNATURE: SignatureLocation = SignatureLocation::Inline(Ed25519::SIGNATURE_LEN);
+    const SIGNATURE: SignatureLocation = SignatureLocation::Inline(ed25519::SIGNATURE_LEN);
     const ENVELOPES: Envelopes = Envelopes::OffchainMessage;
 
     type PublicKey = [u8; 32];
@@ -24,7 +24,7 @@ impl SignatureScheme for Ed25519Text {
     }
 
     fn verify(key: &[u8; 32], message: &[&[u8]], signature: &[u8]) -> Result<()> {
-        Ed25519::verify(key, message, signature).map_err(|_| VectorTextError::WrongSignature.into())
+        ed25519::verify(key, message, signature).map_err(|_| VectorTextError::WrongSignature.into())
     }
 }
 

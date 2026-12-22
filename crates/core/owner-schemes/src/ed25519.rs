@@ -3,27 +3,21 @@
 
 use solana_address::Address;
 
-use crate::{OwnerScheme, SchemeError};
+use crate::SchemeError;
 
-pub struct Ed25519;
+pub const SIGNATURE_LEN: usize = 64;
 
-impl OwnerScheme for Ed25519 {
-    const KIND: u8 = 0;
-    const SIGNATURE_LEN: usize = 64;
-    type Identity = [u8; 32];
+/// `message` is the signed message in parts, which the check reads in order as one message.
+pub fn verify(key: &[u8; 32], message: &[&[u8]], signature: &[u8]) -> Result<(), SchemeError> {
+    let signature = <&[u8; SIGNATURE_LEN]>::try_from(signature).map_err(|_| SchemeError::WrongSignature)?;
 
-    fn verify(identity: &[u8; 32], message: &[&[u8]], signature: &[u8]) -> Result<(), SchemeError> {
-        let signature = <&[u8; Self::SIGNATURE_LEN]>::try_from(signature).map_err(|_| SchemeError::WrongSignature)?;
-
-        brine_ed25519::verify_strict(&Address::new_from_array(*identity), signature, message)
-            .map_err(|_| SchemeError::WrongSignature)
-    }
+    brine_ed25519::verify_strict(&Address::new_from_array(*key), signature, message)
+        .map_err(|_| SchemeError::WrongSignature)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::OwnerSignature;
 
     /// RFC 8032, section 7.1, test 2: the one-byte message `0x72`.
     const KEY: [u8; 32] = [
@@ -37,14 +31,10 @@ mod tests {
         0x2a, 0xee, 0xb0, 0x0d, 0x29, 0x16, 0x12, 0xbb, 0x0c, 0x00,
     ];
 
-    fn signed(bytes: &[u8]) -> OwnerSignature<'_> {
-        OwnerSignature::new(Ed25519::KIND, bytes)
-    }
-
     #[test]
     fn the_rfc_8032_vector_verifies_in_one_part_or_several() {
-        assert_eq!(signed(&SIGNATURE).verify::<Ed25519>(&KEY, &[&[0x72]]), Ok(()));
-        assert_eq!(signed(&SIGNATURE).verify::<Ed25519>(&KEY, &[&[], &[0x72], &[]]), Ok(()));
+        assert_eq!(verify(&KEY, &[&[0x72]], &SIGNATURE), Ok(()));
+        assert_eq!(verify(&KEY, &[&[], &[0x72], &[]], &SIGNATURE), Ok(()));
     }
 
     #[test]
@@ -54,16 +44,16 @@ mod tests {
         let mut other_key = KEY;
         other_key[0] ^= 1;
 
-        assert_eq!(signed(&SIGNATURE).verify::<Ed25519>(&KEY, &[&[0x73]]), Err(SchemeError::WrongSignature));
-        assert_eq!(signed(&flipped).verify::<Ed25519>(&KEY, &[&[0x72]]), Err(SchemeError::WrongSignature));
-        assert_eq!(signed(&SIGNATURE).verify::<Ed25519>(&other_key, &[&[0x72]]), Err(SchemeError::WrongSignature));
+        assert_eq!(verify(&KEY, &[&[0x73]], &SIGNATURE), Err(SchemeError::WrongSignature));
+        assert_eq!(verify(&KEY, &[&[0x72]], &flipped), Err(SchemeError::WrongSignature));
+        assert_eq!(verify(&other_key, &[&[0x72]], &SIGNATURE), Err(SchemeError::WrongSignature));
     }
 
     #[test]
     fn a_signature_of_another_length_fails() {
         let longer = [&SIGNATURE[..], &[0]].concat();
 
-        assert_eq!(signed(&SIGNATURE[..63]).verify::<Ed25519>(&KEY, &[&[0x72]]), Err(SchemeError::WrongSignature));
-        assert_eq!(signed(&longer).verify::<Ed25519>(&KEY, &[&[0x72]]), Err(SchemeError::WrongSignature));
+        assert_eq!(verify(&KEY, &[&[0x72]], &SIGNATURE[..63]), Err(SchemeError::WrongSignature));
+        assert_eq!(verify(&KEY, &[&[0x72]], &longer), Err(SchemeError::WrongSignature));
     }
 }

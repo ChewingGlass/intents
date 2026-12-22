@@ -5,17 +5,20 @@ use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall};
-use intents_engine::Recipe;
+use intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall, SYSTEM_PROGRAM};
+use intents_engine::{Recipe, ASSOCIATED_TOKEN_PROGRAM};
 use intents_guards::Meta;
 use intents_spec::builder::{IndexedInstruction, IndexedInstructions, PassedAccountIndex};
-use intents_spec::Address as SpecAddress;
+use intents_spec::chain::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+use intents_spec::{Address as SpecAddress, RecipeKind, SpecError};
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
-use crate::verify::refused;
+use crate::verify::{recipe_kind, refused};
 
-const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
+/// The programs that a build with no `invokesOnly` may call besides the implementation's address
+/// table.
+const ALWAYS_ALLOWED: [SpecAddress; 4] = [SYSTEM_PROGRAM, TOKEN_PROGRAM, TOKEN_2022_PROGRAM, ASSOCIATED_TOKEN_PROGRAM];
 
 /// One instruction of a span, with the address and the role of each account.
 #[derive(PartialEq, Eq)]
@@ -67,12 +70,48 @@ pub fn roles(span: &[SpanInstruction<'_>]) -> Vec<Meta> {
     span.iter().flat_map(|instruction| instruction.accounts.iter().copied()).collect()
 }
 
-/// A CPI passes on each signature that the caller has. So an account that a built instruction names
-/// as a signer must be in `allowed`. Otherwise a key that no postcondition guards could sign.
-pub fn check_signers(named: &[Meta], allowed: &[SpecAddress]) -> Result<()> {
-    require!(signers_allowed(named, allowed), RegistryError::UnexpectedSigner);
+/// The rules that hold for the instructions of every step and of every direct op.
+pub struct SpanRules<'s, 'd> {
+    pub recipe: &'s Recipe<'d>,
+    pub signer_inputs: &'s [SpecAddress],
+}
 
-    Ok(())
+impl SpanRules<'_, '_> {
+    /// The role of each account of `span`, once its programs, signers and payer slots hold. A CPI
+    /// passes on each signature that the caller has. So a signer outside `allowed` fails, because
+    /// no postcondition guards that key.
+    pub fn check(&self, span: &[SpanInstruction<'_>], allowed: &[SpecAddress]) -> Result<Vec<Meta>> {
+        self.check_programs(span)?;
+
+        let named = roles(span);
+        require!(signers_allowed(&named, allowed), RegistryError::UnexpectedSigner);
+        SpanPayers::of(self.recipe, self.signer_inputs)?.check_slots(span)?;
+
+        Ok(named)
+    }
+
+    /// Every `invokesOnly` of the implementation lists each program that the span calls. An
+    /// implementation with no list calls only its address table and [`ALWAYS_ALLOWED`]. Supplied
+    /// instructions need a list, because an endpoint chose them.
+    fn check_programs(&self, span: &[SpanInstruction<'_>]) -> Result<()> {
+        let implementation = self.recipe.implementation();
+        let spec = |error: SpecError| refused(error.into());
+        let conditions = implementation.implementation_post_conditions().map_err(spec)?;
+        let listed = conditions.iter().filter_map(|condition| {
+            condition.decode().map(|check| check.invokes_only()).transpose().map(|list| implementation.resolve(list?))
+        });
+        let lists = listed.collect::<core::result::Result<Vec<_>, _>>().map_err(spec)?;
+
+        let table = implementation.implementation_addresses().map_err(spec)?;
+        let rebuilt = matches!(recipe_kind(self.recipe)?, RecipeKind::Static | RecipeKind::Program);
+        let allowed = |program: &SpecAddress| match lists.as_slice() {
+            [] => rebuilt && (table.contains(program) || ALWAYS_ALLOWED.contains(program)),
+            lists => lists.iter().all(|list| list.contains(program)),
+        };
+        require!(span.iter().all(|instruction| allowed(&instruction.program)), RegistryError::ProgramNotListed);
+
+        Ok(())
+    }
 }
 
 /// Whether every signer of `named` is in `allowed`. `proofs.rs` proves it.
@@ -84,13 +123,13 @@ pub fn signers_allowed(named: &[Meta], allowed: &[SpecAddress]) -> bool {
 /// implementation declares besides System's and the associated token account program's. A payer
 /// that is a signer input is never guarded: the interface requires that signer, and the
 /// postconditions guard it.
-pub struct SpanPayers<'d> {
+struct SpanPayers<'d> {
     guarded: Vec<SpecAddress>,
     slots: Vec<FunderSlot<'d>>,
 }
 
 impl<'d> SpanPayers<'d> {
-    pub fn of(recipe: &Recipe<'d>, signer_inputs: &[SpecAddress]) -> Result<Self> {
+    fn of(recipe: &Recipe<'d>, signer_inputs: &[SpecAddress]) -> Result<Self> {
         let payers = recipe.payers();
         let guarded = [*payers.fee, *payers.rent].into_iter().filter(|payer| !signer_inputs.contains(payer)).collect();
         let slots = recipe.funder_slots().collect::<core::result::Result<_, _>>().map_err(refused)?;
@@ -101,7 +140,7 @@ impl<'d> SpanPayers<'d> {
     /// Fails unless each guarded payer sits only in a funder slot, and a System funder slot spends
     /// at most the rent of what it funds (F33). So no instruction of the span can take a payer's
     /// lamports for anything but rent.
-    pub fn check_slots(&self, span: &[SpanInstruction<'_>]) -> Result<()> {
+    fn check_slots(&self, span: &[SpanInstruction<'_>]) -> Result<()> {
         for (position, instruction) in span.iter().enumerate() {
             for (index, meta) in instruction.accounts.iter().enumerate() {
                 if !self.guarded.contains(&meta.address) {
@@ -152,6 +191,19 @@ mod tests {
 
     fn instruction(program: SpecAddress, accounts: &[Meta], data: &'static [u8]) -> SpanInstruction<'static> {
         SpanInstruction { program, accounts: accounts.to_vec(), data: Cow::Borrowed(data) }
+    }
+
+    #[test]
+    fn the_always_allowed_programs_are_system_and_the_token_programs() {
+        let named = [
+            "11111111111111111111111111111111",
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+        ];
+        let addresses = named.map(|text| spec_address(&text.parse::<Address>().unwrap()));
+
+        assert_eq!(ALWAYS_ALLOWED, addresses);
     }
 
     /// F33 holds over every account of the span: a guarded payer outside a funder slot fails, and

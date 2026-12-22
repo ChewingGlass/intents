@@ -209,7 +209,7 @@ mod tests {
         );
 
         let mut stated = resolved.recipe;
-        stated.state_builder_bumps(&[254, 255]).unwrap();
+        stated.state_to_builder(&[254, 255]).unwrap();
         let call = stated.builder_call(&chain, &[]).unwrap();
 
         assert!(data_of(&call).ends_with(&[2, 0, 0, 0, 254, 255]));

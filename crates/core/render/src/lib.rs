@@ -32,7 +32,7 @@ mod values;
 pub use bundle::{bundle_text, relay_line, RelayLine, RentLine, StepText};
 pub use chained::ChainedText;
 pub use error::RenderError;
-pub use flow::AtomicFlowText;
+use flow::flow_text;
 #[cfg(not(target_os = "solana"))]
 pub use guarantee::REMOTE_BUILD;
 #[cfg(not(target_os = "solana"))]
@@ -42,6 +42,6 @@ pub use intents_spec::time::utc_time;
 pub use names::{Name, NameSource};
 #[cfg(not(target_os = "solana"))]
 pub use nested::{nested_intent_display, unchecked_message_text};
-pub use nested::{nested_intent_text, nested_intent_text_in, NestedIntent};
+pub use nested::{nested_intent_text, NestedIntent};
 pub use template::{base58, decimal_digits, hex_bytes, hex_text, printed_text, quoted, with_decimals, Column};
 pub use values::{intent_outputs, Reader, Typed, Value, Values};

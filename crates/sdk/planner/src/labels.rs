@@ -43,7 +43,7 @@ pub(crate) fn book_names<C: Chain>(
         .collect()
 }
 
-pub(crate) fn book_owner(book: &Address, signers: &[Address]) -> Option<Address> {
+fn book_owner(book: &Address, signers: &[Address]) -> Option<Address> {
     signers
         .iter()
         .copied()

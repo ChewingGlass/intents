@@ -324,7 +324,7 @@ impl Lowering<'_, '_> {
             return Some(vec![Piece::Bytes(bytes.clone())]);
         }
 
-        // The `intents-builder` crate names the bump bytes of every builder instruction `bumps`.
+        // The `intents-builder` crate names the stated bytes of every builder instruction `bumps`.
         if self.entry.builder && *field_type == FieldType::Borsh && path.rsplit('.').next() == Some("bumps") {
             return Some(vec![Piece::Segment(json!({ "value": "{builder.bumps}", "encoding": "borsh" }))]);
         }

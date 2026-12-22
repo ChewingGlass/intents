@@ -197,7 +197,7 @@ impl Built {
             instructions,
             signers: Vec::new(),
             outputs: bound_outputs(recipe, answered_outputs)?,
-            builder_bumps: Vec::new(),
+            builder_stated: Vec::new(),
             frozen: None,
         })
     }
@@ -246,7 +246,7 @@ impl Built {
             instructions: instructions.collect(),
             signers,
             outputs,
-            builder_bumps: Vec::new(),
+            builder_stated: Vec::new(),
             frozen: Some(frozen),
         })
     }

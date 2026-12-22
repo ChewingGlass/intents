@@ -179,7 +179,6 @@ pub use crate::template::{decimal_digits, hex_bytes};
 mod tests {
     use super::*;
     use crate::{hex_text, printed_text, with_decimals};
-    use intents_spec::TemplateScope;
 
     #[test]
     fn a_printed_text_reads_back_up_to_its_end() {
@@ -196,7 +195,7 @@ mod tests {
 
     #[test]
     fn a_chained_amount_reads_back_to_its_step_and_output() {
-        let template = Template::parse(b"send {i0} to {i1}", TemplateScope::VALUES).unwrap();
+        let template = Template::parse(b"send {i0} to {i1}").unwrap();
         let slot = |_: Placeholder| Ok(Slot::Value(ValueSlot::default()));
         let printed = ChainedText { input: Index::new(0), output: "received", step: 11 }.amount().unwrap();
         let read = read_template(template, slot, &alloc::format!("send {printed} to bob")).unwrap();
@@ -234,7 +233,7 @@ mod tests {
 
     #[test]
     fn a_template_reads_back_each_value() {
-        let template = Template::parse(b"send {i0} to {i1}[; memo {i2}]", TemplateScope::VALUES).unwrap();
+        let template = Template::parse(b"send {i0} to {i1}[; memo {i2}]").unwrap();
         let slot = |_: Placeholder| Ok(Slot::Value(ValueSlot::default()));
         let read = read_template(template, slot, r#"send 1.5 to "bob; memo hi""#).unwrap();
 

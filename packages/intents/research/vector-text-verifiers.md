@@ -311,8 +311,9 @@ ordinary System transfer with its amount in little-endian lamports. `Verify` car
 additional fee or finalizer bytes.
 
 The fixed verifier accounts are the Vector account, the message address, the instructions
-sysvar, the verifier pause account, the registry program, and the nonce account. The main nonce
-uses the Vector account in the nonce slot. An ML-DSA-44 signature buffer, if any, follows that slot.
+sysvar, and the nonce account. The main nonce uses the Vector account in the nonce slot. An
+ML-DSA-44 signature buffer, if any, follows that slot. The verifier pause account and the registry
+program come next.
 Every intent adds its scope next, before the registry check accounts. A later
 `BeginFlowStep` takes the same scope after its nonce slot. Opcodes `0x85` through `0x87` manage the signature buffer.
 

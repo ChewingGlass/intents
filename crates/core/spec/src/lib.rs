@@ -66,10 +66,9 @@ pub use chain::account::{account_fixed, account_fixed_mut};
 pub use circuit::{Circuit, ProofSystem};
 pub use error::SpecError;
 pub use implementation::{
-    key_fits_after_tag, kind_name_fits, AccountPosition, AddressSource, Applies, AppliesKind, CheckedInputs,
-    ComputeNode, Encoding, Implementation, LandedSource, NameAddress, RecipeKind, Runs, Segment, ShieldedEntry,
-    ShieldedProtocol, StatedSigners, KEY_BYTES, MAX_DISCRIMINATOR_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES,
-    MAX_TAG_BYTES,
+    key_fits_after_tag, kind_name_fits, AccountPosition, AddressSource, Applies, AppliesKind, ComputeNode, Encoding,
+    Implementation, LandedSource, NameAddress, RecipeKind, Runs, Segment, ShieldedEntry, ShieldedProtocol,
+    StatedSigners, KEY_BYTES, MAX_DISCRIMINATOR_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{BinaryNode, BinaryOp};
@@ -85,12 +84,12 @@ pub use interface::{check_minor_successor, AmountUnit, CompatError, InputSource,
 pub use message_window::CLOCK_SKEW_SECONDS;
 pub use message_window::{MessageAge, MessageWindow, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS};
 pub use registry::{is_id_part, version_seeds, EXECUTE, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
-pub use template::{PayerRole, Placeholder, Template, TemplatePart, TemplateScope};
+pub use template::{Placeholder, Template, TemplatePart};
 pub use values::input_schema::{InputField, InputSchema};
 pub use values::post_condition::{
     Allowance, Check, CheckKind, DelegateRule, Holding, Movement, PostCondition, PostConditionV1, Stater,
 };
-pub use values::refs::{InputRef, InputTable, Place, ValueRef};
+pub use values::refs::{InputRef, InputTable, PayerRole, Place, ValueRef};
 pub use values::role::AccountRole;
 pub use values::value_type::{BaseType, ValueType};
 pub use wire::address::Address;

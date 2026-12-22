@@ -229,7 +229,7 @@ impl<'r, C: Chain> Context<'r, C> {
 
                 self.address(value).map(|address| Bytes::borrowed(&address.0))
             }
-            ValueRef::Bumps(_) if encoding == Encoding::Borsh => Ok(Bytes::borrowed(self.addresses.builder_bumps())),
+            ValueRef::Bumps(_) if encoding == Encoding::Borsh => Ok(Bytes::borrowed(self.addresses.builder_stated())),
             ValueRef::NestedCall(_) if encoding == Encoding::Borsh => Ok(Bytes::borrowed(self.nested_call)),
             ValueRef::None(_)
             | ValueRef::Literal(_)

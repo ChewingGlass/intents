@@ -5,7 +5,7 @@ use alloc::string::String;
 
 use intents_spec::Address;
 
-use crate::{base58, rent_line, sol, AtomicFlowText, RenderError};
+use crate::{base58, flow_text, rent_line, sol, RenderError};
 
 /// The text of one step of a bundle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,30 +28,13 @@ pub struct RelayLine<'a> {
     pub recipient: &'a Address,
 }
 
-impl RentLine<'_> {
-    /// `Rent: up to <SOL> SOL from <payer>` and a line break.
-    pub fn block(&self) -> String {
-        [rent_line(self.lamports, self.payer).as_str(), "\n"].concat()
-    }
-}
-
-impl StepText<'_> {
-    /// The text of a bundle of this one step, which `AtomicFlowText` also reads. `relay_block` is
-    /// the relay line with its line break, or empty.
-    fn single(&self, relay_block: &str, window: &str) -> String {
-        let rent_block = self.rent.map(|rent| rent.block()).unwrap_or_default();
-
-        [self.part, "\n\n", &rent_block, relay_block, window].concat()
-    }
-}
-
 /// `Relay: <SOL> SOL to <recipient>`. The relay fee is outside the intent, but inside the owner's
 /// signature.
 pub fn relay_line(lamports: u64, recipient: &Address) -> String {
     ["Relay: ", &sol(lamports), " SOL to ", &base58(recipient)].concat()
 }
 
-/// `signer` is the address that `AtomicFlowText` elides. `window` is `MessageWindow::text()`.
+/// `signer` is the address that a bundle of two or more steps elides. `window` is `MessageWindow::text()`.
 ///
 /// A bundle with no step is a relayed cancel, so its text is only the relay line. The verifier
 /// writes the cancel words around it. A bundle with no step and no relay fee fails.
@@ -64,22 +47,19 @@ pub fn bundle_text(
     let relay = relay.map(|relay| relay_line(relay.lamports, relay.recipient));
 
     match (steps, relay) {
-        ([], Some(relay)) => Ok(relay),
-        ([], None) => Err(RenderError::BadTemplate),
-        ([step], relay) => Ok(step.single(&relay_block(relay), window)),
-        (steps, relay) => {
-            let mut flow = AtomicFlowText::new(signer);
-            for step in steps {
-                flow.push(&step.single("", window))?;
-            }
+        ([], relay) => relay.ok_or(RenderError::BadTemplate),
+        ([step], relay) => {
+            let rent = step.rent.map(|rent| rent_line(rent.lamports, rent.payer));
 
-            Ok(flow.finish_with_relay(&relay_block(relay)))
+            Ok([step.part, "\n\n", &line_block(rent), &line_block(relay), window].concat())
         }
+        (steps, relay) => flow_text(signer, steps, &line_block(relay), window),
     }
 }
 
-fn relay_block(relay: Option<String>) -> String {
-    relay.map(|line| [line.as_str(), "\n"].concat()).unwrap_or_default()
+/// The line and its line break, or nothing.
+fn line_block(line: Option<String>) -> String {
+    line.map(|line| [line.as_str(), "\n"].concat()).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -142,14 +122,11 @@ mod tests {
     }
 
     #[test]
-    fn an_unpaid_flow_is_the_atomic_flow_text() {
-        let parts = ["org/a@1.0.0\n\nfirst", "org/b@1.0.0\n\nsecond"];
-        let mut flow = AtomicFlowText::new(&SIGNER);
-        for part in parts {
-            flow.push(&format!("{part}\n\n{WINDOW}")).unwrap();
-        }
+    fn an_unpaid_flow_ends_at_its_window() {
+        let steps = ["org/a@1.0.0\n\nfirst", "org/b@1.0.0\n\nsecond"].map(step);
+        let text = "Flow\norg/a@1.0.0\n  1. > first\norg/b@1.0.0\n  2. > second\n\nValid: until 00:01:00 UTC";
 
-        assert_eq!(bundle_text(&SIGNER, &parts.map(step), None, WINDOW), Ok(flow.finish()));
+        assert_eq!(bundle_text(&SIGNER, &steps, None, WINDOW), Ok(text.into()));
     }
 
     #[test]

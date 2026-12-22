@@ -5,8 +5,8 @@ use anchor_lang::ErrorCode;
 
 use super::*;
 
-/// The position of the registry in the accounts of `Verify`, after the pause.
-const REGISTRY_SLOT: usize = 4;
+/// The position of the registry in the accounts of an inline `Verify`, after the pause.
+const REGISTRY_SLOT: usize = 5;
 
 /// A signed SOL transfer, on a lane when `with_lane`.
 struct SignedSend {

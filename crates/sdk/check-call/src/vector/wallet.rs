@@ -1,7 +1,7 @@
 use sha2::{Digest, Sha256};
 use solana_address::Address as SolanaAddress;
 
-use intents_owner_schemes::{MlDsa44, StoredKeyScheme};
+use intents_owner_schemes::ml_dsa_44::PreparedKey;
 use intents_planner::{AccountMeta, Instruction};
 use intents_registry_client::{find_program_address, own_scope_address};
 use intents_spec::chain::cluster::Cluster;
@@ -18,7 +18,7 @@ const ML_DSA_44: Address =
 const VECTOR_SEED: &[u8] = b"vector";
 const ML_DSA_44_KEY_LEN: usize = 1_312;
 /// What the ML-DSA-44 verifier appends to the identity: one byte of padding and the prepared key.
-const ML_DSA_44_ADDED_LEN: usize = 1 + MlDsa44::PREPARED_LEN;
+const ML_DSA_44_ADDED_LEN: usize = 1 + PreparedKey::BYTE_LEN;
 /// What one `Initialize` appends at most, as the verifier returns it, and how far one instruction grows an account.
 const EXPAND_LEN: usize = 1_024;
 const MAX_ACCOUNT_GROWTH: usize = 10_240;

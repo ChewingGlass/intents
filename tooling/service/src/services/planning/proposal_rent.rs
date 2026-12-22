@@ -64,8 +64,7 @@ mod tests {
         let step = |rent_cap: &u64| StepView {
             intent: &[],
             outputs: &[],
-            bumps: &[],
-            builder_bumps: &[],
+            builder_stated: &[],
             rent_cap: *rent_cap,
             accounts: &[],
             chain_len: AccountCount::new(0),

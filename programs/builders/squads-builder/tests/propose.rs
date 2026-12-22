@@ -26,8 +26,7 @@ fn step<'a>() -> StepView<'a> {
     StepView {
         intent: b"intent",
         outputs: &[],
-        bumps: &[],
-        builder_bumps: &[],
+        builder_stated: &[],
         rent_cap: 0,
         accounts: &[],
         chain_len: AccountCount::default(),

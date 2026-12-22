@@ -4,7 +4,7 @@
 //!
 //! allow-verbose: this is the wire layout that the planner, the verifier-wasm and the service write and read.
 //! The data is the 8-byte `EXECUTE` discriminator, then in borsh: the steps (a `u32` count, then per
-//! step `intent`, `outputs`, `bumps`, `builder_bumps` as `Vec<u8>`, `rent_cap: u64`, `accounts` as
+//! step `intent`, `outputs`, `builder_stated` as `Vec<u8>`, `rent_cap: u64`, `accounts` as
 //! `Vec<u8>`, `chain_len: u8`, `supplied` and `nested_calls` as `Vec<u8>`, `builder_program_data: u8`, and
 //! `chained: Option<Vec<ChainedInputV1>>`),
 //! `expires_at: u64`, `issued_at: u64`, `principal: Option<u8>`, `relay_fee: Option<u64>`, the guards
@@ -26,8 +26,8 @@ pub struct StepView<'a> {
     pub intent: &'a [u8],
     /// The interface's outputs, each in borsh.
     pub outputs: &'a [u8],
-    pub bumps: &'a [u8],
-    pub builder_bumps: &'a [u8],
+    /// The bytes that a builder call passes as `{builder.bumps}`.
+    pub builder_stated: &'a [u8],
     pub rent_cap: u64,
     /// The position of each account of the step in the remaining accounts of `execute`.
     pub accounts: &'a [u8],
@@ -98,10 +98,9 @@ impl<'a> ExecuteArgsView<'a> {
             labels: LabelHintsView::read_option(&mut cursor)?,
         };
 
-        match cursor.rest().is_empty() {
-            true => Ok(args),
-            false => Err(SpecError::LengthMismatch),
-        }
+        cursor.finish()?;
+
+        Ok(args)
     }
 
     /// The discriminator and the arguments.
@@ -131,8 +130,7 @@ impl<'a> StepView<'a> {
         Ok(Self {
             intent: cursor.u32_vec()?,
             outputs: cursor.u32_vec()?,
-            bumps: cursor.u32_vec()?,
-            builder_bumps: cursor.u32_vec()?,
+            builder_stated: cursor.u32_vec()?,
             rent_cap: cursor.u64()?,
             accounts: cursor.u32_vec()?,
             chain_len: AccountCount::new(cursor.byte()?),
@@ -145,9 +143,7 @@ impl<'a> StepView<'a> {
 
     #[cfg(not(target_os = "solana"))]
     pub(super) fn write(&self, data: &mut Vec<u8>) -> Result<(), SpecError> {
-        [self.intent, self.outputs, self.bumps, self.builder_bumps]
-            .into_iter()
-            .try_for_each(|bytes| write_vec(data, bytes))?;
+        [self.intent, self.outputs, self.builder_stated].into_iter().try_for_each(|bytes| write_vec(data, bytes))?;
         data.extend_from_slice(&self.rent_cap.to_le_bytes());
         write_vec(data, self.accounts)?;
         data.push(self.chain_len.get());

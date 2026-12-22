@@ -7,7 +7,7 @@
 //! holds no brace and no bracket.
 //!
 //! A walk refuses literal text that [`crate::template::text::signable_literal`] refuses, and a placeholder
-//! that the template's place cannot name. So a template that a document holds reaches signed text
+//! that is not an input or an output. So a template that a document holds reaches signed text
 //! only through the checks, even in a document that `parse_published` read.
 
 pub mod text;
@@ -17,48 +17,16 @@ pub mod unambiguous;
 use core::fmt;
 
 use crate::template::text::signable_literal;
-use crate::wire::{Accounts, ImplementationInputs, Inputs, Outputs};
+use crate::wire::{ImplementationInputs, Inputs, Outputs};
 use crate::{Index, SpecError, ValueRef};
 
-/// The placeholders that a template's place can name, beside inputs and outputs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TemplateScope {
-    accounts: bool,
-    payers: bool,
-}
-
-impl TemplateScope {
-    /// An interface's display, and an implementation's message and name labels.
-    pub const VALUES: Self = Self { accounts: false, payers: false };
-    #[cfg(not(target_os = "solana"))]
-    const ANY: Self = Self { accounts: true, payers: true };
-
-    fn allows(self, placeholder: Placeholder) -> bool {
-        match placeholder {
-            Placeholder::Input(_) | Placeholder::ImplementationInput(_) | Placeholder::Output(_) => true,
-            Placeholder::Payer(_) => self.payers,
-            Placeholder::Account(_) => self.accounts,
-        }
-    }
-}
-
-/// The payer that a `{p0}` or `{p1}` placeholder and a `ValueRef::Payer` name.
-#[repr(u8)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, bytemuck::CheckedBitPattern, bytemuck::NoUninit)]
-pub enum PayerRole {
-    Fee = 0,
-    Rent = 1,
-}
-
 /// A reference in a template: `{i3}` is input 3, `{x0}` the implementation's own input 0 (spec
-/// 1.14), `{o0}` output 0, `{p0}` the fee payer, `{p1}` the rent payer, and `{a2}` account 2.
+/// 1.14), and `{o0}` output 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placeholder {
     Input(Index<Inputs>),
     ImplementationInput(Index<ImplementationInputs>),
     Output(Index<Outputs>),
-    Payer(PayerRole),
-    Account(Index<Accounts>),
 }
 
 /// A piece of a template, in order.
@@ -70,34 +38,25 @@ pub enum TemplatePart<'t> {
     OptionalEnd,
 }
 
-/// A template's bytes and the place that holds them. Its text is readable only through
-/// [`Self::parts`], which checks each part.
+/// A template's bytes. Its text is readable only through [`Self::parts`], which checks each part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Template<'t> {
     bytes: &'t [u8],
-    scope: TemplateScope,
 }
 
 impl<'t> Template<'t> {
     /// A template whose every part passes the checks of [`Self::parts`].
     #[cfg(not(target_os = "solana"))]
-    pub fn parse(bytes: &'t [u8], scope: TemplateScope) -> Result<Self, SpecError> {
-        let template = Self::unchecked(bytes, scope);
+    pub fn parse(bytes: &'t [u8]) -> Result<Self, SpecError> {
+        let template = Self::unchecked(bytes);
         template.parts().try_for_each(|part| part.map(|_| ()))?;
 
         Ok(template)
     }
 
-    /// Checks the brackets and literal text of a template whose placeholders a compiler wrote, in any
-    /// place. [`Self::parse`] checks the placeholders against the place.
-    #[cfg(not(target_os = "solana"))]
-    pub fn check_grammar(bytes: &'t [u8]) -> Result<(), SpecError> {
-        Self::unchecked(bytes, TemplateScope::ANY).parts().try_for_each(|part| part.map(|_| ()))
-    }
-
     /// A template that a view reads lazily. A walk still checks every part.
-    pub(crate) fn unchecked(bytes: &'t [u8], scope: TemplateScope) -> Self {
-        Self { bytes, scope }
+    pub(crate) fn unchecked(bytes: &'t [u8]) -> Self {
+        Self { bytes }
     }
 
     /// The stored bytes, for a length or a hash. Signed text comes from [`Self::parts`].
@@ -110,10 +69,10 @@ impl<'t> Template<'t> {
     }
 
     pub fn parts(&self) -> Parts<'t> {
-        Parts { rest: self.bytes, scope: self.scope, segment: Segment::Outside }
+        Parts { rest: self.bytes, segment: Segment::Outside }
     }
 
-    /// Walks the template and checks each input, output, and account index against `counts`.
+    /// Walks the template and checks each input and output index against `counts`.
     pub(crate) fn check(&self, counts: crate::values::counts::Counts) -> Result<(), SpecError> {
         self.placeholders().try_for_each(|placeholder| counts.check_value(placeholder?.value()))
     }
@@ -132,7 +91,6 @@ impl<'t> Template<'t> {
 #[derive(Clone)]
 pub struct Parts<'t> {
     rest: &'t [u8],
-    scope: TemplateScope,
     segment: Segment,
 }
 
@@ -177,10 +135,6 @@ impl<'t> Parts<'t> {
         let end = after.iter().position(|byte| *byte == b'}').ok_or(SpecError::BadText)?;
         let (inside, rest) = after.split_at(end);
         let placeholder = Placeholder::parse(inside)?;
-
-        if !self.scope.allows(placeholder) {
-            return Err(SpecError::BadText);
-        }
 
         if self.segment == Segment::Opened {
             self.segment = Segment::HoldsPlaceholder;
@@ -234,8 +188,6 @@ impl Placeholder {
             b'i' => Ok(Self::Input(Index::new(index))),
             b'x' => Ok(Self::ImplementationInput(Index::new(index))),
             b'o' => Ok(Self::Output(Index::new(index))),
-            b'p' => PayerRole::from_index(index).map(Self::Payer),
-            b'a' => Ok(Self::Account(Index::new(index))),
             _ => Err(SpecError::BadText),
         }
     }
@@ -246,25 +198,6 @@ impl Placeholder {
             Self::Input(input) => ValueRef::Input(input),
             Self::ImplementationInput(input) => ValueRef::ImplementationInput(input),
             Self::Output(output) => ValueRef::Output(output),
-            Self::Payer(role) => ValueRef::Payer(role),
-            Self::Account(account) => ValueRef::Account(account),
-        }
-    }
-}
-
-impl PayerRole {
-    pub fn from_index(index: u8) -> Result<Self, SpecError> {
-        match index {
-            0 => Ok(Self::Fee),
-            1 => Ok(Self::Rent),
-            _ => Err(SpecError::BadIndex),
-        }
-    }
-
-    pub fn index(self) -> u8 {
-        match self {
-            Self::Fee => 0,
-            Self::Rent => 1,
         }
     }
 }
@@ -280,9 +213,9 @@ impl TryFrom<ValueRef> for Placeholder {
             ValueRef::Input(input) => Ok(Self::Input(input)),
             ValueRef::ImplementationInput(input) => Ok(Self::ImplementationInput(input)),
             ValueRef::Output(output) => Ok(Self::Output(output)),
-            ValueRef::Payer(role) => Ok(Self::Payer(role)),
-            ValueRef::Account(account) => Ok(Self::Account(account)),
             ValueRef::None(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
             | ValueRef::Address(_)
             | ValueRef::ImplementationAddress(_)
             | ValueRef::Literal(_)
@@ -300,8 +233,6 @@ impl fmt::Display for Placeholder {
             Self::Input(index) => write!(f, "{{i{}}}", u8::from(*index)),
             Self::ImplementationInput(index) => write!(f, "{{x{}}}", u8::from(*index)),
             Self::Output(index) => write!(f, "{{o{}}}", u8::from(*index)),
-            Self::Payer(role) => write!(f, "{{p{}}}", role.index()),
-            Self::Account(index) => write!(f, "{{a{}}}", u8::from(*index)),
         }
     }
 }
@@ -330,16 +261,17 @@ mod tests {
     extern crate std;
 
     use super::*;
+    use crate::PayerRole;
     use std::string::{String, ToString};
     use std::vec::Vec;
 
-    fn parts(bytes: &[u8], scope: TemplateScope) -> Result<Vec<TemplatePart<'_>>, SpecError> {
-        Template::unchecked(bytes, scope).parts().collect()
+    fn parts(bytes: &[u8]) -> Result<Vec<TemplatePart<'_>>, SpecError> {
+        Template::unchecked(bytes).parts().collect()
     }
 
     #[test]
     fn a_template_splits_into_its_parts() {
-        let parts = parts(b"Send {i3} to {o0}", TemplateScope::VALUES).unwrap();
+        let parts = parts(b"Send {i3} to {o0}").unwrap();
 
         assert_eq!(
             parts,
@@ -354,7 +286,7 @@ mod tests {
 
     #[test]
     fn an_optional_segment_encloses_a_placeholder() {
-        let parts = parts(b"memo[; memo {i4}] x", TemplateScope::VALUES).unwrap();
+        let parts = parts(b"memo[; memo {i4}] x").unwrap();
 
         assert_eq!(
             parts,
@@ -372,21 +304,20 @@ mod tests {
     #[test]
     fn a_segment_holds_a_placeholder_and_no_other_segment() {
         for bytes in [&b"a [b] c"[..], b"a [{i0}", b"a {i0}]", b"[[{i0}] [{i1}]]", b"[{i0} [{i1}]]", b"]["] {
-            assert_eq!(Template::parse(bytes, TemplateScope::VALUES), Err(SpecError::BadText), "{bytes:?}");
+            assert_eq!(Template::parse(bytes), Err(SpecError::BadText), "{bytes:?}");
         }
 
-        assert!(Template::parse(b"[a {i0} b][ {i1}]", TemplateScope::VALUES).is_ok());
+        assert!(Template::parse(b"[a {i0} b][ {i1}]").is_ok());
 
-        let unclosed = Template::unchecked(b"a [{i0}", TemplateScope::VALUES);
+        let unclosed = Template::unchecked(b"a [{i0}");
         assert_eq!(unclosed.parts().filter(Result::is_err).count(), 1);
     }
 
     #[test]
-    fn a_place_names_only_its_placeholders() {
-        assert_eq!(parts(b"to {a3}", TemplateScope::VALUES), Err(SpecError::BadText));
-        assert_eq!(parts(b"by {p0}", TemplateScope::VALUES), Err(SpecError::BadText));
-        assert!(parts(b"by {p1} to {a3}", TemplateScope::ANY).is_ok());
-        assert_eq!(parts(b"{l2}", TemplateScope::ANY), Err(SpecError::BadText));
+    fn a_template_names_only_inputs_and_outputs() {
+        for bytes in [&b"to {a3}"[..], b"by {p0}", b"{l2}"] {
+            assert_eq!(parts(bytes), Err(SpecError::BadText), "{bytes:?}");
+        }
     }
 
     /// Only the renderer prints a brace, around the reference of a chained input.
@@ -396,27 +327,28 @@ mod tests {
         let separators = [&b"send || checked onchain"[..], b"a\nb", b"tab\t", "x\u{202e}".as_bytes()];
 
         for bytes in braces.into_iter().chain(separators) {
-            assert_eq!(Template::parse(bytes, TemplateScope::VALUES), Err(SpecError::BadText), "{bytes:?}");
+            assert_eq!(Template::parse(bytes), Err(SpecError::BadText), "{bytes:?}");
         }
     }
 
     #[test]
     fn an_index_has_one_spelling() {
-        for inside in [&b"i01"[..], b"i256", b"i", b"x01", b"y1", b"p2", b"e.", b"e.a..b", b"e.a-b"] {
+        for inside in [&b"i01"[..], b"i256", b"i", b"x01", b"y1", b"p1", b"a1", b"e.", b"e.a..b", b"e.a-b"] {
             assert!(Placeholder::parse(inside).is_err(), "{inside:?}");
         }
 
         assert_eq!(Placeholder::parse(b"i255"), Ok(Placeholder::Input(Index::new(255))));
-        assert_eq!(Placeholder::parse(b"p1"), Ok(Placeholder::Payer(PayerRole::Rent)));
         assert_eq!(Placeholder::parse(b"x1"), Ok(Placeholder::ImplementationInput(Index::new(1))));
     }
 
     #[test]
     fn a_value_without_text_has_no_placeholder() {
-        let nested = ValueRef::NESTED_CALL;
         let input = ValueRef::Input(Index::new(3));
 
-        assert_eq!(Placeholder::try_from(nested), Err(SpecError::BadText));
+        for value in [ValueRef::NESTED_CALL, ValueRef::Payer(PayerRole::Fee), ValueRef::Account(Index::new(2))] {
+            assert_eq!(Placeholder::try_from(value), Err(SpecError::BadText), "{value:?}");
+        }
+
         assert_eq!(Placeholder::try_from(input), Ok(Placeholder::Input(Index::new(3))));
     }
 
@@ -425,9 +357,7 @@ mod tests {
         let placeholders = [
             Placeholder::Input(Index::new(0)),
             Placeholder::Output(Index::new(255)),
-            Placeholder::Payer(PayerRole::Fee),
-            Placeholder::Payer(PayerRole::Rent),
-            Placeholder::Account(Index::new(17)),
+            Placeholder::ImplementationInput(Index::new(17)),
         ];
 
         for placeholder in placeholders {
@@ -457,14 +387,14 @@ mod tests {
         proptest! {
             #[test]
             fn arbitrary_bytes_never_panic(bytes in proptest::collection::vec(any::<u8>(), 0..64)) {
-                let _ = Template::parse(&bytes, TemplateScope::ANY);
+                let _ = Template::parse(&bytes);
             }
 
             #[test]
             fn a_template_that_parses_writes_back_to_its_bytes(
-                text in "([a-z ]{0,6}(\\{[ioax][1-9]?[0-9]\\}|\\{p[01]\\}|\\[ ?\\{i[0-9]\\} ?\\])?){0,6}"
+                text in "([a-z ]{0,6}(\\{[iox][1-9]?[0-9]\\}|\\[ ?\\{i[0-9]\\} ?\\])?){0,6}"
             ) {
-                let parsed = parts(text.as_bytes(), TemplateScope::ANY);
+                let parsed = parts(text.as_bytes());
                 prop_assume!(parsed.is_ok());
 
                 prop_assert_eq!(rejoin(&parsed.unwrap()), text);
@@ -472,7 +402,7 @@ mod tests {
 
             #[test]
             fn a_parsed_template_renders_only_signable_text(bytes in proptest::collection::vec(any::<u8>(), 0..64)) {
-                if let Ok(parsed) = parts(&bytes, TemplateScope::ANY) {
+                if let Ok(parsed) = parts(&bytes) {
                     let joined = rejoin(&parsed);
 
                     prop_assert!(crate::template::text::signable_value(joined.as_bytes()));

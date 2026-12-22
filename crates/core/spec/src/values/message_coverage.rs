@@ -3,7 +3,8 @@
 //! not show it. The compiler reports each input that this rule finds, and `publish` refuses an
 //! implementation with any.
 
-use crate::{AppliesKind, AppliesV1, CheckedInputs, Index, InputRef, Interface, Placeholder, SpecError, Template};
+use crate::implementation::input_is_checked;
+use crate::{AppliesKind, AppliesV1, Index, InputRef, Interface, Placeholder, SpecError, Template};
 
 /// The positions of the inputs of `interface` that `message` does not print. An input is exempt
 /// when it changes no value (`"affects": false`), when it is a signer, or when one of `applies`
@@ -20,8 +21,8 @@ pub fn unprinted_inputs<'a>(
 
     let printed =
         move |index: u8| message.placeholders().any(|found| found == Ok(Placeholder::Input(Index::new(index))));
-    let fixed = CheckedInputs::of(applies, &[AppliesKind::InputEquals, AppliesKind::InputAbsent]);
-    let pinned = move |index: u8| fixed.contains(InputRef::Interface(Index::new(index)));
+    let fixing = &[AppliesKind::InputEquals, AppliesKind::InputAbsent];
+    let pinned = move |index: u8| input_is_checked(applies, fixing, InputRef::Interface(Index::new(index)));
 
     let unprinted = inputs
         .iter()

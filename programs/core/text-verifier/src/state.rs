@@ -14,18 +14,3 @@ pub fn require_key(key: &Address) -> Result<()> {
 
     Ok(())
 }
-
-/// An accounts struct at the start of some accounts, and the accounts after it.
-pub struct Leading<'a, A> {
-    pub accounts: A,
-    pub remaining: &'a [AccountView],
-}
-
-impl<'a, A: TryAccounts> Leading<'a, A> {
-    pub fn read(program_id: &Address, accounts: &'a [AccountView]) -> Result<Self> {
-        let (parsed, ..) = A::try_accounts(program_id, accounts, &[])?;
-        let remaining = accounts.get(A::HEADER_SIZE..).ok_or(ProgramError::NotEnoughAccountKeys)?;
-
-        Ok(Self { accounts: parsed, remaining })
-    }
-}
