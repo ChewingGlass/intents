@@ -8,10 +8,10 @@
 //! A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for them.
 
 use anchor_lang::prelude::*;
+use intents_builder::account;
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 use intents_spec::Address as SpecAddress;
-use pinocchio::account::Ref;
 use squads_builder_layout::{BoundIntent, StoredCheck, NO_EXPIRY};
 
 use crate::checks_output;
@@ -20,8 +20,9 @@ use crate::message::{LoadedMessage, StoredMessage};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::segments::{coverage, Coverage, ReadChecks};
 use crate::squads::{
-    multisig_len, Multisig, Proposal, Settings, VaultTransaction, ACTIVE, APPROVED, CONFIG_TRANSACTION_EXECUTE,
-    EXECUTE, PROPOSAL_APPROVE, PROPOSAL_CANCEL, PROPOSAL_REJECT, SQUADS, VAULT_TRANSACTION_EXECUTE, VOTE,
+    multisig_len, Multisig, Proposal, Reader, Settings, StoredTransaction, VaultTransaction, ACTIVE, APPROVED,
+    CONFIG_TRANSACTION_EXECUTE, EXECUTE, PROPOSAL_APPROVE, PROPOSAL_CANCEL, PROPOSAL_REJECT, SQUADS,
+    VAULT_TRANSACTION_EXECUTE, VOTE,
 };
 
 /// The accounts of an approval, a rejection, a cancellation and an execution.
@@ -65,9 +66,11 @@ impl Vote {
         accounts: &BuildVoteV1,
         transaction_index: u64,
     ) -> core::result::Result<(), Stop> {
-        let data = SquadsData::borrow(accounts)?;
-        let settings = Multisig::read(&data.multisig, accounts.member.address())?;
-        let proposal = Proposal::read(&data.proposal)?;
+        let multisig = account::data::<Settings>(&accounts.multisig).ok_or(Refusal::NotSquads)?;
+        let proposal_data = account::data::<Proposal>(&accounts.proposal).ok_or(Refusal::NotSquads)?;
+        account::data::<StoredTransaction>(&accounts.transaction).ok_or(Refusal::NotSquads)?;
+        let settings = Multisig::read(&multisig, accounts.member.address())?;
+        let proposal = Proposal::read(&proposal_data)?;
         let ours = |key: &[u8; 32]| key == accounts.multisig.address().as_array();
         require_ours(ours(proposal.multisig) && proposal.transaction_index == transaction_index)?;
 
@@ -83,7 +86,7 @@ impl Vote {
                 not_cast(proposal.rejected, member)?;
             }
             Self::Cancel => {
-                cancellable(&settings, &Settings::read(&data.multisig)?, &proposal, member, data.proposal.len())?
+                cancellable(&settings, &Settings::read(&multisig)?, &proposal, member, proposal_data.len())?
             }
             Self::ExecuteTransaction => executable(&settings, &proposal)?,
             Self::ExecuteConfig => {
@@ -98,7 +101,8 @@ impl Vote {
         match self {
             Self::Reject | Self::Cancel => self.emit(build, accounts, &[]),
             Self::ApproveTransaction | Self::ExecuteTransaction => {
-                let stored = VaultTransaction::read(&data.transaction)?;
+                let data = account::data::<VaultTransaction>(&accounts.transaction).ok_or(Refusal::NotSquads)?;
+                let stored = VaultTransaction::read(Reader::fields(&data))?;
                 require_ours(ours(stored.multisig) && stored.index == transaction_index)?;
                 let transaction = SpecAddress(accounts.transaction.address().to_bytes());
                 let binding = stored.binding_signer(&transaction).ok();
@@ -124,13 +128,14 @@ impl Vote {
                 self.emit(build, accounts, &message.execute_metas())
             }
             Self::ApproveConfig | Self::ExecuteConfig => {
-                let stored = ConfigTransaction::read(&data.transaction)?;
+                let data = account::data::<ConfigTransaction>(&accounts.transaction).ok_or(Refusal::NotSquads)?;
+                let stored = ConfigTransaction::read(&data)?;
                 require_ours(ours(stored.multisig) && stored.index == transaction_index)?;
                 build.output_bytes(stored.change.as_bytes())?;
 
                 let funding = match self {
                     Self::ExecuteConfig => {
-                        config_funding(&settings, data.multisig.len(), stored.members_change, accounts.member.address())
+                        config_funding(&settings, multisig.len(), stored.members_change, accounts.member.address())
                     }
                     Self::ApproveTransaction
                     | Self::ExecuteTransaction
@@ -317,28 +322,4 @@ pub(crate) fn loaded<'d>(
     let views = build.require_accounts(&tables)?;
 
     Ok(message.load(views)?)
-}
-
-/// The data of the multisig, the proposal, and the stored transaction, borrowed for one build.
-struct SquadsData<'a> {
-    multisig: Ref<'a, [u8]>,
-    proposal: Ref<'a, [u8]>,
-    transaction: Ref<'a, [u8]>,
-}
-
-impl<'a> SquadsData<'a> {
-    fn borrow(accounts: &'a BuildVoteV1) -> core::result::Result<Self, Stop> {
-        let [multisig, transaction, proposal] =
-            [&accounts.multisig, &accounts.transaction, &accounts.proposal].map(|account| account.account());
-
-        if [multisig, transaction, proposal].iter().any(|account| !account.owned_by(&SQUADS)) {
-            return Err(Refusal::NotSquads.into());
-        }
-
-        Ok(Self {
-            multisig: multisig.try_borrow()?,
-            proposal: proposal.try_borrow()?,
-            transaction: transaction.try_borrow()?,
-        })
-    }
 }

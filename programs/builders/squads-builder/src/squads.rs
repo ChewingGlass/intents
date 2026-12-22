@@ -2,6 +2,7 @@
 //! place. Each account is an Anchor account in borsh: an 8-byte discriminator, then its fields in
 //! order (`Squads-Protocol/v4`, `programs/squads_multisig_program/src/state`).
 
+use intents_builder::account::{AccountData, ProgramAccount};
 use intents_engine::program_address;
 use intents_spec::Address as SpecAddress;
 use pinocchio::address::Address;
@@ -22,10 +23,6 @@ pub const VAULT_TRANSACTION_CREATE: [u8; 8] = [0x30, 0xfa, 0x4e, 0xa8, 0xd0, 0xe
 pub const PROPOSAL_CREATE: [u8; 8] = [0xdc, 0x3c, 0x49, 0xe0, 0x1e, 0x6c, 0x4f, 0x9f];
 pub const CONFIG_TRANSACTION_EXECUTE: [u8; 8] = [0x72, 0x92, 0xf4, 0xbd, 0xfc, 0x8c, 0x24, 0x28];
 
-const MULTISIG_DISCRIMINATOR: [u8; 8] = [0xe0, 0x74, 0x79, 0xba, 0x44, 0xa1, 0x4f, 0xec];
-const PROPOSAL_DISCRIMINATOR: [u8; 8] = [0x1a, 0x5e, 0xbd, 0xbb, 0x74, 0x88, 0x35, 0x21];
-const VAULT_TRANSACTION_DISCRIMINATOR: [u8; 8] = [0xa8, 0xfa, 0xa2, 0x64, 0x51, 0x0e, 0xa2, 0xcf];
-
 /// `Permission::Initiate` in a member's mask.
 pub const INITIATE: u8 = 1;
 /// `Permission::Vote` in a member's mask.
@@ -43,13 +40,13 @@ pub const APPROVED: u8 = 3;
 pub struct Reader<'d>(&'d [u8]);
 
 impl<'d> Reader<'d> {
-    pub fn account(data: &'d [u8], discriminator: [u8; 8]) -> Result<Self, Refusal> {
-        let (found, rest) = data.split_first_chunk::<8>().ok_or(Refusal::NotSquads)?;
+    pub fn fields<T: ProgramAccount>(data: &'d AccountData<'_, T>) -> Self {
+        Self(data.get(T::DISCRIMINATOR.len()..).unwrap_or_default())
+    }
 
-        match *found == discriminator {
-            true => Ok(Self(rest)),
-            false => Err(Refusal::NotSquads),
-        }
+    #[cfg(test)]
+    pub fn new(fields: &'d [u8]) -> Self {
+        Self(fields)
     }
 
     pub fn take(&mut self, len: usize) -> Result<&'d [u8], Refusal> {
@@ -112,7 +109,7 @@ const MULTISIG_FIXED_LEN: usize = 8 + 32 + 32 + 2 + 4 + 8 + 8 + 33 + 1 + 4;
 const MEMBER_LEN: usize = 33;
 
 impl Multisig {
-    pub fn read(data: &[u8], member: &Address) -> Result<Self, Refusal> {
+    pub fn read(data: &AccountData<'_, Settings<'_>>, member: &Address) -> Result<Self, Refusal> {
         let settings = Settings::read(data)?;
 
         Ok(Self {
@@ -138,11 +135,16 @@ pub struct Settings<'d> {
 /// A member's key, then its permissions mask.
 pub type Member = [u8; MEMBER_LEN];
 
+impl ProgramAccount for Settings<'_> {
+    const OWNER: Address = SQUADS;
+    const DISCRIMINATOR: &'static [u8] = &[0xe0, 0x74, 0x79, 0xba, 0x44, 0xa1, 0x4f, 0xec];
+}
+
 impl<'d> Settings<'d> {
     /// The create key, the config authority, the threshold, the time lock, the transaction index,
     /// the stale index, the optional rent collector, the bump, then the members.
-    pub fn read(data: &'d [u8]) -> Result<Self, Refusal> {
-        let mut reader = Reader::account(data, MULTISIG_DISCRIMINATOR)?;
+    pub fn read(data: &'d AccountData<'_, Settings<'_>>) -> Result<Self, Refusal> {
+        let mut reader = Reader::fields(data);
         reader.address()?;
         let config_authority = reader.address()?;
         let threshold = u16::from_le_bytes(*reader.array()?);
@@ -188,9 +190,14 @@ pub struct Proposal<'d> {
     pub cancelled: &'d [[u8; 32]],
 }
 
+impl ProgramAccount for Proposal<'_> {
+    const OWNER: Address = SQUADS;
+    const DISCRIMINATOR: &'static [u8] = &[0x1a, 0x5e, 0xbd, 0xbb, 0x74, 0x88, 0x35, 0x21];
+}
+
 impl<'d> Proposal<'d> {
-    pub fn read(data: &'d [u8]) -> Result<Self, Refusal> {
-        let mut reader = Reader::account(data, PROPOSAL_DISCRIMINATOR)?;
+    pub fn read(data: &'d AccountData<'_, Proposal<'_>>) -> Result<Self, Refusal> {
+        let mut reader = Reader::fields(data);
         let multisig = reader.address()?;
         let transaction_index = reader.u64()?;
         let status = reader.byte()?;
@@ -222,6 +229,15 @@ const PROPOSAL_FIXED_LEN: usize = 8 + 32 + 8 + 1 + 3 * 4;
 /// `ProposalStatus::Executing`, a status that Squads no longer sets, and the only one with no time.
 const EXECUTING: u8 = 4;
 
+/// A transaction of any kind that a proposal votes on, such as a vault, a config or a batch
+/// transaction.
+pub struct StoredTransaction;
+
+impl ProgramAccount for StoredTransaction {
+    const OWNER: Address = SQUADS;
+    const DISCRIMINATOR: &'static [u8] = &[];
+}
+
 /// A vault transaction's multisig, its index, its bumps, and the message that it stores.
 pub struct VaultTransaction<'d> {
     pub multisig: &'d [u8; 32],
@@ -233,16 +249,15 @@ pub struct VaultTransaction<'d> {
     pub message: Reader<'d>,
 }
 
-/// Whether `data` is a vault transaction's, by its discriminator.
-pub fn is_vault_transaction(data: &[u8]) -> bool {
-    data.starts_with(&VAULT_TRANSACTION_DISCRIMINATOR)
+impl ProgramAccount for VaultTransaction<'_> {
+    const OWNER: Address = SQUADS;
+    const DISCRIMINATOR: &'static [u8] = &[0xa8, 0xfa, 0xa2, 0x64, 0x51, 0x0e, 0xa2, 0xcf];
 }
 
 impl<'d> VaultTransaction<'d> {
     /// The multisig, the creator, the index, three bumps, and the ephemeral signers' bumps come
     /// before the message.
-    pub fn read(data: &'d [u8]) -> Result<Self, Refusal> {
-        let mut reader = Reader::account(data, VAULT_TRANSACTION_DISCRIMINATOR)?;
+    pub fn read(mut reader: Reader<'d>) -> Result<Self, Refusal> {
         let multisig = reader.address()?;
         reader.address()?;
         let index = reader.u64()?;

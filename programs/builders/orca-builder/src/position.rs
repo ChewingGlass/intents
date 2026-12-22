@@ -48,7 +48,7 @@ const _: () = assert!(core::mem::offset_of!(PositionV1, reward_infos) == 144);
 impl ProgramAccount for PositionV1 {
     const OWNER: Address = WHIRLPOOL_PROGRAM;
     /// `sha256("account:Position")[..8]`.
-    const DISCRIMINATOR: [u8; 8] = [170, 188, 143, 228, 122, 64, 247, 208];
+    const DISCRIMINATOR: &'static [u8] = &[170, 188, 143, 228, 122, 64, 247, 208];
 }
 
 impl PositionV1 {
@@ -231,7 +231,7 @@ mod tests {
     fn the_discriminators_are_anchors_account_discriminators() {
         let hash = |name: &str| solana_sha256_hasher::hash(name.as_bytes()).to_bytes();
 
-        assert_eq!(hash("account:Position")[..8], PositionV1::DISCRIMINATOR);
+        assert_eq!(&hash("account:Position")[..8], PositionV1::DISCRIMINATOR);
         assert_eq!(hash("account:TickArray")[..8], FIXED_TICK_ARRAY);
         assert_eq!(hash("account:DynamicTickArray")[..8], DYNAMIC_TICK_ARRAY);
     }

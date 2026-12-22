@@ -10,17 +10,15 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_builder::Build;
+use intents_builder::{account, Build};
 use intents_engine::find_program_address;
 use intents_spec::Address as SpecAddress;
 use pinocchio::account::AccountView;
 use pinocchio::error::ProgramError;
 
-use crate::config::{is_config_transaction, ConfigTransaction};
+use crate::config::ConfigTransaction;
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{
-    is_vault_transaction, Proposal, Settings, ACTIVE, APPROVED, SEED_PREFIX, SEED_TRANSACTION, SQUADS,
-};
+use crate::squads::{Proposal, Settings, VaultTransaction, ACTIVE, APPROVED, SEED_PREFIX, SEED_TRANSACTION, SQUADS};
 
 /// The most recent transactions that the read looks at.
 pub const PROPOSAL_WINDOW: u64 = 20;
@@ -45,7 +43,7 @@ pub(crate) fn handler(ctx: &mut Context<ReadProposalsV2>, args: ReadProposalsV2A
     let multisig = ctx.accounts.multisig.account();
     let clock = Clock::get()?;
 
-    finish(read_proposals(&mut build, multisig.address(), &multisig.try_borrow()?, &clock), build)
+    finish(read_proposals(&mut build, multisig, &clock), build)
 }
 
 /// An open proposal, as the outputs list it.
@@ -59,18 +57,14 @@ struct Open {
     change: String,
 }
 
-fn read_proposals(
-    build: &mut Build<'_>,
-    multisig: &Address,
-    data: &[u8],
-    clock: &Clock,
-) -> core::result::Result<(), Stop> {
-    let settings = Settings::read(data)?;
+fn read_proposals(build: &mut Build<'_>, multisig: &AccountView, clock: &Clock) -> core::result::Result<(), Stop> {
+    let data = account::data::<Settings>(multisig).ok_or(Refusal::NotSquads)?;
+    let settings = Settings::read(&data)?;
     let first = settings.transaction_index.saturating_sub(PROPOSAL_WINDOW).saturating_add(1);
     let indexes: Vec<u64> = (first..=settings.transaction_index).collect();
     let addresses = indexes
         .iter()
-        .map(|index| proposal_accounts(multisig, *index))
+        .map(|index| proposal_accounts(multisig.address(), *index))
         .collect::<core::result::Result<Vec<_>, Refusal>>()?
         .concat();
 
@@ -110,13 +104,9 @@ fn open_proposal(
     transaction: &AccountView,
     stale_index: u64,
 ) -> core::result::Result<Option<Open>, ProgramError> {
-    if !proposal.owned_by(&SQUADS) || !transaction.owned_by(&SQUADS) {
-        return Ok(None);
-    }
-
-    let (proposal_data, transaction_data) = (proposal.try_borrow()?, transaction.try_borrow()?);
-    let Ok(read) = Proposal::read(&proposal_data) else { return Ok(None) };
-    let vault = is_vault_transaction(&transaction_data);
+    let Some(data) = account::data::<Proposal>(proposal) else { return Ok(None) };
+    let Ok(read) = Proposal::read(&data) else { return Ok(None) };
+    let vault = account::data::<VaultTransaction>(transaction).is_some();
     let open = match index <= stale_index {
         true => read.status == APPROVED && vault,
         false => read.status == ACTIVE || read.status == APPROVED,
@@ -126,12 +116,12 @@ fn open_proposal(
         return Ok(None);
     }
 
-    let change = match (vault, is_config_transaction(&transaction_data)) {
+    let change = match (vault, account::data::<ConfigTransaction>(transaction)) {
         (true, _) => String::new(),
-        (false, true) => {
-            ConfigTransaction::read(&transaction_data).map_or_else(|_| UNREAD_CHANGE.into(), |stored| stored.change)
+        (false, Some(config)) => {
+            ConfigTransaction::read(&config).map_or_else(|_| UNREAD_CHANGE.into(), |stored| stored.change)
         }
-        (false, false) => return Ok(None),
+        (false, None) => return Ok(None),
     };
     let status = match read.status {
         APPROVED => "approved",

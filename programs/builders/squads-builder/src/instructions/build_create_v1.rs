@@ -8,6 +8,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::account::{self, ProgramAccount};
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 
@@ -16,13 +17,20 @@ use crate::squads::{Reader, EXECUTE, INITIATE, SEED_PREFIX, SQUADS, VOTE};
 
 /// `multisig_create_v2`.
 pub const MULTISIG_CREATE_V2: [u8; 8] = [0x32, 0xdd, 0xc7, 0x5d, 0x28, 0xf5, 0x8b, 0xe9];
-const PROGRAM_CONFIG_DISCRIMINATOR: [u8; 8] = [0xc4, 0xd2, 0x5a, 0xe7, 0x90, 0x95, 0x8c, 0x3f];
 const SEED_MULTISIG: &[u8] = b"multisig";
 const ALL_PERMISSIONS: u8 = INITIATE | VOTE | EXECUTE;
 /// No config authority, then after the members no time lock, no rent collector and no memo.
 const NO_CONFIG_AUTHORITY: u8 = 0;
 const NO_TIME_LOCK: u32 = 0;
 const NONE: u8 = 0;
+
+/// Squads' config, which holds its authority, the creation fee, then the treasury.
+struct ProgramConfig;
+
+impl ProgramAccount for ProgramConfig {
+    const OWNER: Address = SQUADS;
+    const DISCRIMINATOR: &'static [u8] = &[0xc4, 0xd2, 0x5a, 0xe7, 0x90, 0x95, 0x8c, 0x3f];
+}
 
 /// The accounts of `chewing.glass/squads.v4.create`, in its order.
 #[derive(Accounts)]
@@ -53,15 +61,8 @@ fn build_create(
     threshold: u16,
 ) -> core::result::Result<(), Stop> {
     let data = create_data(members, threshold)?;
-    let treasury = {
-        let config = accounts.program_config.account();
-        if !config.owned_by(&SQUADS) {
-            return Err(Refusal::NotSquads.into());
-        }
-
-        let config_data = config.try_borrow().map_err(|_| Refusal::BadAccount)?;
-        free_treasury(&config_data)?
-    };
+    let config = account::data::<ProgramConfig>(&accounts.program_config).ok_or(Refusal::NotSquads)?;
+    let treasury = free_treasury(Reader::fields(&config))?;
 
     let create_key = accounts.create_key.address();
     let multisig = build.program_address(&[SEED_PREFIX, SEED_MULTISIG, create_key.as_ref()], &SQUADS)?;
@@ -80,10 +81,8 @@ fn build_create(
     Ok(())
 }
 
-/// The treasury of a program config that charges no creation fee. The config holds its authority,
-/// the fee, then the treasury.
-fn free_treasury(config: &[u8]) -> core::result::Result<Address, Refusal> {
-    let mut reader = Reader::account(config, PROGRAM_CONFIG_DISCRIMINATOR)?;
+/// The treasury of a program config that charges no creation fee.
+fn free_treasury(mut reader: Reader<'_>) -> core::result::Result<Address, Refusal> {
     reader.address()?;
 
     if reader.u64()? != 0 {
@@ -152,9 +151,9 @@ mod tests {
 
     #[test]
     fn a_creation_fee_is_refused() {
-        let config = |fee: u64| [&PROGRAM_CONFIG_DISCRIMINATOR[..], &[3; 32], &fee.to_le_bytes(), &[9; 32]].concat();
+        let config = |fee: u64| [&[3; 32][..], &fee.to_le_bytes(), &[9; 32]].concat();
 
-        assert_eq!(free_treasury(&config(0)), Ok(Address::new_from_array([9; 32])));
-        assert_eq!(free_treasury(&config(1)), Err(Refusal::CreationFee));
+        assert_eq!(free_treasury(Reader::new(&config(0))), Ok(Address::new_from_array([9; 32])));
+        assert_eq!(free_treasury(Reader::new(&config(1))), Err(Refusal::CreationFee));
     }
 }

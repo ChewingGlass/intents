@@ -6,13 +6,12 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
+use intents_builder::account::{AccountData, ProgramAccount};
 use intents_render::base58;
 use intents_spec::Address;
 
 use crate::refusal::Refusal;
-use crate::squads::{Reader, EXECUTE, INITIATE, VOTE};
-
-const CONFIG_TRANSACTION_DISCRIMINATOR: [u8; 8] = [0x5e, 0x08, 0x04, 0x23, 0x71, 0x8b, 0x8b, 0x70];
+use crate::squads::{Reader, EXECUTE, INITIATE, SQUADS, VOTE};
 
 /// A config transaction's multisig, its index, its actions in words, and the count of members after
 /// them.
@@ -53,15 +52,15 @@ struct Action {
     words: String,
 }
 
-/// Whether `data` is a config transaction's, by its discriminator.
-pub fn is_config_transaction(data: &[u8]) -> bool {
-    data.starts_with(&CONFIG_TRANSACTION_DISCRIMINATOR)
+impl ProgramAccount for ConfigTransaction<'_> {
+    const OWNER: pinocchio::address::Address = SQUADS;
+    const DISCRIMINATOR: &'static [u8] = &[0x5e, 0x08, 0x04, 0x23, 0x71, 0x8b, 0x8b, 0x70];
 }
 
 impl<'d> ConfigTransaction<'d> {
     /// The multisig, the creator, the index, and the bump come before the actions.
-    pub fn read(data: &'d [u8]) -> Result<Self, Refusal> {
-        let mut reader = Reader::account(data, CONFIG_TRANSACTION_DISCRIMINATOR)?;
+    pub fn read(data: &'d AccountData<'_, ConfigTransaction<'_>>) -> Result<Self, Refusal> {
+        let mut reader = Reader::fields(data);
         let multisig = reader.address()?;
         reader.address()?;
         let index = reader.u64()?;

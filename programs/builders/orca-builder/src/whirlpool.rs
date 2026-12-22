@@ -73,7 +73,7 @@ const _: () = assert!(core::mem::offset_of!(WhirlpoolV1, reward_infos) == 269);
 
 impl ProgramAccount for WhirlpoolV1 {
     const OWNER: Address = WHIRLPOOL_PROGRAM;
-    const DISCRIMINATOR: [u8; 8] = WhirlpoolHeadV1::DISCRIMINATOR;
+    const DISCRIMINATOR: &'static [u8] = WhirlpoolHeadV1::DISCRIMINATOR;
 }
 
 impl WhirlpoolRewardV1 {
@@ -97,7 +97,7 @@ impl WhirlpoolRewardV1 {
 impl ProgramAccount for WhirlpoolHeadV1 {
     const OWNER: Address = WHIRLPOOL_PROGRAM;
     /// `sha256("account:Whirlpool")[..8]`.
-    const DISCRIMINATOR: [u8; 8] = [63, 149, 209, 12, 225, 128, 99, 9];
+    const DISCRIMINATOR: &'static [u8] = &[63, 149, 209, 12, 225, 128, 99, 9];
 }
 
 impl WhirlpoolHeadV1 {
@@ -157,6 +157,6 @@ mod tests {
     fn the_discriminator_is_anchors_account_discriminator() {
         let hash = solana_sha256_hasher::hash(b"account:Whirlpool").to_bytes();
 
-        assert_eq!(hash[..8], WhirlpoolHeadV1::DISCRIMINATOR);
+        assert_eq!(&hash[..8], WhirlpoolHeadV1::DISCRIMINATOR);
     }
 }

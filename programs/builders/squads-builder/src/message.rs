@@ -10,6 +10,7 @@
 
 use alloc::vec::Vec;
 
+use intents_builder::account::{self, AccountData, ProgramAccount};
 use intents_builder::Meta;
 use intents_engine::{intent_output, message_form, CheckedBy, MessageInstruction};
 use intents_message::{MessageKey, ResolvedKeys, TableLookup};
@@ -20,8 +21,14 @@ use pinocchio::address::Address as ProgramAddress;
 use crate::refusal::Refusal;
 use crate::squads::Reader;
 
-const ADDRESS_LOOKUP_TABLE_PROGRAM: ProgramAddress =
-    ProgramAddress::from_str_const("AddressLookupTab1e1111111111111111111111111");
+/// An address lookup table.
+pub struct AddressTable;
+
+impl ProgramAccount for AddressTable {
+    const OWNER: ProgramAddress = ProgramAddress::from_str_const("AddressLookupTab1e1111111111111111111111111");
+    const DISCRIMINATOR: &'static [u8] = &1u32.to_le_bytes();
+}
+
 /// A lookup table holds a 56-byte header before its addresses: its type, its deactivation slot, and
 /// fields that a reader does not need.
 const LOOKUP_TABLE_HEADER: usize = 56;
@@ -128,11 +135,9 @@ impl<'d> StoredMessage<'d> {
             .iter()
             .zip(tables)
             .map(|(lookup, table)| {
-                if !table.owned_by(&ADDRESS_LOOKUP_TABLE_PROGRAM) || table.address().as_array() != &lookup.table.0 {
-                    return Err(Refusal::BadAccount);
-                }
-
-                table.try_borrow().map_err(|_| Refusal::BadAccount)
+                account::data::<AddressTable>(table)
+                    .filter(|_| table.address().as_array() == &lookup.table.0)
+                    .ok_or(Refusal::BadAccount)
             })
             .collect::<Result<Vec<_>, Refusal>>()?;
         let lookups = self
@@ -156,12 +161,10 @@ impl<'d> StoredMessage<'d> {
     }
 }
 
-/// The addresses of `table`, which must be an active lookup table. Its program closes a deactivated
+/// The addresses of a table, which must be active. Its program closes a deactivated
 /// table, and a stored message that loads from a closed table cannot run.
-pub fn active_table_addresses<'d>(table: &AccountView, data: &'d [u8]) -> Result<&'d [Address], Refusal> {
-    let active = data.get(DEACTIVATION_SLOT) == Some(&u64::MAX.to_le_bytes()[..]);
-
-    if !table.owned_by(&ADDRESS_LOOKUP_TABLE_PROGRAM) || !active {
+pub fn active_table_addresses<'d>(data: &'d AccountData<'_, AddressTable>) -> Result<&'d [Address], Refusal> {
+    if data.get(DEACTIVATION_SLOT) != Some(&u64::MAX.to_le_bytes()[..]) {
         return Err(Refusal::BadTable);
     }
 

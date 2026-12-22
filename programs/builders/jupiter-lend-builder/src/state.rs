@@ -58,17 +58,17 @@ pub struct UserSupplyPositionV1 {
 
 impl ProgramAccount for LendingV1 {
     const OWNER: Address = crate::LENDING_PROGRAM;
-    const DISCRIMINATOR: [u8; 8] = [135, 199, 82, 16, 249, 131, 182, 241];
+    const DISCRIMINATOR: &'static [u8] = &[135, 199, 82, 16, 249, 131, 182, 241];
 }
 
 impl ProgramAccount for LiquidityV1 {
     const OWNER: Address = crate::LIQUIDITY_PROGRAM;
-    const DISCRIMINATOR: [u8; 8] = [54, 252, 249, 226, 137, 172, 121, 58];
+    const DISCRIMINATOR: &'static [u8] = &[54, 252, 249, 226, 137, 172, 121, 58];
 }
 
 impl ProgramAccount for UserSupplyPositionV1 {
     const OWNER: Address = crate::LIQUIDITY_PROGRAM;
-    const DISCRIMINATOR: [u8; 8] = [202, 219, 136, 118, 61, 177, 21, 146];
+    const DISCRIMINATOR: &'static [u8] = &[202, 219, 136, 118, 61, 177, 21, 146];
 }
 
 impl LendingV1 {

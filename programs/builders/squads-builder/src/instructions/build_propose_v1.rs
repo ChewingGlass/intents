@@ -3,19 +3,19 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::account::{self, AccountData};
 use intents_builder::programs::SYSTEM;
 use intents_builder::stated::{build_stated, CheckedSegment, Resolved, Stating, Versions, ViewChain};
 use intents_builder::{Build, BuildError, Meta};
 use intents_spec::wire::DocumentKind;
-use pinocchio::account::Ref;
 use squads_builder_layout::{LookupTable, NO_EXPIRY};
 
 use crate::checks_output;
 use crate::compile::{compile, guard_raised_writes, StoredAccounts, StoredProposal};
-use crate::message::active_table_addresses;
+use crate::message::{active_table_addresses, AddressTable};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{
-    Multisig, BINDING_SIGNER, INITIATE, PROPOSAL_CREATE, SEED_EPHEMERAL_SIGNER, SEED_PREFIX, SQUADS,
+    Multisig, Settings, BINDING_SIGNER, INITIATE, PROPOSAL_CREATE, SEED_EPHEMERAL_SIGNER, SEED_PREFIX, SQUADS,
     VAULT_TRANSACTION_CREATE,
 };
 
@@ -67,12 +67,6 @@ struct StatedSegments {
     new_accounts: Vec<intents_spec::Address>,
 }
 
-/// A lookup table's account, with its data borrowed while the proposal compiles.
-struct TableAccount<'p> {
-    view: &'p AccountView,
-    data: Ref<'p, [u8]>,
-}
-
 /// A proposal at the multisig's next index. The rent payer funds the transaction and the proposal.
 struct Proposed<'p> {
     accounts: &'p BuildProposeV1,
@@ -85,11 +79,8 @@ impl Proposed<'_> {
         let accounts = self.accounts;
         let multisig = accounts.multisig.account();
 
-        if !multisig.owned_by(&SQUADS) {
-            return Err(Refusal::NotSquads.into());
-        }
-
-        let settings = Multisig::read(&multisig.try_borrow()?, accounts.member.address())?;
+        let settings = account::data::<Settings>(multisig).ok_or(Refusal::NotSquads)?;
+        let settings = Multisig::read(&settings, accounts.member.address())?;
 
         if settings.member_permissions & INITIATE == 0 {
             return Err(Refusal::NotAnInitiator.into());
@@ -112,12 +103,14 @@ impl Proposed<'_> {
         let mut stated = self.stated_segments(build, &vault)?;
         guard_raised_writes(&mut stated.segments, &vault);
         let table_accounts = self.table_accounts()?;
-        let tables = table_accounts
+        let tables = self
+            .table_addresses()
             .iter()
-            .map(|table| {
-                let addresses = active_table_addresses(table.view, &table.data)?;
+            .zip(&table_accounts)
+            .map(|(table, data)| {
+                let address = intents_spec::Address(table.to_bytes());
 
-                Ok(LookupTable { address: intents_spec::Address(table.view.address().to_bytes()), addresses })
+                Ok(LookupTable { address, addresses: active_table_addresses(data)? })
             })
             .collect::<core::result::Result<Vec<_>, Refusal>>()?;
         let transaction = accounts.transaction.address();
@@ -152,16 +145,12 @@ impl Proposed<'_> {
     }
 
     /// Each lookup table's account, which an earlier round passed.
-    fn table_accounts(&self) -> core::result::Result<Vec<TableAccount<'_>>, Stop> {
+    fn table_accounts(&self) -> core::result::Result<Vec<AccountData<'_, AddressTable>>, Refusal> {
         let view = |address: &Address| self.remaining.iter().find(|view| view.address() == address);
 
         self.table_addresses()
             .iter()
-            .map(|address| {
-                let table = view(address).ok_or(Refusal::BadTable)?;
-
-                Ok(TableAccount { view: table, data: table.try_borrow()? })
-            })
+            .map(|address| view(address).and_then(account::data::<AddressTable>).ok_or(Refusal::BadTable))
             .collect()
     }
 

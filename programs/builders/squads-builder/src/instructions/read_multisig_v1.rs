@@ -3,7 +3,8 @@
 //! interface. It builds no instructions.
 
 use anchor_lang::prelude::*;
-use intents_builder::Build;
+use intents_builder::{account, Build};
+use pinocchio::account::AccountView;
 
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{Settings, SEED_PREFIX, SEED_VAULT, SQUADS};
@@ -24,15 +25,16 @@ pub(crate) fn handler(ctx: &mut Context<ReadMultisigV1>, args: ReadMultisigV1Arg
     let mut build = Build::new(ctx.program_id, <ReadMultisigV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
     let multisig = ctx.accounts.multisig.account();
 
-    finish(read_multisig(&mut build, multisig.address(), &multisig.try_borrow()?), build)
+    finish(read_multisig(&mut build, multisig), build)
 }
 
 /// The outputs in the interface's order: the members, their permissions, the threshold, the time
 /// lock, the config authority, the next transaction index, and vault 0.
-fn read_multisig(build: &mut Build<'_>, multisig: &Address, data: &[u8]) -> core::result::Result<(), Stop> {
-    let settings = Settings::read(data)?;
+fn read_multisig(build: &mut Build<'_>, multisig: &AccountView) -> core::result::Result<(), Stop> {
+    let data = account::data::<Settings>(multisig).ok_or(Refusal::NotSquads)?;
+    let settings = Settings::read(&data)?;
     let next_index = settings.transaction_index.checked_add(1).ok_or(Refusal::BadAccount)?;
-    let vault_seeds: [&[u8]; 4] = [SEED_PREFIX, multisig.as_ref(), SEED_VAULT, &[0]];
+    let vault_seeds: [&[u8]; 4] = [SEED_PREFIX, multisig.address().as_ref(), SEED_VAULT, &[0]];
     let vault = build.program_address(&vault_seeds, &SQUADS)?;
 
     build.output_count(settings.members.len())?;

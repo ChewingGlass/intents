@@ -8,7 +8,7 @@
 //! `MoreAccounts` round for them.
 
 use anchor_lang::prelude::*;
-use intents_builder::Build;
+use intents_builder::{account, Build};
 use intents_spec::Address as SpecAddress;
 use squads_builder_layout::BoundIntent;
 
@@ -16,7 +16,7 @@ use crate::instructions::vote::loaded;
 use crate::message::StoredMessage;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::segments::{coverage, Coverage, ReadChecks};
-use crate::squads::{VaultTransaction, SQUADS};
+use crate::squads::{Reader, VaultTransaction, SQUADS};
 
 #[derive(Accounts)]
 pub struct ReadStoredIntentV2 {
@@ -46,8 +46,8 @@ fn read_stored_intent(
     accounts: &ReadStoredIntentV2,
     transaction_index: u64,
 ) -> core::result::Result<(), Stop> {
-    let data = accounts.transaction.account().try_borrow()?;
-    let stored = VaultTransaction::read(&data)?;
+    let data = account::data::<VaultTransaction>(&accounts.transaction).ok_or(Refusal::NotSquads)?;
+    let stored = VaultTransaction::read(Reader::fields(&data))?;
     let ours = stored.multisig == accounts.multisig.address().as_array() && stored.index == transaction_index;
 
     if !ours {

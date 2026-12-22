@@ -129,7 +129,7 @@ mod tests {
 
     use super::*;
     use crate::message::StoredMessage;
-    use crate::squads::VaultTransaction;
+    use crate::squads::{Reader, VaultTransaction};
 
     /// Transaction 3 of the devnet multisig `FCr6FRnrhVRFoz35b8P4MUcry1mwBcJXHMMu5YgpEshD`, which
     /// Squads stored at `BFGsNw4BLhTokBKYaHPnDKkc6j2U8krkbrKSp4cbHvxy` before the post-quantum
@@ -142,7 +142,7 @@ mod tests {
 
     #[test]
     fn a_transaction_stored_before_the_upgrade_is_uncovered() {
-        let stored = VaultTransaction::read(STORED_BEFORE_THE_UPGRADE).unwrap();
+        let stored = VaultTransaction::read(Reader::new(&STORED_BEFORE_THE_UPGRADE[8..])).unwrap();
         let binding = stored.binding_signer(&Address(STORED_BEFORE_THE_UPGRADE_AT)).unwrap();
         let message = StoredMessage::read(stored.message).unwrap().load(&[]).unwrap();
         let instructions = message.instructions().unwrap();

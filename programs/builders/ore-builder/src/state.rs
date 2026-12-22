@@ -52,17 +52,17 @@ pub struct StakeHeadV1 {
 
 impl ProgramAccount for BoardV1 {
     const OWNER: Address = ORE_PROGRAM;
-    const DISCRIMINATOR: [u8; 8] = [105, 0, 0, 0, 0, 0, 0, 0];
+    const DISCRIMINATOR: &'static [u8] = &[105, 0, 0, 0, 0, 0, 0, 0];
 }
 
 impl ProgramAccount for MinerHeadV1 {
     const OWNER: Address = ORE_PROGRAM;
-    const DISCRIMINATOR: [u8; 8] = [103, 0, 0, 0, 0, 0, 0, 0];
+    const DISCRIMINATOR: &'static [u8] = &[103, 0, 0, 0, 0, 0, 0, 0];
 }
 
 impl ProgramAccount for StakeHeadV1 {
     const OWNER: Address = STAKE_PROGRAM;
-    const DISCRIMINATOR: [u8; 8] = [108, 0, 0, 0, 0, 0, 0, 0];
+    const DISCRIMINATOR: &'static [u8] = &[108, 0, 0, 0, 0, 0, 0, 0];
 }
 
 impl BoardV1 {
