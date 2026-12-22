@@ -1,0 +1,115 @@
+// The text of one action, planned by the service and checked by the page, and the button that signs
+// it. The owner signs only the text shown here.
+
+import { Button } from "@solana/ui/button";
+import { Card } from "@solana/ui/card";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+
+import { type Landed, landedOnDevnet } from "@/data";
+import { isPreviewExpired } from "@/devnet/errors";
+import type { Planned } from "@/devnet/intent";
+import { canSign, changedLines } from "@/model/validity";
+import { TextBox } from "@/SignedText";
+import { TransactionFailure } from "@/TransactionFailure";
+import { RefreshButton, RefreshedChanges, useValidity, ValidityNote } from "@/Validity";
+
+export interface ReviewedText {
+  planned: Planned;
+  /** What the owner reads above the text. */
+  lead: string;
+  /** The title of the landed action in the activity. */
+  landed: string;
+}
+
+interface Props<Text extends ReviewedText> {
+  queryKey: readonly unknown[];
+  plan: () => Promise<Text>;
+  /** Signs the text and answers the signature of the landed transaction. */
+  land: (planned: Planned) => Promise<string>;
+  refusedLead: string;
+  failedLead: string;
+  onLanded: (landed: Landed, text: Text) => void;
+  onCancel: () => void;
+}
+
+export function TextReview<Text extends ReviewedText>(props: Props<Text>) {
+  const reviewed = useQuery({
+    queryKey: props.queryKey,
+    queryFn: props.plan,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+  const [refreshedFrom, setRefreshedFrom] = useState<{ text: string; expiresAt: number } | null>(
+    null
+  );
+  const signing = useMutation({
+    mutationFn: async (text: Text) => ({ text, signature: await props.land(text.planned) }),
+    onSuccess: ({ text, signature }) =>
+      props.onLanded(landedOnDevnet(text.landed, signature), text),
+  });
+
+  const lapsed = signing.isError && isPreviewExpired(signing.error);
+  const validity = useValidity(reviewed.data?.planned.serviceChosen.expiresAt ?? null, {
+    refreshing: refreshedFrom !== null && reviewed.isFetching,
+    lateSignature: lapsed,
+  });
+
+  if (reviewed.isPending) return <p className="type-body-xs text-subtle">Preparing the text…</p>;
+  if (reviewed.isError)
+    return (
+      <>
+        <TransactionFailure error={reviewed.error} lead={props.refusedLead} />
+        <Button className="self-start" variant="ghost" size="sm" onClick={props.onCancel}>
+          Close
+        </Button>
+      </>
+    );
+
+  const { text, preview, serviceChosen } = reviewed.data.planned;
+  const refresh = () => {
+    setRefreshedFrom({ text: text.text, expiresAt: serviceChosen.expiresAt });
+    signing.reset();
+    void reviewed.refetch();
+  };
+
+  return (
+    <div className="flex min-w-0 flex-col gap-xs">
+      <Card.Description>{reviewed.data.lead}</Card.Description>
+      <TextBox text={text.text} />
+      <RefreshedChanges
+        changes={
+          refreshedFrom !== null && serviceChosen.expiresAt !== refreshedFrom.expiresAt
+            ? changedLines(refreshedFrom.text, text.text)
+            : null
+        }
+      />
+      {preview.alsoRuns.length > 0 && (
+        <Card.Description>
+          The transaction also runs, without your signature: {preview.alsoRuns.join(" ")}
+        </Card.Description>
+      )}
+      {signing.isError && !lapsed && (
+        <TransactionFailure error={signing.error} lead={props.failedLead} />
+      )}
+      {validity !== null && <ValidityNote validity={validity} />}
+      <div className="flex gap-2xs">
+        {validity?.kind !== "expired" && (
+          <Button
+            size="sm"
+            loading={signing.isPending}
+            disabled={validity === null || !canSign(validity)}
+            onClick={() => signing.mutate(reviewed.data)}
+          >
+            Sign
+          </Button>
+        )}
+        {(validity?.kind === "expired" || signing.isError) && <RefreshButton onRefresh={refresh} />}
+        <Button size="sm" variant="ghost" disabled={signing.isPending} onClick={props.onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}

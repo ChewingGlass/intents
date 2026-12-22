@@ -12,7 +12,6 @@ import { Radio } from "@solana/ui/radio";
 import { RadioGroup } from "@solana/ui/radio-group";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { isPreviewExpired } from "@/devnet/errors";
 import { unguardedIntentsOf } from "@/devnet/guard-coverage";
 import {
   SCOPE_LOCK_LABEL,
@@ -36,12 +35,10 @@ import { openScopedWallet, type Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { unguardedWarning } from "@/model/guard-coverage";
 import { lamportsOf } from "@/model/sol-amount";
-import { canSign, changedLines } from "@/model/validity";
-import { type Landed, landedOnDevnet } from "./data";
+import type { Landed } from "./data";
 import { Page } from "./Shell";
-import { TextBox } from "./SignedText";
+import { TextReview } from "./TextReview";
 import { TransactionFailure } from "./TransactionFailure";
-import { RefreshButton, RefreshedChanges, useValidity, ValidityNote } from "./Validity";
 
 const LOCKS: readonly ScopeLock[] = ["editable", "narrowOnly", "frozen"];
 
@@ -172,8 +169,7 @@ function Warning(props: { children: ReactNode }) {
   );
 }
 
-/// The text of `action`, planned by the service and checked by the page, and the button that signs
-/// it. The owner signs only the text shown here. `session` acts as another account than the page's.
+/// The review of `action`. `session` acts as another account than the page's.
 function Review(props: {
   action: ScopeAction;
   landed: string;
@@ -185,97 +181,26 @@ function Review(props: {
   const current = useSession();
   const session = props.session ?? current;
   const queryClient = useQueryClient();
-  const planned = useQuery({
-    queryKey: ["scope-review", session.wallet.address, JSON.stringify(props.action)],
-    queryFn: () => planScopeAction(session, props.action),
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
-  });
-  const [refreshedFrom, setRefreshedFrom] = useState<{ text: string; expiresAt: number } | null>(
-    null
-  );
-  const signing = useMutation({
-    mutationFn: async () => {
-      if (planned.data === undefined) throw new Error("The text is not ready.");
-
-      return landScopeAction(session, planned.data);
-    },
-    onSuccess: (signature) => {
-      props.onLanded(landedOnDevnet(props.landed, signature));
-      void queryClient.invalidateQueries({ queryKey: scopeKey(session.wallet.scope.address) });
-      void queryClient.invalidateQueries({ queryKey: ["plan"] });
-      props.onDone();
-    },
-  });
-
-  const lapsed = signing.isError && isPreviewExpired(signing.error);
-  const validity = useValidity(planned.data?.serviceChosen.expiresAt ?? null, {
-    refreshing: refreshedFrom !== null && planned.isFetching,
-    lateSignature: lapsed,
-  });
-  const refresh = () => {
-    if (planned.data === undefined) return;
-
-    setRefreshedFrom({
-      text: planned.data.text.text,
-      expiresAt: planned.data.serviceChosen.expiresAt,
-    });
-    signing.reset();
-    void planned.refetch();
-  };
-
-  if (planned.isPending) return <p className="type-body-xs text-subtle">Preparing the text…</p>;
-  if (planned.isError)
-    return (
-      <>
-        <TransactionFailure error={planned.error} lead="The change cannot run: " />
-        <Button className="self-start" variant="ghost" size="sm" onClick={props.onCancel}>
-          Close
-        </Button>
-      </>
-    );
-
-  const { text, preview } = planned.data;
 
   return (
-    <div className="flex min-w-0 flex-col gap-xs">
-      <Card.Description>You sign this text.</Card.Description>
-      <TextBox text={text.text} />
-      <RefreshedChanges
-        changes={
-          refreshedFrom !== null && planned.data.serviceChosen.expiresAt !== refreshedFrom.expiresAt
-            ? changedLines(refreshedFrom.text, text.text)
-            : null
-        }
-      />
-      {preview.alsoRuns.length > 0 && (
-        <Card.Description>
-          The transaction also runs, without your signature: {preview.alsoRuns.join(" ")}
-        </Card.Description>
-      )}
-      {signing.isError && !lapsed && (
-        <TransactionFailure error={signing.error} lead="The scope change failed: " />
-      )}
-      {validity !== null && <ValidityNote validity={validity} />}
-      <div className="flex gap-2xs">
-        {validity?.kind === "expired" ? (
-          <RefreshButton onRefresh={refresh} />
-        ) : (
-          <Button
-            size="sm"
-            loading={signing.isPending}
-            disabled={validity === null || !canSign(validity)}
-            onClick={() => signing.mutate()}
-          >
-            Sign
-          </Button>
-        )}
-        <Button size="sm" variant="ghost" disabled={signing.isPending} onClick={props.onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </div>
+    <TextReview
+      queryKey={["scope-review", session.wallet.address, JSON.stringify(props.action)]}
+      plan={async () => ({
+        planned: await planScopeAction(session, props.action),
+        lead: "You sign this text.",
+        landed: props.landed,
+      })}
+      land={(planned) => landScopeAction(session, planned)}
+      refusedLead="The change cannot run: "
+      failedLead="The scope change failed: "
+      onCancel={props.onCancel}
+      onLanded={(landed) => {
+        props.onLanded(landed);
+        void queryClient.invalidateQueries({ queryKey: scopeKey(session.wallet.scope.address) });
+        void queryClient.invalidateQueries({ queryKey: ["plan"] });
+        props.onDone();
+      }}
+    />
   );
 }
 
