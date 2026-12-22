@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "the helpers panic like their tests")]
 
 use core::ops::RangeInclusive;
+use core::slice::from_ref;
 
 use anchor_v2_testing::{Keypair, Signer};
 use squads_builder::review::{ReviewError, REVIEW_SEED};
@@ -92,8 +93,9 @@ fn approve_for_the_relay_fees(member: &mut Member, sends: &[TokenSend], parts: &
 
     approve_in_parts(member, sends, parts);
 
-    let paid = before - lamports(&member.squads.svm, &member.squads.voter);
-    assert_eq!(paid, RELAY_FEE.get() * u64::try_from(parts.len()).unwrap());
+    let fees: u64 = parts.iter().map(|_| RELAY_FEE.get()).sum();
+    let after = lamports(&member.squads.svm, &member.squads.voter);
+    assert_eq!(before.checked_sub(after), Some(fees));
 }
 
 fn approve_and_execute_five_token_sends(scoping: Scoping) {
@@ -128,7 +130,7 @@ fn an_ml_dsa_44_member_approves_five_token_sends_in_parts() {
 fn an_only_part_votes_and_leaves_no_review() {
     for count in [1, 3] {
         let (mut member, sends) = open_token_batch(Scoping::Open, count).unwrap();
-        approve_for_the_relay_fees(&mut member, &sends, &[1..=count]);
+        approve_for_the_relay_fees(&mut member, &sends, from_ref(&(1..=count)));
     }
 }
 
@@ -192,7 +194,7 @@ fn a_last_part_after_a_close_casts_no_vote() {
 #[test]
 fn a_vector_member_who_closed_the_review_reads_the_batch_again() {
     let (mut member, sends) = open_token_batch(Scoping::Open, 3).unwrap();
-    approve_in_parts(&mut member, &sends, &[1..=2]);
+    approve_in_parts(&mut member, &sends, from_ref(&(1..=2)));
 
     let text = member.land_batch(&Action::plain("closeReview")).unwrap();
     let (multisig, voter) = (member.squads.multisig, member.squads.voter);
