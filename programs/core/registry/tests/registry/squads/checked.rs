@@ -377,13 +377,17 @@ impl Compact {
     pub(super) fn encode(&self, signers: &[SpecAddress]) -> Result<Vec<u8>, Failure> {
         let resolved = self.resolved()?;
 
-        squads_message(&resolved, signers).map(|message| message.bytes).map_err(|error| failure(format!("{error:?}")))
+        squads_message(&resolved, signers, &[])
+            .map(|message| message.bytes)
+            .map_err(|error| failure(format!("{error:?}")))
     }
 
     fn keys_for(&self, signers: &[SpecAddress]) -> Result<Vec<MessageKey>, Failure> {
         let resolved = self.resolved()?;
 
-        squads_message(&resolved, signers).map(|message| message.keys).map_err(|error| failure(format!("{error:?}")))
+        squads_message(&resolved, signers, &[])
+            .map(|message| message.keys.keys().to_vec())
+            .map_err(|error| failure(format!("{error:?}")))
     }
 
     fn resolved(&self) -> Result<Vec<Resolved>, Failure> {

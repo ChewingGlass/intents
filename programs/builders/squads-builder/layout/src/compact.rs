@@ -14,11 +14,12 @@ use intents_engine::MessageInstruction;
 use intents_message::{MessageKey, ResolvedKeys, TableLookup};
 use intents_spec::{AccountRole, Address};
 
-/// The keys in the order that Squads requires, and the message bytes.
+/// The message bytes, and the keys by account index. `vault_transaction_execute` takes the keys in
+/// [`ResolvedKeys::table_order`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SquadsMessage {
-    pub keys: Vec<MessageKey>,
     pub bytes: Vec<u8>,
+    pub keys: ResolvedKeys,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,15 +43,6 @@ pub struct LookupTable<'a> {
     pub addresses: &'a [Address],
 }
 
-/// A compact message that loads keys from lookup tables, with the tables in its order and its keys
-/// by account index.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TableMessage {
-    pub bytes: Vec<u8>,
-    pub tables: Vec<Address>,
-    pub keys: ResolvedKeys,
-}
-
 /// One lookup of a message that the compiler writes.
 struct WrittenLookup {
     table: Address,
@@ -58,37 +50,15 @@ struct WrittenLookup {
     readonly: Vec<u8>,
 }
 
-/// The keys in the order that Squads' `vault_transaction_execute` takes them: the static keys,
-/// then each table's writable keys and its readonly keys.
-pub fn execute_order(keys: &ResolvedKeys) -> impl Iterator<Item = MessageKey> + '_ {
-    keys.table_order()
-}
-
-/// The compact message of `instructions`. Every signer must be one of `signers`: the vault and the
-/// transaction's ephemeral signers.
+/// The compact message of `instructions`, which loads from `tables` every key that it can. Every
+/// signer must be one of `signers`: the vault and the transaction's ephemeral signers. A signer and a
+/// program stay static, and a key that two tables hold loads from the first. Every table must load a
+/// key, because an unused table only costs bytes.
 pub fn squads_message<I: MessageInstruction>(
     instructions: &[I],
     signers: &[Address],
-) -> Result<SquadsMessage, SquadsMessageError> {
-    let keys = message_keys(instructions);
-
-    if keys.iter().any(|key| key.role.signer() && !signers.contains(&key.address)) {
-        return Err(SquadsMessageError::NotMultisigSigner);
-    }
-
-    let bytes = encode(&keys, &keys, instructions, &[])?;
-
-    Ok(SquadsMessage { keys, bytes })
-}
-
-/// The compact message of `instructions`, which loads from `tables` every key that it can. A
-/// signer and a program stay static, and a key that two tables hold loads from the first. Every
-/// table must load a key, because an unused table only costs bytes.
-pub fn squads_message_with_tables<I: MessageInstruction>(
-    instructions: &[I],
-    signers: &[Address],
     tables: &[LookupTable<'_>],
-) -> Result<TableMessage, SquadsMessageError> {
+) -> Result<SquadsMessage, SquadsMessageError> {
     let keys = message_keys(instructions);
 
     if keys.iter().any(|key| key.role.signer() && !signers.contains(&key.address)) {
@@ -140,7 +110,7 @@ pub fn squads_message_with_tables<I: MessageInstruction>(
         ResolvedKeys::resolve(statics.iter().copied(), &views).map_err(|_| SquadsMessageError::TooManyAccounts)?;
     let bytes = encode(&statics, resolved.keys(), instructions, &lookups)?;
 
-    Ok(TableMessage { bytes, tables: tables.iter().map(|table| table.address).collect(), keys: resolved })
+    Ok(SquadsMessage { bytes, keys: resolved })
 }
 
 /// Writable signers, readonly signers, writable non-signers, then readonly non-signers. The sort is
@@ -267,8 +237,8 @@ mod tests {
             data: vec![7, 8],
         };
 
-        let message = squads_message(&[call], &[vault]).unwrap();
-        let addresses: Vec<Address> = message.keys.iter().map(|key| key.address).collect();
+        let message = squads_message(&[call], &[vault], &[]).unwrap();
+        let addresses: Vec<Address> = message.keys.keys().iter().map(|key| key.address).collect();
         let keys: Vec<u8> = addresses.iter().flat_map(|address| address.0).collect();
         let tail = [1, 3, 3, 2, 0, 1, 2, 0, 7, 8, 0];
 
@@ -297,7 +267,7 @@ mod tests {
             LookupTable { address: second, addresses: &[to, system] },
         ];
 
-        let message = squads_message_with_tables(&[call], &[vault], &tables).unwrap();
+        let message = squads_message(&[call], &[vault], &tables).unwrap();
         let data_len = u16::try_from(transfer.len()).unwrap().to_le_bytes();
         let expected = [
             &[1u8, 1, 0, 2][..],
@@ -315,7 +285,6 @@ mod tests {
         .concat();
 
         assert_eq!(message.bytes, expected);
-        assert_eq!(message.tables, [first, second]);
         assert_eq!(message.keys.get(3).map(|key| key.address), Some(listed));
     }
 
@@ -325,7 +294,7 @@ mod tests {
         let call = Call { program: Address([9; 32]), accounts: vec![(vault, AccountRole::Writable)], data: Vec::new() };
         let tables = [LookupTable { address: unused, addresses: &[unused] }];
 
-        assert_eq!(squads_message_with_tables(&[call], &[vault], &tables), Err(SquadsMessageError::UnusedTable));
+        assert_eq!(squads_message(&[call], &[vault], &tables), Err(SquadsMessageError::UnusedTable));
     }
 
     #[test]
@@ -334,6 +303,6 @@ mod tests {
         let call =
             Call { program: Address([9; 32]), accounts: vec![(other, AccountRole::ReadonlySigner)], data: Vec::new() };
 
-        assert_eq!(squads_message(&[call], &[vault]), Err(SquadsMessageError::NotMultisigSigner));
+        assert_eq!(squads_message(&[call], &[vault], &[]), Err(SquadsMessageError::NotMultisigSigner));
     }
 }

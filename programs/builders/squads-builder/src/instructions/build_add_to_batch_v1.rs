@@ -43,9 +43,8 @@ pub struct BuildAddToBatchV1Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildAddToBatchV1>, args: BuildAddToBatchV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
     let mut build = Build::from_context(ctx, args.bumps)?;
-    let addition = Addition { accounts: &ctx.accounts, remaining, args: &args };
+    let addition = Addition { accounts: &ctx.accounts, args: &args };
 
     finish(addition.build(&mut build), build)
 }
@@ -53,7 +52,6 @@ pub(crate) fn handler(ctx: &mut Context<BuildAddToBatchV1>, args: BuildAddToBatc
 /// The next transaction of a draft batch, by the member that created the batch.
 struct Addition<'p> {
     accounts: &'p BuildAddToBatchV1,
-    remaining: &'p [AccountView],
     args: &'p BuildAddToBatchV1Args<'p>,
 }
 
@@ -79,7 +77,6 @@ impl Addition<'_> {
             lookup_tables: self.args.lookup_tables.as_deref().unwrap_or_default(),
             rent_cap: self.args.rent_cap,
             nested_call: self.args.nested_call,
-            remaining: self.remaining,
         };
         let message = message.build(build)?;
 

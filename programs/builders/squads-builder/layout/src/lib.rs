@@ -9,7 +9,4 @@ extern crate alloc;
 
 mod compact;
 
-pub use compact::{
-    execute_order, squads_message, squads_message_with_tables, LookupTable, SquadsMessage, SquadsMessageError,
-    TableMessage,
-};
+pub use compact::{squads_message, LookupTable, SquadsMessage, SquadsMessageError};

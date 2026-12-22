@@ -5,7 +5,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_builder::account::{self, AccountData};
+use intents_builder::account;
 use intents_builder::Build;
 use intents_engine::MessageInstruction;
 use intents_message::MessageKey;
@@ -13,7 +13,7 @@ use intents_render::{sol, utc_time};
 use intents_spec::builder::AccountMetaV1;
 use intents_spec::invocation::nested_call::NestedCallView;
 use intents_spec::{AccountRole, REGISTRY_PROGRAM};
-use squads_builder_layout::{squads_message_with_tables, LookupTable, SquadsMessageError};
+use squads_builder_layout::{squads_message, LookupTable, SquadsMessageError};
 
 use crate::message::{active_table_addresses, AddressTable};
 use crate::refusal::{Refusal, Stop};
@@ -29,7 +29,6 @@ pub struct NewMessage<'p> {
     pub lookup_tables: &'p [[u8; 32]],
     pub rent_cap: Option<u64>,
     pub nested_call: &'p [u8],
-    pub remaining: &'p [AccountView],
 }
 
 /// The message in Squads' compact form, and the number of ephemeral signers that sign it.
@@ -136,21 +135,22 @@ impl NewMessage<'_> {
         instruction: StoredInstruction<'_>,
         signers: &[intents_spec::Address],
     ) -> core::result::Result<Vec<u8>, Stop> {
-        build.require_accounts(&self.table_addresses())?;
-
-        let accounts = self.table_accounts()?;
+        let addresses: Vec<Address> = self.lookup_tables.iter().map(|table| Address::new_from_array(*table)).collect();
+        let accounts = build
+            .require_accounts(&addresses)?
+            .iter()
+            .map(|account| account::data::<AddressTable>(account).ok_or(Refusal::BadTable))
+            .collect::<core::result::Result<Vec<_>, _>>()?;
         let tables = self
-            .table_addresses()
+            .lookup_tables
             .iter()
             .zip(&accounts)
             .map(|(table, data)| {
-                let address = intents_spec::Address(table.to_bytes());
-
-                Ok(LookupTable { address, addresses: active_table_addresses(data)? })
+                Ok(LookupTable { address: intents_spec::Address(*table), addresses: active_table_addresses(data)? })
             })
             .collect::<core::result::Result<Vec<_>, Refusal>>()?;
 
-        match squads_message_with_tables(&[instruction], signers, &tables) {
+        match squads_message(&[instruction], signers, &tables) {
             Ok(message) => Ok(message.bytes),
             Err(SquadsMessageError::NotMultisigSigner) => Err(Refusal::NotVaultSigner.into()),
             Err(SquadsMessageError::UnusedTable) => Err(Refusal::UnusedTable.into()),
@@ -160,20 +160,6 @@ impl NewMessage<'_> {
                 | SquadsMessageError::DataTooLong,
             ) => Err(Refusal::TooLarge.into()),
         }
-    }
-
-    fn table_addresses(&self) -> Vec<Address> {
-        self.lookup_tables.iter().map(|table| Address::new_from_array(*table)).collect()
-    }
-
-    /// Each lookup table's account, which an earlier round passed.
-    fn table_accounts(&self) -> core::result::Result<Vec<AccountData<'_, AddressTable>>, Refusal> {
-        let view = |address: &Address| self.remaining.iter().find(|view| view.address() == address);
-
-        self.table_addresses()
-            .iter()
-            .map(|address| view(address).and_then(account::data::<AddressTable>).ok_or(Refusal::BadTable))
-            .collect()
     }
 }
 

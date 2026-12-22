@@ -79,7 +79,7 @@ impl VaultTransaction<'_> {
     /// The first v1 limit that the proposer's create transaction or execute transaction is over.
     pub fn exceeded_limit(&self) -> Result<Option<DoesNotFit>, String> {
         let message = vault_message(self.instructions, &vault_address(self.multisig)?)?;
-        let execute = execute(self.multisig, self.index, self.proposer, &message.keys)?;
+        let execute = execute(self.multisig, self.index, self.proposer, message.keys.keys())?;
         let steps = [(VaultStep::Create, self.create()?), (VaultStep::Execute, vec![execute])];
 
         for (step, instructions) in steps {
@@ -117,7 +117,7 @@ impl VaultTransaction<'_> {
         let approve = approve(self.multisig, self.index, self.proposer)?;
         let message = vault_message(self.instructions, &vault_address(self.multisig)?)?;
 
-        Ok(vec![approve, execute(self.multisig, self.index, self.proposer, &message.keys)?])
+        Ok(vec![approve, execute(self.multisig, self.index, self.proposer, message.keys.keys())?])
     }
 }
 
@@ -136,7 +136,7 @@ pub fn execute(multisig: &Address, index: u64, member: &Address, keys: &[Message
 
 /// The compact message of a vault transaction. Every signer must be the vault.
 fn vault_message(instructions: &[Instruction], vault: &Address) -> Result<SquadsMessage, String> {
-    squads_message(instructions, &[*vault]).map_err(|error| {
+    squads_message(instructions, &[*vault], &[]).map_err(|error| {
         match error {
             SquadsMessageError::NotMultisigSigner => "a vault transaction can need only the vault's signature",
             SquadsMessageError::TooManyAccounts => "a vault transaction names more than 255 accounts",

@@ -42,9 +42,8 @@ pub struct BuildProposeV1Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildProposeV1>, args: BuildProposeV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
     let mut build = Build::from_context(ctx, args.bumps)?;
-    let proposal = Proposed { accounts: &ctx.accounts, remaining, args: &args };
+    let proposal = Proposed { accounts: &ctx.accounts, args: &args };
 
     finish(proposal.build(&mut build), build)
 }
@@ -52,7 +51,6 @@ pub(crate) fn handler(ctx: &mut Context<BuildProposeV1>, args: BuildProposeV1Arg
 /// A proposal at the multisig's next index. The rent payer funds the transaction and the proposal.
 struct Proposed<'p> {
     accounts: &'p BuildProposeV1,
-    remaining: &'p [AccountView],
     args: &'p BuildProposeV1Args<'p>,
 }
 
@@ -84,7 +82,6 @@ impl Proposed<'_> {
             lookup_tables: self.args.lookup_tables.as_deref().unwrap_or_default(),
             rent_cap: self.args.rent_cap,
             nested_call: self.args.nested_call,
-            remaining: self.remaining,
         };
         let message = message.build(build)?;
 
