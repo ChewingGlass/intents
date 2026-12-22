@@ -30,10 +30,8 @@ impl<'a> NestedCallView<'a> {
         let mut cursor = ByteCursor::new(bytes, SpecError::Truncated);
         let call = Self::read(&mut cursor)?;
 
-        match cursor.rest().is_empty() {
-            true => Ok(call),
-            false => Err(SpecError::LengthMismatch),
-        }
+        cursor.finish()?;
+        Ok(call)
     }
 
     /// The nested calls of a step, which must be the whole of `bytes`. A step with none has no bytes.

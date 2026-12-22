@@ -31,10 +31,8 @@ impl<'a> DirectArgsView<'a> {
             labels: LabelHintsView::read_option(&mut cursor)?,
         };
 
-        match cursor.rest().is_empty() {
-            true => Ok(args),
-            false => Err(SpecError::LengthMismatch),
-        }
+        cursor.finish()?;
+        Ok(args)
     }
 
     pub fn bytes(&self) -> Result<Vec<u8>, SpecError> {

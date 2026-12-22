@@ -8,7 +8,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::wire::region::Cursor;
+use crate::invocation::cursor::ByteCursor;
 use crate::wire::{Checked, PodU16};
 use crate::{AccountRole, SpecError};
 
@@ -64,13 +64,13 @@ pub struct IndexedInstruction<'a> {
 /// The instructions in order. `parse` checks the whole layout and every role once.
 #[derive(Clone, Copy)]
 pub struct IndexedInstructions<'a> {
-    cursor: Cursor<'a>,
+    cursor: ByteCursor<'a, SpecError>,
     remaining: u8,
 }
 
 impl<'a> IndexedInstructions<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
-        let mut cursor = Cursor::new(bytes);
+        let mut cursor = ByteCursor::new(bytes, SpecError::Truncated);
         let [count] = *cursor.fixed::<[u8; 1]>()?;
         let instructions = Self { cursor, remaining: count };
 

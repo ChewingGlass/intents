@@ -5,7 +5,7 @@ use super::indexed::{IndexedInstructions, PassedAccountIndex};
 use super::stored::{AccountMetaV1, BuiltHeaderV1, ResultKind};
 #[cfg(not(target_os = "solana"))]
 use super::stored::{MoreAccountsHeaderV1, RefusedHeaderV1, ResultPointerV1};
-use crate::wire::region::Cursor;
+use crate::invocation::cursor::ByteCursor;
 use crate::{AccountRole, Address, SpecError};
 
 /// The result of a builder at stack height 1, which the service's simulation reads from scratch.
@@ -21,7 +21,7 @@ pub enum StagedResult<'a> {
 impl<'a> StagedResult<'a> {
     /// `return_data` holds the `ResultPointerV1`, and `scratch` is the data of the scratch account.
     pub fn parse(return_data: &[u8], scratch: &'a [u8]) -> Result<Self, SpecError> {
-        let mut pointer_cursor = Cursor::new(return_data);
+        let mut pointer_cursor = ByteCursor::new(return_data, SpecError::Truncated);
         let pointer: &ResultPointerV1 = pointer_cursor.fixed()?;
         pointer_cursor.finish()?;
 
@@ -40,7 +40,7 @@ impl<'a> StagedResult<'a> {
 
 #[cfg(not(target_os = "solana"))]
 fn more_accounts(bytes: &[u8]) -> Result<&[Address], SpecError> {
-    let mut cursor = Cursor::new(bytes);
+    let mut cursor = ByteCursor::new(bytes, SpecError::Truncated);
     let header: &MoreAccountsHeaderV1 = cursor.fixed()?;
     let addresses = cursor.entries(usize::from(header.num_addresses))?;
     cursor.finish()?;
@@ -58,7 +58,7 @@ pub struct Refused<'a> {
 #[cfg(not(target_os = "solana"))]
 impl<'a> Refused<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
-        let mut cursor = Cursor::new(bytes);
+        let mut cursor = ByteCursor::new(bytes, SpecError::Truncated);
         let header: &RefusedHeaderV1 = cursor.fixed()?;
         let code = cursor.take(usize::from(header.code_len))?;
         let message = cursor.take(usize::from(header.message_len.get()))?;
@@ -96,7 +96,7 @@ pub enum BuiltAddress<'v, 'a, T> {
 
 impl<'a> Built<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
-        let mut cursor = Cursor::new(bytes);
+        let mut cursor = ByteCursor::new(bytes, SpecError::Truncated);
         let header: &BuiltHeaderV1 = cursor.fixed()?;
 
         if header.kind.get()? != ResultKind::Built {

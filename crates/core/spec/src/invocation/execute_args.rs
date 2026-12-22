@@ -98,10 +98,8 @@ impl<'a> ExecuteArgsView<'a> {
             labels: LabelHintsView::read_option(&mut cursor)?,
         };
 
-        match cursor.rest().is_empty() {
-            true => Ok(args),
-            false => Err(SpecError::LengthMismatch),
-        }
+        cursor.finish()?;
+        Ok(args)
     }
 
     /// The discriminator and the arguments.

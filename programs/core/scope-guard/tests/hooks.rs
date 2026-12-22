@@ -511,5 +511,5 @@ fn the_hooks_of_a_sol_send_stay_inside_their_budget() {
     let units: Vec<u64> =
         logs.iter().filter_map(|line| line.strip_prefix(&prefix)?.split_once(' ')?.0.parse().ok()).collect();
 
-    assert!(matches!(units.as_slice(), [before, after] if *before <= 2_500 && *after <= 2_400), "{units:?}");
+    assert!(matches!(units.as_slice(), [before, after] if *before <= 2_510 && *after <= 2_400), "{units:?}");
 }

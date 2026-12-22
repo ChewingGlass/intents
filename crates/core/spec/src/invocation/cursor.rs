@@ -2,6 +2,10 @@
 //! read that runs past the end fails with the error that the caller gave, so each program keeps its
 //! own error kind.
 
+use bytemuck::Pod;
+
+use crate::SpecError;
+
 /// The bytes that are not read yet, and the error of a read that does not fit.
 #[derive(Clone, Copy)]
 pub struct ByteCursor<'a, E> {
@@ -71,8 +75,25 @@ impl<'a, E: Copy> ByteCursor<'a, E> {
         }
     }
 
+    pub(crate) fn fixed<T: Pod>(&mut self) -> Result<&'a T, E> {
+        bytemuck::try_from_bytes(self.take(size_of::<T>())?).map_err(|_| self.error)
+    }
+
+    pub(crate) fn entries<T: Pod>(&mut self, count: usize) -> Result<&'a [T], E> {
+        let len = size_of::<T>().checked_mul(count).ok_or(self.error)?;
+
+        bytemuck::try_cast_slice(self.take(len)?).map_err(|_| self.error)
+    }
+
     pub fn rest(self) -> &'a [u8] {
         self.rest
+    }
+}
+
+impl ByteCursor<'_, SpecError> {
+    /// A layout ends where its last structure ends, so that one value has one encoding.
+    pub(crate) fn finish(self) -> Result<(), SpecError> {
+        self.rest.is_empty().then_some(()).ok_or(SpecError::LengthMismatch)
     }
 }
 
