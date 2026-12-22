@@ -7,7 +7,7 @@ use pinocchio::address::Address;
 
 use crate::account::{is_uninitialized, Slot};
 use crate::layout::spec_address;
-use crate::programs::{ASSOCIATED_TOKEN, SYSTEM};
+use crate::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN, TOKEN_2022};
 use crate::{Build, BuildError, Meta};
 
 const CREATE_IDEMPOTENT: u8 = 1;
@@ -16,6 +16,11 @@ const TRANSFER_CHECKED: u8 = 12;
 /// The seeds of the associated token account of `owner` for `mint`.
 pub(crate) fn ata_seeds<'s>(owner: &'s Address, mint: &'s Address, token_program: &'s Address) -> [&'s [u8]; 3] {
     [owner.as_ref(), token_program.as_ref(), mint.as_ref()]
+}
+
+/// The token program that owns `mint`, or `None` for an account of neither token program.
+pub fn token_program_of(mint: &AccountView) -> Option<Address> {
+    [TOKEN, TOKEN_2022].into_iter().find(|program| mint.owned_by(program))
 }
 
 /// A token account of either token program, read in place.

@@ -11,8 +11,8 @@ use core::num::NonZeroU16;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::read;
-use intents_builder::programs::{MEMO, SYSTEM, TOKEN, TOKEN_2022};
-use intents_builder::token::token_account_amount;
+use intents_builder::programs::{MEMO, SYSTEM, TOKEN};
+use intents_builder::token::{token_account_amount, token_program_of};
 use intents_builder::wrapped_sol::{Holding, WrappedSol, WRAPPED_SOL};
 use intents_builder::{Build, BuildError, Meta};
 use intents_orca_ticks::{array_start, tick_array_window, window_holds};
@@ -162,14 +162,7 @@ fn direction(pool: &WhirlpoolHeadV1, input: &Address, output: &Address) -> core:
 fn side(build: &mut Build<'_>, owner: &Address, mint: &AccountView) -> core::result::Result<Side, Stop> {
     let (traded, token_program, is_sol) = match *mint.address() == SYSTEM {
         true => (WRAPPED_SOL, TOKEN, true),
-        false => {
-            let program = [TOKEN, TOKEN_2022]
-                .into_iter()
-                .find(|program| mint.owned_by(program))
-                .ok_or(Refusal::UnsupportedTokenProgram)?;
-
-            (*mint.address(), program, false)
-        }
+        false => (*mint.address(), token_program_of(mint).ok_or(Refusal::UnsupportedTokenProgram)?, false),
     };
     let owner_account = match is_sol {
         true => *WrappedSol::of(owner)?.address(),

@@ -53,7 +53,7 @@ pub(crate) fn claim(
     program: &Address,
     rent_payer: &Address,
 ) -> Result<bool, BuildError> {
-    if account.owned_by(&SYSTEM) && account.is_data_empty() {
+    if crate::account::is_uninitialized(account) {
         let bump = [slot.bump];
         let seeds = [Seed::from(RESULT_SEED), Seed::from(rent_payer.as_ref()), Seed::from(&bump)];
         let metas = [InstructionAccount::writable_signer(account.address())];

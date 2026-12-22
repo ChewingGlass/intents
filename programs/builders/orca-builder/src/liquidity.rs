@@ -11,8 +11,8 @@ use alloc::vec::Vec;
 
 use intents_builder::account::read;
 use intents_builder::account::Slot;
-use intents_builder::programs::{MEMO, SYSTEM, TOKEN, TOKEN_2022};
-use intents_builder::token::{token_account_amount, token_slot};
+use intents_builder::programs::{MEMO, SYSTEM, TOKEN};
+use intents_builder::token::{token_account_amount, token_program_of, token_slot};
 use intents_builder::wrapped_sol::{WrappedSol, WRAPPED_SOL};
 use intents_builder::{Build, BuildError, Meta};
 use intents_orca_ticks::array_start;
@@ -70,10 +70,7 @@ pub fn side(build: &mut Build<'_>, owner: &Address, mint: &AccountView) -> Resul
         });
     }
 
-    let token_program = [TOKEN, TOKEN_2022]
-        .into_iter()
-        .find(|program| mint.owned_by(program))
-        .ok_or(Refusal::UnsupportedTokenProgram)?;
+    let token_program = token_program_of(mint).ok_or(Refusal::UnsupportedTokenProgram)?;
     let decimals = mint_decimals(mint).ok_or(Refusal::UnsupportedTokenProgram)?;
     let owner_account = build.associated_token_address(owner, mint.address(), &token_program)?;
 
@@ -129,9 +126,7 @@ pub fn position_of<'v>(
 /// The token program of a position mint. A legacy position is an SPL Token mint, and a position with
 /// token extensions is a Token-2022 mint.
 pub fn position_token_program(position: &AccountView) -> Result<Address, Stop> {
-    let program = [TOKEN, TOKEN_2022].into_iter().find(|program| position.owned_by(program));
-
-    Ok(program.ok_or(Refusal::NotAPosition)?)
+    Ok(token_program_of(position).ok_or(Refusal::NotAPosition)?)
 }
 
 /// Refuses unless `account` is the owner's token account of the position mint, and holds it.

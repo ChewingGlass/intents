@@ -8,7 +8,8 @@
 use alloc::vec::Vec;
 
 use intents_builder::account::read;
-use intents_builder::programs::{MEMO, TOKEN, TOKEN_2022};
+use intents_builder::programs::MEMO;
+use intents_builder::token::token_program_of;
 use intents_builder::{Build, BuildError, Meta};
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
@@ -67,7 +68,7 @@ pub fn reward_claims<'a>(build: &mut Build<'a>, held: &Held<'_>) -> Result<Vec<R
 
     let programs = mint_views
         .iter()
-        .map(|mint| [TOKEN, TOKEN_2022].into_iter().find(|program| mint.owned_by(program)))
+        .map(token_program_of)
         .collect::<Option<Vec<Address>>>()
         .ok_or(Refusal::UnsupportedTokenProgram)?;
     let owner_accounts = rewards
