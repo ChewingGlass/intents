@@ -348,7 +348,7 @@ impl Build {
     /// A client can offer every input: the display names it, the client fills it, or it is an
     /// option. A required input that none of these covers has no place in the command.
     pub(super) fn check_display_coverage(&mut self, drafts: &[InputDraft<'_>], display: &[u8]) {
-        let Ok(template) = intents_spec::Template::parse(display, intents_spec::TemplateScope::VALUES) else {
+        let Ok(template) = intents_spec::Template::parse(display) else {
             return;
         };
 

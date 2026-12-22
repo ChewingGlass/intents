@@ -75,7 +75,7 @@ impl<'a> Implementation<'a> {
     pub fn name_label(&self, name: &NameV1) -> Result<crate::template::Template<'a>, SpecError> {
         let label = self.text(name.label)?;
 
-        Ok(crate::template::Template::unchecked(label, crate::template::TemplateScope::VALUES))
+        Ok(crate::template::Template::unchecked(label))
     }
 }
 

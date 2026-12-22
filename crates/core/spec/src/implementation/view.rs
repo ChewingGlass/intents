@@ -1,6 +1,6 @@
 use super::entries::{AccountV1, RecipeKind, Runs, SegmentV1};
 use super::ImplementationDoc;
-use crate::template::{Template, TemplateScope};
+use crate::template::Template;
 use crate::wire::document::{DocumentView, NamedPart, RecipePart};
 use crate::wire::{Accounts, DocumentIdV1, Index, Range, Seeds};
 use crate::{SpecError, Text};
@@ -53,7 +53,7 @@ impl<'a> Implementation<'a> {
     }
 
     pub fn message(&self) -> Result<Template<'a>, SpecError> {
-        Ok(Template::unchecked(self.text(self.fixed().message)?, TemplateScope::VALUES))
+        Ok(Template::unchecked(self.text(self.fixed().message)?))
     }
 
     /// Empty unless the recipe is remote. A signer reads it, so it is a signable literal.

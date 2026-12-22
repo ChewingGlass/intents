@@ -54,9 +54,6 @@ impl Slot {
 
                 (output.value_type()?, output.optional())
             }
-            Placeholder::Payer(_) | Placeholder::Account(_) => {
-                return Ok(Self::Value(ValueSlot { address: true, ..ValueSlot::default() }));
-            }
         };
         let value = |address| Self::Value(ValueSlot { list: value_type.array, address, optional });
 
@@ -253,21 +250,17 @@ fn segment_end(mut body: Parts<'_>) -> Result<Parts<'_>, Ambiguity> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::TemplateScope;
 
     const TEXT: Slot = Slot::Value(ValueSlot { list: false, address: false, optional: false });
     const ADDRESS: Slot = Slot::Value(ValueSlot { list: false, address: true, optional: false });
     const LIST: Slot = Slot::Value(ValueSlot { list: true, address: true, optional: true });
 
     fn checked(template: &str, slots: &[Slot]) -> Result<(), Ambiguity> {
-        let template = Template::parse(template.as_bytes(), TemplateScope::VALUES).unwrap();
+        let template = Template::parse(template.as_bytes()).unwrap();
 
         check(template, |placeholder| match placeholder {
             Placeholder::Input(index) => slots.get(usize::from(index)).copied().ok_or(SpecError::BadIndex),
-            Placeholder::ImplementationInput(_)
-            | Placeholder::Output(_)
-            | Placeholder::Payer(_)
-            | Placeholder::Account(_) => Err(SpecError::BadIndex),
+            Placeholder::ImplementationInput(_) | Placeholder::Output(_) => Err(SpecError::BadIndex),
         })
     }
 

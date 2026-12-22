@@ -1,7 +1,6 @@
 //! The nested text of an intent that a stored transaction runs later: the intent that a multisig
-//! proposal stores, or that a vote approves. The intent did not run, so a template that names an
-//! account or a payer does not render. Its outputs are the ones that the stored `execute` states,
-//! and that `execute` compares them with its build when it runs.
+//! proposal stores, or that a vote approves. The intent did not run. Its outputs are the ones that
+//! the stored `execute` states, and `execute` compares them with its build when it runs.
 
 use alloc::string::String;
 

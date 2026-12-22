@@ -9,7 +9,6 @@ use alloc::vec::Vec;
 
 use intents_engine::Chain;
 use intents_spec::template::text::signable_value;
-use intents_spec::template::PayerRole;
 use intents_spec::values::mint::NATIVE_MINT;
 use intents_spec::{Address, BaseType, Placeholder, Template, TemplatePart};
 
@@ -81,19 +80,13 @@ impl<C: Chain> Values<'_, '_, C> {
             Placeholder::Input(index) => self.input(index),
             Placeholder::ImplementationInput(index) => self.implementation_input(index),
             Placeholder::Output(index) => self.output(index),
-            Placeholder::Payer(PayerRole::Fee) => Ok(address(*self.recipe.payers().fee)),
-            Placeholder::Payer(PayerRole::Rent) => Ok(address(*self.recipe.payers().rent)),
-            Placeholder::Account(index) => Ok(address(*self.recipe.address(index).ok_or(RenderError::Unresolved)?)),
         }
     }
 
     fn chained_placeholder(&self, placeholder: Placeholder) -> Option<&ChainedText<'_>> {
         match placeholder {
             Placeholder::Input(index) => self.chained_input(index),
-            Placeholder::ImplementationInput(_)
-            | Placeholder::Output(_)
-            | Placeholder::Payer(_)
-            | Placeholder::Account(_) => None,
+            Placeholder::ImplementationInput(_) | Placeholder::Output(_) => None,
         }
     }
 
@@ -197,10 +190,6 @@ impl<C: Chain> Values<'_, '_, C> {
 
         render_value(value, typed.base, typed.decimals, column)
     }
-}
-
-fn address<'v>(address: Address) -> Typed<'v> {
-    Typed { value: Value::Address(address), base: BaseType::Address, decimals: None }
 }
 
 fn render_value(

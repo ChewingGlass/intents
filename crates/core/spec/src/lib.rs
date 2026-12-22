@@ -84,12 +84,12 @@ pub use interface::{check_minor_successor, AmountUnit, CompatError, InputSource,
 pub use message_window::CLOCK_SKEW_SECONDS;
 pub use message_window::{MessageAge, MessageWindow, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS};
 pub use registry::{is_id_part, version_seeds, EXECUTE, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
-pub use template::{PayerRole, Placeholder, Template, TemplatePart, TemplateScope};
+pub use template::{Placeholder, Template, TemplatePart};
 pub use values::input_schema::{InputField, InputSchema};
 pub use values::post_condition::{
     Allowance, Check, CheckKind, DelegateRule, Holding, Movement, PostCondition, PostConditionV1, Stater,
 };
-pub use values::refs::{InputRef, InputTable, Place, ValueRef};
+pub use values::refs::{InputRef, InputTable, PayerRole, Place, ValueRef};
 pub use values::role::AccountRole;
 pub use values::value_type::{BaseType, ValueType};
 pub use wire::address::Address;
