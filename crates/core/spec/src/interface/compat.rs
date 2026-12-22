@@ -141,6 +141,7 @@ impl Pair<'_, '_> {
     fn same_output(self, first: &OutputV1, second: &OutputV1) -> Result<bool, SpecError> {
         Ok(self.same_text(first.name, second.name)?
             && first.value_type == second.value_type
+            && first.flags == second.flags
             && self.same_value(first.amount_mint()?, second.amount_mint()?)?)
     }
 
@@ -249,6 +250,24 @@ mod tests {
         let mut loosened = InterfaceFixture::token_transfer();
         loosened.post_conditions.remove(1);
         assert_eq!(follows(&earlier, &at_minor(loosened, 1)), Err(CompatError::PostConditions));
+    }
+
+    /// An optional output starts with an option tag, so a client of the earlier version reads the
+    /// value at the wrong byte.
+    #[test]
+    fn a_minor_version_keeps_an_output_present_or_optional() {
+        let with_output = |optional: bool, minor| {
+            let mut fixture = InterfaceFixture::token_transfer();
+            let name = fixture.text(b"receipt");
+            let value_type = ValueType::try_from(14).unwrap();
+            fixture.outputs.push(OutputV1::new(name, value_type, optional, crate::Display::PLAIN));
+
+            at_minor(fixture, minor)
+        };
+
+        assert_eq!(follows(&with_output(true, 0), &with_output(true, 1)), Ok(()));
+        assert_eq!(follows(&with_output(false, 0), &with_output(true, 1)), Err(CompatError::Outputs));
+        assert_eq!(follows(&with_output(true, 0), &with_output(false, 1)), Err(CompatError::Outputs));
     }
 
     #[test]
