@@ -41,6 +41,9 @@ const FOLLOW_INTERFACE: &str = "chewing.glass/scope.follow";
 /// wallet within this time.
 const DEFAULT_LIFETIME_SECONDS: u64 = 120;
 
+/// Bounds what a saved preview holds. A v0 transaction has no room to name more tables.
+const MAX_LOOKUP_TABLES: usize = 32;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Create {
@@ -196,6 +199,10 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         return Err(refused("signatureWriter applies to a relayed ML-DSA-44 owner only"));
     }
 
+    if request.lookup_tables.len() > MAX_LOOKUP_TABLES {
+        return Err(refused("a transaction names at most 32 address lookup tables"));
+    }
+
     let tables = request.lookup_tables.iter().map(|text| address(text)).collect::<Result<Vec<_>, _>>()?;
     if request.relay && !tables.is_empty() {
         return Err(refused("the Vector relay takes a transaction without address lookup tables"));
@@ -343,7 +350,7 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
     let message = submitted.compile(recent)?;
 
     if let Some(target) = pending.migration {
-        service.vector_wallets.claim_migration(target, pending.vector)?;
+        service.vector_wallets.claim_migration(target, pending.vector);
     }
 
     // A new key or a signature buffer needs the page's steps first, so that relay goes to

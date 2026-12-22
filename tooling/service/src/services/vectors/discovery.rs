@@ -61,14 +61,17 @@ pub(crate) async fn discover(service: &Service, request: Discovery) -> Result<Va
             .map(|text| from_base58(text).ok_or_else(|| refused("invalid wallet")))
             .collect::<Result<Vec<_>, _>>()?,
     );
-    if let Ok(address) = <[u8; 32]>::try_from(owner.as_slice()) {
-        candidates.extend(service.vector_wallets.migrated_to(verifier, Address(address)));
-    }
 
     let mut seen = HashSet::new();
     candidates.retain(|address| seen.insert(*address));
     if candidates.len() > 100 {
         return Err(refused("one discovery batch can ask for up to 100 addresses"));
+    }
+
+    // Another caller can add a migrated wallet, so these do not count against the request's limit.
+    if let Ok(address) = <[u8; 32]>::try_from(owner.as_slice()) {
+        let migrated = service.vector_wallets.migrated_to(verifier, Address(address));
+        candidates.extend(migrated.into_iter().filter(|address| seen.insert(*address)));
     }
 
     let found = service.chain.accounts(&candidates, Freshness::Uncached).await?;
@@ -87,7 +90,7 @@ pub(crate) async fn discover(service: &Service, request: Discovery) -> Result<Va
         let target = MigrationTarget { verifier, key: Address(key) };
         for card in wallets.iter().filter(|card| card.migrated) {
             if let Some(address) = from_base58(&card.address) {
-                service.vector_wallets.confirm_migration(target, address)?;
+                service.vector_wallets.confirm_migration(target, address);
             }
         }
     }

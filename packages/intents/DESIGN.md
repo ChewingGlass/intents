@@ -1352,14 +1352,17 @@ and lists only the wallets that the owner can account for:
    or one of `scopes`.
 
 Discovery uses no `getProgramAccounts`. Anyone can create a wallet for any key under a scope that
-they control, and a scan would list that wallet as the owner's. The index refuses a new key past
-1,024 keys, and a new wallet past 16 for each key.
+they control, and a scan would list that wallet as the owner's. The index of `Migrate` drops a new key
+past 1,024 keys, and a new wallet past 16 for each key. No request fails when the index is full. The
+client then finds the wallet only by its address in `wallets`.
 
 **Service.** The routes are `POST /v1/vector-wallets/{create, setup, discover, prepare, submit,
 cancel, relay}`. `create`, `discover`, `prepare` and `submit` take an optional `scheme`, `ed25519`
 by default or `mlDsa44`. `setup` creates a shared scope and its first wallet, for Ed25519 owners
-only. The service compiles every Vector transaction as v1 (SIMD-0385). A direct `submit` that names
-a lookup table compiles v0, because a v1 message has no lookup tables.
+only. The service holds at most 4,096 previews for 180 seconds each, and a full store drops the
+oldest. The limit is not for each wallet, because any caller can prepare for any wallet and would drop
+the owner's preview. The service compiles every Vector transaction as v1 (SIMD-0385). A direct
+`submit` that names a lookup table compiles v0, because a v1 message has no lookup tables.
 
 **`Verify` data.** A 7-byte head states the kind and the lengths of the parts after it: the envelope,
 the text, the arguments of a direct op, and the signature (`intents_vector_text::args`). The kinds
