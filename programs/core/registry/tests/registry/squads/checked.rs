@@ -277,22 +277,25 @@ impl Compact {
     }
 
     /// The message that holds only `instruction`.
-    pub(super) fn of_instruction(instruction: &Instruction) -> Self {
-        let mut keys: Vec<MessageKey> = Vec::new();
-        let named = instruction.accounts.iter().map(|account| (account.address, account.role));
-        let mut index = |(address, role): (SpecAddress, AccountRole)| {
-            let at = keys.iter().position(|key| key.address == address).unwrap_or_else(|| {
-                keys.push(MessageKey { address, role });
+    pub(super) fn of_instruction(instruction: &Instruction) -> Option<Self> {
+        let program = MessageKey { address: instruction.program, role: AccountRole::Readonly };
+        let named =
+            instruction.accounts.iter().map(|account| MessageKey { address: account.address, role: account.role });
+        let keys = named.chain([program]).fold(Vec::new(), |mut keys: Vec<MessageKey>, key| {
+            if keys.iter().all(|known| known.address != key.address) {
+                keys.push(key);
+            }
 
-                keys.len() - 1
-            });
-
-            u8::try_from(at).unwrap()
+            keys
+        });
+        let index = |address: &SpecAddress| {
+            keys.iter().position(|key| key.address == *address).and_then(|at| u8::try_from(at).ok())
         };
-        let accounts = named.map(&mut index).collect();
-        let program = index((instruction.program, AccountRole::Readonly));
+        let accounts = instruction.accounts.iter().map(|account| index(&account.address)).collect::<Option<_>>()?;
+        let program = index(&instruction.program)?;
+        let instructions = vec![CompactInstruction { program, accounts, data: instruction.data.clone() }];
 
-        Self { keys, instructions: vec![CompactInstruction { program, accounts, data: instruction.data.clone() }] }
+        Some(Self { keys, instructions })
     }
 
     /// The bytes of the message, which can load keys from tables.

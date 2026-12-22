@@ -14,7 +14,7 @@ use super::raw_batch::batch_transaction;
 use super::*;
 
 /// What a stored message moves out of the account that it names as a signer.
-const TAKEN: u64 = SOL / 10;
+const TAKEN: u64 = 100_000_000;
 const REFUSAL: &str = "foreignSigner";
 /// `BuildError::Refused`. Onchain, a builder returns no reason for its refusal.
 const REFUSED_ONCHAIN: u32 = 0x5d1b_0005;
@@ -91,7 +91,12 @@ fn stored_execute_of_transfer(setup: &Setup, from: &Address) -> Result<Compact, 
     let plan =
         intents_program_testing::prepare(&setup.svm, &documents).map_err(|error| failure(format!("{error:?}")))?;
 
-    Ok(Compact::of_instruction(&plan.transaction.instructions[plan.intents[0].verify.unwrap()]))
+    let position = plan.intents.first().and_then(|intent| intent.verify);
+
+    position
+        .and_then(|position| plan.transaction.instructions.get(position))
+        .and_then(Compact::of_instruction)
+        .ok_or_else(|| failure("the plan has no execute".to_owned()))
 }
 
 /// The reason for the refusal: Squads passes on the signature of the member that executes.

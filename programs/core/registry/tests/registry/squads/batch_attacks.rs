@@ -115,7 +115,7 @@ fn a_vote_cannot_reorder_the_transactions() {
     let refused = reordered.plan(&setup, &member.pubkey()).unwrap_err();
     assert!(refused.error.contains("NestedCallDiffers"), "{refused}");
 
-    let [first, second] = &approve.executes[..] else { unreachable!("two transfers") };
+    let [first, second] = <&[_; 2]>::try_from(&approve.executes[..]).unwrap();
     assert_eq!(first.len(), second.len());
     let mut lying = plan;
     let data = &mut lying.transaction.instructions[lying.intents[0].verify.unwrap()].data;
@@ -222,7 +222,7 @@ fn an_expired_transaction_stops_a_vote_and_its_execution() {
     let second = Action::execute_next(&setup).unwrap();
     let planned = second.plan(&setup, &member.pubkey()).unwrap();
 
-    expire(&mut setup, expires_at);
+    set_unix_time(&mut setup, expires_at + 1);
 
     let refused = second.plan(&setup, &member.pubkey()).unwrap_err();
     assert!(refused.is(RegistryError::IntentExpired), "{refused}");
@@ -241,9 +241,9 @@ fn proposal(setup: &Setup) -> Address {
     solana(&squads::proposal_address(&spec_address(&setup.multisig), BATCH).unwrap())
 }
 
-fn expire(setup: &mut Setup, expires_at: u64) {
+fn set_unix_time(setup: &mut Setup, seconds: u64) {
     let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
-    clock.unix_timestamp = i64::try_from(expires_at + 1).unwrap();
+    clock.unix_timestamp = i64::try_from(seconds).unwrap();
     setup.svm.set_sysvar(&clock);
 }
 
