@@ -2,6 +2,7 @@
 
 use anchor_lang::accounts::{Slab, SlabInit, SlabSchema};
 use anchor_lang::prelude::*;
+use anchor_lang::AccountRealloc;
 use bytemuck::Pod;
 
 use crate::error::RegistryError;
@@ -35,4 +36,32 @@ pub(crate) fn create_with_tail<H: SlabInit + SlabSchema + Pod>(
         .ok_or(RegistryError::WrongAccount)?;
 
     TailAccount::load_mut(*view)
+}
+
+/// Inserts `bytes` at `offset` of the tail. `payer` funds the bytes that the account grows by.
+pub(crate) fn insert<H: SlabSchema + Pod>(
+    account: &mut TailAccount<H>,
+    offset: usize,
+    bytes: &[u8],
+    payer: &Signer,
+) -> Result<()> {
+    let space = account.account().data_len().checked_add(bytes.len()).ok_or(ProgramError::ArithmeticOverflow)?;
+    account.realloc_account(space, *payer.account(), false)?;
+    bytes.iter().try_for_each(|byte| account.try_push(*byte))?;
+
+    let moved = account.as_mut_slice().get_mut(offset..).ok_or(RegistryError::WrongAccount)?;
+    moved.rotate_right(bytes.len());
+
+    Ok(())
+}
+
+/// Takes `len` bytes off the end of the tail. Their rent goes to `recipient`.
+pub(crate) fn shrink<H: SlabSchema + Pod>(
+    account: &mut TailAccount<H>,
+    len: usize,
+    recipient: &UncheckedAccount,
+) -> Result<()> {
+    let space = account.account().data_len().checked_sub(len).ok_or(ProgramError::ArithmeticOverflow)?;
+
+    account.realloc_account(space, *recipient.account(), false)
 }

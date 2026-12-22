@@ -3,9 +3,9 @@
 //! suggest values to UIs, because a publisher that relabels an address could mislead a signer.
 //!
 //! allow-verbose: the registry program, the planner, and the CLI write and read this layout.
-//! After the 8-byte discriminator come the fixed part, the kinds, then the entries. An entry names
-//! its kind by its index in the kinds. A new kind moves the entries by `KIND_LEN`, but no entry
-//! index changes, so a hint stays valid.
+//! After the 8-byte discriminator come the fixed part, a `u32` length, the kinds, then the entries.
+//! An entry names its kind by its index in the kinds. A new kind moves the entries by `KIND_LEN`,
+//! but no entry index changes, so a hint stays valid.
 
 use bytemuck::{Pod, Zeroable};
 
@@ -50,7 +50,6 @@ pub struct LabelsHeaderV1 {
     pub owner: Address,
     pub name_hash: [u8; 32],
     pub kind_count: u8,
-    pub count: PodU32,
 }
 
 #[repr(C)]
@@ -69,18 +68,19 @@ pub struct LabelV1 {
     pub label: [u8; MAX_LABEL_LEN],
 }
 
-pub const HEADER_LEN: usize = 8 + core::mem::size_of::<LabelsHeaderV1>();
+/// The discriminator, the fixed part, and the `u32` length of the kinds and entries, as in an Anchor `Slab`.
+pub const HEADER_LEN: usize = 8 + core::mem::size_of::<LabelsHeaderV1>() + core::mem::size_of::<PodU32>();
 pub const KIND_LEN: usize = core::mem::size_of::<KindV1>();
 pub const ENTRY_LEN: usize = core::mem::size_of::<LabelV1>();
 
 const _: () = {
-    assert!(core::mem::size_of::<LabelsHeaderV1>() == 101);
+    assert!(core::mem::size_of::<LabelsHeaderV1>() == 97);
     assert!(core::mem::align_of::<LabelsHeaderV1>() == 1);
     assert!(core::mem::offset_of!(LabelsHeaderV1, authority) == 0);
     assert!(core::mem::offset_of!(LabelsHeaderV1, owner) == 32);
     assert!(core::mem::offset_of!(LabelsHeaderV1, name_hash) == 64);
     assert!(core::mem::offset_of!(LabelsHeaderV1, kind_count) == 96);
-    assert!(core::mem::offset_of!(LabelsHeaderV1, count) == 97);
+    assert!(HEADER_LEN == 109);
     assert!(KIND_LEN == 32);
     assert!(core::mem::align_of::<KindV1>() == 1);
     assert!(core::mem::offset_of!(KindV1, len) == 0);
@@ -147,23 +147,19 @@ impl<'a> Labels<'a> {
             return Err(SpecError::WrongKind);
         }
 
-        let header: &LabelsHeaderV1 = region.fixed(8)?;
+        Self::new(region.fixed(8)?, region.counted_tail(HEADER_LEN)?)
+    }
+
+    /// `tail` holds the kinds, then the entries.
+    pub fn new(header: &'a LabelsHeaderV1, tail: &'a [u8]) -> Result<Self, SpecError> {
         let kinds_len = KIND_LEN.checked_mul(usize::from(header.kind_count)).ok_or(SpecError::OutOfBounds)?;
-        let entries_len = ENTRY_LEN
-            .checked_mul(usize::try_from(header.count.get()).map_err(|_| SpecError::OutOfBounds)?)
-            .ok_or(SpecError::OutOfBounds)?;
-        let entries_start = HEADER_LEN.checked_add(kinds_len).ok_or(SpecError::OutOfBounds)?;
+        let (kinds, entries) = tail.split_at_checked(kinds_len).ok_or(SpecError::LengthMismatch)?;
 
-        if entries_start.checked_add(entries_len) != Some(data.len()) {
-            return Err(SpecError::LengthMismatch);
-        }
-
-        let kinds =
-            bytemuck::try_cast_slice(region.slice(HEADER_LEN, kinds_len)?).map_err(|_| SpecError::OutOfBounds)?;
-        let entries =
-            bytemuck::try_cast_slice(region.slice(entries_start, entries_len)?).map_err(|_| SpecError::OutOfBounds)?;
-
-        Ok(Self { header, kinds, entries })
+        Ok(Self {
+            header,
+            kinds: bytemuck::try_cast_slice(kinds).map_err(|_| SpecError::LengthMismatch)?,
+            entries: bytemuck::try_cast_slice(entries).map_err(|_| SpecError::LengthMismatch)?,
+        })
     }
 
     /// The entry at `index` when it labels `address`. A hint that names another entry finds nothing.
@@ -301,25 +297,18 @@ mod tests {
 
     #[test]
     fn layout_is_pinned() {
-        assert_eq!(core::mem::size_of::<LabelsHeaderV1>(), 101);
+        assert_eq!(core::mem::size_of::<LabelsHeaderV1>(), 97);
         assert_eq!(KIND_LEN, 32);
         assert_eq!(ENTRY_LEN, 64);
     }
 
     fn account(kinds: &[KindV1], entries: &[LabelV1]) -> Vec<u8> {
-        let header = LabelsHeaderV1 {
-            kind_count: u8::try_from(kinds.len()).unwrap(),
-            count: PodU32::new(u32::try_from(entries.len()).unwrap()),
-            ..LabelsHeaderV1::default()
-        };
+        let header = LabelsHeaderV1 { kind_count: u8::try_from(kinds.len()).unwrap(), ..LabelsHeaderV1::default() };
 
-        [
-            &LABELS_DISCRIMINATOR[..],
-            bytemuck::bytes_of(&header),
-            bytemuck::cast_slice(kinds),
-            bytemuck::cast_slice(entries),
-        ]
-        .concat()
+        let tail = [bytemuck::cast_slice(kinds), bytemuck::cast_slice(entries)].concat();
+        let len = u32::try_from(tail.len()).unwrap().to_le_bytes();
+
+        [&LABELS_DISCRIMINATOR[..], bytemuck::bytes_of(&header), &len, &tail].concat()
     }
 
     #[test]

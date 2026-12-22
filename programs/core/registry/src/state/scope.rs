@@ -19,6 +19,7 @@ pub type ScopeDefaultsAccount = Slab<SpecHeader<ScopeDefaultsHeader>, ScopeEntry
 
 impl SpecLayout for ScopeHeader {
     const DISCRIMINATOR: &'static [u8] = &SCOPE_DISCRIMINATOR;
+    const REFUSAL: RegistryError = RegistryError::InvalidScope;
 
     fn check(data: &[u8]) -> core::result::Result<(), SpecError> {
         Scope::parse(data).map(drop)
@@ -27,6 +28,7 @@ impl SpecLayout for ScopeHeader {
 
 impl SpecLayout for ScopeDefaultsHeader {
     const DISCRIMINATOR: &'static [u8] = &SCOPE_DEFAULTS_DISCRIMINATOR;
+    const REFUSAL: RegistryError = RegistryError::InvalidScope;
 
     fn check(data: &[u8]) -> core::result::Result<(), SpecError> {
         ScopeDefaults::parse(data).map(drop)

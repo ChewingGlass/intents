@@ -1,8 +1,9 @@
 use anchor_lang::prelude::*;
-use intents_spec::registry::labels::{HEADER_LEN, LABELS_SEED};
+use intents_spec::registry::labels::{LabelsHeaderV1, HEADER_LEN, LABELS_SEED};
 
 use crate::error::RegistryError;
-use crate::state::labels;
+use crate::state::labels::{self, LabelsAccount};
+use crate::state::{load_or_create, spec_address};
 
 /// The list is the PDA of `owner` and the name's hash. A user's book has the user as `owner` and the
 /// hash of the empty name. An organization's list has the organization account as `owner`.
@@ -40,22 +41,19 @@ pub fn add_labels(ctx: &mut Context<AddLabels>, args: ChangeLabelsArgs) -> Resul
         RegistryError::UnevenLabels
     );
 
-    if accounts.labels.data_len() == 0 {
-        let seeds: [&[u8]; 4] = [LABELS_SEED, accounts.owner.address().as_ref(), &args.name_hash, &[ctx.bumps.labels]];
-        anchor_lang::create_account_signed(
-            accounts.payer.account(),
-            accounts.labels.account(),
-            HEADER_LEN,
-            &crate::ID,
-            &seeds,
-        )?;
+    let owner = accounts.owner.address();
+    let seeds: [&[u8]; 4] = [LABELS_SEED, owner.as_ref(), &args.name_hash, &[ctx.bumps.labels]];
+    let mut list: LabelsAccount = load_or_create(accounts.labels.account(), &accounts.payer, HEADER_LEN, &seeds)?;
+    *list = LabelsHeaderV1 {
+        authority: spec_address(owner),
+        owner: spec_address(owner),
+        name_hash: args.name_hash,
+        kind_count: list.kind_count,
     }
-
-    let mut view = *accounts.labels.as_ref();
-    labels::initialize(&mut view, accounts.owner.address(), args.name_hash)?;
+    .into();
 
     for ((address, label), kind) in args.addresses.iter().zip(&args.labels).zip(&args.kinds) {
-        labels::add(&mut view, accounts.payer.as_ref(), intents_spec::Address(*address), label, kind)?;
+        labels::add(&mut list, &accounts.payer, intents_spec::Address(*address), label, kind)?;
     }
 
     Ok(())

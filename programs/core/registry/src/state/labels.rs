@@ -9,15 +9,28 @@ use anchor_lang::prelude::*;
 use bytemuck::bytes_of;
 use intents_spec::registry::labels::{
     label_taken, KindV1, LabelV1, Labels, LabelsHeaderV1, ENTRY_LEN, HEADER_LEN, KIND_LEN, LABELS_DISCRIMINATOR,
-    MAX_KINDS,
 };
-use intents_spec::wire::{Index, LabelKinds, PodU32};
-use intents_spec::Address as SpecAddress;
-use pinocchio::account::RefMut;
+use intents_spec::wire::{Index, LabelKinds};
+use intents_spec::{Address as SpecAddress, SpecError};
 
 use crate::error::RegistryError;
 use crate::state::organization::OrganizationV1;
-use crate::state::{owned_data, owned_fixed_mut, write_fixed};
+use crate::state::spec_header::{SpecHeader, SpecLayout};
+use crate::state::tail::{insert, shrink, tail_offset, TailAccount};
+
+/// The tail holds the kinds, then the entries.
+pub type LabelsAccount = TailAccount<SpecHeader<LabelsHeaderV1>>;
+
+const _: () = assert!(tail_offset::<SpecHeader<LabelsHeaderV1>>() == HEADER_LEN);
+
+impl SpecLayout for LabelsHeaderV1 {
+    const DISCRIMINATOR: &'static [u8] = &LABELS_DISCRIMINATOR;
+    const REFUSAL: RegistryError = RegistryError::WrongAccount;
+
+    fn check(data: &[u8]) -> core::result::Result<(), SpecError> {
+        Labels::parse(data).map(drop)
+    }
+}
 
 /// Whether `authority` may change the lists of `owner`: the owner itself, or the authority of the
 /// organization that `owner` is.
@@ -29,154 +42,73 @@ pub fn authorizes(owner: &AccountView, authority: &Address) -> Result<bool> {
     Ok(Account::<OrganizationV1>::load(*owner)?.authority == *authority)
 }
 
-/// Writes the fixed part of a list that `init_if_needed` just created, which holds only zeros.
-pub fn initialize(view: &mut AccountView, owner: &Address, name_hash: [u8; 32]) -> Result<()> {
-    let owner = crate::state::spec_address(owner);
-    require!(view.owned_by(&crate::ID), RegistryError::WrongAccount);
-
-    let mut data = view.try_borrow_mut()?;
-    if data.get(..8) == Some(&LABELS_DISCRIMINATOR[..]) {
-        return Ok(());
-    }
-
-    require!(data.iter().all(|byte| *byte == 0), RegistryError::WrongAccount);
-    let header = LabelsHeaderV1 { authority: owner, owner, name_hash, ..LabelsHeaderV1::default() };
-
-    write_fixed(&mut data, &LABELS_DISCRIMINATOR, &header)
+pub fn list(account: &LabelsAccount) -> Result<Labels<'_>> {
+    Labels::new(account, account.as_slice()).map_err(|_| RegistryError::WrongAccount.into())
 }
 
 /// Labels `address`, or changes its label. A list holds each label once in any case, so that two
 /// addresses never read the same. The log names the taken label or the refused one, because a
 /// user's book has no builder to refuse the add before the simulation. `payer` funds the bytes that
 /// the list grows by.
-pub fn add(view: &mut AccountView, payer: &AccountView, address: SpecAddress, label: &str, kind: &str) -> Result<()> {
-    let found = {
-        let data = owned_data(view, &LABELS_DISCRIMINATOR)?;
-        let labels = Labels::parse(&data).map_err(|_| RegistryError::WrongAccount)?;
-        let holders = labels.entries.iter().filter_map(|entry| entry.label().ok().map(|held| (entry.address, held)));
-        if label_taken(holders, &address, label) {
-            msg!("add_labels: the list holds {:?}, in some case, for another address", label);
-            return Err(RegistryError::LabelTaken.into());
-        }
+pub fn add(account: &mut LabelsAccount, payer: &Signer, address: SpecAddress, label: &str, kind: &str) -> Result<()> {
+    let labels = list(account)?;
+    let holders = labels.entries.iter().filter_map(|entry| entry.label().ok().map(|held| (entry.address, held)));
+    if label_taken(holders, &address, label) {
+        msg!("add_labels: the list holds {:?}, in some case, for another address", label);
+        return Err(RegistryError::LabelTaken.into());
+    }
 
-        Found {
-            owner: labels.header.owner,
-            kind: labels.kind_index(kind),
-            entry: labels.find(&address).map(|(position, _)| usize::from(position)),
-            kinds: usize::from(labels.header.kind_count),
-        }
-    };
-
-    let kind = match found.kind {
+    let position = labels.find(&address).map(|(position, _)| usize::from(position));
+    let kind = match labels.kind_index(kind) {
         Some(kind) => kind,
-        None => push_kind(view, payer, kind, found.kinds)?,
+        None => push_kind(account, payer, kind)?,
     };
-    let entry = LabelV1::new(&found.owner, address, kind, label).map_err(|refused| {
+    let entry = LabelV1::new(&account.owner, address, kind, label).map_err(|refused| {
         msg!("add_labels: {}", refused);
         RegistryError::BadLabel
     })?;
 
-    match found.entry {
-        Some(position) => write_entry(view, position, &entry),
-        None => push_entry(view, payer, &entry),
+    match position {
+        Some(position) => *entries_mut(account)?.get_mut(position).ok_or(RegistryError::UnknownLabel)? = entry,
+        None => insert(account, account.len(), bytes_of(&entry), payer)?,
     }
+
+    Ok(())
 }
 
 /// Takes `address` out of the list. The last entry moves into its place, and the rent of 64 bytes
 /// goes to `recipient`.
-pub fn remove(view: &mut AccountView, recipient: &AccountView, address: &SpecAddress) -> Result<()> {
-    let gap = {
-        let data = owned_data(view, &LABELS_DISCRIMINATOR)?;
-        let labels = Labels::parse(&data).map_err(|_| RegistryError::WrongAccount)?;
-        let (position, _) = labels.find(address).ok_or(RegistryError::UnknownLabel)?;
-        let last = labels.entries.last().copied().ok_or(RegistryError::UnknownLabel)?;
+pub fn remove(account: &mut LabelsAccount, recipient: &UncheckedAccount, address: &SpecAddress) -> Result<()> {
+    let (position, _) = list(account)?.find(address).ok_or(RegistryError::UnknownLabel)?;
+    let entries = entries_mut(account)?;
+    let last = *entries.last().ok_or(RegistryError::UnknownLabel)?;
+    *entries.get_mut(usize::from(position)).ok_or(RegistryError::UnknownLabel)? = last;
 
-        Gap { position: usize::from(position), last, len: data.len() }
-    };
-
-    write_entry(view, gap.position, &gap.last)?;
-    let mut header = header_mut(view)?;
-    header.count = sub(header.count)?;
-    drop(header);
-
-    let shrunk = gap.len.checked_sub(ENTRY_LEN).ok_or(ProgramError::ArithmeticOverflow)?;
-    anchor_lang::realloc_account(view, shrunk, recipient, false)
-}
-
-/// What `add` found in the list before it changes it.
-struct Found {
-    owner: SpecAddress,
-    kind: Option<Index<LabelKinds>>,
-    entry: Option<usize>,
-    kinds: usize,
-}
-
-/// The entry that `remove` takes out, the last entry that fills its place, and the length.
-struct Gap {
-    position: usize,
-    last: LabelV1,
-    len: usize,
+    shrink(account, ENTRY_LEN, recipient)
 }
 
 /// Appends a kind after the others. The entries move by one kind's length.
-fn push_kind(view: &mut AccountView, payer: &AccountView, text: &str, kinds: usize) -> Result<Index<LabelKinds>> {
-    require!(kinds < MAX_KINDS, RegistryError::TooManyKinds);
+fn push_kind(account: &mut LabelsAccount, payer: &Signer, text: &str) -> Result<Index<LabelKinds>> {
     let kind = KindV1::new(text).map_err(|_| RegistryError::BadLabel)?;
+    let position = account.kind_count;
+    let kind_count = position.checked_add(1).ok_or(RegistryError::TooManyKinds)?;
 
-    let len = view.data_len();
-    let grown = len.checked_add(KIND_LEN).ok_or(ProgramError::ArithmeticOverflow)?;
-    anchor_lang::realloc_account(view, grown, payer, true)?;
+    insert(account, kinds_len(account)?, bytes_of(&kind), payer)?;
+    account.0.kind_count = kind_count;
 
-    let start = kinds.checked_mul(KIND_LEN).and_then(|offset| offset.checked_add(HEADER_LEN));
-    let start = start.ok_or(ProgramError::ArithmeticOverflow)?;
-    let mut data = view.try_borrow_mut()?;
-    data.get_mut(start..grown).ok_or(RegistryError::WrongAccount)?.rotate_right(KIND_LEN);
-    data.get_mut(start..)
-        .and_then(|rest| rest.get_mut(..KIND_LEN))
-        .ok_or(RegistryError::WrongAccount)?
-        .copy_from_slice(bytes_of(&kind));
-    drop(data);
-
-    let mut header = header_mut(view)?;
-    header.kind_count = header.kind_count.checked_add(1).ok_or(RegistryError::TooManyKinds)?;
-
-    u8::try_from(kinds).map(Index::new).map_err(|_| RegistryError::TooManyKinds.into())
+    Ok(Index::new(position))
 }
 
-fn push_entry(view: &mut AccountView, payer: &AccountView, entry: &LabelV1) -> Result<()> {
-    let len = view.data_len();
-    let grown = len.checked_add(ENTRY_LEN).ok_or(ProgramError::ArithmeticOverflow)?;
-    anchor_lang::realloc_account(view, grown, payer, true)?;
+fn entries_mut(account: &mut LabelsAccount) -> Result<&mut [LabelV1]> {
+    let kinds_len = kinds_len(account)?;
 
-    let mut data = view.try_borrow_mut()?;
-    data.get_mut(len..grown).ok_or(RegistryError::WrongAccount)?.copy_from_slice(bytes_of(entry));
-    drop(data);
-
-    let mut header = header_mut(view)?;
-    header.count = PodU32::new(header.count.get().checked_add(1).ok_or(ProgramError::ArithmeticOverflow)?);
-
-    Ok(())
+    account
+        .as_mut_slice()
+        .get_mut(kinds_len..)
+        .and_then(|entries| bytemuck::try_cast_slice_mut(entries).ok())
+        .ok_or(RegistryError::WrongAccount.into())
 }
 
-fn write_entry(view: &mut AccountView, position: usize, entry: &LabelV1) -> Result<()> {
-    let kinds = usize::from(header_mut(view)?.kind_count);
-    let start = position
-        .checked_mul(ENTRY_LEN)
-        .and_then(|offset| offset.checked_add(kinds.checked_mul(KIND_LEN)?))
-        .and_then(|offset| offset.checked_add(HEADER_LEN))
-        .ok_or(ProgramError::ArithmeticOverflow)?;
-    let end = start.checked_add(ENTRY_LEN).ok_or(ProgramError::ArithmeticOverflow)?;
-
-    let mut data = view.try_borrow_mut()?;
-    data.get_mut(start..end).ok_or(RegistryError::WrongAccount)?.copy_from_slice(bytes_of(entry));
-
-    Ok(())
-}
-
-fn header_mut(view: &mut AccountView) -> Result<RefMut<'_, LabelsHeaderV1>> {
-    owned_fixed_mut(view, &LABELS_DISCRIMINATOR)
-}
-
-fn sub(count: PodU32) -> Result<PodU32> {
-    count.get().checked_sub(1).map(PodU32::new).ok_or(ProgramError::ArithmeticOverflow)
+fn kinds_len(account: &LabelsAccount) -> Result<usize> {
+    KIND_LEN.checked_mul(usize::from(account.kind_count)).ok_or(ProgramError::ArithmeticOverflow)
 }

@@ -6,7 +6,6 @@ use anchor_v2_testing::Signer;
 use intents_planner::{IntentDocuments, Plan, PlanRequest};
 use intents_registry_client as registry_client;
 use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
-use intents_spec::wire::PodU32;
 use intents_squads::{INITIATE, VOTE};
 use registry::RegistryError;
 
@@ -22,12 +21,10 @@ pub(super) fn write_book(
     labels: &[(Address, &str)],
 ) -> Result<intents_spec::Address, Failure> {
     let book = registry_client::labels_address(&spec_address(owner), "").map_err(|error| failure(error.to_string()))?;
-    let count = u32::try_from(labels.len()).map_err(|error| failure(error.to_string()))?;
     let header = LabelsHeaderV1 {
         authority: spec_address(owner),
         owner: spec_address(owner),
         kind_count: 1,
-        count: PodU32::new(count),
         ..LabelsHeaderV1::default()
     };
     let kind = KindV1::new("wallet").map_err(|error| failure(error.to_string()))?;
@@ -38,13 +35,9 @@ pub(super) fn write_book(
                 .map_err(|error| failure(error.to_string()))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let data = [
-        &LABELS_DISCRIMINATOR[..],
-        bytemuck::bytes_of(&header),
-        bytemuck::bytes_of(&kind),
-        bytemuck::cast_slice(&entries),
-    ]
-    .concat();
+    let tail = [bytemuck::bytes_of(&kind), bytemuck::cast_slice(&entries)].concat();
+    let len = u32::try_from(tail.len()).map_err(|error| failure(error.to_string()))?.to_le_bytes();
+    let data = [&LABELS_DISCRIMINATOR[..], bytemuck::bytes_of(&header), &len, &tail].concat();
     let account = solana_account::Account {
         lamports: setup.svm.minimum_balance_for_rent_exemption(data.len()),
         data,

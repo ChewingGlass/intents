@@ -5,7 +5,6 @@ use intents_engine::{EngineError, Payers, Recipe, Resolution};
 use intents_render::{Column, Name, NameSource, Values};
 use intents_spec::chain::token::{ACCOUNT_TYPE_MINT, TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
 use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
-use intents_spec::wire::PodU32;
 use intents_spec::Address;
 
 use crate::test_support::{account, chain, Compiled};
@@ -76,20 +75,11 @@ fn book(entries: &[(&str, &str)]) -> Account {
             LabelV1::new(&account(FROM), account(address), intents_spec::wire::Index::new(0), label).unwrap()
         })
         .collect();
-    let header = LabelsHeaderV1 {
-        authority: account(FROM),
-        owner: account(FROM),
-        kind_count: 1,
-        count: PodU32::new(u32::try_from(entries.len()).unwrap()),
-        ..LabelsHeaderV1::default()
-    };
-    let data = [
-        &LABELS_DISCRIMINATOR[..],
-        bytemuck::bytes_of(&header),
-        bytemuck::bytes_of(&kind),
-        bytemuck::cast_slice(&entries),
-    ]
-    .concat();
+    let header =
+        LabelsHeaderV1 { authority: account(FROM), owner: account(FROM), kind_count: 1, ..LabelsHeaderV1::default() };
+    let tail = [bytemuck::bytes_of(&kind), bytemuck::cast_slice(&entries)].concat();
+    let len = u32::try_from(tail.len()).unwrap().to_le_bytes();
+    let data = [&LABELS_DISCRIMINATOR[..], bytemuck::bytes_of(&header), &len, &tail].concat();
 
     Account { owner: intents_registry_client::REGISTRY_PROGRAM, lamports: 1, data }
 }

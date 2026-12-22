@@ -15,6 +15,7 @@ use crate::error::RegistryError;
 
 pub trait SpecLayout: Pod {
     const DISCRIMINATOR: &'static [u8];
+    const REFUSAL: RegistryError;
 
     /// Checks the whole account data, discriminator included.
     fn check(data: &[u8]) -> core::result::Result<(), SpecError>;
@@ -51,7 +52,7 @@ impl<L: SpecLayout> SlabSchema for SpecHeader<L> {
     fn validate(view: &AccountView, data: &[u8]) -> Result<()> {
         AnchorHeader::<L>::validate(view, data)?;
 
-        L::check(data).map_err(|_| RegistryError::InvalidScope.into())
+        L::check(data).map_err(|_| L::REFUSAL.into())
     }
 }
 
