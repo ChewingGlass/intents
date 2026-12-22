@@ -13,19 +13,22 @@ use registry::RegistryError;
 use crate::client::system_program;
 use crate::execute::Transfer;
 use crate::intents::{publish_transfer, spec_address, system_transfer, with_steps};
-use crate::svm::{failure, funded, send_plan, svm, units_consumed, Failure, SOL};
+use crate::svm::{failure, send_plan, svm, units_consumed, Failure, SOL};
 use crate::token::{associated_token_account, set_mint, set_token_account, token_amount};
 
 /// The positions of the remaining accounts start after the fee payer, the rent payer and System.
 const FIXED_ACCOUNTS: usize = 3;
 
+/// The keys are fixed, because the bump search of each address that derives from them changes the CU.
 fn setup(implementation: &'static str, approve: bool) -> Result<Transfer, Failure> {
     let mut svm = svm()?;
     let published = publish_transfer(&mut svm, implementation, approve)?;
-    let fee_payer = funded(&mut svm, SOL)?;
-    let from = funded(&mut svm, 10 * SOL)?;
+    let [fee_payer, from, to] = [0x51, 0x52, 0x53].map(|seed| Keypair::new_from_array([seed; 32]));
+    for (wallet, lamports) in [(&fee_payer, SOL), (&from, 10 * SOL)] {
+        svm.airdrop(&wallet.pubkey(), lamports).map_err(|failed| failure(format!("{:?}", failed.err)))?;
+    }
 
-    Ok(Transfer { svm, published, fee_payer, from, to: Keypair::new() })
+    Ok(Transfer { svm, published, fee_payer, from, to })
 }
 
 /// The planner's plan of the intent: one `execute`.
@@ -192,7 +195,7 @@ struct TokenAccounts {
 }
 
 fn token_accounts(setup: &mut Transfer) -> Result<TokenAccounts, Failure> {
-    let mint = Keypair::new().pubkey();
+    let mint = Keypair::new_from_array([0x54; 32]).pubkey();
     let source = associated_token_account(&setup.from.pubkey(), &mint);
     set_mint(&mut setup.svm, &mint, 6)?;
     set_token_account(&mut setup.svm, &source, &mint, &setup.from.pubkey(), 500_000_000)?;
@@ -212,8 +215,6 @@ fn verifies_an_spl_token_transfer() {
 
     assert_eq!(token_amount(&setup.svm, &tokens.destination), Some(100_000_000));
     assert_eq!(token_amount(&setup.svm, &tokens.source), Some(400_000_000));
-    // The wallets are random, so the bump search of each associated token account varies the
-    // count in steps of 1,500 CU.
     assert!(units < 70_000, "execute used {units} CU");
 }
 
