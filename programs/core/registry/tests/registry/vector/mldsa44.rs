@@ -13,7 +13,7 @@ use anchor_v2_testing::litesvm::types::TransactionMetadata;
 use anchor_v2_testing::{Keypair, Signer};
 use fips204::ml_dsa_44::{self, PrivateKey};
 use fips204::traits::{KeyGen, SerDes, Signer as MlSigner};
-use intents_owner_schemes::{MlDsa44, StoredKeyScheme};
+use intents_owner_schemes::ml_dsa_44::VerifyingKey;
 use intents_planner::Plan;
 use intents_program_testing::definitions;
 use intents_spec::registry::vector_identity::VectorScope;
@@ -208,10 +208,9 @@ fn vector_expands_the_key_of_the_wallet_signer_to_the_form_that_the_host_prepare
     setup.initialize_mldsa44(&key).unwrap();
     let data = setup.svm.get_account(&setup.wallet.address()).unwrap().data;
     let prepared_start = VectorAccount::HEADER_LEN + identity(&key, VectorScope::Own, 0).len() + PADDING;
-    let mut host = vec![0; MlDsa44::PREPARED_LEN];
-    MlDsa44::prepare(&key, &mut host, 0).unwrap();
+    let host = VerifyingKey::<false>::ref_from_bytes(&key).unwrap().prepare();
 
-    assert_eq!(data[prepared_start..], host[..]);
+    assert_eq!(data[prepared_start..], host.as_bytes()[..]);
 }
 
 #[test]

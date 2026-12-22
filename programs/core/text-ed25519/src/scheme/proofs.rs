@@ -7,7 +7,7 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
-use intents_owner_schemes::{Ed25519, OwnerScheme, SchemeError};
+use intents_owner_schemes::{ed25519, SchemeError};
 use intents_vector_text::args::Envelope;
 
 use super::Ed25519Text;
@@ -23,13 +23,13 @@ static VERIFIED_LEN: AtomicUsize = AtomicUsize::new(0);
 
 /// The verifier accepts a signature only over the part and the suffix, with nothing before them.
 #[kani::proof]
-#[kani::stub(<Ed25519 as OwnerScheme>::verify, records_the_message)]
+#[kani::stub(ed25519::verify, records_the_message)]
 #[kani::unwind(33)]
 fn signature_accepts_only_the_raw_text() {
     let part: [u8; 2] = kani::any();
     let suffix: [u8; 1] = kani::any();
 
-    let signature = [0; Ed25519::SIGNATURE_LEN];
+    let signature = [0; ed25519::SIGNATURE_LEN];
     let accepted = verify_owner::<Ed25519Text>(&OWNER, &[], Envelope::NONE, &[&part, &suffix], &signature).is_ok();
 
     let recorded = VERIFIED.each_ref().map(|cell| cell.load(Ordering::Relaxed));
@@ -46,7 +46,7 @@ static ACCEPTED: AtomicBool = AtomicBool::new(false);
 /// `verify_owner` succeeds only when the Ed25519 scheme accepted the signature, and only for a 32-byte
 /// key with no added bytes.
 #[kani::proof]
-#[kani::stub(<Ed25519 as OwnerScheme>::verify, accepts_or_refuses)]
+#[kani::stub(ed25519::verify, accepts_or_refuses)]
 #[kani::unwind(33)]
 fn the_owner_check_needs_an_accepted_signature() {
     let part: [u8; 2] = kani::any();
@@ -58,7 +58,7 @@ fn the_owner_check_needs_an_accepted_signature() {
     let (key, _) = key.split_at(key_len);
     let (added, _) = added.split_at(added_len);
 
-    let signature = [0; Ed25519::SIGNATURE_LEN];
+    let signature = [0; ed25519::SIGNATURE_LEN];
     let approved = verify_owner::<Ed25519Text>(key, added, Envelope::NONE, &[&part], &signature).is_ok();
 
     kani::cover!(approved, "the owner's signature is approved");

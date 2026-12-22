@@ -2,7 +2,7 @@
 //! polynomial at a time, so that `Verify` reads a prepared key in place.
 
 use anchor_lang::prelude::*;
-use intents_owner_schemes::ml_dsa_44::{message_mu, PreparedKey, PreparedPoly, Signature, VerifyingKey};
+use intents_owner_schemes::ml_dsa_44::{self, PreparedKey, PreparedPoly, Signature, VerifyingKey};
 use intents_spec::registry::vector_identity::VECTOR_IDENTITY_TAIL_LEN;
 use intents_vector_text::signature::SignatureLocation;
 use intents_vector_text::vector::IDENTITY_OFFSET;
@@ -38,10 +38,7 @@ impl SignatureScheme for MlDsa44Text {
     }
 
     fn verify(key: &PreparedKey, message: &[&[u8]], signature: &[u8]) -> Result<()> {
-        let signature = Signature::ref_from_bytes(signature).map_err(|_| ProgramError::InvalidInstructionData)?;
-        let mu = message_mu(key.public_key_hash(), message);
-
-        key.verify_mu(&mu, signature).map_err(|_| VectorTextError::WrongSignature.into())
+        ml_dsa_44::verify(key, message, signature).map_err(|_| VectorTextError::WrongSignature.into())
     }
 
     /// Returns the next piece of the prepared key after `added`: the padding, each polynomial, then the
