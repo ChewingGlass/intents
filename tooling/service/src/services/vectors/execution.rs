@@ -233,6 +233,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         "display": display,
         "guarantees": list("guarantees"),
         "keptOutputs": list("keptOutputs"),
+        "chained": shown.iter().filter_map(|intent| intent.get("chained")).collect::<Vec<_>>(),
         "preview": preview,
         "text": call.text.signed,
         "message": base64(unsigned.bytes()),

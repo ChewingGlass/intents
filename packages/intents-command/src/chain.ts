@@ -1,0 +1,85 @@
+// The amounts that a later intent of a plan can read from an earlier one (`DESIGN.md`, 4.1). The
+// definitions decide it: an earlier output that an inflow bounds from below, for an amount that an
+// outflow of the later intent bounds from above.
+
+import type { InterfaceDefinition, OutputReference } from "@intents/client/service";
+import { z } from "zod";
+
+import { referencedInput } from "#/model/inputs";
+import { leastAdded, spendsAmount } from "#/outflows";
+
+/// An intent of a plan, with its inputs as the request or the form states them.
+export interface PlanMember {
+  definition: Pick<InterfaceDefinition, "inputs" | "postConditions" | "landedOutputs">;
+  inputs: Readonly<Record<string, unknown>>;
+}
+
+export interface ChainSource {
+  from: OutputReference;
+  /// `null` when only the earlier intent's implementation knows the mint.
+  mint: string | null;
+  /// The least that the earlier intent adds, as its inputs state it. It stands for the amount in a
+  /// read that needs a number, such as the later intent's quote.
+  minimum: unknown;
+}
+
+const Reading = z.object({ from: z.object({ intent: z.number(), output: z.string() }) });
+
+const sameOutput = (a: OutputReference, b: OutputReference) =>
+  a.intent === b.intent && a.output === b.output;
+
+/// The outputs that `inputs` already read. A plan reads each output once.
+function outputsRead(inputs: Readonly<Record<string, unknown>>): OutputReference[] {
+  return Object.values(inputs).flatMap((value) => {
+    const reading = Reading.safeParse(value);
+    return reading.success ? [reading.data.from] : [];
+  });
+}
+
+/// The mint that `reference` names, or `null` while no input states it.
+function mintOf(reference: string, inputs: Readonly<Record<string, unknown>>): string | null {
+  if (!reference.startsWith("{")) return reference;
+
+  const input = referencedInput(reference);
+  const stated = input === null ? null : inputs[input];
+  return typeof stated === "string" && stated !== "" ? stated : null;
+}
+
+function sourcesOf({ definition, inputs }: PlanMember, intent: number): ChainSource[] {
+  return (definition.landedOutputs ?? []).flatMap((output) => {
+    const amount = output.display?.amount;
+    if (amount === undefined || !("mint" in amount)) return [];
+
+    const least = leastAdded({ definition }, amount.mint);
+    const minimum = least === undefined ? null : referencedInput(least);
+    return minimum === null
+      ? []
+      : [
+          {
+            from: { intent, output: output.name },
+            mint: mintOf(amount.mint, inputs),
+            minimum: inputs[minimum],
+          },
+        ];
+  });
+}
+
+/// What amount `input` of `later` can read from `earlier`, the intents before it in the plan. The
+/// service has the last word: it also compares the owners and a mint that no input states.
+export function chainSources(
+  earlier: readonly PlanMember[],
+  later: PlanMember,
+  input: string
+): ChainSource[] {
+  const amount = later.definition.inputs.find(({ name }) => name === input)?.display?.amount;
+  if (amount === undefined || !("mint" in amount) || !spendsAmount(later, input)) return [];
+
+  const mint = mintOf(amount.mint, later.inputs);
+  const { [input]: _own, ...others } = later.inputs;
+  const taken = [...earlier.map((member) => member.inputs), others].flatMap(outputsRead);
+
+  return earlier
+    .flatMap(sourcesOf)
+    .filter((source) => mint === null || source.mint === null || source.mint === mint)
+    .filter((source) => !taken.some((read) => sameOutput(read, source.from)));
+}

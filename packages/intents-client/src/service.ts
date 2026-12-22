@@ -325,6 +325,21 @@ export interface FoundStoredExecute {
   };
 }
 
+/// An input that `execute` fills with the increase of an earlier intent's output (`DESIGN.md`, 4.1).
+/// `from` counts intents from zero. The signed text states the reference and never `estimate`, which
+/// is what the output adds in the plan's simulation, in the base units of `mint`.
+export interface ChainedInput {
+  input: string;
+  from: OutputReference;
+  estimate: { amount: string; mint: string };
+}
+
+/// An output of an earlier intent of the same plan, as an input's `from` names it.
+export interface OutputReference {
+  intent: number;
+  output: string;
+}
+
 /// `instructions` and `computeBudget` are absent for a provider's signed transaction. `transaction`
 /// is absent when the request asks for the instructions alone.
 export interface Plan {
@@ -338,6 +353,8 @@ export interface Plan {
     guarantees: string[];
     /// Each output that the interface gives a label kind, such as a new multisig.
     keptOutputs?: KeptOutput[];
+    /// Absent from a service before chained amounts.
+    chained?: ChainedInput[];
     builder: { program: string } | null;
     verify: number | null;
     span: { start: number; end: number };
