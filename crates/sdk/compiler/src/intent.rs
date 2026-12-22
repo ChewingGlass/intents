@@ -2,14 +2,16 @@
 //! and writes each input in borsh, in interface order. An intent is the operation only. The plan
 //! that holds it names the payers, the cluster, and the priority fee (`plan.rs`).
 
+use intents_spec::invocation::execute_args::ChainedInputV1;
 use intents_spec::wire::Builder;
 use intents_spec::wire::Reserved;
 use intents_spec::wire::{DocumentIdV1, Text};
-use intents_spec::{BaseType, Intent, IntentDoc};
+use intents_spec::{BaseType, Index, Intent, IntentDoc};
 use serde_json::Value;
 
 use crate::borsh::encode;
 use crate::catalog::Catalog;
+use crate::chained::{is_reference, read_reference, ChainTarget, EarlierIntents};
 use crate::defaults::{Defaults, StatedInput};
 use crate::diagnostic::{Code, Diagnostic, Report};
 use crate::envelope::{parse_json, read_kind, root};
@@ -27,6 +29,23 @@ pub struct CompiledIntent<'c> {
     pub bytes: Vec<u8>,
     pub interface: &'c CompiledInterface,
     pub implementation: &'c CompiledImplementation,
+    /// The inputs that read a landed output of an earlier intent of the plan, in ascending order of
+    /// `input`. `bytes` states zero for each one.
+    pub chained: Vec<ChainedInputV1>,
+}
+
+/// What an intent can name: the documents of the catalog, and the intents before it.
+#[derive(Clone, Copy)]
+pub(crate) struct IntentSources<'e, 'c> {
+    pub(crate) catalog: &'c Catalog,
+    /// `None` for an intent outside a plan that the registry runs, which no other intent feeds.
+    pub(crate) earlier: Option<EarlierIntents<'e, 'c>>,
+}
+
+impl<'c> IntentSources<'_, 'c> {
+    fn alone(catalog: &'c Catalog) -> Self {
+        Self { catalog, earlier: None }
+    }
 }
 
 pub(crate) fn compile_intent<'c>(text: &str, catalog: &'c Catalog) -> Result<CompiledIntent<'c>, Report> {
@@ -41,7 +60,7 @@ fn compile<'c>(value: &Value, catalog: &'c Catalog, sink: &mut Sink) -> Option<C
     let mut object = root(value, sink)?;
     read_kind(&mut object, "intent", sink);
 
-    let intent = read_intent(&mut object, catalog, sink);
+    let intent = read_intent(&mut object, IntentSources::alone(catalog), sink);
     object.finish(sink);
 
     intent
@@ -51,9 +70,10 @@ fn compile<'c>(value: &Value, catalog: &'c Catalog, sink: &mut Sink) -> Option<C
 /// and of each intent of a plan.
 pub(crate) fn read_intent<'c>(
     object: &mut Object<'_>,
-    catalog: &'c Catalog,
+    sources: IntentSources<'_, 'c>,
     sink: &mut Sink,
 ) -> Option<CompiledIntent<'c>> {
+    let catalog = sources.catalog;
     let interface = object.required("interface", sink).and_then(|node| read_interface(&node, catalog, sink));
     let implementation_node = object.required("implementation", sink);
     let implementation = implementation_node.as_ref().and_then(|node| read_implementation(node, catalog, sink));
@@ -66,15 +86,16 @@ pub(crate) fn read_intent<'c>(
     let inputs = interface.as_ref().zip(inputs).and_then(|(found, node)| {
         let documents = TargetDocuments { interface: found.interface, implementation };
 
-        read_inputs(&node, documents, catalog, sink)
+        read_inputs(&node, documents, sources, sink)
     });
     let interface = interface?.interface;
     let implementation = implementation?;
     let fixed = IntentFixed { interface: interface.document_id, implementation: implementation.document_id };
 
-    let bytes = sink.is_empty().then(|| write(fixed, &inputs?, sink)).flatten()?;
+    let inputs = inputs?;
+    let bytes = sink.is_empty().then(|| write(fixed, &inputs.borsh, sink)).flatten()?;
 
-    Some(CompiledIntent { bytes, interface, implementation })
+    Some(CompiledIntent { bytes, interface, implementation, chained: inputs.chained })
 }
 
 /// The implementation must implement this interface, at a version that the interface still covers.
@@ -99,21 +120,41 @@ fn check_implements(
 
 /// The documents that an intent's inputs fill. The implementation is `None` when it does not resolve.
 #[derive(Clone, Copy)]
-struct TargetDocuments<'c> {
-    interface: &'c CompiledInterface,
-    implementation: Option<&'c CompiledImplementation>,
+pub(crate) struct TargetDocuments<'c> {
+    pub(crate) interface: &'c CompiledInterface,
+    pub(crate) implementation: Option<&'c CompiledImplementation>,
+}
+
+/// The borsh of every input, and the inputs that an earlier intent fills.
+struct Inputs {
+    borsh: Vec<Vec<u8>>,
+    chained: Vec<ChainedInputV1>,
 }
 
 fn read_inputs(
     node: &Node<'_>,
     documents: TargetDocuments<'_>,
-    catalog: &Catalog,
+    sources: IntentSources<'_, '_>,
     sink: &mut Sink,
-) -> Option<Vec<Vec<u8>>> {
+) -> Option<Inputs> {
     let fields = documents.interface.schema.inputs.as_slice();
     let mut object = node.object(sink)?;
-    let stated: Vec<StatedInput> = fields.iter().map(|field| read_input(&mut object, field, catalog, sink)).collect();
-    let own_inputs = own_inputs(documents.implementation, &mut object, catalog, sink);
+    let mut chained = Vec::new();
+    let stated: Vec<StatedInput> = fields
+        .iter()
+        .zip(0u8..)
+        .map(|(field, index)| match object.field(&field.name) {
+            Some(value) if is_reference(&value) => {
+                let target = ChainTarget { index: Index::new(index), documents, sources, read: &chained };
+                let reference = read_reference(&value, field, target, sink);
+                chained.extend(reference);
+
+                reference.map_or(StatedInput::Invalid, |_| StatedInput::Chained)
+            }
+            value => read_input(value, field, sources.catalog, sink),
+        })
+        .collect();
+    let own_inputs = own_inputs(documents.implementation, &mut object, sources.catalog, sink);
 
     let defaults = documents
         .implementation
@@ -125,6 +166,7 @@ fn read_inputs(
         .zip(0u8..)
         .map(|((input, field), index)| match input {
             StatedInput::Stated(bytes) => Some(bytes.clone()),
+            StatedInput::Chained => Some(0u64.to_le_bytes().to_vec()),
             StatedInput::Invalid => None,
             StatedInput::Omitted => omitted_input(field, index, defaults.as_ref(), &node.pointer, sink),
         })
@@ -132,7 +174,7 @@ fn read_inputs(
 
     object.finish(sink);
 
-    inputs.into_iter().chain(own_inputs).collect()
+    Some(Inputs { borsh: inputs.into_iter().chain(own_inputs).collect::<Option<_>>()?, chained })
 }
 
 /// The implementation's own inputs, after the interface's. Each one is optional, so an
@@ -145,10 +187,14 @@ fn own_inputs(
 ) -> Vec<Option<Vec<u8>>> {
     let fields = implementation.map(|implementation| implementation.own_inputs.as_slice()).unwrap_or_default();
 
-    let read = |field: &Field, object: &mut Object<'_>, sink: &mut Sink| match read_input(object, field, catalog, sink)
-    {
+    let read = |field: &Field, object: &mut Object<'_>, sink: &mut Sink| match read_input(
+        object.field(&field.name),
+        field,
+        catalog,
+        sink,
+    ) {
         StatedInput::Stated(bytes) => Some(bytes),
-        StatedInput::Invalid => None,
+        StatedInput::Chained | StatedInput::Invalid => None,
         StatedInput::Omitted => Some(vec![0]),
     };
 
@@ -156,9 +202,9 @@ fn own_inputs(
 }
 
 /// An optional input that states `null` is absent, and its borsh starts with the tag.
-fn read_input(object: &mut Object<'_>, field: &Field, catalog: &Catalog, sink: &mut Sink) -> StatedInput {
+fn read_input(value: Option<Node<'_>>, field: &Field, catalog: &Catalog, sink: &mut Sink) -> StatedInput {
     let optional = field.shape.optional;
-    let Some(value) = object.field(&field.name) else { return StatedInput::Omitted };
+    let Some(value) = value else { return StatedInput::Omitted };
 
     let bytes = match value.value.is_null() {
         true if optional => Some(vec![0]),
@@ -200,7 +246,7 @@ fn omitted_input(
 /// compile to its document. It cannot state or hold another intent.
 fn read_stated_intent(node: &Node<'_>, catalog: &Catalog, sink: &mut Sink) -> Option<Vec<u8>> {
     let mut object = node.object(sink)?;
-    let compiled = read_intent(&mut object, catalog, sink);
+    let compiled = read_intent(&mut object, IntentSources::alone(catalog), sink);
     object.finish(sink);
     let compiled = compiled?;
 

@@ -11,6 +11,8 @@ use crate::scope::Field;
 pub(crate) enum StatedInput {
     /// The input's borsh, with the tag of an optional input.
     Stated(Vec<u8>),
+    /// An earlier intent fills the input, so no default can read its value.
+    Chained,
     Omitted,
     /// The value does not compile, and the sink holds the reason.
     Invalid,
@@ -105,7 +107,7 @@ impl<'d> Defaults<'d> {
             },
             StatedInput::Stated(bytes) => Some(bytes.clone()),
             StatedInput::Omitted => self.default_payload(index, depth),
-            StatedInput::Invalid => None,
+            StatedInput::Chained | StatedInput::Invalid => None,
         }
     }
 }

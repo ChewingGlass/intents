@@ -11,7 +11,7 @@ use crate::diagnostic::{Code, Diagnostic, Report};
 use crate::encoding::address;
 use crate::envelope::{parse_json, read_kind, reported, root};
 use crate::implementation::{cluster_text, read_cluster};
-use crate::intent::{read_intent, CompiledIntent};
+use crate::intent::{read_intent, CompiledIntent, IntentSources};
 use crate::reader::{Node, Sink};
 
 /// A plan request in binary form: its intents, in the order of their segments in the transaction,
@@ -106,16 +106,19 @@ fn compile<'c>(value: &Value, catalog: &'c Catalog, sink: &mut Sink) -> Option<C
         sink.push(Diagnostic::new(Code::InvalidValue, &pointer, "a plan holds at least one intent"));
     }
 
-    let intents: Vec<Option<CompiledIntent<'c>>> = entries
-        .iter()
-        .map(|node| {
-            let mut entry = node.object(sink)?;
-            let intent = read_intent(&mut entry, catalog, sink);
+    let registry_runs = options.is_none_or(|options| options.delivery == Delivery::Registry);
+    let mut intents: Vec<Option<CompiledIntent<'c>>> = Vec::with_capacity(entries.len());
+
+    for node in &entries {
+        let sources = IntentSources { catalog, earlier: registry_runs.then_some(intents.as_slice()) };
+        let intent = node.object(sink).and_then(|mut entry| {
+            let intent = read_intent(&mut entry, sources, sink);
             entry.finish(sink);
 
             intent
-        })
-        .collect();
+        });
+        intents.push(intent);
+    }
 
     if let Some((Some(cluster), pointer)) = cluster {
         check_cluster(&cluster, &intents, &pointer, sink);

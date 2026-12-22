@@ -43,8 +43,8 @@ pub struct StepView<'a> {
     pub chained: Option<&'a [ChainedInputV1]>,
 }
 
-/// An input that takes the amount that an earlier step of the bundle adds. The intent holds the least
-/// amount that it can take. `execute` replaces that amount with the landed output of the earlier step.
+/// An input that takes the amount that an earlier step of the bundle adds. The intent states zero for
+/// it. `execute` replaces the zero with the landed output of the earlier step.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct ChainedInputV1 {

@@ -30,6 +30,7 @@
 mod borsh;
 mod called_programs;
 mod catalog;
+mod chained;
 mod circuit;
 mod decimal;
 mod decompile;
