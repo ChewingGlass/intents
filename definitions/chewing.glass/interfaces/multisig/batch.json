@@ -21,7 +21,7 @@
     {
       "name": "transactionIndex",
       "type": "u64",
-      "labelKind": "proposal"
+      "labelKind": "batch"
     }
   ],
   "outputs": [

@@ -18,9 +18,14 @@ const IMPLEMENTATIONS = import.meta.glob("../../../../definitions/*/implementati
 });
 
 const ExampleValue = z.union([z.string(), z.array(z.string())]);
+/// A sentence prints a list with commas, so a list reads as that text.
+const ExampleOutput = z.union([
+  z.string(),
+  z.array(z.string()).transform((items) => items.join(", ")),
+]);
 const ExampleFile = z.object({
   inputs: z.record(z.string(), ExampleValue),
-  outputs: z.record(z.string(), z.string()).exactOptional(),
+  outputs: z.record(z.string(), ExampleOutput).exactOptional(),
   implementation: z.string().exactOptional(),
   sentence: z.string(),
 });

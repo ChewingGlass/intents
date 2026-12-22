@@ -25,7 +25,7 @@
         {
           "name": "transactionIndex",
           "type": "u64",
-          "labelKind": "proposal"
+          "labelKind": "batch"
         }
       ],
       "outputs": [],
@@ -81,7 +81,7 @@
         {
           "name": "transactionIndex",
           "type": "u64",
-          "labelKind": "proposal"
+          "labelKind": "batch"
         },
         {
           "name": "transactionNumber",
@@ -246,7 +246,7 @@
         {
           "name": "transactionIndex",
           "type": "u64",
-          "labelKind": "proposal"
+          "labelKind": "batch"
         }
       ],
       "outputs": [
@@ -366,7 +366,7 @@
         {
           "name": "transactionIndex",
           "type": "u64",
-          "labelKind": "proposal"
+          "labelKind": "batch"
         }
       ],
       "outputs": [
@@ -584,6 +584,7 @@
           "labelKind": "proposal"
         }
       ],
+      "outputs": [],
       "display": "Execute transaction {inputs.transactionIndex} of {inputs.multisig}",
       "postConditions": [
         {
@@ -636,7 +637,7 @@
         {
           "name": "transactionIndex",
           "type": "u64",
-          "labelKind": "proposal"
+          "labelKind": "batch"
         },
         {
           "name": "transactionNumber",
@@ -644,6 +645,7 @@
           "from": "{reads.batch.outputs.nextExecution}"
         }
       ],
+      "outputs": [],
       "display": "Execute transaction {inputs.transactionNumber} of batch {inputs.transactionIndex} of {inputs.multisig}",
       "postConditions": [
         {

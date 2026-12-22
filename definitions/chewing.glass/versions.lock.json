@@ -457,15 +457,15 @@
   },
   "chewing.glass/multisig.activateBatch": {
     "version": "1.0.0",
-    "sha256": "599221e2571a04fad58f8737b5e7c3e2b27b35a3999ad13daf3ceeafd68b7123",
+    "sha256": "d1b2f5e0f8ef7de58c47d52d668a0b0bd0c1dc413a8950f799fee7b28712ecd9",
     "implements": "",
-    "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d"
+    "facets": "ab8816373f81f0479e8ced540a9b66b34961a2a74c5386f7a96a2c50dc9732df"
   },
   "chewing.glass/multisig.addToBatch": {
     "version": "1.0.0",
-    "sha256": "8bc09d2fad47c846b5d76d9583e715d88bdebd744f70dfe94cc7ba2a483bdd6b",
+    "sha256": "756ded51e78fa42c24b16e8244db8f26bb12c84bd019321323d07280f1414a44",
     "implements": "",
-    "facets": "262c9bc7d99d061f9630d5d7b4d38e8e76ae15ddab560af10324c38d92b37133"
+    "facets": "a9edb69bde423ed9deafc0b392bf52af0411fe0a1af020ed6c7fa4fb3d4cb9d2"
   },
   "chewing.glass/multisig.approve": {
     "version": "2.1.0",
@@ -475,9 +475,9 @@
   },
   "chewing.glass/multisig.approveBatch": {
     "version": "1.0.0",
-    "sha256": "e7181900c5a695635f4f8ca9abb5a5243ecd70f70789ad0a6f34a71fff4b3406",
+    "sha256": "69c6c177da8ef0ea6bb417c560a483412ec21de254d01a429bc8cce71e6e31df",
     "implements": "",
-    "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d"
+    "facets": "ab8816373f81f0479e8ced540a9b66b34961a2a74c5386f7a96a2c50dc9732df"
   },
   "chewing.glass/multisig.approveConfig": {
     "version": "1.2.0",
@@ -487,9 +487,9 @@
   },
   "chewing.glass/multisig.batch": {
     "version": "1.0.0",
-    "sha256": "a7722f50bfc1197961ea54cc132a73187f20134e3f2679e2adbd65f78c2bf783",
+    "sha256": "bdc410bfef180d64b1b4ebf338d2600f86d88a135d619d171650a9b25f076686",
     "implements": "",
-    "facets": "7154ea197849d264727349d53cb741bba5cc6b4e61b185f92dd87d96891d9e2e"
+    "facets": "1e6601aac8210f8ca0ac283279cd402b0cbc352ebe2e790c9615039d2750eb1f"
   },
   "chewing.glass/multisig.cancel": {
     "version": "1.0.0",
@@ -517,9 +517,9 @@
   },
   "chewing.glass/multisig.executeBatch": {
     "version": "1.0.0",
-    "sha256": "ad3f2f3c3cb301915cd7081149f2a8618c9826d40bab2eec51145adaa0d14d43",
+    "sha256": "1f92d2dd81c63e0a24abc07c3667ba97341f1e78f4533c4d170dfadde017cc42",
     "implements": "",
-    "facets": "f66cc3d87bf4b3cde0714823e3b3e9becea94aaaa7b33efe1e87528f30ea5e7d"
+    "facets": "ab80cf2423b48fa0bb533843968a78b03c781ea69ad0c84760e667a9060cfe39"
   },
   "chewing.glass/multisig.executeConfig": {
     "version": "1.2.0",

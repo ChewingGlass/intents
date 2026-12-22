@@ -28,6 +28,7 @@
       "labelKind": "proposal"
     }
   ],
+  "outputs": [],
   "display": "Execute transaction {inputs.transactionIndex} of {inputs.multisig}",
   "postConditions": [
     {
