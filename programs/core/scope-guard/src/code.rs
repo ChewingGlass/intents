@@ -1,52 +1,28 @@
-//! Stored codes: a one-byte field of a `Pod` account that names a variant.
+//! The one-byte codes that the config and the counter store.
 
-/// Defines an enum and a `Pod` byte that stores it. The byte decodes with `get`, which refuses an
-/// unknown code. A zeroed byte is a variant only when the list gives one the code 0.
-macro_rules! stored_code {
-    (pub enum $name:ident, $stored:ident { $($variant:ident = $value:literal,)+ }) => {
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub enum $name {
-            $($variant,)+
-        }
+use bytemuck::{CheckedBitPattern, NoUninit};
+use intents_spec::wire_code;
 
-        #[repr(transparent)]
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable)]
-        pub struct $stored(u8);
-
-        impl $stored {
-            pub const fn new(code: $name) -> Self {
-                Self(match code {
-                    $($name::$variant => $value,)+
-                })
-            }
-
-            pub fn get(self) -> anchor_lang::Result<$name> {
-                match self.0 {
-                    $($value => Ok($name::$variant),)+
-                    _ => Err(anchor_lang::prelude::ProgramError::InvalidAccountData),
-                }
-            }
-        }
-    };
-}
-
-stored_code! {
-    pub enum MintMode, MintModeCode {
+wire_code! {
+    #[derive(CheckedBitPattern, NoUninit)]
+    pub enum MintMode {
         Amount = 1,
         Percent = 2,
     }
 }
 
-stored_code! {
-    pub enum TokenKind, TokenKindCode {
+wire_code! {
+    #[derive(CheckedBitPattern, NoUninit)]
+    pub enum TokenKind {
         None = 0,
         Spl = 1,
         Token2022 = 2,
     }
 }
 
-stored_code! {
-    pub enum CloseAuthority, CloseAuthorityCode {
+wire_code! {
+    #[derive(CheckedBitPattern, NoUninit)]
+    pub enum CloseAuthority {
         Other = 0,
         Wallet = 1,
     }
@@ -55,23 +31,22 @@ stored_code! {
 #[cfg(test)]
 mod tests {
     use bytemuck::Zeroable;
+    use intents_spec::wire::Checked;
 
     use super::*;
 
     #[test]
     fn each_variant_keeps_its_stored_byte() {
-        assert_eq!(bytemuck::bytes_of(&MintModeCode::new(MintMode::Amount)), [1]);
-        assert_eq!(bytemuck::bytes_of(&MintModeCode::new(MintMode::Percent)), [2]);
-        assert_eq!(bytemuck::bytes_of(&TokenKindCode::new(TokenKind::Spl)), [1]);
-        assert_eq!(bytemuck::bytes_of(&TokenKindCode::new(TokenKind::Token2022)), [2]);
-        assert_eq!(bytemuck::bytes_of(&CloseAuthorityCode::new(CloseAuthority::Wallet)), [1]);
+        assert_eq!([MintMode::Amount.code(), MintMode::Percent.code()], [1, 2]);
+        assert_eq!([TokenKind::Spl.code(), TokenKind::Token2022.code()], [1, 2]);
+        assert_eq!(CloseAuthority::Wallet.code(), 1);
     }
 
     #[test]
     fn a_zeroed_byte_and_an_unknown_byte_decode_as_the_list_says() {
-        assert_eq!(TokenKindCode::zeroed().get(), Ok(TokenKind::None));
-        assert_eq!(CloseAuthorityCode::zeroed().get(), Ok(CloseAuthority::Other));
-        assert!(MintModeCode::zeroed().get().is_err());
-        assert!(bytemuck::try_from_bytes::<TokenKindCode>(&[3]).is_ok_and(|code| code.get().is_err()));
+        assert_eq!(Checked::<TokenKind, 1>::zeroed().get(), Ok(TokenKind::None));
+        assert_eq!(Checked::<CloseAuthority, 1>::zeroed().get(), Ok(CloseAuthority::Other));
+        assert!(Checked::<MintMode, 1>::zeroed().get().is_err());
+        assert!(Checked::<TokenKind, 1>::from_bytes([3]).get().is_err());
     }
 }

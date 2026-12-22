@@ -27,16 +27,9 @@ use crate::error::RegistryError;
 use wire::SemverV1;
 pub use wire::{semver, stored_version};
 
+pub(crate) use intents_builder::ProgramHasher;
+
 pub use intents_spec::registry::{BUFFER_SEED, CONFIG_SEED, INDEX_SEED, ORGANIZATION_SEED};
-
-/// SHA-256 through the syscall, which binds a document's name to its id's name hash.
-pub(crate) struct ProgramHasher;
-
-impl intents_spec::NameHasher for ProgramHasher {
-    fn sha256(bytes: &[u8]) -> [u8; 32] {
-        anchor_lang::sha256(bytes)
-    }
-}
 
 /// An account that the Anchor type `A` loads.
 pub struct LoadsAs<A>(PhantomData<A>);

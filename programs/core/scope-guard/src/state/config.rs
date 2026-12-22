@@ -3,11 +3,11 @@
 
 use anchor_lang::prelude::*;
 use bytemuck::{Pod, Zeroable};
-use intents_spec::wire::{PodU32, PodU64};
+use intents_spec::wire::{Checked, PodU32, PodU64};
 use intents_spec::Address as SpecAddress;
 
 use super::{MAX_MINTS, MAX_TIMINGS, VERSION};
-use crate::code::{MintMode, MintModeCode};
+use crate::code::MintMode;
 
 pub const CONFIG_TAG: &[u8; 8] = b"GrdCfgV1";
 
@@ -16,14 +16,12 @@ pub const CONFIG_TAG: &[u8; 8] = b"GrdCfgV1";
 pub struct MintRule {
     pub mint: SpecAddress,
     pub window_seconds: PodU32,
-    pub mode: MintModeCode,
+    pub mode: Checked<MintMode, 1>,
     pub reserved: [u8; 3],
     pub limit: PodU64,
 }
 
 impl MintRule {
-    pub const AMOUNT: MintModeCode = MintModeCode::new(MintMode::Amount);
-
     pub fn validates(&self) -> bool {
         self.reserved == [0; 3]
             && self.window_seconds.get() > 0
@@ -36,7 +34,7 @@ impl MintRule {
 
     pub fn maximum(&self, before: u128) -> Result<u128> {
         let limit = u128::from(self.limit.get());
-        match self.mode.get()? {
+        match self.mode.get().map_err(|_| ProgramError::InvalidAccountData)? {
             MintMode::Amount => Ok(limit),
             MintMode::Percent => before
                 .checked_mul(limit)

@@ -3,11 +3,11 @@
 
 use anchor_lang::prelude::*;
 use bytemuck::{Pod, Zeroable};
-use intents_spec::wire::PodU64;
+use intents_spec::wire::{Checked, PodU64};
 use intents_spec::Address as SpecAddress;
 
 use super::{ConfigV1, MAX_MINTS, MAX_SCHEDULED, MAX_TIMINGS, MAX_TRACKED, VERSION};
-use crate::code::{CloseAuthorityCode, TokenKindCode};
+use crate::code::{CloseAuthority, TokenKind};
 
 pub const COUNTER_TAG: &[u8; 8] = b"GrdUseV1";
 pub const COUNTER_LEN: usize = 8 + core::mem::size_of::<CounterV1>();
@@ -20,8 +20,8 @@ pub struct Holding {
     pub tokens: PodU64,
     pub delegate: SpecAddress,
     pub allowance: PodU64,
-    pub token_kind: TokenKindCode,
-    pub closes: CloseAuthorityCode,
+    pub token_kind: Checked<TokenKind, 1>,
+    pub closes: Checked<CloseAuthority, 1>,
     pub reserved: [u8; 6],
 }
 

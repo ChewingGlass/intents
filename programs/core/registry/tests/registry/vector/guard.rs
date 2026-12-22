@@ -3,6 +3,7 @@ use intents_spec::wire::{PodU32, PodU64};
 use intents_spec::Intent;
 use registry::instruction as ix;
 use scope_guard::state::{config_address, counter_address, ConfigV1, MintRule, TimingRule, VERSION};
+use scope_guard::MintMode;
 
 use super::scope::{entry, install, Scopes};
 use super::*;
@@ -147,7 +148,7 @@ pub(crate) fn cap(mint: Address, amount: u64) -> MintRule {
     MintRule {
         mint: spec_address(&mint),
         window_seconds: PodU32::new(20),
-        mode: MintRule::AMOUNT,
+        mode: MintMode::Amount.into(),
         reserved: [0; 3],
         limit: PodU64::new(amount),
     }

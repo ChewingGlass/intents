@@ -163,25 +163,28 @@ fn number(digits: &str) -> Result<u16, ScopeError> {
 }
 
 pub fn organization_key<H: NameHasher>(publisher: &Address) -> [u8; 32] {
-    hash::<H>(&[SCOPE_KEY_TAG, &[ScopeKind::Organization.get()], &publisher.0])
+    H::sha256(&[SCOPE_KEY_TAG, &[ScopeKind::Organization.get()], &publisher.0].concat())
 }
 
 pub fn interface_key<H: NameHasher>(publisher: &Address, name_hash: &[u8; 32], major: u16) -> [u8; 32] {
-    hash::<H>(&[SCOPE_KEY_TAG, &[ScopeKind::Interface.get()], &publisher.0, name_hash, &major.to_le_bytes()])
+    H::sha256(&[SCOPE_KEY_TAG, &[ScopeKind::Interface.get()], &publisher.0, name_hash, &major.to_le_bytes()].concat())
 }
 
 pub fn implementation_key<H: NameHasher>(publisher: &Address, name_hash: &[u8; 32], version: ExactVersion) -> [u8; 32] {
     let ExactVersion { major, minor, patch } = version;
 
-    hash::<H>(&[
-        SCOPE_KEY_TAG,
-        &[ScopeKind::Implementation.get()],
-        &publisher.0,
-        name_hash,
-        &major.to_le_bytes(),
-        &minor.to_le_bytes(),
-        &patch.to_le_bytes(),
-    ])
+    H::sha256(
+        &[
+            SCOPE_KEY_TAG,
+            &[ScopeKind::Implementation.get()],
+            &publisher.0,
+            name_hash,
+            &major.to_le_bytes(),
+            &minor.to_le_bytes(),
+            &patch.to_le_bytes(),
+        ]
+        .concat(),
+    )
 }
 
 fn exact_version(id: &DocumentIdV1) -> ExactVersion {
@@ -197,19 +200,6 @@ pub fn candidate_keys<H: NameHasher>(implementation: &DocumentIdV1, implements: 
         interface_key::<H>(&implements.publisher, &implements.name_hash, implements.version.major.get()),
         implementation_key::<H>(&implementation.publisher, &implementation.name_hash, exact_version(implementation)),
     ]
-}
-
-/// The longest hash input: the tag, the kind, the organization's account, the name hash and three
-/// `u16` version parts.
-const KEY_INPUT_MAX: usize = SCOPE_KEY_TAG.len() + 1 + 32 + 32 + 3 * 2;
-
-/// Hashes the parts joined. A key input fits `KEY_INPUT_MAX`, so the join needs no allocation.
-fn hash<H: NameHasher>(parts: &[&[u8]]) -> [u8; 32] {
-    let mut joined = [0u8; KEY_INPUT_MAX];
-    let len =
-        parts.iter().flat_map(|part| part.iter()).zip(joined.iter_mut()).map(|(byte, slot)| *slot = *byte).count();
-
-    H::sha256(joined.get(..len).unwrap_or_default())
 }
 
 #[cfg(test)]
