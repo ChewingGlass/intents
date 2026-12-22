@@ -11,8 +11,9 @@ use common::{set_account, solana, spec, squad, staged_build};
 /// `build_propose_v1` of the squads builder.
 const BUILD_PROPOSE: [u8; 8] = [0x42, 0xaa, 0x06, 0xaf, 0xee, 0x3e, 0x1b, 0xed];
 const TRANSACTION_INDEX: u64 = 1;
-/// The fixed part of a version account after its discriminator: the version and the publish slot.
+/// The version and the publish slot of a version account, after its discriminator.
 const VERSION_FIXED: [u8; 14] = [0; 14];
+const DOCUMENT: [u8; 64] = [1; 64];
 const SYSTEM_PROGRAM: intents_spec::Address = intents_spec::Address([0; 32]);
 
 fn anchor_account(name: &str) -> [u8; 8] {
@@ -29,7 +30,8 @@ fn refusal_with(discriminators: [[u8; 8]; 2]) -> Result<String, String> {
     let [interface, implementation] = [(); 2].map(|()| spec(&Keypair::new().pubkey()));
 
     for (address, discriminator) in [interface, implementation].iter().zip(discriminators) {
-        let data = [&discriminator[..], &VERSION_FIXED, &[1; 64]].concat();
+        let document_len = u32::try_from(DOCUMENT.len()).map_err(|error| error.to_string())?.to_le_bytes();
+        let data = [&discriminator[..], &VERSION_FIXED, &document_len, &DOCUMENT].concat();
         set_account(&mut squad.svm, &solana(address), &REGISTRY_PROGRAM, data)?;
     }
 
