@@ -1,6 +1,7 @@
 use super::labels::{list_changes, ListChanges};
 use intents_client::json::base58;
 use intents_registry_client::{LabelEntry, INDEX_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET};
+use intents_spec::builder::pin::{BuilderPin, BuilderPinV1};
 
 use std::path::PathBuf;
 
@@ -28,9 +29,21 @@ fn config(admin: Address, gated: bool) -> HashMap<Address, Account> {
     HashMap::from([(registry::config_address().unwrap(), account)])
 }
 
+const DEPLOYMENT_SLOT: u64 = 7;
+
+/// The program data of each pinned builder, deployed at `slot` without an upgrade authority.
+fn deployed_builders(catalog: &Catalog, slot: u64) -> HashMap<Address, Account> {
+    let data = [&3u32.to_le_bytes()[..], &slot.to_le_bytes(), &[0; 33]].concat();
+    let account = Account { owner: registry::UPGRADEABLE_LOADER, lamports: 1, data };
+
+    Sync::builder_addresses(catalog).unwrap().into_iter().map(|address| (address, account.clone())).collect()
+}
+
 fn descriptions(tree: &Tree, settings: &TreeSettings) -> Vec<String> {
     let compiled = compile_tree(tree);
-    let accounts = config(SIGNER, true);
+    let mut accounts = config(SIGNER, true);
+    accounts.extend(deployed_builders(&compiled.catalog, DEPLOYMENT_SLOT));
+
     let sync = Sync {
         catalog: &compiled.catalog,
         organizations: &settings.organizations,
@@ -284,4 +297,65 @@ fn an_approval_names_the_computed_version() {
     let approved = crate::settings::ApprovedImplementation { id, versions: vec![earlier] };
 
     assert_eq!(approved.current_versions(&compiled.catalog), [current]);
+}
+
+/// `chewing.glass/multisig.execute` against a registry that holds the version of
+/// `squads.v4.execute` with a pin at `pinned`, or with none, and a builder deployed at slot 7.
+fn execute_pin_steps(pinned: Option<u64>) -> Result<Vec<String>, String> {
+    let tree = definitions();
+    let compiled = compile_tree(&tree);
+    let settings = read_settings(&tree).unwrap();
+    let id = |name: &str| Id { organization: "chewing.glass".into(), name: name.into() };
+    let execute = id("squads.v4.execute");
+    let version =
+        compiled.catalog.implementations().find(|implementation| implementation.id == execute).unwrap().version;
+    let pin = pinned.map(|deployment_slot| {
+        let program = intents_client::json::from_base58("Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr").unwrap();
+
+        BuilderPinV1::new(version, BuilderPin { program, deployment_slot })
+    });
+
+    let mut accounts = deployed_builders(&compiled.catalog, DEPLOYMENT_SLOT);
+    let mut index = held_index(&version);
+    index[INDEX_DISCRIMINATOR.len()] = u8::from(DocumentKind::Implementation);
+    index.extend(pin.iter().flat_map(bytemuck::bytes_of));
+    accounts.insert(index_of(DocumentKind::Implementation, &execute).unwrap(), registry_account(index));
+
+    let sync = Sync { indexes: &settings.indexes, ..sync_of(&compiled.catalog, &accounts) };
+    let steps = sync.builder_pin_steps(&id("multisig.execute"))?;
+
+    Ok(steps.into_iter().map(|step| step.description).collect())
+}
+
+#[test]
+fn an_approved_direct_version_pins_its_deployed_builder_once() {
+    let [step] = &execute_pin_steps(None).unwrap()[..] else { panic!("the plan has no single pin") };
+
+    assert!(step.starts_with("pin the builder Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr of "), "{step}");
+    assert!(step.ends_with(" at slot 7"), "{step}");
+    assert_eq!(execute_pin_steps(Some(DEPLOYMENT_SLOT)), Ok(Vec::new()));
+}
+
+/// The registry keeps a pin forever, so the plan names the way out.
+#[test]
+fn a_builder_that_was_deployed_again_needs_a_new_version() {
+    let error = execute_pin_steps(Some(DEPLOYMENT_SLOT - 1)).unwrap_err();
+
+    assert!(error.contains("at slot 6, and the cluster runs the deployment of slot 7"), "{error}");
+}
+
+/// The registry refuses a direct call of a builder that no pin names.
+#[test]
+fn the_plan_pins_each_direct_builder_after_its_approval() {
+    let tree = definitions();
+    let steps = descriptions(&tree, &read_settings(&tree).unwrap());
+    let position = |start: &str, name: &str| {
+        steps.iter().position(|step| step.starts_with(start) && step.contains(&format!("/{name}@"))).unwrap()
+    };
+
+    for name in ["squads.v4.execute", "squads.v4.executeBatch"] {
+        assert!(position("approve ", name) < position("pin the builder ", name));
+    }
+
+    assert_eq!(steps.iter().filter(|step| step.starts_with("pin the builder ")).count(), 2);
 }

@@ -17,7 +17,8 @@ use super::{
 };
 
 impl Sync<'_> {
-    /// Every account that the steps read: each organization, index, and version account.
+    /// Every account that the steps read: each organization, index, and version account, and the
+    /// program data of each builder that a version pins.
     pub fn addresses(catalog: &Catalog) -> Result<Vec<Address>, String> {
         let interfaces = sorted_interfaces(catalog)
             .into_iter()
@@ -32,16 +33,16 @@ impl Sync<'_> {
 
         let config = registry::config_address().map_err(|error| error.to_string())?;
 
-        Ok(places.iter().flat_map(|at| [at.organization, at.index, at.version]).fold(
-            vec![config],
-            |mut unique, address| {
-                if !unique.contains(&address) {
-                    unique.push(address);
-                }
+        let builders = Self::builder_addresses(catalog)?;
+        let places = places.iter().flat_map(|at| [at.organization, at.index, at.version]);
 
-                unique
-            },
-        ))
+        Ok(places.chain(builders).fold(vec![config], |mut unique, address| {
+            if !unique.contains(&address) {
+                unique.push(address);
+            }
+
+            unique
+        }))
     }
 
     /// The version account of each held interface version beside a new one that `accounts` lacks.
@@ -122,6 +123,7 @@ impl Sync<'_> {
         let versions =
             all(implementations.iter().map(|implementation| self.implementation_version_step(implementation)))?;
         let version_approvals = all(interface_ids.iter().map(|id| self.version_approval_steps(id)))?;
+        let builder_pins = all(interface_ids.iter().map(|id| self.builder_pin_steps(id)))?;
         let deprecations = all(interface_ids
             .iter()
             .map(|id| self.deprecation_step(Kind::Interface, id))
@@ -141,6 +143,7 @@ impl Sync<'_> {
             policies,
             versions,
             version_approvals,
+            builder_pins,
             deprecations,
             interface_tails,
             implementation_tails,

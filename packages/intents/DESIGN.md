@@ -3338,6 +3338,10 @@ denial of service.
 
 **Builder upgrade control.** The approve authority can set one builder pin per published
 implementation version. `set_builder_pin` records the reviewed loader-v3 program and its slot.
+`intents plan` lists a pin for each approved `runs: direct` version whose recipe calls a builder,
+because the registry refuses such a call without one. The pin names the slot that the cluster runs,
+so the reviewer of the plan compares that slot with the reviewed deployment. `intents apply` sends it
+with the authority's key. No registry interface covers it, so a multisig cannot propose it yet.
 The planner includes the loader's ProgramData account in verified execution. Each builder call
 checks the program, its ProgramData account, and the active deployment slot before CPI.
 A missing or invalid account fails the call. A new deployment requires a new implementation

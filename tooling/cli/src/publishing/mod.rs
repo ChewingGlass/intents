@@ -9,6 +9,10 @@
 //! created with the authority that runs `apply`, and the authorities that the files name move last,
 //! because each earlier step needs that authority.
 //!
+//! An approved direct version that calls a builder also gets a pin of the builder's deployment. The
+//! registry refuses the version without it. A pin never changes, so a version whose builder was
+//! deployed again fails the plan until its next version is published.
+//!
 //! The catalog holds every version of each id, and the steps publish them lowest first. `publish`
 //! checks a new interface version against the live versions beside it in its major, so a step names
 //! them from the registry and from the versions that earlier steps publish.
@@ -112,6 +116,7 @@ struct Document<'d> {
 }
 
 mod approvals;
+mod builder_pins;
 mod documents;
 mod indexes;
 mod labels;
