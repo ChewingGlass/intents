@@ -46,7 +46,7 @@ pub enum RegistryError {
     WrongInstruction,
     #[msg("The builder returned no BuiltV1")]
     BadBuilderResult,
-    #[msg("The version was removed. A removed version cannot be published, approved, or made the head again.")]
+    #[msg("The version was removed, so it cannot be published, approved, or made the head again. No interface version can be published beside a removed one of its major.")]
     VersionRemoved,
     #[msg("The guarded accounts are not the accounts that the span can change")]
     WrongGuardedAccounts,

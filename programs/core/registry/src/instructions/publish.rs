@@ -42,8 +42,8 @@ pub struct Publish {
     /// An account that no program created belongs to a version that nobody published.
     pub interface_version: Option<MaybeCreated<InterfaceVersion>>,
     pub system_program: Program<System>,
-    /// For an interface, the version accounts of its live versions on each side of the new one in
-    /// its major. The handler derives their addresses from the index.
+    /// For an interface, the version accounts of its versions on each side of the new one in its
+    /// major. The handler derives their addresses from the index.
     pub lower_version: Option<InterfaceVersion>,
     pub higher_version: Option<InterfaceVersion>,
 }
@@ -182,7 +182,7 @@ impl Publish {
     /// the new one's.
     fn check_neighbours(&self, target: &Target, interface: &Interface<'_>) -> Result<()> {
         let Some(index) = created(&self.index)? else { return Ok(()) };
-        let neighbours = Index::of(&index)?.neighbours(&target.version);
+        let neighbours = Index::of(&index)?.neighbours(&target.version)?;
         let lower = self.neighbour(target, neighbours.lower, self.lower_version.as_ref())?;
         let higher = self.neighbour(target, neighbours.higher, self.higher_version.as_ref())?;
 

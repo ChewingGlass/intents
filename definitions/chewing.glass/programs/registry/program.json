@@ -536,7 +536,7 @@
         "args.change": "CancelScopeChange"
       },
       "implements": "chewing.glass/scope.cancelChange@^1",
-      "message": "cancel the pending loosening of scope {inputs.scope} as {inputs.authority}",
+      "message": "cancel the change of scope {inputs.scope} that waits for the loosening delay as {inputs.authority}: the last recorded loosening or new authority",
       "postConditions": [
         {
           "invokesOnly": [
@@ -580,7 +580,7 @@
         "args.change": "NarrowScope"
       },
       "implements": "chewing.glass/scope.narrow@^1",
-      "message": "narrow scope {inputs.scope} as {inputs.authority}: remove every entry of rules {inputs.remove}; replace the limits of {inputs.replace}",
+      "message": "narrow scope {inputs.scope} as {inputs.authority}: remove every entry of rules {inputs.remove}; replace the limits of {inputs.replace}; a scope with no rules allows no intent",
       "postConditions": [
         {
           "invokesOnly": [
@@ -600,7 +600,7 @@
         "args.change": "SetScopeAuthority"
       },
       "implements": "chewing.glass/scope.setAuthority@^1",
-      "message": "set authority of scope {inputs.scope} to {inputs.newAuthority} as {inputs.authority}, in place of {outputs.previous}",
+      "message": "set authority of scope {inputs.scope} to {inputs.newAuthority} as {inputs.authority}, in place of {outputs.previous}; only the new authority can then change the scope; under a loosening delay, a first signature only records it in place of any waiting change, and a second after the delay applies it",
       "postConditions": [
         {
           "invokesOnly": [
@@ -621,7 +621,7 @@
         "args.change": "AddScopeGuard"
       },
       "implements": "chewing.glass/scope.addGuard@^1",
-      "message": "add guard {inputs.program} with config {inputs.config} to scope {inputs.scope} as {inputs.authority}, in place of {outputs.previous}",
+      "message": "add guard {inputs.program} with config {inputs.config} to scope {inputs.scope} as {inputs.authority}, in addition to {outputs.previous}",
       "postConditions": [
         {
           "invokesOnly": [
@@ -641,7 +641,7 @@
         "args.change": "SetScopeFollows"
       },
       "implements": "chewing.glass/scope.follow@^1",
-      "message": "set scope {inputs.scope} to follow {inputs.follows} as {inputs.authority}, in place of {outputs.previous}",
+      "message": "set scope {inputs.scope} to follow {inputs.follows} as {inputs.authority}, in place of {outputs.previous}; under a loosening delay, a first signature only records it in place of any waiting change, and a second after the delay applies it",
       "postConditions": [
         {
           "invokesOnly": [
@@ -661,7 +661,7 @@
         "args.change": "RemoveScopeGuard"
       },
       "implements": "chewing.glass/scope.removeGuard@^1",
-      "message": "remove guard {inputs.program} from scope {inputs.scope} as {inputs.authority}, in place of {outputs.previous}",
+      "message": "remove guard {inputs.program} from scope {inputs.scope} as {inputs.authority}; before the change, the scope has {outputs.previous}; under a loosening delay, a first signature only records it in place of any waiting change, and a second after the delay applies it",
       "postConditions": [
         {
           "invokesOnly": [
@@ -681,7 +681,7 @@
         "args.change": "SetScopeLock"
       },
       "implements": "chewing.glass/scope.setLock@^1",
-      "message": "set lock of scope {inputs.scope} to {inputs.lock} as {inputs.authority}, in place of {outputs.previous}",
+      "message": "set lock of scope {inputs.scope} to {inputs.lock} as {inputs.authority}, in place of {outputs.previous}; this cannot be undone",
       "postConditions": [
         {
           "invokesOnly": [
@@ -701,7 +701,7 @@
         "args.change": "SetScopeLoosenDelay"
       },
       "implements": "chewing.glass/scope.setLoosenDelay@^1",
-      "message": "set loosening delay of scope {inputs.scope} to {inputs.hours} hours as {inputs.authority}, in place of {outputs.previous} hours; pay at most {inputs.maxRent} SOL of rent",
+      "message": "set loosening delay of scope {inputs.scope} to {inputs.hours} hours as {inputs.authority}, in place of {outputs.previous} hours; pay at most {inputs.maxRent} SOL of rent; this cancels any other waiting change; a first signature for a shorter delay only records it, and a second after the old delay applies it",
       "postConditions": [
         {
           "invokesOnly": [
@@ -721,7 +721,7 @@
         "args.change": "SetScopeMaximumAge"
       },
       "implements": "chewing.glass/scope.setMaxMessageAge@^1",
-      "message": "set maximum message age of scope {inputs.scope} to {inputs.seconds} seconds as {inputs.authority}, in place of {outputs.previous} seconds",
+      "message": "set maximum message age of scope {inputs.scope} to {inputs.seconds} seconds as {inputs.authority}, in place of {outputs.previous} seconds; under a loosening delay, a first signature for a longer age only records it in place of any waiting change, and a second after the delay applies it",
       "postConditions": [
         {
           "invokesOnly": [
@@ -741,7 +741,7 @@
         "args.change": "WidenScope"
       },
       "implements": "chewing.glass/scope.widen@^1",
-      "message": "add rules to scope {inputs.scope} as {inputs.authority}: {inputs.entries}; pay at most {inputs.maxRent} SOL of rent",
+      "message": "add rules to scope {inputs.scope} as {inputs.authority}: {inputs.entries}; pay at most {inputs.maxRent} SOL of rent; under a loosening delay, a first signature only records it in place of any waiting change, and a second after the delay applies it",
       "postConditions": [
         {
           "invokesOnly": [

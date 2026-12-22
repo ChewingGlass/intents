@@ -108,8 +108,8 @@ impl Sync<'_> {
         }))
     }
 
-    /// `check_minor_successor` against the live versions on each side in the major, as `publish`
-    /// runs it.
+    /// `check_minor_successor` against the versions on each side in the major, as `publish` runs it.
+    /// A removed one has no document to check against.
     fn layout_refusal(&self, interface: &CompiledInterface, at: &Place) -> Result<Option<String>, String> {
         let new = Interface::parse(&interface.bytes).map_err(|error| format!("{}: {error}", interface.id))?;
         let index = self.index(&at.index)?;
@@ -119,6 +119,10 @@ impl Sync<'_> {
         });
 
         for (side, version) in neighbours {
+            if index.as_ref().and_then(|index| index.entry(&version)).is_some_and(|entry| entry.removed) {
+                return Ok(Some(format!("VersionRemoved: the registry removed {version}, the version beside it")));
+            }
+
             let neighbour = self.neighbour_interface(&interface.id, &version, index.as_ref())?;
             let checked = match side {
                 Side::Lower => check_minor_successor(&neighbour, &new),

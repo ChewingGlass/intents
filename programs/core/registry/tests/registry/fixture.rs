@@ -93,10 +93,12 @@ impl Organization {
         let neighbours = match (target.kind, svm.get_account(&index)) {
             (DocumentKind::Interface, Some(account)) => {
                 let stored = registry::state::stored_version(&target.version);
-                let neighbours =
-                    read_index(&account.data).map_err(|error| failure(error.to_string()))?.neighbours(&stored);
+                let index = read_index(&account.data).map_err(|error| failure(error.to_string()))?;
 
-                (neighbour(neighbours.lower), neighbour(neighbours.higher))
+                // `publish` reads the index itself, so it refuses a removed neighbour without its account.
+                index
+                    .neighbours(&stored)
+                    .map_or((None, None), |neighbours| (neighbour(neighbours.lower), neighbour(neighbours.higher)))
             }
             _ => (None, None),
         };
@@ -136,6 +138,20 @@ impl Organization {
         send(svm, &[change.set_head(&target.version)], &[&self.authority])?;
 
         Ok(version)
+    }
+
+    /// Removes an interface version that is not the head. The authority receives its rent.
+    pub fn remove_interface(&self, svm: &mut LiteSVM, name: &str, version: &SemverV1) -> Result<(), Failure> {
+        let removal = client::Removal {
+            authority: self.authority.pubkey(),
+            organization: self.address,
+            index: self.index(DocumentKind::Interface, name),
+            version: client::version_address(DocumentKind::Interface, &self.address, name, version)
+                .ok_or_else(|| failure("the version has no account".to_owned()))?,
+            recipient: self.authority.pubkey(),
+        };
+
+        send(svm, &[client::remove(&removal, version)], &[&self.authority]).map(|_| ())
     }
 
     /// Publishes the interface and the implementation of the compiled documents under their names, and

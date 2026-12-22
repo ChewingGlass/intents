@@ -12,7 +12,7 @@ use super::*;
 const SYSTEM_TRANSFER: &str = "system.token.transfer";
 const FEE: u64 = 1_000_000;
 /// A Ledger signs an off-chain message of at most 1,212 bytes.
-const LEDGER_TEXT_BUDGET: usize = 1_212;
+pub(super) const LEDGER_TEXT_BUDGET: usize = 1_212;
 
 #[test]
 #[allow(clippy::print_stdout, reason = "the test prints each signed text")]

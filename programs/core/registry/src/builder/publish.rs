@@ -142,7 +142,7 @@ impl Target {
         })
     }
 
-    /// For an interface, the version accounts of the live versions beside the new one in its major.
+    /// For an interface, the version accounts of the versions beside the new one in its major.
     fn neighbour_versions(
         &self,
         build: &mut Build<'_>,
@@ -151,7 +151,9 @@ impl Target {
         let (DocumentKind::Interface, Some(index)) = (document.kind, &self.index) else {
             return Ok(NeighbourVersions::default());
         };
-        let neighbours = index_lists(index)?.neighbours(&stored_version(&document.id.version));
+        let neighbours = index_lists(index)?
+            .neighbours(&stored_version(&document.id.version))
+            .map_err(|_| Refusal::RemovedNeighbour)?;
         let mut address = |entry: &crate::state::index::VersionEntryV1| {
             version_address(
                 build,

@@ -3,16 +3,23 @@
 //! created.
 
 use anchor_lang::InstructionData;
-use intents_spec::registry::scope::{GuardTarget, Scope, ScopeGuardsV2, ScopeHeader, ScopeLock, SCOPE_SEED};
+use intents_spec::registry::scope::{
+    GuardTarget, Scope, ScopeGuardsV2, ScopeHeader, ScopeLock, MAX_GUARDS, SCOPE_SEED,
+};
 use registry::instruction as ix;
 use registry::{CreateScopeArgs, ScopeEntryArgs};
 
 use crate::intents::{catalog, intent_text, report};
 
+use super::text_length::LEDGER_TEXT_BUDGET;
 use super::*;
 
 const CAPPED: &str =
     "interface:chewing.glass/token.transfer@^1 where amount <= 1.5 and mint == 11111111111111111111111111111111";
+
+const WAITS_FOR_A_SECOND_SIGNATURE: &str =
+    "under a loosening delay, a first signature only records it in place of any \
+     waiting change, and a second after the delay applies it";
 
 macro_rules! scope_definitions {
     ($name:literal) => {
@@ -60,6 +67,7 @@ impl ScopeChanges {
         let plan = self.setup.planned(&[&documents], None)?;
         let statement = self.setup.prepare(&plan, None)?;
         let text = statement.text.clone();
+        assert!(text.len() <= LEDGER_TEXT_BUDGET, "{} bytes: {text}", text.len());
         let signature = self.setup.owner.sign_message(text.as_bytes());
         let transaction = statement.instructions(signature.as_ref(), None)?;
         send(&mut self.setup.svm, &transaction, &[&self.setup.payer])?;
@@ -170,6 +178,7 @@ fn widen_adds_an_amount_limit_in_its_mints_decimals_and_refuses_another_spelling
         text.contains(&format!(r#"add rules to scope {scope} as {vault}: "{CAPPED}"; pay at most 0.05 SOL of rent"#)),
         "{text}"
     );
+    assert!(text.contains(WAITS_FOR_A_SECOND_SIGNATURE), "{text}");
     let stored = changes.stored(&scope).unwrap();
     assert_eq!(stored.rules.len(), 2);
     assert_eq!(stored.limit_values, vec![amount(1_500_000_000), [0; 32]]);
@@ -184,6 +193,7 @@ fn narrow_removes_every_entry_of_a_rule_and_tightens_a_limit() {
     let text = changes.run("narrow", &remove).unwrap();
 
     assert!(text.contains(r#"remove every entry of rules "org:chewing.glass""#), "{text}");
+    assert!(text.contains("a scope with no rules allows no intent"), "{text}");
     assert!(changes.stored(&scope).unwrap().rules.is_empty());
     let missing = changes.run("narrow", &remove).unwrap_err();
     assert!(missing.to_string().contains("noScopeEntry"), "{missing}");
@@ -212,7 +222,9 @@ fn set_lock_moves_the_lock_and_names_the_lock_that_it_replaces() {
         changes.run("setLock", &format!(r#"{{"authority":"{vault}","scope":"{scope}","lock":"narrowOnly"}}"#)).unwrap();
 
     assert!(
-        text.contains(&format!("set lock of scope {scope} to narrowOnly as {vault}, in place of editable")),
+        text.contains(&format!(
+            "set lock of scope {scope} to narrowOnly as {vault}, in place of editable; this cannot be undone"
+        )),
         "{text}"
     );
     assert_eq!(changes.stored(&scope).unwrap().header.lock(), Ok(ScopeLock::NarrowOnly));
@@ -230,20 +242,21 @@ fn set_max_message_age_names_the_age_that_it_replaces() {
         .unwrap();
 
     assert!(text.contains("to 120 seconds") && text.contains("in place of 300 seconds"), "{text}");
+    assert!(text.contains("a first signature for a longer age only records it"), "{text}");
     assert_eq!(changes.stored(&scope).unwrap().header.maximum_age.get(), 120);
 }
 
 #[test]
-fn add_guard_names_the_guards_that_it_replaces() {
+fn add_guard_names_the_guards_that_it_adds_to() {
     let mut changes = ScopeChanges::new(scope_definitions!("addGuard")).unwrap();
     let scope = changes.payer_scope(vec![]).unwrap();
     let vault = changes.vault();
     let [first, second] = [guard_target(), guard_target()];
     let text = changes.run("addGuard", &guard_inputs(&vault, &scope, &first)).unwrap();
-    assert!(text.contains(r#"in place of "no guard""#), "{text}");
+    assert!(text.contains(r#"in addition to "no guard""#), "{text}");
 
     let text = changes.run("addGuard", &guard_inputs(&vault, &scope, &second)).unwrap();
-    assert!(text.contains(&format!(r#"in place of "{}""#, guard_text(&first))), "{text}");
+    assert!(text.contains(&format!(r#"in addition to "{}""#, guard_text(&first))), "{text}");
     assert_eq!(changes.stored(&scope).unwrap().header.guards(), Ok(&[first, second][..]));
 }
 
@@ -252,20 +265,22 @@ fn remove_guard_keeps_the_other_guards_in_order() {
     let mut changes = ScopeChanges::new(scope_definitions!("removeGuard")).unwrap();
     let scope = changes.payer_scope(vec![]).unwrap();
     let vault = changes.vault();
-    let [first, second] = [guard_target(), guard_target()];
+    let targets: [GuardTarget; MAX_GUARDS] = std::array::from_fn(|_| guard_target());
     changes
         .edit_header(&scope, |header| {
-            header.guards = ScopeGuardsV2::NONE.with_added(first).and_then(|guards| guards.with_added(second)).unwrap();
+            header.guards =
+                targets.iter().try_fold(ScopeGuardsV2::NONE, |guards, target| guards.with_added(*target)).unwrap();
         })
         .unwrap();
-    let program = Address::new_from_array(first.program.0);
+    let program = Address::new_from_array(targets[0].program.0);
     let text = changes
         .run("removeGuard", &format!(r#"{{"authority":"{vault}","scope":"{scope}","program":"{program}"}}"#))
         .unwrap();
 
-    let listed = format!("{}, {}", guard_text(&first), guard_text(&second));
-    assert!(text.contains(&format!(r#"in place of "{listed}""#)), "{text}");
-    assert_eq!(changes.stored(&scope).unwrap().header.guards(), Ok(&[second][..]));
+    let listed = targets.iter().map(guard_text).collect::<Vec<_>>().join(", ");
+    assert!(text.contains(&format!(r#"; before the change, the scope has "{listed}";"#)), "{text}");
+    assert!(text.contains(WAITS_FOR_A_SECOND_SIGNATURE), "{text}");
+    assert_eq!(changes.stored(&scope).unwrap().header.guards(), Ok(&targets[1..]));
 }
 
 #[test]
@@ -281,6 +296,7 @@ fn follow_names_the_scope_that_it_replaces() {
         .unwrap();
 
     assert!(text.contains(&format!("to follow {followed}")) && text.contains(r#"in place of "no scope""#), "{text}");
+    assert!(text.contains(WAITS_FOR_A_SECOND_SIGNATURE), "{text}");
     assert_eq!(changes.stored(&scope).unwrap().header.follows(), Some(spec_address(&followed)));
     let text = changes.run("follow", &format!(r#"{{"authority":"{vault}","scope":"{scope}"}}"#)).unwrap();
     assert!(text.contains(&format!("to follow none as {vault}, in place of {followed}")), "{text}");
@@ -330,6 +346,8 @@ fn set_authority_hands_the_scope_to_the_new_authority() {
         .unwrap();
 
     assert!(text.contains(&format!("to {next} as {vault}, in place of {vault}")), "{text}");
+    assert!(text.contains("only the new authority can then change the scope"), "{text}");
+    assert!(text.contains(WAITS_FOR_A_SECOND_SIGNATURE), "{text}");
     assert_eq!(changes.stored(&scope).unwrap().header.authority.0, next.to_bytes());
 }
 
@@ -342,6 +360,8 @@ fn set_loosen_delay_lengthens_at_once_and_a_shorter_delay_waits() {
     let text = changes.run("setLoosenDelay", &delay(24)).unwrap();
 
     assert!(text.contains("to 24 hours") && text.contains("in place of 0 hours"), "{text}");
+    assert!(text.contains("this cancels any other waiting change"), "{text}");
+    assert!(text.contains("a first signature for a shorter delay only records it"), "{text}");
     assert_eq!(changes.stored(&scope).unwrap().header.loosen_delay_hours.get(), 24);
     changes.run("setLoosenDelay", &delay(1)).unwrap();
     assert_eq!(changes.stored(&scope).unwrap().header.loosen_delay_hours.get(), 24);
@@ -350,7 +370,7 @@ fn set_loosen_delay_lengthens_at_once_and_a_shorter_delay_waits() {
 }
 
 #[test]
-fn cancel_change_clears_the_pending_loosening() {
+fn cancel_change_clears_the_pending_change() {
     let mut changes = ScopeChanges::new(scope_definitions!("cancelChange")).unwrap();
     let scope = changes.payer_scope(vec![]).unwrap();
     let vault = changes.vault();
@@ -362,7 +382,13 @@ fn cancel_change_clears_the_pending_loosening() {
     changes.setup.svm.set_account(pending, account).unwrap();
 
     let text = changes.run("cancelChange", &format!(r#"{{"authority":"{vault}","scope":"{scope}"}}"#)).unwrap();
-    assert!(text.contains(&format!("cancel the pending loosening of scope {scope}")), "{text}");
+    assert!(
+        text.contains(&format!(
+            "cancel the change of scope {scope} that waits for the loosening delay as {vault}: \
+         the last recorded loosening or new authority"
+        )),
+        "{text}"
+    );
     let data = changes.setup.svm.get_account(&pending).unwrap().data;
     assert_eq!(data.get(16..48), Some(&[0; 32][..]));
 }

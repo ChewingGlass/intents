@@ -1,8 +1,8 @@
-//! The loosening delay of a scope. A tightening applies at once. A loosening or a new authority of an
-//! editable scope with a delay applies only when the same change runs again after the delay, and
-//! the scope authority can cancel it before then.
+//! The loosening delay of a scope. A tightening applies at once. A loosening or a new authority of a
+//! scope with a delay applies only when the same change runs again after the delay, and the scope
+//! authority can cancel it before then.
 
-use intents_spec::registry::scope::{Scope, ScopeHeader};
+use intents_spec::registry::scope::{Scope, ScopeHeader, ScopeLock};
 use registry::instruction as ix;
 use registry::{RegistryError, ScopeUpdate};
 
@@ -137,6 +137,35 @@ fn a_new_authority_waits_for_the_delay() {
     assert_eq!(delayed.header().unwrap().authority.0, next.to_bytes());
 }
 
+/// A lock applies at once, so a handover that skipped the delay under a lock would skip it always.
+#[test]
+fn a_new_authority_waits_under_every_lock() {
+    for lock in [ScopeLock::NarrowOnly, ScopeLock::Frozen] {
+        let mut delayed = Delayed::new().unwrap();
+        let next = Address::new_unique();
+        delayed.change(ScopeUpdate::SetLock(lock.code())).unwrap();
+        delayed.change(ScopeUpdate::SetAuthority(next)).unwrap();
+        assert_eq!(delayed.header().unwrap().authority.0, delayed.scope.admin.pubkey().to_bytes());
+        assert!(delayed.pending());
+
+        delayed.advance(DELAY_SECONDS);
+        delayed.change(ScopeUpdate::SetAuthority(next)).unwrap();
+        assert_eq!(delayed.header().unwrap().authority.0, next.to_bytes());
+    }
+}
+
+#[test]
+fn the_authority_of_a_frozen_scope_cancels_a_pending_handover() {
+    let mut delayed = Delayed::new().unwrap();
+    delayed.change(ScopeUpdate::SetLock(ScopeLock::Frozen.code())).unwrap();
+    delayed.change(ScopeUpdate::SetAuthority(Address::new_unique())).unwrap();
+    assert!(delayed.pending());
+
+    delayed.cancel().unwrap();
+
+    assert!(!delayed.pending());
+}
+
 #[test]
 fn a_shorter_delay_and_a_removed_guard_wait_for_the_delay() {
     let mut delayed = Delayed::new().unwrap();
@@ -179,22 +208,61 @@ fn an_applied_shorter_delay_cannot_apply_again_after_a_raise() {
     assert!(delayed.pending());
 }
 
-/// A pending change waits for the delay of the scope at the time of the run, not for the delay
-/// when it was recorded.
+/// A change never applies under a delay that it was not recorded for.
 #[test]
-fn a_raised_delay_also_delays_a_pending_loosening() {
+fn an_applied_delay_clears_a_pending_loosening() {
     let mut delayed = Delayed::new().unwrap();
     delayed.change(widen()).unwrap();
     delayed.change(ScopeUpdate::SetLoosenDelay(2 * DELAY_HOURS)).unwrap();
+    assert!(!delayed.pending());
 
-    delayed.advance(DELAY_SECONDS);
-    let early = delayed.change(widen()).unwrap_err();
-    assert!(early.is(RegistryError::ScopeChangeNotReady), "{early}");
+    delayed.advance(2 * DELAY_SECONDS);
+    delayed.change(widen()).unwrap();
     assert_eq!(delayed.entries().unwrap(), 1);
 
-    delayed.advance(DELAY_SECONDS);
+    delayed.advance(2 * DELAY_SECONDS);
     delayed.change(widen()).unwrap();
     assert_eq!(delayed.entries().unwrap(), 2);
+}
+
+#[test]
+fn a_raised_delay_does_not_revive_an_expired_loosening() {
+    let mut delayed = Delayed::new().unwrap();
+    delayed.change(widen()).unwrap();
+    delayed.advance(3 * DELAY_SECONDS);
+    delayed.change(ScopeUpdate::SetLoosenDelay(3 * DELAY_HOURS)).unwrap();
+
+    delayed.change(widen()).unwrap();
+
+    assert_eq!(delayed.entries().unwrap(), 1);
+    assert!(delayed.pending());
+}
+
+#[test]
+fn a_second_loosening_replaces_the_one_that_waits() {
+    let mut delayed = Delayed::new().unwrap();
+    delayed.change(widen()).unwrap();
+    delayed.change(ScopeUpdate::SetMaximumAge(600)).unwrap();
+    delayed.advance(DELAY_SECONDS);
+
+    delayed.change(widen()).unwrap();
+    assert_eq!(delayed.entries().unwrap(), 1);
+
+    delayed.change(ScopeUpdate::SetMaximumAge(600)).unwrap();
+    assert_eq!(delayed.header().unwrap().maximum_age.get(), 300);
+}
+
+#[test]
+fn a_raised_lock_refuses_a_ready_loosening() {
+    let mut delayed = Delayed::new().unwrap();
+    delayed.change(widen()).unwrap();
+    delayed.change(ScopeUpdate::SetLock(ScopeLock::NarrowOnly.code())).unwrap();
+    delayed.advance(DELAY_SECONDS);
+
+    let locked = delayed.change(widen()).unwrap_err();
+
+    assert!(locked.is(RegistryError::ScopeLocked), "{locked}");
+    assert_eq!(delayed.entries().unwrap(), 1);
 }
 
 /// A ready change stays ready for one delay. A later run records it again.

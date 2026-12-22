@@ -4,5 +4,5 @@
   "fetch": {
     "build": "programs/core/registry"
   },
-  "sha256": "87134118e4c89e0f8184ac8145afb1a14ea980b2daf567078e1fda0f390c0d95"
+  "sha256": "7f18a2f4e2057b8e8c016b69953f3d766e787317618d3701f3192e04df1c1473"
 }

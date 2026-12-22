@@ -270,6 +270,25 @@ fn the_plan_refuses_a_minor_version_that_adds_an_output() {
     assert!(steps.iter().any(|step| step.description == "publish chewing.glass/test.proposals@1.1.0"));
 }
 
+/// The registry holds 1.0.0, which its publisher removed. The plan reads no account for it, and
+/// `publish` refuses the version beside it.
+#[test]
+fn the_plan_refuses_an_interface_version_beside_a_removed_one() {
+    let tree = proposals("1.1.0", 1);
+    let interface = tree.interfaces().next().unwrap();
+    let at = place(DocumentKind::Interface, &interface.id, &interface.version).unwrap();
+    let mut index = held_index(&SemverV1 { major: 1.into(), minor: 0.into(), patch: 0.into() });
+    let removed = index.len() - 2;
+    index[removed] = 1;
+    let mut accounts = config(SIGNER, true);
+    accounts.insert(at.index, registry_account(index));
+
+    let error = sync_of(&tree, &accounts).steps().err().unwrap();
+
+    assert_eq!(Sync::neighbour_addresses(&tree, &accounts), Ok(vec![]));
+    assert!(error.contains("@1.1.0: VersionRemoved: the registry removed 1.0.0, the version beside it"), "{error}");
+}
+
 /// The registry holds 1.2.0, which another checkout published, so a tree at 1.1.0 plans nothing.
 #[test]
 fn the_plan_refuses_a_stale_version_lock() {

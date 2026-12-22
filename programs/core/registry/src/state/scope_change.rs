@@ -32,8 +32,7 @@ impl ScopeChangeV1 {
         self.version == VERSION && self.reserved == [0; 7]
     }
 
-    /// The change is ready one delay after it was recorded, and stays ready for one more delay. The
-    /// scope's delay at the time of the run counts, so a raise of the delay also delays the change.
+    /// The change is ready one delay after it was recorded, and stays ready for one more delay.
     /// The window scales with the delay, so an owner who chose a long delay also has long to apply.
     pub fn readiness(&self, now: u64, delay_seconds: u64) -> Result<Readiness> {
         let ready_at = self.recorded_at.get().checked_add(delay_seconds).ok_or(ProgramError::ArithmeticOverflow)?;

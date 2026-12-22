@@ -2,10 +2,10 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.scope.follow",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.follow@^1",
-  "message": "set scope {inputs.scope} to follow {inputs.follows} as {inputs.authority}, in place of {outputs.previous}",
+  "message": "set scope {inputs.scope} to follow {inputs.follows} as {inputs.authority}, in place of {outputs.previous}; under a loosening delay, a first signature only records it in place of any waiting change, and a second after the delay applies it",
   "recipe": {
     "kind": "program",
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
