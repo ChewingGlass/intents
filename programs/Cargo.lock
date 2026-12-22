@@ -3185,6 +3185,7 @@ dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
  "bytemuck",
+ "intents-accounts",
  "intents-guards",
  "intents-spec",
  "solana-account",

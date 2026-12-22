@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use intents_accounts::account::AddressOnly;
 use intents_spec::registry::scope::GUARD_COUNTER_SEED;
 
 use crate::state::{address, ConfigV1, CounterV1, RegistryScope, VERSION};
@@ -14,7 +15,7 @@ pub struct Register {
         constraint = config.scope_address() == *scope.address() @ ProgramError::InvalidArgument
     )]
     pub config: Account<ConfigV1>,
-    pub wallet: UncheckedAccount,
+    pub wallet: AddressOnly,
     #[account(
         init,
         payer = payer,
@@ -27,7 +28,7 @@ pub struct Register {
 
 pub fn register(ctx: &mut Context<Register>) -> Result<()> {
     let scope = address(ctx.accounts.scope.account());
-    let wallet = address(&ctx.accounts.wallet);
+    let wallet = address(ctx.accounts.wallet.account());
     let counter = &mut ctx.accounts.counter;
     counter.version = VERSION;
     counter.scope = scope;

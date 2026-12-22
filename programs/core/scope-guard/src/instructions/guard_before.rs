@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use intents_accounts::account::AddressOnly;
 use intents_spec::registry::guard_hook::{BeforeClaim, EXECUTOR_SEED};
 use intents_spec::wire::PodU64;
 
@@ -15,7 +16,7 @@ pub struct GuardBefore {
     #[account(seeds = [EXECUTOR_SEED, crate::ID.as_ref()], bump, seeds::program = REGISTRY)]
     pub executor: Signer,
     #[account(address = config.scope_address() @ ProgramError::InvalidArgument)]
-    pub scope: UncheckedAccount,
+    pub scope: AddressOnly,
     #[account(constraint = config.is_valid() @ ProgramError::InvalidAccountData)]
     pub config: Account<ConfigV1>,
     #[account(
@@ -26,6 +27,7 @@ pub struct GuardBefore {
     )]
     pub counter: Account<CounterV1>,
     #[account(address = counter.wallet_address() @ ProgramError::InvalidArgument)]
+    // allow-account-check: a wallet that any program can own, whose value the hook measures
     pub principal: UncheckedAccount,
 }
 
@@ -33,7 +35,8 @@ pub struct GuardBefore {
 /// that fails after it reverts the stamps with the rest of the transaction.
 pub(crate) fn guard_before(accounts: &mut GuardBefore, remaining: &[AccountView], claim: &BeforeClaim) -> Result<()> {
     let counter_view = *accounts.counter.account();
-    let named = ClaimedAccounts { scope: &accounts.scope, counter: &counter_view, principal: &accounts.principal };
+    let named =
+        ClaimedAccounts { scope: accounts.scope.account(), counter: &counter_view, principal: &accounts.principal };
     let tracked = named.tracked(claim.head(), remaining)?;
 
     let now = now()?;

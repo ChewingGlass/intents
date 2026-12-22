@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use intents_accounts::account::AddressOnly;
 use intents_spec::registry::guard_hook::{AfterClaim, EXECUTOR_SEED};
 
 use crate::breaker;
@@ -15,8 +16,8 @@ pub struct GuardAfter {
     #[account(seeds = [EXECUTOR_SEED, crate::ID.as_ref()], bump, seeds::program = REGISTRY)]
     pub executor: Signer,
     #[account(address = counter.scope_address() @ ProgramError::InvalidArgument)]
-    pub scope: UncheckedAccount,
-    pub config: UncheckedAccount,
+    pub scope: AddressOnly,
+    pub config: AddressOnly,
     #[account(
         mut,
         constraint = counter.is_valid() @ ProgramError::InvalidAccountData,
@@ -24,12 +25,14 @@ pub struct GuardAfter {
     )]
     pub counter: Account<CounterV1>,
     #[account(address = counter.wallet_address() @ ProgramError::InvalidArgument)]
+    // allow-account-check: a wallet that any program can own, whose value the hook measures
     pub principal: UncheckedAccount,
 }
 
 pub(crate) fn guard_after(accounts: &mut GuardAfter, remaining: &[AccountView], claim: &AfterClaim) -> Result<()> {
     let counter_view = *accounts.counter.account();
-    let named = ClaimedAccounts { scope: &accounts.scope, counter: &counter_view, principal: &accounts.principal };
+    let named =
+        ClaimedAccounts { scope: accounts.scope.account(), counter: &counter_view, principal: &accounts.principal };
     let tracked = named.tracked(claim.head(), remaining)?;
     let counter = &mut *accounts.counter;
     require!(

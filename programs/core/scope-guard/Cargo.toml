@@ -17,6 +17,7 @@ mainnet = []
 [dependencies]
 anchor-lang.workspace = true
 bytemuck.workspace = true
+intents-accounts = { path = "../../../crates/core/accounts" }
 intents-guards = { path = "../../../crates/core/guards" }
 intents-spec.workspace = true
 

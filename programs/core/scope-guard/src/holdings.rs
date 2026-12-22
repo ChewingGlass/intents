@@ -28,21 +28,26 @@ impl HoldingReader {
     /// What `wallet` holds in the account at `view`.
     pub fn read(view: &AccountView, wallet: &SpecAddress) -> Result<Holding> {
         let key = address(view);
+        // allow-account-check: the guard measures an account of any program
         let owner = SpecAddress(view.owner().to_bytes());
         let data = view.try_borrow()?;
 
         if key == *wallet {
             let system_account = owner == SOL && data.is_empty();
 
+            // allow-account-check: a balance is what the guard measures
             return Ok(lamports_holding(if system_account { view.lamports() } else { 0 }));
         }
 
+        // allow-account-check: the owner selects how the guard measures the account
         if view.owned_by(&VECTOR) {
             return Ok(lamports_holding(wallet_vector_lamports(view, &data, wallet)?));
         }
 
+        // allow-account-check: a balance is what the guard measures
         let account = GuardedAccount { address: key, owner, lamports: view.lamports(), data: &data };
         let controls = sol_controllers(&account, &[]).map_err(|_| ProgramError::InvalidAccountData)?;
+        // allow-account-check: a balance is what the guard measures
         let holding = lamports_holding(if controls.contains(wallet) { view.lamports() } else { 0 });
 
         let Some(token) = TokenAccount::parse(&owner, &data) else {
@@ -107,6 +112,7 @@ fn wallet_vector_lamports(vector: &AccountView, data: &[u8], wallet: &SpecAddres
         return Ok(0);
     }
 
+    // allow-account-check: a balance is what the guard measures
     Ok(vector.lamports())
 }
 

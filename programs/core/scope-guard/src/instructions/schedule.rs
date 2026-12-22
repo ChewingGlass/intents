@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use intents_accounts::account::AddressOnly;
 
 use crate::clock::now;
 use crate::state::{CounterV1, MAX_SCHEDULE_WINDOW_SECONDS};
@@ -9,7 +10,7 @@ pub struct Schedule {
     #[account(address = counter.wallet_address() @ ProgramError::InvalidArgument)]
     pub wallet: Signer,
     #[account(address = counter.scope_address() @ ProgramError::InvalidArgument)]
-    pub scope: UncheckedAccount,
+    pub scope: AddressOnly,
     #[account(mut, constraint = counter.is_valid() @ ProgramError::InvalidAccountData)]
     pub counter: Account<CounterV1>,
 }
