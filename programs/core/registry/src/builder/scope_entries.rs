@@ -22,12 +22,12 @@ use intents_spec::registry::scope_rule::ScopeRule;
 use intents_spec::values::mint::{mint_decimals, MintAccount, NATIVE_MINT};
 use intents_spec::wire::DocumentKind;
 use intents_spec::InputV1;
-use pinocchio::account::{AccountView, Ref};
+use pinocchio::account::AccountView;
 
 use crate::builder::accounts::{index_address, organization_address, version_address, IndexAccount};
 use crate::builder::refusal::{Refusal, Stop};
 use crate::state::semver;
-use crate::state::version;
+use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::state::wire::SemverV1;
 use crate::{ScopeEntryArgs, ScopeLimitArgs};
 
@@ -79,21 +79,17 @@ pub fn compile(build: &mut Build<'_>, texts: &[String]) -> core::result::Result<
         texts.iter().map(|text| parse_entry(text)).collect::<core::result::Result<_, _>>()?;
     let limited = locate(build, &entries)?;
 
-    let versions: Vec<Address> =
+    let addresses: Vec<Address> =
         limited.iter().map(|limited| interface_version(build, limited)).collect::<core::result::Result<_, Stop>>()?;
-    let version_views = build.require_accounts(&versions)?;
+    let version_views = build.require_accounts(&addresses)?;
 
-    let documents: Vec<Ref<'_, [u8]>> = version_views
+    let versions: Vec<InterfaceVersion> = version_views
         .iter()
-        .map(|view| version::load(view, DocumentKind::Interface).map_err(|_| Refusal::NoInterfaceVersion))
+        .map(|view| InterfaceVersion::load(*view).map_err(|_| Refusal::NoInterfaceVersion))
         .collect::<core::result::Result<_, _>>()?;
-    let interfaces: Vec<Interface<'_>> = documents
+    let interfaces: Vec<Interface<'_>> = versions
         .iter()
-        .map(|data| {
-            let document = version::document(data).map_err(|_| Refusal::NoInterfaceVersion)?;
-
-            Interface::parse_published(document).map_err(|_| Refusal::NoInterfaceVersion)
-        })
+        .map(|version| Interface::parse_published(version.as_slice()).map_err(|_| Refusal::NoInterfaceVersion))
         .collect::<core::result::Result<_, _>>()?;
     let typed: Vec<Vec<TypedLimit<'_>>> = limited
         .iter()
@@ -105,7 +101,7 @@ pub fn compile(build: &mut Build<'_>, texts: &[String]) -> core::result::Result<
     let mint_views = build.require_accounts(&mints)?;
 
     let decimals = MintDecimals { mints: &mints, views: mint_views };
-    let compiled = finish(&entries, &limited, &typed, &versions, &decimals)?;
+    let compiled = finish(&entries, &limited, &typed, &addresses, &decimals)?;
     let canonical = compiled.printed.len() == texts.len() && compiled.printed.iter().zip(texts).all(|(a, b)| a == b);
 
     match canonical {
@@ -166,7 +162,7 @@ fn locate<'a>(build: &mut Build<'a>, entries: &[EntryText<'_>]) -> core::result:
 
     let mut implementations = Vec::new();
     let mut implemented = Vec::new();
-    for view in first_views.iter().filter(|view| version::load(view, DocumentKind::Implementation).is_ok()) {
+    for view in first_views.iter().filter(|view| ImplementationVersion::load(**view).is_ok()) {
         let implements = implements(view)?;
         let publisher = Address::new_from_array(implements.publisher.0);
         implemented.push(index_address(build, DocumentKind::Interface, &publisher, &implements.name_hash)?);
@@ -225,9 +221,8 @@ fn first_account(build: &mut Build<'_>, rule: Option<&ScopeRule<'_>>) -> core::r
 }
 
 fn implements(view: &AccountView) -> core::result::Result<intents_spec::wire::DocumentIdV1, Refusal> {
-    let data = version::load(view, DocumentKind::Implementation).map_err(|_| Refusal::NoDocument)?;
-    let document = version::document(&data).map_err(|_| Refusal::NoDocument)?;
-    let implementation = Implementation::parse_published(document).map_err(|_| Refusal::BadDocument)?;
+    let version = ImplementationVersion::load(*view).map_err(|_| Refusal::NoDocument)?;
+    let implementation = Implementation::parse_published(version.as_slice()).map_err(|_| Refusal::BadDocument)?;
 
     Ok(*implementation.implements())
 }

@@ -1,6 +1,7 @@
 //! `execute` of static recipes as the planner plans it. The registry builds each step from its
 //! intent, so the tests change the accounts, the documents and the supplied instructions.
 
+use anchor_lang::prelude::ProgramError;
 use anchor_lang::Address;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_planner::Plan;
@@ -170,9 +171,9 @@ fn refuses_payer_registry_and_implementation_accounts_that_do_not_fit_the_intent
     let mut swapped_versions = accounts;
     swapped_versions.swap(2, 3);
     let cases = [
-        (other_recipient, RegistryError::WrongRecipeAccount),
-        (swapped_indexes, RegistryError::WrongIndexKind),
-        (swapped_versions, RegistryError::WrongAccount),
+        (other_recipient, RegistryError::WrongRecipeAccount.into()),
+        (swapped_indexes, RegistryError::WrongIndexKind.into()),
+        (swapped_versions, ProgramError::InvalidAccountData),
     ];
     for (changed, error) in cases {
         let changed_plan = with_steps(&plan, |step| StepView { accounts: &changed, ..step }).unwrap();

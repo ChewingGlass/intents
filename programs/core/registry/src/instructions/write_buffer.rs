@@ -1,9 +1,9 @@
 use anchor_lang::prelude::*;
 
 use crate::error::RegistryError;
-use crate::state::buffer::{self, BufferV1, FIXED_LEN, MAX_DOCUMENT_LEN};
-use crate::state::wire::PodU16;
-use crate::state::{owned_data_mut, write_fixed, BUFFER_SEED};
+use crate::state::buffer::{BufferAccount, BufferV1, MAX_DOCUMENT_LEN};
+use crate::state::tail::create_with_tail;
+use crate::state::{absent, BUFFER_SEED};
 
 /// The first write creates the buffer at the size of the whole document, and the writer pays its
 /// rent. Each later write must come from the same writer and name the same length. The handler
@@ -38,42 +38,24 @@ impl WriteBufferArgs<'_> {
 }
 
 pub fn write_buffer(ctx: &mut Context<WriteBuffer>, args: WriteBufferArgs<'_>) -> Result<()> {
-    let accounts = &ctx.accounts;
-    if accounts.buffer.data_len() == 0 {
-        create(accounts, &args, ctx.bumps.buffer)?;
-    }
+    let WriteBuffer { writer, buffer, .. } = &ctx.accounts;
+    let document_len = usize::from(args.document_len);
+    let buffer_id = args.buffer_id.to_le_bytes();
+    let seeds: [&[u8]; 4] = [BUFFER_SEED, writer.address().as_ref(), &buffer_id, &[ctx.bumps.buffer]];
 
-    let mut view = *accounts.buffer.account();
-    let mut data = owned_data_mut(&mut view, BufferV1::DISCRIMINATOR)?;
-    let header = buffer::fixed(&data)?;
+    let mut buffer = match absent(buffer.account()) {
+        true => {
+            let header = BufferV1 { authority: *writer.address() };
 
-    require!(
-        header.authority == *accounts.writer.address() && header.document_len.get() == args.document_len,
-        RegistryError::WrongBuffer
-    );
+            create_with_tail(buffer.account(), writer, header, document_len, &seeds)?
+        }
+        false => BufferAccount::load_mut(*buffer.account())?,
+    };
+    require!(buffer.authority == *writer.address() && buffer.len() == document_len, RegistryError::WrongBuffer);
 
-    let start = FIXED_LEN.checked_add(usize::from(args.offset)).ok_or(ProgramError::ArithmeticOverflow)?;
+    let start = usize::from(args.offset);
     let end = start.checked_add(args.bytes.len()).ok_or(ProgramError::ArithmeticOverflow)?;
-    data.get_mut(start..end).ok_or(RegistryError::OutOfBuffer)?.copy_from_slice(args.bytes);
+    buffer.as_mut_slice().get_mut(start..end).ok_or(RegistryError::OutOfBuffer)?.copy_from_slice(args.bytes);
 
     Ok(())
-}
-
-fn create(accounts: &WriteBuffer, args: &WriteBufferArgs<'_>, bump: u8) -> Result<()> {
-    let space = FIXED_LEN.checked_add(usize::from(args.document_len)).ok_or(ProgramError::ArithmeticOverflow)?;
-    let buffer_id = args.buffer_id.to_le_bytes();
-    let seeds: [&[u8]; 4] = [BUFFER_SEED, accounts.writer.address().as_ref(), &buffer_id, &[bump]];
-    anchor_lang::create_account_signed(
-        accounts.writer.account(),
-        accounts.buffer.account(),
-        space,
-        &crate::ID,
-        &seeds,
-    )?;
-
-    let header = BufferV1 { authority: *accounts.writer.address(), document_len: PodU16::from(args.document_len) };
-    let mut view = *accounts.buffer.account();
-    let mut data = view.try_borrow_mut()?;
-
-    write_fixed(&mut data, BufferV1::DISCRIMINATOR, &header)
 }

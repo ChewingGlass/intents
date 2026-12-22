@@ -12,14 +12,13 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::state::buffer::{self, BufferV1, MAX_DOCUMENT_LEN};
+use crate::state::buffer::{BufferAccount, MAX_DOCUMENT_LEN};
 use crate::state::organization::OrganizationV1;
-use crate::state::version::{self as version_account, InterfaceV1};
+use crate::state::version::InterfaceVersion;
 use crate::state::wire::SemverV1;
-use crate::state::{owned_data, stored_version, ProgramHasher};
+use crate::state::{stored_version, ProgramHasher};
 use crate::PublicationV1;
 use anchor_lang::prelude::*;
-use anchor_lang::Discriminator;
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
@@ -36,10 +35,8 @@ use crate::builder::text::{id_text, kind_text, version_text};
 /// the layout of the versions beside it.
 pub fn publish(build: &mut Build<'_>, authority: &Address, change: &PublicationV1) -> core::result::Result<(), Stop> {
     let views = build.require_accounts(&[change.buffer])?;
-    let buffer_view = views.first().ok_or(Refusal::NotABuffer)?;
-    let buffer_data = owned_data(buffer_view, BufferV1::DISCRIMINATOR).map_err(|_| Refusal::NotABuffer)?;
-    let writer = buffer::fixed(&buffer_data).map_err(|_| Refusal::NotABuffer)?.authority;
-    let bytes = buffer_data.get(buffer::FIXED_LEN..).ok_or(Refusal::NotABuffer)?;
+    let buffer = BufferAccount::load(*views.first().ok_or(Refusal::NotABuffer)?).map_err(|_| Refusal::NotABuffer)?;
+    let bytes = buffer.as_slice();
     let document = Document::parse(bytes)?;
 
     let target = Target::find(build, &document)?;
@@ -62,7 +59,7 @@ pub fn publish(build: &mut Build<'_>, authority: &Address, change: &PublicationV
         Meta::readonly(target.organization.address()),
         Meta::writable(&target.index_address),
         Meta::writable(&change.buffer),
-        Meta::writable(&writer),
+        Meta::writable(&buffer.authority),
         Meta::writable(&target.version_address),
         optional(target.interface.as_ref().map(|interface| *interface.index.address()), Meta::readonly),
         optional(target.interface.as_ref().map(|interface| interface.version), Meta::readonly),
@@ -273,9 +270,8 @@ impl<'a> InterfaceTarget<'a> {
         let lowest = stored_version(&implements.version);
         index.index()?.live_entry(&lowest).map_err(|_| Refusal::NoInterfaceVersion)?;
 
-        let version_data = owned_data(version, InterfaceV1::DISCRIMINATOR).map_err(|_| Refusal::NoInterfaceVersion)?;
-        let interface_document = version_account::document(&version_data).map_err(|_| Refusal::NoInterfaceVersion)?;
-        let name = Interface::parse_without_hints(interface_document)
+        let interface_version = InterfaceVersion::load(*version).map_err(|_| Refusal::NoInterfaceVersion)?;
+        let name = Interface::parse_without_hints(interface_version.as_slice())
             .and_then(|interface| interface.bound_name::<ProgramHasher>());
         let name = name.map_err(|_| Refusal::NoInterfaceVersion)?;
         let organization = read_organization(organization)?;

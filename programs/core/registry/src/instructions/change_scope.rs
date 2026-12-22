@@ -7,7 +7,7 @@ use intents_spec::registry::scope::{
     SCOPE_VERSION,
 };
 use intents_spec::registry::scope_rule::{ScopeKind, ScopeRule};
-use intents_spec::wire::{Checked, DocumentKind, PodU16, PodU32, Reserved};
+use intents_spec::wire::{Checked, PodU16, PodU32, Reserved};
 use intents_spec::MessageAge;
 use intents_spec::{Implementation, Interface};
 
@@ -15,7 +15,8 @@ use crate::error::RegistryError;
 use crate::instructions::loosen_scope::{Gate, LoosenScope, Loosening};
 use crate::state::scope::{self as stored, set_entries, sort_unique, ScopeAccount};
 use crate::state::spec_header::SpecHeader;
-use crate::state::{spec_address, version, ProgramHasher, ORGANIZATION_SEED};
+use crate::state::version::{ImplementationVersion, InterfaceVersion};
+use crate::state::{spec_address, ProgramHasher, ORGANIZATION_SEED};
 use crate::verify::scope;
 
 #[derive(Accounts)]
@@ -318,9 +319,8 @@ fn validate_entry(entry: &ScopeEntry, kind: ScopeKind, args: &ScopeEntryArgs, re
     }
 
     let interface = args.interface.and_then(|index| remaining.get(usize::from(index)));
-    let data = version::load(interface.ok_or(RegistryError::InvalidScopeLimit)?, DocumentKind::Interface)?;
-    let interface =
-        Interface::parse_published(version::document(&data)?).map_err(|_| RegistryError::InvalidScopeLimit)?;
+    let version = InterfaceVersion::load(*interface.ok_or(RegistryError::InvalidScopeLimit)?)?;
+    let interface = Interface::parse_published(version.as_slice()).map_err(|_| RegistryError::InvalidScopeLimit)?;
     let key = match kind {
         ScopeKind::Interface => {
             require!(args.implementation.is_none(), RegistryError::InvalidScopeLimit);
@@ -348,9 +348,9 @@ fn validate_entry(entry: &ScopeEntry, kind: ScopeKind, args: &ScopeEntryArgs, re
 /// `interface`.
 fn implementation_key(args: &ScopeEntryArgs, remaining: &[AccountView], interface: &Interface<'_>) -> Result<[u8; 32]> {
     let view = args.implementation.and_then(|index| remaining.get(usize::from(index)));
-    let data = version::load(view.ok_or(RegistryError::InvalidScopeLimit)?, DocumentKind::Implementation)?;
+    let version = ImplementationVersion::load(*view.ok_or(RegistryError::InvalidScopeLimit)?)?;
     let implementation =
-        Implementation::parse_published(version::document(&data)?).map_err(|_| RegistryError::InvalidScopeLimit)?;
+        Implementation::parse_published(version.as_slice()).map_err(|_| RegistryError::InvalidScopeLimit)?;
     let implements = implementation.implements();
     let id = interface.id();
     require!(

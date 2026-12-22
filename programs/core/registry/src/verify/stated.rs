@@ -17,10 +17,9 @@ use intents_spec::builder::pin::BuilderPin;
 use intents_spec::builder::StatedBuild;
 use intents_spec::wire::DocumentKind;
 use intents_spec::{Address as SpecAddress, Intent};
-use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
-use crate::state::version;
+use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::stated_build::StatedBuilds;
 use crate::verify::text::{not_rendered, publisher};
@@ -50,10 +49,10 @@ pub enum StatedText<'n> {
     Skipped,
 }
 
-/// The data of one stated intent's version accounts, borrowed in place.
-struct Loaded<'a> {
-    interface: Ref<'a, [u8]>,
-    implementation: Ref<'a, [u8]>,
+/// One stated intent's version accounts.
+struct Loaded {
+    interface: InterfaceVersion,
+    implementation: ImplementationVersion,
 }
 
 impl Stated<'_> {
@@ -79,12 +78,12 @@ impl Stated<'_> {
         let pin = self.approved(&own, stated.document)?;
         let build = self.build.get(4..).ok_or(RegistryError::WrongNestedIntent)?;
         let build = StatedBuild::read(build).map_err(refused_spec)?;
-        builds.check([own.interface()?, own.implementation()?], stated.document, &build, pin)?;
+        builds.check([own.interface.as_slice(), own.implementation.as_slice()], stated.document, &build, pin)?;
 
         let StatedText::Rendered { names, text_accounts } = text else { return Ok(None) };
         let stated = StatedIntent {
-            interface: own.interface()?,
-            implementation: own.implementation()?,
+            interface: own.interface.as_slice(),
+            implementation: own.implementation.as_slice(),
             intent: stated.document,
             outputs: build.outputs,
         };
@@ -95,42 +94,37 @@ impl Stated<'_> {
     }
 
     /// Both documents that `intent` names, from the version accounts among the passed accounts.
-    fn load<'v>(&self, chain: &PassedAccounts<'v>, intent: &[u8]) -> Result<Loaded<'v>> {
+    fn load(&self, chain: &PassedAccounts<'_>, intent: &[u8]) -> Result<Loaded> {
         let parsed = Intent::parse(intent).map_err(|_| RegistryError::WrongNestedIntent)?;
         let view = |kind: DocumentKind, id| {
             let address = intents_engine::version_address(kind, id).ok_or(RegistryError::WrongNestedIntent)?;
 
             chain.view(&address).ok_or(RegistryError::WrongNestedIntent)
         };
-        let interface = version::load(view(DocumentKind::Interface, parsed.interface())?, DocumentKind::Interface)?;
+        let interface = InterfaceVersion::load(*view(DocumentKind::Interface, parsed.interface())?)?;
         let implementation =
-            version::load(view(DocumentKind::Implementation, parsed.implementation())?, DocumentKind::Implementation)?;
+            ImplementationVersion::load(*view(DocumentKind::Implementation, parsed.implementation())?)?;
 
         Ok(Loaded { interface, implementation })
     }
 
     /// The builder pin of the intent's implementation, once the passed indexes approve it.
-    fn approved(&self, documents: &Loaded<'_>, intent: &[u8]) -> Result<Option<BuilderPin>> {
+    fn approved(&self, documents: &Loaded, intent: &[u8]) -> Result<Option<BuilderPin>> {
         let nobody = SpecAddress::default();
         let payers = Payers { fee: &nobody, rent: &nobody };
-        let recipe = Recipe::parse_published(documents.interface()?, documents.implementation()?, intent, payers)
-            .map_err(refused)?;
+        let recipe = Recipe::parse_published(
+            documents.interface.as_slice(),
+            documents.implementation.as_slice(),
+            intent,
+            payers,
+        )
+        .map_err(refused)?;
         super::scope::check(self.scope, &recipe)?;
         let [interface_index, implementation_index] = self.indexes else {
             return Err(RegistryError::WrongNestedIntent.into());
         };
 
         registry::check_passed_indexes(interface_index, implementation_index, registry::DocumentIds::of(&recipe))
-    }
-}
-
-impl Loaded<'_> {
-    fn interface(&self) -> Result<&[u8]> {
-        version::document(&self.interface)
-    }
-
-    fn implementation(&self) -> Result<&[u8]> {
-        version::document(&self.implementation)
     }
 }
 

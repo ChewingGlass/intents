@@ -42,8 +42,8 @@ impl SetBuilderPin {
         let index = Index::parse(&index)?;
         index.live_entry(&version)?;
 
-        let document = self.implementation_version.document()?;
-        let implementation = Implementation::parse_published(&document).map_err(|_| RegistryError::BadDocument)?;
+        let implementation = Implementation::parse_published(self.implementation_version.as_slice())
+            .map_err(|_| RegistryError::BadDocument)?;
         let id = implementation.id();
         require!(
             id.publisher == spec_address(&index.header.organization)

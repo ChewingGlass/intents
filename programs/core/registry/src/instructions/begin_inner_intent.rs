@@ -28,7 +28,12 @@ impl BeginInnerIntent {
     /// The interface index, the implementation index, the interface version, then the
     /// implementation version.
     pub fn versions(&self) -> [&AccountView; 4] {
-        [&self.interface_index, &self.implementation_index, &self.interface_version, &self.implementation_version]
+        [
+            &self.interface_index,
+            &self.implementation_index,
+            self.interface_version.account(),
+            self.implementation_version.account(),
+        ]
     }
 }
 

@@ -13,13 +13,13 @@ use anchor_lang::prelude::*;
 use anchor_lang::AnchorAccount;
 use intents_engine::{Payers, Recipe};
 use intents_spec::builder::pin::BuilderPin;
-use intents_spec::wire::{DocumentIdV1, DocumentKind};
+use intents_spec::wire::DocumentIdV1;
 use intents_spec::{Implementation, Interface, Runs};
-use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
 use crate::state::index::{ImplementationIndex, Index, InterfaceIndex};
-use crate::state::{compare_versions, spec_address, stored_version, version};
+use crate::state::version::{ImplementationVersion, InterfaceVersion};
+use crate::state::{compare_versions, spec_address, stored_version};
 use crate::verify::refused;
 
 /// The two version accounts of an intent, borrowed in place, and its two indexes. `begin_intent`,
@@ -27,8 +27,8 @@ use crate::verify::refused;
 /// accounts in another way, so it does not.
 pub struct ApprovedVersions<'v> {
     indexes: [&'v AccountView; 2],
-    interface: Ref<'v, [u8]>,
-    implementation: Ref<'v, [u8]>,
+    interface: InterfaceVersion,
+    implementation: ImplementationVersion,
 }
 
 pub struct ApprovedRecipe<'a> {
@@ -51,16 +51,16 @@ impl<'v> ApprovedVersions<'v> {
 
         Ok(Self {
             indexes: [interface_index, implementation_index],
-            interface: version::load(interface, DocumentKind::Interface)?,
-            implementation: version::load(implementation, DocumentKind::Implementation)?,
+            interface: InterfaceVersion::load(*interface)?,
+            implementation: ImplementationVersion::load(*implementation)?,
         })
     }
 
     /// The ids of the interface and the implementation, before any approval check. A guard's claim
     /// names them, and the step checks the approval later in the same call.
     pub fn ids(&self) -> Result<[DocumentIdV1; 2]> {
-        let interface = Interface::parse_published(version::document(&self.interface)?);
-        let implementation = Implementation::parse_published(version::document(&self.implementation)?);
+        let interface = Interface::parse_published(self.interface.as_slice());
+        let implementation = Implementation::parse_published(self.implementation.as_slice());
         let spec = |error: intents_spec::SpecError| refused(error.into());
 
         Ok([*interface.map_err(spec)?.id(), *implementation.map_err(spec)?.id()])
@@ -68,7 +68,7 @@ impl<'v> ApprovedVersions<'v> {
 
     /// Where the implementation runs: in `execute`, or as a direct op.
     pub fn runs(&self) -> Result<Runs> {
-        let implementation = Implementation::parse_published(version::document(&self.implementation)?);
+        let implementation = Implementation::parse_published(self.implementation.as_slice());
 
         implementation.and_then(|implementation| implementation.runs()).map_err(|error| refused(error.into()))
     }
@@ -80,8 +80,8 @@ impl<'v> ApprovedVersions<'v> {
         payers: Payers<'d>,
         bumps: StatedBumps<'_>,
     ) -> Result<ApprovedRecipe<'d>> {
-        let interface = version::document(&self.interface)?;
-        let implementation = version::document(&self.implementation)?;
+        let interface = self.interface.as_slice();
+        let implementation = self.implementation.as_slice();
         let mut recipe = Recipe::parse_published(interface, implementation, intent, payers).map_err(refused)?;
         recipe.state_bumps(bumps.implementation).map_err(refused)?;
         recipe.state_builder_bumps(bumps.builder).map_err(refused)?;

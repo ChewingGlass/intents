@@ -53,9 +53,7 @@ fn removable(index: &IndexAccount, version: &SemverV1) -> Result<bool> {
 /// The version account holds the document of `version`, of the index's kind and id.
 fn holds_version(index: &IndexAccount, account: &UncheckedAccount, version: &SemverV1) -> Result<bool> {
     let header = index.header()?;
-    let kind = index.kind()?;
-    let data = version::load(account, kind)?;
-    let id = version::document_id(kind, version::document(&data)?)?;
+    let id = version::held_id(account, index.kind()?)?;
 
     Ok(id.publisher == spec_address(&header.organization)
         && id.name_hash == header.name_hash

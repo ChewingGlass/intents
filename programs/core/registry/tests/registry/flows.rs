@@ -203,7 +203,7 @@ fn publishes_versions_in_order_and_never_moves_the_head() {
     let versions: Vec<_> = parsed.versions.iter().map(|entry| client::version_from_account(entry.version)).collect();
     assert_eq!(versions, [version(1, 0, 0), version(1, 1, 0)]);
     assert!(!parsed.header.has_head.get());
-    assert_eq!(&svm.get_account(&newer_version).unwrap().data[22..], newer.as_slice());
+    assert_eq!(&svm.get_account(&newer_version).unwrap().data[intents_spec::VERSION_HEADER_LEN..], newer.as_slice());
 
     let republished = organization.publish(&mut svm, INTERFACE, &older, None).unwrap_err();
     assert!(republished.is(RegistryError::AlreadyPublished), "{republished}");

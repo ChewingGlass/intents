@@ -81,7 +81,7 @@ fn no_accounts_struct_has_two_mutable_validated_fields_that_can_alias() {
     let sources: Vec<String> =
         rust_files(&root).unwrap().iter().map(|path| std::fs::read_to_string(path).unwrap()).collect();
     let aliases = validated_aliases(&sources);
-    assert!(aliases.contains_key("BufferAccount"), "{aliases:?}");
+    assert!(aliases.contains_key("ScratchAccount"), "{aliases:?}");
 
     let bodies = sources
         .iter()

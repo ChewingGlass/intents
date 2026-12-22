@@ -11,9 +11,9 @@ pub const REGISTRY_PROGRAM: Address = Address([
     211, 162, 71, 45, 146, 86, 62,
 ]);
 
-/// A version account holds an 8-byte discriminator, the version, and the publish slot, then the
-/// document.
-pub const VERSION_HEADER_LEN: usize = 8 + 6 + 8;
+/// A version account holds an 8-byte discriminator, the version, the publish slot, and the length of
+/// the document, then the document.
+pub const VERSION_HEADER_LEN: usize = 8 + 6 + 8 + 4;
 
 pub const CONFIG_SEED: &[u8] = b"config";
 pub const ORGANIZATION_SEED: &[u8] = b"org";

@@ -4,12 +4,11 @@
 use anchor_lang::prelude::*;
 use intents_spec::wire::{DocumentIdV1, DocumentKind, PodU16};
 use intents_spec::{Circuit, Implementation, Interface};
-use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
-use crate::state::validated::{Layout, Validated};
+use crate::state::spec_address;
+use crate::state::tail::{tail_offset, TailAccount};
 use crate::state::wire::{PodU64, SemverV1};
-use crate::state::{owned_data, spec_address};
 
 #[account]
 pub struct InterfaceV1 {
@@ -29,65 +28,26 @@ pub struct CircuitV1 {
     pub publish_slot: PodU64,
 }
 
-/// The discriminator and the fixed part, which every kind shares.
-pub const FIXED_LEN: usize = 8 + core::mem::size_of::<InterfaceV1>();
+/// The bytes before the document, which every kind shares.
+pub const FIXED_LEN: usize = tail_offset::<InterfaceV1>();
 const _: () = assert!(FIXED_LEN == intents_spec::VERSION_HEADER_LEN);
 
 const _: () = assert!(core::mem::size_of::<InterfaceV1>() == core::mem::size_of::<ImplementationV1>());
 const _: () = assert!(core::mem::size_of::<InterfaceV1>() == core::mem::size_of::<CircuitV1>());
 
-/// A version account of each kind holds at least the fixed part. `publish` validated the document.
-macro_rules! version_layout {
-    ($($kind:ty),*) => {$(
-        impl Layout for $kind {
-            fn check(data: &[u8]) -> Result<()> {
-                require!(data.len() >= FIXED_LEN, RegistryError::WrongAccount);
+pub type InterfaceVersion = TailAccount<InterfaceV1>;
+pub type ImplementationVersion = TailAccount<ImplementationV1>;
+pub type CircuitVersion = TailAccount<CircuitV1>;
 
-                Ok(())
-            }
-        }
-
-        impl Validated<$kind> {
-            /// The document, for one read.
-            pub fn document(&self) -> Result<Ref<'_, [u8]>> {
-                Ref::try_map(self.data()?, |data| data.get(FIXED_LEN..).ok_or(()))
-                    .map_err(|_| RegistryError::WrongAccount.into())
-            }
-        }
-    )*};
-}
-
-version_layout!(InterfaceV1, ImplementationV1, CircuitV1);
-
-pub type InterfaceVersion = Validated<InterfaceV1>;
-pub type ImplementationVersion = Validated<ImplementationV1>;
-
-pub fn discriminator(kind: DocumentKind) -> Result<&'static [u8]> {
-    match kind {
-        DocumentKind::Interface => Ok(InterfaceV1::DISCRIMINATOR),
-        DocumentKind::Implementation => Ok(ImplementationV1::DISCRIMINATOR),
-        DocumentKind::Circuit => Ok(CircuitV1::DISCRIMINATOR),
-        DocumentKind::Intent => Err(RegistryError::WrongIndexKind.into()),
-    }
-}
-
-/// The account data of a version of `kind`. [`document`] reads the document from it.
-pub fn load(view: &AccountView, kind: DocumentKind) -> Result<Ref<'_, [u8]>> {
-    owned_data(view, discriminator(kind)?)
-}
-
-pub fn document(data: &[u8]) -> Result<&[u8]> {
-    Ok(data.get(FIXED_LEN..).ok_or(RegistryError::WrongAccount)?)
-}
-
-/// The id that a document of `kind` holds. `document` comes from [`load`], so `publish` validated it.
-pub fn document_id(kind: DocumentKind, document: &[u8]) -> Result<&DocumentIdV1> {
+/// The id that the version account of `kind` at `view` holds. `publish` validated its document.
+pub fn held_id(view: &AccountView, kind: DocumentKind) -> Result<DocumentIdV1> {
     let id = match kind {
-        DocumentKind::Interface => Interface::parse_published(document).map(|interface| interface.id()),
-        DocumentKind::Implementation => {
-            Implementation::parse_published(document).map(|implementation| implementation.id())
+        DocumentKind::Interface => {
+            Interface::parse_published(InterfaceVersion::load(*view)?.as_slice()).map(|interface| *interface.id())
         }
-        DocumentKind::Circuit => Circuit::parse(document).map(|circuit| circuit.id()),
+        DocumentKind::Implementation => Implementation::parse_published(ImplementationVersion::load(*view)?.as_slice())
+            .map(|implementation| *implementation.id()),
+        DocumentKind::Circuit => Circuit::parse(CircuitVersion::load(*view)?.as_slice()).map(|circuit| *circuit.id()),
         DocumentKind::Intent => return Err(RegistryError::WrongIndexKind.into()),
     };
 
@@ -114,6 +74,6 @@ mod tests {
     fn layout_is_pinned() {
         assert_eq!(core::mem::size_of::<InterfaceV1>(), 14);
         assert_eq!(core::mem::size_of::<ImplementationV1>(), 14);
-        assert_eq!(FIXED_LEN, 22);
+        assert_eq!(FIXED_LEN, 26);
     }
 }

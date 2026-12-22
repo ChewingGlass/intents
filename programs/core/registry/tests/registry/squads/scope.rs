@@ -117,7 +117,7 @@ fn a_version_account_that_the_registry_does_not_own_never_passes() {
         }
     });
     let failed = member.send(&spoofed).unwrap_err();
-    assert!(failed.is(RegistryError::WrongAccount), "{failed}");
+    assert!(failed.is(anchor_lang::prelude::ProgramError::IllegalOwner), "{failed}");
 
     let mut extra = instructions;
     let verify = extra.get_mut(crate::vector::verify_position()).expect("the transaction holds a verify");

@@ -7,7 +7,8 @@ use crate::error::RegistryError;
 use crate::state::buffer::{BufferAccount, MAX_DOCUMENT_LEN};
 use crate::state::index::{self, Index, InterfaceIndex, VersionEntryV1, VersionIndexV1};
 use crate::state::organization::OrganizationV1;
-use crate::state::version::{self, version_id, InterfaceV1};
+use crate::state::tail::create_with_tail;
+use crate::state::version::{version_id, CircuitV1, ImplementationV1, InterfaceV1, InterfaceVersion};
 use crate::state::wire::{PodBool, PodU64, SemverV1};
 use crate::state::{spec_address, stored_version, write_fixed, ProgramHasher, INDEX_SEED};
 
@@ -28,7 +29,7 @@ pub struct Publish {
     #[account(mut, close = buffer_writer)]
     pub buffer: BufferAccount,
     /// Receives the rent of the buffer.
-    #[account(mut, address = buffer.writer()? @ RegistryError::WrongBuffer)]
+    #[account(mut, address = buffer.authority @ RegistryError::WrongBuffer)]
     pub buffer_writer: UncheckedAccount,
     #[account(mut)]
     pub version: UncheckedAccount,
@@ -74,20 +75,19 @@ impl Published {
 
 pub fn publish(ctx: &mut Context<Publish>, document_hash: [u8; 32]) -> Result<()> {
     let accounts = &ctx.accounts;
-    let document = accounts.buffer.document()?;
+    let document = accounts.buffer.as_slice();
 
     require!(document.len() <= MAX_DOCUMENT_LEN, RegistryError::DocumentTooLarge);
-    require!(anchor_lang::sha256(&document) == document_hash, RegistryError::WrongDocumentHash);
+    require!(anchor_lang::sha256(document) == document_hash, RegistryError::WrongDocumentHash);
 
-    let published = accounts.check_document(&document)?;
+    let published = accounts.check_document(document)?;
     match accounts.existing_index()? {
         Some(data) => check_unpublished(&Index::parse(&data)?, &published.version)?,
         None => accounts.create_index(&published.target)?,
     }
 
     let publish_slot = Clock::get()?.slot;
-    accounts.create_version(&published.target, &published.version, publish_slot, &document)?;
-    drop(document);
+    accounts.create_version(&published.target, &published.version, publish_slot, document)?;
 
     let mut index_view = *accounts.index.account();
 
@@ -103,22 +103,17 @@ fn check_unpublished(index: &Index<'_>, version: &SemverV1) -> Result<()> {
     Ok(())
 }
 
-/// The data of the version account of `id`, which must be the account at `passed`.
-fn version_account<'a>(
-    kind: DocumentKind,
-    id: &DocumentIdV1,
-    passed: &'a UncheckedAccount,
-) -> Result<pinocchio::account::Ref<'a, [u8]>> {
-    let seeds = intents_spec::version_seeds(kind, id).ok_or(RegistryError::WrongIndexKind)?;
+/// The interface version account of `id`, which must be the account at `passed`.
+fn interface_version(id: &DocumentIdV1, passed: &UncheckedAccount) -> Result<InterfaceVersion> {
+    let seeds = intents_spec::version_seeds(DocumentKind::Interface, id).ok_or(RegistryError::WrongIndexKind)?;
     let (address, _) = anchor_lang::find_program_address(&seeds, &crate::ID);
     require!(address == *passed.address(), RegistryError::WrongAccount);
 
-    version::load(passed.account(), kind)
+    InterfaceVersion::load(*passed.account())
 }
 
-/// The interface in the data of its version account.
-fn published_interface(data: &[u8]) -> Result<Interface<'_>> {
-    Interface::parse_published(version::document(data)?).map_err(|_| RegistryError::BadDocument.into())
+fn published_interface(version: &InterfaceVersion) -> Result<Interface<'_>> {
+    Interface::parse_published(version.as_slice()).map_err(|_| RegistryError::BadDocument.into())
 }
 
 /// The update authority publishes to an index. Only the organization authority creates one.
@@ -263,18 +258,18 @@ impl Publish {
         Ok(())
     }
 
-    /// The data of the version account of `entry`, which must be the account at `passed`.
-    fn neighbour<'a>(
+    /// The version account of `entry`, which must be the account at `passed`.
+    fn neighbour(
         &self,
         target: &Target,
         entry: Option<&VersionEntryV1>,
-        passed: Option<&'a UncheckedAccount>,
-    ) -> Result<Option<pinocchio::account::Ref<'a, [u8]>>> {
+        passed: Option<&UncheckedAccount>,
+    ) -> Result<Option<InterfaceVersion>> {
         let Some(entry) = entry else { return Ok(None) };
         let passed = passed.ok_or(RegistryError::WrongAccount)?;
         let id = version_id(self.organization.address(), &target.name_hash, &entry.version);
 
-        version_account(target.kind, &id, passed).map(Some)
+        interface_version(&id, passed).map(Some)
     }
 
     /// The message prints each input that can change the transaction, and no two intents print the
@@ -282,8 +277,8 @@ impl Publish {
     /// keeps each input of an earlier one at its position, so the message prints the same there.
     fn check_message(&self, implementation: &Implementation<'_>) -> Result<()> {
         let passed = self.interface_version.as_ref().ok_or(RegistryError::WrongAccount)?;
-        let data = version_account(DocumentKind::Interface, implementation.implements(), passed)?;
-        let interface = published_interface(&data)?;
+        let version = interface_version(implementation.implements(), passed)?;
+        let interface = published_interface(&version)?;
 
         let bad = |_| RegistryError::BadDocument;
         let mut unprinted = unprinted_inputs(
@@ -341,23 +336,25 @@ impl Publish {
 
         let [kind_seed, organization_seed, name_seed, major, minor, patch] = address_seeds;
         let signer_seeds: [&[u8]; 7] = [kind_seed, organization_seed, name_seed, major, minor, patch, &[bump]];
-        let space = version::FIXED_LEN.checked_add(document.len()).ok_or(ProgramError::ArithmeticOverflow)?;
-        anchor_lang::create_account_signed(
-            self.payer.account(),
-            self.version.account(),
-            space,
-            &crate::ID,
-            &signer_seeds,
-        )?;
-
-        // Every kind shares the layout of `InterfaceV1`. The discriminator names the kind.
         let header = InterfaceV1 { version: *version, publish_slot: PodU64::from(publish_slot) };
-        let discriminator = version::discriminator(target.kind)?;
-        let mut view = *self.version.account();
-        let mut data = view.try_borrow_mut()?;
+        let (view, payer, len) = (self.version.account(), &self.payer, document.len());
 
-        write_fixed(&mut data, discriminator, &header)?;
-        data.get_mut(version::FIXED_LEN..).ok_or(RegistryError::WrongAccount)?.copy_from_slice(document);
+        match target.kind {
+            DocumentKind::Interface => {
+                create_with_tail(view, payer, header, len, &signer_seeds)?.as_mut_slice().copy_from_slice(document)
+            }
+            DocumentKind::Implementation => {
+                create_with_tail::<ImplementationV1>(view, payer, bytemuck::cast(header), len, &signer_seeds)?
+                    .as_mut_slice()
+                    .copy_from_slice(document)
+            }
+            DocumentKind::Circuit => {
+                create_with_tail::<CircuitV1>(view, payer, bytemuck::cast(header), len, &signer_seeds)?
+                    .as_mut_slice()
+                    .copy_from_slice(document)
+            }
+            DocumentKind::Intent => return Err(RegistryError::WrongIndexKind.into()),
+        }
 
         Ok(())
     }

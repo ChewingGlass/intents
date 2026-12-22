@@ -15,6 +15,7 @@ pub mod scope;
 pub mod scope_change;
 pub mod scratch;
 pub mod spec_header;
+pub mod tail;
 pub mod validated;
 pub mod version;
 pub mod wire;
@@ -54,11 +55,13 @@ pub(crate) fn load_or_create<A: AccountInitialize + AnchorAccount>(
     seeds: &[&[u8]],
 ) -> Result<A> {
     match absent(view) {
-        true => {
-            A::create_and_initialize(payer.account(), view, space, &crate::ID, &Default::default(), Some(seeds), None)
-        }
+        true => create(view, payer, space, seeds),
         false => A::load_mut(*view),
     }
+}
+
+fn create<A: AccountInitialize>(view: &AccountView, payer: &Signer, space: usize, seeds: &[&[u8]]) -> Result<A> {
+    A::create_and_initialize(payer.account(), view, space, &crate::ID, &Default::default(), Some(seeds), None)
 }
 
 /// The data of an account that the registry owns and that starts with `discriminator`.
