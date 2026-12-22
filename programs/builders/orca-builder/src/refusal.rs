@@ -25,6 +25,7 @@ pub enum Refusal {
     ShareOutOfRange,
     SlippageOutOfRange,
     NothingToRemove,
+    UnprintablePrice,
 }
 
 impl intents_builder::refusal::Refusal for Refusal {
@@ -66,6 +67,10 @@ impl intents_builder::refusal::Refusal for Refusal {
             Self::ShareOutOfRange => refused("shareOutOfRange", "the share is not between 1 and 10000 bps"),
             Self::SlippageOutOfRange => refused("slippageOutOfRange", "the slippage is above 10000 bps"),
             Self::NothingToRemove => refused("nothingToRemove", "the share of the position's liquidity is zero"),
+            Self::UnprintablePrice => refused(
+                "unprintablePrice",
+                "the pool's price of one token A is below one base unit of token B, or does not fit in an amount",
+            ),
         }
     }
 }
@@ -101,6 +106,7 @@ mod tests {
             (Refusal::ShareOutOfRange, "shareOutOfRange"),
             (Refusal::SlippageOutOfRange, "slippageOutOfRange"),
             (Refusal::NothingToRemove, "nothingToRemove"),
+            (Refusal::UnprintablePrice, "unprintablePrice"),
         ];
 
         for (refusal, code) in pinned {

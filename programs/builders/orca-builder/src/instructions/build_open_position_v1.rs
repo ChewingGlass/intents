@@ -112,7 +112,7 @@ fn build_open(
     check_holds(&a, account_a, owner, accounts.owner.sol_balance(), request.max.a)?;
     check_holds(&b, account_b, owner, accounts.owner.sol_balance(), request.max.b)?;
 
-    let quote = DepositPriceQuote::record(build, pool.sqrt_price())?;
+    let quote = DepositPriceQuote::record(build, pool.sqrt_price(), a.decimals)?;
     let price = quote.at_tick(pool.tick_current_index());
 
     if liquidity_for_amounts(price, range, request.max).unwrap_or(0) == 0 {

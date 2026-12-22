@@ -2,32 +2,115 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/liquidity.add",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/orca.whirlpools.liquidity.add": ["2.0.0"]
+      "chewing.glass/orca.whirlpools.liquidity.add": [
+        "2.0.0"
+      ]
     }
   },
   "inputs": [
-    { "name": "owner", "type": "address", "signer": true },
-    { "name": "position", "type": "mint", "labelKind": "liquidity.position" },
-    { "name": "tokenA", "type": "mint", "labelKind": "mint" },
-    { "name": "tokenB", "type": "mint", "labelKind": "mint" },
-    { "name": "maxA", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenA}" } } },
-    { "name": "maxB", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenB}" } } },
-    { "name": "slippageBps", "type": "u16", "default": "100" }
+    {
+      "name": "owner",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "position",
+      "type": "mint",
+      "labelKind": "liquidity.position"
+    },
+    {
+      "name": "tokenA",
+      "type": "mint",
+      "labelKind": "mint"
+    },
+    {
+      "name": "tokenB",
+      "type": "mint",
+      "labelKind": "mint"
+    },
+    {
+      "name": "maxA",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.tokenA}"
+        }
+      }
+    },
+    {
+      "name": "maxB",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.tokenB}"
+        }
+      }
+    },
+    {
+      "name": "slippageBps",
+      "type": "u16",
+      "default": "100"
+    }
   ],
-  "outputs": [{ "name": "planSqrtPrice", "type": "u128" }],
+  "outputs": [
+    {
+      "name": "planPrice",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.tokenB}"
+        }
+      }
+    }
+  ],
   "display": "Add liquidity to {inputs.position} with at most {inputs.maxA} {inputs.tokenA} and {inputs.maxB} {inputs.tokenB}",
-  "keywords": ["lp", "increase liquidity", "top up"],
+  "keywords": [
+    "lp",
+    "increase liquidity",
+    "top up"
+  ],
   "postConditions": [
-    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.tokenA}", "max": "{inputs.maxA}" } },
-    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.tokenB}", "max": "{inputs.maxB}" } },
-    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.position}", "max": "0" } },
-    { "noOtherOutflows": { "from": "{inputs.owner}" } }
+    {
+      "outflow": {
+        "from": "{inputs.owner}",
+        "mint": "{inputs.tokenA}",
+        "max": "{inputs.maxA}"
+      }
+    },
+    {
+      "outflow": {
+        "from": "{inputs.owner}",
+        "mint": "{inputs.tokenB}",
+        "max": "{inputs.maxB}"
+      }
+    },
+    {
+      "outflow": {
+        "from": "{inputs.owner}",
+        "mint": "{inputs.position}",
+        "max": "0"
+      }
+    },
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.owner}"
+      }
+    }
   ],
   "examples": [
-    {"inputs": {"position": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8", "tokenA": "SOL", "tokenB": "devUSDC", "maxA": "0.1", "maxB": "2"}, "sentence": "Add liquidity to E9Ns…x9G8 with at most 0.1 SOL and 2 devUSDC"}
+    {
+      "inputs": {
+        "position": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8",
+        "tokenA": "SOL",
+        "tokenB": "devUSDC",
+        "maxA": "0.1",
+        "maxB": "2"
+      },
+      "sentence": "Add liquidity to E9Ns…x9G8 with at most 0.1 SOL and 2 devUSDC"
+    }
   ]
 }

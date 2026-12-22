@@ -348,8 +348,8 @@
     "facets": "f5475ddbc316719114d5772f6a9dacccd87ef41bbae63c59b0010c6b95b7cc88"
   },
   "chewing.glass/liquidity.add": {
-    "version": "2.0.0",
-    "sha256": "d952a8f0aab159cab4962dfba38dcdb015e910ad0d481501c2f67beba9b619b5",
+    "version": "3.0.0",
+    "sha256": "4513ce7801e0bb05461a66989a6f294c5ffb19e902786806a93699da84d27c66",
     "implements": "",
     "facets": "65fcf01bfa0a73289d91848c226ddb42af684c4bbaf3b3f66c28a07e586bee95"
   },
@@ -372,8 +372,8 @@
     "facets": "3c5981a20eec4945729fd326b57c0e6f453763257b92be98fa2fc9d372ebd94b"
   },
   "chewing.glass/liquidity.open": {
-    "version": "2.0.0",
-    "sha256": "93413c3f7f4f05a5d1aaca841120995070bb5434627d0613d95d85e5cd27e4f6",
+    "version": "3.0.0",
+    "sha256": "4c09651f4b3ab404b3a8770f9401a9384465370998ae7f2d0a322a6e6b255ed4",
     "implements": "",
     "facets": "02fe38a595f0d43639acf92d8346478b9ae5d3d24f7d4d5d09f306e42810bb77"
   },
@@ -612,10 +612,10 @@
     "facets": "01a5dc3e5114a23a73415570d48745c6b2c939ceec18a58dc35220f8aa3326f5"
   },
   "chewing.glass/orca.whirlpools.liquidity.add": {
-    "version": "2.0.0",
-    "sha256": "18f0e619a408754b532d9d971a7aba10094ef906161b93693d04ff4bd0d98387",
-    "implements": "chewing.glass/liquidity.add@^2",
-    "facets": "005175b6d34c36171d30ebdcc91afb458c0d4a50a69e92c6b362a2c19de97c9e"
+    "version": "3.0.0",
+    "sha256": "91b04b6f1c9e862fd6b0d2cc44107349843a251470b99af439395af37fe76515",
+    "implements": "chewing.glass/liquidity.add@^3",
+    "facets": "959482ef426c06af63b005e24bd61be36c69c9f5d825e38f8e0440192b69ae0f"
   },
   "chewing.glass/orca.whirlpools.liquidity.close": {
     "version": "1.0.1",
@@ -636,10 +636,10 @@
     "facets": "2bcfd6552e9e409e7da46a1e9296e2d4f25c997266695f2a8d8f2673975e59bb"
   },
   "chewing.glass/orca.whirlpools.liquidity.open": {
-    "version": "2.0.1",
-    "sha256": "f94e695920affdf35dc5e73975c7c4bd904f8318b2c8e15f9fc7dcba5a19c492",
-    "implements": "chewing.glass/liquidity.open@^2",
-    "facets": "d31369fc403ac15535aabce700a61f3fee99dcaf34fa686436546fc6769b461f"
+    "version": "3.0.0",
+    "sha256": "f4ad38689f4e14727b09a376ae19f93b6520d99bee4549aea39771f19c6f1f87",
+    "implements": "chewing.glass/liquidity.open@^3",
+    "facets": "5fb47eed1045f5c95ce879f4c710b1fe6f96f9af882d2f0efc95402486c87bb4"
   },
   "chewing.glass/orca.whirlpools.liquidity.open.quote": {
     "version": "1.0.2",

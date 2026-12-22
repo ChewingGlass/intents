@@ -829,7 +829,9 @@ one operation:
 2. The fee payer and the rent payer show when they are not the signer (4.1, note 1).
 3. The interface version follows from the implementation line and the interface's head (4.10).
 4. A builder value that shapes the instructions is rebuilt from the chain, or the text prints it,
-   such as a Whirlpool deposit's plan price.
+   such as a Whirlpool deposit's plan price. The text prints that price in token B for one whole
+   token A, rounded down to a base unit. The builder computes it from the price that sets the
+   execution bounds, and refuses a price that rounds to zero.
 5. The relay fee is one SOL transfer from the vault to the fee payer that the text names.
 6. The order of the accounts changes nothing that the registry compares.
 

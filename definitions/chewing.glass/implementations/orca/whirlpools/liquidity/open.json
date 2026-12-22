@@ -2,16 +2,16 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.liquidity.open",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/liquidity.open@^2",
-  "reads": {
-    "quote": "chewing.glass/orca.whirlpools.liquidity.open.quote@^1.0.2"
-  },
   "annotations": {
     "release": "Whirlpool 8.0.0: open_position_with_token_extensions with Orca's token metadata, then increase_liquidity_by_token_amounts_v2, which buys the most liquidity that the maximums allow at the live price. initialize_dynamic_tick_array, idempotent, creates each tick array of the range that does not exist.",
     "range": "A price is in base units of token B for one whole token A. The lower price rounds down and the upper price rounds up to the pool's tick spacing, so the position's range holds the typed range.",
     "rent": "The rent payer funds the position, the position mint, the position token account and each new tick array. Whirlpool funds the position account, which holds 216 bytes, as an account of 440 bytes. The prefund of the open slot is 3,953,280 lamports, the rent of 440 bytes at the highest rate that a cluster charges, so it bounds that extra rent on every cluster. A SOL side moves through the owner's temporary wrapped SOL account, which the owner funds and the transaction closes."
+  },
+  "implements": "chewing.glass/liquidity.open@^3",
+  "reads": {
+    "quote": "chewing.glass/orca.whirlpools.liquidity.open.quote@^1.0.2"
   },
   "applies": [
     {
@@ -20,7 +20,7 @@
       "message": "the pool is not an Orca Whirlpool"
     }
   ],
-  "message": "open Whirlpool position {inputs.position} for {inputs.owner} in pool {inputs.pool}, range {inputs.lowerPrice} to {inputs.upperPrice} of {inputs.tokenB} per {inputs.tokenA} widened to tick spacing; deposit at most {inputs.maxA} of {inputs.tokenA} and {inputs.maxB} of {inputs.tokenB} at price within {inputs.slippageBps} bps of plan price, Q64.64 sqrt {outputs.planSqrtPrice}; receive at least {inputs.minPositionTokens} position tokens",
+  "message": "open Whirlpool position {inputs.position} for {inputs.owner} in pool {inputs.pool}, range {inputs.lowerPrice} to {inputs.upperPrice} of {inputs.tokenB} per {inputs.tokenA} widened to tick spacing; deposit at most {inputs.maxA} of {inputs.tokenA} and {inputs.maxB} of {inputs.tokenB} within {inputs.slippageBps} bps of plan price {outputs.planPrice} of {inputs.tokenB} per {inputs.tokenA}; receive at least {inputs.minPositionTokens} position tokens",
   "recipe": {
     "kind": "program",
     "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",

@@ -2,7 +2,7 @@
   "organization": "chewing.glass",
   "interfaces": {
     "liquidity.add": {
-      "version": "2.0.0",
+      "version": "3.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -58,8 +58,13 @@
       ],
       "outputs": [
         {
-          "name": "planSqrtPrice",
-          "type": "u128"
+          "name": "planPrice",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.tokenB}"
+            }
+          }
         }
       ],
       "display": "Add liquidity to {inputs.position} with at most {inputs.maxA} {inputs.tokenA} and {inputs.maxB} {inputs.tokenB}",
@@ -338,7 +343,7 @@
       "postConditions": []
     },
     "liquidity.open": {
-      "version": "2.0.0",
+      "version": "3.0.0",
       "suggestions": "chewing.glass/assets",
       "index": {
         "approveNewVersions": false,
@@ -439,8 +444,13 @@
       ],
       "outputs": [
         {
-          "name": "planSqrtPrice",
-          "type": "u128"
+          "name": "planPrice",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.tokenB}"
+            }
+          }
         }
       ],
       "display": "Open liquidity position in {inputs.pool} with at most {inputs.maxA} {inputs.tokenA} and {inputs.maxB} {inputs.tokenB}, priced from {inputs.lowerPrice} to {inputs.upperPrice}",

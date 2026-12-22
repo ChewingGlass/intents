@@ -116,7 +116,7 @@ fn setup(usdc: u64) -> Result<Setup, String> {
 
 fn intent(interface: &str, implementation: &str, inputs: &str) -> String {
     let major = match interface {
-        "liquidity.open" | "liquidity.add" => 2,
+        "liquidity.open" | "liquidity.add" => 3,
         _ => 1,
     };
 
@@ -688,17 +688,59 @@ fn the_whirlpool_program_holds_the_minimums() {
     assert!(format!("{error:?}").contains("6018"), "TokenMinSubceeded: {error:?}");
 }
 
-/// The planner states the price that sets the deposit's bounds, and nothing compares it with the
-/// price when the transaction runs. So the text prints it.
-#[test]
-fn the_open_text_prints_the_plan_price() {
-    let Setup { svm, wallets } = setup(100 * USDC_UNIT).unwrap();
-    let plan = prepare(&svm, &open_documents(&wallets, &Keypair::new().pubkey(), &SOL_AND_USDC).unwrap()).unwrap().plan;
-    let pool = svm.get_account(&SOL_USDC_POOL).unwrap();
-    let sqrt_price = u128::from_le_bytes(pool.data[65..81].try_into().unwrap());
+/// Sets the price of the SOL/USDC pool to `usdc_units` for one SOL.
+fn set_price(svm: &mut LiteSVM, usdc_units: u64) -> Result<(), String> {
+    const SQRT_PRICE: core::ops::Range<usize> = 65..81;
+    const TICK_CURRENT: core::ops::Range<usize> = 81..85;
 
-    let expected = format!("bps of plan price, Q64.64 sqrt {sqrt_price}; receive at least ");
+    let sqrt_price = (u128::MAX / u128::from(SOL) * u128::from(usdc_units)).isqrt() + 1;
+    let tick = (usdc_units as f64 / SOL as f64).log(1.0001).floor() as i32;
+
+    let mut pool = svm.get_account(&SOL_USDC_POOL).ok_or("no pool")?;
+    pool.data[SQRT_PRICE].copy_from_slice(&sqrt_price.to_le_bytes());
+    pool.data[TICK_CURRENT].copy_from_slice(&tick.to_le_bytes());
+
+    svm.set_account(SOL_USDC_POOL, pool).map_err(debug)
+}
+
+/// The planner states the price that sets the deposit's bounds, and nothing compares it with the
+/// price when the transaction runs. So the text prints it, in the unit of the range's prices.
+#[test]
+fn the_open_text_prints_a_plan_price_at_a_bound_as_the_range_prints_it() {
+    for (units, printed) in [(NEAR.lower, "65"), (NEAR.upper, "75")] {
+        let Setup { mut svm, wallets } = setup(100 * USDC_UNIT).unwrap();
+        set_price(&mut svm, units).unwrap();
+
+        let documents = open_documents(&wallets, &Keypair::new().pubkey(), &SOL_AND_USDC).unwrap();
+        let plan = prepare(&svm, &documents).unwrap().plan;
+
+        let expected = format!("within 100 bps of plan price {printed} of {USDC} per SOL; receive at least ");
+        assert!(plan.message.contains(&expected), "{}", plan.message);
+    }
+}
+
+#[test]
+fn the_add_text_prints_the_plan_price() {
+    let Setup { mut svm, wallets } = setup(100 * USDC_UNIT).unwrap();
+    let position = open_position(&mut svm, &wallets, &SOL_AND_USDC).unwrap();
+    set_price(&mut svm, 70 * USDC_UNIT + 5).unwrap();
+
+    let documents = add_documents(&wallets, &wallets.owner.pubkey(), &position, [SOL.div_euclid(100), USDC_UNIT]);
+    let plan = prepare(&svm, &documents.unwrap()).unwrap().plan;
+
+    let expected = format!("within 100 bps of plan price 70.000005 of {USDC} per SOL");
     assert!(plan.message.contains(&expected), "{}", plan.message);
+}
+
+/// The text cannot print a price below one base unit of USDC for one SOL, because it rounds to zero.
+#[test]
+fn a_plan_price_that_rounds_to_zero_is_refused() {
+    let Setup { mut svm, wallets } = setup(100 * USDC_UNIT).unwrap();
+    set_price(&mut svm, 0).unwrap();
+
+    let result = prepare(&svm, &open_documents(&wallets, &Keypair::new().pubkey(), &SOL_AND_USDC).unwrap());
+
+    assert_eq!(result.err(), Some(refused(Refusal::UnprintablePrice)));
 }
 
 #[test]

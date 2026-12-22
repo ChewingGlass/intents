@@ -39,11 +39,11 @@
           }
         }
       },
-      "implements": "chewing.glass/liquidity.add@^2",
+      "implements": "chewing.glass/liquidity.add@^3",
       "annotations": {
         "release": "Whirlpool 8.0.0: increase_liquidity_by_token_amounts_v2, which buys the most liquidity that the maximums allow at the live price. The builder refuses mints that are not the pool's two mints in order, and an owner that does not hold the position token."
       },
-      "message": "add liquidity to Orca Whirlpool position {inputs.position} of {inputs.owner}: deposit at most {inputs.maxA} of {inputs.tokenA} and {inputs.maxB} of {inputs.tokenB} at price within {inputs.slippageBps} bps of plan price, Q64.64 sqrt {outputs.planSqrtPrice}",
+      "message": "add liquidity to Orca Whirlpool position {inputs.position} of {inputs.owner}: deposit at most {inputs.maxA} of {inputs.tokenA} and {inputs.maxB} of {inputs.tokenB} within {inputs.slippageBps} bps of plan price {outputs.planPrice} of {inputs.tokenB} per {inputs.tokenA}",
       "postConditions": [
         {
           "invokesOnly": [
@@ -197,7 +197,7 @@
         "maxB": "data.args.max_b",
         "slippageBps": "data.args.slippage_bps"
       },
-      "implements": "chewing.glass/liquidity.open@^2",
+      "implements": "chewing.glass/liquidity.open@^3",
       "reads": {
         "quote": "chewing.glass/orca.whirlpools.liquidity.open.quote@^1.0.2"
       },
@@ -213,7 +213,7 @@
           "message": "the pool is not an Orca Whirlpool"
         }
       ],
-      "message": "open Whirlpool position {inputs.position} for {inputs.owner} in pool {inputs.pool}, range {inputs.lowerPrice} to {inputs.upperPrice} of {inputs.tokenB} per {inputs.tokenA} widened to tick spacing; deposit at most {inputs.maxA} of {inputs.tokenA} and {inputs.maxB} of {inputs.tokenB} at price within {inputs.slippageBps} bps of plan price, Q64.64 sqrt {outputs.planSqrtPrice}; receive at least {inputs.minPositionTokens} position tokens",
+      "message": "open Whirlpool position {inputs.position} for {inputs.owner} in pool {inputs.pool}, range {inputs.lowerPrice} to {inputs.upperPrice} of {inputs.tokenB} per {inputs.tokenA} widened to tick spacing; deposit at most {inputs.maxA} of {inputs.tokenA} and {inputs.maxB} of {inputs.tokenB} within {inputs.slippageBps} bps of plan price {outputs.planPrice} of {inputs.tokenB} per {inputs.tokenA}; receive at least {inputs.minPositionTokens} position tokens",
       "postConditions": [
         {
           "invokesOnly": [

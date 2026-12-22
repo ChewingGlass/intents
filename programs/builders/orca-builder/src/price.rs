@@ -7,8 +7,9 @@
 
 use core::num::NonZeroU16;
 
-use intents_builder::{Build, BuildError};
+use intents_builder::Build;
 
+use crate::refusal::{Refusal, Stop};
 use crate::u256::{mul_div, U256};
 
 pub const MIN_TICK_INDEX: i32 = -443_636;
@@ -63,15 +64,21 @@ const NEGATIVE_FACTORS: [(i32, u128); 18] = [
 
 /// The pool price that sets the deposit's execution bounds. The planner states it from the live
 /// pool, and nothing compares it with the price when the transaction runs. So the builder returns it
-/// as the `planSqrtPrice` output, which the signed text prints.
+/// as the `planPrice` output, which the signed text prints, rounded down.
 pub(crate) struct DepositPriceQuote(u128);
 
 impl DepositPriceQuote {
-    pub(crate) fn record(build: &mut Build<'_>, live_sqrt_price: u128) -> Result<Self, BuildError> {
-        let quote = build.stated(live_sqrt_price.to_le_bytes())?;
-        build.output(&quote);
+    pub(crate) fn record(build: &mut Build<'_>, live_sqrt_price: u128, decimals_a: u8) -> Result<Self, Stop> {
+        let sqrt_price = u128::from_le_bytes(build.stated(live_sqrt_price.to_le_bytes())?);
+        let printed = Price::at(sqrt_price, decimals_a);
 
-        Ok(Self(u128::from_le_bytes(quote)))
+        if printed == 0 || printed == u64::MAX {
+            return Err(Refusal::UnprintablePrice.into());
+        }
+
+        build.output(&printed.to_le_bytes());
+
+        Ok(Self(sqrt_price))
     }
 
     pub(crate) fn at_tick(&self, tick_current: i32) -> PoolPrice {
