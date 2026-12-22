@@ -197,6 +197,23 @@ impl<'d> Proposal<'d> {
 /// `ProposalStatus::Executing`, a status that Squads no longer sets, and the only one with no time.
 const EXECUTING: u8 = 4;
 
+/// The multisig that an instruction names, and the index of a transaction of it.
+#[derive(Clone, Copy)]
+pub struct NamedTransaction<'a> {
+    pub multisig: &'a Address,
+    pub index: u64,
+}
+
+impl NamedTransaction<'_> {
+    /// Refuses a stored account of another multisig or index.
+    pub fn require(self, stored_multisig: &[u8; 32], stored_index: u64) -> Result<(), Refusal> {
+        match self.multisig.as_array() == stored_multisig && self.index == stored_index {
+            true => Ok(()),
+            false => Err(Refusal::WrongTransaction),
+        }
+    }
+}
+
 /// A transaction of any kind that a proposal votes on, such as a vault, a config or a batch
 /// transaction.
 pub struct StoredTransaction;

@@ -12,7 +12,7 @@ use intents_builder::{Build, Meta};
 use crate::batch::Batch;
 use crate::new_message::{CompactMessage, NewMessage};
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{Proposal, Settings, BATCH_ADD_TRANSACTION, DRAFT, INITIATE, SQUADS};
+use crate::squads::{NamedTransaction, Proposal, Settings, BATCH_ADD_TRANSACTION, DRAFT, INITIATE, SQUADS};
 
 /// `vault` pays for the stated intent. The lookup tables, and then the batch's transactions when the
 /// intent makes new accounts, come in `MoreAccounts` rounds.
@@ -95,13 +95,9 @@ impl Addition<'_> {
         let settings = accounts.multisig.data()?;
         let proposal = accounts.proposal.data()?;
         let proposal = Proposal::read(&proposal)?;
-        let ours = |multisig: &[u8; 32], index: u64| {
-            multisig == accounts.multisig.address().as_array() && index == self.args.transaction_index
-        };
-
-        if !ours(batch.multisig, batch.index) || !ours(proposal.multisig, proposal.transaction_index) {
-            return Err(Refusal::WrongTransaction.into());
-        }
+        let named = NamedTransaction { multisig: accounts.multisig.address(), index: self.args.transaction_index };
+        named.require(batch.multisig, batch.index)?;
+        named.require(proposal.multisig, proposal.transaction_index)?;
 
         if Settings::read(&settings)?.permissions_of(member) & INITIATE == 0 {
             return Err(Refusal::NotAnInitiator.into());

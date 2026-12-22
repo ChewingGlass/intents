@@ -44,14 +44,6 @@ impl<'d> Batch<'d> {
         Ok(Self { multisig, creator, index, vault_index, vault_bump, size, executed })
     }
 
-    /// Refuses a batch of another multisig or index.
-    pub fn require(&self, multisig: &Address, index: u64) -> Result<(), Refusal> {
-        match self.multisig == multisig.as_array() && self.index == index {
-            true => Ok(()),
-            false => Err(Refusal::WrongTransaction),
-        }
-    }
-
     /// The vault that signs each transaction's instructions.
     pub fn vault(&self) -> Result<SpecAddress, Refusal> {
         vault_address(self.multisig, self.vault_index, self.vault_bump)

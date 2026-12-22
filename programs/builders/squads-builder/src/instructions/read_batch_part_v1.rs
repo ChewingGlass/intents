@@ -10,7 +10,7 @@ use intents_builder::Build;
 
 use crate::batch::{Batch, BatchTransaction};
 use crate::refusal::{finish, Stop};
-use crate::squads::Settings;
+use crate::squads::{NamedTransaction, Settings};
 use crate::vault_execute::StoredForm;
 
 #[derive(Accounts)]
@@ -40,7 +40,8 @@ fn read_batch_part(
 ) -> core::result::Result<(), Stop> {
     let data = accounts.batch.data()?;
     let batch = Batch::read(&data)?;
-    batch.require(accounts.multisig.address(), args.transaction_index)?;
+    let named = NamedTransaction { multisig: accounts.multisig.address(), index: args.transaction_index };
+    named.require(batch.multisig, batch.index)?;
 
     let transactions = batch.transactions(build, args.first..=args.last)?;
     let messages = transactions.iter().map(BatchTransaction::message).collect::<core::result::Result<Vec<_>, _>>()?;

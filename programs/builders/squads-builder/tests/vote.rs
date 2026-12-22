@@ -115,8 +115,7 @@ fn edit(squad: &mut Squad, address: &Address, change: impl FnOnce(&mut Vec<u8>))
 }
 
 fn assert_refused(sent: Result<(), String>, squads_error: &str) {
-    let failed = sent.unwrap_err();
-    assert!(failed.contains(squads_error), "{failed}");
+    assert!(sent.as_ref().is_err_and(|failed| failed.contains(squads_error)), "{sent:?}");
 }
 
 fn key(member: &Keypair) -> [u8; 32] {

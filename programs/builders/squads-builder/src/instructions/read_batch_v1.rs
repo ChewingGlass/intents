@@ -8,7 +8,7 @@ use intents_builder::Build;
 use crate::batch::Batch;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::review::ReviewV1;
-use crate::squads::{Reader, Settings};
+use crate::squads::{NamedTransaction, Reader, Settings};
 
 #[derive(Accounts)]
 pub struct ReadBatchV1 {
@@ -38,7 +38,8 @@ pub(crate) fn handler(ctx: &mut Context<ReadBatchV1>, args: ReadBatchV1Args<'_>)
 fn read_batch(build: &mut Build<'_>, accounts: &ReadBatchV1, transaction_index: u64) -> core::result::Result<(), Stop> {
     let data = accounts.batch.data()?;
     let batch = Batch::read(&data)?;
-    batch.require(accounts.multisig.address(), transaction_index)?;
+    let named = NamedTransaction { multisig: accounts.multisig.address(), index: transaction_index };
+    named.require(batch.multisig, batch.index)?;
 
     let review = accounts.review.data_created();
     let reviewed = review.map_or(Ok(0), |review| Reader::fields(&review).u32())?;
