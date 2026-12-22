@@ -27,8 +27,7 @@ pub struct BuildIncreaseLiquidityV1Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<ChangePositionV1>, args: BuildIncreaseLiquidityV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <ChangePositionV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
 
     let request = IncreaseRequest { max: Amounts { a: args.max_a, b: args.max_b }, slippage_bps: args.slippage_bps };
 

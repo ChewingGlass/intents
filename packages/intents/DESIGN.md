@@ -605,8 +605,7 @@ so no caller can aim the result at another account of the builder.
 
 ```rust
 pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, amount: u64, memo: Option<String>, bumps: &[u8]) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildTransferV1 as TryAccounts>::HEADER_SIZE, &remaining, bumps)?;
+    let mut build = Build::from_context(ctx, bumps)?;
     let Some(hook_accounts) = build.require_accounts(&hook_addresses)? else {
         return Ok(build.finish()?);
     };

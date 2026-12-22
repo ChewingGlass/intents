@@ -50,8 +50,7 @@ struct DeployPlan {
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildDeployV1>, args: BuildDeployV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildDeployV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
 
     finish(build_deploy(&mut build, &ctx.accounts, &args), build)
 }

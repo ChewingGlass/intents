@@ -8,7 +8,8 @@
 //! use intents_builder::refusal::{common::Common, finish, Stop};
 //! use intents_builder::{Build, Meta};
 //!
-//! /// `accounts` are the accounts after the implementation's: in Anchor v2, `ctx.remaining_accounts()`.
+//! /// `accounts` are the accounts after the implementation's. An Anchor v2 handler calls
+//! /// [`Build::from_context`] instead.
 //! /// `bumps` is the argument that the implementation passes as `{builder.bumps}`.
 //! fn build_transfer(
 //!     program_id: &Address,

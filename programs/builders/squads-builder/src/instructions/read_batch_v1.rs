@@ -27,8 +27,7 @@ pub struct ReadBatchV1Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<ReadBatchV1>, args: ReadBatchV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <ReadBatchV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
 
     finish(read_batch(&mut build, &ctx.accounts, args.transaction_index), build)
 }

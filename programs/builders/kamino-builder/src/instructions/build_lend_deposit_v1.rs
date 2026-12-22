@@ -33,8 +33,7 @@ struct Deposit {
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildReserveV1>, args: BuildLendDepositV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildReserveV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
     let deposit =
         Deposit { amount: args.amount, min_shares: args.min_shares, owner_lamports: ctx.accounts.owner.sol_balance() };
 

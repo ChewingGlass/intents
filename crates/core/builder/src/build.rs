@@ -1,5 +1,6 @@
 use alloc::vec::Vec;
 
+use anchor_lang::{Context, TryAccounts};
 use bytemuck::bytes_of;
 use intents_spec::builder::ResultKind;
 use pinocchio::account::AccountView;
@@ -98,6 +99,11 @@ enum Mode {
 }
 
 impl<'a> Build<'a> {
+    /// The build of an Anchor v2 handler. `bumps` is as in [`Build::new`].
+    pub fn from_context<'c: 'a, T: TryAccounts>(ctx: &mut Context<'c, T>, bumps: &'a [u8]) -> Result<Self, BuildError> {
+        Self::new(ctx.program_id, T::HEADER_SIZE, ctx.remaining_accounts(), bumps)
+    }
+
     /// Reads the mode from the stack height. `implementation_accounts` is the number of accounts that the
     /// implementation names, which in Anchor v2 is `<T as TryAccounts>::HEADER_SIZE`. `accounts` are the ones
     /// after them: those accounts again, the extra accounts, the signing accounts, then scratch in staged

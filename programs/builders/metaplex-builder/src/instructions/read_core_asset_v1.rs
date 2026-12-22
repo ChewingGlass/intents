@@ -36,8 +36,7 @@ pub struct ReadCoreAssetV1Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<ReadCoreAssetV1>, args: ReadCoreAssetV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <ReadCoreAssetV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
     let data = ctx.accounts.asset.data()?;
 
     finish(read_asset(&mut build, &data), build)

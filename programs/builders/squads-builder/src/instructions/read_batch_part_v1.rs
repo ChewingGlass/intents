@@ -28,8 +28,7 @@ pub struct ReadBatchPartV1Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<ReadBatchPartV1>, args: ReadBatchPartV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <ReadBatchPartV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
 
     finish(read_batch_part(&mut build, &ctx.accounts, &args), build)
 }

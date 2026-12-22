@@ -24,8 +24,7 @@ pub struct BuildTransferV1Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildTransferV1>, args: BuildTransferV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildTransferV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
     let accounts = TransferAccounts {
         mint: &ctx.accounts.mint,
         from: &ctx.accounts.from,

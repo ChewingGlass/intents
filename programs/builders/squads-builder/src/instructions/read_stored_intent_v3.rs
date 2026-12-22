@@ -24,9 +24,7 @@ pub struct ReadStoredIntentV3Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<ReadStoredIntentV3>, args: ReadStoredIntentV3Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build =
-        Build::new(ctx.program_id, <ReadStoredIntentV3 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
 
     finish(read_stored_intent(&mut build, &ctx.accounts, args.transaction_index), build)
 }

@@ -44,8 +44,7 @@ pub struct BuildUpgradeV1 {
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildUpgradeV1>, bumps: &[u8]) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildUpgradeV1 as TryAccounts>::HEADER_SIZE, remaining, bumps)?;
+    let mut build = Build::from_context(ctx, bumps)?;
 
     finish(upgrade(&mut build, &ctx.accounts), build)
 }

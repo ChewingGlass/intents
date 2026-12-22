@@ -38,8 +38,7 @@ pub struct ReadProposalsV2Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<ReadProposalsV2>, args: ReadProposalsV2Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <ReadProposalsV2 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
     let clock = Clock::get()?;
 
     finish(read_proposals(&mut build, &ctx.accounts.multisig, &clock), build)

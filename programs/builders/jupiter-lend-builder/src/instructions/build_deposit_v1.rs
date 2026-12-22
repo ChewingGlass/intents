@@ -31,8 +31,7 @@ pub struct BuildDepositV1Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildDepositV1>, args: BuildDepositV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildDepositV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
 
     finish(build_deposit(&mut build, &ctx.accounts, &args), build)
 }

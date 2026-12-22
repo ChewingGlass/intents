@@ -33,8 +33,7 @@ pub struct BuildWithdrawV1Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildWithdrawV1>, args: BuildWithdrawV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildWithdrawV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
 
     finish(build_withdraw(&mut build, &ctx.accounts, &args), build)
 }
