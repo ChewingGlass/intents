@@ -20,6 +20,9 @@ use scope_guard::MintMode;
 const GUARD: &[u8] = include_bytes!("../../../target/deploy/scope_guard.so");
 const SOL: u64 = 1_000_000_000;
 const TOKEN_PROGRAM: Address = Address::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+const TOKEN_2022_PROGRAM: Address = Address::from_str_const("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+const WRAPPED_SOL: Address = Address::from_str_const("So11111111111111111111111111111111111111112");
+const TOKEN_RENT: u64 = 2_039_280;
 /// The program logs of a transaction that landed.
 type Logs = Vec<String>;
 
@@ -165,6 +168,37 @@ impl Harness {
         self.send(&instructions)
     }
 
+    /// One `execute` call of one step around `instructions`.
+    fn run(&mut self, instructions: &[Instruction], tracked: &[Address]) -> Result<Logs, String> {
+        let head = self.head(1, tracked, 0)?;
+        let before = self.before(&head, &[step(1, 1)], tracked);
+        let hooked = [&[before], instructions, &[self.after(&head, tracked)]].concat();
+
+        self.send(&hooked)
+    }
+
+    /// The principal holds `held`, and another wallet has an empty account of the same mint.
+    fn hold(&mut self, held: &TokenState) -> Result<Tokens, String> {
+        let source = Address::new_unique();
+        let empty = TokenState { amount: 0, close_authority: None, ..*held };
+        self.svm.set_account(source, held.account(&self.principal.pubkey())).map_err(debug)?;
+        self.svm.set_account(self.recipient, empty.account(&Address::new_unique())).map_err(debug)?;
+
+        Ok(Tokens { source, held: *held })
+    }
+
+    fn send_tokens(&mut self, tokens: &Tokens, amount: u64) -> Result<Logs, String> {
+        let accounts = vec![
+            AccountMeta::new(tokens.source, false),
+            AccountMeta::new(self.recipient, false),
+            AccountMeta::new_readonly(self.principal.pubkey(), true),
+        ];
+        let data = [[3u8].as_slice(), &amount.to_le_bytes()].concat();
+        let transfer = token_instruction(&tokens.held, &data, accounts);
+
+        self.run(&[transfer], &[tokens.source, self.recipient])
+    }
+
     fn send_sol(&mut self, lamports: u64, relay_fee: u64) -> Result<Logs, String> {
         let transfer = system_transfer(&self.principal.pubkey(), &self.recipient, lamports);
 
@@ -188,6 +222,51 @@ impl Harness {
         clock.unix_timestamp = clock.unix_timestamp.saturating_add(seconds);
         self.svm.set_sysvar(&clock);
     }
+}
+
+#[derive(Clone, Copy)]
+struct TokenState {
+    program: Address,
+    mint: Address,
+    amount: u64,
+    close_authority: Option<Address>,
+}
+
+impl TokenState {
+    fn of(mint: Address, amount: u64) -> Self {
+        Self { program: TOKEN_PROGRAM, mint, amount, close_authority: None }
+    }
+
+    fn account(&self, owner: &Address) -> solana_account::Account {
+        let native = self.mint == WRAPPED_SOL;
+        let wrapped = if native { self.amount } else { 0 };
+        let native_reserve =
+            [u32::from(native).to_le_bytes().as_slice(), &(if native { TOKEN_RENT } else { 0 }).to_le_bytes()].concat();
+        let close_authority = self.close_authority.unwrap_or_default();
+        let data = [
+            self.mint.as_ref(),
+            owner.as_ref(),
+            &self.amount.to_le_bytes(),
+            &[0; 36],
+            &[1],
+            &native_reserve,
+            &[0; 8],
+            &u32::from(self.close_authority.is_some()).to_le_bytes(),
+            close_authority.as_ref(),
+        ];
+
+        account(self.program, TOKEN_RENT.saturating_add(wrapped), data.concat())
+    }
+}
+
+/// A token account of the principal.
+struct Tokens {
+    source: Address,
+    held: TokenState,
+}
+
+fn token_instruction(held: &TokenState, data: &[u8], accounts: Vec<AccountMeta>) -> Instruction {
+    Instruction { program_id: held.program, accounts, data: data.to_vec() }
 }
 
 fn debug(error: impl core::fmt::Debug) -> String {
@@ -408,32 +487,91 @@ fn a_call_that_writes_an_account_of_an_unknown_kind_passes_uncounted() {
 
 #[test]
 fn a_token_send_counts_against_the_limit_of_its_mint() {
-    let mut harness = Harness::new(&[cap(USDC, 2_000_000)], &[]).unwrap();
-    let source = Address::new_unique();
-    let destination = harness.recipient;
-    let token = |owner: &Address, amount: u64| {
-        let data = [USDC.as_ref(), owner.as_ref(), &amount.to_le_bytes(), &[0; 36], &[1], &[0; 56]].concat();
-        account(TOKEN_PROGRAM, 2_039_280, data)
-    };
-    harness.svm.set_account(source, token(&harness.principal.pubkey(), 5_000_000)).unwrap();
-    harness.svm.set_account(destination, token(&Address::new_unique(), 0)).unwrap();
-    let transfer = |amount: u64| {
-        let accounts = vec![
-            AccountMeta::new(source, false),
-            AccountMeta::new(destination, false),
-            AccountMeta::new_readonly(harness.principal.pubkey(), true),
-        ];
-        let data = [[3u8].as_slice(), &amount.to_le_bytes()].concat();
-        Instruction { program_id: TOKEN_PROGRAM, accounts, data }
-    };
-    let (first, second) = (transfer(1_000_000), transfer(1_500_000));
+    for program in [TOKEN_PROGRAM, TOKEN_2022_PROGRAM] {
+        let mut harness = Harness::new(&[cap(USDC, 2_000_000)], &[]).unwrap();
+        let held = TokenState { program, ..TokenState::of(USDC, 5_000_000) };
+        let tokens = harness.hold(&held).unwrap();
 
-    let tracked = [source, destination];
-    let head = harness.head(1, &tracked, 0).unwrap();
-    let call = |transfer| [harness.before(&head, &[step(1, 1)], &tracked), transfer, harness.after(&head, &tracked)];
-    let (first, second) = (call(first), call(second));
-    harness.send(&first).unwrap();
-    assert!(refused_by(&harness.send(&second), GuardError::SpendLimit));
+        harness.send_tokens(&tokens, 1_000_000).unwrap();
+        assert!(refused_by(&harness.send_tokens(&tokens, 1_500_000), GuardError::SpendLimit));
+    }
+}
+
+#[test]
+fn a_percent_limit_is_a_share_of_the_balance_before_the_call() {
+    let half = MintRule { mode: MintMode::Percent.into(), limit: PodU64::new(5_000), ..cap(USDC, 0) };
+    let mut harness = Harness::new(&[half], &[]).unwrap();
+    let tokens = harness.hold(&TokenState::of(USDC, 5_000_000)).unwrap();
+
+    assert!(refused_by(&harness.send_tokens(&tokens, 2_500_001), GuardError::SpendLimit));
+    harness.send_tokens(&tokens, 2_500_000).unwrap();
+}
+
+/// The principal can send wrapped SOL from an account that another key can close.
+#[test]
+fn a_wrapped_sol_send_counts_against_the_limit_of_sol() {
+    for close_authority in [None, Some(Address::new_unique())] {
+        let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+        let held = TokenState { close_authority, ..TokenState::of(WRAPPED_SOL, 3 * SOL) };
+        let tokens = harness.hold(&held).unwrap();
+
+        assert!(refused_by(&harness.send_tokens(&tokens, SOL + 1), GuardError::SpendLimit));
+        harness.send_tokens(&tokens, SOL).unwrap();
+    }
+}
+
+/// The close authority can take the SOL that the principal wraps.
+#[test]
+fn sol_wrapped_into_an_account_that_another_key_can_close_is_a_loss() {
+    for (close_authority, passes) in [(None, true), (Some(Address::new_unique()), false)] {
+        let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+        let held = TokenState { close_authority, ..TokenState::of(WRAPPED_SOL, 3 * SOL) };
+        let tokens = harness.hold(&held).unwrap();
+        let tracked = [tokens.source];
+        let wrap = [
+            system_transfer(&harness.principal.pubkey(), &tokens.source, 2 * SOL),
+            token_instruction(&held, &[17], vec![AccountMeta::new(tokens.source, false)]),
+        ];
+
+        let sent = harness.run(&wrap, &tracked);
+        assert_eq!(sent.is_ok(), passes, "{sent:?}");
+        assert!(passes || refused_by(&sent, GuardError::SpendLimit));
+    }
+}
+
+#[test]
+fn a_close_authority_given_away_counts_the_entire_wrapped_balance() {
+    let mut harness = Harness::new(&[cap(Address::default(), 2 * SOL)], &[]).unwrap();
+    let held = TokenState::of(WRAPPED_SOL, 3 * SOL);
+    let tokens = harness.hold(&held).unwrap();
+    let data = [[6u8, 3, 1].as_slice(), Address::new_unique().as_ref()].concat();
+    let accounts =
+        vec![AccountMeta::new(tokens.source, false), AccountMeta::new_readonly(harness.principal.pubkey(), true)];
+    let give_away = token_instruction(&held, &data, accounts);
+
+    assert!(refused_by(&harness.run(&[give_away], &[tokens.source]), GuardError::SpendLimit));
+}
+
+#[test]
+fn an_approval_counts_its_allowance_as_spent() {
+    let kinds = [(TOKEN_PROGRAM, USDC, USDC), (TOKEN_2022_PROGRAM, USDC, USDC)];
+    for (program, mint, limited) in kinds.into_iter().chain([(TOKEN_PROGRAM, WRAPPED_SOL, Address::default())]) {
+        let mut harness = Harness::new(&[cap(limited, 1_000_000)], &[]).unwrap();
+        let held = TokenState { program, ..TokenState::of(mint, 5_000_000) };
+        let tokens = harness.hold(&held).unwrap();
+        let principal = harness.principal.pubkey();
+        let approve = |allowance: u64| {
+            let accounts = vec![
+                AccountMeta::new(tokens.source, false),
+                AccountMeta::new_readonly(Address::new_from_array([7; 32]), false),
+                AccountMeta::new_readonly(principal, true),
+            ];
+            token_instruction(&held, &[[4u8].as_slice(), &allowance.to_le_bytes()].concat(), accounts)
+        };
+
+        assert!(refused_by(&harness.run(&[approve(1_000_001)], &[tokens.source]), GuardError::SpendLimit));
+        harness.run(&[approve(1_000_000)], &[tokens.source]).unwrap();
+    }
 }
 
 #[test]
