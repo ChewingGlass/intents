@@ -90,6 +90,7 @@ pub mod programs;
 pub mod refusal;
 mod result_account;
 mod system;
+pub mod text;
 pub mod token;
 #[cfg(feature = "token2022")]
 pub mod token2022;
