@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/bpf.program.release",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/program.release@^2.1",
   "applies": [
@@ -10,6 +10,11 @@
       "account": "{inputs.program}",
       "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
       "message": "the program is not an upgradeable program"
+    },
+    {
+      "account": "{inputs.buffer}",
+      "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+      "message": "the buffer is not an upgradeable loader buffer"
     },
     {
       "account": "{inputs.idlBuffer}",

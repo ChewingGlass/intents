@@ -289,6 +289,11 @@
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
           "discriminator": "e07479ba44a14fec",
           "message": "the multisig is not a Squads v4 multisig"
+        },
+        {
+          "account": "{accounts.transaction}",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "message": "the transaction is not a Squads v4 transaction"
         }
       ],
       "message": "cancel tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}",
@@ -1463,6 +1468,11 @@
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
           "discriminator": "e07479ba44a14fec",
           "message": "the multisig is not a Squads v4 multisig"
+        },
+        {
+          "account": "{accounts.transaction}",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "message": "the transaction is not a Squads v4 transaction"
         }
       ],
       "message": "reject tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}",

@@ -81,6 +81,11 @@
           "message": "the program is not an upgradeable program"
         },
         {
+          "account": "{inputs.buffer}",
+          "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+          "message": "the buffer is not an upgradeable loader buffer"
+        },
+        {
           "account": "{inputs.idlBuffer}",
           "owner": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S",
           "message": "the IDL buffer is not a Program Metadata buffer"
@@ -148,6 +153,11 @@
           "account": "{inputs.program}",
           "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
           "message": "the program is not an upgradeable program"
+        },
+        {
+          "account": "{inputs.buffer}",
+          "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+          "message": "the buffer is not an upgradeable loader buffer"
         }
       ],
       "message": "upgrade program {inputs.program} to executable with SHA-256 {outputs.executableHash} from buffer {inputs.buffer}; its upgrade authority's verify record names {outputs.repository} at commit {outputs.commit}",

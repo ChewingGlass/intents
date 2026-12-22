@@ -1,15 +1,15 @@
 {
   "chewing.glass/bpf.program.release": {
-    "version": "2.1.0",
-    "sha256": "480a8cb090aff65091b21ebcf33af07925d59641f21e5d86ef9dc3fd32b0eaf7",
+    "version": "2.2.0",
+    "sha256": "bbb9010f1c23adcc6641e098282c7907cd4925953195aedc6c64061584c1913d",
     "implements": "chewing.glass/program.release@^2.1",
-    "facets": "8bc9d19bc4b19414b60417fca2c3169603cde571e29edbcd4029d31256f02ba1"
+    "facets": "d9be377674f1566232e514c2a98b9079100090723412a40da05c3fdc06a3b250"
   },
   "chewing.glass/bpf.program.upgrade": {
-    "version": "2.0.1",
-    "sha256": "67ab0371b63be5d062fc8f4f52122e4ed4161ef4acf808187fb6598c92c7a466",
+    "version": "2.1.0",
+    "sha256": "eae41c7d3b36eec0fe0a64a5fc586b4fcae2c0ff9d626bbcaf22d3ac7430a982",
     "implements": "chewing.glass/program.upgrade@^2",
-    "facets": "66a11d3e2ad7909024ff431134d28c861b42f4d5c69ddc89b2c585261bc8945f"
+    "facets": "d7a3f9910926eb4a3b04753f8bd0761fbd03f16ee5227e4e9670d47247b41127"
   },
   "chewing.glass/bunker.open": {
     "version": "1.0.1",
@@ -1002,10 +1002,10 @@
     "facets": "b8f49c98b41034d3180f4f77bdb6d362aa87c543b2a8f0cc70a5fc56b690358d"
   },
   "chewing.glass/squads.v4.cancel": {
-    "version": "1.0.1",
-    "sha256": "5caac18306ddcf05802b00a342e1294add92b6b5cb3fe99709bc3a0780ea5ef7",
+    "version": "1.1.0",
+    "sha256": "15b91f4a8f3585a932e704d28f17dec5fd3a79a8c8dfb59ef8a9ad13bc506ebe",
     "implements": "chewing.glass/multisig.cancel@^1",
-    "facets": "d7a1bf7e096908ef5f7cd0a0d4a30686c8cd72a52088f36aaf930d75f5c261b7"
+    "facets": "444ef8d87a521936e49cba4fe26c461af3a044fa8bc10155933b718d5acf4ad9"
   },
   "chewing.glass/squads.v4.create": {
     "version": "2.0.4",
@@ -1068,10 +1068,10 @@
     "facets": "fe80f7054d32140863555ae613f49a1fe3ef9fe4ae37b0b6f7cf9138fc41fa5e"
   },
   "chewing.glass/squads.v4.reject": {
-    "version": "1.0.3",
-    "sha256": "e752867056770a037687ce67baf7a5f183ea4078780ef82ab70efaf80eab54e0",
+    "version": "1.1.0",
+    "sha256": "2d834ef94adfa2e2d647e475e1597ab722d489da0c90fb776dfbb2d681f83db2",
     "implements": "chewing.glass/multisig.reject@^1",
-    "facets": "e5c68bba90cfd2250310946acff2807f972017a39dd0c5439e77b8992f0e1c51"
+    "facets": "dea1aad7f31e318d70a61453f37f1f74caae48f5df0a33886964e25bdcebfcff"
   },
   "chewing.glass/squads.v4.state": {
     "version": "1.0.3",
