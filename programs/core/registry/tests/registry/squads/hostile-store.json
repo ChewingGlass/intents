@@ -4,8 +4,8 @@
   "id": "chewing.glass/NAME",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/multisig.propose@^1.5",
-  "message": "propose tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {inputs.expiresAt}][, rent cap {inputs.rentCap} lamports]{inputs.transaction}",
+  "implements": "chewing.glass/INTERFACE",
+  "message": "VERB of {inputs.multisig} as {inputs.member}[, expiry {inputs.expiresAt}][, rent cap {inputs.rentCap} lamports]{inputs.transaction}",
   "recipe": {
     "kind": "program",
     "program": "4nYmBfPS3y66obVLJzRpXZvnj7TjsrLykNj5CWGu4MyS",
@@ -86,7 +86,7 @@
   },
   "storedMessage": {
     "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-    "dataPrefix": "30fa4ea8d0e2dad3",
-    "offset": "10"
+    "dataPrefix": "PREFIX",
+    "offset": "OFFSET"
   }
 }

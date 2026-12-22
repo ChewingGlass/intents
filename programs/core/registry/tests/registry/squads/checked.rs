@@ -100,7 +100,7 @@ pub(super) fn stored_read(setup: &Setup, index: u64) -> Result<Option<StoredRead
 }
 
 /// A borsh `Vec<u8>` from the front of `bytes`, and the bytes after it.
-fn borsh_vec(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+pub(super) fn borsh_vec(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     let (len, rest) = bytes.split_first_chunk::<4>()?;
 
     rest.split_at_checked(usize::try_from(u32::from_le_bytes(*len)).ok()?)

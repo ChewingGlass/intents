@@ -25,8 +25,8 @@ use super::checked::{
 use super::*;
 use crate::svm::send_plan;
 
-/// A `multisig.propose` whose builder, in the test builder's program, returns a Squads call with any data.
-const HOSTILE_PROPOSE: &str = include_str!("hostile-propose.json");
+/// An implementation of [`Storer`], whose builder is the test builder's program.
+const HOSTILE_STORE: &str = include_str!("hostile-store.json");
 /// The test builder has no result account, so a create of more bytes does not fit its return data.
 const RETURNED_CREATE: usize = 900;
 const ANOTHER_RENT_PAYER: &str = "another rent payer";
@@ -56,7 +56,7 @@ fn raw_transfer(setup: &Setup, message: &Compact, lamports: u64) -> CompactInstr
 }
 
 /// Each message that differs from the honest proposal's in its form.
-fn messages_of_another_form(setup: &Setup, honest: &Compact) -> Vec<(&'static str, Compact)> {
+pub(super) fn messages_of_another_form(setup: &Setup, honest: &Compact) -> Vec<(&'static str, Compact)> {
     let data = honest.execute_data().unwrap();
     let args = execute_args(data);
     let [step] = args.steps[..] else { panic!("not one step") };
@@ -193,7 +193,7 @@ fn a_vote_cannot_name_another_intent_that_builds_the_same_instructions() {
 }
 
 /// A static transfer of `amount` from the vault, as a proposal states it.
-fn transfer_text(setup: &Setup, amount: u64) -> String {
+pub(super) fn transfer_text(setup: &Setup, amount: u64) -> String {
     let inputs = format!(
         r#"{{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }}"#,
         setup.vault, setup.to,
@@ -223,42 +223,72 @@ fn stored_message(setup: &Setup, index: u64) -> Result<Compact, Failure> {
         .ok_or_else(|| failure("the proposals differ".to_owned()))
 }
 
-/// The proposal of the transfer of 1 SOL through an approved implementation of `multisig.propose`,
-/// whose builder returns a Squads call with `create` as its instruction data. Each `name` is one
-/// implementation.
-fn hostile_proposal(setup: &mut Setup, member: &Keypair, name: &str, create: &[u8]) -> Result<Plan, Failure> {
-    let len = u32::try_from(create.len()).unwrap().to_le_bytes();
-    let borsh = len.iter().chain(create).map(|byte| format!("{byte:02x}")).collect::<String>();
-    let implementation = HOSTILE_PROPOSE.replace("NAME", name).replace("CREATE", &borsh);
-
-    let mut catalog = catalog(&setup.organization);
-    catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
-    catalog.compile_implementation(definitions::SYSTEM_TRANSFER).map_err(report)?;
-    catalog.compile_interface(definitions::MULTISIG_PROPOSE).map_err(report)?;
-    let document = catalog.compile_implementation(&implementation).map_err(report)?.bytes.clone();
-    publish_propose(setup, name, &document)?;
-
-    let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.propose@^1",
-             "implementation": "chewing.glass/{name}@^1",
-             "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{NEXT_INDEX}",
-                          "transaction": {} }} }}"#,
-        setup.voter,
-        setup.multisig,
-        transfer_text(setup, SOL),
-    );
-    let documents = Documents::from_compiled(catalog.compile_intent(&intent).map_err(report)?, &member.pubkey());
-
-    prepare_for_voter(setup, &documents, &[])
+/// An interface that stores an `execute`, and the Squads call whose message the registry reads.
+pub(super) struct Storer {
+    pub(super) interface: &'static str,
+    pub(super) range: &'static str,
+    /// The template's action and its transaction.
+    pub(super) verb: &'static str,
+    pub(super) discriminator: [u8; 8],
+    pub(super) message_offset: u8,
+    /// The inputs that only this interface has, as JSON members, each after a comma.
+    pub(super) inputs: &'static str,
 }
 
-fn publish_propose(setup: &mut Setup, name: &str, document: &[u8]) -> Result<(), Failure> {
-    let organization = &setup.organization;
-    let interface = organization.index(DocumentKind::Interface, "multisig.propose");
-    organization.publish(&mut setup.svm, name, document, Some(interface))?;
-    let approval = organization.approval(&interface, &organization.index(DocumentKind::Implementation, name));
+const PROPOSE: Storer = Storer {
+    interface: "multisig.propose",
+    range: "^1.5",
+    verb: "propose tx {inputs.transactionIndex}",
+    discriminator: [0x30, 0xfa, 0x4e, 0xa8, 0xd0, 0xe2, 0xda, 0xd3],
+    message_offset: 10,
+    inputs: "",
+};
 
-    organization.approve(&mut setup.svm, &approval, &DocumentTarget::of(document)?.version)
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+impl Storer {
+    /// The transfer of 1 SOL through an approved implementation of the interface, whose builder
+    /// returns a Squads call with `create` as its instruction data. Each `name` is one implementation.
+    pub(super) fn plan(&self, setup: &mut Setup, member: &Keypair, name: &str, create: &[u8]) -> Result<Plan, Failure> {
+        let len = u32::try_from(create.len()).unwrap().to_le_bytes();
+        let implementation = HOSTILE_STORE
+            .replace("NAME", name)
+            .replace("INTERFACE", &format!("{}@{}", self.interface, self.range))
+            .replace("VERB", self.verb)
+            .replace("CREATE", &hex(&[&len[..], create].concat()))
+            .replace("PREFIX", &hex(&self.discriminator))
+            .replace("OFFSET", &self.message_offset.to_string());
+
+        let mut catalog = catalog(&setup.organization);
+        catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
+        catalog.compile_implementation(definitions::SYSTEM_TRANSFER).map_err(report)?;
+        catalog.compile_interface(&read(&format!("interfaces/{}", self.interface))?).map_err(report)?;
+        let document = catalog.compile_implementation(&implementation).map_err(report)?.bytes.clone();
+        self.publish(setup, name, &document)?;
+
+        let inputs = format!(
+            r#"{{ "member": "{}", "multisig": "{}", "transactionIndex": "{NEXT_INDEX}", "transaction": {}{} }}"#,
+            setup.voter,
+            setup.multisig,
+            transfer_text(setup, SOL),
+            self.inputs,
+        );
+        let intent = crate::intents::intent_text(self.interface, name, &inputs);
+        let documents = Documents::from_compiled(catalog.compile_intent(&intent).map_err(report)?, &member.pubkey());
+
+        prepare_for_voter(setup, &documents, &[])
+    }
+
+    fn publish(&self, setup: &mut Setup, name: &str, document: &[u8]) -> Result<(), Failure> {
+        let organization = &setup.organization;
+        let interface = organization.index(DocumentKind::Interface, self.interface);
+        organization.publish(&mut setup.svm, name, document, Some(interface))?;
+        let approval = organization.approval(&interface, &organization.index(DocumentKind::Implementation, name));
+
+        organization.approve(&mut setup.svm, &approval, &DocumentTarget::of(document)?.version)
+    }
 }
 
 /// The instruction data of `vault_transaction_create` for `message`.
@@ -271,21 +301,25 @@ fn create_data(setup: &Setup, message: &Compact) -> Vec<u8> {
     stored.create_encoded(&encoded, 0).unwrap()[0].data.clone()
 }
 
-/// The registry reads the message that a proposal's builder returns, so a proposal that stores
-/// another message than the `execute` of its intent fails before Squads runs. The same call with the
-/// honest message reaches Squads, which refuses its accounts.
-#[test]
-fn a_proposal_whose_builder_stores_another_message_is_refused() {
-    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    let honest = Compact::of_plan(&propose_plan(&setup, &member.pubkey()).unwrap()).unwrap();
+/// The registry reads the message that the builder of `storer` returns, so an intent that stores
+/// another message than the `execute` that it states fails before Squads runs. The same call with the
+/// honest message reaches Squads, which refuses its accounts. `call` gives the data of the Squads
+/// call for a message.
+pub(super) fn assert_only_the_stated_message_is_stored(
+    setup: &mut Setup,
+    member: &Keypair,
+    storer: &Storer,
+    honest: &Compact,
+    call: impl Fn(&Setup, &Compact) -> Vec<u8>,
+) {
     let mut data = honest.execute_data().unwrap().to_vec();
     assert_eq!(replace_all(&mut data, &SOL.to_le_bytes(), &(2 * SOL).to_le_bytes()), 1);
 
-    let other_forms = messages_of_another_form(&setup, &honest);
+    let other_forms = messages_of_another_form(setup, honest);
     let other_forms = other_forms.into_iter().filter(|(form, _)| *form != ANOTHER_RENT_PAYER);
     let hostile: Vec<(&str, Vec<u8>)> = other_forms
         .chain([("other arguments", honest.with_data(data))])
-        .map(|(form, message)| (form, create_data(&setup, &message)))
+        .map(|(form, message)| (form, call(setup, &message)))
         .chain([("a call that stores no message", vec![0; 16])])
         .filter(|(_, create)| create.len() <= RETURNED_CREATE)
         .collect();
@@ -293,13 +327,21 @@ fn a_proposal_whose_builder_stores_another_message_is_refused() {
     assert!(hostile.len() > 6, "{}", hostile.len());
 
     for (at, (form, create)) in hostile.iter().enumerate() {
-        let refused = hostile_proposal(&mut setup, &member, &format!("hostile{at}"), create).unwrap_err();
+        let refused = storer.plan(setup, member, &format!("hostile{at}"), create).unwrap_err();
         assert!(refused.is(RegistryError::WrongStoredMessage), "{form}: {refused}");
     }
 
-    let create = create_data(&setup, &honest);
-    let reached = hostile_proposal(&mut setup, &member, "honest", &create).unwrap_err();
+    let create = call(setup, honest);
+    let reached = storer.plan(setup, member, "honest", &create).unwrap_err();
     assert!(failed_in(&reached, &solana(&squads::SQUADS_PROGRAM)), "{reached}");
+}
+
+#[test]
+fn a_proposal_whose_builder_stores_another_message_is_refused() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    let honest = Compact::of_plan(&propose_plan(&setup, &member.pubkey()).unwrap()).unwrap();
+
+    assert_only_the_stated_message_is_stored(&mut setup, &member, &PROPOSE, &honest, create_data);
 }
 
 /// Squads passes an index account as writable. `execute` gives each account of the transfer the role

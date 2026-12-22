@@ -140,7 +140,7 @@ fn a_proposal_of_a_vote_in_another_multisig_is_refused() {
 }
 
 /// The rejection by the vault of a transaction of another multisig, as a proposal states it.
-fn vote_of_the_vault(setup: &mut Setup) -> Result<String, Failure> {
+pub(super) fn vote_of_the_vault(setup: &mut Setup) -> Result<String, Failure> {
     let proposer = setup.proposer.insecure_clone();
     let vault = squads::Member { key: spec_address(&setup.vault), permissions: VOTE };
     let multisig = create_multisig(&mut setup.svm, &proposer, vault, &setup.treasury)?;

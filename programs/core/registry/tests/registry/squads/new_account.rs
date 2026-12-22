@@ -23,7 +23,7 @@ use crate::vector as fixture;
 
 /// A transfer to the new account, then an assign of it to `owner`. Both need the new account's
 /// signature, and neither fails when the account holds lamports already.
-const ACCOUNT_CREATE: &str = r#"{
+pub(super) const ACCOUNT_CREATE: &str = r#"{
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/account.create",
@@ -43,7 +43,7 @@ const ACCOUNT_CREATE: &str = r#"{
   ]
 }"#;
 
-const SYSTEM_ACCOUNT_CREATE: &str = r#"{
+pub(super) const SYSTEM_ACCOUNT_CREATE: &str = r#"{
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/system.account.create",
@@ -71,12 +71,12 @@ const SYSTEM_ACCOUNT_CREATE: &str = r#"{
   ]
 }"#;
 
-const LAMPORTS: u64 = 1_000_000;
+pub(super) const LAMPORTS: u64 = 1_000_000;
 /// Any program: the new account holds no data, so its owner reads nothing.
-const OWNER: Address = Address::new_from_array([7; 32]);
+pub(super) const OWNER: Address = Address::new_from_array([7; 32]);
 
 /// Publishes `account.create` with its System implementation, approved.
-fn publish_account_create(setup: &mut Setup) -> Result<(), Failure> {
+pub(super) fn publish_account_create(setup: &mut Setup) -> Result<(), Failure> {
     let mut catalog = catalog(&setup.organization);
     let interface = catalog.compile_interface(ACCOUNT_CREATE).map_err(report)?.bytes.clone();
     let implementation = catalog.compile_implementation(SYSTEM_ACCOUNT_CREATE).map_err(report)?.bytes.clone();
@@ -86,7 +86,7 @@ fn publish_account_create(setup: &mut Setup) -> Result<(), Failure> {
     setup.organization.publish_approved(&mut setup.svm, &interface, &implementation)
 }
 
-fn account_inputs(payer: &Address, account: &Address, owner: &Address) -> String {
+pub(super) fn account_inputs(payer: &Address, account: &Address, owner: &Address) -> String {
     format!(r#"{{ "payer": "{payer}", "account": "{account}", "lamports": "{LAMPORTS}", "owner": "{owner}" }}"#)
 }
 
@@ -129,7 +129,7 @@ fn proposed_account(setup: &Setup) -> Result<Address, Failure> {
     ephemeral_signer(setup, NEXT_INDEX)
 }
 
-fn ephemeral_signer(setup: &Setup, index: u64) -> Result<Address, Failure> {
+pub(super) fn ephemeral_signer(setup: &Setup, index: u64) -> Result<Address, Failure> {
     let transaction = transaction_address(&spec_address(&setup.multisig), index).map_err(failure)?;
 
     Ok(solana(&ephemeral_signer_address(&transaction, 0).map_err(failure)?))

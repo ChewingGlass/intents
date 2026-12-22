@@ -7,6 +7,8 @@
 mod administration;
 mod approve;
 mod attacks;
+mod batch;
+mod batch_attacks;
 mod checked;
 mod config;
 mod execute;
@@ -18,6 +20,7 @@ mod lookup;
 mod measure;
 mod new_account;
 mod propose;
+mod raw_batch;
 mod release;
 mod scope;
 pub(crate) mod token2022;
@@ -54,7 +57,10 @@ const PROGRAM_CONFIG_DISCRIMINATOR: [u8; 8] = [0xc4, 0xd2, 0x5a, 0xe7, 0x90, 0x9
 /// The status of a proposal follows its multisig and its transaction index.
 const PROPOSAL_STATUS: usize = 8 + 32 + 8;
 pub(crate) const ACTIVE: u8 = 1;
+const REJECTED: u8 = 2;
 const APPROVED: u8 = 3;
+const EXECUTED: u8 = 5;
+const CANCELLED: u8 = 6;
 /// The index of the vault transaction that the setup stores. A proposal takes the next one.
 const TRANSACTION_INDEX: u64 = 1;
 pub(crate) const NEXT_INDEX: u64 = 2;
@@ -248,7 +254,7 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
 
             let version = DocumentTarget::of(&document)?.version;
             let approval = organization.approval(&interface_index, &implementation_index);
-            if implementation == definitions::SQUADS_V4_EXECUTE {
+            if PINNED.contains(&name.as_str()) {
                 organization.pin_builder(svm, &approval, &published, &version, &squads_builder::ID)?;
             }
 
@@ -260,8 +266,8 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
 }
 
 /// The interfaces that the tests read from the definitions, with their Squads implementations: the
-/// config changes, the rejection and the cancellation.
-const FILED_PAIRS: [(&str, &str); 10] = [
+/// config changes, the rejection, the cancellation and the batches.
+const FILED_PAIRS: [(&str, &str); 15] = [
     ("labels.add", "intents.labels.add"),
     ("labels.remove", "intents.labels.remove"),
     ("multisig.reject", "squads.v4.reject"),
@@ -272,7 +278,15 @@ const FILED_PAIRS: [(&str, &str); 10] = [
     ("multisig.proposeRemoveMember", "squads.v4.proposeRemoveMember"),
     ("multisig.proposeThreshold", "squads.v4.proposeThreshold"),
     ("multisig.proposeTimeLock", "squads.v4.proposeTimeLock"),
+    ("multisig.createBatch", "squads.v4.createBatch"),
+    ("multisig.addToBatch", "squads.v4.addToBatch"),
+    ("multisig.activateBatch", "squads.v4.activateBatch"),
+    ("multisig.approveBatch", "squads.v4.approveBatch"),
+    ("multisig.executeBatch", "squads.v4.executeBatch"),
 ];
+
+/// The implementations that run as a direct op, so the organization pins their builder.
+const PINNED: [&str; 2] = ["squads.v4.execute", "squads.v4.executeBatch"];
 
 /// How the vault's transfer is built: by the static `system.token.transfer`, by the test builder,
 /// whose first round asks for an extra account, or by an endpoint. The overdrawn transfer sends 2 SOL
