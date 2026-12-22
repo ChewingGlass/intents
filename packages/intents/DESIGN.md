@@ -827,7 +827,8 @@ one operation:
    refuses a message whose values can run together, and one that leaves out an input that can change
    the transaction. The lint reads sample texts of each implementation back (4.1, rules 2 to 4).
 2. The fee payer and the rent payer show when they are not the signer (4.1, note 1).
-3. The interface version follows from the implementation line and the interface's head (4.10).
+3. The interface version follows from the implementation line, the interface's head, and the
+   interface versions that are not removed (4.10).
 4. A builder value that shapes the instructions is rebuilt from the chain, or the text prints it,
    such as a Whirlpool deposit's plan price.
 5. The relay fee is one SOL transfer from the vault to the fee payer that the text names.
@@ -1766,20 +1767,28 @@ vote of one kind, and a cancellation that the proposal account has no room for.
 | `narrowOnly` | `scope.widen`, a longer maximum message age, a shorter loosening delay, `scope.removeGuard` and `scope.follow`. It permits `scope.addGuard`. |
 | `frozen` | Every change except `scope.setAuthority` and `scope.cancelChange` |
 
+Under each lock, a new authority waits for the loosening delay. The owner of a frozen scope can thus
+cancel a handover that they did not intend.
+
 A cancel does not read the entries. An owner under a frozen scope with no entries can cancel its
 unsent texts.
 
 **Loosening delay.** The scope header holds a loosening delay in hours, which only the scope's
 authority sets with `scope.setLoosenDelay`. A longer delay applies at once. While the delay is above
 zero, a loosening of an editable scope waits: a widening, a longer maximum message age, a removed
-guard, a change of the followed scope, a shorter delay, and a new authority, which could cancel the
-owner's pending changes. The first run of the change records its digest and ready time
-in the scope's pending account, `["scope_change", scope]`. A second run of the same change at or
-after the ready time applies it, and an earlier run refuses. `scope.cancelChange` clears the pending
-change, and a different loosening replaces it. A tightening applies at once. The authority pays the
-pending account's rent when it sets a delay, so a loosening moves no lamports. The scope guard
-narrows only the config that a delayed scope's guard names. A wider config waits for a removed
-guard. A new scope has no delay.
+guard, a change of the followed scope, and a shorter delay. A new authority waits under every lock,
+because it could cancel the owner's pending changes. The first run of the change records its digest
+and ready time in the scope's pending account, `["scope_change", scope]`. A second run of the same
+change at or after the ready time applies it, and an earlier run refuses. `scope.cancelChange`
+clears the pending change, and a different loosening replaces it. A loosening delay that applies
+also clears it, so a longer delay cannot make an expired change ready again. A tightening applies at
+once. The authority pays the pending account's rent when it sets a delay, so a loosening moves no
+lamports. The scope guard narrows only the config that a delayed scope's guard names. A wider config
+waits for a removed guard. A new scope has no delay.
+
+The delay of a scope covers only changes to that scope. A scope that follows another one takes the
+rules of the followed scope, and only the followed scope's delay and authority control their
+loosening.
 
 **Threat model.** This is a Critical change under SDLC §2. The full table and the tests are in the
 [plan](research/vector-text-verifiers.md#threats-specific-to-scopes).
@@ -1796,6 +1805,8 @@ guard. A new scope has no delay.
 | A limit on an amount ignores the mint | An ordered amount limit requires an `==` limit on its mint |
 | A guarded account drops its guard | `narrowOnly` and `frozen` refuse to remove a guard |
 | One owner text loosens an editable scope | A loosening waits for the scope's delay, and the authority can cancel it |
+| A scope is locked first, to give its authority away with no delay | A new authority waits for the delay under every lock |
+| The followed scope loosens under a scope with a delay | Accepted. The follower's delay does not cover it. The followed scope sets its own delay. |
 
 #### 4.7.3 Bunker admin intents
 
@@ -1814,7 +1825,7 @@ Every change to a bunker is an intent that the owner signs and that the current 
 | `scope.setLock` | `chewing.glass/intents.scope.setLock` | The authority | Moves the lock to a stricter value |
 | `scope.setAuthority` | `chewing.glass/intents.scope.setAuthority` | The authority | The authority |
 | `scope.setLoosenDelay` | `chewing.glass/intents.scope.setLoosenDelay` | The authority | The loosening delay |
-| `scope.cancelChange` | `chewing.glass/intents.scope.cancelChange` | The authority | Clears the pending loosening |
+| `scope.cancelChange` | `chewing.glass/intents.scope.cancelChange` | The authority | Clears the pending loosening or new authority |
 | `guard.schedule` | `chewing.glass/intents.guard.schedule` | System wallet | Starts the delay of an intent digest (4.7.5) |
 | `vector.migrate` | `vector.account.migrate`, `vector.account.migrateOwn` | Vector account | A new key, scope, index or verifier. `migrateOwn` applies when `scope` is absent. |
 | `vector.close`, `vector.closeNonce` | `vector.account.close`, `vector.account.closeNonce` | Vector account | Closes the account or a nonce account |
@@ -1948,8 +1959,8 @@ An implementation binds its interface's inputs and outputs by position, so a lat
 major keeps each input, output, landed output, and postcondition of the version below it at its
 position, and adds only optional inputs, landed outputs, and postconditions.
 `intents_spec::check_minor_successor` owns the rule. `publish` checks a new interface version
-against the live versions on each side of it in its major, and the compiler checks it against the
-catalog.
+against the versions on each side of it in its major, which must be live (4.10), and the compiler
+checks it against the catalog.
 
 **Spec version.** Each document states `"spec": "intents@1"`, and its header holds the version
 byte `1`. A reader refuses any other version, so a document has one encoding. The message names no
@@ -2263,9 +2274,15 @@ pub struct VersionIndexV1 {
    `approve_new_versions` trusts the implementation's publisher to ship later versions with no new
    review. This is an accepted authority.
 5. A range resolves to the highest version that is not above the head. A version above the head is
-   reachable only by its exact version, so a publisher can test before it moves the head.
+   reachable only by its exact version, so a publisher can test before it moves the head. A range
+   skips a removed version.
 6. `remove` closes a version account and keeps its entry, and `publish` refuses a version that
-   exists. So an id names one document forever.
+   exists. So an id names one document forever. `publish` also refuses an interface version when
+   the version below or above it in its major is removed, because no document is left to compare it
+   with. Each version of a major was thus compared with its neighbours, so all versions of the major,
+   live or removed, keep one layout (4.8). Implementations and the limits of scopes rely on that
+   layout, and a removal stops neither. To replace 1.1.0, a publisher publishes 1.1.1 and then removes
+   1.1.0. After a removal with no later version in the major, the next version is a new major.
 7. The first version of a name creates its index. Only the organization authority publishes it,
    and the new index's authorities are the organization authority. An implementation's index links
    to the interface index that `publish` checked against its `implements`, and the link never
