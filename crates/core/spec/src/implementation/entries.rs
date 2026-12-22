@@ -31,9 +31,9 @@ wire_code! {
 }
 
 impl RecipeKind {
-    /// The trust tier of `DESIGN.md`, 4.16: 1 when `begin_intent` rebuilds the instructions, 2 when
+    /// The trust tier of `DESIGN.md`, 4.16: 1 when `execute` builds the instructions, 2 when
     /// only the assertions bound them, and 3 when only a simulation checks them. A shielded spend is 2:
-    /// `begin_intent` limits it to the pool, and the assertions bound its public effects. A read proves
+    /// `execute` limits it to the pool, and the assertions bound its public effects. A read proves
     /// nothing onchain, so its tier says only whom it trusts: the registry, or an operator.
     pub fn tier(self) -> u8 {
         match self {

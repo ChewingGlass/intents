@@ -113,7 +113,7 @@ fn a_token_2022_delegate_approval_counts_its_allowance() {
     assert_eq!(funded.source_bytes(DELEGATED_AMOUNT), 1_000_000u64.to_le_bytes());
 }
 
-/// Rule 3 keeps the close authority of a signer's token account, so `end_intent` refuses the change
+/// Rule 3 keeps the close authority of a signer's token account, so `execute` refuses the change
 /// before the guard measures it. The guard's own count of this loss has a unit test in `holdings.rs`.
 #[test]
 fn a_token_2022_close_authority_change_does_not_land() {

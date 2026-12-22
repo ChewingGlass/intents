@@ -45,7 +45,7 @@ pub struct GuardedAccount<'a> {
 /// Which guards a snapshot holds.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Scope {
-    /// Every guard, which `begin_intent` writes.
+    /// Every guard, which `execute` evaluates.
     Every,
     /// The guards of rule 3 alone: the authorities of each native kind, the supply of each mint of
     /// a kept key, and the accounts that held nothing. A token guard keeps the identity and the

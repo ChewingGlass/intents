@@ -25,8 +25,7 @@ pub struct Guard<'g, 'a> {
 }
 
 impl Guard<'_, '_> {
-    /// The snapshot of the guards with the values that they compare against, which
-    /// `begin_intent` writes.
+    /// The snapshot of the guards with the values that they compare against.
     pub fn snapshot(&self) -> Result<Snapshot, GuardError> {
         let conditions = self.recipe.onchain_conditions(self.outputs)?.collect::<Result<Vec<_>, _>>()?;
 
@@ -34,7 +33,7 @@ impl Guard<'_, '_> {
     }
 
     /// Fails unless every guard holds from `self.accounts` to `after`, the same accounts after the
-    /// span. It evaluates the snapshot as `end_intent` does.
+    /// span. It evaluates the snapshot as `execute` does.
     #[cfg(not(target_os = "solana"))]
     pub fn holds(&self, after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
         self.snapshot()?.holds(after)
@@ -42,7 +41,7 @@ impl Guard<'_, '_> {
 
     /// Fails unless the guards of rule 3 hold from `self.accounts` to `after`: the authorities of
     /// each native kind, the supply of each mint of a kept key, and the accounts that held nothing.
-    /// The planner checks a simulation with it, as `end_intent` checks the chain, because its
+    /// The planner checks a simulation with it, as `execute` checks the chain, because its
     /// own check of the amounts reads the fee that the simulation charged.
     #[cfg(not(target_os = "solana"))]
     pub fn authorities_hold(&self, after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {

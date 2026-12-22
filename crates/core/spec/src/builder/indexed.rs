@@ -1,10 +1,10 @@
-//! Instructions passed as data to `begin_inner_intent` and run by the program that calls it (`DESIGN.md`,
-//! 4.7). Each account is an index into the accounts of the instruction that carries them, so an
-//! address costs one byte of the transaction, or none in a lookup table.
+//! Instructions that travel as data: a builder's result, the `supplied` instructions of `execute`, and
+//! the calls of `check_render_v1` and `check_direct_v1`. Each account is an index into the accounts
+//! of the instruction that carries them, so an address costs one byte of the
+//! transaction, or none in a lookup table.
 //!
 //! The layout is a count, then for each instruction an [`IndexedHeaderV1`], `num_accounts`
-//! entries of [`IndexedMetaV1`], and `data_len` bytes of data. `begin_inner_intent` expands it into the
-//! builder's instruction section to compare it with the builder's hash.
+//! entries of [`IndexedMetaV1`], and `data_len` bytes of data.
 
 use bytemuck::{Pod, Zeroable};
 

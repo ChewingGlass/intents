@@ -123,7 +123,7 @@ impl Organization {
         Ok(MeasuredPublish { version: publication.version, units })
     }
 
-    /// Publishes an interface version and makes it the head. `begin_intent` takes only the interface
+    /// Publishes an interface version and makes it the head. `execute` takes only the interface
     /// version that an implementation's range resolves to under the head.
     pub fn publish_head(&self, svm: &mut LiteSVM, name: &str, document: &[u8]) -> Result<Address, Failure> {
         let version = self.publish(svm, name, document, None)?;

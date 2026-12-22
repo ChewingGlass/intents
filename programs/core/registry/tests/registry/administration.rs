@@ -403,11 +403,11 @@ fn the_update_authority_publishes_a_buffer_that_the_message_names() {
 }
 
 /// The writer changes the buffer after the plan. The builder reads other bytes under
-/// `begin_intent`, so the publish fails and the version stays unpublished. The new version has
+/// `execute`, so the publish fails and the version stays unpublished. The new version has
 /// another version address, which the plan does not pass, or a bump that differs from the stated
-/// bump. The builder then refuses before `begin_intent` compares the outputs.
+/// bump. The builder then refuses before `execute` compares the outputs.
 #[test]
-fn begin_intent_refuses_a_publish_after_the_buffer_changed() {
+fn execute_refuses_a_publish_after_the_buffer_changed() {
     const MISSING_ACCOUNTS: u32 = 0x5d1b_0003;
     const WRONG_BUMPS: u32 = 0x5d1b_0007;
     let mut setup = setup().unwrap();
@@ -510,10 +510,10 @@ fn the_registry_refuses_a_signer_that_is_not_the_authority() {
     assert!(refused.is(registry::RegistryError::WrongAuthority), "{refused}");
 }
 
-/// The authority approves 2.2.0 by hand after the plan. The builder refuses under `begin_intent`,
+/// The authority approves 2.2.0 by hand after the plan. The builder refuses under `execute`,
 /// because the version is approved already.
 #[test]
-fn begin_intent_refuses_an_approval_after_the_state_changed() {
+fn execute_refuses_an_approval_after_the_state_changed() {
     let mut setup = setup().unwrap();
     let plan = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.2.0")).unwrap();
 
@@ -525,7 +525,7 @@ fn begin_intent_refuses_an_approval_after_the_state_changed() {
 }
 
 #[test]
-fn the_pause_authority_pauses_a_definition_and_begin_intent_refuses_it() -> Result<(), Failure> {
+fn the_pause_authority_pauses_a_definition_and_execute_refuses_it() -> Result<(), Failure> {
     let mut setup = setup()?;
     let admin = pause_admin();
     let pauser = setup.organization.authority.insecure_clone();

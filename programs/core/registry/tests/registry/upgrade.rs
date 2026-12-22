@@ -326,7 +326,7 @@ fn the_authority_upgrades_a_program_to_the_executable_that_the_message_names() {
     assert_eq!(&data[PROGRAM_DATA_HEADER..PROGRAM_DATA_HEADER + NEW_EXECUTABLE.len()], NEW_EXECUTABLE);
 }
 
-/// One builder emits the upgrade and the IDL set, so one `begin_intent` covers both, and the
+/// One builder emits the upgrade and the IDL set, so one `execute` covers both, and the
 /// message names both hashes.
 #[test]
 fn one_intent_upgrades_a_program_and_sets_its_idl() {

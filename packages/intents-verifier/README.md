@@ -2,7 +2,7 @@
 
 Verifies an intents transaction for its signer, before it signs. It renders the plan message
 that the transaction proves, and refuses it unless that is the message that the plan shows and
-every instruction is in a `begin_intent` segment.
+no instruction is outside a checked `execute`.
 
 The package runs the Rust verifier of `crates/sdk/verifier-wasm` as WebAssembly. Registry signing
 review reads the registry and the other verification accounts from two independently operated RPC
@@ -43,7 +43,7 @@ In Node, pass the bytes of `verifier.wasm` to `Verifier.load`, because `fetch` d
 `Verifier.step` runs one step with no IO, for a caller that reads accounts its own way.
 
 The verifier takes a message of any version: legacy, v0, or v1. A provider's signed transaction has
-no `begin_intent`, so the verifier proves none of its instructions.
+no `execute`, so the verifier proves none of its instructions.
 
 ## Build
 

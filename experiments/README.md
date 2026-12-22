@@ -1,9 +1,9 @@
 # Experiments
 
 An experiment is code that is not part of the protocol, its SDK or its tooling. It can depend on
-the core crates, the SDK and the tooling, by path or at a pinned revision. Nothing outside `experiments/` depends on it. No
-workspace of the repository holds it, so `ship`, the CI and the root `just` recipes do not build
-or test it.
+the core crates, the SDK and the tooling, by path or at a pinned revision. Nothing outside
+`experiments/` depends on it. No workspace of the repository holds it, so `ship`, the CI and the root
+`just` recipes do not build or test it.
 
 ## `private-bunker`: the private bunker and the private Earn spike
 

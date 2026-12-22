@@ -119,15 +119,14 @@ nothing on a real cluster.
 - Interface: the selected interface, its authorities and versions, and its document as the registry holds it.
 - Implementation: the selected implementation, its versions, and its document as the registry holds it.
 
-"Try to break it" holds the attacks. "Tamper with the transaction" makes the service change one byte
-of a built instruction. The verifier still proves the plan's message, because it reads only
-`begin_intent`, and `begin_intent` refuses the transaction when the wallet sends it.
+"Try to break it" holds the attacks. "Tamper with the transaction" makes the service change the last
+byte of the `execute` data. The registry refuses the transaction.
 
 The Ondo implementations route through the Jupiter wrapper, at tier 2. Their side panel has a switch that
 makes the wrapper also approve an attacker, which the segment's assertions refuse. The test
-provider's implementation returns a transaction that the provider signed, at tier 3. Turn both onchain
-checks off to accept it. The browser's verifier proves none of its instructions, because no
-`begin_intent` holds them. Hastra's implementations show the request interfaces, which settle later.
+provider's implementation returns a transaction that the provider signed, at tier 3. The playground
+plans it with `"delivery": "builtOnly"`. The browser's verifier proves none of its instructions, because no
+`execute` holds them. Hastra's implementations show the request interfaces, which settle later.
 
 A builder cannot name its rent payer as one of its own accounts yet, so a wallet that deposits into
 a vault cannot also pay the fee. The playground defaults the fee payer to `alice` for that reason.

@@ -22,7 +22,7 @@ tools. The protocol design is in [DESIGN.md](packages/intents/DESIGN.md).
 | `experiments/` | Code outside the protocol, in workspaces of its own (see its README) |
 
 `programs/` is a Cargo workspace of its own. It also holds `crates/core/accounts`, `crates/core/builder`,
-`crates/core/inner-intent`, `crates/core/vector-text`, and `crates/testing/program-testing`. The
+and `crates/testing/program-testing`. The
 root Cargo workspace holds the other crates and `tooling/`. The audit scope is
 `programs/core/`, `crates/core/`, and the verifier: `crates/sdk/verifier-wasm` and the code that
 it links.
@@ -60,11 +60,11 @@ node devnet/start.mjs --doppler
 | `test-provider` | Controllers extract typed deposits and formats. The provider builds and signs transactions. |
 | `verifier-wasm` | `abi.rs` owns exported functions and memory. `verification.rs` runs verification steps. |
 | `program-testing` | Documents, preparation, fixtures, simulation, verification, sending, and landed outputs are separate. |
-| `vector-text` | The transaction shape, the spans, the Vector accounts, the message age, the scope rules and the Vector text are separate. The verifiers read bytes through it and call no program from it. |
+| `vector-text` | The transaction shape, the calls, the Vector accounts, the message age, the scope rules and the Vector text are separate. The verifiers read bytes through it and call no program from it. |
 | `service` | See the [service source guide](tooling/service/README.md). |
 
 The other packages already separate their subjects or contain one small subject:
-`builder`, `check-call`, `engine`, `guards`, `inner-intent`,
+`builder`, `check-call`, `engine`, `guards`,
 `registry-client`, `render`, and `spec`.
 The binary readers retain their existing views and allocation rules.
 
@@ -90,31 +90,20 @@ Both sizes are pinned. Its 48-byte account format remains the same.
 
 ## Intent endpoints
 
-The registry has three intent endpoints. `execute` builds the instructions of each step and runs
-them by CPI. It keeps the guards of a step in memory and evaluates them after the step.
-`begin_inner_intent` checks instructions that a program passes as data and runs by CPI.
-`end_intent` evaluates the guards after the span and closes the scratch account to its payer.
+`execute` builds the instructions of each step and runs them by CPI. It keeps the guards of a step in
+memory and evaluates them after the step. `check_render_v1` and `check_direct_v1` serve a program that
+authorizes text: they render the text of the calls and compare it with the stated text. The first one
+takes an `execute`, and the second one takes the calls of a direct op.
 
-`begin_inner_intent` creates the intent scratch account at a new account that signs, and writes the
-guards there. The registry writes no text there (`spec::scratch`).
+The registry verifies no signature. A text verifier (`programs/core/text-ed25519`,
+`programs/core/text-mldsa44`) calls one of the two checks, adds the network and nonce lines, and verifies
+the owner's signature.
 
-The registry verifies no signature. The bunker reads the text from the scratch account that it
-passed to `begin_inner_intent`, adds its suffix, and verifies the owner's signature by the owner kind
-in its state. Its one `execute` takes an optional relay fee. `open` verifies the owner's signature
-of an open text that names the bunker, the vault and the network (`bunker_open_text`), by the kind
-in its args. The bunker is at the address of a one-time create key, so the signature is what binds
-the owner to the bunker and to the owner's key account.
-
-An ML-DSA-44 signature is 2,420 bytes, so a large execute and its signature can exceed the 4,096
-bytes of a v1 transaction. `check-call` measures the signed transaction, and when it does not fit,
-the fee payer first writes the signature to its signature buffer for the bunker
-(`write_signature_buffer`). The execute then names the buffer in place of the signature, reads it,
-and closes it to the fee payer. Only the writer can use or close its buffer, so a buffer gives no
-other account any power. The buffer path is in `programs/bunker/src/signature_source.rs`,
-`instructions/signature_buffer.rs` and `check-call`'s `bunker/signature_buffer.rs`.
-
-The planner and `check-call` write only these endpoints. History also reads the registry's earlier
-calls (`LEGACY_REGISTRY_CALLS` in the planner), because a landed transaction does not change.
+An ML-DSA-44 signature is 2,420 bytes, so a transaction and its signature can exceed the 4,096 bytes of
+a v1 transaction. When it does not fit, a writer first
+puts the signature in a signature buffer of `text-mldsa44` (`write_signature_buffer`), and `Verify` reads
+the buffer. A separate transaction closes it (`close_signature_buffer`). Only the writer can change or
+close its buffer, so a buffer gives no other account any power.
 
 ## Checks
 

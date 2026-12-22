@@ -1,7 +1,6 @@
 //! The lamports that each relayed Vector shape takes from the relayer that pays its fee. The
-//! relayer's net loss is the network fee less the relay fee: `end_intent` returns the rent of the
-//! intent scratch account in the same transaction. Kora's `max_allowed_lamports` counts more: the
-//! fee and each System transfer or create that the fee payer funds, with no credit for that return.
+//! relayer's net loss is the network fee less the relay fee. Kora's `max_allowed_lamports` counts more:
+//! the fee and each System transfer or create that the fee payer funds, with no credit for a return.
 //! Each measured count must stay under [`KORA_CAP`], which `devnet/kora.toml` sets. A token
 //! transfer is not measured: its recipe names the rent payer in an associated token account
 //! create, so the gateway refuses it.

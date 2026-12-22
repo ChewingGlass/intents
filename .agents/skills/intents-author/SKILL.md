@@ -246,8 +246,8 @@ their commands directly when `just` is not installed.
    owner's balances show only the operation.
 5. Read the balances after each send, and compare them with the message.
 6. Show the refusals. A bad input fails at `prepare`, in the builder or the simulation. To see the
-   chain refuse, change state with a cheatcode between `prepare` and `send`. Then `begin_intent`
-   or `end_intent` refuses it.
+   chain refuse, change state with a cheatcode between `prepare` and `send`. Then `execute`
+   refuses it.
 
 The surfnet reads each mainnet account on first use, and keeps that copy. Its clock can lag
 mainnet. A program that works in rounds or epochs can need state that you set with

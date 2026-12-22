@@ -1,6 +1,6 @@
 //! The intent: the interface and implementation versions, and one value for each input
 //! of the interface and of the implementation. [`IntentDoc`] is the spec of the stored form.
-//! `begin_intent` takes these bytes as its instruction data.
+//! A step of `execute` holds these bytes.
 
 mod view;
 

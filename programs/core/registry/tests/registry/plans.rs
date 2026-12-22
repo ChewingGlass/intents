@@ -78,7 +78,7 @@ fn verifies_a_builder_that_names_the_rent_payer() {
 }
 
 /// The receiver's token account exists, so the idempotent create creates nothing. The planner and
-/// `begin_intent` both accept it.
+/// `execute` both accept it.
 #[test]
 fn verifies_an_spl_transfer_to_an_existing_token_account() {
     let mut svm = svm().unwrap();

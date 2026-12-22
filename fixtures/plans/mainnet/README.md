@@ -5,8 +5,8 @@ RPC. A simulation checks no signatures and lands nothing, so the accounts do not
 project. Their balances change over time. Replace an account when its balance no longer covers a
 plan.
 
-The registry is not on mainnet, so each intent turns off `verifyIntent`, which turns off the
-registry's guards too. The plans check the postconditions only in the simulation.
+The registry is not on mainnet, so each plan sets `"delivery": "builtOnly"`, which has no
+`execute` and no guards. The plans check the postconditions only in the simulation.
 
 ```
 cargo run -q -p intents-cli -- prepare fixtures/plans/mainnet/usdc-and-sol-transfers.json --rpc https://api.mainnet-beta.solana.com

@@ -29,7 +29,7 @@ pub(crate) struct PassedRole<'v> {
 }
 
 /// The writable account at the PDA `["result", rent_payer]` of `program`. A caller that passes no
-/// writable account, such as `begin_inner_intent`, costs no derivation.
+/// writable account, such as `check_direct_v1`, costs no derivation.
 pub(crate) fn find<'v>(
     accounts: impl Iterator<Item = PassedRole<'v>> + Clone,
     program: &Address,
@@ -97,7 +97,7 @@ mod tests {
     }
 
     /// Only the writable account at the result PDA of the rent payer is the result account. A
-    /// readonly one, as `begin_inner_intent` passes it, leaves the result in return data.
+    /// readonly one, as `check_direct_v1` passes it, leaves the result in return data.
     #[test]
     fn the_result_account_is_the_writable_result_pda() {
         let result = result_address();

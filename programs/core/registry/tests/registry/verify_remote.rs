@@ -124,7 +124,7 @@ fn refuses_an_answer_that_transfers_rent_from_the_fee_payer() {
 }
 
 /// The endpoint's answer also assigns the sender to another program. The transfer meets every
-/// postcondition, so only the frame guard on the signing sender refuses it, in `end_intent` (F3).
+/// postcondition, so only the frame guard on the signing sender refuses it, in `execute` (F3).
 #[test]
 fn refuses_an_answer_that_assigns_the_sender() {
     let setup = setup().unwrap();

@@ -2,7 +2,7 @@
 //! the transaction creates, so an instruction names it only in a funder slot: the account that a
 //! System or an associated token account create takes as the funder, or a slot that the approved
 //! implementation declares. A payer in any other slot could lose lamports to the program that the
-//! instruction calls. The planner and the registry's `begin_intent` read the slots here.
+//! instruction calls. The planner and the registry's `execute` read the slots here.
 
 #[cfg(not(target_os = "solana"))]
 use intents_spec::builder::PAYER_RENT_PLACEHOLDER;

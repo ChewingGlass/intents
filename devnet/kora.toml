@@ -24,9 +24,8 @@ get_payer_signer = true
 # The most that one transaction may take from the fee payer, as Kora counts it: the fee and
 # each System transfer or create that the fee payer funds. The largest is the `register_key` of an
 # ML-DSA-44 key, the rent of its 21,864-byte key account, which does not come back. The next is a
-# signature buffer write, 0.0183 SOL, which the execute returns. Kora also counts the intent
-# scratch account, which `end_intent` returns in the same transaction. The registry test
-# `squads::relay_outflow` measures each relayed shape at 6,960 lamports a byte and pins this value.
+# signature buffer write, 0.0183 SOL, which the close of the buffer returns. The registry test
+# `vector::relay_outflow` measures each relayed shape and pins this value.
 max_allowed_lamports = 154000000
 max_priority_fee_lamports = 0
 # The fee payer and one new account, such as the mint of a new token.

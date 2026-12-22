@@ -1,6 +1,6 @@
 [package]
 name = "intents-guards"
-description = "The guards of an intent's postconditions: the snapshot that begin_intent writes, and the evaluator that end_intent runs"
+description = "The guards of an intent's postconditions: the snapshot before the instructions and its evaluation after them"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
