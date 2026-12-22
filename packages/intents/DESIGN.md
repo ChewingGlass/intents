@@ -2307,7 +2307,8 @@ pub struct VersionIndexV1 {
    live or removed, keep one layout (4.8). Implementations and the limits of scopes rely on that
    layout, and a removal stops neither. A removed version therefore also blocks a backport directly
    next to it. With 1.0.0 and 1.2.0 live and 1.1.0 removed, `publish` refuses 1.0.1 and 1.1.1. To
-   replace 1.1.0, a publisher publishes 1.1.1 and then removes 1.1.0. After a removal with no later version in the major, the next version is a new major.
+   replace 1.1.0, a publisher publishes 1.1.1 and then removes 1.1.0. After a removal with no later
+   version in the major, the next version is a new major.
 7. The first version of a name creates its index. Only the organization authority publishes it,
    and the new index's authorities are the organization authority. An implementation's index links
    to the interface index that `publish` checked against its `implements`, and the link never
