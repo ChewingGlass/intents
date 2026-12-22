@@ -79,7 +79,7 @@ pub(super) fn evaluate<'v>(snapshot: &[u8], views: impl Iterator<Item = &'v Acco
     let after: Vec<GuardedAccount<'_>> = views.zip(&data).map(|(view, data)| guarded(view, data)).collect();
 
     SnapshotView::parse(snapshot).and_then(|view| view.holds(&after)).map_err(|error| {
-        msg!("end_intent: {:?}", error);
+        msg!("postcondition: {:?}", error);
         RegistryError::PostconditionFailed.into()
     })
 }

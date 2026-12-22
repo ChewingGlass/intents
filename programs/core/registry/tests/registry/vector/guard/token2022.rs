@@ -126,6 +126,6 @@ fn a_token_2022_close_authority_change_does_not_land() {
     let inputs = format!(r#"{{"wallet":"{wallet}","account":"{source}","authority":"{authority}"}}"#);
 
     let error = funded.run("test.tokenCloseAuthority", "test.token2022CloseAuthority", &inputs).unwrap_err();
-    assert!(error.to_string().contains("end_intent: Violated"), "{error}");
+    assert!(error.to_string().contains("postcondition: Violated"), "{error}");
     assert_eq!(funded.source_bytes(CLOSE_AUTHORITY_TAG), [0; 4]);
 }

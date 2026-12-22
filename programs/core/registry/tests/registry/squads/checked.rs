@@ -230,11 +230,11 @@ fn the_guards_refuse_a_stored_intent_that_moves_more_than_its_outflow() {
     send_plan(&mut setup.svm, &vote, &[&member]).unwrap();
 
     let refused = vote_plan_of(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey(), Transfer::Overdrawn);
-    assert!(refused.is_err_and(|failed| failed.error.contains("end_intent: Violated")));
+    assert!(refused.is_err_and(|failed| failed.error.contains("postcondition: Violated")));
 
     let failed = execute_directly(&mut setup, NEXT_INDEX, &message, &member).unwrap_err();
     assert!(failed.is(registry::RegistryError::PostconditionFailed) && failed_in(&failed, &registry::ID), "{failed}");
-    assert!(failed.to_string().contains("end_intent: Violated"), "{failed}");
+    assert!(failed.to_string().contains("postcondition: Violated"), "{failed}");
     assert_eq!(lamports(&setup.svm, &setup.to), 0);
 }
 
