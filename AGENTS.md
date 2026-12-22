@@ -14,6 +14,24 @@
 - Run `pnpm install --frozen-lockfile` in a new worktree, and in the main checkout after a change
   adds a package. Ship's check fails with `tsc: not found` without it.
 
+## Account checks
+
+A reader must be able to audit an instruction from its `#[derive(Accounts)]` struct alone. The type and
+the constraints of each field say what the program proves about that account.
+
+- Use `Signer`, `Account<T>`, `Slab<H, T>`, `Program<T>`, `Sysvar<T>`, and the constraints `address`,
+  `owner`, `seeds`, `has_one` and `constraint`. Read them in the source of the pinned Anchor version,
+  because Anchor v1 documentation differs.
+- Do not use `UncheckedAccount`. When no Anchor type fits, such as an account of another program, write
+  a type that implements `AnchorAccount` and checks the account in `load`. An account that the program
+  reads only as an address gets a type that exposes only the address.
+- Do not call `is_signer`, `is_writable`, `owner`, `owned_by`, `executable` or `try_borrow` in a handler.
+  Use the type or the constraint that makes the same check.
+- An account that the program finds in the remaining accounts goes through one typed loader. The loader
+  is the only way to its bytes, and it checks the owner and the discriminator first.
+- The registry and the planner call a builder with readonly, unsigned accounts. A builder cannot use
+  `Signer`. The registry checks the signatures.
+
 ## Definitions
 
 - The sources of `definitions/` are `<organization>/programs/<program>/program.json` and
