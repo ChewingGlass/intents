@@ -27,6 +27,7 @@ mod publish;
 mod registry_client;
 mod relay_fee;
 mod remote_authority;
+mod removed_versions;
 mod result_account;
 mod squads;
 mod svm;

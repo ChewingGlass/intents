@@ -115,7 +115,7 @@ impl Sync<'_> {
         Ok(Some(Step { description: format!("publish {label}"), transactions }))
     }
 
-    /// The version account of the live version beside an interface's new version in its major.
+    /// The version account of the version beside an interface's new version in its major.
     pub(super) fn neighbour(&self, document: &Document<'_>, side: Side) -> Result<Option<Address>, String> {
         if document.kind != DocumentKind::Interface {
             return Ok(None);
@@ -129,10 +129,9 @@ impl Sync<'_> {
     }
 }
 
-/// The live version beside an interface's new version in its major: the highest one below it, or
-/// the lowest one above it. A version below it is live when the registry holds it or an earlier
-/// step publishes it, because the steps publish in order. A version above it is live only when the
-/// registry holds it.
+/// The version beside an interface's new version in its major: the highest one below it, or the
+/// lowest one above it. The registry holds it, live or removed. A version below it can also come
+/// from an earlier step, because the steps publish in order.
 pub(super) fn neighbour_version(
     catalog: &Catalog,
     held: Option<&IndexView<'_>>,
@@ -140,7 +139,7 @@ pub(super) fn neighbour_version(
     version: &SemverV1,
     side: Side,
 ) -> Option<SemverV1> {
-    let held = held.into_iter().flat_map(|index| index.versions().filter(|entry| !entry.removed));
+    let held = held.into_iter().flat_map(IndexView::versions);
     let planned = catalog.interface_versions(id).map(|interface| interface.version).filter(|_| side == Side::Lower);
     let same_major =
         held.map(|entry| entry.version).chain(planned).filter(|candidate| candidate.major == version.major);

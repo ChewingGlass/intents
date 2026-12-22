@@ -232,15 +232,20 @@ impl<'a> Index<'a> {
             && highest_approved.is_some_and(|entry| tier <= entry.tier)
     }
 
-    /// The live versions next to `version` in its major: the highest one below it and the lowest
-    /// one above it. A removed version has no account, and nothing binds to it.
-    pub fn neighbours(&self, version: &SemverV1) -> Neighbours<'a> {
+    /// The versions next to `version` in its major: the highest one below it and the lowest one
+    /// above it. Fails when one of them is removed, because its document is gone. `publish` compares
+    /// a new version with both, so all versions of a major, live or removed, keep one layout.
+    pub fn neighbours(&self, version: &SemverV1) -> Result<Neighbours<'a>> {
         let position = self.find(version).unwrap_or_else(|position| position);
         let (below, above) = self.versions.split_at(position.min(self.versions.len()));
-        let live = |entry: &&VersionEntryV1| entry.version.major == version.major && !entry.removed.get();
-        let above = above.iter().skip_while(|entry| compare_versions(&entry.version, version).is_eq());
+        let same_major = |entry: &&VersionEntryV1| entry.version.major == version.major;
+        let mut above = above.iter().skip_while(|entry| compare_versions(&entry.version, version).is_eq());
+        let neighbours = Neighbours { lower: below.last().filter(same_major), higher: above.next().filter(same_major) };
 
-        Neighbours { lower: below.iter().rev().find(live), higher: above.into_iter().find(live) }
+        let mut existing = [neighbours.lower, neighbours.higher].into_iter().flatten();
+        require!(!existing.any(|entry| entry.removed.get()), RegistryError::VersionRemoved);
+
+        Ok(neighbours)
     }
 }
 

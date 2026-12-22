@@ -548,8 +548,8 @@
         {
           "name": "lower_version",
           "docs": [
-            "For an interface, the version accounts of its live versions on each side of the new one in",
-            "its major. The handler derives their addresses from the index."
+            "For an interface, the version accounts of its versions on each side of the new one in its",
+            "major. The handler derives their addresses from the index."
           ],
           "optional": true
         },
@@ -1594,7 +1594,7 @@
     {
       "code": 6022,
       "name": "VersionRemoved",
-      "msg": "The version was removed. A removed version cannot be published, approved, or made the head again."
+      "msg": "The version was removed, so it cannot be published, approved, or made the head again. No interface version can be published beside a removed one of its major."
     },
     {
       "code": 6023,

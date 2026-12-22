@@ -9,6 +9,9 @@ use registry::{
     ScopeUpdate,
 };
 
+use crate::client::version;
+use crate::flows::{interface_document, INTERFACE};
+use crate::intents::{catalog, report};
 use crate::wrong_accounts::other_layouts;
 
 use super::*;
@@ -209,6 +212,45 @@ fn a_limit_refuses_an_excess_or_absent_input_and_needs_the_mint() {
 
     let rejected = sol_send(&mut setup, SOL).unwrap_err();
     assert!(rejected.is(RegistryError::OutOfScope), "{rejected}");
+}
+
+/// `token.transfer` 1.1.1, in which the second input is `receiver` and `to` is another input.
+fn renamed_recipient() -> String {
+    definitions::TOKEN_TRANSFER
+        .replace(r#""version": "1.1.0""#, r#""version": "1.1.1""#)
+        .replace(r#"{ "name": "to", "type": "address" }"#, r#"{ "name": "receiver", "type": "address" }"#)
+        .replace(
+            r#""optional": true }"#,
+            r#""optional": true }, { "name": "to", "type": "address", "affects": false }"#,
+        )
+        .replace("to {inputs.to}", "to {inputs.receiver} for {inputs.to}")
+}
+
+/// A limit names its input, and an implementation reads that input by position. A new layout of the
+/// major would let the limit hold on `to` while the transfer pays `receiver`.
+#[test]
+fn a_limited_input_keeps_its_place_after_its_interface_version_is_removed() {
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let scope = Scopes::new();
+    let recipient = ScopeLimitArgs {
+        input: solana_sha256_hasher::hash(b"to").to_bytes(),
+        value: setup.recipient.to_bytes(),
+        operator: ScopeOp::Equal.into(),
+        value_type: BaseType::Address.into(),
+    };
+    let rule = entry("interface:chewing.glass/token.transfer@^1", vec![recipient]);
+    scope.create(&mut setup, vec![rule], 300).unwrap();
+    install(&mut setup, Keypair::new(), scope.key).unwrap();
+    let organization = &setup.published.organization;
+    let next_major = interface_document(organization, "2.0.0").unwrap();
+    let renamed = catalog(organization).compile_interface(&renamed_recipient()).map_err(report).unwrap().bytes.clone();
+    organization.publish_head(&mut setup.svm, INTERFACE, &next_major).unwrap();
+    organization.remove_interface(&mut setup.svm, INTERFACE, &version(1, 1, 0)).unwrap();
+
+    let published = organization.publish(&mut setup.svm, INTERFACE, &renamed, None);
+
+    let refused = published.unwrap_err();
+    assert!(refused.is(RegistryError::VersionRemoved), "{refused}");
 }
 
 #[test]

@@ -62,7 +62,7 @@ impl Sync<'_> {
             [Side::Lower, Side::Higher]
                 .into_iter()
                 .filter_map(|side| neighbour_version(catalog, Some(&index), &interface.id, &interface.version, side))
-                .filter(|version| index.entry(version).is_some())
+                .filter(|version| index.entry(version).is_some_and(|entry| !entry.removed))
                 .map(|version| place(DocumentKind::Interface, &interface.id, &version).map(|at| at.version))
                 .collect::<Result<Vec<_>, _>>()
         });
