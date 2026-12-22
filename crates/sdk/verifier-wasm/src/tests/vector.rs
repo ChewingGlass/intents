@@ -205,8 +205,7 @@ fn step<'s>(stated: &'s Stated, accounts: &'s [u8]) -> StepView<'s> {
     StepView {
         intent: &stated.intent,
         outputs: &[],
-        bumps: &[],
-        builder_bumps: &[],
+        builder_stated: &[],
         rent_cap: RENT_CAP,
         accounts,
         chain_len: AccountCount::new(3),

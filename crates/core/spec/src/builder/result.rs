@@ -80,7 +80,7 @@ impl AccountMetaV1 {
 #[derive(Clone, Copy)]
 pub struct Built<'a> {
     pub outputs: &'a [u8],
-    /// The bumps and the choices that the build records, which the caller states back.
+    /// The signing count and the choices that the build records, which the caller states back.
     pub stated: &'a [u8],
     inline: &'a [Address],
     pub instructions: IndexedInstructions<'a>,

@@ -23,8 +23,8 @@ pub enum BuildError {
     Refused,
     /// Scratch or the result account is borrowed elsewhere.
     ScratchBorrowed,
-    /// In executed mode, a stated bump is missing, is not canonical, or was not used. In staged mode,
-    /// the caller stated bumps.
+    /// The signing count is missing. In executed mode, a stated byte is missing or was not used. In
+    /// staged mode, the caller stated a choice.
     WrongBumps,
     /// In executed mode the last account must be the rent payer, and there is no account.
     NoRentPayer,
@@ -69,7 +69,7 @@ impl fmt::Display for BuildError {
             Self::AfterRequest => "the builder added an instruction after it asked for accounts",
             Self::Refused => "the builder refused",
             Self::ScratchBorrowed => "scratch or the result account is borrowed",
-            Self::WrongBumps => "the stated bumps are not the canonical bumps of the builder's program addresses",
+            Self::WrongBumps => "the stated bytes are not the ones that the build reads",
             Self::NoRentPayer => "the caller passed no rent payer after the builder's accounts",
             Self::PayerOutsideFunderSlot => "an instruction names the rent payer that the builder did not place",
             Self::NoRentSysvar => "the runtime did not give the rent sysvar",

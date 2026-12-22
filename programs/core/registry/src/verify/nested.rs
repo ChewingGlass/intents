@@ -20,7 +20,7 @@ use crate::instructions::StepArgs;
 use crate::state::scope::ScopeAccount;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
-use crate::verify::registry::{ApprovedVersions, StatedBumps};
+use crate::verify::registry::ApprovedVersions;
 use crate::verify::text::{not_rendered, publisher};
 use crate::verify::{recipe_kind, refused, scope};
 
@@ -74,9 +74,8 @@ impl<'a> NestedCall<'a> {
     fn check(&self, rules: NestedRules<'_>) -> Result<()> {
         let nobody = SpecAddress::default();
         let step = self.stored.step();
-        let bumps = StatedBumps { implementation: step.bumps, builder: step.builder_bumps };
         let payers = Payers { fee: &nobody, rent: &nobody };
-        let recipe = self.versions.recipe(step.intent, payers, bumps, ChainedMask::NONE)?.recipe;
+        let recipe = self.versions.recipe(step.intent, payers, step.builder_stated, ChainedMask::NONE)?.recipe;
 
         let runs = self.versions.runs()? == Runs::Execute && !recipe.interface().is_read();
         let built = matches!(recipe_kind(&recipe)?, RecipeKind::Static | RecipeKind::Program);

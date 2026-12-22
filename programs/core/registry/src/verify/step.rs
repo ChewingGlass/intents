@@ -12,7 +12,7 @@ use crate::instructions::StepArgs;
 use crate::state::fresh::FreshAccount;
 use crate::verify::chained::ChainedMask;
 use crate::verify::nested::StepAccounts;
-use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
+use crate::verify::registry::{ApprovedRecipe, ApprovedVersions};
 
 /// The accounts of an `execute` call: the fee payer, the rent payer and the System program, then
 /// the remaining accounts, which a step's positions index.
@@ -83,8 +83,7 @@ impl<'a> LoadedStep<'a> {
             (Runs::Direct, Runs::Execute) => Err(RegistryError::NotDirect),
         }?;
 
-        let bumps = StatedBumps { implementation: step.bumps, builder: step.builder_bumps };
-        let approved = self.versions.recipe(step.intent, payers, bumps, unmeasured)?;
+        let approved = self.versions.recipe(step.intent, payers, step.builder_stated, unmeasured)?;
         require!(!approved.recipe.interface().is_read(), RegistryError::WrongRecipeKind);
 
         Ok(approved)

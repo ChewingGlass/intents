@@ -23,14 +23,11 @@ pub struct Build<'a> {
     requested: Vec<Address>,
     section: Section,
     outputs: Vec<u8>,
-    bumps: StatedBytes<'a>,
+    stated: StatedBytes<'a>,
 }
 
-/// The bumps of the builder's program addresses. A simulation finds each canonical bump and
-/// returns it in the result. The registry states the bumps back, so each address derives with
-/// one hash, and a bump that is missing, not canonical, or not used fails the builder.
-/// The bytes that a simulation records and that the registry states back, in the order that the
-/// build reads them: each program address's bump, and each value of [`Build::stated`].
+/// The bytes that a simulation records and that the registry states back: the signing count, then
+/// each value of [`Build::stated`] in the order that the build reads them.
 enum StatedBytes<'a> {
     Found(Vec<u8>),
     Stated { bytes: &'a [u8], used: usize },
@@ -102,8 +99,8 @@ impl<'a> Build<'a> {
     /// implementation names, which in Anchor v2 is `<T as TryAccounts>::HEADER_SIZE`. `accounts` are the ones
     /// after them: those accounts again, the extra accounts, the signing accounts, then scratch in staged
     /// mode or the rent payer in executed mode. `bumps`
-    /// is the argument that the implementation passes as `{builder.bumps}`: empty in a simulation, and the
-    /// bumps that the simulation found under the registry.
+    /// is the argument that the implementation passes as `{builder.bumps}`: the signing count, and under the
+    /// registry also the choices that the simulation recorded.
     #[allow(clippy::disallowed_methods, reason = "the stack height says what the last account is")]
     pub fn new(
         program_id: &Address,
@@ -111,7 +108,7 @@ impl<'a> Build<'a> {
         accounts: &'a [AccountView],
         bumps: &'a [u8],
     ) -> Result<Self, BuildError> {
-        let (&signing_count, stated_bumps) = bumps.split_first().ok_or(BuildError::WrongBumps)?;
+        let (&signing_count, choices) = bumps.split_first().ok_or(BuildError::WrongBumps)?;
         let (last, named) = accounts.split_last().ok_or(BuildError::NoRentPayer)?;
         let last_index = implementation_accounts.checked_add(named.len()).ok_or(BuildError::TooLarge)?;
         let last_index = u8::try_from(last_index).map_err(|_| BuildError::TooLarge)?;
@@ -132,10 +129,10 @@ impl<'a> Build<'a> {
         let (extra, signing) = passed.split_at(extra_count);
         let signing = signing.iter().map(|account| *account.address()).collect();
 
-        let bumps = match mode {
-            Mode::Staged { .. } if !stated_bumps.is_empty() => return Err(BuildError::WrongBumps),
+        let stated = match mode {
+            Mode::Staged { .. } if !choices.is_empty() => return Err(BuildError::WrongBumps),
             Mode::Staged { .. } => StatedBytes::Found(alloc::vec![signing_count]),
-            Mode::Executed { .. } => StatedBytes::Stated { bytes: stated_bumps, used: 0 },
+            Mode::Executed { .. } => StatedBytes::Stated { bytes: choices, used: 0 },
         };
 
         Ok(Self {
@@ -144,39 +141,24 @@ impl<'a> Build<'a> {
             requested: Vec::new(),
             section: Section::new(signing),
             outputs: Vec::new(),
-            bumps,
+            stated,
         })
     }
 
-    /// The program address of `seeds` under `program`. A simulation searches for the canonical
-    /// bump. Under the registry the next stated bump derives it with one hash, and fails unless
-    /// it is canonical.
-    pub fn program_address(&mut self, seeds: &[&[u8]], program: &Address) -> Result<Address, BuildError> {
-        match &mut self.bumps {
-            StatedBytes::Found(found) => {
-                let (address, bump) =
-                    Address::try_find_program_address(seeds, program).ok_or(BuildError::WrongAccounts)?;
-                found.push(bump);
+    /// The program address of `seeds` under `program`, with the canonical bump.
+    pub fn program_address(&self, seeds: &[&[u8]], program: &Address) -> Result<Address, BuildError> {
+        let program = intents_spec::Address(program.to_bytes());
+        let address = intents_engine::find_program_address(seeds, &program).ok_or(BuildError::WrongAccounts)?;
 
-                Ok(address)
-            }
-            StatedBytes::Stated { bytes, used } => {
-                let bump = *bytes.get(*used).ok_or(BuildError::WrongBumps)?;
-                let program = intents_spec::Address(program.to_bytes());
-                let address = intents_engine::program_address(seeds, bump, &program).ok_or(BuildError::WrongBumps)?;
-                *used = used.saturating_add(1);
-
-                Ok(Address::new_from_array(address.0))
-            }
-        }
+        Ok(Address::new_from_array(address.0))
     }
 
     /// A choice that the build made from live state, such as which accounts of a range to name. A
-    /// simulation records `chosen` with the bumps. Under the registry it returns the stated bytes
+    /// simulation records `chosen`. Under the registry it returns the stated bytes
     /// instead, so the executed build makes the same choice. The planner states them, so the builder
     /// checks them against live state, and uses them only for a choice that another program checks.
     pub fn stated<const N: usize>(&mut self, chosen: [u8; N]) -> Result<[u8; N], BuildError> {
-        match &mut self.bumps {
+        match &mut self.stated {
             StatedBytes::Found(found) => {
                 found.extend_from_slice(&chosen);
 
@@ -251,7 +233,7 @@ impl<'a> Build<'a> {
 
     /// Writes `MoreAccounts` when the builder asked for accounts, and the instructions otherwise.
     pub fn finish(self) -> Result<(), BuildError> {
-        let stated = match &self.bumps {
+        let stated = match &self.stated {
             StatedBytes::Found(found) => found.as_slice(),
             StatedBytes::Stated { bytes, used } if *used == bytes.len() => bytes,
             StatedBytes::Stated { .. } => return Err(BuildError::WrongBumps),

@@ -45,7 +45,7 @@ pub(super) fn state_recipe_accounts(recipe: &mut Recipe<'_>, verify: &DecodedVer
         RecipeAccounts::Landed => {
             let landed: Vec<Address> = verify.accounts.iter().skip(RECIPE_ACCOUNTS).map(|meta| meta.address).collect();
 
-            recipe.state_landed_accounts(&landed, verify.bumps).map_err(|error| PlanError::from(error).into())
+            recipe.state_landed_accounts(&landed).map_err(|error| PlanError::from(error).into())
         }
     }
 }
@@ -80,10 +80,6 @@ pub(super) fn part<C: Chain>(
 
     if let Resolution::Missing(missing) = recipe.resolve(chain).map_err(PlanError::from)? {
         return Ok(Part::Missing(missing.addresses().copied().collect()));
-    }
-
-    if recipe.bumps().map_err(PlanError::from)?.as_slice() != verify.bumps {
-        return Err(VerifyError::NonCanonicalBump(verify.position));
     }
 
     if let Some(book) = book.filter(|book| chain.account(book).is_none()) {

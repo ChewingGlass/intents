@@ -45,8 +45,9 @@ pub struct StepArgs<'a> {
     pub intent: &'a [u8],
     /// The interface's outputs in borsh. The step fails when the build's outputs differ.
     pub outputs: &'a [u8],
-    pub bumps: &'a [u8],
-    pub builder_bumps: &'a [u8],
+    /// The bytes that a builder call passes as `{builder.bumps}`: the count of the accounts that sign
+    /// the call, then the choices that the builder made in the simulation.
+    pub builder_stated: &'a [u8],
     /// The most that the rent payer spends on new accounts in this step.
     pub rent_cap: u64,
     /// The position of each account of the step in the remaining accounts: the two indexes and the
@@ -88,8 +89,7 @@ mod tests {
         let step = view::StepView {
             intent: b"intent",
             outputs: b"out",
-            bumps: &[1],
-            builder_bumps: &[2],
+            builder_stated: &[1, 2],
             rent_cap: 5,
             accounts: &[0, 1, 2],
             chain_len: view::AccountCount::new(1),

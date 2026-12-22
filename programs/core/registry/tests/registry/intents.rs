@@ -125,10 +125,8 @@ pub fn with_steps<'p>(plan: &'p Plan, change: impl Fn(StepView<'p>) -> StepView<
 pub struct ImplementationAccounts {
     /// The address of each account of the implementation's table.
     pub addresses: Vec<Address>,
-    /// The canonical bump of each program address of the table.
-    pub bumps: Vec<u8>,
-    /// The builder bumps of a program recipe with no program address: the signing count only.
-    pub builder_bumps: Vec<u8>,
+    /// The bytes stated to the builder of a program recipe that makes no choice: the signing count only.
+    pub builder_stated: Vec<u8>,
 }
 
 pub fn implementation_accounts(svm: &LiteSVM, documents: &Documents) -> Result<ImplementationAccounts, Failure> {
@@ -154,13 +152,12 @@ pub fn implementation_accounts(svm: &LiteSVM, documents: &Documents) -> Result<I
         .map(|account| recipe.address(account).map(|address| Address::new_from_array(address.0)))
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| failure("an account is not resolved".into()))?;
-    let bumps = recipe.bumps().map_err(|error| failure(error.to_string()))?.as_slice().to_vec();
-    let builder_bumps = match recipe.implementation().recipe() {
+    let builder_stated = match recipe.implementation().recipe() {
         Ok(intents_spec::RecipeKind::Program) => vec![signing_count(&recipe, &chain)?],
         _ => Vec::new(),
     };
 
-    Ok(ImplementationAccounts { addresses, bumps, builder_bumps })
+    Ok(ImplementationAccounts { addresses, builder_stated })
 }
 
 /// The count of the builder call's accounts that sign the intent, which starts `{builder.bumps}`.

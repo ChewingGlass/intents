@@ -34,21 +34,21 @@ pub struct TestStep {
 struct OwnAccounts {
     addresses: Vec<intents_spec::Address>,
     supplied: Vec<u8>,
-    bumps: crate::intents::ImplementationAccounts,
+    builder_stated: Vec<u8>,
     positions: Vec<u8>,
 }
 
 impl TestStep {
     fn own(&self, svm: &LiteSVM) -> Result<OwnAccounts, Failure> {
-        let bumps = implementation_accounts(svm, &self.documents)?;
-        let first = bumps.addresses.iter().map(spec_address).chain(self.extra_accounts.iter().copied()).collect();
+        let table = implementation_accounts(svm, &self.documents)?;
+        let first = table.addresses.iter().map(spec_address).chain(self.extra_accounts.iter().copied()).collect();
         let writer =
             IndexedInstructionsWriter::new(first, self.built.iter()).map_err(|error| failure(error.to_string()))?;
         let supplied = if self.supplied { writer.bytes } else { Vec::new() };
         let unnamed = self.message_accounts.iter().filter(|address| !writer.addresses.contains(address));
         let addresses = writer.addresses.iter().chain(unnamed).copied().collect();
 
-        Ok(OwnAccounts { addresses, supplied, bumps, positions: Vec::new() })
+        Ok(OwnAccounts { addresses, supplied, builder_stated: table.builder_stated, positions: Vec::new() })
     }
 
     fn chain_len(&self, svm: &LiteSVM) -> Result<u8, Failure> {
@@ -77,8 +77,7 @@ impl PositionedStep {
         registry::StepArgs {
             intent: &self.intent,
             outputs: &[],
-            bumps: &self.own.bumps.bumps,
-            builder_bumps: &self.own.bumps.builder_bumps,
+            builder_stated: &self.own.builder_stated,
             rent_cap: self.rent_cap,
             accounts: &self.own.positions,
             chain_len: registry::intent_args::AccountCount::new(self.chain_len),
@@ -132,8 +131,7 @@ impl BundleAccounts {
         Ok(registry::StepArgs {
             intent: &step.documents.intent,
             outputs: &[],
-            bumps: &own.bumps.bumps,
-            builder_bumps: &own.bumps.builder_bumps,
+            builder_stated: &own.builder_stated,
             rent_cap: step.rent_cap,
             accounts: &own.positions,
             chain_len: registry::intent_args::AccountCount::new(step.chain_len(svm)?),

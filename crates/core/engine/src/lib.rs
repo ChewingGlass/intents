@@ -101,7 +101,7 @@ pub use pda::{
 };
 #[cfg(not(target_os = "solana"))]
 pub use private::blank_private_inputs;
-pub use recipe::{Bumps, Missing, NamedAta, Recipe, Resolution};
+pub use recipe::{Missing, NamedAta, Recipe, Resolution};
 #[cfg(not(target_os = "solana"))]
 pub use rent::{rent_exempt_minimum, Rent, RENT_SYSVAR};
 pub use stated::{index_address, version_address};

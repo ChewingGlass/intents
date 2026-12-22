@@ -396,8 +396,7 @@ mod tests {
         let views = positions.iter().zip(&supplied).map(|(accounts, supplied)| StepView {
             intent: &[],
             outputs: &[],
-            bumps: &[],
-            builder_bumps: &[],
+            builder_stated: &[],
             rent_cap: 0,
             accounts,
             chain_len: AccountCount::of_len(accounts.len()).unwrap(),

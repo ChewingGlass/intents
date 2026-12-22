@@ -67,8 +67,7 @@ fn step<'i>(intent: &'i CompiledIntent<'_>, accounts: &'i [u8]) -> StepView<'i> 
     StepView {
         intent: &intent.bytes,
         outputs: &[],
-        bumps: &[],
-        builder_bumps: &[],
+        builder_stated: &[],
         rent_cap: 0,
         accounts,
         chain_len: AccountCount::default(),

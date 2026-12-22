@@ -37,13 +37,6 @@ pub struct ApprovedRecipe<'a> {
     pub pin: Option<BuilderPin>,
 }
 
-/// The bumps that the caller states: the implementation's program addresses, then the builder's.
-#[derive(Clone, Copy)]
-pub struct StatedBumps<'b> {
-    pub implementation: &'b [u8],
-    pub builder: &'b [u8],
-}
-
 impl<'v> ApprovedVersions<'v> {
     /// `fixed` is the interface index, the implementation index, the interface version, then the
     /// implementation version.
@@ -74,21 +67,20 @@ impl<'v> ApprovedVersions<'v> {
         implementation.and_then(|implementation| implementation.runs()).map_err(|error| refused(error.into()))
     }
 
-    /// The recipe of `intent` with the stated bumps, once the indexes approve it. `unmeasured` marks
-    /// each input whose amount is not known yet.
+    /// The recipe of `intent`, once the indexes approve it. It states `builder_stated` to a builder.
+    /// `unmeasured` marks each input whose amount is not known yet.
     pub fn recipe<'d>(
         &'d self,
         intent: &'d [u8],
         payers: Payers<'d>,
-        bumps: StatedBumps<'_>,
+        builder_stated: &[u8],
         unmeasured: ChainedMask,
     ) -> Result<ApprovedRecipe<'d>> {
         let interface = self.interface.as_slice();
         let implementation = self.implementation.as_slice();
         let recipe = Recipe::parse_unmeasured(interface, implementation, intent, payers, unmeasured.0);
         let mut recipe = Box::new(recipe.map_err(refused)?);
-        recipe.state_bumps(bumps.implementation).map_err(refused)?;
-        recipe.state_builder_bumps(bumps.builder).map_err(refused)?;
+        recipe.state_to_builder(builder_stated).map_err(refused)?;
 
         let [interface_index, implementation_index] = self.indexes;
         let pin = check_passed_indexes(interface_index, implementation_index, DocumentIds::of(&recipe))?;

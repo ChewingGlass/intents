@@ -1,8 +1,6 @@
 //! Derives program addresses with one SHA-256 and one curve check for each bump, as the runtime
 //! does. In a program, both are syscalls that cost far less than the 1,500 compute units of the
-//! runtime's address syscalls. A program takes the bump that the plan states. Only the canonical
-//! bump is supported: a stated bump derives an address only when the search finds that bump. Any
-//! other bump derives nothing, so the plan fails.
+//! runtime's address syscalls. No plan states a bump: the search finds the canonical one.
 
 use intents_spec::Address;
 
@@ -46,9 +44,10 @@ fn create<S: AsRef<[u8]>>(seeds: &[S], bump: u8, program: &Address) -> Option<Ad
     (!solana_address::bytes_are_curve_point(address.0)).then_some(address)
 }
 
-/// `with_bump` for seeds as byte slices, as a builder holds them.
+/// The address of `seeds` with `bump` under `program`, when `bump` is the canonical bump. A reader of
+/// an account that stores its bump uses it.
 pub fn program_address(seeds: &[&[u8]], bump: u8, program: &Address) -> Option<Address> {
-    with_bump(seeds, bump, program)
+    find(seeds, program).filter(|found| found.bump == bump).map(|found| found.address)
 }
 
 /// `create` for seeds as byte slices. Like the runtime, it accepts a bump that is not canonical.
@@ -64,12 +63,6 @@ pub fn find_program_address(seeds: &[&[u8]], program: &Address) -> Option<Addres
 /// [`find_program_address`] with the canonical bump, for a program that signs with the seeds.
 pub fn find_program_address_and_bump(seeds: &[&[u8]], program: &Address) -> Option<ProgramAddress> {
     find(seeds, program)
-}
-
-/// The address of `seeds` with `bump` under `program`, when `bump` is the canonical bump. It costs
-/// the same hashes as the search, because a canonical bump needs each higher bump on the curve.
-pub(crate) fn with_bump<S: AsRef<[u8]>>(seeds: &[S], bump: u8, program: &Address) -> Option<Address> {
-    find(seeds, program).filter(|found| found.bump == bump).map(|found| found.address)
 }
 
 /// The SHA-256 of the seeds, the bump, the program, and the marker, as the runtime derives an
@@ -109,19 +102,7 @@ mod tests {
         let seeds = [Bytes::EMPTY; 17];
 
         assert_eq!(find(&seeds, &Address([1; 32])), None);
-        assert_eq!(with_bump(&seeds[..16], 255, &Address([1; 32])), None);
-    }
-
-    /// The canonical bump derives the address that the search finds.
-    #[test]
-    fn a_bump_derives_the_address_that_the_search_finds() {
-        let owner = Address([3; 32]);
-        let mint = Address([4; 32]);
-        let token = address(test_support::TOKEN_PROGRAM);
-        let seeds = ata_seeds(&owner, &mint, &token);
-        let found = find(&seeds, &ASSOCIATED_TOKEN_PROGRAM).unwrap();
-
-        assert_eq!(with_bump(&seeds, found.bump, &ASSOCIATED_TOKEN_PROGRAM), Some(found.address));
+        assert_eq!(find(&seeds[..16], &Address([1; 32])), None);
     }
 
     /// The search and the derivation give the runtime's address and bump for each bump and set of
@@ -154,17 +135,16 @@ mod tests {
     /// does a bump above it.
     #[test]
     fn only_the_canonical_bump_derives_an_address() {
-        let token = address(test_support::TOKEN_PROGRAM);
-        let derivations = (0u8..64).map(|byte| {
-            let owner = Address([byte; 32]);
-            let mint = Address([4; 32]);
-            let seeds = ata_seeds(&owner, &mint, &token);
-            let found = find(&seeds, &ASSOCIATED_TOKEN_PROGRAM).unwrap();
-            let others = (0u8..=255).filter(|bump| *bump != found.bump);
+        let program = Address([7; 32]);
 
-            others.filter(|bump| with_bump(&seeds, *bump, &ASSOCIATED_TOKEN_PROGRAM).is_some()).count()
-        });
+        for byte in 0u8..64 {
+            let seeds: [&[u8]; 1] = [&[byte; 32]];
+            let found = find(&seeds, &program).unwrap();
 
-        assert_eq!(derivations.sum::<usize>(), 0);
+            for bump in 0..=u8::MAX {
+                let address = (bump == found.bump).then_some(found.address);
+                assert_eq!(program_address(&seeds, bump, &program), address);
+            }
+        }
     }
 }

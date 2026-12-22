@@ -4082,11 +4082,11 @@
             "type": "bytes"
           },
           {
-            "name": "bumps",
-            "type": "bytes"
-          },
-          {
-            "name": "builder_bumps",
+            "name": "builder_stated",
+            "docs": [
+              "The bytes that a builder call passes as `{builder.bumps}`: the count of the accounts that sign",
+              "the call, then the choices that the builder made in the simulation."
+            ],
             "type": "bytes"
           },
           {

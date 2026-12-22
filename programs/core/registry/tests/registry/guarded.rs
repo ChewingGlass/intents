@@ -4,10 +4,9 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use intents_planner::{Plan, VerifyError};
+use intents_planner::Plan;
 use intents_program_testing::{definitions, prepare, prepare_intents, verify};
-use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
-use registry::RegistryError;
+use intents_spec::invocation::execute_args::StepView;
 
 use crate::intents::{publish_transfer, with_steps, Published};
 use crate::svm::{failure, funded, send_plan, svm, units_consumed, Failure, SOL};
@@ -128,35 +127,6 @@ fn a_recipient_token_account_created_after_the_plan_keeps_the_plan() {
     assert_eq!(token_amount(&setup.svm, &destination), Some(100_000_000));
 }
 
-/// The plan states the canonical bump of each ATA. Any other bump derives no address onchain, so
-/// `execute` refuses the plan, and the signer's verifier refuses it too.
-#[test]
-fn refuses_a_bump_that_is_not_canonical() {
-    let mut setup = setup(definitions::SPL_TOKEN_TRANSFER).unwrap();
-    let mint = Keypair::new().pubkey();
-    let source = associated_token_account(&setup.from.pubkey(), &mint);
-    set_mint(&mut setup.svm, &mint, 6).unwrap();
-    set_token_account(&mut setup.svm, &source, &mint, &setup.from.pubkey(), 500_000_000).unwrap();
-    let plan = plan(&setup, "splToken.transfer", &mint, 100_000_000, &setup.from.pubkey()).unwrap();
-    let execute = &plan.transaction.instructions[0].data[8..];
-    let canonical = ExecuteArgsView::parse(execute).unwrap().steps[0].bumps.to_vec();
-    assert_eq!(canonical.len(), 2);
-
-    for offset in [0, 1] {
-        for change in [1u8, 255] {
-            let mut bumps = canonical.clone();
-            bumps[offset] = bumps[offset].wrapping_add(change);
-            let wrong = with_steps(&plan, |step| StepView { bumps: &bumps, ..step }).unwrap();
-
-            assert!(matches!(verify(&setup.svm, &wrong.transaction), Err(VerifyError::NonCanonicalBump(_))));
-            let failed = send_plan(&mut setup.svm, &wrong, &[&setup.from]).unwrap_err();
-            assert!(failed.is(RegistryError::RecipeRefused), "{failed}");
-        }
-    }
-
-    send_plan(&mut setup.svm, &plan, &[&setup.from]).unwrap();
-}
-
 #[test]
 fn verifies_a_builder_transfer_with_the_default_checks() {
     let mut setup = setup(TEST_BUILDER_TRANSFER).unwrap();
@@ -168,17 +138,17 @@ fn verifies_a_builder_transfer_with_the_default_checks() {
     assert_eq!(lamports(&setup.svm, &setup.to.pubkey()), Some(2 * SOL));
 }
 
-/// The builder consumes the bumps that `execute` passes, in order. The test builder derives no
-/// address, so a stated bump is left over, and the builder fails the transaction.
+/// The builder reads the bytes that `execute` passes, in order. The test builder makes no choice,
+/// so a stated byte is left over, and the builder fails the transaction.
 #[test]
-fn a_builder_refuses_a_bump_that_it_does_not_use() {
-    const WRONG_BUMPS: u32 = 0x5d1b_0007;
+fn a_builder_refuses_a_stated_byte_that_it_does_not_use() {
+    const WRONG_STATED_BYTES: u32 = 0x5d1b_0007;
     let mut setup = setup(TEST_BUILDER_TRANSFER).unwrap();
     let plan = plan(&setup, "test-builder-transfer", &Address::default(), 2 * SOL, &setup.fee_payer.pubkey()).unwrap();
-    let extra = with_steps(&plan, |step| StepView { builder_bumps: &[1, 255], ..step }).unwrap();
+    let extra = with_steps(&plan, |step| StepView { builder_stated: &[1, 255], ..step }).unwrap();
 
     let failed = send_plan(&mut setup.svm, &extra, &[&setup.fee_payer, &setup.from]).unwrap_err();
-    assert_eq!(failed.custom_code(), Some(WRONG_BUMPS), "{failed}");
+    assert_eq!(failed.custom_code(), Some(WRONG_STATED_BYTES), "{failed}");
 
     send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
 }

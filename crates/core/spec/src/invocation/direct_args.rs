@@ -82,8 +82,7 @@ mod tests {
         let step = StepView {
             intent: b"intent",
             outputs: b"o",
-            bumps: &[254],
-            builder_bumps: &[],
+            builder_stated: &[1],
             rent_cap: 9,
             accounts: &[0, 1, 2],
             chain_len: AccountCount::new(1),

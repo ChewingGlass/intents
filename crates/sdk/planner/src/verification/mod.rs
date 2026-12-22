@@ -72,8 +72,6 @@ struct DecodedVerify<'t> {
     accounts: Vec<crate::AccountMeta>,
     intent: &'t [u8],
     outputs: &'t [u8],
-    /// The bumps that `execute` derives the implementation's program addresses with.
-    bumps: &'t [u8],
     rent_cap: u64,
     expires_at: u64,
     /// The instruction data of the stored `execute` that the step names.

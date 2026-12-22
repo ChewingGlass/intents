@@ -263,7 +263,7 @@ pub(crate) fn state_signing_accounts<C: Chain>(
         Ok::<_, EngineError>(signing)
     })?;
     let count = u8::try_from(signing.len()).map_err(|_| EngineError::TooManyAccounts)?;
-    recipe.state_builder_bumps(&[count])?;
+    recipe.state_to_builder(&[count])?;
 
     Ok(signing)
 }

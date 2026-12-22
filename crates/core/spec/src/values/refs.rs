@@ -46,8 +46,8 @@ pub enum ValueRef {
     Account(Index<Accounts>) = 4,
     Address(Index<Addresses>) = 5,
     Literal(Index<Literals>) = 6,
-    /// The canonical bumps that a builder derives its program addresses with, in borsh. Only a
-    /// program recipe's builder call names it.
+    /// The bytes stated to a builder in borsh, the signing count then the builder's choices. Only a
+    /// program recipe's builder call names it (`{builder.bumps}`).
     Bumps(Zero1) = 7,
     /// The nested call of the step, in borsh, which only a program recipe's builder call names
     /// (`{builder.nestedCall}`).

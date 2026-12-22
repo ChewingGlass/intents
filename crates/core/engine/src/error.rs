@@ -59,8 +59,8 @@ pub enum EngineError {
     BadName,
     /// The implementation declares no stated signers, or the address at a position does not derive.
     BadStatedSigner,
-    /// The caller stated another count of bumps than the implementation has program addresses.
-    WrongBumps,
+    /// The caller stated more bytes to the builder than a builder call holds.
+    LongBuilderStated,
     /// A landed call holds fewer accounts than the implementation's table.
     ShortLandedAccounts,
     /// `instructions` runs only after `resolve` returns `Complete`.
@@ -129,7 +129,7 @@ impl fmt::Display for EngineError {
             Self::ShortData { account } => write!(f, "the data of account {account} is too short"),
             Self::MissingData { account } => write!(f, "the data of account {account} is not loaded"),
             Self::BadSeeds { account } => write!(f, "the seeds of account {account} give no address"),
-            Self::WrongBumps => f.write_str("the bumps are not one for each program address of the implementation"),
+            Self::LongBuilderStated => f.write_str("the bytes stated to the builder are over 32"),
             Self::ShortLandedAccounts => f.write_str("the landed call holds fewer accounts than the implementation"),
             Self::NotResolved => f.write_str("the recipe is not resolved"),
             Self::BadName => f.write_str("a name's address does not derive"),

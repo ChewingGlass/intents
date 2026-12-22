@@ -168,8 +168,8 @@ pub(crate) struct Built {
     pub(crate) instructions: Vec<Instruction>,
     pub(crate) signers: Vec<Address>,
     pub(crate) outputs: Vec<u8>,
-    /// The canonical bumps of a builder's program addresses, which `execute` passes back.
-    pub(crate) builder_bumps: Vec<u8>,
+    /// The signing count and the builder's choices, which `execute` passes back.
+    pub(crate) builder_stated: Vec<u8>,
     /// The provider's transaction of a remote recipe that returns one.
     pub(crate) frozen: Option<FrozenTransaction>,
 }
@@ -190,7 +190,7 @@ impl Built {
             instructions,
             signers: Vec::new(),
             outputs: outputs.concat(),
-            builder_bumps: Vec::new(),
+            builder_stated: Vec::new(),
             frozen: None,
         })
     }
@@ -229,7 +229,7 @@ impl Built {
             instructions,
             signers: Vec::new(),
             outputs: built.outputs,
-            builder_bumps: built.stated,
+            builder_stated: built.stated,
             frozen: None,
         })
     }
