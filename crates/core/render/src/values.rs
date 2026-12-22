@@ -35,8 +35,9 @@ pub struct Values<'r, 'a, C> {
     pub chain: &'r C,
     /// The interface's outputs, in order, in borsh.
     pub outputs: &'r [u8],
-    /// The nested text of the step's nested call ([`crate::nested_intent_text`]), which the stated
-    /// intent input and each intent output print. The caller checked the call against each output.
+    /// The nested texts of the step's nested calls ([`crate::nested_intent_text`]), joined in order,
+    /// which the stated intent input and the intent outputs print. The caller checked each call
+    /// against its output. A nested block ends a template, so one placeholder prints them all.
     pub nested: Option<&'r str>,
     /// The labels that the message prints in place of their addresses (`names.rs`).
     pub names: &'r [crate::Name],
@@ -75,7 +76,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         Ok(Typed { value, base: value_type.base, decimals })
     }
 
-    /// An intent output reads as the text of the nested call.
+    /// An intent output reads as the text of the nested calls.
     pub fn output(&self, index: Index<Outputs>) -> Result<Typed<'r>, RenderError> {
         let mut reader = Reader(self.outputs);
         let outputs = self.recipe.interface().outputs()?;
@@ -257,7 +258,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     }
 }
 
-/// The value of each intent output, in order: the SHA-256 of the call that a stored transaction
+/// Each hash that the intent outputs hold, in order: the SHA-256 of the call that a stored transaction
 /// holds (`intents_engine::StoredCall`). The outputs are borsh, so the reader walks every output
 /// to find them.
 pub fn intent_outputs(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<Vec<[u8; 32]>, RenderError> {
@@ -265,10 +266,18 @@ pub fn intent_outputs(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<Vec<[u8; 32
 
     recipe.interface().outputs()?.iter().try_fold(Vec::new(), |mut found, output| {
         let value_type = output.value_type()?;
+        let value = reader.read(value_type, output.optional())?;
 
-        if let (BaseType::Intent, Value::Bytes(bytes)) = (value_type.base, reader.read(value_type, output.optional())?)
-        {
-            found.push(<[u8; 32]>::try_from(bytes).map_err(|_| SpecError::Truncated)?);
+        if value_type.base != BaseType::Intent {
+            return Ok(found);
+        }
+
+        let hashes = if let Value::List(hashes) = &value { hashes } else { core::slice::from_ref(&value) };
+
+        for hash in hashes {
+            if let Value::Bytes(bytes) = hash {
+                found.push(<[u8; 32]>::try_from(*bytes).map_err(|_| SpecError::Truncated)?);
+            }
         }
 
         Ok(found)

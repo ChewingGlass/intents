@@ -115,7 +115,7 @@ impl RenderedBundle<'_> {
 
         let part = StepPart {
             recipe: &recipe,
-            nested: loaded.accounts.nested.as_ref(),
+            nested: &loaded.accounts.nested,
             scope: self.scope,
             outputs: step.outputs,
             labels: self.labels,

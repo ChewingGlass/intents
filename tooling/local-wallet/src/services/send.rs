@@ -402,7 +402,7 @@ mod tests {
             accounts,
             chain_len: AccountCount::of_len(accounts.len()).unwrap(),
             supplied,
-            nested_call: &[],
+            nested_calls: &[],
             builder_program_data: AccountCount::new(0),
         });
         let args = ExecuteArgsView {

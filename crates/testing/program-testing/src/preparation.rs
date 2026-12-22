@@ -8,10 +8,10 @@ use intents_planner::{
 use crate::{fetch, simulate, Documents, SCRATCH};
 
 /// [`prepare`] for an intent whose interface has an intent output. `stored` is the instruction data
-/// of the `execute` that the output names.
-pub fn prepare_with_stored(svm: &LiteSVM, documents: &Documents, stored: &[u8]) -> Result<Plan, PlanError> {
+/// of each `execute` that the output names.
+pub fn prepare_with_stored(svm: &LiteSVM, documents: &Documents, stored: &[Vec<u8>]) -> Result<Plan, PlanError> {
     let request = PlanRequest {
-        intents: vec![IntentDocuments { nested: Some(stored), ..documents.as_intent() }],
+        intents: vec![IntentDocuments { nested: stored, ..documents.as_intent() }],
         ..documents.request()
     };
 

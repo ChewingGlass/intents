@@ -18,12 +18,12 @@ const ADDRESS_LEN: usize = 32;
 
 /// Fails unless each message that `built` stores holds only the nested call, and there is at least
 /// one. A recipe with no stated intent stores none.
-pub fn check(recipe: &Recipe<'_>, nested: Option<&NestedCall<'_>>, built: &[SpanInstruction<'_>]) -> Result<()> {
+pub fn check(recipe: &Recipe<'_>, nested: &[NestedCall<'_>], built: &[SpanInstruction<'_>]) -> Result<()> {
     if recipe.stated_intent().map_err(refused)?.is_none() {
         return Ok(());
     }
 
-    let nested = nested.ok_or(RegistryError::WrongNestedIntent)?;
+    let [nested] = nested else { return Err(RegistryError::WrongNestedIntent.into()) };
     let declared = recipe.stored_message().map_err(refused)?.ok_or(RegistryError::WrongStoredMessage)?;
     let mut stores = built
         .iter()

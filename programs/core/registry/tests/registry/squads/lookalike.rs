@@ -81,7 +81,7 @@ fn a_vote_cannot_name_a_lookalike_of_the_stored_intent() {
 
     let voter = member.payer().pubkey();
     let documents = vote_documents(&member.squads, Vote::Approve, NEXT_INDEX, &voter).unwrap();
-    let refused = prepare_for_voter(&member.squads, &documents, Some(lookalike.execute_data().unwrap()));
+    let refused = prepare_for_voter(&member.squads, &documents, &[lookalike.execute_data().unwrap().to_vec()]);
     assert!(refused.is_err_and(|failed| failed.error.contains("NestedCallDiffers")));
     assert_ne!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 

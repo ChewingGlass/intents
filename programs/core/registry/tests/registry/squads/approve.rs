@@ -36,7 +36,7 @@ fn the_planner_refuses_a_nested_call_that_the_transaction_does_not_store() {
     let mut other = message.execute_data().unwrap().to_vec();
     assert_eq!(replace_all(&mut other, &SOL.to_le_bytes(), &(2 * SOL).to_le_bytes()), 1);
 
-    let refused = prepare_with_stored(&setup.svm, &approve, &other);
+    let refused = prepare_with_stored(&setup.svm, &approve, &[other]);
 
     assert!(matches!(refused, Err(PlanError::NestedCallDiffers)), "{refused:?}");
 }

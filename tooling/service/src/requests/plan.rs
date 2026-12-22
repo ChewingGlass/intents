@@ -72,8 +72,8 @@ pub struct IntentRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub implementation: Option<String>,
     pub inputs: Map<String, Value>,
-    #[serde(default, rename = "storedExecute", skip_serializing_if = "Option::is_none")]
-    pub stored_execute: Option<String>,
+    #[serde(default, rename = "storedExecutes", skip_serializing_if = "Option::is_none")]
+    pub stored_executes: Option<Vec<String>>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

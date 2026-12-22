@@ -91,7 +91,7 @@ impl Documents {
             interface: &self.interface,
             implementation: &self.implementation,
             intent: &self.intent,
-            nested: None,
+            nested: &[],
         }
     }
 }

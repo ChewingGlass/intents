@@ -32,7 +32,7 @@ fn step<'a>() -> StepView<'a> {
         accounts: &[],
         chain_len: AccountCount::default(),
         supplied: &[],
-        nested_call: &[],
+        nested_calls: &[],
         builder_program_data: AccountCount::default(),
     }
 }
@@ -116,7 +116,7 @@ fn refuses_an_execute_that_differs_from_the_inputs() {
     assert_eq!(refused(&mut squad, args(step(), NO_EXPIRY), &stranger), "otherExecute");
     assert_eq!(refused(&mut squad, args(step(), 4_000_000_000), &vault), "otherExecute");
     assert_eq!(refused(&mut squad, args(StepView { rent_cap: 1, ..step() }, NO_EXPIRY), &vault), "otherExecute");
-    assert_eq!(refused(&mut squad, args(StepView { nested_call: &[1], ..step() }, NO_EXPIRY), &vault), "otherExecute");
+    assert_eq!(refused(&mut squad, args(StepView { nested_calls: &[1], ..step() }, NO_EXPIRY), &vault), "otherExecute");
 }
 
 /// The multisig signs for the vault and for the transaction's ephemeral signers only.

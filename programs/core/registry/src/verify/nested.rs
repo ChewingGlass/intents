@@ -1,12 +1,13 @@
-//! The nested call of a step: the `execute` that a multisig proposal stores, or that a vote
-//! approves. It runs later, when the multisig calls it, and it builds and checks its step then.
-//! Here the registry checks that it is the call that the step names, that its documents are
-//! approved, and renders its text. The four document accounts of its intent follow the step's own
-//! accounts (`intents_spec::invocation::nested_call`).
+//! The nested calls of a step: the `execute` that a multisig proposal stores, or each one that a
+//! vote approves. Each runs later, when the multisig calls it, and it builds and checks its step then.
+//! Here the registry checks that they are the calls that the step names, that their documents are
+//! approved, and renders their texts. The four document accounts of each intent follow the step's
+//! own accounts, in the order of the calls (`intents_spec::invocation::nested_call`).
 //!
 //! A nested intent cannot hold an intent of its own.
 
 use alloc::string::String;
+use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::{Payers, Recipe, StoredCall};
@@ -26,7 +27,7 @@ use crate::verify::{recipe_kind, refused, scope};
 pub struct StepAccounts<'a> {
     /// The recipe's accounts and the accounts that supplied instructions name.
     pub own: &'a [AccountView],
-    pub nested: Option<NestedCall<'a>>,
+    pub nested: Vec<NestedCall<'a>>,
     pub program_data: &'a [AccountView],
 }
 
@@ -34,15 +35,13 @@ impl<'a> StepAccounts<'a> {
     pub fn split(passed: &'a [AccountView], step: &StepArgs<'a>) -> Result<Self> {
         let ordinary = passed.len().checked_sub(step.builder_program_data.count());
         let (rest, program_data) = passed.split_at(ordinary.ok_or(RegistryError::WrongStepAccounts)?);
+        let calls = NestedCallView::list(step.nested_calls).map_err(|_| RegistryError::WrongNestedIntent)?;
+        let own = calls.len().checked_mul(NESTED_DOCUMENT_ACCOUNTS).and_then(|count| rest.len().checked_sub(count));
+        let (own, documents) = rest.split_at(own.ok_or(RegistryError::WrongNestedIntent)?);
+        let documents = documents.as_chunks::<NESTED_DOCUMENT_ACCOUNTS>().0;
+        let nested = calls.into_iter().zip(documents).map(|(call, documents)| NestedCall::load(call.data, documents));
 
-        if step.nested_call.is_empty() {
-            return Ok(Self { own: rest, nested: None, program_data });
-        }
-
-        let (own, documents) =
-            rest.split_last_chunk::<NESTED_DOCUMENT_ACCOUNTS>().ok_or(RegistryError::WrongNestedIntent)?;
-
-        Ok(Self { own, nested: Some(NestedCall::load(step.nested_call, documents)?), program_data })
+        Ok(Self { own, nested: nested.collect::<Result<_>>()?, program_data })
     }
 }
 
@@ -62,11 +61,10 @@ pub struct NestedCall<'a> {
 }
 
 impl<'a> NestedCall<'a> {
-    fn load(bytes: &'a [u8], documents: &'a [AccountView; NESTED_DOCUMENT_ACCOUNTS]) -> Result<Self> {
-        let call = NestedCallView::parse(bytes).map_err(|_| RegistryError::WrongNestedIntent)?;
-        let stored = StoredExecute::parse(call.data).map_err(|_| RegistryError::WrongNestedIntent)?;
+    fn load(data: &'a [u8], documents: &'a [AccountView; NESTED_DOCUMENT_ACCOUNTS]) -> Result<Self> {
+        let stored = StoredExecute::parse(data).map_err(|_| RegistryError::WrongNestedIntent)?;
 
-        Ok(Self { data: call.data, stored, versions: ApprovedVersions::load(documents.each_ref())? })
+        Ok(Self { data, stored, versions: ApprovedVersions::load(documents.each_ref())? })
     }
 
     /// The instruction data of the stored `execute`.
@@ -98,7 +96,7 @@ impl<'a> NestedCall<'a> {
     /// The nested text, with the outer message's `names`. `text_accounts` hold the accounts that
     /// only the text reads, such as the publisher's organization.
     #[inline(never)]
-    pub fn text(&self, names: &[Name], text_accounts: &[AccountView]) -> Result<String> {
+    fn text(&self, names: &[Name], text_accounts: &[AccountView]) -> Result<String> {
         let step = self.stored.step();
         let nested = NestedIntent {
             interface: self.versions.interface.as_slice(),
@@ -114,30 +112,39 @@ impl<'a> NestedCall<'a> {
     }
 }
 
-/// Fails unless `nested` is the call that the recipe names. The recipe names a call by its stated
-/// intent, or by an intent output, which is the hash of the call.
-pub fn check(
-    recipe: &Recipe<'_>,
-    outputs: &[u8],
-    nested: Option<&NestedCall<'_>>,
-    rules: NestedRules<'_>,
-) -> Result<()> {
+/// Fails unless `nested` holds the calls that the recipe names. The recipe names one call by its
+/// stated intent, or each call by its hash in the intent outputs. The calls keep the order of the
+/// hashes. Only `execute` runs with a hash that no call has.
+pub fn check(recipe: &Recipe<'_>, outputs: &[u8], nested: &[NestedCall<'_>], rules: NestedRules<'_>) -> Result<()> {
     let stated = recipe.stated_intent().map_err(refused)?;
     let hashes = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;
-    let Some(nested) = nested else {
-        let checked = matches!(rules, NestedRules::Executed) || hashes.is_empty();
-        require!(stated.is_none(), RegistryError::WrongNestedIntent);
-        require!(checked, RegistryError::UncheckedOutput);
 
-        return Ok(());
+    if let Some(stated) = stated {
+        let [call] = nested else { return Err(RegistryError::WrongNestedIntent.into()) };
+        require!(call.stored.step().intent == stated, RegistryError::NestedCallDiffers);
+    }
+
+    require!(stated.is_some() || nested.is_empty() || !hashes.is_empty(), RegistryError::WrongNestedIntent);
+
+    let mut unmatched = hashes.iter();
+    let mut names = |call: &NestedCall<'_>| {
+        let hash = StoredCall::Execute(call.data).output();
+
+        unmatched.any(|output| *output == hash)
     };
-    require!(stated.is_some() || !hashes.is_empty(), RegistryError::WrongNestedIntent);
+    require!(hashes.is_empty() || nested.iter().all(&mut names), RegistryError::NestedCallDiffers);
 
-    let hash = StoredCall::Execute(nested.data).output();
-    let holds_the_stated = stated.is_none_or(|stated| stated == nested.stored.step().intent);
-    require!(holds_the_stated && hashes.iter().all(|output| *output == hash), RegistryError::NestedCallDiffers);
+    let may_skip = stated.is_none() && matches!(rules, NestedRules::Executed);
+    require!(may_skip || hashes.is_empty() || hashes.len() == nested.len(), RegistryError::UncheckedOutput);
 
-    nested.check(rules)
+    nested.iter().try_for_each(|call| call.check(rules))
+}
+
+/// The nested texts of `nested`, joined, or `None` for a step with no nested call.
+pub fn text(nested: &[NestedCall<'_>], names: &[Name], text_accounts: &[AccountView]) -> Result<Option<String>> {
+    let texts = nested.iter().map(|call| call.text(names, text_accounts)).collect::<Result<Vec<_>>>()?;
+
+    Ok((!texts.is_empty()).then(|| texts.join("\n")))
 }
 
 /// Fails when the recipe names a nested call.

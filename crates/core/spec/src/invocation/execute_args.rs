@@ -5,7 +5,7 @@
 //! allow-verbose: this is the wire layout that the planner, the verifier-wasm and the service write and read.
 //! The data is the 8-byte `EXECUTE` discriminator, then in borsh: the steps (a `u32` count, then per
 //! step `intent`, `outputs`, `bumps`, `builder_bumps` as `Vec<u8>`, `rent_cap: u64`, `accounts` as
-//! `Vec<u8>`, `chain_len: u8`, `supplied` and `nested_call` as `Vec<u8>`, `builder_program_data: u8`),
+//! `Vec<u8>`, `chain_len: u8`, `supplied` and `nested_calls` as `Vec<u8>`, `builder_program_data: u8`),
 //! `expires_at: u64`, `issued_at: u64`, `principal: Option<u8>`, `relay_fee: Option<u64>`, the guards
 //! (a `u32` count, then per guard a `u8` counter position and `tail` as `Vec<u8>`), and
 //! `labels: Option<LabelHints>`.
@@ -14,7 +14,6 @@ use alloc::vec::Vec;
 use core::mem::size_of;
 
 use super::cursor::ByteCursor;
-use super::nested_call::NESTED_DOCUMENT_ACCOUNTS;
 #[cfg(not(target_os = "solana"))]
 use super::{count, write_vec};
 use crate::wire::PodU16;
@@ -34,8 +33,8 @@ pub struct StepView<'a> {
     pub chain_len: AccountCount,
     /// `IndexedInstructions` over the step's accounts, or empty.
     pub supplied: &'a [u8],
-    /// A [`NestedCallView`](super::nested_call::NestedCallView), or empty.
-    pub nested_call: &'a [u8],
+    /// The nested calls ([`NestedCallView::list`](super::nested_call::NestedCallView::list)).
+    pub nested_calls: &'a [u8],
     /// How many program data accounts of builders end the step's accounts.
     pub builder_program_data: AccountCount,
 }
@@ -114,7 +113,7 @@ impl<'a> StepView<'a> {
             accounts: cursor.u32_vec()?,
             chain_len: AccountCount::new(cursor.byte()?),
             supplied: cursor.u32_vec()?,
-            nested_call: cursor.u32_vec()?,
+            nested_calls: cursor.u32_vec()?,
             builder_program_data: AccountCount::new(cursor.byte()?),
         })
     }
@@ -128,20 +127,10 @@ impl<'a> StepView<'a> {
         write_vec(data, self.accounts)?;
         data.push(self.chain_len.get());
         write_vec(data, self.supplied)?;
-        write_vec(data, self.nested_call)?;
+        write_vec(data, self.nested_calls)?;
         data.push(self.builder_program_data.get());
 
         Ok(())
-    }
-
-    /// How many accounts end the step's accounts for its nested call and its builders.
-    pub fn nested_accounts(&self) -> usize {
-        let documents = match self.nested_call.is_empty() {
-            true => 0,
-            false => NESTED_DOCUMENT_ACCOUNTS,
-        };
-
-        self.builder_program_data.count().saturating_add(documents)
     }
 }
 

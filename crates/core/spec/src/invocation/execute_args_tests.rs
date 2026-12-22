@@ -18,7 +18,7 @@ fn step<'a>(fields: &'a [Vec<u8>; 6], rent_cap: u64, chain_len: u8) -> StepView<
         accounts,
         chain_len: AccountCount::new(chain_len),
         supplied,
-        nested_call: &[],
+        nested_calls: &[],
         builder_program_data: AccountCount::default(),
     }
 }
@@ -47,8 +47,6 @@ fn the_tail_fields_follow_the_steps_in_order() {
     assert_eq!(&tail[39 + 32..], &[1, 0, 0, 0, 9, 0]);
 
     assert_eq!(ExecuteArgsView::parse(&data[8..]), Ok(args));
-    assert_eq!(step(&fields, 7, 1).nested_accounts(), 0);
-    assert_eq!(StepView { nested_call: &[1], ..step(&fields, 7, 1) }.nested_accounts(), 4);
     assert_eq!(ExecuteArgsView::parse(&[&data[8..], &[0]].concat()), Err(SpecError::LengthMismatch));
 }
 

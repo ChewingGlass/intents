@@ -85,13 +85,14 @@ impl StepContext<'_> {
     }
 }
 
-/// Shows the stored `execute` that the service found as `foundStoredExecute` of its intent.
-fn with_found_executes(plan: &mut Value, found_executes: Vec<Option<FoundExecute>>) {
+/// Shows the stored `execute`s that the service found as `foundStoredExecutes` of their intent.
+fn with_found_executes(plan: &mut Value, found_executes: Vec<Vec<FoundExecute>>) {
     let intents = plan.get_mut("intents").and_then(Value::as_array_mut).into_iter().flatten();
 
     intents.zip(found_executes).for_each(|(intent, found)| {
-        if let (Some(intent), Some(found)) = (intent.as_object_mut(), found) {
-            intent.insert("foundStoredExecute".to_owned(), found.json());
+        if let Some(intent) = intent.as_object_mut().filter(|_| !found.is_empty()) {
+            let found = found.into_iter().map(FoundExecute::json).collect();
+            intent.insert("foundStoredExecutes".to_owned(), found);
         }
     });
 }
@@ -99,8 +100,8 @@ fn with_found_executes(plan: &mut Value, found_executes: Vec<Option<FoundExecute
 pub(crate) struct Planned {
     pub plan: Plan,
     pub output: PlanOutput,
-    /// The stored `execute` that the service found for each intent, which the request did not hold.
-    found_executes: Vec<Option<FoundExecute>>,
+    /// The stored `execute`s that the service found for each intent, which the request did not hold.
+    found_executes: Vec<Vec<FoundExecute>>,
 }
 
 /// A plan, or the shielded spend that the planner waits for.

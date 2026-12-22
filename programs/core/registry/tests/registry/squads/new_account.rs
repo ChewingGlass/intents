@@ -205,7 +205,7 @@ fn vector_creation_of(account: &Address, scoping: Scoping) -> Result<(Member, Pl
     let voter = member.squads.voter;
     let creation = Creation { payer: &voter, account, owner: &OWNER, fee_payer: &fee_payer };
     let documents = create_documents(&member.squads, &creation)?;
-    let plan = prepare_for_voter(&member.squads, &documents, None)?;
+    let plan = prepare_for_voter(&member.squads, &documents, &[])?;
 
     Ok((member, plan))
 }
@@ -335,7 +335,7 @@ fn a_vector_call_refuses_a_new_signer_whose_account_exists() {
     let system = Address::default();
     let creation = Creation { payer: &voter, account: &account.pubkey(), owner: &system, fee_payer: &fee_payer };
     let documents = create_documents(&member.squads, &creation).unwrap();
-    let plan = prepare_for_voter(&member.squads, &documents, None).unwrap();
+    let plan = prepare_for_voter(&member.squads, &documents, &[]).unwrap();
 
     let refused = member.with_wallet(|wallet| vector_call(wallet.setup(), &plan)).unwrap_err();
     assert!(refused.to_string().contains("`account` names an account that exists"), "{refused}");

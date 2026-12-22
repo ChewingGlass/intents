@@ -200,7 +200,7 @@ impl StatedExecutePlanner {
             built,
             extra_accounts: &self.extra_accounts,
             rent_cap: self.terms.rent_cap,
-            nested: None,
+            nested: &[],
             program_data,
             principals: Vec::new(),
             result: ResultTopUp::of(recipe, chain, &rent)?,

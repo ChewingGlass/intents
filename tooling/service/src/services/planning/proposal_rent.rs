@@ -70,7 +70,7 @@ mod tests {
             accounts: &[],
             chain_len: AccountCount::new(0),
             supplied: &[],
-            nested_call: &[],
+            nested_calls: &[],
             builder_program_data: AccountCount::new(0),
         };
         let args = ExecuteArgsView {

@@ -68,7 +68,7 @@ impl<'a> SegmentPlanner<'a> {
             built: part.built,
             extra_accounts: &self.extra_accounts,
             rent_cap,
-            nested: self.nested.as_ref(),
+            nested: &self.nested,
             program_data: part.program_data,
             principals: principals.map(|input| input.address).collect(),
             result: part.result,

@@ -164,12 +164,12 @@ impl DirectOp<'_> {
         };
         let built = self.build(&source, &recipe)?;
         self.check_built(&recipe, &signer_inputs, &built, supplied)?;
-        stored_message::check(&recipe, loaded.accounts.nested.as_ref(), &built)?;
+        stored_message::check(&recipe, &loaded.accounts.nested, &built)?;
         drop(chain);
 
         let part = StepPart {
             recipe: &recipe,
-            nested: loaded.accounts.nested.as_ref(),
+            nested: &loaded.accounts.nested,
             scope: self.scope,
             outputs: self.step.outputs,
             labels: self.labels,

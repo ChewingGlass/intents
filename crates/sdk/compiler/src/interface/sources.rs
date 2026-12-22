@@ -108,7 +108,9 @@ impl Build {
         tables
     }
 
-    /// An intent output's nested intent is the stored `execute` that a read returns.
+    /// An intent output's nested intent is the stored `execute` that a read returns. An `intent[]`
+    /// output takes a `bytes[]` output with one `execute` for each position, or empty bytes for a
+    /// stored message of another form.
     fn output_intent_source(
         &mut self,
         draft: &OutputDraft<'_>,
@@ -116,16 +118,18 @@ impl Build {
         from: &Node<'_>,
         reads: &[ResolvedRead<'_>],
     ) -> Option<OutputIntentSourceV1> {
-        if draft.field.shape.value_type != (ValueType { base: BaseType::Intent, array: false }) {
+        let ValueType { base, array } = draft.field.shape.value_type;
+
+        if base != BaseType::Intent {
             self.sink.push(Diagnostic::new(
                 Code::InvalidValue,
                 &from.pointer,
-                "only an `intent` output takes a stored `execute`",
+                "only an `intent` or `intent[]` output takes a stored `execute`",
             ));
             return None;
         }
 
-        let execute = self.read_output_reference(from, ValueType { base: BaseType::Bytes, array: false }, reads)?;
+        let execute = self.read_output_reference(from, ValueType { base: BaseType::Bytes, array }, reads)?;
 
         Some(OutputIntentSourceV1 {
             output: Index::new(output),

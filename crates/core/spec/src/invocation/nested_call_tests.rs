@@ -17,7 +17,7 @@ fn step<'a>() -> StepView<'a> {
         accounts: &[1],
         chain_len: AccountCount::default(),
         supplied: &[],
-        nested_call: &[],
+        nested_calls: &[],
         builder_program_data: AccountCount::default(),
     }
 }
@@ -50,7 +50,7 @@ fn a_stored_execute_states_one_step_and_nothing_else() {
     let refused = [
         ExecuteArgsView { steps: Vec::new(), ..args() },
         ExecuteArgsView { steps: std::vec![step(), step()], ..args() },
-        ExecuteArgsView { steps: std::vec![StepView { nested_call: &[1], ..step() }], ..args() },
+        ExecuteArgsView { steps: std::vec![StepView { nested_calls: &[1], ..step() }], ..args() },
         ExecuteArgsView { steps: std::vec![StepView { supplied: &[1], ..step() }], ..args() },
         ExecuteArgsView { issued_at: 1, ..args() },
         ExecuteArgsView { principal: Some(AccountSlot::new(0)), ..args() },
@@ -68,6 +68,7 @@ proptest! {
     #[test]
     fn arbitrary_bytes_never_panic(bytes in proptest::collection::vec(any::<u8>(), 0..160)) {
         let _ = NestedCallView::parse(&bytes);
+        let _ = NestedCallView::list(&bytes);
         let _ = StoredExecute::parse(&[&EXECUTE[..], &bytes].concat());
     }
 
@@ -84,8 +85,13 @@ proptest! {
         let bytes = call.bytes().unwrap();
 
         prop_assert_eq!(NestedCallView::parse(&bytes), Ok(call));
+        prop_assert_eq!(NestedCallView::list(&bytes), Ok(std::vec![call]));
+
+        let repeated = bytes.repeat(3);
+        prop_assert_eq!(NestedCallView::list(&repeated), Ok(std::vec![call; 3]));
 
         let longer = [bytes.as_slice(), &[0]].concat();
         prop_assert_eq!(NestedCallView::parse(&longer), Err(SpecError::LengthMismatch));
+        prop_assert_eq!(NestedCallView::list(&longer), Err(SpecError::Truncated));
     }
 }

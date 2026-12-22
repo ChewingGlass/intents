@@ -50,17 +50,17 @@ pub struct StepArgs<'a> {
     /// The most that the rent payer spends on new accounts in this step.
     pub rent_cap: u64,
     /// The position of each account of the step in the remaining accounts: the two indexes and the
-    /// two versions, `chain_len` accounts, any other account that the step reads, the four document
-    /// accounts of `nested_call`, then `builder_program_data` accounts. A position may repeat.
+    /// two versions, `chain_len` accounts, any other account that the step reads, four document
+    /// accounts for each of `nested_calls`, then `builder_program_data` accounts. A position may repeat.
     pub accounts: &'a [u8],
     /// The implementation's table and a builder's last `MoreAccounts` round.
     pub chain_len: AccountCount,
     /// `IndexedInstructions` over the step's accounts. A remote or a shielded recipe supplies its
     /// instructions here. It is empty for any other recipe.
     pub supplied: &'a [u8],
-    /// The `execute` that the step stores, or that it approves, as
-    /// `intents_spec::invocation::nested_call::NestedCallView`. Empty for none.
-    pub nested_call: &'a [u8],
+    /// The `execute` that the step stores, or each one that it approves, in the order of the intent
+    /// outputs (`intents_spec::invocation::nested_call::NestedCallView::list`).
+    pub nested_calls: &'a [u8],
     /// The program data accounts that end the step's accounts, which approve the builder's pin.
     pub builder_program_data: AccountCount,
 }
@@ -91,7 +91,7 @@ mod tests {
             accounts: &[0, 1, 2],
             chain_len: view::AccountCount::new(1),
             supplied: &[],
-            nested_call: &[7, 8],
+            nested_calls: &[7, 8],
             builder_program_data: view::AccountCount::new(2),
         };
         let written = ExecuteArgsView {

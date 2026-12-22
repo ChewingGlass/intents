@@ -74,17 +74,14 @@ pub(super) fn decode_step<'t>(
         bumps: step.bumps,
         rent_cap: step.rent_cap,
         expires_at,
-        nested: nested_data(step.nested_call).map_err(|_| bad())?,
+        nested: nested_data(step.nested_calls).map_err(|_| bad())?,
         supplied: step.supplied,
         recipe_accounts: RecipeAccounts::Derived,
     })
 }
 
-fn nested_data(nested_call: &[u8]) -> Result<Option<&[u8]>, SpecError> {
-    match nested_call.is_empty() {
-        true => Ok(None),
-        false => NestedCallView::parse(nested_call).map(|nested| Some(nested.data)),
-    }
+fn nested_data(nested_calls: &[u8]) -> Result<Vec<&[u8]>, SpecError> {
+    Ok(NestedCallView::list(nested_calls)?.into_iter().map(|nested| nested.data).collect())
 }
 
 /// `IndexedInstructions` over `accounts`, as instructions.

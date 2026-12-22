@@ -1,6 +1,7 @@
-//! Where a client takes the call of an intent output from (`DESIGN.md`, 4.21): a `bytes` output of a
-//! read, which holds the instruction data of the stored `execute`. Nobody signs it, and no check
-//! reads it, because the registry compares the call with the output.
+//! Where a client takes the calls of an intent output from (`DESIGN.md`, 4.21): a `bytes` output of a
+//! read, which holds the instruction data of the stored `execute`, or a `bytes[]` output for an
+//! `intent[]` output. Nobody signs it, and no check reads it, because the registry compares each
+//! call with the output.
 
 use crate::Entry;
 use bytemuck::{Pod, Zeroable};
@@ -10,7 +11,7 @@ use super::view::Interface;
 use crate::wire::{Index, Outputs, Reads};
 use crate::Text;
 #[cfg(not(target_os = "solana"))]
-use crate::{wire::repeat::repeated_after, BaseType, SpecError, ValueType};
+use crate::{wire::repeat::repeated_after, BaseType, SpecError};
 
 /// The call of output `output` is output `intent` of read `read`, by the name of one of the read
 /// interface's outputs.
@@ -44,9 +45,7 @@ impl<'a> Interface<'a> {
             self.entry(source.read)?;
             let name = self.text(source.intent)?;
 
-            let fits = !repeated
-                && output.value_type()? == ValueType { base: BaseType::Intent, array: false }
-                && crate::is_id_part(name);
+            let fits = !repeated && output.value_type()?.base == BaseType::Intent && crate::is_id_part(name);
 
             match fits {
                 true => Ok(()),

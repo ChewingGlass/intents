@@ -90,7 +90,7 @@ mod tests {
             accounts: &[0, 1, 2],
             chain_len: AccountCount::new(1),
             supplied: b"supplied",
-            nested_call: b"nested",
+            nested_calls: b"nested",
             builder_program_data: AccountCount::new(1),
         };
         let entries = [2, 7].map(PodU16::new);

@@ -60,7 +60,7 @@ fn messages_of_another_form(setup: &Setup, honest: &Compact) -> Vec<(&'static st
     let data = honest.execute_data().unwrap();
     let args = execute_args(data);
     let [step] = args.steps[..] else { panic!("not one step") };
-    let nested_call = NestedCallView { data, accounts: &[] }.bytes().unwrap();
+    let nested_calls = NestedCallView { data, accounts: &[] }.bytes().unwrap();
     let to = u8::try_from(honest.keys().iter().position(|key| key.address == spec_address(&setup.to)).unwrap());
     let to = to.unwrap();
 
@@ -90,7 +90,10 @@ fn messages_of_another_form(setup: &Setup, honest: &Compact) -> Vec<(&'static st
         ("two steps", with_args(ExecuteArgsView { steps: vec![step, step], ..args.clone() })),
         (
             "an execute of an execute",
-            with_args(ExecuteArgsView { steps: vec![StepView { nested_call: &nested_call, ..step }], ..args.clone() }),
+            with_args(ExecuteArgsView {
+                steps: vec![StepView { nested_calls: &nested_calls, ..step }],
+                ..args.clone()
+            }),
         ),
         ("a relay fee", with_args(ExecuteArgsView { relay_fee: Some(1), ..args.clone() })),
         ("a principal", with_args(ExecuteArgsView { principal: Some(AccountSlot::new(0)), ..args.clone() })),
@@ -121,7 +124,7 @@ fn a_message_of_another_form_is_unchecked_and_a_vector_vote_on_it_fails() {
 
         let voter = member.squads.voter;
         let documents = vote_documents(&member.squads, Vote::Approve, index, &voter).unwrap();
-        let lying = prepare_for_voter(&member.squads, &documents, Some(honest.execute_data().unwrap()));
+        let lying = prepare_for_voter(&member.squads, &documents, &[honest.execute_data().unwrap().to_vec()]);
         assert!(lying.is_err_and(|failed| failed.error.contains("NestedCallDiffers")), "{form}");
     }
 }
@@ -141,7 +144,7 @@ fn a_vote_cannot_name_other_arguments_than_the_stored_ones() {
     assert!(plan.message.contains("transfer 2 SOL"), "{}", plan.message);
 
     let documents = vote_documents(&setup, Vote::Approve, index, &member.pubkey()).unwrap();
-    let refused = prepare_for_voter(&setup, &documents, Some(honest.execute_data().unwrap()));
+    let refused = prepare_for_voter(&setup, &documents, &[honest.execute_data().unwrap().to_vec()]);
     assert!(refused.is_err_and(|failed| failed.error.contains("NestedCallDiffers")));
 
     let mut lying = plan;
@@ -246,7 +249,7 @@ fn hostile_proposal(setup: &mut Setup, member: &Keypair, name: &str, create: &[u
     );
     let documents = Documents::from_compiled(catalog.compile_intent(&intent).map_err(report)?, &member.pubkey());
 
-    prepare_for_voter(setup, &documents, None)
+    prepare_for_voter(setup, &documents, &[])
 }
 
 fn publish_propose(setup: &mut Setup, name: &str, document: &[u8]) -> Result<(), Failure> {
@@ -350,16 +353,16 @@ fn a_vote_cannot_name_a_stored_vote() {
     store(&mut setup, index, &honest.with_data(stored.clone())).unwrap();
 
     let documents = vote_documents(&setup, Vote::Approve, index, &member.pubkey()).unwrap();
-    let refused = prepare_for_voter(&setup, &documents, Some(&stored)).unwrap_err();
+    let refused = prepare_for_voter(&setup, &documents, std::slice::from_ref(&stored)).unwrap_err();
     assert!(refused.error.contains("BadTemplate"), "{refused}");
 
-    let mut plan = prepare_for_voter(&setup, &documents, None).unwrap();
-    let nested_call = NestedCallView { data: &stored, accounts: &[] }.bytes().unwrap();
+    let mut plan = prepare_for_voter(&setup, &documents, &[]).unwrap();
+    let nested_calls = NestedCallView { data: &stored, accounts: &[] }.bytes().unwrap();
     let args = execute_args(execute_of(&plan)).clone();
     let [step] = args.steps[..] else { panic!("not one step") };
     // The inner vote has the documents of the outer one.
     let accounts = [step.accounts, &step.accounts[..NESTED_DOCUMENT_ACCOUNTS]].concat();
-    let steps = vec![StepView { nested_call: &nested_call, accounts: &accounts, ..step }];
+    let steps = vec![StepView { nested_calls: &nested_calls, accounts: &accounts, ..step }];
     let data = ExecuteArgsView { steps, ..args }.instruction_data().unwrap();
     let position = plan.intents[0].verify.unwrap();
     plan.transaction.instructions[position].data = data;

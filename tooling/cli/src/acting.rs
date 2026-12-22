@@ -115,7 +115,7 @@ impl Actor<'_> {
 
     /// Plans `intent` with the `stored` data of the `execute` that it approves, then signs it with the
     /// keypair and `new_keys` and sends it.
-    pub fn send(&self, mut intent: Value, stored: Option<&[u8]>, new_keys: &[&Keypair]) -> Result<Sent, String> {
+    pub fn send(&self, mut intent: Value, stored: &[Vec<u8>], new_keys: &[&Keypair]) -> Result<Sent, String> {
         let payer = base58(&self.address());
         let mut request = json!({ "spec": "intents@1", "kind": "plan", "payers": { "fee": payer, "rent": payer }, "intents": [intent.take()] });
         set_stated_signers(self.catalog, &mut request)?;

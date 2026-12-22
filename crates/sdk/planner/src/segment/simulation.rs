@@ -70,9 +70,9 @@ impl<'a> SegmentPlanner<'a> {
         names: &[Name],
         column: Column,
     ) -> Result<NestedText, PlanError> {
-        let call = self.nested.as_ref().map(|nested| nested.data.as_slice());
+        let calls: Vec<&[u8]> = self.nested.iter().map(|nested| nested.data.as_slice()).collect();
 
-        NestingStep { recipe: &self.recipe, outputs, call }.text(chain, names, column)
+        NestingStep { recipe: &self.recipe, outputs, calls: &calls }.text(chain, names, column)
     }
 
     fn simulate_built<C: Chain>(

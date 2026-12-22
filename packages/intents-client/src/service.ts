@@ -312,9 +312,9 @@ export interface PlannedInstruction {
   data: string;
 }
 
-/// The stored `execute` of an intent output, which the service read through the read that the
+/// A stored `execute` of an intent output, which the service read through the read that the
 /// interface names for the output (`DESIGN.md`, 4.21). `data` is its instruction data in hex, and a
-/// request states it as `storedExecute`. `intent` is what it runs, with its amounts in base units.
+/// request states it in `storedExecutes`. `intent` is what it runs, with its amounts in base units.
 export interface FoundStoredExecute {
   data: string;
   intent: {
@@ -342,8 +342,8 @@ export interface Plan {
     verify: number | null;
     span: { start: number; end: number };
     builderSimulations: number;
-    /// Present when the request did not state the stored `execute` and the service read it.
-    foundStoredExecute?: FoundStoredExecute;
+    /// Present when the request did not state the stored `execute`s and the service read them.
+    foundStoredExecutes?: FoundStoredExecute[];
   }[];
   request: unknown;
   signers: { address: string; role: string }[];

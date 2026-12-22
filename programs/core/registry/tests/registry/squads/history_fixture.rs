@@ -121,9 +121,9 @@ fn record_the_labeled_vector_votes() {
 fn record(member: &mut Member, vote: Vote, book: intents_spec::Address, name: &str) {
     let fee_payer = member.payer().pubkey();
     let documents = vote_documents(&member.squads, vote, NEXT_INDEX, &fee_payer).unwrap();
-    let stored = stored_execute(&member.squads, NEXT_INDEX).unwrap();
+    let stored = [stored_execute(&member.squads, NEXT_INDEX).unwrap()];
     let request = PlanRequest {
-        intents: vec![IntentDocuments { nested: Some(&stored), ..documents.as_intent() }],
+        intents: vec![IntentDocuments { nested: &stored, ..documents.as_intent() }],
         labels: Some(book),
         ..documents.request()
     };

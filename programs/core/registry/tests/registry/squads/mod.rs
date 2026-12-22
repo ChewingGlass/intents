@@ -95,9 +95,9 @@ impl Setup {
     }
 }
 
-/// Plans `documents` for the voter. `nested` is the instruction data of the stored `execute` that the
+/// Plans `documents` for the voter. `nested` is the instruction data of each stored `execute` that the
 /// documents vote on.
-fn prepare_for_voter(setup: &Setup, documents: &Documents, nested: Option<&[u8]>) -> Result<Plan, Failure> {
+fn prepare_for_voter(setup: &Setup, documents: &Documents, nested: &[Vec<u8>]) -> Result<Plan, Failure> {
     let request = intents_planner::PlanRequest {
         intents: vec![intents_planner::IntentDocuments { nested, ..documents.as_intent() }],
         ..documents.request()
@@ -449,7 +449,7 @@ fn propose(
     let documents = Documents::from_compiled(catalog.compile_intent(&intent).map_err(report)?, fee_payer)
         .with_rent_payer(&rent_payer);
 
-    prepare_for_voter(setup, &documents, None)
+    prepare_for_voter(setup, &documents, &[])
 }
 
 /// `vote` by `setup.voter` on the transaction at `index`. `fee_payer` pays the fee and the rent.
@@ -472,9 +472,9 @@ fn vote_documents(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) ->
 /// The plan of `vote` on the transaction at `index`, with the `execute` that the transaction stores.
 fn vote_plan(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, vote, index, fee_payer)?;
-    let stored = checked::stored_read(setup, index)?;
+    let stored: Vec<Vec<u8>> = checked::stored_read(setup, index)?.map(|stored| stored.execute).into_iter().collect();
 
-    prepare_for_voter(setup, &documents, stored.as_ref().map(|stored| &stored.execute[..]))
+    prepare_for_voter(setup, &documents, &stored)
 }
 
 /// The proposer approves the proposal itself, which meets the threshold of 1.

@@ -46,7 +46,7 @@ impl Proposer<'_> {
         let proposal =
             self.actor.intent(&self.actor.action("multisig.propose")?, self.inputs(&[("transaction", stated)]))?;
         let index = proposal.pointer("/inputs/transactionIndex").cloned().ok_or("the proposal has no index")?;
-        let sent = self.actor.send(proposal, None, &[])?;
+        let sent = self.actor.send(proposal, &[], &[])?;
         println!("  proposed as transaction {index}: {}\n    {}", sent.signature, sent.message);
 
         if !self.execute {
@@ -57,7 +57,7 @@ impl Proposer<'_> {
             let action = self.actor.action(vote)?;
             let intent = self.actor.intent(&action, self.inputs(&[("transactionIndex", index.clone())]))?;
             let stored = self.actor.stored_execute(&action, &intent)?;
-            let sent = self.actor.send(intent, Some(&stored), &[])?;
+            let sent = self.actor.send(intent, &[stored], &[])?;
             println!("  {vote}: {}", sent.signature);
         }
 

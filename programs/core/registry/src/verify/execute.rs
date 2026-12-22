@@ -235,9 +235,8 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, bundle: &Bundle) -> Result<
             return Err(RegistryError::WrongRecipeKind.into());
         }
     };
-    let nested_call = loaded.accounts.nested.as_ref();
-    nested::check(&recipe, step.outputs, nested_call, NestedRules::Executed)?;
-    stored_message::check(&recipe, nested_call, &built.instructions)?;
+    nested::check(&recipe, step.outputs, &loaded.accounts.nested, NestedRules::Executed)?;
+    stored_message::check(&recipe, &loaded.accounts.nested, &built.instructions)?;
 
     let topped_up = result_account.map_or(0, |account| account.topped_up);
     let rent_cap = step.rent_cap.checked_sub(topped_up).ok_or(RegistryError::RentCapExceeded)?;
@@ -275,7 +274,7 @@ impl BuildSource<'_, '_> {
         require!(self.step.supplied.is_empty(), RegistryError::WrongRecipeKind);
 
         let called = CalledRecipe { recipe, signer_inputs: self.signer_inputs };
-        let built = program_recipe::call(called, self.chain, rent_payer, self.step.nested_call, self.approval)?;
+        let built = program_recipe::call(called, self.chain, rent_payer, self.step.nested_calls, self.approval)?;
         require!(built.outputs == self.step.outputs, RegistryError::WrongOutputs);
 
         Ok(Built { instructions: built.instructions, builder: Some(built.builder) })

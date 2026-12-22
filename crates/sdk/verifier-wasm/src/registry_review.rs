@@ -139,15 +139,15 @@ fn bind(input: &Input, step: &PassedStep<'_>, expected: &Value, payers: Payers<'
     let bound = whole_request(input, step.intent, expected, payers)?;
 
     if matches!(bound, Binding::Known(_)) {
-        check_stored_execute(input, step, expected)?;
+        check_stored_executes(input, step, expected)?;
     }
 
     Ok(bound)
 }
 
-/// A vote approves only the stored `execute` that the request names. `verify_decoded` compares the
+/// A vote approves only the stored `execute`s that the request names. `verify_decoded` compares the
 /// nested call of a proposal with its stated intent.
-fn check_stored_execute(input: &Input, step: &PassedStep<'_>, expected: &Value) -> Result<(), String> {
+fn check_stored_executes(input: &Input, step: &PassedStep<'_>, expected: &Value) -> Result<(), String> {
     let intent = Intent::parse(step.intent).map_err(error)?;
     let documents = VersionAddresses::for_intent(&intent)?.documents(input)?;
     let interface = Interface::parse(documents.interface).map_err(error)?;
@@ -156,12 +156,12 @@ fn check_stored_execute(input: &Input, step: &PassedStep<'_>, expected: &Value) 
         return Ok(());
     }
 
-    let requested = expected
-        .get("storedExecute")
-        .map(|data| data.as_str().and_then(from_hex).ok_or("the request's `storedExecute` is not hex data"))
-        .transpose()?;
+    let requested = expected.get("storedExecutes").and_then(Value::as_array).into_iter().flatten();
+    let requested = requested
+        .map(|data| data.as_str().and_then(from_hex).ok_or("the request's `storedExecutes` hold no hex data"))
+        .collect::<Result<Vec<_>, _>>()?;
 
-    if requested.as_deref() != step.nested {
+    if requested != step.nested {
         return Err("the transaction approves another stored `execute` than the request".to_owned());
     }
 

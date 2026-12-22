@@ -1398,6 +1398,10 @@ of a vote always shows the arguments that run. A step that carries no nested cal
 renders the hash of the message and `Checked: none`. A text that an owner signs refuses such an
 output.
 
+A step holds a list of nested calls, one after the other. An `intent[]` output holds one hash for each
+stored transaction, in order, and the message shows one text for each. The calls must match the
+hashes in the same order. A proposal holds exactly one call.
+
 The service takes the stored `execute` from the read that the interface names for the output (4.21).
 A member, or a bunker's owner, reads what the vote is for:
 
@@ -3056,9 +3060,11 @@ lists the entries of that kind, such as `stake.list`'s `accounts` of `stake.acco
 finds the read by the kind of its input.
 
 **Output intent sources.** An `intent` output names where its stored `execute` comes from: a `bytes`
-output of a read. The implementation binds the read as it binds any read. The service runs the read
-for an intent that holds no `storedExecute`. The registry compares the call with the output, so a
-wrong read fails the plan. The service takes it only from a read of an approved implementation.
+output of a read. An `intent[]` output takes a `bytes[]` output, with one `execute` for each position
+and empty bytes for a stored message of another form. The implementation binds the read as it binds
+any read. The service runs the read for an intent that holds no `storedExecutes`. The registry
+compares each call with the output, so a wrong read fails the plan. The service takes it only from a
+read of an approved implementation.
 
 ```json
 { "name": "transaction", "type": "intent", "from": "{reads.stored.outputs.execute}" }

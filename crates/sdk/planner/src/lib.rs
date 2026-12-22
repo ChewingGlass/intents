@@ -117,7 +117,7 @@ pub struct IntentDocuments<'a> {
     pub interface: &'a [u8],
     pub implementation: &'a [u8],
     pub intent: &'a [u8],
-    /// The instruction data of the stored `execute` that the intent output names. Without it, the
-    /// message says that nothing checks the stored transaction.
-    pub nested: Option<&'a [u8]>,
+    /// The instruction data of each stored `execute` that an intent output names, in order. Without
+    /// it, the message says that nothing checks the stored transaction.
+    pub nested: &'a [Vec<u8>],
 }

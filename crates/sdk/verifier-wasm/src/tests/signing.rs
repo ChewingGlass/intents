@@ -94,7 +94,7 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
         accounts: &[0, 1, 2, 3, 4, 5, 6],
         chain_len: AccountCount::new(3),
         supplied: &[],
-        nested_call: &[],
+        nested_calls: &[],
         builder_program_data: AccountCount::new(0),
     };
     let args = ExecuteArgsView {
@@ -157,7 +157,7 @@ fn registry_review_binds_the_original_recipient_and_decimal() {
 fn a_request_that_names_a_stored_execute_refuses_a_transaction_without_it() {
     let mut intent = requested_intent();
     let fixture = registry_fixture(&intent);
-    intent["storedExecute"] = json!("0102");
+    intent["storedExecutes"] = json!(["0102"]);
     let request = json!({
         "kind": "registry",
         "request": { "payers": { "fee": base58(&FEE_PAYER) }, "intents": [intent] },

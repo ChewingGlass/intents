@@ -56,9 +56,9 @@ pub(super) fn write_book(
 /// The approve vote of the Vector account's vault, planned with `book` as the signer's book.
 fn labeled_vote(setup: &Setup, fee_payer: &Address, book: intents_spec::Address) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, Vote::Approve, NEXT_INDEX, fee_payer)?;
-    let stored = stored_execute(setup, NEXT_INDEX)?;
+    let stored = [stored_execute(setup, NEXT_INDEX)?];
     let request = PlanRequest {
-        intents: vec![IntentDocuments { nested: Some(&stored), ..documents.as_intent() }],
+        intents: vec![IntentDocuments { nested: &stored, ..documents.as_intent() }],
         labels: Some(book),
         ..documents.request()
     };
@@ -197,7 +197,7 @@ fn the_owner_labels_a_vault_vault_0() {
         let documents =
             compile(&setup.organization, &interface, &implementation, &intent, &fee_payer)?.with_rent_payer(&fee_payer);
 
-        prepare_for_voter(setup, &documents, None)
+        prepare_for_voter(setup, &documents, &[])
     };
 
     let refused = plan_add(&member.squads, &Address::new_unique()).unwrap_err();

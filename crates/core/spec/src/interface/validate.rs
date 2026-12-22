@@ -195,7 +195,7 @@ impl<'a> Interface<'a> {
         }
     }
 
-    /// An intent output is one intent, never a list of them. A read's `intent` output holds a stated
+    /// An intent output is one intent or a list of them. A read's `intent` output holds one stated
     /// intent's document, such as the intent that a multisig's transaction stores.
     fn check_output(&self, output: &OutputV1) -> Result<(), SpecError> {
         self.text(output.name)?;
@@ -206,8 +206,7 @@ impl<'a> Interface<'a> {
         }
 
         match output.value_type()? {
-            ValueType { base: BaseType::Intent, array: true }
-            | ValueType { base: BaseType::StatedIntent, array: true } => Err(SpecError::BadCode),
+            ValueType { base: BaseType::StatedIntent, array: true } => Err(SpecError::BadCode),
             ValueType { base: BaseType::StatedIntent, array: false } if !read_states => Err(SpecError::BadCode),
             _ => Ok(()),
         }

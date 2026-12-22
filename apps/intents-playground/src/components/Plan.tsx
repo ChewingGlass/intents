@@ -69,7 +69,7 @@ export function StepRows({ step, recipe }: { step: SignStep; recipe: Recipe | nu
 /// The intent of each stored transaction that the step votes on, which the service read from its
 /// stored `execute`. The signer's message shows what it does.
 export function ProposedAs({ step }: { step: SignStep }) {
-  const found = step.intents.flatMap((planned) => planned.foundStoredExecute ?? []);
+  const found = step.intents.flatMap((planned) => planned.foundStoredExecutes ?? []);
 
   return found.map(({ data, intent }) => (
     <details key={data} className="inside">

@@ -239,7 +239,7 @@ fn display<C: Chain>(
         .into_iter()
         .chain(display_names.iter().cloned())
         .collect();
-    let nesting = NestingStep { recipe: &recipe, outputs: verify.outputs, call: verify.nested };
+    let nesting = NestingStep { recipe: &recipe, outputs: verify.outputs, calls: &verify.nested };
     let NestedText::Rendered(nested) = nesting.text(chain, &names, Column::Display)? else { return Err(bad()) };
     let values = Values {
         outputs: verify.outputs,

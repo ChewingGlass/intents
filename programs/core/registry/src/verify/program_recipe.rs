@@ -112,14 +112,14 @@ pub fn call<'a>(
     called: CalledRecipe<'_>,
     chain: &PassedAccounts<'a>,
     rent_payer: RentPayer<'a>,
-    nested_call: &[u8],
+    nested_calls: &[u8],
     approval: BuilderApproval<'_>,
 ) -> Result<Built> {
     let recipe = called.recipe;
     let table_len = recipe.implementation().accounts().map_err(|error| refused(error.into()))?.len();
     let extra_accounts: Vec<intents_spec::Address> =
         chain.views.get(table_len..).unwrap_or_default().iter().map(|view| spec_address(view.address())).collect();
-    let call = builder_call(called, chain, &extra_accounts, rent_payer, nested_call)?;
+    let call = builder_call(called, chain, &extra_accounts, rent_payer, nested_calls)?;
     approval.check(&call.program, chain)?;
     call.invoke()?;
 
@@ -181,15 +181,15 @@ fn listed(built: &BuiltV1<'_>, call: &BuilderCall<'_>, guarded: &[intents_spec::
     Ok(Built { instructions, outputs: built.outputs.to_vec(), builder })
 }
 
-/// `nested_call` as a borsh `Vec<u8>`, or empty for a step with none.
-fn as_borsh(nested_call: &[u8]) -> Result<Vec<u8>> {
-    if nested_call.is_empty() {
+/// `nested_calls` as a borsh `Vec<u8>`, or empty for a step with none.
+fn as_borsh(nested_calls: &[u8]) -> Result<Vec<u8>> {
+    if nested_calls.is_empty() {
         return Ok(Vec::new());
     }
 
-    let len = u32::try_from(nested_call.len()).map_err(|_| RegistryError::WrongNestedIntent)?;
+    let len = u32::try_from(nested_calls.len()).map_err(|_| RegistryError::WrongNestedIntent)?;
 
-    Ok([&len.to_le_bytes()[..], nested_call].concat())
+    Ok([&len.to_le_bytes()[..], nested_calls].concat())
 }
 
 fn builder_call<'a>(
@@ -197,10 +197,10 @@ fn builder_call<'a>(
     chain: &PassedAccounts<'a>,
     extra_accounts: &[intents_spec::Address],
     rent_payer: RentPayer<'a>,
-    nested_call: &[u8],
+    nested_calls: &[u8],
 ) -> Result<BuilderCall<'a>> {
-    let nested_call = as_borsh(nested_call)?;
-    let call = recipe.nesting_builder_call(chain, extra_accounts, &nested_call).map_err(refused)?;
+    let nested_calls = as_borsh(nested_calls)?;
+    let call = recipe.nesting_builder_call(chain, extra_accounts, &nested_calls).map_err(refused)?;
 
     let data = call.data().try_fold(Vec::new(), |mut data, segment| {
         data.extend_from_slice(segment.map_err(refused)?.as_slice());

@@ -111,7 +111,7 @@ pub(crate) struct SegmentPlanner<'a> {
     builder_simulations: usize,
     /// The stored `execute` that the intent output names, or the one that the planner built for the
     /// stated intent.
-    nested: Option<NestedCall>,
+    nested: Vec<NestedCall>,
     state: State,
 }
 

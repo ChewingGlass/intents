@@ -15,7 +15,7 @@ use intents_spec::registry::guard_hook::executor_seeds;
 use intents_spec::registry::scope::{Enforcement, Scope, GUARD_COUNTER_SEED};
 use intents_spec::{AccountRole, AccountV1, Address, Index, RecipeKind};
 
-use crate::nested::NestedCall;
+use crate::nested::{self, NestedCall};
 use crate::plan::Built;
 use crate::registry::{fixed_accounts, REGISTRY_PROGRAM};
 use crate::{Account, AccountMeta, IndexedInstructionsWriter, Instruction, PlanError};
@@ -33,7 +33,7 @@ pub(crate) struct ExecuteStep {
     rent_cap: u64,
     chain_len: AccountCount,
     supplied: Vec<u8>,
-    nested_call: Vec<u8>,
+    nested_calls: Vec<u8>,
     builder_program_data: AccountCount,
     /// The order of `StepArgs::accounts`. Each account has the union of the roles that the built
     /// instructions give it.
@@ -73,7 +73,7 @@ pub(crate) struct StepInputs<'s, 'a> {
     pub(crate) built: &'s Built,
     pub(crate) extra_accounts: &'s [Address],
     pub(crate) rent_cap: u64,
-    pub(crate) nested: Option<&'s NestedCall>,
+    pub(crate) nested: &'s [NestedCall],
     pub(crate) program_data: &'s [Address],
     /// The signer inputs that are neither a payer nor a new account.
     pub(crate) principals: Vec<Address>,
@@ -88,7 +88,7 @@ impl StepInputs<'_, '_> {
         let chain_len = AccountCount::of_len(chain.len()).ok_or_else(|| PlanError::too_many_accounts(chain.len()))?;
         let writer = IndexedInstructionsWriter::new(chain, self.built.instructions.iter())?;
 
-        let nested_documents = self.nested.map(NestedCall::documents).transpose()?;
+        let nested_documents = self.nested.iter().map(NestedCall::documents).collect::<Result<Vec<_>, _>>()?;
         let builder_program_data = AccountCount::of_len(self.program_data.len())
             .ok_or_else(|| PlanError::too_many_accounts(self.program_data.len()))?;
         let own = writer.addresses.iter().map(|address| AccountMeta { address: *address, role: self.role(address) });
@@ -114,7 +114,7 @@ impl StepInputs<'_, '_> {
             rent_cap: self.rent_cap,
             chain_len,
             supplied: if supplies { writer.bytes } else { Vec::new() },
-            nested_call: self.nested.map(NestedCall::bytes).transpose()?.unwrap_or_default(),
+            nested_calls: nested::bytes(self.nested)?,
             builder_program_data,
             accounts: accounts.collect(),
             principals: self.principals,
@@ -266,7 +266,7 @@ impl ExecuteStep {
             accounts: positions,
             chain_len: self.chain_len,
             supplied: &self.supplied,
-            nested_call: &self.nested_call,
+            nested_calls: &self.nested_calls,
             builder_program_data: self.builder_program_data,
         }
     }

@@ -83,7 +83,7 @@ impl PositionedStep {
             accounts: &self.own.positions,
             chain_len: registry::intent_args::AccountCount::new(self.chain_len),
             supplied: &self.own.supplied,
-            nested_call: &[],
+            nested_calls: &[],
             builder_program_data: registry::intent_args::AccountCount::new(0),
         }
     }
@@ -137,7 +137,7 @@ impl BundleAccounts {
             accounts: &own.positions,
             chain_len: registry::intent_args::AccountCount::new(step.chain_len(svm)?),
             supplied: &own.supplied,
-            nested_call: &[],
+            nested_calls: &[],
             builder_program_data: registry::intent_args::AccountCount::new(0),
         })
     }

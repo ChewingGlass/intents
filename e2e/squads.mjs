@@ -241,7 +241,7 @@ async function proposals() {
   });
 
   const previewed = await call(SERVICE, "/v1/prepare", plan(vote("approve")));
-  const found = previewed.intents[0].foundStoredExecute;
+  const found = previewed.intents[0].foundStoredExecutes?.[0];
   expect(found?.data === read.outputs.execute && found?.intent.inputs.to === bob.address, "the service finds the transfer in the stored execute");
   expect(previewed.message.includes(transferText), "the vote's message shows the transfer");
 

@@ -29,7 +29,7 @@ use crate::verify::nested::{self, NestedCall, NestedRules};
 /// text, as the planner renders them.
 pub(super) struct StepPart<'s, 'a> {
     pub recipe: &'s Recipe<'a>,
-    pub nested: Option<&'s NestedCall<'a>>,
+    pub nested: &'s [NestedCall<'a>],
     pub scope: &'s ScopeAccount,
     pub outputs: &'s [u8],
     pub labels: Option<&'s LabelHints<'s>>,
@@ -63,7 +63,7 @@ impl StepPart<'_, '_> {
             book.iter().find(|name| name.address == *self.principal).map(|name| printed_text(&name.label));
         let labeled: Vec<Name> = book.into_iter().chain(names(self.recipe, &chain)?).collect();
         nested::check(self.recipe, self.outputs, self.nested, NestedRules::Rendered(self.scope))?;
-        let nested = self.nested.map(|nested| nested.text(&labeled, self.text_accounts)).transpose()?;
+        let nested = nested::text(self.nested, &labeled, self.text_accounts)?;
         let organization = organization_name(self.text_accounts, &self.recipe.implementation().id().publisher)?;
         let values = Values {
             recipe: self.recipe,

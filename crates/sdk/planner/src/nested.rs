@@ -1,6 +1,6 @@
-//! The nested call of a step (`intents_spec::invocation::nested_call`): the stored `execute` that
-//! a multisig proposal makes, or that a vote approves. The planner reads its documents from the
-//! registry's version accounts. `execute` checks that they are approved
+//! The nested calls of a step (`intents_spec::invocation::nested_call`): the stored `execute` that
+//! a multisig proposal makes, or each one that a vote approves. The planner reads their documents
+//! from the registry's version accounts. `execute` checks that they are approved
 //! (`programs/core/registry/src/verify/nested.rs`).
 
 use intents_engine::{Chain, Payers, Recipe, StoredCall};
@@ -30,15 +30,7 @@ impl NestedCall {
         Self { data: data.to_vec(), accounts: Vec::new() }
     }
 
-    /// [`Self::bytes`] as a borsh `Vec<u8>`, which a builder takes as `{builder.nestedCall}`.
-    pub(crate) fn as_borsh(&self) -> Result<Vec<u8>, PlanError> {
-        let bytes = self.bytes()?;
-        let len = u32::try_from(bytes.len()).map_err(|_| PlanError::too_long(bytes.len()))?;
-
-        Ok([&len.to_le_bytes()[..], &bytes].concat())
-    }
-
-    pub(crate) fn bytes(&self) -> Result<Vec<u8>, PlanError> {
+    fn bytes(&self) -> Result<Vec<u8>, PlanError> {
         let accounts: Vec<AccountMetaV1> =
             self.accounts.iter().map(|meta| AccountMetaV1 { address: meta.address, role: meta.role.into() }).collect();
 
@@ -55,53 +47,113 @@ impl NestedCall {
     }
 }
 
+/// The nested calls as a borsh `Vec<u8>`, which a builder takes as `{builder.nestedCall}`. A step
+/// with none passes no bytes.
+pub(crate) fn as_borsh(nested: &[NestedCall]) -> Result<Vec<u8>, PlanError> {
+    if nested.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let bytes = bytes(nested)?;
+    let len = u32::try_from(bytes.len()).map_err(|_| PlanError::too_long(bytes.len()))?;
+
+    Ok([&len.to_le_bytes()[..], &bytes].concat())
+}
+
+/// The nested calls as a step holds them.
+pub(crate) fn bytes(nested: &[NestedCall]) -> Result<Vec<u8>, PlanError> {
+    Ok(nested.iter().map(NestedCall::bytes).collect::<Result<Vec<_>, _>>()?.concat())
+}
+
 /// The nested text of a step, or the accounts that it still needs.
 pub(crate) enum NestedText {
     Missing(Vec<Address>),
     Rendered(RenderedNested),
 }
 
-/// The nested text, which is `None` when the recipe names no nested call, and the mints and the
-/// organization that it reads.
+/// The joined texts of the nested calls, which are `None` when the recipe names no nested call, and
+/// the mints and the organizations that they read.
 #[derive(Default)]
 pub(crate) struct RenderedNested {
     pub(crate) text: Option<String>,
     pub(crate) accounts: Vec<Address>,
 }
 
-/// What names the nested call of a step.
+/// What names the nested calls of a step.
 #[derive(Clone, Copy)]
 pub(crate) struct NestingStep<'n, 'a> {
     pub(crate) recipe: &'n Recipe<'a>,
     pub(crate) outputs: &'n [u8],
-    /// The instruction data of the stored `execute`. A step with an intent output and no call
-    /// names a stored message of another form.
-    pub(crate) call: Option<&'n [u8]>,
+    /// The instruction data of each stored `execute`, in the order of the intent outputs. An intent
+    /// output with no call names a stored message of another form.
+    pub(crate) calls: &'n [&'n [u8]],
+}
+
+enum NamedMessage<'n> {
+    Execute(&'n [u8]),
+    Unchecked([u8; 32]),
 }
 
 impl<'n> NestingStep<'n, '_> {
-    /// `names` are the outer message's. [`Column::Display`] renders the nested intent's display.
+    /// `names` are the outer message's. [`Column::Display`] renders each nested intent's display.
     pub(crate) fn text<C: Chain>(&self, chain: &C, names: &[Name], column: Column) -> Result<NestedText, PlanError> {
+        let texts = self.messages()?.into_iter().map(|message| match message {
+            NamedMessage::Execute(call) => stored_text(&StoredExecute::parse(call)?, chain, names, column),
+            NamedMessage::Unchecked(hash) => {
+                Ok(NestedText::Rendered(RenderedNested { text: Some(unchecked_text(&hash, column)), accounts: vec![] }))
+            }
+        });
+
+        texts.collect::<Result<Vec<_>, _>>().map(joined)
+    }
+
+    /// The stored messages that the recipe names, in order. Fails when a call is not one of them.
+    fn messages(&self) -> Result<Vec<NamedMessage<'n>>, PlanError> {
         let hashes = intent_outputs(self.recipe, self.outputs)?;
-        let stated = self.recipe.stated_intent()?;
-        let Some(call) = self.call else {
-            let unchecked = hashes.first().map(|hash| unchecked_text(hash, column));
 
-            return match stated {
-                Some(_) => Err(PlanError::NoNestedCall),
-                None => Ok(NestedText::Rendered(RenderedNested { text: unchecked, accounts: Vec::new() })),
-            };
-        };
-        let stored = StoredExecute::parse(call)?;
-        let hash = StoredCall::Execute(call).output();
-        let named = stated.is_some() || !hashes.is_empty();
-        let holds_the_stated = stated.is_none_or(|stated| stated == stored.step().intent);
+        if let Some(stated) = self.recipe.stated_intent()? {
+            let call = match self.calls {
+                [] => Err(PlanError::NoNestedCall),
+                [call] if StoredExecute::parse(call)?.step().intent == stated => Ok(*call),
+                _ => Err(PlanError::NestedCallDiffers),
+            }?;
 
-        if !named || !holds_the_stated || hashes.iter().any(|output| *output != hash) {
-            return Err(PlanError::NestedCallDiffers);
+            if hashes.is_empty() {
+                return Ok(vec![NamedMessage::Execute(call)]);
+            }
         }
 
-        stored_text(&stored, chain, names, column)
+        let mut calls = self.calls.iter().copied().peekable();
+        let messages = hashes
+            .into_iter()
+            .map(|hash| match calls.next_if(|call| StoredCall::Execute(call).output() == hash) {
+                Some(call) => NamedMessage::Execute(call),
+                None => NamedMessage::Unchecked(hash),
+            })
+            .collect();
+
+        calls.next().is_none().then_some(messages).ok_or(PlanError::NestedCallDiffers)
+    }
+}
+
+fn joined(texts: Vec<NestedText>) -> NestedText {
+    let (mut missing, mut rendered, mut accounts) = (Vec::new(), Vec::new(), Vec::new());
+
+    for text in texts {
+        match text {
+            NestedText::Missing(addresses) => missing.extend(addresses),
+            NestedText::Rendered(nested) => {
+                rendered.extend(nested.text);
+                accounts.extend(nested.accounts);
+            }
+        }
+    }
+
+    match missing.is_empty() {
+        true => {
+            NestedText::Rendered(RenderedNested { text: (!rendered.is_empty()).then(|| rendered.join("\n")), accounts })
+        }
+        false => NestedText::Missing(missing),
     }
 }
 

@@ -1,7 +1,7 @@
-//! The stored `execute` that an intent output names, when a request leaves it out (`DESIGN.md`,
+//! The stored `execute`s that an intent output names, when a request leaves them out (`DESIGN.md`,
 //! 4.21). An interface names the read whose `bytes` output holds the instruction data of the stored
-//! `execute`. The service runs that read with the implementation's read binding, so a vote needs
-//! only its transaction from its caller.
+//! `execute`, or whose `bytes[]` output holds one for each stored message. The service runs that
+//! read with the implementation's read binding, so a vote needs only its transaction from its caller.
 //!
 //! A read proves nothing. The planner compares the hash of the stored `execute` with the output, and
 //! `execute` does so again onchain, so a wrong read makes the plan fail. The service runs the read
@@ -23,8 +23,8 @@ use crate::registry::{IntentDocuments, IntentReference, Registry};
 use crate::requests::planning::ReadRequest;
 use crate::Service;
 
-/// The field of a request's intent that holds the hex data of a stored `execute`.
-const STORED_EXECUTE: &str = "storedExecute";
+/// The field of a request's intent that holds the hex data of each stored `execute`.
+const STORED_EXECUTES: &str = "storedExecutes";
 
 /// The instruction data of a stored `execute`, and the intent of its step as JSON.
 pub(crate) struct FoundExecute {
@@ -38,58 +38,66 @@ impl FoundExecute {
     }
 }
 
-/// Puts the stored `execute` in each intent of `request` that needs one and holds none. Answers what
+/// Puts the stored `execute`s in each intent of `request` that needs one and holds none. Answers what
 /// it put in each intent, in the order of the intents.
 pub(crate) async fn add_stored_executes(
     service: &Service,
     request: &mut Value,
-) -> Result<Vec<Option<FoundExecute>>, ServiceError> {
+) -> Result<Vec<Vec<FoundExecute>>, ServiceError> {
     let intents = request.get_mut("intents").and_then(Value::as_array_mut).map(Vec::as_mut_slice).unwrap_or_default();
     let mut found = Vec::with_capacity(intents.len());
 
     for intent in intents.iter_mut() {
-        let execute = match intent.get(STORED_EXECUTE).is_some() {
-            true => None,
-            false => stored_execute(service, intent).await?,
+        let executes = match intent.get(STORED_EXECUTES).is_some() {
+            true => Vec::new(),
+            false => stored_executes(service, intent).await?,
         };
 
-        if let (Some(fields), Some(execute)) = (intent.as_object_mut(), &execute) {
-            fields.insert(STORED_EXECUTE.to_owned(), Value::from(execute.data.clone()));
+        if let Some(fields) = intent.as_object_mut().filter(|_| !executes.is_empty()) {
+            fields.insert(STORED_EXECUTES.to_owned(), executes.iter().map(|execute| execute.data.as_str()).collect());
         }
 
-        found.push(execute);
+        found.push(executes);
     }
 
     Ok(found)
 }
 
-/// Takes each intent's stored `execute` out of the request, which the plan's compiler does not read,
+/// Takes each intent's stored `execute`s out of the request, which the plan's compiler does not read,
 /// in the order of the intents.
-pub(crate) fn take_stored_executes(request: &mut Value) -> Result<Vec<Option<Vec<u8>>>, ServiceError> {
+pub(crate) fn take_stored_executes(request: &mut Value) -> Result<Vec<Vec<Vec<u8>>>, ServiceError> {
     let intents = request.get_mut("intents").and_then(Value::as_array_mut).into_iter().flatten();
-    let stated = intents.map(|intent| intent.as_object_mut().and_then(|intent| intent.remove(STORED_EXECUTE)));
-    let invalid = || ServiceError::invalid_request("`storedExecute` is the hex data of a stored `execute`");
+    let stated = intents.map(|intent| intent.as_object_mut().and_then(|intent| intent.remove(STORED_EXECUTES)));
+    let invalid = || ServiceError::invalid_request("`storedExecutes` is a list of the hex data of stored `execute`s");
 
-    stated.map(|data| data.map(|data| data.as_str().and_then(from_hex).ok_or_else(invalid)).transpose()).collect()
+    stated
+        .map(|stated| match stated {
+            None => Ok(Vec::new()),
+            Some(Value::Array(data)) => {
+                data.iter().map(|data| data.as_str().and_then(from_hex).ok_or_else(invalid)).collect()
+            }
+            Some(_) => Err(invalid()),
+        })
+        .collect()
 }
 
-/// The stored `execute` of the intent output that names a source.
-async fn stored_execute(service: &Service, intent: &Value) -> Result<Option<FoundExecute>, ServiceError> {
-    let Some(reference) = reference(intent) else { return Ok(None) };
+/// The stored `execute`s of the intent output that names a source.
+async fn stored_executes(service: &Service, intent: &Value) -> Result<Vec<FoundExecute>, ServiceError> {
+    let Some(reference) = reference(intent) else { return Ok(Vec::new()) };
     let documents = Registry { chain: &service.chain }.intent_documents(core::slice::from_ref(&reference)).await?;
-    let Some(documents) = documents.first() else { return Ok(None) };
+    let Some(documents) = documents.first() else { return Ok(Vec::new()) };
     let interface = Interface::parse(&documents.interface.bytes).map_err(ServiceError::bad_document)?;
 
     if interface.output_intent_sources().map_err(ServiceError::bad_document)?.is_empty() {
-        return Ok(None);
+        return Ok(Vec::new());
     }
 
     let described = Described::read(service, documents).await?;
     let outputs = described.interface.get("outputs").and_then(Value::as_array);
     let sourced = outputs.into_iter().flatten().find(|output| output.get("from").is_some());
-    let Some(output) = sourced else { return Ok(None) };
+    let Some(output) = sourced else { return Ok(Vec::new()) };
 
-    described.stored_execute(service, intent, output).await.map(Some)
+    described.stored_executes(service, intent, output).await
 }
 
 fn reference(intent: &Value) -> Option<IntentReference> {
@@ -121,26 +129,38 @@ impl Described {
         })
     }
 
-    async fn stored_execute(
+    /// A position with empty bytes holds a stored message of another form, which has no `execute`.
+    async fn stored_executes(
         &self,
         service: &Service,
         intent: &Value,
         output: &Value,
-    ) -> Result<FoundExecute, ServiceError> {
+    ) -> Result<Vec<FoundExecute>, ServiceError> {
         let name = output.get("name").and_then(Value::as_str).unwrap_or_default();
         let source = self.source(intent, output)?;
         let answer = crate::read::approved(service, &source.request)
             .await
             .map_err(|error| needs_stored_execute(name, &error.message))?;
-        let data = answer.pointer(&format!("/outputs/{}", source.output)).and_then(Value::as_str);
-        let data = data.ok_or_else(|| needs_stored_execute(name, "the read returned no `execute`"))?;
-        let bytes = from_hex(data).ok_or_else(|| needs_stored_execute(name, "the read returned no hex data"))?;
-        let stored = StoredExecute::parse(&bytes).map_err(ServiceError::bad_document)?;
+        let executes = match answer.pointer(&format!("/outputs/{}", source.output)) {
+            Some(Value::Array(executes)) => executes.as_slice(),
+            Some(execute) => core::slice::from_ref(execute),
+            None => &[],
+        };
+        let executes = executes.iter().map(Value::as_str).collect::<Option<Vec<_>>>();
+        let executes = executes.ok_or_else(|| needs_stored_execute(name, "the read returned no `execute`"))?;
+        let mut found = Vec::with_capacity(executes.len());
 
-        Ok(FoundExecute {
-            data: data.to_owned(),
-            intent: crate::stated_intents::stated_intent_json(&service.chain, stored.step().intent).await?,
-        })
+        for data in executes.into_iter().filter(|data| !data.is_empty()) {
+            let bytes = from_hex(data).ok_or_else(|| needs_stored_execute(name, "the read returned no hex data"))?;
+            let stored = StoredExecute::parse(&bytes).map_err(ServiceError::bad_document)?;
+            let intent = crate::stated_intents::stated_intent_json(&service.chain, stored.step().intent).await?;
+            found.push(FoundExecute { data: data.to_owned(), intent });
+        }
+
+        match found.is_empty() {
+            true => Err(needs_stored_execute(name, "the read returned no `execute`")),
+            false => Ok(found),
+        }
     }
 
     /// The read that the interface names for `output`, bound to the implementation's read and to the
@@ -244,7 +264,7 @@ fn needs_stored_execute(output: &str, reason: &str) -> ServiceError {
         "needsStoredExecute",
         format!(
             "the service cannot read the stored `execute` of output `{output}`: {reason}. Send its instruction data as \
-             the intent's `storedExecute`, in hex."
+             the intent's `storedExecutes`, a list of hex data."
         ),
     )
 }

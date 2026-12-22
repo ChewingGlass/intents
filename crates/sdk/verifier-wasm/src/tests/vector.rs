@@ -147,7 +147,7 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str, 
         accounts: &[0, 1, 2, 3, 4, 5, 6],
         chain_len: AccountCount::new(3),
         supplied: &[],
-        nested_call: &[],
+        nested_calls: &[],
         builder_program_data: AccountCount::new(0),
     };
     let args = ExecuteArgsView {

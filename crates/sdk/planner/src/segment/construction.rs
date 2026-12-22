@@ -3,7 +3,7 @@ use sha2::{Digest as _, Sha256};
 use intents_engine::{Chain, Payers, Recipe, Resolution};
 use intents_spec::{Address, RecipeKind, Runs};
 
-use crate::nested::NestedCall;
+use crate::nested::{self, NestedCall};
 use crate::plan::{builder_program, Built};
 use crate::remote::{self, RemoteAnswer, RemoteBody};
 use crate::shielded::{self};
@@ -33,7 +33,7 @@ impl<'a> SegmentPlanner<'a> {
             return Err(PlanError::ReadInterface);
         }
 
-        if documents.nested.is_some() && recipe.stated_intent()?.is_some() {
+        if !documents.nested.is_empty() && recipe.stated_intent()?.is_some() {
             return Err(PlanError::NestedCallDiffers);
         }
 
@@ -60,7 +60,7 @@ impl<'a> SegmentPlanner<'a> {
             delivery: place.delivery,
             extra_accounts: Vec::new(),
             builder_simulations: 0,
-            nested: documents.nested.map(NestedCall::stored),
+            nested: documents.nested.iter().map(|data| NestedCall::stored(data)).collect(),
             state: State::Resolving,
         })
     }
@@ -205,7 +205,7 @@ impl<'a> SegmentPlanner<'a> {
         match self.recipe.implementation().recipe()? {
             RecipeKind::Static => self.simulate_segment(Built::from_static(&self.recipe, earlier.chain)?, earlier),
             RecipeKind::Program => match StatedExecutePlanner::new(&self.recipe)? {
-                Some(stating) if self.nested.is_none() => self.plan_stated_execute(stating, earlier),
+                Some(stating) if self.nested.is_empty() => self.plan_stated_execute(stating, earlier),
                 _ => self.simulate_builder(earlier),
             },
             RecipeKind::Remote | RecipeKind::RemoteTransaction => self.call_remote(),
@@ -219,7 +219,7 @@ impl<'a> SegmentPlanner<'a> {
             return Err(PlanError::TooManyRounds);
         }
 
-        let nested_call = self.nested.as_ref().map(NestedCall::as_borsh).transpose()?.unwrap_or_default();
+        let nested_call = nested::as_borsh(&self.nested)?;
         let signing = state_signing_accounts(&mut self.recipe, earlier.chain, &self.extra_accounts, &nested_call)?;
         let call = self.recipe.nesting_builder_call(earlier.chain, &self.extra_accounts, &nested_call)?;
         let simulation = Simulation {
@@ -242,7 +242,7 @@ impl<'a> SegmentPlanner<'a> {
             StatedExecuteStep::Fetch(addresses) => SegmentStep::Fetch(addresses),
             StatedExecuteStep::Simulate(simulation) => SegmentStep::Simulate(simulation),
             StatedExecuteStep::Planned(nested) => {
-                self.nested = Some(nested);
+                self.nested = vec![nested];
 
                 return self.simulate_builder(earlier);
             }

@@ -100,7 +100,7 @@ pub(super) fn part<C: Chain>(
     }
 
     let names = labeled.names(chain, &recipe)?;
-    let nesting = NestingStep { recipe: &recipe, outputs: verify.outputs, call: verify.nested };
+    let nesting = NestingStep { recipe: &recipe, outputs: verify.outputs, calls: &verify.nested };
     let nested = match nesting.text(chain, &names, labeled.column)? {
         NestedText::Missing(addresses) => return Ok(Part::Missing(addresses)),
         NestedText::Rendered(nested) => nested.text,
@@ -132,12 +132,12 @@ fn own_names<C: Chain>(recipe: &Recipe<'_>, chain: &C) -> Result<Vec<Name>, Veri
     Ok(values.own_names().map_err(PlanError::from)?)
 }
 
-/// One step of an `execute`: its intent, its rent payer, and the instruction data of the `execute`
-/// that it stores or approves.
+/// One step of an `execute`: its intent, its rent payer, and the instruction data of each
+/// `execute` that it stores or approves.
 pub struct PassedStep<'a> {
     pub intent: &'a [u8],
     pub rent_payer: Address,
-    pub nested: Option<&'a [u8]>,
+    pub nested: Vec<&'a [u8]>,
 }
 
 /// Reads each step of `execute`.
@@ -163,7 +163,7 @@ fn step_supplied(verify: &DecodedVerify<'_>) -> Result<Vec<crate::Instruction>, 
 }
 
 fn passed_step<'a>(verify: &DecodedVerify<'a>) -> Result<PassedStep<'a>, VerifyError> {
-    Ok(PassedStep { intent: verify.intent, rent_payer: account(verify, RENT_PAYER)?, nested: verify.nested })
+    Ok(PassedStep { intent: verify.intent, rent_payer: account(verify, RENT_PAYER)?, nested: verify.nested.clone() })
 }
 
 fn recipe_part<C: Chain>(
