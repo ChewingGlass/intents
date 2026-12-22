@@ -87,7 +87,6 @@ impl Build<'_, '_> {
             implementation_input_sources: &self.own_input_sources,
             implementation_read_inputs: &self.read_inputs,
             shielded: recipe.shielded.unwrap_or_default(),
-            stored_message: self.stored_message.unwrap_or_default(),
             runs: self.runs.into(),
             pool: self.pool.bytes()?,
         };

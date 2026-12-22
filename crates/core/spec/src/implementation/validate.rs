@@ -69,7 +69,6 @@ impl<'a> Implementation<'a> {
         self.implementation_literals()?.iter().try_for_each(|literal| pool.text(literal.bytes).map(|_| ()))?;
         self.validate_declarations(counts)?;
         self.validate_stated_signers(counts)?;
-        self.validate_stored_message(counts)?;
         self.validate_implementation_inputs()?;
         self.names()?.iter().try_for_each(|name| self.check_name(counts, name))
     }

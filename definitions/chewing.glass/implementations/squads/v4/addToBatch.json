@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.addToBatch",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.addToBatch@^1.1",
   "reads": {
@@ -279,10 +279,5 @@
       ]
     },
     "first": "0"
-  },
-  "storedMessage": {
-    "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-    "dataPrefix": "5964e0124546364c",
-    "offset": "9"
   }
 }

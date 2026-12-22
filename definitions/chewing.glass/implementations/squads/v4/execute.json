@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.execute",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.execute@^3",
   "runs": "direct",

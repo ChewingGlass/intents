@@ -30,7 +30,7 @@ pub(crate) struct StatedExecutePlanner {
     versions: [Address; 2],
     /// The account that the outer recipe names to pay for the stated intent.
     vault: Address,
-    /// The program that stores the `execute` and runs it.
+    /// The program that signs for the stored `execute`, and so calls it.
     runner: Option<Address>,
     terms: StoredTerms,
     extra_accounts: Vec<Address>,
@@ -87,7 +87,7 @@ impl StatedExecutePlanner {
             intent: stated.to_vec(),
             versions: intent_versions(&Intent::parse(stated)?)?,
             vault: *recipe.stated_payer()?.ok_or(PlanError::StatedRecipe)?,
-            runner: recipe.stored_message()?.map(|message| message.program),
+            runner: recipe.stated_signer_program()?.copied(),
             terms: StoredTerms::of(recipe)?,
             extra_accounts: Vec::new(),
             builder_simulations: 0,

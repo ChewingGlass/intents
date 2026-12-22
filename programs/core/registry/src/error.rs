@@ -80,8 +80,6 @@ pub enum RegistryError {
     NestedCallDiffers,
     #[msg("A nested intent holds an intent of its own, or the check admits none")]
     NestedIntent,
-    #[msg("The stored message is not one call of the registry with the data of the nested call")]
-    WrongStoredMessage,
     #[msg(
         "A label is 1 to 30 printable characters without '|', '{', or '}', and a kind is 1 to 31 of a-z, 0-9, and '.'"
     )]

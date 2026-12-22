@@ -1405,25 +1405,15 @@ multisig's vault as both payers. The step of the proposal carries that call as i
 (`intents_spec::invocation::nested_call`), and the builder reads it as `{builder.nestedCall}`. The
 multisig's builder stores it as the one instruction of the vault transaction (4.7.1).
 
-The registry checks the stored message, not the multisig's builder. The implementation declares
-where its instructions hold a message:
+The registry checks the nested call, not what the builder stores. The call's step must hold the
+stated intent of the input, whose documents are approved, not paused and in the scope. The registry
+does not know how a multisig stores a message, so it trusts the builder to store the nested call and
+nothing else. A pin on the approved builder keeps the reviewed build (5).
 
-```json
-"storedMessage": {
-  "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-  "dataPrefix": "30fa4ea8d0e2dad3",
-  "offset": "10"
-}
-```
-
-Every built instruction of that program and prefix must hold a message with exactly one instruction,
-which calls the registry with the data of the nested call. The registry then reads the stored
-`execute`: its step must hold the stated intent of the input, whose documents are approved, not
-paused and in the scope. The message shows the inner implementation's message with the outputs that
-the stored step states, such as an upgrade's executable hash. The stored `execute` builds the
-intent when it runs, and it fails when an output differs. The runtime refuses a call of the
+The message shows the inner implementation's message with the outputs that the stored step states,
+such as an upgrade's executable hash. The stored `execute` builds the intent when it runs, and it fails when an output differs. The runtime refuses a call of the
 multisig's program by the stored `execute`, because that program runs it, so the planner refuses a
-proposal whose intent acts in another multisig.
+proposal whose intent acts in another multisig. It reads that program from `statedSigners`.
 
 `bpf.program.release` is one program recipe: its builder emits the loader upgrade and the program
 metadata `SetData`, so one stated intent covers both:
@@ -1532,10 +1522,9 @@ them. The registry and `squads-builder` both use it.
 
 **Proposal.** Two programs check a proposal:
 
-- The registry checks the whole form of the stored message (4.7): one instruction, its program, its
-  data, and no bytes after the lookups.
-- `squads-builder` checks what only Squads defines. The first two accounts of the stored `execute`
-  are the vault. The expiry and the rent cap equal the inputs (`otherExecute`). Each new account is
+- The registry checks that the nested call is one `execute` of the stated intent (4.7).
+- `squads-builder` stores that call as the one instruction of the message, and checks what only
+  Squads defines. The first two accounts of the stored `execute` are the vault. The expiry and the rent cap equal the inputs (`otherExecute`). Each new account is
   an ephemeral signer of the transaction (`notEphemeralSigner`).
 
 Neither checks the other accounts of the stored instruction. A wrong account makes the `execute`
@@ -1675,15 +1664,15 @@ For a batch of three token transfers, by a relayed Ed25519 Vector member with an
 | :-- | :-- |
 | A definition | Absent, changed, or unapproved: the `execute` fails. |
 | A builder | A changed output or account fails the `execute`. A compromised builder keeps its existing trust. |
-| `squads-builder` | Its upgrade authority can make a proposal that the members cannot execute, or make a vote on another transaction. The registry still checks what a proposal stores. |
+| `squads-builder` | Its upgrade authority can make a proposal store another transaction than its text states, or make a vote on another transaction. The registry does not read what Squads stores, so a member that trusts only the text needs a pinned builder. |
 | Squads | The vault cannot execute. A compromised Squads can use the vault's authority. |
 | RPC or the service | Proposal or approval can fail. The onchain checks decide authorization. |
 | A lookup table | Closed: the transaction cannot run. A key at an index never changes, so a table cannot change the instructions. |
 
 The tests (`squads/checked.rs`) execute directly through Squads, and refuse a stored `execute` after
-its expiry and one that moves more than its outflow. `squads/attacks.rs` refuses a stored message with
-an extra instruction, another program or other arguments, a vote that names other arguments than the
-stored ones, and a nested `execute` of an `execute`. `squads/batch.rs` runs a batch of three transfers.
+its expiry and one that moves more than its outflow. `squads/attacks.rs` shows a stored message
+with an extra instruction or another program as unchecked. It refuses a vote that names other
+arguments than the stored ones, and a nested `execute` of an `execute`. `squads/batch.rs` runs a batch of three transfers.
 `squads/batch_attacks.rs` refuses a vote that omits or reorders a transaction, a batch that grows after
 the text is signed, and an execution out of order. `squads/stored_signer.rs` refuses an execution that
 takes the signature of the member or the fee payer. A stored message that loads keys from a table
@@ -2114,7 +2103,6 @@ pub struct ImplementationDocV1 {
     pub own_input_sources: TableRefV1,
     pub read_inputs: TableRefV1,
     pub shielded: ShieldedV1,
-    pub stored_message: StoredMessageV1,
     pub pool: PoolRefV1,
 }
 
@@ -2147,7 +2135,6 @@ pub struct ImplementationDocV1 {
 #[repr(C)] pub struct AccountKindV1 { pub name: PoolRefV1, pub owner: ValueRefV1, pub discriminator: PoolRefV1, pub data_len: PodU16, pub authorities: RangeV1 }
 #[repr(C)] pub struct AuthorityV1 { pub offset: PodU16, pub tag: PoolRefV1 }
 #[repr(C)] pub struct StatedSignersV1 { pub program: ValueRefV1, pub seeds: RangeV1, pub first: u8 }
-#[repr(C)] pub struct StoredMessageV1 { pub program: ValueRefV1, pub data_prefix: PoolRefV1, pub offset: u8 }
 #[repr(C)] pub struct ShieldedV1 { pub protocol: u8, pub deposits: u8, pub withdrawals: u8, pub circuit: DocumentRefV1 }
 ```
 
@@ -3692,7 +3679,7 @@ Production is a separate project with its own design document.
 | The Vector Bunker (4.7): both text verifiers, `check_render_v1`, `check_direct_v1`, relay fees, flows, cancels and the pause | In LiteSVM, SOL and USDC sends land from a text signature for Ed25519 and ML-DSA-44. Other text, a replay, another key, a mixed span, an extra `Passthrough` and a changed fee fail (`programs/core/registry/tests/registry/vector`). On devnet, `e2e/vector.mjs` sends through an external payer, through Kora, from a guarded scope and from an ML-DSA-44 wallet, and cancels unsent texts. |
 | Opening, discovery, page-side reviews and co-signed relays (4.7) | `e2e/vector.mjs` opens a bunker with `bunker.open`, migrates it to a new key, and mints a Token-2022 token with a generated key through `/v1/vector-wallets/relay`, inline and through the signature buffer. The hosted run asserts that the service's create and setup pass the page's review. |
 | Squads v4 propose, approve, and execute, for a keypair member and a Vector member | Each lands in LiteSVM with the mainnet Squads v4 program, for a Vector member guarded and unguarded. A stated intent, a stored `execute`, or a bunker text that differs fails (`programs/core/registry/tests/registry/squads`). |
-| The stored `execute` of 4.7.1, the proposer's expiry and rent cap, and lookup tables | A direct Squads execution runs it. A stored message with an extra instruction, another program or other arguments, and a nested `execute` of an `execute` fail (`squads/attacks.rs`). An expired `execute` and a stored intent that moves more than its outflow fail (`squads/checked.rs`). A stored message that loads keys from a table executes (`squads/lookup.rs`). A Kamino Lend deposit and withdrawal execute after the reserve changes (`squads/kamino.rs`). A Token-2022 send executes after someone creates the recipient's account, and fails after its hook's meta list changes (`squads/token2022.rs`). |
+| The stored `execute` of 4.7.1, the proposer's expiry and rent cap, and lookup tables | A direct Squads execution runs it. A Vector vote on a stored message with an extra instruction, another program, or a nested `execute` of an `execute` fails, and a vote that names other arguments fails (`squads/attacks.rs`). An expired `execute` and a stored intent that moves more than its outflow fail (`squads/checked.rs`). A stored message that loads keys from a table executes (`squads/lookup.rs`). A Kamino Lend deposit and withdrawal execute after the reserve changes (`squads/kamino.rs`). A Token-2022 send executes after someone creates the recipient's account, and fails after its hook's meta list changes (`squads/token2022.rs`). |
 | Squads batches (4.7.1) | In LiteSVM, a keypair member and a Vector member create, fill, activate, approve and execute a batch of three transfers (`squads/batch.rs`). A vote that omits or reorders a transaction, a batch that grew, and an execution out of order fail (`squads/batch_attacks.rs`). An execution that takes the signature of the member or the fee payer fails (`squads/stored_signer.rs`). The wallet lists an open batch with the single proposals. Its page shows every stored transaction, and a Vector member approves in parts, rejects, and executes one transaction for each signature. In a browser on a mainnet fork, a Vector member reviewed a batch of eight transfers in three parts and executed all of it. The wallet offers no approval when it cannot decode a transaction. No screen creates a batch. |
 | Program upgrades and IDLs as intents | Both land in LiteSVM with their hashes in the message. The builder refuses an IDL buffer that another key controls (`programs/core/registry/tests/registry/upgrade.rs`). |
 | Funder slots and account kinds in the implementation (4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. `execute` refuses a declared authority that changes (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |

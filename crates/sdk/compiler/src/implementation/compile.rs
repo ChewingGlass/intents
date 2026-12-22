@@ -129,10 +129,6 @@ fn read_sections(
         build.read_stated_signers(&signers, interface);
     }
 
-    if let Some(message) = object.field("storedMessage") {
-        build.read_stored_message(&message);
-    }
-
     build.check_declarations_build(recipe.as_ref(), object.pointer());
 
     ImplementationSections { message, recipe }

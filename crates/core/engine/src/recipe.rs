@@ -321,6 +321,15 @@ impl<'a> Recipe<'a> {
         self.address_context().stated_signer(signers, position)
     }
 
+    /// The program that signs for the stated intent's signer inputs when that intent runs, or `None`
+    /// when the implementation declares no stated signers.
+    #[cfg(not(target_os = "solana"))]
+    pub fn stated_signer_program(&self) -> Result<Option<&Address>, EngineError> {
+        let Some(signers) = self.documents.implementation.stated_signers()? else { return Ok(None) };
+
+        self.address_context().address(signers.program).map(Some)
+    }
+
     /// The address that the implementation binds to output `output`. A static recipe binds every
     /// output. A builder or an endpoint returns each output that is not bound.
     pub fn output_address(&self, output: Index<OutputTable>) -> Result<&Address, EngineError> {

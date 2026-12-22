@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.propose",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.propose@^1.5",
   "reads": {
@@ -246,10 +246,5 @@
       ]
     },
     "first": "0"
-  },
-  "storedMessage": {
-    "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-    "dataPrefix": "30fa4ea8d0e2dad3",
-    "offset": "10"
   }
 }

@@ -90,7 +90,7 @@ pub use documents::Checked;
 pub use error::EngineError;
 pub use instructions::{BuiltAccount, BuiltInstruction, Instructions};
 pub use intent_output::StoredCall;
-pub use kinds::{DeclaredAuthority, DeclaredKind, DeclaredStoredMessage};
+pub use kinds::{DeclaredAuthority, DeclaredKind};
 #[cfg(not(target_os = "solana"))]
 pub use landed::{Absence, Landed, Landing, TokenBalance};
 pub use message_instruction::MessageInstruction;

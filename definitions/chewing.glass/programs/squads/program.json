@@ -321,11 +321,6 @@
           ]
         },
         "first": "0"
-      },
-      "storedMessage": {
-        "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-        "dataPrefix": "5964e0124546364c",
-        "offset": "9"
       }
     },
     "v4.approve": {
@@ -1700,11 +1695,6 @@
           ]
         },
         "first": "0"
-      },
-      "storedMessage": {
-        "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-        "dataPrefix": "30fa4ea8d0e2dad3",
-        "offset": "10"
       }
     },
     "v4.propose.quote": {

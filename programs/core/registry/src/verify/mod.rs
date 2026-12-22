@@ -7,7 +7,7 @@
 //! [`chained`] gives an input the amount that an earlier step added.
 //!
 //! Each check loads a step's documents in [`registry`] through [`step`], checks the built
-//! instructions in [`span`], and checks a stored `execute` in [`nested`] and [`stored_message`].
+//! instructions in [`span`], and checks a stored `execute` in [`nested`].
 
 mod chain;
 mod chained;
@@ -26,7 +26,6 @@ pub(crate) mod scope;
 mod span;
 mod static_recipe;
 mod step;
-mod stored_message;
 mod text;
 
 use alloc::vec::Vec;

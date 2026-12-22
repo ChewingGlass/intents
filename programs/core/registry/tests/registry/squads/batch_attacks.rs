@@ -3,7 +3,6 @@
 //!
 //! | Attack | Refused by |
 //! | :-- | :-- |
-//! | An addition's builder stores another message | the registry in the addition |
 //! | A vote's text omits a transaction | the text says that nothing checks it, and a Vector vote fails |
 //! | A vote names the transactions in another order | the planner, and the registry in the vote |
 //! | The batch grows after the text was signed | the registry in the vote |
@@ -12,25 +11,15 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "the helpers panic like their tests")]
 
 use anchor_v2_testing::{Keypair, Signer};
-use intents_registry_client::instruction_discriminator;
 use registry::RegistryError;
 
-use super::attacks::{assert_only_the_stated_message_is_stored, messages_of_another_form, transfer_text, Storer};
+use super::attacks::{messages_of_another_form, transfer_text};
 use super::batch::{land, part_executes, Action, BATCH};
 use super::checked::{failed_in, Compact};
 use super::propose::vote_of_the_vault;
-use super::raw_batch::{add_args, RawBatch};
+use super::raw_batch::RawBatch;
 use super::*;
 use crate::svm::send_plan;
-
-const ADD_TO_BATCH: Storer = Storer {
-    interface: "multisig.addToBatch",
-    range: "^1.1",
-    verb: "add tx {inputs.transactionNumber} to batch {inputs.transactionIndex}",
-    discriminator: [0x59, 0x64, 0xe0, 0x12, 0x45, 0x46, 0x36, 0x4c],
-    message_offset: 9,
-    inputs: r#", "transactionNumber": 1"#,
-};
 
 /// The message of the transfer of `amount` that a registry proposal stores.
 fn transfer_message(setup: &Setup, amount: u64, expires_at: Option<u64>) -> Result<Compact, Failure> {
@@ -56,19 +45,6 @@ pub(super) fn open_batch(setup: &mut Setup, messages: &[Compact]) -> Result<(), 
 
 fn two_transfers(setup: &Setup) -> Result<[Compact; 2], Failure> {
     Ok([transfer_message(setup, SOL, None)?, transfer_message(setup, 2 * SOL, None)?])
-}
-
-#[test]
-fn an_addition_whose_builder_stores_another_message_is_refused() {
-    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    let honest = transfer_message(&setup, SOL, None).unwrap();
-    let call = |setup: &Setup, message: &Compact| {
-        let message = message.encode(&[spec_address(&setup.vault)]).unwrap();
-
-        [&instruction_discriminator("batch_add_transaction")[..], &add_args(&message).unwrap()].concat()
-    };
-
-    assert_only_the_stated_message_is_stored(&mut setup, &member, &ADD_TO_BATCH, &honest, call);
 }
 
 /// A vote that leaves one `execute` out shows that transaction as unchecked. A keypair can sign that

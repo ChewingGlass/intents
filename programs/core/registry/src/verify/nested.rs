@@ -68,11 +68,6 @@ impl<'a> NestedCall<'a> {
         Ok(Self { data, stored, versions: ApprovedVersions::load(documents.each_ref())? })
     }
 
-    /// The instruction data of the stored `execute`.
-    pub fn data(&self) -> &'a [u8] {
-        self.data
-    }
-
     /// Fails unless the documents are approved and the intent is one that `execute` can run with
     /// no supplied instructions.
     #[inline(never)]

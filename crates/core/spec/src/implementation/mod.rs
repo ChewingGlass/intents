@@ -18,7 +18,6 @@ mod read_bindings;
 mod segment;
 mod shielded;
 mod stated_signers;
-mod stored_message;
 mod validate;
 mod view;
 
@@ -40,7 +39,6 @@ pub use read_bindings::ReadBindingV1;
 pub use segment::Segment;
 pub use shielded::{ShieldedEntry, ShieldedProtocol, ShieldedV1};
 pub use stated_signers::{StatedSigners, StatedSignersV1};
-pub use stored_message::{StoredMessage, StoredMessageV1};
 pub use view::Implementation;
 
 use crate::limits::{
@@ -125,9 +123,8 @@ pub struct ImplementationDoc {
     #[table(max = READ_INPUTS, hint, owned_by(ReadBindingV1::inputs = read_inputs))]
     pub implementation_read_inputs: Table<ReadInputV1>,
     pub shielded: ShieldedV1,
-    pub stored_message: StoredMessageV1,
     pub runs: Checked<Runs, 1>,
-    pub reserved: Reserved<7>,
+    pub reserved: Reserved<14>,
 }
 
 #[cfg(test)]

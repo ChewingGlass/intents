@@ -27,7 +27,7 @@ use intents_spec::wire::{Accounts, ComputeNodes};
 use intents_spec::wire::{DocumentIdV1, SemverV1, Text};
 use intents_spec::{
     AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, FunderSlotV1, InstructionV1, LandedV1, LiteralV1,
-    NameV1, OutputBindingV1, PostConditionV1, ReadBindingV1, SegmentV1, StatedSignersV1, StoredMessageV1,
+    NameV1, OutputBindingV1, PostConditionV1, ReadBindingV1, SegmentV1, StatedSignersV1,
 };
 use intents_spec::{ImplementationInputKindV1, ImplementationSourcedInputV1, InputV1, ReadInputV1};
 use intents_spec::{Index, Runs, SpecError};
@@ -100,7 +100,6 @@ struct Build<'c, 's> {
     account_kinds: Vec<AccountKindV1>,
     authorities: Vec<AuthorityV1>,
     stated_signers: Option<StatedSignersV1>,
-    stored_message: Option<StoredMessageV1>,
     runs: Runs,
     own_inputs: Vec<InputV1>,
     own_input_kinds: Vec<ImplementationInputKindV1>,
@@ -140,7 +139,6 @@ impl<'c, 's> Build<'c, 's> {
             account_kinds: Vec::new(),
             authorities: Vec::new(),
             stated_signers: None,
-            stored_message: None,
             runs: Runs::Execute,
             own_inputs: Vec::new(),
             own_input_kinds: Vec::new(),

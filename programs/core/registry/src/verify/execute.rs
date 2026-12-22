@@ -42,9 +42,7 @@ use crate::verify::scope::{self, Governing};
 use crate::verify::span::{self, check_signers, SpanInstruction, SpanPayers};
 use crate::verify::step::{LoadedStep, Lookup};
 use crate::verify::PayerAddresses;
-use crate::verify::{
-    check_unexpired, recipe_kind, refused, remote_recipe, resolve, signer_inputs, static_recipe, stored_message,
-};
+use crate::verify::{check_unexpired, recipe_kind, refused, remote_recipe, resolve, signer_inputs, static_recipe};
 
 const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
 
@@ -271,7 +269,6 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
         }
     };
     nested::check(&recipe, step.outputs, &loaded.accounts.nested, NestedRules::Executed)?;
-    stored_message::check(&recipe, &loaded.accounts.nested, &built.instructions)?;
 
     let topped_up = result_account.map_or(0, |account| account.topped_up);
     let rent_cap = step.rent_cap.checked_sub(topped_up).ok_or(RegistryError::RentCapExceeded)?;

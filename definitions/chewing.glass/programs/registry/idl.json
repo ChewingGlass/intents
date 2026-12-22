@@ -2122,231 +2122,226 @@
     },
     {
       "code": 6039,
-      "name": "WrongStoredMessage",
-      "msg": "The stored message is not one call of the registry with the data of the nested call"
-    },
-    {
-      "code": 6040,
       "name": "BadLabel",
       "msg": "A label is 1 to 30 printable characters without '|', '{', or '}', and a kind is 1 to 31 of a-z, 0-9, and '.'"
     },
     {
-      "code": 6041,
+      "code": 6040,
       "name": "LabelTaken",
       "msg": "The list holds this label for another address"
     },
     {
-      "code": 6042,
+      "code": 6041,
       "name": "TooManyKinds",
       "msg": "A list holds at most 255 kinds"
     },
     {
-      "code": 6043,
+      "code": 6042,
       "name": "UnknownLabel",
       "msg": "The list does not hold this address"
     },
     {
-      "code": 6044,
+      "code": 6043,
       "name": "WrongLabelHint",
       "msg": "A label hint names no entry of the list for that address, or names an address twice"
     },
     {
-      "code": 6045,
+      "code": 6044,
       "name": "UnevenLabels",
       "msg": "The lists of addresses, labels, and kinds differ in length"
     },
     {
-      "code": 6046,
+      "code": 6045,
       "name": "IncompatibleVersion",
       "msg": "A minor version of an interface moves or changes an input, an output, or a postcondition of another"
     },
     {
-      "code": 6047,
+      "code": 6046,
       "name": "PayerOutsideFunderSlot",
       "msg": "A built instruction names a payer outside a funder slot, where it could pay more than rent"
     },
     {
-      "code": 6048,
+      "code": 6047,
       "name": "UncheckedOutput",
       "msg": "Nothing checks the stored message that the intent output names when it runs"
     },
     {
-      "code": 6049,
+      "code": 6048,
       "name": "InterfaceNotResolved",
       "msg": "The intent names an interface version other than the one that the implementation's range resolves to under the head"
     },
     {
-      "code": 6050,
+      "code": 6049,
       "name": "DefinitionPaused",
       "msg": "The definition pause authority paused an interface or an implementation that the intent uses"
     },
     {
-      "code": 6051,
+      "code": 6050,
       "name": "NotPauseAuthority",
       "msg": "The signer is not the definition pause authority"
     },
     {
-      "code": 6052,
+      "code": 6051,
       "name": "AmbiguousMessage",
       "msg": "The message can print the same text for two intents, because a value can run into the text after it"
     },
     {
-      "code": 6053,
+      "code": 6052,
       "name": "UnprintedInput",
       "msg": "The message does not print an interface input that can change what the transaction does"
     },
     {
-      "code": 6054,
+      "code": 6053,
       "name": "BuilderDeployment",
       "msg": "The builder does not match the approved deployment"
     },
     {
-      "code": 6055,
+      "code": 6054,
       "name": "BuilderPinExists",
       "msg": "This implementation version already has an immutable builder pin"
     },
     {
-      "code": 6056,
+      "code": 6055,
       "name": "NotPauseAdmin",
       "msg": "The signer is not the definition pause admin"
     },
     {
-      "code": 6057,
+      "code": 6056,
       "name": "OutOfScope",
       "msg": "This intent is outside the scope"
     },
     {
-      "code": 6058,
+      "code": 6057,
       "name": "InvalidScope",
       "msg": "A scope account or rule is invalid"
     },
     {
-      "code": 6059,
+      "code": 6058,
       "name": "ScopeLocked",
       "msg": "The scope lock refuses this change"
     },
     {
-      "code": 6060,
+      "code": 6059,
       "name": "InvalidScopeLimit",
       "msg": "The scope limit is invalid for this interface"
     },
     {
-      "code": 6061,
+      "code": 6060,
       "name": "ScopeGuardUnavailable",
       "msg": "The scope guard is unavailable"
     },
     {
-      "code": 6062,
+      "code": 6061,
       "name": "ScopeChangeNotReady",
       "msg": "The scope's loosening delay has not passed"
     },
     {
-      "code": 6063,
+      "code": 6062,
       "name": "NoSteps",
       "msg": "execute holds no step"
     },
     {
-      "code": 6064,
+      "code": 6063,
       "name": "WrongStepAccounts",
       "msg": "A step names an account position past the remaining accounts, or fewer than its four documents"
     },
     {
-      "code": 6065,
+      "code": 6064,
       "name": "ScopeMissing",
       "msg": "A principal's own scope account is not among the accounts"
     },
     {
-      "code": 6066,
+      "code": 6065,
       "name": "WrongResultAccount",
       "msg": "The builder did not write its result into the result account that it owns"
     },
     {
-      "code": 6067,
+      "code": 6066,
       "name": "RentCapExceeded",
       "msg": "The top-up of the result account is more than the step's rent cap"
     },
     {
-      "code": 6068,
+      "code": 6067,
       "name": "PrincipalNotSigner",
       "msg": "The principal does not sign the call"
     },
     {
-      "code": 6069,
+      "code": 6068,
       "name": "RelayFeeInvalid",
       "msg": "The relay fee is zero, has no principal to pay it, or the principal is the fee payer"
     },
     {
-      "code": 6070,
+      "code": 6069,
       "name": "WrongGuardAccounts",
       "msg": "The guard entries are not the guards of the principal's scope, or a guard account is wrong or missing"
     },
     {
-      "code": 6071,
+      "code": 6070,
       "name": "FollowsChain",
       "msg": "A scope follows a scope that follows another"
     },
     {
-      "code": 6072,
+      "code": 6071,
       "name": "RunsDirect",
       "msg": "The implementation runs as a direct op, which execute refuses"
     },
     {
-      "code": 6073,
+      "code": 6072,
       "name": "NotDirect",
       "msg": "check_direct accepts only an implementation that runs as a direct op"
     },
     {
-      "code": 6074,
+      "code": 6073,
       "name": "DirectDiffers",
       "msg": "The calls differ from what the implementation builds for the direct op"
     },
     {
-      "code": 6075,
+      "code": 6074,
       "name": "GuardedDirect",
       "msg": "A guarded scope refuses a direct op that writes an account of the principal"
     },
     {
-      "code": 6076,
+      "code": 6075,
       "name": "WrongBundleForm",
       "msg": "The bundle form does not match the steps of execute"
     },
     {
-      "code": 6077,
+      "code": 6076,
       "name": "TextDiffers",
       "msg": "The text differs from the text that the registry renders"
     },
     {
-      "code": 6078,
+      "code": 6077,
       "name": "ReservedAccountInSpan",
       "msg": "A built instruction names an executor PDA of the bundle or the step's result account"
     },
     {
-      "code": 6079,
+      "code": 6078,
       "name": "UnpinnedDirectBuilder",
       "msg": "A direct op that a builder builds needs a builder pin on its implementation version"
     },
     {
-      "code": 6080,
+      "code": 6079,
       "name": "ChainNotAllowed",
       "msg": "This step cannot read the output of an earlier step"
     },
     {
-      "code": 6081,
+      "code": 6080,
       "name": "ChainInputInvalid",
       "msg": "The inputs that read an earlier step are out of order, or one is not a u64 amount of its own that the intent states as zero"
     },
     {
-      "code": 6082,
+      "code": 6081,
       "name": "ChainSourceMissing",
       "msg": "No earlier step has the output, or another input reads the same amount"
     },
     {
-      "code": 6083,
+      "code": 6082,
       "name": "ChainSourceUnmeasured",
       "msg": "The earlier step adds no amount that the registry can measure for the output"
     },
     {
-      "code": 6084,
+      "code": 6083,
       "name": "ChainSinkMismatch",
       "msg": "The step does not limit the outflow of the amount to the owner and the mint of the output"
     }

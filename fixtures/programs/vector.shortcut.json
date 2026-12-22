@@ -10,7 +10,7 @@
   "instructions": {
     "close": {
       "id": "chewing.glass/vector.account.close",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "runs": "direct",
       "implements": "chewing.glass/vector.close@^1",
       "message": "close Vector account {inputs.vector} and send its lamports to {inputs.receiver}",
@@ -28,7 +28,7 @@
     },
     "closeNonce": {
       "id": "chewing.glass/vector.account.closeNonce",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "runs": "direct",
       "implements": "chewing.glass/vector.closeNonce@^1",
       "message": "close Vector nonce {inputs.nonce} of {inputs.vector} and send its lamports to {inputs.receiver}",

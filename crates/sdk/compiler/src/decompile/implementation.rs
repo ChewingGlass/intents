@@ -111,7 +111,6 @@ pub fn decompile_implementation(
         ("funderSlots", document.funder_slots()?),
         ("accountKinds", document.account_kinds()?),
         ("statedSigners", document.stated_signers()?),
-        ("storedMessage", document.stored_message()?),
     ]))
 }
 
