@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 
 use intents_builder::account::{Loaded, Slot};
 use intents_builder::programs::{MEMO, SYSTEM, TOKEN};
-use intents_builder::token::{token_account_amount, token_slot, Mint, NamedMint};
+use intents_builder::token::{token_account_amount, token_slot, Mint, MintOrSol};
 use intents_builder::wrapped_sol::{WrappedSol, WRAPPED_SOL};
 use intents_builder::{Build, BuildError, Meta};
 use intents_orca_ticks::array_start;
@@ -49,9 +49,9 @@ pub struct Side {
     pub wrapped: Option<WrappedSol>,
 }
 
-/// `mint` as a side of the owner. A mint of neither token program is refused.
-pub fn side(build: &mut Build<'_>, owner: &Address, mint: &Loaded<NamedMint>) -> Result<Side, Stop> {
-    if *mint.address() == SYSTEM {
+/// `mint` as a side of the owner.
+pub fn side(build: &mut Build<'_>, owner: &Address, mint: &Loaded<MintOrSol>) -> Result<Side, Stop> {
+    let Some(Mint { token_program, decimals, .. }) = mint.mint()? else {
         let wrapped = WrappedSol::of(owner)?;
 
         return Ok(Side {
@@ -61,9 +61,8 @@ pub fn side(build: &mut Build<'_>, owner: &Address, mint: &Loaded<NamedMint>) ->
             owner_account: *wrapped.address(),
             wrapped: Some(wrapped),
         });
-    }
+    };
 
-    let Mint { token_program, decimals, .. } = Mint::read(mint).ok_or(Refusal::UnsupportedTokenProgram)?;
     let owner_account = build.associated_token_address(owner, mint.address(), &token_program)?;
 
     Ok(Side { mint: *mint.address(), token_program, decimals, owner_account, wrapped: None })
@@ -101,8 +100,8 @@ pub fn position_of<'v>(
 
 /// The token program of a position mint. A legacy position is an SPL Token mint, and a position with
 /// token extensions is a Token-2022 mint.
-pub fn position_token_program(position: &Loaded<NamedMint>) -> Result<Address, Stop> {
-    Ok(Mint::read(position).ok_or(Refusal::NotAPosition)?.token_program)
+pub fn position_token_program(position: &Loaded<Option<Mint>>) -> Result<Address, Stop> {
+    Ok(position.mint_created().ok_or(Refusal::NotAPosition)?.token_program)
 }
 
 /// Refuses unless `account` is the owner's token account of the position mint, and holds it.

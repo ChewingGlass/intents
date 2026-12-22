@@ -58,13 +58,29 @@ impl Loaded<Mint> {
     }
 }
 
-/// An account that a request names as a mint. Any account matches, because the builder names its
-/// refusal when [`Mint::read`] finds no mint.
-pub struct NamedMint;
+impl Loaded<Option<Mint>> {
+    /// `None` for a mint that no program created yet, or that a program closed.
+    pub fn mint_created(&self) -> Option<Mint> {
+        Mint::read(self)
+    }
+}
 
-impl AccountKind for NamedMint {
-    fn matches(_: &AccountView) -> bool {
-        true
+/// A mint, or the System program, which a request names for SOL.
+pub struct MintOrSol;
+
+impl AccountKind for MintOrSol {
+    fn matches(account: &AccountView) -> bool {
+        *account.address() == SYSTEM || Mint::matches(account)
+    }
+}
+
+impl Loaded<MintOrSol> {
+    /// `None` for SOL.
+    pub fn mint(&self) -> Result<Option<Mint>, ProgramError> {
+        match *self.address() == SYSTEM {
+            true => Ok(None),
+            false => Mint::read(self).map(Some).ok_or(ProgramError::InvalidAccountData),
+        }
     }
 }
 

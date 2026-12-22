@@ -6,11 +6,11 @@
 //! account extension can only stop a transfer, and the final simulation fails then, so the account
 //! checks read only the extensions that they need.
 
+use super::hook::UncheckedDataAccount;
 use super::refusal::{Refusal, Stop};
 use super::token_data::{kind, AccountState, Extension, Mint, TokenAccount};
-use crate::account::{AccountKind, Loaded, ProgramAccount};
+use crate::account::{Loaded, ProgramAccount};
 use crate::programs::TOKEN_2022;
-use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 
 const TRANSFER_HOOK_PROGRAM_OFFSET: usize = 32;
@@ -27,19 +27,10 @@ impl ProgramAccount for Token2022State {
     const DISCRIMINATOR: &'static [u8] = &[];
 }
 
-/// The owner of the source. Any program can own it, and a transfer hook can read its data.
-pub struct SourceOwner;
-
-impl AccountKind for SourceOwner {
-    fn matches(_: &AccountView) -> bool {
-        true
-    }
-}
-
 /// The accounts of the implementation. The source and the destination are the owners' ATAs.
 pub struct TransferAccounts<'v> {
     pub mint: &'v Loaded<Token2022State>,
-    pub from: &'v Loaded<SourceOwner>,
+    pub from: &'v UncheckedDataAccount,
     pub to: &'v Address,
     pub source: &'v Loaded<Option<Token2022State>>,
     pub destination: &'v Loaded<Option<Token2022State>>,

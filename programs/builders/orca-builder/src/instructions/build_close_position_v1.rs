@@ -5,7 +5,7 @@
 use anchor_lang::prelude::*;
 use intents_builder::account::{AddressOnly, Loaded};
 use intents_builder::programs::TOKEN_2022;
-use intents_builder::token::NamedMint;
+use intents_builder::token::Mint;
 use intents_builder::{Build, BuildError, Meta};
 
 use crate::liquidity::{
@@ -19,7 +19,7 @@ use crate::WHIRLPOOL_PROGRAM;
 #[derive(Accounts)]
 pub struct BuildClosePositionV1 {
     pub owner: AddressOnly,
-    pub position: Loaded<NamedMint>,
+    pub position: Loaded<Option<Mint>>,
     pub position_account: Loaded<Option<PositionV1>>,
 }
 

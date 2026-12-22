@@ -27,7 +27,8 @@ pub trait ProgramAccount {
     const DISCRIMINATOR: &'static [u8];
 }
 
-/// What [`Loaded`] proves about an account.
+/// What [`Loaded`] proves about an account. `matches` must test the account. An account that the
+/// builder does not check has its own type, such as [`AddressOnly`].
 pub trait AccountKind {
     fn matches(account: &AccountView) -> bool;
 }
@@ -77,23 +78,6 @@ impl<T: ProgramAccount> Loaded<Option<T>> {
     }
 }
 
-/// An account that pays SOL. Any program can own it, because a program can sign for a wallet.
-pub struct SolPayer;
-
-impl AccountKind for SolPayer {
-    fn matches(_: &AccountView) -> bool {
-        true
-    }
-}
-
-impl Loaded<SolPayer> {
-    #[allow(clippy::disallowed_methods, reason = "the balance pays, and does not tell whether the account exists")]
-    pub fn sol_balance(&self) -> u64 {
-        // allow-account-check: no Anchor type reads a balance
-        self.0.lamports()
-    }
-}
-
 impl<T: AccountKind> AnchorAccount for Loaded<T> {
     type Data = AccountView;
 
@@ -116,37 +100,60 @@ impl<T> Deref for Loaded<T> {
 
 impl<T> IdlAccountType for Loaded<T> {}
 
+/// The impls of an account type that proves nothing and dereferences only to its address.
+macro_rules! address_account {
+    ($account:ident) => {
+        impl ::anchor_lang::AnchorAccount for $account {
+            type Data = ::pinocchio::address::Address;
+
+            fn load(view: ::pinocchio::account::AccountView) -> Result<Self, ::pinocchio::error::ProgramError> {
+                Ok(Self(view))
+            }
+
+            fn account(&self) -> &::pinocchio::account::AccountView {
+                &self.0
+            }
+        }
+
+        impl $account {
+            pub fn address(&self) -> &::pinocchio::address::Address {
+                self.0.address()
+            }
+        }
+
+        impl ::core::ops::Deref for $account {
+            type Target = ::pinocchio::address::Address;
+
+            fn deref(&self) -> &::pinocchio::address::Address {
+                self.0.address()
+            }
+        }
+
+        impl ::anchor_lang::IdlAccountType for $account {}
+    };
+}
+
+#[cfg(feature = "token2022")]
+pub(crate) use address_account;
+
 /// An account whose address the builder names, and whose data and owner it does not read. A builder
 /// receives a signer of its instructions this way, because the registry passes it without a signature.
 pub struct AddressOnly(AccountView);
 
-impl AnchorAccount for AddressOnly {
-    type Data = Address;
+address_account!(AddressOnly);
 
-    fn load(view: AccountView) -> Result<Self, ProgramError> {
-        Ok(Self(view))
-    }
+/// An account that pays SOL. Any program can own it, because a program can sign for a wallet.
+pub struct SolPayer(AccountView);
 
-    fn account(&self) -> &AccountView {
-        &self.0
-    }
-}
+address_account!(SolPayer);
 
-impl AddressOnly {
-    pub fn address(&self) -> &Address {
-        self.0.address()
+impl SolPayer {
+    #[allow(clippy::disallowed_methods, reason = "the balance pays, and does not tell whether the account exists")]
+    pub fn sol_balance(&self) -> u64 {
+        // allow-account-check: no Anchor type reads a balance
+        self.0.lamports()
     }
 }
-
-impl Deref for AddressOnly {
-    type Target = Address;
-
-    fn deref(&self) -> &Address {
-        self.0.address()
-    }
-}
-
-impl IdlAccountType for AddressOnly {}
 
 /// The data of an account that `T::OWNER` owns, which starts with `T::DISCRIMINATOR`.
 pub struct AccountData<'a, T>(Ref<'a, [u8]>, PhantomData<T>);

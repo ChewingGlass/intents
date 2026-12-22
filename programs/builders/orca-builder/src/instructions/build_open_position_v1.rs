@@ -17,7 +17,7 @@ use core::num::NonZeroU16;
 use anchor_lang::prelude::*;
 use intents_builder::account::{is_uninitialized, Loaded, SolPayer};
 use intents_builder::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN_2022};
-use intents_builder::token::NamedMint;
+use intents_builder::token::{Mint, MintOrSol};
 use intents_builder::{Build, BuildError, Meta};
 use pinocchio::error::ProgramError;
 
@@ -37,11 +37,11 @@ const MAX_BPS: u16 = 10_000;
 /// The accounts of `orca.whirlpools.liquidity.open`, in its order.
 #[derive(Accounts)]
 pub struct BuildOpenPositionV1 {
-    pub owner: Loaded<SolPayer>,
-    pub position: Loaded<NamedMint>,
+    pub owner: SolPayer,
+    pub position: Loaded<Option<Mint>>,
     pub pool: Loaded<WhirlpoolHeadV1>,
-    pub token_a: Loaded<NamedMint>,
-    pub token_b: Loaded<NamedMint>,
+    pub token_a: Loaded<MintOrSol>,
+    pub token_b: Loaded<MintOrSol>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]

@@ -2,7 +2,7 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{Loaded, SolPayer};
-use intents_builder::token::NamedMint;
+use intents_builder::token::{Mint, MintOrSol};
 
 use crate::position::PositionV1;
 
@@ -10,9 +10,9 @@ use crate::position::PositionV1;
 /// implementations derive the position account from the position mint.
 #[derive(Accounts)]
 pub struct ChangePositionV1 {
-    pub owner: Loaded<SolPayer>,
-    pub position: Loaded<NamedMint>,
+    pub owner: SolPayer,
+    pub position: Loaded<Option<Mint>>,
     pub position_account: Loaded<Option<PositionV1>>,
-    pub token_a: Loaded<NamedMint>,
-    pub token_b: Loaded<NamedMint>,
+    pub token_a: Loaded<MintOrSol>,
+    pub token_b: Loaded<MintOrSol>,
 }

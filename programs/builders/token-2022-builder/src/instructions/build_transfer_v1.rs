@@ -3,14 +3,14 @@ use alloc::string::String;
 use anchor_lang::prelude::*;
 use intents_builder::account::{AddressOnly, Loaded};
 use intents_builder::refusal::finish;
-use intents_builder::token2022::{transfer_checked, SourceOwner, Token2022State, TransferAccounts};
+use intents_builder::token2022::{transfer_checked, Token2022State, TransferAccounts, UncheckedDataAccount};
 use intents_builder::Build;
 
 /// The implementation's accounts, all readonly. The ATAs are those of Token-2022.
 #[derive(Accounts)]
 pub struct BuildTransferV1 {
     pub mint: Loaded<Token2022State>,
-    pub from: Loaded<SourceOwner>,
+    pub from: UncheckedDataAccount,
     pub to: AddressOnly,
     pub source: Loaded<Option<Token2022State>>,
     pub destination: Loaded<Option<Token2022State>>,

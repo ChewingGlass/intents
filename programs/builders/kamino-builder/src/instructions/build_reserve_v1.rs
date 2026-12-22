@@ -11,7 +11,7 @@ use crate::reserve::ReserveV1;
 #[derive(Accounts)]
 pub struct BuildReserveV1 {
     pub reserve: Loaded<ReserveV1>,
-    pub owner: Loaded<SolPayer>,
+    pub owner: SolPayer,
     pub asset: AddressOnly,
     pub token_program: AddressOnly,
     pub share_mint: AddressOnly,

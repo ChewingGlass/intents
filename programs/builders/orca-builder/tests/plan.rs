@@ -109,12 +109,28 @@ fn a_swap_of_more_than_the_owner_holds_is_refused() {
 
 #[test]
 fn a_mint_outside_the_pool_is_refused() {
+    let Setup { mut svm, wallets } = setup(Holdings { usdc: 10 * UNIT, usdt: 0 }).unwrap();
+    let other_mint = Address::new_unique();
+    svm.set_account(other_mint, svm.get_account(&USDC).unwrap()).unwrap();
+    let swap = Swap { sell: USDC, buy: other_mint, amount: UNIT, min_out: 1, pool: POOL };
+
+    let result = prepare(&svm, &swap_documents(&wallets, &swap).unwrap());
+
+    assert_eq!(result.err(), refused(Refusal::MintsNotInPool));
+}
+
+#[test]
+fn an_account_that_is_no_mint_is_refused() {
     let Setup { svm, wallets } = setup(Holdings { usdc: 10 * UNIT, usdt: 0 }).unwrap();
     let swap = Swap { sell: USDC, buy: TOKEN_PROGRAM, amount: UNIT, min_out: 1, pool: POOL };
 
     let result = prepare(&svm, &swap_documents(&wallets, &swap).unwrap());
 
-    assert_eq!(result.err(), refused(Refusal::MintsNotInPool));
+    let Err(PlanError::Simulation { error, .. }) = result else {
+        panic!("the swap plans");
+    };
+
+    assert!(error.contains("InvalidAccountData"), "{error}");
 }
 
 #[test]

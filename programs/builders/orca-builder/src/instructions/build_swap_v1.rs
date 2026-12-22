@@ -12,7 +12,7 @@ use core::num::NonZeroU16;
 use anchor_lang::prelude::*;
 use intents_builder::account::{read, Loaded, SolPayer};
 use intents_builder::programs::{MEMO, SYSTEM, TOKEN};
-use intents_builder::token::{token_account_amount, Mint, NamedMint};
+use intents_builder::token::{token_account_amount, MintOrSol};
 use intents_builder::wrapped_sol::{Holding, WrappedSol, WRAPPED_SOL};
 use intents_builder::{Build, BuildError, Meta};
 use intents_orca_ticks::{array_start, tick_array_window, window_holds};
@@ -37,9 +37,9 @@ const MAX_SQRT_PRICE_X64: u128 = 79_226_673_515_401_279_992_447_579_055;
 /// takes it in the data, and asks for its account with `MoreAccounts`.
 #[derive(Accounts)]
 pub struct BuildSwapV1 {
-    pub owner: Loaded<SolPayer>,
-    pub input_mint: Loaded<NamedMint>,
-    pub output_mint: Loaded<NamedMint>,
+    pub owner: SolPayer,
+    pub input_mint: Loaded<MintOrSol>,
+    pub output_mint: Loaded<MintOrSol>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -158,10 +158,10 @@ fn direction(pool: &WhirlpoolHeadV1, input: &Address, output: &Address) -> core:
 
 /// The token program that owns `mint`, and the owner's associated token account for it. SOL is a
 /// temporary wrapped SOL account.
-fn side(build: &mut Build<'_>, owner: &Address, mint: &Loaded<NamedMint>) -> core::result::Result<Side, Stop> {
-    let (traded, token_program, is_sol) = match *mint.address() == SYSTEM {
-        true => (WRAPPED_SOL, TOKEN, true),
-        false => (*mint.address(), Mint::read(mint).ok_or(Refusal::UnsupportedTokenProgram)?.token_program, false),
+fn side(build: &mut Build<'_>, owner: &Address, mint: &Loaded<MintOrSol>) -> core::result::Result<Side, Stop> {
+    let (traded, token_program, is_sol) = match mint.mint()? {
+        None => (WRAPPED_SOL, TOKEN, true),
+        Some(created) => (*mint.address(), created.token_program, false),
     };
     let owner_account = match is_sol {
         true => *WrappedSol::of(owner)?.address(),

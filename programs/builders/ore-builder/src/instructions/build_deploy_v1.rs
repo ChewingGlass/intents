@@ -26,7 +26,7 @@ const CHECKPOINT_FEE: u64 = 10_000;
 /// The accounts of the implementation, in its order.
 #[derive(Accounts)]
 pub struct BuildDeployV1 {
-    pub owner: Loaded<SolPayer>,
+    pub owner: SolPayer,
     pub board: Loaded<BoardV1>,
     pub miner: Loaded<Option<MinerHeadV1>>,
     pub automation: Loaded<Option<AutomationV1>>,
