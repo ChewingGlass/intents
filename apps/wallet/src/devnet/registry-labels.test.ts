@@ -22,7 +22,7 @@ async function bookData() {
   bytes.set(VAULT, 40);
   bytes.set(nameHash, 72);
   bytes[104] = 1;
-  dataView(bytes).setUint32(105, 1, true);
+  dataView(bytes).setUint32(105, 32 + 64, true);
   bytes.set([6, ...utf8("person")], 109);
   bytes.set(CONTACT, 141);
   bytes.set([0, 3, ...utf8("bob")], 173);

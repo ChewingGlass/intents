@@ -30,9 +30,11 @@ function parseLabels(bytes: Uint8Array, owner: string, nameHash: Uint8Array): La
   )
     return malformed();
 
-  const count = dataView(bytes).getUint32(105, true);
+  const tailBytes = dataView(bytes).getUint32(105, true);
   const entries = HEADER_BYTES + kinds * KIND_BYTES;
-  if (bytes.length !== entries + count * ENTRY_BYTES) return malformed();
+  const count = (bytes.length - entries) / ENTRY_BYTES;
+  if (bytes.length !== HEADER_BYTES + tailBytes || !Number.isInteger(count) || count < 0)
+    return malformed();
 
   const kindNames = Array.from({ length: kinds }, (_, index) => {
     const start = HEADER_BYTES + index * KIND_BYTES;
