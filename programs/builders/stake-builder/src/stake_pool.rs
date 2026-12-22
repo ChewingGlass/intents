@@ -3,13 +3,11 @@
 //! discriminator.
 
 use bytemuck::{Pod, Zeroable};
-use intents_builder::account::ProgramAccount;
+use intents_builder::account::{AccountData, ProgramAccount};
 use pinocchio::address::Address;
 use pinocchio::error::ProgramError;
 
 use crate::SPL_STAKE_POOL;
-
-const VALIDATOR_LIST_TYPE: u8 = 2;
 
 /// The head of a `StakePool`, up to its last update epoch. The rest has fields of variable length.
 #[repr(C)]
@@ -76,6 +74,14 @@ impl ProgramAccount for StakePoolHeadV1 {
     const DISCRIMINATOR: &'static [u8] = &[1];
 }
 
+/// The data starts with a [`ValidatorListHeaderV1`].
+pub struct ValidatorList;
+
+impl ProgramAccount for ValidatorList {
+    const OWNER: Address = SPL_STAKE_POOL;
+    const DISCRIMINATOR: &'static [u8] = &[2];
+}
+
 impl StakePoolHeadV1 {
     pub fn validator_list(&self) -> Address {
         Address::new_from_array(self.validator_list)
@@ -109,16 +115,14 @@ impl ValidatorStakeInfoV1 {
     }
 }
 
-/// The entries in use of a validator list's `data`.
-pub fn validator_entries(data: &[u8]) -> Result<&[ValidatorStakeInfoV1], ProgramError> {
+/// The entries in use of a validator list.
+pub fn validator_entries<'a>(
+    data: &'a AccountData<'_, ValidatorList>,
+) -> Result<&'a [ValidatorStakeInfoV1], ProgramError> {
     let (header, entries) = data
         .split_first_chunk::<{ core::mem::size_of::<ValidatorListHeaderV1>() }>()
         .ok_or(ProgramError::InvalidAccountData)?;
     let header: &ValidatorListHeaderV1 = bytemuck::from_bytes(header);
-
-    if header.account_type != VALIDATOR_LIST_TYPE {
-        return Err(ProgramError::InvalidAccountData);
-    }
 
     let len = usize::try_from(u32::from_le_bytes(header.len)).map_err(|_| ProgramError::InvalidAccountData)?;
     let used = len

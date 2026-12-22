@@ -6,7 +6,6 @@ pub use intents_builder::refusal::finish;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     ZeroAmount,
-    NotAVoteAccount,
     NoFreeSeed,
     PoolUpdateTooLarge,
 }
@@ -15,7 +14,6 @@ impl intents_builder::refusal::Refusal for Refusal {
     fn code(self) -> &'static str {
         match self {
             Self::ZeroAmount => Common::ZeroAmount.code(),
-            Self::NotAVoteAccount => "notAVoteAccount",
             Self::NoFreeSeed => "noFreeSeed",
             Self::PoolUpdateTooLarge => "poolUpdateTooLarge",
         }
@@ -24,7 +22,6 @@ impl intents_builder::refusal::Refusal for Refusal {
     fn message(self) -> &'static str {
         match self {
             Self::ZeroAmount => Common::ZeroAmount.message(),
-            Self::NotAVoteAccount => "the validator is not a vote account",
             Self::NoFreeSeed => "an account exists at every stake seed of the owner that the builder tries",
             Self::PoolUpdateTooLarge => {
                 "the stake pool's epoch update is due, and it names more stake accounts than one transaction holds"
@@ -45,7 +42,6 @@ mod tests {
     fn the_codes_and_messages_are_pinned() {
         let pinned = [
             (Refusal::ZeroAmount, "zeroAmount", "the amount is zero"),
-            (Refusal::NotAVoteAccount, "notAVoteAccount", "the validator is not a vote account"),
             (
                 Refusal::NoFreeSeed,
                 "noFreeSeed",

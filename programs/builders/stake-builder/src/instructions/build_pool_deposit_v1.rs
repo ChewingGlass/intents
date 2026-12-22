@@ -11,15 +11,14 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_builder::account::read;
+use intents_builder::account::{AddressOnly, Loaded};
 use intents_builder::programs::{CLOCK_SYSVAR, SYSTEM};
 use intents_builder::{Build, BuildError, Meta};
-use pinocchio::account::AccountView;
 use pinocchio::sysvars::clock::Clock;
 use pinocchio::sysvars::Sysvar;
 
 use crate::refusal::{finish, Refusal, Stop};
-use crate::stake_pool::{validator_entries, StakePoolHeadV1, ValidatorStakeInfoV1};
+use crate::stake_pool::{validator_entries, StakePoolHeadV1, ValidatorList, ValidatorStakeInfoV1};
 use crate::{SPL_STAKE_POOL, STAKE_HISTORY, STAKE_PROGRAM};
 
 const UPDATE_VALIDATOR_LIST_BALANCE: u8 = 6;
@@ -45,15 +44,15 @@ const _: () = assert!(
 /// The accounts of `chewing.glass/splStakePool.liquid`, in its order.
 #[derive(Accounts)]
 pub struct BuildPoolDepositV1 {
-    pub owner: UncheckedAccount,
-    pub pool: UncheckedAccount,
-    pub validator_list: UncheckedAccount,
-    #[account(address = SYSTEM)]
-    pub system_program: UncheckedAccount,
+    pub owner: AddressOnly,
+    pub pool: Loaded<StakePoolHeadV1>,
+    #[account(address = pool.read()?.validator_list())]
+    pub validator_list: Loaded<ValidatorList>,
+    pub system_program: Program<System>,
     /// The `liquidMint` output's account. The build names the mint that the pool holds.
-    pub pool_mint: UncheckedAccount,
+    pub pool_mint: AddressOnly,
     /// The result account, which `execute` passes writable. `finish` then writes the deposit there.
-    pub result: UncheckedAccount,
+    pub result: AddressOnly,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -66,33 +65,29 @@ pub(crate) fn handler(ctx: &mut Context<BuildPoolDepositV1>, args: BuildPoolDepo
     let remaining = ctx.remaining_accounts();
     let mut build =
         Build::new(ctx.program_id, <BuildPoolDepositV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
-    let owner = *ctx.accounts.owner.address();
-    let pool = ctx.accounts.pool.account();
-    let validator_list = ctx.accounts.validator_list.account();
 
-    finish(build_pool_deposit(&mut build, &owner, pool, validator_list, args.amount), build)
+    finish(build_pool_deposit(&mut build, &ctx.accounts, args.amount), build)
 }
 
 fn build_pool_deposit(
     build: &mut Build<'_>,
-    owner: &Address,
-    pool: &AccountView,
-    validator_list: &AccountView,
+    accounts: &BuildPoolDepositV1,
     amount: u64,
 ) -> core::result::Result<(), Stop> {
     if amount == 0 {
         return Err(Refusal::ZeroAmount.into());
     }
 
-    let head = read::<StakePoolHeadV1>(pool).ok_or(ProgramError::InvalidAccountData)?;
+    let pool = &accounts.pool;
+    let head = pool.read()?;
     let withdraw_authority = build.program_address(&[pool.address().as_ref(), b"withdraw"], &SPL_STAKE_POOL)?;
     let stake_pool = StakePool { address: pool.address(), head: &head, withdraw_authority };
 
     if update_due(build, &head)? {
-        stake_pool.update(build, validator_list)?;
+        stake_pool.update(build, &accounts.validator_list)?;
     }
 
-    stake_pool.deposit(build, owner, amount)?;
+    stake_pool.deposit(build, accounts.owner.address(), amount)?;
 
     build.output(head.pool_mint().as_ref());
 
@@ -119,14 +114,9 @@ struct StakePool<'a> {
 }
 
 impl StakePool<'_> {
-    fn update(&self, build: &mut Build<'_>, validator_list: &AccountView) -> core::result::Result<(), Stop> {
-        let list = self.head.validator_list();
-
-        if validator_list.address() != &list {
-            return Err(ProgramError::InvalidAccountData.into());
-        }
-
-        let data = validator_list.try_borrow()?;
+    fn update(&self, build: &mut Build<'_>, validator_list: &Loaded<ValidatorList>) -> core::result::Result<(), Stop> {
+        let list = validator_list.address();
+        let data = validator_list.data()?;
         let entries = validator_entries(&data)?;
 
         if entries.len() > MAX_UPDATE_VALIDATORS {
@@ -141,7 +131,7 @@ impl StakePool<'_> {
             let fixed = [
                 Meta::readonly(self.address),
                 Meta::readonly(&self.withdraw_authority),
-                Meta::writable(&list),
+                Meta::writable(list),
                 Meta::writable(&self.head.reserve()),
                 Meta::readonly(&CLOCK_SYSVAR),
                 Meta::readonly(&STAKE_HISTORY),
@@ -156,13 +146,13 @@ impl StakePool<'_> {
         let balance = [
             Meta::writable(self.address),
             Meta::readonly(&self.withdraw_authority),
-            Meta::writable(&list),
+            Meta::writable(list),
             Meta::readonly(&self.head.reserve()),
             Meta::writable(&self.head.manager_fee_account()),
             Meta::writable(&self.head.pool_mint()),
             Meta::readonly(&self.head.token_program()),
         ];
-        let cleanup = [Meta::readonly(self.address), Meta::writable(&list)];
+        let cleanup = [Meta::readonly(self.address), Meta::writable(list)];
 
         build.instruction(&SPL_STAKE_POOL, &balance, &[UPDATE_STAKE_POOL_BALANCE])?;
         build.instruction(&SPL_STAKE_POOL, &cleanup, &[CLEANUP_REMOVED_VALIDATOR_ENTRIES])?;

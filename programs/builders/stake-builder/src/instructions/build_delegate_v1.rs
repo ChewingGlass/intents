@@ -11,10 +11,9 @@ use alloc::vec::Vec;
 use core::ops::Range;
 
 use anchor_lang::prelude::*;
-use intents_builder::account::is_uninitialized;
-use intents_builder::programs::{CLOCK_SYSVAR, RENT_SYSVAR, SYSTEM};
+use intents_builder::account::{is_uninitialized, AddressOnly};
+use intents_builder::programs::{CLOCK_SYSVAR, RENT_SYSVAR};
 use intents_builder::{Build, CreateAccountWithSeed, Meta};
-use pinocchio::account::AccountView;
 
 use crate::refusal::{finish, Refusal, Stop};
 use crate::{STAKE_CONFIG, STAKE_HISTORY, STAKE_PROGRAM, VOTE_PROGRAM};
@@ -33,10 +32,10 @@ const NO_LOCKUP: [u8; 48] = [0; 48];
 /// The accounts of `chewing.glass/stakeProgram.delegate`, in its order.
 #[derive(Accounts)]
 pub struct BuildDelegateV1 {
-    pub owner: UncheckedAccount,
-    pub validator: UncheckedAccount,
-    #[account(address = SYSTEM)]
-    pub system_program: UncheckedAccount,
+    pub owner: AddressOnly,
+    #[account(owner = VOTE_PROGRAM)]
+    pub validator: AddressOnly,
+    pub system_program: Program<System>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -48,31 +47,21 @@ pub struct BuildDelegateV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<BuildDelegateV1>, args: BuildDelegateV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildDelegateV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
-    let owner = *ctx.accounts.owner.address();
-    let validator = ctx.accounts.validator.account();
 
-    finish(build_delegate(&mut build, &owner, validator, args.amount), build)
+    finish(build_delegate(&mut build, &ctx.accounts, args.amount), build)
 }
 
-fn build_delegate(
-    build: &mut Build<'_>,
-    owner: &Address,
-    validator: &AccountView,
-    amount: u64,
-) -> core::result::Result<(), Stop> {
+fn build_delegate(build: &mut Build<'_>, accounts: &BuildDelegateV1, amount: u64) -> core::result::Result<(), Stop> {
     if amount == 0 {
         return Err(Refusal::ZeroAmount.into());
     }
 
-    if !validator.owned_by(&VOTE_PROGRAM) {
-        return Err(Refusal::NotAVoteAccount.into());
-    }
-
+    let owner = accounts.owner.address();
     let seed = free_seed(build, owner)?;
 
     let stake = build.allocate_with_seed_funded_by_payer(&stake_account_at(owner, &seed))?;
     let initialize = [Meta::writable(&stake), Meta::readonly(&RENT_SYSVAR)];
-    let delegate = delegate_metas(&stake, validator.address(), owner);
+    let delegate = delegate_metas(&stake, accounts.validator.address(), owner);
 
     build.transfer_lamports(owner, &stake, amount)?;
     build.instruction(&STAKE_PROGRAM, &initialize, &initialize_data(owner))?;

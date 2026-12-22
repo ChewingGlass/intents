@@ -5,7 +5,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_builder::account::{data, ProgramAccount};
+use intents_builder::account::{data, AddressOnly, ProgramAccount};
 use intents_builder::Build;
 use pinocchio::account::AccountView;
 use pinocchio::sysvars::clock::Clock;
@@ -32,7 +32,7 @@ const NOT_DEACTIVATING: u64 = u64::MAX;
 
 #[derive(Accounts)]
 pub struct ReadStakesV1 {
-    pub owner: UncheckedAccount,
+    pub owner: AddressOnly,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -43,9 +43,8 @@ pub struct ReadStakesV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<ReadStakesV1>, args: ReadStakesV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <ReadStakesV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
-    let owner = *ctx.accounts.owner.address();
 
-    finish(read_stakes(&mut build, &owner), build)
+    finish(read_stakes(&mut build, ctx.accounts.owner.address()), build)
 }
 
 /// A delegated stake account, as the outputs list it.
