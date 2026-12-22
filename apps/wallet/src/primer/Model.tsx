@@ -22,7 +22,7 @@ type Recipe = "builder program" | "static recipe" | "remote endpoint";
 /// The approved implementations of `vault.deposit` today, with the recipe kind of each.
 const IMPLEMENTATIONS: readonly { protocol: string; id: string; recipe: Recipe }[] = [
   { protocol: "Kamino", id: "kamino.vault.deposit", recipe: "builder program" },
-  { protocol: "Jupiter Lend", id: "jupiter.lend.vault.deposit", recipe: "builder program" },
+  { protocol: "Jupiter Lend", id: "jupiter.lend.vault.deposit", recipe: "static recipe" },
   { protocol: "Hastra", id: "hastra.prime.vault.deposit", recipe: "static recipe" },
   { protocol: "Ondo", id: "ondo.usdy.vault.deposit", recipe: "remote endpoint" },
 ];

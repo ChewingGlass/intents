@@ -30,7 +30,7 @@ import {
 } from "#/model/inputs";
 import { withoutVersion } from "#/model/offered";
 import { slotTypeOf } from "#/model/slot-type";
-import { inflowInputs, sendsFromSigner } from "#/outflows";
+import { inflowInputs, receivesAt, sendsFromSigner } from "#/outflows";
 import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
 import {
@@ -240,13 +240,14 @@ class Preparer {
 
   /// A send whose implementation lands an inflow at the acting address sends nothing anywhere, and
   /// its plan fails a guarantee. The implementation states the inflow when its interface does not.
+  /// An interface that states it, such as a withdrawal to the owner, answers for that input.
   private async refuseOwnRecipient(parsed: Parsed, chosen: Candidate, inputs: Inputs) {
     const { action } = parsed;
     if (action === null || !sendsFromSigner(action)) return;
 
     const document = await this.service.implementationDocument(chosen.id, chosen.version);
     const own = inflowInputs(document.postConditions ?? []).find(
-      (key) => inputs[key] === parsed.acting.address
+      (key) => !receivesAt(action, key) && inputs[key] === parsed.acting.address
     );
     if (own !== undefined)
       throw new Problem(own, `${parsed.values[own] ?? own} is this vault, which sends it`);

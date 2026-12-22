@@ -258,16 +258,16 @@
     "facets": "5dc95ffa0c3e0cc9c7485d33dd78504185cd51d4f585c520e5a8ba669cd89c8e"
   },
   "chewing.glass/jupiter.lend.vault.deposit": {
-    "version": "1.0.5",
-    "sha256": "46057ebc7fb6058da2b04c89b40231041b60b67185ae2e12a23e21342e9e4c93",
+    "version": "1.1.0",
+    "sha256": "5c216c3b9971c4b6fc74a010509658730a526814caaf37cff5f8a03f4cef707b",
     "implements": "chewing.glass/vault.deposit@^1.3",
-    "facets": "8765317a7c4418b8ecc8293dd540b615963d8185f696acca64769cef2c60e2c8"
+    "facets": "dcc0f02f782833f80188e43335613ed4c845a945a9c2031a5f6ade5d06838a7e"
   },
   "chewing.glass/jupiter.lend.vault.withdraw": {
-    "version": "1.0.6",
-    "sha256": "da85f2991f5f2e1e9649a5b6abe91f2af148dd6bbc57fa85c8cb986ca45353ff",
+    "version": "1.1.0",
+    "sha256": "5ecb8e1cb8573eee1621b36f726d2587bd2a0169c94e8a7dcbacfe5f978301c7",
     "implements": "chewing.glass/vault.withdraw@^1.4",
-    "facets": "39cec3456b330c8a239310c98589526136119a8622c41356167cdae481564260"
+    "facets": "95afd89b88c320a98bc57cd63e8344fe183f5183f16d59db4f699e529533a698"
   },
   "chewing.glass/kamino.lend.vault.deposit": {
     "version": "1.3.3",

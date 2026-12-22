@@ -48,7 +48,6 @@
     { "address": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U", "label": "Orca Builder", "kind": "program" },
     { "address": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu", "label": "Kamino Builder", "kind": "program" },
     { "address": "MpxydA8J2zRA2LGEGZtXp3jYRnDRTfVXyYLFsY5ABhK", "label": "Metaplex Builder", "kind": "program" },
-    { "address": "7FDpNbtErVsSsugrLBTuphDDU1WWeN2FeTZqVijr5yUR", "label": "ORE Builder", "kind": "program" },
-    { "address": "koLiHYTtLE26sbQgv5P51J3ap6m8GLUUMoKtQgLb1Hw", "label": "Jupiter Lend Builder", "kind": "program" }
+    { "address": "7FDpNbtErVsSsugrLBTuphDDU1WWeN2FeTZqVijr5yUR", "label": "ORE Builder", "kind": "program" }
   ]
 }

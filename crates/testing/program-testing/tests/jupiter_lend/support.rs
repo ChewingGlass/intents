@@ -1,18 +1,13 @@
 //! The USDT market of the Jupiter Lend main market in LiteSVM, and the planner over it.
 //!
-//! `fixtures/` holds the lending and liquidity programs and the market accounts, dumped from mainnet
-//! at slot 468716943. `usdt-market.bin` is a list of records: the address, the owner, the lamports
-//! (u64le), the data length (u32le), and the data.
-
-use std::collections::BTreeSet;
+//! The crate's `fixtures/` holds the lending and liquidity programs and the market accounts, dumped
+//! from mainnet at slot 468716943. `jupiter_lend_usdt_market.bin` is a list of records: the address,
+//! the owner, the lamports (u64le), the data length (u32le), and the data.
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use intents_builder::offchain::find_associated_token_address as associated_token_address;
-use intents_builder::programs::TOKEN;
 use intents_planner::{Plan, PlanError};
-use intents_program_testing::{fixture_program, prepare_recorded, spl_token_account, svm, Documents};
-use jupiter_lend_builder::{LENDING_PROGRAM, LIQUIDITY_PROGRAM};
+use intents_program_testing::{fixture_program, prepare, spl_token_account, svm, Documents};
 use solana_account::Account;
 use solana_address::Address;
 use solana_clock::Clock;
@@ -24,8 +19,12 @@ const DEPOSIT_IMPLEMENTATION: &str =
 const WITHDRAW_IMPLEMENTATION: &str =
     include_str!("../../../../../definitions/chewing.glass/implementations/jupiter/lend/vault/withdraw.json");
 
-const BUILDER: &[u8] = include_bytes!("../../../../target/deploy/jupiter_lend_builder.so");
-pub const MARKET: &[u8] = include_bytes!("../../fixtures/usdt-market.bin");
+pub const MARKET: &[u8] = include_bytes!("../../fixtures/jupiter_lend_usdt_market.bin");
+
+pub const LENDING_PROGRAM: Address = Address::from_str_const("jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9");
+const LIQUIDITY_PROGRAM: Address = Address::from_str_const("jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC");
+const TOKEN_PROGRAM: Address = Address::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+const ATA_PROGRAM: Address = Address::from_str_const("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 
 pub const USDT: Address = Address::from_str_const("Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB");
 pub const JLUSDT: Address = Address::from_str_const("Cmn4v2wipYV41dkakDvCgFJpxhtaaKt11NyWV8pjSE8A");
@@ -66,17 +65,8 @@ pub enum Failure {
     Plan(PlanError),
 }
 
-/// A plan, with what `prepare` cost.
-pub struct Measured {
-    pub plan: Plan,
-    pub fetches: usize,
-    /// The compute units of the builder instruction in each builder simulation.
-    pub builder_units: Vec<u64>,
-}
-
 pub fn setup() -> Result<Setup, String> {
     let mut svm = svm()?;
-    svm.add_program(jupiter_lend_builder::id(), BUILDER).map_err(|error| format!("{error:?}"))?;
     let lending = fixture_program(env!("CARGO_MANIFEST_DIR"), "jupiter_lend_lending.so")?;
     let liquidity = fixture_program(env!("CARGO_MANIFEST_DIR"), "jupiter_lend_liquidity.so")?;
     svm.add_program(LENDING_PROGRAM, &lending).map_err(|error| format!("{error:?}"))?;
@@ -130,16 +120,27 @@ pub fn market_accounts(mut bytes: &[u8]) -> Result<Vec<FixtureAccount>, String> 
     Ok(accounts)
 }
 
-pub fn ata(owner: &Address, mint: &Address) -> Result<Address, String> {
-    associated_token_address(owner, mint, &TOKEN).ok_or_else(|| "no associated token address".into())
+pub fn ata(owner: &Address, mint: &Address) -> Address {
+    let seeds = [owner.as_ref(), TOKEN_PROGRAM.as_ref(), mint.as_ref()];
+
+    Address::find_program_address(&seeds, &ATA_PROGRAM).0
 }
 
 /// Puts `amount` of `mint` in the owner's associated token account, and returns its address.
 pub fn fund(svm: &mut LiteSVM, owner: &Address, mint: &Address, amount: u64) -> Result<Address, String> {
-    let address = ata(owner, mint)?;
+    let address = ata(owner, mint);
     svm.set_account(address, spl_token_account(mint, owner, amount)).map_err(|error| format!("{error:?}"))?;
 
     Ok(address)
+}
+
+/// Sets the status byte of a liquidity account, which locks the protocol or pauses one position.
+pub fn set_status(svm: &mut LiteSVM, address: &str, status_offset: usize) -> Result<(), String> {
+    let address = address.parse().map_err(|error| format!("{error:?}"))?;
+    let mut account = svm.get_account(&address).ok_or("no account")?;
+    *account.data.get_mut(status_offset).ok_or("no status byte")? = 1;
+
+    svm.set_account(address, account).map_err(|error| format!("{error:?}"))
 }
 
 pub fn balance(svm: &LiteSVM, address: &Address) -> Option<u64> {
@@ -152,7 +153,7 @@ pub fn signers(wallets: &Wallets) -> [&Keypair; 2] {
     [&wallets.fee_payer, &wallets.owner]
 }
 
-pub fn deposit_plan(setup: &Setup, vault: &Address, asset: &Address, amounts: Amounts) -> Result<Measured, Failure> {
+pub fn deposit_plan(setup: &Setup, vault: &Address, asset: &Address, amounts: Amounts) -> Result<Plan, Failure> {
     let inputs = format!(
         r#""vault": "{vault}", "asset": "{asset}", "amount": "{}", "minShares": "{}""#,
         amounts.amount, amounts.floor
@@ -161,7 +162,7 @@ pub fn deposit_plan(setup: &Setup, vault: &Address, asset: &Address, amounts: Am
     plan(setup, "vault.deposit", [VAULT_DEPOSIT, DEPOSIT_IMPLEMENTATION], &inputs)
 }
 
-pub fn withdraw_plan(setup: &Setup, amounts: Amounts) -> Result<Measured, Failure> {
+pub fn withdraw_plan(setup: &Setup, amounts: Amounts) -> Result<Plan, Failure> {
     let inputs = format!(
         r#""vault": "{VAULT}", "asset": "{USDT}", "shares": "{}", "minAmount": "{}""#,
         amounts.amount, amounts.floor
@@ -172,7 +173,7 @@ pub fn withdraw_plan(setup: &Setup, amounts: Amounts) -> Result<Measured, Failur
 
 /// The plan of the `name` interface through its Jupiter Lend implementation. `inputs` follow the
 /// owner.
-fn plan(setup: &Setup, name: &str, definitions: [&str; 2], inputs: &str) -> Result<Measured, Failure> {
+fn plan(setup: &Setup, name: &str, definitions: [&str; 2], inputs: &str) -> Result<Plan, Failure> {
     let intent = format!(
         r#"{{
   "spec": "intents@1",
@@ -188,47 +189,5 @@ fn plan(setup: &Setup, name: &str, definitions: [&str; 2], inputs: &str) -> Resu
         .map(Documents::built_only)
         .map_err(Failure::Compile)?;
 
-    prepare_measured(&setup.svm, &documents).map_err(Failure::Plan)
-}
-
-/// `intents_program_testing::prepare`, which also counts the fetches and reads the builder's
-/// compute units from the logs of each builder simulation.
-fn prepare_measured(svm: &LiteSVM, documents: &Documents) -> Result<Measured, PlanError> {
-    let prepared = prepare_recorded(svm, documents)?;
-    let builder_units =
-        prepared.simulations.iter().filter_map(|simulation| builder_units_in(&simulation.result.logs)).collect();
-
-    Ok(Measured { plan: prepared.plan, fetches: prepared.fetches, builder_units })
-}
-
-fn builder_units_in(logs: &[String]) -> Option<u64> {
-    let prefix = format!("Program {} consumed ", jupiter_lend_builder::id());
-    let line = logs.iter().find_map(|line| line.strip_prefix(&prefix))?;
-
-    line.split_once(' ').and_then(|(units, _)| units.parse().ok())
-}
-
-/// The distinct accounts of the plan's transaction: the fee payer, the programs, and the metas.
-pub fn account_count(plan: &Plan) -> usize {
-    let named = plan.transaction.instructions.iter().flat_map(|instruction| {
-        core::iter::once(instruction.program.0).chain(instruction.accounts.iter().map(|meta| meta.address.0))
-    });
-
-    core::iter::once(plan.transaction.fee_payer.0).chain(named).collect::<BTreeSet<_>>().len()
-}
-
-#[allow(clippy::print_stdout, reason = "a measurement prints its result")]
-pub fn report(name: &str, measured: &Measured) {
-    let plan = &measured.plan;
-    let builder_units: Vec<String> = measured.builder_units.iter().map(u64::to_string).collect();
-
-    println!(
-        "{name}: {} CU, builder [{}] CU in {} simulations, {} fetches, {} instructions, {} accounts",
-        plan.units_consumed,
-        builder_units.join(", "),
-        plan.intents.iter().map(|intent| intent.builder_simulations).sum::<usize>(),
-        measured.fetches,
-        plan.transaction.instructions.len(),
-        account_count(plan),
-    );
+    prepare(&setup.svm, &documents).map_err(Failure::Plan)
 }

@@ -2493,8 +2493,9 @@ and `programs/`, with its own `Cargo.lock`, so Anchor v2 never unifies with the 
 | Interface | Implementations | Recipe |
 | :-- | :-- | :-- |
 | `token.transfer` | `system.token.transfer`, `splToken.transfer`, `token2022.transfer` | static, builder |
-| `vault.deposit`, `vault.withdraw` | `jupiter-lend-*`, `kamino-*` | builder |
+| `vault.deposit`, `vault.withdraw` | `kamino-*` | builder |
 | `vault.deposit`, `vault.withdraw` | `ondo.usdy.vault.*`, through an adapter of Jupiter swaps (4.16) | remote, tier 2 |
+| `vault.deposit`, `vault.withdraw` | `jupiter-lend-*` | static |
 | `vault.deposit`, `vault.withdraw`, `vault.requestWithdrawal`, `vault.cancelRequest` | `hastra-*` | static |
 | `vault.requestDeposit` | `testProvider.vault.requestDeposit`, as legacy, v0 with a lookup table, and v1 | remote, tier 3 |
 | `token.transfer`, `private.shield`, `private.unshield` | `privacyRings.token.transfer`, `privacyRings.private.shield`, `privacyRings.private.unshield` | shielded, tier 2 |
