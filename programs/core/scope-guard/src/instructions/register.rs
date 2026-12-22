@@ -8,7 +8,6 @@ use crate::state::{address, ConfigV1, CounterV1, RegistryScope, VERSION};
 pub struct Register {
     #[account(mut)]
     pub payer: Signer,
-    #[account(constraint = scope.is_valid() @ ProgramError::InvalidAccountData)]
     pub scope: RegistryScope,
     #[account(
         constraint = config.is_valid() @ ProgramError::InvalidAccountData,

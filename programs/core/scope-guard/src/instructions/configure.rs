@@ -9,7 +9,6 @@ use crate::state::{address, ConfigV1, RegistryScope};
 pub struct Configure {
     #[account(mut, address = scope.authority() @ ProgramError::MissingRequiredSignature)]
     pub authority: Signer,
-    #[account(constraint = scope.is_valid() @ ProgramError::InvalidAccountData)]
     pub scope: RegistryScope,
     #[account(init_if_needed, payer = authority, seeds = [GUARD_CONFIG_SEED, scope.address().as_ref()], bump)]
     pub config: Account<ConfigV1>,

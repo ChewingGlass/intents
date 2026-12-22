@@ -441,6 +441,25 @@ fn only_the_scope_authority_cancels_a_schedule_and_a_cancelled_schedule_cannot_r
     assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
 }
 
+/// Each instruction that loads the scope refuses one of another version or with trailing bytes.
+#[test]
+fn a_malformed_scope_is_refused() {
+    let mut harness = Harness::new(&[], &[]).unwrap();
+    let scope = harness.svm.get_account(&harness.scope).unwrap();
+    let mut unknown_version = scope.clone();
+    unknown_version.data[8] = SCOPE_VERSION + 1;
+    let mut trailing = scope;
+    trailing.data.push(0);
+
+    for malformed in [unknown_version, trailing] {
+        harness.svm.set_account(harness.scope, malformed).unwrap();
+
+        assert!(refused_with(&harness.configure(&[], &[]), "InvalidAccountData"));
+        assert!(refused_with(&harness.register(), "InvalidAccountData"));
+        assert!(refused_with(&harness.cancel(harness.authority.pubkey(), [1; 32]), "InvalidAccountData"));
+    }
+}
+
 #[test]
 fn an_expired_schedule_frees_its_slot_for_a_ninth_digest() {
     let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();

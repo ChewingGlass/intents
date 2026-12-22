@@ -7,10 +7,7 @@ use crate::state::{CounterV1, RegistryScope};
 pub struct Cancel {
     #[account(address = scope.authority() @ ProgramError::MissingRequiredSignature)]
     pub authority: Signer,
-    #[account(
-        address = counter.scope_address() @ ProgramError::InvalidArgument,
-        constraint = scope.is_valid() @ ProgramError::InvalidAccountData
-    )]
+    #[account(address = counter.scope_address() @ ProgramError::InvalidArgument)]
     pub scope: RegistryScope,
     #[account(mut, constraint = counter.is_valid() @ ProgramError::InvalidAccountData)]
     pub counter: Account<CounterV1>,
