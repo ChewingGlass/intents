@@ -62,7 +62,7 @@ fn effective_lock(lock: ScopeLock, loosen_delay_hours: u16, in_force: bool) -> S
 
 /// A scope that names this config as its guard refuses every span while the config is missing. Under
 /// `narrowOnly`, creating the config then widens the scope, so only a scope that names no such guard
-/// yet can have it created. The authority creates the config before `scope.setGuard`.
+/// yet can have it created. The authority creates the config before `scope.addGuard`.
 fn may_create_config(lock: ScopeLock, guard: Option<GuardTarget>, config: &SpecAddress) -> bool {
     match lock {
         ScopeLock::Editable => true,
