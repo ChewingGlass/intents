@@ -32,6 +32,7 @@ pub struct ViewChain<'a> {
 }
 
 impl<'a> ViewChain<'a> {
+    #[allow(clippy::disallowed_methods, reason = "the engine reads accounts of any program")]
     pub fn borrow(views: &'a [AccountView]) -> Result<Self, Stop> {
         let data = views.iter().map(AccountView::try_borrow).collect::<Result<Vec<_>, _>>()?;
 
@@ -52,6 +53,7 @@ impl Chain for ViewChain<'_> {
         Some(AccountData {
             owner: bytemuck::try_from_bytes(view.owner().as_ref()).ok()?,
             data: self.data.get(position)?,
+            // allow-account-check: the engine reads the balance of any account
             lamports: view.lamports(),
         })
     }

@@ -127,9 +127,12 @@ fn sweep(ephemeral_signers: &EphemeralSigners, vault: &SpecAddress, accounts: &[
     };
 
     for account in ephemeral_signers.addresses().iter().filter_map(find) {
+        // allow-account-check: the sweep moves the balance of a remaining account
         let funded = account.lamports() > 0 && is_uninitialized(account);
 
+        // allow-account-check: Squads gives the role of a remaining account
         if funded && account.is_signer() && account.is_writable() {
+            // allow-account-check: the sweep moves the balance of a remaining account
             transfer(account, vault, system, account.lamports())?;
         }
     }
@@ -258,9 +261,11 @@ fn check_data(args: &StoredCheck<'_>, instructions: &[u8]) -> Result<Vec<u8>> {
 /// The vault keeps the signature that Squads gave it. Each account keeps the write that the stored
 /// message gives it, because Squads runs the segment with that role, so the registry guards a write
 /// that the message raises.
+#[allow(clippy::disallowed_methods, reason = "the call passes on the role that Squads gave each account")]
 fn call_check(accounts: &[AccountView], data: &[u8]) -> Result<()> {
     let metas: Vec<InstructionAccount<'_>> = accounts
         .iter()
+        // allow-account-check: the call passes on the role that Squads gave the account
         .map(|view| InstructionAccount::new(view.address(), view.is_writable(), view.is_signer()))
         .collect();
     let instruction = InstructionView { program_id: &REGISTRY, accounts: &metas, data };

@@ -69,6 +69,7 @@ pub(crate) fn claim(
         }
     }
 
+    // allow-account-check: the builder allocates the account in this instruction
     Ok(account.owned_by(program))
 }
 

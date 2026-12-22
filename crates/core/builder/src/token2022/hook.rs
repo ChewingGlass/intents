@@ -61,6 +61,7 @@ impl Data<'_> {
 }
 
 impl<'v> AccountBytes<'v> {
+    #[allow(clippy::disallowed_methods, reason = "a hook can read the data of an account of any program")]
     fn data(self) -> Result<Option<Data<'v>>, Stop> {
         match self {
             Self::Unfetched => Ok(None),
@@ -95,6 +96,7 @@ pub struct HookTransfer<'v> {
 
 /// The accounts that `transferChecked` adds after its own for the hook: the extra accounts, the
 /// hook program, and the meta list.
+#[allow(clippy::disallowed_methods, reason = "the mint names the hook program at run time")]
 pub fn hook_accounts<'a: 'v, 'v>(
     build: &mut Build<'a>,
     transfer: &HookTransfer<'v>,
@@ -107,6 +109,7 @@ pub fn hook_accounts<'a: 'v, 'v>(
 
     let meta_list = given.first().ok_or(BuildError::WrongAccounts)?;
 
+    // allow-account-check: the mint names the owner at run time
     if !meta_list.owned_by(program) {
         return Err(Refusal::HookUnresolvable.into());
     }

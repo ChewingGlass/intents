@@ -32,7 +32,9 @@ const SUPPLY: usize = 36;
 
 impl Mint {
     /// `None` for an account that is not a mint of SPL Token or Token-2022.
+    #[allow(clippy::disallowed_methods, reason = "this is the loader of a mint of either token program")]
     pub fn read(account: &AccountView) -> Option<Self> {
+        // allow-account-check: either token program can own a mint
         let token_program = [TOKEN, TOKEN_2022].into_iter().find(|program| account.owned_by(program))?;
         let data = account.try_borrow().ok()?;
         let owner = &spec_address(&token_program);
@@ -120,6 +122,7 @@ impl TokenHolding<'_> {
 
 /// `account` as a token account of either token program. An account that the System program owns
 /// with no data is not created yet, whatever its lamports.
+#[allow(clippy::disallowed_methods, reason = "this is the loader of a token account of either token program")]
 pub fn token_slot(account: &AccountView) -> Result<Slot<TokenAccount<'_>>, BuildError> {
     if is_uninitialized(account) {
         return Ok(Slot::Uninitialized);

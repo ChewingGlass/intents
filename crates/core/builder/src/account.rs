@@ -160,7 +160,9 @@ impl<T> Deref for AccountData<'_, T> {
 }
 
 /// The data of `account`, or `None` when `T::OWNER` does not own it or its data is not a `T`.
+#[allow(clippy::disallowed_methods, reason = "this is the typed loader")]
 pub fn data<T: ProgramAccount>(account: &AccountView) -> Option<AccountData<'_, T>> {
+    // allow-account-check: this is the typed loader
     if !account.owned_by(&T::OWNER) {
         return None;
     }
@@ -191,5 +193,6 @@ pub enum Slot<T> {
 
 /// The System program owns `account`, and it has no data: no program created an account there.
 pub fn is_uninitialized(account: &AccountView) -> bool {
+    // allow-account-check: this is the test of existence that the account types use
     account.owned_by(&SYSTEM) && account.data_len() == 0
 }

@@ -65,6 +65,7 @@ impl PassedAccounts<'_> {
     }
 
     /// The result account, once `program` owns it. The library allocates it on the first build.
+    #[allow(clippy::disallowed_methods, reason = "the role of a passed account finds the result")]
     fn owned_result_account(
         &self,
         program: &Address,
@@ -104,6 +105,7 @@ impl<'a> Build<'a> {
     /// mode or the rent payer in executed mode. `bumps`
     /// is the argument that the implementation passes as `{builder.bumps}`: empty in a simulation, and the
     /// bumps that the simulation found under the registry.
+    #[allow(clippy::disallowed_methods, reason = "the stack height says what the last account is")]
     pub fn new(
         program_id: &Address,
         implementation_accounts: usize,
@@ -116,6 +118,7 @@ impl<'a> Build<'a> {
         let last_index = u8::try_from(last_index).map_err(|_| BuildError::TooLarge)?;
 
         let mode = match get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT {
+            // allow-account-check: the accounts struct has no field for scratch
             true if !last.owned_by(program_id) || !last.is_writable() => return Err(BuildError::NoScratch),
             true => Mode::Staged { scratch: *last, scratch_index: last_index },
             false => Mode::Executed { rent_payer: *last.address(), program: *program_id },
@@ -301,6 +304,7 @@ impl<'a> Build<'a> {
 }
 
 /// Writes `result` into scratch or the result account, and a `ResultPointerV1` to it in return data.
+#[allow(clippy::disallowed_methods, reason = "the builder writes its result into an account that no struct names")]
 fn write_pointed(
     mut account: AccountView,
     account_index: u8,
