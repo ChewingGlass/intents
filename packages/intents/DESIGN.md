@@ -583,11 +583,12 @@ pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, amount: u64, memo: 
    make, or in a role other than a writable signer. The planner and `begin_intent` refuse the
    payer outside a declared or built-in slot. A System create funds the rent-exempt minimum of its
    space, from the rent sysvar.
-6. `account::slot` and `token::token_slot` read an account as `Uninitialized`, `Initialized`, or
-   `Foreign`. An account that the System program owns with no data is `Uninitialized`, whatever its
-   lamports: anyone can send lamports to an address, and an ATA, Anchor, or steel create allocates
-   and assigns over them. A builder never asks an account's lamports whether it exists. A System
-   create still refuses an address that holds lamports.
+6. `account::is_uninitialized` tells whether a program created an account. `token::token_slot` reads a
+   token account as `Uninitialized`, `Initialized`, or `Foreign`. An account that the System program
+   owns with no data is `Uninitialized`, whatever its lamports: anyone can send lamports to an
+   address, and an ATA, Anchor, or steel create allocates and assigns over them. A builder never asks
+   an account's lamports whether it exists. A System create still refuses an address that holds
+   lamports.
 7. Code that more than one builder needs is in the library, each part behind a feature, so the
    other builders build to the same bytes. `stated` builds an intent that a builder takes as input
    (`stated-intent`). `token2022` builds Token-2022 transfers and resolves their hooks
