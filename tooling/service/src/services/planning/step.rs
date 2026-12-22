@@ -7,11 +7,13 @@ use crate::stored_executes::{add_stored_executes, take_stored_executes, FoundExe
 use crate::{Service, ServiceError};
 use intents_client::{instructions_only, json as plan_json, prepared};
 use intents_compiler::PlanOutput;
-use intents_planner::{Estimates, Payers, Plan, RemoteAnswer, ShieldedCall};
+use intents_planner::{Estimates, Payers, Plan, PlanError, RemoteAnswer, ShieldedCall};
+use intents_spec::invocation::execute_args::ExecuteArgsView;
+use intents_spec::EXECUTE;
 use serde_json::Value;
 
 /// A plan request as `DESIGN.md`, section 4.1, writes it. The documents come from the registry.
-/// With `tamper`, the transaction differs from the plan, as `tamper` says. A request for the
+/// With `tamper`, the transaction differs from the plan, as [`tamper_with`] says. A request for the
 /// instructions alone reads no blockhash.
 pub async fn prepare(service: &Service, request: &ApiPlanRequest, tamper: bool) -> Result<Value, ServiceError> {
     match (StepContext { service, tamper }).prepare(StepInput { request, built: None }).await? {
@@ -62,7 +64,7 @@ impl StepContext<'_> {
         };
 
         if self.tamper {
-            tamper_with(&mut plan);
+            tamper_with(&mut plan)?;
         }
 
         let (prepared, expiry) = match output {
@@ -199,13 +201,29 @@ fn set_stated_signers(catalog: &intents_compiler::Catalog, request: &mut Value) 
     intents_client::set_stated_signers(catalog, request).map_err(|reason| ServiceError::refused("newAccount", reason))
 }
 
-fn tamper_with(plan: &mut Plan) {
+/// Changes the last byte of what the first step runs: its supplied instructions, or its intent when
+/// `execute` builds them. The arguments still decode, so the check that refuses the step is the one
+/// that reads the byte.
+fn tamper_with(plan: &mut Plan) -> Result<(), ServiceError> {
     let first_built = plan.intents.first().map(|intent| intent.span.start);
-    let byte = first_built
-        .and_then(|position| plan.transaction.instructions.get_mut(position))
-        .and_then(|instruction| instruction.data.last_mut());
+    let Some(instruction) = first_built.and_then(|position| plan.transaction.instructions.get_mut(position)) else {
+        return Ok(());
+    };
 
-    if let Some(byte) = byte {
-        *byte = byte.wrapping_add(1);
-    }
+    let Some(data) = instruction.data.strip_prefix(&EXECUTE[..]) else { return Ok(()) };
+    let mut args = ExecuteArgsView::parse(data).map_err(PlanError::from)?;
+    let Some(step) = args.steps.first_mut() else { return Ok(()) };
+    let changed = if step.supplied.is_empty() { &mut step.intent } else { &mut step.supplied };
+    let bytes = last_byte_changed(changed);
+    *changed = &bytes;
+
+    instruction.data = args.instruction_data().map_err(PlanError::from)?;
+
+    Ok(())
+}
+
+fn last_byte_changed(bytes: &[u8]) -> Vec<u8> {
+    let last = bytes.len().saturating_sub(1);
+
+    bytes.iter().enumerate().map(|(at, byte)| byte.wrapping_add(u8::from(at == last))).collect()
 }

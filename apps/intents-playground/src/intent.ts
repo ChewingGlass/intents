@@ -16,9 +16,9 @@ function parsed(text: string): object | string {
 }
 
 /// The inputs as an intent writes them. An amount is a decimal, which the service converts to the
-/// base units of its mint, and a stated intent is its JSON. A
-/// required input that is empty is left out, so that the service names it. An input of `chained`
-/// takes its value there and not from the form.
+/// base units of its mint, and a stated intent is its JSON. A required input that is
+/// empty is left out, so that the service names it. An input of `chained` takes its value there and
+/// not from the form.
 export function intentInputs(
   document: InterfaceDocument,
   values: FormValues,
