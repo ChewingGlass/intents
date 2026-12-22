@@ -150,6 +150,9 @@ jobs:
       - name: Spec proofs
         run: cargo kani -p intents-spec
 
+      - name: Guards
+        run: cargo kani -p intents-guards
+
       - name: Renderer
         run: cargo kani -p intents-render
 

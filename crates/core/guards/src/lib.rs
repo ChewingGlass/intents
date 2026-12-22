@@ -32,6 +32,7 @@ mod guard;
 mod guards;
 mod kinds;
 mod lamports;
+mod received;
 mod snapshot;
 
 #[cfg(not(target_os = "solana"))]
@@ -48,6 +49,7 @@ pub use controlled::{controlled_by, sol_controllers};
 pub use guard::Guard;
 pub use guards::GuardedAccount;
 pub use lamports::sol_held;
+pub use received::HoldingBefore;
 pub use snapshot::Snapshot;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
