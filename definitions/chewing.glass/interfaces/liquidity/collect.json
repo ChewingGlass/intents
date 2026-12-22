@@ -2,35 +2,132 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/liquidity.collect",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/orca.whirlpools.liquidity.collect": ["1.0.2"]
+      "chewing.glass/orca.whirlpools.liquidity.collect": [
+        "1.1.0"
+      ]
     }
   },
   "reads": [
-    { "name": "quote", "interface": "chewing.glass/liquidity.collect.quote@^1", "inputs": { "position": "{inputs.position}" } }
+    {
+      "name": "quote",
+      "interface": "chewing.glass/liquidity.collect.quote@^1",
+      "inputs": {
+        "position": "{inputs.position}"
+      }
+    }
   ],
   "unranked": "The position names its pool, and one implementation serves each pool.",
   "inputs": [
-    { "name": "owner", "type": "address", "signer": true },
-    { "name": "position", "type": "mint", "labelKind": "liquidity.position" },
-    { "name": "tokenA", "type": "mint", "from": "{reads.quote.outputs.tokenA}" },
-    { "name": "tokenB", "type": "mint", "from": "{reads.quote.outputs.tokenB}" },
-    { "name": "minA", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenA}" } }, "from": "{reads.quote.outputs.minA}" },
-    { "name": "minB", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenB}" } }, "from": "{reads.quote.outputs.minB}" }
+    {
+      "name": "owner",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "position",
+      "type": "mint",
+      "labelKind": "liquidity.position"
+    },
+    {
+      "name": "tokenA",
+      "type": "mint",
+      "from": "{reads.quote.outputs.tokenA}"
+    },
+    {
+      "name": "tokenB",
+      "type": "mint",
+      "from": "{reads.quote.outputs.tokenB}"
+    },
+    {
+      "name": "minA",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.tokenA}"
+        }
+      },
+      "from": "{reads.quote.outputs.minA}"
+    },
+    {
+      "name": "minB",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.tokenB}"
+        }
+      },
+      "from": "{reads.quote.outputs.minB}"
+    }
   ],
   "outputs": [],
+  "landedOutputs": [
+    {
+      "name": "receivedA",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.tokenA}"
+        }
+      }
+    },
+    {
+      "name": "receivedB",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.tokenB}"
+        }
+      }
+    }
+  ],
   "display": "Collect fees and rewards of {inputs.position}, at least {inputs.minA} {inputs.tokenA} and {inputs.minB} {inputs.tokenB} in fees",
-  "keywords": ["claim fees", "claim rewards", "harvest"],
+  "keywords": [
+    "claim fees",
+    "claim rewards",
+    "harvest"
+  ],
   "postConditions": [
-    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.tokenA}", "min": "{inputs.minA}" } },
-    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.tokenB}", "min": "{inputs.minB}" } },
-    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.position}", "max": "0" } },
-    { "noOtherOutflows": { "from": "{inputs.owner}" } }
+    {
+      "inflow": {
+        "to": "{inputs.owner}",
+        "mint": "{inputs.tokenA}",
+        "min": "{inputs.minA}"
+      }
+    },
+    {
+      "inflow": {
+        "to": "{inputs.owner}",
+        "mint": "{inputs.tokenB}",
+        "min": "{inputs.minB}"
+      }
+    },
+    {
+      "outflow": {
+        "from": "{inputs.owner}",
+        "mint": "{inputs.position}",
+        "max": "0"
+      }
+    },
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.owner}"
+      }
+    }
   ],
   "examples": [
-    {"inputs": {"position": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8", "tokenA": "SOL", "tokenB": "devUSDC", "minA": "0.001", "minB": "0.02"}, "sentence": "Collect fees and rewards of E9Ns…x9G8, at least 0.001 SOL and 0.02 devUSDC in fees"}
+    {
+      "inputs": {
+        "position": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8",
+        "tokenA": "SOL",
+        "tokenB": "devUSDC",
+        "minA": "0.001",
+        "minB": "0.02"
+      },
+      "sentence": "Collect fees and rewards of E9Ns…x9G8, at least 0.001 SOL and 0.02 devUSDC in fees"
+    }
   ]
 }

@@ -6,8 +6,8 @@
 mod common;
 
 use anchor_v2_testing::{Message, Signer, VersionedMessage, VersionedTransaction};
-use intents_planner::{landed_outputs, Landed, LandedIntent, Plan, PlanError};
-use intents_program_testing::{built, landed, send, Documents, SendError};
+use intents_planner::{landed_outputs, Landed, LandedIntent, LandedTransaction, Plan, PlanError};
+use intents_program_testing::{built, send, send_landed, Documents, SendError};
 use solana_address::Address;
 use solana_instruction::{AccountMeta, Instruction};
 
@@ -76,11 +76,11 @@ fn report(name: &str, measured: &Measured) -> Result<(), String> {
     Ok(())
 }
 
-/// Each landed output of the plan's one intent, by name, from the events of its landed transaction.
+/// Each landed output of the plan's one intent, by name, from the token balances of its landed transaction.
 fn landed_values(
     documents: &Documents,
     plan: &Plan,
-    metadata: &anchor_v2_testing::litesvm::types::TransactionMetadata,
+    transaction: &LandedTransaction,
 ) -> Result<Vec<(String, Option<u64>)>, String> {
     let [intent] = plan.intents.as_slice() else {
         return Err(format!("the plan holds {} intents", plan.intents.len()));
@@ -93,12 +93,11 @@ fn landed_values(
         span: intent.span.clone(),
         shared: false,
     };
-    let transaction = landed(plan, metadata)?;
     let value = |landed: Landed| match landed {
         Landed::Value(scalar) => scalar.as_slice().try_into().ok().map(u64::from_le_bytes),
         Landed::Absent(_) => None,
     };
-    let outputs = landed_outputs(&landed_intent, &transaction).map_err(|error| error.to_string())?;
+    let outputs = landed_outputs(&landed_intent, transaction).map_err(|error| error.to_string())?;
 
     Ok(outputs.into_iter().map(|output| (output.name, value(output.value))).collect())
 }
@@ -120,17 +119,15 @@ fn deposits_in_two_rounds_and_creates_the_share_account() {
     assert_eq!(measured.plan.intents[0].outputs, SHARE_MINT.to_bytes());
     assert!(measured.plan.transaction.accounts().len() <= MAX_TRANSACTION_ACCOUNTS);
 
-    let metadata = send(&mut svm, &measured.plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
+    let transaction = send_landed(&mut svm, &measured.plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
     let owner = wallets.owner.pubkey();
     let shares = balance(&svm, &owner, &SHARE_MINT).unwrap();
     assert_eq!(balance(&svm, &owner, &USDC).unwrap(), 900 * USDC_UNIT);
     assert!(shares >= 90 * SHARE_UNIT);
 
-    // kvault emits `DepositResultEvent` with `emit_cpi`. Its shares are what the share account gained,
-    // and its two token amounts add up to the USDC that left the owner.
     assert_eq!(
-        landed_values(&documents, &measured.plan, &metadata),
+        landed_values(&documents, &measured.plan, &transaction),
         Ok(vec![("sharesMinted".to_owned(), Some(shares)), ("assetsDeposited".to_owned(), Some(100 * USDC_UNIT))])
     );
 }
@@ -196,17 +193,16 @@ fn withdraws_across_two_reserves_from_live_liquidity() {
     assert_eq!(programs(&measured.plan), [ASSOCIATED_TOKEN, KVAULT, KVAULT]);
     assert!(measured.plan.transaction.accounts().len() <= MAX_TRANSACTION_ACCOUNTS);
 
-    let metadata = send(&mut svm, &measured.plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
+    let transaction = send_landed(&mut svm, &measured.plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
     let owner = wallets.owner.pubkey();
     let paid = balance(&svm, &owner, &USDC).unwrap() - 1;
     assert_eq!(balance(&svm, &owner, &SHARE_MINT).unwrap(), 0);
     assert!(paid >= 12_000_000 * USDC_UNIT);
 
-    // Each of the two `withdraw` instructions emits a `WithdrawResultEvent`, and the outputs add up
-    // over both: all the shares, and what the owner's USDC account gained.
+    // The outputs hold what both `withdraw` instructions moved.
     assert_eq!(
-        landed_values(&documents, &measured.plan, &metadata),
+        landed_values(&documents, &measured.plan, &transaction),
         Ok(vec![("sharesBurned".to_owned(), Some(shares)), ("assetsPaid".to_owned(), Some(paid))])
     );
 }

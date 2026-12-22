@@ -287,6 +287,7 @@ impl RequestIntent<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{edit, one_line};
 
     #[test]
     fn converts_a_decimal_to_base_units() {
@@ -392,8 +393,7 @@ mod tests {
 
     #[test]
     fn a_decimal_of_an_unbound_output_is_refused_and_base_units_still_pass() {
-        let unbound = KAMINO_WITHDRAW.replace(",\n    \"outputs\": { \"shareMint\": \"shareMint\" }", "");
-        assert_ne!(unbound, KAMINO_WITHDRAW);
+        let unbound = edit(&one_line(KAMINO_WITHDRAW), r#", "outputs": { "shareMint": "shareMint" }"#, "");
         let catalog = withdrawals(&unbound);
 
         let report =

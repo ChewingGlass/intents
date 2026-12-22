@@ -67,10 +67,10 @@
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/jupiter.lend.vault.deposit": [
-            "1.0.4"
+            "1.0.5"
           ],
           "chewing.glass/kamino.vault.deposit": [
-            "1.0.4"
+            "1.0.5"
           ],
           "chewing.glass/kamino.lend.vault.deposit": [
             "1.3.3"
@@ -79,10 +79,10 @@
             "1.3.3"
           ],
           "chewing.glass/ondo.usdy.vault.deposit": [
-            "1.0.4"
+            "1.0.5"
           ],
           "chewing.glass/hastra.prime.vault.deposit": [
-            "1.0.4"
+            "1.0.5"
           ]
         }
       },
@@ -539,22 +539,22 @@
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/jupiter.lend.vault.withdraw": [
-            "1.0.5"
+            "1.0.6"
           ],
           "chewing.glass/kamino.vault.withdraw": [
-            "1.0.5"
+            "1.0.6"
           ],
           "chewing.glass/kamino.lend.vault.withdraw": [
             "1.3.4"
           ],
           "chewing.glass/kamino.lend.vault.withdraw.sol": [
-            "1.4.4"
+            "1.4.5"
           ],
           "chewing.glass/ondo.usdy.vault.withdraw": [
-            "1.0.5"
+            "1.0.6"
           ],
           "chewing.glass/hastra.prime.vault.withdraw": [
-            "1.0.5"
+            "1.0.6"
           ]
         }
       },

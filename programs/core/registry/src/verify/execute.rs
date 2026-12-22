@@ -7,6 +7,9 @@
 //! CPI. The guards of a step are snapshot before its calls and evaluated after them, so a step
 //! never evaluates the guards of another.
 //!
+//! A step can read what an earlier step added to a holding ([`crate::verify::chained`]). `execute`
+//! measures the amount after the guards of the earlier step hold, and the later step builds with it.
+//!
 //! The declared principal's guards run their before hooks ahead of the first step and their after
 //! hooks behind the last step. The relay fee moves after the after hooks, because a guard counts
 //! the fee from its claim and would count a transfer between the hooks twice.
@@ -27,8 +30,11 @@ use crate::instructions::{Execute, ExecuteArgs, StepArgs};
 use crate::state::fresh::FreshAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
+use crate::verify::chained::{
+    ChainedInputs, EnforcedOutput, LandedAmount, LandedAmounts, StepOutput, UnmeasuredOutput,
+};
 use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
-use crate::verify::guards::{evaluate, snapshot};
+use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
 use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::{self, BuilderApproval, CalledRecipe, RentPayer, ResultAccount};
 use crate::verify::registry::ApprovedRecipe;
@@ -56,7 +62,13 @@ pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs
     let bundle = Bundle::check(&lookup, args)?;
 
     bundle.hooks.iter().try_for_each(GuardHooks::before)?;
-    args.steps.iter().try_for_each(|step| prepare(&lookup, step, &bundle)?.run())?;
+
+    let mut landed = LandedAmounts::new(&args.steps);
+    for (position, step) in args.steps.iter().enumerate() {
+        let links = StepLinks { chained_inputs: landed.take(step)?, read_outputs: landed.read_outputs(position) };
+        landed.add(prepare(&lookup, step, &links, &bundle)?.run()?);
+    }
+
     bundle.hooks.iter().try_for_each(GuardHooks::after)?;
 
     bundle.pay_relay_fee(lookup.fee_payer())
@@ -149,19 +161,31 @@ impl Bundle {
     }
 }
 
+/// What a step reads from the earlier steps, and what the later steps read from it.
+struct StepLinks {
+    chained_inputs: ChainedInputs,
+    read_outputs: Vec<StepOutput>,
+}
+
 /// A step after its checks, with nothing borrowed from an account.
 struct PreparedStep {
     calls: Vec<Call>,
     snapshot: Snapshot,
+    read_outputs: Vec<UnmeasuredOutput>,
     /// The fee payer, then each other account that the guards name.
     guarded: Vec<AccountView>,
 }
 
 impl PreparedStep {
-    fn run(self) -> Result<()> {
+    /// The amount of each output that a later step reads.
+    fn run(self) -> Result<Vec<LandedAmount>> {
         self.calls.iter().try_for_each(Call::invoke)?;
 
-        evaluate(&self.snapshot, self.guarded.iter())
+        let borrowed = BorrowedAccounts::of(&self.guarded)?;
+        let after = borrowed.guarded();
+        evaluate(&self.snapshot, &after)?;
+
+        self.read_outputs.iter().map(|output| output.measure(&after)).collect()
     }
 }
 
@@ -207,7 +231,10 @@ impl Call {
 
 /// Every read of the step's documents and accounts. The borrows end when it returns.
 #[inline(never)]
-fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, bundle: &Bundle) -> Result<PreparedStep> {
+fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: &Bundle) -> Result<PreparedStep> {
+    let intent = links.chained_inputs.fill(step.intent)?;
+    let step = &StepArgs { intent: &intent, ..*step };
+
     let passed = lookup.step_accounts(step.accounts)?;
     let loaded = LoadedStep::load(&passed, step)?;
     let payers = PayerAddresses::of(lookup.fee_payer().address(), lookup.rent_payer().address());
@@ -218,6 +245,7 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, bundle: &Bundle) -> Result<
     resolve(&mut recipe, &chain)?;
     let signer_inputs = signer_inputs(&recipe)?;
     bundle.check_scopes(&recipe, &signer_inputs, lookup)?;
+    links.chained_inputs.check_sinks(&recipe, step.outputs)?;
 
     let source = BuildSource {
         chain: &chain,
@@ -240,7 +268,14 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, bundle: &Bundle) -> Result<
     let rent_cap = step.rent_cap.checked_sub(topped_up).ok_or(RegistryError::RentCapExceeded)?;
     let result_address = result_account.map(|account| spec_address(account.view.address()));
     let reserved: Vec<SpecAddress> = bundle.executors().chain(result_address).collect();
-    let checked = CheckedStep { recipe: &recipe, signer_inputs: &signer_inputs, lookup, rent_cap, reserved: &reserved };
+    let checked = CheckedStep {
+        recipe: &recipe,
+        signer_inputs: &signer_inputs,
+        lookup,
+        rent_cap,
+        reserved: &reserved,
+        read_outputs: &links.read_outputs,
+    };
 
     checked.prepare(&built, step.outputs)
 }
@@ -298,6 +333,7 @@ struct CheckedStep<'c, 'r> {
     rent_cap: u64,
     /// The executor PDAs of the bundle and the step's result account.
     reserved: &'c [SpecAddress],
+    read_outputs: &'c [StepOutput],
 }
 
 impl CheckedStep<'_, '_> {
@@ -317,11 +353,27 @@ impl CheckedStep<'_, '_> {
         let snapshot = snapshot(self.recipe, outputs, &named, &guarded, self.rent_cap)?;
 
         let fee = spec_address(fee_payer.address());
-        let evaluated =
-            core::iter::once(fee_payer).chain(guarded.into_iter().filter(|view| spec_address(view.address()) != fee));
+        let evaluated: Vec<AccountView> = core::iter::once(fee_payer)
+            .chain(guarded.into_iter().filter(|view| spec_address(view.address()) != fee))
+            .collect();
+        let read_outputs = self.unmeasured_outputs(outputs, &evaluated)?;
         let calls = instructions.iter().map(|instruction| Call::of(self.lookup, instruction)).collect::<Result<_>>()?;
 
-        Ok(PreparedStep { calls, snapshot, guarded: evaluated.collect() })
+        Ok(PreparedStep { calls, snapshot, read_outputs, guarded: evaluated })
+    }
+
+    fn unmeasured_outputs(&self, outputs: &[u8], evaluated: &[AccountView]) -> Result<Vec<UnmeasuredOutput>> {
+        if self.read_outputs.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let borrowed = BorrowedAccounts::of(evaluated)?;
+        let accounts = borrowed.guarded();
+        let unmeasured = |output: &StepOutput| {
+            UnmeasuredOutput::of(self.recipe, EnforcedOutput::of(self.recipe, outputs, *output)?, &accounts)
+        };
+
+        self.read_outputs.iter().map(unmeasured).collect()
     }
 
     /// Each signer input that signs the transaction, the fee payer, the rent payer, and each fresh

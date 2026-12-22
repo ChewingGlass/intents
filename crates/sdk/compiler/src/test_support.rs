@@ -53,3 +53,8 @@ pub(crate) fn edit(text: &str, from: &str, to: &str) -> String {
 
     text.replace(from, to)
 }
+
+/// `text` on one line, so that an edit does not depend on how the file breaks its lines.
+pub(crate) fn one_line(text: &str) -> String {
+    text.lines().map(str::trim).collect::<Vec<_>>().join(" ")
+}

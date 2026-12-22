@@ -2,20 +2,48 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/ondo.usdy.vault.withdraw",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/vault.withdraw@^1.4",
   "annotations": {
     "endpoint": "The local Jupiter swap wrapper of the prototype, adapters/jupiter.mjs. A published implementation names a hosted wrapper."
   },
-  "applies": [{ "value": "{inputs.vault}", "equals": "A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6", "message": "the vault is not Ondo USDY" }],
+  "implements": "chewing.glass/vault.withdraw@^1.4",
+  "applies": [
+    {
+      "value": "{inputs.vault}",
+      "equals": "A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6",
+      "message": "the vault is not Ondo USDY"
+    }
+  ],
   "message": "withdraw {inputs.shares} of {outputs.shareMint} from Ondo USDY to {inputs.owner} for at least {inputs.minAmount} of {inputs.asset}, by Jupiter route",
   "recipe": {
     "kind": "remote",
     "url": "http://127.0.0.1:8791/jupiter",
     "returns": "instructions",
-    "accounts": [{ "name": "usdy", "address": "A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6" }],
-    "outputs": { "shareMint": "usdy" }
+    "accounts": [
+      {
+        "name": "usdy",
+        "address": "A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6"
+      }
+    ],
+    "outputs": {
+      "shareMint": "usdy"
+    }
+  },
+  "landed": {
+    "sharesBurned": {
+      "delta": {
+        "owner": "{inputs.owner}",
+        "mint": "{outputs.shareMint}",
+        "direction": "decrease"
+      }
+    },
+    "assetsPaid": {
+      "delta": {
+        "owner": "{inputs.owner}",
+        "mint": "{inputs.asset}"
+      }
+    }
   },
   "postConditions": [
     {

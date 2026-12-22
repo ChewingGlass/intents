@@ -135,7 +135,7 @@
         "pool": "instructions.deposit.accounts.state",
         "amount": "instructions.deposit.data.lamports"
       },
-      "implements": "chewing.glass/stake.liquid@^2",
+      "implements": "chewing.glass/stake.liquid@^2.1",
       "reads": {
         "quote": "chewing.glass/marinade.liquid.quote@^2"
       },
@@ -150,6 +150,14 @@
         }
       ],
       "message": "deposit {inputs.amount} SOL from {inputs.owner} into Marinade for at least {inputs.minOut} mSOL of mint {outputs.liquidMint}",
+      "landed": {
+        "received": {
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{outputs.liquidMint}"
+          }
+        }
+      },
       "postConditions": [
         {
           "invokesOnly": [

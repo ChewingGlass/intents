@@ -351,8 +351,7 @@ mod tests {
     use crate::Catalog;
 
     const DEPOSIT: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/vault/deposit.json");
-    const KAMINO_DEPOSIT: &str =
-        include_str!("../../../../../definitions/chewing.glass/implementations/kamino/vault/deposit.json");
+    const KAMINO_DEPOSIT: &str = include_str!("../../../../../fixtures/landed-events/kamino-vault-deposit.json");
 
     fn deposits() -> Catalog {
         let mut catalog = crate::test_support::with_reads(publishers());
@@ -380,8 +379,8 @@ mod tests {
         assert_eq!(implementation.text(path).unwrap(), b"tokenToDeposit+crankFundsToDeposit");
     }
 
-    /// A landed output is known only after the transaction lands, and nothing checks it, so a
-    /// postcondition cannot bound it and a plan's message cannot show it.
+    /// A landed output is known only after the transaction lands, so a postcondition cannot bound it
+    /// and a plan's message cannot show it.
     #[test]
     fn refuses_a_landed_output_where_the_plan_needs_it() {
         let mut catalog = deposits();

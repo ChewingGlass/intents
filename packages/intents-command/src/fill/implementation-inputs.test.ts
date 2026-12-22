@@ -97,7 +97,7 @@ async function routed(text: string, offered: Offered = OFFERED) {
 
 beforeEach(() => resetService([...IMPLEMENTATION_DOCUMENTS, SECOND]));
 
-describe("implementation inputs of token.swap 2.1.0", () => {
+describe("implementation inputs of token.swap 2.2.0", () => {
   it("fills Orca's pool from its route read, and passes the pool to its quote", async () => {
     serving({ [ORCA_ROUTE]: USDC_POOL }, { [USDC_POOL]: "1000" });
 
@@ -105,8 +105,8 @@ describe("implementation inputs of token.swap 2.1.0", () => {
       kind: "ready",
       prepared: {
         intent: {
-          interface: "chewing.glass/token.swap@2.1.0",
-          implementation: "chewing.glass/orca.whirlpools.swap.toSol@2.0.0",
+          interface: "chewing.glass/token.swap@2.2.0",
+          implementation: "chewing.glass/orca.whirlpools.swap.toSol@2.1.0",
           inputs: { pool: USDC_POOL, minOut: { decimal: "0.0005" } },
         },
       },

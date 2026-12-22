@@ -138,10 +138,7 @@ impl<'s> Names<'s> {
     /// document text can name them.
     fn refuse_after_landing(&self, reference: Reference<'_>, pointer: &str, sink: &mut Sink) -> Option<Resolved> {
         let message = match reference.scope {
-            Scope::Landed => format!(
-                "`{{landed.{}}}` is known only after the transaction lands, and nothing checks it",
-                reference.name
-            ),
+            Scope::Landed => format!("`{{landed.{}}}` is known only after the transaction lands", reference.name),
             Scope::Inputs | Scope::Outputs | Scope::Payers | Scope::Accounts | Scope::Builder | Scope::Event => {
                 format!("`{{event.{}}}` is known only after an event lands", reference.name)
             }

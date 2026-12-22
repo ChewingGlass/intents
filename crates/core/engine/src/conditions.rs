@@ -116,7 +116,7 @@ pub struct PresentSigner {
 }
 
 impl<C: Chain> Context<'_, C> {
-    fn condition(&self, check: &PostConditionV1) -> Result<Condition, EngineError> {
+    pub(crate) fn condition(&self, check: &PostConditionV1) -> Result<Condition, EngineError> {
         let address = |value| self.condition_address(value);
         let bound = |value| self.bound(value);
 

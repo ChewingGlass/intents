@@ -4,10 +4,13 @@
 //! - `check_render_v1` and `check_direct_v1`: [`check_render`] and [`check_direct`], which render
 //!   the signed text in [`text`].
 //!
+//! [`chained`] gives an input the amount that an earlier step added.
+//!
 //! Each check loads a step's documents in [`registry`] through [`step`], checks the built
 //! instructions in [`span`], and checks a stored `execute` in [`nested`] and [`stored_message`].
 
 mod chain;
+mod chained;
 mod check_direct;
 mod check_render;
 mod execute;

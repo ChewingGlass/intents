@@ -114,16 +114,16 @@
       ]
     },
     "stake.liquid": {
-      "version": "2.0.0",
+      "version": "2.1.0",
       "suggestions": "chewing.glass/assets",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/marinade.liquid": [
-            "2.0.1"
+            "2.1.0"
           ],
           "chewing.glass/splStakePool.liquid": [
-            "2.0.0"
+            "2.1.0"
           ]
         }
       },
@@ -173,6 +173,17 @@
         {
           "name": "liquidMint",
           "type": "mint"
+        }
+      ],
+      "landedOutputs": [
+        {
+          "name": "received",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.liquidMint}"
+            }
+          }
         }
       ],
       "display": "Liquid stake {inputs.amount} SOL in {inputs.pool} for at least {inputs.minOut} {outputs.liquidMint}",

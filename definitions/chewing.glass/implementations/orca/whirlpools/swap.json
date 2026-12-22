@@ -2,46 +2,102 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.swap",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.swap@^2.1",
+  "annotations": {
+    "builder": "The address is a placeholder until orca-builder is deployed."
+  },
+  "implements": "chewing.glass/token.swap@^2.2",
   "inputs": [
-    { "name": "pool", "type": "address", "optional": true, "labelKind": "pool", "from": "{reads.route.outputs.pool}" }
+    {
+      "name": "pool",
+      "type": "address",
+      "optional": true,
+      "labelKind": "pool",
+      "from": "{reads.route.outputs.pool}"
+    }
   ],
   "reads": {
     "route": "chewing.glass/orca.whirlpools.swap.route@^1",
     "quote": {
       "implementation": "chewing.glass/orca.whirlpools.swap.quote@^2",
-      "inputs": { "pool": "{inputs.pool}" }
+      "inputs": {
+        "pool": "{inputs.pool}"
+      }
     }
   },
-  "annotations": { "builder": "The address is a placeholder until orca-builder is deployed." },
   "applies": [
-    { "value": "{inputs.pool}", "present": true, "message": "no Orca pool trades these two tokens" },
-    { "value": "{inputs.sell}", "notEquals": "11111111111111111111111111111111", "message": "a SOL swap runs through orca.whirlpools.swap.fromSol" },
-    { "value": "{inputs.buy}", "notEquals": "11111111111111111111111111111111", "message": "a SOL swap runs through orca.whirlpools.swap.toSol" }
+    {
+      "value": "{inputs.pool}",
+      "present": true,
+      "message": "no Orca pool trades these two tokens"
+    },
+    {
+      "value": "{inputs.sell}",
+      "notEquals": "11111111111111111111111111111111",
+      "message": "a SOL swap runs through orca.whirlpools.swap.fromSol"
+    },
+    {
+      "value": "{inputs.buy}",
+      "notEquals": "11111111111111111111111111111111",
+      "message": "a SOL swap runs through orca.whirlpools.swap.toSol"
+    }
   ],
   "message": "swap {inputs.amount} of {inputs.sell} from {inputs.owner} for at least {inputs.minOut} of {inputs.buy} in Orca pool {inputs.pool}",
   "recipe": {
     "kind": "program",
     "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
     "accounts": [
-      { "name": "owner", "address": "{inputs.owner}" },
-      { "name": "sell", "address": "{inputs.sell}" },
-      { "name": "buy", "address": "{inputs.buy}" }
+      {
+        "name": "owner",
+        "address": "{inputs.owner}"
+      },
+      {
+        "name": "sell",
+        "address": "{inputs.sell}"
+      },
+      {
+        "name": "buy",
+        "address": "{inputs.buy}"
+      }
     ],
     "data": [
-      { "value": "1eeb4ea2605c7ef6", "encoding": "hex" },
-      { "value": "{inputs.amount}", "encoding": "u64le" },
-      { "value": "{inputs.minOut}", "encoding": "u64le" },
-      { "value": "{inputs.pool}", "encoding": "borsh" },
-      { "value": "{builder.bumps}", "encoding": "borsh" }
+      {
+        "value": "1eeb4ea2605c7ef6",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.amount}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.minOut}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.pool}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
     ]
   },
+  "landed": {
+    "received": {
+      "delta": {
+        "owner": "{inputs.owner}",
+        "mint": "{inputs.buy}"
+      }
+    }
+  },
   "postConditions": [
-    { "invokesOnly": [
+    {
+      "invokesOnly": [
         "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
         "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
-      ] }
+      ]
+    }
   ]
 }

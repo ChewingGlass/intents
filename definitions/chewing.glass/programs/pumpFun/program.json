@@ -22,7 +22,7 @@
         "amount": "data.amount",
         "minOut": "data.min_sol_output"
       },
-      "implements": "chewing.glass/token.swap@^2.1",
+      "implements": "chewing.glass/token.swap@^2.2",
       "reads": {
         "quote": "chewing.glass/pumpFun.curve.swap.sell.quote@^2"
       },
@@ -42,6 +42,14 @@
         }
       ],
       "message": "sell {inputs.amount} of {inputs.sell} from {inputs.owner} for at least {inputs.minOut} SOL, fees included, on coin pump.fun bonding curve",
+      "landed": {
+        "received": {
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.buy}"
+          }
+        }
+      },
       "accounts": {
         "global": {
           "address": {
@@ -497,7 +505,7 @@
         "amount": "instructions.buyExactQuoteInV3.data.spendable_quote_in",
         "minOut": "instructions.buyExactQuoteInV3.data.min_tokens_out"
       },
-      "implements": "chewing.glass/token.swap@^2.1",
+      "implements": "chewing.glass/token.swap@^2.2",
       "reads": {
         "quote": "chewing.glass/pumpFun.curve.swap.buy.quote@^2"
       },
@@ -517,6 +525,14 @@
         }
       ],
       "message": "buy at least {inputs.minOut} of {inputs.buy} for {inputs.owner} with {inputs.amount} SOL, fees included, on coin pump.fun bonding curve",
+      "landed": {
+        "received": {
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.buy}"
+          }
+        }
+      },
       "postConditions": [
         {
           "invokesOnly": [

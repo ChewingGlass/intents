@@ -2001,7 +2001,6 @@ version = "0.1.0"
 dependencies = [
  "anchor-v2-testing",
  "base64 0.22.1",
- "bs58",
  "intents-compiler",
  "intents-message",
  "intents-planner",

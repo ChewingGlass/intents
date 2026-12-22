@@ -1,10 +1,11 @@
 //! Kani harnesses for the signer rule, under which a built instruction names a signer only from the
-//! allowed list, and for the role rule of a direct op.
+//! allowed list, for the role rule of a direct op, and for the write of a chained input.
 //! Run them from `programs` with `cargo kani -p registry -Z stubbing`.
 
 use intents_guards::Meta;
 use intents_spec::{AccountRole, Address as SpecAddress};
 
+use super::chained::{disjoint, write_amount};
 use super::check_direct::direct_role_matches;
 use super::span::signers_allowed;
 
@@ -44,4 +45,33 @@ fn direct_roles_raise_only_the_authority() {
     let raised_at_authority = supplied.address == built.address && supplied.address == authority && keeps_each_flag;
 
     assert_eq!(direct_role_matches(built, supplied, &authority), same || raised_at_authority);
+}
+
+/// The write of an amount changes only the eight bytes of its input. An input that is disjoint from
+/// it keeps its bytes.
+#[kani::proof]
+#[kani::unwind(18)]
+fn an_amount_replaces_only_its_input() {
+    const INTENT: usize = 16;
+
+    let stated: [u8; INTENT] = kani::any();
+    let range = kani::any::<usize>()..kani::any();
+    let other = kani::any::<usize>()..kani::any();
+    let amount: u64 = kani::any();
+    let mut filled = stated;
+    let written = write_amount(&mut filled, range.clone(), amount);
+
+    if written.is_none() {
+        assert_eq!(filled, stated);
+        return;
+    }
+
+    let position: usize = kani::any();
+    kani::assume(position < INTENT);
+    assert_eq!(filled[range.clone()], amount.to_le_bytes());
+    assert!(range.contains(&position) || filled[position] == stated[position]);
+
+    if disjoint(&range, &other) {
+        assert!(!other.contains(&position) || filled[position] == stated[position]);
+    }
 }

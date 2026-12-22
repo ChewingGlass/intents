@@ -3,18 +3,18 @@
 //!
 //! The caller reads the landed transaction and attributes each event to the instruction that it
 //! came from, and to the program that printed or emitted it. This module matches the events to the
-//! implementation's layouts and computes each value. A landed output is an accounting value that no
-//! check bounds, so a missing event leaves it absent, never zero.
+//! implementation's layouts and computes each value. A missing event leaves an
+//! output absent, never zero.
 
 use intents_spec::wire::LandedOutputs;
 use intents_spec::EventV1;
 use intents_spec::{
-    Address, BaseType, EventLayout, Implementation, Index, LandedSource, Place, SpecError, ValueRef, ValueType,
+    Address, BaseType, EventLayout, Implementation, Index, LandedSource, SpecError, ValueRef, ValueType,
 };
 
 use crate::borsh::{unsigned, LENGTH_PREFIX};
-use crate::value::Context;
-use crate::{EngineError, NoAccounts, Recipe};
+use crate::chained::landed_holding;
+use crate::{EngineError, Recipe};
 
 const ADDRESS_LEN: usize = 32;
 
@@ -257,8 +257,9 @@ impl<'a> Recipe<'a> {
         }
 
         let context = self.condition_context(outputs);
-        let (owner, mint) = (balance_address(&context, owner)?, balance_address(&context, mint)?);
-        let accounts = landing.balances.iter().filter(|balance| balance.owner == owner && balance.mint == mint);
+        let holding = landed_holding(&context, owner, mint)?;
+        let of_holding = |balance: &&TokenBalance| balance.owner == holding.owner && balance.mint == holding.mint;
+        let accounts = landing.balances.iter().filter(of_holding);
         let (count, before, after) = accounts.fold((0usize, 0u128, 0u128), |(count, before, after), balance| {
             (
                 count.saturating_add(1),
@@ -285,14 +286,6 @@ enum EventSum {
     NoEvent,
     Truncated,
     Total(u128),
-}
-
-/// An input, an output, or an address of the implementation.
-fn balance_address(context: &Context<'_, NoAccounts>, value: ValueRef) -> Result<Address, EngineError> {
-    match Place::Balance.allows(value) {
-        true => context.condition_address(value),
-        false => Err(EngineError::BadCondition),
-    }
 }
 
 fn fixed_len(base: BaseType) -> Option<usize> {
@@ -365,8 +358,7 @@ mod tests {
     use intents_compiler::Catalog;
 
     const WITHDRAW: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/withdraw.json");
-    const KAMINO_WITHDRAW: &str =
-        include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/withdraw.json");
+    const KAMINO_WITHDRAW: &str = include_str!("../../../../fixtures/landed-events/kamino-vault-withdraw.json");
     const KVAULT: &str = "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd";
     const VAULT: &str = "HDsayqAsDWy3QvANGqh2yNraqcD8Fnjgh73Mhb3WRS5E";
     const SHARE_MINT: &str = "7D8C5pDFxug58L9zkwK7bCiDg4kD4AygzbcZUmf5usHS";

@@ -2,6 +2,8 @@
 //! recipes against plans from the real planner.
 
 mod administration;
+mod chained;
+mod chained_flows;
 mod check_direct;
 mod check_render;
 mod client;

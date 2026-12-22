@@ -77,6 +77,29 @@ fn verifies_a_builder_that_names_the_rent_payer() {
     assert_eq!(svm.get_account(&wallets.to.pubkey()).map(|account| account.lamports), Some(2 * SOL));
 }
 
+/// The first step creates an account that its builder creates only when it does not exist. The
+/// second step names the same account, and its builder reads the account that the first step wrote.
+#[test]
+fn a_later_builder_reads_what_the_earlier_step_wrote() {
+    let mut svm = svm().unwrap();
+    let published = publish_transfer(&mut svm, TEST_BUILDER_PAID_TRANSFER, true).unwrap();
+    let wallets = wallets(&mut svm).unwrap();
+    let transfer = |amount: u64| {
+        let intent = intent("test-builder-paid-transfer", &wallets, amount);
+        published.compile(&intent, &wallets.fee_payer.pubkey()).unwrap()
+    };
+    let plan = prepare_intents(&svm, &[&transfer(SOL), &transfer(2 * SOL)]).unwrap();
+    let built = plan.intents.iter().map(|intent| intent.built.len()).collect::<Vec<_>>();
+    assert_eq!(built, [2, 1]);
+
+    let sent = send_plan(&mut svm, &plan, &[&wallets.fee_payer, &wallets.from]).unwrap();
+
+    assert_eq!(svm.get_account(&wallets.to.pubkey()).map(|account| account.lamports), Some(3 * SOL));
+    let system_calls =
+        sent.logs.iter().filter(|log| log.starts_with("Program 11111111111111111111111111111111 invoke"));
+    assert_eq!(system_calls.count(), 3);
+}
+
 /// The receiver's token account exists, so the idempotent create creates nothing. The planner and
 /// `execute` both accept it.
 #[test]

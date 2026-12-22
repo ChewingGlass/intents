@@ -183,6 +183,21 @@
         }
       ],
       "message": "deposit {inputs.amount} of {inputs.asset} from {inputs.owner} into Jupiter Lend vault {inputs.vault} for at least {inputs.minShares} of {outputs.shareMint}",
+      "landed": {
+        "sharesMinted": {
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{outputs.shareMint}"
+          }
+        },
+        "assetsDeposited": {
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.asset}",
+            "direction": "decrease"
+          }
+        }
+      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -387,6 +402,21 @@
         }
       ],
       "message": "withdraw {inputs.shares} of {outputs.shareMint} from Jupiter Lend vault {inputs.vault} to {inputs.owner} for at least {inputs.minAmount} of {inputs.asset}",
+      "landed": {
+        "sharesBurned": {
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{outputs.shareMint}",
+            "direction": "decrease"
+          }
+        },
+        "assetsPaid": {
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.asset}"
+          }
+        }
+      },
       "postConditions": [
         {
           "invokesOnly": [

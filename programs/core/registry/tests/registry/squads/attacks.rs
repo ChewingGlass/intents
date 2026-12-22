@@ -12,9 +12,9 @@
 use anchor_v2_testing::{Keypair, Signer};
 use intents_engine::{index_address, version_address};
 use intents_message::MessageKey;
-use intents_spec::invocation::execute_args::{AccountSlot, ExecuteArgsView, StepView};
+use intents_spec::invocation::execute_args::{AccountSlot, ChainedInputV1, ExecuteArgsView, StepView};
 use intents_spec::invocation::nested_call::{NestedCallView, NESTED_DOCUMENT_ACCOUNTS};
-use intents_spec::{AccountRole, Intent, EXECUTE as EXECUTE_DISCRIMINATOR};
+use intents_spec::{AccountRole, Index, Intent, EXECUTE as EXECUTE_DISCRIMINATOR};
 use intents_squads::ALL_PERMISSIONS;
 use registry::RegistryError;
 
@@ -81,6 +81,7 @@ pub(super) fn messages_of_another_form(setup: &Setup, honest: &Compact) -> Vec<(
         message
     };
     let execute = honest.instructions[0].clone();
+    let chained = [ChainedInputV1 { input: Index::new(0), step: Index::new(0), output: Index::new(0) }];
 
     vec![
         ("a transfer after", with_calls(vec![execute.clone(), raw_transfer(setup, honest, SOL)])),
@@ -94,6 +95,10 @@ pub(super) fn messages_of_another_form(setup: &Setup, honest: &Compact) -> Vec<(
                 steps: vec![StepView { nested_calls: &nested_calls, ..step }],
                 ..args.clone()
             }),
+        ),
+        (
+            "a chained input",
+            with_args(ExecuteArgsView { steps: vec![StepView { chained: Some(&chained), ..step }], ..args.clone() }),
         ),
         ("a relay fee", with_args(ExecuteArgsView { relay_fee: Some(1), ..args.clone() })),
         ("a principal", with_args(ExecuteArgsView { principal: Some(AccountSlot::new(0)), ..args.clone() })),

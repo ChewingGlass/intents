@@ -2,12 +2,12 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/pumpFun.curve.swap.buy",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "release": "Pump buy_exact_quote_in_v3, as pump-fun/pump-public-docs of 2026-11-27 states it, checked against devnet and mainnet transactions."
   },
-  "implements": "chewing.glass/token.swap@^2.1",
+  "implements": "chewing.glass/token.swap@^2.2",
   "reads": {
     "quote": "chewing.glass/pumpFun.curve.swap.buy.quote@^2"
   },
@@ -267,6 +267,14 @@
         ]
       }
     ]
+  },
+  "landed": {
+    "received": {
+      "delta": {
+        "owner": "{inputs.owner}",
+        "mint": "{inputs.buy}"
+      }
+    }
   },
   "postConditions": [
     {

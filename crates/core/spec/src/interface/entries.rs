@@ -83,7 +83,8 @@ pub enum Rank {
 }
 
 /// A value that the intent reports after its transaction lands, such as the shares that a deposit
-/// minted. It is an accounting value: no check bounds it, so no postcondition or plan message names it.
+/// minted. No signer sees it, so no postcondition or plan message names it. A later step of `execute`
+/// can read it.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct LandedOutputV1 {

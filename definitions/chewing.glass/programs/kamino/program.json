@@ -789,6 +789,12 @@
             "mint": "{outputs.shareMint}",
             "direction": "decrease"
           }
+        },
+        "assetsPaid": {
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.asset}"
+          }
         }
       },
       "postConditions": [
@@ -896,36 +902,19 @@
         }
       ],
       "message": "deposit {inputs.amount} of {inputs.asset} from {inputs.owner} into Kamino vault {inputs.vault} for at least {inputs.minShares} of {outputs.shareMint}",
-      "events": {
-        "DepositResultEvent": {
-          "program": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-          "fields": [
-            [
-              "sharesToMint",
-              "u64"
-            ],
-            [
-              "tokenToDeposit",
-              "u64"
-            ],
-            [
-              "crankFundsToDeposit",
-              "u64"
-            ]
-          ]
-        }
-      },
       "landed": {
         "sharesMinted": {
-          "event": "DepositResultEvent",
-          "field": "sharesToMint"
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{outputs.shareMint}"
+          }
         },
         "assetsDeposited": {
-          "event": "DepositResultEvent",
-          "field": [
-            "tokenToDeposit",
-            "crankFundsToDeposit"
-          ]
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.asset}",
+            "direction": "decrease"
+          }
         }
       },
       "postConditions": [
@@ -1051,40 +1040,19 @@
         }
       ],
       "message": "withdraw {inputs.shares} of {outputs.shareMint} from Kamino vault {inputs.vault} to {inputs.owner} for at least {inputs.minAmount} of {inputs.asset}",
-      "events": {
-        "WithdrawResultEvent": {
-          "program": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-          "fields": [
-            [
-              "sharesToBurn",
-              "u64"
-            ],
-            [
-              "availableToSendToUser",
-              "u64"
-            ],
-            [
-              "investedToDisinvestCtokens",
-              "u64"
-            ],
-            [
-              "investedLiquidityToSendToUser",
-              "u64"
-            ]
-          ]
-        }
-      },
       "landed": {
         "sharesBurned": {
-          "event": "WithdrawResultEvent",
-          "field": "sharesToBurn"
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{outputs.shareMint}",
+            "direction": "decrease"
+          }
         },
         "assetsPaid": {
-          "event": "WithdrawResultEvent",
-          "field": [
-            "availableToSendToUser",
-            "investedLiquidityToSendToUser"
-          ]
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.asset}"
+          }
         }
       },
       "postConditions": [

@@ -2,13 +2,13 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/hastra.prime.vault.withdraw",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/vault.withdraw@^1.4",
   "annotations": {
     "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2.",
     "legacyTicket": "vault-stake takes an optional legacy ticket. The program address in its place means none, as Anchor reads it."
   },
+  "implements": "chewing.glass/vault.withdraw@^1.4",
   "applies": [
     {
       "value": "{inputs.vault}",
@@ -205,6 +205,21 @@
     ],
     "outputs": {
       "shareMint": "prime"
+    }
+  },
+  "landed": {
+    "sharesBurned": {
+      "delta": {
+        "owner": "{inputs.owner}",
+        "mint": "{outputs.shareMint}",
+        "direction": "decrease"
+      }
+    },
+    "assetsPaid": {
+      "delta": {
+        "owner": "{inputs.owner}",
+        "mint": "{inputs.asset}"
+      }
     }
   },
   "postConditions": [

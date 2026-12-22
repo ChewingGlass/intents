@@ -1,6 +1,6 @@
 use super::*;
 use crate::diagnostic::Code;
-use crate::test_support::{edit, publishers, SOLANA_ORG, TOKEN_TRANSFER};
+use crate::test_support::{edit, one_line, publishers, SOLANA_ORG, TOKEN_TRANSFER};
 use intents_spec::Interface;
 #[test]
 fn compiles_token_transfer() {
@@ -282,7 +282,7 @@ const SWAP_TREE: &str = include_str!("../../../../../definitions/chewing.glass/i
 
 /// `token.swap` with no rank.
 fn swap() -> String {
-    edit(SWAP_TREE, r#""rank": "higher", "#, "")
+    edit(&one_line(SWAP_TREE), r#""rank": "higher", "#, "")
 }
 const MIN_OUT_FROM: &str = r#""from": "{reads.quote.outputs.minOut}" }"#;
 
@@ -329,9 +329,8 @@ fn a_rank_agrees_with_the_postcondition_that_its_input_bounds() {
     assert_eq!(report.codes(), [Code::InvalidValue]);
     assert!(finding.message.contains("disagrees with the postcondition"), "{}", finding.message);
 
-    let inflow = r#",
-    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.buy}", "min": "{inputs.minOut}" } }"#;
-    let unbound = edit(SWAP_TREE, inflow, "");
+    let inflow = r#"{ "inflow": { "to": "{inputs.owner}", "mint": "{inputs.buy}", "min": "{inputs.minOut}" } }, "#;
+    let unbound = edit(&one_line(SWAP_TREE), inflow, "");
     assert_eq!(compile_swap(&unbound).unwrap_err(), [Code::InvalidValue]);
 }
 

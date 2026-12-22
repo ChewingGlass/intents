@@ -163,7 +163,7 @@ describe("lookups of a withdrawal", () => {
       kind: "ready",
       prepared: {
         intent: {
-          implementation: "chewing.glass/kamino.lend.vault.withdraw.sol@1.4.4",
+          implementation: "chewing.glass/kamino.lend.vault.withdraw.sol@1.4.5",
           inputs: { asset: SOL },
         },
       },

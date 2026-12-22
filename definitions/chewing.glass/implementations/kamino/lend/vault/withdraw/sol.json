@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/kamino.lend.vault.withdraw.sol",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "rent": "The owner funds a temporary wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that klend pays. The rent payer funds nothing."
@@ -110,6 +110,12 @@
         "owner": "{inputs.owner}",
         "mint": "{outputs.shareMint}",
         "direction": "decrease"
+      }
+    },
+    "assetsPaid": {
+      "delta": {
+        "owner": "{inputs.owner}",
+        "mint": "{inputs.asset}"
       }
     }
   },

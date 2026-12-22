@@ -445,7 +445,7 @@ impl ShieldedList {
 #[cfg(test)]
 mod tests {
     use crate::diagnostic::Code;
-    use crate::test_support::{edit, publishers};
+    use crate::test_support::{edit, one_line, publishers};
 
     const DEPOSIT: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/vault/deposit.json");
     const KAMINO_DEPOSIT: &str =
@@ -455,14 +455,17 @@ mod tests {
     fn a_builder_binds_only_an_output_that_is_one_address() {
         let mut catalog = crate::test_support::with_reads(publishers());
         let interface = edit(
-            DEPOSIT,
+            &one_line(DEPOSIT),
             r#"{ "name": "shareMint", "type": "mint" }"#,
             r#"{ "name": "shareMint", "type": "mint" }, { "name": "fee", "type": "u64" }"#,
         );
         catalog.compile_interface(&interface).unwrap();
 
-        let binds_fee =
-            edit(KAMINO_DEPOSIT, r#""shareMint": "shareMint" }"#, r#""shareMint": "shareMint", "fee": "vault" }"#);
+        let binds_fee = edit(
+            &one_line(KAMINO_DEPOSIT),
+            r#""shareMint": "shareMint" }"#,
+            r#""shareMint": "shareMint", "fee": "vault" }"#,
+        );
         let report = catalog.compile_implementation(&binds_fee).unwrap_err();
 
         assert_eq!(report.diagnostics.len(), 1);

@@ -2,53 +2,121 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/kamino.vault.withdraw",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "annotations": {
+    "builder": "The address is a placeholder until kamino-builder is deployed."
+  },
   "implements": "chewing.glass/vault.withdraw@^1.4",
-  "annotations": { "builder": "The address is a placeholder until kamino-builder is deployed." },
   "applies": [
-    { "account": "{inputs.vault}", "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd", "discriminator": "e4c452a562d2eb98", "message": "the vault is not a Kamino vault" }
+    {
+      "account": "{inputs.vault}",
+      "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
+      "discriminator": "e4c452a562d2eb98",
+      "message": "the vault is not a Kamino vault"
+    }
   ],
   "message": "withdraw {inputs.shares} of {outputs.shareMint} from Kamino vault {inputs.vault} to {inputs.owner} for at least {inputs.minAmount} of {inputs.asset}",
-  "events": {
-    "WithdrawResultEvent": {
-      "program": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-      "fields": [
-        ["sharesToBurn", "u64"],
-        ["availableToSendToUser", "u64"],
-        ["investedToDisinvestCtokens", "u64"],
-        ["investedLiquidityToSendToUser", "u64"]
-      ]
-    }
-  },
   "recipe": {
     "kind": "program",
     "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
     "accounts": [
-      { "name": "vault", "address": "{inputs.vault}" },
-      { "name": "owner", "address": "{inputs.owner}" },
-      { "name": "asset", "address": "{inputs.asset}" },
-      { "name": "tokenProgram", "address": { "read": { "account": "{accounts.vault}", "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd", "offset": "152" } } },
-      { "name": "shareMint", "address": { "read": { "account": "{accounts.vault}", "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd", "offset": "184" } } },
-      { "name": "ownerAssetAccount", "address": { "ata": { "owner": "{inputs.owner}", "mint": "{inputs.asset}", "tokenProgram": "{accounts.tokenProgram}" } } },
-      { "name": "ownerShareAccount", "address": { "ata": { "owner": "{inputs.owner}", "mint": "{accounts.shareMint}", "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" } } }
+      {
+        "name": "vault",
+        "address": "{inputs.vault}"
+      },
+      {
+        "name": "owner",
+        "address": "{inputs.owner}"
+      },
+      {
+        "name": "asset",
+        "address": "{inputs.asset}"
+      },
+      {
+        "name": "tokenProgram",
+        "address": {
+          "read": {
+            "account": "{accounts.vault}",
+            "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
+            "offset": "152"
+          }
+        }
+      },
+      {
+        "name": "shareMint",
+        "address": {
+          "read": {
+            "account": "{accounts.vault}",
+            "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
+            "offset": "184"
+          }
+        }
+      },
+      {
+        "name": "ownerAssetAccount",
+        "address": {
+          "ata": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.asset}",
+            "tokenProgram": "{accounts.tokenProgram}"
+          }
+        }
+      },
+      {
+        "name": "ownerShareAccount",
+        "address": {
+          "ata": {
+            "owner": "{inputs.owner}",
+            "mint": "{accounts.shareMint}",
+            "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          }
+        }
+      }
     ],
     "data": [
-      { "value": "86507a42ca1c0af6", "encoding": "hex" },
-      { "value": "{inputs.shares}", "encoding": "u64le" },
-      { "value": "{inputs.minAmount}", "encoding": "u64le" },
-      { "value": "{builder.bumps}", "encoding": "borsh" }
+      {
+        "value": "86507a42ca1c0af6",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.shares}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.minAmount}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
     ],
-    "outputs": { "shareMint": "shareMint" }
+    "outputs": {
+      "shareMint": "shareMint"
+    }
   },
   "landed": {
-    "sharesBurned": { "event": "WithdrawResultEvent", "field": "sharesToBurn" },
-    "assetsPaid": { "event": "WithdrawResultEvent", "field": ["availableToSendToUser", "investedLiquidityToSendToUser"] }
+    "sharesBurned": {
+      "delta": {
+        "owner": "{inputs.owner}",
+        "mint": "{outputs.shareMint}",
+        "direction": "decrease"
+      }
+    },
+    "assetsPaid": {
+      "delta": {
+        "owner": "{inputs.owner}",
+        "mint": "{inputs.asset}"
+      }
+    }
   },
   "postConditions": [
-    { "invokesOnly": [
+    {
+      "invokesOnly": [
         "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
         "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
-      ] }
+      ]
+    }
   ]
 }

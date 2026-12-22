@@ -61,7 +61,7 @@
       "outputs": {
         "liquidMint": "poolMint"
       },
-      "implements": "chewing.glass/stake.liquid@^2",
+      "implements": "chewing.glass/stake.liquid@^2.1",
       "reads": {
         "quote": "chewing.glass/splStakePool.liquid.quote@^2"
       },
@@ -78,6 +78,14 @@
         }
       ],
       "message": "deposit {inputs.amount} SOL from {inputs.owner} into stake pool {inputs.pool} for at least {inputs.minOut} of pool token {outputs.liquidMint}, first running epoch update of pool when due",
+      "landed": {
+        "received": {
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{outputs.liquidMint}"
+          }
+        }
+      },
       "postConditions": [
         {
           "invokesOnly": [

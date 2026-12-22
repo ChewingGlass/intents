@@ -290,8 +290,8 @@ event's borsh layout in `events`, and binds each landed output in `landed`.
 3. Events count by the intent's span of instructions, so each intent of a packed transaction reads
    its own. A balance change reads the whole transaction, so it is absent when the transaction
    holds other intents.
-4. A landed output is an accounting value that nothing onchain checks. Lint refuses it in a
-   postcondition, an `applies` hint, or a plan's message. A missing event leaves it absent with a
+4. No signer sees a landed output. Lint refuses it in a postcondition, an `applies` hint, or a
+   plan's message. A missing event leaves it absent with a
    reason (`unbound`, `noEvent`, `truncated`, `noBalance`, `opposite`, `shared`), never zero.
    Under truncated logs, a log-line event, or no event, leaves every event binding `truncated`,
    because a second event can be missing.

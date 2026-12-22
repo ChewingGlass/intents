@@ -17,6 +17,7 @@ use intents_render::{bundle_text, RelayLine, StepText};
 use intents_spec::registry::checks::check_direct_data;
 use intents_spec::registry::scope::{GuardTarget, ScopeGuardsV2, ScopeHeader, SCOPE_GUARDS_VERSION};
 use intents_spec::{AccountRole, MessageAge, MessageWindow};
+use registry::intent_args::ChainedInput;
 use registry::RegistryError;
 
 use crate::client::system_program;
@@ -46,6 +47,7 @@ struct Direct {
 /// ends them.
 struct DirectCall {
     step: TestStep,
+    chained: Option<[ChainedInput; 1]>,
     calls: Vec<Instruction>,
     relay_fee: Option<u64>,
     text: String,
@@ -93,7 +95,7 @@ impl Direct {
 
         let calls = [transfer].into_iter().chain(relay).collect();
 
-        DirectCall { step: self.step(), calls, relay_fee, text: self.text(relay_fee) }
+        DirectCall { step: self.step(), chained: None, calls, relay_fee, text: self.text(relay_fee) }
     }
 
     fn text(&self, relay_fee: Option<u64>) -> String {
@@ -119,7 +121,7 @@ impl Direct {
             IndexedInstructionsWriter::new(first, call.calls.iter()).map_err(|error| failure(error.to_string()))?;
 
         let direct = registry::DirectArgs {
-            step: step.args(),
+            step: registry::StepArgs { chained: call.chained.as_ref().map(|chained| &chained[..]), ..step.args() },
             expires_at: now() + 60,
             issued_at: now(),
             relay_fee: call.relay_fee,
@@ -241,6 +243,18 @@ fn execute_refuses_a_direct_implementation() {
     let failed = setup.send(&bundle).unwrap_err();
 
     assert!(failed.is(RegistryError::RunsDirect), "{failed}");
+}
+
+/// The call that `check_direct_v1` checks has no earlier step.
+#[test]
+fn check_direct_refuses_a_chained_input() {
+    let first_input_of_first_step = wincode::config::deserialize(&[0; 3], BORSH_CONFIG).unwrap();
+    let mut direct = Direct::new(direct_transfer());
+    let call = DirectCall { chained: Some([first_input_of_first_step]), ..direct.call(None) };
+
+    let failed = direct.check(&call).unwrap_err();
+
+    assert!(failed.is(RegistryError::ChainNotAllowed), "{failed}");
 }
 
 /// No hook runs for a direct op, so a guarded scope refuses one that writes an account of the

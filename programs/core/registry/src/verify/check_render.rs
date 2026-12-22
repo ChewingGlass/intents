@@ -104,6 +104,8 @@ impl RenderedBundle<'_> {
     /// is the principal or a new account.
     #[inline(never)]
     fn step(&self, step: &StepArgs<'_>) -> Result<RenderedStep> {
+        require!(step.chained.is_none(), RegistryError::ChainNotAllowed);
+
         let passed = self.lookup.step_accounts(step.accounts)?;
         let loaded = LoadedStep::load(&passed, step)?;
         let payers = PayerAddresses::of(self.lookup.fee_payer().address(), self.lookup.rent_payer().address());

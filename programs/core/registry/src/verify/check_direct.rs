@@ -144,6 +144,8 @@ impl DirectOp<'_> {
     /// The step's text, once its build equals `supplied`. The authority is the fee payer.
     #[inline(never)]
     fn check(&self, supplied: &[SpanInstruction<'_>]) -> Result<RenderedStep> {
+        require!(self.step.chained.is_none(), RegistryError::ChainNotAllowed);
+
         let passed = step_accounts(self.passed, self.step.accounts)?;
         let loaded = LoadedStep::load(&passed, self.step)?;
         let payers = PayerAddresses { fee: self.authority, rent: self.rent_payer };

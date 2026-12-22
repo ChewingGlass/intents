@@ -39,7 +39,7 @@ pub use documents::Documents;
 pub use fixtures::{
     fetch, fixture_program, load_fixture_accounts, spl_token_account, svm, wrapped_sol_account, WRAPPED_SOL,
 };
-pub use landed::landed;
+pub use landed::send_landed;
 pub use preparation::{
     built, prepare, prepare_answering, prepare_intents, prepare_recorded, prepare_request, prepare_with_stored,
     Prepared, PreparedSimulation,

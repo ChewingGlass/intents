@@ -1,49 +1,45 @@
-use anchor_v2_testing::litesvm::types::TransactionMetadata;
-use anchor_v2_testing::Message;
+use anchor_v2_testing::litesvm::LiteSVM;
+use anchor_v2_testing::Keypair;
 
 use intents_message::solana_address;
-use intents_planner::Plan;
+use intents_planner::{LandedTransaction, Plan, TokenBalance};
+use intents_spec::chain::token::{TokenAccount, TokenIdentity};
 use intents_spec::Address;
 
-use crate::convert::instructions;
+use crate::sending::{send, SendError};
 
-/// The plan's landed transaction as RPC's `getTransaction` shows it: the logs and the inner
-/// instructions that LiteSVM recorded, over the keys of the message that [`send`](crate::send) signed. LiteSVM
-/// records no token balances, so the transaction holds none.
-pub fn landed(plan: &Plan, metadata: &TransactionMetadata) -> Result<intents_planner::LandedTransaction, String> {
-    let message = Message::new(&instructions(&plan.transaction), Some(&solana_address(plan.transaction.fee_payer)));
-    let keys: Vec<Address> = message.account_keys.iter().map(|key| Address(key.to_bytes())).collect();
-    let programs: Vec<Address> = message
-        .instructions
-        .iter()
-        .map(|instruction| keys.get(usize::from(instruction.program_id_index)).copied().unwrap_or_default())
-        .collect();
-    let inner: Vec<serde_json::Value> = metadata
-        .inner_instructions
-        .iter()
-        .enumerate()
-        .map(|(index, list)| {
-            let instructions: Vec<serde_json::Value> = list
-                .iter()
-                .map(|inner| {
-                    serde_json::json!({
-                        "programIdIndex": inner.instruction.program_id_index,
-                        "accounts": inner.instruction.accounts,
-                        "data": bs58::encode(&inner.instruction.data).into_string(),
-                        "stackHeight": inner.stack_height,
-                    })
-                })
-                .collect();
+/// Sends the plan, and reads the token balances of its accounts before and after. They are the ones
+/// that RPC's `getTransaction` shows, and LiteSVM records none.
+pub fn send_landed(svm: &mut LiteSVM, plan: &Plan, signers: &[&Keypair]) -> Result<LandedTransaction, SendError> {
+    let accounts = plan.transaction.accounts();
 
-            serde_json::json!({ "index": index, "instructions": instructions })
-        })
-        .collect();
-    let answer = serde_json::json!({
-        "slot": 0,
-        "meta": { "err": null, "logMessages": metadata.logs, "innerInstructions": inner },
+    let before = holdings(svm, &accounts);
+    send(svm, plan, signers)?;
+    let after = holdings(svm, &accounts);
+
+    let balances = before.into_iter().zip(after).filter_map(|(before, after)| {
+        let TokenIdentity { mint, authority: owner, .. } = before.or(after)?.identity;
+        let amount = |holding: Option<Holding>| holding.map_or(0, |holding| holding.amount);
+
+        Some(TokenBalance { owner, mint, before: amount(before), after: amount(after) })
     });
 
-    let message = intents_planner::LandedMessage { static_keys: &keys, programs: &programs };
+    Ok(LandedTransaction { balances: balances.collect(), ..LandedTransaction::default() })
+}
 
-    intents_planner::LandedTransaction::read(&answer, message)
+#[derive(Clone, Copy)]
+struct Holding {
+    identity: TokenIdentity,
+    amount: u64,
+}
+
+fn holdings(svm: &LiteSVM, accounts: &[Address]) -> Vec<Option<Holding>> {
+    let read = |account: &Address| {
+        let account = svm.get_account(&solana_address(*account))?;
+        let token = TokenAccount::parse(&Address(account.owner.to_bytes()), &account.data)?;
+
+        Some(Holding { identity: token.identity()?, amount: token.balance()? })
+    };
+
+    accounts.iter().map(read).collect()
 }

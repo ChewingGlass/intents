@@ -336,6 +336,21 @@
           "shareMint": "prime"
         }
       },
+      "landed": {
+        "sharesMinted": {
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{outputs.shareMint}"
+          }
+        },
+        "assetsDeposited": {
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.asset}",
+            "direction": "decrease"
+          }
+        }
+      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -548,6 +563,21 @@
         ],
         "outputs": {
           "shareMint": "prime"
+        }
+      },
+      "landed": {
+        "sharesBurned": {
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{outputs.shareMint}",
+            "direction": "decrease"
+          }
+        },
+        "assetsPaid": {
+          "delta": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.asset}"
+          }
         }
       },
       "postConditions": [

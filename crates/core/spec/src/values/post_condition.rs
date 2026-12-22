@@ -66,7 +66,7 @@ pub enum Check<A, N> {
     },
 }
 
-/// An outflow's or an inflow's bound on what `owner` holds of `mint`.
+/// A bound on what an outflow, an inflow or a delegation moves of what `owner` holds of `mint`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Movement<A, N> {
     pub owner: A,
@@ -74,7 +74,7 @@ pub struct Movement<A, N> {
     pub amount: N,
 }
 
-/// The token accounts of `owner` of `mint`.
+/// What `owner` holds of `mint`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Holding<A> {
     pub owner: A,
@@ -94,6 +94,12 @@ pub struct DelegateRule<A, N> {
 pub struct Allowance<A, N> {
     pub to: A,
     pub max: N,
+}
+
+impl<A: Copy, N> Movement<A, N> {
+    pub fn holding(&self) -> Holding<A> {
+        Holding { owner: self.owner, mint: self.mint }
+    }
 }
 
 impl<A: Copy, N: Copy> Check<A, N> {
@@ -183,12 +189,20 @@ impl<A: Copy, N: Copy> Check<A, N> {
 
     /// An outflow's or a delegation's `max`, or an inflow's `min`.
     pub fn amount(&self) -> Option<N> {
+        self.limit().or(self.inflow()).map(|movement| movement.amount)
+    }
+
+    /// What an outflow or a delegation lets leave a holding.
+    pub fn limit(&self) -> Option<Movement<A, N>> {
         match *self {
-            Self::Outflow { max, .. } | Self::Delegates { max, .. } => Some(max),
-            Self::Inflow { min, .. } => Some(min),
-            Self::NoOtherOutflows { .. } | Self::InvokesOnly { .. } | Self::NoDelegate { .. } | Self::Closes { .. } => {
-                None
+            Self::Outflow { from, mint, max } | Self::Delegates { from, mint, max, .. } => {
+                Some(Movement { owner: from, mint, amount: max })
             }
+            Self::Inflow { .. }
+            | Self::NoOtherOutflows { .. }
+            | Self::InvokesOnly { .. }
+            | Self::NoDelegate { .. }
+            | Self::Closes { .. } => None,
         }
     }
 }

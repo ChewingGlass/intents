@@ -2,48 +2,98 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.swap.toSol",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.swap@^2.1",
+  "annotations": {
+    "rent": "The owner funds a temporary wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that the pool pays. The rent payer funds nothing."
+  },
+  "implements": "chewing.glass/token.swap@^2.2",
   "inputs": [
-    { "name": "pool", "type": "address", "optional": true, "labelKind": "pool", "from": "{reads.route.outputs.pool}" }
+    {
+      "name": "pool",
+      "type": "address",
+      "optional": true,
+      "labelKind": "pool",
+      "from": "{reads.route.outputs.pool}"
+    }
   ],
   "reads": {
     "route": "chewing.glass/orca.whirlpools.swap.route@^1",
     "quote": {
       "implementation": "chewing.glass/orca.whirlpools.swap.quote@^2",
-      "inputs": { "pool": "{inputs.pool}" }
+      "inputs": {
+        "pool": "{inputs.pool}"
+      }
     }
   },
-  "annotations": {
-    "rent": "The owner funds a temporary wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that the pool pays. The rent payer funds nothing."
-  },
   "applies": [
-    { "value": "{inputs.buy}", "equals": "11111111111111111111111111111111", "message": "the swap does not buy SOL" },
-    { "value": "{inputs.pool}", "present": true, "message": "no Orca pool trades these two tokens" }
+    {
+      "value": "{inputs.buy}",
+      "equals": "11111111111111111111111111111111",
+      "message": "the swap does not buy SOL"
+    },
+    {
+      "value": "{inputs.pool}",
+      "present": true,
+      "message": "no Orca pool trades these two tokens"
+    }
   ],
   "message": "swap {inputs.amount} of {inputs.sell} from {inputs.owner} for at least {inputs.minOut} SOL in Orca pool {inputs.pool}",
   "recipe": {
     "kind": "program",
     "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
     "accounts": [
-      { "name": "owner", "address": "{inputs.owner}" },
-      { "name": "sell", "address": "{inputs.sell}" },
-      { "name": "buy", "address": "{inputs.buy}" }
+      {
+        "name": "owner",
+        "address": "{inputs.owner}"
+      },
+      {
+        "name": "sell",
+        "address": "{inputs.sell}"
+      },
+      {
+        "name": "buy",
+        "address": "{inputs.buy}"
+      }
     ],
     "data": [
-      { "value": "1eeb4ea2605c7ef6", "encoding": "hex" },
-      { "value": "{inputs.amount}", "encoding": "u64le" },
-      { "value": "{inputs.minOut}", "encoding": "u64le" },
-      { "value": "{inputs.pool}", "encoding": "borsh" },
-      { "value": "{builder.bumps}", "encoding": "borsh" }
+      {
+        "value": "1eeb4ea2605c7ef6",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.amount}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.minOut}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.pool}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
     ]
   },
+  "landed": {
+    "received": {
+      "delta": {
+        "owner": "{inputs.owner}",
+        "mint": "{inputs.buy}"
+      }
+    }
+  },
   "postConditions": [
-    { "invokesOnly": [
+    {
+      "invokesOnly": [
         "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
         "11111111111111111111111111111111",
         "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-      ] }
+      ]
+    }
   ]
 }

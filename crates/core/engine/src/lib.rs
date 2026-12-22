@@ -53,6 +53,7 @@ extern crate alloc;
 
 mod borsh;
 mod chain;
+mod chained;
 #[cfg(not(target_os = "solana"))]
 mod compute;
 mod conditions;
@@ -81,6 +82,7 @@ mod test_support;
 
 pub use borsh::{output_len, value_len};
 pub use chain::{AccountData, Chain, NoAccounts};
+pub use chained::EnforcedIncrease;
 #[cfg(not(target_os = "solana"))]
 pub use compute::Computed;
 pub use conditions::{Condition, PresentSigner};

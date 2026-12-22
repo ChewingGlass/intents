@@ -2,14 +2,14 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.liquidity.remove",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/liquidity.remove@^1",
-  "reads": {
-    "quote": "chewing.glass/orca.whirlpools.liquidity.remove.quote@^1.0.1"
-  },
   "annotations": {
     "release": "Whirlpool 8.0.0: decrease_liquidity_v2 of the share of the position's liquidity, with minA and minB as the program's minimums. Fees stay in the position until a collect."
+  },
+  "implements": "chewing.glass/liquidity.remove@^1.1",
+  "reads": {
+    "quote": "chewing.glass/orca.whirlpools.liquidity.remove.quote@^1.0.1"
   },
   "message": "withdraw {inputs.shareBps} bps of liquidity of Orca Whirlpool position {inputs.position} to {inputs.owner} for at least {inputs.minA} of {inputs.tokenA} and {inputs.minB} of {inputs.tokenB}",
   "recipe": {
@@ -73,6 +73,20 @@
         "encoding": "borsh"
       }
     ]
+  },
+  "landed": {
+    "receivedA": {
+      "delta": {
+        "owner": "{inputs.owner}",
+        "mint": "{inputs.tokenA}"
+      }
+    },
+    "receivedB": {
+      "delta": {
+        "owner": "{inputs.owner}",
+        "mint": "{inputs.tokenB}"
+      }
+    }
   },
   "postConditions": [
     {
