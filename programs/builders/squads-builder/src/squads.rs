@@ -95,17 +95,6 @@ impl<'d> Reader<'d> {
     }
 }
 
-/// The multisig's time lock, its stale index, after which a proposal can take votes, and the
-/// permissions of `member`, which are none for an address that is no member.
-pub struct Multisig {
-    pub time_lock: u32,
-    /// The index of the multisig's last transaction. The next one takes the index after it.
-    pub transaction_index: u64,
-    pub stale_transaction_index: u64,
-    pub member_permissions: u8,
-    pub members: usize,
-}
-
 /// The data length of a multisig with `members` members: the fixed fields, the largest rent
 /// collector, then the members. Squads grows a multisig to fit its members before it adds one.
 pub fn multisig_len(members: usize) -> usize {
@@ -117,26 +106,14 @@ pub fn multisig_len(members: usize) -> usize {
 const MULTISIG_FIXED_LEN: usize = 8 + 32 + 32 + 2 + 4 + 8 + 8 + 33 + 1 + 4;
 const MEMBER_LEN: usize = 33;
 
-impl Multisig {
-    pub fn read(data: &AccountData<'_, Settings<'_>>, member: &Address) -> Result<Self, Refusal> {
-        let settings = Settings::read(data)?;
-
-        Ok(Self {
-            time_lock: settings.time_lock,
-            transaction_index: settings.transaction_index,
-            stale_transaction_index: settings.stale_transaction_index,
-            member_permissions: settings.permissions_of(member),
-            members: settings.members.len(),
-        })
-    }
-}
-
 /// A multisig's settings and members, read in place.
 pub struct Settings<'d> {
     pub config_authority: &'d [u8; 32],
     pub threshold: u16,
     pub time_lock: u32,
+    /// The index of the multisig's last transaction. The next one takes the index after it.
     pub transaction_index: u64,
+    /// A proposal takes votes only when its index is after this one.
     pub stale_transaction_index: u64,
     pub members: &'d [Member],
 }

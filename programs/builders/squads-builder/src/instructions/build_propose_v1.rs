@@ -11,7 +11,7 @@ use intents_builder::{Build, Meta};
 
 use crate::new_message::{CompactMessage, NewMessage};
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{Multisig, Settings, INITIATE, PROPOSAL_CREATE, SQUADS, VAULT_TRANSACTION_CREATE};
+use crate::squads::{Settings, INITIATE, PROPOSAL_CREATE, SQUADS, VAULT_TRANSACTION_CREATE};
 
 /// The accounts of a vote, the vault, which pays for the stated intent, then the System program and
 /// the result account. The lookup tables come in a `MoreAccounts` round.
@@ -58,9 +58,9 @@ impl Proposed<'_> {
     fn build(&self, build: &mut Build<'_>) -> core::result::Result<(), Stop> {
         let accounts = self.accounts;
         let settings = accounts.multisig.data()?;
-        let settings = Multisig::read(&settings, accounts.member.address())?;
+        let settings = Settings::read(&settings)?;
 
-        if settings.member_permissions & INITIATE == 0 {
+        if settings.permissions_of(accounts.member.address()) & INITIATE == 0 {
             return Err(Refusal::NotAnInitiator.into());
         }
 

@@ -21,9 +21,9 @@ use crate::message::LoadedMessage;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::review::Review;
 use crate::squads::{
-    multisig_len, Multisig, Proposal, Reader, Settings, SquadsSigners, StoredTransaction, VaultTransaction, ACTIVE,
-    APPROVED, BATCH_EXECUTE_TRANSACTION, CONFIG_TRANSACTION_EXECUTE, EXECUTE, PROPOSAL_APPROVE, PROPOSAL_CANCEL,
-    PROPOSAL_REJECT, SQUADS, VAULT_TRANSACTION_EXECUTE, VOTE,
+    multisig_len, Proposal, Reader, Settings, SquadsSigners, StoredTransaction, VaultTransaction, ACTIVE, APPROVED,
+    BATCH_EXECUTE_TRANSACTION, CONFIG_TRANSACTION_EXECUTE, EXECUTE, PROPOSAL_APPROVE, PROPOSAL_CANCEL, PROPOSAL_REJECT,
+    SQUADS, VAULT_TRANSACTION_EXECUTE, VOTE,
 };
 use crate::vault_execute::{bounds_outputs, StoredForm, VaultExecute};
 
@@ -98,28 +98,26 @@ impl Vote {
     ) -> core::result::Result<(), Stop> {
         let multisig = accounts.multisig.data()?;
         let proposal_data = accounts.proposal.data()?;
-        let settings = Multisig::read(&multisig, accounts.member.address())?;
+        let settings = Settings::read(&multisig)?;
         let proposal = Proposal::read(&proposal_data)?;
         let ours = |key: &[u8; 32]| key == accounts.multisig.address().as_array();
         require_ours(ours(proposal.multisig) && proposal.transaction_index == transaction_index)?;
 
-        let member = accounts.member.address().as_array();
+        let member = accounts.member.address();
 
         match self {
             Self::ApproveTransaction | Self::ApproveBatch { .. } | Self::ApproveConfig => {
-                approvable(&settings, &proposal, transaction_index)?;
+                approvable(&settings, &proposal, member)?;
                 not_cast(proposal.approved, member)?;
             }
             Self::Reject => {
-                approvable(&settings, &proposal, transaction_index)?;
+                approvable(&settings, &proposal, member)?;
                 not_cast(proposal.rejected, member)?;
             }
-            Self::Cancel => {
-                cancellable(&settings, &Settings::read(&multisig)?, &proposal, member, proposal_data.len())?
-            }
-            Self::ExecuteTransaction | Self::ExecuteBatch { .. } => executable(&settings, &proposal)?,
+            Self::Cancel => cancellable(&settings, &proposal, member, proposal_data.len())?,
+            Self::ExecuteTransaction | Self::ExecuteBatch { .. } => executable(&settings, &proposal, member)?,
             Self::ExecuteConfig => {
-                executable(&settings, &proposal)?;
+                executable(&settings, &proposal, member)?;
 
                 if transaction_index <= settings.stale_transaction_index {
                     return Err(Refusal::Stale.into());
@@ -157,9 +155,7 @@ impl Vote {
                 build.output_bytes(stored.change.as_bytes())?;
 
                 let funding = match self {
-                    Self::ExecuteConfig => {
-                        config_funding(&settings, multisig.len(), stored.members_change, accounts.member.address())
-                    }
+                    Self::ExecuteConfig => config_funding(&settings, multisig.len(), stored.members_change, member),
                     Self::ApproveTransaction
                     | Self::ExecuteTransaction
                     | Self::ApproveBatch { .. }
@@ -312,7 +308,7 @@ impl Vote {
 /// fit. The rent payer funds that growth, and the member stands as the payer when nothing grows,
 /// because the planner refuses a rent payer that funds no account.
 fn config_funding(
-    settings: &Multisig,
+    settings: &Settings<'_>,
     multisig_data_len: usize,
     change: MembersChange,
     member: &Address,
@@ -321,7 +317,7 @@ fn config_funding(
         return None;
     }
 
-    let payer = match multisig_len(change.members_after(settings.members)) > multisig_data_len {
+    let payer = match multisig_len(change.members_after(settings.members.len())) > multisig_data_len {
         true => Meta::rent_payer(),
         false => Meta::writable_signer(member),
     };
@@ -341,8 +337,8 @@ fn require_ours(ours: bool) -> core::result::Result<(), Stop> {
 }
 
 /// The member votes, the proposal takes votes, and no later change of the multisig made it stale.
-fn approvable(settings: &Multisig, proposal: &Proposal<'_>, transaction_index: u64) -> core::result::Result<(), Stop> {
-    if settings.member_permissions & VOTE == 0 {
+fn approvable(settings: &Settings<'_>, proposal: &Proposal<'_>, member: &Address) -> core::result::Result<(), Stop> {
+    if settings.permissions_of(member) & VOTE == 0 {
         return Err(Refusal::NotAVoter.into());
     }
 
@@ -350,7 +346,7 @@ fn approvable(settings: &Multisig, proposal: &Proposal<'_>, transaction_index: u
         return Err(Refusal::NotActive.into());
     }
 
-    if transaction_index <= settings.stale_transaction_index {
+    if proposal.transaction_index <= settings.stale_transaction_index {
         return Err(Refusal::Stale.into());
     }
 
@@ -358,8 +354,8 @@ fn approvable(settings: &Multisig, proposal: &Proposal<'_>, transaction_index: u
 }
 
 /// Squads refuses a second vote of the same kind by one member.
-fn not_cast(voters: &[[u8; 32]], member: &[u8; 32]) -> core::result::Result<(), Stop> {
-    match voters.contains(member) {
+fn not_cast(voters: &[[u8; 32]], member: &Address) -> core::result::Result<(), Stop> {
+    match voters.contains(member.as_array()) {
         true => Err(Refusal::AlreadyVoted.into()),
         false => Ok(()),
     }
@@ -369,13 +365,12 @@ fn not_cast(voters: &[[u8; 32]], member: &[u8; 32]) -> core::result::Result<(), 
 /// a stale proposal too. `proposal_cancel` keeps only the cancellations of current members, and it
 /// does not grow the account, so the account must hold one more key.
 fn cancellable(
-    settings: &Multisig,
-    members: &Settings<'_>,
+    settings: &Settings<'_>,
     proposal: &Proposal<'_>,
-    member: &[u8; 32],
+    member: &Address,
     proposal_len: usize,
 ) -> core::result::Result<(), Stop> {
-    if settings.member_permissions & VOTE == 0 {
+    if settings.permissions_of(member) & VOTE == 0 {
         return Err(Refusal::NotAVoter.into());
     }
 
@@ -385,7 +380,7 @@ fn cancellable(
 
     not_cast(proposal.cancelled, member)?;
 
-    let kept = proposal.cancelled.iter().filter(|key| members.is_member(key)).count();
+    let kept = proposal.cancelled.iter().filter(|key| settings.is_member(key)).count();
 
     match proposal.len_with(kept.saturating_add(1)) <= proposal_len {
         true => Ok(()),
@@ -395,8 +390,8 @@ fn cancellable(
 
 /// The member executes, the proposal is approved, and the time lock has passed since the approval.
 /// Squads executes a vault transaction even once its proposal is stale.
-fn executable(settings: &Multisig, proposal: &Proposal<'_>) -> core::result::Result<(), Stop> {
-    if settings.member_permissions & EXECUTE == 0 {
+fn executable(settings: &Settings<'_>, proposal: &Proposal<'_>, member: &Address) -> core::result::Result<(), Stop> {
+    if settings.permissions_of(member) & EXECUTE == 0 {
         return Err(Refusal::NotAnExecutor.into());
     }
 

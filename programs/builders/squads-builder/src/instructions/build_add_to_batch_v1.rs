@@ -12,7 +12,7 @@ use intents_builder::{Build, Meta};
 use crate::batch::Batch;
 use crate::new_message::{CompactMessage, NewMessage};
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{Multisig, Proposal, Settings, BATCH_ADD_TRANSACTION, DRAFT, INITIATE, SQUADS};
+use crate::squads::{Proposal, Settings, BATCH_ADD_TRANSACTION, DRAFT, INITIATE, SQUADS};
 
 /// `vault` pays for the stated intent. The lookup tables, and then the batch's transactions when the
 /// intent makes new accounts, come in `MoreAccounts` rounds.
@@ -103,7 +103,7 @@ impl Addition<'_> {
             return Err(Refusal::WrongTransaction.into());
         }
 
-        if Multisig::read(&settings, member)?.member_permissions & INITIATE == 0 {
+        if Settings::read(&settings)?.permissions_of(member) & INITIATE == 0 {
             return Err(Refusal::NotAnInitiator.into());
         }
 
