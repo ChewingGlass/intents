@@ -1820,8 +1820,8 @@ Every change to a bunker is an intent that the owner signs and that the current 
 | `vector.close`, `vector.closeNonce` | `vector.account.close`, `vector.account.closeNonce` | Vector account | Closes the account or a nonce account |
 | `system.token.transfer` | `vector.account.withdraw` | Vector account | Moves SOL that the Vector program owns |
 
-The scope intents call the registry's `build_admin_v1`. The builder prints each entry from the
-parsed values, and refuses an entry that prints otherwise, so the text shows the entry as the
+The scope intents call the registry's `build_admin_v1`. The builder accepts each
+part of an entry only in the one form that its value prints as, so the text shows the entry as the
 registry stores it. A change of one value prints the value that it changes. An `Own` wallet's system
 wallet is the authority of its scope, so the owner edits the scope with one text and no `Migrate`.
 
