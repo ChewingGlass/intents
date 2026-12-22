@@ -175,7 +175,7 @@ impl Acting {
     fn vector_tail(&self) -> Vec<u8> {
         let data = self.setup.svm.get_account(&self.setup.wallet.address()).unwrap().data;
 
-        data.get(VECTOR_KEY_OFFSET + 32..).unwrap().to_vec()
+        data.get(IDENTITY_OFFSET + 32..).unwrap().to_vec()
     }
 }
 

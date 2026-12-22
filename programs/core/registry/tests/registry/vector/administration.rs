@@ -87,7 +87,7 @@ fn migrate_in_place(setup: &mut Setup, owner: Keypair, scope: VectorScope) -> Re
     let vector = setup.wallet.address();
     let mut account = setup.svm.get_account(&vector).ok_or_else(|| failure("missing Vector account".into()))?;
     let identity = identity(owner.pubkey().as_ref(), scope, 0);
-    let Some(stored) = account.data.get_mut(VECTOR_KEY_OFFSET..).and_then(|rest| rest.get_mut(..identity.len())) else {
+    let Some(stored) = account.data.get_mut(IDENTITY_OFFSET..).and_then(|rest| rest.get_mut(..identity.len())) else {
         return Err(failure("the Vector account holds no identity".into()));
     };
     stored.copy_from_slice(&identity);
@@ -139,5 +139,5 @@ fn migrate_binds_the_new_verifier_key_and_scope() {
     let header = VectorAccount::load(&data).unwrap();
     let identity = identity(key.as_ref(), VectorScope::Shared(spec_address(&scope)), 513);
     assert_eq!(header.verifier, verifier);
-    assert_eq!(data.get(VECTOR_KEY_OFFSET..VECTOR_KEY_OFFSET + identity.len()), Some(identity.as_slice()));
+    assert_eq!(data.get(IDENTITY_OFFSET..IDENTITY_OFFSET + identity.len()), Some(identity.as_slice()));
 }

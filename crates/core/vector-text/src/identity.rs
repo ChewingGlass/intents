@@ -1,13 +1,11 @@
-use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
+//! The end of a Vector identity: the scope that governs the wallet, and its index.
 
-use crate::registry::scope::own_scope_seeds;
-use crate::wire::code::wire_code;
-use crate::wire::{Checked, PodU16};
-use crate::{Address, SpecError};
+use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
+use intents_spec::registry::scope::own_scope_seeds;
+use intents_spec::wire::{Checked, PodU16};
+use intents_spec::{wire_code, Address, SpecError};
 
 pub const VECTOR_IDENTITY_TAIL_LEN: usize = 35;
-pub const VECTOR_KEY_OFFSET: usize = 112;
-pub const VECTOR_VERIFIER_OFFSET: usize = 64;
 
 wire_code! {
     #[derive(CheckedBitPattern, NoUninit)]

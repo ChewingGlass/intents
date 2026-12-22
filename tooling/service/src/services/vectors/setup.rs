@@ -10,8 +10,8 @@ use intents_client::message::{MessageVersion, WireMessage};
 use intents_planner::{AccountMeta, Budget, Instruction, Transaction};
 use intents_registry_client::{find_program_address, instruction_discriminator};
 use intents_spec::registry::scope::{GUARD_CONFIG_SEED, GUARD_COUNTER_SEED, SCOPE_CHANGE_SEED, SCOPE_SEED};
-use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope};
 use intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
+use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 
 use crate::{Service, ServiceError};
 

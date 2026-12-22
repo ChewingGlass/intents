@@ -18,6 +18,7 @@ extern crate alloc;
 pub mod args;
 pub mod calls;
 mod error;
+pub mod identity;
 pub mod passthrough;
 pub mod shape;
 pub mod signature;
