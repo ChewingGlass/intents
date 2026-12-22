@@ -257,8 +257,9 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     }
 }
 
-/// The value of each intent output, in order: the SHA-256 of the call that a stored
-/// transaction holds (`intents_engine::StoredCall`). The outputs are borsh, so the reader walks every output to find them.
+/// The value of each intent output, in order: the SHA-256 of the call that a stored transaction
+/// holds (`intents_engine::StoredCall`). The outputs are borsh, so the reader walks every output
+/// to find them.
 pub fn intent_outputs(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<Vec<[u8; 32]>, RenderError> {
     let mut reader = Reader(outputs);
 
