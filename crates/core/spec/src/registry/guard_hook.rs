@@ -48,7 +48,8 @@ pub struct GuardClaimHeadV2 {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
 pub struct GuardStepV2 {
-    /// The SHA-256 of the step encoding, with each chained input as a reference.
+    /// The SHA-256 of the intent, then of each chained input: its index, the index of the output
+    /// and the digest of the step that it reads. Without a chain, the SHA-256 of the intent.
     pub digest: [u8; 32],
     pub interface: DocumentIdV1,
     pub implementation: DocumentIdV1,

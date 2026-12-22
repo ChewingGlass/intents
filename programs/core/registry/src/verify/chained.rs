@@ -37,6 +37,22 @@ impl StepOutput {
     }
 }
 
+/// A bit for each input of a step that reads a landed output. A scope reads the bits, and it refuses
+/// a limit on an input past the last bit.
+#[derive(Clone, Copy)]
+pub struct ChainedMask(pub(super) u64);
+
+impl ChainedMask {
+    pub const NONE: Self = Self(0);
+
+    pub fn of(step: &StepArgs<'_>) -> Self {
+        let references = step.chained.into_iter().flatten();
+        let bits = references.map(|reference| 1u64.checked_shl(u32::from(u8::from(reference.input()))).unwrap_or(0));
+
+        Self(bits.fold(0, |mask, bit| mask | bit))
+    }
+}
+
 /// A landed output whose minimum a postcondition enforces.
 #[derive(Clone, Copy)]
 pub struct EnforcedOutput {

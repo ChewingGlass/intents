@@ -19,6 +19,7 @@ use crate::intent_args::LabelHints;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
+use crate::verify::chained::ChainedMask;
 use crate::verify::execute::{check_programs, BuildSource};
 use crate::verify::guards::guarded;
 use crate::verify::nested::refuse_nested;
@@ -156,7 +157,7 @@ impl DirectOp<'_> {
         let signer_inputs = signer_inputs(&recipe)?;
         let signers = [self.principal, self.authority];
         check_signer_inputs(&signer_inputs, &signers, |address| find(self.passed, address))?;
-        scope::check(Some(self.scope), &recipe)?;
+        scope::check(Some(self.scope), &recipe, ChainedMask::NONE)?;
         refuse_nested(&recipe, self.step.outputs)?;
 
         let source = BuildSource {

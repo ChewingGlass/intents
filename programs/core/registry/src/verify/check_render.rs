@@ -17,6 +17,7 @@ use crate::intent_args::LabelHints;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
+use crate::verify::chained::ChainedMask;
 use crate::verify::registry::ApprovedRecipe;
 use crate::verify::span;
 use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
@@ -113,7 +114,7 @@ impl RenderedBundle<'_> {
 
         resolve(&mut recipe, &PassedAccounts::borrow(loaded.chain)?)?;
         check_signer_inputs(&signer_inputs(&recipe)?, &[*self.principal], |address| self.lookup.view(address))?;
-        scope::check(Some(self.scope), &recipe)?;
+        scope::check(Some(self.scope), &recipe, ChainedMask::of(step))?;
 
         let part = StepPart {
             recipe: &recipe,

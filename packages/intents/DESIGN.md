@@ -1802,7 +1802,7 @@ guard interface.
 
 | Check | Rule |
 | :-- | :-- |
-| Delay | An intent with a delay runs only after a `guard.schedule` intent names its digest and the delay has passed. A digest expires after its validity window, at most 30 days. The scope authority cancels one with `ScopeCan`. |
+| Delay | An intent with a delay runs only after a `guard.schedule` intent names its digest and the delay has passed. A digest expires after its validity window, at most 30 days. The digest of a step that reads an earlier output also covers the source step. The scope authority cancels one with `ScopeCan`. |
 | Cooldown | The shortest time between two runs of one interface |
 | Circuit breaker | The loss of each mint in a window that decays linearly, as an amount or basis points of the measured starting holdings. A mint without a cap permits zero loss. |
 | Authority changes | An approved delegate counts as a loss of its allowance. An owner or close authority that moves away counts as a loss of the whole balance, and so does an `Assign` of the system wallet. |

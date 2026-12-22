@@ -31,7 +31,7 @@ use crate::state::fresh::FreshAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{
-    ChainedInputs, EnforcedOutput, LandedAmount, LandedAmounts, StepOutput, UnmeasuredOutput,
+    ChainedInputs, ChainedMask, EnforcedOutput, LandedAmount, LandedAmounts, StepOutput, UnmeasuredOutput,
 };
 use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
 use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
@@ -87,6 +87,13 @@ struct Principal {
     governing: Option<Governing>,
 }
 
+/// What the scopes of a step's principals read.
+struct ScopedStep<'s, 'a> {
+    recipe: &'s Recipe<'a>,
+    signer_inputs: &'s [SpecAddress],
+    chained: ChainedMask,
+}
+
 impl Bundle {
     /// A relay fee needs a principal, which signs and is not the fee payer. A user who pays the fee
     /// declares no principal: the key signs the transaction itself, so no scope or guard can bind
@@ -128,15 +135,15 @@ impl Bundle {
     /// Each step principal is a signer input that is neither payer nor a fresh account. Its
     /// governing scope binds once its own scope is `Enforced`. Only the declared principal's guards
     /// run, so any other principal with a guarded scope fails.
-    fn check_scopes(&self, recipe: &Recipe<'_>, signer_inputs: &[SpecAddress], lookup: &Lookup<'_>) -> Result<()> {
-        let payers = recipe.payers();
+    fn check_scopes(&self, scoped: &ScopedStep<'_, '_>, lookup: &Lookup<'_>) -> Result<()> {
+        let payers = scoped.recipe.payers();
         let fresh = |input: &SpecAddress| lookup.view(input).is_some_and(|view| FreshAccount::of(&view).is_some());
         let principal = |input: &&SpecAddress| *input != payers.fee && *input != payers.rent && !fresh(input);
 
-        signer_inputs.iter().filter(principal).try_for_each(|input| self.check_scope(recipe, input, lookup))
+        scoped.signer_inputs.iter().filter(principal).try_for_each(|input| self.check_scope(scoped, input, lookup))
     }
 
-    fn check_scope(&self, recipe: &Recipe<'_>, input: &SpecAddress, lookup: &Lookup<'_>) -> Result<()> {
+    fn check_scope(&self, scoped: &ScopedStep<'_, '_>, input: &SpecAddress, lookup: &Lookup<'_>) -> Result<()> {
         let declared = self.principal.as_ref().filter(|principal| spec_address(principal.signer.address()) == *input);
         let found;
         let governing = match declared {
@@ -149,7 +156,7 @@ impl Bundle {
         let Some(governing) = governing.filter(|governing| governing.enforced) else { return Ok(()) };
         require!(declared.is_some() || governing.guards.is_empty(), RegistryError::ScopeGuardUnavailable);
 
-        governing.allows(recipe)
+        governing.allows(scoped.recipe, scoped.chained)
     }
 
     fn pay_relay_fee(&self, fee_payer: &AccountView) -> Result<()> {
@@ -244,7 +251,8 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
     let chain = PassedAccounts::borrow_except(loaded.chain, result_account.map(|account| account.position))?;
     resolve(&mut recipe, &chain)?;
     let signer_inputs = signer_inputs(&recipe)?;
-    bundle.check_scopes(&recipe, &signer_inputs, lookup)?;
+    let scoped = ScopedStep { recipe: &recipe, signer_inputs: &signer_inputs, chained: ChainedMask::of(step) };
+    bundle.check_scopes(&scoped, lookup)?;
     links.chained_inputs.check_sinks(&recipe, step.outputs)?;
 
     let source = BuildSource {

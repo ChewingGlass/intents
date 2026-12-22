@@ -16,6 +16,7 @@ use intents_spec::{Address as SpecAddress, InputV1, MessageAge};
 use crate::error::RegistryError;
 use crate::state::scope::ScopeAccount;
 use crate::state::{spec_address, ProgramHasher};
+use crate::verify::chained::ChainedMask;
 
 /// The scope that rules a principal: its own scope, or the scope that its own scope follows. It
 /// holds no borrow, so a CPI can pass the scope account.
@@ -42,8 +43,8 @@ impl Governing {
     }
 
     /// Fails unless the scope allows the recipe with its limits.
-    pub fn allows(&self, recipe: &Recipe<'_>) -> Result<()> {
-        check(Some(&self.load()?), recipe)
+    pub fn allows(&self, recipe: &Recipe<'_>, chained: ChainedMask) -> Result<()> {
+        check(Some(&self.load()?), recipe, chained)
     }
 }
 
@@ -76,18 +77,21 @@ pub fn governing(
     Ok(Some(Governing { view, enforced, guards, maximum_age: scope.maximum_age.get() }))
 }
 
-pub fn check(scope: Option<&ScopeAccount>, recipe: &Recipe<'_>) -> Result<()> {
+/// Fails unless the scope allows the recipe. No limit holds on a private input, because the bundle
+/// hides its value, or on a chained input, because its amount can be above the stated one.
+pub fn check(scope: Option<&ScopeAccount>, recipe: &Recipe<'_>, chained: ChainedMask) -> Result<()> {
     let Some(scope) = scope else { return Ok(()) };
     let implementation = recipe.implementation();
     let [organization, interface, exact, _] =
         candidate_keys::<ProgramHasher>(implementation.id(), recipe.interface().id());
     let private = recipe.private_inputs().map_err(|_| RegistryError::OutOfScope)?;
+    let unknown = private | chained.0;
 
     for key in [organization, interface, exact] {
         let start = scope.as_slice().partition_point(|entry| entry.key < key);
         let entries = scope.as_slice().get(start..).ok_or(RegistryError::InvalidScope)?;
         for entry in entries.iter().take_while(|entry| entry.key == key) {
-            if matches(entry, recipe, private)? {
+            if matches(entry, recipe, unknown)? {
                 return Ok(());
             }
         }
@@ -98,7 +102,7 @@ pub fn check(scope: Option<&ScopeAccount>, recipe: &Recipe<'_>) -> Result<()> {
 
 /// Each input name is hashed once, and each limit is checked against the input that it names. A
 /// limit that names no input fails the entry.
-fn matches(entry: &ScopeEntry, recipe: &Recipe<'_>, private: u64) -> Result<bool> {
+fn matches(entry: &ScopeEntry, recipe: &Recipe<'_>, unknown: u64) -> Result<bool> {
     let limits = entry.limits().map_err(|_| RegistryError::InvalidScope)?;
     if limits.is_empty() {
         return Ok(true);
@@ -115,7 +119,7 @@ fn matches(entry: &ScopeEntry, recipe: &Recipe<'_>, private: u64) -> Result<bool
         for limit in limits.iter().filter(|limit| limit.input == key) {
             limits_found = limits_found.saturating_add(1);
 
-            if !holds_limit(recipe, FoundInput { index, input }, limit, limits, private)? {
+            if !holds_limit(recipe, FoundInput { index, input }, limit, limits, unknown)? {
                 return Ok(false);
             }
         }
@@ -133,10 +137,10 @@ fn holds_limit(
     found: FoundInput<'_>,
     limit: &ScopeLimit,
     limits: &[ScopeLimit],
-    private: u64,
+    unknown: u64,
 ) -> Result<bool> {
     let Some(bit) = 1u64.checked_shl(u32::from(found.index)) else { return Ok(false) };
-    if private & bit != 0 {
+    if unknown & bit != 0 {
         return Ok(false);
     }
 

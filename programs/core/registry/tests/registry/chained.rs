@@ -74,7 +74,7 @@ const REMOTE_EARN: &str = "chewing.glass/test-remote-earn";
 
 /// A step where `payer` pays `owner`. Landed output 0 has a minimum. Output 1 measures the same
 /// holding, output 2 is a decrease, and no postcondition bounds output 3.
-const EARN: &str = r#"{
+pub const EARN: &str = r#"{
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/test.earn",
@@ -101,7 +101,7 @@ const EARN: &str = r#"{
   ]
 }"#;
 
-const EARN_REMOTELY: &str = r#"{
+pub const EARN_REMOTELY: &str = r#"{
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/test-remote-earn",
@@ -336,11 +336,11 @@ impl Wallets {
 }
 
 /// Input `input` reads landed output `output` of step `step`.
-fn reads(input: u8, step: u8, output: u8) -> ChainedInputV1 {
+pub fn reads(input: u8, step: u8, output: u8) -> ChainedInputV1 {
     ChainedInputV1 { input: Index::new(input), step: Index::new(step), output: Index::new(output) }
 }
 
-const AMOUNT_OF_FIRST: ChainedInputV1 = ChainedInputV1 {
+pub const AMOUNT_OF_FIRST: ChainedInputV1 = ChainedInputV1 {
     input: Index::new(input::TRANSFER_AMOUNT),
     step: Index::new(0),
     output: Index::new(landed::RECEIVED),

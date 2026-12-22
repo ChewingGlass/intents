@@ -167,7 +167,12 @@ struct ClaimSubject<'c> {
 
 impl Claim {
     fn of(args: &ExecuteArgs<'_>, lookup: &Lookup<'_>, subject: ClaimSubject<'_>) -> Result<Self> {
-        let steps = args.steps.iter().map(|step| step_claim(step, lookup)).collect::<Result<Vec<_>>>()?;
+        let steps = args.steps.iter().try_fold(Vec::new(), |mut claims, step| {
+            let claim = step_claim(step, &claims, lookup)?;
+            claims.push(claim);
+
+            Ok::<_, anchor_lang::Error>(claims)
+        })?;
         let step_args = args.steps.iter().try_fold(Vec::new(), |mut bytes, step| {
             let encoded =
                 wincode::config::serialize(step, BORSH_CONFIG).map_err(|_| RegistryError::WrongStepAccounts)?;
@@ -214,12 +219,27 @@ impl Claim {
 }
 
 /// The digest of the step's intent and the ids of its two documents.
-fn step_claim(step: &StepArgs<'_>, lookup: &Lookup<'_>) -> Result<GuardStepV2> {
+fn step_claim(step: &StepArgs<'_>, earlier: &[GuardStepV2], lookup: &Lookup<'_>) -> Result<GuardStepV2> {
     let passed = lookup.step_accounts(step.accounts)?;
     let [interface_index, implementation_index, interface, implementation] =
         passed.first_chunk::<4>().ok_or(RegistryError::WrongStepAccounts)?;
     let versions = ApprovedVersions::load([interface_index, implementation_index, interface, implementation])?;
     let [interface, implementation] = versions.ids()?;
 
-    Ok(GuardStepV2 { digest: anchor_lang::sha256(step.intent), interface, implementation })
+    Ok(GuardStepV2 { digest: step_digest(step, earlier)?, interface, implementation })
+}
+
+/// The digest that a delay schedules: the hash of the intent, then of each input that reads a landed
+/// output, with the output and the digest of its step. So the delay covers where the amount comes
+/// from. A document holds its own length, so no other intent has these bytes.
+fn step_digest(step: &StepArgs<'_>, earlier: &[GuardStepV2]) -> Result<[u8; 32]> {
+    let sources = step.chained.into_iter().flatten().try_fold(Vec::new(), |mut sources, reference| {
+        let source = earlier.get(reference.step()).ok_or(RegistryError::ChainSourceMissing)?;
+        sources.extend_from_slice(&[reference.input().into(), reference.output().into()]);
+        sources.extend_from_slice(&source.digest);
+
+        Ok::<_, anchor_lang::Error>(sources)
+    })?;
+
+    Ok(anchor_lang::sha256(&[step.intent, &sources].concat()))
 }

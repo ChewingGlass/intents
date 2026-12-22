@@ -14,9 +14,10 @@ use bytemuck::{bytes_of, Zeroable};
 use intents_planner::AccountMeta;
 use intents_program_testing::definitions;
 use intents_spec::registry::guard_hook::EXECUTOR_SEED;
-use intents_spec::AccountRole;
+use intents_spec::wire::PodU32;
+use intents_spec::{AccountRole, Interface};
 use registry::RegistryError;
-use scope_guard::state::{config_address, counter_address, ConfigV1, CounterV1, MintRule, VERSION};
+use scope_guard::state::{config_address, counter_address, ConfigV1, CounterV1, MintRule, TimingRule, VERSION};
 use scope_guard::GuardError;
 
 use crate::client::system_program;
@@ -30,17 +31,22 @@ const SCOPE_GUARD: &[u8] = include_bytes!("../../../../target/deploy/scope_guard
 const RELAY_FEE: u64 = 5_000;
 const AMOUNT: u64 = SOL;
 
-struct Guarded {
-    setup: Transfer,
-    scope: Address,
+pub struct Guarded {
+    pub setup: Transfer,
+    pub scope: Address,
     config: Address,
-    counter: Address,
+    pub counter: Address,
     executor: Address,
 }
 
 impl Guarded {
     /// `from`'s own scope, enforced, with the scope guard under `rules`.
     fn new(rules: &[MintRule]) -> Self {
+        Self::with_delay(rules, None)
+    }
+
+    /// `new`, where the guard delays the transfer's interface by `delay` seconds.
+    pub fn with_delay(rules: &[MintRule], delay: Option<u32>) -> Self {
         let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
         setup.svm.add_program(scope_guard::ID, SCOPE_GUARD).unwrap();
         own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
@@ -56,18 +62,32 @@ impl Guarded {
             scope,
             setup,
         };
-        guarded.install(rules);
+        let timings: Vec<_> = delay.map(|delay| guarded.transfer_delay(delay)).into_iter().collect();
+        guarded.install(rules, &timings);
 
         guarded
     }
 
+    fn transfer_delay(&self, delay: u32) -> TimingRule {
+        let step = self.setup.step("system.token.transfer", &system_program(), AMOUNT).unwrap();
+        let interface = Interface::parse(&step.documents.interface).unwrap();
+
+        TimingRule {
+            interface: scope_guard::interface_key(interface.id()),
+            delay: PodU32::new(delay),
+            cooldown: PodU32::new(0),
+        }
+    }
+
     /// Configures the guard as the scope's authority, registers `from`'s counter, then adds the
     /// guard to the scope.
-    fn install(&mut self, rules: &[MintRule]) {
+    fn install(&mut self, rules: &[MintRule], timings: &[TimingRule]) {
         let from = self.setup.from.pubkey();
         let mut config = ConfigV1 { version: VERSION, scope: spec_address(&self.scope), ..ConfigV1::zeroed() };
         config.mint_count = u8::try_from(rules.len()).unwrap();
         config.mints.iter_mut().zip(rules).for_each(|(slot, rule)| *slot = *rule);
+        config.timing_count = u8::try_from(timings.len()).unwrap();
+        config.timings.iter_mut().zip(timings).for_each(|(slot, rule)| *slot = *rule);
         let configure = SolanaInstruction {
             program_id: scope_guard::ID,
             accounts: vec![
@@ -104,7 +124,7 @@ impl Guarded {
         send(&mut self.setup.svm, &[configure, register, add_guard], &[&self.setup.from]).unwrap();
     }
 
-    fn terms(&self, relay_fee: Option<u64>) -> BundleTerms {
+    pub fn terms(&self, relay_fee: Option<u64>) -> BundleTerms {
         let readonly = |address: &Address| AccountMeta { address: spec_address(address), role: AccountRole::Readonly };
 
         BundleTerms {
@@ -132,7 +152,7 @@ impl Guarded {
     }
 }
 
-fn refused_by(failed: &crate::svm::Failure, error: GuardError) -> bool {
+pub fn refused_by(failed: &crate::svm::Failure, error: GuardError) -> bool {
     failed.custom_code() == Some(error.code())
 }
 

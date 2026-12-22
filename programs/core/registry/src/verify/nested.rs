@@ -19,6 +19,7 @@ use crate::error::RegistryError;
 use crate::instructions::StepArgs;
 use crate::state::scope::ScopeAccount;
 use crate::verify::chain::PassedAccounts;
+use crate::verify::chained::ChainedMask;
 use crate::verify::registry::{ApprovedVersions, StatedBumps};
 use crate::verify::text::{not_rendered, publisher};
 use crate::verify::{recipe_kind, refused, scope};
@@ -89,7 +90,7 @@ impl<'a> NestedCall<'a> {
 
         match rules {
             NestedRules::Executed => Ok(()),
-            NestedRules::Rendered(scope) => scope::check(Some(scope), &recipe),
+            NestedRules::Rendered(scope) => scope::check(Some(scope), &recipe, ChainedMask::NONE),
         }
     }
 
