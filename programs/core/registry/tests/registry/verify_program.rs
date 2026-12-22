@@ -11,7 +11,8 @@ use intents_registry_client::{self as registry_client, IndexView};
 use intents_spec::builder::pin::BuilderPin;
 use intents_spec::chain::loader::program_data_slot;
 use intents_spec::invocation::execute_args::ExecuteArgsView;
-use intents_spec::wire::{PodU16, SemverV1};
+use intents_spec::wire::{Checked, PodU16, SemverV1};
+use intents_spec::{AccountV1, AddressSource, Implementation, Index, ValueRef, VERSION_HEADER_LEN};
 use registry::RegistryError;
 
 use crate::client::system_program;
@@ -122,6 +123,32 @@ fn register_pin(setup: &Setup, authority: &Keypair, deployment_slot: u64) -> Res
         .collect();
 
     Ok(Instruction { program_id: registry::ID, accounts, data: instruction.data })
+}
+
+/// The registry compares each pin with the builder that the document names, so it refuses a pin of a
+/// builder that has no static address.
+#[test]
+fn refuses_a_pin_of_a_builder_with_no_static_address() {
+    let mut setup = setup().unwrap();
+    let address = setup.published.accounts.implementation_version;
+    let published = setup.svm.get_account(&address).unwrap();
+    let document = Implementation::parse_published(&published.data[VERSION_HEADER_LEN..]).unwrap();
+    let program = document.instructions().unwrap()[0].program;
+    let named = document.accounts().unwrap()[usize::from(program)];
+    let mut windows = published.data.windows(size_of::<AccountV1>());
+    let at = windows.position(|bytes| bytes == bytemuck::bytes_of(&named)).unwrap();
+
+    for value in [ValueRef::ImplementationAddress(Index::new(0)), ValueRef::Input(Index::new(0))] {
+        let edited = AccountV1 { address: Checked::new(AddressSource::value(value)), ..named };
+        let mut version = published.clone();
+        version.data[at..at + size_of::<AccountV1>()].copy_from_slice(bytemuck::bytes_of(&edited));
+        setup.svm.set_account(address, version).unwrap();
+
+        let authority = &setup.published.organization.authority;
+        let pin = register_pin(&setup, authority, 0).unwrap();
+        let refused = send(&mut setup.svm, &[pin], &[authority]).unwrap_err();
+        assert!(refused.is(RegistryError::BadDocument), "{value:?}: {refused}");
+    }
 }
 
 #[test]

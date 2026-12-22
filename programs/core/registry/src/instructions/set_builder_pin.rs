@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
 use intents_builder::loader::{ProgramData, UpgradeableProgram};
 use intents_spec::builder::pin::{BuilderPin, BuilderPinV1};
-use intents_spec::{AddressSource, Implementation, RecipeKind};
+use intents_spec::{Implementation, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::instructions::VersionArgs;
@@ -53,7 +53,8 @@ impl SetBuilderPin {
             RegistryError::WrongAccount
         );
         require!(implementation.recipe().ok() == Some(RecipeKind::Program), RegistryError::WrongRecipeKind);
-        check_statically_named_program(implementation, self.builder.address())?;
+        let builder = implementation.builder().map_err(|_| RegistryError::BadDocument)?;
+        require!(*builder == spec_address(self.builder.address()), RegistryError::BuilderDeployment);
 
         check_deployment(self.pin(args), &self.builder, core::slice::from_ref(self.program_data.account()))
     }
@@ -61,24 +62,6 @@ impl SetBuilderPin {
     fn pin(&self, args: &SetBuilderPinArgs) -> BuilderPin {
         BuilderPin { program: spec_address(self.builder.address()), deployment_slot: args.deployment_slot }
     }
-}
-
-fn check_statically_named_program(implementation: Implementation<'_>, program: &Address) -> Result<()> {
-    let call = implementation.instructions().ok().and_then(|calls| calls.first()).ok_or(RegistryError::BadDocument)?;
-    let source = implementation
-        .accounts()
-        .ok()
-        .and_then(|accounts| accounts.get(usize::from(call.program)))
-        .and_then(|account| account.address().ok())
-        .ok_or(RegistryError::BadDocument)?;
-
-    if let AddressSource::Static { address, .. } = source {
-        let expected =
-            implementation.implementation_addresses().ok().and_then(|addresses| addresses.get(usize::from(address)));
-        require!(expected == Some(&spec_address(program)), RegistryError::BuilderDeployment);
-    }
-
-    Ok(())
 }
 
 pub fn set_builder_pin(ctx: &mut Context<SetBuilderPin>, args: SetBuilderPinArgs) -> Result<()> {

@@ -1,9 +1,9 @@
 use super::entries::{AccountV1, RecipeKind, Runs, SegmentV1};
-use super::ImplementationDoc;
+use super::{AddressSource, ImplementationDoc};
 use crate::template::Template;
 use crate::wire::document::{DocumentView, NamedPart, RecipePart};
-use crate::wire::{Accounts, DocumentIdV1, Index, Range, Seeds};
-use crate::{SpecError, Text};
+use crate::wire::{Accounts, DocumentIdV1, ImplementationAddresses, Index, Range, Seeds};
+use crate::{Address, SpecError, Text};
 
 /// An implementation document that `parse` validated, borrowed from its bytes.
 pub type Implementation<'a> = DocumentView<'a, ImplementationDoc>;
@@ -68,6 +68,16 @@ impl<'a> Implementation<'a> {
         position.map(|position| u8::try_from(position).map(Index::new).map_err(|_| SpecError::OutOfBounds)).transpose()
     }
 
+    /// The builder of a `Program` recipe, which the document must name with a static address.
+    pub fn builder(&self) -> Result<&'a Address, SpecError> {
+        let call = self.instructions()?.first().ok_or(SpecError::BadRecipe)?;
+        let AddressSource::Static { address, .. } = self.entry::<Accounts>(call.program)?.address()? else {
+            return Err(SpecError::BadRecipe);
+        };
+
+        self.entry::<ImplementationAddresses>(address)
+    }
+
     /// The seeds of a PDA, from the range in its `AddressSource::Pda`.
     pub fn seeds_in(&self, seeds: Range<Seeds>) -> Result<&'a [SegmentV1], SpecError> {
         self.resolve(seeds)
@@ -78,7 +88,7 @@ impl<'a> Implementation<'a> {
 mod tests {
     use super::*;
     use crate::test_support::Fixture;
-    use crate::{AddressSource, Encoding, Index, PostConditionV1, Segment, ValueRef};
+    use crate::{Encoding, Index, PostConditionV1, Segment, ValueRef};
 
     #[test]
     fn reads_a_static_system_transfer() {

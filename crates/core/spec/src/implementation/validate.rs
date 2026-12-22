@@ -193,6 +193,8 @@ impl<'a> Implementation<'a> {
         let earlier = Counts { accounts: position, ..counts };
 
         match account.address()? {
+            // `Static` is the one form of an address of the implementation.
+            AddressSource::Value { value: ValueRef::ImplementationAddress(_), .. } => Err(SpecError::BadCode),
             AddressSource::Value { value, .. } => earlier.check_value(value),
             AddressSource::Static { address, .. } => check_index(address, counts.implementation_addresses),
             AddressSource::Pda { program, seeds, .. } => {
@@ -317,6 +319,18 @@ mod tests {
         first.address = Checked::new(AddressSource::account_bytes(Index::new(1), Index::new(0), 8));
 
         assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::BadIndex));
+    }
+
+    #[test]
+    fn refuses_a_static_address_in_the_form_of_a_value() {
+        let mut fixture = Fixture::system_transfer();
+        let address = Index::new(0);
+        fixture.accounts.first_mut().unwrap().address = Checked::new(AddressSource::static_address(address));
+        assert!(Implementation::parse(&fixture.build()).is_ok());
+
+        let value = AddressSource::value(ValueRef::ImplementationAddress(address));
+        fixture.accounts.first_mut().unwrap().address = Checked::new(value);
+        assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::BadCode));
     }
 
     #[test]
