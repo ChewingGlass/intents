@@ -1,9 +1,10 @@
 // A Vector wallet through the service. An Ed25519 owner creates a wallet with its own scope, which holds
 // the registry's default entries, and widens the scope with a `scope.widen` that the owner signs. The
 // owner creates a wallet with custom entries (the create, then one signed text with a widen and a narrow, which
-// also runs through Kora as one flow with one relay fee), a wallet in a
-// shared scope, and a wallet in a scope that does not exist, which the service refuses. A wallet leaves
-// a shared scope for its own scope and joins one again with a Migrate, and a Migrate rotates a key.
+// also runs through Kora as one flow with one relay fee), a wallet that follows a shared scope, and a
+// wallet that follows a scope that does not exist, which the service refuses. Every create makes an
+// own scope. A wallet leaves the shared scope and joins it again with a signed follow, and a Migrate
+// rotates a key.
 // An ML-DSA-44 owner creates a wallet with its own scope. The owner signs the text of a SOL transfer
 // from each wallet. The transfer lands once with an external fee payer, and once through Kora when the
 // service runs a relay. The Ed25519 owner also signs one transfer inside a Solana off-chain message.
@@ -44,7 +45,7 @@ import {
   openBunkerPlan,
 } from "../packages/intents-client/src/open-bunker.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the helper by path.
-import { DEVNET_VECTOR_PROGRAMS, reviewVectorCreate, scopeGuardOf } from "../packages/intents-client/src/vector-create-review.ts";
+import { DEVNET_VECTOR_PROGRAMS, reviewVectorCreate, scopeGuardsOf } from "../packages/intents-client/src/vector-create-review.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the helper by path.
 import { reviewScopeSetup, SCOPE_GUARD_PROGRAM } from "../packages/intents-client/src/vector-setup-review.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
@@ -412,19 +413,6 @@ async function cancelUnsent({ owner, payer, wallet, unsent = null, relay = false
   return landed;
 }
 
-/// A relayed cancel names the relay and not the payer, so the service refuses a wallet whose scope is
-/// not an editable own scope with no guard. The refusal tells the client to send an unpaid cancel.
-async function relayedCancelRefused({ wallet }) {
-  const message = await call(SERVICE, "/v1/vector-wallets/cancel", {
-    wallet: wallet.wallet,
-    relay: true,
-  }).then(
-    () => null,
-    (error) => error.message
-  );
-  expect(message?.includes("send an unpaid cancel"), "a relayed cancel of this scope is refused");
-}
-
 /// The submitted message of a transfer text that the owner signs and nobody sends.
 async function unsentTransfer(owner, payer, wallet) {
   const to = (await textSigner()).address;
@@ -441,13 +429,14 @@ async function unsentTransfer(owner, payer, wallet) {
   return submitted.messageBytes;
 }
 
-/// The owner signs a scope change of the scoped wallet, whose system wallet is the scope's
-/// authority, and an external fee payer sends it. The scope then holds the new maximum message age.
+/// The owner signs a change of the wallet's own scope, whose authority is the system wallet, and an
+/// external fee payer sends it. The scope then holds the new maximum message age.
 async function changeScope(owner, payer, wallet) {
+  const scope = await ownScopeAddress(wallet.systemWallet);
   const intent = {
     interface: "chewing.glass/scope.setMaxMessageAge@^1",
     implementation: "chewing.glass/intents.scope.setMaxMessageAge@^1",
-    inputs: { authority: wallet.systemWallet, scope: wallet.scope, seconds: "120" },
+    inputs: { authority: wallet.systemWallet, scope, seconds: "120" },
   };
   const plan = { spec: "intents@1", kind: "plan", intents: [intent], payers: { fee: payer.address } };
   const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan, relay: false });
@@ -457,44 +446,44 @@ async function changeScope(owner, payer, wallet) {
   const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
   const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
   const landed = await landSubmitted(submitted, payer);
-  const scope = await rpc("getAccountInfo", [wallet.scope, { encoding: "base64", commitment: "confirmed" }]);
-  const data = Buffer.from(scope.value.data[0], "base64");
-  expect(data.readUInt32LE(8 + 70) === 120, "the scope holds a maximum message age of 120 seconds");
+  expect((await readScope(scope)).maximumAge === 120, "the scope holds a maximum message age of 120 seconds");
 
   return landed;
 }
 
-async function listed(owner, wallet, scopes = []) {
+async function listed(owner, wallet) {
   const { wallets } = await call(SERVICE, "/v1/vector-wallets/discover", {
     owner: owner.address,
     scheme: owner.scheme,
     through: 9,
-    scopes,
   });
   const found = wallets.find(
     (entry) => entry.address === wallet.wallet && entry.systemWallet === wallet.systemWallet
   );
   expect(found !== undefined, "discover lists the wallet");
-  expect(
-    found.scope === wallet.scope && found.scopeKind === wallet.scopeKind,
-    `discover names the ${wallet.scopeKind} scope of the wallet`
-  );
+  expect(found.scope === (await ownScopeAddress(wallet.systemWallet)), "discover names the own scope of the wallet");
 }
 
-/// The authority and the rules of the scope account `address`, from the registry's layout: a header
-/// of 148 bytes with the entry count at 138 and the authority at 38, then entries of 400 bytes with
-/// the rule at 32 and its length at 126.
+/// The scope account `address`, from the registry's layout after the 8-byte discriminator: the
+/// authority at 38, the maximum age at 70, the entry count at 74 and the followed scope at 78 of a
+/// 374-byte header, then entries of 400 bytes with the rule at 32 and its length at 126.
 async function readScope(address) {
   const account = await rpc("getAccountInfo", [address, { encoding: "base64", commitment: "confirmed" }]);
   const data = Buffer.from(account.value.data[0], "base64");
-  const count = data.readUInt16LE(8 + 138);
+  const count = data.readUInt16LE(8 + 74);
   const rules = Array.from({ length: count }, (_, index) => {
-    const entry = 148 + 400 * index;
+    const entry = 382 + 400 * index;
 
     return data.subarray(entry + 32, entry + 32 + data[entry + 126]).toString("utf8");
   });
+  const follows = data.subarray(8 + 78, 8 + 110);
 
-  return { authority: base58(data.subarray(8 + 38, 8 + 70)), rules: rules.sort() };
+  return {
+    authority: base58(data.subarray(8 + 38, 8 + 70)),
+    maximumAge: data.readUInt32LE(8 + 70),
+    follows: follows.every((byte) => byte === 0) ? null : base58(follows),
+    rules: rules.sort(),
+  };
 }
 
 async function expectScope(wallet, rules, text) {
@@ -514,15 +503,15 @@ async function openFunding(addedEntries) {
 
 /// The page's review of the create that the service answered: the page rebuilds the transactions from
 /// its own values and the answer must match them. It runs on devnet, whose program ids the page knows.
-async function expectReviewedCreate(created, { owner, payer, index, sharedScope, fundLamports }) {
+async function expectReviewedCreate(created, { owner, payer, index, followed, fundLamports }) {
   if (!DEVNET) return;
 
-  const scopeAccount =
-    sharedScope === undefined ? null : await rpc("getAccountInfo", [sharedScope, { encoding: "base64", commitment: "confirmed" }]);
-  const scope =
-    scopeAccount === null
-      ? { kind: "own" }
-      : { kind: "shared", address: sharedScope, guard: scopeGuardOf(Buffer.from(scopeAccount.value.data[0], "base64")) };
+  const followedAccount =
+    followed === undefined ? null : await rpc("getAccountInfo", [followed, { encoding: "base64", commitment: "confirmed" }]);
+  const follows =
+    followedAccount === null
+      ? null
+      : { address: followed, guards: scopeGuardsOf(Buffer.from(followedAccount.value.data[0], "base64")) };
 
   const verifier = await Verifier.load(
     readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
@@ -530,7 +519,7 @@ async function expectReviewedCreate(created, { owner, payer, index, sharedScope,
   const reviewed = await reviewVectorCreate(verifier, {
     programs: DEVNET_VECTOR_PROGRAMS,
     owner: owner.scheme === "mlDsa44" ? { scheme: "mlDsa44", publicKey: owner.address } : { scheme: "ed25519", key: owner.address },
-    scope,
+    follows,
     index,
     payer: payer.address,
     fundLamports: fundLamports === undefined ? null : BigInt(fundLamports),
@@ -578,7 +567,7 @@ async function createOwn(owner, payer, index, { entries, relay = false, name } =
     index,
     fundLamports,
   });
-  expect(created.scopeKind === "own", "a create without a scope makes an own scope");
+  expect(created.scope === (await ownScopeAddress(created.systemWallet)), "a create makes an own scope");
   await expectReviewedCreate(created, { owner, payer, index, fundLamports });
   console.log(`create the wallet ${created.wallet} with its own scope ${created.scope}: ${await land(created.messageBytes, payer)}`);
 
@@ -942,7 +931,6 @@ async function migrateWallet(payer) {
       owner: who.address,
       scheme: "ed25519",
       through: 9,
-      scopes: [],
       wallets: [created.wallet],
     })).wallets;
   const moved = (await discover(newOwner)).find((found) => found.address === created.wallet);
@@ -1001,53 +989,40 @@ async function relayedCustomEntriesWallet(owner, payer) {
   console.log(`send after the relayed open: ${await transfer({ owner, payer, wallet: created, relay: true })}`);
 }
 
-/// A wallet in an existing shared scope, a create that names no scope account, and a wallet that
-/// leaves the shared scope for its own scope and joins it again with a Migrate.
+/// A create that follows no scope account is refused. A wallet follows an existing shared scope
+/// with its first text, leaves it, and joins it again, each with a signed follow. A relayed cancel
+/// is a fee-only execute, which the shared scope's guard counts.
 async function sharedScopeWallets(owner, payer, shared) {
   const missing = await call(SERVICE, "/v1/vector-wallets/create", {
     owner: owner.address,
     payer: payer.address,
     index: 4,
-    scope: (await textSigner()).address,
+    follows: (await textSigner()).address,
   }).then(
     () => null,
     (error) => error.message
   );
-  expect(missing?.includes("the scope does not exist"), "a create in a missing scope is refused");
+  expect(missing?.includes("does not exist"), "a create that follows a missing scope is refused");
 
   const created = await call(SERVICE, "/v1/vector-wallets/create", {
     owner: owner.address,
     payer: payer.address,
     index: 4,
-    scope: shared.scope,
+    follows: shared.scope,
   });
-  expect(
-    created.scopeKind === "shared" && created.scope === shared.scope,
-    "a create with a scope names the shared scope"
-  );
-  await expectReviewedCreate(created, { owner, payer, index: 4, sharedScope: shared.scope });
-  console.log(`create the wallet ${created.wallet} in the shared scope ${created.scope}: ${await land(created.messageBytes, payer)}`);
+  expect(created.scope === (await ownScopeAddress(created.systemWallet)), "a create that follows a scope makes an own scope");
+  await expectReviewedCreate(created, { owner, payer, index: 4, followed: shared.scope });
+  console.log(`create the wallet ${created.wallet}: ${await land(created.messageBytes, payer)}`);
   await fund(created.systemWallet, WALLET_FUNDS);
-  await listed(owner, created, [shared.scope]);
-  await relayedCancelRefused({ wallet: created });
+  await followScope(owner, payer, created, shared.scope);
+  await listed(owner, created);
+  console.log(`relayed cancel under the shared scope: ${await cancelUnsent({ owner, payer, wallet: created, relay: true })}`);
 
-  await useOwnScope(owner, payer, created, shared);
-  await joinSharedScope(owner, payer, created, shared);
-  await useOwnScope(owner, payer, created, shared);
+  await followScope(owner, payer, created, null);
+  await followScope(owner, payer, created, shared.scope);
+  await followScope(owner, payer, created, null);
   await editScope(owner, payer, created);
 }
-
-const migrateIntent = (wallet, owner, scope) => ({
-  interface: "chewing.glass/vector.migrate@^2",
-  implementation: scope === null ? "chewing.glass/vector.account.migrateOwn@^1" : "chewing.glass/vector.account.migrate@^2",
-  inputs: {
-    vector: wallet.wallet,
-    verifier: ED25519_VERIFIER,
-    key: owner.address,
-    ...(scope === null ? {} : { scope }),
-    walletIndex: "4",
-  },
-});
 
 /// The registry account of the own scope of the wallet whose system wallet is `system`.
 async function ownScopeAddress(system) {
@@ -1058,45 +1033,32 @@ async function ownScopeAddress(system) {
   return verifier.programAddress(REGISTRY, [Buffer.from("scope"), fromBase58(system)]);
 }
 
-const accountExists = async (address) =>
-  (await rpc("getAccountInfo", [address, { encoding: "base64", commitment: "confirmed" }])).value !== null;
+/// The owner signs a follow of `follows`, or a leave with `null`. The service refuses a follow of an
+/// address that is not a registry scope.
+async function followScope(owner, payer, wallet, follows) {
+  const authority = wallet.systemWallet;
+  const scope = await ownScopeAddress(authority);
+  const plan = (followed) => ({
+    spec: "intents@1",
+    kind: "plan",
+    intents: [
+      {
+        interface: "chewing.glass/scope.follow@^1",
+        implementation: "chewing.glass/intents.scope.follow@^1",
+        inputs: { authority, scope, ...(followed === null ? {} : { follows: followed }) },
+      },
+    ],
+    payers: { fee: payer.address },
+  });
+  if (follows !== null) {
+    const notScope = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan: plan(owner.address), relay: false })
+      .then(() => null, (error) => error.message);
+    expect(notScope !== null, "a follow of an account that is not a scope is refused");
+  }
 
-const discovered = async (owner, wallet, scopes) =>
-  (await call(SERVICE, "/v1/vector-wallets/discover", { owner: owner.address, through: 9, scopes, wallets: [wallet.wallet] }))
-    .wallets.find((found) => found.address === wallet.wallet);
-
-/// Scope action: use the own scope. The Migrate runs in one transaction with the creation of the own
-/// scope when the account is missing, and the service names the creation in `alsoRuns`. The first call
-/// finds no own scope, because the wallet was created in a shared scope.
-async function useOwnScope(owner, payer, wallet, shared) {
-  const ownScope = await ownScopeAddress(wallet.systemWallet);
-  const missing = !(await accountExists(ownScope));
-  const plan = { spec: "intents@1", kind: "plan", intents: [migrateIntent(wallet, owner, null)], payers: { fee: payer.address } };
-  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan, relay: false });
-  console.log(prepared.text);
-  expect(
-    missing === prepared.alsoRuns.some((line) => line.includes("own scope")),
-    `the preview names the own scope creation exactly when the own scope is missing (missing: ${missing})`
-  );
-
-  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
-  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
-  console.log(`use the own scope${missing ? ", creating it" : ""}: ${await landSubmitted(submitted, payer)}`);
-  expect(await accountExists(ownScope), "the own scope exists after the move");
-  const found = await discovered(owner, wallet, [shared.scope]);
-  expect(found?.scopeKind === "own" && found.scope === ownScope, "discover lists the wallet under its own scope");
-}
-
-/// Scope action: join a shared scope. The service refuses an address that is not a registry scope.
-async function joinSharedScope(owner, payer, wallet, shared) {
-  const plan = (scope) => ({ spec: "intents@1", kind: "plan", intents: [migrateIntent(wallet, owner, scope)], payers: { fee: payer.address } });
-  const notScope = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan: plan(owner.address), relay: false })
-    .then(() => null, (error) => error.message);
-  expect(notScope !== null, "a join of an account that is not a scope is refused");
-
-  await signedEdit({ owner, payer, wallet, plan: plan(shared.scope), label: `join the shared scope ${shared.scope}` });
-  const found = await discovered(owner, wallet, [shared.scope]);
-  expect(found?.scopeKind === "shared" && found.scope === shared.scope, "discover lists the wallet in the shared scope");
+  const label = follows === null ? "leave the followed scope" : `follow the shared scope ${follows}`;
+  await signedEdit({ owner, payer, wallet, plan: plan(follows), label });
+  expect((await readScope(scope)).follows === follows, `the own scope follows ${follows ?? "no scope"}`);
 }
 
 /// Scope action: edit. A widen, a new maximum message age and a narrow are one flow with one text,
@@ -1109,8 +1071,7 @@ async function editScope(owner, payer, wallet) {
     { interface: "chewing.glass/scope.setMaxMessageAge@^1", implementation: "chewing.glass/intents.scope.setMaxMessageAge@^1", inputs: { authority, scope, seconds } },
     { interface: "chewing.glass/scope.narrow@^1", implementation: "chewing.glass/intents.scope.narrow@^1", inputs: { authority, scope, remove: [remove] } },
   ];
-  const maximumAge = async () =>
-    Buffer.from((await rpc("getAccountInfo", [scope, { encoding: "base64", commitment: "confirmed" }])).value.data[0], "base64").readUInt32LE(8 + 70);
+  const maximumAge = async () => (await readScope(scope)).maximumAge;
 
   const direct = { spec: "intents@1", kind: "plan", intents: intents("org:ore.com", "org:solana.org", "200"), payers: { fee: payer.address } };
   await signedEdit({ owner, payer, wallet, plan: direct, label: "edit the own scope: widen, set the age, narrow" });
@@ -1130,6 +1091,8 @@ async function editScope(owner, payer, wallet) {
   expect((await maximumAge()) === 250, "the relayed edit changed the maximum message age");
 }
 
+/// The setup creates a shared scope that the owner's key governs, and a wallet with its own scope.
+/// The wallet's first text follows the shared scope.
 async function scopedWallet(owner, payer) {
   const body = {
     owner: owner.address,
@@ -1146,7 +1109,8 @@ async function scopedWallet(owner, payer) {
   }
 
   await fund(setup.systemWallet, WALLET_FUNDS);
-  await listed(owner, setup, [setup.scope]);
+  await followScope(owner, payer, setup, setup.scope);
+  await listed(owner, setup);
   console.log(`the owner holds ${await balance(owner.address)} lamports after the setup`);
 
   console.log(
