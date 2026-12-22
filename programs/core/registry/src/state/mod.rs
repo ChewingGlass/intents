@@ -78,7 +78,7 @@ fn create<A: AccountInitialize>(view: &AccountView, payer: &Signer, space: usize
 pub(crate) fn close(view: &mut AccountView, recipient: &mut AccountView) -> Result<()> {
     require!(view.address() != recipient.address(), RegistryError::WrongAccount);
 
-    // allow-account-check: the handler closes an account that its accounts struct holds unchecked
+    // allow-account-check: Anchor closes only the account types that hold the data borrow
     let lamports = recipient.lamports().checked_add(view.lamports()).ok_or(ProgramError::ArithmeticOverflow)?;
     recipient.set_lamports(lamports);
     view.set_lamports(0);

@@ -1,16 +1,18 @@
 use anchor_lang::prelude::*;
+use intents_builder::account::{AddressOnly, Loaded};
 
 use super::VersionArgs;
 use crate::error::RegistryError;
 use crate::state::index::{self, Index, IndexAccount};
 use crate::state::organization::OrganizationV1;
+use crate::state::version::{self, AnyVersion};
 use crate::state::wire::{PodBool, SemverV1};
-use crate::state::{close, spec_address, stored_version, version};
+use crate::state::{close, spec_address, stored_version};
 
 /// Revokes a version: closes its account, which returns its rent to `recipient`, and marks its entry
 /// in the index removed. The entry stays, so the version cannot be published again. The head
-/// version stays until the head moves. The version account's kind follows the index, so it stays
-/// unchecked and a constraint reads it by that kind.
+/// version stays until the head moves. The version account's kind follows the index, so a constraint
+/// reads it by that kind.
 #[derive(Accounts)]
 // Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
 // warning.
@@ -23,9 +25,10 @@ pub struct Remove {
     #[account(mut, constraint = removable(&index, &_args.semver())? @ RegistryError::RemovesHead)]
     pub index: IndexAccount,
     #[account(mut, constraint = holds_version(&index, &version, &_args.semver())? @ RegistryError::WrongDocumentId)]
-    pub version: UncheckedAccount,
+    pub version: Loaded<Option<AnyVersion>>,
+    /// Receives the rent of the version account.
     #[account(mut)]
-    pub recipient: UncheckedAccount,
+    pub recipient: AddressOnly,
 }
 
 pub fn remove(ctx: &mut Context<Remove>, args: VersionArgs) -> Result<()> {
@@ -45,7 +48,7 @@ fn removable(index: &IndexAccount, version: &SemverV1) -> Result<bool> {
 }
 
 /// The version account holds the document of `version`, of the index's kind and id.
-fn holds_version(index: &IndexAccount, account: &UncheckedAccount, version: &SemverV1) -> Result<bool> {
+fn holds_version(index: &IndexAccount, account: &Loaded<Option<AnyVersion>>, version: &SemverV1) -> Result<bool> {
     let id = version::held_id(account, index.kind()?)?;
 
     Ok(id.publisher == spec_address(&index.organization)

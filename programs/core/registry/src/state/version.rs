@@ -2,6 +2,7 @@
 //! registry validated the document at `publish`, and a version account never changes.
 
 use anchor_lang::prelude::*;
+use intents_builder::account::AccountKind;
 use intents_spec::wire::{DocumentIdV1, DocumentKind, PodU16};
 use intents_spec::{Circuit, Implementation, Interface};
 
@@ -38,6 +39,17 @@ const _: () = assert!(core::mem::size_of::<InterfaceV1>() == core::mem::size_of:
 pub type InterfaceVersion = TailAccount<InterfaceV1>;
 pub type ImplementationVersion = TailAccount<ImplementationV1>;
 pub type CircuitVersion = TailAccount<CircuitV1>;
+
+/// A version account of any kind. The index of the version tells which kind it is.
+pub struct AnyVersion;
+
+impl AccountKind for AnyVersion {
+    fn matches(account: &AccountView) -> bool {
+        InterfaceVersion::load(*account).is_ok()
+            || ImplementationVersion::load(*account).is_ok()
+            || CircuitVersion::load(*account).is_ok()
+    }
+}
 
 /// The id that the version account of `kind` at `view` holds. `publish` validated its document.
 pub fn held_id(view: &AccountView, kind: DocumentKind) -> Result<DocumentIdV1> {

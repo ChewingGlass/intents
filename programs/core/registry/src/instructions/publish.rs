@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use intents_builder::account::{AddressOnly, Loaded};
 use intents_spec::values::message_coverage::unprinted_inputs;
 use intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind};
 use intents_spec::{check_minor_successor, template::unambiguous, Circuit, Implementation, Interface};
@@ -8,7 +9,7 @@ use crate::state::buffer::{BufferAccount, MAX_DOCUMENT_LEN};
 use crate::state::index::{self, Index, IndexAccount, InterfaceIndex, VersionEntryV1, VersionIndexV1};
 use crate::state::organization::OrganizationV1;
 use crate::state::tail::create_with_tail;
-use crate::state::version::{version_id, CircuitV1, ImplementationV1, InterfaceV1, InterfaceVersion};
+use crate::state::version::{version_id, AnyVersion, CircuitV1, ImplementationV1, InterfaceV1, InterfaceVersion};
 use crate::state::wire::{PodBool, PodU64, SemverV1};
 use crate::state::{created, spec_address, stored_version, MaybeCreated, ProgramHasher, INDEX_SEED};
 
@@ -30,16 +31,18 @@ pub struct Publish {
     pub buffer: BufferAccount,
     /// Receives the rent of the buffer.
     #[account(mut, address = buffer.authority @ RegistryError::WrongBuffer)]
-    pub buffer_writer: UncheckedAccount,
+    pub buffer_writer: AddressOnly,
+    /// Created here. A republish passes the account of the published version.
     #[account(mut)]
-    pub version: UncheckedAccount,
+    pub version: Loaded<Option<AnyVersion>>,
     pub interface_index: Option<InterfaceIndex>,
-    pub interface_version: Option<UncheckedAccount>,
+    /// An account that no program created belongs to a version that nobody published.
+    pub interface_version: Option<MaybeCreated<InterfaceVersion>>,
     pub system_program: Program<System>,
     /// For an interface, the version accounts of its live versions on each side of the new one in
     /// its major. The handler derives their addresses from the index.
-    pub lower_version: Option<UncheckedAccount>,
-    pub higher_version: Option<UncheckedAccount>,
+    pub lower_version: Option<InterfaceVersion>,
+    pub higher_version: Option<InterfaceVersion>,
 }
 
 /// The index that the document's kind and id derive.
@@ -103,13 +106,13 @@ fn check_unpublished(index: &Index<'_>, version: &SemverV1) -> Result<()> {
     Ok(())
 }
 
-/// The interface version account of `id`, which must be the account at `passed`.
-fn interface_version(id: &DocumentIdV1, passed: &UncheckedAccount) -> Result<InterfaceVersion> {
+/// Refuses an interface version account that is not the one of `id`.
+fn check_interface_version(id: &DocumentIdV1, passed: &InterfaceVersion) -> Result<()> {
     let seeds = intents_spec::version_seeds(DocumentKind::Interface, id).ok_or(RegistryError::WrongIndexKind)?;
     let (address, _) = anchor_lang::find_program_address(&seeds, &crate::ID);
     require!(address == *passed.address(), RegistryError::WrongAccount);
 
-    InterfaceVersion::load(*passed.account())
+    Ok(())
 }
 
 fn published_interface(version: &InterfaceVersion) -> Result<Interface<'_>> {
@@ -230,12 +233,12 @@ impl Publish {
         let higher = self.neighbour(target, neighbours.higher, self.higher_version.as_ref())?;
 
         if let Some(lower) = lower {
-            check_minor_successor(&published_interface(&lower)?, interface)
+            check_minor_successor(&published_interface(lower)?, interface)
                 .map_err(|_| RegistryError::IncompatibleVersion)?;
         }
 
         if let Some(higher) = higher {
-            check_minor_successor(interface, &published_interface(&higher)?)
+            check_minor_successor(interface, &published_interface(higher)?)
                 .map_err(|_| RegistryError::IncompatibleVersion)?;
         }
 
@@ -243,17 +246,18 @@ impl Publish {
     }
 
     /// The version account of `entry`, which must be the account at `passed`.
-    fn neighbour(
+    fn neighbour<'a>(
         &self,
         target: &Target,
         entry: Option<&VersionEntryV1>,
-        passed: Option<&UncheckedAccount>,
-    ) -> Result<Option<InterfaceVersion>> {
+        passed: Option<&'a InterfaceVersion>,
+    ) -> Result<Option<&'a InterfaceVersion>> {
         let Some(entry) = entry else { return Ok(None) };
         let passed = passed.ok_or(RegistryError::WrongAccount)?;
         let id = version_id(self.organization.address(), &target.name_hash, &entry.version);
+        check_interface_version(&id, passed)?;
 
-        interface_version(&id, passed).map(Some)
+        Ok(Some(passed))
     }
 
     /// The message prints each input that can change the transaction, and no two intents print the
@@ -261,7 +265,8 @@ impl Publish {
     /// keeps each input of an earlier one at its position, so the message prints the same there.
     fn check_message(&self, implementation: &Implementation<'_>) -> Result<()> {
         let passed = self.interface_version.as_ref().ok_or(RegistryError::WrongAccount)?;
-        let version = interface_version(implementation.implements(), passed)?;
+        let version = created(passed)?.ok_or(RegistryError::WrongAccount)?;
+        check_interface_version(implementation.implements(), &version)?;
         let interface = published_interface(&version)?;
 
         let bad = |_| RegistryError::BadDocument;
@@ -319,7 +324,7 @@ impl Publish {
         let [kind_seed, organization_seed, name_seed, major, minor, patch] = address_seeds;
         let signer_seeds: [&[u8]; 7] = [kind_seed, organization_seed, name_seed, major, minor, patch, &[bump]];
         let header = InterfaceV1 { version: *version, publish_slot: PodU64::from(publish_slot) };
-        let (view, payer, len) = (self.version.account(), &self.payer, document.len());
+        let (view, payer, len) = (&*self.version, &self.payer, document.len());
 
         match target.kind {
             DocumentKind::Interface => {
