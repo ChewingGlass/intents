@@ -39,7 +39,6 @@ pub fn is_own_label(label: &str) -> bool {
 }
 pub const MAX_LABEL_LEN: usize = 30;
 pub const MAX_KIND_LEN: usize = 31;
-pub const MAX_KINDS: usize = 255;
 
 /// The fixed part. `owner` and `name_hash` are the seeds after `LABELS_SEED`. A user's book has
 /// the user as both owner and authority, and the SHA-256 of the empty name.

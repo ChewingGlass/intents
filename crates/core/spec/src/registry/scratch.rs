@@ -1,8 +1,6 @@
-//! The registry's intent scratch account (`IntentScratchV1`). A begin call of the registry creates it
-//! at the PDA of [`INTENT_SCRATCH_SEED`] and the fee payer, or at a new account that signs. The begin
-//! call refuses an account that a begin call of the same slot wrote, so the bytes always come from
-//! that call. It closes one from an earlier slot to its payer, because no transaction spans two
-//! slots. `end_intent` evaluates the guards and closes the account to the payer.
+//! The registry's intent scratch account (`IntentScratchV1`). `begin_inner_intent` creates it at a new
+//! account that signs, so the bytes always come from that call. `end_intent` evaluates the guards and
+//! closes the account to the payer.
 //!
 //! allow-verbose: the registry writes this layout, and a program that runs an intent by CPI reads it.
 //! After the 8-byte discriminator come the fixed part [`IntentScratchHeaderV1`], the guards
@@ -16,8 +14,6 @@ use crate::wire::region::Cursor;
 use crate::wire::Reserved;
 use crate::{Address, SpecError};
 
-/// The seed of the fee payer's scratch account, before the payer's address.
-pub const INTENT_SCRATCH_SEED: &[u8] = b"intent_scratch";
 /// The first 8 bytes of the SHA-256 of `account:IntentScratchV1`, as Anchor writes it.
 pub const INTENT_SCRATCH_DISCRIMINATOR: [u8; 8] = [214, 27, 217, 193, 42, 173, 93, 57];
 pub const INTENT_SCRATCH_VERSION: u8 = 1;

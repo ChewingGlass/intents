@@ -10,7 +10,6 @@ use super::{MAX_MINTS, MAX_TIMINGS, VERSION};
 use crate::code::{MintMode, MintModeCode};
 
 pub const CONFIG_TAG: &[u8; 8] = b"GrdCfgV1";
-pub const CONFIG_LEN: usize = 8 + core::mem::size_of::<ConfigV1>();
 
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq, Pod, Zeroable)]
@@ -24,7 +23,6 @@ pub struct MintRule {
 
 impl MintRule {
     pub const AMOUNT: MintModeCode = MintModeCode::new(MintMode::Amount);
-    pub const PERCENT: MintModeCode = MintModeCode::new(MintMode::Percent);
 
     pub fn validates(&self) -> bool {
         self.reserved == [0; 3]

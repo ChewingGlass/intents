@@ -296,16 +296,7 @@ pub(crate) fn instruction(name: &str, args: &[&[u8]], accounts: Vec<Meta>) -> Re
 
 /// The Anchor discriminator of the instruction `name`: the first 8 bytes of `sha256("global:<name>")`.
 pub fn instruction_discriminator(name: &str) -> [u8; 8] {
-    anchor_discriminator(&format!("global:{name}"))
-}
-
-/// The Anchor discriminator of the account type `name`: the first 8 bytes of `sha256("account:<name>")`.
-pub fn account_discriminator(name: &str) -> [u8; 8] {
-    anchor_discriminator(&format!("account:{name}"))
-}
-
-fn anchor_discriminator(preimage: &str) -> [u8; 8] {
-    let digest: [u8; 32] = Sha256::digest(preimage.as_bytes()).into();
+    let digest: [u8; 32] = Sha256::digest(format!("global:{name}").as_bytes()).into();
     let [a, b, c, d, e, f, g, h, ..] = digest;
 
     [a, b, c, d, e, f, g, h]

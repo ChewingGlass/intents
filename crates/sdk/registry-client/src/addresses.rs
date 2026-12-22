@@ -3,7 +3,6 @@
 
 use sha2::{Digest as _, Sha256};
 
-use intents_spec::registry::scratch::INTENT_SCRATCH_SEED;
 use intents_spec::registry::{BUFFER_SEED, CONFIG_SEED, INDEX_SEED, ORGANIZATION_SEED};
 use intents_spec::wire::{DocumentIdV1, DocumentKind, SemverV1};
 use intents_spec::Address;
@@ -59,11 +58,6 @@ pub fn version_address(
 
 pub fn buffer_address(writer: &Address, buffer_id: u32) -> Result<Address, RegistryError> {
     find(&[BUFFER_SEED, &writer.0, &buffer_id.to_le_bytes()])
-}
-
-/// The intent scratch account of `payer`, which a begin call creates and `end_intent` closes.
-pub fn scratch_address(payer: &Address) -> Result<Address, RegistryError> {
-    find(&[INTENT_SCRATCH_SEED, &payer.0])
 }
 
 fn find(seeds: &[&[u8]]) -> Result<Address, RegistryError> {
