@@ -12,6 +12,7 @@ mod check_render;
 mod client;
 mod closing;
 mod configuration;
+mod empty_signer;
 mod execute;
 mod fixture;
 mod flows;

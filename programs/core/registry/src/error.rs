@@ -70,7 +70,7 @@ pub enum RegistryError {
     WrongReplacement,
     #[msg("A postcondition of the intent does not hold after its instructions")]
     PostconditionFailed,
-    #[msg("A built instruction names a signer that is no payer, no signer input, and no builder account")]
+    #[msg("A built instruction names a signer that is no payer and no signer input")]
     UnexpectedSigner,
     #[msg("The intent's message does not render: an account is missing, or the text is not printable")]
     BadMessage,
@@ -172,4 +172,6 @@ pub enum RegistryError {
     ChainSourceUnmeasured,
     #[msg("The step does not limit the outflow of the amount to the owner and the mint of the output")]
     ChainSinkMismatch,
+    #[msg("An input that the interface declares a new account names a wallet, a payer, or an account that exists")]
+    NotNewAccount,
 }

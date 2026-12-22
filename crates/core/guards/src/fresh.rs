@@ -50,8 +50,7 @@ impl GuardInputs<'_> {
     }
 
     /// The guards of the accounts that hold nothing before the span, other than an inflow's new
-    /// account, whose own guard pins its owner, and a signing System account, whose frame guard
-    /// keeps it a System account. A blank token account of a kept key keeps that owner.
+    /// account, whose own guard pins its owner. A blank token account of a kept key keeps that owner.
     pub(crate) fn write_fresh_guards(
         &self,
         snapshot: &mut Snapshot,
@@ -64,9 +63,7 @@ impl GuardInputs<'_> {
 
         for (account, state) in fresh {
             let kept_owner = match *state {
-                AccountState::Absent => None,
-                AccountState::Wallet if self.signers.contains(&account.address) => continue,
-                AccountState::Wallet => None,
+                AccountState::Absent | AccountState::Wallet => None,
                 AccountState::Token { blank: true } => {
                     key_at(account.data, offset(OWNER.start)).filter(|owner| self.owners.contains(owner))
                 }

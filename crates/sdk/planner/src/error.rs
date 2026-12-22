@@ -89,8 +89,10 @@ pub enum PlanError {
     /// The book is not the list of the empty name of an account that signs, so its labels could be
     /// another party's.
     NotTheSignersBook(intents_spec::Address),
-    /// A signer is no payer, no signer input, and no account that a builder signs for.
+    /// A signer is no payer and no signer input.
     UnknownSigner(intents_spec::Address),
+    /// The input with this name is declared a new account, and it pays or its account exists.
+    NotNewAccount(String),
     /// A build names the fee payer as a signer, and the fee payer does not sign the intent.
     PayerSigner(intents_spec::Address),
     /// The result of the final simulation does not hold one account for each that it observes.
@@ -252,6 +254,9 @@ impl fmt::Display for PlanError {
             Self::OutOfOrder => f.write_str("the planner steps ran out of order"),
             Self::CheckFailed(check) => write!(f, "the simulation breaks a guarantee: {check}"),
             Self::UnknownSigner(address) => write!(f, "{} signs, and no role names it", base58(address)),
+            Self::NotNewAccount(name) => {
+                write!(f, "the input `{name}` takes a new account, and it names an account that exists or a payer")
+            }
             Self::PayerSigner(address) => {
                 write!(f, "a build names the fee payer {} as a signer, and it does not sign the intent", base58(address))
             }

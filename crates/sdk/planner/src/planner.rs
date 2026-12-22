@@ -41,8 +41,8 @@ pub struct PlanRequest<'a> {
     /// person chose. No message prints them (`DESIGN.md`, 4.5).
     pub display_names: &'a [intents_render::Name],
     pub delivery: Delivery,
-    /// The account whose scope governs the `execute`. Without one, the first step's first signer
-    /// input that pays nothing and existed.
+    /// The account whose scope governs the `execute`. Without one, the first step's first authority
+    /// input that pays nothing.
     pub principal: Option<Address>,
     /// The start of the signed text's validity window, which `execute` carries for a check.
     pub issued_at: u64,

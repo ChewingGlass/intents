@@ -85,7 +85,7 @@ pub use chain::{AccountData, Chain, NoAccounts};
 pub use chained::LandedIncrease;
 #[cfg(not(target_os = "solana"))]
 pub use compute::Computed;
-pub use conditions::{Condition, PresentSigner};
+pub use conditions::{Condition, PresentSigner, SignerKind};
 pub use documents::Checked;
 pub use error::EngineError;
 pub use instructions::{BuiltAccount, BuiltInstruction, Instructions};

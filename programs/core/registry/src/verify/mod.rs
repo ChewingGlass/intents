@@ -30,7 +30,7 @@ mod text;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_engine::{EngineError, Payers, Recipe, Resolution};
+use intents_engine::{EngineError, Payers, PresentSigner, Recipe, Resolution};
 use intents_spec::{Address as SpecAddress, RecipeKind};
 
 use crate::error::RegistryError;
@@ -57,9 +57,13 @@ impl PayerAddresses {
     }
 }
 
-/// The address of each signer input that the intent holds.
-fn signer_inputs(recipe: &Recipe<'_>) -> Result<Vec<SpecAddress>> {
-    recipe.present_signer_inputs().map_err(refused)?.map(|owner| owner.map_err(refused)).collect()
+/// Each signer input that the intent holds.
+fn present_signers(recipe: &Recipe<'_>) -> Result<Vec<PresentSigner>> {
+    recipe.present_signers().map_err(refused)?.map(|signer| signer.map_err(refused)).collect()
+}
+
+fn signer_addresses(signers: &[PresentSigner]) -> Vec<SpecAddress> {
+    signers.iter().map(|signer| signer.address).collect()
 }
 
 fn recipe_kind(recipe: &Recipe<'_>) -> Result<RecipeKind> {

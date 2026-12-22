@@ -255,7 +255,7 @@ mod tests {
             named_atas: Vec::new(),
             payers: Payers { fee: &PAYER, rent: &PAYER },
             rent_cap: 0,
-            signers: &[],
+            framed: Vec::new(),
             kinds: Vec::new(),
         };
         inputs.snapshot(Scope::Every)?.holds(after)

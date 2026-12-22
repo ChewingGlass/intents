@@ -29,7 +29,7 @@ use crate::verify::registry::ApprovedRecipe;
 use crate::verify::span::{self, SpanInstruction, SpanRules};
 use crate::verify::step::{check_signer_inputs, step_accounts, LoadedStep};
 use crate::verify::text::{self, RenderedStep, StepPart};
-use crate::verify::{recipe_kind, refused, resolve, scope, signer_inputs, PayerAddresses};
+use crate::verify::{present_signers, recipe_kind, refused, resolve, scope, signer_addresses, PayerAddresses};
 
 /// The System program's `Transfer` instruction index, which starts its data.
 const TRANSFER: [u8; 4] = [2, 0, 0, 0];
@@ -155,12 +155,12 @@ impl DirectOp<'_> {
         let chain = PassedAccounts::borrow(loaded.chain)?;
         resolve(&mut recipe, &chain)?;
 
-        let signer_inputs = signer_inputs(&recipe)?;
-        let signers = [self.principal, self.authority];
-        check_signer_inputs(&signer_inputs, &signers, |address| find(self.passed, address))?;
+        let signers = present_signers(&recipe)?;
+        check_signer_inputs(&signers, &[self.principal, self.authority], |address| find(self.passed, address))?;
         scope::check(Some(self.scope), &recipe, ChainedMask::NONE)?;
         refuse_nested(&recipe, self.step.outputs)?;
 
+        let signer_inputs = signer_addresses(&signers);
         let source = BuildSource {
             chain: &chain,
             step: self.step,

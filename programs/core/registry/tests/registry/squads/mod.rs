@@ -19,7 +19,7 @@ mod labels;
 mod lookalike;
 mod lookup;
 mod measure;
-mod new_account;
+pub(crate) mod new_account;
 mod propose;
 mod raw_batch;
 mod release;

@@ -1654,7 +1654,7 @@
     {
       "code": 6034,
       "name": "UnexpectedSigner",
-      "msg": "A built instruction names a signer that is no payer, no signer input, and no builder account"
+      "msg": "A built instruction names a signer that is no payer and no signer input"
     },
     {
       "code": 6035,
@@ -1900,6 +1900,11 @@
       "code": 6083,
       "name": "ChainSinkMismatch",
       "msg": "The step does not limit the outflow of the amount to the owner and the mint of the output"
+    },
+    {
+      "code": 6084,
+      "name": "NotNewAccount",
+      "msg": "An input that the interface declares a new account names a wallet, a payer, or an account that exists"
     }
   ],
   "types": [

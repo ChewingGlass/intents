@@ -168,8 +168,8 @@ fn a_cancel_runs_under_a_frozen_empty_scope() {
     scope.create(&mut setup, vec![], 300).unwrap();
     scope.change(&mut setup, ScopeUpdate::SetLock(u8::from(ScopeLock::Frozen)), &scope.admin).unwrap();
     install(&mut setup, Keypair::new(), scope.key).unwrap();
-    let unsent = sol_text(&mut setup, None);
-    let refused = send_expired(&mut setup, &unsent).unwrap_err();
+    let source = setup.wallet.system_address();
+    let refused = setup.plan("system.token.transfer", source, Address::default(), SOL).unwrap_err();
     assert!(refused.is(RegistryError::OutOfScope), "{refused}");
     let before = main_nonce(&setup.svm, &setup.wallet.address()).unwrap();
 

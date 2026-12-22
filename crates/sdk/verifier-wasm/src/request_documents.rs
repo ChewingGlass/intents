@@ -1,5 +1,5 @@
 use intents_compiler::{Catalog, IdRange};
-use intents_engine::{Payers, Recipe};
+use intents_engine::{Payers, PresentSigner, Recipe};
 use intents_planner::{json::base58, unmeasured_inputs};
 use intents_registry_client::{
     organization_address, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
@@ -132,15 +132,14 @@ pub(crate) struct RequestedIntent {
 }
 
 impl RequestedIntent {
-    /// The addresses that the intent names as its signer inputs.
-    pub(crate) fn signer_inputs(&self, input: &Input, payers: Payers<'_>) -> Result<Vec<Address>, String> {
+    pub(crate) fn signer_inputs(&self, input: &Input, payers: Payers<'_>) -> Result<Vec<PresentSigner>, String> {
         let versions = VersionAddresses::for_intent(&Intent::parse(&self.bytes).map_err(error)?)?;
         let documents = versions.documents(input)?;
         let unmeasured = unmeasured_inputs(&self.chained);
         let recipe =
             Recipe::parse_unmeasured(documents.interface, documents.implementation, &self.bytes, payers, unmeasured)
                 .map_err(error)?;
-        let signers = recipe.present_signer_inputs().map_err(error)?;
+        let signers = recipe.present_signers().map_err(error)?;
 
         signers.collect::<Result<_, _>>().map_err(error)
     }

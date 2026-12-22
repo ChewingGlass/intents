@@ -10,7 +10,7 @@ use intents_spec::AccountRole;
 use registry::RegistryError;
 
 use crate::client::system_program;
-use crate::intents::{implementation_accounts, publish_transfer, spec_address, system_transfer, Published};
+use crate::intents::{implementation_accounts, publish_intent, spec_address, system_transfer, Published};
 use crate::svm::{failure, funded, send_plan, svm, units_consumed, Failure, SOL};
 use crate::token::{associated_token_account, set_mint, set_token_account, token_amount};
 use crate::vector::own_scope;
@@ -276,8 +276,12 @@ pub struct Transfer {
 
 impl Transfer {
     pub fn new(implementation: &'static str) -> Result<Self, Failure> {
+        Self::of(definitions::TOKEN_TRANSFER, implementation)
+    }
+
+    pub fn of(interface: &'static str, implementation: &'static str) -> Result<Self, Failure> {
         let mut svm = svm()?;
-        let published = publish_transfer(&mut svm, implementation, true)?;
+        let published = publish_intent(&mut svm, interface, implementation, true)?;
         let fee_payer = funded(&mut svm, SOL)?;
         let from = funded(&mut svm, 10 * SOL)?;
 
@@ -521,7 +525,7 @@ fn a_remote_step_runs_its_supplied_instructions_under_the_postconditions() {
     assert_eq!(setup.svm.get_account(&setup.to.pubkey()).map(|account| account.lamports), Some(SOL));
 }
 
-/// A built signer must be a signer input, a payer, or a fresh account. The recipient signs the
+/// A built signer must be a signer input or a payer. The recipient signs the
 /// transaction, and the intent does not name it as a signer.
 #[test]
 fn a_step_refuses_a_built_signer_that_is_no_signer_input() {

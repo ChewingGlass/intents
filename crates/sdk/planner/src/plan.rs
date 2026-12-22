@@ -2,7 +2,7 @@ use core::ops::Range;
 use intents_spec::invocation::execute_args::ChainedInputV1;
 use intents_spec::{Address, Index, ValueRef};
 
-use intents_engine::{Chain, Recipe};
+use intents_engine::{Chain, Recipe, SignerKind};
 
 use intents_render::{base58, network_name, sol, ChainedText, MessagePart, Values};
 
@@ -119,8 +119,7 @@ pub(crate) fn kept_outputs(interface: &intents_spec::Interface<'_>, outputs: &[u
 pub struct SignerInput {
     pub name: String,
     pub address: Address,
-    /// The account held lamports or data before the transaction.
-    pub existed: bool,
+    pub kind: SignerKind,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -285,11 +284,12 @@ fn with_checked_line(part: MessagePart, checked: &str) -> MessagePart {
     MessagePart { details, ..part }
 }
 
-/// Each present signer input of the interface, in order, with the state of its account in `chain`
-/// before the segment.
+/// Each present signer input of the interface, in order. `execute` refuses a declared new account
+/// that pays or that holds lamports or data before the segment, so the plan does too.
 pub(crate) fn signer_inputs<C: Chain>(values: &Values<'_, '_, C>) -> Result<Vec<SignerInput>, PlanError> {
     let interface = values.recipe.interface();
     let inputs = interface.inputs()?;
+    let payers = values.recipe.payers();
 
     values
         .recipe
@@ -297,17 +297,21 @@ pub(crate) fn signer_inputs<C: Chain>(values: &Values<'_, '_, C>) -> Result<Vec<
         .map(|signer| {
             let signer = signer?;
             let input = inputs.get(usize::from(signer.index)).ok_or(PlanError::Unresolved)?;
-            let account = values.chain.account(&signer.address);
-            let existed = account.is_some_and(|account| account.holds_lamports_or_data());
             let name = String::from_utf8_lossy(interface.text(input.name)?).into_owned();
+            let account = values.chain.account(&signer.address);
+            let exists = account.is_some_and(|account| account.holds_lamports_or_data());
 
-            Ok(SignerInput { name, address: signer.address, existed })
+            if signer.kind == SignerKind::NewAccount && (exists || payers.pays(&signer.address)) {
+                return Err(PlanError::NotNewAccount(name));
+            }
+
+            Ok(SignerInput { name, address: signer.address, kind: signer.kind })
         })
         .collect()
 }
 
-/// Why each signer signs. A signer that is no payer, no signer input, and no builder account
-/// has no reason to sign, so the plan refuses it.
+/// Why each signer signs. A signer that is no payer and no signer input has no reason to sign, so the
+/// plan refuses it, unless a provider signed its own transaction.
 pub(crate) fn signatures<C: Chain>(
     values: &Values<'_, '_, C>,
     transaction: &Transaction,
@@ -330,8 +334,7 @@ pub(crate) fn signatures<C: Chain>(
                 Some((_, input)) => {
                     SignerRole::Input(String::from_utf8_lossy(values.recipe.interface().text(input.name)?).into_owned())
                 }
-                None if built.signers.contains(&address) && built.frozen.is_some() => SignerRole::Provider,
-                None if built.signers.contains(&address) => SignerRole::Builder,
+                None if built.signers.contains(&address) => SignerRole::Provider,
                 None => return Err(PlanError::UnknownSigner(address)),
             };
 

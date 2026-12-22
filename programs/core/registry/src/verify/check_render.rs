@@ -22,7 +22,7 @@ use crate::verify::registry::ApprovedRecipe;
 use crate::verify::span;
 use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
 use crate::verify::text::{self, RenderedStep, StepPart};
-use crate::verify::{resolve, scope, signer_inputs, PayerAddresses};
+use crate::verify::{present_signers, resolve, scope, PayerAddresses};
 
 pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Result<()> {
     let call = ExecuteCall::parse(passed, args.calls)?;
@@ -118,7 +118,7 @@ impl RenderedBundle<'_> {
         let ApprovedRecipe { mut recipe, .. } = loaded.recipe(step, payers.borrow(), Runs::Execute, unmeasured)?;
 
         resolve(&mut recipe, &PassedAccounts::borrow(loaded.chain)?)?;
-        check_signer_inputs(&signer_inputs(&recipe)?, &[*self.principal], |address| self.lookup.view(address))?;
+        check_signer_inputs(&present_signers(&recipe)?, &[*self.principal], |address| self.lookup.view(address))?;
         scope::check(Some(self.scope), &recipe, unmeasured)?;
         chained_inputs.check_sinks(&recipe, step.outputs)?;
 

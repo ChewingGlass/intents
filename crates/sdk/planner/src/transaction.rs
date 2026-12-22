@@ -166,20 +166,17 @@ pub enum SignerRole {
     RentPayer,
     /// A signer input of the interface, by name.
     Input(String),
-    /// A new account that a builder asked the plan's signer to sign for.
-    Builder,
     /// An account that the provider of a remote transaction signed for already.
     Provider,
 }
 
 impl SignerRole {
-    /// The role as the plan JSON writes it: `payer:fee`, `payer:rent`, `input:<name>`, or `builder`.
+    /// The role as the plan JSON writes it: `payer:fee`, `payer:rent`, `input:<name>`, or `provider`.
     pub fn as_text(&self) -> String {
         match self {
             Self::FeePayer => "payer:fee".to_owned(),
             Self::RentPayer => "payer:rent".to_owned(),
             Self::Input(name) => format!("input:{name}"),
-            Self::Builder => "builder".to_owned(),
             Self::Provider => "provider".to_owned(),
         }
     }
