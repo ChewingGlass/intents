@@ -80,7 +80,7 @@ struct RegistryFixture {
 fn registry_fixture(intent: &Value) -> RegistryFixture {
     let mut expected = intent.clone();
     expected["inputs"]["amount"] = json!("1500000000");
-    let source = crate::request_documents::intent_source(&expected).unwrap().to_string();
+    let source = intent_source(&expected).to_string();
     let catalog = catalog();
     let compiled = catalog.compile_intent(&source).unwrap();
     let versions = VersionAddresses::for_intent(&Intent::parse(&compiled.bytes).unwrap()).unwrap();

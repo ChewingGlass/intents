@@ -268,6 +268,8 @@ fn decode(printed: &Printed, base: BaseType, decimals: Option<u8>, book: &Book) 
             items.iter().map(|item| decode(item, base, decimals, book)).collect::<Option<_>>().map(Read::List)
         }
         Printed::Block(text) => Some(Read::Text(text.clone())),
+        // A sample is one intent, so no input reads another step.
+        Printed::Chained { .. } => None,
         Printed::Named { address, .. } => from_base58(address).map(Read::Address),
         Printed::Quoted(text) => decode_quoted(text, base, book),
         Printed::Token(token) => decode_token(token, base, decimals, book),

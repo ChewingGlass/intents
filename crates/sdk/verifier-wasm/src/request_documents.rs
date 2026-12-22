@@ -1,13 +1,17 @@
 use intents_compiler::{Catalog, IdRange};
+use intents_engine::{Payers, Recipe};
+use intents_planner::{json::base58, unmeasured_inputs};
 use intents_registry_client::{
     organization_address, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
 };
 use intents_spec::{
+    invocation::execute_args::ChainedInputV1,
     wire::{DocumentIdV1, DocumentKind},
     Address, BaseType, Intent, Interface, REGISTRY_PROGRAM,
 };
 use serde_json::{json, Value};
 
+use crate::amounts::{base_unit_request, AmountReview};
 use crate::review::text;
 use crate::Input;
 
@@ -114,30 +118,105 @@ pub(crate) fn nested_request<'a>(
     Ok(Some(NestedRequest { expected, intent, versions }))
 }
 
-pub(crate) fn intent_source(expected: &Value) -> Result<Value, String> {
-    let mut command = expected.as_object().cloned().ok_or("the request has no intent")?;
-    command.insert("spec".to_owned(), json!("intents@1"));
-    command.insert("kind".to_owned(), json!("intent"));
+/// What the transaction and the documents answer to a request.
+pub(crate) enum Bound<T> {
+    /// The review needs these accounts first.
+    Fetch(Vec<Address>),
+    Known(T),
+}
+
+/// An intent of the request in binary form, with every private input.
+pub(crate) struct RequestedIntent {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) chained: Vec<ChainedInputV1>,
+}
+
+impl RequestedIntent {
+    /// The addresses that the intent names as its signer inputs.
+    pub(crate) fn signer_inputs(&self, input: &Input, payers: Payers<'_>) -> Result<Vec<Address>, String> {
+        let versions = VersionAddresses::for_intent(&Intent::parse(&self.bytes).map_err(error)?)?;
+        let documents = versions.documents(input)?;
+        let unmeasured = unmeasured_inputs(&self.chained);
+        let recipe =
+            Recipe::parse_unmeasured(documents.interface, documents.implementation, &self.bytes, payers, unmeasured)
+                .map_err(error)?;
+        let signers = recipe.present_signer_inputs().map_err(error)?;
+
+        signers.collect::<Result<_, _>>().map_err(error)
+    }
+}
+
+/// Compiles the requested `intents` against the versions that the intents of the transaction,
+/// `passed`, name. They compile as one plan, because an intent can read an output of an earlier one.
+pub(crate) fn compile_requested(
+    input: &Input,
+    intents: &[&Value],
+    passed: &[&[u8]],
+    payers: Payers<'_>,
+) -> Result<Bound<Vec<RequestedIntent>>, String> {
+    let mut catalog = Catalog::default();
+
+    for (requested, passed) in intents.iter().zip(passed) {
+        catalog = match bind_intent(input, catalog, requested, passed)? {
+            Bound::Fetch(addresses) => return Ok(Bound::Fetch(addresses)),
+            Bound::Known(catalog) => catalog,
+        };
+    }
+
+    let commands = intents.iter().map(|intent| command(intent)).collect::<Result<Vec<_>, _>>()?;
+    let mut plan = match base_unit_request(input, &catalog, &plan_source(&commands, payers), payers)? {
+        AmountReview::Fetch(addresses) => return Ok(Bound::Fetch(addresses)),
+        AmountReview::Request(plan) => plan,
+    };
+    intents_check_call::set_stated_signers(&catalog, &mut plan)?;
+    let source = plan.to_string();
+    let compiled = catalog.compile_plan(&source).map_err(|report| report.render("the requested command", &source))?;
+
+    Ok(Bound::Known(
+        compiled
+            .intents
+            .into_iter()
+            .map(|intent| RequestedIntent { bytes: intent.bytes, chained: intent.chained })
+            .collect(),
+    ))
+}
+
+/// Adds the documents that `passed` and its stated intent name, when they are the requested ones.
+fn bind_intent(input: &Input, catalog: Catalog, requested: &Value, passed: &[u8]) -> Result<Bound<Catalog>, String> {
+    let intent = Intent::parse(passed).map_err(error)?;
+    let versions = VersionAddresses::for_intent(&intent)?;
+    let missing = input.missing(versions.all());
+    if !missing.is_empty() {
+        return Ok(Bound::Fetch(missing));
+    }
+
+    let documents = versions.documents(input)?;
+    let interface = Interface::parse(documents.interface).map_err(error)?;
+    let catalog = documents.bind_request(catalog, &intent, requested)?;
+    let Some(nested) = nested_request(&interface, &intent, requested)? else { return Ok(Bound::Known(catalog)) };
+    let missing = input.missing(nested.versions.all());
+    if !missing.is_empty() {
+        return Ok(Bound::Fetch(missing));
+    }
+
+    nested.versions.documents(input)?.bind_request(catalog, &nested.intent, nested.expected).map(Bound::Known)
+}
+
+/// The intent alone. `storedExecutes` is a field of the review, which `compile_plan` does not know.
+fn command(requested: &Value) -> Result<Value, String> {
+    let mut command = requested.as_object().cloned().ok_or("the request has no intent")?;
     command.remove("storedExecutes");
 
     Ok(Value::Object(command))
 }
 
-pub(crate) fn match_compiled(catalog: &Catalog, expected: Value, bytes: &[u8]) -> Result<(), String> {
-    if compile_requested(catalog, expected)? != bytes {
-        return Err("the transaction changes the requested intent's inputs or options".to_owned());
-    }
-
-    Ok(())
-}
-
-pub(crate) fn compile_requested(catalog: &Catalog, expected: Value) -> Result<Vec<u8>, String> {
-    let mut plan = json!({ "intents": [expected] });
-    intents_check_call::set_stated_signers(catalog, &mut plan)?;
-    let source = intent_source(plan.pointer("/intents/0").ok_or("the request has no intent")?)?.to_string();
-    let compiled = catalog.compile_intent(&source).map_err(|report| report.render("the requested command", &source))?;
-
-    Ok(compiled.bytes)
+pub(crate) fn plan_source(intents: &[Value], payers: Payers<'_>) -> Value {
+    json!({
+        "spec": "intents@1",
+        "kind": "plan",
+        "payers": { "fee": base58(payers.fee), "rent": base58(payers.rent) },
+        "intents": intents,
+    })
 }
 
 pub(crate) fn error(error: impl std::fmt::Display) -> String {

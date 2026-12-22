@@ -1,6 +1,5 @@
 use base64::Engine as _;
-use intents_compiler::Catalog;
-use intents_engine::{blank_private_inputs, Payers, Recipe};
+use intents_engine::{blank_private_inputs, Payers};
 use intents_planner::{
     json::{base58, from_base58, from_hex},
     passed_steps, Instruction, PassedStep, REGISTRY_PROGRAM,
@@ -8,8 +7,7 @@ use intents_planner::{
 use intents_spec::{Address, Implementation, Intent, Interface, EXECUTE};
 use serde_json::{json, Value};
 
-use crate::amounts::{base_unit_request, AmountReview};
-use crate::request_documents::{compile_requested, error, nested_request, VersionAddresses};
+use crate::request_documents::{compile_requested, error, nested_request, Bound, RequestedIntent, VersionAddresses};
 use crate::review::{address, Review};
 use crate::verification::{verify_decoded, Decoded, Step};
 use crate::Input;
@@ -30,13 +28,12 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
         return Err("the transaction header requires an unrelated signer".to_owned());
     }
 
-    let executes = decoded.transaction.instructions.iter().filter(|ix| is_execute(ix));
-    let steps = executes.map(passed_steps).collect::<Result<Vec<_>, _>>().map_err(error)?;
-    let steps: Vec<PassedStep<'_>> = steps.into_iter().flatten().collect();
+    // A step reads another step by its position in one `execute`, so the positions in the request
+    // and in the transaction must be the same.
+    let executes: Vec<&Instruction> = decoded.transaction.instructions.iter().filter(|ix| is_execute(ix)).collect();
+    let [execute] = executes.as_slice() else { return Err("the transaction is not one checked `execute`".to_owned()) };
+    let steps = passed_steps(execute).map_err(error)?;
     let expected = plan.get("intents").and_then(Value::as_array).ok_or("the request has no intents")?;
-    if steps.is_empty() {
-        return Err("the transaction has no checked intents".to_owned());
-    }
 
     let book = plan
         .get("labels")
@@ -46,16 +43,18 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
         return Err("the transaction has another number of checked intents".to_owned());
     }
 
-    let mut known = Vec::new();
+    let passed: Vec<&[u8]> = steps.iter().map(|step| step.intent).collect();
+    let requested = match compile_requested(input, &expected.iter().collect::<Vec<_>>(), &passed, payers)? {
+        Bound::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
+        Bound::Known(requested) => requested,
+    };
 
-    for (step, expected) in steps.iter().zip(expected) {
-        match bind(input, step, expected, payers)? {
-            Binding::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
-            Binding::Known(whole) => known.push(whole),
-        }
+    for ((step, whole), expected) in steps.iter().zip(&requested).zip(expected) {
+        check_step(input, step, whole, expected, payers)?;
     }
 
-    let allowed = requested_signers(input, &known, payers)?;
+    let allowed = requested_signers(input, &requested, payers)?;
+    let known: Vec<Vec<u8>> = requested.into_iter().map(|whole| whole.bytes).collect();
 
     match verify_decoded(input, decoded, &known, book.as_ref()).map_err(error)? {
         Step::Fetch(addresses) => Ok(Review::Fetch(addresses)),
@@ -108,15 +107,11 @@ impl PaymentPolicy {
     }
 }
 
-fn requested_signers(input: &Input, known: &[Vec<u8>], payers: Payers<'_>) -> Result<Vec<Address>, String> {
+fn requested_signers(input: &Input, requested: &[RequestedIntent], payers: Payers<'_>) -> Result<Vec<Address>, String> {
     let mut allowed = vec![*payers.fee, *payers.rent];
 
-    for bytes in known {
-        let intent = Intent::parse(bytes).map_err(error)?;
-        let documents = VersionAddresses::for_intent(&intent)?.documents(input)?;
-        let recipe = Recipe::parse(documents.interface, documents.implementation, bytes, payers).map_err(error)?;
-        let signers = recipe.present_signer_inputs().map_err(error)?.collect::<Result<Vec<_>, _>>().map_err(error)?;
-        allowed.extend(signers);
+    for whole in requested {
+        allowed.extend(whole.signer_inputs(input, payers)?);
     }
 
     Ok(allowed)
@@ -126,23 +121,28 @@ fn is_execute(instruction: &Instruction) -> bool {
     instruction.program == REGISTRY_PROGRAM && instruction.data.starts_with(&EXECUTE)
 }
 
-pub(crate) enum Binding {
-    Fetch(Vec<intents_spec::Address>),
-    Known(Vec<u8>),
-}
-
-fn bind(input: &Input, step: &PassedStep<'_>, expected: &Value, payers: Payers<'_>) -> Result<Binding, String> {
+/// Requires that `step` holds the requested intent, with its private inputs blanked.
+fn check_step(
+    input: &Input,
+    step: &PassedStep<'_>,
+    whole: &RequestedIntent,
+    expected: &Value,
+    payers: Payers<'_>,
+) -> Result<(), String> {
     if step.rent_payer != *payers.rent {
         return Err("the transaction has another rent payer".to_owned());
     }
 
-    let bound = whole_request(input, step.intent, expected, payers)?;
-
-    if matches!(bound, Binding::Known(_)) {
-        check_stored_executes(input, step, expected)?;
+    let documents = VersionAddresses::for_intent(&Intent::parse(step.intent).map_err(error)?)?.documents(input)?;
+    let interface = Interface::parse(documents.interface).map_err(error)?;
+    let implementation = Implementation::parse(documents.implementation).map_err(error)?;
+    let mut compared = whole.bytes.clone();
+    blank_private_inputs(&mut compared, &interface, &implementation).map_err(error)?;
+    if compared != step.intent || whole.chained != step.chained {
+        return Err("the transaction changes the requested intent inputs or options".to_owned());
     }
 
-    Ok(bound)
+    check_stored_executes(input, step, expected)
 }
 
 /// A vote approves only the stored `execute`s that the request names. `verify_decoded` compares the
@@ -166,62 +166,4 @@ fn check_stored_executes(input: &Input, step: &PassedStep<'_>, expected: &Value)
     }
 
     Ok(())
-}
-
-pub(crate) fn whole_request(
-    input: &Input,
-    bytes: &[u8],
-    expected: &Value,
-    payers: Payers<'_>,
-) -> Result<Binding, String> {
-    let intent = Intent::parse(bytes).map_err(error)?;
-    let versions = VersionAddresses::for_intent(&intent)?;
-    let missing = input.missing(versions.all());
-    if !missing.is_empty() {
-        return Ok(Binding::Fetch(missing));
-    }
-
-    let documents = versions.documents(input)?;
-    let whole = match compile_against_versions(input, &intent, &documents, expected, payers)? {
-        Binding::Fetch(addresses) => return Ok(Binding::Fetch(addresses)),
-        Binding::Known(whole) => whole,
-    };
-    let interface = Interface::parse(documents.interface).map_err(error)?;
-    let implementation = Implementation::parse(documents.implementation).map_err(error)?;
-    let mut compared = whole.clone();
-    blank_private_inputs(&mut compared, &interface, &implementation).map_err(error)?;
-    if compared != bytes {
-        return Err("the transaction changes the requested intent inputs or options".to_owned());
-    }
-
-    Ok(Binding::Known(whole))
-}
-
-pub(crate) fn compile_against_versions(
-    input: &Input,
-    intent: &Intent<'_>,
-    documents: &crate::request_documents::Documents<'_>,
-    expected: &Value,
-    payers: Payers<'_>,
-) -> Result<Binding, String> {
-    let interface = Interface::parse(documents.interface).map_err(error)?;
-    let catalog = documents.bind_request(Catalog::default(), intent, expected)?;
-    let catalog = match nested_request(&interface, intent, expected)? {
-        Some(nested) => {
-            let missing = input.missing(nested.versions.all());
-            if !missing.is_empty() {
-                return Ok(Binding::Fetch(missing));
-            }
-
-            nested.versions.documents(input)?.bind_request(catalog, &nested.intent, nested.expected)?
-        }
-        None => catalog,
-    };
-
-    let expected = match base_unit_request(input, &catalog, expected, payers)? {
-        AmountReview::Fetch(addresses) => return Ok(Binding::Fetch(addresses)),
-        AmountReview::Request(expected) => expected,
-    };
-
-    Ok(Binding::Known(compile_requested(&catalog, expected)?))
 }

@@ -114,3 +114,12 @@ fn answers_an_error_as_json() {
 
 mod signing;
 mod vector;
+
+/// `intent` as a document that `Catalog::compile_intent` reads.
+fn intent_source(intent: &serde_json::Value) -> serde_json::Value {
+    let mut source = intent.clone();
+    source["spec"] = json!("intents@1");
+    source["kind"] = json!("intent");
+
+    source
+}

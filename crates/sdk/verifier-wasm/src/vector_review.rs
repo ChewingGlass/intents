@@ -8,8 +8,7 @@
 
 use base64::Engine as _;
 use intents_check_call::vector::{VectorPrograms, VectorWallet};
-use intents_compiler::Catalog;
-use intents_engine::{Payers, Recipe};
+use intents_engine::Payers;
 use intents_planner::{
     json::{base58, from_base58},
     render_review_call, AccountMap, LandedCall, LandedCallStep, Transaction,
@@ -17,13 +16,12 @@ use intents_planner::{
 use intents_registry_client::labels_address;
 use intents_render::{bundle_text, printed_text, RelayLine, RentLine, StepText};
 use intents_spec::chain::cluster::Cluster;
-use intents_spec::{registry::scope::Scope, Address, Intent, Interface, REGISTRY_PROGRAM};
+use intents_spec::{registry::scope::Scope, Address, REGISTRY_PROGRAM};
 use intents_vector_text::{vector_message_suffix, MessageAge, MessageWindow};
 use serde_json::{json, Value};
 
-use crate::amounts::{base_unit_request, AmountReview};
 use crate::relay::reviewed_commitment;
-use crate::request_documents::{error, match_compiled, nested_request, Documents, VersionAddresses};
+use crate::request_documents::{compile_requested, error, Bound, RequestedIntent};
 use crate::review::{address, text, Review};
 use crate::vector_transaction::{VectorLayout, VectorOperation};
 use crate::verification::Decoded;
@@ -47,8 +45,8 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
     }
 
     let policy = match ScopePolicy::read(input, &wallet)? {
-        Ready::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
-        Ready::Value(policy) => policy,
+        Bound::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
+        Bound::Known(policy) => policy,
     };
     let signature_writer = match expected.relay {
         true => expected.signature_writer,
@@ -59,11 +57,6 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
     let review = VectorReview { input, expected, transaction: &decoded.transaction, wallet, policy, operation };
 
     review.run()
-}
-
-enum Ready<T> {
-    Fetch(Vec<Address>),
-    Value(T),
 }
 
 /// What the signer asked for. Only `service_text` comes from the service.
@@ -119,25 +112,25 @@ struct ScopePolicy {
 }
 
 impl ScopePolicy {
-    fn read(input: &Input, wallet: &VectorWallet<'_>) -> Result<Ready<Self>, String> {
+    fn read(input: &Input, wallet: &VectorWallet<'_>) -> Result<Bound<Self>, String> {
         let own = wallet.scope_address()?;
         let missing = input.missing([own]);
         if !missing.is_empty() {
-            return Ok(Ready::Fetch(missing));
+            return Ok(Bound::Fetch(missing));
         }
 
         let follows = Scope::parse(&input.owned(&own, &REGISTRY_PROGRAM)?.data).map_err(error)?.header.follows();
         let governing = follows.unwrap_or(own);
         let missing = input.missing([governing]);
         if !missing.is_empty() {
-            return Ok(Ready::Fetch(missing));
+            return Ok(Bound::Fetch(missing));
         }
 
         let account = input.owned(&governing, &REGISTRY_PROGRAM)?;
         let parsed = Scope::parse(&account.data).map_err(error)?;
         let maximum_age = MessageAge::try_from(parsed.header.maximum_age.get()).map_err(error)?;
 
-        Ok(Ready::Value(Self { maximum_age }))
+        Ok(Bound::Known(Self { maximum_age }))
     }
 }
 
@@ -167,50 +160,30 @@ impl VectorReview<'_> {
         }
 
         let rent = self.rent_payer()?;
+        let payers = Payers { fee: &self.transaction.fee_payer, rent: &rent };
+        let requested = match self.requested(payers)? {
+            Bound::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
+            Bound::Known(requested) => requested,
+        };
         let mut reviewed = Vec::new();
-        for (intent, step) in self.expected.intents.iter().zip(&self.operation.steps) {
-            match self.step(intent, step, rent)? {
-                Ready::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
-                Ready::Value(done) => reviewed.push(done),
+
+        for (step, requested) in self.operation.steps.iter().zip(&requested) {
+            let co_signers = match self.co_signers(requested, payers)? {
+                Bound::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
+                Bound::Known(co_signers) => co_signers,
+            };
+
+            match self.render(step, co_signers)? {
+                Bound::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
+                Bound::Known(done) => reviewed.push(done),
             }
         }
 
-        if let Ready::Fetch(addresses) = self.check_signers(&reviewed)? {
+        if let Bound::Fetch(addresses) = self.check_signers(&reviewed)? {
             return Ok(Review::Fetch(addresses));
         }
 
         self.finish(&reviewed)
-    }
-
-    fn step(&self, intent: &Value, step: &LandedCall<'_>, rent: Address) -> Result<Ready<ReviewedStep>, String> {
-        let payers = Payers { fee: &self.transaction.fee_payer, rent: &rent };
-        let documents = match self.documents(step)? {
-            Ready::Fetch(addresses) => return Ok(Ready::Fetch(addresses)),
-            Ready::Value(versions) => versions,
-        };
-        let documents = documents.documents(self.input)?;
-
-        if let Ready::Fetch(addresses) = self.bind_request(intent, &documents, step, payers)? {
-            return Ok(Ready::Fetch(addresses));
-        }
-
-        let co_signers = match self.signer_inputs(&documents, step, payers)? {
-            Ready::Fetch(addresses) => return Ok(Ready::Fetch(addresses)),
-            Ready::Value(co_signers) => co_signers,
-        };
-
-        self.render(step, co_signers)
-    }
-
-    /// The version accounts of the documents that `step` names, once the input holds them.
-    fn documents(&self, step: &LandedCall<'_>) -> Result<Ready<VersionAddresses>, String> {
-        let versions = VersionAddresses::for_intent(&Intent::parse(step.intent()).map_err(error)?)?;
-        let missing = self.input.missing(versions.all());
-
-        Ok(match missing.is_empty() {
-            true => Ready::Value(versions),
-            false => Ready::Fetch(missing),
-        })
     }
 
     /// The fee payer that the request names, unless a relay pays. The system wallet pays the rent of
@@ -240,67 +213,39 @@ impl VectorReview<'_> {
         Ok(operation.rent_payer)
     }
 
-    fn bind_request(
-        &self,
-        requested: &Value,
-        documents: &Documents<'_>,
-        call: &LandedCall<'_>,
-        payers: Payers<'_>,
-    ) -> Result<Ready<()>, String> {
-        let intent = Intent::parse(call.intent()).map_err(error)?;
-        let interface = Interface::parse(documents.interface).map_err(error)?;
-        let nested = nested_request(&interface, &intent, requested)?;
-        if let Some(nested) = &nested {
-            let missing = self.input.missing(nested.versions.all());
-            if !missing.is_empty() {
-                return Ok(Ready::Fetch(missing));
-            }
+    /// The requested intents, which the steps of the transaction must hold as they are.
+    fn requested(&self, payers: Payers<'_>) -> Result<Bound<Vec<RequestedIntent>>, String> {
+        let steps = &self.operation.steps;
+        let passed: Vec<&[u8]> = steps.iter().map(LandedCall::intent).collect();
+        let requested = match compile_requested(self.input, &self.expected.intents, &passed, payers)? {
+            Bound::Fetch(addresses) => return Ok(Bound::Fetch(addresses)),
+            Bound::Known(requested) => requested,
+        };
+        let holds = |step: &LandedCall<'_>, whole: &RequestedIntent| {
+            step.intent() == whole.bytes && step.chained_inputs() == whole.chained
+        };
+
+        match steps.iter().zip(&requested).all(|(step, whole)| holds(step, whole)) {
+            true => Ok(Bound::Known(requested)),
+            false => Err("the transaction changes the requested intent's inputs or options".to_owned()),
         }
-
-        let catalog = documents.bind_request(Catalog::default(), &intent, requested)?;
-        let catalog = match nested {
-            Some(nested) => {
-                nested.versions.documents(self.input)?.bind_request(catalog, &nested.intent, nested.expected)?
-            }
-            None => catalog,
-        };
-        let requested = match base_unit_request(self.input, &catalog, requested, payers)? {
-            AmountReview::Fetch(addresses) => return Ok(Ready::Fetch(addresses)),
-            AmountReview::Request(requested) => requested,
-        };
-
-        match_compiled(&catalog, requested, call.intent())?;
-
-        Ok(Ready::Value(()))
     }
 
     /// The new accounts that the intent names as signer inputs, which sign the transaction.
-    fn signer_inputs(
-        &self,
-        documents: &Documents<'_>,
-        call: &LandedCall<'_>,
-        payers: Payers<'_>,
-    ) -> Result<Ready<Vec<Address>>, String> {
-        let recipe =
-            Recipe::parse(documents.interface, documents.implementation, call.intent(), payers).map_err(error)?;
-        let co_signers = recipe
-            .present_signer_inputs()
-            .map_err(error)?
-            .filter_map(|signer| match signer {
-                Ok(address) if address == *payers.rent || address == self.operation.authority => None,
-                result => Some(result.map_err(error)),
-            })
-            .collect::<Result<Vec<Address>, String>>()?;
+    fn co_signers(&self, requested: &RequestedIntent, payers: Payers<'_>) -> Result<Bound<Vec<Address>>, String> {
+        let own = [*payers.rent, self.operation.authority];
+        let mut co_signers = requested.signer_inputs(self.input, payers)?;
+        co_signers.retain(|address| !own.contains(address));
         let missing = self.input.missing(co_signers.iter().copied());
-        if !missing.is_empty() {
-            return Ok(Ready::Fetch(missing));
-        }
 
-        Ok(Ready::Value(co_signers))
+        Ok(match missing.is_empty() {
+            true => Bound::Known(co_signers),
+            false => Bound::Fetch(missing),
+        })
     }
 
     /// Only the fee payer and new accounts that the intents name as signer inputs sign the transaction.
-    fn check_signers(&self, steps: &[ReviewedStep]) -> Result<Ready<()>, String> {
+    fn check_signers(&self, steps: &[ReviewedStep]) -> Result<Bound<()>, String> {
         let co_signers: Vec<Address> = steps.iter().flat_map(|step| step.co_signers.iter().copied()).collect();
         let actual = self.transaction.signers();
         let new_account = |address: &Address| {
@@ -312,10 +257,10 @@ impl VectorReview<'_> {
             return Err("only the fee payer and new signer inputs of the requested intents may sign".to_owned());
         }
 
-        Ok(Ready::Value(()))
+        Ok(Bound::Known(()))
     }
 
-    fn render(&self, call: &LandedCall<'_>, co_signers: Vec<Address>) -> Result<Ready<ReviewedStep>, String> {
+    fn render(&self, call: &LandedCall<'_>, co_signers: Vec<Address>) -> Result<Bound<ReviewedStep>, String> {
         let system = self.wallet.addresses.system;
         let book = labels_address(&system, "").map_err(error)?;
         if call.book().is_some_and(|used| used != book) {
@@ -323,12 +268,12 @@ impl VectorReview<'_> {
         }
 
         let rendered = match render_review_call(&call.without_rent(), &self.accounts(), self.operation.authority) {
-            Ok(LandedCallStep::Fetch(addresses)) => return Ok(Ready::Fetch(self.input.missing(addresses))),
+            Ok(LandedCallStep::Fetch(addresses)) => return Ok(Bound::Fetch(self.input.missing(addresses))),
             Ok(LandedCallStep::Done(rendered)) => rendered,
             Err(failure) => return Err(error(failure)),
         };
 
-        Ok(Ready::Value(ReviewedStep {
+        Ok(Bound::Known(ReviewedStep {
             part: rendered.text,
             rent_cap: call.rent_cap(),
             display: rendered.display,

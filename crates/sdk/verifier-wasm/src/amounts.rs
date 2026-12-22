@@ -11,14 +11,14 @@ use intents_spec::{
 };
 use serde_json::{json, Value};
 
-use crate::request_documents::{error, intent_source, VersionAddresses};
+use crate::request_documents::{error, plan_source, VersionAddresses};
 use crate::review::{address, text};
 use crate::Input;
 
 pub(crate) fn intent_amounts_json(bytes: &[u8]) -> Value {
     match Input::parse(bytes).map_err(error).and_then(|input| intent_amounts(&input)) {
         Ok(AmountReview::Fetch(addresses)) => json!({ "fetch": addresses.iter().map(base58).collect::<Vec<_>>() }),
-        Ok(AmountReview::Request(intent)) => json!({ "inputs": intent.get("inputs") }),
+        Ok(AmountReview::Request(plan)) => json!({ "inputs": plan.pointer("/intents/0/inputs") }),
         Err(message) => json!({ "error": { "code": "intentAmounts", "message": message } }),
     }
 }
@@ -52,7 +52,9 @@ fn intent_amounts(input: &Input) -> Result<AmountReview, String> {
         return Err("the registry account contains a different implementation version".to_owned());
     }
 
-    base_unit_request(input, &catalog, intent, Payers { fee: &payer, rent: &payer })
+    let payers = Payers { fee: &payer, rent: &payer };
+
+    base_unit_request(input, &catalog, &plan_source(core::slice::from_ref(intent), payers), payers)
 }
 
 struct AmountVersion {
@@ -82,21 +84,24 @@ pub(crate) enum AmountReview {
     Request(Value),
 }
 
+/// `plan` with each decimal amount in base units.
 pub(crate) fn base_unit_request(
     input: &Input,
     catalog: &Catalog,
-    expected: &Value,
+    plan: &Value,
     payers: Payers<'_>,
 ) -> Result<AmountReview, String> {
-    let outputs = bound_outputs(expected, catalog);
+    let outputs = bound_outputs(plan, catalog);
     let mut bound = Vec::new();
 
     if !outputs.is_empty() {
-        let source = intent_source(&with_zero_amounts(expected, catalog))?.to_string();
-        let zero = catalog.compile_intent(&source).map_err(|report| report.render("the requested command", &source))?;
-        let documents = [zero.interface.bytes.as_slice(), zero.implementation.bytes.as_slice(), zero.bytes.as_slice()];
+        let source = with_zero_amounts(plan, catalog).to_string();
+        let zero = catalog.compile_plan(&source).map_err(|report| report.render("the requested command", &source))?;
 
         for output in outputs {
+            let intent = zero.intents.get(output.intent).ok_or("the amount belongs to no intent of the request")?;
+            let documents =
+                [intent.interface.bytes.as_slice(), intent.implementation.bytes.as_slice(), intent.bytes.as_slice()];
             let mut search = BoundOutputSearch::new(documents, payers, output.output).map_err(error)?;
             for (address, account) in &input.accounts {
                 search.insert_fetched(&[*address], vec![account.clone()]);
@@ -109,7 +114,7 @@ pub(crate) fn base_unit_request(
         }
     }
 
-    let mints = decimal_mints(expected, catalog, &bound);
+    let mints = decimal_mints(plan, catalog, &bound);
     let missing = input.missing(mints.iter().copied());
     if !missing.is_empty() {
         return Ok(AmountReview::Fetch(missing));
@@ -126,9 +131,9 @@ pub(crate) fn base_unit_request(
         })
         .collect::<Result<Vec<_>, String>>()?;
 
-    with_base_units(expected, catalog, &bound, &decimals)
+    with_base_units(plan, catalog, &bound, &decimals)
         .map(AmountReview::Request)
-        .map_err(|report| report.render("the requested command", &expected.to_string()))
+        .map_err(|report| report.render("the requested command", &plan.to_string()))
 }
 
 #[cfg(test)]
@@ -204,7 +209,7 @@ mod tests {
         input.accounts.pop();
 
         input.accounts.push((SHARES, Some(Account { owner: TOKEN_PROGRAM, lamports: 1, data })));
-        assert!(matches!(intent_amounts(&input).unwrap(), AmountReview::Request(intent)
-            if intent.pointer("/inputs/minShares") == Some(&json!("95000000"))));
+        assert!(matches!(intent_amounts(&input).unwrap(), AmountReview::Request(plan)
+            if plan.pointer("/intents/0/inputs/minShares") == Some(&json!("95000000"))));
     }
 }

@@ -3,13 +3,14 @@ use intents_check_call::vector::{
     signature_buffer, SignatureSlot, VectorPrograms, VectorTerms, VectorTransaction, VectorWallet, ML_DSA_44_SIGNATURE,
 };
 use intents_compiler::Catalog;
+use intents_engine::Payers;
 use intents_planner::{json::from_base58, AccountMeta, Digests, Plan, PlannedIntent};
 use intents_registry_client::{
     name_hash, organization_address, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR,
     REGISTRY_PROGRAM, VERSION_DOCUMENT_OFFSET,
 };
 use intents_spec::chain::cluster::Cluster;
-use intents_spec::invocation::execute_args::{AccountCount, AccountSlot, ExecuteArgsView, StepView};
+use intents_spec::invocation::execute_args::{AccountCount, AccountSlot, ChainedInputV1, ExecuteArgsView, StepView};
 use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET};
 use intents_spec::{AccountRole, Intent};
 use intents_vector_text::MessageAge;
@@ -17,7 +18,10 @@ use serde_json::Value;
 use std::num::NonZeroU64;
 
 use super::*;
-use crate::{request_documents::VersionAddresses, signing_review::signing_review_json};
+use crate::request_documents::{plan_source, VersionAddresses};
+use crate::signing_review::signing_review_json;
+
+mod chained;
 
 const OWNER_KEY: [u8; 32] = [13; 32];
 const ML_DSA_44_KEY: [u8; 1_312] = [15; 1_312];
@@ -28,6 +32,48 @@ const NOW: u64 = 1_794_686_400;
 const ISSUED_AT: u64 = NOW - 30;
 const EXPIRES_AT: u64 = NOW + 60;
 const RENT_CAP: u64 = 2_039_280;
+
+/// The intents that the request asks for.
+enum Flow {
+    Transfers(usize),
+    /// A pull, then a transfer of what it received. `Some` is what the transaction states in place
+    /// of the requested reference.
+    Chained {
+        stated: Option<Vec<ChainedInputV1>>,
+    },
+}
+
+impl Flow {
+    fn requests(&self, system: Address) -> Vec<Value> {
+        match self {
+            Self::Transfers(count) => vec![requested(system); *count],
+            Self::Chained { .. } => vec![chained::pull(system), chained::transfer_of_the_pull(system)],
+        }
+    }
+
+    fn texts(&self, system: Address) -> Vec<String> {
+        let transfer = |amount: &str| {
+            format!(
+                "chewing.glass/system.token.transfer@1.0.3\n\ntransfer {amount} SOL from {} to {}",
+                base58(&system),
+                base58(&RECIPIENT)
+            )
+        };
+
+        match self {
+            Self::Transfers(count) => vec![transfer("1.5"); *count],
+            Self::Chained { .. } => vec![chained::pull_text(system), transfer("{step 1 received}")],
+        }
+    }
+
+    /// The references of a step in the transaction, where `requested` are the ones of the request.
+    fn stated(&self, requested: &[ChainedInputV1]) -> Vec<ChainedInputV1> {
+        match self {
+            Self::Chained { stated: Some(stated) } if !requested.is_empty() => stated.clone(),
+            Self::Transfers(_) | Self::Chained { .. } => requested.to_vec(),
+        }
+    }
+}
 
 struct Fixture {
     system: Address,
@@ -110,6 +156,8 @@ fn catalog() -> Catalog {
             "../../../../../definitions/chewing.glass/implementations/system/token/transfer.json"
         ))
         .unwrap();
+    catalog.compile_interface(chained::PULL).unwrap();
+    catalog.compile_implementation(chained::PULL_SOL).unwrap();
 
     catalog
 }
@@ -127,32 +175,53 @@ fn requested(system: Address) -> Value {
     })
 }
 
-/// The system wallet's position in the remaining accounts of the plan's `execute`.
-const PRINCIPAL: u8 = 5;
+/// `requested` with its amount in base units.
+fn in_base_units(requested: &Value) -> Value {
+    let mut command = requested.clone();
+    if command["inputs"]["amount"]["decimal"] == "1.5" {
+        command["inputs"]["amount"] = json!("1500000000");
+    }
 
-/// What the plan's `execute` states beside its steps.
+    command
+}
+
+/// The system wallet's position in the remaining accounts of the plan's `execute`.
+const PRINCIPAL: u8 = 3;
+
+/// A step of the plan's `execute`, as the service states it.
+struct Stated {
+    intent: Vec<u8>,
+    versions: VersionAddresses,
+    chained: Vec<ChainedInputV1>,
+    text: String,
+}
+
 struct Bundle {
-    steps: usize,
+    steps: Vec<Stated>,
     relay: Option<NonZeroU64>,
 }
 
-/// The plan that the service checks: one `execute` of `bundle.steps` transfers from the system wallet.
-fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str, bundle: &Bundle) -> Plan {
-    let step = StepView {
-        intent,
+fn step<'s>(stated: &'s Stated, accounts: &'s [u8]) -> StepView<'s> {
+    StepView {
+        intent: &stated.intent,
         outputs: &[],
         bumps: &[],
         builder_bumps: &[],
         rent_cap: RENT_CAP,
-        accounts: &[0, 1, 2, 3, 4, 5, 6],
+        accounts,
         chain_len: AccountCount::new(3),
         supplied: &[],
         nested_calls: &[],
         builder_program_data: AccountCount::new(0),
-        chained: None,
-    };
+        chained: (!stated.chained.is_empty()).then_some(&stated.chained[..]),
+    }
+}
+
+/// The plan that the service checks: one `execute` of `bundle.steps` from the system wallet.
+fn plan(bundle: &Bundle, system: Address) -> Plan {
+    let positions = [[0, 1, 5, 6, 2, PRINCIPAL, 4], [0, 1, 7, 8, 2, PRINCIPAL, 4]];
     let args = ExecuteArgsView {
-        steps: vec![step; bundle.steps],
+        steps: bundle.steps.iter().zip(&positions).map(|(stated, accounts)| step(stated, accounts)).collect(),
         expires_at: EXPIRES_AT,
         issued_at: ISSUED_AT,
         principal: Some(AccountSlot::new(PRINCIPAL)),
@@ -162,11 +231,11 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str, 
     };
     let readonly = |address| AccountMeta { address, role: AccountRole::Readonly };
     let fixed = [FEE_PAYER, system, Address([0; 32])];
-    let documents = [Address([8; 32]), Address([9; 32]), versions.interface, versions.implementation];
-    let table = [Address([0; 32]), system, RECIPIENT];
+    let shared = [Address([8; 32]), Address([9; 32]), Address([0; 32]), system, RECIPIENT];
+    let versions = bundle.steps.iter().flat_map(|stated| stated.versions.all());
     let execute = Instruction {
         program: REGISTRY_PROGRAM,
-        accounts: fixed.into_iter().chain(documents).chain(table).map(readonly).collect(),
+        accounts: fixed.into_iter().chain(shared).chain(versions).map(readonly).collect(),
         data: args.instruction_data().unwrap(),
     };
     let transfer = Instruction {
@@ -177,9 +246,10 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str, 
         ],
         data: [2u32.to_le_bytes().as_slice(), &1_500_000_000u64.to_le_bytes()].concat(),
     };
-    let planned = PlannedIntent {
-        intent: intent.to_vec(),
-        text: text.to_owned(),
+    let planned = |stated: &Stated| PlannedIntent {
+        intent: stated.intent.clone(),
+        chained: Vec::new(),
+        text: stated.text.clone(),
         message_accounts: vec![organization_address(ORGANIZATION).unwrap()],
         input_accounts: Vec::new(),
         display: String::new(),
@@ -190,7 +260,7 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str, 
         builder_simulations: 0,
         verify: Some(0),
         span: 0..1,
-        built: vec![transfer],
+        built: vec![transfer.clone()],
         direct: None,
         labels: None,
         signer_inputs: Vec::new(),
@@ -199,7 +269,7 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str, 
 
     Plan {
         message: String::new(),
-        intents: vec![planned; bundle.steps],
+        intents: bundle.steps.iter().map(planned).collect(),
         transaction: Transaction { instructions: vec![execute], ..transaction() },
         signatures: Vec::new(),
         units_consumed: 0,
@@ -222,18 +292,18 @@ impl Fixture {
     fn with_relay(steps: usize, relay: Option<NonZeroU64>) -> Self {
         let programs = VectorPrograms::for_cluster(CLUSTER);
 
-        Self::build(steps, relay, wallet_account(programs), SignatureSlot::Inline)
+        Self::build(Flow::Transfers(steps), relay, wallet_account(programs), SignatureSlot::Inline)
     }
 
     /// A call of an ML-DSA-44 owner whose signature is in `slot`.
     fn mldsa44(slot: SignatureSlot) -> Self {
         let programs = VectorPrograms::for_cluster(CLUSTER);
 
-        Self::build(1, None, wallet_account_of(programs, programs.mldsa44, &ML_DSA_44_KEY), slot)
+        Self::build(Flow::Transfers(1), None, wallet_account_of(programs, programs.mldsa44, &ML_DSA_44_KEY), slot)
     }
 
     fn build(
-        steps: usize,
+        flow: Flow,
         relay: Option<NonZeroU64>,
         (vector, wallet_account): (Address, Account),
         slot: SignatureSlot,
@@ -241,19 +311,27 @@ impl Fixture {
         let programs = VectorPrograms::for_cluster(CLUSTER);
         let wallet = VectorWallet::read(programs, vector, wallet_account.owner, &wallet_account.data).unwrap();
         let system = wallet.addresses.system;
-        let request_intent = requested(system);
-        let mut base_units = request_intent.clone();
-        base_units["inputs"]["amount"] = json!("1500000000");
-        let source = crate::request_documents::intent_source(&base_units).unwrap().to_string();
+        let requests = flow.requests(system);
+        let commands: Vec<Value> = requests.iter().map(in_base_units).collect();
+        let source = plan_source(&commands, Payers { fee: &FEE_PAYER, rent: &system }).to_string();
         let catalog = catalog();
-        let compiled = catalog.compile_intent(&source).unwrap();
-        let versions = VersionAddresses::for_intent(&Intent::parse(&compiled.bytes).unwrap()).unwrap();
-        let text = format!(
-            "chewing.glass/system.token.transfer@1.0.3\n\ntransfer 1.5 SOL from {} to {}",
-            base58(&system),
-            base58(&RECIPIENT)
-        );
-        let plan = plan(&compiled.bytes, versions, system, &text, &Bundle { steps, relay });
+        let compiled = catalog.compile_plan(&source).unwrap().intents;
+        let versions: Vec<VersionAddresses> = compiled
+            .iter()
+            .map(|intent| VersionAddresses::for_intent(&Intent::parse(&intent.bytes).unwrap()).unwrap())
+            .collect();
+        let steps = compiled
+            .iter()
+            .zip(&versions)
+            .zip(flow.texts(system))
+            .map(|((intent, versions), text)| Stated {
+                intent: intent.bytes.clone(),
+                versions: *versions,
+                chained: flow.stated(&intent.chained),
+                text,
+            })
+            .collect();
+        let plan = plan(&Bundle { steps, relay }, system);
         let terms = VectorTerms {
             cluster: CLUSTER,
             signature: slot,
@@ -265,15 +343,20 @@ impl Fixture {
         };
         let call = VectorTransaction::execute(&plan, &wallet, &terms).unwrap();
         let message = WireMessage::compile(&call.transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
-        let chain = vec![
+        let documents = compiled.iter().zip(&versions).flat_map(|(intent, versions)| {
+            [
+                (versions.interface, Some(version(INTERFACE_DISCRIMINATOR, &intent.interface.bytes))),
+                (versions.implementation, Some(version(IMPLEMENTATION_DISCRIMINATOR, &intent.implementation.bytes))),
+            ]
+        });
+        let accounts = [
             (vector, Some(wallet_account.clone())),
             clock(),
             own_scope(&system),
-            (versions.interface, Some(version(INTERFACE_DISCRIMINATOR, &compiled.interface.bytes))),
-            (versions.implementation, Some(version(IMPLEMENTATION_DISCRIMINATOR, &compiled.implementation.bytes))),
             (organization_address(ORGANIZATION).unwrap(), Some(organization())),
             (intents_spec::values::mint::NATIVE_MINT, None),
         ];
+        let chain = accounts.into_iter().chain(documents).collect();
         let request = json!({
             "kind": "vector",
             "cluster": CLUSTER.name(),
@@ -283,7 +366,7 @@ impl Fixture {
                 _ => base64::engine::general_purpose::STANDARD.encode(ML_DSA_44_KEY),
             },
             "relay": relay.is_some(),
-            "plan": { "payers": { "fee": base58(&FEE_PAYER) }, "intents": vec![request_intent; steps] },
+            "plan": { "payers": { "fee": base58(&FEE_PAYER) }, "intents": requests },
             "text": call.text.signed,
         });
 

@@ -6,7 +6,9 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use intents_spec::template::unambiguous::{Slot, ValueSlot};
-use intents_spec::{Placeholder, SpecError, Template, TemplatePart};
+use intents_spec::{Index, Placeholder, SpecError, Template, TemplatePart};
+
+use crate::ChainedText;
 
 /// What one placeholder printed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,6 +23,11 @@ pub enum Printed {
     Named {
         address: String,
         label: String,
+    },
+    /// An input that reads `output`, a landed output of the earlier step at `step`, which counts from 0.
+    Chained {
+        step: usize,
+        output: String,
     },
     List(Vec<Printed>),
     /// A nested intent's text, with the block's indent removed.
@@ -99,6 +106,10 @@ fn read_block(text: &str) -> Option<Printed> {
 }
 
 fn read_value(text: &str, value: ValueSlot) -> Option<(Printed, &str)> {
+    if let Some(chained) = read_chained(text) {
+        return Some(chained);
+    }
+
     let (first, mut rest) = read_item(text, value.address)?;
 
     if !value.list {
@@ -114,6 +125,17 @@ fn read_value(text: &str, value: ValueSlot) -> Option<(Printed, &str)> {
     }
 
     Some((Printed::List(items), rest))
+}
+
+/// `{step <number> <output>}`, as [`crate::ChainedText`] prints it. No other value starts with a brace.
+fn read_chained(text: &str) -> Option<(Printed, &str)> {
+    let (reference, rest) = text.strip_prefix("{step ")?.split_once('}')?;
+    let (number, output) = reference.split_once(' ')?;
+    let step = number.parse::<usize>().ok()?.checked_sub(1)?;
+    let printed = ChainedText { input: Index::new(0), output, step }.amount().ok()?;
+
+    (text.strip_prefix(printed.as_str()) == Some(rest))
+        .then(|| (Printed::Chained { step, output: String::from(output) }, rest))
 }
 
 fn read_item(text: &str, address: bool) -> Option<(Printed, &str)> {
@@ -169,6 +191,20 @@ mod tests {
             };
 
             assert_eq!((read.as_str(), rest), (text, "; next"));
+        }
+    }
+
+    #[test]
+    fn a_chained_amount_reads_back_to_its_step_and_output() {
+        let template = Template::parse(b"send {i0} to {i1}", TemplateScope::VALUES).unwrap();
+        let slot = |_: Placeholder| Ok(Slot::Value(ValueSlot::default()));
+        let printed = ChainedText { input: Index::new(0), output: "received", step: 11 }.amount().unwrap();
+        let read = read_template(template, slot, &alloc::format!("send {printed} to bob")).unwrap();
+        assert_eq!(read[0].1, Printed::Chained { step: 11, output: "received".into() });
+
+        for other in ["{step 0 received}", "{step 01 received}", "{step +1 received}", "{step 1}", "{step 1 a b}"] {
+            let read = read_template(template, slot, &alloc::format!("send {other} to bob"));
+            assert!(read.is_err() || !matches!(read.unwrap()[0].1, Printed::Chained { .. }), "{other}");
         }
     }
 
