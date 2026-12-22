@@ -72,7 +72,7 @@ struct Bundle {
 }
 
 struct Principal {
-    view: AccountView,
+    signer: Signer,
     governing: Option<Governing>,
 }
 
@@ -93,10 +93,10 @@ impl Bundle {
         };
 
         let view = slot.of(lookup.remaining).copied().ok_or(RegistryError::WrongStepAccounts)?;
-        require!(view.is_signer(), RegistryError::PrincipalNotSigner);
-        require!(view.address() != lookup.fee_payer().address(), RegistryError::RelayFeeInvalid);
+        let signer = Signer::load(view).map_err(|_| RegistryError::PrincipalNotSigner)?;
+        require!(signer.address() != lookup.fee_payer().address(), RegistryError::RelayFeeInvalid);
 
-        let governing = scope::governing(&spec_address(view.address()), |address| lookup.view(address))?;
+        let governing = scope::governing(&spec_address(signer.address()), |address| lookup.view(address))?;
         let guarded = governing.as_ref().filter(|governing| governing.enforced && !governing.guards.is_empty());
         let hooks = match guarded {
             Some(governing) => Some(GuardHooks::check(HookedBundle { governing, principal: view, args, lookup })?),
@@ -107,7 +107,7 @@ impl Bundle {
             }
         };
 
-        Ok(Self { principal: Some(Principal { view, governing }), hooks, relay_fee })
+        Ok(Self { principal: Some(Principal { signer, governing }), hooks, relay_fee })
     }
 
     fn executors(&self) -> impl Iterator<Item = SpecAddress> + '_ {
@@ -126,7 +126,7 @@ impl Bundle {
     }
 
     fn check_scope(&self, recipe: &Recipe<'_>, input: &SpecAddress, lookup: &Lookup<'_>) -> Result<()> {
-        let declared = self.principal.as_ref().filter(|principal| spec_address(principal.view.address()) == *input);
+        let declared = self.principal.as_ref().filter(|principal| spec_address(principal.signer.address()) == *input);
         let found;
         let governing = match declared {
             Some(principal) => principal.governing.as_ref(),
@@ -143,8 +143,8 @@ impl Bundle {
 
     fn pay_relay_fee(&self, fee_payer: &AccountView) -> Result<()> {
         let (Some(fee), Some(principal)) = (self.relay_fee, &self.principal) else { return Ok(()) };
-        let transfer =
-            pinocchio_system::instructions::Transfer { from: &principal.view, to: fee_payer, lamports: fee.get() };
+        let from = principal.signer.account();
+        let transfer = pinocchio_system::instructions::Transfer { from, to: fee_payer, lamports: fee.get() };
 
         transfer.invoke()
     }
@@ -349,7 +349,7 @@ impl CheckedStep<'_, '_> {
     /// Each signer input that signs the transaction, the fee payer, the rent payer, and each fresh
     /// account among the accounts.
     fn allowed_signers(&self) -> Vec<SpecAddress> {
-        let signs = |input: &SpecAddress| self.lookup.view(input).is_some_and(|view| view.is_signer());
+        let signs = |input: &SpecAddress| self.lookup.view(input).is_some_and(|view| Signer::load(view).is_ok());
         let signing_inputs = self.signer_inputs.iter().copied().filter(signs);
         let payers = self.lookup.fixed.iter().take(2).map(|view| spec_address(view.address()));
         let fresh = self.lookup.remaining.iter().filter(|view| FreshAccount::of(view).is_some());
