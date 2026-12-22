@@ -62,6 +62,16 @@ function failedNaming(error: unknown): ProposalNaming {
       };
 }
 
+/// The naming of an intent as the service returns it. An intent of another form throws.
+export function intentNaming(intent: unknown): ProposalNaming {
+  const stored = StoredIntent.parse(intent);
+
+  return {
+    description: stored.display ?? interfaceWords(stored.interface),
+    reading: { kind: "described", addresses: inputAddresses(stored.inputs ?? {}) },
+  };
+}
+
 async function readNaming(
   multisig: string,
   index: bigint,
@@ -73,11 +83,8 @@ async function readNaming(
   const inputs = { multisig, transactionIndex: index.toString() };
   try {
     const outputs = await readAny(read, inputs);
-    const stored = StoredIntent.parse(outputs.intent);
-    return {
-      description: stored.display ?? interfaceWords(stored.interface),
-      reading: { kind: "described", addresses: inputAddresses(stored.inputs ?? {}) },
-    };
+
+    return intentNaming(outputs.intent);
   } catch (error) {
     return failedNaming(error);
   }
