@@ -1,3 +1,6 @@
+use std::collections::HashSet;
+use std::num::NonZeroU64;
+
 use super::execution::{plan, Answered};
 use super::inputs::{PlanTerms, PlannerInputs};
 use super::references::references;
@@ -6,10 +9,11 @@ use crate::requests::plan::PlanRequest as ApiPlanRequest;
 use crate::stored_executes::{add_stored_executes, take_stored_executes, FoundExecute};
 use crate::{Service, ServiceError};
 use intents_client::{instructions_only, json as plan_json, prepared};
-use intents_compiler::PlanOutput;
+use intents_compiler::{CompiledPlan, PlanOutput};
+use intents_engine::{EngineError, Recipe, SignerKind};
 use intents_planner::{Estimates, Payers, Plan, PlanError, RemoteAnswer, ShieldedCall};
 use intents_spec::invocation::execute_args::ExecuteArgsView;
-use intents_spec::EXECUTE;
+use intents_spec::{Address, EXECUTE};
 use serde_json::Value;
 
 /// A plan request as `DESIGN.md`, section 4.1, writes it. The documents come from the registry.
@@ -58,7 +62,7 @@ impl StepContext<'_> {
     pub(crate) async fn prepare(&self, input: StepInput<'_>) -> Result<Prepared, ServiceError> {
         let StepInput { request, built } = input;
         let service = self.service;
-        let Planned { mut plan, output, found_executes } = match planned(service, request, built).await? {
+        let Planned { mut plan, output, found_executes, .. } = match planned(service, request, built).await? {
             Planning::Planned(planned) => *planned,
             Planning::Build(call) => return Ok(Prepared::Build(call)),
         };
@@ -102,6 +106,8 @@ fn with_found_executes(plan: &mut Value, found_executes: Vec<Vec<FoundExecute>>)
 pub(crate) struct Planned {
     pub plan: Plan,
     pub output: PlanOutput,
+    /// The relay price for each signature that the plan's message needs.
+    pub relay_fee: Option<NonZeroU64>,
     /// The stored `execute`s that the service found for each intent, which the request did not hold.
     found_executes: Vec<Vec<FoundExecute>>,
 }
@@ -132,21 +138,43 @@ pub async fn check_request(service: &Service, request: &ApiPlanRequest) -> Resul
     set_stated_signers(&catalog, &mut request)?;
     let text = request.to_string();
     let compiled = catalog.compile_plan(&text).map_err(|report| ServiceError::compile(&report, &text))?;
-    let payers = Payers { fee: &compiled.payers.fee, rent: &compiled.payers.rent };
 
-    for intent in &compiled.intents {
-        let recipe =
-            intents_engine::Recipe::parse(&intent.interface.bytes, &intent.implementation.bytes, &intent.bytes, payers)
-                .map_err(|error| {
-                    ServiceError::refused("doesNotApply", format!("the implementation refuses the intent: {error}"))
-                })?;
-
-        if let Some(refusal) = crate::destinations::refusal(&service.chain, &recipe).await? {
+    for recipe in recipes(&compiled) {
+        if let Some(refusal) = crate::destinations::refusal(&service.chain, &recipe?).await? {
             return Err(ServiceError::refused("destinationCannotSpend", refusal.message));
         }
     }
 
     Ok(())
+}
+
+fn recipes<'c>(compiled: &'c CompiledPlan<'_>) -> impl Iterator<Item = Result<Recipe<'c>, ServiceError>> {
+    let payers = Payers { fee: &compiled.payers.fee, rent: &compiled.payers.rent };
+
+    compiled.intents.iter().map(move |intent| {
+        Recipe::parse(&intent.interface.bytes, &intent.implementation.bytes, &intent.bytes, payers)
+            .map_err(does_not_apply)
+    })
+}
+
+fn does_not_apply(error: EngineError) -> ServiceError {
+    ServiceError::refused("doesNotApply", format!("the implementation refuses the intent: {error}"))
+}
+
+/// The accounts that the intents create at a new key. Each key signs the message once.
+fn new_accounts(compiled: &CompiledPlan<'_>) -> Result<HashSet<Address>, ServiceError> {
+    recipes(compiled).try_fold(HashSet::new(), |mut accounts, recipe| {
+        let recipe = recipe?;
+        let signers = recipe.present_signers().map_err(does_not_apply)?;
+        for signer in signers {
+            let signer = signer.map_err(does_not_apply)?;
+            if signer.kind == SignerKind::NewAccount {
+                accounts.insert(signer.address);
+            }
+        }
+
+        Ok(accounts)
+    })
 }
 
 /// Plans `text` with the registry's documents. A remote call or a shielded spend takes `answer`
@@ -178,18 +206,21 @@ pub(crate) async fn planned_until(
     let text = request.to_string();
     let compiled = catalog.compile_plan(&text).map_err(|report| ServiceError::compile(&report, &text))?;
     let display_names = crate::labels::display_names(service, &display_lists).await?;
+    // The text prints the fee, so the count of signatures is final before the plan.
+    let relay_fee = terms.relay_price.map(|price| price.fee(new_accounts(&compiled)?.len())).transpose()?;
     let inputs = PlannerInputs {
         compiled: &compiled,
         stored: &stored,
         display_names: &display_names,
         terms,
+        relay_fee,
         estimates: Estimates::default(),
     };
     let plan_request = inputs.request();
 
     Ok(match plan(service, &plan_request, answer).await? {
         Answered::Plan(plan) => {
-            Planning::Planned(Box::new(Planned { plan: *plan, output: compiled.output, found_executes }))
+            Planning::Planned(Box::new(Planned { plan: *plan, output: compiled.output, relay_fee, found_executes }))
         }
         Answered::Build(call) => Planning::Build(call),
     })
@@ -226,4 +257,58 @@ fn last_byte_changed(bytes: &[u8]) -> Vec<u8> {
     let last = bytes.len().saturating_sub(1);
 
     bytes.iter().enumerate().map(|(at, byte)| byte.wrapping_add(u8::from(at == last))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use intents_client::json::base58;
+    use intents_compiler::Catalog;
+    use intents_registry_client::organization_address;
+    use serde_json::json;
+
+    use super::*;
+
+    const CREATOR: Address = Address([1; 32]);
+    const MINT: Address = Address([2; 32]);
+
+    fn token_create() -> Value {
+        json!({
+            "spec": "intents@1",
+            "kind": "plan",
+            "payers": { "fee": base58(&CREATOR) },
+            "intents": [{
+                "interface": "chewing.glass/token.create@^3",
+                "implementation": "chewing.glass/token2022.create@^3",
+                "inputs": {
+                    "creator": base58(&CREATOR),
+                    "mint": base58(&MINT),
+                    "name": "Glass Coin",
+                    "symbol": "GLS",
+                    "uri": "https://example.com/glass.json",
+                    "supply": "1000",
+                    "mintRent": "1500000",
+                    "maxCost": "2000000",
+                },
+            }],
+        })
+    }
+
+    /// The relay fee counts the new mint's signature and not the creator's, which Vector supplies.
+    #[test]
+    fn a_token_create_has_one_new_account() {
+        let definitions = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass"));
+        let read = |path: &str| std::fs::read_to_string(definitions.join(path)).unwrap();
+        let mut catalog = Catalog::default()
+            .with_publisher("chewing.glass", organization_address("chewing.glass").unwrap())
+            .compile_read_interfaces(&definitions.join("interfaces"))
+            .compile_read_implementations(&definitions.join("implementations"));
+        catalog.compile_interface(&read("interfaces/token/create.json")).unwrap();
+        catalog.compile_implementation(&read("implementations/token2022/create.json")).unwrap();
+        let text = token_create().to_string();
+        let compiled = catalog.compile_plan(&text).unwrap();
+
+        assert_eq!(new_accounts(&compiled).ok(), Some(HashSet::from([MINT])));
+    }
 }

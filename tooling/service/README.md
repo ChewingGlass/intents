@@ -39,8 +39,9 @@ The chain RPC URL has no effect on provider access.
 
 `--kora <url>` enables relay execution of Vector wallets through a Kora server at a loopback HTTP URL.
 Kora holds the fee payer's key. The service holds no key. `INTENTS_KORA_API_KEY` authenticates its
-calls to Kora. `--relay-fee` is the fee for the transaction, in base units of `--relay-mint`. The
-Vector wallet pays it inside the signed transaction.
+calls to Kora. `--relay-fee` is the price for each signature of the transaction, in base units of
+`--relay-mint`. A transaction that a new key also signs pays twice the price. The Vector wallet pays
+the fee inside the signed transaction.
 
 The relay starts only on loopback by default. `--kora-unsafe-public` permits a public listener.
 Kora still listens on loopback.

@@ -11,7 +11,7 @@ use solana_signature::Signature;
 use solana_transaction::versioned::VersionedTransaction;
 
 use intents_chain::Freshness;
-use intents_check_call::vector::{signature_buffer, HeldSignature, RelayFee, ML_DSA_44_SIGNATURE};
+use intents_check_call::vector::{signature_buffer, HeldSignature, ML_DSA_44_SIGNATURE};
 use intents_client::json::{base58, base64, from_base58};
 use intents_client::message::{read_transaction, WireMessage};
 use intents_planner::{Account, Transaction};
@@ -24,12 +24,40 @@ pub struct KoraRelay {
     endpoint: String,
     api_key: Option<String>,
     payer: Address,
-    fee: RelayFee,
+    price: RelayPrice,
 }
 
-/// The most keys that sign a relay beside Kora. Kora pays the network fee of each signature, and a
-/// new account of an intent, such as a mint, needs one.
-const MAX_CO_SIGNERS: usize = 2;
+/// What the relay charges for each signature of a message, and where the wallet pays it. The System
+/// program address names SOL, and any other address names a token mint.
+#[derive(Clone, Copy)]
+pub(crate) struct RelayPrice {
+    pub mint: Address,
+    pub per_signature: SignaturePrice,
+    pub recipient: Address,
+}
+
+/// Base units for each signature. The network charges the fee payer for each one.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SignaturePrice(NonZeroU64);
+
+impl SignaturePrice {
+    /// The fee of a message that Kora and `co_signers` other keys sign.
+    pub(crate) fn fee(self, co_signers: usize) -> Result<NonZeroU64, ServiceError> {
+        if co_signers > MAX_CO_SIGNERS {
+            return Err(refused("a relay admits one new key beside Kora"));
+        }
+
+        u64::try_from(co_signers)
+            .ok()
+            .and_then(|co_signers| NonZeroU64::MIN.checked_add(co_signers))
+            .and_then(|signatures| self.0.checked_mul(signatures))
+            .ok_or_else(|| refused("the relay fee is too large"))
+    }
+}
+
+/// The most keys that sign a relay beside Kora, such as the key of a new mint. `max_signatures` of
+/// `devnet/kora.toml` is this count and Kora.
+const MAX_CO_SIGNERS: usize = 1;
 
 /// A key that signs the relayed message beside Kora, with its signature.
 #[derive(Clone, Copy)]
@@ -72,8 +100,8 @@ fn signatures_beside(
         return Err(refused("Kora must sign first, as the fee payer"));
     }
 
-    if others.len() > MAX_CO_SIGNERS || co_signatures.len() != others.len() {
-        return Err(refused("each signer beside Kora needs one signature, for at most two signers"));
+    if co_signatures.len() != others.len() {
+        return Err(refused("each signer beside Kora needs one signature"));
     }
 
     let co_signature = |signer: &Address| {
@@ -106,7 +134,7 @@ impl KoraRelay {
         endpoint: &str,
         api_key: Option<String>,
         mint: Address,
-        amount: NonZeroU64,
+        per_signature: NonZeroU64,
     ) -> Result<Self, ServiceError> {
         let url = reqwest::Url::parse(endpoint).map_err(failed)?;
         if url.scheme() != "http" || !matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")) {
@@ -117,15 +145,17 @@ impl KoraRelay {
         let payer = address(answer.get("signer_address"))?;
         let recipient = answer.get("payment_address").map(|value| address(Some(value))).transpose()?.unwrap_or(payer);
 
-        Ok(Self { client, endpoint: endpoint.to_owned(), api_key, payer, fee: RelayFee { mint, amount, recipient } })
+        let price = RelayPrice { mint, per_signature: SignaturePrice(per_signature), recipient };
+
+        Ok(Self { client, endpoint: endpoint.to_owned(), api_key, payer, price })
     }
 
     pub fn payer(&self) -> Address {
         self.payer
     }
 
-    pub fn fee(&self) -> RelayFee {
-        self.fee
+    pub(crate) fn price(&self) -> RelayPrice {
+        self.price
     }
 
     async fn sign(&self, admitted: &AdmittedRelay<'_>) -> Result<VersionedTransaction, ServiceError> {
@@ -262,7 +292,7 @@ pub(crate) async fn submit_vector(
     signature_writer: Option<Address>,
 ) -> Result<String, ServiceError> {
     let relay = service.relay.as_ref().ok_or_else(|| refused("no local Kora is configured"))?;
-    let quote = Quote { payer: relay.payer, fee: relay.fee, programs };
+    let quote = Quote { payer: relay.payer, price: relay.price, programs };
     let admitted = admit_vector(message, &quote, co_signatures)?;
     let transaction = message.decode(&[])?;
     let slot = match transaction.instructions.iter().find(|ix| !ix.is_budget()) {
@@ -318,22 +348,23 @@ impl BufferCheck<'_> {
 /// What Kora charges for a relay, and the programs that the relay calls.
 struct Quote {
     payer: Address,
-    fee: RelayFee,
+    price: RelayPrice,
     programs: intents_check_call::vector::VectorPrograms,
 }
 
-/// Admits a Vector relay that pays the quote to its payer and charges no priority fee. Kora signs
+/// Admits a Vector relay that pays its payer for each signature and charges no priority fee. Kora signs
 /// first, and each other signer has its signature in `co_signatures`.
 fn admit_vector<'a>(
     message: &'a WireMessage,
     quote: &Quote,
     co_signatures: &[CoSignature],
 ) -> Result<AdmittedRelay<'a>, ServiceError> {
-    let Quote { payer, fee, programs } = *quote;
+    let Quote { payer, price, programs } = *quote;
     message.check_size()?;
     let transaction = message.decode(&[])?;
     let amount = intents_check_call::relay_payer::vector_fee(&transaction, programs, &payer).map_err(refused)?;
-    if fee.mint != Address::default() || fee.recipient != payer || amount != fee.amount.get() {
+    let fee = price.per_signature.fee(message.signers().len().saturating_sub(1))?;
+    if price.mint != Address::default() || price.recipient != payer || amount != fee.get() {
         return Err(refused("the Vector relay payment differs from the quote"));
     }
 
@@ -365,8 +396,17 @@ mod tests {
         RelayFixture::new(PAYER, AMOUNT)
     }
 
-    fn fee() -> RelayFee {
-        RelayFee { mint: Address::default(), amount: NonZeroU64::new(AMOUNT).unwrap(), recipient: PAYER }
+    /// A relay that pays for Kora's signature and one more.
+    fn relay_for_two() -> RelayFixture {
+        RelayFixture::new(PAYER, 2 * AMOUNT)
+    }
+
+    fn per_signature(amount: u64) -> SignaturePrice {
+        SignaturePrice(NonZeroU64::new(amount).unwrap())
+    }
+
+    fn price() -> RelayPrice {
+        RelayPrice { mint: Address::default(), per_signature: per_signature(AMOUNT), recipient: PAYER }
     }
 
     fn message(transaction: &Transaction) -> WireMessage {
@@ -383,21 +423,21 @@ mod tests {
         assert!(!names_unknown_blockhash(&failed("insufficient funds for fee")));
     }
 
-    /// The refusal of the gateway, or `None` when it admits `message` at the quote `fee`.
-    fn refusal_at(message: &WireMessage, fee: RelayFee) -> Option<String> {
-        refusal_signed(message, fee, &[])
+    /// The refusal of the gateway, or `None` when it admits `message` at `price`.
+    fn refusal_at(message: &WireMessage, price: RelayPrice) -> Option<String> {
+        refusal_signed(message, price, &[])
     }
 
-    fn refusal_signed(message: &WireMessage, fee: RelayFee, co_signatures: &[CoSignature]) -> Option<String> {
-        let quote = Quote { payer: PAYER, fee, programs: relay().programs };
+    fn refusal_signed(message: &WireMessage, price: RelayPrice, co_signatures: &[CoSignature]) -> Option<String> {
+        let quote = Quote { payer: PAYER, price, programs: relay().programs };
 
         admit_vector(message, &quote, co_signatures).err().map(|error| error.message)
     }
 
-    const UNSIGNED: &str = "each signer beside Kora needs one signature, for at most two signers";
+    const UNSIGNED: &str = "each signer beside Kora needs one signature";
 
     fn refusal(transaction: &Transaction) -> Option<String> {
-        refusal_at(&message(transaction), fee())
+        refusal_at(&message(transaction), price())
     }
 
     fn differs() -> Option<String> {
@@ -407,12 +447,30 @@ mod tests {
     #[test]
     fn admits_only_the_exact_quote() {
         let message = message(&relay().transaction().unwrap());
-        assert_eq!(refusal_at(&message, fee()), None);
+        assert_eq!(refusal_at(&message, price()), None);
 
-        let amount = NonZeroU64::new(AMOUNT + 1).unwrap();
-        assert_eq!(refusal_at(&message, RelayFee { amount, ..fee() }), differs());
-        assert_eq!(refusal_at(&message, RelayFee { recipient: Address([8; 32]), ..fee() }), differs());
-        assert_eq!(refusal_at(&message, RelayFee { mint: Address([8; 32]), ..fee() }), differs());
+        let higher = RelayPrice { per_signature: per_signature(AMOUNT + 1), ..price() };
+        assert_eq!(refusal_at(&message, higher), differs());
+        assert_eq!(refusal_at(&message, RelayPrice { recipient: Address([8; 32]), ..price() }), differs());
+        assert_eq!(refusal_at(&message, RelayPrice { mint: Address([8; 32]), ..price() }), differs());
+    }
+
+    #[test]
+    fn the_fee_pays_for_each_signature() {
+        let fee = |co_signers| per_signature(AMOUNT).fee(co_signers).map(NonZeroU64::get).ok();
+
+        assert_eq!(fee(0), Some(AMOUNT));
+        assert_eq!(fee(1), Some(2 * AMOUNT));
+        assert_eq!(fee(2), None);
+        assert!(per_signature(u64::MAX).fee(1).is_err());
+    }
+
+    /// Kora refuses a transaction with more signatures than its own limit.
+    #[test]
+    fn the_signer_limit_is_the_limit_of_kora() {
+        let config = include_str!("../../../../devnet/kora.toml");
+
+        assert!(config.lines().any(|line| line == format!("max_signatures = {}", MAX_CO_SIGNERS + 1)));
     }
 
     /// The payment must leave the Vector system wallet and reach Kora's fee payer.
@@ -444,28 +502,36 @@ mod tests {
         let address = Address(mint.pubkey().to_bytes());
         let mut primary = transfer(wallet, Address([3; 32]), 1);
         primary.accounts.push(AccountMeta { address, role: AccountRole::WritableSigner });
-        let message = message(&relay().transaction_with(primary).unwrap());
+        let underpaid = message(&relay().transaction_with(primary.clone()).unwrap());
+        let message = message(&relay_for_two().transaction_with(primary).unwrap());
         let signed = CoSignature { address, signature: mint.sign_message(message.bytes()).into() };
 
-        assert_eq!(refusal_signed(&message, fee(), &[signed]), None);
-        assert_eq!(refusal_signed(&message, fee(), &[]), Some(UNSIGNED.to_owned()));
+        assert_eq!(refusal_signed(&message, price(), &[signed]), None);
+        assert_eq!(refusal_signed(&underpaid, price(), &[signed]), differs());
+        assert_eq!(refusal_signed(&message, price(), &[]), Some(UNSIGNED.to_owned()));
         let wrong = CoSignature { signature: [7; 64], ..signed };
         let refused = Some("a co-signature does not sign this message".to_owned());
-        assert_eq!(refusal_signed(&message, fee(), &[wrong]), refused);
+        assert_eq!(refusal_signed(&message, price(), &[wrong]), refused);
         let other = CoSignature { address: Address([9; 32]), ..signed };
-        assert_eq!(refusal_signed(&message, fee(), &[signed, other]), Some(UNSIGNED.to_owned()));
+        assert_eq!(refusal_signed(&message, price(), &[signed, other]), Some(UNSIGNED.to_owned()));
     }
 
     /// A header can list a signer that no instruction names. The network charges its signature too.
     #[test]
     fn the_gateway_counts_every_signer_of_the_header() {
-        let mut bytes = message(&relay().transaction().unwrap()).bytes().to_vec();
-        // The signer count of a v1 header follows the version byte.
-        bytes[1] = 2;
-        let message = WireMessage::parse(&bytes).unwrap();
+        let with_signers = |relay: RelayFixture, signers: u8| {
+            let mut bytes = message(&relay.transaction().unwrap()).bytes().to_vec();
+            // The signer count of a v1 header follows the version byte.
+            bytes[1] = signers;
 
-        assert_eq!(message.signers().len(), 2);
-        assert_eq!(refusal_at(&message, fee()), Some(UNSIGNED.to_owned()));
+            WireMessage::parse(&bytes).unwrap()
+        };
+
+        assert_eq!(with_signers(relay(), 2).signers().len(), 2);
+        assert_eq!(refusal_at(&with_signers(relay(), 2), price()), differs());
+        assert_eq!(refusal_at(&with_signers(relay_for_two(), 2), price()), Some(UNSIGNED.to_owned()));
+        let refused = Some("a relay admits one new key beside Kora".to_owned());
+        assert_eq!(refusal_at(&with_signers(relay_for_two(), 3), price()), refused);
     }
 
     /// The relayer as the source of a transfer in the intent, or as an account that the intent funds.
@@ -529,7 +595,7 @@ mod tests {
         account: Option<Account>,
         writer: Option<Address>,
     ) -> Option<String> {
-        let quote = Quote { payer: PAYER, fee: fee(), programs: relay().programs };
+        let quote = Quote { payer: PAYER, price: price(), programs: relay().programs };
         let check = BufferCheck { quote: &quote, slot: Some(slot), slot_account: account.as_ref(), writer };
 
         check.admit(&verify_at(verifier, slot)).err().map(|error| error.message)

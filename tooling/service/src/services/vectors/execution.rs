@@ -22,6 +22,7 @@ use intents_spec::registry::scope::Scope;
 use intents_spec::{Address, REGISTRY_PROGRAM};
 use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 
+use crate::kora::SignaturePrice;
 use crate::planning::{lookup_tables, planned_until, rent_cap, PlanTerms, Planned, Planning};
 use crate::requests::plan::{JsonInteger, PlanOptions, PlanRequest};
 use crate::{Service, ServiceError};
@@ -175,7 +176,8 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         Some(_) => RentPayer::FeePayer,
         None => RentPayer::System(wallet.addresses.system),
     };
-    let relay = configure(service, &mut plan, wallet.addresses.system, settings.maximum_age, request.relay, rent)?;
+    let relay_price =
+        configure(service, &mut plan, wallet.addresses.system, settings.maximum_age, request.relay, rent)?;
     // The Vector account signs a Migrate, so the wallet's label book does not apply to it.
     if migration.is_some() {
         plan.labels = None;
@@ -183,15 +185,14 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     let preamble = follow_setup(service, &wallet, &plan, request.relay).await?;
     let now = chain_time(service).await?;
     let issued_at = now.saturating_sub(CLOCK_SKEW_SECONDS);
-    let plan_terms =
-        PlanTerms { expires_at: None, principal: Some(wallet.addresses.system), issued_at, relay_fee: relay };
-    let planned = planned_text(service, &plan, plan_terms, now).await?.plan;
+    let plan_terms = PlanTerms { expires_at: None, principal: Some(wallet.addresses.system), issued_at, relay_price };
+    let Planned { plan: planned, relay_fee, .. } = planned_text(service, &plan, plan_terms, now).await?;
     if runs_direct(&planned) {
-        settings.check_direct_relay(relay)?;
+        settings.check_direct_relay(relay_fee)?;
     }
 
     if let RentPayer::System(system) = rent {
-        require_rent_funds(service, &system, rent_cap(&planned.transaction)?, relay).await?;
+        require_rent_funds(service, &system, rent_cap(&planned.transaction)?, relay_fee).await?;
     }
 
     let signature_writer = request.signature_writer.as_deref().map(address).transpose()?;
@@ -214,7 +215,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         issued_at,
         now,
         maximum_age: settings.maximum_age,
-        relay_fee: relay,
+        relay_fee,
         lane: None,
     };
     let mut call = vector_transaction(&planned, &wallet, &terms)?;
@@ -545,7 +546,7 @@ fn configure(
     maximum: MessageAge,
     relay: bool,
     rent: RentPayer,
-) -> Result<Option<NonZeroU64>, ServiceError> {
+) -> Result<Option<SignaturePrice>, ServiceError> {
     request.cluster =
         intents_spec::chain::cluster::genesis_hash(service.cluster.name()).map(|_| service.cluster.name().to_owned());
     let book = intents_registry_client::labels_address(&wallet, "").map_err(|error| refused(error.to_string()))?;
@@ -582,7 +583,7 @@ fn configure(
         }
 
         payers.fee = Some(payer);
-        return Ok(Some(quote.amount));
+        return Ok(Some(quote.per_signature));
     }
 
     if payers.fee.is_none() {
@@ -592,21 +593,21 @@ fn configure(
     Ok(None)
 }
 
-/// The relay's fee in SOL and the fee payer that receives it.
+/// The relay's price in SOL and the fee payer that receives it.
 pub(super) struct RelayQuote {
-    pub(super) amount: NonZeroU64,
+    pub(super) per_signature: SignaturePrice,
     pub(super) payer: Address,
 }
 
 /// The configured quote. A Vector relay takes SOL, paid to its own fee payer.
 pub(super) fn relay_quote(service: &Service) -> Result<RelayQuote, ServiceError> {
     let relay = service.relay.as_ref().ok_or_else(|| refused("no local Kora is configured"))?;
-    let fee = relay.fee();
-    if fee.mint != Address::default() || fee.recipient != relay.payer() {
+    let price = relay.price();
+    if price.mint != Address::default() || price.recipient != relay.payer() {
         return Err(refused("a Vector relay quotes SOL to its own fee payer"));
     }
 
-    Ok(RelayQuote { amount: fee.amount, payer: relay.payer() })
+    Ok(RelayQuote { per_signature: price.per_signature, payer: relay.payer() })
 }
 
 /// The system wallet pays the rent and the relay fee, and keeps the rent-exempt minimum of an empty

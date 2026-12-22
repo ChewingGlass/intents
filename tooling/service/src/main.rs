@@ -60,7 +60,7 @@ struct Args {
     #[arg(long, requires = "kora")]
     kora_unsafe_public: bool,
 
-    /// The exact local relay quote in base units.
+    /// The relay's price for each signature of a message, in base units.
     #[arg(long, default_value = "5000")]
     relay_fee: NonZeroU64,
 
