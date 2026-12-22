@@ -18,6 +18,7 @@ const ops = {
   threshold: 1,
   holdings: [],
   proposals: [],
+  firstListedIndex: "1",
 };
 
 const flagged = (kind: string) =>

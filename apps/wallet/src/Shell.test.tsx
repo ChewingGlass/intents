@@ -24,6 +24,7 @@ const ops = {
   threshold: 1,
   holdings: [],
   proposals: [],
+  firstListedIndex: "1",
 };
 
 function sidebar(): string {

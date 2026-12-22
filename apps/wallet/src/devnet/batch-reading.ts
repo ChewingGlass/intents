@@ -1,6 +1,6 @@
-// The open batches of a Squads multisig. `multisig.proposals` leaves out a batch, so the page finds
-// each one by its accounts. The rules for an open proposal are the rules of `read_proposals_v2`, and
-// the `multisig.batch` read says how far the member's review is.
+// The open batches of a Squads multisig. `multisig.proposals` lists a batch without its size and its
+// progress, so the page reads each one by its accounts. The rules for an open proposal are the rules
+// of `read_proposals_v2`, and the `multisig.batch` read says how far the member's review is.
 
 import { base58, fromBase58, fromBase64 } from "@intents/client/encoding";
 import type { Offered } from "@intents/command/model/offered";

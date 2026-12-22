@@ -189,6 +189,12 @@ function Proposals(props: ProposalProps) {
           )}
         </Timeline.Root>
       )}
+      {props.multisig.firstListedIndex !== "1" && (
+        <p className="type-body-sm text-subtle">
+          Proposals before #{props.multisig.firstListedIndex} are not listed. One of them can be
+          open.
+        </p>
+      )}
     </section>
   );
 }
@@ -295,6 +301,8 @@ export function UnnamedReason({ reading }: { reading: ProposalReading }): ReactE
 
 export function ProposalStatus({ proposal, threshold }: { proposal: Proposal; threshold: number }) {
   if (proposal.reading.kind === "stale") return <Badge tone="danger">Cannot execute</Badge>;
+
+  if (proposal.status === "unknown") return <Badge tone="danger">Unknown status</Badge>;
 
   if (proposal.status === "approved") {
     const { voting } = proposal;

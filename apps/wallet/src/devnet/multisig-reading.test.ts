@@ -2,6 +2,7 @@ import { ServiceError } from "@intents/client/service";
 import { NOTHING_OFFERED } from "@intents/command/model/offered";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Proposal } from "@/data";
 import { readMultisig } from "@/devnet/multisig-reading";
 import type { OfferedRead, ReadOutputs } from "@/devnet/reads";
 import { serviceCall } from "@/devnet/service-call";
@@ -47,6 +48,7 @@ const STATE: ReadOutputs = {
 };
 
 const PROPOSALS: ReadOutputs = {
+  firstIndex: "1",
   indexes: ["3"],
   statuses: ["approved"],
   approvalCounts: ["1"],
@@ -61,6 +63,12 @@ const PROPOSALS: ReadOutputs = {
 const storedIntent = vi.fn<() => Promise<ReadOutputs>>();
 const proposals = vi.fn<() => ReadOutputs>(() => PROPOSALS);
 
+const batches = vi.fn<() => Promise<Proposal[]>>(() => Promise.resolve([]));
+
+vi.mock("@/devnet/batch-reading", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/devnet/batch-reading")>()),
+  openBatches: () => batches(),
+}));
 vi.mock("@/devnet/reads", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/devnet/reads")>()),
   offeredRead: (_: unknown, name: string) => ({ definition: { id: name }, implementations: [] }),
@@ -151,5 +159,40 @@ describe("readMultisig", () => {
       description: "a transaction proposed outside the registry",
       reading: { kind: "described", addresses: [] },
     });
+  });
+
+  it("keeps a proposal with an unknown status, and the first index that the list covers", async () => {
+    proposals.mockReturnValue({
+      ...PROPOSALS,
+      firstIndex: "2",
+      statuses: ["unknown"],
+      changes: ["a transaction of a kind that this list cannot read"],
+    });
+
+    const multisig = await readMultisig(OPS, MEMBER, NOTHING_OFFERED);
+
+    expect(multisig.firstListedIndex).toBe("2");
+    expect(multisig.proposals).toEqual([
+      expect.objectContaining({ index: "3", status: "unknown", batch: null }),
+    ]);
+  });
+
+  it("lists a batch once, with the progress that its accounts give", async () => {
+    const batch: Proposal = {
+      index: "3",
+      transaction: TRANSACTION_3,
+      status: "active",
+      description: "a batch of 2 transactions",
+      reading: { kind: "described", addresses: [] },
+      approvals: [],
+      voting: { kind: "unknown" },
+      batch: { size: 2, reviewed: 0, nextExecution: 1 },
+    };
+    proposals.mockReturnValue({ ...PROPOSALS, changes: ["a batch"] });
+    batches.mockResolvedValueOnce([batch]);
+
+    const multisig = await readMultisig(OPS, MEMBER, NOTHING_OFFERED);
+
+    expect(multisig.proposals).toEqual([batch]);
   });
 });

@@ -1,6 +1,7 @@
 // A multisig as the wallet shows it: its members, its threshold, what its vault holds, and its open
 // proposals, each named by what it does. The offered `multisig.state` and `multisig.proposals`
-// reads read the multisig. They leave out a batch, which `batch-reading.ts` finds by its accounts.
+// reads read the multisig. Their row of a batch has no transactions, so `batch-reading.ts` reads each
+// batch by its accounts.
 
 import { fromBase58 } from "@intents/client/encoding";
 import type { Holding } from "@intents/command/model/holdings";
@@ -84,8 +85,9 @@ const ProposalIndex = z
   .refine((value) => BigInt(value) <= U64_MAX);
 
 const ProposalList = z.object({
+  firstIndex: ProposalIndex,
   indexes: z.array(ProposalIndex),
-  statuses: z.array(z.enum(["active", "approved"])),
+  statuses: z.array(z.enum(["active", "approved", "unknown"])),
   approvalCounts: Counts,
   approvers: z.array(z.string()),
   transactions: z.array(z.string()),
@@ -132,9 +134,8 @@ function votingOf(outputs: ReadOutputs, size: number): Proposal["voting"][] {
   }));
 }
 
-/// The open proposals. A proposal that changes the multisig states the change in words. Any other
-/// proposal stores a transaction, which the intent that it holds names. A stored transaction that
-/// does not read changes only its own proposal.
+/// The open proposals. A proposal that states no change in words stores a transaction, which the
+/// intent that it holds names. A stored transaction that does not read changes only its own proposal.
 function proposalsOf(
   address: string,
   outputs: ReadOutputs,
@@ -235,6 +236,9 @@ export async function readMultisig(
     openBatches({ multisig: address, member, offered }, settings),
   ]);
 
+  const readBatches = new Set(batches.map((batch) => batch.index));
+  const others = single.filter((proposal) => !readBatches.has(proposal.index));
+
   return {
     address,
     vault,
@@ -243,7 +247,8 @@ export async function readMultisig(
     executors: membersWith(state, EXECUTES),
     threshold: Number(text(state, "threshold")),
     holdings,
-    proposals: newestFirst([...single, ...batches]),
+    proposals: newestFirst([...others, ...batches]),
+    firstListedIndex: ProposalIndex.parse(proposals.firstIndex),
   };
 }
 

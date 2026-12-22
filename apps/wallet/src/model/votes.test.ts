@@ -15,6 +15,7 @@ const multisig: MultisigAccount = {
   threshold: 2,
   holdings: [],
   proposals: [],
+  firstListedIndex: "1",
 };
 const proposal = (status: string, approvals: string[]): Proposal => ({
   index: "3",

@@ -31,6 +31,7 @@ export const batchMultisig = (proposals: BatchProposal[]): MultisigAccount => ({
   threshold: 1,
   holdings: [],
   proposals,
+  firstListedIndex: "1",
 });
 
 /// Described transactions, except for the readings of `other`.
