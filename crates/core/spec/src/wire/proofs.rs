@@ -1,4 +1,4 @@
-//! Kani harnesses: for symbolic bytes, a table read, the derived accessors of each kind, and
+//! Kani harnesses: for symbolic bytes, a table read, a read of a counted tail, the derived accessors of each kind, and
 //! `parse_published` never panic, and each returns only a slice inside the
 //! bytes. The derived code of every kind is the same bounds-checked slice code, so these harnesses
 //! cover its shape. Each stored enum reads each value from one encoding only.
@@ -68,6 +68,16 @@ fn a_table_read_stays_inside_the_bytes() {
     let table = Table::<IntentCheckV1>::new(kani::any(), kani::any());
 
     check(Region::new(region).table(table), region);
+}
+
+#[kani::proof]
+fn a_counted_tail_stays_inside_the_bytes() {
+    let bytes: [u8; 64] = kani::any();
+    let len: usize = kani::any();
+    kani::assume(len <= bytes.len());
+    let region = bytes.get(..len).unwrap_or_default();
+
+    check(Region::new(region).counted_tail::<IntentCheckV1>(kani::any()), region);
 }
 
 const INTERFACE_LEN: usize = core::mem::size_of::<InterfaceDoc>() + 16;
