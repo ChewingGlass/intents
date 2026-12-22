@@ -346,10 +346,9 @@ fn a_vector_call_refuses_an_instruction_that_it_cannot_place() {
     let (mut member, mut plan) = vector_creation(&account.pubkey()).unwrap();
     let extra = Instruction { program: intents_spec::Address::default(), accounts: Vec::new(), data: vec![] };
     plan.transaction.instructions.push(extra);
-    let position = plan.transaction.instructions.len() - 1;
 
     let refused = member.with_wallet(|wallet| vector_call(wallet.setup(), &plan)).unwrap_err();
-    assert_eq!(refused, CallError::Unplaced { position });
+    assert!(refused.to_string().contains("the plan is not one execute"), "{refused}");
 }
 
 /// The proposal names ephemeral signer 1 as the new account, and Squads signs for it while it

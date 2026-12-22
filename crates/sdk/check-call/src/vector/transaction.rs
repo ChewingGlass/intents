@@ -96,10 +96,6 @@ pub struct VectorTransaction {
 /// cannot hold.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CallError {
-    /// A planned instruction that is not the plan's `execute`.
-    Unplaced {
-        position: usize,
-    },
     NewSignerIsWallet {
         address: Address,
     },
@@ -117,9 +113,6 @@ impl core::fmt::Display for CallError {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let address = |address: &Address| SolanaAddress::from(address.0);
         match self {
-            Self::Unplaced { position } => {
-                write!(formatter, "the Vector transaction cannot place planned instruction {position}")
-            }
             Self::NewSignerIsWallet { address: new } => {
                 write!(formatter, "the new signer {} is the wallet", address(new))
             }
@@ -199,10 +192,8 @@ impl VectorTransaction {
     pub fn execute(plan: &Plan, wallet: &VectorWallet<'_>, terms: &VectorTerms) -> Result<Self, CallError> {
         let build = Build::new(wallet, terms);
         let system = wallet.addresses.system;
-        let planned = match plan.transaction.instructions.as_slice() {
-            [] => return Err("the plan has no execute".into()),
-            [planned] => planned,
-            [_, ..] => return Err(CallError::Unplaced { position: 1 }),
+        let [planned] = plan.transaction.instructions.as_slice() else {
+            return Err("the plan is not one execute".into());
         };
 
         let call = ExecuteCall::read(planned)?;
@@ -212,12 +203,16 @@ impl VectorTransaction {
         }
 
         let labels = bundle_labels(plan.intents.iter().filter_map(|intent| intent.labels.as_ref()));
-        let rent_payer = PayerText::of(&call, system, labels.as_ref());
+        let rent_payer = printed_rent_payer(&call, system, labels.as_ref());
         let steps = plan
             .intents
             .iter()
             .zip(&call.args.steps)
-            .map(|(intent, step)| StepText { part: &intent.text, rent: rent_payer.line(step.rent_cap) })
+            .map(|(intent, step)| {
+                let payer = rent_payer.as_deref().filter(|_| step.rent_cap > 0);
+
+                StepText { part: &intent.text, rent: payer.map(|payer| RentLine { lamports: step.rent_cap, payer }) }
+            })
             .collect::<Vec<_>>();
         let registry = build.registry_text(&steps, call.args.expires_at, plan.transaction.fee_payer, system)?;
 
@@ -360,10 +355,6 @@ impl VectorTransaction {
         })
     }
 
-    pub fn text(&self) -> &SignedTextParts {
-        &self.text
-    }
-
     /// The transaction of an owner who signed the raw text.
     pub fn signed_transaction(&self, signature: &[u8]) -> Result<Transaction, String> {
         self.signed_text(Vec::new())?.transaction(signature)
@@ -466,21 +457,10 @@ impl<'b> Build<'b> {
 
 /// The payer that a step's `Rent:` line names: the system wallet's label in its own book, or its
 /// address. Only a step whose rent the system wallet pays has the line.
-struct PayerText {
-    text: Option<String>,
-}
+fn printed_rent_payer(call: &ExecuteCall<'_>, system: Address, labels: Option<&PlannedLabels>) -> Option<String> {
+    let label = labels.and_then(|labels| labels.owner_label.as_deref());
 
-impl PayerText {
-    fn of(call: &ExecuteCall<'_>, system: Address, labels: Option<&PlannedLabels>) -> Self {
-        let label = labels.and_then(|labels| labels.owner_label.as_deref());
-        let text = (call.rent_payer == system).then(|| label.map_or_else(|| base58(&system), printed_text));
-
-        Self { text }
-    }
-
-    fn line(&self, rent_cap: u64) -> Option<RentLine<'_>> {
-        self.text.as_deref().filter(|_| rent_cap > 0).map(|payer| RentLine { lamports: rent_cap, payer })
-    }
+    (call.rent_payer == system).then(|| label.map_or_else(|| base58(&system), printed_text))
 }
 
 /// The book and the hints of every intent's text, which the registry renders each step with. Each
