@@ -30,7 +30,7 @@ pub mod text_mldsa44 {
     #[discrim = 0]
     #[access_control(text_verifier::instructions::require_top_level())]
     pub fn verify(ctx: &mut Context<Verify>) -> Result<()> {
-        text_verifier::instructions::verify::<Verifier, _>(ctx)
+        vector::verify(ctx)
     }
 
     #[discrim = 0x80]

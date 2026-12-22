@@ -12,14 +12,11 @@ macro_rules! program {
 
         impl $crate::VerifierProgram for Verifier {
             type Scheme = $scheme;
+            type RegistryAccounts = pause::RegistryAccounts;
+            type NonceAccounts = vector::NonceAccounts;
 
             const ID: anchor_lang::prelude::Address = crate::ID;
             const CLUSTER: $crate::__private::Cluster = CLUSTER;
-
-            fn require_running(accounts: &[anchor_lang::prelude::AccountView]) -> anchor_lang::prelude::Result<()> {
-                <pause::PauseGate as anchor_lang::prelude::TryAccounts>::try_accounts(&crate::ID, accounts, &[])
-                    .map(|_| ())
-            }
         }
 
         #[cfg(all(feature = "devnet", feature = "mainnet"))]
@@ -34,31 +31,44 @@ macro_rules! program {
 
         pub mod vector {
             use anchor_lang::prelude::*;
-            use $crate::__private::INSTRUCTIONS_SYSVAR;
+            use $crate::__private::{CANCEL_BUFFER_SLOT, INTENT_BUFFER_SLOT};
+            use $crate::account::{AddressOnly, NonceOrVector, VectorAccount};
             use $crate::instructions::{VerifyAccounts, VERIFY_ACCOUNTS_LEN};
-            use $crate::VerifierProgram;
 
+            use super::pause::RegistryAccounts;
             use super::Verifier;
-
-            const VECTOR_PROGRAM: Address = <Verifier as VerifierProgram>::VECTOR_PROGRAM;
 
             /// Vector's `Verify`. `text_verifier::instructions::verify` gives its rules.
             #[derive(Accounts)]
             pub struct Verify {
-                #[account(owner = VECTOR_PROGRAM @ ProgramError::InvalidAccountOwner)]
-                pub vector: UncheckedAccount,
+                pub vector: VectorAccount<Verifier>,
                 /// The message that the transaction signs, an address with no account. `Advance` checks it.
-                pub message: UncheckedAccount,
-                #[account(address = INSTRUCTIONS_SYSVAR @ ProgramError::UnsupportedSysvar)]
-                pub instructions: UncheckedAccount,
+                pub message: AddressOnly,
+                pub instructions: Sysvar<SysvarInstructions>,
             }
 
-            const _: () = assert!(<Verify as TryAccounts>::HEADER_SIZE == VERIFY_ACCOUNTS_LEN);
+            /// The nonce that `Advance` moves. An intent adds it after `RegistryAccounts`, and a cancel first.
+            #[derive(Accounts)]
+            pub struct NonceAccounts {
+                pub nonce_or_vector: NonceOrVector<Verifier>,
+            }
 
-            impl $crate::instructions::VerifyAccountsStruct for Verify {
-                fn verify_accounts(&self) -> VerifyAccounts<'_> {
-                    VerifyAccounts { vector: self.vector.account(), instructions: self.instructions.account() }
+            const INTENT_LEN: usize = CANCEL_LEN + <RegistryAccounts as TryAccounts>::HEADER_SIZE;
+            const CANCEL_LEN: usize = VERIFY_ACCOUNTS_LEN + <NonceAccounts as TryAccounts>::HEADER_SIZE;
+            const _: () = assert!(<Verify as TryAccounts>::HEADER_SIZE == VERIFY_ACCOUNTS_LEN);
+            const _: () = assert!(INTENT_LEN == INTENT_BUFFER_SLOT && CANCEL_LEN == CANCEL_BUFFER_SLOT);
+
+            impl AsRef<NonceOrVector<Verifier>> for NonceAccounts {
+                fn as_ref(&self) -> &NonceOrVector<Verifier> {
+                    &self.nonce_or_vector
                 }
+            }
+
+            pub fn verify(ctx: &mut Context<Verify>) -> Result<()> {
+                let remaining = ctx.remaining_accounts();
+                let Verify { vector, instructions, .. } = &ctx.accounts;
+
+                $crate::instructions::verify(&VerifyAccounts { vector, instructions, remaining })
             }
         }
 
@@ -108,23 +118,28 @@ macro_rules! program {
 
                     Ok(!self.paused.get())
                 }
+
+                pub fn may_pause(&self, key: &Address) -> bool {
+                    [self.authority, self.admin].contains(key)
+                }
             }
         }
 
         pub mod pause {
-            use anchor_lang::pinocchio::error::ProgramError::InvalidAccountData;
             use anchor_lang::prelude::*;
+            use $crate::__private::LOADER;
+            use $crate::account::{Loaded, ProgramData, Registry};
             use $crate::error::VectorTextError;
-            use $crate::instructions::{stored_upgrade_authority, InitializePauseArgs, LOADER_ID};
+            use $crate::instructions::{stored_upgrade_authority, InitializePauseArgs};
 
             use super::state::{PauseV1, PAUSE_SEED};
 
-            /// The pause that an intent and a relayed cancel read before their own accounts.
+            /// The accounts that an intent and a relayed cancel need to call the registry.
             #[derive(Accounts)]
-            #[allow(dead_code, reason = "only the constraints read these accounts")]
-            pub struct PauseGate {
+            pub struct RegistryAccounts {
                 #[account(seeds = [PAUSE_SEED], bump, constraint = pause.running()? @ VectorTextError::Paused)]
                 pub pause: Account<PauseV1>,
+                pub registry: Program<Registry>,
             }
 
             /// Only the upgrade authority creates the pause, so no one can claim it after deployment.
@@ -143,8 +158,8 @@ macro_rules! program {
             pub struct UpgradeAuthority {
                 #[account(address = stored_upgrade_authority(&program_data)? @ ProgramError::MissingRequiredSignature)]
                 pub authority: Signer,
-                #[account(address = program_data_address() @ InvalidAccountData, owner = LOADER_ID @ InvalidAccountData)]
-                pub program_data: UncheckedAccount,
+                #[account(seeds = [crate::ID.as_ref()], seeds::program = LOADER, bump)]
+                pub program_data: Loaded<ProgramData>,
             }
 
             /// The pause authority or the admin sets the pause.
@@ -152,10 +167,7 @@ macro_rules! program {
             pub struct Pause {
                 #[account(mut, seeds = [PAUSE_SEED], bump)]
                 pub pause: Account<PauseV1>,
-                #[account(
-                    constraint = [pause.authority, pause.admin].contains(authority.address())
-                        @ ProgramError::MissingRequiredSignature
-                )]
+                #[account(constraint = pause.may_pause(authority.address()) @ ProgramError::MissingRequiredSignature)]
                 pub authority: Signer,
             }
 
@@ -183,10 +195,6 @@ macro_rules! program {
                 #[account(mut, seeds = [PAUSE_SEED], bump)]
                 pub pause: Account<PauseV1>,
                 pub upgrade: Nested<UpgradeAuthority>,
-            }
-
-            fn program_data_address() -> Address {
-                $crate::instructions::program_data_address(&crate::ID)
             }
 
             pub fn initialize_pause(ctx: &mut Context<InitializePause>, args: InitializePauseArgs) -> Result<()> {
@@ -260,7 +268,10 @@ macro_rules! program {
                 // SAFETY: the region holds one account, and the cursor writes its view to `lookup`.
                 let vector = unsafe { AccountCursor::new(input, lookup.as_mut_ptr().cast()).next() };
 
-                match $crate::instructions::expand::<super::Verifier>(&vector) {
+                let expanded = $crate::account::VectorAccount::<super::Verifier>::load(vector)
+                    .and_then(|vector| $crate::instructions::expand(&vector));
+
+                match expanded {
                     Ok(()) => 0,
                     Err(error) => u64::from(error),
                 }

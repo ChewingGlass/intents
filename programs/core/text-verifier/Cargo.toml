@@ -13,6 +13,7 @@ idl-build = []
 [dependencies]
 anchor-lang.workspace = true
 pinocchio.workspace = true
+intents-builder = { path = "../../../crates/core/builder" }
 intents-owner-schemes = { path = "../../../crates/core/owner-schemes" }
 intents-spec.workspace = true
 intents-vector-text = { path = "../../../crates/core/vector-text" }

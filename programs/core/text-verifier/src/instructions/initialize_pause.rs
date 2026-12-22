@@ -1,9 +1,9 @@
 //! The parts of `InitializePause` that do not name the program. `program!` stamps its accounts.
 
 use anchor_lang::prelude::*;
-use intents_spec::chain::loader::{program_data_authority, LOADER};
+use intents_spec::chain::loader::program_data_authority;
 
-pub const LOADER_ID: Address = Address::new_from_array(LOADER.0);
+use crate::account::{Loaded, ProgramData};
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct InitializePauseArgs {
@@ -20,15 +20,9 @@ impl InitializePauseArgs {
     }
 }
 
-/// The program data account of `program`, which stores its upgrade authority.
 #[inline]
-pub fn program_data_address(program: &Address) -> Address {
-    anchor_lang::find_program_address(&[program.as_ref()], &LOADER_ID).0
-}
-
-#[inline]
-pub fn stored_upgrade_authority(program_data: &UncheckedAccount) -> Result<Address> {
-    let data = program_data.try_borrow()?;
+pub fn stored_upgrade_authority(program_data: &Loaded<ProgramData>) -> Result<Address> {
+    let data = program_data.data()?;
     let authority = program_data_authority(&data).ok_or(ProgramError::InvalidAccountData)?;
 
     Ok(Address::new_from_array(*authority))

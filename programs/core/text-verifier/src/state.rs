@@ -5,8 +5,6 @@
 
 use anchor_lang::prelude::*;
 
-use crate::VerifierProgram;
-
 pub const PAUSE_SEED: &[u8] = b"pause";
 
 /// Refuses the zero address as a pause role, which no one could sign for.
@@ -17,22 +15,16 @@ pub fn require_key(key: &Address) -> Result<()> {
     Ok(())
 }
 
-/// An accounts struct after the program's pause, and the accounts after both.
-pub struct AfterPause<'a, A> {
+/// An accounts struct at the start of some accounts, and the accounts after it.
+pub struct Leading<'a, A> {
     pub accounts: A,
     pub remaining: &'a [AccountView],
 }
 
-impl<'a, A: TryAccounts> AfterPause<'a, A> {
-    /// Checks the pause at the start of `accounts`, then `A`, as one struct that starts with the
-    /// pause checks them.
-    pub fn read<P: VerifierProgram>(accounts: &'a [AccountView]) -> Result<Self> {
-        let (pause, rest) = accounts.split_first().ok_or(ErrorCode::AccountNotEnoughKeys)?;
-        require!(rest.len() >= A::HEADER_SIZE, ErrorCode::AccountNotEnoughKeys);
-
-        P::require_running(core::slice::from_ref(pause))?;
-        let (parsed, _, _) = A::try_accounts(&P::ID, rest, &[])?;
-        let remaining = rest.get(A::HEADER_SIZE..).ok_or(ProgramError::NotEnoughAccountKeys)?;
+impl<'a, A: TryAccounts> Leading<'a, A> {
+    pub fn read(program_id: &Address, accounts: &'a [AccountView]) -> Result<Self> {
+        let (parsed, ..) = A::try_accounts(program_id, accounts, &[])?;
+        let remaining = accounts.get(A::HEADER_SIZE..).ok_or(ProgramError::NotEnoughAccountKeys)?;
 
         Ok(Self { accounts: parsed, remaining })
     }

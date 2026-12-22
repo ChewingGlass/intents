@@ -9,8 +9,11 @@ use anchor_lang::prelude::*;
 use intents_vector_text::signature::SignatureLocation;
 use intents_vector_text::{Cluster, Deployment};
 
+use crate::account::NonceOrVector;
+
 extern crate alloc;
 
+pub mod account;
 mod cancel;
 pub mod error;
 pub mod instructions;
@@ -23,17 +26,16 @@ pub mod state;
 pub use owner::verify_owner;
 
 /// The program of a verifier. `program!` implements it for the program's `Verifier`.
-pub trait VerifierProgram {
+pub trait VerifierProgram: Sized {
     type Scheme: SignatureScheme;
+    type RegistryAccounts: TryAccounts;
+    type NonceAccounts: TryAccounts + AsRef<NonceOrVector<Self>>;
 
     const ID: Address;
     const CLUSTER: Cluster;
     const VECTOR_PROGRAM: Address = Address::new_from_array(Self::CLUSTER.vector().0);
     const DEPLOYMENT: Deployment<'static> =
         Deployment { verifier: &Self::ID, vector: &Self::VECTOR_PROGRAM, cluster: Self::CLUSTER };
-
-    /// Refuses the first of `accounts` unless it is the program's pause, and the pause is clear.
-    fn require_running(accounts: &[AccountView]) -> Result<()>;
 }
 
 /// The signature scheme of a verifier's owners. [`verify_owner`] reads the key from the Vector
@@ -65,12 +67,9 @@ pub enum Envelopes {
     OffchainMessage,
 }
 
-/// The program id of the accounts structs of this crate. Anchor reads it only for a PDA or an
-/// optional account, and these structs hold neither.
-pub const NO_PROGRAM: Address = Address::new_from_array([0; 32]);
-
 #[doc(hidden)]
 pub mod __private {
-    pub use intents_vector_text::transaction::INSTRUCTIONS_SYSVAR;
+    pub use intents_builder::loader::LOADER;
+    pub use intents_vector_text::signature::{CANCEL_BUFFER_SLOT, INTENT_BUFFER_SLOT};
     pub use intents_vector_text::Cluster;
 }

@@ -6,46 +6,32 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_owner_schemes::offchain::SignedForm;
 use intents_vector_text::args::Envelope;
-use intents_vector_text::signature::HeldSignature;
 use intents_vector_text::wallet::Identity;
 
+use crate::account::{SignatureBuffer, VectorAccount};
 use crate::{Envelopes, SignatureScheme, VerifierProgram};
 
-/// The owner's signature as the data of `Verify` holds it, before the accounts name a buffer.
-pub struct SignedRequest<'a> {
+/// The owner's signature, from the data of `Verify` or from the signature buffer that the request names.
+pub struct OwnerSignature<'a> {
     pub envelope: Envelope<'a>,
     pub signature: &'a [u8],
-    pub held: HeldSignature,
-}
-
-pub struct OwnerSignature<'a> {
-    envelope: Envelope<'a>,
-    signature: &'a [u8],
-    buffer: Option<SignatureBuffer<'a>>,
-}
-
-/// A signature buffer that the request names, and the length of the signature that it must hold.
-#[derive(Clone, Copy)]
-pub struct SignatureBuffer<'a> {
-    view: &'a AccountView,
-    len: usize,
+    pub buffer: Option<SignatureBuffer<'a>>,
 }
 
 impl OwnerSignature<'_> {
     /// Reads the key from `vector` only now, so that no borrow of the wallet spans the registry CPI.
-    pub fn check<P: VerifierProgram>(&self, vector: &AccountView, parts: &[&[u8]]) -> Result<()> {
-        let data = vector.try_borrow()?;
+    pub fn check<P: VerifierProgram>(&self, vector: &VectorAccount<P>, parts: &[&[u8]]) -> Result<()> {
+        let data = vector.data()?;
         let identity = Identity::of_verifier(&data, &P::DEPLOYMENT, P::Scheme::KEY_LEN)?;
-        let Some(buffer) = self.buffer else {
-            return verify_owner::<P::Scheme>(identity.key, identity.added, self.envelope, parts, self.signature);
-        };
+        let buffered = self.buffer.map(|buffer| buffer.signature()).transpose()?;
+        let signature = buffered.as_deref().unwrap_or(self.signature);
 
-        require!(
-            buffer.view.owned_by(&P::ID) && buffer.view.data_len() == buffer.len,
-            ProgramError::InvalidAccountData
-        );
+        verify_owner::<P::Scheme>(identity.key, identity.added, self.envelope, parts, signature)
+    }
 
-        verify_owner::<P::Scheme>(identity.key, identity.added, self.envelope, parts, &buffer.view.try_borrow()?)
+    /// The accounts after the nonce slot, without the signature buffer that starts them.
+    pub fn accounts_after_buffer<'a>(&self, accounts: &'a [AccountView]) -> Result<&'a [AccountView]> {
+        accounts.get(usize::from(self.buffer.is_some())..).ok_or(ProgramError::NotEnoughAccountKeys)
     }
 }
 
@@ -75,28 +61,5 @@ pub fn verify_owner<S: SignatureScheme>(
 
             S::verify(key, &message, signature)
         }
-    }
-}
-
-/// The owner's signature, and the accounts after the nonce slot without the signature buffer.
-pub struct SignatureInputs<'a> {
-    pub owner: OwnerSignature<'a>,
-    pub remaining: &'a [AccountView],
-}
-
-impl<'a> SignedRequest<'a> {
-    /// Takes the signature buffer that `held` names from the start of `accounts`.
-    pub fn read_buffer(self, accounts: &'a [AccountView]) -> Result<SignatureInputs<'a>> {
-        let (buffer, remaining) = match self.held {
-            HeldSignature::Inline(_) => (None, accounts),
-            HeldSignature::Buffer(len) => {
-                let (view, remaining) = accounts.split_first().ok_or(ProgramError::NotEnoughAccountKeys)?;
-
-                (Some(SignatureBuffer { view, len }), remaining)
-            }
-        };
-        let Self { envelope, signature, .. } = self;
-
-        Ok(SignatureInputs { owner: OwnerSignature { envelope, signature, buffer }, remaining })
     }
 }
