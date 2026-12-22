@@ -12,12 +12,15 @@ import { fromBase64, toBase64 } from "#/encoding";
 import { vectorEnvelope } from "#/owner-signature";
 import { post } from "#/service";
 import {
+  type ExpectedInstruction,
   type FollowedScope,
   reviewVectorCreate,
   scopeGuardsOf,
   vectorProgramsOf,
 } from "#/vector-create-review";
+import { followSetup, type ReadAccount } from "#/vector-follow-setup";
 import { guardCapOf, reviewScopeSetup, SCOPE_GUARD_PROGRAM } from "#/vector-setup-review";
+import { reviewVectorSubmit } from "#/vector-submit-review";
 
 /// The verifier and the signer's own RPC that review each text before the owner signs it.
 export interface VectorTextReview {
@@ -30,9 +33,8 @@ export interface VectorPage {
   chain: string;
   /// A page without a review cannot sign a text.
   review?: VectorTextReview;
-  /// The bytes of an account from the page's own RPC, or `null` when it does not exist. A create
-  /// that follows a shared scope reads the scope's guards from it.
-  readAccount?(address: string): Promise<Uint8Array | null>;
+  /// The review of a create or a text that follows a shared scope reads the scope's guards here.
+  readAccount: ReadAccount;
   send(transaction: Uint8Array): Promise<string>;
 }
 
@@ -51,6 +53,8 @@ type Preview = {
   wallet: string;
   systemWallet: string;
 };
+/// A preview whose text the page reviewed, with the instructions that can run before its `Verify`.
+type ReviewedPreview = Preview & { setup: ExpectedInstruction[] };
 type Opened = {
   wallet: string;
   systemWallet: string;
@@ -71,7 +75,7 @@ export function mountVectorWallets(root: HTMLElement, page: VectorPage): () => v
 class VectorPageController {
   private connected: Connected | null = null;
   private wallets: Wallet[] = [];
-  private preview: Preview | null = null;
+  private preview: ReviewedPreview | null = null;
   private readonly connectButtons = document.createElement("div");
   private readonly status = document.createElement("p");
   private readonly selected = document.createElement("select");
@@ -304,7 +308,7 @@ class VectorPageController {
     const address = this.scope.value;
     if (address === "") return null;
 
-    const account = (await this.page.readAccount?.(address)) ?? null;
+    const account = await this.page.readAccount(address);
     if (account === null)
       throw new Error("The page cannot read the scope account to review the create.");
 
@@ -349,7 +353,13 @@ class VectorPageController {
       throw new Error("The reviewed text names a different wallet.");
     }
 
-    this.preview = { ...preview, text: reviewed.text };
+    const setup = await followSetup(review.verifier, this.page.readAccount, {
+      plan,
+      payer,
+      systemWallet: wallet.systemWallet,
+    });
+
+    this.preview = { ...preview, text: reviewed.text, setup };
     this.text.textContent = reviewed.text;
     this.sign.disabled = false;
   }
@@ -415,6 +425,15 @@ class VectorPageController {
         ...(envelope === undefined ? {} : { envelope }),
       }
     );
+    reviewVectorSubmit({
+      prepared: preview.message,
+      submitted: result.messageBytes,
+      signature: signature.signature,
+      envelope: envelope === undefined ? new Uint8Array() : fromBase64(envelope),
+      signatureBuffer: null,
+      setups: [preview.setup],
+    });
+
     this.status.textContent = `Confirmed ${await this.send(result.messageBytes)}`;
     const saved = this.label.value.trim();
     if (saved !== "" && preview.text.startsWith("chewing.glass/intents.labels.add")) {

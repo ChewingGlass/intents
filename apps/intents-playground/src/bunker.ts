@@ -12,7 +12,12 @@ import {
 import { fromBase64, toBase64 } from "@intents/client/encoding";
 import { vectorEnvelope } from "@intents/client/owner-signature";
 import { createStore } from "@intents/client/store";
-import { DEVNET_VECTOR_PROGRAMS, reviewVectorCreate } from "@intents/client/vector-create-review";
+import {
+  DEVNET_VECTOR_PROGRAMS,
+  type ExpectedInstruction,
+  reviewVectorCreate,
+} from "@intents/client/vector-create-review";
+import { followSetup } from "@intents/client/vector-follow-setup";
 import {
   createVectorWallet,
   discoverVectorWallets,
@@ -21,8 +26,9 @@ import {
   submitVectorIntent,
   type VectorWalletCard,
 } from "@intents/client/vector-routes";
+import { reviewVectorSubmit } from "@intents/client/vector-submit-review";
 import type { ReviewedVectorText } from "@intents/verifier";
-import { SIGNING_RPC } from "@/rpc";
+import { readAccount, SIGNING_RPC } from "@/rpc";
 import { sendAndConfirm } from "@/vector-send";
 import { verifier } from "@/verifier";
 
@@ -134,6 +140,8 @@ export async function bunkerOf(connected: Connected): Promise<Bunker> {
 export interface PreparedText {
   prepared: PreparedVectorIntent;
   reviewed: ReviewedVectorText;
+  /// The instructions that the service can run before the `Verify`.
+  setup: ExpectedInstruction[];
 }
 
 /// Asks the service for the text of `plan`, then reviews the text against the chain through the
@@ -169,7 +177,13 @@ export async function prepareText(
     throw new Error("The reviewed text names a different wallet.");
   }
 
-  return { prepared, reviewed };
+  const setup = await followSetup(await verifier(), readAccount, {
+    plan,
+    payer: signer,
+    systemWallet: bunker.systemWallet,
+  });
+
+  return { prepared, reviewed, setup };
 }
 
 /// What the service answered to the signed text.
@@ -181,6 +195,7 @@ export interface SignedText {
 }
 
 /// The wallet signs the reviewed text, and the service builds the transaction that runs it.
+/// Throws when that transaction is not the reviewed one with the owner's signature.
 export async function signText(connected: Connected, text: PreparedText): Promise<SignedText> {
   const signed = await signMessage(connected, new TextEncoder().encode(text.reviewed.text));
   const envelope =
@@ -198,6 +213,15 @@ export async function signText(connected: Connected, text: PreparedText): Promis
   ) {
     throw new Error("The playground sends only a text that the owner pays for alone.");
   }
+
+  reviewVectorSubmit({
+    prepared: text.prepared.message,
+    submitted: submitted.messageBytes,
+    signature: signed.signature,
+    envelope: envelope === null ? new Uint8Array() : fromBase64(envelope),
+    signatureBuffer: null,
+    setups: [text.setup],
+  });
 
   return { signature, envelope, messageBytes: submitted.messageBytes };
 }

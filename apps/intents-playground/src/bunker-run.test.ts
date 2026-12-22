@@ -37,6 +37,7 @@ const prepared: PreparedText = {
     commitment: "commitment",
     serviceChosen: { issuedAt: 0, expiresAt: 1, relayLamports: null },
   },
+  setup: [],
 };
 const signed: SignedText = { signature: "sig", envelope: null, messageBytes: "bytes" };
 

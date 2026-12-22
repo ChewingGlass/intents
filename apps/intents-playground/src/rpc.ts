@@ -1,6 +1,7 @@
 // The page's JSON-RPC. The dev server forwards `/rpc` to the surfnet. A hosted build names a public
 // RPC in `VITE_PLAYGROUND_PAGE_RPC`, which the browser calls itself.
 
+import { fromBase64 } from "@intents/client/encoding";
 import type { SigningRpc } from "@intents/verifier";
 
 export const PAGE_RPC = import.meta.env.VITE_PLAYGROUND_PAGE_RPC ?? "/rpc";
@@ -25,4 +26,29 @@ export async function pageRpc(method: string, params: unknown[]): Promise<unknow
   });
 
   return response.json();
+}
+
+/// The account bytes from the page's own RPC, or `null` when the account does not exist.
+export async function readAccount(address: string): Promise<Uint8Array | null> {
+  const answer = await pageRpc("getAccountInfo", [
+    address,
+    { encoding: "base64", commitment: "confirmed" },
+  ]);
+  const value = nested(answer, "result", "value");
+  if (value === null) return null;
+
+  const data = nested(value, "data");
+  const encoded = Array.isArray(data) ? data[0] : undefined;
+  if (typeof encoded !== "string") throw new Error("The RPC answered an account without data.");
+
+  return fromBase64(encoded);
+}
+
+/// The property at `path` of a JSON answer, or `null` when a step is missing or null.
+function nested(value: unknown, ...path: string[]): unknown {
+  return path.reduce<unknown>(
+    (step, key) =>
+      typeof step === "object" && step !== null ? (Reflect.get(step, key) ?? null) : null,
+    value
+  );
 }
