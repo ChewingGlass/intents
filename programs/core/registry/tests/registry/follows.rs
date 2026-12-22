@@ -1,5 +1,5 @@
 //! A scope that follows another. `execute` enforces the followed scope's entries once the own scope
-//! is `Enforced`. The tests write `follows` into the scope account, as `scope_set_follows` does after
+//! is `Enforced`. The tests write `follows` into the scope account, as `ScopeUpdate::SetFollows` does after
 //! its delay.
 #![allow(
     clippy::unwrap_used,

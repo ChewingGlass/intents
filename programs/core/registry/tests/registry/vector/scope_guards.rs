@@ -4,7 +4,7 @@
 use anchor_lang::prelude::ProgramError;
 use intents_spec::registry::scope::{GuardTarget, MAX_GUARDS};
 use registry::instruction as ix;
-use registry::{RegistryError, ScopeGuardArgs};
+use registry::{RegistryError, ScopeGuardArgs, ScopeUpdate};
 
 use super::scope_delay::{Delayed, DELAY_SECONDS};
 use super::*;
@@ -15,10 +15,10 @@ impl Delayed {
     }
 
     fn add_guard(&mut self, program: Address) -> Result<TransactionMetadata, Failure> {
-        self.change(ix::ScopeAddGuard { guard: ScopeGuardArgs { program, config: Address::new_unique() } })
+        self.change(ScopeUpdate::AddGuard(ScopeGuardArgs { program, config: Address::new_unique() }))
     }
 
-    /// `scope_set_follows` with the followed scope as the first remaining account.
+    /// `SetFollows` with the followed scope as the first remaining account.
     fn set_follows(&mut self, follows: Option<Address>) -> Result<TransactionMetadata, Failure> {
         let accounts = [
             AccountMeta::new(self.scope.key, false),
@@ -29,7 +29,7 @@ impl Delayed {
         .into_iter()
         .chain(follows.map(|scope| AccountMeta::new_readonly(scope, false)))
         .collect();
-        let data = anchor_lang::InstructionData::data(&ix::ScopeSetFollows { follows });
+        let data = anchor_lang::InstructionData::data(&ix::UpdateScope { update: ScopeUpdate::SetFollows(follows) });
         let instruction = Instruction { program_id: registry::ID, accounts, data };
 
         send(&mut self.setup.svm, &[instruction], &[&self.scope.admin])
@@ -51,12 +51,12 @@ fn adding_a_guard_applies_at_once_and_removing_one_waits() {
     delayed.add_guard(scope_guard::ID).unwrap();
     assert_eq!(delayed.guards().unwrap().len(), 1);
 
-    delayed.change(ix::ScopeRemoveGuard { program: scope_guard::ID }).unwrap();
+    delayed.change(ScopeUpdate::RemoveGuard(scope_guard::ID)).unwrap();
     assert_eq!(delayed.guards().unwrap().len(), 1);
     assert!(delayed.pending());
 
     delayed.advance(DELAY_SECONDS);
-    delayed.change(ix::ScopeRemoveGuard { program: scope_guard::ID }).unwrap();
+    delayed.change(ScopeUpdate::RemoveGuard(scope_guard::ID)).unwrap();
     assert!(delayed.guards().unwrap().is_empty());
 }
 
@@ -80,7 +80,7 @@ fn a_duplicate_guard_and_a_missing_guard_fail() {
 
     let duplicate = delayed.add_guard(scope_guard::ID).unwrap_err();
     assert!(duplicate.is(RegistryError::InvalidScope), "{duplicate}");
-    let missing = delayed.change(ix::ScopeRemoveGuard { program: Address::new_unique() }).unwrap_err();
+    let missing = delayed.change(ScopeUpdate::RemoveGuard(Address::new_unique())).unwrap_err();
     assert!(missing.is(RegistryError::InvalidScope), "{missing}");
     assert!(!delayed.pending());
 }
@@ -123,11 +123,11 @@ fn a_scope_cannot_follow_itself_a_follower_or_an_account_that_is_no_scope() {
 fn a_narrow_only_scope_cannot_change_follows() {
     let mut delayed = Delayed::new().unwrap();
     let followed = delayed.other_scope().unwrap();
-    delayed.change(ix::ScopeSetLock { lock: 1 }).unwrap();
+    delayed.change(ScopeUpdate::SetLock(1)).unwrap();
 
     let follows = delayed.set_follows(Some(followed)).unwrap_err();
     assert!(follows.is(RegistryError::ScopeLocked), "{follows}");
     delayed.add_guard(scope_guard::ID).unwrap();
-    let removal = delayed.change(ix::ScopeRemoveGuard { program: scope_guard::ID }).unwrap_err();
+    let removal = delayed.change(ScopeUpdate::RemoveGuard(scope_guard::ID)).unwrap_err();
     assert!(removal.is(RegistryError::ScopeLocked), "{removal}");
 }

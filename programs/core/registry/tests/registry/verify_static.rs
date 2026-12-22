@@ -102,8 +102,8 @@ fn only_a_trusted_build_emits_an_administration_call() {
     let mut setup = Transfer::new(Box::leak(listing_registry.into_boxed_str())).unwrap();
     let text = setup.intent("remote-transfer", &system_program(), SOL);
     let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
-    let narrow = registry::instruction::ScopeNarrow {
-        args: registry::NarrowScopeArgs { remove: Vec::new(), replace: Vec::new() },
+    let narrow = registry::instruction::UpdateScope {
+        update: registry::ScopeUpdate::Narrow(registry::NarrowScopeArgs { remove: Vec::new(), replace: Vec::new() }),
     };
     let administration = intents_planner::Instruction {
         program: spec_address(&registry::ID),

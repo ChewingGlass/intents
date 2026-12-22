@@ -466,9 +466,16 @@ pub fn enforce(svm: &mut LiteSVM, authority: &Keypair) -> Result<(), Failure> {
             anchor_lang::solana_program::instruction::AccountMeta::new(own_scope::address(&authority.pubkey()), false),
             anchor_lang::solana_program::instruction::AccountMeta::new(authority.pubkey(), true),
             anchor_lang::solana_program::instruction::AccountMeta::new_readonly(system_program(), false),
+            anchor_lang::solana_program::instruction::AccountMeta::new(
+                own_scope::pending(&own_scope::address(&authority.pubkey())),
+                false,
+            ),
         ],
-        data: anchor_lang::InstructionData::data(&registry::instruction::ScopeNarrow {
-            args: registry::NarrowScopeArgs { remove: Vec::new(), replace: Vec::new() },
+        data: anchor_lang::InstructionData::data(&registry::instruction::UpdateScope {
+            update: registry::ScopeUpdate::Narrow(registry::NarrowScopeArgs {
+                remove: Vec::new(),
+                replace: Vec::new(),
+            }),
         }),
     };
 

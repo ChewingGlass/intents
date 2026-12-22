@@ -110,9 +110,12 @@ fn replace_transfer_entry(setup: &mut Transfer, new_entry: ScopeEntryArgs) {
             SolanaMeta::new(scope, false),
             SolanaMeta::new(authority, true),
             SolanaMeta::new_readonly(system_program(), false),
+            SolanaMeta::new(own_scope::pending(&scope), false),
             SolanaMeta::new_readonly(setup.published.accounts.interface_version, false),
         ],
-        data: anchor_lang::InstructionData::data(&registry::instruction::ScopeNarrow { args }),
+        data: anchor_lang::InstructionData::data(&registry::instruction::UpdateScope {
+            update: registry::ScopeUpdate::Narrow(args),
+        }),
     };
 
     send(&mut setup.svm, &[narrow], &[&setup.from]).unwrap();

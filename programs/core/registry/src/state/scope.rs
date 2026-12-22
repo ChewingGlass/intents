@@ -44,11 +44,10 @@ impl SpecHeader<ScopeHeader> {
         self.lock().map_err(|_| RegistryError::InvalidScope.into())
     }
 
-    /// The header for a change. The authority signs every change, so the scope binds from now on.
-    pub fn change(&mut self) -> &mut ScopeHeader {
-        self.0.enforcement = Checked::new(Enforcement::Enforced);
-
-        &mut self.0
+    /// The header that an update starts from. The authority signs every update, so the scope binds
+    /// from now on.
+    pub fn enforced(&self) -> ScopeHeader {
+        ScopeHeader { enforcement: Checked::new(Enforcement::Enforced), ..self.0 }
     }
 }
 

@@ -8,7 +8,6 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use anchor_lang::{AnchorSerialize, Discriminator};
 use bytemuck::bytes_of;
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
@@ -24,7 +23,7 @@ use crate::state::scope_change::SCOPE_CHANGE_SEED;
 use crate::{
     CreateScopeArgs, NarrowScopeArgs, ScopeAgeChangeV1, ScopeAuthorityChangeV1, ScopeChangeCancelV1, ScopeCreationV1,
     ScopeDelayChangeV1, ScopeFollowsChangeV1, ScopeGuardAdditionV1, ScopeGuardArgs, ScopeGuardRemovalV1,
-    ScopeLockChangeV1, ScopeNarrowingV1, ScopeReplacement, ScopeWideningV1,
+    ScopeLockChangeV1, ScopeNarrowingV1, ScopeReplacement, ScopeUpdate, ScopeWideningV1,
 };
 
 type Built = core::result::Result<(), Stop>;
@@ -45,7 +44,7 @@ pub fn create(build: &mut Build<'_>, creator: &Address, change: &ScopeCreationV1
 
     push_instruction(
         build,
-        &with_versions(&accounts, &entries.version_accounts),
+        &with_readonly(&accounts, &entries.version_accounts),
         &crate::instruction::ScopeCreate { args },
     )
 }
@@ -54,9 +53,9 @@ pub fn widen(build: &mut Build<'_>, authority: &Address, change: &ScopeWideningV
     StoredScope::read(build, &change.scope)?;
     let entries = compile(build, &change.entries)?;
 
-    let instruction = crate::instruction::ScopeWiden { args: entries.args };
+    let update = ScopeUpdate::Widen(entries.args);
 
-    push_loosening(build, authority, &change.scope, &entries.version_accounts, &instruction)
+    push_update(build, authority, &change.scope, &entries.version_accounts, update)
 }
 
 pub fn narrow(build: &mut Build<'_>, authority: &Address, change: &ScopeNarrowingV1) -> Built {
@@ -75,7 +74,7 @@ pub fn narrow(build: &mut Build<'_>, authority: &Address, change: &ScopeNarrowin
 
     let args = NarrowScopeArgs { remove: removed.concat(), replace };
 
-    push_change(build, authority, &change.scope, &version_accounts, &crate::instruction::ScopeNarrow { args })
+    push_update(build, authority, &change.scope, &version_accounts, ScopeUpdate::Narrow(args))
 }
 
 pub fn set_lock(build: &mut Build<'_>, authority: &Address, change: &ScopeLockChangeV1<'_>) -> Built {
@@ -83,18 +82,18 @@ pub fn set_lock(build: &mut Build<'_>, authority: &Address, change: &ScopeLockCh
     let stored = StoredScope::read(build, &change.scope)?;
 
     build.output_bytes(lock_text(stored.0.lock().map_err(|_| Refusal::NoScope)?).as_bytes())?;
-    let instruction = crate::instruction::ScopeSetLock { lock: u8::from(lock) };
+    let update = ScopeUpdate::SetLock(u8::from(lock));
 
-    push_change(build, authority, &change.scope, &[], &instruction)
+    push_update(build, authority, &change.scope, &[], update)
 }
 
 pub fn set_maximum_age(build: &mut Build<'_>, authority: &Address, change: &ScopeAgeChangeV1) -> Built {
     let stored = StoredScope::read(build, &change.scope)?;
 
     build.output_bytes(format!("{}", stored.0.maximum_age.get()).as_bytes())?;
-    let instruction = crate::instruction::ScopeSetMaximumAge { seconds: change.seconds };
+    let update = ScopeUpdate::SetMaximumAge(change.seconds);
 
-    push_loosening(build, authority, &change.scope, &[], &instruction)
+    push_update(build, authority, &change.scope, &[], update)
 }
 
 /// The output names the guards that the scope has before the change.
@@ -104,16 +103,16 @@ pub fn add_guard(build: &mut Build<'_>, authority: &Address, change: &ScopeGuard
 
     let guard = ScopeGuardArgs { program: change.program, config: change.config };
 
-    push_change(build, authority, &change.scope, &[], &crate::instruction::ScopeAddGuard { guard })
+    push_update(build, authority, &change.scope, &[], ScopeUpdate::AddGuard(guard))
 }
 
 pub fn remove_guard(build: &mut Build<'_>, authority: &Address, change: &ScopeGuardRemovalV1) -> Built {
     let stored = StoredScope::read(build, &change.scope)?;
     build.output_bytes(stored.guards_text()?.as_bytes())?;
 
-    let instruction = crate::instruction::ScopeRemoveGuard { program: change.program };
+    let update = ScopeUpdate::RemoveGuard(change.program);
 
-    push_loosening(build, authority, &change.scope, &[], &instruction)
+    push_update(build, authority, &change.scope, &[], update)
 }
 
 /// The followed scope is the first account after the instruction's own, where the registry checks
@@ -124,18 +123,18 @@ pub fn set_follows(build: &mut Build<'_>, authority: &Address, change: &ScopeFol
     build.output_bytes(previous.as_deref().unwrap_or("no scope").as_bytes())?;
 
     let followed: Vec<Address> = change.follows.into_iter().collect();
-    let instruction = crate::instruction::ScopeSetFollows { follows: change.follows };
+    let update = ScopeUpdate::SetFollows(change.follows);
 
-    push_loosening(build, authority, &change.scope, &followed, &instruction)
+    push_update(build, authority, &change.scope, &followed, update)
 }
 
 pub fn set_loosen_delay(build: &mut Build<'_>, authority: &Address, change: &ScopeDelayChangeV1) -> Built {
     let stored = StoredScope::read(build, &change.scope)?;
 
     build.output_bytes(format!("{}", stored.0.loosen_delay_hours.get()).as_bytes())?;
-    let instruction = crate::instruction::ScopeSetLoosenDelay { hours: change.hours };
+    let update = ScopeUpdate::SetLoosenDelay(change.hours);
 
-    push_loosening(build, authority, &change.scope, &[], &instruction)
+    push_update(build, authority, &change.scope, &[], update)
 }
 
 pub fn cancel_change(build: &mut Build<'_>, authority: &Address, change: &ScopeChangeCancelV1) -> Built {
@@ -149,41 +148,28 @@ pub fn set_authority(build: &mut Build<'_>, authority: &Address, change: &ScopeA
     let stored = StoredScope::read(build, &change.scope)?;
 
     build.output_bytes(base58(&stored.0.authority).as_bytes())?;
-    let instruction = crate::instruction::ScopeSetAuthority { authority: change.new_authority };
+    let update = ScopeUpdate::SetAuthority(change.new_authority);
 
-    push_loosening(build, authority, &change.scope, &[], &instruction)
+    push_update(build, authority, &change.scope, &[], update)
 }
 
-/// The accounts of an instruction, then the version accounts that it reads.
-fn with_versions(accounts: &[Meta], versions: &[Address]) -> Vec<Meta> {
-    accounts.iter().copied().chain(versions.iter().map(Meta::readonly)).collect()
+/// The accounts of an instruction, then the remaining accounts that it reads.
+fn with_readonly(accounts: &[Meta], remaining: &[Address]) -> Vec<Meta> {
+    accounts.iter().copied().chain(remaining.iter().map(Meta::readonly)).collect()
 }
 
-fn push_change(
+fn push_update(
     build: &mut Build<'_>,
     authority: &Address,
     scope: &Address,
-    versions: &[Address],
-    instruction: &(impl Discriminator + AnchorSerialize),
-) -> Built {
-    let accounts = [Meta::writable(scope), Meta::writable_signer(authority), Meta::readonly(&SYSTEM)];
-
-    push_instruction(build, &with_versions(&accounts, versions), instruction)
-}
-
-/// A change that waits for the scope's loosening delay when it loosens the scope.
-fn push_loosening(
-    build: &mut Build<'_>,
-    authority: &Address,
-    scope: &Address,
-    versions: &[Address],
-    instruction: &(impl Discriminator + AnchorSerialize),
+    remaining: &[Address],
+    update: ScopeUpdate,
 ) -> Built {
     let pending = build.program_address(&[SCOPE_CHANGE_SEED, scope.as_ref()], &REGISTRY)?;
     let accounts =
         [Meta::writable(scope), Meta::writable_signer(authority), Meta::readonly(&SYSTEM), Meta::writable(&pending)];
 
-    push_instruction(build, &with_versions(&accounts, versions), instruction)
+    push_instruction(build, &with_readonly(&accounts, remaining), &crate::instruction::UpdateScope { update })
 }
 
 struct StoredScope(ScopeAccount);

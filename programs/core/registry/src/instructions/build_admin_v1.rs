@@ -231,21 +231,21 @@ pub fn build_admin_v1(ctx: &mut Context<BuildAdminV1>, args: BuildAdminV1Args<'_
         }
         AdminChangeV1::AddLabels(change) => builder::change_labels::add_labels(&mut build, authority, change),
         AdminChangeV1::RemoveLabels(change) => builder::change_labels::remove_labels(&mut build, authority, change),
-        AdminChangeV1::CreateScope(change) => builder::change_scope::create(&mut build, authority, change),
-        AdminChangeV1::WidenScope(change) => builder::change_scope::widen(&mut build, authority, change),
-        AdminChangeV1::NarrowScope(change) => builder::change_scope::narrow(&mut build, authority, change),
-        AdminChangeV1::SetScopeLock(change) => builder::change_scope::set_lock(&mut build, authority, change),
+        AdminChangeV1::CreateScope(change) => builder::update_scope::create(&mut build, authority, change),
+        AdminChangeV1::WidenScope(change) => builder::update_scope::widen(&mut build, authority, change),
+        AdminChangeV1::NarrowScope(change) => builder::update_scope::narrow(&mut build, authority, change),
+        AdminChangeV1::SetScopeLock(change) => builder::update_scope::set_lock(&mut build, authority, change),
         AdminChangeV1::SetScopeMaximumAge(change) => {
-            builder::change_scope::set_maximum_age(&mut build, authority, change)
+            builder::update_scope::set_maximum_age(&mut build, authority, change)
         }
-        AdminChangeV1::AddScopeGuard(change) => builder::change_scope::add_guard(&mut build, authority, change),
-        AdminChangeV1::SetScopeAuthority(change) => builder::change_scope::set_authority(&mut build, authority, change),
+        AdminChangeV1::AddScopeGuard(change) => builder::update_scope::add_guard(&mut build, authority, change),
+        AdminChangeV1::SetScopeAuthority(change) => builder::update_scope::set_authority(&mut build, authority, change),
         AdminChangeV1::SetScopeLoosenDelay(change) => {
-            builder::change_scope::set_loosen_delay(&mut build, authority, change)
+            builder::update_scope::set_loosen_delay(&mut build, authority, change)
         }
-        AdminChangeV1::CancelScopeChange(change) => builder::change_scope::cancel_change(&mut build, authority, change),
-        AdminChangeV1::RemoveScopeGuard(change) => builder::change_scope::remove_guard(&mut build, authority, change),
-        AdminChangeV1::SetScopeFollows(change) => builder::change_scope::set_follows(&mut build, authority, change),
+        AdminChangeV1::CancelScopeChange(change) => builder::update_scope::cancel_change(&mut build, authority, change),
+        AdminChangeV1::RemoveScopeGuard(change) => builder::update_scope::remove_guard(&mut build, authority, change),
+        AdminChangeV1::SetScopeFollows(change) => builder::update_scope::set_follows(&mut build, authority, change),
     };
 
     finish(built, build)

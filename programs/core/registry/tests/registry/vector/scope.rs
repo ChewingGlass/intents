@@ -1,11 +1,13 @@
 use anchor_lang::prelude::ProgramError;
-use anchor_lang::{Discriminator, InstructionData};
+use anchor_lang::InstructionData;
 use intents_program_testing::definitions;
 use intents_spec::registry::scope::{Scope, ScopeLock, ScopeOp, SCOPE_SEED};
 use intents_spec::BaseType;
 use registry::instruction as ix;
-use registry::state::scope_change::SCOPE_CHANGE_SEED;
-use registry::{CreateScopeArgs, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeLimitArgs, ScopeReplacement};
+use registry::{
+    CreateScopeArgs, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeGuardArgs, ScopeLimitArgs, ScopeReplacement,
+    ScopeUpdate,
+};
 
 use crate::wrong_accounts::other_layouts;
 
@@ -52,46 +54,31 @@ impl Scopes {
         send(&mut setup.svm, &[instruction], &[&self.admin])
     }
 
-    /// Sends `change` as `signer`. A change that can loosen the scope also names the pending account.
+    /// Sends `update` as `signer`.
     pub(crate) fn change(
         &self,
         setup: &mut Setup,
-        change: impl InstructionData,
+        update: ScopeUpdate,
         signer: &Keypair,
     ) -> Result<TransactionMetadata, Failure> {
-        let data = change.data();
-        let pending = loosens(&data).then(|| AccountMeta::new(self.pending(), false));
         let versions = [setup.published.accounts.interface_version, setup.published.accounts.implementation_version];
         let accounts = [
             AccountMeta::new(self.key, false),
             AccountMeta::new(signer.pubkey(), true),
             AccountMeta::new_readonly(Address::default(), false),
+            AccountMeta::new(self.pending(), false),
         ]
         .into_iter()
-        .chain(pending)
         .chain(versions.map(|version| AccountMeta::new_readonly(version, false)))
         .collect();
-        let instruction = Instruction { program_id: registry::ID, accounts, data };
+        let instruction = Instruction { program_id: registry::ID, accounts, data: ix::UpdateScope { update }.data() };
 
         send(&mut setup.svm, &[instruction], &[signer])
     }
 
     pub(crate) fn pending(&self) -> Address {
-        Address::find_program_address(&[SCOPE_CHANGE_SEED, self.key.as_ref()], &registry::ID).0
+        own_scope::pending(&self.key)
     }
-}
-
-fn loosens(data: &[u8]) -> bool {
-    [
-        ix::ScopeWiden::DISCRIMINATOR,
-        ix::ScopeSetMaximumAge::DISCRIMINATOR,
-        ix::ScopeRemoveGuard::DISCRIMINATOR,
-        ix::ScopeSetFollows::DISCRIMINATOR,
-        ix::ScopeSetLoosenDelay::DISCRIMINATOR,
-        ix::ScopeSetAuthority::DISCRIMINATOR,
-    ]
-    .iter()
-    .any(|discriminator| data.starts_with(discriminator))
 }
 
 /// Replaces the wallet of `setup` with the wallet of `owner`, whose own scope follows `scope` and
@@ -147,6 +134,18 @@ fn sol_send(setup: &mut Setup, amount: u64) -> Result<TransactionMetadata, Failu
     let instructions = setup.signed(&plan, None)?;
 
     send(&mut setup.svm, &instructions, &[&setup.payer])
+}
+
+/// The service and the page write these tags by hand when they set up a scope.
+#[test]
+fn the_tags_of_a_scope_update_are_pinned() {
+    let program = Address::new_from_array([1; 32]);
+    let config = Address::new_from_array([2; 32]);
+    let encoded = |update| ix::UpdateScope { update }.data()[8..].to_vec();
+
+    let guard = ScopeUpdate::AddGuard(ScopeGuardArgs { program, config });
+    assert_eq!(encoded(guard), [&[3][..], &[1; 32], &[2; 32]].concat());
+    assert_eq!(encoded(ScopeUpdate::SetAuthority(program)), [&[7][..], &[1; 32]].concat());
 }
 
 #[test]
@@ -206,7 +205,7 @@ fn a_limit_refuses_an_excess_or_absent_input_and_needs_the_mint() {
 
     let change =
         NarrowScopeArgs { remove: vec![], replace: vec![ScopeReplacement { entry_hash: hash, new_entry: absent }] };
-    scope.change(&mut setup, ix::ScopeNarrow { args: change }, &scope.admin).unwrap();
+    scope.change(&mut setup, ScopeUpdate::Narrow(change), &scope.admin).unwrap();
 
     let rejected = sol_send(&mut setup, SOL).unwrap_err();
     assert!(rejected.is(RegistryError::OutOfScope), "{rejected}");
@@ -245,7 +244,7 @@ fn neither_member_can_widen_their_shared_scope() {
         assert!(rejected.is(RegistryError::OutOfScope), "{rejected}");
         sol_send(&mut setup, SOL).unwrap();
 
-        let change = ix::ScopeWiden { args: vec![entry("org:chewing.glass", vec![])] };
+        let change = ScopeUpdate::Widen(vec![entry("org:chewing.glass", vec![])]);
         let rejected = scope.change(&mut setup, change, &member).unwrap_err();
         assert!(rejected.is(RegistryError::WrongAuthority), "{rejected}");
     }
@@ -256,7 +255,7 @@ fn a_loosening_takes_only_a_scope_change_as_the_pending_account() {
     let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
     let scope = Scopes::new();
     scope.create(&mut setup, vec![capped(SOL)], 300).unwrap();
-    let loosen = || ix::ScopeSetMaximumAge { seconds: 301 };
+    let loosen = || ScopeUpdate::SetMaximumAge(301);
 
     for other in other_layouts() {
         setup.svm.set_account(scope.pending(), other).unwrap();
@@ -273,34 +272,34 @@ fn a_locked_scope_only_tightens_and_a_frozen_scope_can_only_change_authority() {
     let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
     let scope = Scopes::new();
     scope.create(&mut setup, vec![capped(SOL)], 300).unwrap();
-    let lock = |lock| ix::ScopeSetLock { lock: u8::from(lock) };
+    let lock = |lock| ScopeUpdate::SetLock(u8::from(lock));
     scope.change(&mut setup, lock(ScopeLock::NarrowOnly), &scope.admin).unwrap();
 
-    let rejected = scope.change(&mut setup, ix::ScopeSetMaximumAge { seconds: 301 }, &scope.admin).unwrap_err();
+    let rejected = scope.change(&mut setup, ScopeUpdate::SetMaximumAge(301), &scope.admin).unwrap_err();
     assert!(rejected.is(RegistryError::ScopeLocked), "{rejected}");
 
-    let change = ix::ScopeWiden { args: vec![entry("org:chewing.glass", vec![])] };
+    let change = ScopeUpdate::Widen(vec![entry("org:chewing.glass", vec![])]);
     let rejected = scope.change(&mut setup, change, &scope.admin).unwrap_err();
     assert!(rejected.is(RegistryError::ScopeLocked), "{rejected}");
-    scope.change(&mut setup, ix::ScopeSetMaximumAge { seconds: 120 }, &scope.admin).unwrap();
+    scope.change(&mut setup, ScopeUpdate::SetMaximumAge(120), &scope.admin).unwrap();
 
     let bytes = setup.svm.get_account(&scope.key).unwrap().data;
     let hash = solana_sha256_hasher::hash(&bytes[intents_spec::registry::scope::SCOPE_HEADER_LEN..]).to_bytes();
-    let narrow = |maximum| ix::ScopeNarrow {
-        args: NarrowScopeArgs {
+    let narrow = |maximum| {
+        ScopeUpdate::Narrow(NarrowScopeArgs {
             remove: vec![],
             replace: vec![ScopeReplacement { entry_hash: hash, new_entry: capped(maximum) }],
-        },
+        })
     };
     let rejected = scope.change(&mut setup, narrow(SOL + 1), &scope.admin).unwrap_err();
     assert!(rejected.is(RegistryError::ScopeLocked), "{rejected}");
     scope.change(&mut setup, narrow(500_000_000), &scope.admin).unwrap();
     scope.change(&mut setup, lock(ScopeLock::Frozen), &scope.admin).unwrap();
 
-    let rejected = scope.change(&mut setup, ix::ScopeSetMaximumAge { seconds: 120 }, &scope.admin).unwrap_err();
+    let rejected = scope.change(&mut setup, ScopeUpdate::SetMaximumAge(120), &scope.admin).unwrap_err();
     assert!(rejected.is(RegistryError::ScopeLocked), "{rejected}");
     let other = Keypair::new().pubkey();
-    scope.change(&mut setup, ix::ScopeSetAuthority { authority: other }, &scope.admin).unwrap();
+    scope.change(&mut setup, ScopeUpdate::SetAuthority(other), &scope.admin).unwrap();
 
     let data = setup.svm.get_account(&scope.key).unwrap().data;
     let stored = Scope::parse(&data).unwrap();

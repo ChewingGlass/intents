@@ -4,8 +4,7 @@
 
 use intents_spec::registry::scope::ScopeLock;
 use intents_vector_text::{Cluster, VectorTextError};
-use registry::instruction as ix;
-use registry::RegistryError;
+use registry::{RegistryError, ScopeUpdate};
 
 use intents_check_call::relay_payer::{vector_fee, RELAY_BUDGET};
 use intents_check_call::vector::{bind_message, CancelPayment, SignatureSlot};
@@ -167,7 +166,7 @@ fn a_cancel_runs_under_a_frozen_empty_scope() {
     let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
     let scope = Scopes::new();
     scope.create(&mut setup, vec![], 300).unwrap();
-    scope.change(&mut setup, ix::ScopeSetLock { lock: u8::from(ScopeLock::Frozen) }, &scope.admin).unwrap();
+    scope.change(&mut setup, ScopeUpdate::SetLock(u8::from(ScopeLock::Frozen)), &scope.admin).unwrap();
     install(&mut setup, Keypair::new(), scope.key).unwrap();
     let unsent = sol_text(&mut setup, None);
     let refused = send_expired(&mut setup, &unsent).unwrap_err();
