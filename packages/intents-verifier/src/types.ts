@@ -36,19 +36,17 @@ export interface Account {
 export type VerifyStep = { fetch: string[] } | { verified: VerifiedTransaction };
 
 /// One intent of a landed plan: its interface and implementation documents at the versions that the
-/// intent names, the intent, the plan's outputs, all in base64, and the positions of its
-/// instructions.
+/// intent names, the intent, and the plan's outputs, all in base64.
 export interface LandedIntentInput {
   interface: string;
   implementation: string;
   intent: string;
   outputs: string;
-  span: { start: number; end: number };
 }
 
 /// Each landed output in base units, and the reason for each output with none (`DESIGN.md`, 4.1).
 export interface LandedIntentOutputs {
-  outputs: Record<string, string | boolean>;
+  outputs: Record<string, string>;
   absent: Record<string, string>;
 }
 

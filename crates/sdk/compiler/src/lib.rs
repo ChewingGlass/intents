@@ -37,7 +37,6 @@ mod defaults;
 pub mod diagnostic;
 mod encoding;
 mod envelope;
-pub mod event_layout;
 mod id;
 mod implementation;
 mod intent;

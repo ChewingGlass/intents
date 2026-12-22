@@ -67,12 +67,12 @@ pub use circuit::{Circuit, ProofSystem};
 pub use error::SpecError;
 pub use implementation::{
     key_fits_after_tag, kind_name_fits, AccountPosition, AddressSource, Applies, AppliesKind, CheckedInputs,
-    ComputeNode, Encoding, EventType, Implementation, LandedSource, NameAddress, RecipeKind, Runs, Segment,
-    ShieldedEntry, ShieldedProtocol, StatedSigners, StoredMessage, KEY_BYTES, MAX_DISCRIMINATOR_BYTES,
-    MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR,
+    ComputeNode, Encoding, Implementation, LandedSource, NameAddress, RecipeKind, Runs, Segment, ShieldedEntry,
+    ShieldedProtocol, StatedSigners, StoredMessage, KEY_BYTES, MAX_DISCRIMINATOR_BYTES, MAX_KIND_NAME_BYTES,
+    MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 #[cfg(not(target_os = "solana"))]
-pub use implementation::{BinaryNode, BinaryOp, EventLayout, LocatedField};
+pub use implementation::{BinaryNode, BinaryOp};
 pub use intent::Intent;
 pub use intents_spec_derive::{document, Entry};
 #[cfg(not(target_os = "solana"))]
@@ -101,9 +101,8 @@ pub use wire::{Index, Range, Table, TableOf, Text};
 pub use circuit::CircuitDoc;
 pub use implementation::{
     AccountFlags, AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, Discriminator, DocumentRefV1,
-    EventFieldV1, EventTypeV1, EventV1, FunderSlotV1, ImplementationDoc, ImplementationInputKindV1,
-    ImplementationSourcedInputV1, InstructionV1, LandedV1, NameV1, OutputBindingV1, ReadBindingV1, SegmentV1,
-    ShieldedV1, StatedSignersV1, StoredMessageV1,
+    FunderSlotV1, ImplementationDoc, ImplementationInputKindV1, ImplementationSourcedInputV1, InstructionV1, LandedV1,
+    NameV1, OutputBindingV1, ReadBindingV1, SegmentV1, ShieldedV1, StatedSignersV1, StoredMessageV1,
 };
 pub use intent::IntentDoc;
 pub use interface::{

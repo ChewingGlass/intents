@@ -73,7 +73,15 @@ impl<'s> Names<'s> {
             Scope::Payers => self.allowed.payers,
             Scope::Accounts => self.allowed.accounts,
             Scope::Builder => self.allowed.builder,
-            Scope::Event | Scope::Landed => return self.refuse_after_landing(reference, pointer, sink),
+            Scope::Landed => {
+                sink.push(Diagnostic::new(
+                    Code::ReferenceNotAllowed,
+                    pointer,
+                    format!("`{{landed.{}}}` is known only after the transaction lands", reference.name),
+                ));
+
+                return None;
+            }
         };
 
         if self.failed.iter().any(|name| name == reference.name) {
@@ -123,8 +131,7 @@ impl<'s> Names<'s> {
                 Some(Resolved { value: ValueRef::NESTED_CALL, shape: BYTES })
             }
             Scope::Builder if reference.name == "bumps" => Some(Resolved { value: ValueRef::BUMPS, shape: BYTES }),
-            Scope::Builder => None,
-            Scope::Event | Scope::Landed => None,
+            Scope::Builder | Scope::Landed => None,
         };
 
         if found.is_none() {
@@ -132,20 +139,6 @@ impl<'s> Names<'s> {
         }
 
         found
-    }
-
-    /// A landed output and an event field are known only after a transaction lands, so no
-    /// document text can name them.
-    fn refuse_after_landing(&self, reference: Reference<'_>, pointer: &str, sink: &mut Sink) -> Option<Resolved> {
-        let message = match reference.scope {
-            Scope::Landed => format!("`{{landed.{}}}` is known only after the transaction lands", reference.name),
-            Scope::Inputs | Scope::Outputs | Scope::Payers | Scope::Accounts | Scope::Builder | Scope::Event => {
-                format!("`{{event.{}}}` is known only after an event lands", reference.name)
-            }
-        };
-        sink.push(Diagnostic::new(Code::ReferenceNotAllowed, pointer, message));
-
-        None
     }
 
     fn unknown(&self, reference: Reference<'_>, pointer: &str) -> Diagnostic {
@@ -158,7 +151,6 @@ impl<'s> Names<'s> {
             Scope::Accounts => self.accounts.iter().map(String::as_str).collect(),
             Scope::Builder => BUILDER.to_vec(),
             Scope::Landed => self.schema.landed.iter().map(|field| field.name.as_str()).collect(),
-            Scope::Event => Vec::new(),
         };
         let scope = reference.scope.as_str();
         let landed = self.schema.landed.iter().any(|field| field.name == reference.name);

@@ -90,11 +90,10 @@ fn landed_values(
         implementation: &documents.implementation,
         intent: &intent.intent,
         outputs: &intent.outputs,
-        span: intent.span.clone(),
         shared: false,
     };
     let value = |landed: Landed| match landed {
-        Landed::Value(scalar) => scalar.as_slice().try_into().ok().map(u64::from_le_bytes),
+        Landed::Value(value) => u64::try_from(value).ok(),
         Landed::Absent(_) => None,
     };
     let outputs = landed_outputs(&landed_intent, transaction).map_err(|error| error.to_string())?;

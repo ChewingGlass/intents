@@ -8,10 +8,10 @@ use bytemuck::{CheckedBitPattern, NoUninit};
 use super::{Checked, Table, Text};
 use crate::wire::region::Region;
 use crate::{
-    AddressSource, Applies, Circuit, CircuitDoc, ComputeNode, Display, Encoding, EventType, Implementation,
-    ImplementationDoc, InputOrOutput, InputSource, InstructionV1, Intent, IntentDoc, Interface, InterfaceDoc,
-    InterfaceReadV1, LandedSource, NameAddress, OutputIntentSourceV1, PostCondition, ProofSystem, RecipeKind, Segment,
-    ShieldedProtocol, ValueRef, ValueType,
+    AddressSource, Applies, Circuit, CircuitDoc, ComputeNode, Display, Encoding, Implementation, ImplementationDoc,
+    InputOrOutput, InputSource, InstructionV1, Intent, IntentDoc, Interface, InterfaceDoc, InterfaceReadV1,
+    LandedSource, NameAddress, OutputIntentSourceV1, PostCondition, ProofSystem, RecipeKind, Segment, ShieldedProtocol,
+    ValueRef, ValueType,
 };
 
 /// A read of `N` symbolic bytes as an `E` never panics, and a value that it reads writes back the
@@ -40,7 +40,6 @@ fn each_stored_enum_has_one_encoding() {
     check_one_encoding::<NameAddress, 5>();
     check_one_encoding::<Segment, 8>();
     check_one_encoding::<ComputeNode, 9>();
-    check_one_encoding::<EventType, 2>();
     check_one_encoding::<LandedSource, 6>();
     check_one_encoding::<ShieldedProtocol, 1>();
     check_one_encoding::<ProofSystem, 1>();

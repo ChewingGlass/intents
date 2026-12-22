@@ -37,58 +37,48 @@
  226   3 names: table of NameV1 (9 bytes), max 32
            0   4 label: Text
            4   5 address: Checked<NameAddress, 5>
- 229   3 events: table of EventV1 (16 bytes), max 8, hint
-           0   4 name: Text
-           4   2 program: Checked<ValueRef, 2>
-           6   8 discriminator: [u8; 8]
-          14   2 fields: Range<EventFields>
- 232   3 event_fields: table of EventFieldV1 (5 bytes), max 64, owned by EventV1::fields, hint
-           0   4 name: Text
-           4   1 field_type: Index<EventTypes>
- 235   3 event_types: table of EventTypeV1 (2 bytes), max 64, hint
-           0   2 event_type: Checked<EventType, 2>
- 238   3 landed: table of LandedV1 (7 bytes), max 32, hint
+ 229   3 landed: table of LandedV1 (7 bytes), max 32, hint
            0   1 output: Index<LandedOutputs>
            1   6 source: Checked<LandedSource, 6>
- 241   3 compute_nodes: table of ComputeNodeV1 (9 bytes), max 64, hint
+ 232   3 compute_nodes: table of ComputeNodeV1 (9 bytes), max 64, hint
            0   9 node: Checked<ComputeNode, 9>
- 244   3 computed_outputs: table of Index < ComputeNodes > (1 bytes), max 32
+ 235   3 computed_outputs: table of Index < ComputeNodes > (1 bytes), max 32
            0   1 0: Index
- 247   3 read_bindings: table of ReadBindingV1 (80 bytes), max 8, hint
+ 238   3 read_bindings: table of ReadBindingV1 (80 bytes), max 8, hint
            0   4 read: Text
            4  74 implementation: DocumentRefV1
           78   2 inputs: Range<ImplementationReadInputs>
- 250   3 funder_slots: table of FunderSlotV1 (15 bytes), max 8
+ 241   3 funder_slots: table of FunderSlotV1 (15 bytes), max 8
            0   2 program: Checked<ValueRef, 2>
            2   1 account: AccountPosition
            3   4 data_prefix: Text
            7   8 prefund_lamports: PodU64
- 253   3 account_kinds: table of AccountKindV1 (14 bytes), max 4
+ 244   3 account_kinds: table of AccountKindV1 (14 bytes), max 4
            0   4 name: Text
            4   2 owner: Checked<ValueRef, 2>
            6   4 discriminator: Text
           10   2 data_len: PodU16
           12   2 authorities: Range<Authorities>
- 256   3 authorities: table of AuthorityV1 (6 bytes), max 8, owned by AccountKindV1::authorities
+ 247   3 authorities: table of AuthorityV1 (6 bytes), max 8, owned by AccountKindV1::authorities
            0   2 offset: PodU16
            2   4 tag: Text
- 259   5 stated_signers: value
- 264   3 implementation_inputs: table of InputV1 (10 bytes), max 8
+ 250   5 stated_signers: value
+ 255   3 implementation_inputs: table of InputV1 (10 bytes), max 8
            0   4 name: Text
            4   2 value_type: Checked<ValueType, 2>
            6   1 flags: InputFlags
            7   3 display: Checked<Display, 3>
- 267   3 implementation_input_kinds: table of ImplementationInputKindV1 (5 bytes), max 8, hint
+ 258   3 implementation_input_kinds: table of ImplementationInputKindV1 (5 bytes), max 8, hint
            0   1 input: Index<ImplementationInputs>
            1   4 kind: Text
- 270   3 implementation_input_sources: table of ImplementationSourcedInputV1 (6 bytes), max 8, hint
+ 261   3 implementation_input_sources: table of ImplementationSourcedInputV1 (6 bytes), max 8, hint
            0   1 input: Index<ImplementationInputs>
            1   1 read: Index<ReadBindings>
            2   4 output: Text
- 273   3 implementation_read_inputs: table of ReadInputV1 (6 bytes), max 32, owned by ReadBindingV1::inputs, hint
+ 264   3 implementation_read_inputs: table of ReadInputV1 (6 bytes), max 32, owned by ReadBindingV1::inputs, hint
            0   4 name: Text
            4   2 value: Checked<ValueRef, 2>
- 276  77 shielded: value
- 353   7 stored_message: value
- 360   1 runs: value
- 361   7 reserved: value
+ 267  77 shielded: value
+ 344   7 stored_message: value
+ 351   1 runs: value
+ 352   7 reserved: value

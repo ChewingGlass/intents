@@ -16,15 +16,12 @@ pub enum Scope {
     Payers,
     Accounts,
     Builder,
-    /// A field of an event, such as `{event.amount}`, which no document text can name.
-    Event,
     /// A landed output of the interface, which no document text can name.
     Landed,
 }
 
 impl Scope {
-    const ALL: [Self; 7] =
-        [Self::Inputs, Self::Outputs, Self::Payers, Self::Accounts, Self::Builder, Self::Event, Self::Landed];
+    const ALL: [Self; 6] = [Self::Inputs, Self::Outputs, Self::Payers, Self::Accounts, Self::Builder, Self::Landed];
 
     fn parse(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|scope| scope.as_str() == name)
@@ -37,7 +34,6 @@ impl Scope {
             Self::Payers => "payers",
             Self::Accounts => "accounts",
             Self::Builder => "builder",
-            Self::Event => "event",
             Self::Landed => "landed",
         }
     }
@@ -118,16 +114,9 @@ fn parse_reference(inner: &str) -> Result<Reference<'_>, String> {
     })?;
     let scope = Scope::parse(scope).ok_or_else(|| {
         format!(
-            "`{scope}` is not a scope. The scopes are `inputs`, `outputs`, `payers`, `accounts`, `builder`, `event`, and `landed`."
+            "`{scope}` is not a scope. The scopes are `inputs`, `outputs`, `payers`, `accounts`, `builder`, and `landed`."
         )
     })?;
-
-    if scope == Scope::Event {
-        return match name.split('.').all(is_name) {
-            true => Ok(Reference { scope, name }),
-            false => Err(format!("`{name}` is not a path. A path is names joined by `.`, such as `amounts.shares`.")),
-        };
-    }
 
     if !is_name(name) {
         return Err(format!("`{name}` is not a name. A name has letters, digits, and `_`."));
@@ -226,14 +215,6 @@ mod tests {
         assert!(parse_template("amount}").unwrap_err().contains("closes nothing"));
         assert!(parse_template("{input.amount}").unwrap_err().contains("not a scope"));
         assert!(parse_template("{amount}").unwrap_err().contains("not a reference"));
-        assert!(parse_template("{event.amounts..shares}").unwrap_err().contains("not a path"));
-    }
-
-    #[test]
-    fn an_event_reference_names_a_path() {
-        assert_eq!(
-            parse_value("{event.amounts.shares}"),
-            Ok(ValueText::Reference(reference(Scope::Event, "amounts.shares")))
-        );
+        assert!(parse_template("{landed.amount.shares}").unwrap_err().contains("not a name"));
     }
 }

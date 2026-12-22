@@ -26,7 +26,7 @@ pub enum SpecError {
     BadText,
     /// A document's name is not an id part, or does not hash to its id's name hash.
     NameMismatch,
-    /// A structure costs more to read than its limit, such as an event layout over its node budget.
+    /// A structure costs more to read than its limit.
     TooLarge,
     /// A table or the pool is not where the canonical layout puts it, or a reserved byte is not zero.
     NotCanonical,

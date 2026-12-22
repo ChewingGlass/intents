@@ -155,7 +155,6 @@ pub enum Place {
     /// A funder slot's program, an account kind's owner, or the program of the stated signers or
     /// of the stored message.
     Program,
-    EventProgram,
     /// The owner or the mint of a landed balance, which is known after the intent lands.
     Balance,
 }
@@ -165,13 +164,13 @@ impl Place {
     pub fn allows(self, value: ValueRef) -> bool {
         match value {
             ValueRef::Input(_) => {
-                matches!(self, Self::InputBound | Self::ComputeValue | Self::EventProgram | Self::Balance)
+                matches!(self, Self::InputBound | Self::ComputeValue | Self::Balance)
             }
             ValueRef::ImplementationInput(_) => self == Self::ComputeValue,
             ValueRef::Output(_) => self == Self::Balance,
             ValueRef::Account(_) => matches!(self, Self::ComputeValue | Self::Program),
             ValueRef::Address(_) | ValueRef::ImplementationAddress(_) => {
-                matches!(self, Self::ComputeValue | Self::Program | Self::EventProgram | Self::Balance)
+                matches!(self, Self::ComputeValue | Self::Program | Self::Balance)
             }
             ValueRef::Literal(_) | ValueRef::ImplementationLiteral(_) => {
                 matches!(self, Self::InputBound | Self::ComputeValue)

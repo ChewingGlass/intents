@@ -89,8 +89,6 @@ pub enum EngineError {
     AbsentAccount {
         account: Index<Accounts>,
     },
-    /// An event's discriminator matches a layout, and its body does not fit that layout whole.
-    EventLayout,
     /// A landed output's value does not fit its type.
     LandedOverflow,
     /// A computed output does not evaluate: a value of the wrong kind, an overflow, a division by
@@ -147,7 +145,6 @@ impl fmt::Display for EngineError {
                 f.write_str("the recipe does not fit the interface: only a read interface takes a read")
             }
             Self::AbsentAccount { account } => write!(f, "account {account} does not exist"),
-            Self::EventLayout => f.write_str("an event does not fit the layout that the implementation states"),
             Self::LandedOverflow => f.write_str("a landed output's value does not fit its type"),
             Self::Compute => f.write_str("a computed output does not evaluate"),
             Self::EnsureFailed { condition } => {

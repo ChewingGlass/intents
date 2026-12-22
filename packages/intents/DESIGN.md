@@ -258,43 +258,34 @@ The compiler and the CLI's lint enforce four rules on the signed text. Lint fail
    as a static or remote recipe does. The service then knows the output before the build.
 
 **Landed outputs.** An interface can declare `landedOutputs`: values that an intent reports after
-its transaction lands, such as the shares that a deposit minted. The implementation states each
-event's borsh layout in `events`, and binds each landed output in `landed`.
+its transaction lands, such as the shares that a deposit minted. The implementation binds each
+landed output in `landed` to a balance change.
 
 ```json
-"events": {
-  "WithdrawResultEvent": {
-    "program": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-    "fields": [["sharesToBurn", "u64"], ["availableToSendToUser", "u64"],
-               ["investedToDisinvestCtokens", "u64"], ["investedLiquidityToSendToUser", "u64"]]
-  }
-},
 "landed": {
-  "sharesBurned": { "event": "WithdrawResultEvent", "field": "sharesToBurn" },
-  "assetsPaid": { "event": "WithdrawResultEvent", "field": ["availableToSendToUser", "investedLiquidityToSendToUser"] }
+  "sharesBurned": {
+    "delta": {
+      "owner": "{inputs.owner}",
+      "mint": "{outputs.shareMint}",
+      "direction": "decrease"
+    }
+  },
+  "assetsPaid": {
+    "delta": {
+      "owner": "{inputs.owner}",
+      "mint": "{inputs.asset}"
+    }
+  }
 }
 ```
 
-| Binding | Value |
-| :-- | :-- |
-| `{ "event", "field" }` | The sum of the field over every matching event, such as one `withdraw` for each reserve. A list of fields adds up. |
-| `{ "delta": { "owner", "mint", "direction"? } }` | How much the owner's balance of the mint grew, or shrank, from the transaction's token balances. For a program that emits nothing. |
-
-1. A field type is an integer, `bool`, `address`, `string`, or `bytes`. A binding names a field
-   by its name, and each field that it names is an unsigned integer. The discriminator is Anchor's,
-   `sha256("event:<Name>")[..8]`.
-2. An event counts only when its layout's program emitted it: a `Program data:` log line while the
-   invocation stack shows that program, or an `emit_cpi` inner instruction from the program to
-   itself whose first account is its event authority. RPC truncates logs at 10 KB, and never inner
-   instructions. A body that does not fit its layout whole fails.
-3. Events count by the intent's span of instructions, so each intent of a packed transaction reads
-   its own. A balance change reads the whole transaction, so it is absent when the transaction
-   holds other intents.
-4. No signer sees a landed output. Lint refuses it in a postcondition, an `applies` hint, or a
-   plan's message. A missing event leaves it absent with a
-   reason (`unbound`, `noEvent`, `truncated`, `noBalance`, `opposite`, `shared`), never zero.
-   Under truncated logs, a log-line event, or no event, leaves every event binding `truncated`,
-   because a second event can be missing.
+1. A binding is how much the owner's balance of the mint grew, or shrank with `decrease`, from the
+   transaction's token balances. The value is an unsigned integer.
+2. A balance change reads the whole transaction, so it is absent when the transaction holds other
+   intents.
+3. No signer sees a landed output. Lint refuses it in a postcondition, an `applies` hint, or a
+   plan's message. An output without a value is absent with a reason (`unbound`, `noBalance`,
+   `opposite`, `shared`), never zero.
 
 `POST /v1/landed` takes `{ signature, plan }` and returns each intent's outputs and absences, or
 `notFoundYet` while the RPC does not hold the transaction. `continue` reads each step's transaction
@@ -1962,9 +1953,8 @@ The registry and onchain readers use only the binary form.
    `parse` builds only off chain. `publish` calls `parse_without_hints`, which reads each
    client-hint table as opaque bytes: the table lies inside the document, and its count is within
    its limit. The client hints are the input sources and reads, the output intent sources,
-   the keywords, the rank rule, the suggestions and input kinds, the landed outputs, the
-   events, the compute nodes, the read bindings, and the `applies` messages. No program
-   reads one. A document whose hints fail `parse` still publishes, and every client refuses it.
+   the keywords, the rank rule, the suggestions and input kinds, the landed outputs,
+   the compute nodes, the read bindings, and the `applies` messages. No program reads one. A document whose hints fail `parse` still publishes, and every client refuses it.
 5. `parse` checks that each name is an id part. `publish` also checks that the name hashes to the
    id's `name_hash`, through `NameHasher`, so a message names the document that the seeds name.
 6. A template is readable only through `Template::parts`, which refuses literal text that is not
@@ -2027,9 +2017,6 @@ pub struct ImplementationDocV1 {
     pub output_bindings: TableRefV1,
     pub literals: TableRefV1,
     pub names: TableRefV1,
-    pub events: TableRefV1,
-    pub event_fields: TableRefV1,
-    pub event_types: TableRefV1,
     pub landed: TableRefV1,
     pub compute_nodes: TableRefV1,
     pub computed_outputs: TableRefV1,
@@ -2084,7 +2071,7 @@ pub struct ImplementationDocV1 {
 interface's inputs, then the implementation's. Every part of a recipe is a plain field of the fixed
 part. A table that the recipe does not use is empty, and the shielded part is zero unless the
 recipe is shielded, so a document has one encoding. `const` assertions pin the size of each fixed
-part, 167 bytes for an interface and 368 for an implementation, and its offsets.
+part, 167 bytes for an interface and 359 for an implementation, and its offsets.
 
 - `output_amount_mints` holds one `ValueRefV1` for each output: the mint of its `amount` display,
   or source `0`. An `amount` display can name its mint as an address of the addresses table.
@@ -2097,7 +2084,7 @@ part, 167 bytes for an interface and 368 for an implementation, and its offsets.
 - `applies_messages` holds no entry, or one `PoolRefV1` for each `applies` hint. A bound hint holds
   its `u64` bound in `discriminator`, and an extension hint a Token-2022 extension type as a `u16`.
 - The account flag `4` marks the stated payer (4.7). The names table holds `NameV1` entries (4.5).
-- The event, field, type, and landed tables hold the landed bindings (4.1).
+- The landed table holds the landed bindings (4.1).
 - `computed_outputs` holds one compute node index for each output of the interface, and is empty
   unless the recipe is a read (4.20).
 - A `ReadBindingV1` names a read of the interface, the lowest version of the implementation that
@@ -2117,8 +2104,7 @@ part, 167 bytes for an interface and 368 for an implementation, and its offsets.
 | Segment source | `1` literal, `2` reference, `3` account bytes |
 | `applies` | `1` owner, `2` input present, `3` input absent, `4` input equals, `5` input not equals, `6` input at least, `7` has extension, `8` lacks extension |
 | Check | `1` outflow, `2` inflow, `3` `noOtherOutflows`, `4` `invokesOnly`, `5` `delegates`, `6` `noDelegate`, `7` `closes` |
-| Event type | `1` scalar: a value type in the first payload byte, and zero bytes after it |
-| Landed binding | `1` sum (event, fields joined by `+`), `2` increase, `3` decrease (owner, mint) |
+| Landed binding | `1` increase, `2` decrease (owner, mint) |
 | Recipe | `1` static, `2` program, `3` remote instructions, `4` remote transaction, `5` shielded, `6` reserved, `7` read, `8` remote outputs |
 | Interface flag | `1` read |
 | Input flag | `1` signer, `2` optional, `4` no effect, `8` rank higher, `16` rank lower |
@@ -2143,7 +2129,6 @@ count or offset does not fit its field, so no element of the JSON is dropped wit
 | Addresses, accounts, seeds, instructions, segments | 32, 32, 32, 12, 48 |
 | Instruction accounts, names | 128, 32 |
 | `read` address depth, builder rounds | 4, 4 |
-| Events, event fields, event types | 8, 64, 64 |
 | Circuit sources | 8 |
 
 ### 4.10 Registry
@@ -3632,7 +3617,7 @@ Production is a separate project with its own design document.
 | A bunker's private spends | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`experiments/private-bunker/spike/tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`experiments/private-bunker/programs/private-earn/tests`). |
 | New accounts that sign (4.5, 4.7.1) | In LiteSVM, a Vector wallet creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account that existed, and an address other than the ephemeral signer, fail (`squads/new_account.rs`). |
 | Labels (4.5): books, lists, `labels.add`, hints, and suggestions | In LiteSVM, a transfer prints a label that `labels.add` set, and a bunker's Squads vote reads its stored transaction in the vault's labels and lands. Another book, or a label changed after signing, fails (`programs/core/registry/tests/registry/labels.rs`, `squads/labels.rs`). |
-| Landed outputs and event layouts (4.1) | In LiteSVM with mainnet kvault, a Kamino deposit's outputs equal its balance changes, and a withdrawal across two reserves sums two events. |
+| Landed outputs (4.1) | In LiteSVM with mainnet kvault, a Kamino deposit and a withdrawal across two reserves report their balance changes. |
 
 The prototype also serves `POST /v1/prepare`, which returns the plan of a one-step request without
 `progress`. The service runs the loop. The Rust client does not run it.

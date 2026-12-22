@@ -125,8 +125,8 @@ export class Verifier {
   }
 
   /// What a landed transaction reports for each intent: `transaction` is RPC's `getTransaction`
-  /// answer with the transaction in base64. A landed output is an accounting value from the
-  /// transaction's events and token balances, which nothing onchain checks.
+  /// answer. A landed output is an accounting value from the
+  /// transaction's token balances, which nothing onchain checks.
   landed(transaction: unknown, intents: readonly LandedIntentInput[]): LandedIntentOutputs[] {
     const input = new TextEncoder().encode(JSON.stringify({ transaction, intents }));
 

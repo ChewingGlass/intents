@@ -34,9 +34,7 @@ pub use declarations::{
 pub use document_ref::DocumentRefV1;
 pub use entries::{AccountFlags, AccountV1, Encoding, InstructionV1, OutputBindingV1, RecipeKind, Runs, SegmentV1};
 pub use inputs::ImplementationInputKindV1;
-pub use landed::{EventFieldV1, EventType, EventTypeV1, EventV1, LandedSource, LandedV1, PATH_SEPARATOR};
-#[cfg(not(target_os = "solana"))]
-pub use landed::{EventLayout, LocatedField};
+pub use landed::{LandedSource, LandedV1};
 pub use names::{NameAddress, NameV1};
 pub use read_bindings::ReadBindingV1;
 pub use segment::Segment;
@@ -46,9 +44,9 @@ pub use stored_message::{StoredMessage, StoredMessageV1};
 pub use view::Implementation;
 
 use crate::limits::{
-    ACCOUNTS, ACCOUNT_KINDS, ADDRESSES, APPLIES, AUTHORITIES, COMPUTE_NODES, EVENTS, EVENT_FIELDS, EVENT_TYPES,
-    FUNDER_SLOTS, IMPLEMENTATION_INPUTS, INSTRUCTIONS, INSTRUCTION_ACCOUNTS, LITERALS, NAMES, OUTPUTS, POST_CONDITIONS,
-    READS, READ_INPUTS, SEEDS, SEGMENTS, TEMPLATE_BYTES,
+    ACCOUNTS, ACCOUNT_KINDS, ADDRESSES, APPLIES, AUTHORITIES, COMPUTE_NODES, FUNDER_SLOTS, IMPLEMENTATION_INPUTS,
+    INSTRUCTIONS, INSTRUCTION_ACCOUNTS, LITERALS, NAMES, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, SEEDS, SEGMENTS,
+    TEMPLATE_BYTES,
 };
 use crate::wire::{Accounts, Checked, ComputeNodes, DocumentHeaderV1, DocumentIdV1, Index, Reserved};
 use crate::{document, Address, InputV1, LiteralV1, PostConditionV1, ReadInputV1, Table, Text};
@@ -101,12 +99,6 @@ pub struct ImplementationDoc {
     pub implementation_literals: Table<LiteralV1>,
     #[table(max = NAMES)]
     pub names: Table<NameV1>,
-    #[table(max = EVENTS, hint)]
-    pub events: Table<EventV1>,
-    #[table(max = EVENT_FIELDS, hint, owned_by = EventV1::fields)]
-    pub event_fields: Table<EventFieldV1>,
-    #[table(max = EVENT_TYPES, hint)]
-    pub event_types: Table<EventTypeV1>,
     #[table(max = OUTPUTS, hint)]
     pub landed: Table<LandedV1>,
     #[table(max = COMPUTE_NODES, hint)]

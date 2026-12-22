@@ -200,7 +200,6 @@ impl Build<'_, '_> {
             ("instructions", self.instructions.len(), limits::INSTRUCTIONS),
             ("instruction accounts", self.instruction_accounts.len(), limits::INSTRUCTION_ACCOUNTS),
             ("segments", self.segments.len(), limits::SEGMENTS),
-            ("events", self.events.len(), limits::EVENTS),
             ("names", self.names.len(), limits::NAMES),
         ];
 

@@ -8,7 +8,6 @@ use super::recipe::Recipe;
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::envelope::Envelope;
-use crate::event_layout::EventTables;
 use crate::limits;
 use crate::resolve::InterfaceMatch;
 use crate::writer::Overflow;
@@ -35,7 +34,6 @@ impl Build<'_, '_> {
         let name = self.pool.add(envelope.id.name.as_bytes());
         let message = self.pool.add(message);
         let url = self.pool.add(&recipe.url);
-        let events = self.event_tables();
         limits::check(self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
 
         let interface = implements.interface.document_id;
@@ -47,7 +45,7 @@ impl Build<'_, '_> {
             message,
             url,
         };
-        let bytes = crate::limits::written(self.build(&header, &recipe, &events), self.sink)?;
+        let bytes = crate::limits::written(self.build(&header, &recipe), self.sink)?;
         limits::check(self.sink, "", "bytes in the document", bytes.len(), limits::DOCUMENT_BYTES);
 
         self.check_document(&bytes);
@@ -55,7 +53,7 @@ impl Build<'_, '_> {
         self.sink.is_empty().then_some(bytes)
     }
 
-    fn build(&self, header: &Header, recipe: &Recipe, events: &EventTables) -> Result<Vec<u8>, Overflow> {
+    fn build(&self, header: &Header, recipe: &Recipe) -> Result<Vec<u8>, Overflow> {
         let builder = Builder::<ImplementationDoc> {
             id: header.id,
             implements: header.implements,
@@ -76,9 +74,6 @@ impl Build<'_, '_> {
             output_bindings: &self.output_bindings,
             implementation_literals: &self.literals,
             names: &self.names,
-            events: &events.events,
-            event_fields: &events.fields,
-            event_types: &events.types,
             landed: &self.landed,
             compute_nodes: &self.compute_nodes,
             computed_outputs: &self.computed_outputs,
@@ -112,25 +107,5 @@ impl Build<'_, '_> {
                 format!("the compiled implementation does not parse: {error}"),
             )),
         }
-    }
-
-    /// The event layouts, with their names in the pool.
-    fn event_tables(&mut self) -> EventTables {
-        let mut tables = EventTables::default();
-
-        for event in &self.events {
-            if tables.add(event, &mut self.pool).is_none() {
-                self.sink.push(Diagnostic::new(
-                    Code::LimitExceeded,
-                    "/events",
-                    "an event layout has more than 255 entries",
-                ));
-            }
-        }
-
-        limits::check(self.sink, "/events", "event fields", tables.fields.len(), limits::EVENT_FIELDS);
-        limits::check(self.sink, "/events", "event types", tables.types.len(), limits::EVENT_TYPES);
-
-        tables
     }
 }

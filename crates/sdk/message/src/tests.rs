@@ -171,9 +171,7 @@ fn a_landed_transaction_names_the_keys_that_it_writes() {
     let message = WireMessage::compile(&transaction(0), Hash::default(), MessageVersion::V0, &[]).unwrap();
     let signed = message.signed(&[[0; 64], [0; 64]]).unwrap();
 
-    let keys = LandedKeys::read(&signed).unwrap();
-
-    assert_eq!(keys.written, [FEE_PAYER, Address([3; 32])]);
+    assert_eq!(landed_writes(&signed).unwrap(), [FEE_PAYER, Address([3; 32])]);
 }
 
 #[test]

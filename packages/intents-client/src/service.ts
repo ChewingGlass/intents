@@ -418,8 +418,8 @@ export interface Answer {
   rpcCalls: Record<string, number>;
 }
 
-/// A step's landed transaction (`DESIGN.md`, 4.1). The outputs come from the transaction's events or
-/// token balances, so they prove nothing onchain.
+/// A step's landed transaction (`DESIGN.md`, 4.1). The outputs come from the transaction's token
+/// balances, so they prove nothing onchain.
 export type LandedStep =
   | { status: "landed"; slot: string; intents: LandedOutputs[] }
   | { status: "unreadable"; message: string }

@@ -5,9 +5,9 @@ use crate::Check;
 
 use crate::wire::{Index, PodU16, Range};
 use crate::{
-    AccountV1, Address, AddressSource, AppliesV1, Encoding, EventFieldV1, EventTypeV1, EventV1, ImplementationDoc,
-    ImplementationInputKindV1, InputV1, InstructionV1, LiteralV1, OutputBindingV1, OutputV1, PostConditionV1,
-    ReadBindingV1, ReadInputV1, RecipeKind, Runs, Segment, SegmentV1, SourcedInputV1, Text, ValueRef,
+    AccountV1, Address, AddressSource, AppliesV1, Encoding, ImplementationDoc, ImplementationInputKindV1, InputV1,
+    InstructionV1, LiteralV1, OutputBindingV1, OutputV1, PostConditionV1, ReadBindingV1, ReadInputV1, RecipeKind, Runs,
+    Segment, SegmentV1, SourcedInputV1, Text, ValueRef,
 };
 
 /// A byte pool that fixtures add text to.
@@ -40,9 +40,6 @@ pub(crate) struct Fixture {
     pub(crate) segments: Vec<SegmentV1>,
     pub(crate) output_bindings: Vec<OutputBindingV1>,
     pub(crate) literals: Vec<LiteralV1>,
-    pub(crate) events: Vec<EventV1>,
-    pub(crate) event_fields: Vec<EventFieldV1>,
-    pub(crate) event_types: Vec<EventTypeV1>,
     pub(crate) own_inputs: OwnInputs,
     pub(crate) runs: Runs,
     pool: Pool,
@@ -94,9 +91,6 @@ impl Fixture {
             segments,
             output_bindings: Vec::new(),
             literals: Vec::new(),
-            events: Vec::new(),
-            event_fields: Vec::new(),
-            event_types: Vec::new(),
             own_inputs: OwnInputs::default(),
             runs: Runs::Execute,
             pool,
@@ -128,9 +122,6 @@ impl Fixture {
             output_bindings: &self.output_bindings,
             implementation_literals: &self.literals,
             names: &[],
-            events: &self.events,
-            event_fields: &self.event_fields,
-            event_types: &self.event_types,
             landed: &[],
             compute_nodes: &[],
             computed_outputs: &[],

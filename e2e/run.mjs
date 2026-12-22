@@ -552,7 +552,7 @@ const FLOWS = {
     const reported = kaminoLanded.intents[0].outputs;
     expect(
       reported.sharesMinted?.amount === sharesGained.toString() && reported.sharesMinted.mint === KAMINO_USDC_SHARES,
-      `DepositResultEvent reports the ${reported.sharesMinted?.uiAmountString} shares that the share account gained`,
+      `the landed read reports the ${reported.sharesMinted?.uiAmountString} shares that the share account gained`,
     );
     expect(reported.assetsDeposited?.amount === usdcSpent.toString(), "and the USDC that left the owner");
     log(`    the landed read's RPC calls: ${JSON.stringify(kaminoLanded.rpcCalls)}`);
@@ -562,14 +562,13 @@ const FLOWS = {
     ]);
     const versionBytes = async (kind, name) =>
       (await service(`/v1/${kind}/chewing.glass/${name}/versions/${treeVersion(kind, name)}`)).bytes;
-    const { intent, outputs, span } = kaminoDeposit.intents[0];
+    const { intent, outputs } = kaminoDeposit.intents[0];
     const [typescriptLanded] = verifier.landed(kaminoTransaction, [
       {
         interface: await versionBytes("interfaces", "vault.deposit"),
         implementation: await versionBytes("implementations", "kamino.vault.deposit"),
         intent,
         outputs,
-        span,
       },
     ]);
     expect(
@@ -602,7 +601,7 @@ const FLOWS = {
     const withdrawalLanded = (await landedOf(kaminoWithdrawal)).intents[0].outputs;
     expect(
       withdrawalLanded.sharesBurned?.uiAmountString === "0.5" && withdrawalLanded.sharesBurned.mint === KAMINO_USDC_SHARES,
-      "WithdrawResultEvent reports the 0.5 shares burned",
+      "the landed read reports the 0.5 shares burned",
     );
   },
   async ondo({ sender, receiver, payer, authority }) {

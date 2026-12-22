@@ -105,12 +105,8 @@ fn read_sections(
 
         compile_template(&message, &names, build.sink)
     });
-    if let Some(events) = object.field("events") {
-        build.read_events(&events);
-    }
 
     let recipe = object.required("recipe", build.sink).and_then(|recipe| build.read_recipe(&recipe));
-    build.resolve_event_programs();
     build.resolve_account_hints();
 
     if let Some(landed) = object.field("landed") {

@@ -1,4 +1,4 @@
-//! The checks of what the client-hint tables hold: applies messages, events and landed outputs,
+//! The checks of what the client-hint tables hold: applies messages, landed outputs,
 //! compute nodes, read bindings, and the kinds and sources of implementation inputs.
 //! No program reads a hint, so `publish` skips these checks, and every offchain reader runs them
 //! through `Implementation::parse`. A document whose hints fail them still publishes, and no

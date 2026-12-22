@@ -85,8 +85,7 @@ pub use execute::{fee_only_execute, scope_reads, FeeOnlyWindow};
 pub use instruction::{AccountMeta, IndexedInstructionsWriter, Instruction};
 pub use labels::PlannedLabels;
 pub use landed::{
-    absence_text, landed_json, landed_mints, landed_outputs, LandedEvent, LandedIntent, LandedMessage, LandedMint,
-    LandedOutput, LandedTransaction,
+    absence_text, landed_json, landed_mints, landed_outputs, LandedIntent, LandedMint, LandedOutput, LandedTransaction,
 };
 pub use nested::{stored_display, StoredDisplay};
 
@@ -102,7 +101,7 @@ pub use remote::{
     VerifiedProvider,
 };
 
-pub use intents_engine::{Absence, Landed, Payers, Scalar, TokenBalance};
+pub use intents_engine::{Absence, Landed, Payers, TokenBalance};
 pub use intents_render::{utc_time, with_decimals, Name, NameSource};
 pub use shielded::{ShieldedCall, ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend};
 pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};

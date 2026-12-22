@@ -40,7 +40,7 @@ pub use convert::{planner_instruction, solana_address, solana_instruction, v1_me
 #[cfg(feature = "solana")]
 pub use error::MessageError;
 #[cfg(feature = "solana")]
-pub use landed::LandedKeys;
+pub use landed::landed_writes;
 #[cfg(feature = "solana")]
 pub use lookup::LookupTable;
 #[cfg(feature = "solana")]

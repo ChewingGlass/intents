@@ -104,7 +104,6 @@ pub fn decompile_implementation(
         ("reads", (!reads.is_empty()).then(|| Value::Object(reads.into_iter().collect()))),
         ("applies", non_empty(applies)),
         ("message", Some(Value::from(names.template(view.message()?)?))),
-        ("events", document.events()?),
         ("recipe", Some(document.recipe()?)),
         ("landed", document.landed()?),
         ("postConditions", non_empty(post_conditions)),

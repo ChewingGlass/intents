@@ -33,7 +33,6 @@ use intents_spec::{ImplementationInputKindV1, ImplementationSourcedInputV1, Inpu
 use intents_spec::{Index, Runs, SpecError};
 
 use crate::catalog::Catalog;
-use crate::event_layout::EventLayout;
 use crate::id::Id;
 use crate::limits;
 use crate::reader::Sink;
@@ -96,8 +95,6 @@ struct Build<'c, 's> {
     literals: Vec<LiteralV1>,
     /// The value of each `u128` literal, which a compute node reuses, by the literal's index.
     literal_values: Vec<Option<u128>>,
-    events: Vec<EventLayout>,
-    event_programs: Vec<landed::PendingProgram>,
     landed: Vec<LandedV1>,
     funder_slots: Vec<FunderSlotV1>,
     account_kinds: Vec<AccountKindV1>,
@@ -138,8 +135,6 @@ impl<'c, 's> Build<'c, 's> {
             computed_outputs: Vec::new(),
             literals: Vec::new(),
             literal_values: Vec::new(),
-            events: Vec::new(),
-            event_programs: Vec::new(),
             landed: Vec::new(),
             funder_slots: Vec::new(),
             account_kinds: Vec::new(),

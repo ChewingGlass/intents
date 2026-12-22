@@ -35,7 +35,7 @@ impl<'a> Recipe<'a> {
 
         let (owner, mint) = match binding.source()? {
             LandedSource::Increase { owner, mint, .. } => (owner, mint),
-            LandedSource::Sum { .. } | LandedSource::Decrease { .. } => return Ok(None),
+            LandedSource::Decrease { .. } => return Ok(None),
         };
         let holding = landed_holding(&self.condition_context(outputs), owner, mint)?;
 
@@ -92,75 +92,9 @@ mod tests {
     use super::*;
     use crate::test_support::{address, Compiled, FROM, TO, USDC};
 
-    /// Two inflows to `owner` of `mint`, where `amount` limits an outflow and a delegation.
-    const INTERFACE: &str = r#"{
-      "spec": "intents@1",
-      "kind": "interface",
-      "id": "chewing.glass/test.chain",
-      "version": "1.0.0",
-      "inputs": [
-        { "name": "owner", "type": "address", "signer": true },
-        { "name": "other", "type": "address" },
-        { "name": "mint", "type": "mint" },
-        { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } },
-        { "name": "low", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } },
-        { "name": "high", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } }
-      ],
-      "outputs": [],
-      "display": "{inputs.owner} {inputs.other} {inputs.amount} {inputs.mint} {inputs.low} {inputs.high}",
-      "landedOutputs": [
-        { "name": "received", "type": "u64" },
-        { "name": "spent", "type": "u64" },
-        { "name": "otherReceived", "type": "u64" },
-        { "name": "unbound", "type": "u64" }
-      ],
-      "postConditions": [
-        { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.mint}", "max": "{inputs.amount}" } },
-        { "outflow": { "from": "{inputs.other}", "mint": "{inputs.mint}", "max": "{inputs.high}" } },
-        {
-          "delegates": {
-            "from": "{inputs.owner}",
-            "mint": "{inputs.mint}",
-            "to": "{inputs.other}",
-            "max": "{inputs.amount}"
-          }
-        },
-        { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.mint}", "min": "{inputs.high}" } },
-        { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.mint}", "min": "{inputs.low}" } }
-      ]
-    }"#;
-
-    const IMPLEMENTATION: &str = r#"{
-      "spec": "intents@1",
-      "kind": "implementation",
-      "id": "chewing.glass/test-chain",
-      "version": "1.0.0",
-      "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-      "implements": "chewing.glass/test.chain@^1",
-      "message": "{inputs.owner} {inputs.other} {inputs.amount} of {inputs.mint}, {inputs.low} to {inputs.high}",
-      "recipe": { "kind": "remote", "url": "https://example.invalid/chain", "returns": "instructions" },
-      "landed": {
-        "received": { "delta": { "owner": "{inputs.owner}", "mint": "{inputs.mint}" } },
-        "spent": { "delta": { "owner": "{inputs.owner}", "mint": "{inputs.mint}", "direction": "decrease" } },
-        "otherReceived": { "delta": { "owner": "{inputs.other}", "mint": "{inputs.mint}" } }
-      },
-      "postConditions": [{ "invokesOnly": ["11111111111111111111111111111111"] }]
-    }"#;
-
-    fn compiled() -> Compiled {
-        let intent = format!(
-            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/test.chain@^1",
-                 "implementation": "chewing.glass/test-chain@^1",
-                 "inputs": {{ "owner": "{FROM}", "other": "{TO}", "mint": "{USDC}", "amount": "9", "low": "5",
-                             "high": "7" }} }}"#
-        );
-
-        Compiled::compile_with_interface(INTERFACE, IMPLEMENTATION, &intent)
-    }
-
     #[test]
     fn an_increase_takes_the_greatest_minimum_of_its_holding() {
-        let compiled = compiled();
+        let compiled = Compiled::chain();
         let recipe = compiled.recipe().unwrap();
         let increase = recipe.enforced_increase(&[], Index::new(0)).unwrap().unwrap();
 
@@ -170,7 +104,7 @@ mod tests {
 
     #[test]
     fn an_output_that_no_postcondition_enforces_has_no_minimum() {
-        let compiled = compiled();
+        let compiled = Compiled::chain();
         let recipe = compiled.recipe().unwrap();
 
         for index in 1..4 {
@@ -181,7 +115,7 @@ mod tests {
 
     #[test]
     fn an_input_limits_its_outflows_and_its_delegations() {
-        let compiled = compiled();
+        let compiled = Compiled::chain();
         let recipe = compiled.recipe().unwrap();
         let limits = |input| {
             let conditions = recipe.conditions_limited_by(Index::new(input), &[]).unwrap();

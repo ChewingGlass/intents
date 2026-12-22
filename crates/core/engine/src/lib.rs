@@ -92,7 +92,7 @@ pub use instructions::{BuiltAccount, BuiltInstruction, Instructions};
 pub use intent_output::StoredCall;
 pub use kinds::{DeclaredAuthority, DeclaredKind, DeclaredStoredMessage};
 #[cfg(not(target_os = "solana"))]
-pub use landed::{decode_event, Absence, DecodedEvent, Emitted, EventField, Landed, Landing, Scalar, TokenBalance};
+pub use landed::{Absence, Landed, Landing, TokenBalance};
 pub use message_instruction::MessageInstruction;
 pub use payers::{FunderSlot, Payers};
 pub use pda::{

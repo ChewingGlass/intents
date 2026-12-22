@@ -93,9 +93,7 @@ function landedIntent(value: unknown): value is LandedIntentOutputs {
     record(value) &&
     record(value.outputs) &&
     record(value.absent) &&
-    Object.values(value.outputs).every(
-      (entry) => typeof entry === "string" || typeof entry === "boolean"
-    ) &&
+    Object.values(value.outputs).every((entry) => typeof entry === "string") &&
     Object.values(value.absent).every((entry) => typeof entry === "string")
   );
 }

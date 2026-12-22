@@ -1,6 +1,6 @@
 //! What a landed transaction reports for each intent of its plan (`DESIGN.md`, 4.1), and
-//! `POST /v1/landed`. A landed output is an accounting value from the transaction's events or token
-//! balances. The chain's record of the transaction is offchain history, so this proves nothing
+//! `POST /v1/landed`. A landed output is an accounting value from the transaction's token balances.
+//! The chain's record of the transaction is offchain history, so this proves nothing
 //! onchain, and the plan's postconditions still bound what moved.
 
 use base64::Engine as _;
@@ -8,11 +8,11 @@ use serde_json::{json, Value};
 
 use intents_chain::{CachedRpc, Freshness};
 use intents_client::json::from_base58;
-use intents_client::message::LandedKeys;
+use intents_client::message::landed_writes;
 use intents_compiler::{mint_decimals, MintAccount};
 use intents_planner::{landed_json, landed_mints, landed_outputs, LandedIntent, LandedTransaction};
 use intents_spec::wire::DocumentKind;
-use intents_spec::{Address, Intent, Interface};
+use intents_spec::{Address, Intent};
 
 use crate::error::ServiceError;
 use crate::registry::{Registry, VersionChoice};
@@ -78,7 +78,6 @@ pub(crate) async fn landed_from_answer(
             implementation,
             intent: &intent.intent,
             outputs: &intent.outputs,
-            span: intent.span.clone(),
             shared,
         })
         .collect::<Vec<_>>();
@@ -90,27 +89,24 @@ pub(crate) async fn landed_from_answer(
         .zip(&mints)
         .map(|(intent, mints)| {
             let outputs = landed_outputs(intent, &transaction)?;
-            let interface = Interface::parse(intent.interface).map_err(ServiceError::bad_document)?;
             let amounts: Vec<_> = mints
                 .iter()
                 .filter_map(|mint| Some((*mint, *decimals.iter().find(|(known, _)| *known == mint.mint)?.1.as_ref()?)))
                 .collect();
 
-            Ok(landed_json(&outputs, &interface, &amounts))
+            Ok(landed_json(&outputs, &amounts))
         })
         .collect::<Result<Vec<_>, ServiceError>>()?;
 
     Ok(LandedRecord { slot: transaction.slot, intents: entries })
 }
 
-/// A `getTransaction` answer, read by the keys and the programs of its own message.
 pub(crate) fn read(answer: &Value) -> Result<LandedTransaction, ServiceError> {
-    let keys = landed_keys(answer)?;
-
-    LandedTransaction::read(answer, keys.landed_message()).map_err(|reason| ServiceError::refused("landed", reason))
+    LandedTransaction::read(answer).map_err(|reason| ServiceError::refused("landed", reason))
 }
 
-fn landed_keys(answer: &Value) -> Result<LandedKeys, ServiceError> {
+/// The static account keys that the message of a `getTransaction` answer can write.
+fn written_statics(answer: &Value) -> Result<Vec<Address>, ServiceError> {
     let encoded = answer
         .pointer("/transaction/0")
         .and_then(Value::as_str)
@@ -119,7 +115,7 @@ fn landed_keys(answer: &Value) -> Result<LandedKeys, ServiceError> {
         .decode(encoded)
         .map_err(|error| ServiceError::refused("landed", format!("the landed transaction is not base64: {error}")))?;
 
-    LandedKeys::read(&bytes).map_err(|error| ServiceError::refused("landed", error.to_string()))
+    landed_writes(&bytes).map_err(|error| ServiceError::refused("landed", error.to_string()))
 }
 
 /// The accounts that a landed transaction can write: its static writable keys, and the writable
@@ -133,14 +129,13 @@ fn written(answer: &Value) -> Result<Vec<Address>, ServiceError> {
         .collect::<Option<Vec<Address>>>()
         .ok_or_else(|| ServiceError::refused("landed", "a loaded address is not base58"))?;
 
-    Ok(landed_keys(answer)?.written.into_iter().chain(loaded).collect())
+    Ok(written_statics(answer)?.into_iter().chain(loaded).collect())
 }
 
-/// An intent of a plan's JSON: its document, its outputs, and its span.
+/// An intent of a plan's JSON: its document and its outputs.
 struct PlannedIntent {
     intent: Vec<u8>,
     outputs: Vec<u8>,
-    span: core::ops::Range<usize>,
 }
 
 fn planned_intents(plan: &Value) -> Result<Vec<PlannedIntent>, ServiceError> {
@@ -150,23 +145,11 @@ fn planned_intents(plan: &Value) -> Result<Vec<PlannedIntent>, ServiceError> {
 
         base64::engine::general_purpose::STANDARD.decode(text).map_err(|_| refused(&format!("`{key}` in base64")))
     };
-    let position = |entry: &Value, key: &str| -> Result<usize, ServiceError> {
-        let number =
-            entry.pointer(&format!("/span/{key}")).and_then(Value::as_u64).ok_or_else(|| refused("a `span`"))?;
-
-        usize::try_from(number).map_err(|_| refused("a `span`"))
-    };
     let entries = plan.get("intents").and_then(Value::as_array).ok_or_else(|| refused("an intent"))?;
 
     entries
         .iter()
-        .map(|entry| {
-            Ok(PlannedIntent {
-                intent: base64(entry, "intent")?,
-                outputs: base64(entry, "outputs")?,
-                span: position(entry, "start")?..position(entry, "end")?,
-            })
-        })
+        .map(|entry| Ok(PlannedIntent { intent: base64(entry, "intent")?, outputs: base64(entry, "outputs")? }))
         .collect()
 }
 

@@ -35,6 +35,61 @@ pub(crate) fn address(text: &str) -> Address {
     Address(address.to_bytes())
 }
 
+/// Two inflows to `owner` of `mint`, where `amount` limits an outflow and a delegation.
+const CHAIN_INTERFACE: &str = r#"{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "chewing.glass/test.chain",
+  "version": "1.0.0",
+  "inputs": [
+    { "name": "owner", "type": "address", "signer": true },
+    { "name": "other", "type": "address" },
+    { "name": "mint", "type": "mint" },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } },
+    { "name": "low", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } },
+    { "name": "high", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } }
+  ],
+  "outputs": [],
+  "display": "{inputs.owner} {inputs.other} {inputs.amount} {inputs.mint} {inputs.low} {inputs.high}",
+  "landedOutputs": [
+    { "name": "received", "type": "u64" },
+    { "name": "spent", "type": "u64" },
+    { "name": "otherReceived", "type": "u64" },
+    { "name": "unbound", "type": "u64" }
+  ],
+  "postConditions": [
+    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.mint}", "max": "{inputs.amount}" } },
+    { "outflow": { "from": "{inputs.other}", "mint": "{inputs.mint}", "max": "{inputs.high}" } },
+    {
+      "delegates": {
+        "from": "{inputs.owner}",
+        "mint": "{inputs.mint}",
+        "to": "{inputs.other}",
+        "max": "{inputs.amount}"
+      }
+    },
+    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.mint}", "min": "{inputs.high}" } },
+    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.mint}", "min": "{inputs.low}" } }
+  ]
+}"#;
+
+const CHAIN_IMPLEMENTATION: &str = r#"{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/test-chain",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/test.chain@^1",
+  "message": "{inputs.owner} {inputs.other} {inputs.amount} of {inputs.mint}, {inputs.low} to {inputs.high}",
+  "recipe": { "kind": "remote", "url": "https://example.invalid/chain", "returns": "instructions" },
+  "landed": {
+    "received": { "delta": { "owner": "{inputs.owner}", "mint": "{inputs.mint}" } },
+    "spent": { "delta": { "owner": "{inputs.owner}", "mint": "{inputs.mint}", "direction": "decrease" } },
+    "otherReceived": { "delta": { "owner": "{inputs.other}", "mint": "{inputs.mint}" } }
+  },
+  "postConditions": [{ "invokesOnly": ["11111111111111111111111111111111"] }]
+}"#;
+
 /// The three documents of one intent, compiled.
 pub(crate) struct Compiled {
     pub(crate) interface: Vec<u8>,
@@ -58,6 +113,18 @@ impl Compiled {
         let intent = catalog.compile_intent(intent).unwrap().bytes;
 
         Self { interface, implementation, intent, payer: address(FEE_PAYER) }
+    }
+
+    /// `owner` is `FROM`, `other` is `TO`, `mint` is `USDC`, and the amounts are 9, 5 and 7.
+    pub(crate) fn chain() -> Self {
+        let intent = format!(
+            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/test.chain@^1",
+                 "implementation": "chewing.glass/test-chain@^1",
+                 "inputs": {{ "owner": "{FROM}", "other": "{TO}", "mint": "{USDC}", "amount": "9", "low": "5",
+                             "high": "7" }} }}"#
+        );
+
+        Self::compile_with_interface(CHAIN_INTERFACE, CHAIN_IMPLEMENTATION, &intent)
     }
 
     /// An implementation with an own input, which a read of the interface fills, and `intent`.
