@@ -26,6 +26,7 @@ use crate::intents::{publish_intent, spec_address, Published};
 use crate::svm::{failure, lamports, send, send_failure, svm, Failure, SOL};
 use crate::token::{associated_token_account, set_mint, set_token_account, token_amount};
 
+mod accounts;
 mod administration;
 mod book_change;
 mod cancel;

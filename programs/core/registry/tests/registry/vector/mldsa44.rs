@@ -8,7 +8,7 @@
 )]
 
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
-use anchor_lang::Address;
+use anchor_lang::{Address, ErrorCode};
 use anchor_v2_testing::litesvm::types::TransactionMetadata;
 use anchor_v2_testing::{Keypair, Signer};
 use fips204::ml_dsa_44::{self, PrivateKey};
@@ -451,6 +451,14 @@ fn another_writer_cannot_write_to_or_close_the_buffer() {
 
     buffer_call(&mut ready, &stranger, &stranger.pubkey(), write.clone()).unwrap_err();
     buffer_call(&mut ready, &stranger, &stranger.pubkey(), vec![0x87]).unwrap_err();
+
+    for data in [write.clone(), vec![0x87]] {
+        let accounts = vec![AccountMeta::new(stranger.pubkey(), true), AccountMeta::new(ready.buffer, false)];
+        let call = Instruction { program_id: ready.setup.verifier, accounts, data };
+        let failed = send(&mut ready.setup.svm, &[call], &[&stranger]).unwrap_err();
+        let refusal = anchor_lang::Error::from(ErrorCode::ConstraintSeeds);
+        assert_eq!(failed.error, format!("InstructionError(0, {refusal:?})"), "{failed}");
+    }
 
     let unsigned = ready.setup.svm.get_account(&ready.buffer).unwrap();
     assert_eq!(unsigned, before);
