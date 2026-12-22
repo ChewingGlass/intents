@@ -143,6 +143,16 @@ pub fn set_status(svm: &mut LiteSVM, address: &str, status_offset: usize) -> Res
     svm.set_account(address, account).map_err(|error| format!("{error:?}"))
 }
 
+/// Sets the asset atoms that one share buys, with 12 decimals. The vault holds the price.
+pub fn set_share_price(svm: &mut LiteSVM, price: u64) -> Result<(), String> {
+    const TOKEN_EXCHANGE_PRICE: core::ops::Range<usize> = 115..123;
+
+    let mut account = svm.get_account(&VAULT).ok_or("no vault")?;
+    account.data.get_mut(TOKEN_EXCHANGE_PRICE).ok_or("no price")?.copy_from_slice(&price.to_le_bytes());
+
+    svm.set_account(VAULT, account).map_err(|error| format!("{error:?}"))
+}
+
 pub fn balance(svm: &LiteSVM, address: &Address) -> Option<u64> {
     let account = svm.get_account(address)?;
 

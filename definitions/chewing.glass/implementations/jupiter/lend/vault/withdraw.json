@@ -2,10 +2,10 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/jupiter.lend.vault.withdraw",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
-    "wholeBalance": "The program reads an amount of u64::MAX as the whole balance. The second inflow refuses such a withdrawal. A share is worth one asset atom or more, because its price starts at one and does not fall."
+    "wholeBalance": "The program reads an amount of u64::MAX as the whole balance. The message states the shares as a maximum, so it stays true. The inflow holds the minimum."
   },
   "implements": "chewing.glass/vault.withdraw@^1.4",
   "applies": [
@@ -21,7 +21,7 @@
       "message": "Jupiter Lend pays only an SPL Token asset"
     }
   ],
-  "message": "withdraw {inputs.shares} of {outputs.shareMint} from Jupiter Lend vault {inputs.vault} to {inputs.owner} for at least {inputs.minAmount} of {inputs.asset}",
+  "message": "withdraw at most {inputs.shares} of {outputs.shareMint} from Jupiter Lend vault {inputs.vault} to {inputs.owner} for at least {inputs.minAmount} of {inputs.asset}",
   "recipe": {
     "kind": "static",
     "accounts": [
@@ -330,13 +330,6 @@
         "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
         "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
       ]
-    },
-    {
-      "inflow": {
-        "to": "{inputs.owner}",
-        "mint": "{inputs.asset}",
-        "min": "{inputs.shares}"
-      }
     }
   ]
 }

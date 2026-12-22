@@ -8,8 +8,8 @@ use intents_planner::{Instruction, Plan, PlanError};
 use intents_program_testing::{built, send};
 use solana_address::Address;
 use support::{
-    ata, balance, deposit_plan, fund, market_accounts, set_status, setup, signers, withdraw_plan, Amounts, Failure,
-    JLUSDT, LENDING_PROGRAM, MARKET, UNIT, USDT, VAULT,
+    ata, balance, deposit_plan, fund, market_accounts, set_share_price, set_status, setup, signers, withdraw_plan,
+    Amounts, Failure, JLUSDT, LENDING_PROGRAM, MARKET, UNIT, USDT, VAULT,
 };
 
 const READONLY: u8 = 0;
@@ -369,14 +369,38 @@ fn refuses_a_deposit_of_the_whole_balance_amount() {
     assert!(matches!(plan, Err(Failure::Plan(PlanError::CheckFailed(_)))), "{:?}", plan.err());
 }
 
+/// The program reads `u64::MAX` as the whole balance, which is less than the stated amount. The text
+/// states the shares as a maximum, so it stays true.
 #[test]
-fn refuses_a_withdrawal_of_the_whole_balance_amount() {
+fn a_withdrawal_of_the_whole_balance_amount_burns_every_share() {
     let mut setup = setup().unwrap();
-    fund(&mut setup.svm, &setup.wallets.owner.pubkey(), &JLUSDT, 50 * UNIT).unwrap();
+    let owner = setup.wallets.owner.pubkey();
+    let share_account = fund(&mut setup.svm, &owner, &JLUSDT, 50 * UNIT).unwrap();
 
-    let plan = withdraw_plan(&setup, Amounts { amount: u64::MAX, floor: 0 });
+    let plan = withdraw_plan(&setup, Amounts { amount: u64::MAX, floor: 52 * UNIT }).unwrap();
+    let stated = format!("withdraw at most 18446744073709.551615 of {JLUSDT} from Jupiter Lend vault {VAULT} to {owner} for at least 52 of {USDT}");
+    assert!(plan.message.contains(&stated), "{}", plan.message);
 
-    assert!(matches!(plan, Err(Failure::Plan(PlanError::CheckFailed(_)))), "{:?}", plan.err());
+    send(&mut setup.svm, &plan, &signers(&setup.wallets)).unwrap();
+    assert_eq!(balance(&setup.svm, &share_account), Some(0));
+    assert!(balance(&setup.svm, &ata(&owner, &USDT)).is_some_and(|assets| assets >= 52 * UNIT));
+}
+
+/// A vault that takes a loss can price a share below one asset atom. The owner can still leave at
+/// the minimum that the text states.
+#[test]
+fn withdraws_shares_that_are_worth_less_than_one_asset_atom() {
+    let mut setup = setup().unwrap();
+    let owner = setup.wallets.owner.pubkey();
+    let share_account = fund(&mut setup.svm, &owner, &JLUSDT, 50 * UNIT).unwrap();
+    set_share_price(&mut setup.svm, 900_000_000_000).unwrap();
+
+    let plan = withdraw_plan(&setup, Amounts { amount: 50 * UNIT, floor: 44 * UNIT }).unwrap();
+    send(&mut setup.svm, &plan, &signers(&setup.wallets)).unwrap();
+
+    let assets = balance(&setup.svm, &ata(&owner, &USDT)).unwrap();
+    assert_eq!(balance(&setup.svm, &share_account), Some(0));
+    assert!((44 * UNIT..50 * UNIT).contains(&assets), "{assets} asset atoms");
 }
 
 #[test]
