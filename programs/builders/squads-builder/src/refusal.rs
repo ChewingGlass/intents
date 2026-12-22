@@ -28,6 +28,11 @@ pub enum Refusal {
     Unchecked,
     AlreadyVoted,
     NoRoom,
+    NothingLeft,
+    NotNextNumber,
+    NotTheCreator,
+    NotADraft,
+    SecondNewAccounts,
 }
 
 impl intents_builder::refusal::Refusal for Refusal {
@@ -58,6 +63,11 @@ impl intents_builder::refusal::Refusal for Refusal {
             Self::Unchecked => "unchecked",
             Self::AlreadyVoted => "alreadyVoted",
             Self::NoRoom => "noRoom",
+            Self::NothingLeft => "nothingLeft",
+            Self::NotNextNumber => "notNextNumber",
+            Self::NotTheCreator => "notTheCreator",
+            Self::NotADraft => "notADraft",
+            Self::SecondNewAccounts => "secondNewAccounts",
         }
     }
 
@@ -96,6 +106,13 @@ impl intents_builder::refusal::Refusal for Refusal {
             }
             Self::AlreadyVoted => "the member already cast this vote on the proposal",
             Self::NoRoom => "the proposal account has no room for another cancellation",
+            Self::NothingLeft => "the batch holds no transaction that is left to execute",
+            Self::NotNextNumber => "the number is not the batch's next transaction number",
+            Self::NotTheCreator => "the member did not create the batch, and Squads lets only its creator add to it",
+            Self::NotADraft => "the batch is open for votes or closed, so it takes no more transactions",
+            Self::SecondNewAccounts => {
+                "another transaction of the batch makes new accounts, and a batch can hold only one that does"
+            }
         }
     }
 }
@@ -164,6 +181,23 @@ mod tests {
             ),
             (Refusal::AlreadyVoted, "alreadyVoted", "the member already cast this vote on the proposal"),
             (Refusal::NoRoom, "noRoom", "the proposal account has no room for another cancellation"),
+            (Refusal::NothingLeft, "nothingLeft", "the batch holds no transaction that is left to execute"),
+            (Refusal::NotNextNumber, "notNextNumber", "the number is not the batch's next transaction number"),
+            (
+                Refusal::NotTheCreator,
+                "notTheCreator",
+                "the member did not create the batch, and Squads lets only its creator add to it",
+            ),
+            (
+                Refusal::NotADraft,
+                "notADraft",
+                "the batch is open for votes or closed, so it takes no more transactions",
+            ),
+            (
+                Refusal::SecondNewAccounts,
+                "secondNewAccounts",
+                "another transaction of the batch makes new accounts, and a batch can hold only one that does",
+            ),
         ];
 
         for (refusal, code, message) in pinned {

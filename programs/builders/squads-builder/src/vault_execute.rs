@@ -4,10 +4,12 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::{Build, Meta};
+use intents_engine::StoredCall;
 use intents_spec::invocation::nested_call::StoredExecute;
 use intents_spec::{Address, REGISTRY_PROGRAM};
 
-use crate::message::LoadedInstruction;
+use crate::message::{LoadedInstruction, LoadedMessage, StoredMessage};
 use crate::refusal::{Refusal, Stop};
 
 /// The `expires_at` of a stored `execute` that never expires.
@@ -58,18 +60,64 @@ impl<'d> VaultExecute<'d> {
             false => Err(Refusal::Expired.into()),
         }
     }
+}
 
-    /// A vote's `expiresAt` and `rentCap` outputs. Each is absent when it bounds nothing.
-    pub fn vote_outputs(&self) -> Vec<u8> {
-        let expires_at = (self.expires_at() != NO_EXPIRY).then_some(self.expires_at());
-        let rent_cap = (self.rent_cap() > 0).then_some(self.rent_cap());
+/// A stored message, and the `execute` that is all it holds. A message of another form has none.
+pub struct StoredForm<'d> {
+    message: &'d [u8],
+    loaded: LoadedMessage<'d>,
+    pub execute: Option<VaultExecute<'d>>,
+}
 
-        [option(expires_at), option(rent_cap)].concat()
+impl<'d> StoredForm<'d> {
+    /// Each of `messages`, which `vault` signs for. The lookup tables that they load keys from take
+    /// one `MoreAccounts` round.
+    pub fn read_all(
+        build: &mut Build<'_>,
+        messages: &[&'d [u8]],
+        vault: &Address,
+    ) -> core::result::Result<Vec<Self>, Stop> {
+        let stored =
+            messages.iter().map(|bytes| StoredMessage::read(bytes)).collect::<core::result::Result<Vec<_>, _>>()?;
+        let mut tables: Vec<_> = stored.iter().flat_map(StoredMessage::lookup_tables).collect();
+        tables.sort_unstable();
+        tables.dedup();
+        let tables = build.require_accounts(&tables)?;
+
+        messages
+            .iter()
+            .zip(stored)
+            .map(|(message, stored)| {
+                let loaded = stored.load(tables)?;
+                let execute = VaultExecute::stored(&loaded.instructions()?, vault);
+
+                Ok(Self { message, loaded, execute })
+            })
+            .collect()
+    }
+
+    /// The `intent` output of the message, which the registry compares with a nested call.
+    pub fn intent_output(&self) -> [u8; 32] {
+        match &self.execute {
+            Some(execute) => StoredCall::Execute(execute.data).output(),
+            None => StoredCall::Unchecked(self.message).output(),
+        }
+    }
+
+    pub fn execute_metas(&self) -> Vec<Meta> {
+        self.loaded.execute_metas()
     }
 }
 
-/// A vote's `expiresAt` and `rentCap` outputs for a transaction of another form: both absent.
-pub const NO_VOTE_OUTPUTS: [u8; 2] = [0, 0];
+/// A vote's `expiresAt` and `rentCap` outputs: the earliest expiry and the sum of the rent caps. Each
+/// is absent when it bounds nothing, and both are absent when a message has another form.
+pub fn bounds_outputs(stored: &[StoredForm<'_>]) -> Vec<u8> {
+    let executes: Vec<_> = stored.iter().map(|form| form.execute.as_ref()).collect::<Option<_>>().unwrap_or_default();
+    let expires_at = executes.iter().map(|execute| execute.expires_at()).min().filter(|time| *time != NO_EXPIRY);
+    let rent_cap = executes.iter().map(|execute| execute.rent_cap()).fold(0, u64::saturating_add);
+
+    [option(expires_at), option((rent_cap > 0).then_some(rent_cap))].concat()
+}
 
 fn option(value: Option<u64>) -> Vec<u8> {
     match value {

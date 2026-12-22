@@ -1,6 +1,142 @@
 {
   "organization": "chewing.glass",
   "interfaces": {
+    "multisig.activateBatch": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.activateBatch": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [],
+      "display": "Open batch {inputs.transactionIndex} of {inputs.multisig} for votes",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "3"
+          },
+          "sentence": "Open batch 3 of Team for votes"
+        }
+      ]
+    },
+    "multisig.addToBatch": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.addToBatch": [
+            "1.0.0"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "batch",
+          "interface": "chewing.glass/multisig.batch@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}",
+            "transactionIndex": "{inputs.transactionIndex}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        },
+        {
+          "name": "transactionNumber",
+          "type": "u32",
+          "from": "{reads.batch.outputs.nextNumber}"
+        },
+        {
+          "name": "transaction",
+          "type": "intent"
+        },
+        {
+          "name": "expiresAt",
+          "type": "u64",
+          "optional": true
+        },
+        {
+          "name": "lookupTables",
+          "type": {
+            "array": "address"
+          },
+          "optional": true,
+          "affects": false
+        },
+        {
+          "name": "rentCap",
+          "type": "u64",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "checks",
+          "type": "string"
+        }
+      ],
+      "display": "Add {inputs.transaction} as transaction {inputs.transactionNumber} of batch {inputs.transactionIndex} of {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "3",
+            "transactionNumber": "1",
+            "transaction": "send 0.001 SOL to vault 0"
+          },
+          "sentence": "Add send 0.001 SOL to vault 0 as transaction 1 of batch 3 of Team"
+        }
+      ]
+    },
     "multisig.approve": {
       "version": "2.1.0",
       "index": {
@@ -76,6 +212,86 @@
         }
       ]
     },
+    "multisig.approveBatch": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.approveBatch": [
+            "1.0.0"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "batch",
+          "interface": "chewing.glass/multisig.batch@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}",
+            "transactionIndex": "{inputs.transactionIndex}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "transactions",
+          "type": {
+            "array": "intent"
+          },
+          "from": "{reads.batch.outputs.executes}"
+        },
+        {
+          "name": "expiresAt",
+          "type": "u64",
+          "optional": true
+        },
+        {
+          "name": "rentCap",
+          "type": "u64",
+          "optional": true
+        }
+      ],
+      "display": "Approve batch {inputs.transactionIndex} of {inputs.multisig}: {outputs.transactions}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "1"
+          },
+          "outputs": {
+            "transactions": [
+              "send 0.001 SOL to Alice",
+              "send 0.002 SOL to Bob"
+            ]
+          },
+          "sentence": "Approve batch 1 of Team: send 0.001 SOL to Alice, send 0.002 SOL to Bob"
+        }
+      ]
+    },
     "multisig.approveConfig": {
       "version": "1.2.0",
       "index": {
@@ -129,6 +345,52 @@
           "sentence": "Approve change 2 of Team: add member 9WzD…AWWM"
         }
       ]
+    },
+    "multisig.batch": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.batch": [
+            "1.0.0"
+          ]
+        }
+      },
+      "read": true,
+      "inputs": [
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "nextNumber",
+          "type": "u32"
+        },
+        {
+          "name": "executes",
+          "type": {
+            "array": "bytes"
+          }
+        },
+        {
+          "name": "nextExecution",
+          "type": "u32"
+        },
+        {
+          "name": "nextExecute",
+          "type": "bytes"
+        }
+      ],
+      "display": "Batch {inputs.transactionIndex} of {inputs.multisig}",
+      "postConditions": []
     },
     "multisig.cancel": {
       "version": "1.0.0",
@@ -244,6 +506,61 @@
         }
       ]
     },
+    "multisig.createBatch": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.createBatch": [
+            "1.0.0"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "next",
+          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "from": "{reads.next.outputs.transactionIndex}"
+        }
+      ],
+      "outputs": [],
+      "display": "Create batch {inputs.transactionIndex} of {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "3"
+          },
+          "sentence": "Create batch 3 of Team"
+        }
+      ]
+    },
     "multisig.execute": {
       "version": "2.1.0",
       "index": {
@@ -316,6 +633,87 @@
             "transaction": "send 0.001 SOL to Alice"
           },
           "sentence": "Execute transaction 1 of Team: send 0.001 SOL to Alice"
+        }
+      ]
+    },
+    "multisig.executeBatch": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.executeBatch": [
+            "1.0.0"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "batch",
+          "interface": "chewing.glass/multisig.batch@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}",
+            "transactionIndex": "{inputs.transactionIndex}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        },
+        {
+          "name": "transactionNumber",
+          "type": "u32",
+          "from": "{reads.batch.outputs.nextExecution}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "transaction",
+          "type": "intent",
+          "from": "{reads.batch.outputs.nextExecute}"
+        },
+        {
+          "name": "expiresAt",
+          "type": "u64",
+          "optional": true
+        },
+        {
+          "name": "rentCap",
+          "type": "u64",
+          "optional": true
+        }
+      ],
+      "display": "Execute transaction {inputs.transactionNumber} of batch {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "1",
+            "transactionNumber": "2"
+          },
+          "outputs": {
+            "transaction": "send 0.001 SOL to Alice"
+          },
+          "sentence": "Execute transaction 2 of batch 1 of Team: send 0.001 SOL to Alice"
         }
       ]
     },

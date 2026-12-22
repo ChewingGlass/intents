@@ -1,0 +1,93 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "chewing.glass/multisig.addToBatch",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/squads.v4.addToBatch": [
+        "1.0.0"
+      ]
+    }
+  },
+  "reads": [
+    {
+      "name": "batch",
+      "interface": "chewing.glass/multisig.batch@^1",
+      "inputs": {
+        "multisig": "{inputs.multisig}",
+        "transactionIndex": "{inputs.transactionIndex}"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "name": "member",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "multisig",
+      "type": "address",
+      "labelKind": "multisig"
+    },
+    {
+      "name": "transactionIndex",
+      "type": "u64",
+      "labelKind": "proposal"
+    },
+    {
+      "name": "transactionNumber",
+      "type": "u32",
+      "from": "{reads.batch.outputs.nextNumber}"
+    },
+    {
+      "name": "transaction",
+      "type": "intent"
+    },
+    {
+      "name": "expiresAt",
+      "type": "u64",
+      "optional": true
+    },
+    {
+      "name": "lookupTables",
+      "type": {
+        "array": "address"
+      },
+      "optional": true,
+      "affects": false
+    },
+    {
+      "name": "rentCap",
+      "type": "u64",
+      "optional": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "checks",
+      "type": "string"
+    }
+  ],
+  "display": "Add {inputs.transaction} as transaction {inputs.transactionNumber} of batch {inputs.transactionIndex} of {inputs.multisig}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.member}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "multisig": "Team",
+        "transactionIndex": "3",
+        "transactionNumber": "1",
+        "transaction": "send 0.001 SOL to vault 0"
+      },
+      "sentence": "Add send 0.001 SOL to vault 0 as transaction 1 of batch 3 of Team"
+    }
+  ]
+}

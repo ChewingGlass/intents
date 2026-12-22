@@ -117,25 +117,19 @@ impl<'d> StoredMessage<'d> {
     }
 
     /// The tables that the message loads keys from, in order.
-    pub fn lookup_tables(&self) -> Vec<ProgramAddress> {
-        self.lookups.iter().map(|lookup| ProgramAddress::new_from_array(lookup.table.0)).collect()
+    pub fn lookup_tables(&self) -> impl Iterator<Item = ProgramAddress> + '_ {
+        self.lookups.iter().map(|lookup| ProgramAddress::new_from_array(lookup.table.0))
     }
 
-    /// Loads each table's keys from its account, in the order of `lookup_tables`, and checks that
-    /// every index names a key.
+    /// Loads each table's keys from its account in `tables`, and checks that every index names a
+    /// key.
     pub fn load(self, tables: &[AccountView]) -> Result<LoadedMessage<'d>, Refusal> {
-        if tables.len() != self.lookups.len() {
-            return Err(Refusal::BadAccount);
-        }
-
         let table_data = self
-            .lookups
-            .iter()
-            .zip(tables)
-            .map(|(lookup, table)| {
-                account::data::<AddressTable>(table)
-                    .filter(|_| table.address().as_array() == &lookup.table.0)
-                    .ok_or(Refusal::BadAccount)
+            .lookup_tables()
+            .map(|address| {
+                let table = tables.iter().find(|table| *table.address() == address);
+
+                table.and_then(account::data::<AddressTable>).ok_or(Refusal::BadAccount)
             })
             .collect::<Result<Vec<_>, Refusal>>()?;
         let lookups = self

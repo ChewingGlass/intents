@@ -1,0 +1,84 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "chewing.glass/multisig.executeBatch",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/squads.v4.executeBatch": [
+        "1.0.0"
+      ]
+    }
+  },
+  "reads": [
+    {
+      "name": "batch",
+      "interface": "chewing.glass/multisig.batch@^1",
+      "inputs": {
+        "multisig": "{inputs.multisig}",
+        "transactionIndex": "{inputs.transactionIndex}"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "name": "member",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "multisig",
+      "type": "address",
+      "labelKind": "multisig"
+    },
+    {
+      "name": "transactionIndex",
+      "type": "u64",
+      "labelKind": "proposal"
+    },
+    {
+      "name": "transactionNumber",
+      "type": "u32",
+      "from": "{reads.batch.outputs.nextExecution}"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "transaction",
+      "type": "intent",
+      "from": "{reads.batch.outputs.nextExecute}"
+    },
+    {
+      "name": "expiresAt",
+      "type": "u64",
+      "optional": true
+    },
+    {
+      "name": "rentCap",
+      "type": "u64",
+      "optional": true
+    }
+  ],
+  "display": "Execute transaction {inputs.transactionNumber} of batch {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.member}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "multisig": "Team",
+        "transactionIndex": "1",
+        "transactionNumber": "2"
+      },
+      "outputs": {
+        "transaction": "send 0.001 SOL to Alice"
+      },
+      "sentence": "Execute transaction 2 of batch 1 of Team: send 0.001 SOL to Alice"
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/squads.v4.activateBatch",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/multisig.activateBatch@^1",
+  "applies": [
+    {
+      "account": "{inputs.multisig}",
+      "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "discriminator": "e07479ba44a14fec",
+      "message": "the multisig is not a Squads v4 multisig"
+    }
+  ],
+  "message": "open batch {inputs.transactionIndex} of {inputs.multisig} for votes as {inputs.member}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "multisig",
+        "address": "{inputs.multisig}"
+      },
+      {
+        "name": "member",
+        "address": "{inputs.member}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "proposal",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+            "seeds": [
+              {
+                "value": "multisig",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.multisig}",
+                "encoding": "address"
+              },
+              {
+                "value": "transaction",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.transactionIndex}",
+                "encoding": "u64le"
+              },
+              {
+                "value": "proposal",
+                "encoding": "utf8"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "instructions": [
+      {
+        "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+        "accounts": [
+          "multisig",
+          "member",
+          "proposal"
+        ],
+        "data": [
+          {
+            "value": "0b225cf89a1b336a",
+            "encoding": "hex"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
+      ]
+    }
+  ],
+  "accountKinds": [
+    {
+      "name": "Squads multisig",
+      "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "discriminator": "e07479ba44a14fec",
+      "authorities": [
+        {
+          "offset": "40"
+        }
+      ]
+    }
+  ]
+}

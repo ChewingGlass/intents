@@ -1,0 +1,49 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "chewing.glass/multisig.batch",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/squads.v4.batch": [
+        "1.0.0"
+      ]
+    }
+  },
+  "read": true,
+  "inputs": [
+    {
+      "name": "multisig",
+      "type": "address",
+      "labelKind": "multisig"
+    },
+    {
+      "name": "transactionIndex",
+      "type": "u64",
+      "labelKind": "proposal"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "nextNumber",
+      "type": "u32"
+    },
+    {
+      "name": "executes",
+      "type": {
+        "array": "bytes"
+      }
+    },
+    {
+      "name": "nextExecution",
+      "type": "u32"
+    },
+    {
+      "name": "nextExecute",
+      "type": "bytes"
+    }
+  ],
+  "display": "Batch {inputs.transactionIndex} of {inputs.multisig}",
+  "postConditions": []
+}

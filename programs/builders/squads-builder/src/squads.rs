@@ -18,6 +18,8 @@ pub const PROPOSAL_REJECT: [u8; 9] = [0xf3, 0x3e, 0x86, 0x9c, 0xe6, 0x6a, 0xf6, 
 /// `proposal_cancel` with no memo.
 pub const PROPOSAL_CANCEL: [u8; 9] = [0x1b, 0x2a, 0x7f, 0xed, 0x26, 0xa3, 0x54, 0xcb, 0];
 pub const VAULT_TRANSACTION_EXECUTE: [u8; 8] = [0xc2, 0x08, 0xa1, 0x57, 0x99, 0xa4, 0x19, 0xab];
+pub const BATCH_EXECUTE_TRANSACTION: [u8; 8] = [0xac, 0x2c, 0xb3, 0x98, 0x15, 0x7f, 0xea, 0xb4];
+pub const BATCH_ADD_TRANSACTION: [u8; 8] = [0x59, 0x64, 0xe0, 0x12, 0x45, 0x46, 0x36, 0x4c];
 pub const VAULT_TRANSACTION_CREATE: [u8; 8] = [0x30, 0xfa, 0x4e, 0xa8, 0xd0, 0xe2, 0xda, 0xd3];
 pub const PROPOSAL_CREATE: [u8; 8] = [0xdc, 0x3c, 0x49, 0xe0, 0x1e, 0x6c, 0x4f, 0x9f];
 pub const CONFIG_TRANSACTION_EXECUTE: [u8; 8] = [0x72, 0x92, 0xf4, 0xbd, 0xfc, 0x8c, 0x24, 0x28];
@@ -30,6 +32,8 @@ pub const VOTE: u8 = 1 << 1;
 pub const EXECUTE: u8 = 1 << 2;
 /// The mask of an address that is no member.
 const NO_PERMISSIONS: u8 = 0;
+/// `ProposalStatus::Draft`, the only status in which a batch takes transactions.
+pub const DRAFT: u8 = 0;
 /// `ProposalStatus::Active`, the only status that takes an approval or a rejection.
 pub const ACTIVE: u8 = 1;
 /// `ProposalStatus::Approved`, the only status that executes or takes a cancellation.
@@ -56,6 +60,11 @@ impl<'d> Reader<'d> {
 
     pub fn array<const N: usize>(&mut self) -> Result<&'d [u8; N], Refusal> {
         self.take(N)?.first_chunk::<N>().ok_or(Refusal::BadAccount)
+    }
+
+    /// The bytes that are not read yet.
+    pub fn rest(self) -> &'d [u8] {
+        self.0
     }
 
     pub fn byte(&mut self) -> Result<u8, Refusal> {
@@ -260,15 +269,20 @@ impl<'d> VaultTransaction<'d> {
         let [_, vault_index, vault_bump] = *reader.array()?;
         reader.list(1)?;
 
-        Ok(Self { multisig, index, vault_index, vault_bump, message: reader.0 })
+        Ok(Self { multisig, index, vault_index, vault_bump, message: reader.rest() })
     }
 
     /// The vault that signs the transaction's instructions.
     pub fn vault(&self) -> Result<SpecAddress, Refusal> {
-        let seeds: [&[u8]; 4] = [SEED_PREFIX, self.multisig, SEED_VAULT, &[self.vault_index]];
-
-        program_address(&seeds, self.vault_bump, &SQUADS_SPEC).ok_or(Refusal::BadAccount)
+        vault_address(self.multisig, self.vault_index, self.vault_bump)
     }
+}
+
+/// The multisig's vault with `vault_index`, by the `bump` that Squads stored.
+pub fn vault_address(multisig: &[u8; 32], vault_index: u8, bump: u8) -> Result<SpecAddress, Refusal> {
+    let seeds: [&[u8]; 4] = [SEED_PREFIX, multisig, SEED_VAULT, &[vault_index]];
+
+    program_address(&seeds, bump, &SQUADS_SPEC).ok_or(Refusal::BadAccount)
 }
 
 const SQUADS_SPEC: SpecAddress = SpecAddress(SQUADS.to_bytes());
@@ -319,7 +333,7 @@ mod tests {
 
     /// Each vote's discriminator is the first 8 bytes of the SHA-256 of its Squads instruction name.
     #[test]
-    fn the_vote_discriminators_name_their_squads_instructions() {
+    fn the_discriminators_name_their_squads_instructions() {
         let discriminator = |name: &str| {
             let digest = solana_sha256_hasher::hash(alloc::format!("global:{name}").as_bytes()).to_bytes();
             digest.get(..8).map(<[u8]>::to_vec).unwrap_or_default()
@@ -328,6 +342,9 @@ mod tests {
         assert_eq!(PROPOSAL_APPROVE.get(..8).map(<[u8]>::to_vec), Some(discriminator("proposal_approve")));
         assert_eq!(PROPOSAL_REJECT.get(..8).map(<[u8]>::to_vec), Some(discriminator("proposal_reject")));
         assert_eq!(PROPOSAL_CANCEL.get(..8).map(<[u8]>::to_vec), Some(discriminator("proposal_cancel")));
+        assert_eq!(BATCH_EXECUTE_TRANSACTION.to_vec(), discriminator("batch_execute_transaction"));
+        assert_eq!(BATCH_ADD_TRANSACTION.to_vec(), discriminator("batch_add_transaction"));
+
         let memos = [PROPOSAL_APPROVE.last(), PROPOSAL_REJECT.last(), PROPOSAL_CANCEL.last()];
         assert_eq!(memos, [Some(&0); 3]);
     }

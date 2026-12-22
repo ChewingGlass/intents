@@ -7,11 +7,9 @@ use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
 use intents_builder::Build;
 
-use crate::instructions::vote::loaded;
-use crate::message::StoredMessage;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{Reader, Settings, VaultTransaction};
-use crate::vault_execute::VaultExecute;
+use crate::vault_execute::StoredForm;
 
 #[derive(Accounts)]
 pub struct ReadStoredIntentV3 {
@@ -47,8 +45,8 @@ fn read_stored_intent(
         return Err(Refusal::WrongTransaction.into());
     }
 
-    let message = loaded(build, StoredMessage::read(stored.message)?)?;
-    let execute = VaultExecute::stored(&message.instructions()?, &stored.vault()?).ok_or(Refusal::Unchecked)?;
+    let forms = StoredForm::read_all(build, &[stored.message], &stored.vault()?)?;
+    let execute = forms.first().and_then(|form| form.execute.as_ref()).ok_or(Refusal::Unchecked)?;
 
     build.output_bytes(execute.intent())?;
     build.output_bytes(execute.data)?;

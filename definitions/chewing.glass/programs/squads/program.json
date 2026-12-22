@@ -14,6 +14,320 @@
   "programName": "squads",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
+    "v4.activateBatch": {
+      "instructions": [
+        {
+          "label": "proposalActivate",
+          "name": "proposal_activate",
+          "accounts": {
+            "proposal": {
+              "pda": {
+                "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+                "seeds": [
+                  {
+                    "value": "multisig",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.multisig}",
+                    "encoding": "address"
+                  },
+                  {
+                    "value": "transaction",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.transactionIndex}",
+                    "encoding": "u64le"
+                  },
+                  {
+                    "value": "proposal",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "inputs": {
+        "multisig": "instructions.proposalActivate.accounts.multisig",
+        "member": "instructions.proposalActivate.accounts.member"
+      },
+      "implements": "chewing.glass/multisig.activateBatch@^1",
+      "applies": [
+        {
+          "account": "{inputs.multisig}",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "e07479ba44a14fec",
+          "message": "the multisig is not a Squads v4 multisig"
+        }
+      ],
+      "message": "open batch {inputs.transactionIndex} of {inputs.multisig} for votes as {inputs.member}",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
+          ]
+        }
+      ],
+      "accountKinds": [
+        {
+          "name": "Squads multisig",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "e07479ba44a14fec",
+          "authorities": [
+            {
+              "offset": "40"
+            }
+          ]
+        }
+      ]
+    },
+    "v4.addToBatch": {
+      "builder": "build_add_to_batch_v1",
+      "inputs": {
+        "multisig": "accounts.multisig",
+        "member": "accounts.member",
+        "transactionIndex": "data.args.transaction_index",
+        "expiresAt": "data.args.expires_at",
+        "lookupTables": "data.args.lookup_tables",
+        "rentCap": "data.args.rent_cap",
+        "transactionNumber": "data.args.transaction_number"
+      },
+      "accounts": {
+        "batch": {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "transaction",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.transactionIndex}",
+                  "encoding": "u64le"
+                }
+              ]
+            }
+          }
+        },
+        "transaction": {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "transaction",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.transactionIndex}",
+                  "encoding": "u64le"
+                },
+                {
+                  "value": "batch_transaction",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.transactionNumber}",
+                  "encoding": "u32le"
+                }
+              ]
+            }
+          }
+        },
+        "proposal": {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "transaction",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.transactionIndex}",
+                  "encoding": "u64le"
+                },
+                {
+                  "value": "proposal",
+                  "encoding": "utf8"
+                }
+              ]
+            }
+          }
+        },
+        "vault": {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "vault",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "00",
+                  "encoding": "hex"
+                }
+              ]
+            }
+          },
+          "statedPayer": true
+        },
+        "result": {
+          "writable": true,
+          "result": true,
+          "address": {
+            "pda": {
+              "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+              "seeds": [
+                {
+                  "value": "result",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{payers.rent}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "data": {
+        "args.nested_call": {
+          "value": "{builder.nestedCall}",
+          "encoding": "borsh"
+        }
+      },
+      "implements": "chewing.glass/multisig.addToBatch@^1",
+      "reads": {
+        "batch": "chewing.glass/squads.v4.batch@^1"
+      },
+      "applies": [
+        {
+          "account": "{inputs.multisig}",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "e07479ba44a14fec",
+          "message": "the multisig is not a Squads v4 multisig"
+        }
+      ],
+      "message": "add tx {inputs.transactionNumber} to batch {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {inputs.expiresAt}][, rent cap {inputs.rentCap} lamports]{inputs.transaction}",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
+          ]
+        }
+      ],
+      "names": [
+        {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "vault",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "00",
+                  "encoding": "hex"
+                }
+              ]
+            }
+          },
+          "label": "multisig vault 0"
+        }
+      ],
+      "funderSlots": [
+        {
+          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "dataPrefix": "5964e0124546364c",
+          "account": "5"
+        }
+      ],
+      "accountKinds": [
+        {
+          "name": "Squads multisig",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "e07479ba44a14fec",
+          "authorities": [
+            {
+              "offset": "40"
+            }
+          ]
+        }
+      ],
+      "statedSigners": {
+        "pda": {
+          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "seeds": [
+            {
+              "value": "multisig",
+              "encoding": "utf8"
+            },
+            {
+              "value": "{accounts.batch}",
+              "encoding": "address"
+            },
+            {
+              "value": "ephemeral_signer",
+              "encoding": "utf8"
+            }
+          ]
+        },
+        "first": "0"
+      },
+      "storedMessage": {
+        "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+        "dataPrefix": "5964e0124546364c",
+        "offset": "9"
+      }
+    },
     "v4.approve": {
       "builder": "build_approve_v1",
       "inputs": {
@@ -96,6 +410,124 @@
         }
       ],
       "message": "approve tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {outputs.expiresAt}][, rent cap {outputs.rentCap} lamports]{outputs.transaction}",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
+          ]
+        }
+      ],
+      "names": [
+        {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "vault",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "00",
+                  "encoding": "hex"
+                }
+              ]
+            }
+          },
+          "label": "multisig vault 0"
+        }
+      ]
+    },
+    "v4.approveBatch": {
+      "builder": "build_approve_batch_v1",
+      "inputs": {
+        "multisig": "accounts.multisig",
+        "member": "accounts.member",
+        "transactionIndex": "data.args.transaction_index"
+      },
+      "accounts": {
+        "transaction": {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "transaction",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.transactionIndex}",
+                  "encoding": "u64le"
+                }
+              ]
+            }
+          }
+        },
+        "proposal": {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "transaction",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.transactionIndex}",
+                  "encoding": "u64le"
+                },
+                {
+                  "value": "proposal",
+                  "encoding": "utf8"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "implements": "chewing.glass/multisig.approveBatch@^1",
+      "reads": {
+        "batch": "chewing.glass/squads.v4.batch@^1"
+      },
+      "applies": [
+        {
+          "account": "{inputs.multisig}",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "e07479ba44a14fec",
+          "message": "the multisig is not a Squads v4 multisig"
+        },
+        {
+          "account": "{accounts.transaction}",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "9cc2462c1658892c",
+          "message": "the transaction is not a Squads v4 batch"
+        }
+      ],
+      "message": "approve batch {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {outputs.expiresAt}][, rent cap {outputs.rentCap} lamports]{outputs.transactions}",
       "postConditions": [
         {
           "invokesOnly": [
@@ -218,6 +650,62 @@
           ]
         }
       ]
+    },
+    "v4.batch": {
+      "builder": "read_batch_v1",
+      "inputs": {
+        "multisig": "accounts.multisig",
+        "transactionIndex": "data.args.transaction_index"
+      },
+      "accounts": {
+        "batch": {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "transaction",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.transactionIndex}",
+                  "encoding": "u64le"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "implements": "chewing.glass/multisig.batch@^1",
+      "annotations": {
+        "nextNumber": "The number that the next added transaction takes.",
+        "executes": "The instruction data of each stored `execute`, in order, which an approval states. A stored message of another form reads as no bytes.",
+        "nextExecution": "The number of the transaction that Squads executes next, or 0 when none is left.",
+        "nextExecute": "The instruction data of that transaction's `execute`."
+      },
+      "applies": [
+        {
+          "account": "{inputs.multisig}",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "e07479ba44a14fec",
+          "message": "the multisig is not a Squads v4 multisig"
+        },
+        {
+          "account": "{accounts.batch}",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "9cc2462c1658892c",
+          "message": "the transaction is not a Squads v4 batch"
+        }
+      ],
+      "message": "batch {inputs.transactionIndex} of {inputs.multisig}"
     },
     "v4.cancel": {
       "builder": "build_cancel_v1",
@@ -342,6 +830,136 @@
         }
       ]
     },
+    "v4.createBatch": {
+      "instructions": [
+        {
+          "label": "batchCreate",
+          "name": "batch_create",
+          "accounts": {
+            "batch": {
+              "pda": {
+                "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+                "seeds": [
+                  {
+                    "value": "multisig",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.multisig}",
+                    "encoding": "address"
+                  },
+                  {
+                    "value": "transaction",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.transactionIndex}",
+                    "encoding": "u64le"
+                  }
+                ]
+              }
+            },
+            "rent_payer": "{payers.rent}",
+            "system_program": "11111111111111111111111111111111"
+          },
+          "data": [
+            {
+              "value": "0000",
+              "encoding": "hex"
+            }
+          ]
+        },
+        {
+          "label": "proposalCreate",
+          "name": "proposal_create",
+          "accounts": {
+            "proposal": {
+              "pda": {
+                "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+                "seeds": [
+                  {
+                    "value": "multisig",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.multisig}",
+                    "encoding": "address"
+                  },
+                  {
+                    "value": "transaction",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.transactionIndex}",
+                    "encoding": "u64le"
+                  },
+                  {
+                    "value": "proposal",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
+            },
+            "rent_payer": "{payers.rent}",
+            "system_program": "11111111111111111111111111111111",
+            "multisig": "{inputs.multisig}",
+            "creator": "{inputs.member}"
+          },
+          "data": {
+            "args.draft": true
+          }
+        }
+      ],
+      "inputs": {
+        "multisig": "instructions.batchCreate.accounts.multisig",
+        "member": "instructions.batchCreate.accounts.creator",
+        "transactionIndex": "instructions.proposalCreate.data.args.transaction_index"
+      },
+      "implements": "chewing.glass/multisig.createBatch@^1",
+      "reads": {
+        "next": "chewing.glass/squads.v4.propose.quote@^1.0.3"
+      },
+      "applies": [
+        {
+          "account": "{inputs.multisig}",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "e07479ba44a14fec",
+          "message": "the multisig is not a Squads v4 multisig"
+        }
+      ],
+      "message": "create batch {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
+          ]
+        }
+      ],
+      "funderSlots": [
+        {
+          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "dataPrefix": "c28e8d1137b914f8",
+          "account": "3"
+        },
+        {
+          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "dataPrefix": "dc3c49e01e6c4f9f",
+          "account": "3"
+        }
+      ],
+      "accountKinds": [
+        {
+          "name": "Squads multisig",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "e07479ba44a14fec",
+          "authorities": [
+            {
+              "offset": "40"
+            }
+          ]
+        }
+      ]
+    },
     "v4.execute": {
       "runs": "direct",
       "builder": "build_execute_v1",
@@ -425,6 +1043,126 @@
         }
       ],
       "message": "execute tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {outputs.expiresAt}][, rent cap {outputs.rentCap} lamports]{outputs.transaction}",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
+          ]
+        }
+      ],
+      "names": [
+        {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "vault",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "00",
+                  "encoding": "hex"
+                }
+              ]
+            }
+          },
+          "label": "multisig vault 0"
+        }
+      ]
+    },
+    "v4.executeBatch": {
+      "runs": "direct",
+      "builder": "build_execute_batch_v1",
+      "inputs": {
+        "multisig": "accounts.multisig",
+        "member": "accounts.member",
+        "transactionIndex": "data.args.transaction_index",
+        "transactionNumber": "data.args.transaction_number"
+      },
+      "accounts": {
+        "transaction": {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "transaction",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.transactionIndex}",
+                  "encoding": "u64le"
+                }
+              ]
+            }
+          }
+        },
+        "proposal": {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "transaction",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.transactionIndex}",
+                  "encoding": "u64le"
+                },
+                {
+                  "value": "proposal",
+                  "encoding": "utf8"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "implements": "chewing.glass/multisig.executeBatch@^1",
+      "reads": {
+        "batch": "chewing.glass/squads.v4.batch@^1"
+      },
+      "applies": [
+        {
+          "account": "{inputs.multisig}",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "e07479ba44a14fec",
+          "message": "the multisig is not a Squads v4 multisig"
+        },
+        {
+          "account": "{accounts.transaction}",
+          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "discriminator": "9cc2462c1658892c",
+          "message": "the transaction is not a Squads v4 batch"
+        }
+      ],
+      "message": "execute tx {inputs.transactionNumber} of batch {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {outputs.expiresAt}][, rent cap {outputs.rentCap} lamports]{outputs.transaction}",
       "postConditions": [
         {
           "invokesOnly": [

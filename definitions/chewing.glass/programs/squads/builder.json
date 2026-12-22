@@ -8,6 +8,96 @@
   },
   "instructions": [
     {
+      "name": "build_add_to_batch_v1",
+      "discriminator": [
+        81,
+        12,
+        7,
+        139,
+        196,
+        172,
+        84,
+        48
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        },
+        {
+          "name": "member"
+        },
+        {
+          "name": "batch"
+        },
+        {
+          "name": "proposal"
+        },
+        {
+          "name": "transaction"
+        },
+        {
+          "name": "vault"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "result",
+          "docs": [
+            "The result account, which `execute` passes writable. `finish` then writes the addition there."
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildAddToBatchV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_approve_batch_v1",
+      "discriminator": [
+        154,
+        69,
+        27,
+        76,
+        240,
+        156,
+        149,
+        162
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        },
+        {
+          "name": "member"
+        },
+        {
+          "name": "transaction"
+        },
+        {
+          "name": "proposal"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildVoteV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "build_approve_config_v1",
       "discriminator": [
         104,
@@ -151,6 +241,43 @@
           "type": {
             "defined": {
               "name": "BuildCreateV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_execute_batch_v1",
+      "discriminator": [
+        24,
+        216,
+        153,
+        126,
+        108,
+        217,
+        175,
+        211
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        },
+        {
+          "name": "member"
+        },
+        {
+          "name": "transaction"
+        },
+        {
+          "name": "proposal"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildExecuteBatchV1Args"
             }
           }
         }
@@ -322,6 +449,37 @@
       ]
     },
     {
+      "name": "read_batch_v1",
+      "discriminator": [
+        130,
+        136,
+        217,
+        11,
+        114,
+        251,
+        126,
+        198
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        },
+        {
+          "name": "batch"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ReadBatchV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "read_multisig_v1",
       "discriminator": [
         75,
@@ -411,6 +569,59 @@
   ],
   "types": [
     {
+      "name": "BuildAddToBatchV1Args",
+      "docs": [
+        "The arguments of `BuildProposeV1Args`, and `transaction_number`, the place of the new transaction",
+        "in the batch. The first is 1."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "transaction_index",
+            "type": "u64"
+          },
+          {
+            "name": "transaction_number",
+            "type": "u32"
+          },
+          {
+            "name": "expires_at",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "lookup_tables",
+            "type": {
+              "option": {
+                "vec": {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "name": "rent_cap",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "nested_call",
+            "type": "bytes"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
       "name": "BuildCreateV1Args",
       "type": {
         "kind": "struct",
@@ -429,6 +640,30 @@
           {
             "name": "threshold",
             "type": "u16"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildExecuteBatchV1Args",
+      "docs": [
+        "The arguments of `BuildVoteV1Args`, and `transaction_number`, the place in the batch of the",
+        "transaction to execute."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "transaction_index",
+            "type": "u64"
+          },
+          {
+            "name": "transaction_number",
+            "type": "u32"
           },
           {
             "name": "bumps",
@@ -490,6 +725,22 @@
     },
     {
       "name": "BuildVoteV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "transaction_index",
+            "type": "u64"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReadBatchV1Args",
       "type": {
         "kind": "struct",
         "fields": [
