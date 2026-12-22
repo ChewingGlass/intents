@@ -3,21 +3,24 @@
 //! extensions, and the position, with their rent to the owner.
 
 use anchor_lang::prelude::*;
+use intents_builder::account::{AddressOnly, Loaded};
 use intents_builder::programs::TOKEN_2022;
+use intents_builder::token::NamedMint;
 use intents_builder::{Build, BuildError, Meta};
 
 use crate::liquidity::{
     check_holds_position, position_of, position_token_program, CLOSE_POSITION, CLOSE_POSITION_WITH_TOKEN_EXTENSIONS,
 };
+use crate::position::PositionV1;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::WHIRLPOOL_PROGRAM;
 
 /// The accounts of `orca.whirlpools.liquidity.close`, in its order.
 #[derive(Accounts)]
 pub struct BuildClosePositionV1 {
-    pub owner: UncheckedAccount,
-    pub position: UncheckedAccount,
-    pub position_account: UncheckedAccount,
+    pub owner: AddressOnly,
+    pub position: Loaded<NamedMint>,
+    pub position_account: Loaded<Option<PositionV1>>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -37,11 +40,11 @@ fn build_close(build: &mut Build<'_>, accounts: &BuildClosePositionV1) -> core::
     let owner = accounts.owner.address();
     let position = accounts.position.address();
 
-    if !position_of(accounts.position_account.account(), position)?.is_empty() {
+    if !position_of(&accounts.position_account, position)?.is_empty() {
         return Err(Refusal::PositionNotEmpty.into());
     }
 
-    let token_program = position_token_program(accounts.position.account())?;
+    let token_program = position_token_program(&accounts.position)?;
     let position_token_account = build.associated_token_address(owner, position, &token_program)?;
 
     let read_accounts = build.require_accounts(&[position_token_account])?;

@@ -4,19 +4,21 @@
 //! reads them.
 
 use anchor_lang::prelude::*;
+use intents_builder::account::{AddressOnly, Loaded};
 use intents_builder::Build;
 use pinocchio::error::ProgramError;
 
 use crate::observed::{observe, tick};
+use crate::position::PositionV1;
 use crate::price::{amounts_for_liquidity, sqrt_price_at_tick, standing, Price, Standing};
 use crate::refusal::{finish, Stop};
 
-/// The accounts of `orca.whirlpools.liquidity.position`, in its order. The implementation derives
-/// the position account from the position mint.
+/// The accounts of `orca.whirlpools.liquidity.position`, `remove.quote` and `collect.quote`, in their
+/// order. The implementations derive the position account from the position mint.
 #[derive(Accounts)]
 pub struct ReadPositionV1 {
-    pub position: UncheckedAccount,
-    pub position_account: UncheckedAccount,
+    pub position: AddressOnly,
+    pub position_account: Loaded<Option<PositionV1>>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -34,7 +36,7 @@ pub(crate) fn handler(ctx: &mut Context<ReadPositionV1>, args: ReadPositionV1Arg
 /// The outputs, in the interface's order: the amounts and the prices of the range as `u64`, whether
 /// the price is in the range, both mints, the position mint, the pool, the liquidity, and the fees.
 fn read_position(build: &mut Build<'_>, accounts: &ReadPositionV1) -> core::result::Result<(), Stop> {
-    let observed = observe(build, accounts.position.account(), accounts.position_account.account())?;
+    let observed = observe(build, accounts)?;
     let ticked = tick(build, &observed)?;
 
     let range = observed.position.range();

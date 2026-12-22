@@ -59,23 +59,20 @@ pub mod orca_builder {
     }
 
     pub fn build_increase_liquidity_v1(
-        ctx: &mut Context<BuildIncreaseLiquidityV1>,
+        ctx: &mut Context<ChangePositionV1>,
         args: BuildIncreaseLiquidityV1Args<'_>,
     ) -> Result<()> {
         instructions::build_increase_liquidity_v1::handler(ctx, args)
     }
 
     pub fn build_decrease_liquidity_v1(
-        ctx: &mut Context<BuildDecreaseLiquidityV1>,
+        ctx: &mut Context<ChangePositionV1>,
         args: BuildDecreaseLiquidityV1Args<'_>,
     ) -> Result<()> {
         instructions::build_decrease_liquidity_v1::handler(ctx, args)
     }
 
-    pub fn build_collect_fees_v1(
-        ctx: &mut Context<BuildCollectFeesV1>,
-        args: BuildCollectFeesV1Args<'_>,
-    ) -> Result<()> {
+    pub fn build_collect_fees_v1(ctx: &mut Context<ChangePositionV1>, args: BuildCollectFeesV1Args<'_>) -> Result<()> {
         instructions::build_collect_fees_v1::handler(ctx, args)
     }
 
@@ -91,16 +88,13 @@ pub mod orca_builder {
     }
 
     pub fn quote_decrease_liquidity_v1(
-        ctx: &mut Context<QuoteDecreaseLiquidityV1>,
+        ctx: &mut Context<ReadPositionV1>,
         args: QuoteDecreaseLiquidityV1Args<'_>,
     ) -> Result<()> {
         instructions::quote_decrease_liquidity_v1::handler(ctx, args)
     }
 
-    pub fn quote_collect_fees_v1(
-        ctx: &mut Context<QuoteCollectFeesV1>,
-        args: QuoteCollectFeesV1Args<'_>,
-    ) -> Result<()> {
+    pub fn quote_collect_fees_v1(ctx: &mut Context<ReadPositionV1>, args: QuoteCollectFeesV1Args<'_>) -> Result<()> {
         instructions::quote_collect_fees_v1::handler(ctx, args)
     }
 }

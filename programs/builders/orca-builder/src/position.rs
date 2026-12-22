@@ -3,7 +3,7 @@
 //! checkpoint come from the fee growth inside its range, as `collect_fees_quote` computes them.
 
 use bytemuck::{Pod, Zeroable};
-use intents_builder::account::{is_uninitialized, ProgramAccount};
+use intents_builder::account::{data, is_uninitialized, ProgramAccount};
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 
@@ -107,6 +107,14 @@ const TICK_DATA_LEN: usize = 112;
 const FEE_GROWTH_A: usize = 32;
 const FEE_GROWTH_B: usize = 48;
 
+/// A tick array of either layout. Each layout has its own discriminator, which [`fee_growth_outside`] reads.
+struct TickArray;
+
+impl ProgramAccount for TickArray {
+    const OWNER: Address = WHIRLPOOL_PROGRAM;
+    const DISCRIMINATOR: &'static [u8] = &[];
+}
+
 /// Why a tick array cannot give a tick's fee growth.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotATickArray;
@@ -118,11 +126,7 @@ pub fn fee_growth_outside(array: &AccountView, tick: i32, spacing: u16) -> Resul
         return Ok(FeeGrowth::default());
     }
 
-    if !array.owned_by(&WHIRLPOOL_PROGRAM) {
-        return Err(NotATickArray);
-    }
-
-    let data = array.try_borrow().map_err(|_| NotATickArray)?;
+    let data = data::<TickArray>(array).ok_or(NotATickArray)?;
     let start = data.get(8..12).and_then(|bytes| bytes.first_chunk::<4>()).map(|bytes| i32::from_le_bytes(*bytes));
     let index = start.and_then(|start| tick_index_in_array(tick, start, spacing)).ok_or(NotATickArray)?;
 

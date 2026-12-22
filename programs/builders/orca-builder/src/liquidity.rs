@@ -9,13 +9,13 @@
 use alloc::string::ToString;
 use alloc::vec::Vec;
 
-use intents_builder::account::read;
-use intents_builder::account::Slot;
+use intents_builder::account::{Loaded, Slot};
 use intents_builder::programs::{MEMO, SYSTEM, TOKEN};
-use intents_builder::token::{token_account_amount, token_program_of, token_slot};
+use intents_builder::token::{token_account_amount, token_slot, Mint, NamedMint};
 use intents_builder::wrapped_sol::{WrappedSol, WRAPPED_SOL};
 use intents_builder::{Build, BuildError, Meta};
 use intents_orca_ticks::array_start;
+use intents_spec::values::mint::NATIVE_MINT_DECIMALS;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 
@@ -38,13 +38,6 @@ pub const CLOSE_POSITION_WITH_TOKEN_EXTENSIONS: [u8; 8] = [1, 182, 135, 59, 155,
 /// The borsh `None` of `remaining_accounts_info`: no transfer hook and no supplemental array.
 const NO_REMAINING_ACCOUNTS: u8 = 0;
 
-/// The byte of a Token-2022 account that names its type, after the 165 bytes of a token account.
-const ACCOUNT_TYPE: usize = 165;
-const ACCOUNT_TYPE_MINT: u8 = 1;
-const MINT_LEN: usize = 82;
-const MINT_DECIMALS: usize = 44;
-const NATIVE_DECIMALS: u8 = 9;
-
 /// One token of a pool as the owner holds it.
 pub struct Side {
     /// The mint that the pool holds: wrapped SOL for SOL.
@@ -57,33 +50,23 @@ pub struct Side {
 }
 
 /// `mint` as a side of the owner. A mint of neither token program is refused.
-pub fn side(build: &mut Build<'_>, owner: &Address, mint: &AccountView) -> Result<Side, Stop> {
+pub fn side(build: &mut Build<'_>, owner: &Address, mint: &Loaded<NamedMint>) -> Result<Side, Stop> {
     if *mint.address() == SYSTEM {
         let wrapped = WrappedSol::of(owner)?;
 
         return Ok(Side {
             mint: WRAPPED_SOL,
             token_program: TOKEN,
-            decimals: NATIVE_DECIMALS,
+            decimals: NATIVE_MINT_DECIMALS,
             owner_account: *wrapped.address(),
             wrapped: Some(wrapped),
         });
     }
 
-    let token_program = token_program_of(mint).ok_or(Refusal::UnsupportedTokenProgram)?;
-    let decimals = mint_decimals(mint).ok_or(Refusal::UnsupportedTokenProgram)?;
+    let Mint { token_program, decimals } = Mint::read(mint).ok_or(Refusal::UnsupportedTokenProgram)?;
     let owner_account = build.associated_token_address(owner, mint.address(), &token_program)?;
 
     Ok(Side { mint: *mint.address(), token_program, decimals, owner_account, wrapped: None })
-}
-
-/// The decimals of a mint of either token program, or `None` for an account that is not a mint.
-fn mint_decimals(mint: &AccountView) -> Option<u8> {
-    let data = mint.try_borrow().ok()?;
-    let is_mint =
-        data.len() == MINT_LEN || (data.len() > ACCOUNT_TYPE && data.get(ACCOUNT_TYPE) == Some(&ACCOUNT_TYPE_MINT));
-
-    is_mint.then(|| data.get(MINT_DECIMALS).copied()).flatten()
 }
 
 /// The pool's two mints, in order, as a request names them: wrapped SOL as the System program.
@@ -94,27 +77,20 @@ pub fn requested_mint(mint: Address) -> Address {
     }
 }
 
-/// The pool, or a refusal when `pool` is not a Whirlpool or its mints are not `a` and `b` in order.
-pub fn pool_of<'v>(
-    pool: &'v AccountView,
-    a: &Side,
-    b: &Side,
-) -> Result<pinocchio::account::Ref<'v, WhirlpoolHeadV1>, Stop> {
-    let head = read::<WhirlpoolHeadV1>(pool).ok_or(Refusal::NotAWhirlpool)?;
-
-    if head.mint_a() != a.mint || head.mint_b() != b.mint {
-        return Err(Refusal::MintsNotInPool.into());
+/// Refuses unless the mints of `pool` are `a` and `b` in order.
+pub fn check_mints(pool: &WhirlpoolHeadV1, a: &Side, b: &Side) -> Result<(), Refusal> {
+    match pool.mint_a() == a.mint && pool.mint_b() == b.mint {
+        true => Ok(()),
+        false => Err(Refusal::MintsNotInPool),
     }
-
-    Ok(head)
 }
 
 /// The Whirlpool position that `position_account` holds for the mint `position`.
 pub fn position_of<'v>(
-    position_account: &'v AccountView,
+    position_account: &'v Loaded<Option<PositionV1>>,
     position: &Address,
 ) -> Result<pinocchio::account::Ref<'v, PositionV1>, Stop> {
-    let state = read::<PositionV1>(position_account).ok_or(Refusal::NotAPosition)?;
+    let state = position_account.read_created().ok_or(Refusal::NotAPosition)?;
 
     if state.position_mint() != *position {
         return Err(Refusal::NotAPosition.into());
@@ -125,8 +101,8 @@ pub fn position_of<'v>(
 
 /// The token program of a position mint. A legacy position is an SPL Token mint, and a position with
 /// token extensions is a Token-2022 mint.
-pub fn position_token_program(position: &AccountView) -> Result<Address, Stop> {
-    Ok(token_program_of(position).ok_or(Refusal::NotAPosition)?)
+pub fn position_token_program(position: &Loaded<NamedMint>) -> Result<Address, Stop> {
+    Ok(Mint::read(position).ok_or(Refusal::NotAPosition)?.token_program)
 }
 
 /// Refuses unless `account` is the owner's token account of the position mint, and holds it.

@@ -6,19 +6,13 @@ use anchor_lang::prelude::*;
 use intents_builder::Build;
 use pinocchio::error::ProgramError;
 
+use crate::instructions::ReadPositionV1;
 use crate::observed::observe;
 use crate::price::{amounts_for_liquidity, less_bps};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::share::liquidity_share;
 
 const MAX_BPS: u16 = 10_000;
-
-/// The accounts of `orca.whirlpools.liquidity.remove.quote`, in its order.
-#[derive(Accounts)]
-pub struct QuoteDecreaseLiquidityV1 {
-    pub position: UncheckedAccount,
-    pub position_account: UncheckedAccount,
-}
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct QuoteDecreaseLiquidityV1Args<'a> {
@@ -27,13 +21,9 @@ pub struct QuoteDecreaseLiquidityV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
-pub(crate) fn handler(
-    ctx: &mut Context<QuoteDecreaseLiquidityV1>,
-    args: QuoteDecreaseLiquidityV1Args<'_>,
-) -> Result<()> {
+pub(crate) fn handler(ctx: &mut Context<ReadPositionV1>, args: QuoteDecreaseLiquidityV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut build =
-        Build::new(ctx.program_id, <QuoteDecreaseLiquidityV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::new(ctx.program_id, <ReadPositionV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
     let quoted = quote(&mut build, &ctx.accounts, args.share_bps, args.slippage_bps);
 
     finish(quoted, build)
@@ -42,7 +32,7 @@ pub(crate) fn handler(
 /// The outputs are the least amounts of A and B, then both mints.
 fn quote(
     build: &mut Build<'_>,
-    accounts: &QuoteDecreaseLiquidityV1,
+    accounts: &ReadPositionV1,
     share_bps: u16,
     slippage_bps: u16,
 ) -> core::result::Result<(), Stop> {
@@ -50,7 +40,7 @@ fn quote(
         return Err(Refusal::SlippageOutOfRange.into());
     }
 
-    let observed = observe(build, accounts.position.account(), accounts.position_account.account())?;
+    let observed = observe(build, accounts)?;
 
     let liquidity = liquidity_share(observed.position.liquidity(), share_bps)?;
 

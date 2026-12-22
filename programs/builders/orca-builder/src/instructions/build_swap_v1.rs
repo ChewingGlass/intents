@@ -10,9 +10,9 @@ use alloc::vec::Vec;
 use core::num::NonZeroU16;
 
 use anchor_lang::prelude::*;
-use intents_builder::account::read;
+use intents_builder::account::{read, Loaded, SolPayer};
 use intents_builder::programs::{MEMO, SYSTEM, TOKEN};
-use intents_builder::token::{token_account_amount, token_program_of};
+use intents_builder::token::{token_account_amount, Mint, NamedMint};
 use intents_builder::wrapped_sol::{Holding, WrappedSol, WRAPPED_SOL};
 use intents_builder::{Build, BuildError, Meta};
 use intents_orca_ticks::{array_start, tick_array_window, window_holds};
@@ -37,9 +37,9 @@ const MAX_SQRT_PRICE_X64: u128 = 79_226_673_515_401_279_992_447_579_055;
 /// takes it in the data, and asks for its account with `MoreAccounts`.
 #[derive(Accounts)]
 pub struct BuildSwapV1 {
-    pub owner: UncheckedAccount,
-    pub input_mint: UncheckedAccount,
-    pub output_mint: UncheckedAccount,
+    pub owner: Loaded<SolPayer>,
+    pub input_mint: Loaded<NamedMint>,
+    pub output_mint: Loaded<NamedMint>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -63,12 +63,11 @@ pub(crate) fn handler(ctx: &mut Context<BuildSwapV1>, args: BuildSwapV1Args<'_>)
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildSwapV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
-    #[allow(clippy::disallowed_methods, reason = "the owner's lamports pay for SOL that the build wraps")]
     let request = SwapRequest {
         amount: args.amount,
         min_output: args.min_output,
         pool: args.pool.map(Address::new_from_array),
-        owner_lamports: ctx.accounts.owner.account().lamports(),
+        owner_lamports: ctx.accounts.owner.sol_balance(),
     };
 
     finish(build_swap(&mut build, &ctx.accounts, &request), build)
@@ -97,8 +96,8 @@ fn build_swap(build: &mut Build<'_>, accounts: &BuildSwapV1, request: &SwapReque
         return Err(Refusal::ZeroAmount.into());
     }
 
-    let input = side(build, owner, accounts.input_mint.account())?;
-    let output = side(build, owner, accounts.output_mint.account())?;
+    let input = side(build, owner, &accounts.input_mint)?;
+    let output = side(build, owner, &accounts.output_mint)?;
 
     let owner_accounts = build.require_accounts(&[input.owner_account, output.owner_account])?;
     let [owner_input, owner_output] = owner_accounts else {
@@ -159,10 +158,10 @@ fn direction(pool: &WhirlpoolHeadV1, input: &Address, output: &Address) -> core:
 
 /// The token program that owns `mint`, and the owner's associated token account for it. SOL is a
 /// temporary wrapped SOL account.
-fn side(build: &mut Build<'_>, owner: &Address, mint: &AccountView) -> core::result::Result<Side, Stop> {
+fn side(build: &mut Build<'_>, owner: &Address, mint: &Loaded<NamedMint>) -> core::result::Result<Side, Stop> {
     let (traded, token_program, is_sol) = match *mint.address() == SYSTEM {
         true => (WRAPPED_SOL, TOKEN, true),
-        false => (*mint.address(), token_program_of(mint).ok_or(Refusal::UnsupportedTokenProgram)?, false),
+        false => (*mint.address(), Mint::read(mint).ok_or(Refusal::UnsupportedTokenProgram)?.token_program, false),
     };
     let owner_account = match is_sol {
         true => *WrappedSol::of(owner)?.address(),

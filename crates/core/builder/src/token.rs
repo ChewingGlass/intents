@@ -2,6 +2,7 @@
 //! the same layout for these instructions and for the base of a mint and a token account.
 
 use intents_engine::token::{TokenAccount as TokenState, TokenIdentity, AMOUNT, MINT, OWNER};
+use intents_spec::values::mint::{mint_decimals, MintAccount};
 use pinocchio::account::{AccountView, Ref};
 use pinocchio::address::Address;
 
@@ -18,9 +19,32 @@ pub(crate) fn ata_seeds<'s>(owner: &'s Address, mint: &'s Address, token_program
     [owner.as_ref(), token_program.as_ref(), mint.as_ref()]
 }
 
-/// The token program that owns `mint`, or `None` for an account of neither token program.
-pub fn token_program_of(mint: &AccountView) -> Option<Address> {
-    [TOKEN, TOKEN_2022].into_iter().find(|program| mint.owned_by(program))
+/// A mint of either token program.
+pub struct Mint {
+    pub token_program: Address,
+    pub decimals: u8,
+}
+
+impl Mint {
+    /// `None` for an account that is not a mint of SPL Token or Token-2022.
+    pub fn read(account: &AccountView) -> Option<Self> {
+        let token_program = [TOKEN, TOKEN_2022].into_iter().find(|program| account.owned_by(program))?;
+        let data = account.try_borrow().ok()?;
+        let owner = &spec_address(&token_program);
+        let decimals = mint_decimals(&spec_address(account.address()), Some(MintAccount { owner, data: &data }))?;
+
+        Some(Self { token_program, decimals })
+    }
+}
+
+/// An account that a request names as a mint. Any account matches, because the builder names its
+/// refusal when [`Mint::read`] finds no mint.
+pub struct NamedMint;
+
+impl AccountKind for NamedMint {
+    fn matches(_: &AccountView) -> bool {
+        true
+    }
 }
 
 /// A token account of either token program, read in place.

@@ -3,19 +3,19 @@
 //! mint A, whose decimals price the range.
 
 use intents_builder::account::read;
+use intents_builder::token::Mint;
 use intents_builder::wrapped_sol::WRAPPED_SOL;
 use intents_builder::{Build, BuildError};
+use intents_spec::values::mint::NATIVE_MINT_DECIMALS;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 
+use crate::instructions::ReadPositionV1;
 use crate::liquidity::{position_of, range_array_starts, requested_mint, tick_array_address};
 use crate::position::{fee_growth_outside, fees_owed, OwedFees, PositionV1};
 use crate::price::PoolPrice;
 use crate::refusal::{Refusal, Stop};
 use crate::whirlpool::WhirlpoolHeadV1;
-
-const NATIVE_DECIMALS: u8 = 9;
-const MINT_DECIMALS: usize = 44;
 
 /// A position and its pool, as the read found them.
 pub struct Observed {
@@ -35,12 +35,8 @@ impl Observed {
 }
 
 /// The position and its pool.
-pub fn observe(
-    build: &mut Build<'_>,
-    position: &AccountView,
-    position_account: &AccountView,
-) -> Result<Observed, Stop> {
-    let state = *position_of(position_account, position.address())?;
+pub fn observe(build: &mut Build<'_>, accounts: &ReadPositionV1) -> Result<Observed, Stop> {
+    let state = *position_of(&accounts.position_account, &accounts.position)?;
 
     let read_accounts = build.require_accounts(&[state.whirlpool()])?;
     let [pool_view] = read_accounts else {
@@ -91,7 +87,7 @@ pub fn tick(build: &mut Build<'_>, observed: &Observed) -> Result<Ticked, Stop> 
 
 fn decimals(mint: &AccountView, address: &Address) -> Option<u8> {
     match *address == WRAPPED_SOL {
-        true => Some(NATIVE_DECIMALS),
-        false => mint.try_borrow().ok().and_then(|data| data.get(MINT_DECIMALS).copied()),
+        true => Some(NATIVE_MINT_DECIMALS),
+        false => Mint::read(mint).map(|mint| mint.decimals),
     }
 }

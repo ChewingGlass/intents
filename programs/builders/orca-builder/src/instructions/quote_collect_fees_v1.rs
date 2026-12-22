@@ -5,32 +5,25 @@
 use anchor_lang::prelude::*;
 use intents_builder::Build;
 
+use crate::instructions::ReadPositionV1;
 use crate::observed::{observe, tick};
 use crate::refusal::{finish, Stop};
-
-/// The accounts of `orca.whirlpools.liquidity.collect.quote`, in its order.
-#[derive(Accounts)]
-pub struct QuoteCollectFeesV1 {
-    pub position: UncheckedAccount,
-    pub position_account: UncheckedAccount,
-}
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct QuoteCollectFeesV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
-pub(crate) fn handler(ctx: &mut Context<QuoteCollectFeesV1>, args: QuoteCollectFeesV1Args<'_>) -> Result<()> {
+pub(crate) fn handler(ctx: &mut Context<ReadPositionV1>, args: QuoteCollectFeesV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut build =
-        Build::new(ctx.program_id, <QuoteCollectFeesV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::new(ctx.program_id, <ReadPositionV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
     finish(quote(&mut build, &ctx.accounts), build)
 }
 
 /// The outputs are the fees of A and B, then both mints.
-fn quote(build: &mut Build<'_>, accounts: &QuoteCollectFeesV1) -> core::result::Result<(), Stop> {
-    let observed = observe(build, accounts.position.account(), accounts.position_account.account())?;
+fn quote(build: &mut Build<'_>, accounts: &ReadPositionV1) -> core::result::Result<(), Stop> {
+    let observed = observe(build, accounts)?;
     let ticked = tick(build, &observed)?;
 
     let [token_a, token_b] = observed.tokens();

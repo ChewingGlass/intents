@@ -6,55 +6,30 @@
 use anchor_lang::prelude::*;
 use intents_builder::Build;
 
-use crate::held::{held_position, HeldAccounts};
-use crate::liquidity::{close_sides, collect_fees_data, open_receiving_side, UPDATE_FEES_AND_REWARDS};
+use crate::held::held_position;
+use crate::instructions::ChangePositionV1;
+use crate::liquidity::{close_sides, collect_fees_data, UPDATE_FEES_AND_REWARDS};
 use crate::refusal::{finish, Stop};
 use crate::rewards::{claim_reward, reward_claims};
 use crate::WHIRLPOOL_PROGRAM;
-
-/// The accounts of `orca.whirlpools.liquidity.collect`, in its order.
-#[derive(Accounts)]
-pub struct BuildCollectFeesV1 {
-    pub owner: UncheckedAccount,
-    pub position: UncheckedAccount,
-    pub position_account: UncheckedAccount,
-    pub token_a: UncheckedAccount,
-    pub token_b: UncheckedAccount,
-}
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct BuildCollectFeesV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
-pub(crate) fn handler(ctx: &mut Context<BuildCollectFeesV1>, args: BuildCollectFeesV1Args<'_>) -> Result<()> {
+pub(crate) fn handler(ctx: &mut Context<ChangePositionV1>, args: BuildCollectFeesV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut build =
-        Build::new(ctx.program_id, <BuildCollectFeesV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::new(ctx.program_id, <ChangePositionV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
-    #[allow(clippy::disallowed_methods, reason = "the owner's lamports fund a wrapped SOL account until its close")]
-    let owner_lamports = ctx.accounts.owner.account().lamports();
-    let accounts = HeldAccounts {
-        owner: ctx.accounts.owner.account(),
-        position: ctx.accounts.position.account(),
-        position_account: ctx.accounts.position_account.account(),
-        token_a: ctx.accounts.token_a.account(),
-        token_b: ctx.accounts.token_b.account(),
-    };
-
-    finish(build_collect(&mut build, &accounts, owner_lamports), build)
+    finish(build_collect(&mut build, &ctx.accounts), build)
 }
 
-fn build_collect(
-    build: &mut Build<'_>,
-    accounts: &HeldAccounts<'_>,
-    owner_lamports: u64,
-) -> core::result::Result<(), Stop> {
+fn build_collect(build: &mut Build<'_>, accounts: &ChangePositionV1) -> core::result::Result<(), Stop> {
     let held = held_position(build, accounts)?;
     let claims = reward_claims(build, &held)?;
 
-    open_receiving_side(build, &held.a, &held.owner, held.account_a, owner_lamports)?;
-    open_receiving_side(build, &held.b, &held.owner, held.account_b, owner_lamports)?;
+    held.open_receiving_sides(build)?;
 
     let liquidity = held.accounts();
 

@@ -15,13 +15,14 @@ use alloc::vec::Vec;
 use core::num::NonZeroU16;
 
 use anchor_lang::prelude::*;
-use intents_builder::account::is_uninitialized;
+use intents_builder::account::{is_uninitialized, Loaded, SolPayer};
 use intents_builder::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN_2022};
+use intents_builder::token::NamedMint;
 use intents_builder::{Build, BuildError, Meta};
 use pinocchio::error::ProgramError;
 
 use crate::liquidity::{
-    check_holds, close_sides, increase_by_amounts_data, open_paying_side, pool_of, range_array_starts, side,
+    check_holds, check_mints, close_sides, increase_by_amounts_data, open_paying_side, range_array_starts, side,
     tick_array_address, LiquidityAccounts, INITIALIZE_DYNAMIC_TICK_ARRAY, OPEN_POSITION_WITH_TOKEN_EXTENSIONS,
 };
 use crate::price::{liquidity_for_amounts, range_for_prices, Amounts, DepositPriceQuote, Price, RangeError, TickRange};
@@ -36,11 +37,11 @@ const MAX_BPS: u16 = 10_000;
 /// The accounts of `orca.whirlpools.liquidity.open`, in its order.
 #[derive(Accounts)]
 pub struct BuildOpenPositionV1 {
-    pub owner: UncheckedAccount,
-    pub position: UncheckedAccount,
-    pub pool: UncheckedAccount,
-    pub token_a: UncheckedAccount,
-    pub token_b: UncheckedAccount,
+    pub owner: Loaded<SolPayer>,
+    pub position: Loaded<NamedMint>,
+    pub pool: Loaded<WhirlpoolHeadV1>,
+    pub token_a: Loaded<NamedMint>,
+    pub token_b: Loaded<NamedMint>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -58,14 +59,11 @@ pub(crate) fn handler(ctx: &mut Context<BuildOpenPositionV1>, args: BuildOpenPos
     let mut build =
         Build::new(ctx.program_id, <BuildOpenPositionV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
-    #[allow(clippy::disallowed_methods, reason = "the owner's lamports pay for SOL that the build wraps")]
-    let owner_lamports = ctx.accounts.owner.account().lamports();
     let request = OpenRequest {
         lower_price: args.lower_price,
         upper_price: args.upper_price,
         max: Amounts { a: args.max_a, b: args.max_b },
         slippage_bps: args.slippage_bps,
-        owner_lamports,
     };
 
     finish(build_open(&mut build, &ctx.accounts, &request), build)
@@ -76,7 +74,6 @@ struct OpenRequest {
     upper_price: u64,
     max: Amounts,
     slippage_bps: u16,
-    owner_lamports: u64,
 }
 
 fn build_open(
@@ -96,13 +93,14 @@ fn build_open(
         return Err(Refusal::ZeroAmount.into());
     }
 
-    if !is_uninitialized(accounts.position.account()) {
+    if !is_uninitialized(&accounts.position) {
         return Err(Refusal::PositionExists.into());
     }
 
-    let a = side(build, owner, accounts.token_a.account())?;
-    let b = side(build, owner, accounts.token_b.account())?;
-    let pool = pool_of(accounts.pool.account(), &a, &b)?;
+    let a = side(build, owner, &accounts.token_a)?;
+    let b = side(build, owner, &accounts.token_b)?;
+    let pool = accounts.pool.read()?;
+    check_mints(&pool, &a, &b)?;
     let range = range_of(&pool, a.decimals, request)?;
     let [lower_start, upper_start] = range_array_starts(range, pool.tick_spacing())?;
     let arrays =
@@ -113,8 +111,8 @@ fn build_open(
         return Err(BuildError::WrongAccounts.into());
     };
 
-    check_holds(&a, account_a, owner, request.owner_lamports, request.max.a)?;
-    check_holds(&b, account_b, owner, request.owner_lamports, request.max.b)?;
+    check_holds(&a, account_a, owner, accounts.owner.sol_balance(), request.max.a)?;
+    check_holds(&b, account_b, owner, accounts.owner.sol_balance(), request.max.b)?;
 
     let quote = DepositPriceQuote::record(build, pool.sqrt_price())?;
     let price = quote.at_tick(pool.tick_current_index());

@@ -9,24 +9,14 @@ use anchor_lang::prelude::*;
 use intents_builder::Build;
 use pinocchio::error::ProgramError;
 
-use crate::held::{held_position, HeldAccounts};
+use crate::held::held_position;
+use crate::instructions::ChangePositionV1;
 use crate::liquidity::{check_holds, close_sides, increase_by_amounts_data, open_paying_side};
 use crate::price::{liquidity_for_amounts, Amounts, DepositPriceQuote};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::WHIRLPOOL_PROGRAM;
 
 const MAX_BPS: u16 = 10_000;
-
-/// The accounts of `orca.whirlpools.liquidity.add`, in its order. The implementation derives the
-/// position account from the position mint.
-#[derive(Accounts)]
-pub struct BuildIncreaseLiquidityV1 {
-    pub owner: UncheckedAccount,
-    pub position: UncheckedAccount,
-    pub position_account: UncheckedAccount,
-    pub token_a: UncheckedAccount,
-    pub token_b: UncheckedAccount,
-}
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct BuildIncreaseLiquidityV1Args<'a> {
@@ -36,41 +26,23 @@ pub struct BuildIncreaseLiquidityV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
-pub(crate) fn handler(
-    ctx: &mut Context<BuildIncreaseLiquidityV1>,
-    args: BuildIncreaseLiquidityV1Args<'_>,
-) -> Result<()> {
+pub(crate) fn handler(ctx: &mut Context<ChangePositionV1>, args: BuildIncreaseLiquidityV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut build =
-        Build::new(ctx.program_id, <BuildIncreaseLiquidityV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::new(ctx.program_id, <ChangePositionV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
-    #[allow(clippy::disallowed_methods, reason = "the owner's lamports pay for SOL that the build wraps")]
-    let owner_lamports = ctx.accounts.owner.account().lamports();
-    let accounts = HeldAccounts {
-        owner: ctx.accounts.owner.account(),
-        position: ctx.accounts.position.account(),
-        position_account: ctx.accounts.position_account.account(),
-        token_a: ctx.accounts.token_a.account(),
-        token_b: ctx.accounts.token_b.account(),
-    };
-    let request = IncreaseRequest {
-        max: Amounts { a: args.max_a, b: args.max_b },
-        slippage_bps: args.slippage_bps,
-        owner_lamports,
-    };
+    let request = IncreaseRequest { max: Amounts { a: args.max_a, b: args.max_b }, slippage_bps: args.slippage_bps };
 
-    finish(build_increase(&mut build, &accounts, &request), build)
+    finish(build_increase(&mut build, &ctx.accounts, &request), build)
 }
 
 struct IncreaseRequest {
     max: Amounts,
     slippage_bps: u16,
-    owner_lamports: u64,
 }
 
 fn build_increase(
     build: &mut Build<'_>,
-    accounts: &HeldAccounts<'_>,
+    accounts: &ChangePositionV1,
     request: &IncreaseRequest,
 ) -> core::result::Result<(), Stop> {
     if request.slippage_bps > MAX_BPS {
@@ -83,8 +55,8 @@ fn build_increase(
 
     let held = held_position(build, accounts)?;
 
-    check_holds(&held.a, held.account_a, &held.owner, request.owner_lamports, request.max.a)?;
-    check_holds(&held.b, held.account_b, &held.owner, request.owner_lamports, request.max.b)?;
+    check_holds(&held.a, held.account_a, &held.owner, held.owner_lamports, request.max.a)?;
+    check_holds(&held.b, held.account_b, &held.owner, held.owner_lamports, request.max.b)?;
 
     let quote = DepositPriceQuote::record(build, held.pool.sqrt_price())?;
     let price = quote.at_tick(held.pool.tick_current_index());
