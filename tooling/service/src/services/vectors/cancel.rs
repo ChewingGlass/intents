@@ -72,7 +72,7 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
         issued_at: relay.as_ref().map_or(0, |relay| relay.issued_at),
         now: relay.as_ref().map_or(0, |relay| relay.issued_at),
         maximum_age: intents_check_call::vector::MessageAge::DEFAULT,
-        relay_fee: relay.as_ref().map(|relay| relay.amount),
+        relay_fee: relay.as_ref().map(|relay| relay.fee),
         lane,
     };
     let mut call = VectorTransaction::cancel(&wallet, &terms, payment)?;
@@ -149,7 +149,7 @@ pub(super) fn read_lane(
 /// The relay's quote and the `execute` that pays it.
 struct RelayedCancel {
     payer: Address,
-    amount: core::num::NonZeroU64,
+    fee: core::num::NonZeroU64,
     issued_at: u64,
     execute: Instruction,
 }
@@ -162,6 +162,7 @@ async fn relayed_cancel(
     requested_payer: Option<&str>,
 ) -> Result<RelayedCancel, ServiceError> {
     let quote = relay_quote(service)?;
+    let fee = quote.per_signature.fee(0)?;
     if let Some(payer) = requested_payer {
         if address(payer)? != quote.payer {
             return Err(refused("a relayed cancel has the relay's fee payer"));
@@ -175,7 +176,7 @@ async fn relayed_cancel(
     }
 
     let system = wallet.addresses.system;
-    require_rent_funds(service, &system, 0, Some(quote.amount)).await?;
+    require_rent_funds(service, &system, 0, Some(fee)).await?;
 
     let own = own_scope(&system)?;
     let policy = scope_policy(service, own, system).await?;
@@ -185,8 +186,8 @@ async fn relayed_cancel(
     let issued_at = chain_time(service).await?.saturating_sub(CLOCK_SKEW_SECONDS);
     let expires_at = issued_at.saturating_add(u64::from(policy.maximum_age.seconds()));
     let window = FeeOnlyWindow { issued_at, expires_at };
-    let execute = fee_only_execute(&quote.payer, &system, quote.amount, window, &chain);
+    let execute = fee_only_execute(&quote.payer, &system, fee, window, &chain);
     let execute = execute.map_err(|error| refused(error.to_string()))?;
 
-    Ok(RelayedCancel { payer: quote.payer, amount: quote.amount, issued_at, execute })
+    Ok(RelayedCancel { payer: quote.payer, fee, issued_at, execute })
 }

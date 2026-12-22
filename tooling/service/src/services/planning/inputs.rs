@@ -1,5 +1,9 @@
+use std::num::NonZeroU64;
+
 use intents_compiler::CompiledPlan;
 use intents_planner::{Estimates, IntentDocuments, Payers, PlanRequest};
+
+use crate::kora::SignaturePrice;
 
 pub(super) struct PlannerInputs<'a, 'c> {
     pub compiled: &'a CompiledPlan<'c>,
@@ -7,6 +11,7 @@ pub(super) struct PlannerInputs<'a, 'c> {
     pub stored: &'a [Vec<Vec<u8>>],
     pub display_names: &'a [intents_planner::Name],
     pub terms: PlanTerms,
+    pub relay_fee: Option<NonZeroU64>,
     pub estimates: Estimates,
 }
 
@@ -17,7 +22,8 @@ pub(crate) struct PlanTerms {
     pub expires_at: Option<u64>,
     pub principal: Option<intents_spec::Address>,
     pub issued_at: u64,
-    pub relay_fee: Option<core::num::NonZeroU64>,
+    /// The plan pays this price for each signature of its message.
+    pub relay_price: Option<SignaturePrice>,
 }
 
 impl<'a> PlannerInputs<'a, '_> {
@@ -47,7 +53,7 @@ impl<'a> PlannerInputs<'a, '_> {
             delivery: self.compiled.delivery,
             principal: self.terms.principal,
             issued_at: self.terms.issued_at,
-            relay_fee: self.terms.relay_fee,
+            relay_fee: self.relay_fee,
             estimates: &self.estimates,
         }
     }

@@ -108,8 +108,8 @@ async function reviewed(
   }
 }
 
-/// The highest relay fee that the page accepts. It is 20 times the 5,000 lamports that the devnet
-/// relay charges, which leaves room for a change of that fee.
+/// The highest relay fee that the page accepts. The devnet relay charges 5,000 lamports for each
+/// signature, so the limit leaves room for a new key's signature and for a change of the price.
 export const MAX_RELAY_LAMPORTS = 100_000n;
 
 /// Whether a relay fee in decimal lamports, or no fee, is at most `MAX_RELAY_LAMPORTS`.

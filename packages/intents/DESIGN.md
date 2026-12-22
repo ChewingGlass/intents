@@ -1301,6 +1301,8 @@ the owner. The service and the ML-DSA-44 verifier refuse an envelope of an ML-DS
 
 **Relay.** Kora relays sends and cancels. The page's own payer pays the create. A relayed text pays the fee from the vault inside
 the signed text, and `check-call::relay_payer` admits a flow that pays it once, in its last step.
+Kora pays the network for each signature, so the fee is the configured price times the count of
+signers. `prepare` counts Kora and each new account of the intents before it renders the text.
 Kora at revision `938b9b2` signs v1 transactions. `RELAY_BUDGET` sets the largest loaded accounts
 data limit, and the gateway refuses every other value. The relay compute limit is 1,400,000 CU,
 the runtime maximum. A relay pays no priority fee. Measured relays on the hosted devnet service:
@@ -1314,7 +1316,8 @@ the runtime maximum. A relay pays no priority fee. Measured relays on the hosted
 A text that creates an account with a key that the page generated, or an ML-DSA-44 text that needs
 the buffer, has a co-signer. `submit` then answers `coSigners` and the message, and sends nothing.
 `POST /v1/vector-wallets/relay` takes `{messageBytes, signatures, signatureWriter}`. Kora signs
-first, and each other signer adds its own signature, for at most two signers.
+first, and the new key adds its own signature. Kora signs a message of at most two signers, so
+`prepare` refuses a relayed text that creates more than one account with a new key.
 
 1. The page checks that the co-signers are the new keys and no other key.
 2. A new key signs only a transaction with the reviewed commitment and the owner's signature
@@ -1359,14 +1362,17 @@ and lists only the wallets that the owner can account for:
    or one of `scopes`.
 
 Discovery uses no `getProgramAccounts`. Anyone can create a wallet for any key under a scope that
-they control, and a scan would list that wallet as the owner's. The index refuses a new key past
-1,024 keys, and a new wallet past 16 for each key.
+they control, and a scan would list that wallet as the owner's. The index of `Migrate` drops a new key
+past 1,024 keys, and a new wallet past 16 for each key. No request fails when the index is full. The
+client then finds the wallet only by its address in `wallets`.
 
 **Service.** The routes are `POST /v1/vector-wallets/{create, setup, discover, prepare, submit,
 cancel, relay}`. `create`, `discover`, `prepare` and `submit` take an optional `scheme`, `ed25519`
 by default or `mlDsa44`. `setup` creates a shared scope and its first wallet, for Ed25519 owners
-only. The service compiles every Vector transaction as v1 (SIMD-0385). A direct `submit` that names
-a lookup table compiles v0, because a v1 message has no lookup tables.
+only. The service holds at most 4,096 previews for 180 seconds each, and a full store drops the
+oldest. The limit is not for each wallet, because any caller can prepare for any wallet and would drop
+the owner's preview. The service compiles every Vector transaction as v1 (SIMD-0385). A direct
+`submit` that names a lookup table compiles v0, because a v1 message has no lookup tables.
 
 **`Verify` data.** A 7-byte head states the kind and the lengths of the parts after it: the envelope,
 the text, the arguments of a direct op, and the signature (`intents_vector_text::args`). The kinds
@@ -3540,7 +3546,7 @@ for the old layout does not authorize the new one. The change adds no dependency
 (4.5). The interface, not the built instructions, chooses which accounts sign. It also chooses which of
 them is new, because an attacker can empty a wallet to make it look new. A malicious service can
 only name another new account, which the owner's text shows and the client's key cannot sign for.
-A malicious relay cannot sign for the new account, and Kora refuses a co-signer. A malicious proposer
+A malicious relay cannot sign for the new account. A malicious proposer
 cannot name an account that Squads does not sign for, because the builder requires the ephemeral
 signer and the registry checks the build. A defect in the role marking fails at the CPI as a
 privilege escalation. It cannot grant a signature, because only a key holder or Squads' seeds sign.

@@ -7,6 +7,8 @@ mod cancel;
 mod discovery;
 mod execution;
 mod known_guard;
+#[cfg(test)]
+mod prepare_tests;
 mod relay;
 mod scheme;
 mod setup;

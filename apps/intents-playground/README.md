@@ -141,5 +141,5 @@ The frontend starts with its usual dev command.
 Kora holds a separate funded test key. The local wallet does not hold that key.
 The runner stores keys in the ignored `target/playground/kora` directory and authenticates Kora calls.
 Set `INTENTS_BUNKER_RELAY_MINT=<mint>` and `INTENTS_BUNKER_RELAY_FEE=<base-unit amount>` before
-starting the backend to price the relay in an SPL Token or plain Token-2022 mint.
+starting the backend to price each signature of the relay in an SPL Token or plain Token-2022 mint.
 The Vector routes use this relay when a request asks for it.

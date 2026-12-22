@@ -53,15 +53,6 @@ pub struct VectorTerms {
     pub lane: Option<VectorLane>,
 }
 
-/// A relay's quote: an exact payment from the wallet to `recipient`. The System program address
-/// names SOL, and any other address names a token mint. `amount` is in base units.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RelayFee {
-    pub mint: Address,
-    pub amount: NonZeroU64,
-    pub recipient: Address,
-}
-
 /// Who pays a cancel.
 #[derive(Clone, Copy, Debug)]
 pub enum CancelPayment<'a> {

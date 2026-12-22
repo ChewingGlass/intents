@@ -1137,7 +1137,7 @@ async function landSigned(message, signers) {
 /// The owner signs the text of a Token-2022 mint with metadata whose key the script generated. The
 /// page reviews the text, and the verifier approves the submitted transaction as the reviewed one
 /// with the owner's signature. Only then the new key signs, and Kora sends the transaction through
-/// `/v1/vector-wallets/relay`. The relay admits no priority fee and at most two signers beside Kora.
+/// `/v1/vector-wallets/relay`. The relay admits no priority fee and one signer beside Kora.
 async function createWithNewKey(owner, payer) {
   const verifier = await Verifier.load(
     readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
@@ -1154,6 +1154,7 @@ async function createWithNewKey(owner, payer) {
   await expectRelayRefusesPriorityFee(created.wallet, plan);
 
   const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan, relay: true });
+  expect(SOL_LINE("Relay", prepared.text)?.[1] === "0.00001", "the relay fee pays for the signatures of Kora and the mint");
   const review = { cluster: DEVNET ? "devnet" : "localnet", wallet: created.wallet, signer: owner.address, plan, relay: true };
   const reviewed = await verifier.reviewVectorText({ ...review, text: prepared.text, message: prepared.message }, RPC);
   console.log(reviewed.text);
@@ -1162,7 +1163,7 @@ async function createWithNewKey(owner, payer) {
   const body = { preview: prepared.preview, signature: Buffer.from(signature).toString("base64") };
   const submitted = await call(SERVICE, "/v1/vector-wallets/submit", body);
   expect(submitted.coSigners.join() === mint.address, "the mint's key signs beside Kora");
-  expect(submitted.coSigners.length <= 2 && submitted.signature === undefined, "the relay sends nothing before the key signs");
+  expect(submitted.coSigners.length === 1 && submitted.signature === undefined, "the relay sends nothing before the key signs");
 
   const message = Buffer.from(submitted.messageBytes, "base64");
   const approval = {
