@@ -1080,10 +1080,10 @@
     "facets": "d7464410cd02322ff175fdde0da522643a4273ad7ed63bd3fc733ff9f1c77da5"
   },
   "chewing.glass/squads.v4.cancel": {
-    "version": "1.1.0",
-    "sha256": "a2b64292023066217cdeaba08397af28d3000c3039338a3790a9d4103e7a36f2",
+    "version": "1.2.0",
+    "sha256": "ba4d55322d7eb953fe97d9245d04fb3b8b165241a871df0e18f6fe6e69d0a36b",
     "implements": "chewing.glass/multisig.cancel@^1",
-    "facets": "444ef8d87a521936e49cba4fe26c461af3a044fa8bc10155933b718d5acf4ad9"
+    "facets": "d7a1bf7e096908ef5f7cd0a0d4a30686c8cd72a52088f36aaf930d75f5c261b7"
   },
   "chewing.glass/squads.v4.closeReview": {
     "version": "1.0.0",
@@ -1164,10 +1164,10 @@
     "facets": "fe80f7054d32140863555ae613f49a1fe3ef9fe4ae37b0b6f7cf9138fc41fa5e"
   },
   "chewing.glass/squads.v4.reject": {
-    "version": "1.1.0",
-    "sha256": "920ef134025812dcdc5c0dae6f3e2d8c9c8ff90898013b98d148b2d111bfa145",
+    "version": "1.2.0",
+    "sha256": "5095bf7252afe6acc0654540a1889c2d1890ee046e86f0dfebd6013b906b7502",
     "implements": "chewing.glass/multisig.reject@^1",
-    "facets": "dea1aad7f31e318d70a61453f37f1f74caae48f5df0a33886964e25bdcebfcff"
+    "facets": "e5c68bba90cfd2250310946acff2807f972017a39dd0c5439e77b8992f0e1c51"
   },
   "chewing.glass/squads.v4.state": {
     "version": "1.0.3",

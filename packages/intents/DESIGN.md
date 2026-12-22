@@ -1753,13 +1753,13 @@ members approved. The signer check of 4.7.1 keeps the member's own funds out of 
 
 **Rejection.** `multisig.reject` (`squads.v4.reject`) has no intent output, so its check reads no
 stored intent. A vault whose scope holds `multisig.reject@^1` can reject any proposal, also one that
-it cannot approve. The builder checks that the proposal belongs to the named multisig and index, is
-active and not stale, and that the member can vote.
+it cannot approve. The proposal's address binds it to the named multisig and index. The recipe is
+static, and Squads itself checks that the proposal is active and not stale, and that the member can vote.
 
 **Changed votes.** While a proposal is active, a member's approval cancels their rejection, and a
 rejection cancels their approval. An approved proposal takes no rejection. `multisig.cancel`
-(`squads.v4.cancel`) stops it, also when it is stale. The builder refuses a repeated vote of one
-kind, and a cancellation that the proposal account has no room for.
+(`squads.v4.cancel`) stops it, also when it is stale. Its recipe is static too. Squads refuses a repeated
+vote of one kind, and a cancellation that the proposal account has no room for.
 
 **Locks.**
 

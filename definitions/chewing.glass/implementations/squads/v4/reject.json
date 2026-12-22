@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.reject",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.reject@^1",
   "applies": [
@@ -11,17 +11,11 @@
       "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
       "discriminator": "e07479ba44a14fec",
       "message": "the multisig is not a Squads v4 multisig"
-    },
-    {
-      "account": "{accounts.transaction}",
-      "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-      "message": "the transaction is not a Squads v4 transaction"
     }
   ],
   "message": "reject tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}",
   "recipe": {
-    "kind": "program",
-    "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+    "kind": "static",
     "accounts": [
       {
         "name": "multisig",
@@ -29,36 +23,13 @@
       },
       {
         "name": "member",
-        "address": "{inputs.member}"
-      },
-      {
-        "name": "transaction",
-        "address": {
-          "pda": {
-            "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-            "seeds": [
-              {
-                "value": "multisig",
-                "encoding": "utf8"
-              },
-              {
-                "value": "{inputs.multisig}",
-                "encoding": "address"
-              },
-              {
-                "value": "transaction",
-                "encoding": "utf8"
-              },
-              {
-                "value": "{inputs.transactionIndex}",
-                "encoding": "u64le"
-              }
-            ]
-          }
-        }
+        "address": "{inputs.member}",
+        "writable": true,
+        "signer": true
       },
       {
         "name": "proposal",
+        "writable": true,
         "address": {
           "pda": {
             "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
@@ -88,18 +59,24 @@
         }
       }
     ],
-    "data": [
+    "instructions": [
       {
-        "value": "fbe8c44fcb10844b",
-        "encoding": "hex"
-      },
-      {
-        "value": "{inputs.transactionIndex}",
-        "encoding": "u64le"
-      },
-      {
-        "value": "{builder.bumps}",
-        "encoding": "borsh"
+        "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+        "accounts": [
+          "multisig",
+          "member",
+          "proposal"
+        ],
+        "data": [
+          {
+            "value": "f33e869ce66af687",
+            "encoding": "hex"
+          },
+          {
+            "value": "00",
+            "encoding": "hex"
+          }
+        ]
       }
     ]
   },
