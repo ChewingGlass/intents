@@ -225,8 +225,8 @@ fn a_nested_intent_prints_the_labels_of_its_parents_text_only_when_they_are_prov
 }
 
 /// The step of a direct op is in the `check_direct_v1` of its `Verify`, and its text names the
-/// transaction and not the stored transfer. The stored `execute` that Squads runs is a call of its own, which the wallet did
-/// not sign.
+/// transaction and not the stored transfer. The stored `execute` that Squads runs is a call of its
+/// own, which the wallet did not sign.
 #[test]
 fn a_direct_op_renders_from_the_check_of_its_verify() {
     let read = vector_read(VECTOR_SQUADS_EXECUTE);

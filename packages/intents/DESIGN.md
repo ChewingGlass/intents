@@ -1388,8 +1388,8 @@ propose tx 2 of <multisig> as <bunker system wallet>
   upgrade program <program> to executable with SHA-256 <hash> from buffer <buffer>; its upgrade authority's verify record names <repository> at commit <commit>; set its IDL to json/utf8/uncompressed bytes with SHA-256 <hash> from buffer <idl buffer>
 ```
 
-An approval or an execution names a stored transaction. Its `intent` output holds one hash of what
-the transaction stores (`intents_engine::StoredCall`):
+An approval names a stored transaction. Its `intent` output holds one hash of what the transaction
+stores (`intents_engine::StoredCall`):
 
 - a stored `execute`: `SHA-256(1 ‖ the data of the execute)`;
 - a message of another form: `SHA-256(0 ‖ the message)`.
@@ -1442,10 +1442,10 @@ registry.
    keys. `vault_transaction_execute` takes the loaded accounts table by table, writable then
    readonly. `ResolvedKeys` (`intents-engine`) owns both orders. A proposal loads keys from the
    proposer's tables (4.7.1). The builder refuses a proposal that does not fit one Squads
-   transaction. Batches wait for a design of approvals across transactions.
+   transaction. A batch holds more than one transaction (4.7.1).
 4. An approval of a stored SOL transfer is 1,400 bytes, so it needs a v1 transaction.
 5. A proposal of `bpf.program.release` is 2,752 bytes, 3,821 under a Vector account, and its
-   execution uses 108,121 compute units. Each fits a v1 transaction's 4,096 bytes. The
+   execution uses 107,481 compute units. Each fits a v1 transaction's 4,096 bytes. The
    tests refuse to send a larger transaction, because LiteSVM runs one of any size.
 
 **Program administration.** `program.upgrade` runs the upgradeable loader's `Upgrade` from a buffer
@@ -1501,14 +1501,57 @@ as one from the Squads app, is unchecked. The optional `expiresAt` and `rentCap`
 bounds of a stored `execute`. The text prints each in an optional segment. The builder refuses a vote
 on a stored `execute` after its expiry.
 
-`multisig.approve` and `multisig.execute` name the `execute` output of the `multisig.storedIntent`
-read (4.21), which `squads.v4.storedIntent` serves, so the service fills the nested call. The read
-refuses an unchecked transaction with the code `unchecked`.
+`multisig.approve` names the `execute` output of the `multisig.storedIntent` read (4.21), which
+`squads.v4.storedIntent` serves, so the service fills the nested call. The read refuses an unchecked
+transaction with the code `unchecked`.
 
-**Execution.** `multisig.execute` is a direct op whose builder is pinned. The call depth is
-`Passthrough`, Squads, the registry, then the program of the step. The builder of the step runs at
-the depth of that program. The runtime refuses a call back into a program that is on the stack, so a
-stored step cannot call Squads.
+**Execution.** `multisig.execute` is a direct op whose builder is pinned. Its text names the
+transaction and not the stored intent. The approvals bind the content, and Squads has no instruction
+that changes a stored message:
+
+```
+execute tx 2 of <multisig> as <member>
+execute tx 2 of batch 2 of <multisig> as <member>
+```
+
+Squads runs a stored message with each signature of the transaction that executes it. So a stored
+message can move the SOL of the member or of the fee payer. `squads-builder` refuses an execution
+when a signer of the stored message is not the vault or an ephemeral signer of the transaction
+(`foreignSigner`). For a Vector member the registry runs this builder onchain. For a keypair member
+the check runs when the plan is made, and a client that skips the plan has no such check. A stored
+message does not change after the plan.
+
+A member can execute an approved message of another form. The builder does not check the expiry. The
+stored `execute` checks it.
+
+The call depth is `Passthrough`, Squads, the registry, then the program of the step. The builder of
+the step runs at the depth of that program. The runtime refuses a call back into a program that is on
+the stack, so a stored step cannot call Squads.
+
+**Batch.** A Squads batch holds several transactions under one proposal, and each stores one
+`registry.execute`. The registry has no code for a batch. The interfaces are:
+
+| Interface | Does |
+| :-- | :-- |
+| `multisig.createBatch` | Creates the batch and its draft proposal |
+| `multisig.addToBatch` | Stores one intent as the stated transaction number, with the checks of a proposal |
+| `multisig.activateBatch` | Opens the proposal for votes. Squads then takes no more transactions. |
+| `multisig.approveBatch` | Approves every transaction of the batch in one vote |
+| `multisig.executeBatch` | Executes the stated transaction, which must be the next one |
+| `multisig.batch` | Reads each stored `execute`, the number of the next addition and the number of the next execution |
+
+`multisig.reject` and `multisig.cancel` take a batch index as they take a transaction index.
+
+- **A vote covers the whole batch.** The builder reads the size from the batch and returns one hash for
+  each transaction, in order. The registry requires one nested call for each hash, in the same order. A
+  text for a smaller batch, an omitted transaction and another order all fail.
+- **Bounds.** The approval states the earliest expiry and the sum of the rent caps of the stored
+  executes. It states neither when a transaction is unchecked. A Vector member cannot approve such a
+  batch.
+- **Capacity.** A relayed Vector member approves up to three unlabeled token transfers. A fourth passes
+  the 1,212 bytes of a message. A larger batch can be made, but a Vector member cannot approve it.
+- **New accounts.** Squads derives the ephemeral signers from the batch and not from the transaction.
+  So one transaction of a batch can create accounts, and the builder refuses a second one.
 
 **Proposer's options.** `multisig.propose` takes three optional inputs:
 
@@ -1553,12 +1596,22 @@ rent cap that covers it, or its execution fails.
 
 | Action | Compute units | Bytes |
 | :-- | --: | --: |
-| Propose | 122,149 | 2,081 |
-| Approve | 56,948 | 1,400 |
-| Execute | 50,511 | 566 |
-| Execute with a lookup table | 51,503 | 599 |
+| Propose | 113,262 | 2,081 |
+| Approve | 53,885 | 1,400 |
+| Execute | 50,539 | 566 |
+| Execute with a lookup table | 51,531 | 599 |
 
 A proposal carries the stated intent twice, once as its input and once in the stored `execute`.
+
+For a batch of three token transfers, by a relayed Ed25519 Vector member with an open scope
+(`squads/batch.rs`). ML-DSA-44 adds about 250,000 compute units:
+
+| Action | Compute units | Bytes |
+| :-- | --: | --: |
+| Add one transfer | 307,154 | 3,506 |
+| Activate | 121,927 | 1,463 |
+| Approve the three | 338,382 | 3,942 |
+| Execute one transfer | 231,090 | 2,000 |
 
 | Dependency | Fails, lies, or disappears |
 | :-- | :-- |
@@ -1572,9 +1625,13 @@ A proposal carries the stated intent twice, once as its input and once in the st
 The tests (`squads/checked.rs`) execute directly through Squads, and refuse a stored `execute` after
 its expiry and one that moves more than its outflow. `squads/attacks.rs` refuses a stored message with
 an extra instruction, another program or other arguments, a vote that names other arguments than the
-stored ones, and a nested `execute` of an `execute`. A stored message that loads keys from a table executes, and a table that
-loads no key is refused (`squads/lookup.rs`). A Vector member proposes, approves and executes, guarded
-and unguarded (`squads/vector_member.rs`). Kamino Lend deposits and withdrawals of USDC and SOL execute
+stored ones, and a nested `execute` of an `execute`. `squads/batch.rs` runs a batch of three transfers.
+`squads/batch_attacks.rs` refuses a vote that omits or reorders a transaction, a batch that grows after
+the text is signed, and an execution out of order. `squads/stored_signer.rs` refuses an execution that
+takes the signature of the member or the fee payer. A stored message that loads keys from a table
+executes, and a table that loads no key is refused (`squads/lookup.rs`). A Vector member proposes,
+approves and executes, guarded and unguarded (`squads/vector_member.rs`).
+Kamino Lend deposits and withdrawals of USDC and SOL execute
 after another deposit and 1,000 slots change the reserve, and a first deposit without a rent cap fails
 when it runs (`squads/kamino.rs`). A vault sends a Token-2022 mint with token metadata, also after
 someone creates the recipient's token account. A proposal of a hook mint's send fails when it runs
@@ -1630,7 +1687,8 @@ SHA-256, so a stale edit cannot select another entry.
 2. An ordered limit on an amount requires an `==` limit on its mint in the same entry.
 3. A limit fails when the input has no value at the check, such as a private input or an input that
    a step output fills.
-4. Limits apply to every intent in the tree, also to the one of a stored `execute`.
+4. Limits apply to every intent in the tree, also to the one of a stored `execute` that a proposal or
+   an approval states.
 5. Limits hold for one intent at a time. Spending over time belongs to the guard (4.7.5).
 
 **Check.** An intent passes an entry when it matches the rule and every limit holds. It passes the
@@ -1640,9 +1698,11 @@ refuses unchecked outputs, so a vote on a Squads transaction of another form fai
 `UncheckedOutput`. The registry checks a scope when an intent runs, so a narrowed scope refuses an
 unsent text that it does not permit.
 
-**Nesting.** A Squads vote binds the intent of the stored `execute`. So a scope of
+**Nesting.** A proposal and an approval bind the intent of the stored `execute`. So a scope of
 `{multisig.approve@^2, token.transfer@^1}` lets the vault approve only proposals whose stored intent
-is a transfer. A Squads configuration change is an interface of its own, such as
+is a transfer. An execution states no stored intent, so the scope does not check it there. A scope
+that holds `multisig.execute` or `multisig.executeBatch` can execute every transaction that the
+members approved. The signer check of 4.7.1 keeps the member's own funds out of that execution. A Squads configuration change is an interface of its own, such as
 `multisig.proposeAddMember`.
 
 **Rejection.** `multisig.reject` (`squads.v4.reject`) has no intent output, so its check reads no
@@ -3535,6 +3595,7 @@ Production is a separate project with its own design document.
 | Opening, discovery, page-side reviews and co-signed relays (4.7) | `e2e/vector.mjs` opens a bunker with `bunker.open`, migrates it to a new key, and mints a Token-2022 token with a generated key through `/v1/vector-wallets/relay`, inline and through the signature buffer. The hosted run asserts that the service's create and setup pass the page's review. |
 | Squads v4 propose, approve, and execute, for a keypair member and a Vector member | Each lands in LiteSVM with the mainnet Squads v4 program, for a Vector member guarded and unguarded. A stated intent, a stored `execute`, or a bunker text that differs fails (`programs/core/registry/tests/registry/squads`). |
 | The stored `execute` of 4.7.1, the proposer's expiry and rent cap, and lookup tables | A direct Squads execution runs it. A stored message with an extra instruction, another program or other arguments, and a nested `execute` of an `execute` fail (`squads/attacks.rs`). An expired `execute` and a stored intent that moves more than its outflow fail (`squads/checked.rs`). A stored message that loads keys from a table executes (`squads/lookup.rs`). A Kamino Lend deposit and withdrawal execute after the reserve changes (`squads/kamino.rs`). A Token-2022 send executes after someone creates the recipient's account, and fails after its hook's meta list changes (`squads/token2022.rs`). |
+| Squads batches (4.7.1) | In LiteSVM, a keypair member and a Vector member create, fill, activate, approve and execute a batch of three transfers (`squads/batch.rs`). A vote that omits or reorders a transaction, a batch that grew, and an execution out of order fail (`squads/batch_attacks.rs`). An execution that takes the signature of the member or the fee payer fails (`squads/stored_signer.rs`). The wallet does not list a batch. |
 | Program upgrades and IDLs as intents | Both land in LiteSVM with their hashes in the message. The builder refuses an IDL buffer that another key controls (`programs/core/registry/tests/registry/upgrade.rs`). |
 | Funder slots and account kinds in the implementation (4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. `end_intent` refuses a declared authority that changes (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
 | Output intent sources, `intent` read outputs, and stated signers (4.21) | The service fills each vote's stored `execute` from `multisig.storedIntent` and each new account from the stated signers. LiteSVM: `squads/checked.rs`, `squads/lookup.rs`, and `squads-builder/tests/read.rs`. |
@@ -3556,7 +3617,7 @@ The prototype also serves `POST /v1/prepare`, which returns the plan of a one-st
 Not built:
 
 1. The multisig wallet of 4.7, and a ceremony for the bunker's circuits (4.17).
-   Of multisig members: spending limits, batches, and decimal amounts in a nested intent.
+   Of multisig members: spending limits, and decimal amounts in a nested intent.
 2. A real Plume implementation, which needs a wallet that Plume approves, and WisdomTree implementations.
 3. Parity fixtures from the intents builders, golden fixtures, and a compatibility corpus in CI.
 4. A LiteSVM feature set that matches the cluster.
