@@ -40,11 +40,12 @@ pub(crate) fn flow_text(
 }
 
 /// A transfer from the signer drops its source. Each other outcome starts with `>`. The first ` to `
-/// in a compact line fixes where the signer address goes.
+/// in a compact line fixes where the signer address goes. A quoted string can hold the source phrase,
+/// so no quote comes before the source.
 fn numbered_outcome(outcome: &str, signer_source: &str) -> String {
-    let compact = outcome
-        .split_once(signer_source)
-        .filter(|(before, _)| outcome.starts_with("transfer ") && !before.contains(" to ") && !before.contains('\n'));
+    let compact = outcome.split_once(signer_source).filter(|(before, _)| {
+        outcome.starts_with("transfer ") && !before.contains(" to ") && !before.contains(['"', '\n'])
+    });
 
     match compact {
         Some((before, after)) => [before, " to ", after].concat(),
@@ -90,6 +91,29 @@ mod tests {
             flow_text(&SIGNER, &[StepText { part: &part, rent: None }], "", WINDOW),
             Ok(format!("Flow\norg/transfer@1.0.0\n  1. transfer {amount} SOL to Bob\n\nValid: until 00:01:00 UTC"))
         );
+    }
+
+    #[test]
+    fn a_flow_keeps_a_quoted_memo_that_names_the_signer_as_a_source() {
+        let from = base58(&SIGNER);
+        let memo = format!("\"rent from {from} to Bob\"");
+        let flow = |outcome: String| {
+            let part = format!("org/transfer@1.0.0\n\n{outcome}");
+
+            flow_text(&SIGNER, &[StepText { part: &part, rent: None }], "", WINDOW)
+        };
+        let printed = |outcome: String| Ok(format!("Flow\norg/transfer@1.0.0\n  1. {outcome}\n\n{WINDOW}"));
+
+        assert_eq!(
+            flow(format!("transfer 1 SOL from {from} to Bob with memo {memo}")),
+            printed(format!("transfer 1 SOL to Bob with memo {memo}"))
+        );
+        for full in [
+            format!("transfer 1 SOL from Alice to Bob with memo {memo}"),
+            format!("transfer with memo {memo} 1 SOL from {from} to Bob"),
+        ] {
+            assert_eq!(flow(full.clone()), printed(format!("> {full}")));
+        }
     }
 
     #[test]
