@@ -117,7 +117,7 @@ fn lists_open_proposals_with_votes_changes_and_execution_readiness() {
     assert!(read.0.is_empty());
 
     let multisig = solana(&squad.multisig);
-    write(&mut squad, &multisig, TIME_LOCK_OFFSET, &60u32.to_le_bytes());
+    write(&mut squad, &multisig, TIME_LOCK_OFFSET, &60u32.to_le_bytes()).unwrap();
     let locked = read_multisig(&squad, "proposals", "^3", "^2", &member).unwrap();
     assert_eq!(locked.last_chunk::<2>(), Some(&[0, 0]));
 }
@@ -136,16 +136,18 @@ struct Row {
     change: String,
 }
 
-fn listed(squad: &Squad, member: &Keypair) -> Listed {
-    let outputs = read_multisig(squad, "proposals", "^3", "^2", member).unwrap();
+fn listed(squad: &Squad, member: &Keypair) -> Result<Listed, String> {
+    const SHORT: &str = "the outputs end too soon";
+
+    let outputs = read_multisig(squad, "proposals", "^3", "^2", member)?;
     let mut read = Outputs(&outputs);
-    let first_index = read.take().map(u64::from_le_bytes).unwrap();
-    let indexes = read.list::<8>().unwrap();
-    let statuses = read.strings().unwrap();
-    read.list::<2>().unwrap();
-    read.list::<32>().unwrap();
-    read.list::<32>().unwrap();
-    let changes = read.strings().unwrap();
+    let first_index = read.take().map(u64::from_le_bytes).ok_or(SHORT)?;
+    let indexes = read.list::<8>().ok_or(SHORT)?;
+    let statuses = read.strings().ok_or(SHORT)?;
+    read.list::<2>().ok_or(SHORT)?;
+    read.list::<32>().ok_or(SHORT)?;
+    read.list::<32>().ok_or(SHORT)?;
+    let changes = read.strings().ok_or(SHORT)?;
 
     let rows = indexes
         .into_iter()
@@ -154,24 +156,26 @@ fn listed(squad: &Squad, member: &Keypair) -> Listed {
         .map(|((index, status), change)| Row { index: u64::from_le_bytes(index), status, change })
         .collect();
 
-    Listed { first_index, rows }
+    Ok(Listed { first_index, rows })
 }
 
 fn row(index: u64, status: &str, change: &str) -> Row {
     Row { index, status: status.into(), change: change.into() }
 }
 
-fn write(squad: &mut Squad, address: &solana_address::Address, offset: usize, bytes: &[u8]) {
-    let mut account = squad.svm.get_account(address).unwrap();
-    account.data.get_mut(offset..offset + bytes.len()).unwrap().copy_from_slice(bytes);
-    squad.svm.set_account(*address, account).unwrap();
+fn write(squad: &mut Squad, address: &solana_address::Address, offset: usize, bytes: &[u8]) -> Result<(), String> {
+    let mut account = squad.svm.get_account(address).ok_or("no account")?;
+    let end = offset.saturating_add(bytes.len());
+    account.data.get_mut(offset..end).ok_or("a short account")?.copy_from_slice(bytes);
+
+    squad.svm.set_account(*address, account).map_err(debug)
 }
 
-fn create_vault_proposal(squad: &mut Squad, member: &Keypair, index: u64) {
+fn create_vault_proposal(squad: &mut Squad, member: &Keypair, index: u64) -> Result<(), String> {
     let proposer = spec(&member.pubkey());
     let create = VaultTransaction { multisig: &squad.multisig, index, proposer: &proposer, instructions: &[] };
-    let create = create.create().unwrap();
-    send(&mut squad.svm, member, &create, &[member]).unwrap();
+    let create = create.create()?;
+    send(&mut squad.svm, member, &create, &[member])
 }
 
 const BATCH_WORDS: &str = "a batch, whose transactions this list does not show";
@@ -182,14 +186,14 @@ fn lists_a_batch_and_keeps_it_when_it_is_approved_and_stale() {
     let member = squad.members[0].insecure_clone();
     propose(&mut squad, &member, "createBatch", 1, "").unwrap();
     propose(&mut squad, &member, "activateBatch", 1, "").unwrap();
-    assert_eq!(listed(&squad, &member).rows, [row(1, "active", BATCH_WORDS)]);
+    assert_eq!(listed(&squad, &member).unwrap().rows, [row(1, "active", BATCH_WORDS)]);
 
     let approve = squads::approve(&squad.multisig, 1, &spec(&member.pubkey())).unwrap();
     send(&mut squad.svm, &member, &[approve], &[&member]).unwrap();
     let multisig = solana(&squad.multisig);
-    write(&mut squad, &multisig, STALE_INDEX_OFFSET, &1u64.to_le_bytes());
+    write(&mut squad, &multisig, STALE_INDEX_OFFSET, &1u64.to_le_bytes()).unwrap();
 
-    assert_eq!(listed(&squad, &member).rows, [row(1, "approved", BATCH_WORDS)]);
+    assert_eq!(listed(&squad, &member).unwrap().rows, [row(1, "approved", BATCH_WORDS)]);
 }
 
 #[test]
@@ -200,28 +204,28 @@ fn a_stale_config_change_is_not_listed_because_squads_never_runs_it() {
     let approve = squads::approve(&squad.multisig, 1, &spec(&member.pubkey())).unwrap();
     send(&mut squad.svm, &member, &[approve], &[&member]).unwrap();
     let multisig = solana(&squad.multisig);
-    write(&mut squad, &multisig, STALE_INDEX_OFFSET, &1u64.to_le_bytes());
+    write(&mut squad, &multisig, STALE_INDEX_OFFSET, &1u64.to_le_bytes()).unwrap();
 
-    assert_eq!(listed(&squad, &member).rows, []);
+    assert_eq!(listed(&squad, &member).unwrap().rows, []);
 }
 
 #[test]
 fn lists_what_it_cannot_read_as_unknown() {
     let mut squad = squad(2).unwrap();
     let member = squad.members[0].insecure_clone();
-    create_vault_proposal(&mut squad, &member, 1);
-    create_vault_proposal(&mut squad, &member, 2);
-    create_vault_proposal(&mut squad, &member, 3);
+    create_vault_proposal(&mut squad, &member, 1).unwrap();
+    create_vault_proposal(&mut squad, &member, 2).unwrap();
+    create_vault_proposal(&mut squad, &member, 3).unwrap();
 
     let proposal = |index| solana(&squads::proposal_address(&squad.multisig, index).unwrap());
     let [unknown_status, unknown_account] = [1, 2].map(proposal);
     let transaction = solana(&squads::transaction_address(&squad.multisig, 3).unwrap());
-    write(&mut squad, &unknown_status, PROPOSAL_STATUS_OFFSET, &[7]);
-    write(&mut squad, &unknown_account, 0, &[0xff; 8]);
-    write(&mut squad, &transaction, 0, &[0xff; 8]);
+    write(&mut squad, &unknown_status, PROPOSAL_STATUS_OFFSET, &[7]).unwrap();
+    write(&mut squad, &unknown_account, 0, &[0xff; 8]).unwrap();
+    write(&mut squad, &transaction, 0, &[0xff; 8]).unwrap();
 
     assert_eq!(
-        listed(&squad, &member).rows,
+        listed(&squad, &member).unwrap().rows,
         [
             row(1, "unknown", ""),
             row(2, "unknown", ""),
@@ -242,21 +246,21 @@ fn a_change_with_a_spending_limit_does_not_hide_its_other_actions() {
     let actions = [&3u32.to_le_bytes()[..], &add_member, &set_threshold, &remove_spending_limit].concat();
     let transaction = solana(&squads::transaction_address(&squad.multisig, 1).unwrap());
     let account = squad.svm.get_account(&transaction).unwrap();
-    let data = [account.data.get(..CONFIG_ACTIONS_OFFSET).unwrap(), &actions].concat();
+    let data = [&account.data[..CONFIG_ACTIONS_OFFSET], &actions].concat();
     set_account(&mut squad.svm, &transaction, &squads::SQUADS_PROGRAM, data).unwrap();
 
     let words = "a change of the multisig that this list cannot read; it can change members, the threshold or \
                  spending limits";
-    assert_eq!(listed(&squad, &member).rows, [row(1, "active", words)]);
+    assert_eq!(listed(&squad, &member).unwrap().rows, [row(1, "active", words)]);
 }
 
 #[test]
 fn states_the_first_index_when_an_open_proposal_is_older_than_the_window() {
     let mut squad = squad(1).unwrap();
     let member = squad.members[0].insecure_clone();
-    (1..=21).for_each(|index| create_vault_proposal(&mut squad, &member, index));
+    (1..=21).for_each(|index| create_vault_proposal(&mut squad, &member, index).unwrap());
 
-    let listed = listed(&squad, &member);
+    let listed = listed(&squad, &member).unwrap();
     assert_eq!(listed.first_index, 2);
     assert_eq!(listed.rows.len(), 20);
 }
