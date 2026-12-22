@@ -41,11 +41,13 @@ export function namedMultisigs(
 
 export function useFollowedMultisigs(
   book: readonly Contact[],
+  vault: string,
   offered: Offered | undefined
 ): FollowedMultisigs {
   const followed = followedEntries(book);
   const reads = useMultisigs(
     followed.map((entry) => entry.address),
+    vault,
     offered
   );
 

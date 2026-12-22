@@ -11,6 +11,7 @@ const proposal = (index: string): Proposal => ({
   reading: { kind: "described", addresses: [] },
   approvals: [],
   voting: { kind: "unknown" },
+  batch: null,
 });
 
 describe("the proposal order", () => {

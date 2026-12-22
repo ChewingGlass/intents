@@ -40,6 +40,16 @@ export interface UnreadProposal {
 /// Each proposal reads on its own, so one that does not read leaves the multisig in place.
 export type ProposalReading = DescribedProposal | StaleProposal | UnreadProposal;
 
+/// How far a batch is. A batch is one proposal that holds several stored transactions.
+export interface BatchProgress {
+  size: number;
+  /** The transactions, from the first, that the vault's onchain review records. `null` when the
+   *  review did not read. */
+  reviewed: number | null;
+  /** The number of the transaction that executes next. `null` when none remains. */
+  nextExecution: number | null;
+}
+
 /// An open proposal of a multisig.
 export interface Proposal {
   index: string;
@@ -54,6 +64,8 @@ export interface Proposal {
   approvals: string[];
   /** The rejections and whether the time lock has passed, when the read reports them. */
   voting: { kind: "known"; rejected: string[]; executable: boolean } | { kind: "unknown" };
+  /** `null` for a proposal of one transaction or of a change of the multisig. */
+  batch: BatchProgress | null;
 }
 
 /// A multisig that the vault is a member of. The name is its label in the owner's own book.

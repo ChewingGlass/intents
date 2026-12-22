@@ -83,6 +83,7 @@ vi.mock("@/devnet/rpc", async (importOriginal) => ({
       owner: SQUADS_V4,
       data: [OPS_DATA, "base64"],
     }),
+  multipleAccounts: (addresses: string[]) => Promise.resolve(addresses.map(() => null)),
   lamports: () => Promise.resolve(0),
 }));
 vi.mock("@/devnet/verifier", () => ({ programAddress: () => Promise.resolve(OPS_VAULT) }));
@@ -107,7 +108,7 @@ describe("readMultisig", () => {
       })
     );
 
-    const multisig = await readMultisig(OPS, NOTHING_OFFERED);
+    const multisig = await readMultisig(OPS, MEMBER, NOTHING_OFFERED);
 
     expect(multisig.vault).toBe(OPS_VAULT);
     expect(multisig.threshold).toBe(1);
@@ -129,8 +130,8 @@ describe("readMultisig", () => {
         intent: { interface: "a/b@1", display: "send 1 SOL" },
       });
 
-    const first = await readMultisig(OPS, NOTHING_OFFERED);
-    const second = await readMultisig(OPS, NOTHING_OFFERED);
+    const first = await readMultisig(OPS, MEMBER, NOTHING_OFFERED);
+    const second = await readMultisig(OPS, MEMBER, NOTHING_OFFERED);
 
     expect(first.proposals[0]?.reading).toEqual({ kind: "unread", reason: "the RPC call failed" });
     expect(second.proposals[0]?.description).toBe("send 1 SOL");
@@ -144,7 +145,7 @@ describe("readMultisig", () => {
       })
     );
 
-    const multisig = await readMultisig(OPS, NOTHING_OFFERED);
+    const multisig = await readMultisig(OPS, MEMBER, NOTHING_OFFERED);
 
     expect(multisig.proposals[0]).toMatchObject({
       description: "a transaction proposed outside the registry",

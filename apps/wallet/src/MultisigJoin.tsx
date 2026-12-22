@@ -87,7 +87,7 @@ type Lookup =
 async function lookUp(address: string, wallet: WalletState): Promise<Lookup> {
   if (!isAddress(address)) return { kind: "notAddress" };
 
-  const read = await findMultisig(address, wallet.offered);
+  const read = await findMultisig(address, wallet.vault, wallet.offered);
   if (read === null) return { kind: "notMultisig" };
   if (!read.members.includes(wallet.vault)) return { kind: "notMember" };
 

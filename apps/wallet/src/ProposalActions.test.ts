@@ -30,6 +30,7 @@ const proposal = (status: string, approvals: string[]): Proposal => ({
   reading: { kind: "described", addresses: [] },
   approvals,
   voting: { kind: "known", rejected: [], executable: status === "approved" },
+  batch: null,
 });
 
 function placed(shown: Proposal, threshold = 1) {

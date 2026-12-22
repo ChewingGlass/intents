@@ -27,7 +27,8 @@ export const historyKey = (vault: string) => [...HISTORIES_KEY, vault] as const;
 
 export const MULTISIGS_KEY = ["multisig"] as const;
 
-export const multisigKey = (address: string) => [...MULTISIGS_KEY, address] as const;
+export const multisigKey = (address: string, vault: string) =>
+  [...MULTISIGS_KEY, address, vault] as const;
 
 /// What the registry offers. A new approval shows within a minute.
 export function useOffered(organizations: readonly string[], vault: string) {
@@ -94,11 +95,11 @@ export function useHistory(vault: string) {
 
 /// Each multisig the vault belongs to, by its address. Other members vote from their own wallets, so
 /// the page reads the multisigs again on the vault's interval.
-export function useMultisigs(addresses: string[], offered: Offered | undefined) {
+export function useMultisigs(addresses: string[], vault: string, offered: Offered | undefined) {
   return useQueries({
     queries: addresses.map((address) => ({
-      queryKey: multisigKey(address),
-      queryFn: () => readMultisig(address, offered ?? null),
+      queryKey: multisigKey(address, vault),
+      queryFn: () => readMultisig(address, vault, offered ?? null),
       enabled: offered !== undefined,
       refetchInterval: VAULT_REFRESH_MS,
     })),

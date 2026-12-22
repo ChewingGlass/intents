@@ -130,6 +130,7 @@ describe("the multisig page", () => {
       reading: { kind: "described" as const, addresses: [VAULT, BOB] },
       approvals: [],
       voting: { kind: "known" as const, rejected: [], executable: false },
+      batch: null,
     };
     const ops = {
       name: "Ops",
@@ -188,6 +189,7 @@ describe("the multisig page", () => {
       },
       approvals: [VAULT],
       voting: { kind: "known" as const, rejected: [], executable: true },
+      batch: null,
     };
     const ops = {
       name: "Ops",
@@ -302,6 +304,7 @@ describe("the multisig page", () => {
       reading: { kind: "described" as const, addresses: [] },
       approvals: [VAULT],
       voting: { kind: "known" as const, rejected: [], executable: true },
+      batch: null,
     };
     const page = (vaultUnits: string) => {
       const ops = {

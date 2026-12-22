@@ -134,7 +134,7 @@ function useSessionWallet(
   const vault = useVault(session.wallet.vault, offered.data);
   const book = useBook(session.wallet.vault);
   const validators = useValidators();
-  const followed = useFollowedMultisigs(book.data ?? [], offered.data);
+  const followed = useFollowedMultisigs(book.data ?? [], session.wallet.vault, offered.data);
   const reading = vault.data;
 
   const wallet: WalletState = {
@@ -337,7 +337,7 @@ function MultisigRoute(props: {
   const multisig = wallet.multisigs.find((followed) => followed.address === address);
 
   const onAdd = async (read: MultisigReading, landed: Landed) => {
-    queryClient.setQueryData(multisigKey(read.address), read);
+    queryClient.setQueryData(multisigKey(read.address, wallet.vault), read);
     await props.onLanded(landed);
     props.onRoute({ page: "multisig", address: read.address });
   };

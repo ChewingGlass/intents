@@ -1,14 +1,21 @@
 // A multisig as the wallet shows it: its members, its threshold, what its vault holds, and its open
 // proposals, each named by what it does. The offered `multisig.state` and `multisig.proposals`
-// reads read the multisig, so the page decodes no account of the multisig program.
+// reads read the multisig. They leave out a batch, which `batch-reading.ts` finds by its accounts.
 
-import { fromBase58, fromBase64 } from "@intents/client/encoding";
+import { fromBase58 } from "@intents/client/encoding";
 import type { Holding } from "@intents/command/model/holdings";
 import { NOTHING_OFFERED, type Offered } from "@intents/command/model/offered";
 import { z } from "zod";
 
 import type { MultisigAccount, Proposal } from "@/data";
-import { hash, utf8 } from "@/devnet/bytes";
+import {
+  openBatches,
+  SQUADS_V4,
+  type SquadsSettings,
+  squadsData,
+  squadsSettings,
+} from "@/devnet/batch-reading";
+import { utf8 } from "@/devnet/bytes";
 import { fail } from "@/devnet/errors";
 import { tokenBalances } from "@/devnet/holdings";
 import { type ProposalNaming, storedNaming } from "@/devnet/proposal-names";
@@ -166,7 +173,15 @@ function proposalsOf(
           ? await storedNaming(address, BigInt(index), transaction, offered)
           : { description: change, reading: { kind: "described", addresses: [] } };
 
-      return { index, transaction, status, ...naming, approvals: approved, voting: state };
+      return {
+        index,
+        transaction,
+        status,
+        ...naming,
+        approvals: approved,
+        voting: state,
+        batch: null,
+      };
     })
   );
 }
@@ -181,42 +196,43 @@ function membersWith(state: ReadOutputs, bit: number): string[] {
   return textList(state, "members").filter((_, at) => ((masks[at] ?? 0) & bit) !== 0);
 }
 
-// biome-ignore lint/security/noSecrets: This is a public program address.
-const SQUADS_V4 = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
+interface SquadsMultisig {
+  vault: string;
+  settings: SquadsSettings;
+}
 
-async function squadsVault(multisig: string): Promise<string> {
-  const account = await accountInfo(multisig);
-  const discriminator = (await hash(utf8("account:Multisig"))).subarray(0, 8);
-  if (account?.owner !== SQUADS_V4 || account.data[1] !== "base64")
+async function squadsMultisig(multisig: string): Promise<SquadsMultisig> {
+  const data = await squadsData(await accountInfo(multisig), "Multisig");
+  if (data === null)
     return fail({ kind: "notOnDevnet", reason: "the account is not a Squads v4 multisig" });
 
-  const bytes = fromBase64(account.data[0]);
-  if (!discriminator.every((byte, index) => byte === bytes[index]))
-    return fail({ kind: "notOnDevnet", reason: "the account is not a Squads v4 multisig" });
-
-  return programAddress(SQUADS_V4, [
+  const vault = await programAddress(SQUADS_V4, [
     utf8("multisig"),
     fromBase58(multisig),
     utf8("vault"),
     Uint8Array.of(0),
   ]);
+
+  return { vault, settings: squadsSettings(data) };
 }
 
-/// The multisig at `address`.
+/// The multisig at `address`, with the progress of `member` in each open batch.
 export async function readMultisig(
   address: string,
+  member: string,
   offered: Offered | null
 ): Promise<MultisigReading> {
   const reads = multisigReads(offered);
   const inputs = { multisig: address };
-  const [vault, state, proposals] = await Promise.all([
-    squadsVault(address),
+  const [{ vault, settings }, state, proposals] = await Promise.all([
+    squadsMultisig(address),
     readAny(reads.state, inputs),
     readAny(reads.proposals, inputs),
   ]);
-  const [holdings, open] = await Promise.all([
+  const [holdings, single, batches] = await Promise.all([
     vaultHoldings(vault, offered),
     proposalsOf(address, proposals, offered),
+    openBatches({ multisig: address, member, offered }, settings),
   ]);
 
   return {
@@ -227,13 +243,13 @@ export async function readMultisig(
     executors: membersWith(state, EXECUTES),
     threshold: Number(text(state, "threshold")),
     holdings,
-    proposals: newestFirst(open),
+    proposals: newestFirst([...single, ...batches]),
   };
 }
 
 /// The multisig at `address`, or `null` when no implementation of `multisig.state` applies to it.
-export async function findMultisig(address: string, offered: Offered | null) {
+export async function findMultisig(address: string, member: string, offered: Offered | null) {
   const applying = await readApplying(multisigReads(offered).state, { multisig: address });
 
-  return applying === null ? null : readMultisig(address, offered);
+  return applying === null ? null : readMultisig(address, member, offered);
 }

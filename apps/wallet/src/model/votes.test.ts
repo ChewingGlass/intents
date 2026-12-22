@@ -24,6 +24,7 @@ const proposal = (status: string, approvals: string[]): Proposal => ({
   reading: { kind: "described", addresses: [] },
   approvals,
   voting: { kind: "known", rejected: [], executable: status === "approved" },
+  batch: null,
 });
 
 const stale = (status: string, approvals: string[]): Proposal => ({
@@ -34,6 +35,7 @@ const stale = (status: string, approvals: string[]): Proposal => ({
 const rejectedBy = (voter: string): Proposal => ({
   ...proposal("active", []),
   voting: { kind: "known", rejected: [voter], executable: false },
+  batch: null,
 });
 
 describe("proposalVotes", () => {
@@ -65,6 +67,7 @@ describe("proposalVotes", () => {
     const locked: Proposal = {
       ...proposal("approved", [VAULT, BOB]),
       voting: { kind: "known", rejected: [], executable: false },
+      batch: null,
     };
 
     expect(proposalVotes(locked, multisig, VAULT)).toEqual(["cancel"]);
@@ -74,6 +77,7 @@ describe("proposalVotes", () => {
     const legacy = (status: string, approvals: string[]): Proposal => ({
       ...proposal(status, approvals),
       voting: { kind: "unknown" },
+      batch: null,
     });
     expect(proposalVotes(legacy("active", []), multisig, VAULT)).toEqual(["approve", "reject"]);
     expect(proposalVotes(legacy("active", [VAULT]), multisig, VAULT)).toEqual(["reject"]);
@@ -119,6 +123,7 @@ describe("waitsOnVault", () => {
     const locked: Proposal = {
       ...proposal("approved", [VAULT, BOB]),
       voting: { kind: "known", rejected: [], executable: false },
+      batch: null,
     };
 
     expect(waitsOnVault(proposal("active", [VAULT]), multisig, VAULT)).toBe(false);
