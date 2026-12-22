@@ -21,7 +21,8 @@ pub const IMPLEMENTATION_DISCRIMINATOR: [u8; 8] = [65, 167, 68, 231, 67, 72, 161
 pub const CIRCUIT_DISCRIMINATOR: [u8; 8] = [252, 216, 191, 73, 36, 199, 146, 222];
 
 const MAX_ORGANIZATION_NAME: usize = 64;
-const INDEX_LISTS_OFFSET: usize = DISCRIMINATOR_LEN + size_of::<VersionIndexV1>();
+/// The `u32` byte length of the lists stands before them.
+const INDEX_LISTS_OFFSET: usize = DISCRIMINATOR_LEN + size_of::<VersionIndexV1>() + size_of::<PodU32>();
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -54,7 +55,6 @@ struct VersionIndexV1 {
     has_head: PodBool,
     head: SemverV1,
     version_count: PodU32,
-    approved_count: PodU32,
     deprecated: PodBool,
     replaced_by: Address,
     end_of_life: PodU64,
@@ -159,21 +159,19 @@ impl From<&VersionEntryV1> for VersionEntry {
 }
 
 impl<'a> IndexView<'a> {
-    /// The counts delimit versions and approvals. Only an implementation can hold pins.
+    /// Only an implementation holds pins after its versions. Any other kind holds approvals there.
     pub fn parse(data: &'a [u8]) -> Result<Self, RegistryError> {
         let fixed: &VersionIndexV1 = fixed(data, &INDEX_DISCRIMINATOR)?;
         let lists = data.get(INDEX_LISTS_OFFSET..).ok_or(RegistryError::WrongAccount)?;
-        let count = |value: PodU32| usize::try_from(value.get()).map_err(|_| RegistryError::WrongAccount);
-        let versions_len =
-            count(fixed.version_count)?.checked_mul(size_of::<VersionEntryV1>()).ok_or(RegistryError::WrongAccount)?;
-        let approved_len =
-            count(fixed.approved_count)?.checked_mul(size_of::<Address>()).ok_or(RegistryError::WrongAccount)?;
+        let versions_len = usize::try_from(fixed.version_count.get())
+            .ok()
+            .and_then(|count| count.checked_mul(size_of::<VersionEntryV1>()))
+            .ok_or(RegistryError::WrongAccount)?;
         let (versions, rest) = lists.split_at_checked(versions_len).ok_or(RegistryError::WrongAccount)?;
-        let (approved, pins) = rest.split_at_checked(approved_len).ok_or(RegistryError::WrongAccount)?;
-
-        if !pins.is_empty() && fixed.kind != u8::from(DocumentKind::Implementation) {
-            return Err(RegistryError::WrongAccount);
-        }
+        let (approved, pins): (&[u8], &[u8]) = match fixed.kind == u8::from(DocumentKind::Implementation) {
+            true => (&[], rest),
+            false => (rest, &[]),
+        };
 
         Ok(Self {
             fixed,
@@ -278,7 +276,7 @@ mod tests {
         assert_eq!(core::mem::offset_of!(RegistryConfigV1, pause_authority), 33);
         assert_eq!(core::mem::offset_of!(RegistryConfigV1, pause_admin), 65);
         assert_eq!(size_of::<OrganizationV1>(), 129);
-        assert_eq!(size_of::<VersionIndexV1>(), 219);
+        assert_eq!(size_of::<VersionIndexV1>(), 215);
         assert_eq!(size_of::<VersionEntryV1>(), 17);
     }
 }

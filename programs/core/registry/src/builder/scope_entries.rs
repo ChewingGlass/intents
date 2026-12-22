@@ -24,7 +24,7 @@ use intents_spec::wire::DocumentKind;
 use intents_spec::InputV1;
 use pinocchio::account::AccountView;
 
-use crate::builder::accounts::{index_address, organization_address, version_address, IndexAccount};
+use crate::builder::accounts::{index_address, index_lists, organization_address, read_index, version_address};
 use crate::builder::refusal::{Refusal, Stop};
 use crate::state::semver;
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
@@ -232,8 +232,8 @@ fn implements_version(id: &intents_spec::wire::DocumentIdV1) -> SemverV1 {
 }
 
 fn interface_version(build: &mut Build<'_>, limited: &LimitedEntry<'_>) -> core::result::Result<Address, Stop> {
-    let index = IndexAccount::read(limited.interface_index).ok_or(Refusal::NoDocument)?;
-    let index = index.index()?;
+    let index = read_index(limited.interface_index).ok_or(Refusal::NoDocument)?;
+    let index = index_lists(&index)?;
     let released = index.resolve_caret(&limited.lowest).ok_or(Refusal::VersionNotLive)?;
 
     version_address(

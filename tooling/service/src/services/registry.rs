@@ -329,6 +329,12 @@ mod tests {
     /// entry for each version, oldest first. Each version is `(version, removed)`.
     fn index(head: Option<SemverV1>, versions: &[(SemverV1, bool)]) -> Vec<u8> {
         let semver_bytes = |version: SemverV1| [version.major.0, version.minor.0, version.patch.0].concat();
+        let entries: Vec<u8> = versions
+            .iter()
+            .flat_map(|(version, removed)| {
+                [semver_bytes(*version), 7u64.to_le_bytes().to_vec(), vec![1, u8::from(*removed), 1]].concat()
+            })
+            .collect();
         let fixed = [
             &INDEX_DISCRIMINATOR[..],
             &[u8::from(DocumentKind::Interface)],
@@ -336,15 +342,12 @@ mod tests {
             &[0, u8::from(head.is_some())],
             &semver_bytes(head.unwrap_or(semver(0, 0, 0))),
             &u32::try_from(versions.len()).unwrap().to_le_bytes(),
-            &0u32.to_le_bytes(),
             &[0; 1 + 32 + 8 + 1],
+            &u32::try_from(entries.len()).unwrap().to_le_bytes(),
         ]
         .concat();
-        let entries = versions.iter().flat_map(|(version, removed)| {
-            [semver_bytes(*version), 7u64.to_le_bytes().to_vec(), vec![1, u8::from(*removed), 1]].concat()
-        });
 
-        fixed.into_iter().chain(entries).collect()
+        [fixed, entries].concat()
     }
 
     fn resolve(data: &[u8], range: &str) -> Result<String, &'static str> {
@@ -387,11 +390,11 @@ mod tests {
         assert!(released(&IndexView::parse(&data).unwrap()).is_none());
     }
 
-    /// The paused flag is the last byte of the fixed part. A paused index plans no version.
+    /// The paused flag is the last byte of the header. A paused index plans no version.
     #[test]
     fn a_paused_index_plans_no_version() {
         let mut data = index(Some(semver(1, 0, 0)), &[(semver(1, 0, 0), false)]);
-        let paused_at = INDEX_DISCRIMINATOR.len() + 218;
+        let paused_at = INDEX_DISCRIMINATOR.len() + 214;
         data[paused_at] = 1;
 
         assert!(IndexView::parse(&data).unwrap().paused());

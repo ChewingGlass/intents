@@ -1,7 +1,8 @@
 use anchor_lang::prelude::*;
+use intents_spec::wire::DocumentKind;
 
 use crate::error::RegistryError;
-use crate::state::index::{self, InterfaceIndex};
+use crate::state::index::IndexAccount;
 use crate::state::organization::OrganizationV1;
 use crate::state::wire::PodBool;
 
@@ -9,12 +10,12 @@ use crate::state::wire::PodBool;
 /// which resolves an authority of `Address::default()`.
 #[derive(Accounts)]
 pub struct UpdateApprovals {
-    #[account(address = index.approve_authority(&organization)? @ RegistryError::WrongAuthority)]
+    #[account(address = index.approve_authority(&organization) @ RegistryError::WrongAuthority)]
     pub authority: Signer,
-    #[account(address = index.header()?.organization @ RegistryError::WrongAccount)]
+    #[account(address = index.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,
-    #[account(mut)]
-    pub index: InterfaceIndex,
+    #[account(mut, constraint = index.kind()? == DocumentKind::Interface @ RegistryError::WrongIndexKind)]
+    pub index: IndexAccount,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -26,13 +27,12 @@ pub enum ApprovalUpdate {
 }
 
 pub fn update_approvals(ctx: &mut Context<UpdateApprovals>, update: ApprovalUpdate) -> Result<()> {
-    let mut view = *ctx.accounts.index.account();
-    let mut header = index::header_mut(&mut view)?;
+    let index = &mut ctx.accounts.index;
 
     match update {
-        ApprovalUpdate::SetApproveAuthority(new_authority) => header.approve_authority = new_authority,
+        ApprovalUpdate::SetApproveAuthority(new_authority) => index.approve_authority = new_authority,
         ApprovalUpdate::SetApprovalPolicy(approve_new_versions) => {
-            header.approve_new_versions = PodBool::from(approve_new_versions);
+            index.approve_new_versions = PodBool::from(approve_new_versions);
         }
     }
 

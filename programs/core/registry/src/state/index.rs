@@ -7,16 +7,14 @@
 
 use anchor_lang::prelude::*;
 use bytemuck::{bytes_of, Pod, Zeroable};
-use intents_spec::account_fixed;
 use intents_spec::builder::pin::{BuilderPin, BuilderPinV1};
 use intents_spec::wire::DocumentKind;
-use pinocchio::account::{Ref, RefMut};
 
 use crate::error::RegistryError;
+use crate::state::compare_versions;
 use crate::state::organization::OrganizationV1;
-use crate::state::validated::{Layout, Validated};
+use crate::state::tail::{insert, shrink, TailAccount};
 use crate::state::wire::{PodBool, PodU32, PodU64, SemverV1};
-use crate::state::{compare_versions, owned_data, owned_fixed_mut};
 
 #[account]
 pub struct VersionIndexV1 {
@@ -34,7 +32,6 @@ pub struct VersionIndexV1 {
     pub has_head: PodBool,
     pub head: SemverV1,
     pub version_count: PodU32,
-    pub approved_count: PodU32,
     /// A deprecated document still plans. Readers warn its callers and name the replacement.
     pub deprecated: PodBool,
     /// The index of the document that replaces this one, of the same kind, or zero.
@@ -50,6 +47,27 @@ impl VersionIndexV1 {
     pub fn new(kind: DocumentKind, organization: Address, name_hash: [u8; 32], update_authority: Address) -> Self {
         Self { kind: kind.into(), organization, name_hash, update_authority, ..Self::zeroed() }
     }
+
+    pub fn kind(&self) -> Result<DocumentKind> {
+        DocumentKind::try_from(self.kind).map_err(|_| RegistryError::WrongAccount.into())
+    }
+
+    /// `organization` must be the index's own. It resolves a stored `Address::default()`.
+    pub fn update_authority(&self, organization: &OrganizationV1) -> Address {
+        *organization.resolve(&self.update_authority)
+    }
+
+    /// `organization` must be the index's own. It resolves a stored `Address::default()`.
+    pub fn approve_authority(&self, organization: &OrganizationV1) -> Address {
+        *organization.resolve(&self.approve_authority)
+    }
+
+    fn versions_len(&self) -> Result<usize> {
+        usize::try_from(self.version_count.get())
+            .ok()
+            .and_then(|count| count.checked_mul(ENTRY_LEN))
+            .ok_or(ProgramError::ArithmeticOverflow)
+    }
 }
 
 #[repr(C)]
@@ -63,10 +81,10 @@ pub struct VersionEntryV1 {
     pub tier: u8,
 }
 
-/// The discriminator and the fixed part.
-pub const FIXED_LEN: usize = 8 + core::mem::size_of::<VersionIndexV1>();
+/// The tail holds the versions, then an interface's approvals or an implementation's builder pins.
+pub type IndexAccount = TailAccount<VersionIndexV1>;
+
 pub const ENTRY_LEN: usize = core::mem::size_of::<VersionEntryV1>();
-const APPROVED_LEN: usize = core::mem::size_of::<Address>();
 
 /// A version index read in place.
 #[derive(Clone, Copy)]
@@ -78,16 +96,17 @@ pub struct Index<'a> {
 }
 
 impl<'a> Index<'a> {
-    /// The counts delimit the versions and approvals. An implementation can hold pins after them.
-    pub fn parse(data: &'a [u8]) -> Result<Self> {
-        let header: &VersionIndexV1 = account_fixed(data).ok_or(RegistryError::WrongAccount)?;
-        let versions_end = approved_offset(header.version_count.get(), 0)?;
-        let end = approved_offset(header.version_count.get(), header.approved_count.get())?;
+    pub fn of(account: &'a IndexAccount) -> Result<Self> {
+        Self::new(account, account.as_slice())
+    }
 
-        let versions = data.get(FIXED_LEN..versions_end).ok_or(RegistryError::WrongAccount)?;
-        let approved = data.get(versions_end..end).ok_or(RegistryError::WrongAccount)?;
-        let pins = data.get(end..).ok_or(RegistryError::WrongAccount)?;
-        require!(pins.is_empty() || header.kind == u8::from(DocumentKind::Implementation), RegistryError::WrongAccount);
+    /// Only an implementation holds pins after its versions. Any other kind holds approvals there.
+    pub fn new(header: &'a VersionIndexV1, tail: &'a [u8]) -> Result<Self> {
+        let (versions, rest) = tail.split_at_checked(header.versions_len()?).ok_or(RegistryError::WrongAccount)?;
+        let (approved, pins): (&[u8], &[u8]) = match header.kind == u8::from(DocumentKind::Implementation) {
+            true => (&[], rest),
+            false => (rest, &[]),
+        };
 
         Ok(Self {
             header,
@@ -101,10 +120,6 @@ impl<'a> Index<'a> {
         let version = bytemuck::cast(*version);
 
         self.pins.iter().find(|pin| *pin.version() == version).map(BuilderPinV1::pin)
-    }
-
-    pub fn kind(&self) -> Result<DocumentKind> {
-        DocumentKind::try_from(self.header.kind).map_err(|_| RegistryError::WrongAccount.into())
     }
 
     /// The position of `version`, or the position where it belongs.
@@ -178,282 +193,98 @@ pub struct Neighbours<'a> {
     pub higher: Option<&'a VersionEntryV1>,
 }
 
-pub fn load(view: &AccountView) -> Result<Ref<'_, [u8]>> {
-    owned_data(view, VersionIndexV1::DISCRIMINATOR)
-}
-
-impl Layout for VersionIndexV1 {
-    fn check(data: &[u8]) -> Result<()> {
-        Index::parse(data).map(drop)
-    }
-}
-
-pub type IndexAccount = Validated<VersionIndexV1>;
-pub type InterfaceIndex = Validated<InterfaceIndexV1>;
-pub type ImplementationIndex = Validated<ImplementationIndexV1>;
-
-/// A `VersionIndexV1` that loads only when its kind is `DocumentKind::Interface`.
-pub struct InterfaceIndexV1;
-
-/// A `VersionIndexV1` that loads only when its kind is `DocumentKind::Implementation`.
-pub struct ImplementationIndexV1;
-
-/// The layouts that a version index loads as. Each one reads the same bytes.
-pub trait IndexLayout: Layout {}
-
-impl IndexLayout for VersionIndexV1 {}
-
-macro_rules! index_of_kind {
-    ($($layout:ty => $kind:expr),*) => {$(
-        impl Discriminator for $layout {
-            const DISCRIMINATOR: &'static [u8] = VersionIndexV1::DISCRIMINATOR;
-        }
-
-        impl Layout for $layout {
-            fn check(data: &[u8]) -> Result<()> {
-                require!(Index::parse(data)?.kind()? == $kind, RegistryError::WrongIndexKind);
-
-                Ok(())
-            }
-        }
-
-        impl IndexLayout for $layout {}
-    )*};
-}
-
-index_of_kind!(InterfaceIndexV1 => DocumentKind::Interface, ImplementationIndexV1 => DocumentKind::Implementation);
-
-impl<T: IndexLayout> Validated<T> {
-    /// The fixed part, for one read.
-    pub fn header(&self) -> Result<Ref<'_, VersionIndexV1>> {
-        Ref::try_map(self.data()?, |data| account_fixed(data).ok_or(())).map_err(|_| RegistryError::WrongAccount.into())
-    }
-
-    pub fn kind(&self) -> Result<DocumentKind> {
-        DocumentKind::try_from(self.header()?.kind).map_err(|_| RegistryError::WrongAccount.into())
-    }
-
-    /// `organization` must be the index's own. It resolves a stored `Address::default()`.
-    pub fn update_authority(&self, organization: &OrganizationV1) -> Result<Address> {
-        Ok(*organization.resolve(&self.header()?.update_authority))
-    }
-
-    /// `organization` must be the index's own. It resolves a stored `Address::default()`.
-    pub fn approve_authority(&self, organization: &OrganizationV1) -> Result<Address> {
-        Ok(*organization.resolve(&self.header()?.approve_authority))
-    }
-}
-
-/// The fixed part, after the same checks as `Index::parse`.
-pub fn header_mut(view: &mut AccountView) -> Result<RefMut<'_, VersionIndexV1>> {
-    Index::parse(&load(view)?)?;
-
-    header_during_change(view)
-}
-
 /// Adds `entry` in version order. `payer` funds the 17 bytes that the account grows by.
-pub fn insert_version(view: &mut AccountView, payer: &AccountView, entry: VersionEntryV1) -> Result<()> {
-    let placement = {
-        let data = load(view)?;
-        let index = Index::parse(&data)?;
-        let position = index.find(&entry.version).err().ok_or(RegistryError::AlreadyPublished)?;
+pub fn insert_version(account: &mut IndexAccount, payer: &Signer, entry: VersionEntryV1) -> Result<()> {
+    let position = Index::of(account)?.find(&entry.version).err().ok_or(RegistryError::AlreadyPublished)?;
+    let offset = position.checked_mul(ENTRY_LEN).ok_or(ProgramError::ArithmeticOverflow)?;
+    let version_count = account.version_count.get().checked_add(1).ok_or(ProgramError::ArithmeticOverflow)?;
 
-        Placement { position, len: data.len() }
-    };
-
-    let grown = placement.len.checked_add(ENTRY_LEN).ok_or(ProgramError::ArithmeticOverflow)?;
-    anchor_lang::realloc_account(view, grown, payer, true)?;
-
-    let start = entry_offset(placement.position)?;
-    let mut data = view.try_borrow_mut()?;
-    data.get_mut(start..grown).ok_or(RegistryError::WrongAccount)?.rotate_right(ENTRY_LEN);
-    data.get_mut(start..)
-        .and_then(|rest| rest.get_mut(..ENTRY_LEN))
-        .ok_or(RegistryError::WrongAccount)?
-        .copy_from_slice(bytes_of(&entry));
-
-    drop(data);
-
-    let mut header = header_during_change(view)?;
-    header.version_count = add(header.version_count, 1)?;
+    insert(account, offset, bytes_of(&entry), payer)?;
+    account.version_count = PodU32::from(version_count);
 
     Ok(())
 }
 
-/// Marks the entry at `position` removed and no longer approved. The entry keeps its place.
-pub fn mark_removed(view: &mut AccountView, position: usize) -> Result<()> {
-    let mut entry = entry_mut(view, position)?;
-    entry.removed = PodBool::from(true);
-    entry.approved = PodBool::from(false);
+/// The entry of `version`, which the index lists and which is not removed.
+pub fn live_entry_mut<'a>(account: &'a mut IndexAccount, version: &SemverV1) -> Result<&'a mut VersionEntryV1> {
+    let index = Index::of(account)?;
+    index.live_entry(version)?;
+    let position = index.find(version).map_err(|_| RegistryError::VersionNotPublished)?;
 
-    Ok(())
-}
-
-/// A removed version cannot be approved, because it has no document.
-pub fn set_version_approved(view: &mut AccountView, version: &SemverV1, approved: bool) -> Result<()> {
-    let position = {
-        let data = load(view)?;
-        let index = Index::parse(&data)?;
-        index.live_entry(version)?;
-
-        index.find(version).map_err(|_| RegistryError::VersionNotPublished)?
-    };
-
-    entry_mut(view, position)?.approved = PodBool::from(approved);
-
-    Ok(())
+    versions_mut(account)?.get_mut(position).ok_or(RegistryError::VersionNotPublished.into())
 }
 
 /// Clears the approved bit of every version. `approve` calls it when it lists the implementation, so
 /// the listing revives no earlier approval.
-pub fn clear_approvals(view: &mut AccountView) -> Result<()> {
-    let count = Index::parse(&load(view)?)?.versions.len();
+pub fn clear_approvals(account: &mut IndexAccount) -> Result<()> {
+    versions_mut(account)?.iter_mut().for_each(|entry| entry.approved = PodBool::from(false));
 
-    (0..count).try_for_each(|position| {
-        entry_mut(view, position)?.approved = PodBool::from(false);
-
-        Ok(())
-    })
+    Ok(())
 }
 
 /// A pin stays with the version across unapproval.
-pub fn set_builder_pin(view: &mut AccountView, payer: &AccountView, record: BuilderPinV1) -> Result<()> {
-    let start = {
-        let data = load(view)?;
-        let index = Index::parse(&data)?;
-        require!(!index.pins.iter().any(|pin| pin.version() == record.version()), RegistryError::BuilderPinExists);
+pub fn push_builder_pin(account: &mut IndexAccount, payer: &Signer, record: BuilderPinV1) -> Result<()> {
+    let pinned = Index::of(account)?.pins.iter().any(|pin| pin.version() == record.version());
+    require!(!pinned, RegistryError::BuilderPinExists);
 
-        data.len()
-    };
-
-    let bytes = bytes_of(&record);
-    let end = start.checked_add(bytes.len()).ok_or(ProgramError::ArithmeticOverflow)?;
-    anchor_lang::realloc_account(view, end, payer, true)?;
-    let mut data = view.try_borrow_mut()?;
-    data.get_mut(start..end).ok_or(RegistryError::WrongAccount)?.copy_from_slice(bytes);
-
-    Ok(())
-}
-
-fn entry_mut(view: &mut AccountView, position: usize) -> Result<RefMut<'_, VersionEntryV1>> {
-    let start = entry_offset(position)?;
-    let end = start.checked_add(ENTRY_LEN).ok_or(ProgramError::ArithmeticOverflow)?;
-
-    RefMut::try_map(view.try_borrow_mut()?, |data| {
-        data.get_mut(start..end).and_then(|bytes| bytemuck::try_from_bytes_mut(bytes).ok()).ok_or(())
-    })
-    .map_err(|_| RegistryError::WrongAccount.into())
+    insert(account, account.len(), bytes_of(&record), payer)
 }
 
 /// Appends an implementation index to an interface's approved list. `payer` funds 32 bytes.
-pub fn push_approved(view: &mut AccountView, payer: &AccountView, implementation_index: &Address) -> Result<()> {
-    let len = {
-        let data = load(view)?;
-        let index = Index::parse(&data)?;
+pub fn push_approved(account: &mut IndexAccount, payer: &Signer, implementation_index: &Address) -> Result<()> {
+    require!(!Index::of(account)?.approves(implementation_index), RegistryError::AlreadyApproved);
 
-        require!(!index.approves(implementation_index), RegistryError::AlreadyApproved);
-
-        data.len()
-    };
-
-    let grown = len.checked_add(APPROVED_LEN).ok_or(ProgramError::ArithmeticOverflow)?;
-    anchor_lang::realloc_account(view, grown, payer, true)?;
-
-    let mut data = view.try_borrow_mut()?;
-    data.get_mut(len..grown).ok_or(RegistryError::WrongAccount)?.copy_from_slice(implementation_index.as_ref());
-    drop(data);
-
-    let mut header = header_during_change(view)?;
-    header.approved_count = add(header.approved_count, 1)?;
-
-    Ok(())
+    insert(account, account.len(), implementation_index.as_ref(), payer)
 }
 
-/// Moves the last approved address into the gap of `implementation_index`, then shrinks. The rent
-/// of the 32 bytes goes to `recipient`.
-pub fn remove_approved(view: &mut AccountView, recipient: &AccountView, implementation_index: &Address) -> Result<()> {
-    let gap = {
-        let data = load(view)?;
-        let index = Index::parse(&data)?;
-        let position = index.approved.iter().position(|approved| approved == implementation_index);
-        let position = position.ok_or(RegistryError::NotApproved)?;
+/// Moves the last approved address into the place of `implementation_index`. The rent of the 32
+/// bytes goes to `recipient`.
+pub fn remove_approved(
+    account: &mut IndexAccount,
+    recipient: &UncheckedAccount,
+    implementation_index: &Address,
+) -> Result<()> {
+    let versions_len = account.versions_len()?;
+    let approved: &mut [Address] = account
+        .as_mut_slice()
+        .get_mut(versions_len..)
+        .and_then(|approved| bytemuck::try_cast_slice_mut(approved).ok())
+        .ok_or(RegistryError::WrongAccount)?;
+    let last = *approved.last().ok_or(RegistryError::NotApproved)?;
+    *approved.iter_mut().find(|approved| *approved == implementation_index).ok_or(RegistryError::NotApproved)? = last;
 
-        Gap { offset: approved_offset(index.header.version_count.get(), u32_from(position)?)?, len: data.len() }
-    };
-
-    let last_start = gap.len.checked_sub(APPROVED_LEN).ok_or(ProgramError::ArithmeticOverflow)?;
-    let mut data = view.try_borrow_mut()?;
-    let last: [u8; APPROVED_LEN] =
-        data.get(last_start..gap.len).and_then(|last| last.try_into().ok()).ok_or(RegistryError::WrongAccount)?;
-    data.get_mut(gap.offset..)
-        .and_then(|rest| rest.get_mut(..APPROVED_LEN))
-        .ok_or(RegistryError::WrongAccount)?
-        .copy_from_slice(&last);
-
-    drop(data);
-
-    let mut header = header_during_change(view)?;
-    header.approved_count = sub(header.approved_count, 1)?;
-    drop(header);
-
-    anchor_lang::realloc_account(view, last_start, recipient, false)
+    shrink(account, core::mem::size_of::<Address>(), recipient)
 }
 
-/// Where a new entry goes, and the account length before the change.
-struct Placement {
-    position: usize,
-    len: usize,
-}
+fn versions_mut(account: &mut IndexAccount) -> Result<&mut [VersionEntryV1]> {
+    let versions_len = account.versions_len()?;
 
-/// The byte offset of the address that `remove_approved` takes out, and the account length.
-struct Gap {
-    offset: usize,
-    len: usize,
-}
-
-fn header_during_change(view: &mut AccountView) -> Result<RefMut<'_, VersionIndexV1>> {
-    owned_fixed_mut(view, VersionIndexV1::DISCRIMINATOR)
-}
-
-fn entry_offset(position: usize) -> Result<usize> {
-    position
-        .checked_mul(ENTRY_LEN)
-        .and_then(|offset| offset.checked_add(FIXED_LEN))
-        .ok_or(ProgramError::ArithmeticOverflow)
-}
-
-fn approved_offset(version_count: u32, approved_position: u32) -> Result<usize> {
-    let versions = usize::try_from(version_count).map_err(|_| ProgramError::ArithmeticOverflow)?;
-    let approved = usize::try_from(approved_position).map_err(|_| ProgramError::ArithmeticOverflow)?;
-
-    approved
-        .checked_mul(APPROVED_LEN)
-        .and_then(|offset| offset.checked_add(entry_offset(versions).ok()?))
-        .ok_or(ProgramError::ArithmeticOverflow)
-}
-
-fn u32_from(value: usize) -> Result<u32> {
-    u32::try_from(value).map_err(|_| ProgramError::ArithmeticOverflow)
-}
-
-fn add(count: PodU32, value: u32) -> Result<PodU32> {
-    count.get().checked_add(value).map(PodU32::from).ok_or(ProgramError::ArithmeticOverflow)
-}
-
-fn sub(count: PodU32, value: u32) -> Result<PodU32> {
-    count.get().checked_sub(value).map(PodU32::from).ok_or(ProgramError::ArithmeticOverflow)
+    account
+        .as_mut_slice()
+        .get_mut(..versions_len)
+        .and_then(|versions| bytemuck::try_cast_slice_mut(versions).ok())
+        .ok_or(RegistryError::WrongAccount.into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::state::spec_address;
+    use crate::state::tail::tail_offset;
+
+    const HEADER_LEN: usize = core::mem::size_of::<VersionIndexV1>();
+
+    fn parse(bytes: &[u8]) -> Result<Index<'_>> {
+        let (header, tail) = bytes.split_at(HEADER_LEN);
+
+        Index::new(bytemuck::from_bytes(header), tail)
+    }
 
     #[test]
     fn layouts_are_pinned() {
-        assert_eq!(core::mem::size_of::<VersionIndexV1>(), 219);
+        assert_eq!(core::mem::size_of::<VersionIndexV1>(), 215);
         assert_eq!(ENTRY_LEN, 17);
-        assert_eq!(FIXED_LEN, 227);
+        assert_eq!(tail_offset::<VersionIndexV1>(), 227);
     }
 
     fn entry(minor: u16, approved: bool) -> VersionEntryV1 {
@@ -467,21 +298,17 @@ mod tests {
     }
 
     fn index_bytes(versions: &[VersionEntryV1], approved: &[Address]) -> Vec<u8> {
-        let count = |len: usize| PodU32::from(u32::try_from(len).unwrap_or(u32::MAX));
-        let header = VersionIndexV1 {
-            version_count: count(versions.len()),
-            approved_count: count(approved.len()),
-            ..VersionIndexV1::zeroed()
-        };
+        let version_count = PodU32::from(u32::try_from(versions.len()).unwrap());
+        let header = VersionIndexV1 { version_count, ..VersionIndexV1::zeroed() };
 
-        [&[0u8; 8][..], bytes_of(&header), bytemuck::cast_slice(versions), bytemuck::cast_slice(approved)].concat()
+        [bytes_of(&header), bytemuck::cast_slice(versions), bytemuck::cast_slice(approved)].concat()
     }
 
     #[test]
     fn reads_both_lists_in_place() {
         let approved = [Address::new_from_array([4; 32])];
         let bytes = index_bytes(&[entry(0, true), entry(2, false)], &approved);
-        let index = Index::parse(&bytes).unwrap();
+        let index = parse(&bytes).unwrap();
 
         assert_eq!(index.versions.len(), 2);
         assert_eq!(index.find(&crate::state::semver(1, 2, 0)), Ok(1));
@@ -492,7 +319,7 @@ mod tests {
 
     fn interface_bytes(policy: bool, approved: &[Address]) -> Vec<u8> {
         let mut bytes = index_bytes(&[], approved);
-        let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[8..FIXED_LEN]);
+        let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
         header.approve_new_versions = PodBool::from(policy);
 
         bytes
@@ -522,8 +349,8 @@ mod tests {
 
         for (policy, list, implementation, tier, expected) in cases {
             let interface = interface_bytes(policy, list);
-            let interface = Index::parse(&interface).unwrap();
-            let implementation = Index::parse(implementation).unwrap();
+            let interface = parse(&interface).unwrap();
+            let implementation = parse(implementation).unwrap();
 
             assert_eq!(interface.policy_approves(&listed, &implementation, tier), expected, "{policy} {tier}");
         }
@@ -536,14 +363,14 @@ mod tests {
         let version = tiered(1, false, false, 1);
         let pin = BuilderPin { program: spec_address(&listed), deployment_slot: 17 };
         let mut bytes = index_bytes(&[unpinned, version], &[]);
-        let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[8..FIXED_LEN]);
+        let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
         header.kind = DocumentKind::Implementation.into();
         let record = BuilderPinV1::new(bytemuck::cast(version.version), pin);
         bytes.extend_from_slice(bytes_of(&record));
 
-        let implementation = Index::parse(&bytes).unwrap();
+        let implementation = parse(&bytes).unwrap();
         let interface = interface_bytes(true, &[listed]);
-        let interface = Index::parse(&interface).unwrap();
+        let interface = parse(&interface).unwrap();
         assert_eq!(implementation.builder_pin(&version.version), Some(pin));
         assert!(!interface.policy_approves(&listed, &implementation, 1));
     }
@@ -553,7 +380,7 @@ mod tests {
         let mut bytes = index_bytes(&[entry(0, true)], &[]);
         bytes.push(0);
 
-        assert!(Index::parse(&bytes).is_err());
-        assert!(Index::parse(&bytes[..FIXED_LEN]).is_err());
+        assert!(parse(&bytes).is_err());
+        assert!(parse(&bytes[..HEADER_LEN]).is_err());
     }
 }

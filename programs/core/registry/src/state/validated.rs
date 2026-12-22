@@ -12,7 +12,8 @@ use anchor_lang::prelude::*;
 use anchor_lang::{AccountClose, AnchorAccount, CpiHandle, CpiHandleMut, ToCpiHandle, ToCpiHandleMut};
 use pinocchio::account::Ref;
 
-use crate::state::{close, owned_data};
+use crate::error::RegistryError;
+use crate::state::close;
 
 /// The layout of an account that `Validated` loads.
 pub trait Layout: Discriminator {
@@ -35,7 +36,13 @@ impl<T: Layout> Validated<T> {
 
     /// The whole account data, discriminator included, for one read.
     pub fn data(&self) -> Result<Ref<'_, [u8]>> {
-        owned_data(&self.view, T::DISCRIMINATOR)
+        // allow-account-check: Anchor has no typed account that releases the data between reads
+        require!(self.view.owned_by(&crate::ID), RegistryError::WrongAccount);
+
+        let data = self.view.try_borrow()?;
+        require!(data.starts_with(T::DISCRIMINATOR), RegistryError::WrongAccount);
+
+        Ok(data)
     }
 }
 
@@ -43,9 +50,10 @@ impl<T: Layout> AnchorAccount for Validated<T> {
     type Data = AccountView;
 
     fn load(view: AccountView) -> Result<Self> {
-        T::check(&owned_data(&view, T::DISCRIMINATOR)?)?;
+        let account = Self { view, layout: PhantomData };
+        T::check(&account.data()?)?;
 
-        Ok(Self { view, layout: PhantomData })
+        Ok(account)
     }
 
     fn account(&self) -> &AccountView {

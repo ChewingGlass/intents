@@ -6,7 +6,9 @@ use anchor_lang::prelude::*;
 use intents_builder::Build;
 use intents_spec::wire::DocumentKind;
 
-use crate::builder::accounts::{index_address, organization_address, push_instruction, IndexAccount};
+use crate::builder::accounts::{
+    index_address, organization_address, push_instruction, read_index, update_approvals_accounts,
+};
 use crate::builder::document_id::DocumentId;
 use crate::builder::refusal::{Refusal, Stop};
 use crate::builder::text::policy_text;
@@ -22,12 +24,11 @@ pub fn set_policy(
     let interface = index_address(build, DocumentKind::Interface, &organization, &id.name_hash())?;
     let views = build.require_accounts(&[interface])?;
 
-    let index = views.first().and_then(IndexAccount::read).ok_or(Refusal::NoDocument)?;
-    let header = index.index()?.header;
+    let index = views.first().and_then(read_index).ok_or(Refusal::NoDocument)?;
 
     build.output_bytes(policy_text(change.approve_new_versions).as_bytes())?;
-    build.output_bytes(policy_text(header.approve_new_versions.get()).as_bytes())?;
-    let accounts = index.update_approvals(authority, &organization);
+    build.output_bytes(policy_text(index.approve_new_versions.get()).as_bytes())?;
+    let accounts = update_approvals_accounts(&index, authority, &organization);
     let update = ApprovalUpdate::SetApprovalPolicy(change.approve_new_versions);
 
     push_instruction(build, &accounts, &crate::instruction::UpdateApprovals { update })

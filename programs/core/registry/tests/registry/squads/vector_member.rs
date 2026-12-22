@@ -10,6 +10,8 @@ use intents_spec::registry::scope::Scope;
 use intents_spec::registry::vector_identity::VectorScope;
 use intents_vector_text::VectorTextError;
 use registry::instruction as ix;
+use registry::state::index::VersionIndexV1;
+use registry::state::tail::tail_offset;
 use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs};
 
 use crate::intents::{Published, VerifyAccounts};
@@ -444,6 +446,9 @@ fn check_direct_refuses_a_builder_without_a_pin() {
     let index = member.squads.organization.index(DocumentKind::Implementation, "squads.v4.execute");
     let mut account = member.squads.svm.get_account(&index).unwrap();
     account.data.truncate(account.data.len() - core::mem::size_of::<BuilderPinV1>());
+    let lists_at = tail_offset::<VersionIndexV1>();
+    let lists_len = u32::try_from(account.data.len() - lists_at).unwrap();
+    account.data[lists_at - 4..lists_at].copy_from_slice(&lists_len.to_le_bytes());
     member.squads.svm.set_account(index, account).unwrap();
 
     let refused = member.vote(Vote::Execute, NEXT_INDEX).unwrap_err();

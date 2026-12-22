@@ -7,6 +7,8 @@ use intents_registry_client::builder_program_data_address;
 use intents_spec::chain::loader::program_data_slot;
 use intents_spec::wire::{DocumentKind, SemverV1};
 use intents_spec::{Implementation, Interface};
+use registry::state::index::{Index, VersionIndexV1};
+use registry::state::tail::tail_offset;
 
 use crate::client::{self, Approval, DeployedBuilder, Publication};
 use crate::intents::spec_address;
@@ -91,9 +93,8 @@ impl Organization {
         let neighbours = match (target.kind, svm.get_account(&index)) {
             (DocumentKind::Interface, Some(account)) => {
                 let stored = registry::state::stored_version(&target.version);
-                let neighbours = registry::state::index::Index::parse(&account.data)
-                    .map_err(|error| failure(error.to_string()))?
-                    .neighbours(&stored);
+                let neighbours =
+                    read_index(&account.data).map_err(|error| failure(error.to_string()))?.neighbours(&stored);
 
                 (neighbour(neighbours.lower), neighbour(neighbours.higher))
             }
@@ -221,4 +222,11 @@ pub fn write_buffer(svm: &mut LiteSVM, writer: &Keypair, document: &[u8]) -> Res
     }
 
     Ok(client::buffer_address(&writer.pubkey(), buffer_id))
+}
+
+/// An index from the bytes of its account.
+pub fn read_index(data: &[u8]) -> anchor_lang::Result<Index<'_>> {
+    let header = intents_spec::account_fixed(data).ok_or(registry::RegistryError::WrongAccount)?;
+
+    Index::new(header, data.get(tail_offset::<VersionIndexV1>()..).unwrap_or_default())
 }

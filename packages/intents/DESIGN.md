@@ -2158,7 +2158,6 @@ pub struct VersionIndexV1 {
     pub has_head: PodBool,
     pub head: SemverV1,
     pub version_count: PodU32,
-    pub approved_count: PodU32,
     pub deprecated: PodBool,
     pub replaced_by: Address,
     pub end_of_life: PodU64,
@@ -2166,7 +2165,8 @@ pub struct VersionIndexV1 {
 ```
 
 1. An index ends with two unbounded lists: its sorted version entries, then the addresses of an
-   interface's approved implementations. Discovery needs no `getProgramAccounts`.
+   interface's approved implementations or an implementation's builder pins. The `u32` byte length of
+   the lists stands before them. Discovery needs no `getProgramAccounts`.
 2. An authority of `Address::default()` means the organization's authority.
 3. A version of an implementation is approved when the interface's list holds the implementation
    and the version's `approved` is set. Only the interface's approve authority changes either. An

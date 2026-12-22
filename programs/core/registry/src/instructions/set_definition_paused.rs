@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 
 use crate::error::RegistryError;
 use crate::state::config::RegistryConfigV1;
-use crate::state::index::{self, IndexAccount};
+use crate::state::index::IndexAccount;
 use crate::state::wire::PodBool;
 use crate::state::CONFIG_SEED;
 
@@ -27,8 +27,7 @@ pub struct SetDefinitionPaused {
 }
 
 pub fn set_definition_paused(ctx: &mut Context<SetDefinitionPaused>, paused: bool) -> Result<()> {
-    let mut view = *ctx.accounts.index.account();
-    index::header_mut(&mut view)?.paused = PodBool::from(paused);
+    ctx.accounts.index.paused = PodBool::from(paused);
 
     Ok(())
 }

@@ -172,7 +172,7 @@ fn refuses_payer_registry_and_implementation_accounts_that_do_not_fit_the_intent
     swapped_versions.swap(2, 3);
     let cases = [
         (other_recipient, RegistryError::WrongRecipeAccount.into()),
-        (swapped_indexes, RegistryError::WrongIndexKind.into()),
+        (swapped_indexes, RegistryError::WrongAccount.into()),
         (swapped_versions, ProgramError::InvalidAccountData),
     ];
     for (changed, error) in cases {

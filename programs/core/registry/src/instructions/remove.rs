@@ -4,7 +4,7 @@ use super::VersionArgs;
 use crate::error::RegistryError;
 use crate::state::index::{self, Index, IndexAccount};
 use crate::state::organization::OrganizationV1;
-use crate::state::wire::SemverV1;
+use crate::state::wire::{PodBool, SemverV1};
 use crate::state::{close, spec_address, stored_version, version};
 
 /// Revokes a version: closes its account, which returns its rent to `recipient`, and marks its entry
@@ -16,9 +16,9 @@ use crate::state::{close, spec_address, stored_version, version};
 // warning.
 #[instruction(_args: VersionArgs)]
 pub struct Remove {
-    #[account(address = index.update_authority(&organization)? @ RegistryError::WrongAuthority)]
+    #[account(address = index.update_authority(&organization) @ RegistryError::WrongAuthority)]
     pub authority: Signer,
-    #[account(address = index.header()?.organization @ RegistryError::WrongAccount)]
+    #[account(address = index.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,
     #[account(mut, constraint = removable(&index, &_args.semver())? @ RegistryError::RemovesHead)]
     pub index: IndexAccount,
@@ -29,33 +29,26 @@ pub struct Remove {
 }
 
 pub fn remove(ctx: &mut Context<Remove>, args: VersionArgs) -> Result<()> {
-    let accounts = &ctx.accounts;
-    let position =
-        Index::parse(&accounts.index.data()?)?.find(&args.semver()).map_err(|_| RegistryError::VersionNotPublished)?;
+    let accounts = &mut ctx.accounts;
+    let entry = index::live_entry_mut(&mut accounts.index, &args.semver())?;
+    entry.removed = PodBool::from(true);
+    entry.approved = PodBool::from(false);
 
-    let mut index_view = *accounts.index.account();
-    let mut version_view = *accounts.version.account();
-    let mut recipient = *accounts.recipient.account();
-    index::mark_removed(&mut index_view, position)?;
-
-    close(&mut version_view, &mut recipient)
+    close(&mut accounts.version.account().clone(), &mut accounts.recipient.account().clone())
 }
 
 /// A version is removable when it is live and is not the head.
 fn removable(index: &IndexAccount, version: &SemverV1) -> Result<bool> {
-    let data = index.data()?;
-    let index = Index::parse(&data)?;
-    index.live_entry(version)?;
+    Index::of(index)?.live_entry(version)?;
 
-    Ok(!(index.header.has_head.get() && index.header.head == *version))
+    Ok(!(index.has_head.get() && index.head == *version))
 }
 
 /// The version account holds the document of `version`, of the index's kind and id.
 fn holds_version(index: &IndexAccount, account: &UncheckedAccount, version: &SemverV1) -> Result<bool> {
-    let header = index.header()?;
     let id = version::held_id(account, index.kind()?)?;
 
-    Ok(id.publisher == spec_address(&header.organization)
-        && id.name_hash == header.name_hash
+    Ok(id.publisher == spec_address(&index.organization)
+        && id.name_hash == index.name_hash
         && stored_version(&id.version) == *version)
 }

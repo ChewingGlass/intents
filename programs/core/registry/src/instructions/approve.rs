@@ -5,22 +5,23 @@ use anchor_lang::prelude::*;
 
 use super::VersionArgs;
 use crate::error::RegistryError;
-use crate::state::index::{self, ImplementationIndex, Index, InterfaceIndex};
+use crate::state::index::{self, Index, IndexAccount};
 use crate::state::organization::OrganizationV1;
+use crate::state::wire::PodBool;
 
 /// `organization` is the interface's, which resolves an approve authority of `Address::default()`.
 #[derive(Accounts)]
 pub struct Approve {
     #[account(mut)]
     pub payer: Signer,
-    #[account(address = interface_index.approve_authority(&organization)? @ RegistryError::WrongAuthority)]
+    #[account(address = interface_index.approve_authority(&organization) @ RegistryError::WrongAuthority)]
     pub authority: Signer,
-    #[account(address = interface_index.header()?.organization @ RegistryError::WrongAccount)]
+    #[account(address = interface_index.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,
-    #[account(mut, address = implementation_index.header()?.interface @ RegistryError::WrongAccount)]
-    pub interface_index: InterfaceIndex,
+    #[account(mut, address = implementation_index.interface @ RegistryError::WrongAccount)]
+    pub interface_index: IndexAccount,
     #[account(mut)]
-    pub implementation_index: ImplementationIndex,
+    pub implementation_index: IndexAccount,
     pub system_program: Program<System>,
 }
 
@@ -28,19 +29,16 @@ pub struct Approve {
 /// first clears the approved bit of every version, so it revives no earlier approval (F10). An
 /// approval that changes nothing fails.
 pub fn approve(ctx: &mut Context<Approve>, args: VersionArgs) -> Result<()> {
-    let accounts = &ctx.accounts;
-    let version = args.semver();
-    let listed = Index::parse(&accounts.interface_index.data()?)?.approves(accounts.implementation_index.address());
-    let mut implementation_view = *accounts.implementation_index.account();
+    let Approve { payer, interface_index, implementation_index, .. } = &mut ctx.accounts;
 
-    if listed {
-        let entry = *Index::parse(&accounts.implementation_index.data()?)?.live_entry(&version)?;
-        require!(!entry.approved.get(), RegistryError::AlreadyApproved);
-    } else {
-        let mut interface_view = *accounts.interface_index.account();
-        index::push_approved(&mut interface_view, accounts.payer.account(), accounts.implementation_index.address())?;
-        index::clear_approvals(&mut implementation_view)?;
+    if !Index::of(interface_index)?.approves(implementation_index.address()) {
+        index::push_approved(interface_index, payer, implementation_index.address())?;
+        index::clear_approvals(implementation_index)?;
     }
 
-    index::set_version_approved(&mut implementation_view, &version, true)
+    let entry = index::live_entry_mut(implementation_index, &args.semver())?;
+    require!(!entry.approved.get(), RegistryError::AlreadyApproved);
+    entry.approved = PodBool::from(true);
+
+    Ok(())
 }

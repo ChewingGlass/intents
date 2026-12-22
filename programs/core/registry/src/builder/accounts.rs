@@ -2,16 +2,16 @@
 //! the organization and the index at those addresses. The planner passes an empty account where none
 //! exists, so an account that the registry does not own reads as absent.
 
-use crate::state::index::{Index, VersionIndexV1};
+use crate::state::index::{Index, IndexAccount};
 use crate::state::organization::OrganizationV1;
 use crate::state::version::version_id;
 use crate::state::wire::SemverV1;
-use crate::state::{owned_data, INDEX_SEED, ORGANIZATION_SEED};
+use crate::state::{INDEX_SEED, ORGANIZATION_SEED};
 use anchor_lang::prelude::{Account, Address, ProgramError};
 use anchor_lang::{wincode, AnchorAccount, AnchorSerialize, Discriminator, BORSH_CONFIG};
 use intents_builder::{Build, Meta};
 use intents_spec::wire::DocumentKind;
-use pinocchio::account::{AccountView, Ref};
+use pinocchio::account::AccountView;
 
 use crate::builder::document_id::DocumentId;
 use crate::builder::refusal::{Refusal, Stop};
@@ -69,55 +69,42 @@ pub fn read_organization(view: &AccountView) -> Result<Account<OrganizationV1>, 
     Account::load(*view).map_err(|_| Refusal::NoOrganization.into())
 }
 
-pub struct IndexAccount<'a> {
-    pub view: &'a AccountView,
-    data: Ref<'a, [u8]>,
+/// `None` when no index is at the address.
+pub fn read_index(view: &AccountView) -> Option<IndexAccount> {
+    let account = IndexAccount::load(*view).ok()?;
+    Index::of(&account).ok()?;
+
+    Some(account)
 }
 
-impl<'a> IndexAccount<'a> {
-    /// `None` when no index is at the address.
-    pub fn read(view: &'a AccountView) -> Option<Self> {
-        let data = owned_data(view, VersionIndexV1::DISCRIMINATOR).ok()?;
-        Index::parse(&data).ok()?;
+pub fn index_lists(account: &IndexAccount) -> Result<Index<'_>, Stop> {
+    Index::of(account).map_err(|_| Refusal::NoDocument.into())
+}
 
-        Some(Self { view, data })
-    }
-
-    pub fn address(&self) -> &'a Address {
-        self.view.address()
-    }
-
-    pub fn index(&self) -> Result<Index<'_>, Stop> {
-        Index::parse(&self.data).map_err(|_| Refusal::NoDocument.into())
-    }
-
-    /// The accounts of `update_approvals` on this index of `organization`.
-    pub fn update_approvals(&self, authority: &Address, organization: &Address) -> [Meta; 3] {
-        [Meta::signer(authority), Meta::readonly(organization), Meta::writable(self.address())]
-    }
+/// The accounts of `update_approvals` on `index`, an index of `organization`.
+pub fn update_approvals_accounts(index: &IndexAccount, authority: &Address, organization: &Address) -> [Meta; 3] {
+    [Meta::signer(authority), Meta::readonly(organization), Meta::writable(index.address())]
 }
 
 /// The one index that an organization holds under a name, whatever its kind.
-pub struct Located<'a> {
+pub struct Located {
     pub kind: DocumentKind,
     pub organization: Account<OrganizationV1>,
-    pub index: IndexAccount<'a>,
+    pub index: IndexAccount,
 }
 
-impl<'a> Located<'a> {
+impl Located {
     /// An organization can hold an interface and an implementation of one name, and the id cannot
     /// say which, so that name is refused.
-    pub fn find(build: &mut Build<'a>, id: &DocumentId<'_>) -> Result<Self, Stop> {
+    pub fn find(build: &mut Build<'_>, id: &DocumentId<'_>) -> Result<Self, Stop> {
         let organization = organization_address(build, id.organization)?;
         let name_hash = id.name_hash();
         let [interface, implementation, circuit] =
             KINDS.map(|kind| index_address(build, kind, &organization, &name_hash));
         let views = build.require_accounts(&[organization, interface?, implementation?, circuit?])?;
         let [organization, indexes @ ..] = views else { return Err(Refusal::NoOrganization.into()) };
-        let mut found = KINDS
-            .into_iter()
-            .zip(indexes)
-            .filter_map(|(kind, view)| IndexAccount::read(view).map(|index| (kind, index)));
+        let mut found =
+            KINDS.into_iter().zip(indexes).filter_map(|(kind, view)| read_index(view).map(|index| (kind, index)));
 
         match (found.next(), found.next()) {
             (Some((kind, index)), None) => Ok(Self { kind, organization: read_organization(organization)?, index }),

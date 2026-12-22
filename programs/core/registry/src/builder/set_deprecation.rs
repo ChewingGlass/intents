@@ -45,7 +45,7 @@ pub fn set_deprecation(
 
 /// The replacement's index, of the located document's kind. `update_index` checks its kind and its
 /// interface.
-fn replacement_index(build: &mut Build<'_>, located: &Located<'_>, text: &[u8]) -> core::result::Result<Address, Stop> {
+fn replacement_index(build: &mut Build<'_>, located: &Located, text: &[u8]) -> core::result::Result<Address, Stop> {
     let id = DocumentId::unversioned(text)?;
     let organization = organization_address(build, id.organization)?;
 

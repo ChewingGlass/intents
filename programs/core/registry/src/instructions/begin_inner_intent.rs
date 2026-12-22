@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 
 use crate::error::RegistryError;
 use crate::intent_args::{AccountCount, EncodedNestedIntents, LabelHints};
-use crate::state::index::{ImplementationIndex, InterfaceIndex};
+use crate::state::index::IndexAccount;
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::verify::{self, SegmentLayout, UncheckedOutputs};
 
@@ -14,9 +14,9 @@ pub struct BeginInnerIntent {
     pub fee_payer: Signer,
     /// Address only. The intent names it as the rent payer.
     pub rent_payer: UncheckedAccount,
-    #[account(address = implementation_index.header()?.interface @ RegistryError::WrongAccount)]
-    pub interface_index: InterfaceIndex,
-    pub implementation_index: ImplementationIndex,
+    #[account(address = implementation_index.interface @ RegistryError::WrongAccount)]
+    pub interface_index: IndexAccount,
+    pub implementation_index: IndexAccount,
     pub interface_version: InterfaceVersion,
     pub implementation_version: ImplementationVersion,
     #[account(mut)]
@@ -29,8 +29,8 @@ impl BeginInnerIntent {
     /// implementation version.
     pub fn versions(&self) -> [&AccountView; 4] {
         [
-            &self.interface_index,
-            &self.implementation_index,
+            self.interface_index.account(),
+            self.implementation_index.account(),
             self.interface_version.account(),
             self.implementation_version.account(),
         ]

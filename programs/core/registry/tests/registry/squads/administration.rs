@@ -6,7 +6,6 @@
 use anchor_v2_testing::Signer;
 use intents_spec::wire::DocumentKind;
 use intents_squads::{EXECUTE, INITIATE, VOTE};
-use registry::state::index::Index;
 use registry::state::semver;
 
 use super::*;
@@ -14,6 +13,7 @@ use crate::administration::{
     administration_documents, bpf_upgrade_document, publish_administration, BPF_UPGRADE, OPERATIONS,
 };
 use crate::client::IndexChange;
+use crate::fixture::read_index;
 use crate::svm::send_plan;
 use crate::upgrade::publish_program_documents;
 
@@ -67,7 +67,7 @@ fn approves_next_version(setup: &Setup) -> bool {
     let index = setup.organization.index(DocumentKind::Implementation, BPF_UPGRADE);
     let data = setup.svm.get_account(&index).map(|account| account.data).unwrap_or_default();
 
-    Index::parse(&data).is_ok_and(|index| index.entry(&semver(2, 2, 0)).is_some_and(|entry| entry.approved.get()))
+    read_index(&data).is_ok_and(|index| index.entry(&semver(2, 2, 0)).is_some_and(|entry| entry.approved.get()))
 }
 
 #[test]

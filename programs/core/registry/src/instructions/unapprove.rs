@@ -1,21 +1,23 @@
 use anchor_lang::prelude::*;
+use intents_spec::wire::DocumentKind;
 
 use super::VersionArgs;
 use crate::error::RegistryError;
-use crate::state::index::{self, ImplementationIndex, InterfaceIndex};
+use crate::state::index::{self, IndexAccount};
 use crate::state::organization::OrganizationV1;
+use crate::state::wire::PodBool;
 
 /// The rent of a removed list entry goes to `recipient`. An unlisting reads the implementation
 /// index only as a key in the interface's list, so the approve authority can unlist an
 /// implementation whose index no longer parses.
 #[derive(Accounts)]
 pub struct Unapprove {
-    #[account(address = interface_index.approve_authority(&organization)? @ RegistryError::WrongAuthority)]
+    #[account(address = interface_index.approve_authority(&organization) @ RegistryError::WrongAuthority)]
     pub authority: Signer,
-    #[account(address = interface_index.header()?.organization @ RegistryError::WrongAccount)]
+    #[account(address = interface_index.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,
-    #[account(mut)]
-    pub interface_index: InterfaceIndex,
+    #[account(mut, constraint = interface_index.kind()? == DocumentKind::Interface @ RegistryError::WrongIndexKind)]
+    pub interface_index: IndexAccount,
     #[account(mut)]
     pub implementation_index: UncheckedAccount,
     #[account(mut)]
@@ -30,8 +32,8 @@ impl Unapprove {
             return Ok(());
         }
 
-        let implementation = ImplementationIndex::load(*self.implementation_index.account())?;
-        require!(implementation.header()?.interface == *self.interface_index.address(), RegistryError::WrongAccount);
+        let implementation = IndexAccount::load(*self.implementation_index.account())?;
+        require!(implementation.interface == *self.interface_index.address(), RegistryError::WrongAccount);
 
         Ok(())
     }
@@ -41,19 +43,13 @@ impl Unapprove {
 /// version's approved bit whether or not the list holds the implementation, so a stale bit is
 /// clearable (F10).
 pub fn unapprove(ctx: &mut Context<Unapprove>, version: Option<VersionArgs>) -> Result<()> {
-    let accounts = &ctx.accounts;
+    let Unapprove { interface_index, implementation_index, recipient, .. } = &mut ctx.accounts;
+    let Some(version) = version else {
+        return index::remove_approved(interface_index, recipient, implementation_index.address());
+    };
 
-    match version {
-        None => {
-            let mut interface_view = *accounts.interface_index.account();
-            let implementation_index = accounts.implementation_index.address();
+    let mut implementation = IndexAccount::load_mut(*implementation_index.account())?;
+    index::live_entry_mut(&mut implementation, &version.semver())?.approved = PodBool::from(false);
 
-            index::remove_approved(&mut interface_view, accounts.recipient.account(), implementation_index)
-        }
-        Some(version) => {
-            let mut implementation_view = *accounts.implementation_index.account();
-
-            index::set_version_approved(&mut implementation_view, &version.semver(), false)
-        }
-    }
+    Ok(())
 }

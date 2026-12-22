@@ -6,7 +6,9 @@
 use anchor_lang::prelude::*;
 use intents_builder::{Build, Meta};
 
-use crate::builder::accounts::{organization_address, push_instruction, read_organization, Located};
+use crate::builder::accounts::{
+    organization_address, push_instruction, read_organization, update_approvals_accounts, Located,
+};
 use crate::builder::document_id::{organization_name, DocumentId};
 use crate::builder::refusal::{Refusal, Stop};
 use crate::builder::text::{address_text, authority_text, kind_text};
@@ -61,7 +63,7 @@ fn set_index_authority(
     let id = DocumentId::unversioned(change.document)?;
     let located = Located::find(build, &id)?;
 
-    let header = located.index.index()?.header;
+    let header = &located.index;
     let stored = match role {
         IndexRole::Update => header.update_authority,
         IndexRole::Approve => header.approve_authority,
@@ -79,7 +81,7 @@ fn set_index_authority(
             push_instruction(build, &accounts, &crate::instruction::UpdateIndex { update })
         }
         IndexRole::Approve => {
-            let accounts = located.index.update_approvals(authority, located.organization.address());
+            let accounts = update_approvals_accounts(&located.index, authority, located.organization.address());
             let update = ApprovalUpdate::SetApproveAuthority(new_authority);
             push_instruction(build, &accounts, &crate::instruction::UpdateApprovals { update })
         }

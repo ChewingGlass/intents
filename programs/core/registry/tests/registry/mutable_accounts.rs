@@ -66,15 +66,6 @@ fn mutable_fields(body: &str, aliases: &HashMap<String, String>) -> Vec<MutableF
     fields
 }
 
-/// Whether two layouts can load one account. The index layouts read one discriminator, and only
-/// the two kinded ones refuse each other's kind.
-fn may_alias(left: &str, right: &str) -> bool {
-    let is_index = |layout: &str| matches!(layout, "VersionIndexV1" | "InterfaceIndexV1" | "ImplementationIndexV1");
-    let any_kind = left == "VersionIndexV1" || right == "VersionIndexV1";
-
-    left == right || (is_index(left) && is_index(right) && any_kind)
-}
-
 #[test]
 fn no_accounts_struct_has_two_mutable_validated_fields_that_can_alias() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -96,7 +87,7 @@ fn no_accounts_struct_has_two_mutable_validated_fields_that_can_alias() {
                 .iter()
                 .enumerate()
                 .flat_map(|(index, left)| fields.iter().skip(index + 1).map(move |right| (left, right)))
-                .filter(|(left, right)| may_alias(&left.layout, &right.layout))
+                .filter(|(left, right)| left.layout == right.layout)
                 .map(|(left, right)| format!("{} and {}", left.name, right.name))
                 .collect::<Vec<_>>()
         })
@@ -112,6 +103,4 @@ fn the_scan_finds_two_mutable_fields_of_one_layout() {
     let fields = mutable_fields(body, &aliases);
 
     assert_eq!(fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["left", "right"]);
-    assert!(may_alias("ScopeV1", "ScopeV1") && may_alias("VersionIndexV1", "InterfaceIndexV1"));
-    assert!(!may_alias("InterfaceIndexV1", "ImplementationIndexV1"));
 }

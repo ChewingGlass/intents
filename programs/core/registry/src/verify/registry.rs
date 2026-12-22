@@ -17,7 +17,7 @@ use intents_spec::wire::DocumentIdV1;
 use intents_spec::{Implementation, Interface, Runs};
 
 use crate::error::RegistryError;
-use crate::state::index::{ImplementationIndex, Index, InterfaceIndex};
+use crate::state::index::{Index, IndexAccount};
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::state::{compare_versions, spec_address, stored_version};
 use crate::verify::refused;
@@ -114,15 +114,19 @@ impl<'d> DocumentIds<'d> {
     }
 }
 
-fn check_indexes(
-    interface_index: &InterfaceIndex,
-    implementation_index: &ImplementationIndex,
+/// An index names an interface only when it is an implementation's, and `publish` checks the kind of
+/// the index that it names. So the match of `interface` also proves the two kinds.
+pub fn check_passed_indexes(
+    interface_index: &AccountView,
+    implementation_index: &AccountView,
     ids: DocumentIds<'_>,
 ) -> Result<Option<BuilderPin>> {
-    let interface_data = interface_index.data()?;
-    let interface = Index::parse(&interface_data)?;
-    let implementation_data = implementation_index.data()?;
-    let implementation = Index::parse(&implementation_data)?;
+    let interface_index = IndexAccount::load(*interface_index)?;
+    let implementation_index = IndexAccount::load(*implementation_index)?;
+    require!(implementation_index.interface == *interface_index.address(), RegistryError::WrongAccount);
+
+    let interface = Index::of(&interface_index)?;
+    let implementation = Index::of(&implementation_index)?;
     let implementation_id = ids.implementation;
 
     require_names(&interface, ids.interface)?;
@@ -143,19 +147,6 @@ fn check_indexes(
     );
 
     Ok(implementation.builder_pin(&stored_version(&implementation_id.version)))
-}
-
-/// `check_indexes` for indexes that no account constraint needs to have checked.
-pub fn check_passed_indexes(
-    interface_index: &AccountView,
-    implementation_index: &AccountView,
-    ids: DocumentIds<'_>,
-) -> Result<Option<BuilderPin>> {
-    let interface_index = InterfaceIndex::load(*interface_index)?;
-    let implementation_index = ImplementationIndex::load(*implementation_index)?;
-    require!(implementation_index.header()?.interface == *interface_index.address(), RegistryError::WrongAccount);
-
-    check_indexes(&interface_index, &implementation_index, ids)
 }
 
 fn require_names(index: &Index<'_>, id: &DocumentIdV1) -> Result<()> {

@@ -212,8 +212,8 @@ fn held_index(version: &SemverV1) -> Vec<u8> {
         &[0, 1],
         &version,
         &1u32.to_le_bytes(),
-        &0u32.to_le_bytes(),
         &[0; 1 + 32 + 8 + 1],
+        &17u32.to_le_bytes(),
     ]
     .concat();
 

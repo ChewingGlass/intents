@@ -5,7 +5,7 @@ use intents_spec::{AddressSource, Implementation, RecipeKind};
 use crate::error::RegistryError;
 use crate::instructions::VersionArgs;
 use crate::state::builder_deployment::check_deployment;
-use crate::state::index::{self, ImplementationIndex, Index, InterfaceIndex};
+use crate::state::index::{self, Index, IndexAccount};
 use crate::state::organization::OrganizationV1;
 use crate::state::version::ImplementationVersion;
 use crate::state::{spec_address, stored_version};
@@ -15,14 +15,14 @@ use crate::state::{spec_address, stored_version};
 pub struct SetBuilderPin {
     #[account(mut)]
     pub payer: Signer,
-    #[account(address = interface_index.approve_authority(&organization)? @ RegistryError::WrongAuthority)]
+    #[account(address = interface_index.approve_authority(&organization) @ RegistryError::WrongAuthority)]
     pub authority: Signer,
-    #[account(address = interface_index.header()?.organization @ RegistryError::WrongAccount)]
+    #[account(address = interface_index.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,
-    #[account(address = implementation_index.header()?.interface @ RegistryError::WrongAccount)]
-    pub interface_index: InterfaceIndex,
+    #[account(address = implementation_index.interface @ RegistryError::WrongAccount)]
+    pub interface_index: IndexAccount,
     #[account(mut)]
-    pub implementation_index: ImplementationIndex,
+    pub implementation_index: IndexAccount,
     pub implementation_version: ImplementationVersion,
     pub builder: UncheckedAccount,
     pub program_data: UncheckedAccount,
@@ -38,8 +38,7 @@ pub struct SetBuilderPinArgs {
 impl SetBuilderPin {
     pub fn check_pin(&self, args: &SetBuilderPinArgs) -> Result<()> {
         let version = args.version.semver();
-        let index = self.implementation_index.data()?;
-        let index = Index::parse(&index)?;
+        let index = Index::of(&self.implementation_index)?;
         index.live_entry(&version)?;
 
         let implementation = Implementation::parse_published(self.implementation_version.as_slice())
@@ -81,9 +80,8 @@ fn check_statically_named_program(implementation: Implementation<'_>, program: &
 }
 
 pub fn set_builder_pin(ctx: &mut Context<SetBuilderPin>, args: SetBuilderPinArgs) -> Result<()> {
-    let accounts = &ctx.accounts;
-    let mut index_view = *accounts.implementation_index.account();
+    let accounts = &mut ctx.accounts;
     let record = BuilderPinV1::new(bytemuck::cast(args.version.semver()), accounts.pin(&args));
 
-    index::set_builder_pin(&mut index_view, accounts.payer.account(), record)
+    index::push_builder_pin(&mut accounts.implementation_index, &accounts.payer, record)
 }

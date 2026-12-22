@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 
 use super::VersionArgs;
 use crate::error::RegistryError;
-use crate::state::index::{self, Index, IndexAccount};
+use crate::state::index::{Index, IndexAccount};
 use crate::state::organization::OrganizationV1;
 use crate::state::wire::{PodBool, PodU64};
 
@@ -10,9 +10,9 @@ use crate::state::wire::{PodBool, PodU64};
 /// an authority of `Address::default()`. `replacement` is only for a deprecation.
 #[derive(Accounts)]
 pub struct UpdateIndex {
-    #[account(address = index.update_authority(&organization)? @ RegistryError::WrongAuthority)]
+    #[account(address = index.update_authority(&organization) @ RegistryError::WrongAuthority)]
     pub authority: Signer,
-    #[account(address = index.header()?.organization @ RegistryError::WrongAccount)]
+    #[account(address = index.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,
     #[account(mut)]
     pub index: IndexAccount,
@@ -36,15 +36,15 @@ pub struct SetDeprecationArgs {
 
 impl UpdateIndex {
     /// A deprecation's replacement is an index of the same kind, and for an implementation, of the
-    /// same interface. No other change takes a replacement.
+    /// same interface. The exclusive borrow of `index` already refuses the index itself. No other
+    /// change takes a replacement.
     pub fn check_replacement(&self, update: &IndexUpdate) -> Result<()> {
         let Some(replacement) = &self.replacement else { return Ok(()) };
 
         match update {
             IndexUpdate::SetDeprecation(_) => {
                 let same_kind = replacement.kind()? == self.index.kind()?;
-                let same_interface = replacement.header()?.interface == self.index.header()?.interface;
-                require!(replacement.address() != self.index.address(), RegistryError::WrongReplacement);
+                let same_interface = replacement.interface == self.index.interface;
                 require!(same_kind && same_interface, RegistryError::WrongReplacement);
 
                 Ok(())
@@ -55,30 +55,26 @@ impl UpdateIndex {
 }
 
 pub fn update_index(ctx: &mut Context<UpdateIndex>, update: IndexUpdate) -> Result<()> {
-    let mut view = *ctx.accounts.index.account();
+    let UpdateIndex { index, replacement, .. } = &mut ctx.accounts;
 
     match update {
         IndexUpdate::SetHead(args) => {
             let version = args.semver();
-            Index::parse(&index::load(&view)?)?.live_entry(&version)?;
+            Index::of(index)?.live_entry(&version)?;
 
-            let mut header = index::header_mut(&mut view)?;
-            header.has_head = PodBool::from(true);
-            header.head = version;
+            index.has_head = PodBool::from(true);
+            index.head = version;
         }
-        IndexUpdate::SetUpdateAuthority(new_authority) => {
-            index::header_mut(&mut view)?.update_authority = new_authority
-        }
+        IndexUpdate::SetUpdateAuthority(new_authority) => index.update_authority = new_authority,
         IndexUpdate::SetDeprecation(args) => {
-            let replaced_by = match (&ctx.accounts.replacement, args.deprecated) {
+            let replaced_by = match (replacement, args.deprecated) {
                 (Some(replacement), true) => *replacement.address(),
                 _ => Address::default(),
             };
 
-            let mut header = index::header_mut(&mut view)?;
-            header.deprecated = PodBool::from(args.deprecated);
-            header.replaced_by = replaced_by;
-            header.end_of_life = PodU64::from(if args.deprecated { args.end_of_life } else { 0 });
+            index.deprecated = PodBool::from(args.deprecated);
+            index.replaced_by = replaced_by;
+            index.end_of_life = PodU64::from(if args.deprecated { args.end_of_life } else { 0 });
         }
     }
 

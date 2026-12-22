@@ -15,7 +15,7 @@ use registry::state::index::Index;
 use registry::state::semver;
 
 use crate::client::{self, version, IndexChange};
-use crate::fixture::{write_buffer, Named, Organization};
+use crate::fixture::{read_index, write_buffer, Named, Organization};
 use crate::intents::{catalog, intent_text, read, report};
 use crate::svm::{failure, funded, pause_admin, pause_authority, registry_admin, send, send_plan, svm, Failure, SOL};
 use crate::upgrade::publish_program_documents;
@@ -170,8 +170,8 @@ impl Setup {
         };
 
         Approvals {
-            entries: Index::parse(&implementation).map(approved).unwrap_or_default(),
-            listed: Index::parse(&interface).is_ok_and(|index| index.approves(&self.implementation_index)),
+            entries: read_index(&implementation).map(approved).unwrap_or_default(),
+            listed: read_index(&interface).is_ok_and(|index| index.approves(&self.implementation_index)),
         }
     }
 }
@@ -283,7 +283,7 @@ fn the_update_authority_moves_the_head_then_removes_the_old_version() {
         client::version_address(DocumentKind::Implementation, &organization, BPF_UPGRADE, &version(2, 1, 0)).unwrap();
     assert!(setup.svm.get_account(&old).is_none_or(|account| account.lamports == 0));
     let data = setup.index_data(&setup.implementation_index);
-    let index = Index::parse(&data).unwrap();
+    let index = read_index(&data).unwrap();
     assert!(index.entry(&semver(2, 1, 0)).unwrap().removed.get());
     assert!(index.header.head == semver(2, 2, 0));
 }
@@ -307,14 +307,14 @@ fn the_update_authority_deprecates_a_document_and_clears_the_mark() {
 
     let set_idl = setup.organization.index(DocumentKind::Interface, "program.setIdl");
     let data = setup.index_data(&set_idl);
-    let header = Index::parse(&data).unwrap().header;
+    let header = read_index(&data).unwrap().header;
     assert!(header.deprecated.get() && header.replaced_by == setup.interface_index);
     assert_eq!(header.end_of_life.get(), END_OF_LIFE);
 
     let clear = setup.plan(OPERATIONS[5], &setup.document_inputs("chewing.glass/program.setIdl")).unwrap();
     assert!(clear.message.contains("clear deprecation of interface chewing.glass/program.setIdl as "));
     setup.send(&clear).unwrap();
-    assert!(!Index::parse(&setup.index_data(&set_idl)).unwrap().header.deprecated.get());
+    assert!(!read_index(&setup.index_data(&set_idl)).unwrap().header.deprecated.get());
 }
 
 #[test]
@@ -335,7 +335,7 @@ fn authorities_hand_their_roles_to_other_keys() {
     );
     assert!(update.message.contains(&expected), "{}", update.message);
     setup.send(&update).unwrap();
-    assert!(Index::parse(&setup.index_data(&setup.implementation_index)).unwrap().header.update_authority == next);
+    assert!(read_index(&setup.index_data(&setup.implementation_index)).unwrap().header.update_authority == next);
 
     let refused = setup.plan(OPERATIONS[6], &inputs("chewing.glass/bpf.program.upgrade", "approve")).unwrap_err();
     assert!(refused.is(registry::RegistryError::WrongIndexKind), "{refused}");
@@ -343,7 +343,7 @@ fn authorities_hand_their_roles_to_other_keys() {
     let approve = setup.plan(OPERATIONS[6], &inputs("chewing.glass/program.upgrade", "approve")).unwrap();
     assert!(approve.message.contains("set approve authority of interface chewing.glass/program.upgrade to "));
     setup.send(&approve).unwrap();
-    assert!(Index::parse(&setup.index_data(&setup.interface_index)).unwrap().header.approve_authority == next);
+    assert!(read_index(&setup.index_data(&setup.interface_index)).unwrap().header.approve_authority == next);
 
     let organization = setup.plan(OPERATIONS[6], &inputs("chewing.glass", "organization")).unwrap();
     let expected = format!(
@@ -373,7 +373,7 @@ fn the_approve_authority_sets_the_approval_policy() {
     );
 
     setup.send(&plan).unwrap();
-    assert!(Index::parse(&setup.index_data(&setup.interface_index)).unwrap().header.approve_new_versions.get());
+    assert!(read_index(&setup.index_data(&setup.interface_index)).unwrap().header.approve_new_versions.get());
 }
 
 /// The payer writes the buffer, which needs no authority. The organization authority publishes it,
@@ -398,7 +398,7 @@ fn the_update_authority_publishes_a_buffer_that_the_message_names() {
 
     setup.send(&plan).unwrap();
     let data = setup.index_data(&setup.implementation_index);
-    assert!(Index::parse(&data).unwrap().entry(&semver(2, 3, 0)).is_some());
+    assert!(read_index(&data).unwrap().entry(&semver(2, 3, 0)).is_some());
     assert!(setup.svm.get_account(&buffer).is_none_or(|account| account.lamports == 0));
 }
 
@@ -426,7 +426,7 @@ fn begin_intent_refuses_a_publish_after_the_buffer_changed() {
     let builder_refused = [Some(MISSING_ACCOUNTS), Some(WRONG_BUMPS)].contains(&failed.custom_code());
     assert!(failed.is(registry::RegistryError::WrongOutputs) || builder_refused, "{failed}");
     let data = setup.index_data(&setup.implementation_index);
-    assert!(Index::parse(&data).unwrap().entry(&semver(2, 3, 0)).is_none());
+    assert!(read_index(&data).unwrap().entry(&semver(2, 3, 0)).is_none());
 }
 
 /// The buffer id that `fixture::write_buffer` picks for a document.
@@ -467,7 +467,7 @@ fn the_publish_builder_checks_an_interface_version_against_the_one_below() {
     let plan = plan_for(&mut setup, &compatible).unwrap();
     setup.send(&plan).unwrap();
     let data = setup.index_data(&setup.interface_index);
-    assert!(Index::parse(&data).unwrap().entry(&semver(2, 1, 0)).is_some());
+    assert!(read_index(&data).unwrap().entry(&semver(2, 1, 0)).is_some());
 }
 
 #[test]
@@ -493,7 +493,7 @@ fn publishing_a_new_implementation_creates_its_index() {
     setup.send(&plan).unwrap();
     let index = setup.organization.index(DocumentKind::Implementation, "bpf.program.upgradeNext");
     let data = setup.index_data(&index);
-    let index = Index::parse(&data).unwrap();
+    let index = read_index(&data).unwrap();
     assert!(index.entry(&semver(1, 0, 0)).is_some() && index.header.interface == setup.interface_index);
 }
 

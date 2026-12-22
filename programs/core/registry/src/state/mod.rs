@@ -1,8 +1,7 @@
 //! The accounts of the registry. Each one starts with its 8-byte Anchor discriminator.
 //!
-//! An organization and a buffer header have a fixed size. A version index and a version account
-//! have a tail after the fixed part, so the registry reads them in place with its own views. Each
-//! view checks the owner, the discriminator, and the length of the tail before it returns.
+//! An account of a fixed size is an `Account<T>`. An account with a list or a document is a
+//! `Slab<H, T>`, which checks the owner, the discriminator, and the length before it returns.
 
 pub mod buffer;
 pub mod builder_deployment;
@@ -22,11 +21,8 @@ pub mod wire;
 
 use anchor_lang::accounts::AccountInitialize;
 use anchor_lang::prelude::*;
-use bytemuck::Pod;
-use intents_spec::account_fixed_mut;
 
 use crate::error::RegistryError;
-use pinocchio::account::{Ref, RefMut};
 use wire::SemverV1;
 pub use wire::{semver, stored_version};
 
@@ -43,6 +39,7 @@ impl intents_spec::NameHasher for ProgramHasher {
 
 /// Whether no account exists at the address of `view`.
 pub(crate) fn absent(view: &AccountView) -> bool {
+    // allow-account-check: Anchor has no type for an address that may hold no account
     view.data_len() == 0 && view.owned_by(&System::id())
 }
 
@@ -64,44 +61,11 @@ fn create<A: AccountInitialize>(view: &AccountView, payer: &Signer, space: usize
     A::create_and_initialize(payer.account(), view, space, &crate::ID, &Default::default(), Some(seeds), None)
 }
 
-/// The data of an account that the registry owns and that starts with `discriminator`.
-pub(crate) fn owned_data<'a>(view: &'a AccountView, discriminator: &[u8]) -> Result<Ref<'a, [u8]>> {
-    require!(view.owned_by(&crate::ID), RegistryError::WrongAccount);
-
-    let data = view.try_borrow()?;
-    require!(data.get(..discriminator.len()) == Some(discriminator), RegistryError::WrongAccount);
-
-    Ok(data)
-}
-
-pub(crate) fn owned_data_mut<'a>(view: &'a mut AccountView, discriminator: &[u8]) -> Result<RefMut<'a, [u8]>> {
-    require!(view.owned_by(&crate::ID), RegistryError::WrongAccount);
-
-    let data = view.try_borrow_mut()?;
-    require!(data.get(..discriminator.len()) == Some(discriminator), RegistryError::WrongAccount);
-
-    Ok(data)
-}
-
-/// The fixed part of a registry account, without the length checks of its layout, because a change
-/// resizes the account before it updates the counts.
-pub(crate) fn owned_fixed_mut<'a, T: Pod>(view: &'a mut AccountView, discriminator: &[u8]) -> Result<RefMut<'a, T>> {
-    RefMut::try_map(owned_data_mut(view, discriminator)?, |data| account_fixed_mut(data).ok_or(()))
-        .map_err(|_| RegistryError::WrongAccount.into())
-}
-
-/// Writes the discriminator and the fixed part of an account that the registry just created.
-pub(crate) fn write_fixed<T: Pod>(data: &mut [u8], discriminator: &[u8], fixed: &T) -> Result<()> {
-    data.get_mut(..8).ok_or(RegistryError::WrongAccount)?.copy_from_slice(discriminator);
-    *account_fixed_mut(data).ok_or(RegistryError::WrongAccount)? = *fixed;
-
-    Ok(())
-}
-
 /// Moves every lamport of a registry account to `recipient`, then closes it.
 pub(crate) fn close(view: &mut AccountView, recipient: &mut AccountView) -> Result<()> {
     require!(view.address() != recipient.address(), RegistryError::WrongAccount);
 
+    // allow-account-check: the handler closes an account that its accounts struct holds unchecked
     let lamports = recipient.lamports().checked_add(view.lamports()).ok_or(ProgramError::ArithmeticOverflow)?;
     recipient.set_lamports(lamports);
     view.set_lamports(0);

@@ -13,6 +13,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::state::buffer::{BufferAccount, MAX_DOCUMENT_LEN};
+use crate::state::index::IndexAccount;
 use crate::state::organization::OrganizationV1;
 use crate::state::version::InterfaceVersion;
 use crate::state::wire::SemverV1;
@@ -26,7 +27,7 @@ use intents_spec::{Circuit, DocumentName, Implementation, Interface};
 use pinocchio::account::AccountView;
 
 use crate::builder::accounts::{
-    index_address, optional, push_instruction, read_organization, version_address, IndexAccount,
+    index_address, index_lists, optional, push_instruction, read_index, read_organization, version_address,
 };
 use crate::builder::refusal::{Refusal, Stop};
 use crate::builder::text::{id_text, kind_text, version_text};
@@ -124,23 +125,23 @@ struct NeighbourVersions {
 
 /// The interface that an implementation implements: its index, the version account that its range
 /// starts at, and its id as the message names it.
-struct InterfaceTarget<'a> {
-    index: IndexAccount<'a>,
+struct InterfaceTarget {
+    index: IndexAccount,
     version: Address,
     id: String,
 }
 
 /// Where the document goes, and what is there already.
-struct Target<'a> {
+struct Target {
     organization: Account<OrganizationV1>,
     index_address: Address,
-    index: Option<IndexAccount<'a>>,
+    index: Option<IndexAccount>,
     version_address: Address,
-    interface: Option<InterfaceTarget<'a>>,
+    interface: Option<InterfaceTarget>,
 }
 
-impl<'a> Target<'a> {
-    fn find(build: &mut Build<'a>, document: &Document<'_>) -> core::result::Result<Self, Stop> {
+impl Target {
+    fn find(build: &mut Build<'_>, document: &Document<'_>) -> core::result::Result<Self, Stop> {
         let publisher = document.publisher();
         let name_hash = document.id.name_hash;
         let document_index = index_address(build, document.kind, &publisher, &name_hash)?;
@@ -178,7 +179,7 @@ impl<'a> Target<'a> {
         Ok(Self {
             organization: read_organization(organization)?,
             index_address: document_index,
-            index: IndexAccount::read(index),
+            index: read_index(index),
             version_address: document_version,
             interface,
         })
@@ -193,7 +194,7 @@ impl<'a> Target<'a> {
         let (DocumentKind::Interface, Some(index)) = (document.kind, &self.index) else {
             return Ok(NeighbourVersions::default());
         };
-        let neighbours = index.index()?.neighbours(&document.version());
+        let neighbours = index_lists(index)?.neighbours(&document.version());
         let mut address = |entry: &crate::state::index::VersionEntryV1| {
             version_address(
                 build,
@@ -219,10 +220,7 @@ impl<'a> Target<'a> {
         }
 
         let head = match &self.index {
-            Some(index) => {
-                let index = index.index()?;
-                index.header.has_head.get().then(|| version_text(&index.header.head))
-            }
+            Some(index) => index.has_head.get().then(|| version_text(&index.head)),
             None => {
                 effects.push("it creates the index, whose authorities are the organization authority".into());
                 None
@@ -246,7 +244,7 @@ impl<'a> Target<'a> {
     fn approval_text(&self, tier: u8) -> core::result::Result<&'static str, Stop> {
         let approved = match (&self.interface, &self.index) {
             (Some(interface), Some(index)) => {
-                interface.index.index()?.policy_approves(&self.index_address, &index.index()?, tier)
+                index_lists(&interface.index)?.policy_approves(&self.index_address, &index_lists(index)?, tier)
             }
             _ => false,
         };
@@ -258,17 +256,17 @@ impl<'a> Target<'a> {
     }
 }
 
-impl<'a> InterfaceTarget<'a> {
+impl InterfaceTarget {
     /// The interface index must list the version that the implementation names, as `publish` requires.
     fn read(
         implements: &DocumentIdV1,
-        index: &'a AccountView,
-        version: &'a AccountView,
-        organization: &'a AccountView,
+        index: &AccountView,
+        version: &AccountView,
+        organization: &AccountView,
     ) -> core::result::Result<Self, Stop> {
-        let index = IndexAccount::read(index).ok_or(Refusal::NoInterfaceVersion)?;
+        let index = read_index(index).ok_or(Refusal::NoInterfaceVersion)?;
         let lowest = stored_version(&implements.version);
-        index.index()?.live_entry(&lowest).map_err(|_| Refusal::NoInterfaceVersion)?;
+        index_lists(&index)?.live_entry(&lowest).map_err(|_| Refusal::NoInterfaceVersion)?;
 
         let interface_version = InterfaceVersion::load(*version).map_err(|_| Refusal::NoInterfaceVersion)?;
         let name = Interface::parse_without_hints(interface_version.as_slice())

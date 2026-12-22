@@ -19,9 +19,8 @@ pub fn set_head(
     let VersionedId { id, version } = DocumentId::versioned(change.document)?;
     let located = Located::find(build, &id)?;
 
-    let index = located.index.index()?;
-    let previous = match index.header.has_head.get() {
-        true => version_text(&index.header.head),
+    let previous = match located.index.has_head.get() {
+        true => version_text(&located.index.head),
         false => "none".into(),
     };
 

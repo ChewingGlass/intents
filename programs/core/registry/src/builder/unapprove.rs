@@ -6,6 +6,7 @@
 use anchor_lang::prelude::*;
 use intents_builder::{Build, Meta};
 
+use crate::builder::accounts::index_lists;
 use crate::builder::accounts::push_instruction;
 use crate::builder::approve::Approval;
 use crate::builder::document_id::DocumentId;
@@ -22,7 +23,7 @@ pub fn unapprove(
     let implementation_id = DocumentId::parse(change.implementation)?;
     let approval = Approval::find(build, change.interface, &implementation_id)?;
 
-    let implementation = approval.implementation.index()?;
+    let implementation = index_lists(&approval.implementation)?;
 
     let accounts = [
         Meta::signer(authority),
