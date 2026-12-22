@@ -202,6 +202,8 @@ impl VectorTransaction {
             return Err("the plan's execute starts its window at another time than the text".into());
         }
 
+        require_one_step_per_intent(plan.intents.len(), call.args.steps.len())?;
+
         let labels = bundle_labels(plan.intents.iter().filter_map(|intent| intent.labels.as_ref()));
         let rent_payer = printed_rent_payer(&call, system, labels.as_ref());
         let steps = plan
@@ -455,6 +457,15 @@ impl<'b> Build<'b> {
     }
 }
 
+/// The text pairs each intent with the step at the same position, so the counts must match.
+fn require_one_step_per_intent(intents: usize, steps: usize) -> Result<(), CallError> {
+    if intents != steps {
+        return Err("the plan's execute has another number of steps than the plan has intents".into());
+    }
+
+    Ok(())
+}
+
 /// The payer that a step's `Rent:` line names: the system wallet's label in its own book, or its
 /// address. Only a step whose rent the system wallet pays has the line.
 fn printed_rent_payer(call: &ExecuteCall<'_>, system: Address, labels: Option<&PlannedLabels>) -> Option<String> {
@@ -614,6 +625,13 @@ mod tests {
 
         let other = built(vec![signer(MINT)]);
         assert_eq!(signing_new_accounts(&other, CORE, &[], WALLET), Err(CallError::OtherSigner { address: MINT }));
+    }
+
+    #[test]
+    fn refuses_an_execute_whose_step_count_differs_from_the_intent_count() {
+        assert!(require_one_step_per_intent(2, 2).is_ok());
+        assert!(require_one_step_per_intent(2, 1).is_err());
+        assert!(require_one_step_per_intent(1, 2).is_err());
     }
 
     fn input(name: &str, address: Address, existed: bool) -> SignerInput {
