@@ -231,14 +231,6 @@ pub fn same_label(one: &str, other: &str) -> bool {
     one.eq_ignore_ascii_case(other)
 }
 
-/// Whether two of `names` hold the same label for different addresses. A list written before
-/// [`label_taken`] compared case can hold such a pair.
-pub fn repeats_a_label<'n>(names: impl IntoIterator<Item = (Address, &'n str)> + Clone) -> bool {
-    names.clone().into_iter().enumerate().any(|(at, (address, label))| {
-        label_taken(names.clone().into_iter().skip(at.saturating_add(1)), &address, label)
-    })
-}
-
 /// A label is printable ASCII, so that no character looks like another, and holds no `|`, which
 /// separates the parts of a message. At 30 characters it is shorter than any address.
 /// `book_owner` owns the book or list that holds the label. A name from no book, such as an
@@ -396,14 +388,5 @@ mod tests {
         assert!(label_taken(held, &other, "bnkr"));
         assert!(!label_taken(held, &bnkr, "bnkr"));
         assert!(!label_taken(held, &other, "BNKR2"));
-    }
-
-    #[test]
-    fn finds_a_label_that_two_addresses_hold() {
-        let [bnkr, other] = [Address([1; 32]), Address([2; 32])];
-
-        assert!(repeats_a_label([(bnkr, "BNKR"), (other, "bnkr")]));
-        assert!(!repeats_a_label([(bnkr, "BNKR"), (other, "solflare-main")]));
-        assert!(!repeats_a_label([(bnkr, "BNKR"), (bnkr, "bnkr")]));
     }
 }

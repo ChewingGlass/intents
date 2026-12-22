@@ -89,9 +89,6 @@ pub enum PlanError {
     /// The book is not the list of the empty name of an account that signs, so its labels could be
     /// another party's.
     NotTheSignersBook(intents_spec::Address),
-    /// Two entries of the book hold one label in different case. The registry refuses such an add,
-    /// so only a book written before that check can hold them.
-    BookRepeatsALabel(intents_spec::Address),
     /// A signer is no payer, no signer input, and no account that a builder signs for.
     UnknownSigner(intents_spec::Address),
     /// A build names the fee payer as a signer, and the fee payer does not sign the intent.
@@ -267,9 +264,6 @@ impl fmt::Display for PlanError {
             }
             Self::NotTheSignersBook(address) => {
                 write!(f, "{} is not the book of an account that signs, so its labels could be another party's", base58(address))
-            }
-            Self::BookRepeatsALabel(address) => {
-                write!(f, "the book {} holds one label for two addresses. Remove one of them.", base58(address))
             }
             Self::NoAccounts => f.write_str("the simulation returned another number of accounts than it observes"),
             Self::NoUnits => f.write_str("the simulation reports no compute units"),

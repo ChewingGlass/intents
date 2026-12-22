@@ -1000,8 +1000,7 @@ rules make a book label name exactly one address:
    book of a signer input. A Vector verifier accepts only its vault's book. The CLI takes the book of the
    reviewer that it selects from the signers.
 2. A book holds each label once, in any case. The registry refuses an add of a label that another
-   address holds. The planner refuses a book that holds one label twice, and the registry refuses
-   two hinted entries with one label. Only a book from before this rule can hold them.
+   address holds. The add is the only write of a label, so no reader checks the book again.
 3. `check_label_for_address` refuses a reserved label: `none`, `your vault`, `SOL` for any mint
    other than native SOL, and an own label for any address other than the book's owner. An own
    label is `Vault <n>` or `my vault`. A label is shorter than an address, so it cannot read as one.
