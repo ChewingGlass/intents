@@ -17,7 +17,6 @@ use crate::{AccountMeta, PlanError};
 
 use super::decode::{account, decode_step, decode_steps, document, full_intent, StepPayers};
 use super::message::{part, Labeled};
-use super::movement::{movements, ReviewedMovement};
 use super::{
     DecodedVerify, Part, RecipeAccounts, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, RENT_PAYER,
 };
@@ -37,7 +36,6 @@ pub struct RenderedCall {
     pub display: String,
     pub guarantees: Vec<String>,
     pub kept_outputs: Vec<crate::KeptOutput>,
-    pub movements: Vec<ReviewedMovement>,
 }
 
 #[derive(Debug)]
@@ -155,24 +153,20 @@ pub fn render_landed_call<C: Chain>(
     render_call(call, chain, Presentation::History(display_names))
 }
 
-/// Renders a step that has not run, for `actor`, with the implementation's accounts from the chain.
-pub fn render_review_call<C: Chain>(
-    call: &LandedCall<'_>,
-    chain: &C,
-    actor: Address,
-) -> Result<LandedCallStep, VerifyError> {
+/// Renders a step that has not run, with the implementation's accounts from the chain.
+pub fn render_review_call<C: Chain>(call: &LandedCall<'_>, chain: &C) -> Result<LandedCallStep, VerifyError> {
     let derived = LandedCall {
         step: DecodedVerify { recipe_accounts: RecipeAccounts::Derived, ..call.step.clone() },
         ..call.clone()
     };
 
-    render_call(&derived, chain, Presentation::Owner(actor))
+    render_call(&derived, chain, Presentation::Owner)
 }
 
 #[derive(Clone, Copy)]
 enum Presentation<'a> {
     History(&'a [Name]),
-    Owner(Address),
+    Owner,
 }
 
 fn render_call<C: Chain>(
@@ -199,7 +193,6 @@ fn render_call<C: Chain>(
                 display: display.text,
                 guarantees: display.guarantees,
                 kept_outputs: display.kept_outputs,
-                movements: display.movements,
             };
 
             Ok(LandedCallStep::Done(Box::new(details)))
@@ -220,7 +213,6 @@ struct DisplayedCall {
     text: String,
     guarantees: Vec<String>,
     kept_outputs: Vec<crate::KeptOutput>,
-    movements: Vec<ReviewedMovement>,
 }
 
 fn display<C: Chain>(
@@ -249,7 +241,7 @@ fn display<C: Chain>(
 
     let display_names = match shown.presentation {
         Presentation::History(names) => names,
-        Presentation::Owner(_) => &[],
+        Presentation::Owner => &[],
     };
     let names: Vec<Name> = Labeled { column: Column::Display, ..shown.labeled }
         .names(chain, &recipe)?
@@ -269,14 +261,11 @@ fn display<C: Chain>(
 
     let text = values.render(template, Column::Display).map_err(PlanError::from)?;
     match shown.presentation {
-        Presentation::History(_) => {
-            Ok(DisplayedCall { text, guarantees: Vec::new(), kept_outputs: Vec::new(), movements: Vec::new() })
-        }
-        Presentation::Owner(actor) => Ok(DisplayedCall {
+        Presentation::History(_) => Ok(DisplayedCall { text, guarantees: Vec::new(), kept_outputs: Vec::new() }),
+        Presentation::Owner => Ok(DisplayedCall {
             text,
             guarantees: values.guarantees().map_err(PlanError::from)?,
             kept_outputs: crate::plan::kept_outputs(recipe.interface(), verify.outputs),
-            movements: movements(&values, actor).map_err(PlanError::from)?,
         }),
     }
 }

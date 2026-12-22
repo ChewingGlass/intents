@@ -267,7 +267,7 @@ impl VectorReview<'_> {
             return Err("the check uses another label book than the wallet's".to_owned());
         }
 
-        let rendered = match render_review_call(&call.without_rent(), &self.accounts(), self.operation.authority) {
+        let rendered = match render_review_call(&call.without_rent(), &self.accounts()) {
             Ok(LandedCallStep::Fetch(addresses)) => return Ok(Bound::Fetch(self.input.missing(addresses))),
             Ok(LandedCallStep::Done(rendered)) => rendered,
             Err(failure) => return Err(error(failure)),

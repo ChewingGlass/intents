@@ -23,7 +23,7 @@ pub struct ChainedText<'v> {
 impl ChainedText<'_> {
     /// `{step <number> <output>}`, with the number that the flow prints before the step. No check of
     /// `publish` reads an output's name.
-    pub fn amount(&self) -> Result<String, RenderError> {
+    pub(crate) fn amount(&self) -> Result<String, RenderError> {
         match is_plain_token(self.output.as_bytes()) {
             true => Ok(["{step ", &self.step.saturating_add(1).to_string(), " ", self.output, "}"].concat()),
             false => Err(RenderError::UnsafeText),

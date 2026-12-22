@@ -111,8 +111,7 @@ pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
 pub use transaction::{estimated_fee, Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM};
 pub use verifier::{
     passed_steps, render_landed_call, render_review_call, supplied_instructions, verify_transaction, LandedCall,
-    LandedCallStep, MovementAmount, MovementDirection, PassedStep, RenderedCall, ReviewedMovement, VerifiedIntent,
-    VerifiedTransaction, VerifyError, VerifyStep,
+    LandedCallStep, PassedStep, RenderedCall, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep,
 };
 
 /// The compiled documents of one intent.
