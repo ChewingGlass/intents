@@ -4,7 +4,7 @@ use intents_spec::{Address, Index, ValueRef};
 
 use intents_engine::{Chain, Recipe};
 
-use intents_render::{base58, network_name, sol, ChainedText, Column, MessagePart, Values};
+use intents_render::{base58, network_name, sol, ChainedText, MessagePart, Values};
 
 use crate::simulation::StagedBuild;
 use crate::{AccountMeta, FrozenTransaction, Instruction, PlanError, RequiredSignature, SignerRole, Transaction};
@@ -261,7 +261,7 @@ pub(crate) fn message_part<C: Chain>(
     delivery: crate::Delivery,
 ) -> Result<MessagePart, PlanError> {
     let publisher = values.recipe.implementation().id().publisher;
-    let part = values.transaction_part(&organization(values.chain, &publisher)?, Column::Message)?;
+    let part = values.transaction_part(&organization(values.chain, &publisher)?)?;
 
     Ok(match delivery {
         crate::Delivery::Registry => part,

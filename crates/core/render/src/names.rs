@@ -8,6 +8,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use intents_engine::Chain;
+use intents_spec::registry::labels::check_label_for_address;
 use intents_spec::Address;
 
 use crate::template::{printed_text, quoted};
@@ -62,28 +63,21 @@ impl<C: Chain> Values<'_, '_, C> {
     /// How the text names `address`, when a name holds it: a label of the signer's book alone, and
     /// any other label beside the address.
     pub(crate) fn named(&self, address: &Address, column: Column) -> Option<String> {
-        let name = self.name_of(address, column)?;
+        let name = self.name_of(address)?;
 
         let book = matches!(name.source, NameSource::SignersBook { .. });
 
         Some(match (column, book) {
             (Column::Message, true) => printed_text(&name.label),
             (Column::Message, false) => [base58(address).as_str(), " (", &quoted(&name.label), ")"].concat(),
-            (Column::LegacyMessage, _) | (Column::BareMessage | Column::Display, true) => name.label.clone(),
-            (Column::BareMessage | Column::Display, false) => format!("{} ({:?})", base58(address), name.label),
+            (Column::Display, true) => name.label.clone(),
+            (Column::Display, false) => format!("{} ({:?})", base58(address), name.label),
         })
     }
 
-    fn name_of(&self, address: &Address, column: Column) -> Option<&Name> {
+    fn name_of(&self, address: &Address) -> Option<&Name> {
         self.names.iter().find(|name| {
-            name.address == *address
-                && (column == Column::LegacyMessage
-                    || intents_spec::registry::labels::check_label_for_address(
-                        address,
-                        &name.label,
-                        name.source.book_owner(),
-                    )
-                    .is_ok())
+            name.address == *address && check_label_for_address(address, &name.label, name.source.book_owner()).is_ok()
         })
     }
 }

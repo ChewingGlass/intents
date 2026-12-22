@@ -8,7 +8,7 @@ use alloc::string::String;
 use intents_engine::{Chain, Recipe};
 use intents_spec::Address;
 
-use crate::{intent_outputs, Column, Name, Publisher, RenderError, Values};
+use crate::{intent_outputs, Name, Publisher, RenderError, Values};
 
 /// A nested intent: its documents, its intent, and its outputs.
 #[derive(Clone, Copy)]
@@ -27,16 +27,6 @@ pub fn nested_intent_text<C: Chain>(
     names: &[Name],
     publishers: &[Publisher],
 ) -> Result<String, RenderError> {
-    nested_intent_text_in(nested, chain, names, publishers, Column::Message)
-}
-
-pub fn nested_intent_text_in<C: Chain>(
-    nested: &NestedIntent<'_>,
-    chain: &C,
-    names: &[Name],
-    publishers: &[Publisher],
-    column: Column,
-) -> Result<String, RenderError> {
     let nobody = Address::default();
     let payers = intents_engine::Payers { fee: &nobody, rent: &nobody };
     let recipe = Recipe::parse_published(nested.interface, nested.implementation, nested.intent, payers)?;
@@ -47,7 +37,7 @@ pub fn nested_intent_text_in<C: Chain>(
 
     let values = Values { outputs: nested.outputs, names, ..Values::new(&recipe, chain) };
 
-    Ok(values.nested_part(publishers, column)?.nested_text())
+    Ok(values.nested_part(publishers)?.nested_text())
 }
 
 /// The nested intent's interface display, for a title that people read.
@@ -62,7 +52,7 @@ pub fn nested_intent_display<C: Chain>(
     let recipe = Recipe::parse_published(nested.interface, nested.implementation, nested.intent, payers)?;
     let values = Values { outputs: nested.outputs, names, ..Values::new(&recipe, chain) };
 
-    values.render(recipe.interface().display()?, Column::Display)
+    values.render(recipe.interface().display()?, crate::Column::Display)
 }
 
 /// The nested text of a stored message that is not one `execute`. Nobody can rebuild its intent, so

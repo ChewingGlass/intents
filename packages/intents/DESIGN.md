@@ -835,9 +835,6 @@ one operation:
 5. The relay fee is one SOL transfer from the vault to the fee payer that the text names.
 6. The order of the accounts changes nothing that the registry compares.
 
-History renders a text that states `Commitment v1:` with the rules from before quotes. It renders a
-text from before that line with the legacy rules when only they match the owner's signature.
-
 **CLI signing assurance.** A provider simulation can become stale before settlement.
 The signer supplies the original request independently of the plan and opts into simulation-only signing with a local flag.
 The RPC can fail or provide false simulation results. A failed simulation blocks signing. A false result can conceal the provider's proposed effects.

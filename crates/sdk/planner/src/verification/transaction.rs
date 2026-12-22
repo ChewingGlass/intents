@@ -83,14 +83,8 @@ impl<'t> TransactionReview<'t> {
             .map(|ResolvedVerify { verify, intent }| {
                 let whole = intent.as_deref();
 
-                part(
-                    verify,
-                    whole,
-                    payers,
-                    chain,
-                    Labeled { book, signers: &signers, hints: None, column: intents_render::Column::Message },
-                )
-                .map(|part| CheckedPart { verify, part })
+                part(verify, whole, payers, chain, Labeled { book, signers: &signers, hints: None })
+                    .map(|part| CheckedPart { verify, part })
             })
             .collect::<Result<Vec<_>, _>>()?;
 

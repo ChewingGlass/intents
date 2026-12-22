@@ -5,7 +5,7 @@
 
 use intents_engine::{Chain, Payers, Recipe, StoredCall};
 use intents_render::{
-    intent_outputs, nested_intent_display, nested_intent_text_in, unchecked_message_text, Column, Name, NestedIntent,
+    intent_outputs, nested_intent_display, nested_intent_text, unchecked_message_text, Column, Name, NestedIntent,
     Publisher, Values,
 };
 use intents_spec::builder::AccountMetaV1;
@@ -163,7 +163,7 @@ fn unchecked_text(output: &[u8; 32], column: Column) -> String {
 
     match column {
         Column::Display => text.lines().next().unwrap_or_default().to_owned(),
-        Column::Message | Column::BareMessage | Column::LegacyMessage => text,
+        Column::Message => text,
     }
 }
 
@@ -198,10 +198,10 @@ fn stored_text<C: Chain>(
 
     let text = match column {
         Column::Display => nested_intent_display(&nested, chain, names)?,
-        Column::Message | Column::BareMessage | Column::LegacyMessage => {
+        Column::Message => {
             let publishers = [Publisher { address: publisher, name: organization(chain, &publisher)? }];
 
-            nested_intent_text_in(&nested, chain, names, &publishers, column)?
+            nested_intent_text(&nested, chain, names, &publishers)?
         }
     };
 

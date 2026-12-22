@@ -179,8 +179,7 @@ fn render_call<C: Chain>(
     let (fee, rent) = (fee?, rent?);
     let payers = Payers { fee: &fee, rent: &rent };
     let signers: Vec<Address> = verify.accounts.iter().map(|meta| meta.address).collect();
-    let labeled =
-        Labeled { book: call.book.as_ref(), signers: &signers, hints: call.hints.as_deref(), column: Column::Message };
+    let labeled = Labeled { book: call.book.as_ref(), signers: &signers, hints: call.hints.as_deref() };
     let whole = full_intent(verify, chain, &[])?;
     let whole = whole.as_deref();
 
@@ -243,11 +242,8 @@ fn display<C: Chain>(
         Presentation::History(names) => names,
         Presentation::Owner => &[],
     };
-    let names: Vec<Name> = Labeled { column: Column::Display, ..shown.labeled }
-        .names(chain, &recipe)?
-        .into_iter()
-        .chain(display_names.iter().cloned())
-        .collect();
+    let names: Vec<Name> =
+        shown.labeled.names(chain, &recipe)?.into_iter().chain(display_names.iter().cloned()).collect();
     let nesting = NestingStep { recipe: &recipe, outputs: verify.outputs, calls: &verify.nested };
     let NestedText::Rendered(nested) = nesting.text(chain, &names, Column::Display)? else { return Err(bad()) };
     let values = Values {

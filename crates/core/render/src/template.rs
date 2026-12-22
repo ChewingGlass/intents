@@ -21,18 +21,7 @@ use crate::RenderError;
 pub enum Column {
     /// The signed text. A string or a book label that is not a plain token prints in quotes.
     Message,
-    /// The signed text before quotes: a string and a book label print as they are. History reads a
-    /// text that states `Commitment v1:` with it.
-    BareMessage,
-    LegacyMessage,
     Display,
-}
-
-impl Column {
-    /// Whether the column renders a signed text, so a value holds only printable ASCII.
-    pub fn signed(self) -> bool {
-        matches!(self, Self::Message | Self::BareMessage | Self::LegacyMessage)
-    }
 }
 
 /// `text` as a message prints it: a plain token as it is, and any other text in quotes.
@@ -125,7 +114,7 @@ impl<C: Chain> Values<'_, '_, C> {
 /// inline.
 fn nested_block(typed: &Typed<'_>, column: Column) -> Option<String> {
     let nested = matches!(typed.base, BaseType::Intent | BaseType::StatedIntent);
-    let message = column.signed();
+    let message = column == Column::Message;
 
     match &typed.value {
         Value::Text(text) if nested && message => Some(format!("\n{}", crate::intent::indented(text))),
@@ -221,7 +210,7 @@ fn render_value(
     column: Column,
 ) -> Result<String, RenderError> {
     let rendered = match value {
-        Value::Absent if column != Column::Display => "none".to_owned(),
+        Value::Absent if column == Column::Message => "none".to_owned(),
         Value::Absent => String::new(),
         Value::Unsigned(integer) => with_decimals(integer.to_string(), decimals),
         Value::Signed(integer) if *integer < 0 => {
@@ -234,7 +223,7 @@ fn render_value(
             shortened(&base58(address))
         }
         Value::Address(address) => base58(address),
-        Value::Text(text) if column.signed() && !signable_value(text.as_bytes()) => {
+        Value::Text(text) if column == Column::Message && !signable_value(text.as_bytes()) => {
             return Err(RenderError::UnsafeText);
         }
         Value::Text(text) if column == Column::Message => printed_text(text),
@@ -244,14 +233,7 @@ fn render_value(
         Value::List(items) => {
             let items = items
                 .iter()
-                .map(|item| {
-                    let text = render_value(item, base, decimals, column)?;
-
-                    match (item, column) {
-                        (Value::Text(_), Column::BareMessage) => Ok(format!("{text:?}")),
-                        _ => Ok(text),
-                    }
-                })
+                .map(|item| render_value(item, base, decimals, column))
                 .collect::<Result<Vec<_>, RenderError>>()?;
             list_text(items, column)
         }
@@ -262,7 +244,7 @@ fn render_value(
 
 /// One item as itself, and several joined with commas. An empty list reads as `none` in a message.
 fn list_text(items: Vec<String>, column: Column) -> String {
-    match items.is_empty() && column.signed() {
+    match items.is_empty() && column == Column::Message {
         true => "none".to_owned(),
         false => items.join(", "),
     }
@@ -467,8 +449,6 @@ mod tests {
 
         assert_eq!(render_value(&empty, BaseType::Bytes, None, Column::Message).unwrap(), r#""""#);
         assert_eq!(render_value(&list, BaseType::Bytes, None, Column::Message).unwrap(), r#""", 01"#);
-        assert_eq!(render_value(&empty, BaseType::Bytes, None, Column::BareMessage).unwrap(), "");
-        assert_eq!(render_value(&empty, BaseType::Bytes, None, Column::LegacyMessage).unwrap(), "");
     }
 
     #[test]
