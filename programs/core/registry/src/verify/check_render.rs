@@ -9,13 +9,13 @@ use anchor_lang::prelude::*;
 use anchor_lang::{wincode, BORSH_CONFIG};
 use intents_render::RelayLine;
 use intents_spec::builder::IndexedInstructions;
-use intents_spec::registry::scope::Scope;
 use intents_spec::registry::EXECUTE;
 use intents_spec::{Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
 use crate::instructions::{BundleForm, CheckRenderArgs, ExecuteArgs, StepArgs};
 use crate::intent_args::LabelHints;
+use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::registry::ApprovedRecipe;
@@ -36,11 +36,11 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
     let principal = spec_address(&args.principal);
     let governing = scope::governing(&principal, |address| lookup.view(address))?.ok_or(RegistryError::ScopeMissing)?;
     let window = text::window(execute.issued_at, execute.expires_at, governing.maximum_age()?)?;
-    let scope_data = governing.data()?;
+    let scope = governing.load()?;
     let bundle = RenderedBundle {
         passed,
         lookup: &lookup,
-        scope: &scope::parse(&scope_data)?,
+        scope: &scope,
         principal: &principal,
         labels: execute.labels.as_ref(),
     };
@@ -95,7 +95,7 @@ impl<'a> ExecuteCall<'a> {
 struct RenderedBundle<'b> {
     passed: &'b [AccountView],
     lookup: &'b Lookup<'b>,
-    scope: &'b Scope<'b>,
+    scope: &'b ScopeAccount,
     principal: &'b SpecAddress,
     labels: Option<&'b LabelHints<'b>>,
 }

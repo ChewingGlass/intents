@@ -14,10 +14,12 @@ pub mod organization;
 pub mod scope;
 pub mod scope_change;
 pub mod scratch;
+pub mod spec_header;
 pub mod validated;
 pub mod version;
 pub mod wire;
 
+use anchor_lang::accounts::AccountInitialize;
 use anchor_lang::prelude::*;
 use bytemuck::Pod;
 use intents_spec::account_fixed_mut;
@@ -35,6 +37,27 @@ pub(crate) struct ProgramHasher;
 impl intents_spec::NameHasher for ProgramHasher {
     fn sha256(bytes: &[u8]) -> [u8; 32] {
         anchor_lang::sha256(bytes)
+    }
+}
+
+/// Whether no account exists at the address of `view`.
+pub(crate) fn absent(view: &AccountView) -> bool {
+    view.data_len() == 0 && view.owned_by(&System::id())
+}
+
+/// The account of `view`, created with `space` bytes when it is absent. Anchor's `init_if_needed`
+/// refuses an existing account whose size differs from `space`.
+pub(crate) fn load_or_create<A: AccountInitialize + AnchorAccount>(
+    view: &AccountView,
+    payer: &Signer,
+    space: usize,
+    seeds: &[&[u8]],
+) -> Result<A> {
+    match absent(view) {
+        true => {
+            A::create_and_initialize(payer.account(), view, space, &crate::ID, &Default::default(), Some(seeds), None)
+        }
+        false => A::load_mut(*view),
     }
 }
 

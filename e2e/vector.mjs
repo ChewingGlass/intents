@@ -465,18 +465,18 @@ async function listed(owner, wallet) {
 }
 
 /// The scope account `address`, from the registry's layout after the 8-byte discriminator: the
-/// authority at 38, the maximum age at 70, the entry count at 74 and the followed scope at 78 of a
-/// 374-byte header, then entries of 400 bytes with the rule at 32 and its length at 126.
+/// authority at 38, the maximum age at 70 and the followed scope at 76 of a 372-byte header, then a
+/// u32 count and entries of 400 bytes with the rule at 32 and its length at 126.
 async function readScope(address) {
   const account = await rpc("getAccountInfo", [address, { encoding: "base64", commitment: "confirmed" }]);
   const data = Buffer.from(account.value.data[0], "base64");
-  const count = data.readUInt16LE(8 + 74);
+  const count = data.readUInt32LE(380);
   const rules = Array.from({ length: count }, (_, index) => {
-    const entry = 382 + 400 * index;
+    const entry = 384 + 400 * index;
 
     return data.subarray(entry + 32, entry + 32 + data[entry + 126]).toString("utf8");
   });
-  const follows = data.subarray(8 + 78, 8 + 110);
+  const follows = data.subarray(8 + 76, 8 + 108);
 
   return {
     authority: base58(data.subarray(8 + 38, 8 + 70)),

@@ -436,11 +436,11 @@ describe("reviewVectorCreate refuses", () => {
 
 describe("scopeGuardsOf", () => {
   const scopeAccount = (guards: number, program: number, config: number) => {
-    const data = new Uint8Array(382);
+    const data = new Uint8Array(384);
     data.set([212, 27, 141, 63, 221, 164, 102, 214]);
-    data[8 + 111] = guards;
-    data.fill(program, 126, 158);
-    data.fill(config, 158, 190);
+    data[8 + 109] = guards;
+    data.fill(program, 124, 156);
+    data.fill(config, 156, 188);
 
     return data;
   };
@@ -452,7 +452,7 @@ describe("scopeGuardsOf", () => {
   });
 
   it("refuses bytes that are no scope", () => {
-    expect(() => scopeGuardsOf(new Uint8Array(382))).toThrow(VectorCreateRefused);
+    expect(() => scopeGuardsOf(new Uint8Array(384))).toThrow(VectorCreateRefused);
     expect(() => scopeGuardsOf(new Uint8Array(10))).toThrow(VectorCreateRefused);
     expect(() => scopeGuardsOf(scopeAccount(5, 4, 3))).toThrow(VectorCreateRefused);
   });

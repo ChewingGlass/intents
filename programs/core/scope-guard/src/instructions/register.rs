@@ -8,6 +8,7 @@ use crate::state::{address, ConfigV1, CounterV1, RegistryScope, VERSION};
 pub struct Register {
     #[account(mut)]
     pub payer: Signer,
+    #[account(constraint = scope.is_valid() @ ProgramError::InvalidAccountData)]
     pub scope: RegistryScope,
     #[account(
         constraint = config.is_valid() @ ProgramError::InvalidAccountData,
@@ -26,7 +27,7 @@ pub struct Register {
 }
 
 pub fn register(ctx: &mut Context<Register>) -> Result<()> {
-    let scope = address(&ctx.accounts.scope);
+    let scope = address(ctx.accounts.scope.account());
     let wallet = address(&ctx.accounts.wallet);
     let counter = &mut ctx.accounts.counter;
     counter.version = VERSION;

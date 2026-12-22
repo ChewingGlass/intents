@@ -1,63 +1,45 @@
-//! A scope account of the registry, checked at load. The guard reads its header only.
+//! A scope account of the registry. The guard reads its header only.
 
 use core::ops::Deref;
 
+use anchor_lang::accounts::Slab;
 use anchor_lang::prelude::*;
-use intents_spec::registry::scope::{Scope, ScopeHeader};
+use anchor_lang::Owner;
+use bytemuck::{Pod, Zeroable};
+use intents_spec::registry::scope::{ScopeEntry, ScopeHeader, SCOPE_DISCRIMINATOR};
 
 use super::REGISTRY;
 
-pub struct RegistryScope {
-    view: AccountView,
-}
+pub type RegistryScope = Slab<RegistryScopeHeader, ScopeEntry>;
 
-impl RegistryScope {
-    pub fn header(&self) -> Result<ScopeHeader> {
-        Ok(*parse(&self.view.try_borrow()?)?.header)
+#[repr(transparent)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct RegistryScopeHeader(ScopeHeader);
+
+impl RegistryScopeHeader {
+    pub fn is_valid(&self) -> bool {
+        self.check().is_ok()
     }
 
-    pub fn authority(&self) -> Result<Address> {
-        Ok(Address::new_from_array(self.header()?.authority.0))
-    }
-}
-
-fn parse(data: &[u8]) -> Result<Scope<'_>> {
-    Scope::parse(data).map_err(|_| ProgramError::InvalidAccountData)
-}
-
-impl AnchorAccount for RegistryScope {
-    type Data = AccountView;
-
-    fn load(view: AccountView) -> Result<Self> {
-        require!(view.owned_by(&REGISTRY), ProgramError::InvalidAccountOwner);
-        parse(&view.try_borrow()?)?;
-
-        Ok(Self { view })
-    }
-
-    fn account(&self) -> &AccountView {
-        &self.view
+    pub fn authority(&self) -> Address {
+        Address::new_from_array(self.0.authority.0)
     }
 }
 
-impl Deref for RegistryScope {
-    type Target = AccountView;
-
-    fn deref(&self) -> &AccountView {
-        &self.view
-    }
+impl Owner for RegistryScopeHeader {
+    const OWNER: Address = REGISTRY;
 }
 
-impl AsRef<AccountView> for RegistryScope {
-    fn as_ref(&self) -> &AccountView {
-        &self.view
-    }
+impl Discriminator for RegistryScopeHeader {
+    const DISCRIMINATOR: &'static [u8] = &SCOPE_DISCRIMINATOR;
 }
 
-impl AsRef<Address> for RegistryScope {
-    fn as_ref(&self) -> &Address {
-        self.view.address()
+impl anchor_lang::IdlAccountType for RegistryScopeHeader {}
+
+impl Deref for RegistryScopeHeader {
+    type Target = ScopeHeader;
+
+    fn deref(&self) -> &ScopeHeader {
+        &self.0
     }
 }
-
-impl anchor_lang::IdlAccountType for RegistryScope {}

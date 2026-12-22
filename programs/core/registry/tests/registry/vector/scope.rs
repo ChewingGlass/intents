@@ -1,3 +1,4 @@
+use anchor_lang::prelude::ProgramError;
 use anchor_lang::{Discriminator, InstructionData};
 use intents_program_testing::definitions;
 use intents_spec::registry::scope::{Scope, ScopeLock, ScopeOp, SCOPE_SEED};
@@ -310,7 +311,7 @@ fn a_substituted_followed_scope_and_a_scope_owned_by_another_program_fail() -> R
     let unowned = solana_account::Account { owner: Address::default(), ..stored };
     setup.svm.set_account(scope.key, unowned).unwrap();
     let rejected = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap_err();
-    assert_eq!(rejected.error, verify_error(RegistryError::WrongAccount), "{rejected}");
+    assert_eq!(rejected.error, verify_error(ProgramError::IllegalOwner), "{rejected}");
 
     Ok(())
 }

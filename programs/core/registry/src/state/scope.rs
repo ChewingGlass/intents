@@ -1,44 +1,78 @@
-//! A wallet's scope and the scope defaults, in the layouts of `intents_spec::registry::scope`. Their size
-//! follows the entries, so `Validated` loads them.
+//! A wallet's scope and the scope defaults, in the layouts of `intents_spec::registry::scope`.
 
+use anchor_lang::accounts::{Slab, SlabSchema};
 use anchor_lang::prelude::*;
-use intents_spec::registry::scope::{Scope, ScopeDefaults, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DISCRIMINATOR};
+use anchor_lang::AccountRealloc;
+use bytemuck::{Pod, Zeroable};
+use intents_spec::registry::scope::{
+    Enforcement, Scope, ScopeDefaults, ScopeDefaultsHeader, ScopeEntry, ScopeHeader, ScopeLock,
+    SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DISCRIMINATOR,
+};
+use intents_spec::wire::Checked;
+use intents_spec::SpecError;
 
 use crate::error::RegistryError;
-use crate::state::validated::{Layout, Validated};
+use crate::state::spec_header::{SpecHeader, SpecLayout};
 
-pub struct ScopeV1;
+pub type ScopeAccount = Slab<SpecHeader<ScopeHeader>, ScopeEntry>;
+pub type ScopeDefaultsAccount = Slab<SpecHeader<ScopeDefaultsHeader>, ScopeEntry>;
 
-pub struct ScopeDefaultsV1;
-
-pub type ScopeAccount = Validated<ScopeV1>;
-pub type ScopeDefaultsAccount = Validated<ScopeDefaultsV1>;
-
-impl Discriminator for ScopeV1 {
+impl SpecLayout for ScopeHeader {
     const DISCRIMINATOR: &'static [u8] = &SCOPE_DISCRIMINATOR;
-}
 
-impl Layout for ScopeV1 {
-    fn check(data: &[u8]) -> Result<()> {
-        Scope::parse(data).map(drop).map_err(|_| RegistryError::InvalidScope.into())
+    fn check(data: &[u8]) -> core::result::Result<(), SpecError> {
+        Scope::parse(data).map(drop)
     }
 }
 
-impl Discriminator for ScopeDefaultsV1 {
+impl SpecLayout for ScopeDefaultsHeader {
     const DISCRIMINATOR: &'static [u8] = &SCOPE_DEFAULTS_DISCRIMINATOR;
-}
 
-impl Layout for ScopeDefaultsV1 {
-    fn check(data: &[u8]) -> Result<()> {
-        ScopeDefaults::parse(data).map(drop).map_err(|_| RegistryError::InvalidScope.into())
+    fn check(data: &[u8]) -> core::result::Result<(), SpecError> {
+        ScopeDefaults::parse(data).map(drop)
     }
 }
 
-impl Validated<ScopeV1> {
-    pub fn authority(&self) -> Result<Address> {
-        let data = self.data()?;
-        let scope = Scope::parse(&data).map_err(|_| RegistryError::InvalidScope)?;
-
-        Ok(Address::new_from_array(scope.header.authority.0))
+impl SpecHeader<ScopeHeader> {
+    pub fn authority(&self) -> Address {
+        Address::new_from_array(self.authority.0)
     }
+
+    pub fn current_lock(&self) -> Result<ScopeLock> {
+        self.lock().map_err(|_| RegistryError::InvalidScope.into())
+    }
+
+    /// The header for a change. The authority signs every change, so the scope binds from now on.
+    pub fn change(&mut self) -> &mut ScopeHeader {
+        self.0.enforcement = Checked::new(Enforcement::Enforced);
+
+        &mut self.0
+    }
+}
+
+/// The bytes of a scope or of the scope defaults with `entries` entries.
+pub fn space<H: SlabSchema + Pod + Zeroable>(entries: usize) -> Result<usize> {
+    Slab::<H, ScopeEntry>::try_space_for(u32::try_from(entries).map_err(|_| RegistryError::InvalidScope)?)
+}
+
+/// Sorts `entries`, and refuses two equal entries.
+pub fn sort_unique(entries: &mut [ScopeEntry]) -> Result<()> {
+    entries.sort_unstable_by(ScopeEntry::compare);
+    let unique = entries.windows(2).all(|pair| matches!(pair, [left, right] if left.compare(right).is_lt()));
+    require!(unique, RegistryError::InvalidScope);
+
+    Ok(())
+}
+
+/// Replaces the entries of `account`. `payer` pays for a larger account and takes the rent of a smaller one.
+pub fn set_entries<H: SlabSchema + Pod + Zeroable>(
+    account: &mut Slab<H, ScopeEntry>,
+    entries: &mut [ScopeEntry],
+    payer: &Signer,
+) -> Result<()> {
+    sort_unique(entries)?;
+    account.realloc_account(space::<H>(entries.len())?, *payer.account(), false)?;
+    account.clear();
+
+    entries.iter().try_for_each(|entry| account.try_push(*entry))
 }

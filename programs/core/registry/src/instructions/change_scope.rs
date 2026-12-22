@@ -1,10 +1,10 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use bytemuck::{bytes_of, cast_slice, Zeroable};
+use bytemuck::{bytes_of, Zeroable};
 use intents_spec::registry::scope::{
-    Enforcement, GuardTarget, Scope, ScopeEntry, ScopeGuardsV2, ScopeHeader, ScopeLimit, ScopeLock, MAX_LIMITS,
-    SCOPE_DISCRIMINATOR, SCOPE_ENTRY_LEN, SCOPE_HEADER_LEN, SCOPE_SEED, SCOPE_VERSION,
+    Enforcement, GuardTarget, ScopeEntry, ScopeGuardsV2, ScopeHeader, ScopeLimit, ScopeLock, MAX_LIMITS, SCOPE_SEED,
+    SCOPE_VERSION,
 };
 use intents_spec::registry::scope_rule::{ScopeKind, ScopeRule};
 use intents_spec::wire::{Checked, DocumentKind, PodU16, PodU32, Reserved};
@@ -13,7 +13,8 @@ use intents_spec::{Implementation, Interface};
 
 use crate::error::RegistryError;
 use crate::instructions::loosen_scope::{Gate, LoosenScope, Loosening};
-use crate::state::scope::ScopeAccount;
+use crate::state::scope::{self as stored, set_entries, sort_unique, ScopeAccount};
+use crate::state::spec_header::SpecHeader;
 use crate::state::{spec_address, version, ProgramHasher, ORGANIZATION_SEED};
 use crate::verify::scope;
 
@@ -22,9 +23,14 @@ use crate::verify::scope;
 pub struct CreateScope {
     #[account(mut)]
     pub creator: Signer,
-    /// Created here. Its size follows the entries.
-    #[account(mut, seeds = [SCOPE_SEED, creator.address().as_ref(), &_args.index.to_le_bytes()], bump)]
-    pub scope: UncheckedAccount,
+    #[account(
+        init,
+        payer = creator,
+        space = stored::space::<SpecHeader<ScopeHeader>>(_args.entries.len())?,
+        seeds = [SCOPE_SEED, creator.address().as_ref(), &_args.index.to_le_bytes()],
+        bump
+    )]
+    pub scope: ScopeAccount,
     pub system_program: Program<System>,
 }
 
@@ -32,7 +38,7 @@ pub struct CreateScope {
 pub struct ChangeScope {
     #[account(mut)]
     pub scope: ScopeAccount,
-    #[account(mut, address = scope.authority()? @ RegistryError::WrongAuthority)]
+    #[account(mut, address = scope.authority() @ RegistryError::WrongAuthority)]
     pub authority: Signer,
     pub system_program: Program<System>,
 }
@@ -85,8 +91,10 @@ pub fn scope_create(ctx: &mut Context<CreateScope>, args: CreateScopeArgs) -> Re
     require!(args.authority != Address::default(), RegistryError::WrongAuthority);
     let remaining = ctx.remaining_accounts();
     let mut entries = compile_entries(&args.entries, remaining)?;
-    let creator = ctx.accounts.creator.account();
-    let header = ScopeHeader {
+    let creator = &ctx.accounts.creator;
+    let scope = &mut ctx.accounts.scope;
+
+    **scope = ScopeHeader {
         version: SCOPE_VERSION,
         lock: Checked::new(lock),
         loosen_delay_hours: PodU16::new(0),
@@ -94,110 +102,114 @@ pub fn scope_create(ctx: &mut Context<CreateScope>, args: CreateScopeArgs) -> Re
         index: PodU16::new(args.index),
         authority: spec_address(&args.authority),
         maximum_age: maximum_age(args.maximum_age)?,
-        entries: PodU16::new(entry_count(&mut entries)?),
         enforcement: Checked::new(Enforcement::Enforced),
         reserved: Reserved::ZERO,
         follows: Default::default(),
         guards: ScopeGuardsV2::NONE,
-    };
+    }
+    .into();
 
-    let mut view = *ctx.accounts.scope.account();
-    let seeds = [SCOPE_SEED, creator.address().as_ref(), &args.index.to_le_bytes(), &[ctx.bumps.scope]];
-    anchor_lang::create_account_signed(creator, &view, scope_len(entries.len())?, &crate::ID, &seeds)?;
-
-    write_scope(&mut view, &header, &entries)
+    set_entries(scope, &mut entries, creator)
 }
 
 pub fn scope_widen(ctx: &mut Context<LoosenScope>, args: Vec<ScopeEntryArgs>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let added = compile_entries(&args, remaining)?;
-    let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
-    require!(edit.lock()? == ScopeLock::Editable, RegistryError::ScopeLocked);
-    edit.entries.extend_from_slice(&added);
-    entry_count(&mut edit.entries)?;
+    require!(ctx.accounts.scope.current_lock()? == ScopeLock::Editable, RegistryError::ScopeLocked);
+    let mut entries = [ctx.accounts.scope.as_slice(), &added].concat();
+    sort_unique(&mut entries)?;
 
-    let delay = edit.header.loosen_delay_hours.get();
-    let gate = ctx.accounts.gate(delay, &Loosening::Widen(&added), ctx.bumps.pending)?;
+    let gate = ctx.accounts.gate(&Loosening::Widen(&added), ctx.bumps.pending)?;
     if gate == Gate::Wait {
         return Ok(());
     }
 
-    edit.save(&ctx.accounts.scope, &ctx.accounts.authority)?;
+    let accounts = &mut ctx.accounts;
+    accounts.scope.change();
+    set_entries(&mut accounts.scope, &mut entries, &accounts.authority)?;
 
-    ctx.accounts.finish(gate)
+    accounts.finish(gate)
 }
 
 pub fn scope_narrow(ctx: &mut Context<ChangeScope>, args: NarrowScopeArgs) -> Result<()> {
-    let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
-    require!(edit.lock()? != ScopeLock::Frozen, RegistryError::ScopeLocked);
     let remaining = ctx.remaining_accounts();
+    let scope = &mut ctx.accounts.scope;
+    require!(scope.current_lock()? != ScopeLock::Frozen, RegistryError::ScopeLocked);
+    let mut entries = scope.as_slice().to_vec();
     let mut replacements = Vec::with_capacity(args.replace.len());
 
     for change in args.replace {
-        let old = edit.remove(&change.entry_hash)?;
+        let old = remove_entry(&mut entries, &change.entry_hash)?;
         let new = compile_entry(&change.new_entry, remaining)?;
         require!(old.key == new.key && scope::tightens(limits(&old)?, limits(&new)?)?, RegistryError::ScopeLocked);
         replacements.push(new);
     }
 
     for hash in args.remove {
-        edit.remove(&hash)?;
+        remove_entry(&mut entries, &hash)?;
     }
 
-    edit.entries.append(&mut replacements);
+    entries.append(&mut replacements);
+    scope.change();
 
-    edit.save(&ctx.accounts.scope, &ctx.accounts.authority)
+    set_entries(scope, &mut entries, &ctx.accounts.authority)
+}
+
+fn remove_entry(entries: &mut Vec<ScopeEntry>, hash: &[u8; 32]) -> Result<ScopeEntry> {
+    let index = entries.iter().position(|entry| &anchor_lang::sha256(bytes_of(entry)) == hash);
+
+    Ok(entries.swap_remove(index.ok_or(RegistryError::InvalidScope)?))
 }
 
 pub fn scope_set_maximum_age(ctx: &mut Context<LoosenScope>, seconds: u32) -> Result<()> {
     let age = maximum_age(seconds)?;
-    let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
-    let longer = seconds > edit.header.maximum_age.get();
-    match edit.lock()? {
-        ScopeLock::Editable => (),
-        ScopeLock::NarrowOnly => require!(!longer, RegistryError::ScopeLocked),
-        ScopeLock::Frozen => return Err(RegistryError::ScopeLocked.into()),
-    }
+    let longer = seconds > ctx.accounts.scope.maximum_age.get();
+    require!(may_change(ctx.accounts.scope.current_lock()?, longer), RegistryError::ScopeLocked);
 
-    let delay = edit.header.loosen_delay_hours.get();
     let gate = match longer {
-        true => ctx.accounts.gate(delay, &Loosening::MaximumAge(seconds), ctx.bumps.pending)?,
+        true => ctx.accounts.gate(&Loosening::MaximumAge(seconds), ctx.bumps.pending)?,
         false => Gate::Apply,
     };
     if gate == Gate::Wait {
         return Ok(());
     }
 
-    edit.header.maximum_age = age;
-    edit.save(&ctx.accounts.scope, &ctx.accounts.authority)?;
+    ctx.accounts.scope.change().maximum_age = age;
 
     ctx.accounts.finish(gate)
+}
+
+/// Whether `lock` permits a change that loosens the scope, or one that tightens it.
+pub(super) fn may_change(lock: ScopeLock, loosens: bool) -> bool {
+    match lock {
+        ScopeLock::Editable => true,
+        ScopeLock::NarrowOnly => !loosens,
+        ScopeLock::Frozen => false,
+    }
 }
 
 /// A new guard is a tightening, so it applies at once, also under `NarrowOnly`.
 pub fn scope_add_guard(ctx: &mut Context<ChangeScope>, guard: ScopeGuardArgs) -> Result<()> {
     require!(guard.program != crate::ID, RegistryError::InvalidScope);
-    let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
-    require!(edit.lock()? != ScopeLock::Frozen, RegistryError::ScopeLocked);
+    let scope = &mut ctx.accounts.scope;
+    require!(scope.current_lock()? != ScopeLock::Frozen, RegistryError::ScopeLocked);
     let target = GuardTarget { program: spec_address(&guard.program), config: spec_address(&guard.config) };
-    edit.header.guards = edit.header.guards.with_added(target).map_err(|_| RegistryError::InvalidScope)?;
+    let guards = scope.guards.with_added(target).map_err(|_| RegistryError::InvalidScope)?;
+    scope.change().guards = guards;
 
-    edit.save(&ctx.accounts.scope, &ctx.accounts.authority)
+    Ok(())
 }
 
 pub fn scope_remove_guard(ctx: &mut Context<LoosenScope>, program: Address) -> Result<()> {
-    let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
-    require!(edit.lock()? == ScopeLock::Editable, RegistryError::ScopeLocked);
-    let guards = edit.header.guards.without(&spec_address(&program)).map_err(|_| RegistryError::InvalidScope)?;
+    require!(ctx.accounts.scope.current_lock()? == ScopeLock::Editable, RegistryError::ScopeLocked);
+    let guards = ctx.accounts.scope.guards.without(&spec_address(&program)).map_err(|_| RegistryError::InvalidScope)?;
 
-    let delay = edit.header.loosen_delay_hours.get();
-    let gate = ctx.accounts.gate(delay, &Loosening::RemoveGuard(&program), ctx.bumps.pending)?;
+    let gate = ctx.accounts.gate(&Loosening::RemoveGuard(&program), ctx.bumps.pending)?;
     if gate == Gate::Wait {
         return Ok(());
     }
 
-    edit.header.guards = guards;
-    edit.save(&ctx.accounts.scope, &ctx.accounts.authority)?;
+    ctx.accounts.scope.change().guards = guards;
 
     ctx.accounts.finish(gate)
 }
@@ -205,127 +217,57 @@ pub fn scope_remove_guard(ctx: &mut Context<LoosenScope>, program: Address) -> R
 /// A followed scope replaces every setting of this one, so a change of it always loosens. The first
 /// remaining account is the followed scope, which must itself follow no scope.
 pub fn scope_set_follows(ctx: &mut Context<LoosenScope>, follows: Option<Address>) -> Result<()> {
-    let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
-    require!(edit.lock()? == ScopeLock::Editable, RegistryError::ScopeLocked);
+    require!(ctx.accounts.scope.current_lock()? == ScopeLock::Editable, RegistryError::ScopeLocked);
     if let Some(target) = &follows {
         require!(target != ctx.accounts.scope.address(), RegistryError::InvalidScope);
         let remaining = ctx.remaining_accounts();
-        let account = remaining.first().filter(|account| account.address() == target && account.owned_by(&crate::ID));
-        let data = account.ok_or(RegistryError::InvalidScope)?.try_borrow()?;
-        let followed = Scope::parse(&data).map_err(|_| RegistryError::InvalidScope)?;
-        require!(followed.header.follows().is_none(), RegistryError::InvalidScope);
+        let account = remaining.first().filter(|account| account.address() == target);
+        let followed = ScopeAccount::load(*account.ok_or(RegistryError::InvalidScope)?)?;
+        require!(followed.follows().is_none(), RegistryError::InvalidScope);
     }
 
-    let delay = edit.header.loosen_delay_hours.get();
-    let gate = ctx.accounts.gate(delay, &Loosening::Follows(follows.as_ref()), ctx.bumps.pending)?;
+    let gate = ctx.accounts.gate(&Loosening::Follows(follows.as_ref()), ctx.bumps.pending)?;
     if gate == Gate::Wait {
         return Ok(());
     }
 
-    edit.header.follows = follows.as_ref().map(spec_address).unwrap_or_default();
-    edit.save(&ctx.accounts.scope, &ctx.accounts.authority)?;
+    ctx.accounts.scope.change().follows = follows.as_ref().map(spec_address).unwrap_or_default();
 
     ctx.accounts.finish(gate)
 }
 
 pub fn scope_set_lock(ctx: &mut Context<ChangeScope>, lock: u8) -> Result<()> {
-    let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
     let lock = ScopeLock::try_from(lock).map_err(|_| RegistryError::InvalidScope)?;
-    let current = edit.lock()?;
+    let scope = &mut ctx.accounts.scope;
+    let current = scope.current_lock()?;
     require!(current != ScopeLock::Frozen && lock.code() > current.code(), RegistryError::ScopeLocked);
-    edit.header.lock = Checked::new(lock);
+    scope.change().lock = Checked::new(lock);
 
-    edit.save(&ctx.accounts.scope, &ctx.accounts.authority)
+    Ok(())
 }
 
-/// A new authority could cancel the owner's pending changes, so the handover waits like a loosening.
+/// A new authority could cancel the owner's pending changes, so the handover of an editable scope
+/// waits like a loosening.
 pub fn scope_set_authority(ctx: &mut Context<LoosenScope>, authority: Address) -> Result<()> {
     require!(authority != Address::default(), RegistryError::WrongAuthority);
-    let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
-    let delay = match edit.lock()? {
-        ScopeLock::Editable => edit.header.loosen_delay_hours.get(),
-        ScopeLock::NarrowOnly | ScopeLock::Frozen => 0,
+    let editable = ctx.accounts.scope.lock == Checked::new(ScopeLock::Editable);
+    let gate = match editable {
+        true => ctx.accounts.gate(&Loosening::Authority(&authority), ctx.bumps.pending)?,
+        false => Gate::Apply,
     };
-    let gate = ctx.accounts.gate(delay, &Loosening::Authority(&authority), ctx.bumps.pending)?;
     if gate == Gate::Wait {
         return Ok(());
     }
 
-    edit.header.authority = spec_address(&authority);
-    edit.save(&ctx.accounts.scope, &ctx.accounts.authority)?;
+    ctx.accounts.scope.change().authority = spec_address(&authority);
 
     ctx.accounts.finish(gate)
-}
-
-pub(crate) struct ScopeEdit {
-    pub header: ScopeHeader,
-    entries: Vec<ScopeEntry>,
-}
-
-impl ScopeEdit {
-    pub fn load(scope: &ScopeAccount) -> Result<Self> {
-        let data = scope.data()?;
-        let scope = Scope::parse(&data).map_err(|_| RegistryError::InvalidScope)?;
-
-        Ok(Self { header: *scope.header, entries: scope.entries.to_vec() })
-    }
-
-    pub fn lock(&self) -> Result<ScopeLock> {
-        self.header.lock().map_err(|_| RegistryError::InvalidScope.into())
-    }
-
-    fn remove(&mut self, hash: &[u8; 32]) -> Result<ScopeEntry> {
-        let index = self.entries.iter().position(|entry| &anchor_lang::sha256(bytes_of(entry)) == hash);
-
-        Ok(self.entries.swap_remove(index.ok_or(RegistryError::InvalidScope)?))
-    }
-
-    /// Writes the change to `scope`. `payer` pays for a larger account and takes the rent of a smaller one.
-    /// The authority signs every change, so the scope binds from now on.
-    pub fn save(mut self, scope: &ScopeAccount, payer: &Signer) -> Result<()> {
-        self.header.entries = PodU16::new(entry_count(&mut self.entries)?);
-        self.header.enforcement = Checked::new(Enforcement::Enforced);
-        let mut view = *scope.account();
-        let size = scope_len(self.entries.len())?;
-        if size != view.data_len() {
-            let growing = size > view.data_len();
-            anchor_lang::realloc_account(&mut view, size, payer.account(), growing)?;
-        }
-
-        write_scope(&mut view, &self.header, &self.entries)
-    }
-}
-
-pub(super) fn write_scope(view: &mut AccountView, header: &ScopeHeader, entries: &[ScopeEntry]) -> Result<()> {
-    let mut data = view.try_borrow_mut()?;
-    let (fixed, entries_data) = data.split_at_mut_checked(SCOPE_HEADER_LEN).ok_or(RegistryError::InvalidScope)?;
-    let (discriminator, fixed) = fixed.split_at_mut(8);
-    discriminator.copy_from_slice(&SCOPE_DISCRIMINATOR);
-    fixed.copy_from_slice(bytes_of(header));
-    entries_data.copy_from_slice(cast_slice(entries));
-
-    Ok(())
 }
 
 pub(super) fn maximum_age(seconds: u32) -> Result<PodU32> {
     let age = MessageAge::try_from(seconds).map_err(|_| RegistryError::InvalidScope)?;
 
     Ok(PodU32::new(age.seconds()))
-}
-
-pub(super) fn scope_len(entries: usize) -> Result<usize> {
-    entries
-        .checked_mul(SCOPE_ENTRY_LEN)
-        .and_then(|bytes| bytes.checked_add(SCOPE_HEADER_LEN))
-        .ok_or(RegistryError::InvalidScope.into())
-}
-
-pub(super) fn entry_count(entries: &mut [ScopeEntry]) -> Result<u16> {
-    entries.sort_unstable_by(ScopeEntry::compare);
-    let unique = entries.windows(2).all(|pair| matches!(pair, [left, right] if left.compare(right).is_lt()));
-    require!(unique, RegistryError::InvalidScope);
-
-    u16::try_from(entries.len()).map_err(|_| RegistryError::InvalidScope.into())
 }
 
 pub(super) fn compile_entries(args: &[ScopeEntryArgs], remaining: &[AccountView]) -> Result<Vec<ScopeEntry>> {

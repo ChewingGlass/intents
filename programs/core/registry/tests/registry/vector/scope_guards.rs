@@ -1,6 +1,7 @@
 //! The guards and the followed scope of a scope. A new guard is a tightening and applies at once.
 //! A removed guard and a change of the followed scope are loosenings, which wait for the delay.
 
+use anchor_lang::prelude::ProgramError;
 use intents_spec::registry::scope::{GuardTarget, MAX_GUARDS};
 use registry::instruction as ix;
 use registry::{RegistryError, ScopeGuardArgs};
@@ -107,11 +108,11 @@ fn a_scope_cannot_follow_itself_a_follower_or_an_account_that_is_no_scope() {
     assert!(itself.is(RegistryError::InvalidScope), "{itself}");
 
     let stranger = delayed.set_follows(Some(Address::new_unique())).unwrap_err();
-    assert!(stranger.is(RegistryError::InvalidScope), "{stranger}");
+    assert!(stranger.is(ProgramError::UninitializedAccount), "{stranger}");
 
     let follower = delayed.other_scope().unwrap();
     let mut account = delayed.setup.svm.get_account(&follower).unwrap();
-    account.data[8 + 78..8 + 110].copy_from_slice(&[7; 32]);
+    account.data[8 + 76..8 + 108].copy_from_slice(&[7; 32]);
     delayed.setup.svm.set_account(follower, account).unwrap();
     let chain = delayed.set_follows(Some(follower)).unwrap_err();
     assert!(chain.is(RegistryError::InvalidScope), "{chain}");

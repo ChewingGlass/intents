@@ -4,7 +4,8 @@
 
 use anchor_lang::InstructionData;
 use intents_spec::registry::scope::{
-    Enforcement, Scope, ScopeDefaults, ScopeLock, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_SEED, SCOPE_SEED,
+    Enforcement, Scope, ScopeDefaults, ScopeLock, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_HEADER_LEN,
+    SCOPE_DEFAULTS_SEED, SCOPE_SEED,
 };
 use registry::instruction as ix;
 use registry::{CreateScopeArgs, RegistryError, SetScopeDefaultsArgs};
@@ -298,7 +299,7 @@ fn the_scope_defaults_hold_the_rules_and_change_only_through_the_admin() {
     set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
     let account = setup.svm.get_account(&defaults_address()).unwrap();
     assert_eq!(ScopeDefaults::parse(&account.data).unwrap().entries.len(), 1);
-    assert_eq!(account.data.len(), 18 + 400);
+    assert_eq!(account.data.len(), SCOPE_DEFAULTS_HEADER_LEN + 400);
 }
 
 #[test]

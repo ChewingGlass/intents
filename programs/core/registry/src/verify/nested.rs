@@ -23,6 +23,7 @@ use intents_spec::builder::IndexedInstructions;
 
 use crate::error::RegistryError;
 use crate::intent_args::{AccountCount, EncodedNestedIntents, OutputIntentArgsV1, StatedArgsV1};
+use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::program_recipe::BuilderApproval;
@@ -31,7 +32,6 @@ use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind};
 use crate::verify::stated::{Stated, StatedText};
 use crate::verify::text::{not_rendered, publisher};
 use crate::verify::{refused, resolve};
-use intents_spec::registry::scope::Scope;
 
 /// The stated build behind its 4-byte length, because the builder reads `{builder.intent}` as a
 /// borsh `Vec<u8>`. Empty with no stated intent.
@@ -63,7 +63,7 @@ pub struct NestedIntentAccounts<'a> {
     pub program_data: &'a [AccountView],
     /// The stated intent's build as a borsh `Vec<u8>`, which the recipe's builder checks, or empty.
     pub stated_build: Vec<u8>,
-    scope: Option<&'a Scope<'a>>,
+    scope: Option<&'a ScopeAccount>,
 }
 
 impl<'a> NestedIntentAccounts<'a> {
@@ -71,7 +71,7 @@ impl<'a> NestedIntentAccounts<'a> {
         passed: &'a [AccountView],
         nested: EncodedNestedIntents<'a>,
         builder_program_data: AccountCount,
-        scope: Option<&'a Scope<'a>>,
+        scope: Option<&'a ScopeAccount>,
     ) -> Result<Self> {
         let nested = nested.decode().map_err(|_| RegistryError::WrongNestedIntent)?;
         let ordinary =
@@ -146,7 +146,7 @@ struct OutputIntentContext<'a> {
     names: &'a [Name],
     unchecked: UncheckedOutputs,
     program_data: &'a [AccountView],
-    scope: Option<&'a Scope<'a>>,
+    scope: Option<&'a ScopeAccount>,
 }
 
 impl OutputIntent<'_> {
@@ -209,7 +209,7 @@ pub(crate) struct Shown<'n> {
     pub(crate) names: &'n [Name],
     pub(crate) checks: NestedChecks,
     pub(crate) program_data: &'n [AccountView],
-    pub(crate) scope: Option<&'n Scope<'n>>,
+    pub(crate) scope: Option<&'n ScopeAccount>,
 }
 
 impl Part<'_> {

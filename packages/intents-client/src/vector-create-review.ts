@@ -335,11 +335,11 @@ export const guardCounter = (
   ]);
 
 const SCOPE_ACCOUNT_DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
-const SCOPE_GUARD_COUNT_OFFSET = 8 + 111;
-const SCOPE_FIRST_GUARD_OFFSET = 8 + 118;
+const SCOPE_GUARD_COUNT_OFFSET = 8 + 109;
+const SCOPE_FIRST_GUARD_OFFSET = 8 + 116;
 const SCOPE_GUARD_BYTES = 64;
 const MAX_SCOPE_GUARDS = 4;
-const SCOPE_HEADER_END = 382;
+const SCOPE_HEADER_END = 384;
 
 /// Every guard of a registry scope account. Throws on bytes that are no scope account.
 export function scopeGuardsOf(data: Uint8Array): GuardTarget[] {

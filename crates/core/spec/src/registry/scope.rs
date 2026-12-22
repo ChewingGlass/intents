@@ -18,7 +18,8 @@ pub fn own_scope_seeds(owner: &Address) -> [&[u8]; 2] {
 pub const SCOPE_DEFAULTS_SEED: &[u8] = b"scope defaults";
 pub const SCOPE_DEFAULTS_DISCRIMINATOR: [u8; 8] = [188, 13, 147, 34, 65, 207, 102, 206];
 pub const SCOPE_DEFAULTS_VERSION: u8 = 1;
-pub const SCOPE_DEFAULTS_HEADER_LEN: usize = 18;
+/// Where the entries start, after the discriminator, the header and the `u32` entry count.
+pub const SCOPE_DEFAULTS_HEADER_LEN: usize = 20;
 pub const SCOPE_DISCRIMINATOR: [u8; 8] = [212, 27, 141, 63, 221, 164, 102, 214];
 pub const SCOPE_VERSION: u8 = 2;
 pub const MAX_LIMITS: usize = 4;
@@ -154,7 +155,6 @@ pub struct ScopeHeader {
     pub index: PodU16,
     pub authority: Address,
     pub maximum_age: PodU32,
-    pub entries: PodU16,
     pub enforcement: Checked<Enforcement, 1>,
     pub reserved: Reserved<1>,
     /// A nonzero address makes the registry enforce that scope instead of this one.
@@ -163,6 +163,20 @@ pub struct ScopeHeader {
 }
 
 impl ScopeHeader {
+    pub fn check(&self) -> Result<(), SpecError> {
+        if self.version != SCOPE_VERSION {
+            return Err(SpecError::UnsupportedVersion);
+        }
+
+        self.lock()?;
+        self.enforcement()?;
+        if !self.reserved.is_zero() {
+            return Err(SpecError::NotCanonical);
+        }
+
+        ScopeGuardsV2::parse(bytemuck::bytes_of(&self.guards)).map(drop)
+    }
+
     pub fn lock(&self) -> Result<ScopeLock, SpecError> {
         self.lock.get()
     }
@@ -233,11 +247,12 @@ impl ScopeEntry {
     }
 }
 
-pub const SCOPE_HEADER_LEN: usize = 382;
+/// Where the entries start, after the discriminator, the header and the `u32` entry count.
+pub const SCOPE_HEADER_LEN: usize = 384;
 pub const SCOPE_ENTRY_LEN: usize = 400;
 
 const _: () = {
-    assert!(core::mem::size_of::<ScopeHeader>() == SCOPE_HEADER_LEN - 8);
+    assert!(core::mem::size_of::<ScopeHeader>() == SCOPE_HEADER_LEN - 12);
     assert!(core::mem::align_of::<ScopeHeader>() == 1);
     assert!(core::mem::offset_of!(ScopeHeader, version) == 0);
     assert!(core::mem::offset_of!(ScopeHeader, lock) == 1);
@@ -246,11 +261,10 @@ const _: () = {
     assert!(core::mem::offset_of!(ScopeHeader, index) == 36);
     assert!(core::mem::offset_of!(ScopeHeader, authority) == 38);
     assert!(core::mem::offset_of!(ScopeHeader, maximum_age) == 70);
-    assert!(core::mem::offset_of!(ScopeHeader, entries) == 74);
-    assert!(core::mem::offset_of!(ScopeHeader, enforcement) == 76);
-    assert!(core::mem::offset_of!(ScopeHeader, reserved) == 77);
-    assert!(core::mem::offset_of!(ScopeHeader, follows) == 78);
-    assert!(core::mem::offset_of!(ScopeHeader, guards) == 110);
+    assert!(core::mem::offset_of!(ScopeHeader, enforcement) == 74);
+    assert!(core::mem::offset_of!(ScopeHeader, reserved) == 75);
+    assert!(core::mem::offset_of!(ScopeHeader, follows) == 76);
+    assert!(core::mem::offset_of!(ScopeHeader, guards) == 108);
     assert!(core::mem::size_of::<ScopeEntry>() == SCOPE_ENTRY_LEN);
     assert!(core::mem::align_of::<ScopeEntry>() == 1);
     assert!(core::mem::offset_of!(ScopeEntry, key) == 0);
@@ -274,16 +288,14 @@ pub struct ScopeDefaultsHeader {
     pub version: u8,
     pub reserved: Reserved<3>,
     pub maximum_age: PodU32,
-    pub entries: PodU16,
 }
 
 const _: () = {
-    assert!(core::mem::size_of::<ScopeDefaultsHeader>() == SCOPE_DEFAULTS_HEADER_LEN - 8);
+    assert!(core::mem::size_of::<ScopeDefaultsHeader>() == SCOPE_DEFAULTS_HEADER_LEN - 12);
     assert!(core::mem::align_of::<ScopeDefaultsHeader>() == 1);
     assert!(core::mem::offset_of!(ScopeDefaultsHeader, version) == 0);
     assert!(core::mem::offset_of!(ScopeDefaultsHeader, reserved) == 1);
     assert!(core::mem::offset_of!(ScopeDefaultsHeader, maximum_age) == 4);
-    assert!(core::mem::offset_of!(ScopeDefaultsHeader, entries) == 8);
 };
 
 pub struct ScopeDefaults<'a> {
@@ -303,14 +315,7 @@ impl<'a> ScopeDefaults<'a> {
             return Err(SpecError::UnsupportedVersion);
         }
 
-        let entries: &[ScopeEntry] =
-            bytemuck::try_cast_slice(bytes.get(SCOPE_DEFAULTS_HEADER_LEN..).ok_or(SpecError::Truncated)?)
-                .map_err(|_| SpecError::LengthMismatch)?;
-        if entries.len() != usize::from(header.entries.get()) {
-            return Err(SpecError::LengthMismatch);
-        }
-
-        Ok(Self { header, entries })
+        Ok(Self { header, entries: region.counted_tail(SCOPE_DEFAULTS_HEADER_LEN)? })
     }
 }
 
@@ -327,25 +332,9 @@ impl<'a> Scope<'a> {
         }
 
         let header: &ScopeHeader = region.fixed(8)?;
-        if header.version != SCOPE_VERSION {
-            return Err(SpecError::UnsupportedVersion);
-        }
+        header.check()?;
 
-        header.lock()?;
-        header.enforcement()?;
-        if !header.reserved.is_zero() {
-            return Err(SpecError::NotCanonical);
-        }
-
-        ScopeGuardsV2::parse(bytemuck::bytes_of(&header.guards))?;
-        let entries: &[ScopeEntry] =
-            bytemuck::try_cast_slice(bytes.get(SCOPE_HEADER_LEN..).ok_or(SpecError::Truncated)?)
-                .map_err(|_| SpecError::LengthMismatch)?;
-        if entries.len() != usize::from(header.entries.get()) {
-            return Err(SpecError::LengthMismatch);
-        }
-
-        Ok(Self { header, entries })
+        Ok(Self { header, entries: region.counted_tail(SCOPE_HEADER_LEN)? })
     }
 }
 
@@ -432,7 +421,7 @@ mod tests {
                 maximum_age: PodU32::new(age),
                 ..ScopeDefaultsHeader::zeroed()
             };
-            let bytes = [SCOPE_DEFAULTS_DISCRIMINATOR.as_slice(), bytes_of(&header)].concat();
+            let bytes = [SCOPE_DEFAULTS_DISCRIMINATOR.as_slice(), bytes_of(&header), &[0; 4]].concat();
             let defaults = ScopeDefaults::parse(&bytes).unwrap();
             prop_assert_eq!(defaults.header, &header);
             prop_assert!(defaults.entries.is_empty());
@@ -494,7 +483,7 @@ mod tests {
                 guards: ScopeGuardsV2::NONE,
                 ..ScopeHeader::zeroed()
             };
-            let bytes = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header)].concat();
+            let bytes = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header), &[0; 4]].concat();
             let scope = Scope::parse(&bytes).unwrap();
             prop_assert_eq!(scope.header, &header);
             prop_assert_eq!(scope.header.enforcement(), Ok(enforcement));
@@ -505,9 +494,9 @@ mod tests {
     #[test]
     fn refuses_an_enforcement_that_names_no_state() {
         let header = ScopeHeader { version: SCOPE_VERSION, guards: ScopeGuardsV2::NONE, ..ScopeHeader::zeroed() };
-        let mut bytes = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header)].concat();
+        let mut bytes = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header), &[0; 4]].concat();
         assert!(Scope::parse(&bytes).is_ok());
-        bytes[8 + 76] = 2;
+        bytes[8 + 74] = 2;
 
         assert!(Scope::parse(&bytes).is_err());
     }
@@ -515,14 +504,28 @@ mod tests {
     #[test]
     fn a_scope_header_refuses_a_reserved_byte_and_a_bad_guard_list() {
         let header = ScopeHeader { version: SCOPE_VERSION, guards: ScopeGuardsV2::NONE, ..ScopeHeader::zeroed() };
-        let bytes = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header)].concat();
+        let bytes = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header), &[0; 4]].concat();
         let mut reserved = bytes.clone();
-        reserved[8 + 77] = 1;
+        reserved[8 + 75] = 1;
         let mut guards = bytes.clone();
-        guards[8 + 110] = 1;
+        guards[8 + 108] = 1;
 
         assert_eq!(Scope::parse(&reserved).err(), Some(SpecError::NotCanonical));
         assert_eq!(Scope::parse(&guards).err(), Some(SpecError::UnsupportedVersion));
         assert_eq!(header.follows(), None);
+    }
+
+    #[test]
+    fn a_scope_refuses_a_count_that_differs_from_its_entries() {
+        let header = ScopeHeader { version: SCOPE_VERSION, guards: ScopeGuardsV2::NONE, ..ScopeHeader::zeroed() };
+        let start = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header)].concat();
+        let entry = [7; SCOPE_ENTRY_LEN];
+        let one = [&start[..], &1u32.to_le_bytes(), &entry].concat();
+
+        assert_eq!(Scope::parse(&one).map(|scope| scope.entries.len()), Ok(1));
+        for (count, tail) in [(0u32, &entry[..]), (2, &entry[..]), (1, &entry[1..]), (u32::MAX, &[][..])] {
+            let bytes = [&start[..], &count.to_le_bytes(), tail].concat();
+            assert_eq!(Scope::parse(&bytes).err(), Some(SpecError::LengthMismatch));
+        }
     }
 }

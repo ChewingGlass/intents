@@ -13,13 +13,13 @@ use bytemuck::bytes_of;
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 use intents_render::base58;
-use intents_spec::registry::scope::{Scope, ScopeEntry, ScopeHeader, ScopeLock, SCOPE_DISCRIMINATOR, SCOPE_SEED};
+use intents_spec::registry::scope::{ScopeLock, SCOPE_SEED};
 use intents_spec::registry::scope_rule::ScopeRule;
 
 use crate::builder::accounts::{push_instruction, REGISTRY};
 use crate::builder::refusal::{Refusal, Stop};
 use crate::builder::scope_entries::{compile, CompiledEntries};
-use crate::state::owned_data;
+use crate::state::scope::ScopeAccount;
 use crate::state::scope_change::SCOPE_CHANGE_SEED;
 use crate::{
     CreateScopeArgs, NarrowScopeArgs, ScopeAgeChangeV1, ScopeAuthorityChangeV1, ScopeChangeCancelV1, ScopeCreationV1,
@@ -82,7 +82,7 @@ pub fn set_lock(build: &mut Build<'_>, authority: &Address, change: &ScopeLockCh
     let lock = parse_lock(change.lock)?;
     let stored = StoredScope::read(build, &change.scope)?;
 
-    build.output_bytes(lock_text(stored.header.lock().map_err(|_| Refusal::NoScope)?).as_bytes())?;
+    build.output_bytes(lock_text(stored.0.lock().map_err(|_| Refusal::NoScope)?).as_bytes())?;
     let instruction = crate::instruction::ScopeSetLock { lock: u8::from(lock) };
 
     push_change(build, authority, &change.scope, &[], &instruction)
@@ -91,7 +91,7 @@ pub fn set_lock(build: &mut Build<'_>, authority: &Address, change: &ScopeLockCh
 pub fn set_maximum_age(build: &mut Build<'_>, authority: &Address, change: &ScopeAgeChangeV1) -> Built {
     let stored = StoredScope::read(build, &change.scope)?;
 
-    build.output_bytes(format!("{}", stored.header.maximum_age.get()).as_bytes())?;
+    build.output_bytes(format!("{}", stored.0.maximum_age.get()).as_bytes())?;
     let instruction = crate::instruction::ScopeSetMaximumAge { seconds: change.seconds };
 
     push_loosening(build, authority, &change.scope, &[], &instruction)
@@ -120,7 +120,7 @@ pub fn remove_guard(build: &mut Build<'_>, authority: &Address, change: &ScopeGu
 /// that it follows no scope.
 pub fn set_follows(build: &mut Build<'_>, authority: &Address, change: &ScopeFollowsChangeV1) -> Built {
     let stored = StoredScope::read(build, &change.scope)?;
-    let previous = stored.header.follows().map(|scope| base58(&scope));
+    let previous = stored.0.follows().map(|scope| base58(&scope));
     build.output_bytes(previous.as_deref().unwrap_or("no scope").as_bytes())?;
 
     let followed: Vec<Address> = change.follows.into_iter().collect();
@@ -132,7 +132,7 @@ pub fn set_follows(build: &mut Build<'_>, authority: &Address, change: &ScopeFol
 pub fn set_loosen_delay(build: &mut Build<'_>, authority: &Address, change: &ScopeDelayChangeV1) -> Built {
     let stored = StoredScope::read(build, &change.scope)?;
 
-    build.output_bytes(format!("{}", stored.header.loosen_delay_hours.get()).as_bytes())?;
+    build.output_bytes(format!("{}", stored.0.loosen_delay_hours.get()).as_bytes())?;
     let instruction = crate::instruction::ScopeSetLoosenDelay { hours: change.hours };
 
     push_loosening(build, authority, &change.scope, &[], &instruction)
@@ -148,7 +148,7 @@ pub fn cancel_change(build: &mut Build<'_>, authority: &Address, change: &ScopeC
 pub fn set_authority(build: &mut Build<'_>, authority: &Address, change: &ScopeAuthorityChangeV1) -> Built {
     let stored = StoredScope::read(build, &change.scope)?;
 
-    build.output_bytes(base58(&stored.header.authority).as_bytes())?;
+    build.output_bytes(base58(&stored.0.authority).as_bytes())?;
     let instruction = crate::instruction::ScopeSetAuthority { authority: change.new_authority };
 
     push_loosening(build, authority, &change.scope, &[], &instruction)
@@ -186,27 +186,22 @@ fn push_loosening(
     push_instruction(build, &with_versions(&accounts, versions), instruction)
 }
 
-/// The header and entries of a scope account, copied out of the account.
-struct StoredScope {
-    header: ScopeHeader,
-    entries: Vec<ScopeEntry>,
-}
+struct StoredScope(ScopeAccount);
 
 impl StoredScope {
     fn read(build: &mut Build<'_>, scope: &Address) -> core::result::Result<Self, Stop> {
         let views = build.require_accounts(&[*scope])?;
         let view = views.first().ok_or(Refusal::NoScope)?;
-        let data = owned_data(view, &SCOPE_DISCRIMINATOR).map_err(|_| Refusal::NoScope)?;
-        let parsed = Scope::parse(&data).map_err(|_| Refusal::NoScope)?;
 
-        Ok(Self { header: *parsed.header, entries: parsed.entries.to_vec() })
+        ScopeAccount::load(*view).map(Self).map_err(|_| Refusal::NoScope.into())
     }
 
     /// The SHA-256 of each entry of `rule`, which a narrowing names. A rule with no entry refuses.
     fn hashes_of(&self, rule: &str) -> core::result::Result<Vec<[u8; 32]>, Refusal> {
         ScopeRule::parse(rule).map_err(|_| Refusal::BadScopeRule)?;
         let hashes: Vec<[u8; 32]> = self
-            .entries
+            .0
+            .as_slice()
             .iter()
             .filter(|entry| entry.rule().is_ok_and(|stored| stored == rule))
             .map(|entry| anchor_lang::sha256(bytes_of(entry)))
@@ -239,7 +234,7 @@ fn lock_text(lock: ScopeLock) -> &'static str {
 impl StoredScope {
     /// `guard P (config C)` for each guard, joined by a comma, or `no guard`.
     fn guards_text(&self) -> core::result::Result<String, Refusal> {
-        let guards = self.header.guards().map_err(|_| Refusal::NoScope)?;
+        let guards = self.0.guards().map_err(|_| Refusal::NoScope)?;
         let texts: Vec<String> = guards
             .iter()
             .map(|guard| format!("guard {} (config {})", base58(&guard.program), base58(&guard.config)))

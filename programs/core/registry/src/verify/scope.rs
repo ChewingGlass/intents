@@ -7,16 +7,14 @@ use intents_spec::{BaseType, Interface, ValueRef, ValueType};
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_spec::invocation::cursor::ByteCursor;
-use intents_spec::registry::scope::{
-    own_scope_seeds, Enforcement, GuardTarget, Scope, ScopeEntry, ScopeLimit, ScopeOp, SCOPE_DISCRIMINATOR,
-};
+use intents_spec::registry::scope::{own_scope_seeds, Enforcement, GuardTarget, ScopeEntry, ScopeLimit, ScopeOp};
 use intents_spec::registry::scope_rule::candidate_keys;
 use intents_spec::wire::Checked;
 use intents_spec::{Address as SpecAddress, InputV1, MessageAge};
-use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
-use crate::state::{owned_data, spec_address, ProgramHasher};
+use crate::state::scope::ScopeAccount;
+use crate::state::{absent, spec_address, ProgramHasher};
 
 /// The scope that rules a principal: its own scope, or the scope that its own scope follows. It
 /// holds no borrow, so a CPI can pass the scope account.
@@ -37,21 +35,15 @@ impl Governing {
         Ok(MessageAge::try_from(self.maximum_age).map_err(|_| RegistryError::InvalidScope)?)
     }
 
-    /// The scope's data. A caller parses it with [`parse`] for as long as it holds the borrow.
-    pub fn data(&self) -> Result<Ref<'_, [u8]>> {
-        owned_data(&self.view, &SCOPE_DISCRIMINATOR)
+    /// The scope, which is borrowed until the result drops.
+    pub fn load(&self) -> Result<ScopeAccount> {
+        ScopeAccount::load(self.view)
     }
 
     /// Fails unless the scope allows the recipe with its limits.
     pub fn allows(&self, recipe: &Recipe<'_>) -> Result<()> {
-        let data = self.data()?;
-
-        check(Some(&parse(&data)?), recipe)
+        check(Some(&self.load()?), recipe)
     }
-}
-
-pub fn parse(data: &[u8]) -> Result<Scope<'_>> {
-    Ok(Scope::parse(data).map_err(|_| RegistryError::InvalidScope)?)
 }
 
 /// The scope that governs `principal`, or `None` when its own scope PDA is an empty System account.
@@ -64,28 +56,26 @@ pub fn governing(
         .ok_or(RegistryError::InvalidScope)?;
     let own = find(&own_address).ok_or(RegistryError::ScopeMissing)?;
 
-    if own.data_len() == 0 && own.owned_by(&Address::default()) {
+    if absent(&own) {
         return Ok(None);
     }
 
-    let own_data = owned_data(&own, &SCOPE_DISCRIMINATOR)?;
-    let own_header = parse(&own_data)?.header;
-    let enforced = own_header.enforcement().map_err(|_| RegistryError::InvalidScope)? == Enforcement::Enforced;
-    let view = match own_header.follows() {
+    let own_scope = ScopeAccount::load(own)?;
+    let enforced = own_scope.enforcement().map_err(|_| RegistryError::InvalidScope)? == Enforcement::Enforced;
+    let view = match own_scope.follows() {
         None => own,
         Some(followed) => find(&followed).ok_or(RegistryError::ScopeMissing)?,
     };
 
-    let data = owned_data(&view, &SCOPE_DISCRIMINATOR)?;
-    let header = parse(&data)?.header;
-    require!(view.address() == own.address() || header.follows().is_none(), RegistryError::FollowsChain);
+    let scope = ScopeAccount::load(view)?;
+    require!(view.address() == own.address() || scope.follows().is_none(), RegistryError::FollowsChain);
 
-    let guards = header.guards().map_err(|_| RegistryError::InvalidScope)?.to_vec();
+    let guards = scope.guards().map_err(|_| RegistryError::InvalidScope)?.to_vec();
 
-    Ok(Some(Governing { view, enforced, guards, maximum_age: header.maximum_age.get() }))
+    Ok(Some(Governing { view, enforced, guards, maximum_age: scope.maximum_age.get() }))
 }
 
-pub fn check(scope: Option<&Scope<'_>>, recipe: &Recipe<'_>) -> Result<()> {
+pub fn check(scope: Option<&ScopeAccount>, recipe: &Recipe<'_>) -> Result<()> {
     let Some(scope) = scope else { return Ok(()) };
     let implementation = recipe.implementation();
     let [organization, interface, exact, _] =
@@ -93,8 +83,8 @@ pub fn check(scope: Option<&Scope<'_>>, recipe: &Recipe<'_>) -> Result<()> {
     let private = recipe.private_inputs().map_err(|_| RegistryError::OutOfScope)?;
 
     for key in [organization, interface, exact] {
-        let start = scope.entries.partition_point(|entry| entry.key < key);
-        let entries = scope.entries.get(start..).ok_or(RegistryError::InvalidScope)?;
+        let start = scope.as_slice().partition_point(|entry| entry.key < key);
+        let entries = scope.as_slice().get(start..).ok_or(RegistryError::InvalidScope)?;
         for entry in entries.iter().take_while(|entry| entry.key == key) {
             if matches(entry, recipe, private)? {
                 return Ok(());

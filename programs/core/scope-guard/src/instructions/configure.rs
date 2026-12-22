@@ -7,8 +7,9 @@ use crate::state::{address, ConfigV1, RegistryScope};
 /// The scope authority creates or replaces the guard's config of the scope.
 #[derive(Accounts)]
 pub struct Configure {
-    #[account(mut, address = scope.authority()? @ ProgramError::MissingRequiredSignature)]
+    #[account(mut, address = scope.authority() @ ProgramError::MissingRequiredSignature)]
     pub authority: Signer,
+    #[account(constraint = scope.is_valid() @ ProgramError::InvalidAccountData)]
     pub scope: RegistryScope,
     #[account(init_if_needed, payer = authority, seeds = [GUARD_CONFIG_SEED, scope.address().as_ref()], bump)]
     pub config: Account<ConfigV1>,
@@ -17,7 +18,7 @@ pub struct Configure {
 
 impl Configure {
     fn require_scope(&self, next: &ConfigV1) -> Result<()> {
-        require!(next.scope == address(&self.scope), ProgramError::InvalidArgument);
+        require!(next.scope == address(self.scope.account()), ProgramError::InvalidArgument);
 
         Ok(())
     }
@@ -26,7 +27,7 @@ impl Configure {
 /// A frozen scope keeps its config. A `narrowOnly` scope only narrows the config that it has.
 #[access_control(next.validate(), ctx.accounts.require_scope(next))]
 pub fn configure(ctx: &mut Context<Configure>, next: &ConfigV1) -> Result<()> {
-    let header = ctx.accounts.scope.header()?;
+    let header = &ctx.accounts.scope;
     let guards = header.guards().map_err(|_| ProgramError::InvalidAccountData)?;
     let guard = guards.iter().find(|target| target.program == SpecAddress(crate::ID.to_bytes())).copied();
     let config = &mut ctx.accounts.config;

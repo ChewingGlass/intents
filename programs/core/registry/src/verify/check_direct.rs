@@ -12,12 +12,12 @@ use intents_engine::Recipe;
 use intents_guards::{controlled_by, GuardedAccount, Meta};
 use intents_render::RelayLine;
 use intents_spec::builder::IndexedInstructions;
-use intents_spec::registry::scope::Scope;
 use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind, Runs};
 
 use crate::error::RegistryError;
 use crate::instructions::{CheckDirectArgs, StepArgs};
 use crate::intent_args::LabelHints;
+use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::execute::check_programs;
@@ -42,11 +42,11 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
     let governing =
         scope::governing(&principal, |address| find(passed, address))?.ok_or(RegistryError::ScopeMissing)?;
     let window = text::window(direct.issued_at, direct.expires_at, governing.maximum_age()?)?;
-    let scope_data = governing.data()?;
+    let scope = governing.load()?;
     let op = DirectOp {
         passed,
         step: &direct.step,
-        scope: &scope::parse(&scope_data)?,
+        scope: &scope,
         principal,
         authority,
         rent_payer: calls.rent_payer(&authority),
@@ -133,7 +133,7 @@ fn relay_recipient(transfer: &SpanInstruction<'_>, lamports: u64, authority: &Sp
 struct DirectOp<'o> {
     passed: &'o [AccountView],
     step: &'o StepArgs<'o>,
-    scope: &'o Scope<'o>,
+    scope: &'o ScopeAccount,
     principal: SpecAddress,
     authority: SpecAddress,
     /// The authority, or the one other key that signs the calls.

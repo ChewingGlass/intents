@@ -5,12 +5,12 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::Payers;
-use intents_spec::registry::scope::Scope;
 use intents_spec::{Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
 use crate::instructions::StepArgs;
 use crate::state::fresh::FreshAccount;
+use crate::state::scope::ScopeAccount;
 use crate::verify::nested::NestedIntentAccounts;
 use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
 
@@ -61,7 +61,7 @@ pub struct LoadedStep<'a> {
 impl<'a> LoadedStep<'a> {
     /// `passed` holds the step's accounts in the order of its positions. `scope` checks the nested
     /// intents.
-    pub fn load(passed: &'a [AccountView], step: &StepArgs<'a>, scope: Option<&'a Scope<'a>>) -> Result<Self> {
+    pub fn load(passed: &'a [AccountView], step: &StepArgs<'a>, scope: Option<&'a ScopeAccount>) -> Result<Self> {
         let (fixed, rest) = passed.split_first_chunk::<4>().ok_or(RegistryError::WrongStepAccounts)?;
         let nested = NestedIntentAccounts::split(rest, step.nested, step.builder_program_data, scope)?;
         let chain = step.chain_len.first(nested.own).ok_or(RegistryError::WrongRecipeAccount)?;

@@ -3,6 +3,7 @@
 
 use bytemuck::Pod;
 
+use crate::wire::pod::PodU32;
 use crate::wire::Entry;
 
 use crate::wire::{Table, Text};
@@ -46,6 +47,19 @@ impl<'a> Region<'a> {
         let bytes = self.slice(usize::from(table.offset()), len)?;
 
         T::entries(bytes)
+    }
+
+    /// The items that end the bytes, from `start`. Their `u32` count is before them, as in an Anchor `Slab`.
+    #[inline]
+    pub(crate) fn counted_tail<T: Pod>(self, start: usize) -> Result<&'a [T], SpecError> {
+        let count: &PodU32 = self.fixed(start.checked_sub(size_of::<PodU32>()).ok_or(SpecError::OutOfBounds)?)?;
+        let tail = self.bytes.get(start..).ok_or(SpecError::Truncated)?;
+        let items = bytemuck::try_cast_slice(tail).map_err(|_| SpecError::LengthMismatch)?;
+
+        match u32::try_from(items.len()) == Ok(count.get()) {
+            true => Ok(items),
+            false => Err(SpecError::LengthMismatch),
+        }
     }
 
     /// The bytes from `start` to the end, which a document's pool fills.

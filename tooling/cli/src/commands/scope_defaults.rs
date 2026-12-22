@@ -89,7 +89,7 @@ mod tests {
     use intents_spec::registry::scope::{
         ScopeDefaultsHeader, ScopeEntry, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_VERSION,
     };
-    use intents_spec::wire::{PodU16, PodU32, Reserved};
+    use intents_spec::wire::{PodU32, Reserved};
 
     use super::*;
 
@@ -99,8 +99,8 @@ mod tests {
             version: SCOPE_DEFAULTS_VERSION,
             reserved: Reserved::ZERO,
             maximum_age: PodU32::new(maximum_age),
-            entries: PodU16::new(u16::try_from(rules.len()).unwrap()),
         };
+        let count = u32::try_from(rules.len()).unwrap();
         let entries = rules.iter().map(|rule| {
             let mut entry = ScopeEntry::zeroed();
             entry.rule.get_mut(..rule.len()).unwrap().copy_from_slice(rule.as_bytes());
@@ -109,7 +109,7 @@ mod tests {
             bytes_of(&entry).to_vec()
         });
 
-        [SCOPE_DEFAULTS_DISCRIMINATOR.to_vec(), bytes_of(&header).to_vec()]
+        [SCOPE_DEFAULTS_DISCRIMINATOR.to_vec(), bytes_of(&header).to_vec(), count.to_le_bytes().to_vec()]
             .into_iter()
             .chain(entries)
             .flatten()

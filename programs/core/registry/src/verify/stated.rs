@@ -35,7 +35,7 @@ pub struct Stated<'a> {
     /// The build as a borsh `Vec<u8>`.
     pub build: &'a [u8],
     pub program_data: &'a [AccountView],
-    pub scope: Option<&'a intents_spec::registry::scope::Scope<'a>>,
+    pub scope: Option<&'a crate::state::scope::ScopeAccount>,
 }
 
 /// Whether a check renders the stated intent's text. `check_render` and `check_direct` render it.

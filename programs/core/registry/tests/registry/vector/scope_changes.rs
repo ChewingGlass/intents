@@ -3,9 +3,7 @@
 //! created.
 
 use anchor_lang::InstructionData;
-use intents_spec::registry::scope::{
-    GuardTarget, Scope, ScopeGuardsV2, ScopeHeader, ScopeLock, SCOPE_HEADER_LEN, SCOPE_SEED,
-};
+use intents_spec::registry::scope::{GuardTarget, Scope, ScopeGuardsV2, ScopeHeader, ScopeLock, SCOPE_SEED};
 use registry::instruction as ix;
 use registry::{CreateScopeArgs, ScopeEntryArgs};
 
@@ -98,8 +96,8 @@ impl ScopeChanges {
     /// Writes a change of the scope's header straight into its account.
     fn edit_header(&mut self, scope: &Address, edit: impl FnOnce(&mut ScopeHeader)) -> Result<(), Failure> {
         let mut account = self.setup.svm.get_account(scope).ok_or_else(|| failure("missing scope".into()))?;
-        let bytes = account.data.get_mut(8..SCOPE_HEADER_LEN).ok_or_else(|| failure("short scope".into()))?;
-        edit(bytemuck::from_bytes_mut(bytes));
+        let header = intents_spec::account_fixed_mut(&mut account.data).ok_or_else(|| failure("short scope".into()))?;
+        edit(header);
 
         self.setup.svm.set_account(*scope, account).map_err(|error| failure(format!("{error:?}")))
     }

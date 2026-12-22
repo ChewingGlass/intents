@@ -5,9 +5,12 @@ use crate::state::{CounterV1, RegistryScope};
 /// The scope authority cancels a scheduled intent digest of a wallet under the scope.
 #[derive(Accounts)]
 pub struct Cancel {
-    #[account(address = scope.authority()? @ ProgramError::MissingRequiredSignature)]
+    #[account(address = scope.authority() @ ProgramError::MissingRequiredSignature)]
     pub authority: Signer,
-    #[account(address = counter.scope_address() @ ProgramError::InvalidArgument)]
+    #[account(
+        address = counter.scope_address() @ ProgramError::InvalidArgument,
+        constraint = scope.is_valid() @ ProgramError::InvalidAccountData
+    )]
     pub scope: RegistryScope,
     #[account(mut, constraint = counter.is_valid() @ ProgramError::InvalidAccountData)]
     pub counter: Account<CounterV1>,

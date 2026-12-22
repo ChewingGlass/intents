@@ -49,7 +49,7 @@ impl Harness {
             guards: ScopeGuardsV2::NONE,
             ..ScopeHeader::zeroed()
         };
-        let data = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header)].concat();
+        let data = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header), &[0; 4]].concat();
         svm.set_account(scope, account(REGISTRY, SOL, data)).map_err(debug)?;
         let mut harness = Self { svm, payer, authority, principal, scope, recipient: Address::new_unique() };
         harness.configure(rules, timings)?;

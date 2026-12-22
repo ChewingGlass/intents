@@ -45,7 +45,7 @@ impl Failure {
     }
 
     pub fn is(&self, error: impl Into<anchor_lang::Error>) -> bool {
-        self.custom_code().map(anchor_lang::Error::Custom) == Some(error.into())
+        self.error.contains(&format!(", {:?})", error.into()))
     }
 }
 

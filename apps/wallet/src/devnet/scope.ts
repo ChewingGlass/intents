@@ -13,11 +13,11 @@ import type { Session } from "@/devnet/session";
 
 const DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
 const ACCOUNT_PREFIX = 8;
-const HEADER_LENGTH = 382;
-const ENTRY_COUNT_OFFSET = ACCOUNT_PREFIX + 74;
-const FOLLOWS_OFFSET = ACCOUNT_PREFIX + 78;
-const GUARD_COUNT_OFFSET = ACCOUNT_PREFIX + 111;
-const GUARDS_OFFSET = ACCOUNT_PREFIX + 118;
+const HEADER_LENGTH = 384;
+const ENTRY_COUNT_OFFSET = 380;
+const FOLLOWS_OFFSET = ACCOUNT_PREFIX + 76;
+const GUARD_COUNT_OFFSET = ACCOUNT_PREFIX + 109;
+const GUARDS_OFFSET = ACCOUNT_PREFIX + 116;
 const GUARD_LENGTH = 64;
 const MAX_GUARDS = 4;
 export const ENTRY_LENGTH = 400;
@@ -71,11 +71,11 @@ function malformed(): never {
   return fail({ kind: "wallet", reason: "The registry scope account is invalid." });
 }
 
-/// The scope account at `address`, as the registry lays it out: an 8-byte discriminator, a 374-byte
-/// header, then 400-byte entries.
+/// The scope account at `address`, as the registry lays it out: an 8-byte discriminator, a 372-byte
+/// header, a u32 count, then 400-byte entries.
 export function parseScope(address: string, bytes: Uint8Array): ScopeView {
   const view = dataView(bytes);
-  const entryCount = bytes.length < HEADER_LENGTH ? 0 : view.getUint16(ENTRY_COUNT_OFFSET, true);
+  const entryCount = bytes.length < HEADER_LENGTH ? 0 : view.getUint32(ENTRY_COUNT_OFFSET, true);
   const lock = LOCKS[bytes[ACCOUNT_PREFIX + 1] ?? LOCKS.length];
   const guardCount = bytes[GUARD_COUNT_OFFSET] ?? 0;
   if (
