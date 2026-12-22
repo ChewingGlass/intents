@@ -2971,7 +2971,8 @@ request.
 `POST /v1/read` returns each output in base units. An output with an `amount` display returns as
 Solana RPC returns a token amount: `{ "amount": "1500000", "decimals": 6, "uiAmountString": "1.5",
 "mint": "EPjF…" }`. The decimals come from the mint that the display names, which the read fetches
-to render its message.
+to render its message. For each `bytes[]` output, `storedIntents` lists the intent of each stored
+`execute`, and `null` for a value of another form.
 
 **Batches.** `POST /v1/reads` runs up to 100 reads in one request. A read without an
 `implementation` takes the one approved implementation whose `applies` checks hold for its inputs.

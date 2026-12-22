@@ -1,6 +1,7 @@
 //! `POST /v1/read`: the outputs of a read interface (`DESIGN.md`, 4.20). A read lands nothing, so
 //! its outputs prove nothing onchain. A write that uses them bounds its amounts with its own
 //! postconditions. An `intent` output returns as the stated intent's JSON (`stated_intents.rs`).
+//! `storedIntents` holds the intent of each stored `execute` that a `bytes[]` output holds.
 
 use serde_json::{json, Map, Value};
 
@@ -10,9 +11,11 @@ use intents_client::json::from_base58;
 use intents_client::remote::{self, RemoteTransport};
 use intents_compiler::{decompile_expression, IdRange};
 use intents_engine::{output_len, EngineError};
+use intents_planner::json::from_hex;
 use intents_planner::{
     outputs_with_amounts_json, AccountMap, Funder, PlanError, ReadRequest, ReadResult, ReadStep, Reader, RemoteCall,
 };
+use intents_spec::invocation::nested_call::StoredExecute;
 use intents_spec::{BaseType, Implementation, Interface};
 
 use crate::describe::recipe_name;
@@ -95,6 +98,7 @@ pub(crate) async fn answer(
         outputs.insert(stated.name, json);
     }
 
+    let stored_intents = stored_intents(service, &interface, &outputs).await?;
     let interface_name = interface.name().map_err(PlanError::from)?;
     let implementation_name = implementation.name().map_err(PlanError::from)?;
     let id = |organization: &str, name: &[u8], version| {
@@ -106,6 +110,7 @@ pub(crate) async fn answer(
         "implementation": id(&implementation_document.organization, implementation_name, implementation.id().version),
         "recipe": recipe_name(implementation.recipe().map_err(PlanError::from)?),
         "outputs": Value::Object(outputs),
+        "storedIntents": Value::Object(stored_intents),
         "rawOutputs": intents_planner::json::hex(&result.outputs),
         "message": result.message,
         "display": result.display,
@@ -147,6 +152,53 @@ fn stated_outputs<'o>(interface: &Interface<'_>, values: &[&'o [u8]]) -> Result<
     }
 
     Ok(stated)
+}
+
+/// The intents of each `bytes[]` output, in the order of its values. A value that is not one stored
+/// `execute` gives `null`, so a client can show that it does not know what the value does.
+async fn stored_intents(
+    service: &Service,
+    interface: &Interface<'_>,
+    outputs: &Map<String, Value>,
+) -> Result<Map<String, Value>, ServiceError> {
+    let mut stored = Map::new();
+
+    for name in byte_lists(interface)? {
+        let mut intents = Vec::new();
+
+        for data in outputs.get(&name).and_then(Value::as_array).into_iter().flatten() {
+            intents.push(match stored_intent(data) {
+                Some(intent) => crate::stated_intents::stated_intent_json(&service.chain, &intent).await?,
+                None => Value::Null,
+            });
+        }
+
+        stored.insert(name, Value::Array(intents));
+    }
+
+    Ok(stored)
+}
+
+/// The names of the `bytes[]` outputs.
+fn byte_lists(interface: &Interface<'_>) -> Result<Vec<String>, PlanError> {
+    let mut names = Vec::new();
+
+    for output in interface.outputs()? {
+        let value_type = output.value_type()?;
+
+        if value_type.base == BaseType::Bytes && value_type.array {
+            names.push(String::from_utf8_lossy(interface.text(output.name)?).into_owned());
+        }
+    }
+
+    Ok(names)
+}
+
+/// The intent of the stored `execute` whose instruction data is the hex in `data`.
+fn stored_intent(data: &Value) -> Option<Vec<u8>> {
+    let data = from_hex(data.as_str()?)?;
+
+    Some(StoredExecute::parse(&data).ok()?.step().intent.to_vec())
 }
 
 fn reference(
@@ -248,4 +300,68 @@ pub(crate) async fn call_endpoint(
     let reply = transport.post_json(&call.url, &remote::read_request_body(call)).await?;
 
     Ok(remote::read_outputs(reply.status, &reply.answer)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use intents_compiler::Catalog;
+    use intents_planner::json::hex;
+    use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsView, StepView};
+    use intents_spec::Address;
+
+    use super::*;
+
+    const INTERFACES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces");
+
+    fn step(intent: &[u8]) -> StepView<'_> {
+        StepView {
+            intent,
+            outputs: &[],
+            bumps: &[],
+            builder_bumps: &[],
+            rent_cap: 0,
+            accounts: &[],
+            chain_len: AccountCount::default(),
+            supplied: &[],
+            nested_calls: &[],
+            builder_program_data: AccountCount::default(),
+        }
+    }
+
+    fn execute(steps: Vec<StepView<'_>>) -> Value {
+        let args = ExecuteArgsView {
+            steps,
+            expires_at: u64::MAX,
+            issued_at: 0,
+            principal: None,
+            relay_fee: None,
+            guards: Vec::new(),
+            labels: None,
+        };
+
+        Value::from(hex(&args.instruction_data().unwrap()))
+    }
+
+    #[test]
+    fn only_one_stored_execute_gives_an_intent() {
+        assert_eq!(stored_intent(&execute(vec![step(b"transfer")])), Some(b"transfer".to_vec()));
+
+        assert_eq!(stored_intent(&execute(vec![step(b"transfer"), step(b"burn")])), None);
+        assert_eq!(stored_intent(&Value::from("")), None);
+        assert_eq!(stored_intent(&Value::from("0102")), None);
+        assert_eq!(stored_intent(&Value::Null), None);
+    }
+
+    #[test]
+    fn the_batch_part_read_lists_stored_executes() {
+        let read = |path: &str| std::fs::read_to_string(format!("{INTERFACES}/{path}.json")).unwrap();
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+        let mut lists = |path: &str| {
+            let bytes = catalog.compile_interface(&read(path)).unwrap().bytes.clone();
+            byte_lists(&Interface::parse(&bytes).unwrap()).unwrap()
+        };
+
+        assert_eq!(lists("multisig/batch/part"), ["executes"]);
+        assert_eq!(lists("multisig/batch"), Vec::<String>::new());
+    }
 }

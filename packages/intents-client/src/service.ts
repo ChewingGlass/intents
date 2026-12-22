@@ -456,6 +456,9 @@ export interface ReadAnswer {
   implementation: string;
   recipe: Recipe;
   outputs: Record<string, unknown>;
+  /// For each `bytes[]` output, the intent of each stored `execute` that it holds. A value of another
+  /// form gives `null`. A service of an earlier version leaves the field out.
+  storedIntents?: Record<string, unknown[]>;
   /// The outputs in borsh, as hex.
   rawOutputs: string;
   message: string;
