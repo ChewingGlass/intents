@@ -32,7 +32,7 @@ mod values;
 pub use bundle::{bundle_text, relay_line, RelayLine, RentLine, StepText};
 pub use chained::ChainedText;
 pub use error::RenderError;
-pub use flow::AtomicFlowText;
+use flow::flow_text;
 #[cfg(not(target_os = "solana"))]
 pub use guarantee::REMOTE_BUILD;
 #[cfg(not(target_os = "solana"))]
