@@ -7,6 +7,7 @@
 
 use anchor_lang::prelude::*;
 use bytemuck::bytes_of;
+use intents_builder::account::AddressOnly;
 use intents_spec::registry::labels::{
     label_taken, KindV1, LabelV1, Labels, LabelsHeaderV1, ENTRY_LEN, HEADER_LEN, KIND_LEN, LABELS_DISCRIMINATOR,
 };
@@ -78,7 +79,7 @@ pub fn add(account: &mut LabelsAccount, payer: &Signer, address: SpecAddress, la
 
 /// Takes `address` out of the list. The last entry moves into its place, and the rent of 64 bytes
 /// goes to `recipient`.
-pub fn remove(account: &mut LabelsAccount, recipient: &UncheckedAccount, address: &SpecAddress) -> Result<()> {
+pub fn remove(account: &mut LabelsAccount, recipient: &AddressOnly, address: &SpecAddress) -> Result<()> {
     let (position, _) = list(account)?.find(address).ok_or(RegistryError::UnknownLabel)?;
     let entries = entries_mut(account)?;
     let last = *entries.last().ok_or(RegistryError::UnknownLabel)?;

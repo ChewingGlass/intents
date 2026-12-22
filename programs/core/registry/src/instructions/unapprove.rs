@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use intents_builder::account::AddressOnly;
 
 use super::VersionArgs;
 use crate::error::RegistryError;
@@ -18,9 +19,10 @@ pub struct Unapprove {
     #[account(mut)]
     pub interface_index: InterfaceIndex,
     #[account(mut)]
+    // allow-account-check: an unlisting accepts an index that no longer parses
     pub implementation_index: UncheckedAccount,
     #[account(mut)]
-    pub recipient: UncheckedAccount,
+    pub recipient: AddressOnly,
 }
 
 impl Unapprove {

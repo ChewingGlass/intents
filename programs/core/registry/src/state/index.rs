@@ -10,6 +10,7 @@ use core::ops::{Deref, DerefMut};
 use anchor_lang::accounts::SlabSchema;
 use anchor_lang::prelude::*;
 use bytemuck::{bytes_of, Pod, Zeroable};
+use intents_builder::account::AddressOnly;
 use intents_spec::builder::pin::{BuilderPin, BuilderPinV1};
 use intents_spec::wire::DocumentKind;
 
@@ -301,7 +302,7 @@ pub fn push_approved(account: &mut InterfaceIndex, payer: &Signer, implementatio
 /// bytes goes to `recipient`.
 pub fn remove_approved(
     account: &mut InterfaceIndex,
-    recipient: &UncheckedAccount,
+    recipient: &AddressOnly,
     implementation_index: &Address,
 ) -> Result<()> {
     let versions_len = account.versions_len()?;

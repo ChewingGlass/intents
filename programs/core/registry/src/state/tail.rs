@@ -4,6 +4,7 @@ use anchor_lang::accounts::{Slab, SlabInit, SlabSchema};
 use anchor_lang::prelude::*;
 use anchor_lang::AccountRealloc;
 use bytemuck::Pod;
+use intents_builder::account::AddressOnly;
 
 use crate::error::RegistryError;
 
@@ -59,7 +60,7 @@ pub(crate) fn insert<H: SlabSchema + Pod>(
 pub(crate) fn shrink<H: SlabSchema + Pod>(
     account: &mut TailAccount<H>,
     len: usize,
-    recipient: &UncheckedAccount,
+    recipient: &AddressOnly,
 ) -> Result<()> {
     let space = account.account().data_len().checked_sub(len).ok_or(ProgramError::ArithmeticOverflow)?;
 
