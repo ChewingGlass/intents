@@ -3,12 +3,12 @@ use intents_builder::account::AddressOnly;
 
 use crate::error::RegistryError;
 use crate::intent_args::{AccountCount, EncodedNestedIntents, LabelHints};
+use crate::state::fresh::FreshAccount;
 use crate::state::index::{ImplementationIndex, InterfaceIndex};
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::verify::{self, SegmentLayout, UncheckedOutputs};
 
-/// The accounts of `begin_inner_intent`. `verify::check` gives the remaining accounts. The scratch
-/// account is the fee payer's PDA or a new account that signs, which `verify::check` tells apart.
+/// The accounts of `begin_inner_intent`. `verify::inner` gives the remaining accounts.
 #[derive(Accounts)]
 pub struct BeginInnerIntent {
     #[account(mut)]
@@ -20,8 +20,9 @@ pub struct BeginInnerIntent {
     pub implementation_index: ImplementationIndex,
     pub interface_version: InterfaceVersion,
     pub implementation_version: ImplementationVersion,
-    #[account(mut)]
-    pub scratch: UncheckedAccount,
+    /// A new account, which the handler creates.
+    #[account(mut, constraint = FreshAccount::looks_new(scratch.account()).is_some() @ RegistryError::ScratchNotNew)]
+    pub scratch: Signer,
     pub system_program: Program<System>,
 }
 

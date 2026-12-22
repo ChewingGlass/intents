@@ -19,7 +19,6 @@ use intents_spec::{AccountRole, Address as SpecAddress};
 
 use crate::error::RegistryError;
 use crate::instructions::{BeginInnerIntent, BeginInnerIntentArgs};
-use crate::state::fresh::FreshAccount;
 use crate::state::scratch::NewScratch;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
@@ -41,11 +40,9 @@ pub fn begin_inner_intent(
 ) -> Result<()> {
     position::check_inner()?;
 
-    let fee_payer = accounts.fee_payer.account();
-    let scratch = FreshAccount::of(accounts.scratch.account()).ok_or(RegistryError::ScratchNotNew)?;
     let guards = checked(accounts, passed, &args)?;
 
-    NewScratch(scratch).write(fee_payer, &guards)
+    NewScratch { payer: &accounts.fee_payer, scratch: &accounts.scratch }.write(&guards)
 }
 
 /// The checks of `begin_inner_intent`, and the guards that it writes. Its own frame: inlined into
