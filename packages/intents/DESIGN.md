@@ -3645,7 +3645,7 @@ each change gets the same review as a program change.
 | Listener | Kora listens on loopback only, and only the intents service calls it, with an API key from the secret store. |
 | Methods | `sign_transaction` only. `sign_and_send_transaction` is off. |
 | Validation | `require_one_of_programs` names the two text verifiers. `max_allowed_lamports` stays at the largest relayed shape that `squads::relay_outflow` pins. `max_priority_fee_lamports` is 0, `max_signatures` is 2, and durable transactions are off. |
-| Co-signing | The relay admits at most two signers: Kora and one new key or `signatureWriter`. It admits a signature buffer of `signatureWriter` only. |
+| Co-signing | The relay admits at most two signers: Kora and one new key. It admits a signature buffer of `signatureWriter` only. |
 | Rate limits | The service limits relay and sponsorship requests for each client before they reach Kora. |
 | Metrics | Kora's `[metrics]` is on, and the monitors below read it. |
 
