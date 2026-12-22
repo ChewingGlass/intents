@@ -136,12 +136,12 @@ impl Authority {
         Self { key, kept, set_tag, withdraws }
     }
 
-    /// Whether the key is set in `data` and names `owner`.
-    pub(crate) fn names(&self, data: &[u8], owner: &Address) -> bool {
+    /// The key in `data`, when it is set.
+    pub(crate) fn set_key(&self, data: &[u8]) -> Option<Address> {
         let start = usize::from(self.kept.start);
         let set = self.set_tag.is_none_or(|tag| data.get(start..).is_some_and(|rest| rest.starts_with(tag)));
 
-        set && key_at(data, self.key).as_ref() == Some(owner)
+        key_at(data, self.key).filter(|_| set)
     }
 }
 
@@ -271,8 +271,8 @@ mod tests {
         assert_eq!(found.len(), 2, "the close authority and the transfer hook");
         assert_eq!(found[0], Authority { key: 174, kept: 174..206, set_tag: None, withdraws: true });
         assert_eq!(found[1].kept, 210..274);
-        assert!(found[0].names(&mint, &key));
-        assert!(!found[1].names(&mint, &key), "the hook's authority is unset");
+        assert_eq!(found[0].set_key(&mint), Some(key));
+        assert_ne!(found[1].set_key(&mint), Some(key), "the hook's authority is unset");
     }
 
     #[test]
@@ -282,7 +282,7 @@ mod tests {
         let unset = [&[0, 0, 0, 0][..], &key.0].concat();
         let authority = Authority::fixed(4, 0..36, Some(&COPTION_SOME), false);
 
-        assert!(authority.names(&set, &key));
-        assert!(!authority.names(&unset, &key));
+        assert_eq!(authority.set_key(&set), Some(key));
+        assert_eq!(authority.set_key(&unset), None);
     }
 }
