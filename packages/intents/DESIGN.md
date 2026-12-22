@@ -1116,7 +1116,9 @@ the age of the text. Neither one writes an account or checks a signature.
 The calls of a direct op enter a program that an `execute` would have on the stack, such as Vector or
 Squads. The runtime refuses such a call, so a direct op runs outside `execute`. It has a static recipe or a
 pinned builder, it stores no `execute`, and no guard hook runs. So a guarded scope refuses a direct op
-that writes an account that the principal or the authority controls. A role can differ from the build
+that writes an account that the principal or the authority controls. It also refuses the relay fee of a
+direct op, because the fee moves the authority's SOL and no hook counts it. The owner's own payer then
+pays the network fee, and `prepare` says so. A role can differ from the build
 only at the authority, which can gain a flag and never drops one.
 
 **Bunker.** A bunker is a Vector account whose owner signs text in place of transactions. A
@@ -1317,6 +1319,7 @@ These sends go direct, with the owner's payer:
 | :-- | :-- |
 | `Migrate` | The relay does not admit it. A `Migrate` cannot create an account with a new key. |
 | The cancel of a shared, locked or guarded scope | The relay refuses it |
+| A direct op under a guarded scope | The registry refuses its relay fee. The page plans it again for the owner's own payer. |
 | A text above 1,400,000 CU | No transaction can hold it, and Kora's simulation fails it. The wallet does not send it again without the relay. |
 
 **Page-side reviews.** The wallet reviews each transaction in `@intents/verifier` before the owner

@@ -178,6 +178,10 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     let plan_terms =
         PlanTerms { expires_at: None, principal: Some(wallet.addresses.system), issued_at, relay_fee: relay };
     let planned = planned_text(service, &plan, plan_terms, now).await?.plan;
+    if runs_direct(&planned) {
+        settings.check_direct_relay(relay)?;
+    }
+
     if let RentPayer::System(system) = rent {
         require_rent_funds(service, &system, rent_cap(&planned.transaction)?, relay).await?;
     }
@@ -283,10 +287,14 @@ fn vector_transaction(
     wallet: &VectorWallet<'_>,
     terms: &VectorTerms,
 ) -> Result<VectorTransaction, CallError> {
-    match plan.intents.iter().any(|intent| intent.direct.is_some()) {
+    match runs_direct(plan) {
         true => VectorTransaction::direct(plan, wallet, terms),
         false => VectorTransaction::execute(plan, wallet, terms),
     }
+}
+
+fn runs_direct(plan: &Plan) -> bool {
+    plan.intents.iter().any(|intent| intent.direct.is_some())
 }
 
 pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, ServiceError> {
@@ -687,6 +695,16 @@ pub(super) async fn scope_policy(
 }
 
 impl ScopePolicy {
+    /// No guard hook runs for a direct op, so `check_direct_v1` refuses its relay fee under a guard.
+    fn check_direct_relay(&self, fee: Option<NonZeroU64>) -> Result<(), ServiceError> {
+        match fee.is_some() && !self.guards.is_empty() {
+            true => Err(refused(
+                "the guards of the wallet's scope cannot count the relay fee of this intent, so the owner's own payer must pay the network fee; send it without the relay",
+            )),
+            false => Ok(()),
+        }
+    }
+
     /// The registration of `system` with each guard, which `payer` pays.
     fn registrations(&self, payer: Address, system: Address) -> Vec<Instruction> {
         self.guards
@@ -776,6 +794,18 @@ mod tests {
 
             assert_eq!(refused.as_deref(), Some("a Vector relay pays no priority fee"));
         }
+    }
+
+    #[test]
+    fn a_guarded_scope_refuses_the_relay_of_a_direct_op() {
+        let guard = GuardAccounts { program: Address([1; 32]), config: Address([2; 32]), counter: Address([3; 32]) };
+        let policy = |guards| ScopePolicy { governing: Address([4; 32]), maximum_age: MessageAge::DEFAULT, guards };
+        let fee = NonZeroU64::new(5_000);
+        let refused = policy(vec![guard]).check_direct_relay(fee).err().map(|error| error.message);
+
+        assert!(refused.is_some_and(|message| message.ends_with("send it without the relay")));
+        assert!(policy(vec![guard]).check_direct_relay(None).is_ok());
+        assert!(policy(Vec::new()).check_direct_relay(fee).is_ok());
     }
 
     #[test]

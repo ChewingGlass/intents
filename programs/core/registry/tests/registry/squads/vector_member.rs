@@ -423,15 +423,24 @@ fn a_vector_member_executes_and_pays_the_relay_fee() {
     assert_eq!(before - lamports(&member.squads.svm, &voter), fee.get());
 }
 
-/// The guarded-direct rule reads the built roles. The relay transfer makes the member writable in
-/// the transaction, but the Squads execute builds it readonly, so the guarded scope lets it run.
+/// No hook counts the relay fee of a direct op, so a guarded scope refuses a fee of any size.
 #[test]
-fn a_guarded_vector_member_executes_and_pays_the_relay_fee() {
+fn a_guarded_vector_member_pays_no_relay_fee_for_an_execute() {
     let mut member = Member::new(Scoping::Guarded).unwrap();
     member.propose(NEXT_INDEX).unwrap();
     member.vote(Vote::Approve, NEXT_INDEX).unwrap();
-    member.pay_relay_fee(NonZeroU64::new(5_000));
+    let voter = member.squads.voter;
+    let before = lamports(&member.squads.svm, &voter);
 
+    for fee in [1, SOL] {
+        member.pay_relay_fee(NonZeroU64::new(fee));
+        let refused = member.vote(Vote::Execute, NEXT_INDEX).unwrap_err();
+
+        assert!(refused.is(RegistryError::GuardedDirect), "{refused}");
+        assert_eq!(lamports(&member.squads.svm, &voter), before);
+    }
+
+    member.pay_relay_fee(None);
     member.vote(Vote::Execute, NEXT_INDEX).unwrap();
     assert_eq!(member.transferred(), SOL);
 }

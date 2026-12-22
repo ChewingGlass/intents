@@ -3,7 +3,8 @@
 //! renders their text. A direct op never runs through `execute`, because its calls re-enter the
 //! program that calls the check, such as Squads execute or a Vector account op. A direct op names no
 //! nested call. The check writes no account, sets no return data and checks no signature. No guard
-//! hook runs, so a guarded scope refuses a call that writes an account of the principal.
+//! hook runs, so a guarded scope refuses a call that writes an account of the principal, and it
+//! refuses a relay fee, which always writes the authority.
 
 use alloc::vec::Vec;
 
@@ -42,6 +43,9 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
     let principal = spec_address(&args.principal);
     let governing =
         scope::governing(&principal, |address| find(passed, address))?.ok_or(RegistryError::ScopeMissing)?;
+    let guarded = !governing.guards.is_empty();
+    require!(!guarded || calls.relay.is_none(), RegistryError::GuardedDirect);
+
     let window = text::window(direct.issued_at, direct.expires_at, governing.maximum_age()?)?;
     let scope = governing.load()?;
     let op = DirectOp {
@@ -51,7 +55,7 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
         principal,
         authority,
         rent_payer: calls.rent_payer(&authority),
-        guarded: !governing.guards.is_empty(),
+        guarded,
         labels: direct.labels.as_ref(),
     };
     let rendered = op.check(&calls.span)?;
