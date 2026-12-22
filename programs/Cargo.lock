@@ -1863,11 +1863,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "intents-accounts"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "bytemuck",
+ "intents-spec",
+ "pinocchio",
+ "solana-address 2.7.0",
+]
+
+[[package]]
 name = "intents-builder"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "bytemuck",
+ "intents-accounts",
  "intents-engine",
  "intents-guards",
  "intents-render",
@@ -5434,7 +5446,7 @@ name = "text-verifier"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
- "intents-builder",
+ "intents-accounts",
  "intents-owner-schemes",
  "intents-spec",
  "intents-vector-text",

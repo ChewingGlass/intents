@@ -2,7 +2,7 @@
 
 use pinocchio::address::Address;
 
-pub const SYSTEM: Address = Address::new_from_array([0; 32]);
+pub use intents_accounts::SYSTEM;
 
 /// `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`.
 pub const TOKEN: Address = Address::new_from_array(intents_engine::token::TOKEN_PROGRAM.0);

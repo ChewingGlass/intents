@@ -1,0 +1,21 @@
+[package]
+name = "intents-accounts"
+workspace = "../../../programs"
+description = "The account types that the accounts structs of the programs name"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anchor-lang.workspace = true
+bytemuck.workspace = true
+pinocchio.workspace = true
+intents-spec.workspace = true
+
+[dev-dependencies]
+solana-address = { version = "=2.7.0", features = ["decode"] }
+
+[lints]
+workspace = true

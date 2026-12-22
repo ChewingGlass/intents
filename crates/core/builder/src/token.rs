@@ -44,24 +44,20 @@ impl Mint {
 
         Some(Self { token_program, decimals, supply })
     }
+
+    pub fn loaded(account: &Loaded<Self>) -> Result<Self, ProgramError> {
+        Self::read(account).ok_or(ProgramError::InvalidAccountData)
+    }
+
+    /// `None` for a mint that no program created yet, or that a program closed.
+    pub fn created(account: &Loaded<Option<Self>>) -> Option<Self> {
+        Self::read(account)
+    }
 }
 
 impl AccountKind for Mint {
     fn matches(account: &AccountView) -> bool {
         Self::read(account).is_some()
-    }
-}
-
-impl Loaded<Mint> {
-    pub fn mint(&self) -> Result<Mint, ProgramError> {
-        Mint::read(self).ok_or(ProgramError::InvalidAccountData)
-    }
-}
-
-impl Loaded<Option<Mint>> {
-    /// `None` for a mint that no program created yet, or that a program closed.
-    pub fn mint_created(&self) -> Option<Mint> {
-        Mint::read(self)
     }
 }
 
@@ -74,12 +70,12 @@ impl AccountKind for MintOrSol {
     }
 }
 
-impl Loaded<MintOrSol> {
+impl MintOrSol {
     /// `None` for SOL.
-    pub fn mint(&self) -> Result<Option<Mint>, ProgramError> {
-        match *self.address() == SYSTEM {
+    pub fn mint(account: &Loaded<Self>) -> Result<Option<Mint>, ProgramError> {
+        match *account.address() == SYSTEM {
             true => Ok(None),
-            false => Mint::read(self).map(Some).ok_or(ProgramError::InvalidAccountData),
+            false => Mint::read(account).map(Some).ok_or(ProgramError::InvalidAccountData),
         }
     }
 }

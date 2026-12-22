@@ -13,6 +13,7 @@
 
 use alloc::vec::Vec;
 
+use anchor_lang::AnchorAccount;
 use pinocchio::account::{AccountView, Ref};
 use pinocchio::address::Address;
 
@@ -21,7 +22,7 @@ use super::extra_metas::{
     EXTRA_ACCOUNT_METAS_SEED,
 };
 use super::refusal::{Refusal, Stop};
-use crate::account::address_account;
+pub use crate::account::UncheckedDataAccount;
 use crate::{Build, BuildError, Meta};
 
 /// The source, the mint, the destination, the authority, and the meta list come before the extra
@@ -84,12 +85,6 @@ struct Resolver<'p, 'v> {
     accounts: Vec<ExecuteAccount<'v>>,
 }
 
-/// An account of any program, whose data is not checked. Only the resolver reads the data, as bytes
-/// that a hook's meta names.
-pub struct UncheckedDataAccount(AccountView);
-
-address_account!(UncheckedDataAccount);
-
 /// The transfer that the hook's `Execute` sees. Its first accounts are the source, the mint, the
 /// destination and the authority.
 pub struct HookTransfer<'v> {
@@ -128,7 +123,7 @@ pub fn hook_accounts<'a: 'v, 'v>(
         chain(transfer.source),
         chain(transfer.mint),
         (*transfer.destination.address(), transfer.destination_bytes),
-        chain(&transfer.authority.0),
+        chain(transfer.authority.account()),
         chain(meta_list),
     ];
     let mut resolver = Resolver {

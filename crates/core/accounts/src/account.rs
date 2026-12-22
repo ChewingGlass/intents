@@ -1,11 +1,11 @@
 //! Accounts of other programs, read in place. Each layout struct has alignment 1 and starts with
 //! its discriminator, so a reader casts the account data without a copy.
 //!
-//! The accounts struct of a builder states what each account is. [`Loaded`] proves the type of an
-//! account, and [`AddressOnly`] states that the builder reads only the address. The builder reads
-//! the other accounts, such as those that it asked for, through [`data`] and [`read`].
+//! An accounts struct states what each account is. [`Loaded`] proves the type of an account, and
+//! [`AddressOnly`] states that the program reads only the address. A program reads the other
+//! accounts, such as those that a builder asked for, through [`data`] and [`read`].
 //!
-//! A builder asks [`is_uninitialized`] whether an account exists, never its lamports. Anyone can
+//! A program asks [`is_uninitialized`] whether an account exists, never its lamports. Anyone can
 //! send lamports to an address before a program creates an account there. The runtime then counts
 //! the address as an account, and every create still allocates and assigns over the lamports.
 
@@ -18,7 +18,7 @@ use pinocchio::account::{AccountView, Ref};
 use pinocchio::address::Address;
 use pinocchio::error::ProgramError;
 
-use crate::programs::SYSTEM;
+use crate::SYSTEM;
 
 /// An account type of another program.
 pub trait ProgramAccount {
@@ -28,7 +28,7 @@ pub trait ProgramAccount {
 }
 
 /// What [`Loaded`] proves about an account. `matches` must test the account. An account that the
-/// builder does not check has its own type, such as [`AddressOnly`].
+/// program does not check has its own type, such as [`AddressOnly`].
 pub trait AccountKind {
     fn matches(account: &AccountView) -> bool;
 }
@@ -133,10 +133,7 @@ macro_rules! address_account {
     };
 }
 
-#[cfg(feature = "token2022")]
-pub(crate) use address_account;
-
-/// An account whose address the builder names, and whose data and owner it does not read. A builder
+/// An account whose address the program names, and whose data and owner it does not read. A builder
 /// receives a signer of its instructions this way, because the registry passes it without a signature.
 pub struct AddressOnly(AccountView);
 
@@ -154,6 +151,12 @@ impl SolPayer {
         self.0.lamports()
     }
 }
+
+/// An account of any program, whose data is not checked. Only the resolver of a transfer hook reads
+/// the data, as bytes that a hook's meta names.
+pub struct UncheckedDataAccount(AccountView);
+
+address_account!(UncheckedDataAccount);
 
 /// The data of an account that `T::OWNER` owns, which starts with `T::DISCRIMINATOR`.
 pub struct AccountData<'a, T>(Ref<'a, [u8]>, PhantomData<T>);

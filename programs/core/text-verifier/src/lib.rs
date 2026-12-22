@@ -69,7 +69,7 @@ pub enum Envelopes {
 
 #[doc(hidden)]
 pub mod __private {
-    pub use intents_builder::loader::LOADER;
+    pub use intents_accounts::loader::LOADER;
     pub use intents_vector_text::signature::{CANCEL_BUFFER_SLOT, INTENT_BUFFER_SLOT};
     pub use intents_vector_text::Cluster;
 }

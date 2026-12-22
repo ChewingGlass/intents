@@ -3,9 +3,9 @@
 use core::marker::PhantomData;
 
 use anchor_lang::prelude::*;
-use intents_builder::account::ProgramAccount;
-pub use intents_builder::account::{AddressOnly, Loaded};
-use intents_builder::loader::{LOADER, PROGRAM_DATA};
+use intents_accounts::account::ProgramAccount;
+pub use intents_accounts::account::{AddressOnly, Loaded};
+use intents_accounts::loader::{LOADER, PROGRAM_DATA};
 use intents_vector_text::REGISTRY;
 use pinocchio::account::Ref;
 

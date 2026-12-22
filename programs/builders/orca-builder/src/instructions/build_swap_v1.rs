@@ -159,7 +159,7 @@ fn direction(pool: &WhirlpoolHeadV1, input: &Address, output: &Address) -> core:
 /// The token program that owns `mint`, and the owner's associated token account for it. SOL is a
 /// temporary wrapped SOL account.
 fn side(build: &mut Build<'_>, owner: &Address, mint: &Loaded<MintOrSol>) -> core::result::Result<Side, Stop> {
-    let (traded, token_program, is_sol) = match mint.mint()? {
+    let (traded, token_program, is_sol) = match MintOrSol::mint(mint)? {
         None => (WRAPPED_SOL, TOKEN, true),
         Some(created) => (*mint.address(), created.token_program, false),
     };

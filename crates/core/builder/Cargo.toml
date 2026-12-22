@@ -19,6 +19,7 @@ token2022 = []
 anchor-lang.workspace = true
 bytemuck.workspace = true
 pinocchio.workspace = true
+intents-accounts = { path = "../accounts" }
 intents-engine = { path = "../engine" }
 intents-guards = { path = "../guards", optional = true }
 intents-render = { path = "../render", optional = true }

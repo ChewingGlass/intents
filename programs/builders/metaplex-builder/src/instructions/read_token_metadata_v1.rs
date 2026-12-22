@@ -52,7 +52,7 @@ pub(crate) fn handler(ctx: &mut Context<ReadTokenMetadataV1>, args: ReadTokenMet
     let remaining = ctx.remaining_accounts();
     let mut build =
         Build::new(ctx.program_id, <ReadTokenMetadataV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
-    let Mint { decimals, supply, .. } = ctx.accounts.mint.mint()?;
+    let Mint { decimals, supply, .. } = Mint::loaded(&ctx.accounts.mint)?;
     let metadata = ctx.accounts.metadata.data_created().filter(|data| {
         data.first() == Some(&METADATA_V1) && data.get(METADATA_MINT) == Some(ctx.accounts.mint.address().as_ref())
     });

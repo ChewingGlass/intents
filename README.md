@@ -21,7 +21,7 @@ tools. The protocol design is in [DESIGN.md](packages/intents/DESIGN.md).
 | `packages/intents/DESIGN.md` | The design |
 | `experiments/` | Code outside the protocol, in workspaces of its own (see its README) |
 
-`programs/` is a Cargo workspace of its own. It also holds `crates/core/builder`,
+`programs/` is a Cargo workspace of its own. It also holds `crates/core/accounts`, `crates/core/builder`,
 `crates/core/inner-intent`, `crates/core/vector-text`, and `crates/testing/program-testing`. The
 root Cargo workspace holds the other crates and `tooling/`. The audit scope is
 `programs/core/`, `crates/core/`, and the verifier: `crates/sdk/verifier-wasm` and the code that

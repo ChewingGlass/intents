@@ -79,11 +79,9 @@
 
 extern crate alloc;
 
-pub mod account;
 mod build;
 mod error;
 mod layout;
-pub mod loader;
 mod meta;
 #[cfg(not(target_os = "solana"))]
 pub mod offchain;
@@ -99,5 +97,6 @@ pub mod wrapped_sol;
 
 pub use build::Build;
 pub use error::BuildError;
+pub use intents_accounts::{account, loader};
 pub use meta::{Meta, RENT_PAYER};
 pub use system::{CreateAccount, CreateAccountWithSeed};

@@ -5,6 +5,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "../crates/core/accounts",
     "../crates/core/builder",
     "../crates/testing/program-testing",
     "builders/*",

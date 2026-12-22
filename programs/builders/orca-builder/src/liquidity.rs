@@ -51,7 +51,7 @@ pub struct Side {
 
 /// `mint` as a side of the owner.
 pub fn side(build: &mut Build<'_>, owner: &Address, mint: &Loaded<MintOrSol>) -> Result<Side, Stop> {
-    let Some(Mint { token_program, decimals, .. }) = mint.mint()? else {
+    let Some(Mint { token_program, decimals, .. }) = MintOrSol::mint(mint)? else {
         let wrapped = WrappedSol::of(owner)?;
 
         return Ok(Side {
@@ -101,7 +101,7 @@ pub fn position_of<'v>(
 /// The token program of a position mint. A legacy position is an SPL Token mint, and a position with
 /// token extensions is a Token-2022 mint.
 pub fn position_token_program(position: &Loaded<Option<Mint>>) -> Result<Address, Stop> {
-    Ok(position.mint_created().ok_or(Refusal::NotAPosition)?.token_program)
+    Ok(Mint::created(position).ok_or(Refusal::NotAPosition)?.token_program)
 }
 
 /// Refuses unless `account` is the owner's token account of the position mint, and holds it.
