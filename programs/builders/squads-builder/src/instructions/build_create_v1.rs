@@ -8,7 +8,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_builder::account::{self, ProgramAccount};
+use intents_builder::account::{AddressOnly, Loaded, ProgramAccount};
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 
@@ -25,7 +25,7 @@ const NO_TIME_LOCK: u32 = 0;
 const NONE: u8 = 0;
 
 /// Squads' config, which holds its authority, the creation fee, then the treasury.
-struct ProgramConfig;
+pub struct ProgramConfig;
 
 impl ProgramAccount for ProgramConfig {
     const OWNER: Address = SQUADS;
@@ -35,9 +35,9 @@ impl ProgramAccount for ProgramConfig {
 /// The accounts of `chewing.glass/squads.v4.create`, in its order.
 #[derive(Accounts)]
 pub struct BuildCreateV1 {
-    pub creator: UncheckedAccount,
-    pub program_config: UncheckedAccount,
-    pub create_key: UncheckedAccount,
+    pub creator: AddressOnly,
+    pub program_config: Loaded<ProgramConfig>,
+    pub create_key: AddressOnly,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -61,7 +61,7 @@ fn build_create(
     threshold: u16,
 ) -> core::result::Result<(), Stop> {
     let data = create_data(members, threshold)?;
-    let config = account::data::<ProgramConfig>(&accounts.program_config).ok_or(Refusal::NotSquads)?;
+    let config = accounts.program_config.data()?;
     let treasury = free_treasury(Reader::fields(&config))?;
 
     let create_key = accounts.create_key.address();

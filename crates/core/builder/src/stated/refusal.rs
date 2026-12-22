@@ -3,7 +3,6 @@
 /// A stated intent that the builder cannot build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    NotAVersion,
     BadIntent,
     NotBuildable,
     BadBuild,
@@ -13,7 +12,6 @@ pub enum Refusal {
 impl crate::refusal::Refusal for Refusal {
     fn code(self) -> &'static str {
         match self {
-            Self::NotAVersion => "notAVersion",
             Self::BadIntent => "badIntent",
             Self::NotBuildable => "notBuildable",
             Self::BadBuild => "badBuild",
@@ -23,7 +21,6 @@ impl crate::refusal::Refusal for Refusal {
 
     fn message(self) -> &'static str {
         match self {
-            Self::NotAVersion => "the interface or the implementation is not a version account of the registry",
             Self::BadIntent => "the stated intent does not bind to its documents, or does not build",
             Self::NotBuildable => "the stated intent's recipe is not static or program, so the builder cannot build it",
             Self::BadBuild => "the planner's build of the stated intent does not parse",
@@ -45,11 +42,6 @@ mod tests {
     #[test]
     fn the_codes_and_messages_are_pinned() {
         let pinned = [
-            (
-                Refusal::NotAVersion,
-                "notAVersion",
-                "the interface or the implementation is not a version account of the registry",
-            ),
             (Refusal::BadIntent, "badIntent", "the stated intent does not bind to its documents, or does not build"),
             (
                 Refusal::NotBuildable,

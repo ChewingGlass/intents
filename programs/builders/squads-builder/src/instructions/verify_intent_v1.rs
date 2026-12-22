@@ -29,7 +29,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_builder::account::{self, is_uninitialized};
+use intents_builder::account::{is_uninitialized, AddressOnly, Loaded};
 use intents_spec::builder::{IndexedHeaderV1, IndexedMetaV1, PassedAccountIndex};
 use intents_spec::wire::PodU16;
 use intents_spec::{AccountRole, Address as SpecAddress};
@@ -58,10 +58,10 @@ const UNCHECKED_OUTPUTS_ALLOWED: u8 = 0;
 
 #[derive(Accounts)]
 pub struct VerifyIntentV1 {
-    pub transaction: UncheckedAccount,
+    pub transaction: Loaded<VaultTransaction<'static>>,
     pub binding: Signer,
     #[account(address = REGISTRY @ VerifyError::WrongAccount)]
-    pub registry: UncheckedAccount,
+    pub registry: AddressOnly,
 }
 
 /// The stored check (`squads_builder_layout::StoredCheck`), which references the instruction's
@@ -79,10 +79,9 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
     let expanded = ExpandedCheck::read_argument(args.check, &addresses).map_err(|_| VerifyError::BadData)?;
     let args = expanded.check().map_err(|_| VerifyError::BadData)?;
     let (tables, rest) = remaining.split_at_checked(usize::from(args.tables)).ok_or(VerifyError::WrongAccount)?;
-    let transaction = ctx.accounts.transaction.account();
-    let data = account::data::<VaultTransaction>(transaction).ok_or(VerifyError::WrongTransaction)?;
+    let data = ctx.accounts.transaction.data()?;
     let stored = VaultTransaction::read(Reader::fields(&data)).map_err(|_| VerifyError::WrongTransaction)?;
-    let address = SpecAddress(transaction.address().to_bytes());
+    let address = SpecAddress(ctx.accounts.transaction.address().to_bytes());
     require!(stored.is_at(&address), VerifyError::WrongTransaction);
 
     let binding = stored.binding_signer(&address).map_err(|_| VerifyError::NotBound)?;

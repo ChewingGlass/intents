@@ -58,20 +58,24 @@ fn refusal_with(discriminators: [[u8; 8]; 2]) -> Result<String, String> {
     }
 }
 
+fn is_wrong_account(refusal: Result<String, String>) -> bool {
+    refusal.is_ok_and(|refusal| refusal.starts_with("InstructionError(3, InvalidAccountData)"))
+}
+
 /// A registry buffer holds bytes that its writer chose, so a document there is not a published one.
 #[test]
 fn a_registry_buffer_is_not_a_version_of_the_stated_intent() {
     let buffer = anchor_account("BufferV1");
 
-    assert_eq!(refusal_with([buffer, anchor_account("ImplementationV1")]), Ok("notAVersion".into()));
-    assert_eq!(refusal_with([anchor_account("InterfaceV1"), buffer]), Ok("notAVersion".into()));
+    assert!(is_wrong_account(refusal_with([buffer, anchor_account("ImplementationV1")])));
+    assert!(is_wrong_account(refusal_with([anchor_account("InterfaceV1"), buffer])));
 }
 
 #[test]
 fn an_interface_version_is_not_the_stated_intents_implementation() {
     let interface = anchor_account("InterfaceV1");
 
-    assert_eq!(refusal_with([interface, interface]), Ok("notAVersion".into()));
+    assert!(is_wrong_account(refusal_with([interface, interface])));
 }
 
 /// The version accounts pass, so the builder reads their documents, which do not parse.

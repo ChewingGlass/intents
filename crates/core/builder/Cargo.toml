@@ -16,6 +16,7 @@ stated-intent = ["dep:intents-guards", "dep:intents-render"]
 token2022 = []
 
 [dependencies]
+anchor-lang.workspace = true
 bytemuck.workspace = true
 pinocchio.workspace = true
 intents-engine = { path = "../engine" }

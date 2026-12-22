@@ -3,16 +3,15 @@
 //! interface. It builds no instructions.
 
 use anchor_lang::prelude::*;
-use intents_builder::{account, Build};
-use pinocchio::account::AccountView;
+use intents_builder::account::Loaded;
+use intents_builder::Build;
 
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{Settings, SEED_PREFIX, SEED_VAULT, SQUADS};
 
 #[derive(Accounts)]
 pub struct ReadMultisigV1 {
-    #[account(owner = SQUADS)]
-    pub multisig: UncheckedAccount,
+    pub multisig: Loaded<Settings<'static>>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -23,15 +22,14 @@ pub struct ReadMultisigV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<ReadMultisigV1>, args: ReadMultisigV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <ReadMultisigV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
-    let multisig = ctx.accounts.multisig.account();
 
-    finish(read_multisig(&mut build, multisig), build)
+    finish(read_multisig(&mut build, &ctx.accounts.multisig), build)
 }
 
 /// The outputs in the interface's order: the members, their permissions, the threshold, the time
 /// lock, the config authority, the next transaction index, and vault 0.
-fn read_multisig(build: &mut Build<'_>, multisig: &AccountView) -> core::result::Result<(), Stop> {
-    let data = account::data::<Settings>(multisig).ok_or(Refusal::NotSquads)?;
+fn read_multisig(build: &mut Build<'_>, multisig: &Loaded<Settings<'_>>) -> core::result::Result<(), Stop> {
+    let data = multisig.data()?;
     let settings = Settings::read(&data)?;
     let next_index = settings.transaction_index.checked_add(1).ok_or(Refusal::BadAccount)?;
     let vault_seeds: [&[u8]; 4] = [SEED_PREFIX, multisig.address().as_ref(), SEED_VAULT, &[0]];

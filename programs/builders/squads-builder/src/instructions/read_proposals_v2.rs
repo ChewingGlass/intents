@@ -10,7 +10,8 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_builder::{account, Build};
+use intents_builder::account::{self, Loaded};
+use intents_builder::Build;
 use intents_engine::find_program_address;
 use intents_spec::Address as SpecAddress;
 use pinocchio::account::AccountView;
@@ -28,8 +29,7 @@ const UNREAD_CHANGE: &str = "change a spending limit";
 
 #[derive(Accounts)]
 pub struct ReadProposalsV2 {
-    #[account(owner = SQUADS)]
-    pub multisig: UncheckedAccount,
+    pub multisig: Loaded<Settings<'static>>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -40,10 +40,9 @@ pub struct ReadProposalsV2Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<ReadProposalsV2>, args: ReadProposalsV2Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <ReadProposalsV2 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
-    let multisig = ctx.accounts.multisig.account();
     let clock = Clock::get()?;
 
-    finish(read_proposals(&mut build, multisig, &clock), build)
+    finish(read_proposals(&mut build, &ctx.accounts.multisig, &clock), build)
 }
 
 /// An open proposal, as the outputs list it.
@@ -57,8 +56,12 @@ struct Open {
     change: String,
 }
 
-fn read_proposals(build: &mut Build<'_>, multisig: &AccountView, clock: &Clock) -> core::result::Result<(), Stop> {
-    let data = account::data::<Settings>(multisig).ok_or(Refusal::NotSquads)?;
+fn read_proposals(
+    build: &mut Build<'_>,
+    multisig: &Loaded<Settings<'_>>,
+    clock: &Clock,
+) -> core::result::Result<(), Stop> {
+    let data = multisig.data()?;
     let settings = Settings::read(&data)?;
     let first = settings.transaction_index.saturating_sub(PROPOSAL_WINDOW).saturating_add(1);
     let indexes: Vec<u64> = (first..=settings.transaction_index).collect();

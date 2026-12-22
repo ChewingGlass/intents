@@ -8,7 +8,8 @@
 //! `MoreAccounts` round for them.
 
 use anchor_lang::prelude::*;
-use intents_builder::{account, Build};
+use intents_builder::account::Loaded;
+use intents_builder::Build;
 use intents_spec::Address as SpecAddress;
 use squads_builder_layout::BoundIntent;
 
@@ -16,14 +17,12 @@ use crate::instructions::vote::loaded;
 use crate::message::StoredMessage;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::segments::{coverage, Coverage, ReadChecks};
-use crate::squads::{Reader, VaultTransaction, SQUADS};
+use crate::squads::{Reader, Settings, VaultTransaction};
 
 #[derive(Accounts)]
 pub struct ReadStoredIntentV2 {
-    #[account(owner = SQUADS)]
-    pub multisig: UncheckedAccount,
-    #[account(owner = SQUADS)]
-    pub transaction: UncheckedAccount,
+    pub multisig: Loaded<Settings<'static>>,
+    pub transaction: Loaded<VaultTransaction<'static>>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -46,7 +45,7 @@ fn read_stored_intent(
     accounts: &ReadStoredIntentV2,
     transaction_index: u64,
 ) -> core::result::Result<(), Stop> {
-    let data = account::data::<VaultTransaction>(&accounts.transaction).ok_or(Refusal::NotSquads)?;
+    let data = accounts.transaction.data()?;
     let stored = VaultTransaction::read(Reader::fields(&data))?;
     let ours = stored.multisig == accounts.multisig.address().as_array() && stored.index == transaction_index;
 

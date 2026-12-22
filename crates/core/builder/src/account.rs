@@ -1,8 +1,9 @@
 //! Accounts of other programs, read in place. Each layout struct has alignment 1 and starts with
 //! its discriminator, so a reader casts the account data without a copy.
 //!
-//! An Anchor constraint fails the instruction. A builder must instead report an account that is
-//! absent or of another type, as a refusal or as a state. The layouts are also not Anchor's.
+//! The accounts struct of a builder states what each account is. [`Loaded`] proves the type of an
+//! account, and [`AddressOnly`] states that the builder reads only the address. The builder reads
+//! the other accounts, such as those that it asked for, through [`data`], [`read`] and [`slot`].
 //!
 //! A builder asks [`slot`] whether an account exists, never its lamports. Anyone can send lamports
 //! to an address before a program creates an account there. The runtime then counts the address as
@@ -11,9 +12,11 @@
 use core::marker::PhantomData;
 use core::ops::Deref;
 
+use anchor_lang::{AnchorAccount, IdlAccountType};
 use bytemuck::Pod;
 use pinocchio::account::{AccountView, Ref};
 use pinocchio::address::Address;
+use pinocchio::error::ProgramError;
 
 use crate::programs::SYSTEM;
 
@@ -23,6 +26,76 @@ pub trait ProgramAccount {
     /// The first bytes of the data, such as an Anchor discriminator.
     const DISCRIMINATOR: &'static [u8];
 }
+
+/// An account that `T::OWNER` owns, whose data starts with `T::DISCRIMINATOR`. It holds no borrow, so
+/// one account can fill two fields.
+pub struct Loaded<T>(AccountView, PhantomData<T>);
+
+impl<T: ProgramAccount> Loaded<T> {
+    pub fn data(&self) -> Result<AccountData<'_, T>, ProgramError> {
+        data::<T>(&self.0).ok_or(ProgramError::InvalidAccountData)
+    }
+}
+
+impl<T: ProgramAccount> AnchorAccount for Loaded<T> {
+    type Data = AccountView;
+
+    fn load(view: AccountView) -> Result<Self, ProgramError> {
+        if !view.owned_by(&T::OWNER) {
+            return Err(ProgramError::IllegalOwner);
+        }
+
+        data::<T>(&view).map(drop).ok_or(ProgramError::InvalidAccountData)?;
+
+        Ok(Self(view, PhantomData))
+    }
+
+    fn account(&self) -> &AccountView {
+        &self.0
+    }
+}
+
+impl<T> Deref for Loaded<T> {
+    type Target = AccountView;
+
+    fn deref(&self) -> &AccountView {
+        &self.0
+    }
+}
+
+impl<T> IdlAccountType for Loaded<T> {}
+
+/// An account whose address the builder names, and whose data and owner it does not read. A builder
+/// receives a signer of its instructions this way, because the registry passes it without a signature.
+pub struct AddressOnly(AccountView);
+
+impl AnchorAccount for AddressOnly {
+    type Data = Address;
+
+    fn load(view: AccountView) -> Result<Self, ProgramError> {
+        Ok(Self(view))
+    }
+
+    fn account(&self) -> &AccountView {
+        &self.0
+    }
+}
+
+impl AddressOnly {
+    pub fn address(&self) -> &Address {
+        self.0.address()
+    }
+}
+
+impl Deref for AddressOnly {
+    type Target = Address;
+
+    fn deref(&self) -> &Address {
+        self.0.address()
+    }
+}
+
+impl IdlAccountType for AddressOnly {}
 
 /// The data of an account that `T::OWNER` owns, which starts with `T::DISCRIMINATOR`.
 pub struct AccountData<'a, T>(Ref<'a, [u8]>, PhantomData<T>);

@@ -3,11 +3,14 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_builder::account::{self, AccountData};
+use anchor_lang::programs::System;
+use intents_builder::account::{self, AccountData, AddressOnly, Loaded};
 use intents_builder::programs::SYSTEM;
-use intents_builder::stated::{build_stated, CheckedSegment, Resolved, Stating, Versions, ViewChain};
+use intents_builder::stated::{
+    build_stated, CheckedSegment, ImplementationVersion, InterfaceVersion, Resolved, Stating, Versions, ViewChain,
+};
 use intents_builder::{Build, BuildError, Meta};
-use intents_spec::wire::DocumentKind;
+use intents_spec::VERSION_HEADER_LEN;
 use squads_builder_layout::{LookupTable, NO_EXPIRY};
 
 use crate::checks_output;
@@ -24,17 +27,16 @@ use crate::squads::{
 /// result account. The intent's own accounts come in `MoreAccounts` rounds.
 #[derive(Accounts)]
 pub struct BuildProposeV1 {
-    pub multisig: UncheckedAccount,
-    pub member: UncheckedAccount,
-    pub transaction: UncheckedAccount,
-    pub proposal: UncheckedAccount,
-    pub interface: UncheckedAccount,
-    pub implementation: UncheckedAccount,
-    pub vault: UncheckedAccount,
-    #[account(address = SYSTEM)]
-    pub system_program: UncheckedAccount,
+    pub multisig: Loaded<Settings<'static>>,
+    pub member: AddressOnly,
+    pub transaction: AddressOnly,
+    pub proposal: AddressOnly,
+    pub interface: Loaded<InterfaceVersion>,
+    pub implementation: Loaded<ImplementationVersion>,
+    pub vault: AddressOnly,
+    pub system_program: Program<System>,
     /// The result account, which `execute` passes writable. `finish` then writes the proposal there.
-    pub result: UncheckedAccount,
+    pub result: AddressOnly,
 }
 
 /// `intent` is the stated intent's document, which names the interface and the implementation in
@@ -77,9 +79,7 @@ struct Proposed<'p> {
 impl Proposed<'_> {
     fn build(&self, build: &mut Build<'_>) -> core::result::Result<(), Stop> {
         let accounts = self.accounts;
-        let multisig = accounts.multisig.account();
-
-        let settings = account::data::<Settings>(multisig).ok_or(Refusal::NotSquads)?;
+        let settings = accounts.multisig.data()?;
         let settings = Multisig::read(&settings, accounts.member.address())?;
 
         if settings.member_permissions & INITIATE == 0 {
@@ -90,7 +90,7 @@ impl Proposed<'_> {
             return Err(Refusal::NotNextIndex.into());
         }
 
-        let vault_seeds: [&[u8]; 4] = [b"multisig", multisig.address().as_ref(), b"vault", &[0]];
+        let vault_seeds: [&[u8]; 4] = [b"multisig", accounts.multisig.address().as_ref(), b"vault", &[0]];
         let vault = build.program_address(&vault_seeds, &SQUADS)?;
 
         if vault != *accounts.vault.address() {
@@ -177,25 +177,23 @@ impl Proposed<'_> {
         build.require_accounts(&earlier_addresses)?;
 
         let named = [
-            &accounts.multisig,
-            &accounts.member,
-            &accounts.transaction,
-            &accounts.proposal,
-            &accounts.interface,
-            &accounts.implementation,
-            &accounts.vault,
+            *accounts.multisig.account(),
+            *accounts.member.account(),
+            *accounts.transaction.account(),
+            *accounts.proposal.account(),
+            *accounts.interface.account(),
+            *accounts.implementation.account(),
+            *accounts.vault.account(),
         ];
-        let views: Vec<AccountView> =
-            named.iter().map(|account| *account.account()).chain(earlier.iter().copied()).collect();
+        let views: Vec<AccountView> = named.into_iter().chain(earlier.iter().copied()).collect();
         let chain = ViewChain::borrow(&views).map_err(|stop| stop.widen())?;
-        let version = |account: &UncheckedAccount, kind| chain.version(account.address(), kind).map_err(Refusal::from);
-        let documents = [
-            version(&accounts.interface, DocumentKind::Interface)?,
-            version(&accounts.implementation, DocumentKind::Implementation)?,
-        ];
-        let address = |account: &UncheckedAccount| intents_spec::Address(account.address().to_bytes());
-        let versions =
-            Versions { documents, addresses: [address(&accounts.interface), address(&accounts.implementation)] };
+        let interface = accounts.interface.data()?;
+        let implementation = accounts.implementation.data()?;
+        let versions = Versions {
+            documents: [document(&interface)?, document(&implementation)?],
+            addresses: [accounts.interface.address(), accounts.implementation.address()]
+                .map(|address| intents_spec::Address(address.to_bytes())),
+        };
         let tables = self.table_addresses();
         let missing_tables =
             tables.iter().filter(|table| chain.view(&intents_spec::Address(table.to_bytes())).is_none());
@@ -250,6 +248,10 @@ impl Proposed<'_> {
         build.instruction(&SQUADS, &create, &create_data)?;
         Ok(build.instruction(&SQUADS, &proposal, &proposal_data)?)
     }
+}
+
+fn document(version: &[u8]) -> core::result::Result<&[u8], Stop> {
+    Ok(version.get(VERSION_HEADER_LEN..).ok_or(ProgramError::InvalidAccountData)?)
 }
 
 /// The new accounts of the segments, in order, once each.

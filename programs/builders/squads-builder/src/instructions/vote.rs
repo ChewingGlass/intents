@@ -8,7 +8,7 @@
 //! A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for them.
 
 use anchor_lang::prelude::*;
-use intents_builder::account;
+use intents_builder::account::{self, AddressOnly, Loaded};
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 use intents_spec::Address as SpecAddress;
@@ -28,10 +28,10 @@ use crate::squads::{
 /// The accounts of an approval, a rejection, a cancellation and an execution.
 #[derive(Accounts)]
 pub struct BuildVoteV1 {
-    pub multisig: UncheckedAccount,
-    pub member: UncheckedAccount,
-    pub transaction: UncheckedAccount,
-    pub proposal: UncheckedAccount,
+    pub multisig: Loaded<Settings<'static>>,
+    pub member: AddressOnly,
+    pub transaction: Loaded<StoredTransaction>,
+    pub proposal: Loaded<Proposal<'static>>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -66,9 +66,8 @@ impl Vote {
         accounts: &BuildVoteV1,
         transaction_index: u64,
     ) -> core::result::Result<(), Stop> {
-        let multisig = account::data::<Settings>(&accounts.multisig).ok_or(Refusal::NotSquads)?;
-        let proposal_data = account::data::<Proposal>(&accounts.proposal).ok_or(Refusal::NotSquads)?;
-        account::data::<StoredTransaction>(&accounts.transaction).ok_or(Refusal::NotSquads)?;
+        let multisig = accounts.multisig.data()?;
+        let proposal_data = accounts.proposal.data()?;
         let settings = Multisig::read(&multisig, accounts.member.address())?;
         let proposal = Proposal::read(&proposal_data)?;
         let ours = |key: &[u8; 32]| key == accounts.multisig.address().as_array();

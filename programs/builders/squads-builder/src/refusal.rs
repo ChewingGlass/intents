@@ -137,7 +137,6 @@ mod tests {
             (Refusal::TimeLocked, "timeLocked", "the multisig's time lock has not passed since the approval"),
             (Refusal::NotAnInitiator, "notAnInitiator", "the member cannot propose transactions of the multisig"),
             (Refusal::NotNextIndex, "notNextIndex", "the index is not the multisig's next transaction index"),
-            (Refusal::Stated(StatedRefusal::NotAVersion), "notAVersion", "the interface or the implementation is not a version account of the registry"),
             (Refusal::Stated(StatedRefusal::BadIntent), "badIntent", "the stated intent does not bind to its documents, or does not build"),
             (Refusal::Stated(StatedRefusal::NotBuildable), "notBuildable", "the stated intent's recipe is not static or program, so the builder cannot build it"),
             (Refusal::Stated(StatedRefusal::BadBuild), "badBuild", "the planner's build of the stated intent does not parse"),

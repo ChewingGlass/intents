@@ -21,7 +21,7 @@ mod section;
 mod segment;
 
 #[cfg(feature = "stated-intent")]
-pub use chain::ViewChain;
+pub use chain::{ImplementationVersion, InterfaceVersion, ViewChain};
 #[cfg(feature = "stated-intent")]
 pub use intent::{build_one, build_stated, Built, Resolved, Stating, Versions};
 #[cfg(feature = "stated-intent")]
