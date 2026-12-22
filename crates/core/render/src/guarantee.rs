@@ -73,7 +73,6 @@ impl<C: Chain> Values<'_, '_, C> {
 
     fn guarantee(&self, condition: &PostConditionV1, all: &[&PostConditionV1]) -> Result<String, RenderError> {
         let address = |value| self.address(value);
-        let bound = |value| self.bound(value);
         let name = |value| address(value).map(|address| self.name(&address));
         let mint_name = |value| address(value).map(|mint| self.mint_name(&mint));
 
@@ -82,7 +81,7 @@ impl<C: Chain> Values<'_, '_, C> {
             Check::Inflow { to, mint, min } => {
                 let (to, mint) = (address(to)?, address(mint)?);
                 let rent = self.rent_clause(&to, &mint, ", less account rent");
-                let min = self.amount(bound(min)?, &mint)?;
+                let min = self.bound_amount(min, &mint)?;
 
                 format!("At least {min} arrives in {}{rent}", self.name(&to))
             }
@@ -91,7 +90,7 @@ impl<C: Chain> Values<'_, '_, C> {
             Check::Delegates { from, mint, to, max } => format!(
                 "{} may take at most {} from each {} account that this intent writes",
                 name(to)?,
-                self.maximum(max, &address(mint)?)?,
+                self.bound_amount(max, &address(mint)?)?,
                 name(from)?
             ),
             Check::NoDelegate { from, mint } => {
@@ -122,9 +121,9 @@ impl<C: Chain> Values<'_, '_, C> {
 
             match sender {
                 Some(sender) if !moves && self.address(sender)? == *from => {
-                    let bounded = check.outflow().map(|outflow| self.bound(outflow.amount)).transpose()?;
+                    let moves_none = check.outflow().map(|outflow| self.is_zero(outflow.amount)).transpose()?;
 
-                    Ok::<_, RenderError>(bounded != Some(0))
+                    Ok::<_, RenderError>(moves_none != Some(true))
                 }
                 Some(_) | None => Ok(moves),
             }
@@ -183,10 +182,9 @@ impl<C: Chain> Values<'_, '_, C> {
         }
     }
 
-    /// An outflow bounded at zero says that none of the mint leaves. The amount of a chained input is
-    /// above zero, also when the intent states zero.
+    /// An outflow bounded at zero says that none of the mint leaves.
     fn outflow(&self, from: Address, mint: Address, max: ValueRef) -> Result<String, RenderError> {
-        if self.chained_maximum(max).is_none() && self.bound(max)? == 0 {
+        if self.is_zero(max)? {
             let rent = self.rent_clause(&from, &mint, ", except account rent");
 
             return Ok(format!("No {} leaves {}{rent}", self.mint_name(&mint), self.name(&from)));
@@ -194,20 +192,25 @@ impl<C: Chain> Values<'_, '_, C> {
 
         let rent = self.rent_clause(&from, &mint, ", plus account rent");
 
-        Ok(format!("At most {} leaves {}{rent}", self.maximum(max, &mint)?, self.name(&from)))
+        Ok(format!("At most {} leaves {}{rent}", self.bound_amount(max, &mint)?, self.name(&from)))
     }
 
-    /// The maximum `max`. The amount of a chained input can be above the stated one, so the maximum
-    /// names the output that the input reads.
-    fn maximum(&self, max: ValueRef, mint: &Address) -> Result<String, RenderError> {
-        match self.chained_maximum(max) {
+    /// The intent states zero for a chained input, and the amount that it reads is never zero.
+    fn is_zero(&self, bound: ValueRef) -> Result<bool, RenderError> {
+        Ok(self.chained_bound(bound).is_none() && self.bound(bound)? == 0)
+    }
+
+    /// The bound of a condition. A chained input has no amount yet, so the bound names the output that
+    /// the input reads.
+    fn bound_amount(&self, bound: ValueRef, mint: &Address) -> Result<String, RenderError> {
+        match self.chained_bound(bound) {
             Some(chained) => Ok(format!("the {} of {}", self.mint_name(mint), chained.amount()?)),
-            None => self.amount(self.bound(max)?, mint),
+            None => self.amount(self.bound(bound)?, mint),
         }
     }
 
-    fn chained_maximum(&self, max: ValueRef) -> Option<&ChainedText<'_>> {
-        match max {
+    fn chained_bound(&self, bound: ValueRef) -> Option<&ChainedText<'_>> {
+        match bound {
             ValueRef::Input(input) => self.chained_input(input),
             ValueRef::None(_)
             | ValueRef::ImplementationInput(_)

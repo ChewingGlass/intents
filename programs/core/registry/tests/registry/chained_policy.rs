@@ -6,7 +6,7 @@ use anchor_lang::solana_program::instruction::{AccountMeta as SolanaMeta, Instru
 use anchor_lang::Address;
 use anchor_v2_testing::Signer;
 use bytemuck::bytes_of;
-use intents_planner::{AccountMeta, Plan};
+use intents_planner::{AccountMeta, Instruction, Plan};
 use intents_program_testing::definitions;
 use intents_registry_client::own_scope_address;
 use intents_spec::invocation::execute_args::ChainedInputV1;
@@ -16,7 +16,7 @@ use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeReplacement}
 use scope_guard::GuardError;
 use solana_sha256_hasher::{hash, hashv};
 
-use crate::chained::{with_chain, AMOUNT_OF_FIRST, EARN, EARN_REMOTELY};
+use crate::chained::{with_chain, with_zero, AMOUNT_OF_FIRST, EARN, EARN_REMOTELY};
 use crate::client::system_program;
 use crate::execute::{enforce, BundleTerms, TestStep, Transfer};
 use crate::fixture::Organization;
@@ -33,8 +33,12 @@ const DELAY_SECONDS: u32 = 60;
 const SOURCE_ONLY: &str = "interface:chewing.glass/test.earn@^1";
 const TRANSFER_ONLY: &str = "interface:chewing.glass/token.transfer@^1";
 
-/// Publishes the source's documents beside the documents of `setup`.
 pub fn publish_source(setup: &mut Transfer) -> Published {
+    publish_beside(setup, EARN, EARN_REMOTELY)
+}
+
+/// Publishes a pair of documents in the organization of the documents of `setup`.
+pub fn publish_beside(setup: &mut Transfer, interface: &'static str, implementation: &'static str) -> Published {
     let published = &setup.published.organization;
     let organization = Organization {
         name: published.name.clone(),
@@ -42,7 +46,7 @@ pub fn publish_source(setup: &mut Transfer) -> Published {
         authority: published.authority.insecure_clone(),
     };
 
-    publish_pair(&mut setup.svm, organization, EARN, EARN_REMOTELY, true).unwrap()
+    publish_pair(&mut setup.svm, organization, interface, implementation, true).unwrap()
 }
 
 /// The step where `payer` pays `from` [`GAIN`], at least `minimum`.
@@ -56,7 +60,13 @@ pub fn source_step(setup: &Transfer, source: &Published, payer: &Address, minimu
         setup.to.pubkey(),
         system_program(),
     );
-    let accounts = &source.accounts;
+
+    supplied_step(setup, source, &text, vec![system_transfer(payer, &owner, GAIN)])
+}
+
+/// The step of the intent `text` of `published`, with `built` as its supplied instructions.
+pub fn supplied_step(setup: &Transfer, published: &Published, text: &str, built: Vec<Instruction>) -> TestStep {
+    let accounts = &published.accounts;
 
     TestStep {
         fixed: [
@@ -65,8 +75,8 @@ pub fn source_step(setup: &Transfer, source: &Published, payer: &Address, minimu
             accounts.interface_version,
             accounts.implementation_version,
         ],
-        documents: source.compile(&text, &setup.fee_payer.pubkey()).unwrap(),
-        built: vec![system_transfer(payer, &owner, GAIN)],
+        documents: published.compile(text, &setup.fee_payer.pubkey()).unwrap(),
+        built,
         extra_accounts: Vec::new(),
         rent_cap: u64::MAX,
         supplied: true,
@@ -108,8 +118,7 @@ fn replace_transfer_entry(setup: &mut Transfer, new_entry: ScopeEntryArgs) {
     send(&mut setup.svm, &[narrow], &[&setup.from]).unwrap();
 }
 
-/// The limit is above the stated amount and the gain. A limit reads the stated amount, which the
-/// step does not use.
+/// The limit is above the gain, which the scope does not know before the source runs.
 #[test]
 fn a_scope_limit_refuses_a_chained_input() {
     let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
@@ -187,7 +196,9 @@ impl Delayed {
         let ChainedInputV1 { input, output, .. } = AMOUNT_OF_FIRST;
         let source = hash(&self.source_step(minimum).documents.intent).to_bytes();
 
-        hashv(&[&transfer.documents.intent, &[input.into(), output.into()], &source]).to_bytes()
+        let intent = with_zero(&transfer.documents.intent, &[AMOUNT_OF_FIRST]).unwrap();
+
+        hashv(&[&intent, &[input.into(), output.into()], &source]).to_bytes()
     }
 }
 
@@ -197,7 +208,8 @@ fn a_delay_covers_the_source_of_a_chain() {
     let mut delayed = Delayed::new();
     let transfer = delayed.guarded.setup.step("system.token.transfer", &system_program(), MINIMUM).unwrap();
 
-    delayed.schedule(hash(&transfer.documents.intent).to_bytes());
+    let intent = with_zero(&transfer.documents.intent, &[AMOUNT_OF_FIRST]).unwrap();
+    delayed.schedule(hash(&intent).to_bytes());
     let failed = delayed.run(MINIMUM).unwrap_err();
     assert!(refused_by(&failed, GuardError::Delay), "{failed}");
 

@@ -1,5 +1,5 @@
 //! What an input that reads a landed output of an earlier step needs from the two recipes. The
-//! earlier step must enforce a minimum for the output. The later step must limit what the input
+//! output must be a balance increase of the earlier step. The later step must limit what the input
 //! spends.
 
 use intents_spec::wire::{Inputs, LandedOutputs};
@@ -8,25 +8,21 @@ use intents_spec::{Address, Holding, Index, LandedSource, Place, PostConditionV1
 use crate::value::Context;
 use crate::{Condition, EngineError, NoAccounts, Recipe};
 
-/// A landed output that a balance increase gives, with the greatest minimum that a postcondition
-/// enforces for that increase.
+/// A landed output that is the increase of `holding`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EnforcedIncrease<'a> {
+pub struct LandedIncrease<'a> {
     pub name: &'a [u8],
     pub value_type: ValueType,
     pub holding: Holding<Address>,
-    pub minimum: u128,
 }
 
 impl<'a> Recipe<'a> {
-    /// Landed output `index`, or `None` when no postcondition enforces a minimum for it. The minimum
-    /// comes from an inflow to the owner of the mint that the binding names. So a wrong binding
-    /// promises nothing that no check enforces.
-    pub fn enforced_increase(
+    /// Landed output `index`, or `None` when the implementation does not bind it to an increase.
+    pub fn landed_increase(
         &self,
         outputs: &[u8],
         index: Index<LandedOutputs>,
-    ) -> Result<Option<EnforcedIncrease<'a>>, EngineError> {
+    ) -> Result<Option<LandedIncrease<'a>>, EngineError> {
         let output = self.interface().landed_outputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
         let name = self.interface().text(output.name)?;
         let value_type = output.value_type()?;
@@ -39,14 +35,7 @@ impl<'a> Recipe<'a> {
         };
         let holding = landed_holding(&self.condition_context(outputs), owner, mint)?;
 
-        let minimum = self.onchain_conditions(outputs)?.try_fold(None, |greatest: Option<u128>, condition| {
-            let inflow = condition?.inflow();
-            let minimum = inflow.filter(|inflow| inflow.holding() == holding);
-
-            Ok::<_, EngineError>(greatest.max(minimum.map(|inflow| inflow.amount)))
-        })?;
-
-        Ok(minimum.map(|minimum| EnforcedIncrease { name, value_type, holding, minimum }))
+        Ok(Some(LandedIncrease { name, value_type, holding }))
     }
 
     /// The outflows and the delegations whose maximum is `input` of the interface.
@@ -93,24 +82,27 @@ mod tests {
     use crate::test_support::{address, Compiled, FROM, TO, USDC};
 
     #[test]
-    fn an_increase_takes_the_greatest_minimum_of_its_holding() {
+    fn an_increase_names_the_holding_of_its_binding() {
         let compiled = Compiled::chain();
         let recipe = compiled.recipe().unwrap();
-        let increase = recipe.enforced_increase(&[], Index::new(0)).unwrap().unwrap();
 
-        assert_eq!(increase.holding, Holding { owner: address(FROM), mint: address(USDC) });
-        assert_eq!(increase.minimum, 7);
+        for (index, name, owner) in [(0, "received", FROM), (2, "otherReceived", TO)] {
+            let increase = recipe.landed_increase(&[], Index::new(index)).unwrap().unwrap();
+
+            assert_eq!(increase.name, name.as_bytes());
+            assert_eq!(increase.holding, Holding { owner: address(owner), mint: address(USDC) });
+        }
     }
 
     #[test]
-    fn an_output_that_no_postcondition_enforces_has_no_minimum() {
+    fn a_decrease_and_an_unbound_output_are_no_increase() {
         let compiled = Compiled::chain();
         let recipe = compiled.recipe().unwrap();
 
-        for index in 1..4 {
-            assert_eq!(recipe.enforced_increase(&[], Index::new(index)), Ok(None), "output {index}");
+        for index in [1, 3] {
+            assert_eq!(recipe.landed_increase(&[], Index::new(index)), Ok(None), "output {index}");
         }
-        assert_eq!(recipe.enforced_increase(&[], Index::new(4)), Err(SpecError::BadIndex.into()));
+        assert_eq!(recipe.landed_increase(&[], Index::new(4)), Err(SpecError::BadIndex.into()));
     }
 
     #[test]

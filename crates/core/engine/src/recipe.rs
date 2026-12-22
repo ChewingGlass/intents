@@ -121,12 +121,24 @@ impl<'a> Recipe<'a> {
         intent: &'a [u8],
         payers: Payers<'a>,
     ) -> Result<Self, EngineError> {
+        Self::parse_unmeasured(interface, implementation, intent, payers, 0)
+    }
+
+    /// [`Recipe::parse_published`] before the earlier steps run. Each bit of `unmeasured` marks an
+    /// input that reads their outputs, and no check of `applies` reads its stated amount.
+    pub fn parse_unmeasured(
+        interface: &'a [u8],
+        implementation: &'a [u8],
+        intent: &'a [u8],
+        payers: Payers<'a>,
+        unmeasured: u64,
+    ) -> Result<Self, EngineError> {
         Self::bind(
             Interface::parse_published(interface)?,
             Implementation::parse_published(implementation)?,
             Intent::parse(intent)?,
             payers,
-            Checked::Public,
+            Checked::Public { unmeasured },
         )
     }
 

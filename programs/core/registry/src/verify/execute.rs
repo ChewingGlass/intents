@@ -31,7 +31,7 @@ use crate::state::fresh::FreshAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{
-    ChainedInputs, ChainedMask, EnforcedOutput, LandedAmount, LandedAmounts, StepOutput, UnmeasuredOutput,
+    ChainedInputs, ChainedMask, IncreaseOutput, Landed, StepOutput, UnmeasuredOutput, UnspentOutputs,
 };
 use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
 use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
@@ -63,7 +63,7 @@ pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs
 
     bundle.hooks.iter().try_for_each(GuardHooks::before)?;
 
-    let mut landed = LandedAmounts::new(&args.steps);
+    let mut landed = UnspentOutputs::new(&args.steps);
     for (position, step) in args.steps.iter().enumerate() {
         let links = StepLinks { chained_inputs: landed.take(step)?, read_outputs: landed.read_outputs(position) };
         landed.add(prepare(&lookup, step, &links, &bundle)?.run()?);
@@ -170,7 +170,7 @@ impl Bundle {
 
 /// What a step reads from the earlier steps, and what the later steps read from it.
 struct StepLinks {
-    chained_inputs: ChainedInputs,
+    chained_inputs: ChainedInputs<u64>,
     read_outputs: Vec<StepOutput>,
 }
 
@@ -185,7 +185,7 @@ struct PreparedStep {
 
 impl PreparedStep {
     /// The amount of each output that a later step reads.
-    fn run(self) -> Result<Vec<LandedAmount>> {
+    fn run(self) -> Result<Vec<Landed<u64>>> {
         self.calls.iter().try_for_each(Call::invoke)?;
 
         let borrowed = BorrowedAccounts::of(&self.guarded)?;
@@ -245,7 +245,8 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
     let passed = lookup.step_accounts(step.accounts)?;
     let loaded = LoadedStep::load(&passed, step)?;
     let payers = PayerAddresses::of(lookup.fee_payer().address(), lookup.rent_payer().address());
-    let ApprovedRecipe { mut recipe, pin } = loaded.recipe(step, payers.borrow(), Runs::Execute)?;
+    let approved = loaded.recipe(step, payers.borrow(), Runs::Execute, ChainedMask::NONE)?;
+    let ApprovedRecipe { mut recipe, pin } = approved;
 
     let result_account = ResultAccount::top_up(&recipe, loaded.chain, lookup.rent_payer())?;
     let chain = PassedAccounts::borrow_except(loaded.chain, result_account.map(|account| account.position))?;
@@ -378,7 +379,7 @@ impl CheckedStep<'_, '_> {
         let borrowed = BorrowedAccounts::of(evaluated)?;
         let accounts = borrowed.guarded();
         let unmeasured = |output: &StepOutput| {
-            UnmeasuredOutput::of(self.recipe, EnforcedOutput::of(self.recipe, outputs, *output)?, &accounts)
+            UnmeasuredOutput::of(self.recipe, IncreaseOutput::of(self.recipe, outputs, *output)?, &accounts)
         };
 
         self.read_outputs.iter().map(unmeasured).collect()

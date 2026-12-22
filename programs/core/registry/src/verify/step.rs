@@ -10,6 +10,7 @@ use intents_spec::{Address as SpecAddress, Runs};
 use crate::error::RegistryError;
 use crate::instructions::StepArgs;
 use crate::state::fresh::FreshAccount;
+use crate::verify::chained::ChainedMask;
 use crate::verify::nested::StepAccounts;
 use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
 
@@ -69,7 +70,13 @@ impl<'a> LoadedStep<'a> {
 
     /// The step's approved recipe. A read fails, and so does an implementation that does not run
     /// as `runs` says.
-    pub fn recipe<'d>(&'d self, step: &'d StepArgs<'d>, payers: Payers<'d>, runs: Runs) -> Result<ApprovedRecipe<'d>> {
+    pub fn recipe<'d>(
+        &'d self,
+        step: &'d StepArgs<'d>,
+        payers: Payers<'d>,
+        runs: Runs,
+        unmeasured: ChainedMask,
+    ) -> Result<ApprovedRecipe<'d>> {
         match (runs, self.versions.runs()?) {
             (Runs::Execute, Runs::Execute) | (Runs::Direct, Runs::Direct) => Ok(()),
             (Runs::Execute, Runs::Direct) => Err(RegistryError::RunsDirect),
@@ -77,7 +84,7 @@ impl<'a> LoadedStep<'a> {
         }?;
 
         let bumps = StatedBumps { implementation: step.bumps, builder: step.builder_bumps };
-        let approved = self.versions.recipe(step.intent, payers, bumps)?;
+        let approved = self.versions.recipe(step.intent, payers, bumps, unmeasured)?;
         require!(!approved.recipe.interface().is_read(), RegistryError::WrongRecipeKind);
 
         Ok(approved)

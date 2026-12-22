@@ -150,7 +150,8 @@ impl DirectOp<'_> {
         let passed = step_accounts(self.passed, self.step.accounts)?;
         let loaded = LoadedStep::load(&passed, self.step)?;
         let payers = PayerAddresses { fee: self.authority, rent: self.rent_payer };
-        let ApprovedRecipe { mut recipe, pin } = loaded.recipe(self.step, payers.borrow(), Runs::Direct)?;
+        let approved = loaded.recipe(self.step, payers.borrow(), Runs::Direct, ChainedMask::NONE)?;
+        let ApprovedRecipe { mut recipe, pin } = approved;
         let chain = PassedAccounts::borrow(loaded.chain)?;
         resolve(&mut recipe, &chain)?;
 

@@ -121,7 +121,7 @@ mod tests {
     fn a_compact_line_keeps_the_reference_of_a_chained_input() {
         let signer = Address([1; 32]);
         let mut flow = AtomicFlowText::new(&signer);
-        let amount = "{step 1 received, at least 0.01}";
+        let amount = "{step 1 received}";
         let outcome = format!("transfer {amount} SOL from {} to Bob", base58(&signer));
         flow.push(&format!("org/transfer@1.0.0\n\n{outcome}\n\nValid: until 00:01:00 UTC")).unwrap();
 

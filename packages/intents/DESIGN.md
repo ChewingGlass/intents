@@ -1136,15 +1136,24 @@ Flow
 chewing.glass/orca.whirlpools.swap.toSol@2.1.0
   1. > swap 100 of <USDC mint> from <owner> for at least 0.52 SOL in Orca pool <pool>
 chewing.glass/splStakePool.liquid@2.1.0
-  2. > deposit {step 1 received, at least 0.52} SOL from <owner> into stake pool <pool> for at least 0.4 ...
+  2. > deposit {step 1 received} SOL from <owner> into stake pool <pool> for at least 0.4 ...
 ```
 
 An input that reads an output of an earlier step prints a reference in the place of its amount. The
-reference names the step, the output and the enforced minimum. The braces are characters of the text.
+reference names the step and the output. The braces are characters of the text.
 A template, a label and an output's name cannot hold a brace, and a string that holds one prints in
 quotes, so no other text looks like a reference. The registry refuses a chain when the message does
-not print the input. A guarantee whose maximum is that input names the output and no number:
+not print the input. A guarantee whose bound is that input names the output and no number:
 `At most the SOL of {step 1 received} leaves <owner>`.
+
+The intent states zero for such an input, and the registry refuses any other amount, because the text
+does not print it. `execute` measures what the earlier step added and writes that amount over the
+zero before it builds the later step. It refuses a measured amount of zero. The postconditions of the
+earlier step enforce that step's minimum.
+
+A minimum that the later step has for the input, such as an `applies` check, has no amount to read at
+the render. The render skips that check only, and `execute` runs every check with the measured
+amount. So a chain can render and then fail at `execute`.
 
 The nonce identifies the wallet, so the text has no account line. The first main nonce hashes the
 Vector seed and a slot hash, and `Migrate` resets it with a new slot hash. A value that the owner

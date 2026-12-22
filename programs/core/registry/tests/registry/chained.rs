@@ -17,15 +17,50 @@ use crate::svm::{failure, funded, lamports, send_plan, svm, Failure, SOL};
 use crate::token::{associated_token_account, set_mint, set_token_account, token_amount, TOKEN_PROGRAM};
 use crate::verify_remote;
 
-/// `plan` with `references` in step `step` of its `execute`.
+/// [`with_stated_chain`], where the intent states zero for each input of `references`. The intent of
+/// `plan` holds an estimate, because the planner builds the step before the signature.
 pub fn with_chain(plan: &Plan, step: usize, references: &[ChainedInputV1]) -> Result<Plan, Failure> {
+    let stated = step_of(plan, step)?;
+    let intent = with_zero(stated.intent, references)?;
+
+    with_step(plan, step, StepView { intent: &intent, chained: Some(references), ..stated })
+}
+
+/// `plan` with `references` in step `step` of its `execute`, whose intent keeps its amounts.
+pub fn with_stated_chain(plan: &Plan, step: usize, references: &[ChainedInputV1]) -> Result<Plan, Failure> {
+    let stated = step_of(plan, step)?;
+
+    with_step(plan, step, StepView { chained: Some(references), ..stated })
+}
+
+/// `intent` with zero for each input of `references`.
+pub fn with_zero(intent: &[u8], references: &[ChainedInputV1]) -> Result<Vec<u8>, Failure> {
+    let parsed = Intent::parse(intent).map_err(unparsed)?;
+    let ranges = references.iter().map(|reference| parsed.input_range(reference.input.into()).map_err(unparsed));
+    let mut zeroed = intent.to_vec();
+
+    for range in ranges {
+        zeroed.get_mut(range?).ok_or_else(|| failure("no input".into()))?.fill(0);
+    }
+
+    Ok(zeroed)
+}
+
+fn step_of(plan: &Plan, step: usize) -> Result<StepView<'_>, Failure> {
+    let execute = plan.transaction.instructions.get(execute_position(plan)?).ok_or_else(no_execute)?;
+
+    execute_args(&execute.data)?.steps.get(step).copied().ok_or_else(|| failure("no step".into()))
+}
+
+/// `plan` with `replacement` as step `step` of its `execute`.
+fn with_step(plan: &Plan, step: usize, replacement: StepView<'_>) -> Result<Plan, Failure> {
     let (mut chained, position) = (plan.clone(), execute_position(plan)?);
     let execute = chained.transaction.instructions.get_mut(position).ok_or_else(no_execute)?;
 
     let data = execute.data.clone();
     let args = execute_args(&data)?;
     let steps = args.steps.iter().copied().enumerate().map(|(position, stated)| match position == step {
-        true => StepView { chained: Some(references), ..stated },
+        true => replacement,
         false => stated,
     });
     execute.data = ExecuteArgsView { steps: steps.collect(), ..args }.instruction_data().map_err(unparsed)?;
@@ -72,8 +107,8 @@ const EXECUTE_ACCOUNTS: usize = 3;
 const NATIVE: Address = Address::new_from_array([0; 32]);
 const REMOTE_EARN: &str = "chewing.glass/test-remote-earn";
 
-/// A step where `payer` pays `owner`. Landed output 0 has a minimum. Output 1 measures the same
-/// holding, output 2 is a decrease, and no postcondition bounds output 3.
+/// A step where `payer` pays `owner`. Landed outputs 0 and 1 measure the same holding, output 2 is a
+/// decrease, output 3 is an increase of another owner, and output 4 has no binding.
 pub const EARN: &str = r#"{
   "spec": "intents@1",
   "kind": "interface",
@@ -93,7 +128,8 @@ pub const EARN: &str = r#"{
     { "name": "received", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } },
     { "name": "gained", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } },
     { "name": "spent", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } },
-    { "name": "givenAway", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } }
+    { "name": "givenAway", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } },
+    { "name": "unbound", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } }
   ],
   "postConditions": [
     { "outflow": { "from": "{inputs.payer}", "mint": "{inputs.mint}", "max": "{inputs.amount}" } },
@@ -122,7 +158,7 @@ pub const EARN_REMOTELY: &str = r#"{
 }"#;
 
 /// A transfer whose `amount` is also the maximum outflow of a second mint. `note` limits nothing.
-const SPEND: &str = r#"{
+pub const SPEND: &str = r#"{
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/test.spend",
@@ -143,13 +179,18 @@ const SPEND: &str = r#"{
   ]
 }"#;
 
-const SPEND_SOL: &str = r#"{
+/// The implementation refuses an `amount` below 60 and a `note` of zero.
+pub const SPEND_SOL: &str = r#"{
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/test-spend-sol",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/test.spend@^1",
+  "applies": [
+    { "value": "{inputs.amount}", "atLeast": "60", "message": "the amount is below 60" },
+    { "value": "{inputs.note}", "atLeast": "1", "message": "the note is zero" }
+  ],
   "message": "send {inputs.amount} of {inputs.mint} and of {inputs.second} from {inputs.owner} to {inputs.to}; note {inputs.note}",
   "recipe": {
     "kind": "static",
@@ -171,18 +212,19 @@ const SPEND_SOL: &str = r#"{
 }"#;
 
 /// The positions of the inputs that the tests chain.
-mod input {
+pub mod input {
     pub const TRANSFER_TO: u8 = 1;
     pub const TRANSFER_AMOUNT: u8 = 3;
     pub const SPEND_AMOUNT: u8 = 4;
     pub const SPEND_NOTE: u8 = 5;
 }
 
-mod landed {
+pub mod landed {
     pub const RECEIVED: u8 = 0;
     pub const GAINED: u8 = 1;
     pub const SPENT: u8 = 2;
     pub const GIVEN_AWAY: u8 = 3;
+    pub const UNBOUND: u8 = 4;
 }
 
 struct Wallets {
@@ -316,8 +358,8 @@ impl Wallets {
         send_plan(&mut self.svm, plan, &signers).map(drop)
     }
 
-    /// Asserts that a transfer of the 50 lamports that a step ensures fails with `error` when its
-    /// inputs are `references`.
+    /// Asserts that a transfer after a step that adds 70 fails with `error` when its inputs are
+    /// `references`.
     fn assert_transfer_refused(&mut self, references: &[ChainedInputV1], error: RegistryError) -> Result<(), Failure> {
         let intents = [&self.earn(&NATIVE, 50)?, &self.transfer_sol(50)?];
         let plan = self.plan(&intents, vec![vec![self.pays(70)]])?;
@@ -336,8 +378,13 @@ impl Wallets {
 }
 
 /// Input `input` reads landed output `output` of step `step`.
-pub fn reads(input: u8, step: u8, output: u8) -> ChainedInputV1 {
+pub const fn reads(input: u8, step: u8, output: u8) -> ChainedInputV1 {
     ChainedInputV1 { input: Index::new(input), step: Index::new(step), output: Index::new(output) }
+}
+
+/// An `applies` check of the implementation refused the step.
+pub fn failed_applies(failed: &Failure) -> bool {
+    failed.is(RegistryError::RecipeRefused) && failed.logs.iter().any(|line| line.contains("AppliesFailed"))
 }
 
 pub const AMOUNT_OF_FIRST: ChainedInputV1 = ChainedInputV1 {
@@ -429,30 +476,43 @@ fn a_step_that_adds_nothing_cannot_feed_a_chain() {
     let intents = [&wallets.earn(&NATIVE, 50).unwrap(), &wallets.transfer_sol(50).unwrap()];
     let plan = wallets.plan(&intents, vec![vec![close_account(&closed, &owner)]]).unwrap();
 
-    wallets.assert_refused(&with_chain(&plan, 1, &[AMOUNT_OF_FIRST]).unwrap(), RegistryError::ChainAmountBelowMinimum);
+    wallets.assert_refused(&with_chain(&plan, 1, &[AMOUNT_OF_FIRST]).unwrap(), RegistryError::ChainSourceUnmeasured);
 }
 
 #[test]
-fn a_source_without_a_bound_is_refused() {
+fn an_output_that_is_no_increase_is_refused() {
     let mut wallets = Wallets::new().unwrap();
-    for output in [landed::SPENT, landed::GIVEN_AWAY] {
+    for output in [landed::SPENT, landed::UNBOUND] {
         let reference = reads(input::TRANSFER_AMOUNT, 0, output);
-        wallets.assert_transfer_refused(&[reference], RegistryError::ChainSourceUnbounded).unwrap();
+        wallets.assert_transfer_refused(&[reference], RegistryError::ChainSourceUnmeasured).unwrap();
     }
+}
 
+/// The text prints no stated amount, so an intent that states one is refused, even when it is the
+/// amount that the source adds.
+#[test]
+fn a_stated_amount_is_refused() {
+    let mut wallets = Wallets::new().unwrap();
+    for stated in [1, 70] {
+        let intents = [&wallets.earn(&NATIVE, 50).unwrap(), &wallets.transfer_sol(stated).unwrap()];
+        let plan = wallets.plan(&intents, vec![vec![wallets.pays(70)]]).unwrap();
+        let chained = with_stated_chain(&plan, 1, &[AMOUNT_OF_FIRST]).unwrap();
+
+        wallets.assert_refused(&chained, RegistryError::ChainInputInvalid);
+    }
+}
+
+/// The source ensures no minimum, and the chain reads what it adds.
+#[test]
+fn a_source_without_a_minimum_feeds_a_chain() {
+    let mut wallets = Wallets::new().unwrap();
+    let to = lamports(&wallets.svm, &wallets.to);
     let intents = [&wallets.earn(&NATIVE, 0).unwrap(), &wallets.transfer_sol(50).unwrap()];
     let plan = wallets.plan(&intents, vec![vec![wallets.pays(70)]]).unwrap();
-    wallets.assert_refused(&with_chain(&plan, 1, &[AMOUNT_OF_FIRST]).unwrap(), RegistryError::ChainSourceUnbounded);
-}
 
-/// The source adds 70, but it ensures only 50. A text with 51 would promise too much.
-#[test]
-fn a_bound_above_the_source_minimum_is_refused() {
-    let mut wallets = Wallets::new().unwrap();
-    let intents = [&wallets.earn(&NATIVE, 50).unwrap(), &wallets.transfer_sol(51).unwrap()];
-    let plan = wallets.plan(&intents, vec![vec![wallets.pays(70)]]).unwrap();
+    wallets.send(&with_chain(&plan, 1, &[AMOUNT_OF_FIRST]).unwrap()).unwrap();
 
-    wallets.assert_refused(&with_chain(&plan, 1, &[AMOUNT_OF_FIRST]).unwrap(), RegistryError::ChainAmountBelowMinimum);
+    assert_eq!(lamports(&wallets.svm, &wallets.to), to + 70);
 }
 
 /// `received` and `gained` measure one holding, so one of them is all that the inputs can read.
@@ -472,14 +532,19 @@ fn an_output_is_spent_once() {
 #[test]
 fn a_chain_keeps_the_owner_and_the_mint() {
     let mut wallets = Wallets::new().unwrap();
+    let of_another_owner = reads(input::TRANSFER_AMOUNT, 0, landed::GIVEN_AWAY);
     let sinks = [
-        wallets.transfer("system.token.transfer", &wallets.payer, &NATIVE, 50).unwrap(),
-        wallets.transfer("splToken.transfer", &wallets.owner, &wallets.token, 50).unwrap(),
+        (wallets.transfer_sol(50), of_another_owner),
+        (wallets.transfer("system.token.transfer", &wallets.payer, &NATIVE, 50), AMOUNT_OF_FIRST),
+        (wallets.transfer("splToken.transfer", &wallets.owner, &wallets.token, 50), AMOUNT_OF_FIRST),
     ];
 
-    for sink in sinks {
-        let plan = wallets.plan(&[&wallets.earn(&NATIVE, 50).unwrap(), &sink], vec![vec![wallets.pays(70)]]).unwrap();
-        wallets.assert_refused(&with_chain(&plan, 1, &[AMOUNT_OF_FIRST]).unwrap(), RegistryError::ChainSinkMismatch);
+    for (sink, reference) in sinks {
+        let gives_away = system_transfer(&wallets.payer.pubkey(), &wallets.to, 20);
+        let intents = [&wallets.earn(&NATIVE, 50).unwrap(), &sink.unwrap()];
+        let plan = wallets.plan(&intents, vec![vec![wallets.pays(70), gives_away]]).unwrap();
+
+        wallets.assert_refused(&with_chain(&plan, 1, &[reference]).unwrap(), RegistryError::ChainSinkMismatch);
     }
 }
 
@@ -487,7 +552,7 @@ fn a_chain_keeps_the_owner_and_the_mint() {
 fn a_chained_input_limits_only_the_mint_of_its_source() {
     let mut wallets = Wallets::new().unwrap();
     let plan = |wallets: &Wallets, second: &Address| {
-        let intents = [&wallets.earn(&NATIVE, 50).unwrap(), &wallets.spend(second, 50).unwrap()];
+        let intents = [&wallets.earn(&NATIVE, 50).unwrap(), &wallets.spend(second, 60).unwrap()];
         wallets.plan(&intents, vec![vec![wallets.pays(70)]]).unwrap()
     };
     let amount = reads(input::SPEND_AMOUNT, 0, landed::RECEIVED);
@@ -498,6 +563,23 @@ fn a_chained_input_limits_only_the_mint_of_its_source() {
     let no_outflow = with_chain(&plan(&wallets, &NATIVE), 1, &[note]).unwrap();
     wallets.assert_refused(&no_outflow, RegistryError::ChainSinkMismatch);
     wallets.send(&with_chain(&plan(&wallets, &NATIVE), 1, &[amount]).unwrap()).unwrap();
+}
+
+/// The spender refuses an amount below 60. Its render passes, because no amount exists yet.
+#[test]
+fn execute_refuses_a_chain_below_a_minimum_of_its_spender() {
+    for (gain, refused) in [(59, true), (60, false)] {
+        let mut wallets = Wallets::new().unwrap();
+        let intents = [&wallets.earn(&NATIVE, 0).unwrap(), &wallets.spend(&NATIVE, 60).unwrap()];
+        let plan = wallets.plan(&intents, vec![vec![wallets.pays(gain)]]).unwrap();
+        let chained = with_chain(&plan, 1, &[reads(input::SPEND_AMOUNT, 0, landed::RECEIVED)]).unwrap();
+
+        match (wallets.send(&chained), refused) {
+            (Ok(()), false) => {}
+            (Err(failed), true) => assert!(failed_applies(&failed), "{failed}"),
+            (sent, _) => panic!("a gain of {gain}: {sent:?}"),
+        }
+    }
 }
 
 #[test]
@@ -528,7 +610,7 @@ fn the_references_of_a_step_are_in_order_and_name_an_amount() {
 #[test]
 fn inputs_that_overlap_are_refused() {
     let mut wallets = Wallets::new().unwrap();
-    let mut spend = wallets.spend(&NATIVE, 50).unwrap();
+    let mut spend = wallets.spend(&NATIVE, 60).unwrap();
     let inputs = Intent::parse(&spend.intent).unwrap().intent_inputs().unwrap().to_vec();
     let stated = [input::SPEND_AMOUNT, input::SPEND_NOTE].map(|index| inputs[usize::from(index)]);
     let entries = bytemuck::cast_slice::<_, u8>(&stated);

@@ -82,7 +82,7 @@ mod test_support;
 
 pub use borsh::{output_len, value_len};
 pub use chain::{AccountData, Chain, NoAccounts};
-pub use chained::EnforcedIncrease;
+pub use chained::LandedIncrease;
 #[cfg(not(target_os = "solana"))]
 pub use compute::Computed;
 pub use conditions::{Condition, PresentSigner};

@@ -68,11 +68,11 @@ impl<C: Chain> Values<'_, '_, C> {
                     match nested_block(&typed, column) {
                         Some(block) => rendered.push_block(&block),
                         None => {
-                            let text = self.placeholder_text(&typed, column)?;
                             let text = match self.chained_placeholder(placeholder) {
-                                Some(chained) => chained.amount_with_minimum(&text)?,
-                                None => text,
+                                Some(chained) => chained.amount()?,
+                                None => self.placeholder_text(&typed, column)?,
                             };
+
                             rendered.push_value(&text, present);
                         }
                     }

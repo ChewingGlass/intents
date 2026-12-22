@@ -1,13 +1,12 @@
-//! Inputs that read a landed output of an earlier step. The intent states a minimum for such an
-//! input. `execute` measures what the earlier step added to a holding, and writes that amount over
-//! the minimum before the step builds. The text prints the minimum, so each rule here keeps the
-//! amount at or above it.
+//! Inputs that read a landed output of an earlier step. The intent states zero for such an input.
+//! `execute` measures what the earlier step added to a holding, and writes that amount over the
+//! zero before the step builds. The text names the output and prints no number.
 //!
-//! 1. A postcondition of the earlier step enforces a minimum for the output, and the stated minimum
-//!    is not above it.
+//! 1. The output is an increase of a holding, and the increase is not zero.
 //! 2. The later step limits the outflow of the input, from the owner and of the mint of the output.
 //!    So the text of the earlier step names what the later step spends.
 //! 3. One input reads what a step added to a holding. A second input would spend it again.
+//! 4. The stated amount is zero, because the text does not print it.
 
 use alloc::borrow::{Cow, ToOwned};
 use alloc::string::String;
@@ -39,8 +38,8 @@ impl StepOutput {
     }
 }
 
-/// A bit for each input of a step that reads a landed output. A scope reads the bits, and it refuses
-/// a limit on an input past the last bit.
+/// A bit for each input of a step that reads a landed output. An input past the last bit has
+/// none: a scope refuses a limit on it, and a check of `applies` reads its stated zero.
 #[derive(Clone, Copy)]
 pub struct ChainedMask(pub(super) u64);
 
@@ -55,39 +54,35 @@ impl ChainedMask {
     }
 }
 
-/// A landed output whose minimum a postcondition enforces.
+/// A landed output that measures an increase of a holding.
 #[derive(Clone)]
-pub struct EnforcedOutput {
+pub struct IncreaseOutput {
     output: StepOutput,
     name: String,
     value_type: ValueType,
     holding: Holding<SpecAddress>,
-    minimum: u64,
 }
 
-impl EnforcedOutput {
+impl IncreaseOutput {
     /// `outputs` holds the outputs of the step in borsh.
     pub fn of(recipe: &Recipe<'_>, outputs: &[u8], output: StepOutput) -> Result<Self> {
-        let increase = recipe.enforced_increase(outputs, output.output).map_err(refused)?;
-        let increase = increase.ok_or(RegistryError::ChainSourceUnbounded)?;
-        let minimum = u64::try_from(increase.minimum).map_err(|_| RegistryError::ChainSourceUnbounded)?;
-        require!(minimum > 0, RegistryError::ChainSourceUnbounded);
+        let increase = recipe.landed_increase(outputs, output.output).map_err(refused)?;
+        let increase = increase.ok_or(RegistryError::ChainSourceUnmeasured)?;
+        let name = printable(increase.name).map_err(|_| RegistryError::ChainSourceUnmeasured)?.to_owned();
 
-        let name = printable(increase.name).map_err(|_| RegistryError::ChainSourceUnbounded)?.to_owned();
-
-        Ok(Self { output, name, value_type: increase.value_type, holding: increase.holding, minimum })
+        Ok(Self { output, name, value_type: increase.value_type, holding: increase.holding })
     }
 }
 
-/// An enforced output with its holding before the calls of the step.
+/// An output with its holding before the calls of the step.
 pub struct UnmeasuredOutput {
-    output: EnforcedOutput,
+    output: IncreaseOutput,
     before: HoldingBefore,
 }
 
 impl UnmeasuredOutput {
     /// `accounts` holds the state of each account that the calls can change, and the fee payer.
-    pub fn of(recipe: &Recipe<'_>, output: EnforcedOutput, accounts: &[GuardedAccount<'_>]) -> Result<Self> {
+    pub fn of(recipe: &Recipe<'_>, output: IncreaseOutput, accounts: &[GuardedAccount<'_>]) -> Result<Self> {
         let kinds = recipe.account_kinds().collect::<core::result::Result<Vec<_>, _>>();
         let Holding { owner, mint } = output.holding;
         let before = HoldingBefore::of(owner, mint, accounts, &kinds.map_err(refused)?).map_err(not_measured)?;
@@ -95,38 +90,42 @@ impl UnmeasuredOutput {
         Ok(Self { output, before })
     }
 
-    pub fn measure(&self, after: &[GuardedAccount<'_>]) -> Result<LandedAmount> {
-        Ok(LandedAmount { output: self.output.clone(), amount: self.before.received(after).map_err(not_measured)? })
+    /// A step that adds nothing leaves nothing to spend.
+    pub fn measure(&self, after: &[GuardedAccount<'_>]) -> Result<Landed<u64>> {
+        let amount = self.before.received(after).map_err(not_measured)?;
+        require!(amount > 0, RegistryError::ChainSourceUnmeasured);
+
+        Ok(Landed { output: self.output.clone(), amount })
     }
 }
 
 fn not_measured(error: intents_guards::GuardError) -> anchor_lang::Error {
     msg!("landed output: {:?}", error);
 
-    RegistryError::ChainSourceUnbounded.into()
+    RegistryError::ChainSourceUnmeasured.into()
 }
 
-/// The amount that a landed output has. It is the enforced minimum when the text renders.
+/// A landed output of an earlier step. `A` is the measured amount in `execute`, and `()` when the
+/// text renders, because no step has run.
 #[derive(Clone)]
-pub struct LandedAmount {
-    output: EnforcedOutput,
-    amount: u64,
+pub struct Landed<A> {
+    output: IncreaseOutput,
+    amount: A,
 }
 
-impl LandedAmount {
-    /// The amount before the step runs. The text states no other one.
-    pub fn at_minimum(output: EnforcedOutput) -> Self {
-        Self { amount: output.minimum, output }
+impl Landed<()> {
+    pub fn unmeasured(output: IncreaseOutput) -> Self {
+        Self { output, amount: () }
     }
 }
 
 /// The landed outputs of the earlier steps that no input has read.
-pub struct LandedAmounts<'b> {
+pub struct UnspentOutputs<'b, A> {
     steps: &'b [StepArgs<'b>],
-    unspent: Vec<LandedAmount>,
+    unspent: Vec<Landed<A>>,
 }
 
-impl<'b> LandedAmounts<'b> {
+impl<'b, A: Clone> UnspentOutputs<'b, A> {
     pub fn new(steps: &'b [StepArgs<'b>]) -> Self {
         Self { steps, unspent: Vec::new() }
     }
@@ -138,13 +137,13 @@ impl<'b> LandedAmounts<'b> {
         references.map(StepOutput::of).filter(|output| output.step == position).collect()
     }
 
-    pub fn add(&mut self, landed: Vec<LandedAmount>) {
+    pub fn add(&mut self, landed: Vec<Landed<A>>) {
         self.unspent.extend(landed);
     }
 
-    /// The amount of each chained input of `step`. An output of the same step or of a later step is
+    /// The output that each chained input of `step` reads. An output of the same step or of a later step is
     /// not there yet.
-    pub fn take(&mut self, step: &StepArgs<'_>) -> Result<ChainedInputs> {
+    pub fn take(&mut self, step: &StepArgs<'_>) -> Result<ChainedInputs<A>> {
         let Some(references) = step.chained else { return Ok(ChainedInputs { inputs: Vec::new() }) };
         let ascending = references.is_sorted_by(|first, second| first.input() < second.input());
         require!(ascending && !references.is_empty(), RegistryError::ChainInputInvalid);
@@ -155,7 +154,7 @@ impl<'b> LandedAmounts<'b> {
     }
 
     /// Two outputs of one step can measure the same holding, so both are spent.
-    fn take_input(&mut self, reference: &ChainedInput) -> Result<ReadInput> {
+    fn take_input(&mut self, reference: &ChainedInput) -> Result<ReadInput<A>> {
         let output = StepOutput::of(reference);
         let landed = self.unspent.iter().find(|landed| landed.output.output == output).cloned();
         let landed = landed.ok_or(RegistryError::ChainSourceMissing)?;
@@ -167,18 +166,18 @@ impl<'b> LandedAmounts<'b> {
     }
 }
 
-/// The chained inputs of one step with the amount that each one reads.
-pub struct ChainedInputs {
-    inputs: Vec<ReadInput>,
+/// The chained inputs of one step with the output that each one reads.
+pub struct ChainedInputs<A> {
+    inputs: Vec<ReadInput<A>>,
 }
 
-struct ReadInput {
+struct ReadInput<A> {
     input: Index<Inputs>,
-    landed: LandedAmount,
+    landed: Landed<A>,
 }
 
-impl ChainedInputs {
-    /// Fails unless `intent` states a minimum for each input that its output ensures.
+impl<A> ChainedInputs<A> {
+    /// Fails unless `intent` states zero for each input.
     pub fn check_stated(&self, intent: &[u8]) -> Result<()> {
         match self.inputs.is_empty() {
             true => Ok(()),
@@ -190,23 +189,8 @@ impl ChainedInputs {
         self.inputs.iter().map(ReadInput::text).collect()
     }
 
-    /// `intent` with each chained input at its amount.
-    pub fn fill<'i>(&self, intent: &'i [u8]) -> Result<Cow<'i, [u8]>> {
-        if self.inputs.is_empty() {
-            return Ok(Cow::Borrowed(intent));
-        }
-
-        let ranges = self.stated_ranges(intent)?;
-        let mut filled = intent.to_vec();
-        for (read, range) in self.inputs.iter().zip(ranges) {
-            write_amount(&mut filled, range, read.landed.amount).ok_or(RegistryError::ChainInputInvalid)?;
-        }
-
-        Ok(Cow::Owned(filled))
-    }
-
-    /// Where each chained input sits in `intent`, once its stated minimum is not zero and not above
-    /// the amount. Each input shares no byte with another input.
+    /// Where each chained input sits in `intent`, once its stated amount is zero. Each input shares
+    /// no byte with another input.
     fn stated_ranges(&self, intent: &[u8]) -> Result<Vec<Range<usize>>> {
         let parsed = Intent::parse(intent).map_err(|error| refused(error.into()))?;
 
@@ -227,9 +211,26 @@ impl ChainedInputs {
     }
 }
 
-impl ReadInput {
+impl ChainedInputs<u64> {
+    /// `intent` with each chained input at its amount.
+    pub fn fill<'i>(&self, intent: &'i [u8]) -> Result<Cow<'i, [u8]>> {
+        if self.inputs.is_empty() {
+            return Ok(Cow::Borrowed(intent));
+        }
+
+        let ranges = self.stated_ranges(intent)?;
+        let mut filled = intent.to_vec();
+        for (read, range) in self.inputs.iter().zip(ranges) {
+            write_amount(&mut filled, range, read.landed.amount).ok_or(RegistryError::ChainInputInvalid)?;
+        }
+
+        Ok(Cow::Owned(filled))
+    }
+}
+
+impl<A> ReadInput<A> {
     fn text(&self) -> ChainedText<'_> {
-        let EnforcedOutput { output, name, .. } = &self.landed.output;
+        let IncreaseOutput { output, name, .. } = &self.landed.output;
 
         ChainedText { input: self.input, output: name, step: output.step }
     }
@@ -237,11 +238,7 @@ impl ReadInput {
     fn stated_range(&self, intent: &Intent<'_>) -> Result<Range<usize>> {
         let invalid = |_| RegistryError::ChainInputInvalid;
         let stated = intent.input(self.input.into()).map_err(invalid)?;
-        let stated = u64::from_le_bytes(stated.try_into().map_err(|_| RegistryError::ChainInputInvalid)?);
-        require!(stated > 0, RegistryError::ChainInputInvalid);
-
-        let ensured = self.landed.output.minimum.min(self.landed.amount);
-        require!(stated <= ensured, RegistryError::ChainAmountBelowMinimum);
+        require!(stated == 0u64.to_le_bytes(), RegistryError::ChainInputInvalid);
 
         let range = intent.input_range(self.input.into()).map_err(invalid)?;
         let inputs = intent.intent_inputs().map_err(invalid)?;

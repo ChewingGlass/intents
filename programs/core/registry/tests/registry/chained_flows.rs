@@ -242,7 +242,7 @@ fn staked_alone(wallets: &Wallets, amount: u64) -> Result<u64, Failure> {
 
 const MIN_SWAPPED: u64 = 10_000_000;
 
-/// The stake takes every lamport that the swap added, which is more than the stated minimum. The SOL
+/// The stake takes every lamport that the swap added, which is more than the swap ensures. The SOL
 /// that the owner held before does not move.
 #[test]
 fn a_stake_spends_what_the_swap_received() {
@@ -254,7 +254,7 @@ fn a_stake_spends_what_the_swap_received() {
     let plan = wallets.plan(&intents).unwrap();
     let before = lamports(&wallets.svm, &wallets.owner.pubkey());
 
-    wallets.send("swap then stake, at the bound", &plan, Kept::No).unwrap();
+    wallets.send("swap then stake, at the minimum", &plan, Kept::No).unwrap();
     wallets.send("swap then stake", &with_chain(&plan, 1, &[from_first(2, 0)]).unwrap(), Kept::Yes).unwrap();
 
     assert_eq!(lamports(&wallets.svm, &wallets.owner.pubkey()), before);

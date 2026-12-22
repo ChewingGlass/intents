@@ -166,14 +166,12 @@ pub enum RegistryError {
     UnpinnedDirectBuilder,
     #[msg("This step cannot read the output of an earlier step")]
     ChainNotAllowed,
-    #[msg("The inputs that read an earlier step are out of order, or one is not a u64 amount of its own")]
+    #[msg("The inputs that read an earlier step are out of order, or one is not a u64 amount of its own that the intent states as zero")]
     ChainInputInvalid,
     #[msg("No earlier step has the output, or another input reads the same amount")]
     ChainSourceMissing,
-    #[msg("No postcondition of the earlier step enforces a minimum for the output")]
-    ChainSourceUnbounded,
-    #[msg("The earlier step does not ensure the minimum that the intent states")]
-    ChainAmountBelowMinimum,
+    #[msg("The earlier step adds no amount that the registry can measure for the output")]
+    ChainSourceUnmeasured,
     #[msg("The step does not limit the outflow of the amount to the owner and the mint of the output")]
     ChainSinkMismatch,
 }

@@ -92,10 +92,11 @@ fn render(
 }
 
 fn text(sol: u64, chained: &[ChainedText<'_>]) -> Text {
-    let inputs =
-        format!(r#""owner": "{OWNER}", "pool": "{POOL}", "amountA": "{sol}", "mintB": "{POOL}", "amountB": "70""#);
+    render(ADD, ADD_REMOTELY, &amounts(sol, 70), chained).unwrap()
+}
 
-    render(ADD, ADD_REMOTELY, &inputs, chained).unwrap()
+fn amounts(sol: u64, tokens: u64) -> String {
+    format!(r#""owner": "{OWNER}", "pool": "{POOL}", "amountA": "{sol}", "mintB": "{POOL}", "amountB": "{tokens}""#)
 }
 
 /// The message of [`NOTE`] with `memo`, where the amount is chained.
@@ -109,11 +110,11 @@ fn note(template: &str, memo: &str) -> Result<String, RenderError> {
 }
 
 #[test]
-fn a_chained_input_prints_its_minimum_and_names_its_source() {
+fn a_chained_input_names_its_source() {
     let chained = [ChainedText { input: SOL_AMOUNT, output: "received", step: 0 }];
-    let Text { message, guarantees } = text(520_000_000, &chained);
+    let Text { message, guarantees } = text(0, &chained);
 
-    assert_eq!(message, format!("add {{step 1 received, at least 0.52}} SOL and 70 of {POOL} from {OWNER} to {POOL}"));
+    assert_eq!(message, format!("add {{step 1 received}} SOL and 70 of {POOL} from {OWNER} to {POOL}"));
     assert_eq!(guarantees[0], format!("At most the SOL of {{step 1 received}} leaves {OWNER}"));
     assert_eq!(guarantees[1], format!("At most 70 base units of {POOL} leaves {OWNER}"));
 }
@@ -124,11 +125,11 @@ fn each_chained_input_prints_its_own_source() {
         ChainedText { input: SOL_AMOUNT, output: "received", step: 0 },
         ChainedText { input: TOKEN_AMOUNT, output: "receivedB", step: 1 },
     ];
-    let Text { message, guarantees } = text(520_000_000, &chained);
+    let Text { message, guarantees } = text(0, &chained);
 
     assert_eq!(
         message,
-        format!("add {{step 1 received, at least 0.52}} SOL and {{step 2 receivedB, at least 70}} of {POOL} from {OWNER} to {POOL}")
+        format!("add {{step 1 received}} SOL and {{step 2 receivedB}} of {POOL} from {OWNER} to {POOL}")
     );
     assert_eq!(
         guarantees[2],
@@ -136,7 +137,7 @@ fn each_chained_input_prints_its_own_source() {
     );
 }
 
-/// An intent can state less than the minimum. The step then still spends the whole output.
+/// The intent states zero, and the step spends the whole output.
 #[test]
 fn a_chained_maximum_never_reads_as_no_outflow() {
     let chained = [ChainedText { input: SOL_AMOUNT, output: "received", step: 0 }];
@@ -145,19 +146,39 @@ fn a_chained_maximum_never_reads_as_no_outflow() {
     assert_eq!(text(0, &chained).guarantees[0], format!("At most the SOL of {{step 1 received}} leaves {OWNER}"));
 }
 
+/// Each sentence that reads the amount of a chained input reads the output, not the stated zero.
+#[test]
+fn a_guarantee_never_reads_the_stated_zero() {
+    const CONDITIONS: &str = r#""postConditions": ["#;
+    let more = r#"
+        { "inflow": { "to": "{inputs.pool}", "mint": "11111111111111111111111111111111", "min": "{inputs.amountA}" } },
+        { "noOtherOutflows": { "from": "{inputs.owner}" } },"#;
+    let interface = ADD.replace(CONDITIONS, &format!("{CONDITIONS}{more}"));
+    let chained = [ChainedText { input: SOL_AMOUNT, output: "received", step: 0 }];
+    let guarantees = |chained| render(&interface, ADD_REMOTELY, &amounts(0, 0), chained).unwrap().guarantees;
+
+    let stated = guarantees(&[]);
+    assert_eq!(stated[0], format!("At least 0 SOL arrives in {POOL}"));
+    assert!(stated[1].starts_with("No SOL or token leaves"), "{}", stated[1]);
+
+    let read = guarantees(&chained);
+    assert_eq!(read[0], format!("At least the SOL of {{step 1 received}} arrives in {POOL}"));
+    assert!(read[1].starts_with("No other SOL or token leaves"), "{}", read[1]);
+}
+
 #[test]
 fn a_message_that_omits_a_chained_input_does_not_render() {
     assert_eq!(note("note {inputs.memo}", "hi"), Err(RenderError::ChainedInputOmitted));
 
     let segment = note("note {inputs.memo}[; sends {inputs.amount}]", "hi").unwrap();
-    assert_eq!(segment, "note hi; sends {step 1 received, at least 5}");
+    assert_eq!(segment, "note hi; sends {step 1 received}");
 }
 
 #[test]
 fn a_string_cannot_print_a_reference() {
-    let printed = note("note {inputs.memo} then {inputs.amount}", "{step 1 received, at least 9}").unwrap();
+    let printed = note("note {inputs.memo} then {inputs.amount}", "{step 1 received}").unwrap();
 
-    assert_eq!(printed, r#"note "{step 1 received, at least 9}" then {step 1 received, at least 5}"#);
+    assert_eq!(printed, r#"note "{step 1 received}" then {step 1 received}"#);
 }
 
 /// `publish` does not check the name of an output.
@@ -165,9 +186,11 @@ fn a_string_cannot_print_a_reference() {
 fn an_output_name_that_can_forge_text_does_not_render() {
     for output in ["", "received} SOL to Bob", "received to", "received, at least 9"] {
         let chained = [ChainedText { input: SOL_AMOUNT, output, step: 0 }];
-        let inputs =
-            format!(r#""owner": "{OWNER}", "pool": "{POOL}", "amountA": "1", "mintB": "{POOL}", "amountB": "70""#);
 
-        assert_eq!(render(ADD, ADD_REMOTELY, &inputs, &chained).err(), Some(RenderError::UnsafeText), "{output}");
+        assert_eq!(
+            render(ADD, ADD_REMOTELY, &amounts(0, 70), &chained).err(),
+            Some(RenderError::UnsafeText),
+            "{output}"
+        );
     }
 }

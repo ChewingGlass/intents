@@ -21,6 +21,7 @@ use crate::error::RegistryError;
 use crate::state::index::{ImplementationIndex, Index, InterfaceIndex};
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::state::{compare_versions, spec_address, stored_version};
+use crate::verify::chained::ChainedMask;
 use crate::verify::refused;
 
 /// The two version accounts of an intent, borrowed in place, and its two indexes.
@@ -73,16 +74,19 @@ impl<'v> ApprovedVersions<'v> {
         implementation.and_then(|implementation| implementation.runs()).map_err(|error| refused(error.into()))
     }
 
-    /// The recipe of `intent` with the stated bumps, once the indexes approve it.
+    /// The recipe of `intent` with the stated bumps, once the indexes approve it. `unmeasured` marks
+    /// each input whose amount is not known yet.
     pub fn recipe<'d>(
         &'d self,
         intent: &'d [u8],
         payers: Payers<'d>,
         bumps: StatedBumps<'_>,
+        unmeasured: ChainedMask,
     ) -> Result<ApprovedRecipe<'d>> {
         let interface = self.interface.as_slice();
         let implementation = self.implementation.as_slice();
-        let mut recipe = Box::new(Recipe::parse_published(interface, implementation, intent, payers).map_err(refused)?);
+        let recipe = Recipe::parse_unmeasured(interface, implementation, intent, payers, unmeasured.0);
+        let mut recipe = Box::new(recipe.map_err(refused)?);
         recipe.state_bumps(bumps.implementation).map_err(refused)?;
         recipe.state_builder_bumps(bumps.builder).map_err(refused)?;
 

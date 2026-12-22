@@ -1,7 +1,7 @@
 //! The words of an input that reads a landed output of an earlier step. The step spends the amount
-//! that the output has when it lands, so the text names the output and the minimum that the registry
-//! enforces: `{step 1 received, at least 0.52}`. A template and a label hold no brace,
-//! and a string that holds one prints in quotes, so nothing else prints the same words.
+//! that the output has when it lands, so the text names the output and no number:
+//! `{step 1 received}`. A template and a label hold no brace, and a string that holds one prints in
+//! quotes, so nothing else prints the same words.
 
 use alloc::string::{String, ToString};
 
@@ -21,21 +21,13 @@ pub struct ChainedText<'v> {
 }
 
 impl ChainedText<'_> {
-    /// `step <number> <output>`, with the number that the flow prints before the step. No check of
+    /// `{step <number> <output>}`, with the number that the flow prints before the step. No check of
     /// `publish` reads an output's name.
-    fn reference(&self) -> Result<String, RenderError> {
+    pub(crate) fn amount(&self) -> Result<String, RenderError> {
         match is_plain_token(self.output.as_bytes()) {
-            true => Ok(["step ", &self.step.saturating_add(1).to_string(), " ", self.output].concat()),
+            true => Ok(["{step ", &self.step.saturating_add(1).to_string(), " ", self.output, "}"].concat()),
             false => Err(RenderError::UnsafeText),
         }
-    }
-
-    pub(crate) fn amount(&self) -> Result<String, RenderError> {
-        Ok(["{", &self.reference()?, "}"].concat())
-    }
-
-    pub(crate) fn amount_with_minimum(&self, minimum: &str) -> Result<String, RenderError> {
-        Ok(["{", &self.reference()?, ", at least ", minimum, "}"].concat())
     }
 }
 

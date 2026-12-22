@@ -13,8 +13,11 @@ use crate::{EngineError, Payers};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Checked {
     All,
-    /// The registry's intent has its private inputs blanked, so no hint on one holds anything.
-    Public,
+    /// The registry's intent has its private inputs blanked, so no check of `applies` reads one. Each
+    /// bit of `unmeasured` marks an input whose amount an earlier step has yet to give.
+    Public {
+        unmeasured: u64,
+    },
     /// The amounts are placeholders, as when a client finds the mint of an amount before it knows
     /// its decimals, so no `atLeast` runs.
     Unbounded,
@@ -73,12 +76,12 @@ impl<'a> Documents<'a> {
         documents.check_read()?;
         documents.check_inputs()?;
 
-        let private = match checked {
-            Checked::Public => implementation.private_inputs()?,
+        let unknown = match checked {
+            Checked::Public { unmeasured } => implementation.private_inputs()? | unmeasured,
             Checked::All | Checked::Unbounded => 0,
         };
         let skips = |applies: Applies| {
-            reads_private(applies, private)
+            reads_unknown(applies, unknown)
                 || (checked == Checked::Unbounded && matches!(applies, Applies::InputAtLeast { .. }))
         };
         let mut account_checks = AccountChecks::default();
@@ -336,9 +339,9 @@ impl InputSet {
     }
 }
 
-/// Whether the hint reads an input that `private` marks.
-fn reads_private(applies: Applies, private: u64) -> bool {
-    private != 0 && crate::private::is_private(applies.subject(), private)
+/// Whether the check reads an input that `unknown` marks.
+fn reads_unknown(applies: Applies, unknown: u64) -> bool {
+    unknown != 0 && crate::private::is_private(applies.subject(), unknown)
 }
 
 #[cfg(test)]

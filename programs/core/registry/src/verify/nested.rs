@@ -81,7 +81,7 @@ impl<'a> NestedCall<'a> {
         let step = self.stored.step();
         let bumps = StatedBumps { implementation: step.bumps, builder: step.builder_bumps };
         let payers = Payers { fee: &nobody, rent: &nobody };
-        let recipe = self.versions.recipe(step.intent, payers, bumps)?.recipe;
+        let recipe = self.versions.recipe(step.intent, payers, bumps, ChainedMask::NONE)?.recipe;
 
         let runs = self.versions.runs()? == Runs::Execute && !recipe.interface().is_read();
         let built = matches!(recipe_kind(&recipe)?, RecipeKind::Static | RecipeKind::Program);

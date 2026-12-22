@@ -78,7 +78,7 @@ pub fn governing(
 }
 
 /// Fails unless the scope allows the recipe. No limit holds on a private input, because the bundle
-/// hides its value, or on a chained input, because its amount can be above the stated one.
+/// hides its value, or on a chained input, because the text is signed before its amount is known.
 pub fn check(scope: Option<&ScopeAccount>, recipe: &Recipe<'_>, chained: ChainedMask) -> Result<()> {
     let Some(scope) = scope else { return Ok(()) };
     let implementation = recipe.implementation();
