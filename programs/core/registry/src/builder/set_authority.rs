@@ -6,7 +6,7 @@
 use anchor_lang::prelude::*;
 use intents_builder::{Build, Meta};
 
-use crate::builder::accounts::{organization_address, push_instruction, Located, Organization};
+use crate::builder::accounts::{organization_address, push_instruction, read_organization, Located};
 use crate::builder::document_id::{organization_name, DocumentId};
 use crate::builder::refusal::{Refusal, Stop};
 use crate::builder::text::{address_text, authority_text, kind_text};
@@ -41,10 +41,10 @@ fn set_organization_authority(
     let address = organization_address(build, name.as_bytes())?;
     let views = build.require_accounts(&[address])?;
 
-    let organization = Organization::read(views.first().ok_or(Refusal::NoOrganization)?)?;
+    let organization = read_organization(views.first().ok_or(Refusal::NoOrganization)?)?;
 
     build.output_bytes(b"organization")?;
-    build.output_bytes(address_text(&organization.authority()?).as_bytes())?;
+    build.output_bytes(address_text(&organization.authority).as_bytes())?;
     build.output_bytes(address_text(&new_authority).as_bytes())?;
     let accounts = [Meta::writable(&address), Meta::signer(authority)];
 
@@ -69,8 +69,8 @@ fn set_index_authority(
 
     let new_authority = change.new_authority.unwrap_or_default();
     build.output_bytes(kind_text(located.kind).as_bytes())?;
-    build.output_bytes(authority_text(&stored, &located.organization)?.as_bytes())?;
-    build.output_bytes(authority_text(&new_authority, &located.organization)?.as_bytes())?;
+    build.output_bytes(authority_text(&stored, &located.organization).as_bytes())?;
+    build.output_bytes(authority_text(&new_authority, &located.organization).as_bytes())?;
 
     match role {
         IndexRole::Update => {

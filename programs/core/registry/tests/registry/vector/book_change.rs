@@ -87,6 +87,6 @@ fn only_the_wallet_writes_its_book() {
 
     let refused = send(&mut setup.svm, &[instruction], &[&setup.payer]).unwrap_err();
 
-    assert!(refused.is(registry::RegistryError::WrongAccount), "{refused}");
+    assert!(refused.is(ProgramError::IllegalOwner), "{refused}");
     assert!(setup.svm.get_account(&book).is_none());
 }

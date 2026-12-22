@@ -5,13 +5,11 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use crate::state::index::Index;
+use crate::state::organization::OrganizationV1;
 use crate::state::wire::SemverV1;
 use anchor_lang::prelude::*;
 use intents_render::base58;
 use intents_spec::wire::DocumentKind;
-
-use crate::builder::accounts::Organization;
-use crate::builder::refusal::Stop;
 
 /// The IDL build stores a copy of `SemverV1` with the same layout, so the cast reaches spec's `Display`.
 pub fn version_text(version: &SemverV1) -> String {
@@ -61,10 +59,10 @@ pub fn policy_text(approve_new_versions: bool) -> &'static str {
 
 /// An authority as an index stores it. `Address::default()` names the organization authority,
 /// which the index follows when it changes.
-pub fn authority_text(stored: &Address, organization: &Organization<'_>) -> core::result::Result<String, Stop> {
+pub fn authority_text(stored: &Address, organization: &OrganizationV1) -> String {
     match *stored == Address::default() {
-        true => Ok(format!("the organization authority, now {}", address_text(&organization.authority()?))),
-        false => Ok(address_text(stored)),
+        true => format!("the organization authority, now {}", address_text(&organization.authority)),
+        false => address_text(stored),
     }
 }
 

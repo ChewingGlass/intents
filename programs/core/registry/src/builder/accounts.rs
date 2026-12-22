@@ -7,10 +7,9 @@ use crate::state::organization::OrganizationV1;
 use crate::state::version::version_id;
 use crate::state::wire::SemverV1;
 use crate::state::{owned_data, INDEX_SEED, ORGANIZATION_SEED};
-use anchor_lang::prelude::{Address, ProgramError};
-use anchor_lang::{wincode, AnchorSerialize, Discriminator, BORSH_CONFIG};
+use anchor_lang::prelude::{Account, Address, ProgramError};
+use anchor_lang::{wincode, AnchorAccount, AnchorSerialize, Discriminator, BORSH_CONFIG};
 use intents_builder::{Build, Meta};
-use intents_spec::account_fixed;
 use intents_spec::wire::DocumentKind;
 use pinocchio::account::{AccountView, Ref};
 
@@ -66,35 +65,8 @@ pub fn optional(address: Option<Address>, meta: fn(&Address) -> Meta) -> Meta {
     address.as_ref().map_or_else(|| Meta::readonly(&REGISTRY), meta)
 }
 
-pub struct Organization<'a> {
-    pub view: &'a AccountView,
-    data: Ref<'a, [u8]>,
-}
-
-impl<'a> Organization<'a> {
-    pub fn read(view: &'a AccountView) -> Result<Self, Stop> {
-        let data = owned_data(view, OrganizationV1::DISCRIMINATOR).map_err(|_| Refusal::NoOrganization)?;
-        let organization = Self { view, data };
-        organization.fixed()?;
-
-        Ok(organization)
-    }
-
-    pub fn address(&self) -> &'a Address {
-        self.view.address()
-    }
-
-    pub fn authority(&self) -> Result<Address, Stop> {
-        Ok(self.fixed()?.authority)
-    }
-
-    pub fn name(&self) -> Result<&[u8], Stop> {
-        Ok(self.fixed()?.name().ok_or(Refusal::NoOrganization)?)
-    }
-
-    fn fixed(&self) -> Result<&OrganizationV1, Stop> {
-        Ok(account_fixed(&self.data).ok_or(Refusal::NoOrganization)?)
-    }
+pub fn read_organization(view: &AccountView) -> Result<Account<OrganizationV1>, Stop> {
+    Account::load(*view).map_err(|_| Refusal::NoOrganization.into())
 }
 
 pub struct IndexAccount<'a> {
@@ -128,7 +100,7 @@ impl<'a> IndexAccount<'a> {
 /// The one index that an organization holds under a name, whatever its kind.
 pub struct Located<'a> {
     pub kind: DocumentKind,
-    pub organization: Organization<'a>,
+    pub organization: Account<OrganizationV1>,
     pub index: IndexAccount<'a>,
 }
 
@@ -148,7 +120,7 @@ impl<'a> Located<'a> {
             .filter_map(|(kind, view)| IndexAccount::read(view).map(|index| (kind, index)));
 
         match (found.next(), found.next()) {
-            (Some((kind, index)), None) => Ok(Self { kind, organization: Organization::read(organization)?, index }),
+            (Some((kind, index)), None) => Ok(Self { kind, organization: read_organization(organization)?, index }),
             (None, _) => Err(Refusal::NoDocument.into()),
             (Some(_), Some(_)) => Err(Refusal::AmbiguousName.into()),
         }

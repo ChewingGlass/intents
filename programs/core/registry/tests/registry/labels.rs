@@ -117,7 +117,7 @@ fn only_the_owner_or_its_organization_authority_changes_a_list() {
     let usdc = Address::new_unique();
 
     let refused = add(&mut svm, &other, &user.pubkey(), "", &[entry(&usdc, "USDC", "mint")]).unwrap_err();
-    assert!(refused.is(RegistryError::WrongAccount), "{refused}");
+    assert!(refused.is(anchor_lang::prelude::ProgramError::IllegalOwner), "{refused}");
 
     let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
     let organization_address = organization.address;

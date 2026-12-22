@@ -12,7 +12,7 @@ use intents_spec::registry::labels::{
     MAX_KINDS,
 };
 use intents_spec::wire::{Index, LabelKinds, PodU32};
-use intents_spec::{account_fixed, Address as SpecAddress};
+use intents_spec::Address as SpecAddress;
 use pinocchio::account::RefMut;
 
 use crate::error::RegistryError;
@@ -26,10 +26,7 @@ pub fn authorizes(owner: &AccountView, authority: &Address) -> Result<bool> {
         return Ok(true);
     }
 
-    let data = owned_data(owner, OrganizationV1::DISCRIMINATOR)?;
-    let organization: &OrganizationV1 = account_fixed(&data).ok_or(RegistryError::WrongAccount)?;
-
-    Ok(organization.authority == *authority)
+    Ok(Account::<OrganizationV1>::load(*owner)?.authority == *authority)
 }
 
 /// Writes the fixed part of a list that `init_if_needed` just created, which holds only zeros.

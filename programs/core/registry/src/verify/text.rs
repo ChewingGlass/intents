@@ -13,13 +13,13 @@ use intents_render::{
     StepText, Values,
 };
 use intents_spec::registry::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
-use intents_spec::{account_fixed, Address as SpecAddress};
+use intents_spec::Address as SpecAddress;
 use intents_spec::{MessageAge, MessageWindow};
 
 use crate::error::RegistryError;
 use crate::intent_args::LabelHints;
 use crate::state::organization::OrganizationV1;
-use crate::state::{owned_data, spec_address};
+use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::nested::{NestedIntentAccounts, UncheckedOutputs};
 use crate::verify::stated::StatedText;
@@ -182,9 +182,8 @@ pub(super) fn publisher(passed: &[AccountView], implementation: intents_spec::Im
 /// creates each organization at the address that its name derives, so the name is its own.
 fn organization_name(passed: &[AccountView], publisher: &SpecAddress) -> Result<String> {
     let view = passed.iter().find(|view| view.address().as_ref() == publisher.0).ok_or(RegistryError::BadMessage)?;
-    let data = owned_data(view, OrganizationV1::DISCRIMINATOR)?;
-    let name =
-        account_fixed::<OrganizationV1>(&data).and_then(OrganizationV1::name).ok_or(RegistryError::BadMessage)?;
+    let organization = Account::<OrganizationV1>::load(*view)?;
+    let name = organization.name().ok_or(RegistryError::BadMessage)?;
 
     Ok(printable(name).map_err(not_rendered)?.to_owned())
 }

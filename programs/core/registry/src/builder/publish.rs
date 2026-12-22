@@ -13,6 +13,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::state::buffer::{self, BufferV1, MAX_DOCUMENT_LEN};
+use crate::state::organization::OrganizationV1;
 use crate::state::version::{self as version_account, InterfaceV1};
 use crate::state::wire::SemverV1;
 use crate::state::{owned_data, stored_version, ProgramHasher};
@@ -26,7 +27,7 @@ use intents_spec::{Circuit, DocumentName, Implementation, Interface};
 use pinocchio::account::AccountView;
 
 use crate::builder::accounts::{
-    index_address, optional, push_instruction, version_address, IndexAccount, Organization,
+    index_address, optional, push_instruction, read_organization, version_address, IndexAccount,
 };
 use crate::builder::refusal::{Refusal, Stop};
 use crate::builder::text::{id_text, kind_text, version_text};
@@ -46,7 +47,11 @@ pub fn publish(build: &mut Build<'_>, authority: &Address, change: &PublicationV
 
     let document_hash = anchor_lang::sha256(bytes);
     build.output_bytes(kind_text(document.kind).as_bytes())?;
-    let id = id_text(target.organization.name()?, document.name.as_str().as_bytes(), Some(&document.version()));
+    let id = id_text(
+        target.organization.name().ok_or(Refusal::NoOrganization)?,
+        document.name.as_str().as_bytes(),
+        Some(&document.version()),
+    );
     build.output_bytes(id.as_bytes())?;
     build.output_bytes(&document_hash)?;
     build.output_bytes(target.effects(&document)?.as_bytes())?;
@@ -130,7 +135,7 @@ struct InterfaceTarget<'a> {
 
 /// Where the document goes, and what is there already.
 struct Target<'a> {
-    organization: Organization<'a>,
+    organization: Account<OrganizationV1>,
     index_address: Address,
     index: Option<IndexAccount<'a>>,
     version_address: Address,
@@ -174,7 +179,7 @@ impl<'a> Target<'a> {
         };
 
         Ok(Self {
-            organization: Organization::read(organization)?,
+            organization: read_organization(organization)?,
             index_address: document_index,
             index: IndexAccount::read(index),
             version_address: document_version,
@@ -273,9 +278,12 @@ impl<'a> InterfaceTarget<'a> {
         let name = Interface::parse_without_hints(interface_document)
             .and_then(|interface| interface.bound_name::<ProgramHasher>());
         let name = name.map_err(|_| Refusal::NoInterfaceVersion)?;
-        let organization = Organization::read(organization)?;
-        let id =
-            format!("{}@^{}", id_text(organization.name()?, name.as_str().as_bytes(), None), version_text(&lowest));
+        let organization = read_organization(organization)?;
+        let id = format!(
+            "{}@^{}",
+            id_text(organization.name().ok_or(Refusal::NoOrganization)?, name.as_str().as_bytes(), None),
+            version_text(&lowest)
+        );
 
         Ok(Self { index, version: *version.address(), id })
     }
