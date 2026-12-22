@@ -349,6 +349,11 @@ fn finish(
     for (at, entry) in entries.iter().enumerate() {
         let rule = entry.rule.to_string();
         let Some(((this, typed), interface_version)) = limited.next_if(|((this, _), _)| this.entry == at) else {
+            // Without this check, limits that lost their interface compile to a rule with no limit.
+            if !entry.limits.is_empty() {
+                return Err(Refusal::BadScopeLimit.into());
+            }
+
             compiled.args.push(ScopeEntryArgs { rule, limits: Vec::new(), interface: None, implementation: None });
             continue;
         };
