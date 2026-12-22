@@ -15,10 +15,10 @@ use pinocchio::address::Address;
 use solana_instruction_2::Instruction;
 use solana_pubkey::Pubkey;
 
+use crate::instructions::BuildReserveV1;
 use crate::kamino::{address, pubkey};
 use crate::refusal::{Refusal, Stop};
 use crate::reserve::{self, lending_market_authority};
-use crate::vault::VaultAccounts;
 
 /// The address that klend writes for an oracle that a reserve does not use, as well as the default address.
 const NULL_ORACLE: Pubkey = Pubkey::from_str_const("nu11111111111111111111111111111111111111111");
@@ -41,10 +41,10 @@ pub(crate) fn flags(reserve: &Reserve) -> ReserveFlags {
 
 /// Where the owner's liquidity moves: its token account of the asset, or its SOL through a
 /// temporary wrapped SOL account.
-pub(crate) fn owner_liquidity(reserve: &Reserve, accounts: &VaultAccounts<'_>) -> Result<Holding, Stop> {
-    match is_sol(accounts.asset, &address(&reserve.liquidity.mint_pubkey))? {
+pub(crate) fn owner_liquidity(reserve: &Reserve, accounts: &BuildReserveV1) -> Result<Holding, Stop> {
+    match is_sol(accounts.asset.address(), &address(&reserve.liquidity.mint_pubkey))? {
         false => Ok(Holding::Token),
-        true => Ok(Holding::Sol(WrappedSol::of(accounts.owner)?)),
+        true => Ok(Holding::Sol(WrappedSol::of(accounts.owner.address())?)),
     }
 }
 
@@ -75,15 +75,10 @@ pub(crate) fn refresh(address: Pubkey, reserve: &Reserve) -> Instruction {
 }
 
 /// `liquidity` is the account that the owner's liquidity leaves from.
-pub(crate) fn deposit(
-    accounts: &VaultAccounts<'_>,
-    liquidity: &Address,
-    reserve: &Reserve,
-    amount: u64,
-) -> Instruction {
+pub(crate) fn deposit(accounts: &BuildReserveV1, liquidity: &Address, reserve: &Reserve, amount: u64) -> Instruction {
     let deposit_accounts = DepositReserveLiquidityAccounts {
-        owner: pubkey(accounts.owner),
-        reserve: pubkey(accounts.vault.address()),
+        owner: pubkey(accounts.owner.address()),
+        reserve: pubkey(accounts.reserve.address()),
         lending_market: reserve.lending_market,
         lending_market_authority: lending_market_authority(&reserve.lending_market),
         reserve_liquidity_mint: reserve.liquidity.mint_pubkey,
@@ -99,15 +94,15 @@ pub(crate) fn deposit(
 
 /// `liquidity` is the account that the owner's liquidity goes to.
 pub(crate) fn redeem(
-    accounts: &VaultAccounts<'_>,
+    accounts: &BuildReserveV1,
     liquidity: &Address,
     reserve: &Reserve,
     collateral: u64,
 ) -> Instruction {
     let redeem_accounts = RedeemReserveCollateralAccounts {
-        owner: pubkey(accounts.owner),
+        owner: pubkey(accounts.owner.address()),
         lending_market: reserve.lending_market,
-        reserve: pubkey(accounts.vault.address()),
+        reserve: pubkey(accounts.reserve.address()),
         lending_market_authority: lending_market_authority(&reserve.lending_market),
         reserve_liquidity_mint: reserve.liquidity.mint_pubkey,
         reserve_collateral_mint: reserve.collateral.mint_pubkey,

@@ -1,8 +1,11 @@
 //! A klend reserve, read in place, and what the vault holds in it.
 
-use klend_interface::state::Reserve;
+use bytemuck::{Pod, Zeroable};
+use intents_builder::account::{read, ProgramAccount};
+use klend_interface::state::{Reserve, SplDiscriminate};
 use kvault_interface::state::VaultAllocation;
 use pinocchio::account::{AccountView, Ref};
+use pinocchio::address::Address;
 use pinocchio::error::ProgramError;
 use solana_pubkey::Pubkey;
 
@@ -11,13 +14,22 @@ use crate::kamino::KLEND;
 /// The fraction bits of the klend scaled fractions, the fields that end in `_sf`.
 pub(crate) const FRACTION_BITS: u32 = 60;
 
-pub(crate) fn state(reserve: &AccountView) -> Result<Ref<'_, Reserve>, ProgramError> {
-    if !reserve.owned_by(&KLEND) {
-        return Err(ProgramError::InvalidAccountOwner);
-    }
+/// The account of a klend reserve.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct ReserveV1 {
+    discriminator: [u8; 8],
+    pub(crate) state: Reserve,
+}
 
-    Ref::try_map(reserve.try_borrow()?, klend_interface::state::from_account_data::<Reserve>)
-        .map_err(|_| ProgramError::InvalidAccountData)
+impl ProgramAccount for ReserveV1 {
+    const OWNER: Address = KLEND;
+    const DISCRIMINATOR: &'static [u8] = Reserve::SPL_DISCRIMINATOR_SLICE;
+}
+
+/// A reserve among the remaining accounts, which no accounts struct names.
+pub(crate) fn listed(reserve: &AccountView) -> Result<Ref<'_, ReserveV1>, ProgramError> {
+    read(reserve).ok_or(ProgramError::InvalidAccountData)
 }
 
 /// The tokens that the vault's collateral in `reserve` redeems for.

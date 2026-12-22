@@ -4,23 +4,23 @@
 //! `build_withdraw_v1` does.
 
 use anchor_lang::prelude::*;
+use intents_builder::account::{AddressOnly, Loaded};
 use intents_builder::programs::TOKEN;
-use intents_builder::token::associated_token_amount;
+use intents_builder::token::{associated_token_amount, TokenAccount};
 use intents_builder::Build;
 use pinocchio::error::ProgramError;
 
-use crate::kamino::{address, KVAULT};
+use crate::kamino::address;
 use crate::refusal::{finish, Stop};
-use crate::vault::{self, Holdings};
+use crate::vault::{self, Holdings, VaultV1};
 
 /// The accounts of the implementation, in its order. The implementation derives the owner's share
 /// account from the share mint that the vault names.
 #[derive(Accounts)]
 pub struct ReadPositionV1 {
-    #[account(owner = KVAULT)]
-    pub vault: UncheckedAccount,
-    pub share_mint: UncheckedAccount,
-    pub owner_share_account: UncheckedAccount,
+    pub vault: Loaded<VaultV1>,
+    pub share_mint: AddressOnly,
+    pub owner_share_account: Loaded<Option<TokenAccount<'static>>>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -32,23 +32,21 @@ pub(crate) fn handler(ctx: &mut Context<ReadPositionV1>, args: ReadPositionV1Arg
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <ReadPositionV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
-    finish(read_position(&mut build, ctx.accounts.vault.account(), ctx.accounts.owner_share_account.account()), build)
+    finish(read_position(&mut build, &ctx.accounts), build)
 }
 
 /// The outputs are the shares and the assets, each a `u64`, then the share mint and the asset. An
 /// owner with no share account holds no shares.
-fn read_position(
-    build: &mut Build<'_>,
-    vault: &AccountView,
-    owner_share_account: &AccountView,
-) -> core::result::Result<(), Stop> {
-    let state = vault::state(vault)?;
-    let shares =
-        associated_token_amount(owner_share_account, &address(&state.shares_mint), &TOKEN)?.unwrap_or_default().raw();
+fn read_position(build: &mut Build<'_>, accounts: &ReadPositionV1) -> core::result::Result<(), Stop> {
+    let vault = accounts.vault.read()?;
+    let state = &vault.state;
+    let shares = associated_token_amount(&accounts.owner_share_account, &address(&state.shares_mint), &TOKEN)?
+        .unwrap_or_default()
+        .raw();
 
-    let reserves = build.require_accounts(&vault::reserve_addresses(&state))?;
+    let reserves = build.require_accounts(&vault::reserve_addresses(state))?;
 
-    let holdings = Holdings::read(&state, reserves)?;
+    let holdings = Holdings::read(state, reserves)?;
     let assets = holdings.tokens_for(shares).and_then(|tokens| u64::try_from(tokens).ok());
     let assets = assets.ok_or(ProgramError::ArithmeticOverflow)?;
 

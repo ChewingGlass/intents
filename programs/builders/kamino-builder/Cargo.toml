@@ -21,6 +21,7 @@ no-log-ix-name = []
 # and converts them through 32-byte arrays.
 [dependencies]
 anchor-lang.workspace = true
+bytemuck.workspace = true
 klend-interface = "=0.6.0"
 kvault-interface = "=0.1.0"
 pinocchio.workspace = true
@@ -30,7 +31,6 @@ solana-pubkey = { version = "=2.4.0", default-features = false }
 
 [dev-dependencies]
 anchor-v2-testing.workspace = true
-bytemuck.workspace = true
 intents-planner = { path = "../../../crates/sdk/planner" }
 intents-program-testing = { path = "../../../crates/testing/program-testing" }
 intents-spec.workspace = true

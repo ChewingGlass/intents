@@ -264,5 +264,5 @@ fn the_builder_fails_a_vault_that_kvault_does_not_own() {
     let transaction = VersionedTransaction::try_new(VersionedMessage::Legacy(message), &[&wallets.fee_payer]).unwrap();
     let failed = svm.send_transaction(transaction).unwrap_err();
 
-    assert!(format!("{:?}", failed.err).ends_with("IllegalOwner)"), "{:?}", failed.err);
+    assert!(format!("{:?}", failed.err).ends_with("InvalidAccountData)"), "{:?}", failed.err);
 }

@@ -17,8 +17,6 @@ use crate::instructions::BuildReserveV1;
 use crate::kamino::{self, address, pubkey};
 use crate::lend;
 use crate::refusal::{finish, Refusal, Stop};
-use crate::reserve;
-use crate::vault::VaultAccounts;
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct BuildLendWithdrawV1Args<'a> {
@@ -36,32 +34,32 @@ struct Withdrawal {
 pub(crate) fn handler(ctx: &mut Context<BuildReserveV1>, args: BuildLendWithdrawV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildReserveV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
-    #[allow(clippy::disallowed_methods, reason = "the owner's lamports pay for SOL that the build wraps")]
     let withdrawal = Withdrawal {
         shares: args.shares,
         min_amount: args.min_amount,
-        owner_lamports: ctx.accounts.owner.account().lamports(),
+        owner_lamports: ctx.accounts.owner.sol_balance(),
     };
 
-    finish(build_withdrawal(&mut build, &ctx.accounts.views(), &withdrawal), build)
+    finish(build_withdrawal(&mut build, &ctx.accounts, &withdrawal), build)
 }
 
 fn build_withdrawal(
     build: &mut Build<'_>,
-    accounts: &VaultAccounts<'_>,
+    accounts: &BuildReserveV1,
     withdrawal: &Withdrawal,
 ) -> core::result::Result<(), Stop> {
-    let reserve = reserve::state(accounts.vault)?;
-    let liquidity = lend::owner_liquidity(&reserve, accounts)?;
+    let reserve_account = accounts.reserve.read()?;
+    let reserve = &reserve_account.state;
+    let liquidity = lend::owner_liquidity(reserve, accounts)?;
 
-    if let Some(refusal) = precondition(&reserve, accounts, &liquidity, withdrawal)? {
+    if let Some(refusal) = precondition(reserve, accounts, &liquidity, withdrawal)? {
         return Err(refusal.into());
     }
 
     match &liquidity {
         Holding::Token => build.ensure_associated_token_account(
-            accounts.owner_asset_account,
-            accounts.owner,
+            &accounts.owner_asset_account,
+            accounts.owner.address(),
             &address(&reserve.liquidity.mint_pubkey),
             &address(&reserve.liquidity.token_program),
         )?,
@@ -69,8 +67,8 @@ fn build_withdrawal(
     }
 
     let destination = liquidity.account(accounts.owner_asset_account.address());
-    kamino::push(build, &lend::refresh(pubkey(accounts.vault.address()), &reserve))?;
-    kamino::push(build, &lend::redeem(accounts, destination, &reserve, withdrawal.shares))?;
+    kamino::push(build, &lend::refresh(pubkey(accounts.reserve.address()), reserve))?;
+    kamino::push(build, &lend::redeem(accounts, destination, reserve, withdrawal.shares))?;
 
     if let Holding::Sol(wrapped) = &liquidity {
         build.close_wrapped_sol(wrapped)?;
@@ -86,13 +84,13 @@ fn build_withdrawal(
 /// the build closes only an account that it creates.
 fn precondition(
     reserve: &Reserve,
-    accounts: &VaultAccounts<'_>,
+    accounts: &BuildReserveV1,
     liquidity: &Holding,
     withdrawal: &Withdrawal,
 ) -> Result<Option<Refusal>> {
     let balance = token_account_amount(
-        accounts.owner_share_account,
-        accounts.owner,
+        &accounts.owner_share_account,
+        accounts.owner.address(),
         &address(&reserve.collateral.mint_pubkey),
         &TOKEN,
     )?

@@ -18,7 +18,6 @@ use crate::kamino::{self, address, pubkey};
 use crate::lend;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::reserve;
-use crate::vault::VaultAccounts;
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct BuildLendDepositV1Args<'a> {
@@ -36,38 +35,40 @@ struct Deposit {
 pub(crate) fn handler(ctx: &mut Context<BuildReserveV1>, args: BuildLendDepositV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildReserveV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
-    #[allow(clippy::disallowed_methods, reason = "the owner's lamports pay for SOL that the build wraps")]
-    let deposit = Deposit {
-        amount: args.amount,
-        min_shares: args.min_shares,
-        owner_lamports: ctx.accounts.owner.account().lamports(),
-    };
+    let deposit =
+        Deposit { amount: args.amount, min_shares: args.min_shares, owner_lamports: ctx.accounts.owner.sol_balance() };
 
-    finish(build_deposit(&mut build, &ctx.accounts.views(), &deposit), build)
+    finish(build_deposit(&mut build, &ctx.accounts, &deposit), build)
 }
 
 fn build_deposit(
     build: &mut Build<'_>,
-    accounts: &VaultAccounts<'_>,
+    accounts: &BuildReserveV1,
     deposit: &Deposit,
 ) -> core::result::Result<(), Stop> {
-    let reserve = reserve::state(accounts.vault)?;
-    let liquidity = lend::owner_liquidity(&reserve, accounts)?;
+    let reserve_account = accounts.reserve.read()?;
+    let reserve = &reserve_account.state;
+    let liquidity = lend::owner_liquidity(reserve, accounts)?;
 
-    if let Some(refusal) = precondition(&reserve, accounts, &liquidity, deposit)? {
+    if let Some(refusal) = precondition(reserve, accounts, &liquidity, deposit)? {
         return Err(refusal.into());
     }
 
     let share_mint = address(&reserve.collateral.mint_pubkey);
-    build.ensure_associated_token_account(accounts.owner_share_account, accounts.owner, &share_mint, &TOKEN)?;
+    build.ensure_associated_token_account(
+        &accounts.owner_share_account,
+        accounts.owner.address(),
+        &share_mint,
+        &TOKEN,
+    )?;
 
     if let Holding::Sol(wrapped) = &liquidity {
         build.open_wrapped_sol(wrapped, deposit.amount)?;
     }
 
     let source = liquidity.account(accounts.owner_asset_account.address());
-    kamino::push(build, &lend::refresh(pubkey(accounts.vault.address()), &reserve))?;
-    kamino::push(build, &lend::deposit(accounts, source, &reserve, deposit.amount))?;
+    kamino::push(build, &lend::refresh(pubkey(accounts.reserve.address()), reserve))?;
+    kamino::push(build, &lend::deposit(accounts, source, reserve, deposit.amount))?;
 
     if let Holding::Sol(wrapped) = &liquidity {
         build.close_wrapped_sol(wrapped)?;
@@ -82,16 +83,16 @@ fn build_deposit(
 /// interest first, so klend mints a little fewer. A SOL deposit draws on the owner's lamports.
 fn precondition(
     reserve: &Reserve,
-    accounts: &VaultAccounts<'_>,
+    accounts: &BuildReserveV1,
     liquidity: &Holding,
     deposit: &Deposit,
 ) -> Result<Option<Refusal>> {
     let (balance, needed) = match liquidity {
         Holding::Token => {
             let balance = token_account_amount(
-                accounts.owner_asset_account,
-                accounts.owner,
-                accounts.asset,
+                &accounts.owner_asset_account,
+                accounts.owner.address(),
+                accounts.asset.address(),
                 &address(&reserve.liquidity.token_program),
             )?;
 

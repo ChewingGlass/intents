@@ -2,30 +2,30 @@
 
 use alloc::vec::Vec;
 
-use kvault_interface::state::{VaultAllocation, VaultState};
+use bytemuck::{Pod, Zeroable};
+use intents_builder::account::ProgramAccount;
+use kvault_interface::state::{SplDiscriminate, VaultAllocation, VaultState};
 use kvault_interface::util::{readonly, writable};
-use pinocchio::account::{AccountView, Ref};
+use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 use pinocchio::error::ProgramError;
 use solana_instruction_2::AccountMeta;
 use solana_pubkey::Pubkey;
 
-use crate::kamino::{address, pubkey};
+use crate::kamino::{address, pubkey, KVAULT};
 use crate::reserve::{self, FRACTION_BITS};
 
-/// The accounts of the implementation that the build reads. For a klend reserve, `vault` is the reserve.
-pub(crate) struct VaultAccounts<'a> {
-    pub(crate) vault: &'a AccountView,
-    pub(crate) owner: &'a Address,
-    pub(crate) asset: &'a Address,
-    pub(crate) owner_asset_account: &'a AccountView,
-    pub(crate) owner_share_account: &'a AccountView,
+/// The account of a kvault vault.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct VaultV1 {
+    discriminator: [u8; 8],
+    pub(crate) state: VaultState,
 }
 
-/// `BuildVaultV1` checks that the kvault program owns `vault`.
-pub(crate) fn state(vault: &AccountView) -> Result<Ref<'_, VaultState>, ProgramError> {
-    Ref::try_map(vault.try_borrow()?, kvault_interface::from_account_data::<VaultState>)
-        .map_err(|_| ProgramError::InvalidAccountData)
+impl ProgramAccount for VaultV1 {
+    const OWNER: Address = KVAULT;
+    const DISCRIMINATOR: &'static [u8] = VaultState::SPL_DISCRIMINATOR_SLICE;
 }
 
 /// The allocations that name a reserve, in slot order. Every kvault instruction names their
@@ -43,7 +43,7 @@ pub(crate) fn reserve_addresses(state: &VaultState) -> Vec<Address> {
 pub(crate) fn refresh_accounts(reserves: &[AccountView]) -> Result<Vec<AccountMeta>, ProgramError> {
     let lending_markets = reserves
         .iter()
-        .map(|view| reserve::state(view).map(|reserve| readonly(reserve.lending_market)))
+        .map(|view| reserve::listed(view).map(|reserve| readonly(reserve.state.lending_market)))
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(reserves.iter().map(|view| writable(pubkey(view.address()))).chain(lending_markets).collect())
@@ -61,9 +61,9 @@ impl Holdings {
     /// `reserves` are the reserves of [`allocations`], in order.
     pub(crate) fn read(state: &VaultState, reserves: &[AccountView]) -> Result<Self, ProgramError> {
         let invested = allocations(state).zip(reserves).try_fold(0u128, |sum, (allocation, view)| {
-            let reserve = reserve::state(view)?;
+            let reserve = reserve::listed(view)?;
 
-            reserve::invested(allocation, &reserve)
+            reserve::invested(allocation, &reserve.state)
                 .and_then(|tokens| sum.checked_add(tokens))
                 .ok_or(ProgramError::ArithmeticOverflow)
         })?;

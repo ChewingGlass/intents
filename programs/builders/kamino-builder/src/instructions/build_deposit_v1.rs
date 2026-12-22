@@ -18,7 +18,7 @@ use solana_instruction_2::Instruction;
 use crate::instructions::BuildVaultV1;
 use crate::kamino::{self, address, pubkey};
 use crate::refusal::{finish, Refusal, Stop};
-use crate::vault::{self, Holdings, VaultAccounts};
+use crate::vault::{self, Holdings};
 
 const DEPOSIT_WITH_MIN_SHARES_OUT: [u8; 8] = sha256_first8(b"global:deposit_with_min_shares_out");
 
@@ -33,47 +33,53 @@ pub(crate) fn handler(ctx: &mut Context<BuildVaultV1>, args: BuildDepositV1Args<
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildVaultV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
-    finish(build_deposit(&mut build, &ctx.accounts.views(), args.amount, args.min_shares), build)
+    finish(build_deposit(&mut build, &ctx.accounts, args.amount, args.min_shares), build)
 }
 
 fn build_deposit(
     build: &mut Build<'_>,
-    accounts: &VaultAccounts<'_>,
+    accounts: &BuildVaultV1,
     amount: u64,
     min_shares: u64,
 ) -> core::result::Result<(), Stop> {
-    let state = vault::state(accounts.vault)?;
+    let vault = accounts.vault.read()?;
+    let state = &vault.state;
 
-    if let Some(refusal) = precondition(&state, accounts, amount)? {
+    if let Some(refusal) = precondition(state, accounts, amount)? {
         return Err(refusal.into());
     }
 
-    let reserves = build.require_accounts(&vault::reserve_addresses(&state))?;
+    let reserves = build.require_accounts(&vault::reserve_addresses(state))?;
 
-    if let Some(refusal) = capacity(&state, &Holdings::read(&state, reserves)?, amount, min_shares)? {
+    if let Some(refusal) = capacity(state, &Holdings::read(state, reserves)?, amount, min_shares)? {
         return Err(refusal.into());
     }
 
     let share_mint = address(&state.shares_mint);
-    build.ensure_associated_token_account(accounts.owner_share_account, accounts.owner, &share_mint, &TOKEN)?;
+    build.ensure_associated_token_account(
+        &accounts.owner_share_account,
+        accounts.owner.address(),
+        &share_mint,
+        &TOKEN,
+    )?;
 
-    kamino::push(build, &instruction(&state, accounts, reserves, amount, min_shares)?)?;
+    kamino::push(build, &instruction(state, accounts, reserves, amount, min_shares)?)?;
     build.output(share_mint.as_ref());
 
     Ok(())
 }
 
-fn precondition(state: &VaultState, accounts: &VaultAccounts<'_>, amount: u64) -> Result<Option<Refusal>> {
+fn precondition(state: &VaultState, accounts: &BuildVaultV1, amount: u64) -> Result<Option<Refusal>> {
     let balance = token_account_amount(
-        accounts.owner_asset_account,
-        accounts.owner,
-        accounts.asset,
+        &accounts.owner_asset_account,
+        accounts.owner.address(),
+        accounts.asset.address(),
         &address(&state.token_program),
     )?
     .unwrap_or_default()
     .raw();
     let checks = [
-        (address(&state.token_mint) != *accounts.asset, Refusal::AssetMismatch),
+        (address(&state.token_mint) != *accounts.asset.address(), Refusal::AssetMismatch),
         (amount == 0, Refusal::ZeroAmount),
         (amount < state.min_deposit_amount, Refusal::BelowMinimumDeposit),
         (balance < amount, Refusal::InsufficientBalance),
@@ -97,13 +103,13 @@ fn capacity(state: &VaultState, holdings: &Holdings, amount: u64, min_shares: u6
 
 fn instruction(
     state: &VaultState,
-    accounts: &VaultAccounts<'_>,
+    accounts: &BuildVaultV1,
     reserves: &[AccountView],
     amount: u64,
     min_shares: u64,
 ) -> Result<Instruction> {
     let deposit_accounts = DepositAccounts {
-        user: pubkey(accounts.owner),
+        user: pubkey(accounts.owner.address()),
         vault_state: pubkey(accounts.vault.address()),
         token_vault: state.token_vault,
         token_mint: state.token_mint,

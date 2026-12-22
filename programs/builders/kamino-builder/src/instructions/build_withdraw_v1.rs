@@ -22,7 +22,7 @@ use crate::kamino::{self, address, pubkey};
 use crate::legs::{self, Leg, Withdrawable};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::reserve;
-use crate::vault::{self, Holdings, VaultAccounts};
+use crate::vault::{self, Holdings};
 
 /// The kvault global config, the program address of `["global_config"]`.
 const GLOBAL_CONFIG: Pubkey = Pubkey::from_str_const("BKyTcUe6daNG8HbgBix2ugdRHbykG2dK9hPBBqhUyoEX");
@@ -38,36 +38,37 @@ pub(crate) fn handler(ctx: &mut Context<BuildVaultV1>, args: BuildWithdrawV1Args
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildVaultV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
-    finish(build_withdrawal(&mut build, &ctx.accounts.views(), args.shares, args.min_amount), build)
+    finish(build_withdrawal(&mut build, &ctx.accounts, args.shares, args.min_amount), build)
 }
 
 fn build_withdrawal(
     build: &mut Build<'_>,
-    accounts: &VaultAccounts<'_>,
+    accounts: &BuildVaultV1,
     shares: u64,
     min_amount: u64,
 ) -> core::result::Result<(), Stop> {
-    let state = vault::state(accounts.vault)?;
+    let vault = accounts.vault.read()?;
+    let state = &vault.state;
 
-    if let Some(refusal) = precondition(&state, accounts, shares)? {
+    if let Some(refusal) = precondition(state, accounts, shares)? {
         return Err(refusal.into());
     }
 
-    let reserves = build.require_accounts(&vault::reserve_addresses(&state))?;
+    let reserves = build.require_accounts(&vault::reserve_addresses(state))?;
 
-    let holdings = Holdings::read(&state, reserves)?;
-    let withdrawable = withdrawable(&state, reserves)?;
+    let holdings = Holdings::read(state, reserves)?;
+    let withdrawable = withdrawable(state, reserves)?;
 
     if let Some(refusal) = liquidity(&holdings, &withdrawable, shares, min_amount)? {
         return Err(refusal.into());
     }
 
     let legs = legs::plan(&holdings, &withdrawable, shares)?;
-    let leg_accounts = LegAccounts { state: &state, accounts, reserves, refresh: vault::refresh_accounts(reserves)? };
+    let leg_accounts = LegAccounts { state, accounts, reserves, refresh: vault::refresh_accounts(reserves)? };
 
     build.ensure_associated_token_account(
-        accounts.owner_asset_account,
-        accounts.owner,
+        &accounts.owner_asset_account,
+        accounts.owner.address(),
         &address(&state.token_mint),
         &address(&state.token_program),
     )?;
@@ -81,13 +82,17 @@ fn build_withdrawal(
     Ok(())
 }
 
-fn precondition(state: &VaultState, accounts: &VaultAccounts<'_>, shares: u64) -> Result<Option<Refusal>> {
-    let balance =
-        token_account_amount(accounts.owner_share_account, accounts.owner, &address(&state.shares_mint), &TOKEN)?
-            .unwrap_or_default()
-            .raw();
+fn precondition(state: &VaultState, accounts: &BuildVaultV1, shares: u64) -> Result<Option<Refusal>> {
+    let balance = token_account_amount(
+        &accounts.owner_share_account,
+        accounts.owner.address(),
+        &address(&state.shares_mint),
+        &TOKEN,
+    )?
+    .unwrap_or_default()
+    .raw();
     let checks = [
-        (address(&state.token_mint) != *accounts.asset, Refusal::AssetMismatch),
+        (address(&state.token_mint) != *accounts.asset.address(), Refusal::AssetMismatch),
         (shares == 0, Refusal::ZeroShares),
         (balance < shares, Refusal::InsufficientShares),
         (vault::allocations(state).next().is_none(), Refusal::NoReserves),
@@ -101,7 +106,7 @@ fn withdrawable(state: &VaultState, reserves: &[AccountView]) -> Result<Vec<With
         .zip(reserves)
         .enumerate()
         .map(|(position, (allocation, view))| {
-            let tokens = reserve::withdrawable(allocation, &*reserve::state(view)?);
+            let tokens = reserve::withdrawable(allocation, &reserve::listed(view)?.state);
 
             Ok(Withdrawable { position, tokens: tokens.ok_or(ProgramError::ArithmeticOverflow)? })
         })
@@ -133,7 +138,7 @@ fn liquidity(
 /// What every leg of one withdrawal shares.
 struct LegAccounts<'a> {
     state: &'a VaultState,
-    accounts: &'a VaultAccounts<'a>,
+    accounts: &'a BuildVaultV1,
     reserves: &'a [AccountView],
     refresh: Vec<AccountMeta>,
 }
@@ -142,10 +147,11 @@ impl LegAccounts<'_> {
     fn instruction(&self, leg: &Leg) -> Result<Instruction> {
         let allocation = vault::allocations(self.state).nth(leg.position).ok_or(ProgramError::InvalidArgument)?;
         let view = self.reserves.get(leg.position).ok_or(ProgramError::InvalidArgument)?;
-        let reserve = reserve::state(view)?;
+        let reserve_account = reserve::listed(view)?;
+        let reserve = &reserve_account.state;
         let vault = pubkey(self.accounts.vault.address());
         let withdraw_accounts = WithdrawAccounts {
-            user: pubkey(self.accounts.owner),
+            user: pubkey(self.accounts.owner.address()),
             vault_state: vault,
             global_config: GLOBAL_CONFIG,
             token_vault: self.state.token_vault,
