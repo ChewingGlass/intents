@@ -150,6 +150,15 @@ impl KoraRelay {
         Ok(Self { client, endpoint: endpoint.to_owned(), api_key, payer, price })
     }
 
+    /// A relay that states a price and answers no request.
+    #[cfg(test)]
+    pub(crate) fn unreachable(payer: Address, per_signature: NonZeroU64) -> Self {
+        let price =
+            RelayPrice { mint: Address([0; 32]), per_signature: SignaturePrice(per_signature), recipient: payer };
+
+        Self { client: http_client().unwrap(), endpoint: "http://127.0.0.1:0".to_owned(), api_key: None, payer, price }
+    }
+
     pub fn payer(&self) -> Address {
         self.payer
     }

@@ -33,9 +33,13 @@ pub(crate) fn service_with(mocks: MocksMap) -> Arc<Service> {
 /// A service whose cache serves an account for `max_age`, so a test does not depend on its speed.
 pub(crate) fn service_with_max_age(mocks: MocksMap, max_age: Duration) -> Arc<Service> {
     let rpc = RpcClient::new_mock_with_mocks_map("succeeds", mocks);
-    let chain = CachedRpc::with_client(rpc, "ws://unused", max_age, SimulateIn::Rpc);
 
-    Arc::new(Service {
+    Arc::new(service_over(CachedRpc::with_client(rpc, "ws://unused", max_age, SimulateIn::Rpc)))
+}
+
+/// A mainnet service without a relay or a prover.
+pub(crate) fn service_over(chain: CachedRpc) -> Service {
+    Service {
         chain,
         allow_tamper: false,
         metrics: Metrics::default(),
@@ -47,7 +51,7 @@ pub(crate) fn service_with_max_age(mocks: MocksMap, max_age: Duration) -> Arc<Se
         orca_pools: crate::OrcaPools::default(),
         remote: RemoteTransport::new(EndpointPolicy::Public).unwrap(),
         cluster: Cluster::Mainnet,
-    })
+    }
 }
 
 async fn get_json(service: &Arc<Service>, uri: &str) -> (StatusCode, Value) {
