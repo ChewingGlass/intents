@@ -149,6 +149,7 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str, 
         supplied: &[],
         nested_calls: &[],
         builder_program_data: AccountCount::new(0),
+        chained: None,
     };
     let args = ExecuteArgsView {
         steps: vec![step; bundle.steps],

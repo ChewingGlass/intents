@@ -1,6 +1,6 @@
 //! The borsh `DirectArgs` of the registry's `check_direct_v1`, which a direct op's `Verify` holds
 //! after its text. The registry decodes them with Anchor. The step's positions index the tail of
-//! `Verify`, its rent cap is zero and it supplies no instruction.
+//! `Verify`, its rent cap is zero, and it supplies no instruction and chains no input.
 
 use alloc::vec::Vec;
 
@@ -92,6 +92,7 @@ mod tests {
             supplied: b"supplied",
             nested_calls: b"nested",
             builder_program_data: AccountCount::new(1),
+            chained: None,
         };
         let entries = [2, 7].map(PodU16::new);
         let labels = LabelHintsView { book: Address([4; 32]), entries: &entries };

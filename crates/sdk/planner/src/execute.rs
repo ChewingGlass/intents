@@ -268,6 +268,7 @@ impl ExecuteStep {
             supplied: &self.supplied,
             nested_calls: &self.nested_calls,
             builder_program_data: self.builder_program_data,
+            chained: None,
         }
     }
 }

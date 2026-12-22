@@ -22,7 +22,7 @@ pub struct CheckDirectArgs<'a> {
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct DirectArgs<'a> {
-    /// Positions index the remaining accounts. `supplied` is empty and `rent_cap` is zero.
+    /// Positions index the remaining accounts. `supplied` is empty, `chained` is absent and `rent_cap` is zero.
     pub step: StepArgs<'a>,
     pub expires_at: u64,
     pub issued_at: u64,

@@ -64,6 +64,11 @@ pub(super) fn decode_step<'t>(
     remaining: &[AccountMeta],
 ) -> Result<DecodedVerify<'t>, VerifyError> {
     let bad = || VerifyError::BadExecute(position);
+
+    if step.chained.is_some() {
+        return Err(bad());
+    }
+
     let own = step.accounts.iter().map(|at| remaining.get(usize::from(*at)).copied().ok_or_else(bad));
 
     Ok(DecodedVerify {

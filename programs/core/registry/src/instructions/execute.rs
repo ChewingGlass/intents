@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use intents_builder::account::SolPayer;
 
-use crate::intent_args::{AccountCount, AccountSlot, LabelHints};
+use crate::intent_args::{AccountCount, AccountSlot, ChainedInput, LabelHints};
 use crate::verify;
 
 /// `verify::execute` reads the remaining accounts through each step's `accounts`.
@@ -63,6 +63,8 @@ pub struct StepArgs<'a> {
     pub nested_calls: &'a [u8],
     /// The program data accounts that end the step's accounts, which approve the builder's pin.
     pub builder_program_data: AccountCount,
+    /// The inputs that read a landed output of an earlier step, in ascending order of the input.
+    pub chained: Option<&'a [ChainedInput]>,
 }
 
 pub fn execute(ctx: &mut Context<Execute>, args: ExecuteArgs<'_>) -> Result<()> {
@@ -75,13 +77,14 @@ pub fn execute(ctx: &mut Context<Execute>, args: ExecuteArgs<'_>) -> Result<()> 
 mod tests {
     use anchor_lang::{wincode, InstructionData, BORSH_CONFIG};
     use intents_spec::invocation::execute_args::{self as view, ExecuteArgsView, LabelHintsView};
-    use intents_spec::wire::PodU16;
+    use intents_spec::wire::{Index, PodU16};
 
     use super::*;
 
     #[test]
     fn the_execute_view_reads_what_anchor_writes() {
         let entries = [PodU16::new(3), PodU16::new(4)];
+        let chained = [view::ChainedInputV1 { input: Index::new(3), step: Index::new(0), output: Index::new(1) }];
         let step = view::StepView {
             intent: b"intent",
             outputs: b"out",
@@ -93,6 +96,7 @@ mod tests {
             supplied: &[],
             nested_calls: &[7, 8],
             builder_program_data: view::AccountCount::new(2),
+            chained: Some(&chained),
         };
         let written = ExecuteArgsView {
             steps: alloc::vec![step],

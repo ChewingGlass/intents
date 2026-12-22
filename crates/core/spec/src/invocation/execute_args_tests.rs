@@ -4,9 +4,14 @@ use proptest::prelude::*;
 use std::vec::Vec;
 
 use super::*;
-use crate::EXECUTE;
+use crate::{Index, EXECUTE};
 
-fn step<'a>(fields: &'a [Vec<u8>; 6], rent_cap: u64, chain_len: u8) -> StepView<'a> {
+fn step<'a>(
+    fields: &'a [Vec<u8>; 6],
+    rent_cap: u64,
+    chain_len: u8,
+    chained: Option<&'a [ChainedInputV1]>,
+) -> StepView<'a> {
     let [intent, outputs, bumps, builder_bumps, accounts, supplied] = fields;
 
     StepView {
@@ -20,15 +25,21 @@ fn step<'a>(fields: &'a [Vec<u8>; 6], rent_cap: u64, chain_len: u8) -> StepView<
         supplied,
         nested_calls: &[],
         builder_program_data: AccountCount::default(),
+        chained,
     }
+}
+
+fn chained([input, step, output]: [u8; 3]) -> ChainedInputV1 {
+    ChainedInputV1 { input: Index::new(input), step: Index::new(step), output: Index::new(output) }
 }
 
 #[test]
 fn the_tail_fields_follow_the_steps_in_order() {
     let fields = [b"i".to_vec(), Vec::new(), Vec::new(), Vec::new(), std::vec![3, 4], Vec::new()];
     let entries = [PodU16::new(9)];
+    let chain = [chained([3, 0, 1])];
     let args = ExecuteArgsView {
-        steps: std::vec![step(&fields, 7, 1)],
+        steps: std::vec![step(&fields, 7, 1, Some(&chain))],
         expires_at: 0x0102,
         issued_at: 0x0304,
         principal: Some(AccountSlot::new(5)),
@@ -37,10 +48,11 @@ fn the_tail_fields_follow_the_steps_in_order() {
         labels: Some(LabelHintsView { book: Address([7; 32]), entries: &entries }),
     };
     let data = args.instruction_data().unwrap();
-    let steps_end = 8 + 4 + (4 + 1) + 3 * 4 + 8 + (4 + 2) + 1 + 4 + (4 + 1);
+    let steps_end = 8 + 4 + (4 + 1) + 3 * 4 + 8 + (4 + 2) + 1 + 4 + (4 + 1) + (1 + 4 + 3);
     let tail = &data[steps_end..];
 
     assert_eq!(&data[..8], &EXECUTE);
+    assert_eq!(&data[steps_end - 8..steps_end], &[1, 1, 0, 0, 0, 3, 0, 1]);
     assert_eq!(&tail[..16], &[2, 1, 0, 0, 0, 0, 0, 0, 4, 3, 0, 0, 0, 0, 0, 0]);
     assert_eq!(&tail[16..28], &[1, 5, 1, 6, 0, 0, 0, 0, 0, 0, 0, 1]);
     assert_eq!(&tail[28..39], &[0, 0, 0, 8, 2, 0, 0, 0, 1, 2, 1]);
@@ -54,6 +66,10 @@ fn bytes() -> impl Strategy<Value = Vec<u8>> {
     proptest::collection::vec(any::<u8>(), 0..12)
 }
 
+fn chains() -> impl Strategy<Value = Option<Vec<ChainedInputV1>>> {
+    proptest::option::of(proptest::collection::vec(any::<[u8; 3]>().prop_map(chained), 0..4))
+}
+
 proptest! {
     #[test]
     fn arbitrary_bytes_never_panic(data in proptest::collection::vec(any::<u8>(), 0..160)) {
@@ -62,7 +78,7 @@ proptest! {
 
     #[test]
     fn written_args_read_back(
-        steps in proptest::collection::vec((proptest::array::uniform6(bytes()), any::<u64>(), any::<u8>()), 0..3),
+        steps in proptest::collection::vec((proptest::array::uniform6(bytes()), any::<u64>(), any::<u8>(), chains()), 0..3),
         times in any::<[u64; 2]>(),
         principal in proptest::option::of(any::<u8>()),
         relay_fee in proptest::option::of(any::<u64>()),
@@ -71,7 +87,7 @@ proptest! {
     ) {
         let entries: Vec<PodU16> = labels.iter().flat_map(|(_, entries)| entries).copied().map(PodU16::new).collect();
         let args = ExecuteArgsView {
-            steps: steps.iter().map(|(fields, rent_cap, chain_len)| step(fields, *rent_cap, *chain_len)).collect(),
+            steps: steps.iter().map(|(fields, rent_cap, chain_len, chained)| step(fields, *rent_cap, *chain_len, chained.as_deref())).collect(),
             expires_at: times[0],
             issued_at: times[1],
             principal: principal.map(AccountSlot::new),

@@ -72,6 +72,7 @@ mod tests {
             supplied: &[],
             nested_calls: &[],
             builder_program_data: AccountCount::new(0),
+            chained: None,
         };
         let args = ExecuteArgsView {
             steps: rent_caps.iter().map(step).collect(),

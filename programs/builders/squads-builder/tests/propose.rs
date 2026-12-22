@@ -34,6 +34,7 @@ fn step<'a>() -> StepView<'a> {
         supplied: &[],
         nested_calls: &[],
         builder_program_data: AccountCount::default(),
+        chained: None,
     }
 }
 

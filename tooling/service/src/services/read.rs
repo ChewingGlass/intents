@@ -325,6 +325,7 @@ mod tests {
             supplied: &[],
             nested_calls: &[],
             builder_program_data: AccountCount::default(),
+            chained: None,
         }
     }
 

@@ -45,7 +45,7 @@ mod tests {
     }
 
     /// Clients and indexers name an error by its code. A change to this list is a deliberate break of them.
-    const PINNED_NAMES: [&str; 80] = [
+    const PINNED_NAMES: [&str; 81] = [
         "BadName",
         "WrongNameHash",
         "WrongAuthority",
@@ -126,6 +126,7 @@ mod tests {
         "TextDiffers",
         "ReservedAccountInSpan",
         "UnpinnedDirectBuilder",
+        "ChainNotAllowed",
     ];
 
     #[test]

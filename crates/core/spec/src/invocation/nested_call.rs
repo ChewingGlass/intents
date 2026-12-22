@@ -7,10 +7,9 @@
 //! step that stores a new message states the accounts. A step holds its calls one after the other.
 
 use alloc::vec::Vec;
-use core::mem::size_of;
 
 use super::cursor::ByteCursor;
-use super::execute_args::{ExecuteArgsView, StepView};
+use super::execute_args::{counted_slice, ExecuteArgsView, StepView};
 use crate::builder::AccountMetaV1;
 use crate::{SpecError, EXECUTE};
 
@@ -46,11 +45,8 @@ impl<'a> NestedCallView<'a> {
 
     fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
         let data = cursor.u32_vec()?;
-        let count = usize::try_from(cursor.u32()?).map_err(|_| SpecError::OutOfBounds)?;
-        let len = count.checked_mul(size_of::<AccountMetaV1>()).ok_or(SpecError::OutOfBounds)?;
-        let accounts = bytemuck::try_cast_slice(cursor.take(len)?).map_err(|_| SpecError::Truncated)?;
 
-        Ok(Self { data, accounts })
+        Ok(Self { data, accounts: counted_slice(cursor)? })
     }
 
     #[cfg(not(target_os = "solana"))]
@@ -65,8 +61,8 @@ impl<'a> NestedCallView<'a> {
 }
 
 /// The arguments of an `execute` that a program stores and calls later. It has one step, which has
-/// no nested call. It declares no principal, no relay fee, no guard and no label, because a stored
-/// call that declares one would not say so in the text that the members sign.
+/// no nested call and no chained input. It declares no principal, no relay fee, no guard and no label,
+/// because a stored call that declares one would not say so in the text that the members sign.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoredExecute<'a> {
     step: StepView<'a>,
@@ -84,7 +80,8 @@ impl<'a> StoredExecute<'a> {
             && args.guards.is_empty()
             && args.labels.is_none()
             && step.supplied.is_empty()
-            && step.nested_calls.is_empty();
+            && step.nested_calls.is_empty()
+            && step.chained.is_none();
 
         match states_only_the_step {
             true => Ok(Self { step, expires_at: args.expires_at }),

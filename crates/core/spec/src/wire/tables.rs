@@ -17,5 +17,5 @@ markers! {
     EventFields, EventTypes, Events, FunderSlots, ImplementationAddresses, ImplementationInputKinds,
     ImplementationInputSources, ImplementationInputs, ImplementationLiterals, ImplementationPostConditions,
     ImplementationReadInputs, InputKinds, InputSources, Inputs, InstructionAccounts, Instructions, IntentInputs, Keywords, LabelKinds, Landed, LandedOutputs, Literals, Names, OutputBindings, Outputs, PostConditions,
-    ReadBindings, ReadInputs, Reads, Seeds, Segments, Sources, OutputIntentSources,
+    ReadBindings, ReadInputs, Reads, Seeds, Segments, Sources, Steps, OutputIntentSources,
 }

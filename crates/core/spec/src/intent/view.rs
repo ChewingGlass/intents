@@ -37,8 +37,7 @@ impl<'a> Intent<'a> {
         self.text(*range)
     }
 
-    /// Where input `index` sits in the intent's bytes, for a caller that blanks it in place.
-    #[cfg(not(target_os = "solana"))]
+    /// Where input `index` sits in the intent's bytes, for a caller that replaces it in place.
     pub fn input_range(&self, index: Index<IntentInputs>) -> Result<core::ops::Range<usize>, SpecError> {
         let range = self.intent_inputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
         let start = crate::wire::document::FixedPart::pool_start(self.fixed())

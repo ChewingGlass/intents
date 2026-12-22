@@ -3,6 +3,7 @@
 //! allocates.
 
 use anchor_lang::prelude::*;
+use intents_spec::wire::{Index, Inputs, LandedOutputs};
 
 /// A number of passed accounts that form one run, such as an implementation's table.
 #[repr(transparent)]
@@ -44,6 +45,32 @@ impl AccountSlot {
     }
 }
 
+/// An input that takes the amount that an earlier step adds
+/// (`intents_spec::invocation::execute_args::ChainedInputV1`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ChainedInput {
+    input: u8,
+    /// The position of the earlier step in the bundle.
+    step: u8,
+    /// The landed output of the earlier step's interface.
+    output: u8,
+}
+
+impl ChainedInput {
+    pub fn input(self) -> Index<Inputs> {
+        Index::new(self.input)
+    }
+
+    pub fn step(self) -> usize {
+        usize::from(self.step)
+    }
+
+    pub fn output(self) -> Index<LandedOutputs> {
+        Index::new(self.output)
+    }
+}
+
 /// The signer's label book and the entries of it that the text prints.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct LabelHints<'a> {
@@ -68,4 +95,5 @@ const _: () = {
     assert!(size_of::<LabelEntryIndex>() == 2);
     assert!(size_of::<AccountCount>() == 1);
     assert!(size_of::<AccountSlot>() == 1);
+    assert!(size_of::<ChainedInput>() == 3);
 };

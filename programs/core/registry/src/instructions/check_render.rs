@@ -66,6 +66,7 @@ mod tests {
             supplied: &[],
             nested_calls: &[],
             builder_program_data: AccountCount::new(0),
+            chained: None,
         };
         let direct = DirectArgs { step, expires_at: 7, issued_at: 8, relay_fee: Some(9), labels: None };
         let direct_bytes = wincode::config::serialize(&direct, BORSH_CONFIG).unwrap();

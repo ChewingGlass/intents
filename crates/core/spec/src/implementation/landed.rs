@@ -12,8 +12,8 @@ use super::view::Implementation;
 use crate::wire::{Checked, EventFields, EventTypes, Events, Index, LandedOutputs, Range};
 use crate::wire::{Zero, Zero1};
 #[cfg(not(target_os = "solana"))]
-use crate::{values::counts::check_index, Place, SpecError};
-use crate::{BaseType, Text, ValueRef};
+use crate::{values::counts::check_index, Place};
+use crate::{BaseType, SpecError, Text, ValueRef};
 
 /// Joins the fields of a binding whose values add up, such as `available+disinvested`.
 pub const PATH_SEPARATOR: u8 = b'+';
@@ -136,7 +136,6 @@ fn scalar(base: BaseType) -> Result<BaseType, SpecError> {
     }
 }
 
-#[cfg(not(target_os = "solana"))]
 impl LandedV1 {
     pub fn new(output: Index<LandedOutputs>, source: LandedSource) -> Self {
         Self { output, source: Checked::new(source) }

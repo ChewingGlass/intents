@@ -76,6 +76,8 @@ impl<'a> LoadedStep<'a> {
             (Runs::Direct, Runs::Execute) => Err(RegistryError::NotDirect),
         }?;
 
+        require!(step.chained.is_none(), RegistryError::ChainNotAllowed);
+
         let bumps = StatedBumps { implementation: step.bumps, builder: step.builder_bumps };
         let approved = self.versions.recipe(step.intent, payers, bumps)?;
         require!(!approved.recipe.interface().is_read(), RegistryError::WrongRecipeKind);

@@ -164,4 +164,6 @@ pub enum RegistryError {
     ReservedAccountInSpan,
     #[msg("A direct op that a builder builds needs a builder pin on its implementation version")]
     UnpinnedDirectBuilder,
+    #[msg("This step cannot read the output of an earlier step")]
+    ChainNotAllowed,
 }

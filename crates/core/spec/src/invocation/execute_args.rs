@@ -5,18 +5,19 @@
 //! allow-verbose: this is the wire layout that the planner, the verifier-wasm and the service write and read.
 //! The data is the 8-byte `EXECUTE` discriminator, then in borsh: the steps (a `u32` count, then per
 //! step `intent`, `outputs`, `bumps`, `builder_bumps` as `Vec<u8>`, `rent_cap: u64`, `accounts` as
-//! `Vec<u8>`, `chain_len: u8`, `supplied` and `nested_calls` as `Vec<u8>`, `builder_program_data: u8`),
+//! `Vec<u8>`, `chain_len: u8`, `supplied` and `nested_calls` as `Vec<u8>`, `builder_program_data: u8`, and
+//! `chained: Option<Vec<ChainedInputV1>>`),
 //! `expires_at: u64`, `issued_at: u64`, `principal: Option<u8>`, `relay_fee: Option<u64>`, the guards
 //! (a `u32` count, then per guard a `u8` counter position and `tail` as `Vec<u8>`), and
 //! `labels: Option<LabelHints>`.
 
 use alloc::vec::Vec;
-use core::mem::size_of;
+use core::mem::{align_of, offset_of, size_of};
 
 use super::cursor::ByteCursor;
 #[cfg(not(target_os = "solana"))]
 use super::{count, write_vec};
-use crate::wire::PodU16;
+use crate::wire::{Index, Inputs, LandedOutputs, PodU16, Steps};
 use crate::{Address, SpecError};
 
 /// One step of `execute`, borrowed from its data.
@@ -37,7 +38,30 @@ pub struct StepView<'a> {
     pub nested_calls: &'a [u8],
     /// How many program data accounts of builders end the step's accounts.
     pub builder_program_data: AccountCount,
+    /// The inputs that read an earlier step, in ascending order of `input`. An `Option` costs a step that
+    /// has none one byte, and an empty list costs four.
+    pub chained: Option<&'a [ChainedInputV1]>,
 }
+
+/// An input that takes the amount that an earlier step of the bundle adds. The intent holds the least
+/// amount that it can take. `execute` replaces that amount with the landed output of the earlier step.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct ChainedInputV1 {
+    pub input: Index<Inputs>,
+    /// The earlier step.
+    pub step: Index<Steps>,
+    /// The landed output of the earlier step's interface.
+    pub output: Index<LandedOutputs>,
+}
+
+const _: () = {
+    assert!(size_of::<ChainedInputV1>() == 3);
+    assert!(align_of::<ChainedInputV1>() == 1);
+    assert!(offset_of!(ChainedInputV1, input) == 0);
+    assert!(offset_of!(ChainedInputV1, step) == 1);
+    assert!(offset_of!(ChainedInputV1, output) == 2);
+};
 
 /// One guard entry of `execute`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,6 +139,7 @@ impl<'a> StepView<'a> {
             supplied: cursor.u32_vec()?,
             nested_calls: cursor.u32_vec()?,
             builder_program_data: AccountCount::new(cursor.byte()?),
+            chained: cursor.option_tag()?.then(|| counted_slice(cursor)).transpose()?,
         })
     }
 
@@ -130,6 +155,14 @@ impl<'a> StepView<'a> {
         write_vec(data, self.nested_calls)?;
         data.push(self.builder_program_data.get());
 
+        if let Some(chained) = self.chained {
+            data.push(1);
+            data.extend_from_slice(&count(chained.len())?);
+            data.extend_from_slice(bytemuck::cast_slice(chained));
+        } else {
+            data.push(0);
+        }
+
         Ok(())
     }
 }
@@ -138,6 +171,16 @@ impl<'a> GuardView<'a> {
     fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
         Ok(Self { counter: AccountSlot::new(cursor.byte()?), tail: cursor.u32_vec()? })
     }
+}
+
+/// A `u32` count, then that many entries.
+pub(super) fn counted_slice<'a, T: bytemuck::AnyBitPattern>(
+    cursor: &mut ByteCursor<'a, SpecError>,
+) -> Result<&'a [T], SpecError> {
+    let count = usize::try_from(cursor.u32()?).map_err(|_| SpecError::OutOfBounds)?;
+    let len = count.checked_mul(size_of::<T>()).ok_or(SpecError::OutOfBounds)?;
+
+    bytemuck::try_cast_slice(cursor.take(len)?).map_err(|_| SpecError::Truncated)
 }
 
 #[cfg(not(target_os = "solana"))]
@@ -203,11 +246,8 @@ impl AccountSlot {
 impl<'a> LabelHintsView<'a> {
     fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
         let book = Address(*cursor.array::<32>()?);
-        let count = usize::try_from(cursor.u32()?).map_err(|_| SpecError::OutOfBounds)?;
-        let len = count.checked_mul(size_of::<PodU16>()).ok_or(SpecError::OutOfBounds)?;
-        let entries = bytemuck::try_cast_slice(cursor.take(len)?).map_err(|_| SpecError::Truncated)?;
 
-        Ok(Self { book, entries })
+        Ok(Self { book, entries: counted_slice(cursor)? })
     }
 
     pub(super) fn read_option(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Option<Self>, SpecError> {

@@ -4,8 +4,8 @@ use proptest::prelude::*;
 use std::vec::Vec;
 
 use super::*;
-use crate::invocation::execute_args::{AccountCount, AccountSlot, GuardView, LabelHintsView};
-use crate::{AccountRole, Address};
+use crate::invocation::execute_args::{AccountCount, AccountSlot, ChainedInputV1, GuardView, LabelHintsView};
+use crate::{AccountRole, Address, Index};
 
 fn step<'a>() -> StepView<'a> {
     StepView {
@@ -19,6 +19,7 @@ fn step<'a>() -> StepView<'a> {
         supplied: &[],
         nested_calls: &[],
         builder_program_data: AccountCount::default(),
+        chained: None,
     }
 }
 
@@ -47,11 +48,13 @@ fn a_stored_execute_states_one_step_and_nothing_else() {
     assert_eq!(StoredExecute::parse(&data[1..]), Err(SpecError::WrongKind));
     assert_eq!(StoredExecute::parse(&[data.as_slice(), &[0]].concat()), Err(SpecError::LengthMismatch));
 
+    let chained = [ChainedInputV1 { input: Index::new(0), step: Index::new(0), output: Index::new(0) }];
     let refused = [
         ExecuteArgsView { steps: Vec::new(), ..args() },
         ExecuteArgsView { steps: std::vec![step(), step()], ..args() },
         ExecuteArgsView { steps: std::vec![StepView { nested_calls: &[1], ..step() }], ..args() },
         ExecuteArgsView { steps: std::vec![StepView { supplied: &[1], ..step() }], ..args() },
+        ExecuteArgsView { steps: std::vec![StepView { chained: Some(&chained), ..step() }], ..args() },
         ExecuteArgsView { issued_at: 1, ..args() },
         ExecuteArgsView { principal: Some(AccountSlot::new(0)), ..args() },
         ExecuteArgsView { relay_fee: Some(0), ..args() },
