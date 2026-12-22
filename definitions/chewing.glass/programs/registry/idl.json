@@ -2324,6 +2324,31 @@
       "code": 6079,
       "name": "UnpinnedDirectBuilder",
       "msg": "A direct op that a builder builds needs a builder pin on its implementation version"
+    },
+    {
+      "code": 6080,
+      "name": "ChainNotAllowed",
+      "msg": "This step cannot read the output of an earlier step"
+    },
+    {
+      "code": 6081,
+      "name": "ChainInputInvalid",
+      "msg": "The inputs that read an earlier step are out of order, or one is not a u64 amount of its own that the intent states as zero"
+    },
+    {
+      "code": 6082,
+      "name": "ChainSourceMissing",
+      "msg": "No earlier step has the output, or another input reads the same amount"
+    },
+    {
+      "code": 6083,
+      "name": "ChainSourceUnmeasured",
+      "msg": "The earlier step adds no amount that the registry can measure for the output"
+    },
+    {
+      "code": 6084,
+      "name": "ChainSinkMismatch",
+      "msg": "The step does not limit the outflow of the amount to the owner and the mint of the output"
     }
   ],
   "types": [
@@ -2732,6 +2757,36 @@
       }
     },
     {
+      "name": "ChainedInput",
+      "docs": [
+        "An input that takes the amount that an earlier step adds",
+        "(`intents_spec::invocation::execute_args::ChainedInputV1`)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "input",
+            "type": "u8"
+          },
+          {
+            "name": "step",
+            "docs": [
+              "The position of the earlier step in the bundle."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "output",
+            "docs": [
+              "The landed output of the earlier step's interface."
+            ],
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
       "name": "ChangeLabelsArgs",
       "docs": [
         "Three lists of one length: the addresses, their labels, and their kinds. Static recipes encode",
@@ -2994,7 +3049,7 @@
           {
             "name": "step",
             "docs": [
-              "Positions index the remaining accounts. `supplied` is empty and `rent_cap` is zero."
+              "Positions index the remaining accounts. `supplied` is empty, `chained` is absent and `rent_cap` is zero."
             ],
             "type": {
               "defined": {
@@ -4090,6 +4145,21 @@
             "type": {
               "defined": {
                 "name": "AccountCount"
+              }
+            }
+          },
+          {
+            "name": "chained",
+            "docs": [
+              "The inputs that read a landed output of an earlier step, in ascending order of the input."
+            ],
+            "type": {
+              "option": {
+                "vec": {
+                  "defined": {
+                    "name": "ChainedInput"
+                  }
+                }
               }
             }
           }
