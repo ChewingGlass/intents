@@ -14,9 +14,11 @@ use alloc::format;
 use alloc::string::String;
 
 use anchor_lang::prelude::*;
+use intents_builder::account::{data, ProgramAccount};
 use intents_builder::loader::program_data_authority;
 use intents_builder::{Build, Meta};
 
+use crate::build_upgrade_v1::LoaderState;
 use crate::refusal::{finish, Refusal, Stop};
 
 const PROGRAM_METADATA: Address = Address::from_str_const("ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S");
@@ -32,6 +34,14 @@ const ENCODING: core::ops::Range<usize> = 83..86;
 /// the bytes from the buffer.
 const SET_DATA: u8 = 3;
 const DIRECT: u8 = 0;
+
+/// A buffer or a metadata account. The first byte says which.
+struct MetadataState;
+
+impl ProgramAccount for MetadataState {
+    const OWNER: Address = PROGRAM_METADATA;
+    const DISCRIMINATOR: &'static [u8] = &[];
+}
 
 #[derive(Accounts)]
 pub struct BuildSetIdlV1 {
@@ -73,11 +83,8 @@ impl<'a> From<&'a BuildSetIdlV1> for SetIdlAccounts<'a> {
 /// The authority is the metadata account's own, or the program's upgrade authority for a canonical
 /// account, as the program metadata program decides.
 pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> core::result::Result<(), Stop> {
-    if !accounts.metadata.owned_by(&PROGRAM_METADATA) || !accounts.buffer.owned_by(&PROGRAM_METADATA) {
-        return Err(Refusal::NotMetadata.into());
-    }
-
-    let metadata = accounts.metadata.try_borrow()?;
+    let metadata = data::<MetadataState>(accounts.metadata).ok_or(Refusal::NotMetadata)?;
+    let buffer = data::<MetadataState>(accounts.buffer).ok_or(Refusal::NotMetadata)?;
     let names_program = metadata.get(PROGRAM) == Some(accounts.program.address().as_ref());
 
     if metadata.first() != Some(&METADATA) || !names_program || metadata.get(MUTABLE) != Some(&1) {
@@ -85,13 +92,11 @@ pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> c
     }
 
     let own_authority = metadata.get(AUTHORITY) == Some(accounts.authority.address().as_ref());
-    let upgrade_authority = metadata.get(CANONICAL) == Some(&1) && upgrades(accounts)?;
+    let upgrade_authority = metadata.get(CANONICAL) == Some(&1) && upgrades(accounts);
 
     if !own_authority && !upgrade_authority {
         return Err(Refusal::NotTheAuthority.into());
     }
-
-    let buffer = accounts.buffer.try_borrow()?;
 
     if buffer.get(AUTHORITY) != Some(accounts.authority.address().as_ref()) {
         return Err(Refusal::BufferAuthority.into());
@@ -119,10 +124,9 @@ pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> c
     Ok(build.instruction(&PROGRAM_METADATA, &metas, &data)?)
 }
 
-fn upgrades(accounts: &SetIdlAccounts<'_>) -> core::result::Result<bool, Stop> {
-    let data = accounts.program_data.try_borrow()?;
-
-    Ok(program_data_authority(&data) == Some(accounts.authority.address().as_array()))
+fn upgrades(accounts: &SetIdlAccounts<'_>) -> bool {
+    data::<LoaderState>(accounts.program_data)
+        .is_some_and(|data| program_data_authority(&data) == Some(accounts.authority.address().as_array()))
 }
 
 /// The stored bytes' format, encoding and compression, such as `json/utf8/zlib`. Each word names one
