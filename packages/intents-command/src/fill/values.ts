@@ -1,9 +1,11 @@
 // Typed text as the JSON value that an intent input takes, from the slot's type only. An amount goes
 // as a decimal, which the service converts with its mint's decimals, or `all` as the held base units.
+// An amount that reads an earlier intent goes as the least that the intent adds. The preparation
+// puts the reference in its place once no read needs a number.
 
 import { parseDecimal, parseWhole } from "@intents/client/decimal";
 import type { BoundValue } from "@intents/client/service";
-import { choicesFor, resolvedValue, type SlotContext } from "#/choices";
+import { chainedAmount, choicesFor, resolvedValue, type SlotContext } from "#/choices";
 import type { SlotStep } from "#/model/grammar";
 import type { SlotType } from "#/model/slot-type";
 
@@ -24,6 +26,15 @@ function decimalOf(text: string): { decimal: string } {
   return { decimal: parsed.kind === "valid" ? parsed.text : text };
 }
 
+function amountOf(step: SlotStep, text: string, slot: SlotContext): unknown {
+  const source = chainedAmount(step, text, slot);
+  if (source !== undefined) return source.minimum;
+
+  return text.toLowerCase() === "all"
+    ? resolvedValue(choicesFor(step, slot), text)
+    : decimalOf(text);
+}
+
 function one(step: SlotStep, text: string, slot: SlotContext): unknown {
   const choices = () => choicesFor(step, slot);
 
@@ -32,7 +43,7 @@ function one(step: SlotStep, text: string, slot: SlotContext): unknown {
     case "address":
       return resolvedValue(choices(), text);
     case "amount":
-      return text.toLowerCase() === "all" ? resolvedValue(choices(), text) : decimalOf(text);
+      return amountOf(step, text, slot);
     case "integer":
       return integer(step.type, resolvedValue(choices(), text));
     case "bool":

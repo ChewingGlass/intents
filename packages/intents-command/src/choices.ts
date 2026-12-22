@@ -3,15 +3,17 @@
 // organization's entries and the book's entries of its label kind, or the whole book when it has
 // none. A multisig's account neither holds funds nor signs, so a label of a multisig is left out of every
 // slot that does not ask for a multisig or a label's own address. Every other label shows under its
-// own name. An amount that the action sends takes `all` of a held mint, and half of it.
+// own name. An amount that the action sends takes `all` of a held mint, half of it, and what an earlier
+// intent of the plan adds of it.
 
 import type { LabelEntry } from "@intents/client/service";
 import { type Action, implementationName } from "#/model/actions";
 import { isAddress, short } from "#/model/addresses";
 import type { SlotStep } from "#/model/grammar";
 import { formatAmount, type Holding, unitsText } from "#/model/holdings";
-import { referencedInput } from "#/model/inputs";
+import { referencedInput, words } from "#/model/inputs";
 import { liveEntries, SCOPE_LABEL_KIND } from "#/model/live";
+import { type ChainSource, chainSources } from "./chain";
 import { type Acting, type CommandContext, liveContext } from "./context";
 import { lookedUp } from "./lookups";
 import { sendsMint, spendsAmount } from "./outflows";
@@ -164,10 +166,46 @@ function mintStep(input: string): SlotStep {
   return { kind: "slot", key: input, label: input, type, hint: "" };
 }
 
+/// What an amount can read from the earlier intents of the plan.
+function amountSources(step: SlotStep, slot: SlotContext): ChainSource[] {
+  if (slot.acting.earlier.length === 0) return [];
+
+  const unit = step.type.unit;
+  const mintInput = unit !== null && "mint" in unit ? referencedInput(unit.mint) : null;
+  const inputs = mintInput === null ? {} : { [mintInput]: amountMint(step, slot) };
+  return chainSources(
+    slot.acting.earlier,
+    { definition: slot.action.definition, inputs },
+    step.key
+  );
+}
+
+/// The earlier output that `typed` names in an amount slot, by the output's name.
+export function chainedAmount(
+  step: SlotStep,
+  typed: string,
+  slot: SlotContext
+): ChainSource | undefined {
+  return amountSources(step, slot).find(({ from }) => namesMatch(from.output, typed));
+}
+
+function sourceChoice({ from, mint }: ChainSource, slot: SlotContext): Choice {
+  const known = knownMints(slot, "mint").find((choice) => choice.value === mint)?.label;
+  const token = known ?? (mint === null ? words(from.output) : short(mint));
+  const number = from.intent + 1;
+  return {
+    key: from.output,
+    names: [],
+    label: `all ${token} from step ${number}`,
+    detail: `what step ${number} adds, known only when it runs`,
+    value: from.output,
+  };
+}
+
 /// `all` and half of what the acting address holds of the amount's mint, when the action sends it.
-function amountChoices(step: SlotStep, slot: SlotContext): Choice[] {
+function heldChoices(step: SlotStep, slot: SlotContext): Choice[] {
   const holding = spendsAmount(slot.action, step.key) ? amountHolding(step, slot) : undefined;
-  if (holding === undefined) return [];
+  if (holding === undefined || holding.units === "0") return [];
 
   const half = unitsText(BigInt(holding.units) / 2n, holding.decimals);
   const all = { key: "all", names: [], label: "all", value: holding.units };
@@ -197,7 +235,10 @@ export function choicesFor(step: SlotStep, slot: SlotContext): Choice[] {
     case "address":
       return addressChoices(slot, step);
     case "amount":
-      return amountChoices(step, slot);
+      return [
+        ...amountSources(step, slot).map((source) => sourceChoice(source, slot)),
+        ...heldChoices(step, slot),
+      ];
     case "integer":
       return liveEntries(labelKind, liveContext(slot.context, slot.acting));
     case "bool":

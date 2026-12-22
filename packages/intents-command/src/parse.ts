@@ -8,7 +8,14 @@ import { type Action, actionsIn, byRank, organizationOf, spokenVerb } from "#/mo
 import { isAddress } from "#/model/addresses";
 import type { OptionStep, ScopeKind, SlotStep, Step } from "#/model/grammar";
 import type { Offered } from "#/model/offered";
-import { type Choice, choicesFor, knownMints, resolvedValue, type SlotContext } from "./choices";
+import {
+  type Choice,
+  chainedAmount,
+  choicesFor,
+  knownMints,
+  resolvedValue,
+  type SlotContext,
+} from "./choices";
 import { type Acting, type CommandContext, nestedActing, topActing } from "./context";
 import { fillersFrom } from "./template";
 import { type Word, wordsOf } from "./words";
@@ -148,7 +155,7 @@ export function exactHit(step: Step, words: Word[], at: number, slot: SlotContex
   const choices = () => matchChoice(choicesFor(step, slot), words, at);
   switch (step.type.kind) {
     case "amount":
-      return AMOUNT.test(value) ? plain : null;
+      return AMOUNT.test(value) || chainedAmount(step, value, slot) !== undefined ? plain : null;
     case "integer":
       return INTEGER.test(value) ? plain : choices();
     case "string":

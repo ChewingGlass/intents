@@ -4,6 +4,7 @@
 // keyed by its slot, and a nested command's by `<intent key>/<key>`.
 
 import { parseDecimal, parseWhole } from "@intents/client/decimal";
+import { slotsOf } from "#/model/actions";
 import { short } from "#/model/addresses";
 import type { SlotStep } from "#/model/grammar";
 import type { Holding } from "#/model/holdings";
@@ -14,6 +15,7 @@ import {
   amountHolding,
   amountMint,
   type Choice,
+  chainedAmount,
   choicesFor,
   knownMints,
   namesAddress,
@@ -81,6 +83,8 @@ function unheldProblem(step: SlotStep, slot: SlotContext): string | null {
 }
 
 function amountProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
+  if (chainedAmount(step, typed, slot) !== undefined) return null;
+
   const spends = spendsAmount(slot.action, step.key);
   const held = amountHolding(step, slot);
   if (typed.toLowerCase() === "all")
@@ -290,11 +294,7 @@ function slotChecks(parsed: Parsed, context: CommandContext): Checked {
   if (action === null) return { problems: {}, missing: [] };
 
   const slot: SlotContext = { context, action, values: parsed.values, acting: parsed.acting };
-  const slots = [
-    ...action.phrase.steps.flatMap((step) => (step.kind === "slot" ? [step] : [])),
-    ...action.phrase.options.map((option) => option.slot),
-  ];
-  const typed = slots.flatMap((step) => {
+  const typed = slotsOf(action).flatMap((step) => {
     const value = parsed.values[step.key] ?? "";
     const problem = value === "" ? null : valueProblem(step, value, slot);
     return problem === null ? [] : [[step.key, problem] as const];

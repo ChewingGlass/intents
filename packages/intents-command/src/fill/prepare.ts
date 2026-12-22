@@ -13,10 +13,10 @@ import {
   isReadAmount,
   type ReadBinding,
 } from "@intents/client/service";
-import type { SlotContext } from "#/choices";
+import { chainedAmount, type SlotContext } from "#/choices";
 import type { CommandContext } from "#/context";
 import { type LookupOutputs, lookedUpOutput, lookupReads } from "#/lookups";
-import { type Action, caretRange, implementationName } from "#/model/actions";
+import { type Action, caretRange, implementationName, slotsOf } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
 import { scopeFills, slotStep, VIA } from "#/model/grammar";
 import {
@@ -192,10 +192,24 @@ class Preparer {
       implementation: `${chosen.id}@${chosen.version}`,
       inputs: nested
         ? await this.baseUnitInputs(action, filled, null, recipeMintAmounts(action.definition))
-        : await this.withProposalRent(action, filled),
+        : {
+            ...(await this.withProposalRent(action, filled)),
+            ...this.chainedInputs(parsed, action),
+          },
     };
 
     return nested ? this.resolveNestedAmounts(intent, parsed.acting.address) : intent;
+  }
+
+  /// Each amount that reads an earlier intent of the plan, as the reference that the plan takes.
+  private chainedInputs(parsed: Parsed, action: Action): Inputs {
+    const slot = slotOf(parsed, action, this.context);
+    const chained = slotsOf(action).flatMap((step) => {
+      const source = chainedAmount(step, parsed.values[step.key] ?? "", slot);
+      return source === undefined ? [] : [[step.key, { from: source.from }] as const];
+    });
+
+    return Object.fromEntries(chained);
   }
 
   private async resolveNestedAmounts(intent: IntentRequest, payer: string): Promise<IntentRequest> {

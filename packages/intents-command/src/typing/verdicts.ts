@@ -3,9 +3,8 @@
 // gives advice that leads nowhere. A dead end is a rest where no row and no slot leads forward.
 
 import { unboundLookupInputs } from "#/lookups";
-import type { Action } from "#/model/actions";
+import { slotsOf } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
-import type { SlotStep } from "#/model/grammar";
 import type { SlotKind } from "#/model/slot-type";
 import { spendsAmount } from "#/outflows";
 import type { Parsed } from "#/parse";
@@ -62,13 +61,6 @@ export function notActionable(label: string, message: string): string | null {
   if (INTERNAL_LABEL.test(label)) return `labels the slot by its key ${label}`;
 
   return INTERNAL.find((rule) => rule.pattern.test(message))?.why ?? null;
-}
-
-function slotsOf(action: Action): SlotStep[] {
-  return [
-    ...action.phrase.steps.flatMap((step) => (step.kind === "slot" ? [step] : [])),
-    ...action.phrase.options.map((option) => option.slot),
-  ];
 }
 
 /// Whether the person reached the slot `key`: it holds a value, or the caret is at it or past it in

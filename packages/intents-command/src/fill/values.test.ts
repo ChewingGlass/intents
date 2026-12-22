@@ -4,7 +4,7 @@ import { slotStep } from "#/model/grammar";
 import { baseUnits } from "#/problems";
 import { typedValue } from "./values";
 
-const SLOT = {} as never;
+const SLOT = { acting: { earlier: [] } } as never;
 
 describe("typed amounts and integers", () => {
   const amount = slotStep("minTokens", "minTokens", {

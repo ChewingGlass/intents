@@ -3,7 +3,7 @@
 
 import type { InterfaceDefinition } from "@intents/client/service";
 
-import { type Phrase, phraseOf, type ScopeKind, scopeFills } from "./grammar";
+import { type Phrase, phraseOf, type ScopeKind, type SlotStep, scopeFills } from "./grammar";
 import type { Offered, OfferedImplementation } from "./offered";
 
 export interface Action {
@@ -11,6 +11,14 @@ export interface Action {
   version: string;
   definition: InterfaceDefinition;
   phrase: Phrase;
+}
+
+/// Every slot of the action: the template's, then the options'.
+export function slotsOf(action: Action): SlotStep[] {
+  return [
+    ...action.phrase.steps.flatMap((step) => (step.kind === "slot" ? [step] : [])),
+    ...action.phrase.options.map((option) => option.slot),
+  ];
 }
 
 type PhrasesByScope = Map<ScopeKind, Phrase | null>;

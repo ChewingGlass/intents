@@ -1,6 +1,7 @@
 // What a command reads besides its words: the wallet, what the registry offers, where the person
 // acts, and which implementations the service found to apply.
 
+import type { PlanMember } from "#/chain";
 import type { Lookups } from "#/lookups";
 import type { Action } from "#/model/actions";
 import type { ScopeKind } from "#/model/grammar";
@@ -31,14 +32,18 @@ export interface CommandContext<Wallet extends CommandWallet = CommandWallet> {
   probes: Probes;
   /// The interfaces that the vault used, the most recent first, which the lists of actions rank first.
   recent: readonly string[];
+  /// The intents that the plan runs before this command, whose outputs its amounts can read.
+  earlier?: readonly PlanMember[];
 }
 
-/// The address that signs for a command, what it holds, and the multisig that it acts in.
+/// The address that signs for a command, what it holds, and the multisig that it acts in. A nested
+/// command runs in another transaction, so `earlier` is empty for it.
 export interface Acting {
   scope: ScopeKind;
   address: string;
   holdings: Holding[];
   multisig: Multisig | undefined;
+  earlier: readonly PlanMember[];
 }
 
 export function scopeMultisig(context: CommandContext): Multisig | undefined {
@@ -55,6 +60,7 @@ export function topActing(context: CommandContext): Acting {
     address: context.wallet.vault,
     holdings: context.wallet.holdings,
     multisig: scopeMultisig(context),
+    earlier: context.earlier ?? [],
   };
 }
 
@@ -92,5 +98,6 @@ export function nestedActing(
     address,
     holdings: holdingsOf(context.wallet, address),
     multisig: context.wallet.multisigs.find((multisig) => multisig.vault === address),
+    earlier: [],
   };
 }
