@@ -18,9 +18,8 @@ use alloc::vec::Vec;
 use core::num::NonZeroU64;
 
 use anchor_lang::prelude::*;
-use intents_engine::{Recipe, ASSOCIATED_TOKEN_PROGRAM};
+use intents_engine::Recipe;
 use intents_guards::{guarded_addresses, Meta, Snapshot};
-use intents_spec::chain::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind, Runs};
 use pinocchio::cpi::invoke_with_slice;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
@@ -39,16 +38,10 @@ use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::{self, BuilderApproval, CalledRecipe, RentPayer, ResultAccount};
 use crate::verify::registry::ApprovedRecipe;
 use crate::verify::scope::{self, Governing};
-use crate::verify::span::{self, check_signers, SpanInstruction, SpanPayers};
+use crate::verify::span::{self, SpanInstruction, SpanRules};
 use crate::verify::step::{LoadedStep, Lookup};
 use crate::verify::PayerAddresses;
-use crate::verify::{check_unexpired, recipe_kind, refused, remote_recipe, resolve, signer_inputs, static_recipe};
-
-const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
-
-/// The programs that any build may call besides the implementation's address table.
-pub(super) const ALWAYS_ALLOWED: [SpecAddress; 4] =
-    [SYSTEM_PROGRAM, TOKEN_PROGRAM, TOKEN_2022_PROGRAM, ASSOCIATED_TOKEN_PROGRAM];
+use crate::verify::{check_unexpired, recipe_kind, remote_recipe, resolve, signer_inputs, static_recipe};
 
 pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs<'_>) -> Result<()> {
     check_unexpired(args.expires_at)?;
@@ -346,13 +339,11 @@ impl CheckedStep<'_, '_> {
     #[inline(never)]
     fn prepare(&self, built: &Built<'_>, outputs: &[u8]) -> Result<PreparedStep> {
         let instructions = &built.instructions;
-        check_programs(self.recipe, instructions)?;
         refuse_registry_instructions(built)?;
         refuse_reserved(instructions, self.reserved)?;
 
-        let named = span::roles(instructions);
-        check_signers(&named, &self.allowed_signers())?;
-        SpanPayers::of(self.recipe, self.signer_inputs)?.check_slots(instructions)?;
+        let rules = SpanRules { recipe: self.recipe, signer_inputs: self.signer_inputs };
+        let named = rules.check(instructions, &self.allowed_signers())?;
 
         let fee_payer = *self.lookup.fee_payer();
         let guarded = self.guarded(&named)?;
@@ -400,16 +391,6 @@ impl CheckedStep<'_, '_> {
 
         guarded_addresses(named.iter().copied(), &fee).into_iter().map(view).collect()
     }
-}
-
-/// Each built instruction calls a program of the implementation's address table, or one of
-/// [`ALWAYS_ALLOWED`].
-pub(super) fn check_programs(recipe: &Recipe<'_>, built: &[SpanInstruction<'_>]) -> Result<()> {
-    let listed = recipe.implementation().implementation_addresses().map_err(|error| refused(error.into()))?;
-    let allowed = |program: &SpecAddress| listed.contains(program) || ALWAYS_ALLOWED.contains(program);
-    require!(built.iter().all(|instruction| allowed(&instruction.program)), RegistryError::ProgramNotListed);
-
-    Ok(())
 }
 
 /// Only an approved static recipe or the registry's own builder emits a registry instruction, and
@@ -472,19 +453,6 @@ fn refuse_reserved(built: &[SpanInstruction<'_>], reserved: &[SpecAddress]) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_always_allowed_programs_are_system_and_the_token_programs() {
-        let named = [
-            "11111111111111111111111111111111",
-            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-            "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
-        ];
-        let addresses = named.map(|text| spec_address(&text.parse::<Address>().unwrap()));
-
-        assert_eq!(ALWAYS_ALLOWED, addresses);
-    }
 
     fn registry_call(data: &'static [u8]) -> SpanInstruction<'static> {
         SpanInstruction {
