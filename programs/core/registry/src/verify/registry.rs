@@ -17,7 +17,7 @@ use intents_spec::wire::DocumentIdV1;
 use intents_spec::{Implementation, Interface, Runs};
 
 use crate::error::RegistryError;
-use crate::state::index::{Index, IndexAccount};
+use crate::state::index::{ImplementationIndex, Index, InterfaceIndex};
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::state::{compare_versions, spec_address, stored_version};
 use crate::verify::refused;
@@ -114,15 +114,15 @@ impl<'d> DocumentIds<'d> {
     }
 }
 
-/// An index names an interface only when it is an implementation's, and `publish` checks the kind of
-/// the index that it names. So the match of `interface` also proves the two kinds.
+/// The documents that `ids` names are approved and not paused, and the interface version is the one
+/// that the implementation's range resolves to. Returns the builder pin of the implementation version.
 pub fn check_passed_indexes(
     interface_index: &AccountView,
     implementation_index: &AccountView,
     ids: DocumentIds<'_>,
 ) -> Result<Option<BuilderPin>> {
-    let interface_index = IndexAccount::load(*interface_index)?;
-    let implementation_index = IndexAccount::load(*implementation_index)?;
+    let interface_index = InterfaceIndex::load(*interface_index)?;
+    let implementation_index = ImplementationIndex::load(*implementation_index)?;
     require!(implementation_index.interface == *interface_index.address(), RegistryError::WrongAccount);
 
     let interface = Index::of(&interface_index)?;

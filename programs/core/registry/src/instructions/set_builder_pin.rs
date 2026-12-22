@@ -5,7 +5,7 @@ use intents_spec::{AddressSource, Implementation, RecipeKind};
 use crate::error::RegistryError;
 use crate::instructions::VersionArgs;
 use crate::state::builder_deployment::check_deployment;
-use crate::state::index::{self, Index, IndexAccount};
+use crate::state::index::{self, ImplementationIndex, Index, InterfaceIndex};
 use crate::state::organization::OrganizationV1;
 use crate::state::version::ImplementationVersion;
 use crate::state::{spec_address, stored_version};
@@ -20,9 +20,9 @@ pub struct SetBuilderPin {
     #[account(address = interface_index.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,
     #[account(address = implementation_index.interface @ RegistryError::WrongAccount)]
-    pub interface_index: IndexAccount,
+    pub interface_index: InterfaceIndex,
     #[account(mut)]
-    pub implementation_index: IndexAccount,
+    pub implementation_index: ImplementationIndex,
     pub implementation_version: ImplementationVersion,
     pub builder: UncheckedAccount,
     pub program_data: UncheckedAccount,

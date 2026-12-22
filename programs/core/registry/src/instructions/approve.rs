@@ -5,7 +5,7 @@ use anchor_lang::prelude::*;
 
 use super::VersionArgs;
 use crate::error::RegistryError;
-use crate::state::index::{self, Index, IndexAccount};
+use crate::state::index::{self, ImplementationIndex, Index, InterfaceIndex};
 use crate::state::organization::OrganizationV1;
 use crate::state::wire::PodBool;
 
@@ -19,9 +19,9 @@ pub struct Approve {
     #[account(address = interface_index.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,
     #[account(mut, address = implementation_index.interface @ RegistryError::WrongAccount)]
-    pub interface_index: IndexAccount,
+    pub interface_index: InterfaceIndex,
     #[account(mut)]
-    pub implementation_index: IndexAccount,
+    pub implementation_index: ImplementationIndex,
     pub system_program: Program<System>,
 }
 

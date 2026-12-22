@@ -14,7 +14,7 @@ use crate::builder::document_id::{DocumentId, VersionedId};
 use crate::builder::refusal::{Refusal, Stop};
 use crate::builder::text::{approved_text, later_versions_text};
 use crate::builder::version_args;
-use crate::state::index::IndexAccount;
+use crate::state::index::{ImplementationIndex, InterfaceIndex};
 use crate::ApprovalChangeV1;
 
 pub fn approve(
@@ -49,8 +49,8 @@ pub fn approve(
 /// The interface's organization, which resolves its approve authority, and the two indexes.
 pub(crate) struct Approval {
     pub organization: Address,
-    pub interface: IndexAccount,
-    pub implementation: IndexAccount,
+    pub interface: InterfaceIndex,
+    pub implementation: ImplementationIndex,
 }
 
 impl Approval {

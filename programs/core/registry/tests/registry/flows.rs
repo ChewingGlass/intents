@@ -493,6 +493,38 @@ fn approves_implementations_and_versions_only_with_the_approve_authority() {
     assert_eq!(lamports(&svm, &recipient), SOL + before - lamports(&svm, &interface_index));
 }
 
+/// The link from the implementation index to the interface index does not prove the kind of either.
+#[test]
+fn approvals_and_pins_refuse_an_index_of_another_kind() {
+    let Implemented { mut svm, organization, interface_index, implementation_index } = implemented().unwrap();
+    let approval = organization.approval(&interface_index, &implementation_index);
+    let authority = organization.authority.pubkey();
+    let document =
+        client::version_address(DocumentKind::Implementation, &organization.address, IMPLEMENTATION, &version(1, 0, 0))
+            .unwrap();
+    let pin = client::DeployedBuilder { program: authority, program_data: authority, slot: 0 };
+
+    for index in [interface_index, implementation_index] {
+        let stored = svm.get_account(&index).unwrap();
+        let mut other_kind = stored.clone();
+        other_kind.data[8] = DocumentKind::Circuit.code();
+        svm.set_account(index, other_kind).unwrap();
+
+        let calls = [
+            approval.approve(&authority, &version(1, 0, 0)),
+            approval.unapprove(&authority, Some(&version(1, 0, 0))),
+            approval.set_builder_pin(&document, &version(1, 0, 0), &pin),
+        ];
+
+        for call in calls {
+            let refused = send(&mut svm, &[call], &[&organization.authority]).unwrap_err();
+            assert!(refused.is(RegistryError::WrongIndexKind), "{refused}");
+        }
+
+        svm.set_account(index, stored).unwrap();
+    }
+}
+
 /// An approval of a listed implementation keeps its other approved versions. An approval that lists
 /// the implementation again approves only the version that it names, so the stale approval of 1.0.0
 /// from before the unlisting does not come back (F10).

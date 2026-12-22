@@ -2,8 +2,9 @@
 //! the organization and the index at those addresses. The planner passes an empty account where none
 //! exists, so an account that the registry does not own reads as absent.
 
-use crate::state::index::{Index, IndexAccount};
+use crate::state::index::{Index, IndexAccount, IndexHeader};
 use crate::state::organization::OrganizationV1;
+use crate::state::tail::TailAccount;
 use crate::state::version::version_id;
 use crate::state::wire::SemverV1;
 use crate::state::{INDEX_SEED, ORGANIZATION_SEED};
@@ -70,20 +71,20 @@ pub fn read_organization(view: &AccountView) -> Result<Account<OrganizationV1>, 
 }
 
 /// `None` when no index is at the address.
-pub fn read_index(view: &AccountView) -> Option<IndexAccount> {
-    let account = IndexAccount::load(*view).ok()?;
+pub fn read_index<H: IndexHeader>(view: &AccountView) -> Option<TailAccount<H>> {
+    let account = TailAccount::load(*view).ok()?;
     Index::of(&account).ok()?;
 
     Some(account)
 }
 
-pub fn index_lists(account: &IndexAccount) -> Result<Index<'_>, Stop> {
+pub fn index_lists<H: IndexHeader>(account: &TailAccount<H>) -> Result<Index<'_>, Stop> {
     Index::of(account).map_err(|_| Refusal::NoDocument.into())
 }
 
 /// The accounts of `update_approvals` on `index`, an index of `organization`.
-pub fn update_approvals_accounts(index: &IndexAccount, authority: &Address, organization: &Address) -> [Meta; 3] {
-    [Meta::signer(authority), Meta::readonly(organization), Meta::writable(index.address())]
+pub fn update_approvals_accounts(index: &Address, authority: &Address, organization: &Address) -> [Meta; 3] {
+    [Meta::signer(authority), Meta::readonly(organization), Meta::writable(index)]
 }
 
 /// The one index that an organization holds under a name, whatever its kind.

@@ -12,6 +12,7 @@ use crate::builder::accounts::{
 use crate::builder::document_id::DocumentId;
 use crate::builder::refusal::{Refusal, Stop};
 use crate::builder::text::policy_text;
+use crate::state::index::InterfaceIndex;
 use crate::{ApprovalPolicyChangeV1, ApprovalUpdate};
 
 pub fn set_policy(
@@ -24,11 +25,11 @@ pub fn set_policy(
     let interface = index_address(build, DocumentKind::Interface, &organization, &id.name_hash())?;
     let views = build.require_accounts(&[interface])?;
 
-    let index = views.first().and_then(read_index).ok_or(Refusal::NoDocument)?;
+    let index: InterfaceIndex = views.first().and_then(read_index).ok_or(Refusal::NoDocument)?;
 
     build.output_bytes(policy_text(change.approve_new_versions).as_bytes())?;
     build.output_bytes(policy_text(index.approve_new_versions.get()).as_bytes())?;
-    let accounts = update_approvals_accounts(&index, authority, &organization);
+    let accounts = update_approvals_accounts(index.address(), authority, &organization);
     let update = ApprovalUpdate::SetApprovalPolicy(change.approve_new_versions);
 
     push_instruction(build, &accounts, &crate::instruction::UpdateApprovals { update })

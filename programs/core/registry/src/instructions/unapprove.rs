@@ -1,9 +1,8 @@
 use anchor_lang::prelude::*;
-use intents_spec::wire::DocumentKind;
 
 use super::VersionArgs;
 use crate::error::RegistryError;
-use crate::state::index::{self, IndexAccount};
+use crate::state::index::{self, ImplementationIndex, InterfaceIndex};
 use crate::state::organization::OrganizationV1;
 use crate::state::wire::PodBool;
 
@@ -16,8 +15,8 @@ pub struct Unapprove {
     pub authority: Signer,
     #[account(address = interface_index.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,
-    #[account(mut, constraint = interface_index.kind()? == DocumentKind::Interface @ RegistryError::WrongIndexKind)]
-    pub interface_index: IndexAccount,
+    #[account(mut)]
+    pub interface_index: InterfaceIndex,
     #[account(mut)]
     pub implementation_index: UncheckedAccount,
     #[account(mut)]
@@ -32,7 +31,7 @@ impl Unapprove {
             return Ok(());
         }
 
-        let implementation = IndexAccount::load(*self.implementation_index.account())?;
+        let implementation = ImplementationIndex::load(*self.implementation_index.account())?;
         require!(implementation.interface == *self.interface_index.address(), RegistryError::WrongAccount);
 
         Ok(())
@@ -48,7 +47,7 @@ pub fn unapprove(ctx: &mut Context<Unapprove>, version: Option<VersionArgs>) -> 
         return index::remove_approved(interface_index, recipient, implementation_index.address());
     };
 
-    let mut implementation = IndexAccount::load_mut(*implementation_index.account())?;
+    let mut implementation = ImplementationIndex::load_mut(*implementation_index.account())?;
     index::live_entry_mut(&mut implementation, &version.semver())?.approved = PodBool::from(false);
 
     Ok(())

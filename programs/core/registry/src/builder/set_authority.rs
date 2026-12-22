@@ -81,7 +81,8 @@ fn set_index_authority(
             push_instruction(build, &accounts, &crate::instruction::UpdateIndex { update })
         }
         IndexRole::Approve => {
-            let accounts = update_approvals_accounts(&located.index, authority, located.organization.address());
+            let accounts =
+                update_approvals_accounts(located.index.address(), authority, located.organization.address());
             let update = ApprovalUpdate::SetApproveAuthority(new_authority);
             push_instruction(build, &accounts, &crate::instruction::UpdateApprovals { update })
         }

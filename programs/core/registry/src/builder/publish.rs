@@ -13,7 +13,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::state::buffer::{BufferAccount, MAX_DOCUMENT_LEN};
-use crate::state::index::IndexAccount;
+use crate::state::index::{IndexAccount, InterfaceIndex};
 use crate::state::organization::OrganizationV1;
 use crate::state::version::InterfaceVersion;
 use crate::state::wire::SemverV1;
@@ -126,7 +126,7 @@ struct NeighbourVersions {
 /// The interface that an implementation implements: its index, the version account that its range
 /// starts at, and its id as the message names it.
 struct InterfaceTarget {
-    index: IndexAccount,
+    index: InterfaceIndex,
     version: Address,
     id: String,
 }

@@ -5,6 +5,9 @@
 //! An entry stays when its version is removed, marked `removed`, so the index refuses to publish that
 //! version again. Otherwise a removed version could come back with other bytes under the same id.
 
+use core::ops::{Deref, DerefMut};
+
+use anchor_lang::accounts::SlabSchema;
 use anchor_lang::prelude::*;
 use bytemuck::{bytes_of, Pod, Zeroable};
 use intents_spec::builder::pin::{BuilderPin, BuilderPinV1};
@@ -83,6 +86,60 @@ pub struct VersionEntryV1 {
 
 /// The tail holds the versions, then an interface's approvals or an implementation's builder pins.
 pub type IndexAccount = TailAccount<VersionIndexV1>;
+pub type InterfaceIndex = TailAccount<IndexOfKind<{ DocumentKind::Interface.code() }>>;
+pub type ImplementationIndex = TailAccount<IndexOfKind<{ DocumentKind::Implementation.code() }>>;
+
+/// The header of an index account that loads only when its stored kind is `KIND`.
+#[repr(transparent)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct IndexOfKind<const KIND: u8>(VersionIndexV1);
+
+impl<const KIND: u8> SlabSchema for IndexOfKind<KIND> {
+    const DATA_OFFSET: usize = VersionIndexV1::DATA_OFFSET;
+    const MIN_DATA_LEN: usize = VersionIndexV1::MIN_DATA_LEN;
+
+    fn validate(view: &AccountView, data: &[u8]) -> Result<()> {
+        VersionIndexV1::validate(view, data)?;
+        let kind =
+            data.get(Self::DATA_OFFSET..).and_then(|header| header.get(core::mem::offset_of!(VersionIndexV1, kind)));
+        require!(kind == Some(&KIND), RegistryError::WrongIndexKind);
+
+        Ok(())
+    }
+}
+
+impl<const KIND: u8> anchor_lang::IdlAccountType for IndexOfKind<KIND> {}
+
+impl<const KIND: u8> Deref for IndexOfKind<KIND> {
+    type Target = VersionIndexV1;
+
+    fn deref(&self) -> &VersionIndexV1 {
+        &self.0
+    }
+}
+
+impl<const KIND: u8> DerefMut for IndexOfKind<KIND> {
+    fn deref_mut(&mut self) -> &mut VersionIndexV1 {
+        &mut self.0
+    }
+}
+
+/// The header of an index account, of one kind or of any kind.
+pub trait IndexHeader: SlabSchema + Pod {
+    fn index(&self) -> &VersionIndexV1;
+}
+
+impl IndexHeader for VersionIndexV1 {
+    fn index(&self) -> &VersionIndexV1 {
+        self
+    }
+}
+
+impl<const KIND: u8> IndexHeader for IndexOfKind<KIND> {
+    fn index(&self) -> &VersionIndexV1 {
+        &self.0
+    }
+}
 
 pub const ENTRY_LEN: usize = core::mem::size_of::<VersionEntryV1>();
 
@@ -96,8 +153,8 @@ pub struct Index<'a> {
 }
 
 impl<'a> Index<'a> {
-    pub fn of(account: &'a IndexAccount) -> Result<Self> {
-        Self::new(account, account.as_slice())
+    pub fn of<H: IndexHeader>(account: &'a TailAccount<H>) -> Result<Self> {
+        Self::new(account.index(), account.as_slice())
     }
 
     /// Only an implementation holds pins after its versions. Any other kind holds approvals there.
@@ -206,7 +263,10 @@ pub fn insert_version(account: &mut IndexAccount, payer: &Signer, entry: Version
 }
 
 /// The entry of `version`, which the index lists and which is not removed.
-pub fn live_entry_mut<'a>(account: &'a mut IndexAccount, version: &SemverV1) -> Result<&'a mut VersionEntryV1> {
+pub fn live_entry_mut<'a, H: IndexHeader>(
+    account: &'a mut TailAccount<H>,
+    version: &SemverV1,
+) -> Result<&'a mut VersionEntryV1> {
     let index = Index::of(account)?;
     index.live_entry(version)?;
     let position = index.find(version).map_err(|_| RegistryError::VersionNotPublished)?;
@@ -216,14 +276,14 @@ pub fn live_entry_mut<'a>(account: &'a mut IndexAccount, version: &SemverV1) -> 
 
 /// Clears the approved bit of every version. `approve` calls it when it lists the implementation, so
 /// the listing revives no earlier approval.
-pub fn clear_approvals(account: &mut IndexAccount) -> Result<()> {
+pub fn clear_approvals(account: &mut ImplementationIndex) -> Result<()> {
     versions_mut(account)?.iter_mut().for_each(|entry| entry.approved = PodBool::from(false));
 
     Ok(())
 }
 
 /// A pin stays with the version across unapproval.
-pub fn push_builder_pin(account: &mut IndexAccount, payer: &Signer, record: BuilderPinV1) -> Result<()> {
+pub fn push_builder_pin(account: &mut ImplementationIndex, payer: &Signer, record: BuilderPinV1) -> Result<()> {
     let pinned = Index::of(account)?.pins.iter().any(|pin| pin.version() == record.version());
     require!(!pinned, RegistryError::BuilderPinExists);
 
@@ -231,7 +291,7 @@ pub fn push_builder_pin(account: &mut IndexAccount, payer: &Signer, record: Buil
 }
 
 /// Appends an implementation index to an interface's approved list. `payer` funds 32 bytes.
-pub fn push_approved(account: &mut IndexAccount, payer: &Signer, implementation_index: &Address) -> Result<()> {
+pub fn push_approved(account: &mut InterfaceIndex, payer: &Signer, implementation_index: &Address) -> Result<()> {
     require!(!Index::of(account)?.approves(implementation_index), RegistryError::AlreadyApproved);
 
     insert(account, account.len(), implementation_index.as_ref(), payer)
@@ -240,7 +300,7 @@ pub fn push_approved(account: &mut IndexAccount, payer: &Signer, implementation_
 /// Moves the last approved address into the place of `implementation_index`. The rent of the 32
 /// bytes goes to `recipient`.
 pub fn remove_approved(
-    account: &mut IndexAccount,
+    account: &mut InterfaceIndex,
     recipient: &UncheckedAccount,
     implementation_index: &Address,
 ) -> Result<()> {
@@ -256,8 +316,8 @@ pub fn remove_approved(
     shrink(account, core::mem::size_of::<Address>(), recipient)
 }
 
-fn versions_mut(account: &mut IndexAccount) -> Result<&mut [VersionEntryV1]> {
-    let versions_len = account.versions_len()?;
+fn versions_mut<H: IndexHeader>(account: &mut TailAccount<H>) -> Result<&mut [VersionEntryV1]> {
+    let versions_len = account.index().versions_len()?;
 
     account
         .as_mut_slice()

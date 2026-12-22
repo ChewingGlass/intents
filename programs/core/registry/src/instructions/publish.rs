@@ -5,7 +5,7 @@ use intents_spec::{check_minor_successor, template::unambiguous, Circuit, Implem
 
 use crate::error::RegistryError;
 use crate::state::buffer::{BufferAccount, MAX_DOCUMENT_LEN};
-use crate::state::index::{self, Index, IndexAccount, VersionEntryV1, VersionIndexV1};
+use crate::state::index::{self, Index, IndexAccount, InterfaceIndex, VersionEntryV1, VersionIndexV1};
 use crate::state::organization::OrganizationV1;
 use crate::state::tail::create_with_tail;
 use crate::state::version::{version_id, CircuitV1, ImplementationV1, InterfaceV1, InterfaceVersion};
@@ -33,8 +33,7 @@ pub struct Publish {
     pub buffer_writer: UncheckedAccount,
     #[account(mut)]
     pub version: UncheckedAccount,
-    #[account(constraint = interface_index.kind()? == DocumentKind::Interface @ RegistryError::WrongIndexKind)]
-    pub interface_index: Option<IndexAccount>,
+    pub interface_index: Option<InterfaceIndex>,
     pub interface_version: Option<UncheckedAccount>,
     pub system_program: Program<System>,
     /// For an interface, the version accounts of its live versions on each side of the new one in
