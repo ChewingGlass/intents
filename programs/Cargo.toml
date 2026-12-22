@@ -22,7 +22,7 @@ publish = false
 rust-version = "1.95"
 
 [workspace.dependencies]
-anchor-lang = { version = "=2.0.0-rc.4", default-features = false, features = ["alloc"] }
+anchor-lang = { version = "=2.0.0-rc.4", default-features = false, features = ["alloc", "guardrails"] }
 anchor-v2-testing = { git = "https://github.com/otter-sec/anchor", rev = "2cdb58ba8fd9139942ffe235ed5c5c01072138b8" }
 bytemuck = { version = "=1.25.2", features = ["derive", "min_const_generics"] }
 pinocchio = { version = "=0.11.1", default-features = false, features = ["copy", "cpi"] }
