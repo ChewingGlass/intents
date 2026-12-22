@@ -11,7 +11,7 @@ export function quoteLines(parsed: Parsed, context: CommandContext): string[] {
   const { action, values, acting } = quotedTransaction(parsed);
   if (action === null) return [];
 
-  const command = quoteKey(action, values, acting.address);
+  const command = quoteKey(action, values, acting);
   return quotedOptions(action).flatMap((option) => {
     const quote = quoteFor(context.quotes, option.slot.key, command);
     const typed = values[option.slot.key] ?? "";

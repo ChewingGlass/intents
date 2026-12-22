@@ -5,7 +5,12 @@ import type { InterfaceDefinition } from "@intents/client/service";
 import type { CommandContext } from "@intents/command/context";
 import { type Fit, fitOf, needsFit, problemAfterFit } from "@intents/command/fill/fit";
 import { lookupsOf, lookupsWanted } from "@intents/command/fill/lookup-reads";
-import { type Matches, type MatchesCall, prepare } from "@intents/command/fill/prepare";
+import {
+  type IntentRequest,
+  type Matches,
+  type MatchesCall,
+  prepare,
+} from "@intents/command/fill/prepare";
 import { probesOf, probesWanted } from "@intents/command/fill/probe-reads";
 import { quotedFit, quotesOf, quotesWanted } from "@intents/command/fill/quote-reads";
 import type { NewKey } from "@intents/command/fill/service";
@@ -23,13 +28,14 @@ import { commandService } from "@/devnet/command-service";
 import { type ExplorerLink, explorerLinks } from "@/devnet/config";
 import { rememberCreated } from "@/devnet/created";
 import { describeUnknown, failedTransaction, isPreviewExpired } from "@/devnet/errors";
-import { type Planned, plan, type Ran, run, signPlanned } from "@/devnet/intent";
+import { type Planned, planIntents, type Ran, run, signPlanned } from "@/devnet/intent";
 import { useDebounced } from "@/devnet/queries";
 import { useSession } from "@/devnet/session-context";
 import { type LandedAmount, type Movement, movementsOf } from "@/model/movements";
 import { canSign, changedLines, type Validity } from "@/model/validity";
 import { inputAddresses } from "@/names";
 import { type Landed, landedOnDevnet } from "./data";
+import { type EarlierStep, withAddedDecimals } from "./earlier-steps";
 import { useValidity } from "./Validity";
 
 /// How long the command must rest before the page asks the service for a plan.
@@ -55,7 +61,7 @@ export type Preview =
       planned: Planned;
       newKeys: NewKey[];
       guarantees: string[];
-      /// What the acting address gives and gets, by the interface's flow checks.
+      /// What the acting address gives and gets in every step, by each interface's flow checks.
       movements: Movement[];
       decimals: Map<string, number>;
       matched: MatchesCall;
@@ -139,6 +145,8 @@ type Planning =
   | {
       kind: "ready";
       planned: Planned;
+      /// The intent of the command in the box, which is the last one of the plan.
+      intent: IntentRequest;
       newKeys: NewKey[];
       decimals: Map<string, number>;
       matched: MatchesCall;
@@ -146,9 +154,15 @@ type Planning =
       bookAtPlan: string;
     };
 
-function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
+/// Plans the command after the earlier steps, so one text and one signature cover the whole plan.
+function usePlanning(
+  parsed: Parsed,
+  context: CommandContext,
+  previous: ReadyPreview | undefined,
+  draft: boolean
+) {
   const session = useSession();
-  const key = fingerprint(parsed);
+  const key = JSON.stringify([previous?.planned.intents ?? [], fingerprint(parsed)]);
   const settled = useDebounced(key, PLAN_DEBOUNCE_MS) === key;
   const complete = parsed.action !== null && isComplete(checked(parsed, context));
   const bookAtPlan = bookFingerprint(context.wallet.book);
@@ -159,10 +173,32 @@ function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
       const prepared = await prepare(parsed, context, commandService, session.owner.address);
       if (prepared.kind === "problem") return prepared;
 
-      const { newKeys, decimals, matched } = prepared.prepared;
-      const answer = await plan(prepared.prepared.intent, session, newKeys);
-      const { matches } = prepared;
-      return { kind: "ready", planned: answer, newKeys, decimals, matched, matches, bookAtPlan };
+      const { intent, matched } = prepared.prepared;
+      const intents = [...(previous?.planned.intents ?? []), intent];
+      const newKeys = [...(previous?.newKeys ?? []), ...prepared.prepared.newKeys];
+      const reported = new Map([...(previous?.decimals ?? []), ...prepared.prepared.decimals]);
+      const definition = parsed.action?.definition;
+      const [answer, decimals] = await Promise.all([
+        planIntents(intents, session, newKeys),
+        definition == null
+          ? reported
+          : withAddedDecimals(
+              reported,
+              { definition, inputs: intent.inputs },
+              context.wallet.holdings
+            ),
+      ]);
+
+      return {
+        kind: "ready",
+        planned: answer,
+        intent,
+        newKeys,
+        decimals,
+        matched,
+        matches: prepared.matches,
+        bookAtPlan,
+      };
     },
     enabled: draft && complete && settled,
     staleTime: PLAN_FRESH_MS,
@@ -253,7 +289,8 @@ function failedPreview(error: unknown): Preview {
 function previewOf(
   planning: ReturnType<typeof usePlanning>,
   fitting: ReturnType<typeof useFit>,
-  parsed: Parsed
+  parsed: Parsed,
+  previous: ReadyPreview | undefined
 ): Preview {
   const { planned, complete, settled } = planning;
   if (!complete) return { kind: "incomplete" };
@@ -270,17 +307,15 @@ function previewOf(
 
   const guarantees = data.planned.text.guarantees.flat();
   const definition = parsed.action?.definition ?? null;
-  const movements: Movement[] =
-    definition === null
-      ? []
-      : movementsOf(definition, data.planned.intent.inputs, parsed.acting.address);
+  const own =
+    definition === null ? [] : movementsOf(definition, data.intent.inputs, parsed.acting.address);
   const { newKeys, decimals, matched, bookAtPlan } = data;
   return {
     kind: "ready",
     planned: data.planned,
     newKeys,
     guarantees,
-    movements,
+    movements: [...(previous?.movements ?? []), ...own],
     decimals,
     matched,
     bookAtPlan,
@@ -303,7 +338,7 @@ function landedCommand(signing: Signing, ran: Ran): LandedCommand {
     before: signing.before,
     received: [],
     decimals: ready.decimals,
-    addresses: inputAddresses(ready.planned.intent.inputs),
+    addresses: ready.planned.intents.flatMap(({ inputs }) => inputAddresses(inputs)),
     signed: ready,
     definition,
     run: { textSignature: ran.textSignature, answer },
@@ -357,12 +392,14 @@ interface Refreshed {
 export function useFlow(
   parsed: Parsed,
   context: CommandContext,
+  earlier: readonly EarlierStep[],
   onLanded: (landed: Landed, command: LandedCommand) => void
 ): Flow {
   const { signing, phase } = useSigning(onLanded);
-  const planning = usePlanning(parsed, context, phase === "draft");
+  const previous = earlier.at(-1)?.ready;
+  const planning = usePlanning(parsed, context, previous, phase === "draft");
   const fitting = useFit(parsed, context, planning);
-  const preview = previewOf(planning, fitting, parsed);
+  const preview = previewOf(planning, fitting, parsed, previous);
   const quotes = useQuotes(parsed, context, phase === "draft");
   // The quotes fit an open option before the plan can run, because a quote needs an implementation.
   const fit = fitting.wanted ? fitting.found.data : quotedFit(parsed, quotes);

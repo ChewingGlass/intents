@@ -252,7 +252,7 @@ function quoteProblems(parsed: Parsed, context: CommandContext): [string, string
   const { action } = parsed;
   if (action === null) return [];
 
-  const command = quoteKey(action, parsed.values, parsed.acting.address);
+  const command = quoteKey(action, parsed.values, parsed.acting);
   return quotedOptions(action).flatMap((option) => {
     const { key } = option.slot;
     const quote = quoteFor(context.quotes, key, command);

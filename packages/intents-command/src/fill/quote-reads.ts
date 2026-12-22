@@ -166,7 +166,7 @@ async function unroutedEach(
 
 /// The fit that an unrouted quote of the command as it stands holds, or `undefined` without one.
 export function quotedFit(parsed: Parsed, quotes: Quotes): Fit | undefined {
-  const command = quoteKey(parsed.action, parsed.values, parsed.acting.address);
+  const command = quoteKey(parsed.action, parsed.values, parsed.acting);
   const unrouted = quotedInputs(parsed)
     .map((one) => quoteFor(quotes, one.option.slot.key, command))
     .find((quote) => quote?.kind === "unrouted");

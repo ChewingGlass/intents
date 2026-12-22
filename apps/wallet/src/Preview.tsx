@@ -9,7 +9,13 @@ import { withoutVersion } from "@intents/command/model/offered";
 import type { Parsed } from "@intents/command/parse";
 import { sentUnits, vaultCommand } from "@intents/command/sends";
 import type { VectorServiceChoices } from "@intents/verifier";
-import { RiCheckLine, RiCodeSSlashLine, RiScan2Line, RiShieldCheckLine } from "@remixicon/react";
+import {
+  RiAddLine,
+  RiCheckLine,
+  RiCodeSSlashLine,
+  RiScan2Line,
+  RiShieldCheckLine,
+} from "@remixicon/react";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
@@ -27,6 +33,7 @@ import {
 } from "@/model/vault-funding";
 import { namedText, type ShownName, shownName } from "@/names";
 import { SOL_MINT } from "@/tokens";
+import { ChainedAmounts } from "./EarlierSteps";
 import type { Flow, Preview } from "./Flow";
 import { TextBox } from "./SignedText";
 import { Named, type ShownToken, shownToken, TokenMark, unitsQuantity } from "./TokenMark";
@@ -65,8 +72,9 @@ function rowsOf(ready: Ready, parsed: Parsed, context: CommandContext<WalletStat
 function GiveGet(props: { rows: Row[] }) {
   return (
     <List.Root aria-label="What the vault gives and gets" className="min-w-0">
-      {props.rows.map((row) => (
-        <List.Item key={`${row.movement.direction}-${row.movement.mintReference}`}>
+      {props.rows.map((row, position) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: two steps can move one mint the same way.
+        <List.Item key={position}>
           <List.Media>
             <TokenMark token={row.token} size="md" />
           </List.Media>
@@ -121,17 +129,17 @@ function metaLine(ready: Ready): string {
   const fee = relayFee(text);
   const rent = rentCap(text);
   const until = validUntil(text);
-  const { intent } = ready.planned;
-  const implementation = implementationName(
-    withoutVersion(intent.implementation),
-    withoutVersion(intent.interface)
+  const implementations = ready.planned.intents.map((intent) =>
+    capitalized(
+      implementationName(withoutVersion(intent.implementation), withoutVersion(intent.interface))
+    )
   );
 
   return [
     fee === null ? "" : `Relay fee ${fee}`,
     rent === null ? "" : `Rent up to ${rent}`,
     until === null ? "" : `valid until ${until}`,
-    implementation === "" ? "" : capitalized(implementation),
+    ...implementations,
   ]
     .filter((part) => part !== "")
     .join(" · ");
@@ -158,6 +166,8 @@ export function CommandPreview(props: {
   context: CommandContext<WalletState>;
   xray: boolean;
   onXRay: () => void;
+  /// Starts a next step in the same plan, or `null` when no later step can read this one.
+  onNextStep: (() => void) | null;
 }) {
   const [textShown, setTextShown] = useState(false);
   const guardRent = useRentExemption(GUARD_ACCOUNT_MIN_BYTES).data;
@@ -182,6 +192,10 @@ export function CommandPreview(props: {
         {rows.length > 0 && <GiveGet rows={rows} />}
         <Enforced guarantees={preview.guarantees} named={named} />
       </div>
+
+      {preview.planned.preview.chained.some((inputs) => inputs.length > 0) && (
+        <ChainedAmounts ready={preview} context={props.context} />
+      )}
 
       <ServiceChoices chosen={preview.planned.serviceChosen} />
 
@@ -217,6 +231,16 @@ export function CommandPreview(props: {
         >
           {textShown ? "Hide exactly what you sign" : "Show exactly what you sign"}
         </Button>
+        {props.onNextStep !== null && (
+          <Button
+            variant="ghost"
+            size="sm"
+            startIcon={<RiAddLine aria-hidden />}
+            onClick={props.onNextStep}
+          >
+            Add a next step
+          </Button>
+        )}
         <span className="type-body-xs text-subtle">{metaLine(preview)}</span>
         {validity !== null && <ValidityNote validity={validity} />}
         {validity?.kind === "expired" && <RefreshButton onRefresh={props.flow.refresh} />}

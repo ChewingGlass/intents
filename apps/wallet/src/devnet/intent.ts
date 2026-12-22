@@ -60,8 +60,8 @@ export interface Planned {
     guarantees: string[][];
     keptOutputs: KeptOutput[];
   };
-  /// The intent as the page sent it, with its implementation resolved.
-  intent: IntentRequest;
+  /// The intents as the page sent them, with their implementations resolved.
+  intents: readonly IntentRequest[];
   /// The validity window and the relay fee, which the service chose. The review bounds the window by
   /// the wallet's lifetime, and the page refuses a fee above `MAX_RELAY_LAMPORTS`.
   serviceChosen: VectorServiceChoices;
@@ -137,15 +137,13 @@ export function plan(
   return planIntents([intent], session, newKeys);
 }
 
-/// Plans `intents` as one request, so the owner signs one text for all of them. `Planned.intent`
-/// is the first one.
+/// Plans `intents` as one request, so the owner signs one text for all of them.
 export async function planIntents(
-  intents: readonly [IntentRequest, ...IntentRequest[]],
+  intents: readonly IntentRequest[],
   session: Session,
   newKeys: readonly NewKey[]
 ): Promise<Planned> {
   const { postQuantum } = session;
-  const [intent] = intents;
   const migrates = intents.some(({ interface: name }) => name.startsWith(MIGRATE_INTERFACE));
   if (migrates && newKeys.length > 0)
     fail({ kind: "wallet", reason: "A Migrate cannot create an account with a new key." });
@@ -163,7 +161,7 @@ export async function planIntents(
           ? { signatureWriter: postQuantum.payer.address }
           : {}),
       },
-      intent,
+      intents,
       setups
     );
   const follows = intents.some(({ interface: name }) => name.startsWith(FOLLOW_INTERFACE));
@@ -217,7 +215,7 @@ const refusesRelay = (failure: DevnetFailure): boolean =>
 
 async function plannedWith(
   request: PrepareRequest,
-  intent: IntentRequest,
+  intents: readonly IntentRequest[],
   setups: readonly (readonly ExpectedInstruction[])[]
 ): Promise<Planned> {
   const { relay } = request;
@@ -229,7 +227,7 @@ async function plannedWith(
     request: body,
     preview,
     relay,
-    intent,
+    intents,
     text: {
       text: review.text,
       display: [review.display],

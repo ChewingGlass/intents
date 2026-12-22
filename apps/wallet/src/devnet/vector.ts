@@ -3,6 +3,7 @@
 // address its own derivation reproduces, so a service cannot name another account as the owner's.
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
+import type { ChainedInput } from "@intents/client/service";
 import { type CreateOwner, DEVNET_VECTOR_PROGRAMS } from "@intents/client/vector-create-review";
 import { guardCapOf } from "@intents/client/vector-setup-review";
 import { z } from "zod";
@@ -97,6 +98,8 @@ export interface VectorPreview {
   /// What the transaction also runs without the owner's signature: permissionless setup of fixed
   /// content, such as the registration with a guard of a followed scope.
   alsoRuns: string[];
+  /// Of each intent, the inputs that read an earlier intent. The text states no estimate.
+  chained: ChainedInput[][];
 }
 
 const Preview = z.object({
@@ -114,6 +117,17 @@ const Preview = z.object({
   guarantees: z.array(z.string()).default([]),
   keptOutputs: z
     .array(z.object({ name: z.string(), kind: z.string(), value: z.string() }))
+    .default([]),
+  chained: z
+    .array(
+      z.array(
+        z.object({
+          input: z.string(),
+          from: z.object({ intent: z.number(), output: z.string() }),
+          estimate: z.object({ amount: z.string().regex(/^\d+$/), mint: z.string() }),
+        })
+      )
+    )
     .default([]),
 });
 

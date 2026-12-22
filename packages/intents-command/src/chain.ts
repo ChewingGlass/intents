@@ -45,7 +45,8 @@ function mintOf(reference: string, inputs: Readonly<Record<string, unknown>>): s
   return typeof stated === "string" && stated !== "" ? stated : null;
 }
 
-function sourcesOf({ definition, inputs }: PlanMember, intent: number): ChainSource[] {
+/// The amounts that a member of a plan adds and a later one can read.
+export function sourcesOf({ definition, inputs }: PlanMember, intent: number): ChainSource[] {
   return (definition.landedOutputs ?? []).flatMap((output) => {
     const amount = output.display?.amount;
     if (amount === undefined || !("mint" in amount)) return [];

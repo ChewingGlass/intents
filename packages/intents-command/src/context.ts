@@ -46,6 +46,11 @@ export interface Acting {
   earlier: readonly PlanMember[];
 }
 
+/// What a kept answer depends on besides the command's values: who acts, and the inputs of the
+/// earlier intents, because an amount that reads one stands for its minimum.
+export const actingKey = ({ address, earlier }: Acting): string =>
+  JSON.stringify([address, ...earlier.map((member) => member.inputs)]);
+
 export function scopeMultisig(context: CommandContext): Multisig | undefined {
   const { scope, wallet } = context;
   return scope.kind === "multisig"

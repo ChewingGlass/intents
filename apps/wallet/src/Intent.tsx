@@ -43,6 +43,8 @@ import { recentInterfaces } from "@/devnet/recent-interfaces";
 import { namedText } from "@/names";
 import { CommandLine } from "./CommandLine";
 import type { Landed, WalletState } from "./data";
+import { EarlierSteps } from "./EarlierSteps";
+import { type EarlierStep, earlierStep, walletAfter } from "./earlier-steps";
 import { type Flow, type LandedCommand, useFlow } from "./Flow";
 import { LandedCard } from "./LandedCard";
 import { CommandPreview } from "./Preview";
@@ -126,7 +128,8 @@ interface Landings {
   onLanded: (activity: Landed, command: LandedCommand) => void;
 }
 
-function useLandings(props: Props, text: string): Landings {
+/// `texts` are the commands of the plan, each of which the history keeps.
+function useLandings(props: Props, texts: readonly string[]): Landings {
   const [history, setHistory] = useState(loadHistory);
   const [landed, setLanded] = useState<LandedCommand | null>(null);
 
@@ -135,7 +138,7 @@ function useLandings(props: Props, text: string): Landings {
     landed,
     clearLanded: () => setLanded(null),
     onLanded: (activity, command) => {
-      const next = withCommand(history, text);
+      const next = texts.reduce(withCommand, history);
       setHistory(next);
       saveHistory(next);
       setLanded(command);
@@ -166,25 +169,37 @@ function useStartedCommand(
   return started;
 }
 
+/// What the box reads its command against. The wallet also holds the tokens that an earlier step adds.
+function useCommandContext(
+  props: Props,
+  earlier: readonly EarlierStep[],
+  readings: Readings
+): CommandContext<WalletState> {
+  const vaultHistory = useHistory(props.wallet.vault);
+
+  return {
+    wallet: walletAfter(props.wallet, earlier),
+    offered: props.wallet.offered ?? NOTHING_OFFERED,
+    scope: props.scope,
+    ...readings,
+    earlier: earlier.map((step) => step.member),
+    recent: recentInterfaces(vaultHistory.data?.pages.flatMap((page) => page.transactions) ?? []),
+  };
+}
+
 /// The command's text, the flow it drives, and the history of commands that landed.
 function useCommand(props: Props) {
   const [text, setText] = useState("");
+  const [earlier, setEarlier] = useState<readonly EarlierStep[]>([]);
   const [placement, setPlacement] = useState<Placement | null>(null);
   const [readings, setReadings] = useState<Readings>(NO_READINGS);
   const placedFits = useRef(new Set<string>());
   const [route, setRoute] = useState<PlacedRoute | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const vaultHistory = useHistory(props.wallet.vault);
-  const context: CommandContext<WalletState> = {
-    wallet: props.wallet,
-    offered: props.wallet.offered ?? NOTHING_OFFERED,
-    scope: props.scope,
-    ...readings,
-    recent: recentInterfaces(vaultHistory.data?.pages.flatMap((page) => page.transactions) ?? []),
-  };
+  const context = useCommandContext(props, earlier, readings);
   const parsed = parse(wordsOf(text), context);
-  const landings = useLandings(props, text);
-  const flow = useFlow(parsed, context, landings.onLanded);
+  const landings = useLandings(props, [...earlier.map((step) => step.text), text]);
+  const flow = useFlow(parsed, context, earlier, landings.onLanded);
 
   useFlowReadings(flow, setReadings);
 
@@ -202,10 +217,10 @@ function useCommand(props: Props) {
     if (placement !== null) place(placement);
   }, [found?.command, found?.fit]);
 
-  // A landed command clears the box for the next one. The landed card stays under the box.
+  // A landed plan clears the box for the next one. The landed card stays under the box.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per landing.
   useEffect(() => {
-    if (flow.phase === "done") place({ text: "", caret: 0 });
+    if (flow.phase === "done") leaveSteps([], "");
   }, [flow.phase]);
 
   const written = (next: Placement) => {
@@ -218,6 +233,12 @@ function useCommand(props: Props) {
     input.current?.focus();
   };
 
+  /// Keeps `steps` as the plan before the command that `text` starts.
+  const leaveSteps = (steps: readonly EarlierStep[], text: string) => {
+    setEarlier(steps);
+    place({ text, caret: text.length });
+  };
+
   const started = useStartedCommand(props.started ?? null, input);
   if (started !== null) written(started);
 
@@ -228,7 +249,38 @@ function useCommand(props: Props) {
   };
 
   const { history, landed } = landings;
-  return { text, parsed, context, flow, history, input, placement, place, write, landed, route };
+  return {
+    text,
+    parsed,
+    context,
+    flow,
+    history,
+    input,
+    placement,
+    place,
+    write,
+    landed,
+    route,
+    earlier,
+    leaveSteps,
+  };
+}
+
+/// Moves the command between the box and the steps before it: `addStep` starts a next step, and
+/// `editLast` takes the last step back into the box. `null` when the plan cannot change that way.
+function stepMoves({ text, parsed, flow, earlier, leaveSteps }: ReturnType<typeof useCommand>) {
+  const draft = flow.phase === "draft";
+  const last = earlier.at(-1);
+  const finished =
+    draft && flow.preview.kind === "ready" && parsed.acting.scope === "wallet"
+      ? earlierStep(text, parsed, flow.preview)
+      : null;
+
+  return {
+    addStep: finished === null ? null : () => leaveSteps([...earlier, finished], ""),
+    editLast:
+      draft && last !== undefined ? () => leaveSteps(earlier.slice(0, -1), last.text) : null,
+  };
 }
 
 /// What the X-ray shows: the command in the bar once it is planned, else the one that landed last.
@@ -260,10 +312,13 @@ export function IntentPanel(props: Props) {
   const closeXRay = useCallback(() => setXray(false), []);
   const toggleXRay = () => setXray(source === null);
   const onEscape = () => (source !== null ? closeXRay() : command.place({ text: "", caret: 0 }));
+  const { addStep, editLast } = stepMoves(command);
   const shown = flow.phase !== "draft" || flow.preview.kind === "ready";
 
   return (
     <section aria-label="Command" className="flex min-w-0 flex-col gap-sm">
+      <EarlierSteps steps={command.earlier} onEditLast={editLast} />
+
       <CommandLine
         inputRef={command.input}
         text={command.text}
@@ -272,7 +327,7 @@ export function IntentPanel(props: Props) {
         flow={flow}
         history={command.history}
         placement={command.placement}
-        placeholder="What do you want to do?"
+        placeholder={command.earlier.length === 0 ? "What do you want to do?" : "Then what?"}
         onText={command.write}
         onPlace={command.place}
         onEscape={onEscape}
@@ -296,6 +351,7 @@ export function IntentPanel(props: Props) {
           context={context}
           xray={source !== null}
           onXRay={toggleXRay}
+          onNextStep={addStep}
         />
       )}
 

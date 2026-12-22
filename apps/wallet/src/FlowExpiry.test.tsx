@@ -62,7 +62,7 @@ vi.mock("@intents/command/fill/prepare", () => ({
   prepare: (...input: unknown[]) => calls.prepare(...input),
 }));
 vi.mock("@/devnet/intent", () => ({
-  plan: (...input: unknown[]) => calls.plan(...input),
+  planIntents: (...input: unknown[]) => calls.plan(...input),
   signPlanned: (...input: unknown[]) => calls.sign(...input),
   run: vi.fn(),
 }));
@@ -84,7 +84,7 @@ function plannedWith(line: string): Planned {
   const issuedAt = Date.now() / 1000 - CHAIN_BEHIND_SECONDS;
   return {
     text: { text: line, display: [line], guarantees: [[]], keptOutputs: [] },
-    intent: { inputs: {} },
+    intents: [{ inputs: {} }],
     serviceChosen: { issuedAt, expiresAt: issuedAt + VALID_SECONDS, relayLamports: null },
   } as unknown as Planned;
 }
@@ -100,7 +100,7 @@ function mounted() {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useFlow(parsed, context, () => undefined), { wrapper });
+  return renderHook(() => useFlow(parsed, context, [], () => undefined), { wrapper });
 }
 
 beforeEach(() => {

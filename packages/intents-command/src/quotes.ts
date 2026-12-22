@@ -6,6 +6,7 @@
 import type { InterfaceDefinition } from "@intents/client/service";
 import { z } from "zod";
 
+import { type Acting, actingKey } from "#/context";
 import type { Fit } from "#/fill/fit";
 import type { Action } from "#/model/actions";
 import { isAddress, short } from "#/model/addresses";
@@ -46,7 +47,7 @@ export function quotedTransaction(parsed: Parsed): Parsed {
 
 export function commandQuoteKey(parsed: Parsed): string {
   const { action, values, acting } = quotedTransaction(parsed);
-  return quoteKey(action, values, acting.address);
+  return quoteKey(action, values, acting);
 }
 
 /// The options that a quote suggests: each bound that the person must state.
@@ -57,13 +58,13 @@ export const quotedOptions = (action: Action): OptionStep[] =>
 export function quoteKey(
   action: Action | null,
   values: Readonly<Record<string, string>>,
-  acting: string
+  acting: Acting
 ): string {
   if (action === null) return "";
 
   const quoted = new Set(quotedOptions(action).map((option) => option.slot.key));
   const read = Object.entries(values).filter(([key]) => !quoted.has(key));
-  return JSON.stringify([action.id, Object.fromEntries(read), acting]);
+  return JSON.stringify([action.id, Object.fromEntries(read), actingKey(acting)]);
 }
 
 const InflowMinimum = z.object({ inflow: z.object({ min: z.string() }) });

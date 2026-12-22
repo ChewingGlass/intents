@@ -310,7 +310,7 @@ function slotHint(
 
 /// The quote of an option, when it was read for the command as it stands.
 function freshQuote(slot: SlotContext, key: string): Extract<Quote, { kind: "quoted" }> | null {
-  const command = quoteKey(slot.action, slot.values, slot.acting.address);
+  const command = quoteKey(slot.action, slot.values, slot.acting);
   const quote = quoteFor(slot.context.quotes, key, command);
   return quote?.kind === "quoted" ? quote : null;
 }

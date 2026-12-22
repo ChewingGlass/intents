@@ -6,7 +6,7 @@
 // for, so each probe runs once.
 
 import { choicesFor, type SlotContext } from "./choices";
-import type { CommandContext } from "./context";
+import { actingKey, type CommandContext } from "./context";
 import type { SlotStep } from "./model/grammar";
 import type { Parsed } from "./parse";
 
@@ -63,7 +63,7 @@ const templateSlots = (parsed: Parsed): SlotStep[] =>
   (parsed.action?.phrase.steps ?? []).flatMap((step) => (step.kind === "slot" ? [step] : []));
 
 export const probeKey = (parsed: Parsed): string =>
-  JSON.stringify([parsed.action?.id ?? null, parsed.values, parsed.acting.address]);
+  JSON.stringify([parsed.action?.id ?? null, parsed.values, actingKey(parsed.acting)]);
 
 function filled(parsed: Parsed, context: CommandContext, set: Record<string, string>): Parsed {
   const { action } = parsed;

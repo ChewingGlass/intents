@@ -43,7 +43,7 @@ interface Shown {
 
 function useShown(source: XRaySource, wallet: WalletState): Shown {
   const { holdings, ready } = source;
-  const printed = inputAddresses(ready.planned.intent.inputs);
+  const printed = ready.planned.intents.flatMap(({ inputs }) => inputAddresses(inputs));
 
   return {
     source,
@@ -130,6 +130,7 @@ export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: 
 /// intent.
 function IntentStage({ shown }: { shown: Shown }) {
   const { planned, matched } = shown.source.ready;
+  const { intents } = planned;
 
   return (
     <Stage
@@ -143,7 +144,7 @@ function IntentStage({ shown }: { shown: Shown }) {
         />
       }
     >
-      <Code>{JSON.stringify(planned.intent, null, 2)}</Code>
+      <Code>{JSON.stringify(intents.length === 1 ? intents[0] : intents, null, 2)}</Code>
       <Routes matched={matched} />
     </Stage>
   );
