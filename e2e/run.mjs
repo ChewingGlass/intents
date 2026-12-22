@@ -59,6 +59,9 @@ const NOPAL = "GArhnnDj3GYhmQeApKVXaRv4TQFwhPcs3SNF6FXsTeXq";
 const USDY = "A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6";
 const PRIME = "3b8X44fLF9ooXaUm3hhSgjpmVs6rZZ3pPoGnGahc3Uu7";
 const WYLDS = "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih";
+const ORCA_SOL_USDC_POOL = "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE";
+const JITO_STAKE_POOL = "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb";
+const JITOSOL = "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn";
 const SERVICE_LISTEN = "127.0.0.1:8788";
 const SERVICE = `http://${SERVICE_LISTEN}`;
 const LOCAL_WALLET_BINARY = new URL("../target/debug/intents-local-wallet", import.meta.url).pathname;
@@ -347,6 +350,24 @@ async function landedOf(plan) {
 
 const plan = (payer, intents) => ({ spec: "intents@1", kind: "plan", payers: { fee: payer.address }, intents });
 
+/// Runs a plan of two intents whose second one reads what the first one adds, and logs its cost.
+async function runChained(name, payer, intents) {
+  const landing = await run(name, plan(payer, intents));
+  const [chained] = landing.intents[1].chained;
+  expect(BigInt(chained.estimate.amount) > 0n, `${name}: the plan holds an estimate of the amount`);
+
+  const landed = () =>
+    rpc("getTransaction", [
+      landing.signature,
+      { encoding: "base64", maxSupportedTransactionVersion: 1, commitment: "confirmed" },
+    ]);
+  const transaction = await poll(landed, (found) => found !== null, { attempts: 100, intervalMs: 50 });
+  const bytes = Buffer.from(transaction.transaction[0], "base64").length;
+  log(`    ${name}: ${transaction.meta.computeUnitsConsumed} CU, ${bytes} bytes, estimate ${chained.estimate.amount}`);
+
+  return BigInt(chained.estimate.amount);
+}
+
 /// Prepares a plan of instructions alone, then has the CLI compile it to each version, verify it,
 /// and send it. The service's verifier reads the same bytes that the CLI compiled.
 /// The roles of an account that signs, as `intents_spec::AccountRole` numbers them.
@@ -603,6 +624,54 @@ const FLOWS = {
       withdrawalLanded.sharesBurned?.uiAmountString === "0.5" && withdrawalLanded.sharesBurned.mint === KAMINO_USDC_SHARES,
       "the landed read reports the 0.5 shares burned",
     );
+  },
+  async chained({ sender, receiver, payer }) {
+    const swap = {
+      interface: "chewing.glass/token.swap@^2",
+      implementation: "chewing.glass/orca.whirlpools.swap.toSol@^2",
+      inputs: { owner: sender.address, sell: USDC, buy: SYSTEM, amount: "100000000", minOut: "1000000", pool: ORCA_SOL_USDC_POOL },
+    };
+    const fromSwap = { from: { intent: 0, output: "received" } };
+
+    log("a swap to SOL, then a send of all the SOL that the swap adds");
+    const estimate = await runChained("chained-send", payer, [
+      swap,
+      {
+        interface: "chewing.glass/token.transfer@^1",
+        implementation: "chewing.glass/system.token.transfer@^1",
+        inputs: { from: sender.address, to: receiver.address, mint: SYSTEM, amount: fromSwap },
+      },
+    ]);
+    const received = BigInt((await rpc("getBalance", [receiver.address])).value);
+    expect(received >= 1_000_000n, `the receiver holds the ${received} lamports that the swap added, for an estimate of ${estimate}`);
+
+    log("a swap to SOL, then a stake of all the SOL that the swap adds");
+    await runChained("chained-stake", payer, [
+      swap,
+      {
+        interface: "chewing.glass/stake.liquid@^2",
+        implementation: "chewing.glass/splStakePool.liquid@^2",
+        inputs: { owner: sender.address, pool: JITO_STAKE_POOL, amount: fromSwap, minOut: "1" },
+      },
+    ]);
+    expect((await tokenAmount(rpc, sender.address, JITOSOL)) > 0n, "the sender holds JitoSOL");
+
+    log("a withdrawal from a vault, then a deposit of all the USDC that it pays");
+    const vault = { owner: sender.address, vault: KAMINO_USDC_VAULT, asset: USDC };
+    const deposit = (amount) => ({
+      interface: "chewing.glass/vault.deposit@^1",
+      implementation: "chewing.glass/kamino.vault.deposit@^1",
+      inputs: { ...vault, amount, minShares: "1" },
+    });
+    await run("chained-vault-setup", plan(payer, [deposit("100000000")]));
+    await runChained("chained-vault", payer, [
+      {
+        interface: "chewing.glass/vault.withdraw@^1",
+        implementation: "chewing.glass/kamino.vault.withdraw@^1",
+        inputs: { ...vault, shares: "50000000", minAmount: "1000000" },
+      },
+      deposit({ from: { intent: 0, output: "assetsPaid" } }),
+    ]);
   },
   async ondo({ sender, receiver, payer, authority }) {
     log("an Ondo USDY deposit and withdrawal by a Jupiter route, from a remote recipe");
@@ -955,7 +1024,7 @@ const FLOWS = {
 
 /// The lanes run at the same time, and the flows of one lane run one after another. The ring's flows
 /// share its pool and its indexer, so they share a lane.
-const LANES = [["registry"], ["transfers"], ["jupiter"], ["kamino"], ["ondo"], ["hastra"], ["provider"], ["ringSol", "ringUsdc"]];
+const LANES = [["registry"], ["transfers"], ["jupiter"], ["kamino"], ["chained"], ["ondo"], ["hastra"], ["provider"], ["ringSol", "ringUsdc"]];
 
 if (LANES.flat().sort().join() !== Object.keys(FLOWS).sort().join()) throw new Error("each flow must be in exactly one lane");
 
