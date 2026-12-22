@@ -110,7 +110,7 @@ impl Organization {
             version: client::version_address(target.kind, &self.address, name, &target.version)
                 .ok_or_else(|| failure("an intent has no version account".to_owned()))?,
             interface_index,
-            interface_version: Implementation::parse(document).ok().and_then(|implementation| {
+            interface_version: Implementation::parse_published(document).ok().and_then(|implementation| {
                 client::version_account(DocumentKind::Interface, implementation.implements())
             }),
             lower_version: neighbours.0,
@@ -200,11 +200,11 @@ pub struct DocumentTarget {
 
 impl DocumentTarget {
     pub fn of(document: &[u8]) -> Result<Self, Failure> {
-        if let Ok(interface) = Interface::parse(document) {
+        if let Ok(interface) = Interface::parse_published(document) {
             return Ok(Self { kind: DocumentKind::Interface, version: interface.id().version });
         }
 
-        let implementation = Implementation::parse(document).map_err(|error| failure(error.to_string()))?;
+        let implementation = Implementation::parse_published(document).map_err(|error| failure(error.to_string()))?;
 
         Ok(Self { kind: DocumentKind::Implementation, version: implementation.id().version })
     }

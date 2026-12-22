@@ -1,10 +1,14 @@
-//! The compute of `publish`, which runs `parse_without_hints` on the document.
+//! The compute of `publish`, which runs `parse_without_hints` on the document, and its checks of the
+//! landed bindings.
 
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use intents_program_testing::definitions;
 use intents_spec::wire::DocumentKind;
+use intents_spec::Implementation;
+use registry::RegistryError;
 
+use crate::chained::{EARN, EARN_REMOTELY};
 use crate::fixture::{Named, Organization};
 use crate::intents::{catalog, read, report};
 use crate::svm::{svm, Failure};
@@ -53,4 +57,36 @@ fn measures_publish_of_an_interface_and_an_implementation() {
     .map(Result::unwrap);
 
     assert!(units.iter().all(|units| *units < COMPUTE_LIMIT), "publish used {units:?} CU");
+}
+
+/// A source that this registry does not know must not publish, because a later registry can give its
+/// tag a meaning. A binding also names only values that the interface has.
+#[test]
+fn publish_refuses_a_landed_binding_that_execute_cannot_read() {
+    const OUTPUT: usize = 0;
+    const SOURCE_TAG: usize = 1;
+    const OWNER_INDEX: usize = 3;
+    const SECOND_OUTPUT: usize = 7;
+
+    let mut svm = svm().unwrap();
+    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let mut catalog = catalog(&organization);
+    let earn = catalog.compile_interface(EARN).map_err(report).unwrap().clone();
+    let remote = catalog.compile_implementation(EARN_REMOTELY).map_err(report).unwrap().clone();
+    organization.publish(&mut svm, &earn.id.name, &earn.bytes, None).unwrap();
+    let earn_index = organization.index(DocumentKind::Interface, &earn.id.name);
+
+    let bindings = bytemuck::cast_slice::<_, u8>(Implementation::parse(&remote.bytes).unwrap().landed().unwrap());
+    let landed = remote.bytes.windows(bindings.len()).position(|window| window == bindings).unwrap();
+    let mut publish = |document: &[u8]| organization.publish(&mut svm, &remote.id.name, document, Some(earn_index));
+
+    for (at, value) in [(SOURCE_TAG, 3), (OUTPUT, 5), (OWNER_INDEX, 6), (SECOND_OUTPUT, 0)] {
+        let mut changed = remote.bytes.clone();
+        changed[landed + at] = value;
+
+        let refused = publish(&changed).unwrap_err();
+        assert!(refused.is(RegistryError::BadDocument), "byte {at}: {refused}");
+    }
+
+    publish(&remote.bytes).unwrap();
 }

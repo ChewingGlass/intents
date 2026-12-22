@@ -1961,9 +1961,11 @@ The registry and onchain readers use only the binary form.
    document that the registry published. An accessor still fails on an index out of bounds.
    `parse` builds only off chain. `publish` calls `parse_without_hints`, which reads each
    client-hint table as opaque bytes: the table lies inside the document, and its count is within
-   its limit. The client hints are the input sources and reads, the output intent sources,
-   the keywords, the rank rule, the suggestions and input kinds, the landed outputs,
-   the compute nodes, the read bindings, and the `applies` messages. No program reads one. A document whose hints fail `parse` still publishes, and every client refuses it.
+   its limit. The client hints are the input sources and reads, the output intent sources, the
+   keywords, the rank rule, the suggestions and input kinds, the compute nodes, the read bindings,
+   and the `applies` messages. No program reads one. A document whose hints fail `parse` still
+   publishes, and every client refuses it. The landed outputs and their bindings are not hints,
+   because `execute` reads them. `publish` refuses a binding whose source it does not know.
 5. `parse` checks that each name is an id part. `publish` also checks that the name hashes to the
    id's `name_hash`, through `NameHasher`, so a message names the document that the seeds name.
 6. A template is readable only through `Template::parts`, which refuses literal text that is not

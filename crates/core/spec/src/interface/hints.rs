@@ -1,9 +1,9 @@
 //! The checks of what the client-hint tables hold: suggestions, keywords, input sources and reads,
-//! the rank rule, output intent sources and landed outputs. No program reads a hint, so
-//! `publish` skips these checks, and every offchain reader runs them through [`Interface::parse`].
-//! A document whose hints fail them still publishes, and no client can use it.
+//! the rank rule, and output intent sources. No program reads a hint, so `publish` skips these
+//! checks, and every offchain reader runs them through [`Interface::parse`]. A document whose hints
+//! fail them still publishes, and no client can use it.
 
-use super::entries::{InputV1, LandedOutputV1};
+use super::entries::InputV1;
 use super::rank::{bound_rank, rank_faults, RankedInput};
 use super::view::Interface;
 use crate::values::counts::Counts;
@@ -24,35 +24,7 @@ impl Interface<'_> {
         self.check_keywords()?;
         self.check_sources(counts)?;
         self.check_rank()?;
-        self.check_output_intent_sources()?;
-        self.check_landed_outputs(counts)
-    }
-
-    /// A landed output is a scalar of fixed size, and a read reports none.
-    fn check_landed_outputs(&self, counts: Counts) -> Result<(), SpecError> {
-        let landed = self.landed_outputs()?;
-
-        if self.is_read() && !landed.is_empty() {
-            return Err(SpecError::BadCode);
-        }
-
-        landed.iter().try_for_each(|output| self.check_landed_output(counts, output))
-    }
-
-    /// A landed output's display names a mint. The planner reads its decimals from the chain.
-    fn check_landed_output(&self, counts: Counts, output: &LandedOutputV1) -> Result<(), SpecError> {
-        self.text(output.name)?;
-        let value_type = output.value_type()?;
-
-        if value_type.fixed_len().is_none() {
-            return Err(SpecError::BadCode);
-        }
-
-        if matches!(output.display.get()?, super::entries::Display::AmountDecimals { .. }) {
-            return Err(SpecError::BadIndex);
-        }
-
-        self.check_display(counts, value_type, output.display.get()?)
+        self.check_output_intent_sources()
     }
 
     /// The ranked inputs keep the rank rule (`super::rank`). The first pass decodes each ranked

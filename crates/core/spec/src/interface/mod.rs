@@ -72,7 +72,7 @@ pub struct InterfaceDoc {
     pub suggestions_name: Text,
     #[table(max = INPUTS, hint)]
     pub input_kinds: Table<InputKindV1>,
-    #[table(max = OUTPUTS, hint)]
+    #[table(max = OUTPUTS)]
     pub landed_outputs: Table<LandedOutputV1>,
     #[table(max = READS, hint)]
     pub reads: Table<InterfaceReadV1>,

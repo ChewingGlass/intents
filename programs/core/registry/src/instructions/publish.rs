@@ -174,7 +174,7 @@ impl Publish {
 
         let target = self.target(DocumentKind::Implementation, implementation.id())?;
         self.check_implements(&implementation)?;
-        self.check_message(&implementation)?;
+        self.check_fits_interface(&implementation)?;
 
         let tier = implementation.tier().map_err(|_| RegistryError::BadDocument)?;
         let approved = self.policy_approves(tier)?;
@@ -262,16 +262,19 @@ impl Publish {
         Ok(Some(passed))
     }
 
-    /// The message prints each input that can change the transaction, and no two intents print the
-    /// same text. The interface is the lowest version of the implementation's range. A later minor
-    /// keeps each input of an earlier one at its position, so the message prints the same there.
-    fn check_message(&self, implementation: &Implementation<'_>) -> Result<()> {
+    /// Each landed binding names values that the interface has. The message prints each input that
+    /// can change the transaction, and no two intents print the same text. The interface is the
+    /// lowest version of the implementation's range. A later minor keeps the position of each value
+    /// of an earlier one, so these checks hold there too.
+    fn check_fits_interface(&self, implementation: &Implementation<'_>) -> Result<()> {
         let passed = self.interface_version.as_ref().ok_or(RegistryError::WrongAccount)?;
         let version = created(passed)?.ok_or(RegistryError::WrongAccount)?;
         check_interface_version(implementation.implements(), &version)?;
         let interface = published_interface(&version)?;
 
         let bad = |_| RegistryError::BadDocument;
+        implementation.check_landed(&interface).map_err(bad)?;
+
         let mut unprinted = unprinted_inputs(
             &interface,
             implementation.message().map_err(bad)?,

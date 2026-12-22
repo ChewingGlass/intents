@@ -28,7 +28,7 @@
  141   3 input_kinds: table of InputKindV1 (6 bytes), max 32, hint
            0   2 of: Checked<InputOrOutput, 2>
            2   4 kind: Text
- 144   3 landed_outputs: table of LandedOutputV1 (9 bytes), max 32, hint
+ 144   3 landed_outputs: table of LandedOutputV1 (9 bytes), max 32
            0   4 name: Text
            4   2 value_type: Checked<ValueType, 2>
            6   3 display: Checked<Display, 3>

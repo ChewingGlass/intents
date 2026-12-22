@@ -1,8 +1,8 @@
-//! The checks of what the client-hint tables hold: applies messages, landed outputs,
-//! compute nodes, read bindings, and the kinds and sources of implementation inputs.
-//! No program reads a hint, so `publish` skips these checks, and every offchain reader runs them
-//! through `Implementation::parse`. A document whose hints fail them still publishes, and no
-//! client can use it.
+//! The checks of what the client-hint tables hold: applies messages, compute nodes, read
+//! bindings, and the kinds and sources of implementation inputs. No program reads a hint, so
+//! `publish` skips these checks, and every offchain reader runs them through
+//! `Implementation::parse`. A document whose hints fail them still publishes, and no client can use
+//! it.
 
 use super::view::Implementation;
 use crate::SpecError;
@@ -19,7 +19,6 @@ impl Implementation<'_> {
         let counts = self.counts()?;
 
         self.validate_applies_messages()?;
-        self.validate_landed()?;
         self.validate_read_bindings()?;
         self.validate_compute(counts)?;
         self.check_implementation_input_hints(counts)

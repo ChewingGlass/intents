@@ -37,7 +37,7 @@
  226   3 names: table of NameV1 (9 bytes), max 32
            0   4 label: Text
            4   5 address: Checked<NameAddress, 5>
- 229   3 landed: table of LandedV1 (7 bytes), max 32, hint
+ 229   3 landed: table of LandedV1 (7 bytes), max 32
            0   1 output: Index<LandedOutputs>
            1   6 source: Checked<LandedSource, 6>
  232   3 compute_nodes: table of ComputeNodeV1 (9 bytes), max 64, hint

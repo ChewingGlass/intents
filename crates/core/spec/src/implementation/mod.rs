@@ -99,7 +99,7 @@ pub struct ImplementationDoc {
     pub implementation_literals: Table<LiteralV1>,
     #[table(max = NAMES)]
     pub names: Table<NameV1>,
-    #[table(max = OUTPUTS, hint)]
+    #[table(max = OUTPUTS)]
     pub landed: Table<LandedV1>,
     #[table(max = COMPUTE_NODES, hint)]
     pub compute_nodes: Table<ComputeNodeV1>,

@@ -4,12 +4,10 @@
 use crate::Entry;
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
-#[cfg(not(target_os = "solana"))]
 use super::view::Implementation;
+use crate::values::counts::{check_index, Counts};
 use crate::wire::{Checked, Index, LandedOutputs, Zero, Zero1};
-#[cfg(not(target_os = "solana"))]
-use crate::Place;
-use crate::{SpecError, ValueRef};
+use crate::{Interface, Place, SpecError, ValueRef};
 
 /// Where the value of a landed output comes from. A new source is a new variant.
 #[repr(u8)]
@@ -51,12 +49,12 @@ impl LandedV1 {
     }
 }
 
-#[cfg(not(target_os = "solana"))]
 impl Implementation<'_> {
-    /// Each balance names an owner and a mint, and each landed output has one binding at most.
-    pub(super) fn validate_landed(&self) -> Result<(), SpecError> {
+    /// Each binding reads values that `Place::Balance` allows, and each landed output has one
+    /// binding at most.
+    pub(super) fn validate_landed(&self, counts: Counts) -> Result<(), SpecError> {
         let landed = self.landed()?;
-        landed.iter().try_for_each(|binding| self.check_landed(binding))?;
+        landed.iter().try_for_each(|binding| check_binding(counts, binding))?;
 
         match repeats_output(landed) {
             true => Err(SpecError::BadRecipe),
@@ -64,39 +62,34 @@ impl Implementation<'_> {
         }
     }
 
-    fn check_landed(&self, binding: &LandedV1) -> Result<(), SpecError> {
-        match binding.source()? {
-            LandedSource::Increase { owner, mint, .. } | LandedSource::Decrease { owner, mint, .. } => {
-                [owner, mint].into_iter().try_for_each(|value| self.check_balance_value(value))
-            }
-        }
-    }
+    /// Each binding names a landed output, an input and an output that `interface` has.
+    pub fn check_landed(&self, interface: &Interface<'_>) -> Result<(), SpecError> {
+        let outputs = interface.landed_outputs()?.len();
+        let counts = Counts {
+            inputs: Some(interface.inputs()?.len()),
+            outputs: Some(interface.outputs()?.len()),
+            ..self.counts()?
+        };
 
-    /// A value that `Place::Balance` allows. An address names an entry of the implementation's table.
-    fn check_balance_value(&self, value: ValueRef) -> Result<(), SpecError> {
-        if !Place::Balance.allows(value) {
-            return Err(SpecError::BadIndex);
-        }
-
-        match value {
-            ValueRef::ImplementationAddress(address) => self.entry(address).map(|_| ()),
-            ValueRef::Address(_) => Err(SpecError::BadIndex),
-            ValueRef::None(_)
-            | ValueRef::Input(_)
-            | ValueRef::Output(_)
-            | ValueRef::Payer(_)
-            | ValueRef::Account(_)
-            | ValueRef::Literal(_)
-            | ValueRef::ImplementationLiteral(_)
-            | ValueRef::Bumps(_)
-            | ValueRef::ImplementationInput(_)
-            | ValueRef::NestedCall(_) => Ok(()),
-        }
+        self.landed()?.iter().try_for_each(|binding| {
+            check_index(binding.output, outputs)?;
+            check_binding(counts, binding)
+        })
     }
 }
 
+fn check_binding(counts: Counts, binding: &LandedV1) -> Result<(), SpecError> {
+    let (owner, mint) = match binding.source()? {
+        LandedSource::Increase { owner, mint, .. } | LandedSource::Decrease { owner, mint, .. } => (owner, mint),
+    };
+
+    [owner, mint].into_iter().try_for_each(|value| match Place::Balance.allows(value) {
+        true => counts.check_value(value),
+        false => Err(SpecError::BadIndex),
+    })
+}
+
 /// Whether two bindings give the same landed output.
-#[cfg(not(target_os = "solana"))]
 fn repeats_output(bindings: &[LandedV1]) -> bool {
     bindings
         .iter()
