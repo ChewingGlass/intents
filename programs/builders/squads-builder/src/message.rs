@@ -213,7 +213,7 @@ impl<'d> LoadedMessage<'d> {
     /// Squads runs the message with the signature of every key that signs the transaction, such as the
     /// executing member and the fee payer. So a message that names another signer is refused.
     pub fn execute_metas(&self, squads_signers: &SquadsSigners) -> Result<Vec<Meta>, Refusal> {
-        let mut signers = squads_builder_layout::execute_order(&self.keys).filter(|key| key.role.signer());
+        let mut signers = self.keys.table_order().filter(|key| key.role.signer());
 
         if signers.any(|key| !squads_signers.contains(&key.address)) {
             return Err(Refusal::ForeignSigner);
@@ -222,7 +222,7 @@ impl<'d> LoadedMessage<'d> {
         let meta =
             |address: &Address, writable: bool| Meta::new(&ProgramAddress::new_from_array(address.0), false, writable);
         let tables = self.tables.iter().map(|table| meta(table, false));
-        let keys = squads_builder_layout::execute_order(&self.keys).map(|key| meta(&key.address, key.role.writable()));
+        let keys = self.keys.table_order().map(|key| meta(&key.address, key.role.writable()));
 
         Ok(tables.chain(keys).collect())
     }

@@ -928,67 +928,50 @@
       "message": "txs {inputs.first} to {inputs.last} of batch {inputs.transactionIndex} of {inputs.multisig}"
     },
     "v4.cancel": {
-      "builder": "build_cancel_v1",
-      "inputs": {
-        "multisig": "accounts.multisig",
-        "member": "accounts.member",
-        "transactionIndex": "data.args.transaction_index"
-      },
-      "accounts": {
-        "transaction": {
-          "address": {
-            "pda": {
-              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-              "seeds": [
-                {
-                  "value": "multisig",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.multisig}",
-                  "encoding": "address"
-                },
-                {
-                  "value": "transaction",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.transactionIndex}",
-                  "encoding": "u64le"
-                }
-              ]
+      "instructions": [
+        {
+          "label": "proposalCancel",
+          "name": "proposal_cancel",
+          "accounts": {
+            "proposal": {
+              "pda": {
+                "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+                "seeds": [
+                  {
+                    "value": "multisig",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.multisig}",
+                    "encoding": "address"
+                  },
+                  {
+                    "value": "transaction",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.transactionIndex}",
+                    "encoding": "u64le"
+                  },
+                  {
+                    "value": "proposal",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
             }
-          }
-        },
-        "proposal": {
-          "address": {
-            "pda": {
-              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-              "seeds": [
-                {
-                  "value": "multisig",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.multisig}",
-                  "encoding": "address"
-                },
-                {
-                  "value": "transaction",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.transactionIndex}",
-                  "encoding": "u64le"
-                },
-                {
-                  "value": "proposal",
-                  "encoding": "utf8"
-                }
-              ]
+          },
+          "data": [
+            {
+              "value": "00",
+              "encoding": "hex"
             }
-          }
+          ]
         }
+      ],
+      "inputs": {
+        "multisig": "instructions.proposalCancel.accounts.multisig",
+        "member": "instructions.proposalCancel.accounts.member"
       },
       "implements": "chewing.glass/multisig.cancel@^1",
       "applies": [
@@ -997,11 +980,6 @@
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
           "discriminator": "e07479ba44a14fec",
           "message": "the multisig is not a Squads v4 multisig"
-        },
-        {
-          "account": "{accounts.transaction}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "message": "the transaction is not a Squads v4 transaction"
         }
       ],
       "message": "cancel tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}",
@@ -2291,67 +2269,50 @@
       ]
     },
     "v4.reject": {
-      "builder": "build_reject_v1",
-      "inputs": {
-        "multisig": "accounts.multisig",
-        "member": "accounts.member",
-        "transactionIndex": "data.args.transaction_index"
-      },
-      "accounts": {
-        "transaction": {
-          "address": {
-            "pda": {
-              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-              "seeds": [
-                {
-                  "value": "multisig",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.multisig}",
-                  "encoding": "address"
-                },
-                {
-                  "value": "transaction",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.transactionIndex}",
-                  "encoding": "u64le"
-                }
-              ]
+      "instructions": [
+        {
+          "label": "proposalReject",
+          "name": "proposal_reject",
+          "accounts": {
+            "proposal": {
+              "pda": {
+                "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+                "seeds": [
+                  {
+                    "value": "multisig",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.multisig}",
+                    "encoding": "address"
+                  },
+                  {
+                    "value": "transaction",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.transactionIndex}",
+                    "encoding": "u64le"
+                  },
+                  {
+                    "value": "proposal",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
             }
-          }
-        },
-        "proposal": {
-          "address": {
-            "pda": {
-              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-              "seeds": [
-                {
-                  "value": "multisig",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.multisig}",
-                  "encoding": "address"
-                },
-                {
-                  "value": "transaction",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.transactionIndex}",
-                  "encoding": "u64le"
-                },
-                {
-                  "value": "proposal",
-                  "encoding": "utf8"
-                }
-              ]
+          },
+          "data": [
+            {
+              "value": "00",
+              "encoding": "hex"
             }
-          }
+          ]
         }
+      ],
+      "inputs": {
+        "multisig": "instructions.proposalReject.accounts.multisig",
+        "member": "instructions.proposalReject.accounts.member"
       },
       "implements": "chewing.glass/multisig.reject@^1",
       "applies": [
@@ -2360,11 +2321,6 @@
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
           "discriminator": "e07479ba44a14fec",
           "message": "the multisig is not a Squads v4 multisig"
-        },
-        {
-          "account": "{accounts.transaction}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "message": "the transaction is not a Squads v4 transaction"
         }
       ],
       "message": "reject tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}",

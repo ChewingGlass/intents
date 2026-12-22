@@ -1,17 +1,15 @@
-//! A vote on a stored transaction: an approval, a rejection, a cancellation or an execution. A vault
-//! transaction's approval outputs what the transaction calls (`intents_engine::intent_output`), which
-//! the registry compares with the nested intent of the text. It also outputs the expiry and the rent
-//! cap of the stored `execute`. A config transaction's approval and execution output the change in
-//! words. A rejection and a cancellation output nothing: each names the proposal by its multisig and
-//! index, and authorizes nothing that the transaction holds, so it reads neither kind of transaction.
-//! A vault transaction's execution outputs nothing: the approvals bind what it runs.
+//! A vote on a stored transaction: an approval or an execution. A vault transaction's approval outputs
+//! what the transaction calls (`intents_engine::intent_output`), which the registry compares with the
+//! nested intent of the text. It also outputs the expiry and the rent cap of the stored `execute`. A
+//! config transaction's approval and execution output the change in words. A vault transaction's
+//! execution outputs nothing: the approvals bind what it runs.
 //! A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for them.
 
 use alloc::vec::Vec;
 use core::ops::RangeInclusive;
 
 use anchor_lang::prelude::*;
-use intents_builder::account::{self, AccountData, AddressOnly, Loaded};
+use intents_builder::account::{self, AddressOnly, Loaded};
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 
@@ -21,13 +19,13 @@ use crate::message::LoadedMessage;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::review::Review;
 use crate::squads::{
-    multisig_len, Multisig, Proposal, Reader, Settings, SquadsSigners, StoredTransaction, VaultTransaction, ACTIVE,
-    APPROVED, BATCH_EXECUTE_TRANSACTION, CONFIG_TRANSACTION_EXECUTE, EXECUTE, PROPOSAL_APPROVE, PROPOSAL_CANCEL,
-    PROPOSAL_REJECT, SQUADS, VAULT_TRANSACTION_EXECUTE, VOTE,
+    multisig_len, NamedTransaction, Proposal, Reader, Settings, SquadsSigners, StoredTransaction, VaultTransaction,
+    ACTIVE, APPROVED, BATCH_EXECUTE_TRANSACTION, CONFIG_TRANSACTION_EXECUTE, EXECUTE, PROPOSAL_APPROVE, SQUADS,
+    VAULT_TRANSACTION_EXECUTE, VOTE,
 };
 use crate::vault_execute::{bounds_outputs, StoredForm, VaultExecute};
 
-/// The accounts of an approval, a rejection, a cancellation and an execution.
+/// The accounts of an approval and an execution.
 #[derive(Accounts)]
 pub struct BuildVoteV1 {
     pub multisig: Loaded<Settings<'static>>,
@@ -62,10 +60,11 @@ pub struct BuildApproveBatchV1Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildVoteV1>, vote: Vote, args: BuildVoteV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildVoteV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
+    let accounts = &ctx.accounts;
+    let named = NamedTransaction { multisig: accounts.multisig.address(), index: args.transaction_index };
 
-    finish(vote.build(&mut build, &ctx.accounts, args.transaction_index), build)
+    finish(Ballot { vote, accounts, named }.build(&mut build), build)
 }
 
 #[derive(Clone, Copy)]
@@ -84,128 +83,93 @@ pub(crate) enum Vote {
     },
     ApproveConfig,
     ExecuteConfig,
-    /// A rejection of a vault or a config transaction.
-    Reject,
-    /// A cancellation of an approved vault or config transaction.
-    Cancel,
 }
 
-impl Vote {
-    fn build(
-        self,
-        build: &mut Build<'_>,
-        accounts: &BuildVoteV1,
-        transaction_index: u64,
-    ) -> core::result::Result<(), Stop> {
-        let multisig = accounts.multisig.data()?;
-        let proposal_data = accounts.proposal.data()?;
-        let settings = Multisig::read(&multisig, accounts.member.address())?;
-        let proposal = Proposal::read(&proposal_data)?;
-        let ours = |key: &[u8; 32]| key == accounts.multisig.address().as_array();
-        require_ours(ours(proposal.multisig) && proposal.transaction_index == transaction_index)?;
+/// A vote, its accounts, and the transaction that the instruction names.
+struct Ballot<'a> {
+    vote: Vote,
+    accounts: &'a BuildVoteV1,
+    named: NamedTransaction<'a>,
+}
 
-        let member = accounts.member.address().as_array();
+impl Ballot<'_> {
+    fn build(&self, build: &mut Build<'_>) -> core::result::Result<(), Stop> {
+        let multisig = self.accounts.multisig.data()?;
+        let settings = Settings::read(&multisig)?;
+        self.check(&settings)?;
 
-        match self {
-            Self::ApproveTransaction | Self::ApproveBatch { .. } | Self::ApproveConfig => {
-                approvable(&settings, &proposal, transaction_index)?;
-                not_cast(proposal.approved, member)?;
-            }
-            Self::Reject => {
-                approvable(&settings, &proposal, transaction_index)?;
-                not_cast(proposal.rejected, member)?;
-            }
-            Self::Cancel => {
-                cancellable(&settings, &Settings::read(&multisig)?, &proposal, member, proposal_data.len())?
-            }
-            Self::ExecuteTransaction | Self::ExecuteBatch { .. } => executable(&settings, &proposal)?,
-            Self::ExecuteConfig => {
-                executable(&settings, &proposal)?;
-
-                if transaction_index <= settings.stale_transaction_index {
-                    return Err(Refusal::Stale.into());
-                }
-            }
+        match self.vote {
+            Vote::ApproveTransaction | Vote::ExecuteTransaction => self.build_transaction(build),
+            Vote::ApproveBatch { first, last } => self.build_batch_approval(build, first..=last),
+            Vote::ExecuteBatch { number } => self.build_batch_execution(build, number),
+            Vote::ApproveConfig | Vote::ExecuteConfig => self.build_config(build, &settings),
         }
+    }
 
-        match self {
-            Self::Reject | Self::Cancel => self.emit(build, accounts, &[]),
-            Self::ApproveTransaction | Self::ExecuteTransaction => {
-                let data = account::data::<VaultTransaction>(&accounts.transaction).ok_or(Refusal::NotSquads)?;
-                let stored = VaultTransaction::read(Reader::fields(&data))?;
-                require_ours(ours(stored.multisig) && stored.index == transaction_index)?;
+    /// Squads executes a stale vault transaction, but refuses a stale config transaction.
+    fn check(&self, settings: &Settings<'_>) -> core::result::Result<(), Stop> {
+        let data = self.accounts.proposal.data()?;
+        let proposal = Proposal::read(&data)?;
+        self.named.require(proposal.multisig, proposal.transaction_index)?;
+        let member = self.accounts.member.address();
 
-                self.build_transaction(build, accounts, &stored)
+        match self.vote {
+            Vote::ApproveTransaction | Vote::ApproveBatch { .. } | Vote::ApproveConfig => {
+                approvable(settings, &proposal, member)
             }
-            Self::ApproveBatch { first, last } => {
-                let data = batch_data(accounts)?;
-                let batch = Batch::read(&data)?;
-                batch.require(accounts.multisig.address(), transaction_index)?;
-
-                self.build_batch_approval(build, accounts, &batch, first..=last)
-            }
-            Self::ExecuteBatch { number } => {
-                let data = batch_data(accounts)?;
-                let batch = Batch::read(&data)?;
-                batch.require(accounts.multisig.address(), transaction_index)?;
-
-                self.build_batch_execution(build, accounts, &batch, number)
-            }
-            Self::ApproveConfig | Self::ExecuteConfig => {
-                let data = account::data::<ConfigTransaction>(&accounts.transaction).ok_or(Refusal::NotSquads)?;
-                let stored = ConfigTransaction::read(&data)?;
-                require_ours(ours(stored.multisig) && stored.index == transaction_index)?;
-                build.output_bytes(stored.change.as_bytes())?;
-
-                let funding = match self {
-                    Self::ExecuteConfig => {
-                        config_funding(&settings, multisig.len(), stored.members_change, accounts.member.address())
-                    }
-                    Self::ApproveTransaction
-                    | Self::ExecuteTransaction
-                    | Self::ApproveBatch { .. }
-                    | Self::ExecuteBatch { .. }
-                    | Self::ApproveConfig
-                    | Self::Reject
-                    | Self::Cancel => None,
-                };
-
-                self.emit(build, accounts, funding.as_ref().map_or(&[], |funding| funding.as_slice()))
+            Vote::ExecuteTransaction | Vote::ExecuteBatch { .. } => executable(settings, &proposal, member),
+            Vote::ExecuteConfig => {
+                executable(settings, &proposal, member)?;
+                not_stale(settings, &proposal)
             }
         }
     }
 
     /// Only the approval states what the transaction calls.
-    fn build_transaction(
-        self,
-        build: &mut Build<'_>,
-        accounts: &BuildVoteV1,
-        stored: &VaultTransaction<'_>,
-    ) -> core::result::Result<(), Stop> {
+    fn build_transaction(&self, build: &mut Build<'_>) -> core::result::Result<(), Stop> {
+        let data = account::data::<VaultTransaction>(&self.accounts.transaction).ok_or(Refusal::NotSquads)?;
+        let stored = VaultTransaction::read(Reader::fields(&data))?;
+        self.named.require(stored.multisig, stored.index)?;
         let vault = stored.vault()?;
 
-        if matches!(self, Self::ApproveTransaction) {
+        if matches!(self.vote, Vote::ApproveTransaction) {
             let forms = StoredForm::read_all(build, &[stored.message], &vault)?;
             output_forms(build, &forms)?;
 
-            return self.emit(build, accounts, &[]);
+            return self.emit(build, &[]);
         }
 
-        let signers = SquadsSigners::new(vault, accounts.transaction.address(), stored.ephemeral_bumps)?;
+        let signers = SquadsSigners::new(vault, self.accounts.transaction.address(), stored.ephemeral_bumps)?;
         let metas = execute_metas(build, stored.message, &signers)?;
 
-        self.emit(build, accounts, &metas)
+        self.emit(build, &metas)
+    }
+
+    /// Both votes state the change in words. Only the execution pays for an added member.
+    fn build_config(&self, build: &mut Build<'_>, settings: &Settings<'_>) -> core::result::Result<(), Stop> {
+        let data = account::data::<ConfigTransaction>(&self.accounts.transaction).ok_or(Refusal::NotSquads)?;
+        let stored = ConfigTransaction::read(&data)?;
+        self.named.require(stored.multisig, stored.index)?;
+        build.output_bytes(stored.change.as_bytes())?;
+
+        if matches!(self.vote, Vote::ApproveConfig) {
+            return self.emit(build, &[]);
+        }
+
+        self.emit(build, &config_funding(self.accounts, settings, stored.members_change)?)
     }
 
     /// The review records the stated transactions, and fails unless the member already read the ones
     /// before them. So the part that states the last transaction can cast the vote.
     fn build_batch_approval(
-        self,
+        &self,
         build: &mut Build<'_>,
-        accounts: &BuildVoteV1,
-        batch: &Batch<'_>,
         stated: RangeInclusive<u32>,
     ) -> core::result::Result<(), Stop> {
+        let data = account::data::<Batch>(&self.accounts.transaction).ok_or(Refusal::NotSquads)?;
+        let batch = Batch::read(&data)?;
+        self.named.require(batch.multisig, batch.index)?;
+
         if stated.is_empty() {
             return Err(Refusal::NothingLeft.into());
         }
@@ -219,11 +183,11 @@ impl Vote {
         build.output_count(forms.len())?;
         output_forms(build, &forms)?;
 
-        let review = Review::of(build, accounts.proposal.address(), accounts.member.address())?;
+        let review = Review::of(build, self.accounts.proposal.address(), self.accounts.member.address())?;
         review.record(build, stated.clone())?;
 
         if *stated.end() == batch.size {
-            self.emit(build, accounts, &[])?;
+            self.emit(build, &[])?;
             review.close(build)?;
         }
 
@@ -231,13 +195,11 @@ impl Vote {
     }
 
     /// Squads executes the transactions in order, so `number` must be the next one.
-    fn build_batch_execution(
-        self,
-        build: &mut Build<'_>,
-        accounts: &BuildVoteV1,
-        batch: &Batch<'_>,
-        number: u32,
-    ) -> core::result::Result<(), Stop> {
+    fn build_batch_execution(&self, build: &mut Build<'_>, number: u32) -> core::result::Result<(), Stop> {
+        let data = account::data::<Batch>(&self.accounts.transaction).ok_or(Refusal::NotSquads)?;
+        let batch = Batch::read(&data)?;
+        self.named.require(batch.multisig, batch.index)?;
+
         if number != batch.next_to_execute().ok_or(Refusal::NothingLeft)? {
             return Err(Refusal::NotNextNumber.into());
         }
@@ -245,64 +207,54 @@ impl Vote {
         let transactions = batch.transactions(build, number..=number)?;
         let transaction = transactions.first().ok_or(Refusal::NothingLeft)?;
         let signers =
-            SquadsSigners::new(batch.vault()?, accounts.transaction.address(), transaction.ephemeral_bumps()?)?;
+            SquadsSigners::new(batch.vault()?, self.accounts.transaction.address(), transaction.ephemeral_bumps()?)?;
         let metas = execute_metas(build, transaction.message()?, &signers)?;
         let optional: Vec<Meta> = core::iter::once(Meta::readonly(&transaction.address)).chain(metas).collect();
 
-        self.emit(build, accounts, &optional)
+        self.emit(build, &optional)
     }
 
     /// The vote's Squads instruction, with `optional` after its fixed accounts. A vault transaction's
     /// execution names the stored message's keys, and a config transaction's execution its funding.
-    fn emit(self, build: &mut Build<'_>, accounts: &BuildVoteV1, optional: &[Meta]) -> core::result::Result<(), Stop> {
-        let multisig = accounts.multisig.address();
-        let member = accounts.member.address();
-        let proposal = accounts.proposal.address();
-        let transaction = accounts.transaction.address();
-        let (metas, data): (Vec<Meta>, &[u8]) = match self {
-            Self::ApproveTransaction | Self::ApproveBatch { .. } | Self::ApproveConfig => (
+    fn emit(&self, build: &mut Build<'_>, optional: &[Meta]) -> core::result::Result<(), Stop> {
+        let multisig = self.accounts.multisig.address();
+        let member = self.accounts.member.address();
+        let proposal = self.accounts.proposal.address();
+        let transaction = self.accounts.transaction.address();
+        let (fixed, data): (Vec<Meta>, &[u8]) = match self.vote {
+            Vote::ApproveTransaction | Vote::ApproveBatch { .. } | Vote::ApproveConfig => (
                 alloc::vec![Meta::readonly(multisig), Meta::writable_signer(member), Meta::writable(proposal)],
                 &PROPOSAL_APPROVE,
             ),
-            Self::Reject => (
-                alloc::vec![Meta::readonly(multisig), Meta::writable_signer(member), Meta::writable(proposal)],
-                &PROPOSAL_REJECT,
-            ),
-            Self::Cancel => (
-                alloc::vec![Meta::readonly(multisig), Meta::writable_signer(member), Meta::writable(proposal)],
-                &PROPOSAL_CANCEL,
-            ),
-            Self::ExecuteTransaction => {
-                let fixed = [
+            Vote::ExecuteTransaction => (
+                alloc::vec![
                     Meta::readonly(multisig),
                     Meta::writable(proposal),
                     Meta::readonly(transaction),
                     Meta::signer(member),
-                ];
-
-                (fixed.into_iter().chain(optional.iter().copied()).collect(), &VAULT_TRANSACTION_EXECUTE)
-            }
-            Self::ExecuteBatch { .. } => {
-                let fixed = [
+                ],
+                &VAULT_TRANSACTION_EXECUTE,
+            ),
+            Vote::ExecuteBatch { .. } => (
+                alloc::vec![
                     Meta::readonly(multisig),
                     Meta::signer(member),
                     Meta::writable(proposal),
                     Meta::writable(transaction),
-                ];
-
-                (fixed.into_iter().chain(optional.iter().copied()).collect(), &BATCH_EXECUTE_TRANSACTION)
-            }
-            Self::ExecuteConfig => {
-                let fixed = [
+                ],
+                &BATCH_EXECUTE_TRANSACTION,
+            ),
+            Vote::ExecuteConfig => (
+                alloc::vec![
                     Meta::writable(multisig),
                     Meta::signer(member),
                     Meta::writable(proposal),
                     Meta::readonly(transaction),
-                ];
-
-                (fixed.into_iter().chain(optional.iter().copied()).collect(), &CONFIG_TRANSACTION_EXECUTE)
-            }
+                ],
+                &CONFIG_TRANSACTION_EXECUTE,
+            ),
         };
+        let metas: Vec<Meta> = fixed.into_iter().chain(optional.iter().copied()).collect();
 
         Ok(build.instruction(&SQUADS, &metas, data)?)
     }
@@ -313,37 +265,27 @@ impl Vote {
 /// fit. The rent payer funds that growth, and the member stands as the payer when nothing grows,
 /// because the planner refuses a rent payer that funds no account.
 fn config_funding(
-    settings: &Multisig,
-    multisig_data_len: usize,
+    accounts: &BuildVoteV1,
+    settings: &Settings<'_>,
     change: MembersChange,
-    member: &Address,
-) -> Option<[Meta; 2]> {
+) -> core::result::Result<Vec<Meta>, Stop> {
     if change.added == 0 {
-        return None;
+        return Ok(Vec::new());
     }
 
-    let payer = match multisig_len(change.members_after(settings.members)) > multisig_data_len {
+    let needed_len = multisig_len(change.members_after(settings.members.len()));
+    let payer = match needed_len > accounts.multisig.data()?.len() {
         true => Meta::rent_payer(),
-        false => Meta::writable_signer(member),
+        false => Meta::writable_signer(accounts.member.address()),
     };
 
-    Some([payer, Meta::readonly(&SYSTEM)])
+    Ok(alloc::vec![payer, Meta::readonly(&SYSTEM)])
 }
 
-fn batch_data(accounts: &BuildVoteV1) -> core::result::Result<AccountData<'_, Batch<'static>>, Refusal> {
-    account::data::<Batch>(&accounts.transaction).ok_or(Refusal::NotSquads)
-}
-
-fn require_ours(ours: bool) -> core::result::Result<(), Stop> {
-    match ours {
-        true => Ok(()),
-        false => Err(Refusal::WrongTransaction.into()),
-    }
-}
-
-/// The member votes, the proposal takes votes, and no later change of the multisig made it stale.
-fn approvable(settings: &Multisig, proposal: &Proposal<'_>, transaction_index: u64) -> core::result::Result<(), Stop> {
-    if settings.member_permissions & VOTE == 0 {
+/// The member votes and did not approve yet, and the proposal takes votes. Squads refuses a second
+/// approval by one member.
+fn approvable(settings: &Settings<'_>, proposal: &Proposal<'_>, member: &Address) -> core::result::Result<(), Stop> {
+    if settings.permissions_of(member) & VOTE == 0 {
         return Err(Refusal::NotAVoter.into());
     }
 
@@ -351,53 +293,25 @@ fn approvable(settings: &Multisig, proposal: &Proposal<'_>, transaction_index: u
         return Err(Refusal::NotActive.into());
     }
 
-    if transaction_index <= settings.stale_transaction_index {
-        return Err(Refusal::Stale.into());
-    }
+    not_stale(settings, proposal)?;
 
-    Ok(())
-}
-
-/// Squads refuses a second vote of the same kind by one member.
-fn not_cast(voters: &[[u8; 32]], member: &[u8; 32]) -> core::result::Result<(), Stop> {
-    match voters.contains(member) {
+    match proposal.approved.contains(member.as_array()) {
         true => Err(Refusal::AlreadyVoted.into()),
         false => Ok(()),
     }
 }
 
-/// The member votes, the proposal is approved, and the member has not cancelled it. Squads cancels
-/// a stale proposal too. `proposal_cancel` keeps only the cancellations of current members, and it
-/// does not grow the account, so the account must hold one more key.
-fn cancellable(
-    settings: &Multisig,
-    members: &Settings<'_>,
-    proposal: &Proposal<'_>,
-    member: &[u8; 32],
-    proposal_len: usize,
-) -> core::result::Result<(), Stop> {
-    if settings.member_permissions & VOTE == 0 {
-        return Err(Refusal::NotAVoter.into());
-    }
-
-    if proposal.status != APPROVED {
-        return Err(Refusal::NotApproved.into());
-    }
-
-    not_cast(proposal.cancelled, member)?;
-
-    let kept = proposal.cancelled.iter().filter(|key| members.is_member(key)).count();
-
-    match proposal.len_with(kept.saturating_add(1)) <= proposal_len {
+/// No later change of the multisig made the proposal stale.
+fn not_stale(settings: &Settings<'_>, proposal: &Proposal<'_>) -> core::result::Result<(), Stop> {
+    match proposal.transaction_index > settings.stale_transaction_index {
         true => Ok(()),
-        false => Err(Refusal::NoRoom.into()),
+        false => Err(Refusal::Stale.into()),
     }
 }
 
 /// The member executes, the proposal is approved, and the time lock has passed since the approval.
-/// Squads executes a vault transaction even once its proposal is stale.
-fn executable(settings: &Multisig, proposal: &Proposal<'_>) -> core::result::Result<(), Stop> {
-    if settings.member_permissions & EXECUTE == 0 {
+fn executable(settings: &Settings<'_>, proposal: &Proposal<'_>, member: &Address) -> core::result::Result<(), Stop> {
+    if settings.permissions_of(member) & EXECUTE == 0 {
         return Err(Refusal::NotAnExecutor.into());
     }
 

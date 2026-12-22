@@ -45,8 +45,7 @@ pub struct BuildDelegateV1Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildDelegateV1>, args: BuildDelegateV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildDelegateV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
 
     finish(build_delegate(&mut build, &ctx.accounts, args.amount), build)
 }

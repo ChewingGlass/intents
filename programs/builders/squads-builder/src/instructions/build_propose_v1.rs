@@ -11,7 +11,7 @@ use intents_builder::{Build, Meta};
 
 use crate::new_message::{CompactMessage, NewMessage};
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{Multisig, Settings, INITIATE, PROPOSAL_CREATE, SQUADS, VAULT_TRANSACTION_CREATE};
+use crate::squads::{Settings, INITIATE, PROPOSAL_CREATE, SQUADS, VAULT_TRANSACTION_CREATE};
 
 /// The accounts of a vote, the vault, which pays for the stated intent, then the System program and
 /// the result account. The lookup tables come in a `MoreAccounts` round.
@@ -42,9 +42,8 @@ pub struct BuildProposeV1Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildProposeV1>, args: BuildProposeV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildProposeV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
-    let proposal = Proposed { accounts: &ctx.accounts, remaining, args: &args };
+    let mut build = Build::from_context(ctx, args.bumps)?;
+    let proposal = Proposed { accounts: &ctx.accounts, args: &args };
 
     finish(proposal.build(&mut build), build)
 }
@@ -52,7 +51,6 @@ pub(crate) fn handler(ctx: &mut Context<BuildProposeV1>, args: BuildProposeV1Arg
 /// A proposal at the multisig's next index. The rent payer funds the transaction and the proposal.
 struct Proposed<'p> {
     accounts: &'p BuildProposeV1,
-    remaining: &'p [AccountView],
     args: &'p BuildProposeV1Args<'p>,
 }
 
@@ -60,9 +58,9 @@ impl Proposed<'_> {
     fn build(&self, build: &mut Build<'_>) -> core::result::Result<(), Stop> {
         let accounts = self.accounts;
         let settings = accounts.multisig.data()?;
-        let settings = Multisig::read(&settings, accounts.member.address())?;
+        let settings = Settings::read(&settings)?;
 
-        if settings.member_permissions & INITIATE == 0 {
+        if settings.permissions_of(accounts.member.address()) & INITIATE == 0 {
             return Err(Refusal::NotAnInitiator.into());
         }
 
@@ -84,7 +82,6 @@ impl Proposed<'_> {
             lookup_tables: self.args.lookup_tables.as_deref().unwrap_or_default(),
             rent_cap: self.args.rent_cap,
             nested_call: self.args.nested_call,
-            remaining: self.remaining,
         };
         let message = message.build(build)?;
 

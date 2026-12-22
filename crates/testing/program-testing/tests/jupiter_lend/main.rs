@@ -1,23 +1,21 @@
-//! The planner against the Jupiter Lend builder in LiteSVM: each plan is prepared, checked by the
-//! final simulation, signed, and sent. Run with `--nocapture` to see the measurements.
+//! The Jupiter Lend recipes on the mainnet programs in LiteSVM. The recipes check nothing, so these
+//! tests pin each refusal that the lending program, the liquidity program, or a guard makes.
 
 mod support;
 
 use anchor_v2_testing::Signer;
-use intents_planner::{Instruction, PlanError};
+use intents_planner::{Instruction, Plan, PlanError};
 use intents_program_testing::{built, send};
-use jupiter_lend_builder::LENDING_PROGRAM;
 use solana_address::Address;
 use support::{
-    ata, balance, deposit_plan, fund, market_accounts, report, setup, signers, withdraw_plan, Amounts, Failure,
-    Measured, JLUSDT, MARKET, UNIT, USDT, VAULT,
+    ata, balance, deposit_plan, fund, market_accounts, set_status, setup, signers, withdraw_plan, Amounts, Failure,
+    JLUSDT, LENDING_PROGRAM, MARKET, UNIT, USDT, VAULT,
 };
 
 const READONLY: u8 = 0;
 /// The rent-exempt minimum of an account with no data.
 const PREFUNDED_LAMPORTS: u64 = 890_880;
 const WRITABLE: u8 = 1;
-const READONLY_SIGNER: u8 = 2;
 const WRITABLE_SIGNER: u8 = 3;
 
 /// The market accounts of `getDepositContext` and `getWithdrawContext` in `@jup-ag/lend` 0.4.0.
@@ -29,10 +27,15 @@ const LIQUIDITY_VAULT: &str = "4HTRHjdgy4VSVRcsumuzVFCgWywNhjGsD5oG3kqAt5vo";
 const LIQUIDITY: &str = "7s1da8DduuBFqGra5bJBjpnvL5E9mGzCuMk1Qkh4or2Z";
 const LIQUIDITY_PROGRAM: &str = "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC";
 const REWARDS_RATE_MODEL: &str = "AU7sGinWFZkurwrEdQ9Q8qMtgU6W3GNKfCeCnGQKcBeQ";
+const REWARDS_PROGRAM: &str = "jup7TthsMgcR9Y3L277b8Eo9uboVSmu1utkuXHNUKar";
 const CLAIM_ACCOUNT: &str = "CGgS9fo5ZCFm6weVBotQ7M9qVKuhLrVZnqXH7tee1SZ5";
 const TOKEN_PROGRAM: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const ATA_PROGRAM: &str = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const SYSTEM_PROGRAM: &str = "11111111111111111111111111111111";
+
+/// The offsets of the status bytes in the liquidity and supply position accounts.
+const LIQUIDITY_STATUS: usize = 72;
+const SUPPLY_POSITION_STATUS: usize = 123;
 
 fn base58(address: &Address) -> String {
     address.to_string()
@@ -48,10 +51,10 @@ fn named(accounts: &[(&str, u8)]) -> Vec<(String, u8)> {
     accounts.iter().map(|(address, role)| ((*address).to_owned(), *role)).collect()
 }
 
-fn lending_instruction(measured: &Measured) -> Option<&Instruction> {
+fn lending_instruction(plan: &Plan) -> Option<&Instruction> {
     let lending = LENDING_PROGRAM.to_bytes();
 
-    built(&measured.plan).iter().find(|instruction| instruction.program.0 == lending)
+    built(plan).iter().find(|instruction| instruction.program.0 == lending)
 }
 
 #[test]
@@ -68,18 +71,15 @@ fn deposits_usdt_into_a_new_share_account() {
     let owner = setup.wallets.owner.pubkey();
     let asset_account = fund(&mut setup.svm, &owner, &USDT, 250 * UNIT).unwrap();
 
-    let measured = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 100 * UNIT, floor: 94 * UNIT }).unwrap();
-    report("deposit with a share account create", &measured);
+    let plan = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 100 * UNIT, floor: 94 * UNIT }).unwrap();
 
-    let plan = &measured.plan;
-    assert_eq!(plan.intents[0].builder_simulations, 1);
-    assert_eq!(built(plan).len(), 2);
+    assert_eq!(built(&plan).len(), 2);
     assert_eq!(plan.intents[0].outputs, JLUSDT.to_bytes());
     assert!(plan.message.contains(&format!("\n\ndeposit 100 of {USDT} from {owner}")), "{}", plan.message);
 
-    send(&mut setup.svm, plan, &signers(&setup.wallets)).unwrap();
+    send(&mut setup.svm, &plan, &signers(&setup.wallets)).unwrap();
 
-    let shares = balance(&setup.svm, &ata(&owner, &JLUSDT).unwrap()).unwrap();
+    let shares = balance(&setup.svm, &ata(&owner, &JLUSDT)).unwrap();
     assert_eq!(balance(&setup.svm, &asset_account), Some(150 * UNIT));
     assert!((94 * UNIT..100 * UNIT).contains(&shares), "{shares} shares");
 }
@@ -91,13 +91,13 @@ fn deposits_into_a_share_account_that_holds_only_lamports() {
     let mut setup = setup().unwrap();
     let owner = setup.wallets.owner.pubkey();
     fund(&mut setup.svm, &owner, &USDT, 250 * UNIT).unwrap();
-    let share_account = ata(&owner, &JLUSDT).unwrap();
+    let share_account = ata(&owner, &JLUSDT);
     setup.svm.airdrop(&share_account, PREFUNDED_LAMPORTS).unwrap();
 
-    let measured = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 100 * UNIT, floor: 94 * UNIT }).unwrap();
-    assert_eq!(built(&measured.plan).len(), 2);
+    let plan = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 100 * UNIT, floor: 94 * UNIT }).unwrap();
+    assert_eq!(built(&plan).len(), 2);
 
-    send(&mut setup.svm, &measured.plan, &signers(&setup.wallets)).unwrap();
+    send(&mut setup.svm, &plan, &signers(&setup.wallets)).unwrap();
     assert!(balance(&setup.svm, &share_account).is_some_and(|shares| shares >= 94 * UNIT));
 }
 
@@ -107,11 +107,11 @@ fn the_deposit_is_the_instruction_of_the_sdk() {
     let owner = setup.wallets.owner.pubkey();
     fund(&mut setup.svm, &owner, &USDT, 100 * UNIT).unwrap();
 
-    let measured = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 25_500_000, floor: 24_000_000 }).unwrap();
-    let deposit = lending_instruction(&measured).unwrap();
+    let plan = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 25_500_000, floor: 24_000_000 }).unwrap();
+    let deposit = lending_instruction(&plan).unwrap();
 
-    let owner_assets = base58(&ata(&owner, &USDT).unwrap());
-    let owner_shares = base58(&ata(&owner, &JLUSDT).unwrap());
+    let owner_assets = base58(&ata(&owner, &USDT));
+    let owner_shares = base58(&ata(&owner, &JLUSDT));
     let owner = owner.to_string();
     let (usdt, jlusdt, vault) = (USDT.to_string(), JLUSDT.to_string(), VAULT.to_string());
     let expected = named(&[
@@ -139,14 +139,14 @@ fn the_deposit_is_the_instruction_of_the_sdk() {
     assert_eq!(metas(deposit), expected);
     assert_eq!(deposit.data, data.concat());
 
-    let create = built(&measured.plan).first().unwrap();
+    let create = built(&plan).first().unwrap();
     let rent_payer = setup.wallets.fee_payer.pubkey().to_string();
-    // The owner signs the deposit, so it signs at each entry of the build.
+    // A recipe gives an account one role, which the deposit needs, so the create has it too.
     let expected_create = named(&[
         (&rent_payer, WRITABLE_SIGNER),
         (&owner_shares, WRITABLE),
-        (&owner, READONLY_SIGNER),
-        (&jlusdt, READONLY),
+        (&owner, WRITABLE_SIGNER),
+        (&jlusdt, WRITABLE),
         (SYSTEM_PROGRAM, READONLY),
         (TOKEN_PROGRAM, READONLY),
     ]);
@@ -162,11 +162,11 @@ fn the_withdrawal_is_the_instruction_of_the_sdk() {
     let owner = setup.wallets.owner.pubkey();
     fund(&mut setup.svm, &owner, &JLUSDT, 10 * UNIT).unwrap();
 
-    let measured = withdraw_plan(&setup, Amounts { amount: 10 * UNIT, floor: 10_400_000 }).unwrap();
-    let redeem = lending_instruction(&measured).unwrap();
+    let plan = withdraw_plan(&setup, Amounts { amount: 10 * UNIT, floor: 10_400_000 }).unwrap();
+    let redeem = lending_instruction(&plan).unwrap();
 
-    let owner_assets = base58(&ata(&owner, &USDT).unwrap());
-    let owner_shares = base58(&ata(&owner, &JLUSDT).unwrap());
+    let owner_assets = base58(&ata(&owner, &USDT));
+    let owner_shares = base58(&ata(&owner, &JLUSDT));
     let owner = owner.to_string();
     let (usdt, jlusdt, vault) = (USDT.to_string(), JLUSDT.to_string(), VAULT.to_string());
     let expected = named(&[
@@ -203,17 +203,14 @@ fn withdraws_shares_into_a_new_asset_account() {
     let owner = setup.wallets.owner.pubkey();
     let share_account = fund(&mut setup.svm, &owner, &JLUSDT, 50 * UNIT).unwrap();
 
-    let measured = withdraw_plan(&setup, Amounts { amount: 50 * UNIT, floor: 52 * UNIT }).unwrap();
-    report("withdrawal with an asset account create", &measured);
+    let plan = withdraw_plan(&setup, Amounts { amount: 50 * UNIT, floor: 52 * UNIT }).unwrap();
 
-    let plan = &measured.plan;
-    assert_eq!(plan.intents[0].builder_simulations, 1);
-    assert_eq!(built(plan).len(), 2);
+    assert_eq!(built(&plan).len(), 2);
     assert_eq!(plan.intents[0].outputs, JLUSDT.to_bytes());
 
-    send(&mut setup.svm, plan, &signers(&setup.wallets)).unwrap();
+    send(&mut setup.svm, &plan, &signers(&setup.wallets)).unwrap();
 
-    let assets = balance(&setup.svm, &ata(&owner, &USDT).unwrap()).unwrap();
+    let assets = balance(&setup.svm, &ata(&owner, &USDT)).unwrap();
     assert_eq!(balance(&setup.svm, &share_account), Some(0));
     assert!((52 * UNIT..54 * UNIT).contains(&assets), "{assets} asset atoms");
 }
@@ -224,16 +221,14 @@ fn withdraws_the_shares_of_a_deposit() {
     let owner = setup.wallets.owner.pubkey();
     let asset_account = fund(&mut setup.svm, &owner, &USDT, 100 * UNIT).unwrap();
     let deposit = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 100 * UNIT, floor: 94 * UNIT }).unwrap();
-    send(&mut setup.svm, &deposit.plan, &signers(&setup.wallets)).unwrap();
-    let shares = balance(&setup.svm, &ata(&owner, &JLUSDT).unwrap()).unwrap();
+    send(&mut setup.svm, &deposit, &signers(&setup.wallets)).unwrap();
+    let shares = balance(&setup.svm, &ata(&owner, &JLUSDT)).unwrap();
 
-    let measured = withdraw_plan(&setup, Amounts { amount: shares, floor: 99 * UNIT }).unwrap();
-    report("withdrawal", &measured);
+    let plan = withdraw_plan(&setup, Amounts { amount: shares, floor: 99 * UNIT }).unwrap();
 
-    assert_eq!(measured.plan.intents[0].builder_simulations, 1);
-    assert_eq!(built(&measured.plan).len(), 2);
+    assert_eq!(built(&plan).len(), 2);
 
-    send(&mut setup.svm, &measured.plan, &signers(&setup.wallets)).unwrap();
+    send(&mut setup.svm, &plan, &signers(&setup.wallets)).unwrap();
 
     let assets = balance(&setup.svm, &asset_account).unwrap();
     assert!((99 * UNIT..=100 * UNIT).contains(&assets), "{assets} asset atoms");
@@ -248,27 +243,28 @@ fn a_deposit_into_an_existing_share_account_keeps_its_idempotent_create() {
     fund(&mut setup.svm, &owner, &USDT, 100 * UNIT).unwrap();
     fund(&mut setup.svm, &owner, &JLUSDT, 0).unwrap();
 
-    let measured = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 100 * UNIT, floor: 94 * UNIT }).unwrap();
-    report("deposit", &measured);
+    let plan = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 100 * UNIT, floor: 94 * UNIT }).unwrap();
 
-    assert_eq!(built(&measured.plan).len(), 2);
-    send(&mut setup.svm, &measured.plan, &signers(&setup.wallets)).unwrap();
+    assert_eq!(built(&plan).len(), 2);
+    send(&mut setup.svm, &plan, &signers(&setup.wallets)).unwrap();
 }
 
-fn refusal_code(result: Result<Measured, Failure>) -> Option<String> {
+/// The result is a failed simulation whose program logs name `error`.
+fn fails_with(result: &Result<Plan, Failure>, error: &str) -> bool {
     match result {
-        Err(Failure::Plan(PlanError::Refused { code, .. })) => Some(code),
-        _ => None,
+        Err(Failure::Plan(PlanError::Simulation { logs, .. })) => logs.iter().any(|line| line.contains(error)),
+        _ => false,
     }
 }
 
 #[test]
 fn refuses_a_deposit_of_zero() {
-    let setup = setup().unwrap();
+    let mut setup = setup().unwrap();
+    fund(&mut setup.svm, &setup.wallets.owner.pubkey(), &USDT, 10 * UNIT).unwrap();
 
     let plan = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 0, floor: 0 });
 
-    assert_eq!(refusal_code(plan).as_deref(), Some("zeroAmount"));
+    assert!(fails_with(&plan, "OperateAmountsNearlyZero"), "{:?}", plan.err());
 }
 
 #[test]
@@ -278,7 +274,7 @@ fn refuses_a_deposit_of_more_than_the_owner_holds() {
 
     let plan = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 100 * UNIT, floor: 0 });
 
-    assert_eq!(refusal_code(plan).as_deref(), Some("insufficientBalance"));
+    assert!(fails_with(&plan, "insufficient funds"), "{:?}", plan.err());
 }
 
 /// A share is worth more than one asset atom, so a floor equal to the amount is never met.
@@ -289,26 +285,46 @@ fn refuses_a_share_floor_that_the_vault_price_cannot_meet() {
 
     let plan = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 100 * UNIT, floor: 100 * UNIT });
 
-    assert_eq!(refusal_code(plan).as_deref(), Some("minSharesNotMet"));
+    assert!(fails_with(&plan, "FTokenMinAmountOut"), "{:?}", plan.err());
 }
 
+/// The other asset has a whole market of its own, so only the check of the lending program on the
+/// vault can refuse it.
 #[test]
 fn refuses_a_vault_of_another_asset() {
     let mut setup = setup().unwrap();
     fund(&mut setup.svm, &setup.wallets.owner.pubkey(), &JLUSDT, 100 * UNIT).unwrap();
 
+    let liquidity = LIQUIDITY_PROGRAM.parse().unwrap();
+    let no_seed: &[u8] = &[];
+    let market = [
+        ("f_token_mint", no_seed, LENDING_PROGRAM),
+        ("reserve", no_seed, liquidity),
+        ("user_supply_position", VAULT.as_ref(), liquidity),
+        ("lending_rewards_rate_model", no_seed, REWARDS_PROGRAM.parse().unwrap()),
+    ];
+
+    for (name, last_seed, program) in market {
+        let of_asset =
+            |asset: &Address| Address::find_program_address(&[name.as_bytes(), asset.as_ref(), last_seed], &program).0;
+        let account = setup.svm.get_account(&of_asset(&USDT)).unwrap();
+
+        setup.svm.set_account(of_asset(&JLUSDT), account).unwrap();
+    }
+
     let plan = deposit_plan(&setup, &VAULT, &JLUSDT, Amounts { amount: 100 * UNIT, floor: 0 });
 
-    assert_eq!(refusal_code(plan).as_deref(), Some("vaultAssetMismatch"));
+    assert!(fails_with(&plan, "caused by account: lending. Error Code: ConstraintHasOne"), "{:?}", plan.err());
 }
 
 #[test]
 fn refuses_a_withdrawal_of_zero_shares() {
-    let setup = setup().unwrap();
+    let mut setup = setup().unwrap();
+    fund(&mut setup.svm, &setup.wallets.owner.pubkey(), &JLUSDT, 10 * UNIT).unwrap();
 
     let plan = withdraw_plan(&setup, Amounts { amount: 0, floor: 0 });
 
-    assert_eq!(refusal_code(plan).as_deref(), Some("zeroShares"));
+    assert!(fails_with(&plan, "OperateAmountsNearlyZero"), "{:?}", plan.err());
 }
 
 #[test]
@@ -318,26 +334,77 @@ fn refuses_a_withdrawal_of_more_shares_than_the_owner_holds() {
 
     let plan = withdraw_plan(&setup, Amounts { amount: 50 * UNIT, floor: 0 });
 
-    assert_eq!(refusal_code(plan).as_deref(), Some("insufficientShares"));
+    assert!(fails_with(&plan, "insufficient funds"), "{:?}", plan.err());
 }
 
 #[test]
-fn refuses_a_withdrawal_floor_above_the_vault_liquidity() {
+fn refuses_an_asset_floor_that_the_vault_price_cannot_meet() {
     let mut setup = setup().unwrap();
     fund(&mut setup.svm, &setup.wallets.owner.pubkey(), &JLUSDT, 50 * UNIT).unwrap();
 
     let plan = withdraw_plan(&setup, Amounts { amount: 50 * UNIT, floor: u64::MAX });
 
-    assert_eq!(refusal_code(plan).as_deref(), Some("insufficientLiquidity"));
+    assert!(fails_with(&plan, "FTokenMinAmountOut"), "{:?}", plan.err());
 }
 
-/// The `applies` hint fails the intent before the builder runs.
 #[test]
-fn a_vault_that_the_lending_program_does_not_own_fails_before_the_builder() {
+fn a_vault_that_the_lending_program_does_not_own_fails_the_applies_hint() {
     let mut setup = setup().unwrap();
     let asset_account = fund(&mut setup.svm, &setup.wallets.owner.pubkey(), &USDT, 100 * UNIT).unwrap();
 
     let plan = deposit_plan(&setup, &asset_account, &USDT, Amounts { amount: 100 * UNIT, floor: 0 });
 
     assert!(matches!(plan, Err(Failure::Plan(PlanError::Engine(_)))));
+}
+
+/// The program reads `u64::MAX` as the whole balance. The owner then deposits less than the
+/// message states, so the liquidity inflow refuses it.
+#[test]
+fn refuses_a_deposit_of_the_whole_balance_amount() {
+    let mut setup = setup().unwrap();
+    fund(&mut setup.svm, &setup.wallets.owner.pubkey(), &USDT, 100 * UNIT).unwrap();
+
+    let plan = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: u64::MAX, floor: 0 });
+
+    assert!(matches!(plan, Err(Failure::Plan(PlanError::CheckFailed(_)))), "{:?}", plan.err());
+}
+
+#[test]
+fn refuses_a_withdrawal_of_the_whole_balance_amount() {
+    let mut setup = setup().unwrap();
+    fund(&mut setup.svm, &setup.wallets.owner.pubkey(), &JLUSDT, 50 * UNIT).unwrap();
+
+    let plan = withdraw_plan(&setup, Amounts { amount: u64::MAX, floor: 0 });
+
+    assert!(matches!(plan, Err(Failure::Plan(PlanError::CheckFailed(_)))), "{:?}", plan.err());
+}
+
+#[test]
+fn refuses_a_deposit_and_a_withdrawal_while_the_protocol_is_locked() {
+    let mut setup = setup().unwrap();
+    let owner = setup.wallets.owner.pubkey();
+    fund(&mut setup.svm, &owner, &USDT, 100 * UNIT).unwrap();
+    fund(&mut setup.svm, &owner, &JLUSDT, 50 * UNIT).unwrap();
+    set_status(&mut setup.svm, LIQUIDITY, LIQUIDITY_STATUS).unwrap();
+
+    let deposit = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 100 * UNIT, floor: 0 });
+    let withdrawal = withdraw_plan(&setup, Amounts { amount: 50 * UNIT, floor: 0 });
+
+    assert!(fails_with(&deposit, "ProtocolLockdown"), "{:?}", deposit.err());
+    assert!(fails_with(&withdrawal, "ProtocolLockdown"), "{:?}", withdrawal.err());
+}
+
+#[test]
+fn refuses_a_deposit_and_a_withdrawal_while_the_vault_is_paused() {
+    let mut setup = setup().unwrap();
+    let owner = setup.wallets.owner.pubkey();
+    fund(&mut setup.svm, &owner, &USDT, 100 * UNIT).unwrap();
+    fund(&mut setup.svm, &owner, &JLUSDT, 50 * UNIT).unwrap();
+    set_status(&mut setup.svm, SUPPLY_POSITION, SUPPLY_POSITION_STATUS).unwrap();
+
+    let deposit = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 100 * UNIT, floor: 0 });
+    let withdrawal = withdraw_plan(&setup, Amounts { amount: 50 * UNIT, floor: 0 });
+
+    assert!(fails_with(&deposit, "UserPaused"), "{:?}", deposit.err());
+    assert!(fails_with(&withdrawal, "UserPaused"), "{:?}", withdrawal.err());
 }

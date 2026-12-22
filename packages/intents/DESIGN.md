@@ -605,8 +605,7 @@ so no caller can aim the result at another account of the builder.
 
 ```rust
 pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, amount: u64, memo: Option<String>, bumps: &[u8]) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildTransferV1 as TryAccounts>::HEADER_SIZE, &remaining, bumps)?;
+    let mut build = Build::from_context(ctx, bumps)?;
     let Some(hook_accounts) = build.require_accounts(&hook_addresses)? else {
         return Ok(build.finish()?);
     };
@@ -629,8 +628,8 @@ pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, amount: u64, memo: 
    a choice that another program checks. The Orca builder states the tick array that holds the price
    when the plan is made. It names five arrays around it, and refuses once the price is more than one
    array away (`priceLeftTickWindow`). Whirlpool checks that each array is the pool's.
-5. The library's creates (`create_account_funded_by_payer`, its seeded form, and the ATA creates)
-   name the rent payer. A builder names it in another program's instruction with
+5. The library's creates (`create_account_funded_by_payer`, `allocate_with_seed_funded_by_payer`, and
+   the ATA creates) name the rent payer. A builder names it in another program's instruction with
    `Meta::rent_payer()`, in a slot that the implementation declares (4.5). `Build::instruction`
    fails with `PayerOutsideFunderSlot` for the placeholder in a meta that `Meta::rent_payer` did not
    make, or in a role other than a writable signer. The planner and `execute` refuse the
@@ -1754,13 +1753,13 @@ members approved. The signer check of 4.7.1 keeps the member's own funds out of 
 
 **Rejection.** `multisig.reject` (`squads.v4.reject`) has no intent output, so its check reads no
 stored intent. A vault whose scope holds `multisig.reject@^1` can reject any proposal, also one that
-it cannot approve. The builder checks that the proposal belongs to the named multisig and index, is
-active and not stale, and that the member can vote.
+it cannot approve. The proposal's address binds it to the named multisig and index. The recipe is
+static, and Squads itself checks that the proposal is active and not stale, and that the member can vote.
 
 **Changed votes.** While a proposal is active, a member's approval cancels their rejection, and a
 rejection cancels their approval. An approved proposal takes no rejection. `multisig.cancel`
-(`squads.v4.cancel`) stops it, also when it is stale. The builder refuses a repeated vote of one
-kind, and a cancellation that the proposal account has no room for.
+(`squads.v4.cancel`) stops it, also when it is stale. Its recipe is static too. Squads refuses a repeated
+vote of one kind, and a cancellation that the proposal account has no room for.
 
 **Locks.**
 
@@ -2497,8 +2496,9 @@ and `programs/`, with its own `Cargo.lock`, so Anchor v2 never unifies with the 
 | Interface | Implementations | Recipe |
 | :-- | :-- | :-- |
 | `token.transfer` | `system.token.transfer`, `splToken.transfer`, `token2022.transfer` | static, builder |
-| `vault.deposit`, `vault.withdraw` | `jupiter-lend-*`, `kamino-*` | builder |
+| `vault.deposit`, `vault.withdraw` | `kamino-*` | builder |
 | `vault.deposit`, `vault.withdraw` | `ondo.usdy.vault.*`, through an adapter of Jupiter swaps (4.16) | remote, tier 2 |
+| `vault.deposit`, `vault.withdraw` | `jupiter-lend-*` | static |
 | `vault.deposit`, `vault.withdraw`, `vault.requestWithdrawal`, `vault.cancelRequest` | `hastra-*` | static |
 | `vault.requestDeposit` | `testProvider.vault.requestDeposit`, as legacy, v0 with a lookup table, and v1 | remote, tier 3 |
 | `token.transfer`, `private.shield`, `private.unshield` | `privacyRings.token.transfer`, `privacyRings.private.shield`, `privacyRings.private.unshield` | shielded, tier 2 |

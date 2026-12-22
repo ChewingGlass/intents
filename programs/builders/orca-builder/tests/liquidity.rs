@@ -196,7 +196,7 @@ fn token_amount(svm: &LiteSVM, account: &Address) -> Result<u64, String> {
 }
 
 fn refused(code: Refusal) -> PlanError {
-    PlanError::Refused { code: code.code().into(), message: code.message().into() }
+    PlanError::Refused { code: code.text().code.into(), message: code.text().message.into() }
 }
 
 fn debug(error: impl core::fmt::Debug) -> String {
@@ -658,7 +658,7 @@ fn a_mint_that_is_no_position_is_refused() {
 
     let result = remove_quote(&svm, &wallets, &USDC, 5_000);
 
-    assert!(result.unwrap_err().contains(Refusal::NotAPosition.code()));
+    assert!(result.unwrap_err().contains(Refusal::NotAPosition.text().code));
 }
 
 #[test]
@@ -671,7 +671,7 @@ fn a_share_outside_one_to_the_whole_is_refused() {
     let above = remove_quote(&svm, &wallets, &position, 10_001);
 
     assert_eq!(zero.err(), Some(refused(Refusal::ShareOutOfRange)));
-    assert!(above.unwrap_err().contains(Refusal::ShareOutOfRange.code()));
+    assert!(above.unwrap_err().contains(Refusal::ShareOutOfRange.text().code));
 }
 
 /// A minimum above what the share pays fails in the Whirlpool program, after the plan.

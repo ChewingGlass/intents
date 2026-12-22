@@ -83,7 +83,7 @@ fn programs(plan: &Plan) -> Vec<String> {
 }
 
 fn refused(code: Refusal) -> Option<PlanError> {
-    Some(PlanError::Refused { code: code.code().into(), message: code.message().into() })
+    Some(PlanError::Refused { code: code.text().code.into(), message: code.text().message.into() })
 }
 
 #[test]
@@ -204,4 +204,41 @@ fn an_owner_with_no_collateral_account_holds_nothing() {
     let outputs = position(&setup).unwrap();
 
     assert_eq!((u64_at(&outputs, 0), u64_at(&outputs, 8)), (Some(0), Some(0)));
+}
+
+/// Changes bytes of an account that the setup holds.
+fn write(setup: &mut Setup, address: Address, offset: usize, bytes: &[u8]) -> Result<(), String> {
+    let mut account = setup.svm.get_account(&address).ok_or("no account")?;
+    let end = offset.checked_add(bytes.len()).ok_or("the offset overflows")?;
+    account.data.get_mut(offset..end).ok_or("short data")?.copy_from_slice(bytes);
+
+    setup.svm.set_account(address, account).map_err(|error| format!("{error:?}"))
+}
+
+#[test]
+fn a_reserve_with_no_supply_redeems_for_nothing() {
+    let mut setup = setup(0, 100 * UNIT).unwrap();
+    write(&mut setup, RESERVE, 2592, &[0; 8]).unwrap();
+
+    let outputs = position(&setup).unwrap();
+
+    assert_eq!((u64_at(&outputs, 0), u64_at(&outputs, 8)), (Some(100 * UNIT), Some(0)));
+}
+
+#[test]
+fn the_asset_of_a_wrapped_sol_reserve_is_sol() {
+    let mut setup = setup(0, 100 * UNIT).unwrap();
+    let wrapped_sol = Address::from_str_const("So11111111111111111111111111111111111111112");
+    write(&mut setup, RESERVE, 128, &wrapped_sol.to_bytes()).unwrap();
+
+    assert_eq!(position(&setup).unwrap().get(48..80), Some(&[0; 32][..]));
+}
+
+#[test]
+fn a_share_account_that_another_authority_owns_has_no_position() {
+    let mut setup = setup(0, 100 * UNIT).unwrap();
+    let share_account = token_address(&setup.wallets.owner.pubkey(), &COLLATERAL_MINT).unwrap();
+    write(&mut setup, share_account, 32, &[7; 32]).unwrap();
+
+    position(&setup).unwrap_err();
 }

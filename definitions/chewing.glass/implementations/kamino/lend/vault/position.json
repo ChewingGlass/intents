@@ -2,10 +2,11 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/kamino.lend.vault.position",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
-    "assets": "kamino-builder prices the collateral as klend redeems it, as kamino.lend.vault.withdraw.quote does. The asset of a wrapped SOL reserve is the System program, for SOL."
+    "layout": "klend-interface 0.6.0 Reserve: liquidity mint_pubkey at 128, collateral mint_pubkey at 2560. The offsets of the reserve's liquidity and supply are those of kamino.lend.vault.withdraw.quote. A SPL Token account holds its owner at 32 and its amount at 64.",
+    "assets": "The collateral is priced as klend redeems it, as kamino.lend.vault.withdraw.quote does. The collateral of a reserve with no supply redeems for nothing. The asset of a wrapped SOL reserve is the System program, for SOL."
   },
   "implements": "chewing.glass/vault.position@^1.2",
   "applies": [
@@ -18,18 +19,17 @@
   ],
   "message": "{inputs.owner} holds {outputs.shares} collateral of Kamino Lend reserve {inputs.vault}, which redeems for about {outputs.assets} of {outputs.asset}",
   "recipe": {
-    "kind": "program",
-    "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
+    "kind": "read",
     "accounts": [
       {
-        "name": "vault",
+        "name": "reserve",
         "address": "{inputs.vault}"
       },
       {
         "name": "shareMint",
         "address": {
           "read": {
-            "account": "{accounts.vault}",
+            "account": "{accounts.reserve}",
             "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
             "offset": "2560"
           }
@@ -44,17 +44,187 @@
             "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
           }
         }
-      }
-    ],
-    "data": [
-      {
-        "value": "8c4070d1202a2d2e",
-        "encoding": "hex"
       },
       {
-        "value": "{builder.bumps}",
-        "encoding": "borsh"
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
       }
-    ]
+    ],
+    "outputs": {
+      "shares": {
+        "select": [
+          {
+            "exists": "{accounts.ownerShareAccount}"
+          },
+          {
+            "ensure": [
+              {
+                "equals": [
+                  {
+                    "address": {
+                      "account": "{accounts.ownerShareAccount}",
+                      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                      "offset": "32"
+                    }
+                  },
+                  "{inputs.owner}"
+                ]
+              },
+              {
+                "u64": {
+                  "account": "{accounts.ownerShareAccount}",
+                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                  "offset": "64"
+                }
+              }
+            ]
+          },
+          "0"
+        ]
+      },
+      "assets": {
+        "select": [
+          {
+            "equals": [
+              {
+                "u64": {
+                  "account": "{accounts.reserve}",
+                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                  "offset": "2592"
+                }
+              },
+              "0"
+            ]
+          },
+          "0",
+          {
+            "mulDiv": [
+              {
+                "select": [
+                  {
+                    "exists": "{accounts.ownerShareAccount}"
+                  },
+                  {
+                    "ensure": [
+                      {
+                        "equals": [
+                          {
+                            "address": {
+                              "account": "{accounts.ownerShareAccount}",
+                              "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                              "offset": "32"
+                            }
+                          },
+                          "{inputs.owner}"
+                        ]
+                      },
+                      {
+                        "u64": {
+                          "account": "{accounts.ownerShareAccount}",
+                          "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                          "offset": "64"
+                        }
+                      }
+                    ]
+                  },
+                  "0"
+                ]
+              },
+              {
+                "mulDiv": [
+                  {
+                    "sub": [
+                      {
+                        "add": [
+                          {
+                            "mulDiv": [
+                              {
+                                "u64": {
+                                  "account": "{accounts.reserve}",
+                                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                                  "offset": "224"
+                                }
+                              },
+                              "1152921504606846976",
+                              "1"
+                            ]
+                          },
+                          {
+                            "u128": {
+                              "account": "{accounts.reserve}",
+                              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                              "offset": "232"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "add": [
+                          {
+                            "u128": {
+                              "account": "{accounts.reserve}",
+                              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                              "offset": "344"
+                            }
+                          },
+                          {
+                            "u128": {
+                              "account": "{accounts.reserve}",
+                              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                              "offset": "360"
+                            }
+                          },
+                          {
+                            "u128": {
+                              "account": "{accounts.reserve}",
+                              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                              "offset": "376"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "1",
+                  "1152921504606846976"
+                ]
+              },
+              {
+                "u64": {
+                  "account": "{accounts.reserve}",
+                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                  "offset": "2592"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "shareMint": "{accounts.shareMint}",
+      "asset": {
+        "select": [
+          {
+            "equals": [
+              {
+                "address": {
+                  "account": "{accounts.reserve}",
+                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                  "offset": "128"
+                }
+              },
+              "So11111111111111111111111111111111111111112"
+            ]
+          },
+          "{accounts.systemProgram}",
+          {
+            "address": {
+              "account": "{accounts.reserve}",
+              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+              "offset": "128"
+            }
+          }
+        ]
+      }
+    }
   }
 }

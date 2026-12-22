@@ -8,7 +8,7 @@ use intents_builder::account::Loaded;
 use intents_builder::Build;
 
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{Reader, Settings, VaultTransaction};
+use crate::squads::{NamedTransaction, Reader, Settings, VaultTransaction};
 use crate::vault_execute::StoredForm;
 
 #[derive(Accounts)]
@@ -24,9 +24,7 @@ pub struct ReadStoredIntentV3Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<ReadStoredIntentV3>, args: ReadStoredIntentV3Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build =
-        Build::new(ctx.program_id, <ReadStoredIntentV3 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
 
     finish(read_stored_intent(&mut build, &ctx.accounts, args.transaction_index), build)
 }
@@ -39,11 +37,8 @@ fn read_stored_intent(
 ) -> core::result::Result<(), Stop> {
     let data = accounts.transaction.data()?;
     let stored = VaultTransaction::read(Reader::fields(&data))?;
-    let ours = stored.multisig == accounts.multisig.address().as_array() && stored.index == transaction_index;
-
-    if !ours {
-        return Err(Refusal::WrongTransaction.into());
-    }
+    let named = NamedTransaction { multisig: accounts.multisig.address(), index: transaction_index };
+    named.require(stored.multisig, stored.index)?;
 
     let forms = StoredForm::read_all(build, &[stored.message], &stored.vault()?)?;
     let execute = forms.first().and_then(|form| form.execute.as_ref()).ok_or(Refusal::Unchecked)?;

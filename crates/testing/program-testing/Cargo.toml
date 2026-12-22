@@ -26,5 +26,8 @@ intents-registry-client = { path = "../../sdk/registry-client" }
 intents-spec.workspace = true
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 
+[dev-dependencies]
+solana-clock = "=3.2.1"
+
 [lints]
 workspace = true

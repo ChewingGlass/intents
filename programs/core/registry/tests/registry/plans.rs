@@ -90,14 +90,14 @@ fn a_later_builder_reads_what_the_earlier_step_wrote() {
     };
     let plan = prepare_intents(&svm, &[&transfer(SOL), &transfer(2 * SOL)]).unwrap();
     let built = plan.intents.iter().map(|intent| intent.built.len()).collect::<Vec<_>>();
-    assert_eq!(built, [2, 1]);
+    assert_eq!(built, [3, 1]);
 
     let sent = send_plan(&mut svm, &plan, &[&wallets.fee_payer, &wallets.from]).unwrap();
 
     assert_eq!(svm.get_account(&wallets.to.pubkey()).map(|account| account.lamports), Some(3 * SOL));
     let system_calls =
         sent.logs.iter().filter(|log| log.starts_with("Program 11111111111111111111111111111111 invoke"));
-    assert_eq!(system_calls.count(), 3);
+    assert_eq!(system_calls.count(), 4);
 }
 
 /// The receiver's token account exists, so the idempotent create creates nothing. The planner and

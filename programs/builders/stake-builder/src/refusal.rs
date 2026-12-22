@@ -2,6 +2,7 @@
 
 use intents_builder::refusal::common::Common;
 pub use intents_builder::refusal::finish;
+use intents_builder::refusal::{refused, RefusalText};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -11,21 +12,16 @@ pub enum Refusal {
 }
 
 impl intents_builder::refusal::Refusal for Refusal {
-    fn code(self) -> &'static str {
+    fn text(self) -> RefusalText {
         match self {
-            Self::ZeroAmount => Common::ZeroAmount.code(),
-            Self::NoFreeSeed => "noFreeSeed",
-            Self::PoolUpdateTooLarge => "poolUpdateTooLarge",
-        }
-    }
-
-    fn message(self) -> &'static str {
-        match self {
-            Self::ZeroAmount => Common::ZeroAmount.message(),
-            Self::NoFreeSeed => "an account exists at every stake seed of the owner that the builder tries",
-            Self::PoolUpdateTooLarge => {
-                "the stake pool's epoch update is due, and it names more stake accounts than one transaction holds"
+            Self::ZeroAmount => Common::ZeroAmount.text(),
+            Self::NoFreeSeed => {
+                refused("noFreeSeed", "an account exists at every stake seed of the owner that the builder tries")
             }
+            Self::PoolUpdateTooLarge => refused(
+                "poolUpdateTooLarge",
+                "the stake pool's epoch update is due, and it names more stake accounts than one transaction holds",
+            ),
         }
     }
 }
@@ -39,23 +35,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_codes_and_messages_are_pinned() {
+    fn the_codes_are_pinned() {
         let pinned = [
-            (Refusal::ZeroAmount, "zeroAmount", "the amount is zero"),
-            (
-                Refusal::NoFreeSeed,
-                "noFreeSeed",
-                "an account exists at every stake seed of the owner that the builder tries",
-            ),
-            (
-                Refusal::PoolUpdateTooLarge,
-                "poolUpdateTooLarge",
-                "the stake pool's epoch update is due, and it names more stake accounts than one transaction holds",
-            ),
+            (Refusal::ZeroAmount, "zeroAmount"),
+            (Refusal::NoFreeSeed, "noFreeSeed"),
+            (Refusal::PoolUpdateTooLarge, "poolUpdateTooLarge"),
         ];
 
-        for (refusal, code, message) in pinned {
-            assert_eq!((refusal.code(), refusal.message()), (code, message));
+        for (refusal, code) in pinned {
+            assert_eq!(refusal.text().code, code);
         }
     }
 }

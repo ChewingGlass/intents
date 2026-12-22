@@ -2003,6 +2003,7 @@ dependencies = [
  "serde_json",
  "solana-account",
  "solana-address 2.7.0",
+ "solana-clock 3.2.1",
  "solana-hash 4.6.0",
  "solana-instruction 3.5.1",
  "solana-signature",
@@ -2119,22 +2120,6 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "jupiter-lend-builder"
-version = "0.1.0"
-dependencies = [
- "anchor-lang",
- "anchor-v2-testing",
- "bytemuck",
- "intents-builder",
- "intents-planner",
- "intents-program-testing",
- "pinocchio",
- "solana-account",
- "solana-address 2.7.0",
- "solana-clock 3.2.1",
 ]
 
 [[package]]

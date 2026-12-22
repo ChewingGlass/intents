@@ -10,8 +10,19 @@ use crate::{Build, BuildError};
 
 /// A precondition that does not hold, as a builder names it in a `Refused` result.
 pub trait Refusal: Copy {
-    fn code(self) -> &'static str;
-    fn message(self) -> &'static str;
+    fn text(self) -> RefusalText;
+}
+
+/// A client reads a refusal by its code. The message is for a person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RefusalText {
+    pub code: &'static str,
+    pub message: &'static str,
+}
+
+/// The text of a refusal, short enough for one arm of [`Refusal::text`].
+pub const fn refused(code: &'static str, message: &'static str) -> RefusalText {
+    RefusalText { code, message }
 }
 
 /// Why a build stops before it returns instructions.
@@ -28,7 +39,11 @@ pub enum Stop<R> {
 pub fn finish<R: Refusal>(built: Result<(), Stop<R>>, build: Build<'_>) -> Result<(), ProgramError> {
     match built {
         Ok(()) | Err(Stop::Pending) => Ok(build.finish()?),
-        Err(Stop::Refused(refusal)) => Ok(build.refuse(refusal.code(), refusal.message())?),
+        Err(Stop::Refused(refusal)) => {
+            let RefusalText { code, message } = refusal.text();
+
+            Ok(build.refuse(code, message)?)
+        }
         Err(Stop::Failed(error)) => Err(error),
     }
 }

@@ -4,5 +4,5 @@
   "fetch": {
     "build": "programs/builders/kamino-builder"
   },
-  "sha256": "de2ac3b7754d6891cff548a6bdf4046c2ddd401c25ca9f91a57653695a870441"
+  "sha256": "3e8ecb89ca7b85c1ebd0ac368fadcc7d162c3eb41a9b54af7213d4886592c0a8"
 }

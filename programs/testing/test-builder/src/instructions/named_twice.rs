@@ -16,8 +16,7 @@ pub(crate) fn build_named_twice_transfer(
     ctx: &mut Context<BuildTransferV1>,
     args: BuildTransferV1Args<'_>,
 ) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildTransferV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
     let from = ctx.accounts.from.address();
 
     build.instruction(&crate::ID, &[Meta::readonly(from)], crate::instruction::NoteV1::DISCRIMINATOR)?;
@@ -30,8 +29,7 @@ pub(crate) fn build_named_twice_transfer(
 
 /// Names `from` and `to` without the signer role. The section signs `from`, because it signs the intent.
 pub(crate) fn build_unsigned_transfer(ctx: &mut Context<BuildTransferV1>, args: BuildTransferV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildTransferV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
     let accounts = [Meta::writable(ctx.accounts.from.address()), Meta::writable(ctx.accounts.to.address())];
     build.instruction(&System::id(), &accounts, &transfer_data(args.amount))?;
 

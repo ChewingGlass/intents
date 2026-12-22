@@ -172,47 +172,6 @@
       ]
     },
     {
-      "name": "build_cancel_v1",
-      "docs": [
-        "Squads' `proposal_cancel` takes a vault and a config transaction alike, so one cancellation",
-        "serves both."
-      ],
-      "discriminator": [
-        36,
-        92,
-        8,
-        211,
-        234,
-        176,
-        235,
-        91
-      ],
-      "accounts": [
-        {
-          "name": "multisig"
-        },
-        {
-          "name": "member"
-        },
-        {
-          "name": "transaction"
-        },
-        {
-          "name": "proposal"
-        }
-      ],
-      "args": [
-        {
-          "name": "args",
-          "type": {
-            "defined": {
-              "name": "BuildVoteV1Args"
-            }
-          }
-        }
-      ]
-    },
-    {
       "name": "build_create_v1",
       "discriminator": [
         168,
@@ -402,47 +361,6 @@
           "type": {
             "defined": {
               "name": "BuildProposeV1Args"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "build_reject_v1",
-      "docs": [
-        "Squads' `proposal_reject` takes a vault and a config transaction alike, so one rejection",
-        "serves both."
-      ],
-      "discriminator": [
-        251,
-        232,
-        196,
-        79,
-        203,
-        16,
-        132,
-        75
-      ],
-      "accounts": [
-        {
-          "name": "multisig"
-        },
-        {
-          "name": "member"
-        },
-        {
-          "name": "transaction"
-        },
-        {
-          "name": "proposal"
-        }
-      ],
-      "args": [
-        {
-          "name": "args",
-          "type": {
-            "defined": {
-              "name": "BuildVoteV1Args"
             }
           }
         }
@@ -1066,10 +984,7 @@
       "name": "ReviewV1",
       "docs": [
         "The member read the transactions `1..=count`. Its address is the PDA of `REVIEW_SEED`, the",
-        "proposal and the member.",
-        "",
-        "A build writes its result into any writable account of this program that its caller passes last.",
-        "This account is shorter than every result, so that write fails."
+        "proposal and the member."
       ],
       "serialization": "bytemuck",
       "repr": {

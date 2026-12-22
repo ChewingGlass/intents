@@ -47,9 +47,7 @@ pub struct BuildStakeDepositV1Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildStakeDepositV1>, args: BuildStakeDepositV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build =
-        Build::new(ctx.program_id, <BuildStakeDepositV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
 
     finish(build_stake_deposit(&mut build, &ctx.accounts, args.amount), build)
 }

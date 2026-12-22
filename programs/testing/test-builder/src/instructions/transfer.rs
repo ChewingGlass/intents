@@ -23,8 +23,7 @@ pub struct BuildTransferV1Args<'a> {
 }
 
 pub(crate) fn build_transfer(ctx: &mut Context<BuildTransferV1>, args: BuildTransferV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildTransferV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
     let built = transfer(&mut build, &ctx.accounts, args.amount);
 
     finish(built, build)
@@ -43,8 +42,7 @@ fn transfer(build: &mut Build<'_>, accounts: &BuildTransferV1, amount: u64) -> c
 }
 
 pub(crate) fn build_paid_transfer(ctx: &mut Context<BuildTransferV1>, args: BuildTransferV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildTransferV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
     let built = paid_transfer(&mut build, &ctx.accounts, args.amount);
 
     finish(built, build)
@@ -60,7 +58,7 @@ fn paid_transfer(
     let views = build.require_accounts(&[paid.address()?])?;
 
     if is_uninitialized(views.first().ok_or(BuildError::WrongAccounts)?) {
-        build.create_account_with_seed_funded_by_payer(&paid)?;
+        build.allocate_with_seed_funded_by_payer(&paid)?;
     }
 
     let metas = [Meta::writable_signer(from), Meta::writable(accounts.to.address())];

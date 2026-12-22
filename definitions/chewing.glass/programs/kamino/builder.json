@@ -192,40 +192,6 @@
       ]
     },
     {
-      "name": "read_lend_position_v1",
-      "discriminator": [
-        140,
-        64,
-        112,
-        209,
-        32,
-        42,
-        45,
-        46
-      ],
-      "accounts": [
-        {
-          "name": "reserve"
-        },
-        {
-          "name": "share_mint"
-        },
-        {
-          "name": "owner_share_account"
-        }
-      ],
-      "args": [
-        {
-          "name": "args",
-          "type": {
-            "defined": {
-              "name": "ReadLendPositionV1Args"
-            }
-          }
-        }
-      ]
-    },
-    {
       "name": "read_position_v1",
       "discriminator": [
         61,
@@ -334,18 +300,6 @@
             "name": "min_amount",
             "type": "u64"
           },
-          {
-            "name": "bumps",
-            "type": "bytes"
-          }
-        ]
-      }
-    },
-    {
-      "name": "ReadLendPositionV1Args",
-      "type": {
-        "kind": "struct",
-        "fields": [
           {
             "name": "bumps",
             "type": "bytes"

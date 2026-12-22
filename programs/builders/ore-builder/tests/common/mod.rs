@@ -45,5 +45,5 @@ pub fn debug(error: impl core::fmt::Debug) -> String {
 }
 
 pub fn refused(refusal: Refusal) -> Option<PlanError> {
-    Some(PlanError::Refused { code: refusal.code().into(), message: refusal.message().into() })
+    Some(PlanError::Refused { code: refusal.text().code.into(), message: refusal.text().message.into() })
 }

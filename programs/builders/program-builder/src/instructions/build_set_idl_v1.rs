@@ -54,8 +54,7 @@ pub struct BuildSetIdlV1 {
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildSetIdlV1>, bumps: &[u8]) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildSetIdlV1 as TryAccounts>::HEADER_SIZE, remaining, bumps)?;
+    let mut build = Build::from_context(ctx, bumps)?;
 
     let accounts = &ctx.accounts;
     let set_idl_accounts = SetIdlAccounts {

@@ -261,13 +261,11 @@ impl Build<'_> {
         token_program: &Address,
     ) -> Result<(), BuildError> {
         match token_slot(account)? {
-            Slot::Uninitialized => {
+            Slot::Initialized(token) if !token.holds(owner, mint, token_program) => Err(BuildError::WrongAccounts),
+            Slot::Foreign => Err(BuildError::WrongAccounts),
+            Slot::Uninitialized | Slot::Initialized(_) => {
                 self.create_associated_token_account_idempotent_at(account.address(), owner, mint, token_program)
             }
-            Slot::Initialized(token) if token.holds(owner, mint, token_program) => {
-                self.create_associated_token_account_idempotent_at(account.address(), owner, mint, token_program)
-            }
-            Slot::Initialized(_) | Slot::Foreign => Err(BuildError::WrongAccounts),
         }
     }
 

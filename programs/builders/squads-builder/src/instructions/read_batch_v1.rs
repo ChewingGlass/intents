@@ -8,7 +8,7 @@ use intents_builder::Build;
 use crate::batch::Batch;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::review::ReviewV1;
-use crate::squads::{Reader, Settings};
+use crate::squads::{NamedTransaction, Reader, Settings};
 
 #[derive(Accounts)]
 pub struct ReadBatchV1 {
@@ -27,8 +27,7 @@ pub struct ReadBatchV1Args<'a> {
 }
 
 pub(crate) fn handler(ctx: &mut Context<ReadBatchV1>, args: ReadBatchV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <ReadBatchV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let mut build = Build::from_context(ctx, args.bumps)?;
 
     finish(read_batch(&mut build, &ctx.accounts, args.transaction_index), build)
 }
@@ -39,7 +38,8 @@ pub(crate) fn handler(ctx: &mut Context<ReadBatchV1>, args: ReadBatchV1Args<'_>)
 fn read_batch(build: &mut Build<'_>, accounts: &ReadBatchV1, transaction_index: u64) -> core::result::Result<(), Stop> {
     let data = accounts.batch.data()?;
     let batch = Batch::read(&data)?;
-    batch.require(accounts.multisig.address(), transaction_index)?;
+    let named = NamedTransaction { multisig: accounts.multisig.address(), index: transaction_index };
+    named.require(batch.multisig, batch.index)?;
 
     let review = accounts.review.data_created();
     let reviewed = review.map_or(Ok(0), |review| Reader::fields(&review).u32())?;

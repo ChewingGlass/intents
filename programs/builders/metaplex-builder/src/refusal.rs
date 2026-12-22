@@ -1,6 +1,7 @@
 //! The refusals of the builder.
 
 pub use intents_builder::refusal::finish;
+use intents_builder::refusal::{refused, RefusalText};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -8,15 +9,9 @@ pub enum Refusal {
 }
 
 impl intents_builder::refusal::Refusal for Refusal {
-    fn code(self) -> &'static str {
+    fn text(self) -> RefusalText {
         match self {
-            Self::NotACoreAsset => "notACoreAsset",
-        }
-    }
-
-    fn message(self) -> &'static str {
-        match self {
-            Self::NotACoreAsset => "the account is not a Core asset",
+            Self::NotACoreAsset => refused("notACoreAsset", "the account is not a Core asset"),
         }
     }
 }
@@ -30,9 +25,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_codes_and_messages_are_pinned() {
-        let refusal = Refusal::NotACoreAsset;
-
-        assert_eq!((refusal.code(), refusal.message()), ("notACoreAsset", "the account is not a Core asset"));
+    fn the_codes_are_pinned() {
+        assert_eq!(Refusal::NotACoreAsset.text().code, "notACoreAsset");
     }
 }
