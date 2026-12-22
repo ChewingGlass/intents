@@ -82,7 +82,7 @@ pub(super) fn vote_on_release(
 
 /// The release's nested block, with both hashes in its message.
 fn release_text(_setup: &Setup, intents: &ReleaseIntents) -> String {
-    format!("\n  chewing.glass/bpf.program.release@2.1.0\n  {}\n", intents.release.release_text())
+    format!("\n  chewing.glass/bpf.program.release@2.2.0\n  {}\n", intents.release.release_text())
 }
 
 #[test]
