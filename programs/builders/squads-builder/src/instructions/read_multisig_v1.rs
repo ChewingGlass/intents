@@ -21,7 +21,7 @@ pub struct ReadMultisigV1Args<'a> {
 
 pub(crate) fn handler(ctx: &mut Context<ReadMultisigV1>, args: ReadMultisigV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <ReadMultisigV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+    let mut build = Build::new(ctx.program_id, <ReadMultisigV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
     let multisig = ctx.accounts.multisig.account();
 
     finish(read_multisig(&mut build, multisig.address(), &multisig.try_borrow()?), build)

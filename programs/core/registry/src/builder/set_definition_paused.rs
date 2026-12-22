@@ -3,7 +3,6 @@
 //! `begin_inner_intent` refuse every intent that uses it, nested ones too.
 
 use anchor_lang::prelude::*;
-use anchor_lang::InstructionData;
 use intents_builder::Build;
 
 use crate::builder::accounts::{push_instruction, Located, REGISTRY};
@@ -23,7 +22,7 @@ pub fn set_paused(
     let located = Located::find(build, &id)?;
 
     build.output_bytes(kind_text(located.kind).as_bytes())?;
-    let accounts = located.set_definition_paused(config, authority);
+    let accounts = located.set_definition_paused(&config, authority);
 
-    push_instruction(build, &accounts, &crate::instruction::SetDefinitionPaused { paused: change.paused }.data())
+    push_instruction(build, &accounts, &crate::instruction::SetDefinitionPaused { paused: change.paused })
 }

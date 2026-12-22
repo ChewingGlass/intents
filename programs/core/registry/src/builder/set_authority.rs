@@ -4,8 +4,7 @@
 //! follows the organization authority, and the message says so.
 
 use anchor_lang::prelude::*;
-use anchor_lang::InstructionData;
-use intents_builder::Build;
+use intents_builder::{Build, Meta};
 
 use crate::builder::accounts::{organization_address, push_instruction, Located, Organization};
 use crate::builder::document_id::{organization_name, DocumentId};
@@ -47,9 +46,9 @@ fn set_organization_authority(
     build.output_bytes(b"organization")?;
     build.output_bytes(address_text(&organization.authority()?).as_bytes())?;
     build.output_bytes(address_text(&new_authority).as_bytes())?;
-    let accounts = crate::accounts::SetOrganizationAuthority { organization: address, authority: *authority };
+    let accounts = [Meta::writable(&address), Meta::signer(authority)];
 
-    push_instruction(build, &accounts, &crate::instruction::SetOrganizationAuthority { new_authority }.data())
+    push_instruction(build, &accounts, &crate::instruction::SetOrganizationAuthority { new_authority })
 }
 
 /// The approve role exists only on an interface, and `update_approvals` refuses another kind.
@@ -77,12 +76,12 @@ fn set_index_authority(
         IndexRole::Update => {
             let accounts = located.update_index(authority, None);
             let update = IndexUpdate::SetUpdateAuthority(new_authority);
-            push_instruction(build, &accounts, &crate::instruction::UpdateIndex { update }.data())
+            push_instruction(build, &accounts, &crate::instruction::UpdateIndex { update })
         }
         IndexRole::Approve => {
             let accounts = located.index.update_approvals(authority, located.organization.address());
             let update = ApprovalUpdate::SetApproveAuthority(new_authority);
-            push_instruction(build, &accounts, &crate::instruction::UpdateApprovals { update }.data())
+            push_instruction(build, &accounts, &crate::instruction::UpdateApprovals { update })
         }
     }
 }

@@ -66,7 +66,7 @@ pub struct StepArgs<'a> {
 pub fn execute(ctx: &mut Context<Execute>, args: ExecuteArgs<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
 
-    verify::execute(&ctx.accounts, &remaining, &args)
+    verify::execute(&ctx.accounts, remaining, &args)
 }
 
 #[cfg(test)]

@@ -23,7 +23,7 @@ pub struct QuoteCollectFeesV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<QuoteCollectFeesV1>, args: QuoteCollectFeesV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build =
-        Build::new(ctx.program_id, <QuoteCollectFeesV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+        Build::new(ctx.program_id, <QuoteCollectFeesV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
     finish(quote(&mut build, &ctx.accounts), build)
 }

@@ -2,7 +2,6 @@
 //! head of its document. The message names the head that it replaces.
 
 use anchor_lang::prelude::*;
-use anchor_lang::InstructionData;
 use intents_builder::Build;
 
 use crate::builder::accounts::{push_instruction, Located};
@@ -32,5 +31,5 @@ pub fn set_head(
     let accounts = located.update_index(authority, None);
     let update = IndexUpdate::SetHead(version_args(&version));
 
-    push_instruction(build, &accounts, &crate::instruction::UpdateIndex { update }.data())
+    push_instruction(build, &accounts, &crate::instruction::UpdateIndex { update })
 }

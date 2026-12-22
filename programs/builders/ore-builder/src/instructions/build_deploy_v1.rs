@@ -51,7 +51,7 @@ struct DeployPlan {
 
 pub(crate) fn handler(ctx: &mut Context<BuildDeployV1>, args: BuildDeployV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildDeployV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+    let mut build = Build::new(ctx.program_id, <BuildDeployV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
     let accounts = &ctx.accounts;
     let slot = Clock::get()?.slot;
     let miner_rent = Rent::get()?.try_minimum_balance(MINER_LEN)?;

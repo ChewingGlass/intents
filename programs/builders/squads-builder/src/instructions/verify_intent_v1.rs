@@ -75,7 +75,7 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
     let remaining = ctx.remaining_accounts();
     let own = [ctx.accounts.transaction.account(), ctx.accounts.binding.account(), ctx.accounts.registry.account()];
     let addresses: Vec<SpecAddress> =
-        own.into_iter().chain(&remaining).map(|view| SpecAddress(view.address().to_bytes())).collect();
+        own.into_iter().chain(remaining).map(|view| SpecAddress(view.address().to_bytes())).collect();
     let expanded = ExpandedCheck::read_argument(args.check, &addresses).map_err(|_| VerifyError::BadData)?;
     let args = expanded.check().map_err(|_| VerifyError::BadData)?;
     let (tables, rest) = remaining.split_at_checked(usize::from(args.tables)).ok_or(VerifyError::WrongAccount)?;
@@ -106,7 +106,7 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
     let payers = rest.get(..2).ok_or(VerifyError::WrongAccount)?;
     require!(payers.iter().all(|payer| payer.address().as_array() == &vault.0), VerifyError::NotTheVault);
 
-    sweep(&ephemeral_signers, &vault, &remaining)?;
+    sweep(&ephemeral_signers, &vault, remaining)?;
 
     let scratch = rest.get(SCRATCH).ok_or(VerifyError::WrongAccount)?;
     require!(scratch.address().as_array() == &binding.0, VerifyError::WrongAccount);

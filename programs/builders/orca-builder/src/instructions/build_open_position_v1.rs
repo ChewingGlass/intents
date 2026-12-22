@@ -56,7 +56,7 @@ pub struct BuildOpenPositionV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<BuildOpenPositionV1>, args: BuildOpenPositionV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build =
-        Build::new(ctx.program_id, <BuildOpenPositionV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+        Build::new(ctx.program_id, <BuildOpenPositionV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
     #[allow(clippy::disallowed_methods, reason = "the owner's lamports pay for SOL that the build wraps")]
     let owner_lamports = ctx.accounts.owner.account().lamports();

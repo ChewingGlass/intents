@@ -26,7 +26,7 @@ pub struct ReadPositionV1Args<'a> {
 
 pub(crate) fn handler(ctx: &mut Context<ReadPositionV1>, args: ReadPositionV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <ReadPositionV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+    let mut build = Build::new(ctx.program_id, <ReadPositionV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
     finish(read_position(&mut build, &ctx.accounts), build)
 }

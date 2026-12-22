@@ -30,7 +30,7 @@ pub struct BuildCollectFeesV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<BuildCollectFeesV1>, args: BuildCollectFeesV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build =
-        Build::new(ctx.program_id, <BuildCollectFeesV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+        Build::new(ctx.program_id, <BuildCollectFeesV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
     #[allow(clippy::disallowed_methods, reason = "the owner's lamports fund a wrapped SOL account until its close")]
     let owner_lamports = ctx.accounts.owner.account().lamports();

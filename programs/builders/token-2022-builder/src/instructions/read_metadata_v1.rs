@@ -31,7 +31,7 @@ struct Texts<'a> {
 
 pub(crate) fn handler(ctx: &mut Context<ReadMetadataV1>, args: ReadMetadataV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <ReadMetadataV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+    let mut build = Build::new(ctx.program_id, <ReadMetadataV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
     let data = ctx.accounts.mint.account().try_borrow()?;
     let mint = Mint::new(&data).map_err(|_| ProgramError::InvalidAccountData)?;
     let extension = mint.extensions().find(kind::TOKEN_METADATA).map_err(|_| ProgramError::InvalidAccountData)?;

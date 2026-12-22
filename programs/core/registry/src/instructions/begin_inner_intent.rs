@@ -58,7 +58,7 @@ pub struct BeginInnerIntentArgs<'a> {
 pub fn begin_inner_intent(ctx: &mut Context<BeginInnerIntent>, args: BeginInnerIntentArgs<'_>) -> Result<()> {
     let passed = ctx.remaining_accounts();
 
-    verify::begin_inner_intent(&ctx.accounts, &passed, args)
+    verify::begin_inner_intent(&ctx.accounts, passed, args)
 }
 
 #[cfg(test)]

@@ -28,7 +28,7 @@ pub enum BundleForm {
 pub fn check_render_v1(ctx: &mut Context<CheckRender>, args: CheckRenderArgs<'_>) -> Result<()> {
     let passed = ctx.remaining_accounts();
 
-    verify::check_render(&passed, &args)
+    verify::check_render(passed, &args)
 }
 
 #[cfg(test)]

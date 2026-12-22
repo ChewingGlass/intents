@@ -35,7 +35,7 @@ pub struct SetScopeDefaultsArgs {
 
 pub fn set_scope_defaults(ctx: &mut Context<SetScopeDefaults>, args: SetScopeDefaultsArgs) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut entries = compile_entries(&args.entries, &remaining)?;
+    let mut entries = compile_entries(&args.entries, remaining)?;
     let header = ScopeDefaultsHeader {
         version: SCOPE_DEFAULTS_VERSION,
         reserved: Reserved::ZERO,

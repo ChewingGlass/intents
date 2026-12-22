@@ -33,13 +33,13 @@ pub fn verify<P: VerifierProgram, A: VerifyAccountsStruct>(ctx: &mut Context<A>)
     let sysvar = accounts.instructions.try_borrow()?;
     let transaction = Transaction::read(&sysvar)?;
     let data = VerifyData::read(own_data(&transaction, &P::ID, 0)?)?;
-    let held = held_signature::<P>(&data, &remaining);
+    let held = held_signature::<P>(&data, remaining);
     let args = data.args(held.inline_len())?;
     let signed = SignedRequest { envelope: args.envelope, signature: args.signature, held };
 
     match args.request {
-        Request::Intent(request) => intent::verify::<P>(&accounts, &remaining, &transaction, request, signed),
-        Request::Cancel { relay_text } => cancel::verify::<P>(&accounts, &remaining, &transaction, relay_text, signed),
+        Request::Intent(request) => intent::verify::<P>(&accounts, remaining, &transaction, request, signed),
+        Request::Cancel { relay_text } => cancel::verify::<P>(&accounts, remaining, &transaction, relay_text, signed),
     }
 }
 

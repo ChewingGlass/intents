@@ -208,7 +208,7 @@ pub struct BuildAdminV1Args<'a> {
 pub fn build_admin_v1(ctx: &mut Context<BuildAdminV1>, args: BuildAdminV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let header_size = <BuildAdminV1 as TryAccounts>::HEADER_SIZE;
-    let mut build = Build::new(ctx.program_id, header_size, &remaining, args.bumps)?;
+    let mut build = Build::new(ctx.program_id, header_size, remaining, args.bumps)?;
     let authority = ctx.accounts.authority.address();
 
     let built = match &args.change {

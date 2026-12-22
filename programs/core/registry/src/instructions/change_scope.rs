@@ -84,7 +84,7 @@ pub fn scope_create(ctx: &mut Context<CreateScope>, args: CreateScopeArgs) -> Re
     let lock = ScopeLock::try_from(args.lock).map_err(|_| RegistryError::InvalidScope)?;
     require!(args.authority != Address::default(), RegistryError::WrongAuthority);
     let remaining = ctx.remaining_accounts();
-    let mut entries = compile_entries(&args.entries, &remaining)?;
+    let mut entries = compile_entries(&args.entries, remaining)?;
     let creator = ctx.accounts.creator.account();
     let header = ScopeHeader {
         version: SCOPE_VERSION,
@@ -110,7 +110,7 @@ pub fn scope_create(ctx: &mut Context<CreateScope>, args: CreateScopeArgs) -> Re
 
 pub fn scope_widen(ctx: &mut Context<LoosenScope>, args: Vec<ScopeEntryArgs>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let added = compile_entries(&args, &remaining)?;
+    let added = compile_entries(&args, remaining)?;
     let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
     require!(edit.lock()? == ScopeLock::Editable, RegistryError::ScopeLocked);
     edit.entries.extend_from_slice(&added);
@@ -135,7 +135,7 @@ pub fn scope_narrow(ctx: &mut Context<ChangeScope>, args: NarrowScopeArgs) -> Re
 
     for change in args.replace {
         let old = edit.remove(&change.entry_hash)?;
-        let new = compile_entry(&change.new_entry, &remaining)?;
+        let new = compile_entry(&change.new_entry, remaining)?;
         require!(old.key == new.key && scope::tightens(limits(&old)?, limits(&new)?)?, RegistryError::ScopeLocked);
         replacements.push(new);
     }

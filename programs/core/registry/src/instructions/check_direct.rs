@@ -34,5 +34,5 @@ pub struct DirectArgs<'a> {
 pub fn check_direct_v1(ctx: &mut Context<CheckDirect>, args: CheckDirectArgs<'_>) -> Result<()> {
     let passed = ctx.remaining_accounts();
 
-    verify::check_direct(&passed, &args)
+    verify::check_direct(passed, &args)
 }

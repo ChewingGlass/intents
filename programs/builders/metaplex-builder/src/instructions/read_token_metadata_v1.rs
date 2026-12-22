@@ -42,7 +42,7 @@ struct Texts<'a> {
 pub(crate) fn handler(ctx: &mut Context<ReadTokenMetadataV1>, args: ReadTokenMetadataV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build =
-        Build::new(ctx.program_id, <ReadTokenMetadataV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+        Build::new(ctx.program_id, <ReadTokenMetadataV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
     let mint = ctx.accounts.mint.account();
     let mint_data = mint.try_borrow()?;
     let metadata = ctx.accounts.metadata.account();

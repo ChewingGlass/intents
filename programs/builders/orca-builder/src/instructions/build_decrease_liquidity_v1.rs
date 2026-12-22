@@ -35,7 +35,7 @@ pub(crate) fn handler(
 ) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build =
-        Build::new(ctx.program_id, <BuildDecreaseLiquidityV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+        Build::new(ctx.program_id, <BuildDecreaseLiquidityV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
     #[allow(clippy::disallowed_methods, reason = "the owner's lamports fund a wrapped SOL account until its close")]
     let owner_lamports = ctx.accounts.owner.account().lamports();

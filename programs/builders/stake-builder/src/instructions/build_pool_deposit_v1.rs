@@ -64,7 +64,7 @@ pub struct BuildPoolDepositV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<BuildPoolDepositV1>, args: BuildPoolDepositV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build =
-        Build::new(ctx.program_id, <BuildPoolDepositV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+        Build::new(ctx.program_id, <BuildPoolDepositV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
     let owner = *ctx.accounts.owner.address();
     let pool = ctx.accounts.pool.account();
     let validator_list = ctx.accounts.validator_list.account();

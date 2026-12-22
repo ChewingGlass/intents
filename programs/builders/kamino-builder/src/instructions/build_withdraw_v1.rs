@@ -36,7 +36,7 @@ pub struct BuildWithdrawV1Args<'a> {
 
 pub(crate) fn handler(ctx: &mut Context<BuildVaultV1>, args: BuildWithdrawV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildVaultV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+    let mut build = Build::new(ctx.program_id, <BuildVaultV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
     finish(build_withdrawal(&mut build, &ctx.accounts.views(), args.shares, args.min_amount), build)
 }

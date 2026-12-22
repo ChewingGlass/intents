@@ -17,5 +17,5 @@ pub struct EndIntent {
 pub fn end_intent(ctx: &mut Context<EndIntent>) -> Result<()> {
     let passed = ctx.remaining_accounts();
 
-    verify::end_intent(ctx.accounts.payer.account(), &ctx.accounts.scratch, &passed)
+    verify::end_intent(ctx.accounts.payer.account(), &ctx.accounts.scratch, passed)
 }

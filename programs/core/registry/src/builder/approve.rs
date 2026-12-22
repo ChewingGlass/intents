@@ -5,9 +5,8 @@
 //! approved after the change.
 
 use anchor_lang::prelude::*;
-use anchor_lang::InstructionData;
 use intents_builder::programs::SYSTEM;
-use intents_builder::{Build, RENT_PAYER};
+use intents_builder::{Build, Meta};
 use intents_spec::wire::DocumentKind;
 
 use crate::builder::accounts::{index_address, organization_address, push_instruction, IndexAccount};
@@ -35,16 +34,16 @@ pub fn approve(
     build
         .output_bytes(later_versions_text(approval.interface.index()?.header.approve_new_versions.get()).as_bytes())?;
 
-    let accounts = crate::accounts::Approve {
-        payer: RENT_PAYER,
-        authority: *authority,
-        organization: approval.organization,
-        interface_index: *approval.interface.address(),
-        implementation_index: *approval.implementation.address(),
-        system_program: SYSTEM,
-    };
+    let accounts = [
+        Meta::rent_payer(),
+        Meta::signer(authority),
+        Meta::readonly(&approval.organization),
+        Meta::writable(approval.interface.address()),
+        Meta::writable(approval.implementation.address()),
+        Meta::readonly(&SYSTEM),
+    ];
 
-    push_instruction(build, &accounts, &crate::instruction::Approve { args: version_args(&version) }.data())
+    push_instruction(build, &accounts, &crate::instruction::Approve { args: version_args(&version) })
 }
 
 /// The interface's organization, which resolves its approve authority, and the two indexes.

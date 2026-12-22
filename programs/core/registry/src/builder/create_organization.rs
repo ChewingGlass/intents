@@ -7,8 +7,8 @@
 //! transfer to the address cannot block the name.
 
 use anchor_lang::prelude::*;
-use anchor_lang::InstructionData;
-use intents_builder::{Build, RENT_PAYER};
+use intents_builder::programs::SYSTEM;
+use intents_builder::{Build, Meta};
 
 use crate::builder::accounts::{organization_address, push_instruction, REGISTRY};
 use crate::builder::refusal::{Refusal, Stop};
@@ -26,18 +26,18 @@ pub fn create_organization(
     let config = build.program_address(&[CONFIG_SEED], &REGISTRY)?;
     let organization = organization_address(build, change.name)?;
 
-    let accounts = crate::accounts::CreateOrganization {
-        payer: RENT_PAYER,
-        creator: *creator,
-        config,
-        organization,
-        system_program: anchor_lang::system_program::ID,
-    };
+    let accounts = [
+        Meta::rent_payer(),
+        Meta::signer(creator),
+        Meta::readonly(&config),
+        Meta::writable(&organization),
+        Meta::readonly(&SYSTEM),
+    ];
     let args = CreateOrganizationArgs {
         name_hash: anchor_lang::sha256(change.name),
         name: change.name,
         authority: change.organization_authority,
     };
 
-    push_instruction(build, &accounts, &crate::instruction::CreateOrganization { args }.data())
+    push_instruction(build, &accounts, &crate::instruction::CreateOrganization { args })
 }

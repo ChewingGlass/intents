@@ -7,8 +7,8 @@
 //! of the lists, and each label.
 
 use anchor_lang::prelude::*;
-use anchor_lang::InstructionData;
-use intents_builder::{Build, RENT_PAYER};
+use intents_builder::programs::SYSTEM;
+use intents_builder::{Build, Meta};
 use intents_spec::registry::labels::LABELS_SEED;
 
 use crate::builder::accounts::{organization_address, push_instruction, REGISTRY};
@@ -40,13 +40,13 @@ pub fn add_labels(
     change: &LabelsAdditionV1<'_>,
 ) -> core::result::Result<(), Stop> {
     let list = OwnedList::derive(build, change.organization, change.list)?;
-    let accounts = crate::accounts::AddLabels {
-        payer: RENT_PAYER,
-        authority: *authority,
-        owner: list.organization,
-        labels: list.labels,
-        system_program: anchor_lang::system_program::ID,
-    };
+    let accounts = [
+        Meta::rent_payer(),
+        Meta::signer(authority),
+        Meta::readonly(&list.organization),
+        Meta::writable(&list.labels),
+        Meta::readonly(&SYSTEM),
+    ];
     let args = ChangeLabelsArgs {
         name_hash: list.name_hash,
         addresses: change.addresses.clone(),
@@ -54,7 +54,7 @@ pub fn add_labels(
         kinds: change.kinds.clone(),
     };
 
-    push_instruction(build, &accounts, &crate::instruction::AddLabels { args }.data())
+    push_instruction(build, &accounts, &crate::instruction::AddLabels { args })
 }
 
 pub fn remove_labels(
@@ -63,13 +63,13 @@ pub fn remove_labels(
     change: &LabelsRemovalV1<'_>,
 ) -> core::result::Result<(), Stop> {
     let list = OwnedList::derive(build, change.organization, change.list)?;
-    let accounts = crate::accounts::RemoveLabels {
-        recipient: *authority,
-        authority: *authority,
-        owner: list.organization,
-        labels: list.labels,
-    };
+    let accounts = [
+        Meta::writable(authority),
+        Meta::signer(authority),
+        Meta::readonly(&list.organization),
+        Meta::writable(&list.labels),
+    ];
     let args = RemoveLabelsArgs { name_hash: list.name_hash, addresses: change.addresses.clone() };
 
-    push_instruction(build, &accounts, &crate::instruction::RemoveLabels { args }.data())
+    push_instruction(build, &accounts, &crate::instruction::RemoveLabels { args })
 }

@@ -49,7 +49,7 @@ pub struct BuildStakeDepositV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<BuildStakeDepositV1>, args: BuildStakeDepositV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build =
-        Build::new(ctx.program_id, <BuildStakeDepositV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+        Build::new(ctx.program_id, <BuildStakeDepositV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
     let accounts = &ctx.accounts;
 
     let held = token_account_amount(&accounts.owner_ore, accounts.owner.address(), &ORE_MINT, &TOKEN)?;

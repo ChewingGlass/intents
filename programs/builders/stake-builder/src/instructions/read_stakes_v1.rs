@@ -35,7 +35,7 @@ pub struct ReadStakesV1Args<'a> {
 
 pub(crate) fn handler(ctx: &mut Context<ReadStakesV1>, args: ReadStakesV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <ReadStakesV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+    let mut build = Build::new(ctx.program_id, <ReadStakesV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
     let owner = *ctx.accounts.owner.address();
 
     finish(read_stakes(&mut build, &owner), build)

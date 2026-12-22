@@ -3,7 +3,6 @@
 //! version cannot be published again. The rent goes to the authority.
 
 use anchor_lang::prelude::*;
-use anchor_lang::InstructionData;
 use intents_builder::Build;
 
 use crate::builder::accounts::{push_instruction, version_address, Located};
@@ -26,5 +25,5 @@ pub fn remove(
     build.output_bytes(kind_text(located.kind).as_bytes())?;
     let accounts = located.remove(authority, version_account);
 
-    push_instruction(build, &accounts, &crate::instruction::Remove { args: version_args(&version) }.data())
+    push_instruction(build, &accounts, &crate::instruction::Remove { args: version_args(&version) })
 }

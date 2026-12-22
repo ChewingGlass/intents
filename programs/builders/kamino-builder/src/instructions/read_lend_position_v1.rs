@@ -32,7 +32,7 @@ pub struct ReadLendPositionV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<ReadLendPositionV1>, args: ReadLendPositionV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build =
-        Build::new(ctx.program_id, <ReadLendPositionV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+        Build::new(ctx.program_id, <ReadLendPositionV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
     let accounts = &ctx.accounts;
 
     finish(read_position(&mut build, accounts.reserve.account(), accounts.owner_share_account.account()), build)

@@ -55,8 +55,8 @@ pub struct BuildProposeV1Args<'a> {
 
 pub(crate) fn handler(ctx: &mut Context<BuildProposeV1>, args: BuildProposeV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildProposeV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
-    let proposal = Proposed { accounts: &ctx.accounts, remaining: &remaining, args: &args };
+    let mut build = Build::new(ctx.program_id, <BuildProposeV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
+    let proposal = Proposed { accounts: &ctx.accounts, remaining, args: &args };
 
     finish(proposal.build(&mut build), build)
 }

@@ -4,7 +4,6 @@
 //! replacement is a document of the same kind, and for an implementation, of the same interface.
 
 use anchor_lang::prelude::*;
-use anchor_lang::InstructionData;
 use intents_builder::Build;
 use intents_render::utc_time;
 
@@ -41,7 +40,7 @@ pub fn set_deprecation(
 
     let update = IndexUpdate::SetDeprecation(deprecation);
 
-    push_instruction(build, &accounts, &crate::instruction::UpdateIndex { update }.data())
+    push_instruction(build, &accounts, &crate::instruction::UpdateIndex { update })
 }
 
 /// The replacement's index, of the located document's kind. `update_index` checks its kind and its

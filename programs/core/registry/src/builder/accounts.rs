@@ -2,16 +2,14 @@
 //! the organization and the index at those addresses. The planner passes an empty account where none
 //! exists, so an account that the registry does not own reads as absent.
 
-use alloc::vec::Vec;
-
 use crate::state::index::{Index, VersionIndexV1};
 use crate::state::organization::OrganizationV1;
 use crate::state::version::version_id;
 use crate::state::wire::SemverV1;
 use crate::state::{owned_data, INDEX_SEED, ORGANIZATION_SEED};
-use anchor_lang::prelude::Address;
-use anchor_lang::{Discriminator, ToAccountMetas};
-use intents_builder::{Build, Meta, RENT_PAYER};
+use anchor_lang::prelude::{Address, ProgramError};
+use anchor_lang::{wincode, AnchorSerialize, Discriminator, BORSH_CONFIG};
+use intents_builder::{Build, Meta};
 use intents_spec::account_fixed;
 use intents_spec::wire::DocumentKind;
 use pinocchio::account::{AccountView, Ref};
@@ -50,30 +48,22 @@ pub fn version_address(
     Ok(build.program_address(&seeds, &REGISTRY)?)
 }
 
-/// Adds a registry instruction with the accounts and the data that the registry's own Anchor types
-/// give, so a change to a registry instruction fails this builder's compile.
-pub fn push_instruction(build: &mut Build<'_>, accounts: &impl ToAccountMetas, data: &[u8]) -> Result<(), Stop> {
-    push_instruction_with(build, accounts, &[], data)
+/// Adds a registry instruction. Its data comes from the registry's own argument type, so a change
+/// to the arguments fails this builder's compile.
+pub fn push_instruction<I: Discriminator + AnchorSerialize>(
+    build: &mut Build<'_>,
+    accounts: &[Meta],
+    instruction: &I,
+) -> Result<(), Stop> {
+    let arguments = wincode::config::serialize(instruction, BORSH_CONFIG).map_err(|_| ProgramError::BorshIoError)?;
+    let data = [I::DISCRIMINATOR, &arguments].concat();
+
+    Ok(build.instruction(&REGISTRY, accounts, &data)?)
 }
 
-/// [`push_instruction`] with `remaining` after the instruction's own accounts, read-only.
-pub fn push_instruction_with(
-    build: &mut Build<'_>,
-    accounts: &impl ToAccountMetas,
-    remaining: &[Address],
-    data: &[u8],
-) -> Result<(), Stop> {
-    let metas: Vec<Meta> = accounts
-        .to_account_metas(None)
-        .iter()
-        .map(|meta| match meta.pubkey == RENT_PAYER {
-            true => Meta::rent_payer(),
-            false => Meta::new(&meta.pubkey, meta.is_signer, meta.is_writable),
-        })
-        .chain(remaining.iter().map(Meta::readonly))
-        .collect();
-
-    Ok(build.instruction(&REGISTRY, &metas, data)?)
+/// An optional account of an Anchor instruction. The program's own address stands for an absent one.
+pub fn optional(address: Option<Address>, meta: fn(&Address) -> Meta) -> Meta {
+    address.as_ref().map_or_else(|| Meta::readonly(&REGISTRY), meta)
 }
 
 pub struct Organization<'a> {
@@ -130,8 +120,8 @@ impl<'a> IndexAccount<'a> {
     }
 
     /// The accounts of `update_approvals` on this index of `organization`.
-    pub fn update_approvals(&self, authority: &Address, organization: &Address) -> crate::accounts::UpdateApprovals {
-        crate::accounts::UpdateApprovals { authority: *authority, organization: *organization, index: *self.address() }
+    pub fn update_approvals(&self, authority: &Address, organization: &Address) -> [Meta; 3] {
+        [Meta::signer(authority), Meta::readonly(organization), Meta::writable(self.address())]
     }
 }
 
@@ -165,33 +155,29 @@ impl<'a> Located<'a> {
     }
 
     /// The accounts of `update_index` on the located index.
-    pub fn update_index(&self, authority: &Address, replacement: Option<Address>) -> crate::accounts::UpdateIndex {
-        crate::accounts::UpdateIndex {
-            authority: *authority,
-            organization: *self.organization.address(),
-            index: *self.index.address(),
-            replacement,
-        }
+    pub fn update_index(&self, authority: &Address, replacement: Option<Address>) -> [Meta; 4] {
+        [
+            Meta::signer(authority),
+            Meta::readonly(self.organization.address()),
+            Meta::writable(self.index.address()),
+            optional(replacement, Meta::readonly),
+        ]
     }
 
     /// The accounts of `remove` of the located index's `version` account. The rent goes to the
     /// authority.
-    pub fn remove(&self, authority: &Address, version: Address) -> crate::accounts::Remove {
-        crate::accounts::Remove {
-            authority: *authority,
-            organization: *self.organization.address(),
-            index: *self.index.address(),
-            version,
-            recipient: *authority,
-        }
+    pub fn remove(&self, authority: &Address, version: Address) -> [Meta; 5] {
+        [
+            Meta::signer(authority),
+            Meta::readonly(self.organization.address()),
+            Meta::writable(self.index.address()),
+            Meta::writable(&version),
+            Meta::writable(authority),
+        ]
     }
 
     /// The accounts of `set_definition_paused` on the located index.
-    pub fn set_definition_paused(
-        &self,
-        config: Address,
-        pause_authority: &Address,
-    ) -> crate::accounts::SetDefinitionPaused {
-        crate::accounts::SetDefinitionPaused { config, pause_authority: *pause_authority, index: *self.index.address() }
+    pub fn set_definition_paused(&self, config: &Address, pause_authority: &Address) -> [Meta; 3] {
+        [Meta::readonly(config), Meta::signer(pause_authority), Meta::writable(self.index.address())]
     }
 }

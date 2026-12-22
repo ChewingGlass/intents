@@ -4,8 +4,7 @@
 //! no version stays approved, and the rent of its place in the list goes to the authority.
 
 use anchor_lang::prelude::*;
-use anchor_lang::InstructionData;
-use intents_builder::Build;
+use intents_builder::{Build, Meta};
 
 use crate::builder::accounts::push_instruction;
 use crate::builder::approve::Approval;
@@ -25,18 +24,18 @@ pub fn unapprove(
 
     let implementation = approval.implementation.index()?;
 
-    let accounts = crate::accounts::Unapprove {
-        authority: *authority,
-        organization: approval.organization,
-        interface_index: *approval.interface.address(),
-        implementation_index: *approval.implementation.address(),
-        recipient: *authority,
-    };
+    let accounts = [
+        Meta::signer(authority),
+        Meta::readonly(&approval.organization),
+        Meta::writable(approval.interface.address()),
+        Meta::writable(approval.implementation.address()),
+        Meta::writable(authority),
+    ];
 
     let Some(version) = implementation_id.version else {
         build.output_bytes(approved_text(&implementation, false, |_, approved| approved).as_bytes())?;
 
-        return push_instruction(build, &accounts, &crate::instruction::Unapprove { version: None }.data());
+        return push_instruction(build, &accounts, &crate::instruction::Unapprove { version: None });
     };
 
     let entry = implementation.live_entry(&version).map_err(|_| Refusal::VersionNotLive)?;
@@ -50,7 +49,7 @@ pub fn unapprove(
     let approved =
         approved_text(&implementation, true, |entry_version, approved| approved && *entry_version != version);
     build.output_bytes(approved.as_bytes())?;
-    let data = crate::instruction::Unapprove { version: Some(version_args(&version)) }.data();
+    let instruction = crate::instruction::Unapprove { version: Some(version_args(&version)) };
 
-    push_instruction(build, &accounts, &data)
+    push_instruction(build, &accounts, &instruction)
 }

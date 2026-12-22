@@ -35,7 +35,7 @@ struct Withdrawal {
 
 pub(crate) fn handler(ctx: &mut Context<BuildReserveV1>, args: BuildLendWithdrawV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildReserveV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+    let mut build = Build::new(ctx.program_id, <BuildReserveV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
     #[allow(clippy::disallowed_methods, reason = "the owner's lamports pay for SOL that the build wraps")]
     let withdrawal = Withdrawal {
         shares: args.shares,

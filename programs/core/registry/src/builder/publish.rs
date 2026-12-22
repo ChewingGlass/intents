@@ -18,14 +18,16 @@ use crate::state::wire::SemverV1;
 use crate::state::{owned_data, stored_version, ProgramHasher};
 use crate::PublicationV1;
 use anchor_lang::prelude::*;
-use anchor_lang::{Discriminator, InstructionData};
+use anchor_lang::Discriminator;
 use intents_builder::programs::SYSTEM;
-use intents_builder::{Build, RENT_PAYER};
+use intents_builder::{Build, Meta};
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
 use intents_spec::{Circuit, DocumentName, Implementation, Interface};
 use pinocchio::account::AccountView;
 
-use crate::builder::accounts::{index_address, push_instruction, version_address, IndexAccount, Organization};
+use crate::builder::accounts::{
+    index_address, optional, push_instruction, version_address, IndexAccount, Organization,
+};
 use crate::builder::refusal::{Refusal, Stop};
 use crate::builder::text::{id_text, kind_text, version_text};
 
@@ -49,22 +51,22 @@ pub fn publish(build: &mut Build<'_>, authority: &Address, change: &PublicationV
     build.output_bytes(&document_hash)?;
     build.output_bytes(target.effects(&document)?.as_bytes())?;
 
-    let publication = crate::accounts::Publish {
-        payer: RENT_PAYER,
-        authority: *authority,
-        organization: *target.organization.address(),
-        index: target.index_address,
-        buffer: change.buffer,
-        buffer_writer: writer,
-        version: target.version_address,
-        interface_index: target.interface.as_ref().map(|interface| *interface.index.address()),
-        interface_version: target.interface.as_ref().map(|interface| interface.version),
-        system_program: SYSTEM,
-        lower_version: neighbours.lower,
-        higher_version: neighbours.higher,
-    };
+    let publication = [
+        Meta::rent_payer(),
+        Meta::signer(authority),
+        Meta::readonly(target.organization.address()),
+        Meta::writable(&target.index_address),
+        Meta::writable(&change.buffer),
+        Meta::writable(&writer),
+        Meta::writable(&target.version_address),
+        optional(target.interface.as_ref().map(|interface| *interface.index.address()), Meta::readonly),
+        optional(target.interface.as_ref().map(|interface| interface.version), Meta::readonly),
+        Meta::readonly(&SYSTEM),
+        optional(neighbours.lower, Meta::readonly),
+        optional(neighbours.higher, Meta::readonly),
+    ];
 
-    push_instruction(build, &publication, &crate::instruction::Publish { document_hash }.data())
+    push_instruction(build, &publication, &crate::instruction::Publish { document_hash })
 }
 
 /// The document in a buffer, read in place. Its name is bound to its id's name hash, which the

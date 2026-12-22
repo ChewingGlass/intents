@@ -3,7 +3,6 @@
 //! applies only to versions published later. The message names the policy that it replaces.
 
 use anchor_lang::prelude::*;
-use anchor_lang::InstructionData;
 use intents_builder::Build;
 use intents_spec::wire::DocumentKind;
 
@@ -31,5 +30,5 @@ pub fn set_policy(
     let accounts = index.update_approvals(authority, &organization);
     let update = ApprovalUpdate::SetApprovalPolicy(change.approve_new_versions);
 
-    push_instruction(build, &accounts, &crate::instruction::UpdateApprovals { update }.data())
+    push_instruction(build, &accounts, &crate::instruction::UpdateApprovals { update })
 }

@@ -41,7 +41,7 @@ pub struct BuildVoteV1Args<'a> {
 
 pub(crate) fn handler(ctx: &mut Context<BuildVoteV1>, vote: Vote, args: BuildVoteV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <BuildVoteV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+    let mut build = Build::new(ctx.program_id, <BuildVoteV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
 
     finish(vote.build(&mut build, &ctx.accounts, args.transaction_index), build)
 }

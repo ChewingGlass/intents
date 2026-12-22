@@ -33,7 +33,7 @@ pub(crate) fn handler(
 ) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build =
-        Build::new(ctx.program_id, <QuoteDecreaseLiquidityV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+        Build::new(ctx.program_id, <QuoteDecreaseLiquidityV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
     let quoted = quote(&mut build, &ctx.accounts, args.share_bps, args.slippage_bps);
 
     finish(quoted, build)
