@@ -2605,7 +2605,7 @@
           {
             "name": "step",
             "docs": [
-              "Positions index the remaining accounts. `supplied` is empty, `chained` is absent and `rent_cap` is zero."
+              "Positions index the remaining accounts. `supplied` is empty and `chained` is absent. The check ignores `rent_cap`."
             ],
             "type": {
               "defined": {

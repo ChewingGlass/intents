@@ -1220,6 +1220,12 @@ does not print it. `execute` measures what the earlier step added and writes tha
 zero before it builds the later step. It refuses a measured amount of zero. The postconditions of the
 earlier step enforce that step's minimum.
 
+A chain does not protect an amount above the minimum. Each `minOut` is fixed when the owner signs. A
+sandwich can take the part of a swap's output above that step's `minOut`. The minimum of a later step
+also stays fixed when the measured input is larger, so a sandwich can take the output of the excess.
+The owner still receives each stated minimum. The amount includes what another holder deposits into
+the same holding during the source step.
+
 A minimum that the later step has for the input, such as an `applies` check, has no amount to read at
 the render. The render skips that check only, and `execute` runs every check with the measured
 amount. So a chain can render and then fail at `execute`.
@@ -1245,9 +1251,10 @@ Nonce: <nonce>
 | Cancel | Who pays | Refused when |
 | :-- | :-- | :-- |
 | Unpaid | The owner's payer pays the network fee | Never. It reads no pause and no scope. |
-| Relayed | Kora pays the network fee. The vault pays the relay fee in one `Passthrough` after `Advance`. | The verifier is paused, or the scope is shared, not `editable`, or guarded (`CancelRelayScope`) |
+| Relayed | Kora pays the network fee. The vault pays the relay fee through an `execute` with no steps, in one `Passthrough` after `Advance`. | The verifier is paused, or the scope's guard refuses the fee |
 
-An owner can stop signed texts during a pause and under a frozen scope with an unpaid cancel.
+A relayed cancel runs under a frozen or a shared scope, because no lock and no entry limits the relay
+fee. During a pause, an owner can stop signed texts with an unpaid cancel.
 `POST /v1/vector-wallets/cancel` builds both kinds. The wallet's "Cancel unsent texts" sends an
 unpaid cancel when the service refuses the relay.
 
@@ -1366,8 +1373,9 @@ the text, the arguments of a direct op, and the signature (`intents_vector_text:
 are an `execute`, a direct op, a cancel and a relayed cancel.
 
 **Pause.** Each verifier has a pause PDA `["pause"]`. The upgrade authority creates it once,
-unpaused. The pause authority only pauses. The pause admin pauses, resumes, and sets a new pause
-authority.
+unpaused. A finalized program has no upgrade authority, so `InitializePause` must run before a
+verifier is finalized. Without the PDA, every intent `Verify` fails. The pause authority only
+pauses. The pause admin pauses, resumes, and sets a new pause authority.
 Every verifier has the same pause authority and pause admin, so the runbook pauses all of them at
 once.
 
@@ -1905,7 +1913,14 @@ guard interface.
 | Circuit breaker | The loss of each mint in a window that decays linearly, as an amount or basis points of the measured starting holdings. A mint without a cap permits zero loss. |
 | Authority changes | An approved delegate counts as a loss of its allowance. An owner or close authority that moves away counts as a loss of the whole balance, and so does an `Assign` of the system wallet. |
 
+The limit is not a hard maximum for a window. The recorded loss decays linearly to zero over one window.
+A wallet can lose the full limit at the start of a window and almost the full limit again before the
+window ends. So up to about twice the limit can leave within the first window, and then the limit for
+each window.
+
 The breaker measures native SOL, SPL Token and Token-2022 holdings, from the 165-byte base layout.
+Wrapped SOL counts as SOL. When another key can close a wrapped SOL account, SOL that moves into the
+account counts as a loss.
 It counts the Vector account's lamports, rent reserve included, because `Close` takes them. Value
 that moves between two accounts of the wallet is no loss. The guard refuses a writable Token-2022
 account that is not a token account. The guard limits only the value that it can measure. A writable account
@@ -2290,8 +2305,9 @@ pub struct VersionIndexV1 {
    the version below or above it in its major is removed, because no document is left to compare it
    with. Each version of a major was thus compared with its neighbours, so all versions of the major,
    live or removed, keep one layout (4.8). Implementations and the limits of scopes rely on that
-   layout, and a removal stops neither. To replace 1.1.0, a publisher publishes 1.1.1 and then removes
-   1.1.0. After a removal with no later version in the major, the next version is a new major.
+   layout, and a removal stops neither. A removed version therefore also blocks a backport directly
+   next to it. With 1.0.0 and 1.2.0 live and 1.1.0 removed, `publish` refuses 1.0.1 and 1.1.1. To
+   replace 1.1.0, a publisher publishes 1.1.1 and then removes 1.1.0. After a removal with no later version in the major, the next version is a new major.
 7. The first version of a name creates its index. Only the organization authority publishes it,
    and the new index's authorities are the organization authority. An implementation's index links
    to the interface index that `publish` checked against its `implements`, and the link never
@@ -3701,6 +3717,7 @@ Production is a separate project with its own design document.
 9. Keep organization creation gated until production governance approves a change and reviews the
    resulting trust for existing scopes.
 10. Vector 2.0 is audited and deployed, and its core is frozen or a fixed version is pinned.
+    `InitializePause` lands for each text verifier before that verifier is finalized (4.7).
 11. The scope and Vector definitions move from `chewing.glass` to `solana.org`, or the mainnet scope
     defaults include `org:chewing.glass`. Otherwise a new mainnet wallet cannot open or edit its
     scope.

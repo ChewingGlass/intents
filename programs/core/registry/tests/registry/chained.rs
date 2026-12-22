@@ -409,6 +409,35 @@ fn a_chain_spends_the_tokens_that_the_source_added() {
     assert_eq!(token_amount(&wallets.svm, &owner), Some(1_000));
 }
 
+/// Another holder deposits 30 while the source step runs. The chain spends the deposit too.
+#[test]
+fn a_deposit_of_another_holder_in_the_source_step_adds_to_the_amount() {
+    let mut wallets = Wallets::new().unwrap();
+    let (token, payer, depositor) = (wallets.token, wallets.payer.pubkey(), Address::new_unique());
+    let account = |owner: &Address| associated_token_account(owner, &token);
+    let [source, owner, to] = [payer, wallets.owner.pubkey(), wallets.to].map(|owner| account(&owner));
+    let deposit = account(&depositor);
+    set_token_account(&mut wallets.svm, &deposit, &token, &depositor, 30).unwrap();
+    delegate(&mut wallets.svm, &deposit, &payer, 30).unwrap();
+
+    let answer = [(source, 70), (deposit, 30)].map(|(from, amount)| token_transfer(&from, &owner, &payer, amount));
+    let sink = wallets.transfer("splToken.transfer", &wallets.owner, &token, 50).unwrap();
+    let plan = wallets.plan(&[&wallets.earn(&token, 50).unwrap(), &sink], vec![answer.to_vec()]).unwrap();
+    wallets.send(&with_chain(&plan, 1, &[AMOUNT_OF_FIRST]).unwrap()).unwrap();
+
+    assert_eq!(token_amount(&wallets.svm, &to), Some(100));
+    assert_eq!(token_amount(&wallets.svm, &owner), Some(1_000));
+}
+
+/// Lets `key` send `allowance` from the token account at `address`.
+fn delegate(svm: &mut LiteSVM, address: &Address, key: &Address, allowance: u64) -> Result<(), Failure> {
+    let mut account = svm.get_account(address).ok_or_else(|| failure("the account is absent".to_owned()))?;
+    account.data.splice(72..108, [&1u32.to_le_bytes(), key.as_ref()].concat());
+    account.data.splice(121..129, allowance.to_le_bytes());
+
+    svm.set_account(*address, account).map_err(|error| failure(format!("{error:?}")))
+}
+
 /// The owner receives SOL before `execute` and in a middle step. Neither is in the amount.
 #[test]
 fn a_transfer_outside_the_source_step_adds_nothing() {

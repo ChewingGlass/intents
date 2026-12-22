@@ -35,7 +35,7 @@ fn pause_data(pause: Address, data: Vec<u8>, signer: &Keypair) -> Instruction {
     Instruction { program_id: VERIFIER, accounts, data }
 }
 
-fn set_paused(pause: Address, paused: bool, signer: &Keypair) -> Instruction {
+pub(super) fn set_paused(pause: Address, paused: bool, signer: &Keypair) -> Instruction {
     pause_data(pause, vec![if paused { 0x81 } else { 0x82 }], signer)
 }
 

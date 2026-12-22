@@ -91,13 +91,15 @@ fn with_tokens(holding: Holding, token: &TokenAccount<'_>, wallet: &SpecAddress)
         DelegationState::None => (SOL, 0),
         DelegationState::Some(delegation) => (delegation.delegate, delegation.allowance),
     };
-    let tokens = match identity.mint == WRAPPED_SOL {
+    let wrapped = identity.mint == WRAPPED_SOL;
+    // The lamports of an account that the wallet can close already hold its wrapped SOL.
+    let tokens = match wrapped && closes == CloseAuthority::Wallet {
         true => 0,
         false => token.balance().ok_or(ProgramError::InvalidAccountData)?,
     };
 
     Ok(Holding {
-        mint: identity.mint,
+        mint: if wrapped { SOL } else { identity.mint },
         closes: closes.into(),
         token_kind: token_kind.into(),
         delegate,
@@ -165,13 +167,19 @@ impl Losses {
 
         if after_kind != TokenKind::None {
             let mint = after.mint;
-            if retained || before_kind == TokenKind::None || before.mint != after.mint {
-                self.of(mint)?.add(0, after.tokens.get())?;
+            let new_mint = before_kind == TokenKind::None || before.mint != mint;
+            // Another key can close this account and take its wrapped SOL, so added SOL is no gain.
+            let kept = match mint == SOL {
+                true => after.tokens.get().min(before.tokens.get()),
+                false => after.tokens.get(),
+            };
+            if retained || (new_mint && mint != SOL) {
+                self.of(mint)?.add(0, kept)?;
             }
 
             let prior = if retained && before.delegate == after.delegate { before.allowance.get() } else { 0 };
             let approved = after.allowance.get().saturating_sub(prior);
-            let delegated = self.of(if mint == WRAPPED_SOL { SOL } else { mint })?;
+            let delegated = self.of(mint)?;
             delegated.exposed = add(delegated.exposed, approved)?;
         }
 
@@ -276,6 +284,43 @@ mod tests {
         let mut losses = Losses::new(0);
         losses.track(&before, &withdrawn).unwrap();
         assert_eq!(debit(&losses, SOL), Ok(40));
+    }
+
+    #[test]
+    fn wrapped_sol_that_another_key_can_close_counts_once() {
+        let closed_by_wallet = Holding { mint: SOL, lamports: PodU64::new(27), ..tokens(0) };
+        let closed_by_other = |amount| Holding { mint: SOL, closes: CloseAuthority::Other.into(), ..tokens(amount) };
+        let cases = [
+            (closed_by_other(25), closed_by_other(5), 20),
+            (closed_by_other(25), closed_by_other(40), 0),
+            (closed_by_other(25), Holding::zeroed(), 25),
+            (closed_by_other(25), closed_by_wallet, 0),
+            (closed_by_wallet, closed_by_other(25), 27),
+        ];
+
+        for (before, after, loss) in cases {
+            let mut losses = Losses::new(0);
+            losses.track(&before, &after).unwrap();
+            assert_eq!(debit(&losses, SOL), Ok(loss));
+        }
+    }
+
+    /// The wallet sends 25 of SOL into an account that another key can close.
+    #[test]
+    fn sol_moved_where_another_key_can_close_stays_a_loss() {
+        let wallet = |lamports| Holding { lamports: PodU64::new(lamports), ..Holding::zeroed() };
+        let closed_by_other = |amount| Holding { mint: SOL, closes: CloseAuthority::Other.into(), ..tokens(amount) };
+
+        for (before, after) in [
+            (Holding::zeroed(), closed_by_other(25)),
+            (closed_by_other(5), closed_by_other(30)),
+            (tokens(25), closed_by_other(25)),
+        ] {
+            let mut losses = Losses::new(0);
+            losses.track(&wallet(25), &wallet(0)).unwrap();
+            losses.track(&before, &after).unwrap();
+            assert_eq!(debit(&losses, SOL), Ok(25));
+        }
     }
 
     #[test]
