@@ -7,6 +7,8 @@ use registry::instruction as ix;
 use registry::state::scope_change::SCOPE_CHANGE_SEED;
 use registry::{CreateScopeArgs, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeLimitArgs, ScopeReplacement};
 
+use crate::wrong_accounts::other_layouts;
+
 use super::*;
 
 pub(crate) struct Scopes {
@@ -247,6 +249,23 @@ fn neither_member_can_widen_their_shared_scope() {
         let rejected = scope.change(&mut setup, change, &member).unwrap_err();
         assert!(rejected.is(RegistryError::WrongAuthority), "{rejected}");
     }
+}
+
+#[test]
+fn a_loosening_takes_only_a_scope_change_as_the_pending_account() {
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let scope = Scopes::new();
+    scope.create(&mut setup, vec![capped(SOL)], 300).unwrap();
+    let loosen = || ix::ScopeSetMaximumAge { seconds: 301 };
+
+    for other in other_layouts() {
+        setup.svm.set_account(scope.pending(), other).unwrap();
+        let refused = scope.change(&mut setup, loosen(), &scope.admin).unwrap_err();
+        assert!(refused.is(ProgramError::InvalidAccountData), "{refused}");
+    }
+
+    setup.svm.set_account(scope.pending(), Default::default()).unwrap();
+    scope.change(&mut setup, loosen(), &scope.admin).unwrap();
 }
 
 #[test]

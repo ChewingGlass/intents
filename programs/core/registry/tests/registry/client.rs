@@ -233,6 +233,7 @@ pub fn close_buffer(writer: &Address, buffer: &Address) -> Instruction {
 }
 
 /// The accounts of `publish`. `interface_index` is set when `index` is an implementation's.
+#[derive(Clone)]
 pub struct Publication {
     pub payer: Address,
     pub authority: Address,

@@ -22,7 +22,7 @@ const LABELS_ADD: &str = include_str!("../../../../../definitions/chewing.glass/
 const LABELS_ADD_IMPLEMENTATION: &str =
     include_str!("../../../../../definitions/chewing.glass/implementations/intents/labels/add.json");
 
-fn solana(instruction: RegistryInstruction) -> Instruction {
+pub(crate) fn solana(instruction: RegistryInstruction) -> Instruction {
     let accounts = instruction
         .accounts
         .iter()
@@ -36,7 +36,7 @@ fn solana(instruction: RegistryInstruction) -> Instruction {
     Instruction { program_id: registry::ID, accounts, data: instruction.data }
 }
 
-fn entry(address: &Address, label: &str, kind: &str) -> LabelEntry {
+pub(crate) fn entry(address: &Address, label: &str, kind: &str) -> LabelEntry {
     LabelEntry { address: spec_address(address), label: label.to_owned(), kind: kind.to_owned() }
 }
 

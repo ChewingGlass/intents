@@ -1,5 +1,6 @@
 //! A Vector account's text prints the labels of the vault's own book, and only those (`DESIGN.md`, 4.5).
 
+use anchor_lang::prelude::ProgramError;
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::Address;
 use anchor_v2_testing::Signer;
@@ -12,6 +13,7 @@ use registry::RegistryError;
 use super::*;
 use crate::intents::spec_address;
 use crate::vector::verify_error;
+use crate::wrong_accounts::other_layouts;
 
 /// Writes the book of `owner` with `labels`. A vault is a PDA and cannot sign `add_labels`, so the
 /// test writes the account that the registry would.
@@ -145,7 +147,8 @@ fn swap_book(instructions: &mut [Instruction], from: &intents_spec::Address, to:
         .sum()
 }
 
-/// A label that changes after the owner signs renders other text, so the registry refuses it.
+/// A label that changes after the owner signs renders other text, so the registry refuses it. It
+/// also refuses an account at the book's address that is not a book.
 #[test]
 fn a_label_that_changes_after_signing_fails_closed() {
     let mut member = voting_member().unwrap();
@@ -158,6 +161,13 @@ fn a_label_that_changes_after_signing_fails_closed() {
     let book = registry_client::labels_address(&spec_address(&voter), "").unwrap();
     let plan = labeled_vote(&member.squads, &fee_payer, book).unwrap();
     let instructions = member.signed(&plan).unwrap();
+
+    for other in other_layouts() {
+        member.squads.svm.set_account(solana(&book), other).unwrap();
+        let failed = member.send(&instructions).unwrap_err();
+        assert_eq!(failed.error, verify_error(ProgramError::InvalidAccountData), "{failed}");
+    }
+
     write_book(&mut member.squads, &voter, &[(multisig, "Our multisig")]).unwrap();
 
     let failed = member.send(&instructions).unwrap_err();

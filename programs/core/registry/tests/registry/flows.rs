@@ -18,8 +18,8 @@ use crate::svm::{
     failure, funded, lamports, pause_admin, pause_authority, registry_admin, send, svm, unconfigured_svm, Failure, SOL,
 };
 
-const INTERFACE: &str = "token.transfer";
-const IMPLEMENTATION: &str = "system.token.transfer";
+pub(crate) const INTERFACE: &str = "token.transfer";
+pub(crate) const IMPLEMENTATION: &str = "system.token.transfer";
 
 pub(crate) fn interface_document(organization: &Organization, version: &str) -> Result<Vec<u8>, Failure> {
     let text = definitions::TOKEN_TRANSFER.replace(r#""version": "1.1.0""#, &format!(r#""version": "{version}""#));
@@ -33,7 +33,7 @@ fn first_interface(implementation: &str) -> String {
     implementation.replace("chewing.glass/token.transfer@^1.1", "chewing.glass/token.transfer@^1")
 }
 
-fn implementation_document(organization: &Organization, version: &str) -> Result<Vec<u8>, Failure> {
+pub(crate) fn implementation_document(organization: &Organization, version: &str) -> Result<Vec<u8>, Failure> {
     let text = first_interface(definitions::SYSTEM_TRANSFER)
         .replace(r#""version": "1.0.3""#, &format!(r#""version": "{version}""#));
     let mut catalog = catalog(organization);
@@ -373,14 +373,14 @@ fn authorities_of_default_follow_the_organization_authority() {
 
 /// The interface `token.transfer` 1.0.0 and the implementation `system.token.transfer` 1.0.0, neither
 /// approved.
-struct Implemented {
-    svm: LiteSVM,
-    organization: Organization,
-    interface_index: Address,
-    implementation_index: Address,
+pub(crate) struct Implemented {
+    pub svm: LiteSVM,
+    pub organization: Organization,
+    pub interface_index: Address,
+    pub implementation_index: Address,
 }
 
-fn implemented() -> Result<Implemented, Failure> {
+pub(crate) fn implemented() -> Result<Implemented, Failure> {
     let mut svm = svm()?;
     let organization = Organization::create(&mut svm, "chewing.glass")?;
     let interface_index = organization.index(DocumentKind::Interface, INTERFACE);

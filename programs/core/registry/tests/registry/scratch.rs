@@ -2,12 +2,15 @@
 //! account. It runs only by CPI, from a program that runs the intent's instructions and then calls
 //! `end_intent`.
 
+use anchor_lang::prelude::ErrorCode;
 use anchor_lang::Address;
+use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_planner::{AccountMeta, Instruction};
 use intents_program_testing::{definitions, send_instructions};
 use intents_spec::AccountRole;
 use registry::intent_args::{AccountCount, EncodedNestedIntents};
+use registry::RegistryError;
 
 use crate::client::system_program;
 use crate::intents::{publish_transfer, spec_address};
@@ -65,9 +68,21 @@ fn a_top_level_begin_inner_intent_is_refused() {
         data: anchor_lang::InstructionData::data(&registry::instruction::BeginInnerIntent { args }),
     };
 
-    let failed = send_instructions(&mut svm, &spec_address(&relay.pubkey()), &[begin], &[&relay, &new]).unwrap_err();
+    let payer = spec_address(&relay.pubkey());
+    let refused = |svm: &mut LiteSVM, begin: &Instruction, signers: &[&Keypair], code: anchor_lang::Error| {
+        let failed = send_instructions(svm, &payer, std::slice::from_ref(begin), signers).unwrap_err();
+        assert!(format!("{failed:?}").contains(&format!("{code:?}")), "{failed:?}");
+    };
+    refused(&mut svm, &begin, &[&relay, &new], RegistryError::InnerIntentAtTopLevel.into());
 
-    let code = anchor_lang::Error::from(registry::RegistryError::InnerIntentAtTopLevel);
-    assert!(format!("{failed:?}").contains(&format!("{code:?}")), "{failed:?}");
+    let mut unsigned = begin.clone();
+    unsigned.accounts[6].role = AccountRole::Writable;
+    refused(&mut svm, &unsigned, &[&relay], ErrorCode::ConstraintSigner.into());
+
+    let used = funded(&mut svm, SOL).unwrap();
+    let mut not_new = begin;
+    not_new.accounts[6].address = spec_address(&used.pubkey());
+    refused(&mut svm, &not_new, &[&relay, &used], RegistryError::ScratchNotNew.into());
+
     assert_eq!(lamports(&svm, &new.pubkey()), 0);
 }
