@@ -1,5 +1,7 @@
+use anchor_lang::accounts::{SlabInit, SlabSchema};
 use anchor_lang::prelude::*;
-use intents_builder::account::{AddressOnly, Loaded};
+use bytemuck::Pod;
+use intents_builder::account::AddressOnly;
 use intents_spec::values::message_coverage::unprinted_inputs;
 use intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind};
 use intents_spec::{check_minor_successor, template::unambiguous, Circuit, Implementation, Interface};
@@ -9,7 +11,7 @@ use crate::state::buffer::{BufferAccount, MAX_DOCUMENT_LEN};
 use crate::state::index::{self, Index, IndexAccount, InterfaceIndex, VersionEntryV1, VersionIndexV1};
 use crate::state::organization::OrganizationV1;
 use crate::state::tail::create_with_tail;
-use crate::state::version::{version_id, AnyVersion, CircuitV1, ImplementationV1, InterfaceV1, InterfaceVersion};
+use crate::state::version::{version_id, CircuitV1, ImplementationV1, InterfaceV1, InterfaceVersion};
 use crate::state::wire::{PodBool, PodU64, SemverV1};
 use crate::state::{created, spec_address, stored_version, MaybeCreated, ProgramHasher, INDEX_SEED};
 
@@ -32,9 +34,9 @@ pub struct Publish {
     /// Receives the rent of the buffer.
     #[account(mut, address = buffer.authority @ RegistryError::WrongBuffer)]
     pub buffer_writer: AddressOnly,
-    /// Created here. A republish passes the account of the published version.
+    /// Created here, at the address that the document derives. A create refuses an existing account.
     #[account(mut)]
-    pub version: Loaded<Option<AnyVersion>>,
+    pub version: AddressOnly,
     pub interface_index: Option<InterfaceIndex>,
     /// An account that no program created belongs to a version that nobody published.
     pub interface_version: Option<MaybeCreated<InterfaceVersion>>,
@@ -324,24 +326,25 @@ impl Publish {
         let [kind_seed, organization_seed, name_seed, major, minor, patch] = address_seeds;
         let signer_seeds: [&[u8]; 7] = [kind_seed, organization_seed, name_seed, major, minor, patch, &[bump]];
         let header = InterfaceV1 { version: *version, publish_slot: PodU64::from(publish_slot) };
-        let (view, payer, len) = (&*self.version, &self.payer, document.len());
 
         match target.kind {
-            DocumentKind::Interface => {
-                create_with_tail(view, payer, header, len, &signer_seeds)?.as_mut_slice().copy_from_slice(document)
-            }
-            DocumentKind::Implementation => {
-                create_with_tail::<ImplementationV1>(view, payer, bytemuck::cast(header), len, &signer_seeds)?
-                    .as_mut_slice()
-                    .copy_from_slice(document)
-            }
-            DocumentKind::Circuit => {
-                create_with_tail::<CircuitV1>(view, payer, bytemuck::cast(header), len, &signer_seeds)?
-                    .as_mut_slice()
-                    .copy_from_slice(document)
-            }
-            DocumentKind::Intent => return Err(RegistryError::WrongIndexKind.into()),
+            DocumentKind::Interface => self.write_version::<InterfaceV1>(header, document, &signer_seeds),
+            DocumentKind::Implementation => self.write_version::<ImplementationV1>(header, document, &signer_seeds),
+            DocumentKind::Circuit => self.write_version::<CircuitV1>(header, document, &signer_seeds),
+            DocumentKind::Intent => Err(RegistryError::WrongIndexKind.into()),
         }
+    }
+
+    /// Each kind has the fixed part of an interface under its own discriminator.
+    fn write_version<H: SlabInit + SlabSchema + Pod>(
+        &self,
+        header: InterfaceV1,
+        document: &[u8],
+        seeds: &[&[u8]],
+    ) -> Result<()> {
+        create_with_tail::<H>(self.version.account(), &self.payer, bytemuck::cast(header), document.len(), seeds)?
+            .as_mut_slice()
+            .copy_from_slice(document);
 
         Ok(())
     }

@@ -1,11 +1,11 @@
 use anchor_lang::prelude::*;
-use intents_builder::account::{AddressOnly, Loaded};
+use intents_builder::account::AddressOnly;
 
 use super::VersionArgs;
 use crate::error::RegistryError;
 use crate::state::index::{self, Index, IndexAccount};
 use crate::state::organization::OrganizationV1;
-use crate::state::version::{self, AnyVersion};
+use crate::state::version;
 use crate::state::wire::{PodBool, SemverV1};
 use crate::state::{close, spec_address, stored_version};
 
@@ -25,7 +25,8 @@ pub struct Remove {
     #[account(mut, constraint = removable(&index, &_args.semver())? @ RegistryError::RemovesHead)]
     pub index: IndexAccount,
     #[account(mut, constraint = holds_version(&index, &version, &_args.semver())? @ RegistryError::WrongDocumentId)]
-    pub version: Loaded<Option<AnyVersion>>,
+    // allow-account-check: the index selects the account type, and `holds_version` loads that type
+    pub version: UncheckedAccount,
     /// Receives the rent of the version account.
     #[account(mut)]
     pub recipient: AddressOnly,
@@ -48,7 +49,7 @@ fn removable(index: &IndexAccount, version: &SemverV1) -> Result<bool> {
 }
 
 /// The version account holds the document of `version`, of the index's kind and id.
-fn holds_version(index: &IndexAccount, account: &Loaded<Option<AnyVersion>>, version: &SemverV1) -> Result<bool> {
+fn holds_version(index: &IndexAccount, account: &UncheckedAccount, version: &SemverV1) -> Result<bool> {
     let id = version::held_id(account, index.kind()?)?;
 
     Ok(id.publisher == spec_address(&index.organization)
