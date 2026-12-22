@@ -2,27 +2,42 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.proposals",
-  "version": "1.1.1",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/multisig.proposals@^2",
   "annotations": {
-    "window": "squads-builder reads the proposals of the last 20 transactions. A config proposal's change is in words, and a vault proposal's is empty.",
-    "statuses": "active or approved.",
+    "window": "squads-builder reads the proposals of the last 20 transactions. firstIndex is the first of them, so an open proposal before it is not listed.",
+    "statuses": "active, approved, or unknown for a proposal that squads-builder cannot read.",
+    "changes": "Empty for a vault transaction. For a config change, a batch or a transaction that squads-builder cannot read, the change is in words.",
     "executable": "The proposal is approved and its time lock has passed."
   },
+  "implements": "chewing.glass/multisig.proposals@^3",
   "applies": [
-    { "account": "{inputs.multisig}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec", "message": "the multisig is not a Squads v4 multisig" }
+    {
+      "account": "{inputs.multisig}",
+      "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "discriminator": "e07479ba44a14fec",
+      "message": "the multisig is not a Squads v4 multisig"
+    }
   ],
-  "message": "open proposals among the last 20 txs of multisig {inputs.multisig}",
+  "message": "open proposals of multisig {inputs.multisig} from tx {outputs.firstIndex} on; earlier txs are not listed",
   "recipe": {
     "kind": "program",
     "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
     "accounts": [
-      { "name": "multisig", "address": "{inputs.multisig}" }
+      {
+        "name": "multisig",
+        "address": "{inputs.multisig}"
+      }
     ],
     "data": [
-      { "value": "bb4814105c29826d", "encoding": "hex" },
-      { "value": "{builder.bumps}", "encoding": "borsh" }
+      {
+        "value": "bb4814105c29826d",
+        "encoding": "hex"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
     ]
   }
 }

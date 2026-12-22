@@ -829,7 +829,9 @@ one operation:
 2. The fee payer and the rent payer show when they are not the signer (4.1, note 1).
 3. The interface version follows from the implementation line and the interface's head (4.10).
 4. A builder value that shapes the instructions is rebuilt from the chain, or the text prints it,
-   such as a Whirlpool deposit's plan price.
+   such as a Whirlpool deposit's plan price. The text prints that price in token B for one whole
+   token A, rounded down to a base unit. The builder computes it from the price that sets the
+   execution bounds, and refuses a price that rounds to zero.
 5. The relay fee is one SOL transfer from the vault to the fee payer that the text names.
 6. The order of the accounts changes nothing that the registry compares.
 
@@ -2362,7 +2364,7 @@ versions after the change, or the head or the authority that it replaces.
 | `system.token.transfer` | Static | Native SOL: the System program as the mint, selected by an `equals` hint |
 | `splToken.transfer` | Static | An SPL Token mint, with no memo |
 | `token2022.transfer` | Builder | A Token-2022 mint without a transfer fee config |
-| `token2022.transfer.withTransferFee` | Builder | A Token-2022 mint with a transfer fee config. The message adds `less transfer fee that mint withholds`. |
+| `token2022.transfer.withTransferFee` | Builder | A Token-2022 mint with a transfer fee config. The message adds `less transfer fee that mint withholds, with no stated minimum received`. |
 
 An extension hint picks the Token-2022 implementation, and `execute` checks it again. A mint
 gets its extensions before it is initialized, so a mint without a transfer fee config never gets one.
@@ -2396,9 +2398,17 @@ local verification and the Privacy Rings program.
 | :-- | :-- |
 | `TransferHook` | Resolves the extra accounts, in rounds. A destination that the transfer creates reads as the mint and the owner that the ATA program writes. A meta that asks for a signer is refused (`hookNeedsSigner`), because Token-2022 passes none. |
 | `MemoTransfer` on the destination | Adds the memo, or refuses with `memoRequired` |
-| `TransferFeeConfig` | Uses `transferChecked`. The display shows the amount after the fee. |
+| `TransferFeeConfig` | Uses `transferChecked`. The text says that the mint withholds a fee and that it states no minimum received. |
 | `NonTransferable`, paused `Pausable`, `InterestBearingConfig`, `ScaledUiAmountConfig` | Refuses |
-| `PermanentDelegate` | The display warns that the delegate can move the tokens |
+| `PermanentDelegate` | Transfers as usual. No text names the delegate, which can move or burn the tokens at any time. |
+
+`token.transfer` and `token.transferAll` state no rate and no minimum credit for a mint with a
+transfer fee. The fee authority can raise the fee to the whole amount. A caller that needs a
+minimum uses `token.netPayment` or `token.paymentAll`, whose guards hold the stated one.
+
+Static recipes, swaps and vault deposits also take a mint with a permanent delegate, interest or a
+scaled display amount, and their texts do not say so. A text shows the raw amount with the mint's
+decimals. For an interest-bearing or scaled mint, a wallet can show another number.
 
 The service sends from the owner's largest token account. The implementations use the owner's ATA,
 because a recipe cannot search accounts by owner.
@@ -3032,7 +3042,7 @@ Any other list comes from an endpoint, because a recipe never calls `getProgramA
 | Recipe | Form | Example |
 | :-- | :-- | :-- |
 | Static read | `{ "kind": "read", "accounts": [ … ], "outputs": { "amount": <compute node> } }` | `splToken.balance` and `token2022.balance` read the owner's ATA. The `applies` owner hint on the mint picks one. |
-| Program read | A builder instruction, such as `read_position_v1`, run in staged simulations over its `MoreAccounts` rounds | `kamino.vault.position` returns the shares, their value in the asset, and both mints. `squads.v4.proposals` lists open proposals, and `stakeProgram.list` lists stake accounts. |
+| Program read | A builder instruction, such as `read_position_v1`, run in staged simulations over its `MoreAccounts` rounds | `kamino.vault.position` returns the shares, their value in the asset, and both mints. `squads.v4.proposals` lists the open proposals among the last 20 and states the first index of that window. A row that it cannot read is listed as unknown. `squads.v4.proposals` does not show the transactions of a batch. `stakeProgram.list` lists stake accounts. |
 | Remote read | `{ "kind": "remote", "url": "…", "returns": "outputs" }`. The endpoint answers `{ "kind": "outputs", "outputs": { … } }`. | `kamino.vault.list` lists the vaults of an asset from Kamino's API |
 
 **Computed outputs.** A static read computes each output from a small expression, such as a token

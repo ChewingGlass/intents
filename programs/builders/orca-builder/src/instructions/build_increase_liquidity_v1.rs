@@ -57,7 +57,7 @@ fn build_increase(
     check_holds(&held.a, held.account_a, &held.owner, held.owner_lamports, request.max.a)?;
     check_holds(&held.b, held.account_b, &held.owner, held.owner_lamports, request.max.b)?;
 
-    let quote = DepositPriceQuote::record(build, held.pool.sqrt_price())?;
+    let quote = DepositPriceQuote::record(build, held.pool.sqrt_price(), held.a.decimals)?;
     let price = quote.at_tick(held.pool.tick_current_index());
 
     if liquidity_for_amounts(price, held.position.range(), request.max).unwrap_or(0) == 0 {

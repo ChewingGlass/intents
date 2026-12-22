@@ -80,6 +80,8 @@ export interface MultisigAccount {
   threshold: number;
   holdings: Holding[];
   proposals: Proposal[];
+  /** The list holds no proposal before this index, also when one is open. */
+  firstListedIndex: string;
 }
 
 export interface Collectible {

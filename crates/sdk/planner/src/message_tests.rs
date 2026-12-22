@@ -150,7 +150,7 @@ fn a_mint_with_a_transfer_fee_config_takes_the_implementation_that_prints_the_fe
 
     assert_eq!(
         message(WITH_FEE, "null", &fee, &names).unwrap(),
-        format!("transfer 100 BNKR from {FROM} to {TO}, less transfer fee that mint withholds")
+        format!("transfer 100 BNKR from {FROM} to {TO}, less transfer fee that mint withholds, with no stated minimum received")
     );
     assert_eq!(
         message(WITH_FEE, "null", &plain, &names),

@@ -40,6 +40,7 @@ describe("the multisig page", () => {
       threshold: 1,
       holdings: [],
       proposals: [],
+      firstListedIndex: "1",
     };
     const wallet = testWallet({
       offered: OFFERED,
@@ -86,6 +87,7 @@ describe("the multisig page", () => {
       threshold: 1,
       holdings: [],
       proposals: [],
+      firstListedIndex: "1",
     };
     const page = (book: { name: string; address: string; kind: string }[]) => {
       const wallet = testWallet({ offered: OFFERED, book, multisigs: [ops] });
@@ -154,6 +156,46 @@ describe("the multisig page", () => {
     expect(markup).not.toContain(">Approve<");
   });
 
+  it("says which proposals it does not list, and marks a status that it cannot read", () => {
+    const page = (firstListedIndex: string) => {
+      const [unread] = batchMultisig([batchProposal({ status: "unknown" })]).proposals;
+      if (unread === undefined) throw new Error("the multisig has no proposal");
+      const ops = {
+        ...batchMultisig([]),
+        proposals: [{ ...unread, batch: null }],
+        firstListedIndex,
+      };
+      const wallet = testWallet({ offered: OFFERED, multisigs: [ops] });
+      const context = {
+        wallet,
+        offered: OFFERED,
+        scope: { kind: "wallet" as const },
+        matches: new Map(),
+        fits: new Map(),
+        quotes: NO_QUOTES,
+        lookups: NO_LOOKUPS,
+        probes: NO_PROBES,
+        recent: [],
+      };
+
+      return renderToStaticMarkup(
+        <QueryClientProvider client={new QueryClient()}>
+          <MultisigPage
+            wallet={wallet}
+            onLanded={() => undefined}
+            multisig={ops}
+            commands={{ context, onStart: () => undefined }}
+          />
+        </QueryClientProvider>
+      );
+    };
+
+    expect(page("5")).toMatch(/Proposals before #(<!-- -->)?5(<!-- -->)? are not listed/);
+    expect(page("5")).toContain("Unknown status");
+    expect(page("5")).not.toContain("of 1 approvals");
+    expect(page("1")).not.toContain("are not listed");
+  });
+
   it("names each address of a proposal by the book, in full, with a copy button", () => {
     const proposal = {
       index: "3",
@@ -175,6 +217,7 @@ describe("the multisig page", () => {
       threshold: 1,
       holdings: [],
       proposals: [proposal],
+      firstListedIndex: "1",
     };
     const wallet = testWallet({
       offered: OFFERED,
@@ -234,6 +277,7 @@ describe("the multisig page", () => {
       threshold: 1,
       holdings: [],
       proposals: [proposal],
+      firstListedIndex: "1",
     };
     const wallet = testWallet({ offered: OFFERED, book: [], multisigs: [ops] });
     const context = {
@@ -277,6 +321,7 @@ describe("the multisig page", () => {
       threshold: 1,
       holdings: [],
       proposals: [],
+      firstListedIndex: "1",
     };
     const wallet = testWallet({ offered: OFFERED, book: [], multisigs: [ops] });
     const context = {
@@ -350,6 +395,7 @@ describe("the multisig page", () => {
         threshold: 1,
         holdings: [{ ...SOL, amount: Number(vaultUnits) / 1e9, units: vaultUnits }],
         proposals: [proposal],
+        firstListedIndex: "1",
       };
       const wallet = testWallet({ offered: OFFERED, book: [], multisigs: [ops] });
       const context = {

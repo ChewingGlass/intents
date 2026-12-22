@@ -839,12 +839,12 @@
       ]
     },
     "multisig.proposals": {
-      "version": "2.0.0",
+      "version": "3.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/squads.v4.proposals": [
-            "1.1.1"
+            "2.0.0"
           ]
         }
       },
@@ -857,6 +857,10 @@
         }
       ],
       "outputs": [
+        {
+          "name": "firstIndex",
+          "type": "u64"
+        },
         {
           "name": "indexes",
           "type": {
