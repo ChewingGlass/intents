@@ -1,7 +1,7 @@
 use bytemuck::{bytes_of, Zeroable};
 use intents_spec::wire::{PodU32, PodU64};
 use intents_spec::Intent;
-use registry::instruction as ix;
+use registry::ScopeUpdate;
 use scope_guard::state::{config_address, counter_address, ConfigV1, MintRule, TimingRule, VERSION};
 use scope_guard::MintMode;
 
@@ -63,7 +63,7 @@ impl Guarded {
         send(&mut self.setup.svm, &[register], &[&self.scope.admin])?;
 
         let guard = registry::ScopeGuardArgs { program: scope_guard::ID, config };
-        self.scope.change(&mut self.setup, ix::ScopeAddGuard { guard }, &self.scope.admin)?;
+        self.scope.change(&mut self.setup, ScopeUpdate::AddGuard(guard), &self.scope.admin)?;
 
         Ok(())
     }
@@ -158,7 +158,7 @@ pub(crate) fn cap(mint: Address, amount: u64) -> MintRule {
 fn a_loosening_delay_lets_the_guard_config_only_narrow() {
     let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
     guarded.set_rules(&[cap(Address::default(), SOL)], &[]).unwrap();
-    let delay = ix::ScopeSetLoosenDelay { hours: 24 };
+    let delay = ScopeUpdate::SetLoosenDelay(24);
     guarded.scope.change(&mut guarded.setup, delay, &guarded.scope.admin).unwrap();
 
     let wider = guarded.configure(&[cap(Address::default(), 2 * SOL)], &[]).unwrap_err();

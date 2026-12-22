@@ -418,7 +418,7 @@ fn refuse_registry_instructions(built: &Built<'_>) -> Result<()> {
 fn is_administration(data: &[u8]) -> bool {
     use crate::instruction as registry;
 
-    const ADMINISTRATION: [&[u8]; 25] = [
+    const ADMINISTRATION: [&[u8]; 17] = [
         registry::AddLabels::DISCRIMINATOR,
         registry::RemoveLabels::DISCRIMINATOR,
         registry::Approve::DISCRIMINATOR,
@@ -434,15 +434,7 @@ fn is_administration(data: &[u8]) -> bool {
         registry::SetDefinitionPauseAuthority::DISCRIMINATOR,
         registry::SetDefinitionPauseAdmin::DISCRIMINATOR,
         registry::ScopeCreate::DISCRIMINATOR,
-        registry::ScopeWiden::DISCRIMINATOR,
-        registry::ScopeNarrow::DISCRIMINATOR,
-        registry::ScopeSetMaximumAge::DISCRIMINATOR,
-        registry::ScopeAddGuard::DISCRIMINATOR,
-        registry::ScopeRemoveGuard::DISCRIMINATOR,
-        registry::ScopeSetFollows::DISCRIMINATOR,
-        registry::ScopeSetLock::DISCRIMINATOR,
-        registry::ScopeSetAuthority::DISCRIMINATOR,
-        registry::ScopeSetLoosenDelay::DISCRIMINATOR,
+        registry::UpdateScope::DISCRIMINATOR,
         registry::ScopeCancelChange::DISCRIMINATOR,
     ];
 

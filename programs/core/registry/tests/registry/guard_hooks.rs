@@ -117,8 +117,11 @@ impl Guarded {
                 SolanaMeta::new(self.scope, false),
                 SolanaMeta::new(from, true),
                 SolanaMeta::new_readonly(system_program(), false),
+                SolanaMeta::new(own_scope::pending(&self.scope), false),
             ],
-            data: anchor_lang::InstructionData::data(&registry::instruction::ScopeAddGuard { guard }),
+            data: anchor_lang::InstructionData::data(&registry::instruction::UpdateScope {
+                update: registry::ScopeUpdate::AddGuard(guard),
+            }),
         };
 
         send(&mut self.setup.svm, &[configure, register, add_guard], &[&self.setup.from]).unwrap();

@@ -5,7 +5,7 @@ use intents_spec::registry::scope::{ScopeDefaultsHeader, SCOPE_DEFAULTS_SEED, SC
 use intents_spec::wire::Reserved;
 
 use crate::error::RegistryError;
-use crate::instructions::change_scope::{compile_entries, maximum_age, ScopeEntryArgs};
+use crate::instructions::create_scope::{compile_entries, maximum_age, ScopeEntryArgs};
 use crate::state::config::RegistryConfigV1;
 use crate::state::scope::{set_entries, space, ScopeDefaultsAccount};
 use crate::state::spec_header::SpecHeader;

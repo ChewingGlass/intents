@@ -9,7 +9,6 @@
 pub mod accounts;
 pub mod approve;
 pub mod change_labels;
-pub mod change_scope;
 pub mod create_organization;
 pub mod document_id;
 pub mod publish;
@@ -23,6 +22,7 @@ pub mod set_deprecation;
 pub mod set_head;
 pub mod text;
 pub mod unapprove;
+pub mod update_scope;
 
 use crate::state::wire::SemverV1;
 use crate::VersionArgs;

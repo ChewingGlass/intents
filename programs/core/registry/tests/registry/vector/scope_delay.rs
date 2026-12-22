@@ -4,7 +4,7 @@
 
 use intents_spec::registry::scope::{Scope, ScopeHeader};
 use registry::instruction as ix;
-use registry::RegistryError;
+use registry::{RegistryError, ScopeUpdate};
 
 use super::scope::{capped, entry, Scopes};
 use super::*;
@@ -23,13 +23,13 @@ impl Delayed {
         let scope = Scopes::new();
         scope.create(&mut setup, vec![capped(SOL)], 300)?;
         let mut delayed = Self { setup, scope };
-        delayed.change(ix::ScopeSetLoosenDelay { hours: DELAY_HOURS })?;
+        delayed.change(ScopeUpdate::SetLoosenDelay(DELAY_HOURS))?;
 
         Ok(delayed)
     }
 
-    pub(super) fn change(&mut self, change: impl anchor_lang::InstructionData) -> Result<TransactionMetadata, Failure> {
-        self.scope.change(&mut self.setup, change, &self.scope.admin)
+    pub(super) fn change(&mut self, update: ScopeUpdate) -> Result<TransactionMetadata, Failure> {
+        self.scope.change(&mut self.setup, update, &self.scope.admin)
     }
 
     fn cancel(&mut self) -> Result<TransactionMetadata, Failure> {
@@ -76,8 +76,8 @@ impl Delayed {
     }
 }
 
-fn widen() -> ix::ScopeWiden {
-    ix::ScopeWiden { args: vec![entry("org:chewing.glass", vec![])] }
+fn widen() -> ScopeUpdate {
+    ScopeUpdate::Widen(vec![entry("org:chewing.glass", vec![])])
 }
 
 #[test]
@@ -85,8 +85,8 @@ fn a_tightening_applies_at_once_under_a_delay() {
     let mut delayed = Delayed::new().unwrap();
     assert_eq!(delayed.header().unwrap().loosen_delay_hours.get(), DELAY_HOURS);
 
-    delayed.change(ix::ScopeSetMaximumAge { seconds: 120 }).unwrap();
-    delayed.change(ix::ScopeSetLoosenDelay { hours: 2 * DELAY_HOURS }).unwrap();
+    delayed.change(ScopeUpdate::SetMaximumAge(120)).unwrap();
+    delayed.change(ScopeUpdate::SetLoosenDelay(2 * DELAY_HOURS)).unwrap();
     let header = delayed.header().unwrap();
     assert_eq!(header.maximum_age.get(), 120);
     assert_eq!(header.loosen_delay_hours.get(), 2 * DELAY_HOURS);
@@ -114,13 +114,13 @@ fn a_widening_applies_only_when_it_runs_again_after_the_delay() {
 #[test]
 fn the_authority_cancels_a_pending_loosening() {
     let mut delayed = Delayed::new().unwrap();
-    delayed.change(ix::ScopeSetMaximumAge { seconds: 600 }).unwrap();
+    delayed.change(ScopeUpdate::SetMaximumAge(600)).unwrap();
     assert!(delayed.pending());
 
     delayed.cancel().unwrap();
     assert!(!delayed.pending());
     delayed.advance(DELAY_SECONDS);
-    delayed.change(ix::ScopeSetMaximumAge { seconds: 600 }).unwrap();
+    delayed.change(ScopeUpdate::SetMaximumAge(600)).unwrap();
     assert_eq!(delayed.header().unwrap().maximum_age.get(), 300);
     assert!(delayed.pending());
 }
@@ -129,11 +129,11 @@ fn the_authority_cancels_a_pending_loosening() {
 fn a_new_authority_waits_for_the_delay() {
     let mut delayed = Delayed::new().unwrap();
     let next = Address::new_unique();
-    delayed.change(ix::ScopeSetAuthority { authority: next }).unwrap();
+    delayed.change(ScopeUpdate::SetAuthority(next)).unwrap();
     assert_eq!(delayed.header().unwrap().authority.0, delayed.scope.admin.pubkey().to_bytes());
 
     delayed.advance(DELAY_SECONDS);
-    delayed.change(ix::ScopeSetAuthority { authority: next }).unwrap();
+    delayed.change(ScopeUpdate::SetAuthority(next)).unwrap();
     assert_eq!(delayed.header().unwrap().authority.0, next.to_bytes());
 }
 
@@ -141,19 +141,19 @@ fn a_new_authority_waits_for_the_delay() {
 fn a_shorter_delay_and_a_removed_guard_wait_for_the_delay() {
     let mut delayed = Delayed::new().unwrap();
     let guard = registry::ScopeGuardArgs { program: scope_guard::ID, config: Address::new_unique() };
-    delayed.change(ix::ScopeAddGuard { guard }).unwrap();
+    delayed.change(ScopeUpdate::AddGuard(guard)).unwrap();
     assert_eq!(guard_count(&delayed).unwrap(), 1);
 
-    delayed.change(ix::ScopeRemoveGuard { program: scope_guard::ID }).unwrap();
+    delayed.change(ScopeUpdate::RemoveGuard(scope_guard::ID)).unwrap();
     assert_eq!(guard_count(&delayed).unwrap(), 1);
-    delayed.change(ix::ScopeSetLoosenDelay { hours: 0 }).unwrap();
+    delayed.change(ScopeUpdate::SetLoosenDelay(0)).unwrap();
     assert_eq!(delayed.header().unwrap().loosen_delay_hours.get(), DELAY_HOURS);
 
     delayed.advance(DELAY_SECONDS);
-    delayed.change(ix::ScopeSetLoosenDelay { hours: 0 }).unwrap();
+    delayed.change(ScopeUpdate::SetLoosenDelay(0)).unwrap();
     assert_eq!(delayed.header().unwrap().loosen_delay_hours.get(), 0);
     assert!(delayed.setup.svm.get_account(&delayed.scope.pending()).is_none_or(|account| account.lamports == 0));
-    delayed.change(ix::ScopeRemoveGuard { program: scope_guard::ID }).unwrap();
+    delayed.change(ScopeUpdate::RemoveGuard(scope_guard::ID)).unwrap();
     assert_eq!(guard_count(&delayed).unwrap(), 0);
 }
 
@@ -166,15 +166,15 @@ fn guard_count(delayed: &Delayed) -> Result<usize, Failure> {
 #[test]
 fn an_applied_shorter_delay_cannot_apply_again_after_a_raise() {
     let mut delayed = Delayed::new().unwrap();
-    delayed.change(ix::ScopeSetLoosenDelay { hours: 2 * DELAY_HOURS }).unwrap();
-    delayed.change(ix::ScopeSetLoosenDelay { hours: DELAY_HOURS }).unwrap();
+    delayed.change(ScopeUpdate::SetLoosenDelay(2 * DELAY_HOURS)).unwrap();
+    delayed.change(ScopeUpdate::SetLoosenDelay(DELAY_HOURS)).unwrap();
     delayed.advance(2 * DELAY_SECONDS);
-    delayed.change(ix::ScopeSetLoosenDelay { hours: DELAY_HOURS }).unwrap();
+    delayed.change(ScopeUpdate::SetLoosenDelay(DELAY_HOURS)).unwrap();
     assert_eq!(delayed.header().unwrap().loosen_delay_hours.get(), DELAY_HOURS);
     assert!(!delayed.pending());
 
-    delayed.change(ix::ScopeSetLoosenDelay { hours: 720 }).unwrap();
-    delayed.change(ix::ScopeSetLoosenDelay { hours: DELAY_HOURS }).unwrap();
+    delayed.change(ScopeUpdate::SetLoosenDelay(720)).unwrap();
+    delayed.change(ScopeUpdate::SetLoosenDelay(DELAY_HOURS)).unwrap();
     assert_eq!(delayed.header().unwrap().loosen_delay_hours.get(), 720);
     assert!(delayed.pending());
 }
@@ -185,7 +185,7 @@ fn an_applied_shorter_delay_cannot_apply_again_after_a_raise() {
 fn a_raised_delay_also_delays_a_pending_loosening() {
     let mut delayed = Delayed::new().unwrap();
     delayed.change(widen()).unwrap();
-    delayed.change(ix::ScopeSetLoosenDelay { hours: 2 * DELAY_HOURS }).unwrap();
+    delayed.change(ScopeUpdate::SetLoosenDelay(2 * DELAY_HOURS)).unwrap();
 
     delayed.advance(DELAY_SECONDS);
     let early = delayed.change(widen()).unwrap_err();
@@ -223,12 +223,12 @@ fn an_invalid_loosening_is_refused_before_it_waits() {
 
     let duplicate = delayed.change(widen()).unwrap_err();
     assert!(duplicate.is(RegistryError::InvalidScope), "{duplicate}");
-    let age = delayed.change(ix::ScopeSetMaximumAge { seconds: u32::MAX }).unwrap_err();
+    let age = delayed.change(ScopeUpdate::SetMaximumAge(u32::MAX)).unwrap_err();
     assert!(age.is(RegistryError::InvalidScope), "{age}");
     let guard = registry::ScopeGuardArgs { program: scope_guard::ID, config: Address::new_unique() };
-    delayed.change(ix::ScopeAddGuard { guard }).unwrap();
+    delayed.change(ScopeUpdate::AddGuard(guard)).unwrap();
     let guard = registry::ScopeGuardArgs { program: registry::ID, config: Address::new_unique() };
-    let registry_guard = delayed.change(ix::ScopeAddGuard { guard }).unwrap_err();
+    let registry_guard = delayed.change(ScopeUpdate::AddGuard(guard)).unwrap_err();
     assert!(registry_guard.is(RegistryError::InvalidScope), "{registry_guard}");
     assert!(!delayed.pending());
 }

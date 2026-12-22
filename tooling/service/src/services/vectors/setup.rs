@@ -19,6 +19,10 @@ use super::{execution::address, refused};
 
 const GUARD: Address = Address(Pubkey::from_str_const("3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm").to_bytes());
 
+/// The tags of the registry's `ScopeUpdate` that a setup sends.
+const UPDATE_ADD_GUARD: u8 = 3;
+const UPDATE_SET_AUTHORITY: u8 = 7;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Setup {
@@ -145,28 +149,22 @@ impl ScopeSetup {
         }
     }
 
-    /// A new guard tightens the scope, so the change names no pending loosening.
     fn attach(&self, config: Address) -> Result<Instruction, ServiceError> {
-        Ok(Instruction {
-            program: REGISTRY_PROGRAM,
-            accounts: vec![write(self.scope), payer(self.payer), read(Address::default())],
-            data: [&instruction_discriminator("scope_add_guard")[..], &GUARD.0, &config.0].concat(),
-        })
+        self.update(UPDATE_ADD_GUARD, &[GUARD.0, config.0].concat())
     }
 
     fn authority(&self) -> Result<Instruction, ServiceError> {
-        self.change([&instruction_discriminator("scope_set_authority")[..], &self.wallet.0].concat())
+        self.update(UPDATE_SET_AUTHORITY, &self.wallet.0)
     }
 
-    /// A scope change that can loosen the scope. It names the scope's pending loosening.
-    fn change(&self, data: Vec<u8>) -> Result<Instruction, ServiceError> {
+    fn update(&self, tag: u8, argument: &[u8]) -> Result<Instruction, ServiceError> {
         let pending = find_program_address(&[SCOPE_CHANGE_SEED, &self.scope.0], &REGISTRY_PROGRAM)
             .map_err(|error| refused(error.to_string()))?;
 
         Ok(Instruction {
             program: REGISTRY_PROGRAM,
             accounts: vec![write(self.scope), payer(self.payer), read(Address::default()), write(pending)],
-            data,
+            data: [&instruction_discriminator("update_scope")[..], &[tag], argument].concat(),
         })
     }
 }

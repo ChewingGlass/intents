@@ -27,6 +27,9 @@ import {
 // biome-ignore lint/security/noSecrets: a public program id.
 export const SCOPE_GUARD_PROGRAM = "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm";
 
+/// The tags of the registry's `ScopeUpdate` that a setup sends.
+const SCOPE_UPDATE_TAG = { AddGuard: 3, SetAuthority: 7 } as const;
+
 const MAX_U64 = (1n << 64n) - 1n;
 const MAX_RULES = 8;
 const MAX_RULE_BYTES = 94;
@@ -84,7 +87,7 @@ export async function reviewScopeSetup(
   const ownScope = await ownScopeOf(deriver, programs.registry, payer, systemWallet);
   const guard = guardOf(deriver, request, scope, guardProgram);
   const registry = programs.registry;
-  const change = { registry, payer, scope, pending: scopeChange(deriver, registry, scope) };
+  const update = { registry, payer, scope, pending: scopeChange(deriver, registry, scope) };
   const create = await scopeCreate(registry, payer, scope, request);
   const initialize = vectorInstruction(programs, owner.verifier, payer, wallet, [
     INITIALIZE,
@@ -102,12 +105,12 @@ export async function reviewScopeSetup(
             payer,
             systemWallet
           ),
-          await registryTightening(change, "scope_add_guard", [
+          await scopeUpdate(update, "AddGuard", [
             ...fromBase58(guard.target.program),
             ...fromBase58(guard.target.config),
           ]),
         ]),
-    await registryChange(change, "scope_set_authority", [...fromBase58(systemWallet)]),
+    await scopeUpdate(update, "SetAuthority", [...fromBase58(systemWallet)]),
     initialize,
   ];
   const expected = [
@@ -217,38 +220,27 @@ function guardConfiguration(payer: string, scope: string, guard: ScopeGuard): Ex
   };
 }
 
-/// The accounts of a registry scope change that can loosen the scope.
-interface ScopeChangeAccounts {
+interface ScopeUpdateAccounts {
   registry: string;
   payer: string;
   scope: string;
   pending: string;
 }
 
-async function registryChange(
-  { registry, payer, scope, pending }: ScopeChangeAccounts,
-  name: string,
+async function scopeUpdate(
+  { registry, payer, scope, pending }: ScopeUpdateAccounts,
+  kind: keyof typeof SCOPE_UPDATE_TAG,
   argument: number[]
 ): Promise<ExpectedInstruction> {
   return {
-    name: `registry ${name}`,
+    name: `registry update_scope ${kind}`,
     program: registry,
     accounts: [writable(scope), signerWritable(payer), readonly(SYSTEM_PROGRAM), writable(pending)],
-    data: concat([await discriminator(name), Uint8Array.from(argument)]),
-  };
-}
-
-/// A change that only tightens the scope, so it names no pending loosening.
-async function registryTightening(
-  { registry, payer, scope }: ScopeChangeAccounts,
-  name: string,
-  argument: number[]
-): Promise<ExpectedInstruction> {
-  return {
-    name: `registry ${name}`,
-    program: registry,
-    accounts: [writable(scope), signerWritable(payer), readonly(SYSTEM_PROGRAM)],
-    data: concat([await discriminator(name), Uint8Array.from(argument)]),
+    data: concat([
+      await discriminator("update_scope"),
+      Uint8Array.of(SCOPE_UPDATE_TAG[kind]),
+      Uint8Array.from(argument),
+    ]),
   };
 }
 

@@ -664,44 +664,6 @@
       ]
     },
     {
-      "name": "scope_add_guard",
-      "discriminator": [
-        155,
-        58,
-        68,
-        38,
-        31,
-        112,
-        0,
-        177
-      ],
-      "accounts": [
-        {
-          "name": "scope",
-          "writable": true
-        },
-        {
-          "name": "authority",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": [
-        {
-          "name": "guard",
-          "type": {
-            "defined": {
-              "name": "ScopeGuardArgs"
-            }
-          }
-        }
-      ]
-    },
-    {
       "name": "scope_cancel_change",
       "discriminator": [
         170,
@@ -786,482 +748,6 @@
           "type": {
             "defined": {
               "name": "CreateScopeArgs"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "scope_narrow",
-      "discriminator": [
-        227,
-        65,
-        55,
-        56,
-        203,
-        192,
-        171,
-        243
-      ],
-      "accounts": [
-        {
-          "name": "scope",
-          "writable": true
-        },
-        {
-          "name": "authority",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": [
-        {
-          "name": "args",
-          "type": {
-            "defined": {
-              "name": "NarrowScopeArgs"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "scope_remove_guard",
-      "discriminator": [
-        165,
-        14,
-        130,
-        120,
-        87,
-        93,
-        175,
-        81
-      ],
-      "accounts": [
-        {
-          "name": "scope",
-          "writable": true
-        },
-        {
-          "name": "authority",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        },
-        {
-          "name": "pending",
-          "docs": [
-            "Exists while the scope has a delay."
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  115,
-                  99,
-                  111,
-                  112,
-                  101,
-                  95,
-                  99,
-                  104,
-                  97,
-                  110,
-                  103,
-                  101
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "scope"
-              }
-            ]
-          }
-        }
-      ],
-      "args": [
-        {
-          "name": "program",
-          "type": "pubkey"
-        }
-      ]
-    },
-    {
-      "name": "scope_set_authority",
-      "discriminator": [
-        10,
-        50,
-        197,
-        34,
-        82,
-        94,
-        51,
-        67
-      ],
-      "accounts": [
-        {
-          "name": "scope",
-          "writable": true
-        },
-        {
-          "name": "authority",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        },
-        {
-          "name": "pending",
-          "docs": [
-            "Exists while the scope has a delay."
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  115,
-                  99,
-                  111,
-                  112,
-                  101,
-                  95,
-                  99,
-                  104,
-                  97,
-                  110,
-                  103,
-                  101
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "scope"
-              }
-            ]
-          }
-        }
-      ],
-      "args": [
-        {
-          "name": "authority",
-          "type": "pubkey"
-        }
-      ]
-    },
-    {
-      "name": "scope_set_follows",
-      "discriminator": [
-        238,
-        143,
-        8,
-        157,
-        8,
-        211,
-        195,
-        37
-      ],
-      "accounts": [
-        {
-          "name": "scope",
-          "writable": true
-        },
-        {
-          "name": "authority",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        },
-        {
-          "name": "pending",
-          "docs": [
-            "Exists while the scope has a delay."
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  115,
-                  99,
-                  111,
-                  112,
-                  101,
-                  95,
-                  99,
-                  104,
-                  97,
-                  110,
-                  103,
-                  101
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "scope"
-              }
-            ]
-          }
-        }
-      ],
-      "args": [
-        {
-          "name": "follows",
-          "type": {
-            "option": "pubkey"
-          }
-        }
-      ]
-    },
-    {
-      "name": "scope_set_lock",
-      "discriminator": [
-        30,
-        233,
-        109,
-        241,
-        164,
-        211,
-        237,
-        184
-      ],
-      "accounts": [
-        {
-          "name": "scope",
-          "writable": true
-        },
-        {
-          "name": "authority",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": [
-        {
-          "name": "lock",
-          "type": "u8"
-        }
-      ]
-    },
-    {
-      "name": "scope_set_loosen_delay",
-      "discriminator": [
-        251,
-        71,
-        230,
-        190,
-        185,
-        168,
-        145,
-        69
-      ],
-      "accounts": [
-        {
-          "name": "scope",
-          "writable": true
-        },
-        {
-          "name": "authority",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        },
-        {
-          "name": "pending",
-          "docs": [
-            "Exists while the scope has a delay."
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  115,
-                  99,
-                  111,
-                  112,
-                  101,
-                  95,
-                  99,
-                  104,
-                  97,
-                  110,
-                  103,
-                  101
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "scope"
-              }
-            ]
-          }
-        }
-      ],
-      "args": [
-        {
-          "name": "hours",
-          "type": "u16"
-        }
-      ]
-    },
-    {
-      "name": "scope_set_maximum_age",
-      "discriminator": [
-        130,
-        126,
-        76,
-        74,
-        71,
-        127,
-        24,
-        109
-      ],
-      "accounts": [
-        {
-          "name": "scope",
-          "writable": true
-        },
-        {
-          "name": "authority",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        },
-        {
-          "name": "pending",
-          "docs": [
-            "Exists while the scope has a delay."
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  115,
-                  99,
-                  111,
-                  112,
-                  101,
-                  95,
-                  99,
-                  104,
-                  97,
-                  110,
-                  103,
-                  101
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "scope"
-              }
-            ]
-          }
-        }
-      ],
-      "args": [
-        {
-          "name": "seconds",
-          "type": "u32"
-        }
-      ]
-    },
-    {
-      "name": "scope_widen",
-      "discriminator": [
-        171,
-        155,
-        209,
-        187,
-        47,
-        90,
-        134,
-        175
-      ],
-      "accounts": [
-        {
-          "name": "scope",
-          "writable": true
-        },
-        {
-          "name": "authority",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        },
-        {
-          "name": "pending",
-          "docs": [
-            "Exists while the scope has a delay."
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  115,
-                  99,
-                  111,
-                  112,
-                  101,
-                  95,
-                  99,
-                  104,
-                  97,
-                  110,
-                  103,
-                  101
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "scope"
-              }
-            ]
-          }
-        }
-      ],
-      "args": [
-        {
-          "name": "args",
-          "type": {
-            "vec": {
-              "defined": {
-                "name": "ScopeEntryArgs"
-              }
             }
           }
         }
@@ -1764,6 +1250,76 @@
           "type": {
             "defined": {
               "name": "IndexUpdate"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "update_scope",
+      "discriminator": [
+        32,
+        113,
+        133,
+        210,
+        237,
+        237,
+        107,
+        182
+      ],
+      "accounts": [
+        {
+          "name": "scope",
+          "writable": true
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "pending",
+          "docs": [
+            "Exists while the scope has a delay."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  99,
+                  111,
+                  112,
+                  101,
+                  95,
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "update",
+          "type": {
+            "defined": {
+              "name": "ScopeUpdate"
             }
           }
         }
@@ -3950,6 +3506,88 @@
                 "name": "ScopeEntryArgs"
               }
             }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeUpdate",
+      "docs": [
+        "`Widen` and `Narrow` read the version accounts that their entries name from the remaining",
+        "accounts. The wallet setup writes the borsh tags by hand, so a new variant goes at the end."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Widen",
+            "fields": [
+              {
+                "vec": {
+                  "defined": {
+                    "name": "ScopeEntryArgs"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "name": "Narrow",
+            "fields": [
+              {
+                "defined": {
+                  "name": "NarrowScopeArgs"
+                }
+              }
+            ]
+          },
+          {
+            "name": "SetMaximumAge",
+            "fields": [
+              "u32"
+            ]
+          },
+          {
+            "name": "AddGuard",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeGuardArgs"
+                }
+              }
+            ]
+          },
+          {
+            "name": "RemoveGuard",
+            "fields": [
+              "pubkey"
+            ]
+          },
+          {
+            "name": "SetFollows",
+            "fields": [
+              {
+                "option": "pubkey"
+              }
+            ]
+          },
+          {
+            "name": "SetLock",
+            "fields": [
+              "u8"
+            ]
+          },
+          {
+            "name": "SetAuthority",
+            "fields": [
+              "pubkey"
+            ]
+          },
+          {
+            "name": "SetLoosenDelay",
+            "fields": [
+              "u16"
+            ]
           }
         ]
       }

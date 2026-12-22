@@ -144,7 +144,7 @@ impl Direct {
         send_plan(&mut self.setup.svm, &plan, &[&self.setup.fee_payer]).map(drop)
     }
 
-    /// Lists one guard in the principal's scope, as `scope_add_guard` does.
+    /// Lists one guard in the principal's scope, as `ScopeUpdate::AddGuard` does.
     fn name_a_guard(&mut self) {
         let address = own_scope::address(&self.principal.pubkey());
         let mut account = self.setup.svm.get_account(&address).unwrap();

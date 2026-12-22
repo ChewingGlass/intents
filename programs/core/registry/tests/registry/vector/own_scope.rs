@@ -4,8 +4,8 @@
 
 use anchor_lang::InstructionData;
 use intents_spec::registry::scope::{
-    Enforcement, Scope, ScopeDefaults, ScopeLock, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_HEADER_LEN,
-    SCOPE_DEFAULTS_SEED, SCOPE_SEED,
+    Enforcement, Scope, ScopeDefaults, ScopeLock, SCOPE_CHANGE_SEED, SCOPE_DEFAULTS_DISCRIMINATOR,
+    SCOPE_DEFAULTS_HEADER_LEN, SCOPE_DEFAULTS_SEED, SCOPE_SEED,
 };
 use registry::instruction as ix;
 use registry::{CreateScopeArgs, RegistryError, SetScopeDefaultsArgs};
@@ -35,6 +35,11 @@ const WIDEN_ONLY: [&str; 1] = ["impl:chewing.glass/intents.scope.widen@1.0.1"];
 
 pub(crate) fn address(system: &Address) -> Address {
     Address::find_program_address(&[SCOPE_SEED, system.as_ref()], &registry::ID).0
+}
+
+/// The account that holds the pending loosening of `scope`.
+pub(crate) fn pending(scope: &Address) -> Address {
+    Address::find_program_address(&[SCOPE_CHANGE_SEED, scope.as_ref()], &registry::ID).0
 }
 
 fn defaults_address() -> Address {

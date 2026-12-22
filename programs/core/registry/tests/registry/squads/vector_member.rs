@@ -9,10 +9,9 @@ use intents_spec::builder::pin::BuilderPinV1;
 use intents_spec::registry::scope::Scope;
 use intents_vector_text::identity::VectorScope;
 use intents_vector_text::VectorTextError;
-use registry::instruction as ix;
 use registry::state::index::VersionIndexV1;
 use registry::state::tail::tail_offset;
-use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs};
+use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeUpdate};
 
 use crate::intents::{Published, VerifyAccounts};
 use crate::svm::{send, SOL};
@@ -171,7 +170,7 @@ impl Member {
         self.with_wallet(|wallet| {
             let scopes = Scopes::new();
 
-            scopes.change(wallet.setup(), ix::ScopeWiden { args: entries }, &scopes.admin).map(drop)
+            scopes.change(wallet.setup(), ScopeUpdate::Widen(entries), &scopes.admin).map(drop)
         })
     }
 
@@ -193,7 +192,7 @@ impl Member {
             let remove = rules.iter().map(|rule| hash(rule)).collect::<Result<_, _>>()?;
             let args = NarrowScopeArgs { remove, replace: Vec::new() };
 
-            scopes.change(setup, ix::ScopeNarrow { args }, &scopes.admin).map(drop)
+            scopes.change(setup, ScopeUpdate::Narrow(args), &scopes.admin).map(drop)
         })
     }
 
