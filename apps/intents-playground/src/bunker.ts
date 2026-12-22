@@ -15,6 +15,7 @@ import { createStore } from "@intents/client/store";
 import {
   type ConfirmedWallet,
   discoverConfirmedWallets,
+  startsAutomatically,
 } from "@intents/client/vector-confirmed-wallet";
 import {
   DEVNET_VECTOR_PROGRAMS,
@@ -66,7 +67,7 @@ function recordedKey(owner: string): string {
   return `intents:vector-wallets:${owner}`;
 }
 
-/// The Vector wallets that this browser created for `owner`. The Vector panel shares the list.
+/// The Vector wallets that this browser created or used for `owner`. The Vector panel shares the list.
 export function recordedWallets(owner: string): string[] {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(recordedKey(owner)) ?? "[]");
@@ -92,11 +93,14 @@ function recordWallet(owner: string, wallet: string): void {
   }
 }
 
-/// The owner's first Vector wallet. The owner creates it with one transaction when none exists.
+/// The owner's first Vector wallet that starts without a choice. The owner creates one with one
+/// transaction when none exists. A migrated wallet starts here after its first use in the panel.
 export async function bunkerOf(connected: Connected): Promise<Bunker> {
   const owner = connected.account.address;
   const chain = { verifier: await verifier(), readAccount, cluster: "devnet" };
-  const [first] = await discoverConfirmedWallets(SERVICE, chain, owner, recordedWallets(owner));
+  const recorded = recordedWallets(owner);
+  const found = await discoverConfirmedWallets(SERVICE, chain, owner, recorded);
+  const first = found.find((wallet) => startsAutomatically(wallet, recorded));
   if (first !== undefined) return first;
 
   const created = await createVectorWallet(SERVICE, {

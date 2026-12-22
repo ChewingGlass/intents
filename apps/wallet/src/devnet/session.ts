@@ -2,6 +2,7 @@
 // The owner's text verifier checks each signed text, Kora pays each network fee, and the vault pays
 // the relay's fee and the rent of what a text creates, so setup puts a little SOL in the vault.
 
+import { startsAutomatically } from "@intents/client/vector-confirmed-wallet";
 import { describeUnknown, fail } from "@/devnet/errors";
 import type { NewWalletScope } from "@/devnet/new-wallet";
 import type { OwnerSigner } from "@/devnet/owner";
@@ -77,14 +78,20 @@ export function findWallets(
   return discoverWallets(routeOf(owner, access), recordedWallets(owner.address));
 }
 
-/// The account to act as: the one that the owner used last, then the first.
+/// Whether the page can act as `wallet` before the owner selects it.
+export const startsUnasked = (owner: OwnerSigner, wallet: VectorWallet): boolean =>
+  startsAutomatically(wallet, recordedWallets(owner.address));
+
+/// The account to act as: the one that the owner used last, then the first. An account that the
+/// owner must select first does not count.
 export function accountToStart(
   owner: OwnerSigner,
   wallets: readonly VectorWallet[]
 ): VectorWallet | null {
   const last = lastActiveWallet(owner.address);
+  const startable = wallets.filter((wallet) => startsUnasked(owner, wallet));
 
-  return wallets.find((wallet) => wallet.address === last) ?? wallets[0] ?? null;
+  return startable.find((wallet) => wallet.address === last) ?? startable[0] ?? null;
 }
 
 /// Opens the account at index 0 with an own scope. The owner's wallet signs and pays the transaction,
@@ -178,8 +185,10 @@ async function waitForFunds(address: string, minimum: bigint, signal: AbortSigna
   while (BigInt(await lamports(address)) < minimum) await sleep(FUNDS_POLL_MS, signal);
 }
 
-/// The session acting as `wallet`, which the owner has among its accounts.
+/// The session acting as `wallet`, which the owner selected among its accounts. The record lets the
+/// account start without a choice the next time.
 export function actingAs(session: Session, wallet: VectorWallet): Session {
+  recordWallet(session.owner.address, wallet.address);
   rememberActiveWallet(session.owner.address, wallet.address);
 
   return { ...session, wallet };

@@ -91,6 +91,16 @@ export class ConfirmedWallet implements WalletFields {
   }
 }
 
+export const MIGRATED_WALLET_WARNING =
+  "This wallet moved to your key from another key. Another key can control this wallet's limits.";
+
+/// Whether a page may act as the wallet, or fund it, before the owner selects it. Anyone can migrate
+/// a wallet to a victim's key and keep its limits, so a migrated wallet must be in `recorded`.
+export const startsAutomatically = (
+  wallet: Pick<ConfirmedWallet, "address" | "origin">,
+  recorded: readonly string[]
+): boolean => wallet.origin === "derived" || recorded.includes(wallet.address);
+
 async function storedWallet(
   { verifier, readAccount, cluster }: WalletChain,
   address: string

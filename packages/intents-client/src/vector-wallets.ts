@@ -12,7 +12,12 @@ import { fromBase64, toBase64 } from "#/encoding";
 import { vectorEnvelope } from "#/owner-signature";
 import type { ReadAccount } from "#/page-account";
 import { post } from "#/service";
-import { type ConfirmedWallet, discoverConfirmedWallets } from "#/vector-confirmed-wallet";
+import {
+  type ConfirmedWallet,
+  discoverConfirmedWallets,
+  MIGRATED_WALLET_WARNING,
+  startsAutomatically,
+} from "#/vector-confirmed-wallet";
 import {
   type ExpectedInstruction,
   type FollowedScope,
@@ -104,7 +109,7 @@ class VectorPageController {
     const name = button("Review wallet label", () => this.run(() => this.prepare("label")));
     const follow = button("Review joining the scope", () => this.run(() => this.prepare("follow")));
     this.sign.onclick = () => this.run(() => this.submit());
-    this.selected.onchange = () => this.clearPreview();
+    this.selected.onchange = () => this.select();
 
     this.actions.append(
       field("Wallet", this.selected),
@@ -169,9 +174,18 @@ class VectorPageController {
     this.sign.disabled = true;
   }
 
+  private select(): void {
+    this.clearPreview();
+    const recorded = recordedWallets(this.owner().account.address);
+    const wallet = this.wallets.find((entry) => entry.address === this.selected.value);
+    this.status.textContent =
+      wallet === undefined || startsAutomatically(wallet, recorded) ? "" : MIGRATED_WALLET_WARNING;
+  }
+
   private async discover(): Promise<void> {
     this.clearPreview();
     const owner = this.owner().account.address;
+    const recorded = recordedWallets(owner);
     const review = this.page.review;
     if (review === undefined) throw new Error("This page cannot confirm the wallets of a key.");
 
@@ -183,9 +197,10 @@ class VectorPageController {
         cluster: this.page.chain.replace(/^solana:/, ""),
       },
       owner,
-      recordedWallets(owner)
+      recorded
     );
     this.selected.replaceChildren(
+      new Option("Select a wallet", ""),
       ...this.wallets.map((wallet) => {
         const known = window.localStorage.getItem(`intents:vector-label:${wallet.address}`);
         return new Option(
@@ -194,6 +209,8 @@ class VectorPageController {
         );
       })
     );
+    this.selected.value =
+      this.wallets.find((wallet) => startsAutomatically(wallet, recorded))?.address ?? "";
 
     this.status.textContent = this.wallets.length === 0 ? "No Vector wallets found." : "";
   }
@@ -439,6 +456,7 @@ class VectorPageController {
     });
 
     this.status.textContent = `Confirmed ${await this.send(result.messageBytes)}`;
+    recordWallet(owner.account.address, preview.wallet);
     const saved = this.label.value.trim();
     if (saved !== "" && preview.text.startsWith("chewing.glass/intents.labels.add")) {
       window.localStorage.setItem(`intents:vector-label:${preview.wallet}`, saved);

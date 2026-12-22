@@ -1,7 +1,7 @@
 import type { Connected } from "@intents/client/browser-wallet";
 import { base58, fromBase64 } from "@intents/client/encoding";
 import fixture from "@intents/client/fixtures/migrated-wallet.json";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bunkerOf } from "@/bunker";
 
 const service = vi.hoisted(() => ({ discover: vi.fn(), create: vi.fn() }));
@@ -31,6 +31,14 @@ const connected = (key: string): Connected => ({
   account: { address: key, publicKey: new Uint8Array(32) },
 });
 
+const recorded = (wallets: readonly string[]) =>
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) =>
+      key === `intents:vector-wallets:${fixture.ownerKey}` ? JSON.stringify(wallets) : null,
+  });
+
+afterEach(() => vi.unstubAllGlobals());
+
 beforeEach(() => {
   const card = { address, systemWallet: "service", scope: "service", index: 0, migrated: true };
   service.discover.mockResolvedValue({ wallets: [card] });
@@ -44,7 +52,15 @@ describe("bunkerOf", () => {
     await expect(bunkerOf(other)).rejects.toThrow("a create started");
   });
 
-  it("takes the system wallet of a migrated wallet from its account", async () => {
+  it("does not start a migrated wallet that this browser did not record", async () => {
+    recorded([]);
+
+    await expect(bunkerOf(connected(fixture.ownerKey))).rejects.toThrow("a create started");
+  });
+
+  it("starts a recorded migrated wallet, with the system wallet from its account", async () => {
+    recorded([address]);
+
     expect(await bunkerOf(connected(fixture.ownerKey))).toMatchObject({
       address,
       systemWallet: fixture.wallet.systemWallet,

@@ -97,10 +97,13 @@ export async function openAnotherBunker(
   return { ...session, wallet, wallets: [...session.wallets, wallet] };
 }
 
-/// The index after the highest own index. Every new wallet names its own scope, so the own scopes
-/// share one index line.
+/// The index after the highest derived index. A migrated wallet keeps an index that another key
+/// chose, so it does not count.
 export const nextOwnIndex = (wallets: readonly VectorWallet[]): number =>
-  Math.max(-1, ...wallets.map((wallet) => wallet.index)) + 1;
+  Math.max(
+    -1,
+    ...wallets.filter((wallet) => wallet.origin === "derived").map((wallet) => wallet.index)
+  ) + 1;
 
 async function scopeRules(address: string): Promise<string[]> {
   return (await readScope(address)).rules.map(({ rule }) => rule);

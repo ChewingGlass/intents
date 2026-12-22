@@ -6,6 +6,7 @@ import type { PageAccount } from "#/page-account";
 import {
   ConfirmedWallet,
   discoverConfirmedWallets,
+  startsAutomatically,
   type WalletChain,
 } from "#/vector-confirmed-wallet";
 import {
@@ -82,6 +83,14 @@ describe("the wallet of an owner's key", () => {
       index: FIXTURE.wallet.index,
       origin: "migrated",
     });
+  });
+});
+
+describe("a wallet that starts without a choice", () => {
+  it("is derived, or migrated and recorded by this browser", () => {
+    expect(startsAutomatically({ address, origin: "derived" }, [])).toBe(true);
+    expect(startsAutomatically({ address, origin: "migrated" }, [address])).toBe(true);
+    expect(startsAutomatically({ address, origin: "migrated" }, ["another"])).toBe(false);
   });
 });
 
