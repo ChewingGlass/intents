@@ -17,9 +17,6 @@ pub const REVIEW_SEED: &[u8] = b"review";
 
 /// The member read the transactions `1..=count`. Its address is the PDA of `REVIEW_SEED`, the
 /// proposal and the member.
-///
-/// A build writes its result into any writable account of this program that its caller passes last.
-/// This account is shorter than every result, so that write fails.
 #[account]
 pub struct ReviewV1 {
     pub count: PodU32,

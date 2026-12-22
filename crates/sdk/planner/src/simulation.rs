@@ -226,7 +226,7 @@ impl Simulation {
         let mut call = Instruction::built(call)?;
         let signing = signing.iter().map(|address| AccountMeta { address: *address, role: AccountRole::Readonly });
         call.accounts.extend(signing);
-        call.accounts.push(AccountMeta { address: scratch, role: AccountRole::Writable });
+        call.accounts.push(AccountMeta { address: scratch, role: AccountRole::WritableSigner });
 
         let instructions = earlier.iter().cloned().chain([create_scratch, call]).collect();
         let transaction = Transaction::unbudgeted(funder, instructions);

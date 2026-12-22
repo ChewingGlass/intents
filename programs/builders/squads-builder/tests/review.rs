@@ -284,8 +284,8 @@ fn a_funded_address_starts_with_a_count_of_zero() {
     assert_eq!(fixture.reviewed().unwrap(), Some(2));
 }
 
-/// A build writes its result into the last account of its call, which anyone can make the review of
-/// another member. The review is shorter than each result, so the write fails.
+/// A top-level build writes its result into the last account of its call. A review is a PDA, so it
+/// cannot sign as scratch.
 #[test]
 fn a_build_cannot_write_its_result_into_a_review() {
     let mut fixture = Fixture::new().unwrap();
@@ -300,19 +300,14 @@ fn a_build_cannot_write_its_result_into_a_review() {
     ];
     let named = accounts.iter().chain(&accounts).map(|address| (*address, AccountRole::Readonly));
     let review = (fixture.review(REVIEWED, &fixture.member).unwrap(), AccountRole::Writable);
-    let accounts: Vec<AccountMeta> =
-        named.chain([review]).map(|(address, role)| AccountMeta { address, role }).collect();
-    let too_large = debug(ProgramError::from(BuildError::TooLarge));
+    let build = Instruction {
+        program: spec(&squads_builder::ID),
+        accounts: named.chain([review]).map(|(address, role)| AccountMeta { address, role }).collect(),
+        data: [&BUILD_APPROVE[..], &OTHER.to_le_bytes(), &1u32.to_le_bytes(), &[0]].concat(),
+    };
 
-    // The builder refuses the vote at the wrong index, and it writes the refusal too.
-    for index in [OTHER, REVIEWED] {
-        let build = Instruction {
-            program: spec(&squads_builder::ID),
-            accounts: accounts.clone(),
-            data: [&BUILD_APPROVE[..], &index.to_le_bytes(), &1u32.to_le_bytes(), &[0]].concat(),
-        };
-        let refused = fixture.send(&attacker, &[build]).unwrap_err();
-        assert!(refused.contains(&too_large), "{refused}");
-        assert_eq!(fixture.reviewed().unwrap(), Some(2));
-    }
+    let refused = fixture.send(&attacker, &[build]).unwrap_err();
+
+    assert!(refused.contains(&debug(ProgramError::from(BuildError::NoScratch))), "{refused}");
+    assert_eq!(fixture.reviewed().unwrap(), Some(2));
 }

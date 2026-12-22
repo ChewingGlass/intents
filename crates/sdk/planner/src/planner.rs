@@ -656,7 +656,7 @@ mod tests {
         assert_eq!(create.accounts.get(1), Some(&AccountMeta { address: SCRATCH, role: AccountRole::WritableSigner }));
         assert_eq!(create.data.get(20..), Some(&BUILDER.0[..]));
         assert_eq!(call.program, BUILDER);
-        assert_eq!(call.accounts.last(), Some(&AccountMeta { address: SCRATCH, role: AccountRole::Writable }));
+        assert_eq!(call.accounts.last(), Some(&AccountMeta { address: SCRATCH, role: AccountRole::WritableSigner }));
     }
 
     #[test]

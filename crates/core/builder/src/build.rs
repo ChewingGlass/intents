@@ -91,7 +91,7 @@ struct IndexedAccount {
 }
 
 enum Mode {
-    /// Scratch is account `scratch_index` of the instruction, its last.
+    /// Scratch is account `scratch_index` of the instruction, its last. It signs the call.
     Staged { scratch: AccountView, scratch_index: u8 },
     /// The rent payer is the last account.
     Executed { rent_payer: Address, program: Address },
@@ -117,8 +117,12 @@ impl<'a> Build<'a> {
         let last_index = u8::try_from(last_index).map_err(|_| BuildError::TooLarge)?;
 
         let mode = match get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT {
+            // Scratch signs, because no caller can sign for a PDA. So a build cannot write over the
+            // builder's own state.
             // allow-account-check: the accounts struct has no field for scratch
-            true if !last.owned_by(program_id) || !last.is_writable() => return Err(BuildError::NoScratch),
+            true if !last.owned_by(program_id) || !last.is_writable() || !last.is_signer() => {
+                return Err(BuildError::NoScratch)
+            }
             true => Mode::Staged { scratch: *last, scratch_index: last_index },
             false => Mode::Executed { rent_payer: *last.address(), program: *program_id },
         };

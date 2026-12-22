@@ -113,7 +113,7 @@ pub fn staged_build(
     loop {
         let named: Vec<Address> = accounts.iter().chain(accounts).chain(&extra).copied().collect();
         let metas = named.iter().map(|address| AccountMeta { address: *address, role: AccountRole::Readonly });
-        let scratch_meta = AccountMeta { address: scratch, role: AccountRole::Writable };
+        let scratch_meta = AccountMeta { address: scratch, role: AccountRole::WritableSigner };
         let call = Instruction {
             program: Address(squads_builder::ID.to_bytes()),
             accounts: metas.chain([scratch_meta]).collect(),

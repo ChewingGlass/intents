@@ -8,7 +8,7 @@ const ERROR_BASE: u32 = 0x5d1b_0000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuildError {
-    /// In staged mode the last account must be scratch: writable, and owned by the builder.
+    /// In staged mode the last account must be scratch: a writable signer that the builder owns.
     NoScratch,
     /// The result is larger than scratch or the result account, or than the 1,024 bytes of return
     /// data in executed mode.
@@ -62,7 +62,7 @@ impl From<BuildError> for ProgramError {
 impl fmt::Display for BuildError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
-            Self::NoScratch => "the last account is not a writable scratch account of the builder",
+            Self::NoScratch => "the last account is not a scratch account that the builder owns and that signs",
             Self::TooLarge => "the result does not fit scratch, the result account, or return data",
             Self::WrongAccounts => "the caller passed other accounts than the builder asked for",
             Self::MissingAccounts => "the caller did not pass an account that the builder needs",

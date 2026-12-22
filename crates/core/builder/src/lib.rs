@@ -46,7 +46,8 @@
 //!   accounts, and any other address inline. The rent payer's placeholder is the last account. Both
 //!   modes give the same result for the same accounts.
 //! - In staged mode, a top-level instruction that only a simulation sends, the last account is
-//!   scratch. `finish` writes the result there, and a `ResultPointerV1` in return data.
+//!   scratch. `finish` writes the result there, and a `ResultPointerV1` in return data. Scratch
+//!   signs the call, so it is never a PDA of the builder.
 //! - In executed mode, under CPI, the last account is the rent payer, and the registry runs the
 //!   built instructions. When the caller passes the result account writable, `finish` writes the
 //!   `BuiltV1` there, and a `ResultPointerV1` in return data. Otherwise it writes the `BuiltV1` in
