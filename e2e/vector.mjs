@@ -96,7 +96,7 @@ const SCOPE_RENT_CAP = "4000000";
 const SCOPE_DEFAULT_RULES = ["org:solana.org", "org:chewing.glass"];
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const MULTISIG_CREATOR_FUNDS = 100_000_000;
-const MEMBER_FUNDS = 30_000_000;
+const MEMBER_FUNDS = 60_000_000;
 const VAULT_FUNDS = 5_000_000;
 
 const children = [];
