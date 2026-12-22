@@ -71,7 +71,6 @@ mod tests {
     use intents_engine::Payers;
 
     use crate::guards::{GuardInputs, GuardedAccount, Scope};
-    use crate::SnapshotView;
 
     const OWNER_KEY: Address = Address([1; 32]);
     const MINT_KEY: Address = Address([2; 32]);
@@ -122,9 +121,7 @@ mod tests {
             signers: &[],
             kinds: Vec::new(),
         };
-        let bytes = inputs.snapshot(Scope::Every)?;
-
-        SnapshotView::parse(&bytes)?.holds(after)
+        inputs.snapshot(Scope::Every)?.holds(after)
     }
 
     #[test]

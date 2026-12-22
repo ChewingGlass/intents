@@ -32,20 +32,20 @@ impl RemoteBuild {
     }
 }
 
-pub(crate) enum CoverageGuard<'a> {
+pub(crate) enum CoverageGuard {
     /// A check that the account keeps the layout of its kind.
-    Covered(Check<'a>),
+    Covered(Check),
     Unguarded(RemoteBuild),
 }
 
-impl<'a> CoverageGuard<'a> {
+impl CoverageGuard {
     pub(crate) fn for_remote(
-        account: &GuardedAccount<'a>,
-        kinds: &[DeclaredKind<'a>],
+        account: &GuardedAccount<'_>,
+        kinds: &[DeclaredKind<'_>],
         build: RemoteBuild,
     ) -> Result<Self, GuardError> {
         if let Some(identity) = labels_identity(account) {
-            return Ok(Self::Covered(Check::CoveredLabels { lamports: account.lamports, identity }));
+            return Ok(Self::Covered(Check::CoveredLabels { lamports: account.lamports, identity: identity.to_vec() }));
         }
 
         let declared =
@@ -65,7 +65,7 @@ impl<'a> CoverageGuard<'a> {
             return Ok(Self::Covered(Check::CoveredDeclared {
                 owner: kind.owner,
                 data_len,
-                discriminator: kind.discriminator,
+                discriminator: kind.discriminator.to_vec(),
             }));
         }
 
@@ -230,7 +230,6 @@ mod tests {
     use alloc::vec::Vec;
 
     use crate::guards::{GuardInputs, Scope};
-    use crate::SnapshotView;
     use intents_engine::token::{ACCOUNT_TYPE_ACCOUNT, ACCOUNT_TYPE_MINT, TOKEN_PROGRAM};
     use intents_engine::Payers;
 
@@ -259,9 +258,7 @@ mod tests {
             signers: &[],
             kinds: Vec::new(),
         };
-        let bytes = inputs.snapshot(Scope::Every)?;
-
-        SnapshotView::parse(&bytes)?.holds(after)
+        inputs.snapshot(Scope::Every)?.holds(after)
     }
 
     #[test]

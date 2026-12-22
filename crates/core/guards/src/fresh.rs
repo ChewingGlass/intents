@@ -11,14 +11,14 @@
 //! A mint whose mint authority is a kept key, before the span or, for a new mint, after it, grows its
 //! supply by at most the inflows of that mint that the postconditions state.
 
-use intents_engine::token::{is_mint, DelegationState, OWNER};
+use intents_engine::token::{is_mint, OWNER};
 use intents_engine::{associated_token_account, Condition};
 use intents_spec::Address;
 
 use crate::guards::{field, GuardInputs, GuardedAccount, NewAccountGuard};
 use crate::kinds::{key_at, AccountState};
-use crate::snapshot::{Check, SnapshotWriter};
-use crate::{GuardError, SnapshotView};
+use crate::snapshot::{Check, Snapshot};
+use crate::GuardError;
 
 /// A mint's authority `COption` tag and key, and its supply.
 const MINT_AUTHORITY_TAG: core::ops::Range<usize> = 0..4;
@@ -31,7 +31,7 @@ impl GuardInputs<'_> {
     /// before and the inflows of the mint that the postconditions state.
     pub(crate) fn write_supply_guards(
         &self,
-        writer: &mut SnapshotWriter<'_>,
+        snapshot: &mut Snapshot,
         states: &[AccountState],
     ) -> Result<(), GuardError> {
         let supply = field(SUPPLY)?;
@@ -43,7 +43,7 @@ impl GuardInputs<'_> {
             let before = u64_at(account.data, SUPPLY.start).ok_or(GuardError::Violated)?;
             let max = before.saturating_add(self.minted(&account.address));
 
-            writer.push(&account.address, Check::TokenAtMost { offset: supply.start, max })?;
+            snapshot.push(&account.address, Check::TokenAtMost { offset: supply.start, max })?;
         }
 
         Ok(())
@@ -54,7 +54,7 @@ impl GuardInputs<'_> {
     /// keeps it a System account. A blank token account of a kept key keeps that owner.
     pub(crate) fn write_fresh_guards(
         &self,
-        writer: &mut SnapshotWriter<'_>,
+        snapshot: &mut Snapshot,
         states: &[AccountState],
         new_accounts: &[NewAccountGuard],
     ) -> Result<(), GuardError> {
@@ -83,7 +83,8 @@ impl GuardInputs<'_> {
                 | AccountState::Unknown => continue,
             };
 
-            writer.push(&account.address, Check::FreshAccount { kept_owner, supply: self.minted(&account.address) })?;
+            snapshot
+                .push(&account.address, Check::FreshAccount { kept_owner, supply: self.minted(&account.address) })?;
         }
 
         Ok(())
@@ -107,14 +108,14 @@ pub(crate) fn fresh_holds(
     after: &GuardedAccount<'_>,
     kept_owner: Option<&Address>,
     supply: u64,
-    view: &SnapshotView<'_>,
+    snapshot: &Snapshot,
 ) -> bool {
     if after.closed() {
         return true;
     }
 
     if is_mint(&after.owner, after.data) {
-        let kept = mint_authority(after.data).is_some_and(|key| view.keeps_owner(&key));
+        let kept = mint_authority(after.data).is_some_and(|key| snapshot.owners().contains(&key));
 
         return !kept || u64_at(after.data, SUPPLY.start).is_some_and(|minted| minted <= supply);
     }
@@ -131,16 +132,13 @@ pub(crate) fn fresh_holds(
         return false;
     }
 
-    if view.keeps_owner(&identity.authority) {
+    if snapshot.owners().contains(&identity.authority) {
         return token.close_authority() == Some(None)
-            && token.delegation().is_some_and(|state| {
-                view.delegation_for(identity)
-                    .is_ok_and(|requirement| state.meets(requirement.unwrap_or(DelegationState::None)))
-            });
+            && token.delegation().is_some_and(|state| state.meets(snapshot.delegation_for(identity)));
     }
 
-    view.owners().all(|owner| {
-        associated_token_account(&owner, &identity.mint, &after.owner).is_some_and(|ata| ata != after.address)
+    snapshot.owners().iter().all(|owner| {
+        associated_token_account(owner, &identity.mint, &after.owner).is_some_and(|ata| ata != after.address)
     })
 }
 

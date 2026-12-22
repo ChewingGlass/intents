@@ -16,7 +16,7 @@ use core::num::NonZeroU64;
 
 use anchor_lang::prelude::*;
 use intents_engine::{Recipe, ASSOCIATED_TOKEN_PROGRAM};
-use intents_guards::{guarded_addresses, Meta};
+use intents_guards::{guarded_addresses, Meta, Snapshot};
 use intents_spec::chain::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind, Runs};
 use pinocchio::cpi::invoke_with_slice;
@@ -152,7 +152,7 @@ impl Bundle {
 /// A step after its checks, with nothing borrowed from an account.
 struct PreparedStep {
     calls: Vec<Call>,
-    snapshot: Vec<u8>,
+    snapshot: Snapshot,
     /// The fee payer, then each other account that the guards name.
     guarded: Vec<AccountView>,
 }

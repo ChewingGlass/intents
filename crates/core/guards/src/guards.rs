@@ -26,7 +26,7 @@ use crate::controlled::{declared_ranges, kept_ranges};
 use crate::coverage::{CoverageGuard, RemoteBuild};
 use crate::delegation::{delegation_rules, DelegationRule};
 use crate::kinds::AccountState;
-use crate::snapshot::{kept, Check, SnapshotWriter};
+use crate::snapshot::{kept, Check, Snapshot};
 use crate::GuardError;
 
 /// The System program's address names SOL as a mint.
@@ -85,7 +85,7 @@ pub(crate) struct GuardInputs<'g> {
 
 impl GuardInputs<'_> {
     /// The snapshot of the guards in `scope`, with the values of the accounts before the span.
-    pub(crate) fn snapshot(&self, scope: Scope) -> Result<Vec<u8>, GuardError> {
+    pub(crate) fn snapshot(&self, scope: Scope) -> Result<Snapshot, GuardError> {
         let new_accounts = match scope {
             Scope::Every => {
                 self.check_single_accounts()?;
@@ -100,59 +100,55 @@ impl GuardInputs<'_> {
 
         let states = self.states();
         let delegations = delegation_rules(&self.conditions)?;
-        let mut writer = SnapshotWriter::new(&self.owners, &delegations, self.accounts)?;
+        let mut snapshot = Snapshot::new(self.owners.clone(), delegations.clone(), self.accounts)?;
 
         if scope == Scope::Every {
-            self.write_lamport_guards(&mut writer, &states)?;
-            self.write_value_guards(&mut writer, &new_accounts)?;
+            self.write_lamport_guards(&mut snapshot, &states)?;
+            self.write_value_guards(&mut snapshot, &new_accounts)?;
         }
 
-        self.write_token_guards(&mut writer, &delegations, scope)?;
-        self.write_authority_guards(&mut writer, &states)?;
-        self.write_supply_guards(&mut writer, &states)?;
-        self.write_fresh_guards(&mut writer, &states, &new_accounts)?;
-        self.write_coverage(&mut writer)?;
+        self.write_token_guards(&mut snapshot, &delegations, scope)?;
+        self.write_authority_guards(&mut snapshot, &states)?;
+        self.write_supply_guards(&mut snapshot, &states)?;
+        self.write_fresh_guards(&mut snapshot, &states, &new_accounts)?;
+        self.write_coverage(&mut snapshot)?;
 
-        writer.finish()
+        Ok(snapshot)
     }
 
     /// The guards that only [`Scope::Every`] holds: a closed account's lamports, an inflow's new
     /// account, a signing System account's frame, and each declared authority of a kept key.
-    fn write_value_guards(
-        &self,
-        writer: &mut SnapshotWriter<'_>,
-        new_accounts: &[NewAccountGuard],
-    ) -> Result<(), GuardError> {
+    fn write_value_guards(&self, snapshot: &mut Snapshot, new_accounts: &[NewAccountGuard]) -> Result<(), GuardError> {
         for account in self.accounts.iter().filter(|account| self.closed_by_condition(account)) {
-            writer.push(&account.address, Check::NoLamports)?;
+            snapshot.push(&account.address, Check::NoLamports)?;
         }
 
         for guard in new_accounts {
-            writer.push(&guard.address, Check::NewTokenAccount { min: guard.min, identity: guard.identity })?;
+            snapshot.push(&guard.address, Check::NewTokenAccount { min: guard.min, identity: guard.identity })?;
         }
 
         for account in self.frame_accounts() {
             let data_len = u64::try_from(account.data.len()).map_err(|_| GuardError::Overflow)?;
-            writer.push(&account.address, Check::SystemFrame { data_len })?;
+            snapshot.push(&account.address, Check::SystemFrame { data_len })?;
         }
 
         for account in self.accounts {
             for range in declared_ranges(account, &self.kinds, &self.owners)? {
-                writer.push(&account.address, Check::Bytes { offset: range.start, bytes: kept(account, &range)? })?;
+                snapshot.push(&account.address, Check::Bytes { offset: range.start, bytes: kept(account, &range)? })?;
             }
         }
 
         Ok(())
     }
 
-    fn write_coverage(&self, writer: &mut SnapshotWriter<'_>) -> Result<(), GuardError> {
+    fn write_coverage(&self, snapshot: &mut Snapshot) -> Result<(), GuardError> {
         let Some(build) = self.remote else {
             return Ok(());
         };
 
         for account in self.accounts {
             match CoverageGuard::for_remote(account, &self.kinds, build)? {
-                CoverageGuard::Covered(check) => writer.push(&account.address, check)?,
+                CoverageGuard::Covered(check) => snapshot.push(&account.address, check)?,
                 CoverageGuard::Unguarded(_) => {}
             }
         }
@@ -183,14 +179,10 @@ impl GuardInputs<'_> {
     }
 
     /// The kept authority fields of each account that is not a token account.
-    fn write_authority_guards(
-        &self,
-        writer: &mut SnapshotWriter<'_>,
-        states: &[AccountState],
-    ) -> Result<(), GuardError> {
+    fn write_authority_guards(&self, snapshot: &mut Snapshot, states: &[AccountState]) -> Result<(), GuardError> {
         for (account, state) in self.accounts.iter().zip(states) {
             for range in kept_ranges(*state, account, &self.owners)? {
-                writer
+                snapshot
                     .push(&account.address, Check::TokenBytes { offset: range.start, bytes: kept(account, &range)? })?;
             }
         }
@@ -243,13 +235,13 @@ impl GuardInputs<'_> {
 
     fn write_token_guards(
         &self,
-        writer: &mut SnapshotWriter<'_>,
+        snapshot: &mut Snapshot,
         delegations: &[DelegationRule],
         scope: Scope,
     ) -> Result<(), GuardError> {
         for account in self.accounts {
             if let Some(identity) = holding(account).filter(|identity| !self.closes(identity)) {
-                self.write_token_guard(writer, account, identity, delegations, scope)?;
+                self.write_token_guard(snapshot, account, identity, delegations, scope)?;
             }
         }
 
@@ -260,7 +252,7 @@ impl GuardInputs<'_> {
     /// delegation rule replaces the kept delegate with the rule.
     fn write_token_guard(
         &self,
-        writer: &mut SnapshotWriter<'_>,
+        snapshot: &mut Snapshot,
         account: &GuardedAccount<'_>,
         identity: TokenIdentity,
         delegations: &[DelegationRule],
@@ -289,20 +281,20 @@ impl GuardInputs<'_> {
             #[cfg(not(target_os = "solana"))]
             (Scope::Authorities, _) => 0,
         };
-        writer.push(&account.address, Check::TokenHolding { identity, floor })?;
+        snapshot.push(&account.address, Check::TokenHolding { identity, floor })?;
 
         match authorities {
             TokenAuthorities::Unrestricted => return Ok(()),
             TokenAuthorities::Preserved => {
                 let before = token.delegation().ok_or(GuardError::Violated)?;
-                writer.push(&account.address, Check::DelegateWithin { before })?;
+                snapshot.push(&account.address, Check::DelegateWithin { before })?;
             }
             TokenAuthorities::DelegationSpecified => {}
         }
 
         let close = field(CLOSE_AUTHORITY)?;
 
-        writer.push(&account.address, Check::TokenBytes { offset: close.start, bytes: kept(account, &close)? })
+        snapshot.push(&account.address, Check::TokenBytes { offset: close.start, bytes: kept(account, &close)? })
     }
 
     /// The least change of the amount of a token account with `identity`, from the token

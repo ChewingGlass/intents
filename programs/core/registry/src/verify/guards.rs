@@ -4,13 +4,13 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
-use intents_guards::{span_signers, Guard, GuardedAccount, Meta, SnapshotView};
+use intents_guards::{span_signers, Guard, GuardedAccount, Meta, Snapshot};
 use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
 
-/// The guards' bytes, from the accounts before the calls. `named` holds each account of the built
+/// The guards, from the accounts before the calls. `named` holds each account of the built
 /// instructions with its role, and `changeable` holds the accounts that the calls can change.
 pub(super) fn snapshot(
     recipe: &Recipe<'_>,
@@ -18,7 +18,7 @@ pub(super) fn snapshot(
     named: &[Meta],
     changeable: &[AccountView],
     rent_cap: u64,
-) -> Result<Vec<u8>> {
+) -> Result<Snapshot> {
     #[allow(clippy::disallowed_methods, reason = "a guard reads an account of any program")]
     let data = changeable.iter().map(AccountView::try_borrow).collect::<core::result::Result<Vec<_>, _>>()?;
     let accounts: Vec<GuardedAccount<'_>> =
@@ -33,12 +33,12 @@ pub(super) fn snapshot(
 }
 
 /// Evaluates the guards of `snapshot` against `views`, which must hold each account that they name.
-pub(super) fn evaluate<'v>(snapshot: &[u8], views: impl Iterator<Item = &'v AccountView> + Clone) -> Result<()> {
+pub(super) fn evaluate<'v>(snapshot: &Snapshot, views: impl Iterator<Item = &'v AccountView> + Clone) -> Result<()> {
     #[allow(clippy::disallowed_methods, reason = "a guard reads an account of any program")]
     let data = views.clone().map(AccountView::try_borrow).collect::<core::result::Result<Vec<Ref<'_, [u8]>>, _>>()?;
     let after: Vec<GuardedAccount<'_>> = views.zip(&data).map(|(view, data)| guarded(view, data)).collect();
 
-    SnapshotView::parse(snapshot).and_then(|view| view.holds(&after)).map_err(|error| {
+    snapshot.holds(&after).map_err(|error| {
         msg!("postcondition: {:?}", error);
         RegistryError::PostconditionFailed.into()
     })

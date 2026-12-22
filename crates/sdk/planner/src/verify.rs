@@ -269,7 +269,6 @@ impl<'v, 'a> Verification<'v, 'a> {
             | GuardError::NoInflowAccount
             | GuardError::Overflow
             | GuardError::InflowToClosed
-            | GuardError::BadSnapshot
             | GuardError::ConflictingDelegation
             | GuardError::UnsupportedAccount) => PlanError::Guard(other),
         })

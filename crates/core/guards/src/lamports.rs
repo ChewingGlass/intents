@@ -17,7 +17,7 @@ use intents_spec::{Address, Movement};
 use crate::controlled::withdrawers;
 use crate::guards::{add, holding, is_outflow, negate, signed, stricter, GuardInputs, GuardedAccount, SOL};
 use crate::kinds::AccountState;
-use crate::snapshot::{Check, SnapshotWriter};
+use crate::snapshot::{Check, Snapshot};
 use crate::GuardError;
 
 /// The `COption` tag of a native token account's reserve, and the reserve.
@@ -50,13 +50,13 @@ pub fn sol_held(account: &GuardedAccount<'_>) -> u64 {
 impl GuardInputs<'_> {
     pub(crate) fn write_lamport_guards(
         &self,
-        writer: &mut SnapshotWriter<'_>,
+        snapshot: &mut Snapshot,
         states: &[AccountState],
     ) -> Result<(), GuardError> {
         let subjects = self.sol_subjects();
         let controlled = self.controlled(states, &subjects)?;
 
-        subjects.iter().try_for_each(|subject| self.write_guards_of(writer, subject, &controlled))
+        subjects.iter().try_for_each(|subject| self.write_guards_of(snapshot, subject, &controlled))
     }
 
     /// The addresses that a lamport bound can name, each once: the payers, and the subject of each
@@ -84,7 +84,7 @@ impl GuardInputs<'_> {
     /// bound to its own lamports.
     fn write_guards_of(
         &self,
-        writer: &mut SnapshotWriter<'_>,
+        snapshot: &mut Snapshot,
         address: &Address,
         controlled: &[Controlled],
     ) -> Result<(), GuardError> {
@@ -103,16 +103,16 @@ impl GuardInputs<'_> {
 
         if others.is_empty() {
             return match own {
-                true => self.write_bound(writer, address, Side::Both, &[*address]),
+                true => self.write_bound(snapshot, address, Side::Both, &[*address]),
                 false => Ok(()),
             };
         }
 
         let members: Vec<Address> = own.then_some(*address).into_iter().chain(others).collect();
-        self.write_bound(writer, address, Side::Spend, &members)?;
+        self.write_bound(snapshot, address, Side::Spend, &members)?;
 
         match own {
-            true => self.write_bound(writer, address, Side::Receive, &[*address]),
+            true => self.write_bound(snapshot, address, Side::Receive, &[*address]),
             false => Ok(()),
         }
     }
@@ -120,25 +120,20 @@ impl GuardInputs<'_> {
     /// The floor of `members` from the bound on `side` of `address`, when one exists.
     fn write_bound(
         &self,
-        writer: &mut SnapshotWriter<'_>,
+        snapshot: &mut Snapshot,
         address: &Address,
         side: Side,
         members: &[Address],
     ) -> Result<(), GuardError> {
         match self.lamport_bound(address, side)? {
-            Some(min_change) => self.write_floor(writer, members, min_change),
+            Some(min_change) => self.write_floor(snapshot, members, min_change),
             None => Ok(()),
         }
     }
 
     /// A floor on the raw lamports of one member, or on the SOL that several hold together. The two
     /// read a wrapped SOL account differently, so one member never becomes a sum of one.
-    fn write_floor(
-        &self,
-        writer: &mut SnapshotWriter<'_>,
-        members: &[Address],
-        min_change: i128,
-    ) -> Result<(), GuardError> {
+    fn write_floor(&self, snapshot: &mut Snapshot, members: &[Address], min_change: i128) -> Result<(), GuardError> {
         let before = |address: &Address| {
             self.accounts.iter().find(|account| account.address == *address).ok_or(GuardError::Violated)
         };
@@ -147,16 +142,16 @@ impl GuardInputs<'_> {
         if others.is_empty() {
             let floor = i128::from(before(first)?.lamports).checked_add(min_change).ok_or(GuardError::Overflow)?;
 
-            return writer.push(first, Check::LamportsAtLeast { floor });
+            return snapshot.push(first, Check::LamportsAtLeast { floor });
         }
 
         let held = members.iter().try_fold(0i128, |sum, member| {
             sum.checked_add(i128::from(sol_held(before(member)?))).ok_or(GuardError::Overflow)
         })?;
         let floor = held.checked_add(min_change).ok_or(GuardError::Overflow)?;
-        let others = others.iter().map(|other| writer.index(other)).collect::<Result<Vec<u8>, _>>()?;
+        let others = others.iter().map(|other| snapshot.index(other)).collect::<Result<Vec<u8>, _>>()?;
 
-        writer.push(first, Check::LamportSumAtLeast { floor, others: &others })
+        snapshot.push(first, Check::LamportSumAtLeast { floor, others })
     }
 
     /// Each guarded account, other than one that a `closes` names, with each key of `subjects` that

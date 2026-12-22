@@ -53,7 +53,7 @@ pub use controlled::{controlled_by, sol_controllers};
 pub use guard::Guard;
 pub use guards::GuardedAccount;
 pub use lamports::sol_held;
-pub use snapshot::SnapshotView;
+pub use snapshot::Snapshot;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuardError {
@@ -69,8 +69,6 @@ pub enum GuardError {
     /// An inflow names a token account that a `closes` postcondition closes, which then holds
     /// nothing.
     InflowToClosed,
-    /// The snapshot's bytes do not parse.
-    BadSnapshot,
     ConflictingDelegation,
     /// A remote span writes an account of a known kind whose data does not parse as that kind, or
     /// of a declared kind whose layout the guards cannot pin.
@@ -93,7 +91,6 @@ impl fmt::Display for GuardError {
             Self::Overflow => f.write_str("a bound does not fit in its integer"),
             Self::Violated => f.write_str("a postcondition does not hold after the span"),
             Self::InflowToClosed => f.write_str("an inflow names a token account that the span closes"),
-            Self::BadSnapshot => f.write_str("the guard snapshot does not parse"),
             Self::ConflictingDelegation => f.write_str("delegation postconditions disagree for this owner and mint"),
             Self::UnsupportedAccount => f.write_str("a remote span writes a known kind that the guards cannot read"),
         }

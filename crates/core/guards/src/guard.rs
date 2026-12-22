@@ -8,8 +8,7 @@ use intents_spec::Address;
 
 use crate::coverage::RemoteBuild;
 use crate::guards::{GuardInputs, GuardedAccount, Scope};
-#[cfg(not(target_os = "solana"))]
-use crate::snapshot::SnapshotView;
+use crate::snapshot::Snapshot;
 use crate::GuardError;
 
 /// What the guards of one segment read.
@@ -28,7 +27,7 @@ pub struct Guard<'g, 'a> {
 impl Guard<'_, '_> {
     /// The snapshot of the guards with the values that they compare against, which
     /// `begin_intent` writes.
-    pub fn snapshot(&self) -> Result<Vec<u8>, GuardError> {
+    pub fn snapshot(&self) -> Result<Snapshot, GuardError> {
         let conditions = self.recipe.onchain_conditions(self.outputs)?.collect::<Result<Vec<_>, _>>()?;
 
         self.inputs(conditions)?.snapshot(Scope::Every)
@@ -38,9 +37,7 @@ impl Guard<'_, '_> {
     /// span. It evaluates the snapshot as `end_intent` does.
     #[cfg(not(target_os = "solana"))]
     pub fn holds(&self, after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
-        let bytes = self.snapshot()?;
-
-        SnapshotView::parse(&bytes)?.holds(after)
+        self.snapshot()?.holds(after)
     }
 
     /// Fails unless the guards of rule 3 hold from `self.accounts` to `after`: the authorities of
@@ -50,9 +47,8 @@ impl Guard<'_, '_> {
     #[cfg(not(target_os = "solana"))]
     pub fn authorities_hold(&self, after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
         let conditions = self.recipe.conditions(self.outputs)?.collect::<Result<Vec<_>, _>>()?;
-        let bytes = self.inputs(conditions)?.snapshot(Scope::Authorities)?;
 
-        SnapshotView::parse(&bytes)?.holds(after)
+        self.inputs(conditions)?.snapshot(Scope::Authorities)?.holds(after)
     }
 
     fn inputs(&self, conditions: Vec<Condition>) -> Result<GuardInputs<'_>, GuardError> {
