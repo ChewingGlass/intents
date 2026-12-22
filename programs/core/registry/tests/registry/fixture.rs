@@ -3,10 +3,13 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
+use intents_registry_client::builder_program_data_address;
+use intents_spec::chain::loader::program_data_slot;
 use intents_spec::wire::{DocumentKind, SemverV1};
 use intents_spec::{Implementation, Interface};
 
-use crate::client::{self, Approval, Publication};
+use crate::client::{self, Approval, DeployedBuilder, Publication};
+use crate::intents::spec_address;
 use crate::svm::{failure, funded, registry_admin, send, units_consumed, Failure, SOL};
 
 /// A transaction holds at most 1,232 bytes, so a buffer takes a document in parts.
@@ -154,6 +157,28 @@ impl Organization {
     /// Approves one version, and adds the implementation to the interface's list when it is missing.
     pub fn approve(&self, svm: &mut LiteSVM, approval: &Approval, version: &SemverV1) -> Result<(), Failure> {
         send(svm, &[approval.approve(&self.authority.pubkey(), version)], &[&self.authority]).map(|_| ())
+    }
+
+    /// Pins `version` to the current deployment of `builder`, in a slot after that deployment.
+    pub fn pin_builder(
+        &self,
+        svm: &mut LiteSVM,
+        approval: &Approval,
+        document: &Address,
+        version: &SemverV1,
+        builder: &Address,
+    ) -> Result<(), Failure> {
+        let program_data = builder_program_data_address(&spec_address(builder))
+            .map(|address| Address::new_from_array(address.0))
+            .map_err(|error| failure(error.to_string()))?;
+        let slot = svm
+            .get_account(&program_data)
+            .and_then(|account| program_data_slot(&account.data))
+            .ok_or_else(|| failure("the builder has no deployment slot".to_owned()))?;
+        svm.warp_to_slot(slot.saturating_add(1));
+        let pin = DeployedBuilder { program: *builder, program_data, slot };
+
+        send(svm, &[approval.set_builder_pin(document, version, &pin)], &[&self.authority]).map(drop)
     }
 
     pub fn approval(&self, interface_index: &Address, implementation_index: &Address) -> Approval {

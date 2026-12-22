@@ -2361,6 +2361,11 @@
       "code": 6083,
       "name": "ReservedAccountInSpan",
       "msg": "A built instruction names an executor PDA of the bundle or the step's result account"
+    },
+    {
+      "code": 6084,
+      "name": "UnpinnedDirectBuilder",
+      "msg": "A direct op that a builder builds needs a builder pin on its implementation version"
     }
   ],
   "types": [

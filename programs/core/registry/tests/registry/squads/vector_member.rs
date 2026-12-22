@@ -5,6 +5,7 @@ use core::num::NonZeroU64;
 
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_v2_testing::litesvm::types::TransactionMetadata;
+use intents_spec::builder::pin::BuilderPinV1;
 use intents_spec::registry::scope::Scope;
 use intents_spec::registry::vector_identity::VectorScope;
 use intents_vector_text::VectorTextError;
@@ -432,6 +433,22 @@ fn a_guarded_vector_member_executes_and_pays_the_relay_fee() {
 
     member.vote(Vote::Execute, NEXT_INDEX).unwrap();
     assert_eq!(member.transferred(), SOL);
+}
+
+/// The pin is the last record of the implementation index, so the shorter index holds none.
+#[test]
+fn check_direct_refuses_a_builder_without_a_pin() {
+    let mut member = Member::new(Scoping::Open).unwrap();
+    member.propose(NEXT_INDEX).unwrap();
+    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    let index = member.squads.organization.index(DocumentKind::Implementation, "squads.v4.execute");
+    let mut account = member.squads.svm.get_account(&index).unwrap();
+    account.data.truncate(account.data.len() - core::mem::size_of::<BuilderPinV1>());
+    member.squads.svm.set_account(index, account).unwrap();
+
+    let refused = member.vote(Vote::Execute, NEXT_INDEX).unwrap_err();
+    assert!(refused.is(RegistryError::UnpinnedDirectBuilder), "{refused}");
+    assert_eq!(member.transferred(), 0);
 }
 
 /// A Vector member proposes and approves the stored transfer, then executes it.

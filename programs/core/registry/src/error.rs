@@ -172,4 +172,6 @@ pub enum RegistryError {
     TextDiffers,
     #[msg("A built instruction names an executor PDA of the bundle or the step's result account")]
     ReservedAccountInSpan,
+    #[msg("A direct op that a builder builds needs a builder pin on its implementation version")]
+    UnpinnedDirectBuilder,
 }

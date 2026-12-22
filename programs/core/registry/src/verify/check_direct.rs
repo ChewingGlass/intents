@@ -240,7 +240,8 @@ struct DirectBuild<'s, 'a> {
 
 impl DirectBuild<'_, '_> {
     /// A static recipe, or a builder call with every account readonly. A remote or a shielded
-    /// recipe fails, because nothing rebuilds what it supplies.
+    /// recipe fails, because nothing rebuilds what it supplies. A direct op has no postconditions, so
+    /// an unpinned builder could change what it does after publish.
     fn build(
         &self,
         recipe: &Recipe<'_>,
@@ -257,6 +258,8 @@ impl DirectBuild<'_, '_> {
                 static_recipe::build(recipe, self.chain)
             }
             RecipeKind::Program => {
+                require!(self.approval.pin.is_some(), RegistryError::UnpinnedDirectBuilder);
+
                 let view = passed.iter().find(|view| view.address().as_ref() == rent_payer.0);
                 let rent_payer =
                     RentPayer { view: view.ok_or(RegistryError::WrongRecipeAccount)?, result_account: None };

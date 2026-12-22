@@ -234,10 +234,15 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
             let name = compiled.id.name.clone();
             let document = compiled.bytes.clone();
             let implementation_index = organization.index(DocumentKind::Implementation, &name);
-            organization.publish(svm, &name, &document, Some(interface_index))?;
+            let published = organization.publish(svm, &name, &document, Some(interface_index))?;
 
             let version = DocumentTarget::of(&document)?.version;
-            organization.approve(svm, &organization.approval(&interface_index, &implementation_index), &version)?;
+            let approval = organization.approval(&interface_index, &implementation_index);
+            if implementation == definitions::SQUADS_V4_EXECUTE {
+                organization.pin_builder(svm, &approval, &published, &version, &squads_builder::ID)?;
+            }
+
+            organization.approve(svm, &approval, &version)?;
         }
     }
 

@@ -7,8 +7,8 @@ use registry::{accounts, instruction};
 // Anchor puts no nested accounts struct in `accounts`. It keeps the client struct in this module.
 use registry::__client_accounts_upgradeauthority as upgrade_authority_accounts;
 use registry::{
-    ApprovalUpdate, ConfigChange, CreateOrganizationArgs, IndexUpdate, InitializeConfigArgs, SetDeprecationArgs,
-    VersionArgs, WriteBufferArgs,
+    ApprovalUpdate, ConfigChange, CreateOrganizationArgs, IndexUpdate, InitializeConfigArgs, SetBuilderPinArgs,
+    SetDeprecationArgs, VersionArgs, WriteBufferArgs,
 };
 
 pub fn system_program() -> Address {
@@ -289,6 +289,13 @@ pub fn remove(removal: &Removal, version: &SemverV1) -> Instruction {
     registry_instruction(data.data(), accounts)
 }
 
+/// A builder program and the slot of its deployment.
+pub struct DeployedBuilder {
+    pub program: Address,
+    pub program_data: Address,
+    pub slot: u64,
+}
+
 /// An approval by the interface's approve authority. `organization` is the interface's.
 pub struct Approval {
     pub authority: Address,
@@ -309,6 +316,24 @@ impl Approval {
         };
 
         registry_instruction(instruction::Approve { args: version_args(version) }.data(), accounts)
+    }
+
+    /// Pins the published `version`, whose document account is `document`, to a builder deployment.
+    pub fn set_builder_pin(&self, document: &Address, version: &SemverV1, pin: &DeployedBuilder) -> Instruction {
+        let accounts = accounts::SetBuilderPin {
+            payer: self.authority,
+            authority: self.authority,
+            organization: self.organization,
+            interface_index: self.interface_index,
+            implementation_index: self.implementation_index,
+            implementation_version: *document,
+            builder: pin.program,
+            program_data: pin.program_data,
+            system_program: system_program(),
+        };
+        let args = SetBuilderPinArgs { version: version_args(version), deployment_slot: pin.slot };
+
+        registry_instruction(instruction::SetBuilderPin { args }.data(), accounts)
     }
 
     /// Without a version, takes the implementation off the list. With one, clears that version.

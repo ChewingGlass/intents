@@ -22,7 +22,9 @@ pub(super) fn release_setup(setup: &mut Setup) -> Result<ReleaseIntents, Failure
     publish_program_documents(&mut setup.svm, &setup.organization)?;
     let release = Release::place(&mut setup.svm, &setup.vault)?;
     // The loader refuses to upgrade a program in the slot that deployed it.
-    setup.svm.warp_to_slot(100);
+    let slot = setup.svm.get_sysvar::<solana_clock::Clock>().slot;
+    setup.svm.warp_to_slot(slot.saturating_add(1));
+
     let vault = setup.vault;
     let catalog = compiled(&setup.organization)?;
     let intent = catalog

@@ -570,3 +570,11 @@ fn a_direct_implementation_cannot_name_the_fee_payer() {
 
     assert_eq!(compiled_codes(&fee_payer), [Code::ReferenceNotAllowed]);
 }
+
+/// A direct op has no postconditions, so its recipe is one that `check_direct` builds again.
+#[test]
+fn a_direct_implementation_refuses_a_remote_recipe() {
+    let direct = edit(REMOTE_TRANSFER, r#""implements""#, r#""runs": "direct", "implements""#);
+
+    assert_eq!(compiled_codes(&direct), [Code::DirectRecipe]);
+}

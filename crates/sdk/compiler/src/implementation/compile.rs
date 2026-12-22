@@ -57,6 +57,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
     let recipe = recipe?;
     let cluster = cluster?;
     build.runs = runs?;
+    build.check_direct_recipe(recipe.kind, &pointer);
 
     if !build.sink.is_empty() {
         return None;
