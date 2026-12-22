@@ -7,19 +7,20 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_engine::{Chain, Recipe};
+use intents_engine::Recipe;
 use intents_render::{
     base58, bundle_text, printable, printed_text, Name, NameSource, Publisher, RelayLine, RenderError, RentLine,
     StepText, Values,
 };
-use intents_spec::registry::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
+use intents_spec::registry::labels::{repeats_a_label, LABELS_SEED, OWN_BOOK_NAME_HASH};
 use intents_spec::Address as SpecAddress;
 use intents_spec::{MessageAge, MessageWindow};
 
 use crate::error::RegistryError;
 use crate::intent_args::LabelHints;
+use crate::state::labels::{self, LabelsAccount};
 use crate::state::organization::OrganizationV1;
-use crate::state::spec_address;
+use crate::state::{created, spec_address, MaybeCreated};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::nested::{NestedIntentAccounts, UncheckedOutputs};
 use crate::verify::stated::StatedText;
@@ -129,23 +130,19 @@ fn book_names(chain: &PassedAccounts<'_>, labels: Option<&LabelHints<'_>>, owner
     let book = SpecAddress(*book.as_array());
     require!(own_book(owner) == Some(book), RegistryError::WrongLabelHint);
 
-    let account = chain.account(&book).ok_or(RegistryError::WrongLabelHint)?;
-    let exists = *account.owner == spec_address(&crate::ID);
-    require!(exists || hints.is_empty(), RegistryError::WrongLabelHint);
+    let account = MaybeCreated::load(*chain.view(&book).ok_or(RegistryError::WrongLabelHint)?)?;
+    let Some(account) = created::<LabelsAccount>(&account)? else {
+        require!(hints.is_empty(), RegistryError::WrongLabelHint);
 
-    let entries = match exists {
-        true => {
-            let labels = Labels::parse(account.data).map_err(|_| RegistryError::WrongAccount)?;
-            require!(labels.header.owner == *owner, RegistryError::WrongLabelHint);
-
-            labels.entries
-        }
-        false => Default::default(),
+        return Ok(Vec::new());
     };
+    let list = labels::list(&account)?;
+    require!(list.header.owner == *owner, RegistryError::WrongLabelHint);
+
     let hinted = hints
         .iter()
         .map(|hint| {
-            let entry = entries.get(hint.position()).ok_or(RegistryError::WrongLabelHint)?;
+            let entry = list.entries.get(hint.position()).ok_or(RegistryError::WrongLabelHint)?;
             let label = entry.label().map_err(|_| RegistryError::WrongAccount)?;
             let source = NameSource::SignersBook { owner: *owner };
 
