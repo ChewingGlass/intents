@@ -2364,7 +2364,7 @@ versions after the change, or the head or the authority that it replaces.
 | `system.token.transfer` | Static | Native SOL: the System program as the mint, selected by an `equals` hint |
 | `splToken.transfer` | Static | An SPL Token mint, with no memo |
 | `token2022.transfer` | Builder | A Token-2022 mint without a transfer fee config |
-| `token2022.transfer.withTransferFee` | Builder | A Token-2022 mint with a transfer fee config. The message adds `less transfer fee that mint withholds`. |
+| `token2022.transfer.withTransferFee` | Builder | A Token-2022 mint with a transfer fee config. The message adds `less transfer fee that mint withholds, with no stated minimum received`. |
 
 An extension hint picks the Token-2022 implementation, and `execute` checks it again. A mint
 gets its extensions before it is initialized, so a mint without a transfer fee config never gets one.
@@ -2398,9 +2398,17 @@ local verification and the Privacy Rings program.
 | :-- | :-- |
 | `TransferHook` | Resolves the extra accounts, in rounds. A destination that the transfer creates reads as the mint and the owner that the ATA program writes. A meta that asks for a signer is refused (`hookNeedsSigner`), because Token-2022 passes none. |
 | `MemoTransfer` on the destination | Adds the memo, or refuses with `memoRequired` |
-| `TransferFeeConfig` | Uses `transferChecked`. The display shows the amount after the fee. |
+| `TransferFeeConfig` | Uses `transferChecked`. The text says that the mint withholds a fee and that it states no minimum received. |
 | `NonTransferable`, paused `Pausable`, `InterestBearingConfig`, `ScaledUiAmountConfig` | Refuses |
-| `PermanentDelegate` | The display warns that the delegate can move the tokens |
+| `PermanentDelegate` | Transfers as usual. No text names the delegate, which can move or burn the tokens at any time. |
+
+`token.transfer` and `token.transferAll` state no rate and no minimum credit for a mint with a
+transfer fee. The fee authority can raise the fee to the whole amount. A caller that needs a
+minimum uses `token.netPayment` or `token.paymentAll`, whose guards hold the stated one.
+
+Static recipes, swaps and vault deposits also take a mint with a permanent delegate, interest or a
+scaled display amount, and their texts do not say so. A text shows the raw amount with the mint's
+decimals. For an interest-bearing or scaled mint, a wallet can show another number.
 
 The service sends from the owner's largest token account. The implementations use the owner's ATA,
 because a recipe cannot search accounts by owner.

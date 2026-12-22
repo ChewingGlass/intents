@@ -689,7 +689,7 @@
       },
       "implements": "chewing.glass/token.transfer@^1.1",
       "annotations": {
-        "builder": "The address is the id of the token-2022-builder program. The program is not deployed yet."
+        "builder": "The address is the id of the token-2022-builder program."
       },
       "applies": [
         {
@@ -748,7 +748,7 @@
       },
       "implements": "chewing.glass/token.transfer@^1.1",
       "annotations": {
-        "builder": "The address is the id of the token-2022-builder program. The program is not deployed yet."
+        "builder": "The address is the id of the token-2022-builder program."
       },
       "applies": [
         {
@@ -758,7 +758,7 @@
           "message": "the mint is not a Token-2022 mint with a transfer fee"
         }
       ],
-      "message": "transfer {inputs.amount} {inputs.mint} from {inputs.from} to {inputs.to}, less transfer fee that mint withholds[; memo {inputs.memo}]",
+      "message": "transfer {inputs.amount} {inputs.mint} from {inputs.from} to {inputs.to}, less transfer fee that mint withholds, with no stated minimum received[; memo {inputs.memo}]",
       "postConditions": [
         {
           "invokesOnly": [
@@ -975,7 +975,7 @@
           "message": "the mint is not a Token-2022 mint with a transfer fee"
         }
       ],
-      "message": "send whole balance of Token-2022 mint {inputs.mint} from {inputs.from} to {inputs.to}, less transfer fee that mint withholds, then close account of {inputs.from} and return rent to {inputs.from}",
+      "message": "send whole balance of Token-2022 mint {inputs.mint} from {inputs.from} to {inputs.to}, less transfer fee that mint withholds, with no stated minimum received, then close account of {inputs.from} and return rent to {inputs.from}",
       "postConditions": [
         {
           "invokesOnly": [
