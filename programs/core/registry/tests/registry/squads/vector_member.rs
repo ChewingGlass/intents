@@ -456,6 +456,49 @@ fn check_direct_refuses_a_builder_without_a_pin() {
     assert_eq!(member.transferred(), 0);
 }
 
+/// The plan of an approval by an implementation that runs as a direct op, whose builder is pinned.
+fn direct_approval(member: &mut Member) -> Result<Plan, Failure> {
+    let fee_payer = member.payer().pubkey();
+    let setup = &mut member.squads;
+    let implementation = definitions::SQUADS_V4_APPROVE
+        .replacen("squads.v4.approve", "squads.v4.directApprove", 1)
+        .replacen(r#"  "applies""#, r#"  "runs": "direct", "applies""#, 1);
+    let inputs = format!(
+        r#"{{ "member": "{}", "multisig": "{}", "transactionIndex": "{NEXT_INDEX}" }}"#,
+        setup.voter, setup.multisig,
+    );
+    let intent = crate::intents::intent_text("multisig.approve", "squads.v4.directApprove@^2", &inputs);
+
+    let mut catalog = catalog(&setup.organization);
+    catalog.compile_interface(definitions::MULTISIG_APPROVE).map_err(report)?;
+    let document = catalog.compile_implementation(&implementation).map_err(report)?.bytes.clone();
+    let documents = Documents::from_compiled(catalog.compile_intent(&intent).map_err(report)?, &fee_payer);
+
+    let interface = setup.organization.index(DocumentKind::Interface, "multisig.approve");
+    let published =
+        setup.organization.publish(&mut setup.svm, "squads.v4.directApprove", &document, Some(interface))?;
+    let index = setup.organization.index(DocumentKind::Implementation, "squads.v4.directApprove");
+    let approval = setup.organization.approval(&interface, &index);
+    let version = DocumentTarget::of(&document)?.version;
+    setup.organization.pin_builder(&mut setup.svm, &approval, &published, &version, &squads_builder::ID)?;
+    setup.organization.approve(&mut setup.svm, &approval, &version)?;
+    let stored = checked::stored_read(setup, NEXT_INDEX)?.map(|stored| stored.execute);
+
+    prepare_for_voter(setup, &documents, stored.as_slice())
+}
+
+/// An approval that runs as a direct op, with its builder pinned. Its output is a nested call, which
+/// only `execute` and `check_render` check.
+#[test]
+fn check_direct_refuses_a_recipe_that_names_a_nested_call() {
+    let mut member = Member::new(Scoping::Open).unwrap();
+    member.propose(NEXT_INDEX).unwrap();
+    let plan = direct_approval(&mut member).unwrap();
+
+    let refused = member.land(&plan).unwrap_err();
+    assert!(refused.is(RegistryError::NestedIntent), "{refused}");
+}
+
 /// A Vector member proposes and approves the stored transfer, then executes it.
 #[test]
 #[ignore]

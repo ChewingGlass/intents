@@ -1,9 +1,9 @@
 //! `check_direct_v1`: a verifier passes the calls of a direct op, which the caller runs itself with
 //! its own authority, and the registry checks that they are what the implementation builds and
 //! renders their text. A direct op never runs through `execute`, because its calls re-enter the
-//! program that calls the check, such as Squads execute or a Vector account op. The check writes no
-//! account, sets no return data and checks no signature. No guard hook runs, so a guarded scope
-//! refuses a call that writes an account of the principal.
+//! program that calls the check, such as Squads execute or a Vector account op. A direct op names no
+//! nested call. The check writes no account, sets no return data and checks no signature. No guard
+//! hook runs, so a guarded scope refuses a call that writes an account of the principal.
 
 use alloc::vec::Vec;
 
@@ -22,12 +22,13 @@ use crate::verify::chain::PassedAccounts;
 use crate::verify::execute::{check_programs, BuildSource};
 use crate::verify::guards::guarded;
 use crate::verify::inner::check_signers;
+use crate::verify::nested::refuse_nested;
 use crate::verify::program_recipe::{BuilderApproval, RentPayer};
 use crate::verify::registry::ApprovedRecipe;
 use crate::verify::span::{self, SpanInstruction, SpanPayers};
 use crate::verify::step::{check_signer_inputs, step_accounts, LoadedStep};
 use crate::verify::text::{self, RenderedStep, StepPart};
-use crate::verify::{recipe_kind, refused, resolve, scope, signer_inputs, stored_message, PayerAddresses};
+use crate::verify::{recipe_kind, refused, resolve, scope, signer_inputs, PayerAddresses};
 
 const SYSTEM_PROGRAM: SpecAddress = SpecAddress([0; 32]);
 /// The System program's `Transfer` instruction index, which starts its data.
@@ -155,6 +156,7 @@ impl DirectOp<'_> {
         let signers = [self.principal, self.authority];
         check_signer_inputs(&signer_inputs, &signers, |address| find(self.passed, address))?;
         scope::check(Some(self.scope), &recipe)?;
+        refuse_nested(&recipe, self.step.outputs)?;
 
         let source = BuildSource {
             chain: &chain,
@@ -164,7 +166,6 @@ impl DirectOp<'_> {
         };
         let built = self.build(&source, &recipe)?;
         self.check_built(&recipe, &signer_inputs, &built, supplied)?;
-        stored_message::check(&recipe, &loaded.accounts.nested, &built)?;
         drop(chain);
 
         let part = StepPart {
