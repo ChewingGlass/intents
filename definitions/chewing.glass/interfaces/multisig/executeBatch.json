@@ -44,7 +44,7 @@
     }
   ],
   "outputs": [],
-  "display": "Execute transaction {inputs.transactionNumber} of batch {inputs.transactionIndex} of {inputs.multisig}",
+  "display": "Execute batch {inputs.transactionIndex} of {inputs.multisig}: transaction {inputs.transactionNumber}",
   "postConditions": [
     {
       "noOtherOutflows": {
@@ -59,7 +59,7 @@
         "transactionIndex": "1",
         "transactionNumber": "2"
       },
-      "sentence": "Execute transaction 2 of batch 1 of Team"
+      "sentence": "Execute batch 1 of Team: transaction 2"
     }
   ]
 }

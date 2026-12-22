@@ -517,7 +517,7 @@
   },
   "chewing.glass/multisig.executeBatch": {
     "version": "1.0.0",
-    "sha256": "1f92d2dd81c63e0a24abc07c3667ba97341f1e78f4533c4d170dfadde017cc42",
+    "sha256": "ebbd8029dd0db6345c4595253ff982cfe778ea5754d17f0b290d21f714e04018",
     "implements": "",
     "facets": "ab80cf2423b48fa0bb533843968a78b03c781ea69ad0c84760e667a9060cfe39"
   },
