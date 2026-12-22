@@ -2,10 +2,10 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.scope.setLock",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.setLock@^1",
-  "message": "set lock of scope {inputs.scope} to {inputs.lock} as {inputs.authority}, in place of {outputs.previous}",
+  "message": "set lock of scope {inputs.scope} to {inputs.lock} as {inputs.authority}, in place of {outputs.previous}; this cannot be undone",
   "recipe": {
     "kind": "program",
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
