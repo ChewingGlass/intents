@@ -33,16 +33,12 @@ fn the_key_inputs_are_pinned() {
     let organization = [SCOPE_KEY_TAG, &[1], &PUBLISHER.0].concat();
     let interface = [SCOPE_KEY_TAG, &[2], &PUBLISHER.0, &name_hash, &[1, 0]].concat();
     let implementation = [SCOPE_KEY_TAG, &[3], &PUBLISHER.0, &name_hash, &[1, 0], &[2, 0], &[3, 1]].concat();
-    let wrapper = [SCOPE_KEY_TAG, &[4], &PUBLISHER.0, &name_hash, &[1, 0], &[2, 0], &[3, 1]].concat();
 
     assert_eq!(SCOPE_KEY_TAG, b"intents-bunker/scope/v1");
     assert_eq!(organization_key::<Sha2>(&PUBLISHER), sha256(&organization));
     assert_eq!(interface_key::<Sha2>(&PUBLISHER, &name_hash, 1), sha256(&interface));
     let version = ExactVersion { major: 1, minor: 2, patch: 259 };
     assert_eq!(implementation_key::<Sha2>(&PUBLISHER, &name_hash, version), sha256(&implementation));
-    let wrapper_rule = ScopeRule::Wrapper { organization: "chewing.glass", name: "token.transfer", version };
-    assert_eq!(wrapper_rule.key::<Sha2>(&PUBLISHER), sha256(&wrapper));
-    assert_eq!(wrapper_key::<Sha2>(&id(b"token.transfer", [1, 2, 259])), sha256(&wrapper));
     assert_eq!(
         hex(&organization_key::<Sha2>(&PUBLISHER)),
         "737625567047ff643c466fa452289826a756a36976058998c8a4b191d291008e"
@@ -56,9 +52,6 @@ fn a_rule_parses_only_in_its_canonical_form() {
     let exact = ScopeRule::parse("impl:chewing.glass/orca.whirlpools.swap@1.0.4").unwrap();
     assert_eq!(exact.kind(), ScopeKind::Implementation);
     assert_eq!(ScopeRule::parse("org:ore.com").unwrap(), ScopeRule::Organization { organization: "ore.com" });
-    let wrapper = ScopeRule::parse("wrapper:chewing.glass/policy.guard@1.0.0").unwrap();
-    assert_eq!(wrapper.kind(), ScopeKind::Wrapper);
-    assert_eq!(wrapper.kind().get(), 4);
 
     for refused in [
         "interface:chewing.glass/token.transfer@^01",
@@ -80,9 +73,7 @@ fn a_rule_parses_only_in_its_canonical_form() {
         "impl:chewing.glass/orca whirlpools.swap@1.0.4",
         "impl:chewing.glass@1.0.4",
         "Org:ore.com",
-        "wrapper:chewing.glass/policy.guard@^1",
-        "wrapper:chewing.glass/policy.guard@1.0",
-        "wrapper:chewing.glass",
+        "wrapper:chewing.glass/policy.guard@1.0.0",
     ] {
         assert_eq!(ScopeRule::parse(refused), Err(ScopeError::BadName), "{refused}");
     }
@@ -95,12 +86,8 @@ fn a_rules_key_is_one_of_its_implementations_candidates() {
     let implements = id(b"token.swap", [1, 3, 0]);
     let candidates = candidate_keys::<Sha2>(&implementation, &implements);
 
-    let rules = [
-        "org:chewing.glass",
-        "interface:chewing.glass/token.swap@^1",
-        "impl:chewing.glass/orca.whirlpools.swap@1.0.4",
-        "wrapper:chewing.glass/orca.whirlpools.swap@1.0.4",
-    ];
+    let rules =
+        ["org:chewing.glass", "interface:chewing.glass/token.swap@^1", "impl:chewing.glass/orca.whirlpools.swap@1.0.4"];
     for (rule, candidate) in rules.iter().zip(&candidates) {
         assert_eq!(ScopeRule::parse(rule).unwrap().key::<Sha2>(&PUBLISHER), *candidate, "{rule}");
     }
@@ -110,7 +97,6 @@ fn a_rules_key_is_one_of_its_implementations_candidates() {
         "interface:chewing.glass/token.swap@^2",
         "interface:chewing.glass/token.transfer@^1",
         "impl:chewing.glass/orca.whirlpools.swap@1.0.5",
-        "wrapper:chewing.glass/orca.whirlpools.swap@1.0.5",
     ] {
         let rule = ScopeRule::parse(other).unwrap();
         let publisher = match rule.organization() {
@@ -132,7 +118,7 @@ fn id(name: &[u8], [major, minor, patch]: [u16; 3]) -> DocumentIdV1 {
 proptest! {
     /// Any text parses to a rule that prints the same text, or fails.
     #[test]
-    fn a_parsed_rule_prints_its_text(text in "(org:|interface:|impl:|wrapper:)[a-z.0-9/@^]{0,30}") {
+    fn a_parsed_rule_prints_its_text(text in "(org:|interface:|impl:)[a-z.0-9/@^]{0,30}") {
         if let Ok(rule) = ScopeRule::parse(&text) {
             prop_assert_eq!(rule.to_string(), text);
         }

@@ -120,13 +120,11 @@ fn parse_entry(text: &str) -> core::result::Result<EntryText<'_>, Refusal> {
     let rule = ScopeRule::parse(rule).map_err(|_| Refusal::BadScopeRule)?;
     let limits: Vec<LimitText<'_>> =
         limits.map(|limits| limits.split(" and ").map(parse_limit).collect()).transpose()?.unwrap_or_default();
-    let bounded = limits.len() <= MAX_LIMITS;
-    let limitable = limits.is_empty() || matches!(rule, ScopeRule::Interface { .. } | ScopeRule::Implementation { .. });
+    let limitable = limits.is_empty() || !matches!(rule, ScopeRule::Organization { .. });
 
-    match (rule, bounded && limitable) {
-        (ScopeRule::Wrapper { .. }, _) => Err(Refusal::BadScopeRule),
-        (_, false) => Err(Refusal::BadScopeLimit),
-        (_, true) => Ok(EntryText { rule, limits }),
+    match limits.len() <= MAX_LIMITS && limitable {
+        true => Ok(EntryText { rule, limits }),
+        false => Err(Refusal::BadScopeLimit),
     }
 }
 
@@ -218,7 +216,7 @@ fn first_account(build: &mut Build<'_>, rule: Option<&ScopeRule<'_>>) -> core::r
                 &exact,
             )
         }
-        Some(ScopeRule::Organization { .. } | ScopeRule::Wrapper { .. }) | None => Err(Refusal::BadScopeLimit.into()),
+        Some(ScopeRule::Organization { .. }) | None => Err(Refusal::BadScopeLimit.into()),
     }
 }
 

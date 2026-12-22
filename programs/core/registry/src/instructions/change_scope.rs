@@ -277,7 +277,6 @@ pub(super) fn compile_entries(args: &[ScopeEntryArgs], remaining: &[AccountView]
 
 fn compile_entry(args: &ScopeEntryArgs, remaining: &[AccountView]) -> Result<ScopeEntry> {
     let rule = ScopeRule::parse(&args.rule).map_err(|_| RegistryError::InvalidScope)?;
-    require!(rule.kind() != ScopeKind::Wrapper, RegistryError::InvalidScope);
     let organization = anchor_lang::sha256(rule.organization().as_bytes());
     let publisher = Address::find_program_address(&[ORGANIZATION_SEED, &organization], &crate::ID).0;
     let mut entry = ScopeEntry::zeroed();
@@ -333,7 +332,7 @@ fn validate_entry(entry: &ScopeEntry, kind: ScopeKind, args: &ScopeEntryArgs, re
             )
         }
         ScopeKind::Implementation => implementation_key(args, remaining, &interface)?,
-        ScopeKind::Organization | ScopeKind::Wrapper => return Err(RegistryError::InvalidScopeLimit.into()),
+        ScopeKind::Organization => return Err(RegistryError::InvalidScopeLimit.into()),
     };
     require!(key == entry.key, RegistryError::InvalidScopeLimit);
     require!(
@@ -360,7 +359,7 @@ fn implementation_key(args: &ScopeEntryArgs, remaining: &[AccountView], interfac
         RegistryError::InvalidScopeLimit
     );
 
-    let [_, _, exact, _] = intents_spec::registry::scope_rule::candidate_keys::<ProgramHasher>(implementation.id(), id);
+    let [_, _, exact] = intents_spec::registry::scope_rule::candidate_keys::<ProgramHasher>(implementation.id(), id);
 
     Ok(exact)
 }

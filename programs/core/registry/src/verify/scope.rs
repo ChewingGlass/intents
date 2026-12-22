@@ -82,12 +82,10 @@ pub fn governing(
 pub fn check(scope: Option<&ScopeAccount>, recipe: &Recipe<'_>, chained: ChainedMask) -> Result<()> {
     let Some(scope) = scope else { return Ok(()) };
     let implementation = recipe.implementation();
-    let [organization, interface, exact, _] =
-        candidate_keys::<ProgramHasher>(implementation.id(), recipe.interface().id());
     let private = recipe.private_inputs().map_err(|_| RegistryError::OutOfScope)?;
     let unknown = private | chained.0;
 
-    for key in [organization, interface, exact] {
+    for key in candidate_keys::<ProgramHasher>(implementation.id(), recipe.interface().id()) {
         let start = scope.as_slice().partition_point(|entry| entry.key < key);
         let entries = scope.as_slice().get(start..).ok_or(RegistryError::InvalidScope)?;
         for entry in entries.iter().take_while(|entry| entry.key == key) {
