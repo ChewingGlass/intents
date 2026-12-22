@@ -3,11 +3,11 @@
 //!
 //! The accounts struct of a builder states what each account is. [`Loaded`] proves the type of an
 //! account, and [`AddressOnly`] states that the builder reads only the address. The builder reads
-//! the other accounts, such as those that it asked for, through [`data`], [`read`] and [`slot`].
+//! the other accounts, such as those that it asked for, through [`data`] and [`read`].
 //!
-//! A builder asks [`slot`] whether an account exists, never its lamports. Anyone can send lamports
-//! to an address before a program creates an account there. The runtime then counts the address as
-//! an account, and every create still allocates and assigns over the lamports.
+//! A builder asks [`is_uninitialized`] whether an account exists, never its lamports. Anyone can
+//! send lamports to an address before a program creates an account there. The runtime then counts
+//! the address as an account, and every create still allocates and assigns over the lamports.
 
 use core::marker::PhantomData;
 use core::ops::Deref;
@@ -62,9 +62,17 @@ impl<T: ProgramAccount> Loaded<T> {
     }
 }
 
-impl<T: ProgramAccount + Pod> Loaded<Option<T>> {
+impl<T: ProgramAccount> Loaded<Option<T>> {
+    /// The data of the account, or `None` for an account that no program created yet.
+    pub fn data_created(&self) -> Option<AccountData<'_, T>> {
+        data::<T>(&self.0)
+    }
+
     /// The account's `T`, or `None` for an account that no program created yet.
-    pub fn read_created(&self) -> Option<Ref<'_, T>> {
+    pub fn read_created(&self) -> Option<Ref<'_, T>>
+    where
+        T: Pod,
+    {
         read::<T>(&self.0)
     }
 }
@@ -179,15 +187,6 @@ pub enum Slot<T> {
     Initialized(T),
     /// Another program owns the account, or its data is not the type that the caller expects.
     Foreign,
-}
-
-/// `account` as a `T`, or the state that stops it being one.
-pub fn slot<T: ProgramAccount + Pod>(account: &AccountView) -> Slot<Ref<'_, T>> {
-    if is_uninitialized(account) {
-        return Slot::Uninitialized;
-    }
-
-    read::<T>(account).map_or(Slot::Foreign, Slot::Initialized)
 }
 
 /// The System program owns `account`, and it has no data: no program created an account there.

@@ -28,7 +28,7 @@ pub fn transfer_checked<'a: 'v, 'v>(
     memo: Option<&str>,
 ) -> Result<(), Stop> {
     let mint = accounts.mint.address();
-    let to = accounts.to.address();
+    let to = accounts.to;
 
     let source = build.associated_token_address(accounts.from.address(), mint, &TOKEN_2022)?;
     check_address(accounts.source.address(), &source)?;

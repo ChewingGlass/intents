@@ -3,8 +3,9 @@
 //! mint without the extension states empty texts.
 
 use anchor_lang::prelude::*;
-use intents_builder::programs::TOKEN_2022;
+use intents_builder::account::Loaded;
 use intents_builder::token2022::token_data::{kind, Mint};
+use intents_builder::token2022::Token2022State;
 use intents_builder::Build;
 
 /// The extension holds its update authority and its mint before the name.
@@ -13,8 +14,7 @@ const SUPPLY_OFFSET: usize = 36;
 
 #[derive(Accounts)]
 pub struct ReadMetadataV1 {
-    #[account(owner = TOKEN_2022)]
-    pub mint: UncheckedAccount,
+    pub mint: Loaded<Token2022State>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -32,7 +32,7 @@ struct Texts<'a> {
 pub(crate) fn handler(ctx: &mut Context<ReadMetadataV1>, args: ReadMetadataV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <ReadMetadataV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
-    let data = ctx.accounts.mint.account().try_borrow()?;
+    let data = ctx.accounts.mint.data()?;
     let mint = Mint::new(&data).map_err(|_| ProgramError::InvalidAccountData)?;
     let extension = mint.extensions().find(kind::TOKEN_METADATA).map_err(|_| ProgramError::InvalidAccountData)?;
     let texts = match extension {

@@ -5,8 +5,9 @@ use intents_engine::token::{TokenAccount as TokenState, TokenIdentity, AMOUNT, M
 use intents_spec::values::mint::{mint_decimals, MintAccount};
 use pinocchio::account::{AccountView, Ref};
 use pinocchio::address::Address;
+use pinocchio::error::ProgramError;
 
-use crate::account::{is_uninitialized, AccountKind, Slot};
+use crate::account::{is_uninitialized, AccountKind, Loaded, Slot};
 use crate::layout::spec_address;
 use crate::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN, TOKEN_2022};
 use crate::{Build, BuildError, Meta};
@@ -23,7 +24,11 @@ pub(crate) fn ata_seeds<'s>(owner: &'s Address, mint: &'s Address, token_program
 pub struct Mint {
     pub token_program: Address,
     pub decimals: u8,
+    pub supply: u64,
 }
+
+/// The offset of the supply in a mint of either token program.
+const SUPPLY: usize = 36;
 
 impl Mint {
     /// `None` for an account that is not a mint of SPL Token or Token-2022.
@@ -33,7 +38,21 @@ impl Mint {
         let owner = &spec_address(&token_program);
         let decimals = mint_decimals(&spec_address(account.address()), Some(MintAccount { owner, data: &data }))?;
 
-        Some(Self { token_program, decimals })
+        let supply = u64::from_le_bytes(*data.get(SUPPLY..)?.first_chunk::<8>()?);
+
+        Some(Self { token_program, decimals, supply })
+    }
+}
+
+impl AccountKind for Mint {
+    fn matches(account: &AccountView) -> bool {
+        Self::read(account).is_some()
+    }
+}
+
+impl Loaded<Mint> {
+    pub fn mint(&self) -> Result<Mint, ProgramError> {
+        Mint::read(self).ok_or(ProgramError::InvalidAccountData)
     }
 }
 

@@ -8,7 +8,7 @@
 
 use super::refusal::{Refusal, Stop};
 use super::token_data::{kind, AccountState, Extension, Mint, TokenAccount};
-use crate::account::{data, ProgramAccount};
+use crate::account::{AccountKind, Loaded, ProgramAccount};
 use crate::programs::TOKEN_2022;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
@@ -20,20 +20,29 @@ const DEFAULT_STATE_FROZEN: u8 = 2;
 const NON_CONFIDENTIAL_CREDITS_OFFSET: usize = 262;
 
 /// A mint or a token account. The base of neither holds a type tag.
-struct Token2022State;
+pub struct Token2022State;
 
 impl ProgramAccount for Token2022State {
     const OWNER: Address = TOKEN_2022;
     const DISCRIMINATOR: &'static [u8] = &[];
 }
 
-/// The accounts of the implementation, as the builder reads them.
+/// The owner of the source. Any program can own it, and a transfer hook can read its data.
+pub struct SourceOwner;
+
+impl AccountKind for SourceOwner {
+    fn matches(_: &AccountView) -> bool {
+        true
+    }
+}
+
+/// The accounts of the implementation. The source and the destination are the owners' ATAs.
 pub struct TransferAccounts<'v> {
-    pub mint: &'v AccountView,
-    pub from: &'v AccountView,
-    pub to: &'v AccountView,
-    pub source: &'v AccountView,
-    pub destination: &'v AccountView,
+    pub mint: &'v Loaded<Token2022State>,
+    pub from: &'v Loaded<SourceOwner>,
+    pub to: &'v Address,
+    pub source: &'v Loaded<Option<Token2022State>>,
+    pub destination: &'v Loaded<Option<Token2022State>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,7 +87,7 @@ pub struct MintRules {
 }
 
 pub fn check(accounts: &TransferAccounts<'_>, amount: u64, has_memo: bool) -> Result<Preconditions, Stop> {
-    let mint_data = data::<Token2022State>(accounts.mint).ok_or(Refusal::NotToken2022Mint)?;
+    let mint_data = accounts.mint.data()?;
     let mint = Mint::new(&mint_data)?;
     let rules = MintRules::of(&mint)?;
 
@@ -141,8 +150,8 @@ fn flag(value: &[u8], offset: usize) -> Result<bool, Refusal> {
     value.get(offset).map(|byte| *byte != 0).ok_or(Refusal::InvalidTokenData)
 }
 
-fn check_source(source: &AccountView, mint: &Address, amount: u64) -> Result<(), Stop> {
-    let data = data::<Token2022State>(source).ok_or(Refusal::NoSourceAccount)?;
+fn check_source(source: &Loaded<Option<Token2022State>>, mint: &Address, amount: u64) -> Result<(), Stop> {
+    let data = source.data_created().ok_or(Refusal::NoSourceAccount)?;
     let account = TokenAccount::new(&data)?;
 
     if account.mint()? != *mint {
@@ -162,10 +171,14 @@ fn check_source(source: &AccountView, mint: &Address, amount: u64) -> Result<(),
     Ok(())
 }
 
-/// An account at the destination address that Token-2022 does not own is not a token account yet.
-/// It can hold lamports, and the ATA program still creates the token account there.
-fn check_destination(destination: &AccountView, rules: &MintRules, has_memo: bool) -> Result<Destination, Stop> {
-    let Some(data) = data::<Token2022State>(destination) else {
+/// A destination that no program created yet can hold lamports. The ATA program still creates the
+/// token account there.
+fn check_destination(
+    destination: &Loaded<Option<Token2022State>>,
+    rules: &MintRules,
+    has_memo: bool,
+) -> Result<Destination, Stop> {
+    let Some(data) = destination.data_created() else {
         if rules.freezes_new_accounts {
             return Err(Refusal::DestinationFrozen.into());
         }

@@ -2,14 +2,14 @@
 //! read interface.
 
 use anchor_lang::prelude::*;
+use intents_builder::account::{Loaded, ProgramAccount};
 use intents_builder::Build;
 
 use crate::refusal::{finish, Refusal, Stop};
 use crate::text::{borsh_text, utf8_text};
 use crate::CORE_PROGRAM;
 
-/// `Key::AssetV1`, then the owner, then the update authority's kind.
-const ASSET_V1: u8 = 1;
+/// The owner follows the key, then the update authority's kind.
 const OWNER: core::ops::Range<usize> = 1..33;
 const AUTHORITY_KIND_OFFSET: usize = 33;
 /// The name follows the update authority. An authority of an address or a collection holds the
@@ -17,10 +17,17 @@ const AUTHORITY_KIND_OFFSET: usize = 33;
 const NAME_AFTER_NO_ADDRESS: usize = 34;
 const NAME_AFTER_ADDRESS: usize = 66;
 
+pub struct CoreAsset;
+
+impl ProgramAccount for CoreAsset {
+    const OWNER: Address = CORE_PROGRAM;
+    /// `Key::AssetV1`.
+    const DISCRIMINATOR: &'static [u8] = &[1];
+}
+
 #[derive(Accounts)]
 pub struct ReadCoreAssetV1 {
-    #[account(owner = CORE_PROGRAM)]
-    pub asset: UncheckedAccount,
+    pub asset: Loaded<CoreAsset>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -31,13 +38,13 @@ pub struct ReadCoreAssetV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<ReadCoreAssetV1>, args: ReadCoreAssetV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <ReadCoreAssetV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
-    let data = ctx.accounts.asset.account().try_borrow()?;
+    let data = ctx.accounts.asset.data()?;
 
     finish(read_asset(&mut build, &data), build)
 }
 
 fn read_asset(build: &mut Build<'_>, data: &[u8]) -> core::result::Result<(), Stop> {
-    let owner = data.get(OWNER).filter(|_| data.first() == Some(&ASSET_V1)).ok_or(Refusal::NotACoreAsset)?;
+    let owner = data.get(OWNER).ok_or(Refusal::NotACoreAsset)?;
     let name_offset = match data.get(AUTHORITY_KIND_OFFSET) {
         Some(0) => NAME_AFTER_NO_ADDRESS,
         Some(1 | 2) => NAME_AFTER_ADDRESS,

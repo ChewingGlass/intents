@@ -66,7 +66,7 @@
 //!   authority. So the result gives the signer role to each entry of an address that signs at one
 //!   entry of the build, or that a signing account holds. The registry runs each entry with that
 //!   role. A builder never states the signer role of an address that signs the intent.
-//! - [`account::slot`] and [`token::token_slot`] tell an account that a program has not created yet
+//! - [`account::is_uninitialized`] and [`token::token_slot`] tell an account that a program has not created yet
 //!   from one that it has, by the owner and the data. An address that holds only lamports is not
 //!   created yet, because a create allocates and assigns over the lamports.
 //! - [`Build::program_address`] and [`Build::associated_token_address`] derive addresses. In staged

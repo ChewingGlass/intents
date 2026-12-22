@@ -63,7 +63,7 @@ pub fn side(build: &mut Build<'_>, owner: &Address, mint: &Loaded<NamedMint>) ->
         });
     }
 
-    let Mint { token_program, decimals } = Mint::read(mint).ok_or(Refusal::UnsupportedTokenProgram)?;
+    let Mint { token_program, decimals, .. } = Mint::read(mint).ok_or(Refusal::UnsupportedTokenProgram)?;
     let owner_account = build.associated_token_address(owner, mint.address(), &token_program)?;
 
     Ok(Side { mint: *mint.address(), token_program, decimals, owner_account, wrapped: None })

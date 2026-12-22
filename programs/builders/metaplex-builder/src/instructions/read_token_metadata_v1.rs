@@ -3,7 +3,9 @@
 //! A mint without a Token Metadata account states empty texts.
 
 use anchor_lang::prelude::*;
+use intents_builder::account::{Loaded, ProgramAccount};
 use intents_builder::programs::TOKEN;
+use intents_builder::token::Mint;
 use intents_builder::Build;
 
 use crate::text::{borsh_text, utf8_text};
@@ -15,16 +17,23 @@ const METADATA_MINT: core::ops::Range<usize> = 33..65;
 const METADATA_NAME_OFFSET: usize = 65;
 /// `Key::MasterEditionV1` and `Key::MasterEditionV2`.
 const MASTER_EDITION_KEYS: [u8; 2] = [2, 6];
-const SUPPLY_OFFSET: usize = 36;
-const DECIMALS_OFFSET: usize = 44;
+
+/// An account of Token Metadata. A burned metadata account stays with no key, so the reader checks
+/// the key.
+pub struct TokenMetadataState;
+
+impl ProgramAccount for TokenMetadataState {
+    const OWNER: Address = TOKEN_METADATA_PROGRAM;
+    const DISCRIMINATOR: &'static [u8] = &[];
+}
 
 /// The implementation derives `metadata` and `edition` from the mint, as Token Metadata does.
 #[derive(Accounts)]
 pub struct ReadTokenMetadataV1 {
     #[account(owner = TOKEN)]
-    pub mint: UncheckedAccount,
-    pub metadata: UncheckedAccount,
-    pub edition: UncheckedAccount,
+    pub mint: Loaded<Mint>,
+    pub metadata: Loaded<Option<TokenMetadataState>>,
+    pub edition: Loaded<Option<TokenMetadataState>>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -43,25 +52,19 @@ pub(crate) fn handler(ctx: &mut Context<ReadTokenMetadataV1>, args: ReadTokenMet
     let remaining = ctx.remaining_accounts();
     let mut build =
         Build::new(ctx.program_id, <ReadTokenMetadataV1 as TryAccounts>::HEADER_SIZE, remaining, args.bumps)?;
-    let mint = ctx.accounts.mint.account();
-    let mint_data = mint.try_borrow()?;
-    let metadata = ctx.accounts.metadata.account();
-    let metadata_data = metadata.try_borrow()?;
+    let Mint { decimals, supply, .. } = ctx.accounts.mint.mint()?;
+    let metadata = ctx.accounts.metadata.data_created().filter(|data| {
+        data.first() == Some(&METADATA_V1) && data.get(METADATA_MINT) == Some(ctx.accounts.mint.address().as_ref())
+    });
 
-    let texts = if metadata.owned_by(&TOKEN_METADATA_PROGRAM)
-        && metadata_data.first() == Some(&METADATA_V1)
-        && metadata_data.get(METADATA_MINT) == Some(mint.address().as_ref())
-    {
-        metadata_data.get(METADATA_NAME_OFFSET..).and_then(texts).ok_or(ProgramError::InvalidAccountData)?
-    } else {
-        Texts::default()
+    let texts = match &metadata {
+        Some(data) => data.get(METADATA_NAME_OFFSET..).and_then(texts).ok_or(ProgramError::InvalidAccountData)?,
+        None => Texts::default(),
     };
 
-    let edition = ctx.accounts.edition.account();
-    let master_edition = edition.owned_by(&TOKEN_METADATA_PROGRAM)
-        && edition.try_borrow()?.first().is_some_and(|key| MASTER_EDITION_KEYS.contains(key));
-    let supply = mint_data.get(SUPPLY_OFFSET..).and_then(<[u8]>::first_chunk::<8>).copied().map(u64::from_le_bytes);
-    let collectible = master_edition && mint_data.get(DECIMALS_OFFSET) == Some(&0) && supply == Some(1);
+    let edition = ctx.accounts.edition.data_created();
+    let master_edition = edition.is_some_and(|data| data.first().is_some_and(|key| MASTER_EDITION_KEYS.contains(key)));
+    let collectible = master_edition && decimals == 0 && supply == 1;
 
     for text in [texts.name, texts.symbol, texts.uri] {
         let text = utf8_text(text).map_err(|_| ProgramError::InvalidAccountData)?;

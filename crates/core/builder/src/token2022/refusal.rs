@@ -4,7 +4,6 @@ use super::token_data::InvalidTokenData;
 /// refuses, or one that the builder does not support.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    NotToken2022Mint,
     InvalidTokenData,
     NonTransferable,
     MintPaused,
@@ -24,7 +23,6 @@ pub enum Refusal {
 impl crate::refusal::Refusal for Refusal {
     fn code(self) -> &'static str {
         match self {
-            Self::NotToken2022Mint => "notToken2022Mint",
             Self::InvalidTokenData => "invalidTokenData",
             Self::NonTransferable => "nonTransferable",
             Self::MintPaused => "mintPaused",
@@ -44,7 +42,6 @@ impl crate::refusal::Refusal for Refusal {
 
     fn message(self) -> &'static str {
         match self {
-            Self::NotToken2022Mint => "the mint is not a Token-2022 mint",
             Self::InvalidTokenData => "a Token-2022 account has data that the builder cannot read",
             Self::NonTransferable => "the mint is non-transferable",
             Self::MintPaused => "the mint is paused",
@@ -86,7 +83,6 @@ mod tests {
     #[test]
     fn the_codes_and_messages_are_pinned() {
         let pinned = [
-            (Refusal::NotToken2022Mint, "notToken2022Mint", "the mint is not a Token-2022 mint"),
             (
                 Refusal::InvalidTokenData,
                 "invalidTokenData",
