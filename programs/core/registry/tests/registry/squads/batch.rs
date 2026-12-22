@@ -263,12 +263,13 @@ fn an_ml_dsa_44_member_votes_once_on_three_token_sends() {
 }
 
 #[test]
-fn a_vote_on_four_token_sends_is_refused_when_it_is_planned() {
+fn a_vote_on_four_token_sends_is_refused_before_the_owner_signs() {
     let (mut member, _) = open_token_batch(Scoping::Open, 4).unwrap();
 
     let approve = Action::approve(&member.squads).unwrap();
-    let refused = member.plan_batch(&approve).unwrap_err();
-    assert!(refused.error.contains("MessageTooLong"), "{refused}");
+    let plan = member.plan_batch(&approve).unwrap();
+    let refused = member.text(&plan).unwrap_err();
+    assert!(refused.error.contains("a hardware wallet signs at most 1212"), "{refused}");
 }
 
 /// Squads derives the new accounts of every transaction from the batch, so the second transaction

@@ -443,9 +443,10 @@ content a plan.
    address, or the label of its own book when the book has one.
 3. An id, `organization/name@version`, names one document (4.10, rule 6), so the message holds no
    digest and no guarantees.
-4. A Ledger signs an offchain message of at most 1,212 bytes, and a wallet of 4.7 signs the
-   message, so `prepare` refuses a longer one. Multiple long intents can exceed the limit.
-   Long implementation IDs and outcome text share the same message limit.
+4. A Ledger signs an offchain message of at most 1,212 bytes, so a Vector `prepare` refuses a
+   longer text. The check counts the whole text that the owner signs, with its network and nonce
+   lines. Long implementation IDs and outcome text count toward the limit. A keypair signs the
+   transaction, not the text, so its message has no limit.
 5. `instructions` is the `EarnVaultInstruction` shape: base58 addresses, numeric `AccountRole`
    values, and base64 data. `transaction.messageBytes` is Solana's wire form.
 6. `verify` is the position of the intent's `begin_intent`, and `span` the positions of its built

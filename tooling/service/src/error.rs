@@ -117,7 +117,7 @@ fn lamport_shortfall(logs: &[String]) -> Option<String> {
     Some(format!("The System program refused a transfer: the paying account holds {held} lamports and needs {needed}."))
 }
 
-/// The code of a plan over a transaction's or a message's limit.
+/// The code of a plan over a transaction's limit or a signed text's limit.
 pub const DOES_NOT_FIT: &str = "doesNotFit";
 
 /// A failed simulation also gives the program logs, which name the instruction and the reason. A
@@ -138,9 +138,7 @@ impl From<PlanError> for ServiceError {
 
                 Self { details: json!({ "logs": logs }), ..Self::refused("plan", message) }
             }
-            PlanError::DoesNotFit { .. } | PlanError::MessageTooLong { .. } => {
-                Self::refused(DOES_NOT_FIT, error.to_string())
-            }
+            PlanError::DoesNotFit { .. } => Self::refused(DOES_NOT_FIT, error.to_string()),
             PlanError::Refused { code, message } => Self {
                 details: json!({ "refusal": { "code": code, "message": message } }),
                 ..Self::refused("plan", error.to_string())

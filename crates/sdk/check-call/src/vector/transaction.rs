@@ -76,6 +76,18 @@ pub struct SignedTextParts {
     pub signed: String,
 }
 
+impl SignedTextParts {
+    /// The longest off-chain message that a Ledger signs: one packet less the message header.
+    pub const MAX_SIGNED_LEN: usize = 1_212;
+
+    fn new(registry: String, signed: String) -> Result<Self, CallError> {
+        match signed.len() {
+            used if used > Self::MAX_SIGNED_LEN => Err(CallError::TextTooLong { used }),
+            _ => Ok(Self { registry, signed }),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct VectorTransaction {
     /// The transaction with an empty envelope and no owner signature.
@@ -106,6 +118,10 @@ pub enum CallError {
     OtherSigner {
         address: Address,
     },
+    /// The owner's text is longer than a Ledger signs.
+    TextTooLong {
+        used: usize,
+    },
     Invalid(String),
 }
 
@@ -122,6 +138,11 @@ impl core::fmt::Display for CallError {
             Self::OtherSigner { address: other } => {
                 write!(formatter, "{} signs, but it is neither the fee payer nor a new signer", address(other))
             }
+            Self::TextTooLong { used } => write!(
+                formatter,
+                "the text is {used} bytes, and a hardware wallet signs at most {}. Plan fewer intents.",
+                SignedTextParts::MAX_SIGNED_LEN
+            ),
             Self::Invalid(reason) => formatter.write_str(reason),
         }
     }
@@ -348,7 +369,7 @@ impl VectorTransaction {
 
         Ok(Self {
             transaction,
-            text: SignedTextParts { registry, signed },
+            text: SignedTextParts::new(registry, signed)?,
             key: wallet.key.to_vec(),
             nonce,
             lane,
@@ -447,7 +468,7 @@ impl<'b> Build<'b> {
 
         Ok(VectorTransaction {
             transaction,
-            text: SignedTextParts { registry, signed },
+            text: SignedTextParts::new(registry, signed)?,
             key: wallet.key.to_vec(),
             nonce,
             lane,
@@ -671,5 +692,13 @@ mod tests {
 
         assert_eq!(bundle_labels(texts.iter()), Some(labels(&[1, 2, 3], Some("vault"))));
         assert_eq!(bundle_labels([].iter()), None);
+    }
+
+    #[test]
+    fn a_signed_text_ends_at_the_ledger_limit() {
+        let text = |len: usize| SignedTextParts::new(String::new(), "a".repeat(len)).map(|text| text.signed.len());
+
+        assert_eq!(text(1_212), Ok(1_212));
+        assert_eq!(text(1_213), Err(CallError::TextTooLong { used: 1_213 }));
     }
 }

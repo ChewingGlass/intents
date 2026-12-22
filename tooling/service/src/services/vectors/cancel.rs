@@ -75,7 +75,7 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
         relay_fee: relay.as_ref().map(|relay| relay.amount),
         lane,
     };
-    let mut call = VectorTransaction::cancel(&wallet, &terms, payment).map_err(refused)?;
+    let mut call = VectorTransaction::cancel(&wallet, &terms, payment)?;
     if scheme == Scheme::MlDsa44 {
         let mut sized = call.transaction.clone();
         if relay.is_some() {
@@ -88,7 +88,7 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
             }
 
             terms.signature = SignatureSlot::Buffer { writer: fee_payer };
-            call = VectorTransaction::cancel(&wallet, &terms, payment).map_err(refused)?;
+            call = VectorTransaction::cancel(&wallet, &terms, payment)?;
         }
     }
 

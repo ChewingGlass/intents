@@ -201,14 +201,14 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         relay_fee: relay,
         lane: None,
     };
-    let mut call = vector_transaction(&planned, &wallet, &terms).map_err(refused)?;
+    let mut call = vector_transaction(&planned, &wallet, &terms)?;
     if scheme == Scheme::MlDsa44 {
         let sized = submitted_transaction(&call.transaction, request.relay, &preamble);
         if !holds_inline_signature(&sized, !tables.is_empty())? {
             let relay_payer = request.relay.then(|| relay_quote(service)).transpose()?.map(|quote| quote.payer);
             let writer = buffer_writer(relay_payer, signature_writer, call.transaction.fee_payer)?;
             terms.signature = SignatureSlot::Buffer { writer };
-            call = vector_transaction(&planned, &wallet, &terms).map_err(refused)?;
+            call = vector_transaction(&planned, &wallet, &terms)?;
         }
     }
 

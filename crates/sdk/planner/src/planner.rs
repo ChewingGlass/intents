@@ -53,9 +53,6 @@ fn clock_unix_seconds(data: &[u8]) -> Result<u64, PlanError> {
     u64::try_from(i64::from_le_bytes(*timestamp)).map_err(|_| PlanError::BadClock)
 }
 
-/// The longest off-chain message that a Ledger signs: one packet less the message header.
-const MAX_MESSAGE_LEN: usize = 1_212;
-
 /// What the caller does next for the planner.
 #[derive(Debug)]
 pub enum Step {
@@ -357,10 +354,6 @@ impl<'a> Planner<'a> {
         let messages = core::mem::take(&mut self.messages);
         let header = MessageHeader { cluster: Some(&self.cluster), fee_lamports: transaction.fee() };
         let message = plan_message(&header, &messages);
-
-        if message.len() > MAX_MESSAGE_LEN {
-            return Err(PlanError::MessageTooLong { used: message.len(), max: MAX_MESSAGE_LEN });
-        }
 
         Ok(Plan {
             message,

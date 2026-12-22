@@ -92,11 +92,6 @@ pub enum PlanError {
     /// Two entries of the book hold one label in different case. The registry refuses such an add,
     /// so only a book written before that check can hold them.
     BookRepeatsALabel(intents_spec::Address),
-    /// The plan message is longer than a hardware wallet signs, with its length and the limit.
-    MessageTooLong {
-        used: usize,
-        max: usize,
-    },
     /// A signer is no payer, no signer input, and no account that a builder signs for.
     UnknownSigner(intents_spec::Address),
     /// A build names the fee payer as a signer, and the fee payer does not sign the intent.
@@ -260,9 +255,6 @@ impl fmt::Display for PlanError {
             }
             Self::BookRepeatsALabel(address) => {
                 write!(f, "the book {} holds one label for two addresses. Remove one of them.", base58(address))
-            }
-            Self::MessageTooLong { used, max } => {
-                write!(f, "the message is {used} bytes, and a hardware wallet signs at most {max}. Plan fewer intents.")
             }
             Self::NoAccounts => f.write_str("the simulation returned another number of accounts than it observes"),
             Self::NoUnits => f.write_str("the simulation reports no compute units"),
