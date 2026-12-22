@@ -60,44 +60,31 @@ impl Validated<IntentScratchV1> {
     }
 }
 
-/// The accounts of a scratch account that `begin_inner_intent` creates.
-pub struct NewScratch<'v> {
-    pub payer: &'v Signer,
-    pub scratch: &'v Signer,
-}
+/// Creates the scratch account, which `payer` funds, and writes `guards`. The text part stays empty.
+pub fn create_scratch(payer: &Signer, scratch: &Signer, guards: &[u8]) -> Result<()> {
+    let header =
+        IntentScratchHeaderV1::new(SpecAddress(payer.address().to_bytes()), Clock::get()?.slot, guards.len(), 0)
+            .ok_or(ProgramError::ArithmeticOverflow)?;
+    let space = header.account_len().ok_or(ProgramError::ArithmeticOverflow)?;
+    let lamports = Rent::get()?.try_minimum_balance(space)?;
+    let created = pinocchio_system::instructions::CreateAccount {
+        from: payer.account(),
+        to: scratch.account(),
+        lamports,
+        space: u64::try_from(space).map_err(|_| ProgramError::ArithmeticOverflow)?,
+        owner: &crate::ID,
+    };
+    created.invoke()?;
 
-impl NewScratch<'_> {
-    /// Creates the scratch account, which the payer funds, and writes `guards`. The text part stays
-    /// empty.
-    pub fn write(&self, guards: &[u8]) -> Result<()> {
-        let header = IntentScratchHeaderV1::new(
-            SpecAddress(self.payer.address().to_bytes()),
-            Clock::get()?.slot,
-            guards.len(),
-            0,
-        )
-        .ok_or(ProgramError::ArithmeticOverflow)?;
-        let space = header.account_len().ok_or(ProgramError::ArithmeticOverflow)?;
-        let lamports = Rent::get()?.try_minimum_balance(space)?;
-        let created = pinocchio_system::instructions::CreateAccount {
-            from: self.payer.account(),
-            to: self.scratch.account(),
-            lamports,
-            space: u64::try_from(space).map_err(|_| ProgramError::ArithmeticOverflow)?,
-            owner: &crate::ID,
-        };
-        created.invoke()?;
+    let mut view = *scratch.account();
+    let mut data = view.try_borrow_mut()?;
+    let (fixed, rest) = data.split_at_mut_checked(INTENT_SCRATCH_HEADER_LEN).ok_or(RegistryError::WrongAccount)?;
+    let (discriminator, fixed) = fixed.split_at_mut(8);
+    discriminator.copy_from_slice(IntentScratchV1::DISCRIMINATOR);
+    fixed.copy_from_slice(bytemuck::bytes_of(&header));
+    rest.get_mut(..guards.len()).ok_or(RegistryError::WrongAccount)?.copy_from_slice(guards);
 
-        let mut view = *self.scratch.account();
-        let mut data = view.try_borrow_mut()?;
-        let (fixed, rest) = data.split_at_mut_checked(INTENT_SCRATCH_HEADER_LEN).ok_or(RegistryError::WrongAccount)?;
-        let (discriminator, fixed) = fixed.split_at_mut(8);
-        discriminator.copy_from_slice(IntentScratchV1::DISCRIMINATOR);
-        fixed.copy_from_slice(bytemuck::bytes_of(&header));
-        rest.get_mut(..guards.len()).ok_or(RegistryError::WrongAccount)?.copy_from_slice(guards);
-
-        Ok(())
-    }
+    Ok(())
 }
 
 #[cfg(test)]
