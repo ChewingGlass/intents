@@ -16,6 +16,7 @@ const Input = z.object({
   from: z.string().exactOptional(),
   default: Value.exactOptional(),
   new: z.literal(true).exactOptional(),
+  rank: z.enum(["higher", "lower"]).exactOptional(),
 });
 
 const Output = z.object({
