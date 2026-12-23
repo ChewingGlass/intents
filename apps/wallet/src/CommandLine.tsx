@@ -180,10 +180,50 @@ function useFocusShortcut(inputRef: RefObject<HTMLTextAreaElement | null>) {
   }, [inputRef]);
 }
 
+/// Runs a callback after the click that is in progress. The list is in the page's flow, so one that
+/// closes on the press moves the pressed button away from the pointer, and the click is lost.
+function useAfterClick() {
+  const pressed = useRef(false);
+
+  useEffect(() => {
+    const press = () => {
+      pressed.current = true;
+    };
+    const release = () => {
+      pressed.current = false;
+    };
+
+    addEventListener("pointerdown", press, true);
+    for (const end of POINTER_ENDS) addEventListener(end, release, true);
+    return () => {
+      removeEventListener("pointerdown", press, true);
+      for (const end of POINTER_ENDS) removeEventListener(end, release, true);
+    };
+  }, []);
+
+  return (run: () => void) => {
+    if (!pressed.current) {
+      setTimeout(run);
+      return;
+    }
+
+    const settled = new AbortController();
+    const onEnd = () => {
+      settled.abort();
+      setTimeout(run);
+    };
+    for (const end of POINTER_ENDS)
+      addEventListener(end, onEnd, { capture: true, signal: settled.signal });
+  };
+}
+
+/// The browser sends the click in the same task as `pointerup`.
+const POINTER_ENDS = ["pointerup", "pointercancel"] as const;
+
 function useBoxState(props: Pick<Props, "inputRef" | "placement" | "text">) {
   const [box, setBox] = useState(CLOSED);
   const nextCaret = useCaretTarget(props.inputRef);
-  const [placed, setPlaced] = useState(props.placement);
+  const [placed, setPlaced] = useState<Placement | null>(null);
   if (props.placement !== placed) {
     setPlaced(props.placement);
     const at = props.placement?.caret ?? props.text.length;
@@ -398,6 +438,13 @@ function CommandInput({
   const { listShown } = box;
   useFittedBox(command.inputRef, overlay);
 
+  const afterClick = useAfterClick();
+  const closeList = () => {
+    if (document.activeElement === command.inputRef.current) return;
+
+    box.setBox((current) => ({ ...current, open: false, highlight: FIRST }));
+  };
+
   return (
     <div className="flex min-h-14 items-center gap-sm rounded-lg border border-default bg-elevated py-2xs ps-lg pe-2xs shadow-elevation-1 focus-within:border-brand max-sm:min-h-12 max-sm:ps-md">
       <RiArrowRightLine aria-hidden className="size-icon-sm shrink-0 text-subtle max-sm:hidden" />
@@ -438,7 +485,7 @@ function CommandInput({
             }}
             onScroll={(event) => followScroll(event.currentTarget)}
             onFocus={() => box.setBox((current) => ({ ...current, open: true }))}
-            onBlur={() => box.setBox((current) => ({ ...current, open: false, highlight: FIRST }))}
+            onBlur={() => afterClick(closeList)}
             onKeyDown={(event) => onKey(event, command, box)}
           />
         </div>

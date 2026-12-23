@@ -4,7 +4,7 @@ import type { CommandContext } from "@intents/command/context";
 import { parse } from "@intents/command/parse";
 import { OFFERED, testContext } from "@intents/command/test/definitions";
 import { wordsOf } from "@intents/command/words";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -85,6 +85,46 @@ function pressEnter(validity: Flow["validity"]): HTMLTextAreaElement {
 
   return area;
 }
+
+describe("a click outside the box", () => {
+  const listShown = () => screen.queryByRole("listbox") !== null;
+  const openList = () => {
+    render(
+      <>
+        <Harness validity={null} />
+        <button type="button">Approve</button>
+      </>
+    );
+    const area = screen.getByRole("combobox", { name: "Command" });
+    act(() => area.focus());
+    fireEvent.change(area, { target: { value: "send " } });
+    expect(listShown()).toBe(true);
+    return screen.getByRole("button", { name: "Approve" });
+  };
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+
+  it("keeps the list until the pointer lifts, so the clicked button does not move", async () => {
+    const button = openList();
+
+    fireEvent.pointerDown(button);
+    act(() => button.focus());
+    await settle();
+    expect(listShown()).toBe(true);
+
+    fireEvent.pointerUp(button);
+    await settle();
+    expect(listShown()).toBe(false);
+  });
+
+  it("closes the list when the focus leaves without a pointer", async () => {
+    const button = openList();
+
+    act(() => button.focus());
+    await settle();
+
+    expect(listShown()).toBe(false);
+  });
+});
 
 describe("Enter on a shown preview", () => {
   it("refreshes an expired preview and does not insert the memo suggestion", () => {
