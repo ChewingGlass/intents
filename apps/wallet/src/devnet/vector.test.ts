@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { base58, fromBase58, fromBase64 } from "@intents/client/encoding";
 import migrated from "@intents/client/fixtures/migrated-wallet.json";
 import { ServiceError } from "@intents/client/service";
+import { DEVNET_VECTOR_PROGRAMS } from "@intents/client/vector-create-review";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const posts = vi.hoisted(() => ({ calls: [] as { path: string; body: unknown }[] }));
@@ -57,6 +58,10 @@ vi.mock("@/devnet/verifier", async () => {
 
 vi.mock("@/devnet/scope", () => ({
   readScope: async () => ({ guards: [] }),
+}));
+
+vi.mock("@/devnet/rpc", () => ({
+  readAccount: async (address: string) => chain.accounts[address] ?? null,
 }));
 
 vi.mock("@/devnet/service-http", () => ({
@@ -250,6 +255,21 @@ describe("discovering a wallet that the key does not derive", () => {
     const { discoverWallets } = await import("@/devnet/vector");
 
     expect(await discoverWallets(ROUTE, [])).toEqual([]);
+  });
+});
+
+describe("choosing the index of a new scope", () => {
+  it("skips a scope that an earlier setup left behind", async () => {
+    const { programAddress } = await import("@/devnet/verifier");
+    const { unusedScopeIndex } = await import("@/devnet/vector");
+    const first = await programAddress(DEVNET_VECTOR_PROGRAMS.registry, [
+      new TextEncoder().encode("scope"),
+      fromBase58(OWNER),
+      Uint8Array.of(0, 0),
+    ]);
+    chain.accounts = { [first]: { owner: "registry", data: new Uint8Array() } };
+
+    expect(await unusedScopeIndex(OWNER)).toBe(1);
   });
 });
 

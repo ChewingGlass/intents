@@ -25,7 +25,7 @@ import { entryRefusal } from "@/devnet/scope-entries";
 import { accountToStart, findWallets, type Session } from "@/devnet/session";
 import { sendFromWallet, transfer } from "@/devnet/transfer";
 import type { VectorWallet } from "@/devnet/vector";
-import { chooseScope, recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
+import { recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
 
 export const DEFAULT_WALLET_SCOPE: NewWalletScope = { kind: "default" };
 
@@ -108,7 +108,6 @@ async function openShared(
     );
   }
 
-  chooseScope(owner.address, address);
   recordWallet(owner.address, wallet.address);
 
   return session;

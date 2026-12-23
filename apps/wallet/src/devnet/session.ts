@@ -14,11 +14,10 @@ import {
   createWallet,
   discoverWallets,
   nextOwnIndex,
+  unusedScopeIndex,
   type VectorWallet,
 } from "@/devnet/vector";
 import {
-  chooseScope,
-  chosenScopes,
   lastActiveWallet,
   recordedWallets,
   recordWallet,
@@ -72,6 +71,8 @@ const WALLET_RESERVE_LAMPORTS = 5_000n + 7_000_000n + 890_880n;
 /// What an owner's wallet with too little devnet SOL is asked for. It covers the open of an account
 /// and the float of its vault, so the person sends SOL once.
 const OPENING_LAMPORTS = 80_000_000n;
+/// The rent and the fees of a scope with its guard and of the wallet that follows it.
+const SCOPED_WALLET_LAMPORTS = 70_000_000n;
 const FUNDS_POLL_MS = 3000;
 
 /// The accounts that the owner's key opens.
@@ -220,7 +221,9 @@ export async function openScopedWallet(
   if (session.postQuantum !== undefined)
     return fail({ kind: "wallet", reason: "A scope of an ML-DSA-44 owner is not supported yet." });
 
-  const scopeIndex = chosenScopes(owner.address).length;
+  await requireOwnerFunds(owner, SCOPED_WALLET_LAMPORTS);
+
+  const scopeIndex = await unusedScopeIndex(owner.address);
   const { wallet, follows, messages } = await createScopedWallet(owner.address, {
     scopeIndex,
     walletIndex: nextOwnIndex(session.wallets),
@@ -229,7 +232,6 @@ export async function openScopedWallet(
   });
   for (const message of messages) await sendCompiledFromWallet(owner, message);
 
-  chooseScope(owner.address, follows);
   recordWallet(owner.address, wallet.address);
   rememberActiveWallet(owner.address, wallet.address);
 

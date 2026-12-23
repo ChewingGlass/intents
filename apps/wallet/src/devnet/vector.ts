@@ -1,7 +1,7 @@
 // The Vector account routes of the service. The service lists the wallets of one key, and
 // the page keeps only the ones that the key derives or whose account stores the key.
 
-import { toBase64 } from "@intents/client/encoding";
+import { fromBase58, toBase64 } from "@intents/client/encoding";
 import type { ChainedInput } from "@intents/client/service";
 import type { WalletOrigin } from "@intents/client/vector-confirmed-wallet";
 import {
@@ -12,11 +12,19 @@ import {
 import { guardCapOf } from "@intents/client/vector-setup-review";
 import { z } from "zod";
 
+import { utf8 } from "@/devnet/bytes";
+import { fail } from "@/devnet/errors";
 import type { OwnerTextSignature } from "@/devnet/owner";
+import { readAccount } from "@/devnet/rpc";
 import { readScope } from "@/devnet/scope";
 import { serviceCall } from "@/devnet/service-call";
 import { servicePost } from "@/devnet/service-http";
-import { confirmedWallets, reviewScopeSetup, reviewVectorCreate } from "@/devnet/verifier";
+import {
+  confirmedWallets,
+  programAddress,
+  reviewScopeSetup,
+  reviewVectorCreate,
+} from "@/devnet/verifier";
 
 export const VECTOR_PROGRAM = DEVNET_VECTOR_PROGRAMS.vector;
 export const ED25519_VERIFIER = DEVNET_VECTOR_PROGRAMS.ed25519Verifier;
@@ -24,6 +32,8 @@ export const ML_DSA_44_VERIFIER = DEVNET_VECTOR_PROGRAMS.mlDsa44Verifier;
 
 /// One discovery batch loads at most 100 addresses, so the derived part stays well below that.
 const DISCOVERY_THROUGH = 9;
+/// The index of a scope is a `u16`.
+const LAST_SCOPE_INDEX = 0xffff;
 
 /// The own scope of a wallet that exists, with the address of its account.
 export type WalletScope = { kind: "own"; address: string };
@@ -228,6 +238,24 @@ export async function createWallet(
     },
     messages,
   };
+}
+
+/// The first index whose shared scope of `owner` does not exist. A setup that landed in part leaves
+/// its scope behind, and another browser can use the same key, so only the chain knows the index.
+export async function unusedScopeIndex(owner: string): Promise<number> {
+  const creator = fromBase58(owner);
+
+  for (let index = 0; index <= LAST_SCOPE_INDEX; index++) {
+    const seed = Uint8Array.of(index & 0xff, index >> 8);
+    const scope = await programAddress(DEVNET_VECTOR_PROGRAMS.registry, [
+      utf8("scope"),
+      creator,
+      seed,
+    ]);
+    if ((await readAccount(scope)) === null) return index;
+  }
+
+  return fail({ kind: "wallet", reason: "This key created every scope that it can create." });
 }
 
 export interface ScopeSetupChoice {

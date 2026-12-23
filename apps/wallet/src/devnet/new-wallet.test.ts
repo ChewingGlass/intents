@@ -53,7 +53,6 @@ vi.mock("@/devnet/transfer", () => ({
   sendFromWallet: calls.transfers,
 }));
 vi.mock("@/devnet/wallet-records", () => ({
-  chooseScope: vi.fn(),
   recordWallet: vi.fn(),
   rememberActiveWallet: vi.fn(),
 }));
