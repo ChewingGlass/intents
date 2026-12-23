@@ -14,9 +14,10 @@ use intents_chain::Freshness;
 use intents_check_call::vector::{signature_buffer, HeldSignature, ML_DSA_44_SIGNATURE};
 use intents_client::json::{base58, base64, from_base58};
 use intents_client::message::{read_transaction, WireMessage};
-use intents_planner::{Account, Transaction};
+use intents_planner::{Account, AccountMap, FixedMessage, Simulation, SimulationResult, Transaction};
 use intents_spec::Address;
 
+use crate::refusal_text::refusal_text;
 use crate::ServiceError;
 
 pub struct KoraRelay {
@@ -210,7 +211,12 @@ async fn send(
     relay: &KoraRelay,
     admitted: &AdmittedRelay<'_>,
 ) -> Result<String, ServiceError> {
-    let signed = relay.sign(admitted).await?;
+    let signed = match relay.sign(admitted).await {
+        Err(refusal) if failed_in_simulation(&refusal) => {
+            return Err(explained(service, admitted.message, refusal).await);
+        }
+        signed => signed?,
+    };
     let signature = service.chain.send(&signed).await?.to_string();
     service
         .chain
@@ -219,6 +225,29 @@ async fn send(
         .map_err(|error| ServiceError::confirmed_read(&signature, error))?;
 
     Ok(signature)
+}
+
+fn failed_in_simulation(refusal: &ServiceError) -> bool {
+    refusal.message.contains("Transaction simulation failed") && !names_unknown_blockhash(refusal)
+}
+
+/// Kora's refusal names an instruction and a code, and holds no logs. The service simulates the same
+/// message for the logs. The refusal of Kora stays when that simulation does not fail.
+async fn explained(service: &crate::Service, message: &WireMessage, refusal: ServiceError) -> ServiceError {
+    let Ok(transaction) = message.decode(&[]) else {
+        return refusal;
+    };
+    let fixed = FixedMessage { bytes: message.bytes().to_vec(), lookup_tables: Vec::new() };
+    let simulation = Simulation { transaction, observe: Vec::new(), fixed: Some(fixed), state: Vec::new() };
+
+    match service.chain.simulate(&simulation, &AccountMap::default()).await {
+        Ok(SimulationResult { error: Some(_), logs, .. }) => with_logs(refusal, &logs),
+        _ => refusal,
+    }
+}
+
+fn with_logs(refusal: ServiceError, logs: &[String]) -> ServiceError {
+    ServiceError { message: refusal_text(logs).unwrap_or(refusal.message), details: json!({ "logs": logs }), ..refusal }
 }
 
 async fn call(
@@ -236,7 +265,7 @@ async fn call(
     let response = request.send().await.map_err(failed)?.error_for_status().map_err(failed)?;
     let answer = read_answer(response).await?;
     if let Some(error) = answer.get("error") {
-        return Err(failed(error));
+        return Err(rpc_refusal(error));
     }
 
     answer.get("result").cloned().ok_or_else(|| failed("Kora answered no result"))
@@ -282,6 +311,14 @@ fn refused(message: impl ToString) -> ServiceError {
 }
 fn failed(message: impl ToString) -> ServiceError {
     ServiceError::refused("kora", message.to_string())
+}
+
+/// A JSON-RPC error of Kora, without the JSON around its message.
+fn rpc_refusal(error: &Value) -> ServiceError {
+    match error.get("message").and_then(Value::as_str) {
+        Some(message) => failed(format!("The relay refused the transaction: {message}")),
+        None => failed("The relay refused the transaction and gave no reason."),
+    }
 }
 
 /// Whether Kora refused a transaction because its node does not know the blockhash.
@@ -396,6 +433,8 @@ mod tests {
     use intents_planner::{AccountMeta, Budget, Instruction, Transaction};
     use intents_spec::AccountRole;
 
+    use crate::failed_program::fixtures::{under_registry, SQUADS, STALE_PROPOSAL};
+
     use super::*;
 
     const PAYER: Address = Address([1; 32]);
@@ -425,11 +464,46 @@ mod tests {
     #[test]
     fn an_unknown_blockhash_is_told_apart_from_other_refusals() {
         let simulation =
-            failed(json!({ "code": -32603, "message": "Transaction simulation failed: BlockhashNotFound" }));
+            rpc_refusal(&json!({ "code": -32603, "message": "Transaction simulation failed: BlockhashNotFound" }));
 
         assert!(names_unknown_blockhash(&simulation));
+        assert!(!failed_in_simulation(&simulation));
         assert!(names_unknown_blockhash(&failed("RPC error: Blockhash not found")));
         assert!(!names_unknown_blockhash(&failed("insufficient funds for fee")));
+    }
+
+    fn kora_simulation_failure() -> ServiceError {
+        rpc_refusal(&json!({
+            "code": -32000,
+            "message": "Invalid transaction: Transaction simulation failed: Error processing Instruction 1: custom program error: 0x1777",
+            "data": { "error_type": "InvalidTransaction" },
+        }))
+    }
+
+    #[test]
+    fn a_refusal_of_kora_shows_its_message_and_no_json() {
+        let refusal = kora_simulation_failure();
+
+        assert!(failed_in_simulation(&refusal));
+        assert_eq!(refusal.code, "kora");
+        assert_eq!(
+            refusal.message,
+            "The relay refused the transaction: Invalid transaction: Transaction simulation failed: Error processing Instruction 1: custom program error: 0x1777"
+        );
+        assert_eq!(rpc_refusal(&json!({ "code": 1 })).message, "The relay refused the transaction and gave no reason.");
+    }
+
+    #[test]
+    fn the_logs_name_the_program_behind_a_refusal_of_kora() {
+        let logs = under_registry(SQUADS, &[STALE_PROPOSAL], "custom program error: 0x1777");
+
+        let named = with_logs(kora_simulation_failure(), &logs);
+        assert_eq!(named.code, "kora");
+        assert_eq!(named.message, "Squads refused the plan: Proposal is stale (StaleProposal).");
+        assert_eq!(named.details, json!({ "logs": logs }));
+
+        let unnamed = with_logs(kora_simulation_failure(), &["Log truncated".to_owned()]);
+        assert_eq!(unnamed.message, kora_simulation_failure().message);
     }
 
     /// The refusal of the gateway, or `None` when it admits `message` at `price`.

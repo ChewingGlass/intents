@@ -13,6 +13,8 @@ use intents_client::{ClientError, MessageError};
 use intents_compiler::diagnostic::Report;
 use intents_planner::{PlanError, Simulation, VerifyError};
 
+use crate::refusal_text::refusal_text;
+
 #[derive(Debug)]
 pub struct ServiceError {
     pub status: StatusCode,
@@ -95,7 +97,11 @@ impl ServiceError {
 
 impl From<ChainError> for ServiceError {
     fn from(error: ChainError) -> Self {
-        match error {
+        match &error {
+            ChainError::Preflight { logs, .. } => Self {
+                details: json!({ "logs": logs }),
+                ..Self::refused("transaction", refusal_text(logs).unwrap_or_else(|| error.to_string()))
+            },
             ChainError::BudgetExceeded { .. } => Self::refused("rpcBudget", error.to_string()),
             ChainError::Rpc(_) | ChainError::Decode(_) => Self::new(StatusCode::BAD_GATEWAY, "rpc", error.to_string()),
         }
@@ -108,13 +114,9 @@ fn is_fee_payer_error(error: &str) -> bool {
     ["AccountNotFound", "InvalidAccountForFee", "InsufficientFundsForFee"].iter().any(|name| error.contains(name))
 }
 
-/// The System program's log of a transfer from an account with too few lamports, such as a Squads
-/// vault that holds no SOL for the rent that a stored `execute` pays from it.
-fn lamport_shortfall(logs: &[String]) -> Option<String> {
-    let line = logs.iter().find_map(|line| line.strip_prefix("Transfer: insufficient lamports "))?;
-    let (held, needed) = line.split_once(", need ")?;
-
-    Some(format!("The System program refused a transfer: the paying account holds {held} lamports and needs {needed}."))
+/// The logs are missing or cut, so the text names no program.
+fn unnamed_failure(error: &str) -> String {
+    format!("The simulation failed, and its logs do not show which program refused it: {error}.")
 }
 
 /// The code of a plan over a transaction's limit or a signed text's limit.
@@ -125,16 +127,8 @@ pub const DOES_NOT_FIT: &str = "doesNotFit";
 impl From<PlanError> for ServiceError {
     fn from(error: PlanError) -> Self {
         match &error {
-            PlanError::Simulation { logs, .. } => {
-                let registry = crate::registry_errors::registry_refusal(logs)
-                    .map(|refused| format!("The registry refused the plan: {} ({}).", refused.message, refused.name));
-                let token = || {
-                    crate::token_errors::token_refusal(logs).map(|refused| {
-                        format!("The token program refused the plan: {} ({}).", refused.message, refused.name)
-                    })
-                };
-                let message =
-                    registry.or_else(token).or_else(|| lamport_shortfall(logs)).unwrap_or_else(|| error.to_string());
+            PlanError::Simulation { error, logs } => {
+                let message = refusal_text(logs).unwrap_or_else(|| unnamed_failure(error));
 
                 Self { details: json!({ "logs": logs }), ..Self::refused("plan", message) }
             }
@@ -252,6 +246,8 @@ mod tests {
     use intents_planner::{AccountMeta, Budget, Instruction, Transaction};
     use intents_spec::{AccountRole, Address};
 
+    use crate::failed_program::fixtures::registry_failure;
+
     use super::*;
 
     fn transfer_simulation() -> Simulation {
@@ -304,6 +300,30 @@ mod tests {
             format!("The simulation's fee payer {payer} holds no SOL, so the simulation did not run.")
         );
         assert!(refusal.details.get("message").is_some_and(Value::is_string));
+    }
+
+    #[test]
+    fn a_failure_without_logs_names_no_program() {
+        let failed = PlanError::Simulation { error: "InstructionError(3, Custom(6000))".to_owned(), logs: Vec::new() };
+
+        assert_eq!(
+            ServiceError::from(failed).message,
+            "The simulation failed, and its logs do not show which program refused it: InstructionError(3, Custom(6000))."
+        );
+    }
+
+    #[test]
+    fn a_preflight_failure_names_the_program_and_keeps_an_unknown_blockhash() {
+        let logs = registry_failure(6040);
+        let refused =
+            ServiceError::from(ChainError::Preflight { reason: "Transaction simulation failed".to_owned(), logs });
+        let unknown = ChainError::Preflight { reason: "Blockhash not found".to_owned(), logs: Vec::new() };
+
+        assert_eq!(
+            refused.message,
+            "The registry refused the plan: The list holds this label for another address (LabelTaken)."
+        );
+        assert_eq!(ServiceError::from(unknown).message, "the RPC refused the transaction: Blockhash not found");
     }
 
     #[test]

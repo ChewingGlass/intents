@@ -792,8 +792,8 @@ async fn follow_setup(
 
 #[cfg(test)]
 mod tests {
-    use super::super::known_guard::SCOPE_GUARD;
     use super::*;
+    use crate::program_errors::SCOPE_GUARD;
 
     fn options(priority_fee_lamports: Option<JsonInteger>) -> PlanOptions {
         PlanOptions { priority_fee_lamports, ..PlanOptions::default() }

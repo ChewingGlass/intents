@@ -40,8 +40,12 @@
 
 mod controllers;
 mod error;
+mod error_text;
+mod failed_program;
 mod http;
 mod metrics;
+mod program_errors;
+mod refusal_text;
 mod registry_errors;
 pub mod requests;
 mod services;

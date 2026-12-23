@@ -1,9 +1,16 @@
 use solana_rpc_client_api::client_error::ErrorKind;
+use solana_rpc_client_api::request::{RpcError, RpcResponseErrorData};
 
 /// A failed RPC call, as text, so that every request that shares a fetch gets the same error.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChainError {
     Rpc(String),
+    /// The node simulated a sent transaction, and the transaction failed. `logs` is empty when the
+    /// node gave none.
+    Preflight {
+        reason: String,
+        logs: Vec<String>,
+    },
     /// The RPC answer does not decode, or a transaction does not compile.
     Decode(String),
     /// The request spent its budget of RPC calls, so the call was not made.
@@ -15,12 +22,20 @@ pub enum ChainError {
 /// A transport error names the request's URL, which can hold an API key, so the text drops it.
 impl From<solana_rpc_client_api::client_error::Error> for ChainError {
     fn from(error: solana_rpc_client_api::client_error::Error) -> Self {
-        let kind = *error.kind;
-
-        if let ErrorKind::Reqwest(transport) = kind {
-            Self::Rpc(transport.without_url().to_string())
-        } else {
-            Self::Rpc(kind.to_string())
+        match *error.kind {
+            ErrorKind::Reqwest(transport) => Self::Rpc(transport.without_url().to_string()),
+            ErrorKind::RpcError(RpcError::RpcResponseError {
+                message,
+                data: RpcResponseErrorData::SendTransactionPreflightFailure(simulated),
+                ..
+            }) => Self::Preflight { reason: message, logs: simulated.logs.unwrap_or_default() },
+            kind @ (ErrorKind::Io(_)
+            | ErrorKind::Middleware(_)
+            | ErrorKind::RpcError(_)
+            | ErrorKind::SerdeJson(_)
+            | ErrorKind::SigningError(_)
+            | ErrorKind::TransactionError(_)
+            | ErrorKind::Custom(_)) => Self::Rpc(kind.to_string()),
         }
     }
 }
@@ -35,6 +50,7 @@ impl core::fmt::Display for ChainError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Rpc(error) => write!(f, "the RPC call failed: {error}"),
+            Self::Preflight { reason, .. } => write!(f, "the RPC refused the transaction: {reason}"),
             Self::Decode(error) => write!(f, "the RPC answer does not decode: {error}"),
             Self::BudgetExceeded { limit } => write!(f, "the request spent its budget of {limit} RPC calls"),
         }
