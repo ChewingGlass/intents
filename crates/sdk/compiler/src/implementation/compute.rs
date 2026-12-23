@@ -7,6 +7,7 @@
 //! | `"{inputs.amount}"`, `"{accounts.pool}"`, `"10000"`, a base58 address | A value |
 //! | `{ "u64": { "account", "owner", "offset" } }`, also `u8` to `u128` and `address` | A field |
 //! | `{ "exists": "{accounts.tokenAccount}" }` | `1` when the account exists, else `0` |
+//! | `{ "lamports": "{accounts.stakeAccount}" }` | The account's lamports, or `0` when it does not exist |
 //! | `{ "len": "{inputs.name}" }` | A string's length |
 //! | `{ "rent": { "bytes": e, "sysvar": "{accounts.rent}" } }` | A rent-exempt minimum |
 //! | `{ "add": [e, …] }` | A sum, left to right |
@@ -105,6 +106,10 @@ impl Build<'_, '_> {
                 let account = self.read_account_index(operand, self.accounts.len())?;
                 self.node(ComputeNode::exists(account), pointer)
             }
+            "lamports" => {
+                let account = self.read_account_index(operand, self.accounts.len())?;
+                self.node(ComputeNode::lamports(account), pointer)
+            }
             "len" => {
                 let value = self.read_expression(operand)?;
                 self.node(ComputeNode::len(value), pointer)
@@ -145,8 +150,8 @@ impl Build<'_, '_> {
             other => {
                 self.sink.push(
                     Diagnostic::new(Code::InvalidValue, pointer, format!("`{other}` is not an operation")).help(
-                        "the operations are u8 to u128, address, exists, len, rent, add, sub, mulDiv, equals, \
-                             and, or, select and ensure",
+                        "the operations are u8 to u128, address, exists, lamports, len, rent, add, sub, \
+                             mulDiv, equals, and, or, select and ensure",
                     ),
                 );
                 None

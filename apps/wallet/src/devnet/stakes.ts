@@ -35,7 +35,7 @@ const StakeList = z
     accounts: z.array(z.string()),
     validators: z.array(z.string()),
     amounts: z.array(z.string().regex(/^\d+$/)),
-    statuses: z.array(z.enum(["activating", "active", "deactivating"])),
+    statuses: z.array(z.enum(["activating", "active", "deactivating", "inactive"])),
   })
   .refine(
     (list) =>

@@ -1,6 +1,6 @@
 //! Computed reads over the quote definitions: an Orca swap in each direction, a Kamino Lend
-//! deposit, a Token-2022 mint's rent, a Squads multisig's next transaction index, and the SOL value
-//! of a liquid staking token. An `ensure` refuses a pair or an asset that the account does not hold.
+//! deposit, a Token-2022 mint's rent, a Squads multisig's next transaction index, the SOL value of a
+//! liquid staking token, and the balance of a stake account. An `ensure` refuses a pair or an asset that the account does not hold.
 
 use serde_json::json;
 
@@ -333,4 +333,20 @@ fn a_stake_pool_values_its_token_at_its_lamports_per_token() {
         value("implementations/splStakePool/liquid/value", JITO_POOL, &held),
         json!({ "lamports": "2500000000", "liquidMint": JITO_SOL })
     );
+}
+
+#[test]
+fn a_stake_withdrawal_takes_the_whole_balance_of_the_account() {
+    let stake = "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9";
+    let owner = account("Stake11111111111111111111111111111111111111");
+    let held = holding(&[(stake, Account { owner, lamports: 2_002_282_880, data: vec![0; 200] })]);
+
+    let outputs = read(
+        "interfaces/stake/withdraw/quote",
+        "implementations/stakeProgram/withdraw/quote",
+        json!({ "stakeAccount": stake }),
+        &held,
+    );
+
+    assert_eq!(outputs, json!({ "amount": "2002282880" }));
 }

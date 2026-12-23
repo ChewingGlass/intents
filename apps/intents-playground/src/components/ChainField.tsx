@@ -1,5 +1,6 @@
 import type { OutputReference } from "@intents/client/service";
 import type { ChainSource } from "@intents/command/chain";
+import { words } from "@intents/command/model/inputs";
 import { shortAddress } from "@/known";
 import { nameOf } from "@/names";
 import { useListEntries } from "@/queries";
@@ -15,9 +16,10 @@ interface Props {
 export function ChainField({ input, sources, picked, onPick }: Props) {
   const entries = useListEntries();
   const label = ({ from, mint }: ChainSource) => {
-    const unit = mint === null ? from.output : (nameOf(mint, [], entries) ?? shortAddress(mint));
+    const output = words(from.output);
+    const unit = mint === null ? output : (nameOf(mint, [], entries) ?? shortAddress(mint));
 
-    return `All ${unit} from intent ${from.intent + 1} (${from.output})`;
+    return `All ${unit} from intent ${from.intent + 1} (${output})`;
   };
 
   return (

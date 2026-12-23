@@ -10,6 +10,7 @@ use crate::error_text::ErrorText;
 use crate::failed_program::{failed_program, FailedProgram, FailureReason};
 use crate::program_errors::{guard_error, review_error, SCOPE_GUARD, SQUADS_BUILDER};
 use crate::registry_errors::registry_error;
+use crate::stake_errors::{stake_error, stake_runtime_reason, STAKE_PROGRAM};
 use crate::token_errors::token_error;
 
 /// `None` when the logs do not prove which program failed.
@@ -44,7 +45,12 @@ fn failure_text(failed: &FailedProgram<'_>) -> String {
     let subject = program.and_then(program_name).unwrap_or_else(|| format!("The program {}", failed.program));
 
     match &failed.reason {
-        FailureReason::Runtime(reason) => format!("{subject} refused the plan: {}.", runtime_reason(reason)),
+        FailureReason::Runtime(reason) => {
+            let of_stake =
+                program.filter(|program| *program == STAKE_PROGRAM).and_then(|_| stake_runtime_reason(reason));
+
+            format!("{subject} refused the plan: {}.", of_stake.unwrap_or_else(|| runtime_reason(reason)))
+        }
         FailureReason::Custom { code, anchor } => {
             let known = program.and_then(|program| known_error(program, *code));
             let named = known.map(|error| (error.name, error.message));
@@ -61,6 +67,7 @@ fn known_error(program: Address, code: u32) -> Option<&'static ErrorText> {
     match program {
         REGISTRY_PROGRAM => registry_error(code),
         TOKEN_PROGRAM | TOKEN_2022_PROGRAM => token_error(code),
+        STAKE_PROGRAM => stake_error(code),
         SCOPE_GUARD => guard_error(code),
         SQUADS_BUILDER => review_error(code),
         _ => None,
@@ -71,6 +78,7 @@ fn program_name(program: Address) -> Option<String> {
     let name = match program {
         REGISTRY_PROGRAM => "The registry",
         TOKEN_PROGRAM | TOKEN_2022_PROGRAM => "The token program",
+        STAKE_PROGRAM => "The stake program",
         SCOPE_GUARD => "The bunker's guard",
         SQUADS_BUILDER => "The Squads builder",
         SQUADS_PROGRAM => "Squads",
@@ -156,6 +164,32 @@ mod tests {
 
         assert_eq!(refused(&TOKEN_PROGRAM), expected);
         assert_eq!(refused(&TOKEN_2022_PROGRAM), expected);
+    }
+
+    /// The Stake program gives the runtime's own error, not one of its codes, for SOL that is not free.
+    #[test]
+    fn a_stake_that_is_not_free_yet_gives_the_reason() {
+        let reason = "insufficient funds for instruction";
+        let stake = under_registry(&base58(&STAKE_PROGRAM), &[], reason);
+
+        assert_eq!(
+            text(&stake),
+            "The stake program refused the plan: the stake is still active or still unstakes, or the stake account holds less than the amount."
+        );
+        assert_eq!(
+            text(&under_registry(SQUADS, &[], reason)),
+            "Squads refused the plan: insufficient funds for instruction."
+        );
+    }
+
+    #[test]
+    fn a_locked_stake_names_the_stake_programs_error() {
+        let locked = under_registry(&base58(&STAKE_PROGRAM), &[], "custom program error: 0x1");
+
+        assert_eq!(
+            text(&locked),
+            "The stake program refused the plan: the lockup of the stake account has not ended (LockupInForce)."
+        );
     }
 
     #[test]

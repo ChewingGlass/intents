@@ -2,14 +2,14 @@
 // token that a read values in another asset, such as a vault's shares or a pool's liquid staking
 // token. No action reads these.
 
+import type { StakeStatus } from "@intents/command/model/wallet";
+
 export interface Validator {
   kind: "validator";
   name: string;
   vote: string;
   commission: number;
 }
-
-export type StakeStatus = "activating" | "active" | "deactivating";
 
 export interface StakePosition {
   id: string;

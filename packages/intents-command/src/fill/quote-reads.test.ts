@@ -16,7 +16,7 @@ import {
   SWAP_1X_OFFERED,
 } from "#/test/definitions";
 import { resetService, serviceState, testCommandService } from "#/test/service";
-import { BOB, testWallet, USDC_MINT, VAULT, VOTE } from "#/test/wallet";
+import { BOB, SOL, testWallet, USDC_MINT, VAULT, VOTE } from "#/test/wallet";
 import { wordsOf } from "#/words";
 import { prepare } from "./prepare";
 import { quotedFit, quotesOf, quotesWanted } from "./quote-reads";
@@ -391,6 +391,43 @@ describe("quotes of a bound whose mint the quote reports", () => {
 
     const quotes = await quotesOf(parsed, context, reporting, VAULT);
     expect(quotes.inputs.get("minOut")).toMatchObject({ kind: "quoted", text: "0.009653" });
+  });
+});
+
+describe("quotes of a coin that the command creates", () => {
+  const LAUNCH = "launch token Rocket RKT with metadata https://a.co/r.json and buy for 0.01 sol";
+
+  const minimum: CommandService = {
+    ...testCommandService,
+    read: async (read) => ({
+      interface: read.interface,
+      implementation: read.implementation ?? "",
+      recipe: "read",
+      outputs: { minTokens: "32563939980639" },
+      rawOutputs: "",
+      message: "",
+      display: "",
+    }),
+    mintDecimals: async (mint) => {
+      if (mint !== SOL.mint) throw new Error("the mint does not exist");
+      return 9;
+    },
+    newKey: async () => ({ address: BOB, sign: async () => new Uint8Array(64) }),
+  };
+
+  it("takes the bound as a decimal of the decimals that the command states", async () => {
+    resetService(
+      IMPLEMENTATION_DOCUMENTS.filter((document) =>
+        document.id.startsWith("chewing.glass/pumpFun.curve")
+      ).map((document) => ({ ...document, applies: [] }))
+    );
+    const context = await quoted(LAUNCH, minimum);
+
+    expect(context.quotes.inputs.get("minTokens")).toMatchObject({
+      kind: "quoted",
+      text: "32563939.980639",
+      decimals: 6,
+    });
   });
 });
 

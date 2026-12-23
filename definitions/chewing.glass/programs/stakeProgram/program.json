@@ -71,9 +71,66 @@
       "implements": "chewing.glass/stake.list@^1.1",
       "annotations": {
         "seeds": "stake-builder reads every seed that stakeProgram.delegate allocates, stake:0 to stake:27, and lists each delegated stake account.",
-        "statuses": "activating, active or deactivating, at the cluster's current epoch."
+        "statuses": "activating, active, deactivating or inactive, at the cluster's current epoch and by its stake history. An inactive account holds no active stake, so stakeProgram.withdraw can empty it."
       },
       "message": "delegated stake accounts at the stake seeds of {inputs.owner}"
+    },
+    "withdraw": {
+      "instruction": "withdraw",
+      "inputs": {
+        "stakeAccount": "accounts.stake",
+        "owner": "accounts.withdrawAuthority",
+        "amount": "data.args"
+      },
+      "accounts": {
+        "recipient": {
+          "address": "{inputs.owner}"
+        },
+        "lockupAuthority": null
+      },
+      "implements": "chewing.glass/stake.withdraw@^1",
+      "reads": {
+        "quote": "chewing.glass/stakeProgram.withdraw.quote@^1"
+      },
+      "annotations": {
+        "close": "The Stake program closes an account that a withdrawal empties, so a later stakeProgram.delegate can use its seed again. It refuses the whole balance of an account that has active stake or a lockup in force."
+      },
+      "applies": [
+        {
+          "account": "{inputs.stakeAccount}",
+          "owner": "Stake11111111111111111111111111111111111111",
+          "message": "this address is not a stake account"
+        }
+      ],
+      "message": "withdraw {inputs.amount} SOL from stake account {inputs.stakeAccount} to {inputs.owner}, its withdrawer"
+    },
+    "withdraw.quote": {
+      "implements": "chewing.glass/stake.withdraw.quote@^1",
+      "annotations": {
+        "balance": "The balance holds the stake, the rent reserve and all lamports that others sent to the account. SOL that arrives between the read and the withdrawal makes the Stake program refuse the withdrawal."
+      },
+      "applies": [
+        {
+          "account": "{inputs.stakeAccount}",
+          "owner": "Stake11111111111111111111111111111111111111",
+          "message": "this address is not a stake account"
+        }
+      ],
+      "message": "stake account {inputs.stakeAccount} holds {outputs.amount} SOL",
+      "recipe": {
+        "kind": "read",
+        "accounts": [
+          {
+            "name": "stakeAccount",
+            "address": "{inputs.stakeAccount}"
+          }
+        ],
+        "outputs": {
+          "amount": {
+            "lamports": "{accounts.stakeAccount}"
+          }
+        }
+      }
     }
   }
 }

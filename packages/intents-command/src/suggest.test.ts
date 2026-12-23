@@ -168,6 +168,14 @@ describe("suggest", () => {
     );
   });
 
+  it("lists a longer verb after a shorter one that starts it, when no value matches", () => {
+    expect(at("withdraw sta").items.map((item) => item.insert)).toEqual(["withdraw stake "]);
+    expect(at("set delay").items.map((item) => item.insert)).toEqual([
+      "set loosening delay of scope ",
+    ]);
+    expect(at("send 1 us").items[0]?.insert).toMatch(/^usdc/);
+  });
+
   it("lists each action that an implementation serves by the implementation's name", () => {
     const kamino = at("kamino");
     expect(kamino.items.map((item) => [item.word, item.detail])).toEqual(

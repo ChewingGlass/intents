@@ -79,6 +79,9 @@ impl<'r, C: Chain> Context<'r, C> {
             ComputeNode::Exists { account, .. } => {
                 self.held_account(account).map(|found| Computed::Integer(u128::from(found.lamports != 0)))
             }
+            ComputeNode::Lamports { account, .. } => {
+                self.held_account(account).map(|found| Computed::Integer(u128::from(found.lamports)))
+            }
             ComputeNode::Len { value, .. } => self.length(value),
             ComputeNode::Rent { bytes, sysvar, .. } => self.rent(integer(bytes)?, sysvar).map(Computed::Integer),
             ComputeNode::MulDiv { a, b, divisor, .. } => {

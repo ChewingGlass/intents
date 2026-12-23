@@ -84,6 +84,9 @@ impl Document<'_, '_> {
             ComputeNode::Exists { account, .. } => {
                 object([("exists", Value::from(self.names.account_reference(account)?))])
             }
+            ComputeNode::Lamports { account, .. } => {
+                object([("lamports", Value::from(self.names.account_reference(account)?))])
+            }
             ComputeNode::Len { value, .. } => object([("len", self.expression_at(value, next)?)]),
             ComputeNode::Rent { bytes, sysvar, .. } => object([(
                 "rent",

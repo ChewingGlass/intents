@@ -22,10 +22,8 @@ describe("actionWarning", () => {
     expect(close([])).toBeNull();
   });
 
-  it("says that unstaked SOL has no way out yet", () => {
-    expect(actionWarning("chewing.glass/stake.deactivate", {}, [])).toContain(
-      "No action withdraws"
-    );
+  it("says that unstaked SOL needs a withdrawal later", () => {
+    expect(actionWarning("chewing.glass/stake.deactivate", {}, [])).toContain("Withdraw it after");
     expect(actionWarning("chewing.glass/token.transfer", {}, [])).toBeNull();
   });
 });

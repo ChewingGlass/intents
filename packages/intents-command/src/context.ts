@@ -8,6 +8,7 @@ import type { ScopeKind } from "#/model/grammar";
 import type { Holding } from "#/model/holdings";
 import { type LiveContext, liveEntries } from "#/model/live";
 import type { Offered } from "#/model/offered";
+import { takenStakeStatuses } from "#/model/stakes";
 import type { CommandWallet, Multisig } from "#/model/wallet";
 import type { Probes } from "#/probes";
 import type { Quotes } from "#/quotes";
@@ -71,8 +72,12 @@ export function topActing(context: CommandContext): Acting {
   };
 }
 
-export function liveContext(context: CommandContext, acting: Acting): LiveContext {
-  return { wallet: context.wallet, multisig: acting.multisig };
+export function liveContext(context: CommandContext, acting: Acting, action: Action): LiveContext {
+  return {
+    wallet: context.wallet,
+    multisig: acting.multisig,
+    stakeStatuses: takenStakeStatuses(action.id),
+  };
 }
 
 /// The holdings of an address that the wallet reads: the vault's, or a multisig vault's.
@@ -90,7 +95,7 @@ export function nestedActing(
   action: Action,
   values: Readonly<Record<string, string>>
 ): Acting {
-  const live = liveContext(context, outer);
+  const live = liveContext(context, outer, action);
   const holder = action.definition.inputs
     .flatMap((input) => {
       const value = values[input.name] ?? outer.multisig?.address;

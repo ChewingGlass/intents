@@ -1,7 +1,7 @@
 //! A static read's computed outputs (`DESIGN.md`, 4.20): each output is the value of a node of a
-//! small expression over inputs, literals, account fields, account existence, string lengths and
-//! rent. A client uses
-//! one to quote a bound, such as a swap's minimum output, before it plans. Nothing onchain runs it.
+//! small expression over inputs, literals, account fields, account existence, account balances,
+//! string lengths and rent. A client uses one to quote a bound, such as a swap's minimum output,
+//! before it plans. Nothing onchain runs it.
 //!
 //! A node names only nodes before it, so one pass in order evaluates every node. `And`, `Or` and
 //! `Ensure` let a read refuse inputs that it cannot price.
@@ -101,6 +101,11 @@ pub enum ComputeNode {
         value: Index<ComputeNodes>,
         zero: Zero6,
     } = 13,
+    /// The lamports of account `account`, or `0` when it does not exist.
+    Lamports {
+        account: Index<Accounts>,
+        zero: Zero7,
+    } = 14,
 }
 
 const _: () = assert!(core::mem::size_of::<ComputeNode>() == 9);
@@ -162,6 +167,10 @@ impl ComputeNode {
         Self::Exists { account, zero: Zero7::default() }
     }
 
+    pub fn lamports(account: Index<Accounts>) -> Self {
+        Self::Lamports { account, zero: Zero7::default() }
+    }
+
     pub fn len(value: Index<ComputeNodes>) -> Self {
         Self::Len { value, zero: Zero7::default() }
     }
@@ -206,6 +215,7 @@ impl ComputeNode {
             Self::Value { .. }
             | Self::Field { .. }
             | Self::Exists { .. }
+            | Self::Lamports { .. }
             | Self::Len { .. }
             | Self::Rent { .. }
             | Self::MulDiv { .. }
@@ -219,7 +229,7 @@ impl ComputeNode {
     /// The nodes that this node reads.
     pub fn children(&self) -> [Option<Index<ComputeNodes>>; 3] {
         match *self {
-            Self::Value { .. } | Self::Field { .. } | Self::Exists { .. } => [None; 3],
+            Self::Value { .. } | Self::Field { .. } | Self::Exists { .. } | Self::Lamports { .. } => [None; 3],
             Self::Len { value, .. } => [Some(value), None, None],
             Self::Rent { bytes, .. } => [Some(bytes), None, None],
             Self::Add { left, right, .. }
@@ -275,9 +285,9 @@ fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(),
                 false => Err(SpecError::BadCode),
             }
         }
-        ComputeNode::Exists { account, .. } | ComputeNode::Rent { sysvar: account, .. } => {
-            check_index(account, counts.accounts)
-        }
+        ComputeNode::Exists { account, .. }
+        | ComputeNode::Lamports { account, .. }
+        | ComputeNode::Rent { sysvar: account, .. } => check_index(account, counts.accounts),
         ComputeNode::Len { .. }
         | ComputeNode::Add { .. }
         | ComputeNode::Sub { .. }
@@ -306,6 +316,7 @@ mod tests {
             ComputeNode::value(ValueRef::ImplementationLiteral(Index::new(3))),
             ComputeNode::field(Index::new(1), Index::new(2), 70_000, ValueType { base: BaseType::U128, array: false }),
             ComputeNode::exists(Index::new(1)),
+            ComputeNode::lamports(Index::new(1)),
             ComputeNode::len(node(4)),
             ComputeNode::rent(node(5), Index::new(0)),
             binary(BinaryOp::Equals),

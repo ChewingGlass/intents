@@ -11,8 +11,8 @@ import type { Offered } from "#/model/offered";
 import { namesProposal } from "#/model/proposals";
 import {
   type Choice,
-  chainedAmount,
   choicesFor,
+  earlierAmounts,
   knownMints,
   resolvedValue,
   type SlotContext,
@@ -165,7 +165,7 @@ export function exactHit(step: Step, words: Word[], at: number, slot: SlotContex
   const choices = () => matchChoice(choicesFor(step, slot), words, at);
   switch (step.type.kind) {
     case "amount":
-      return AMOUNT.test(value) || chainedAmount(step, value, slot) !== undefined ? plain : null;
+      return AMOUNT.test(value) ? plain : matchChoice(earlierAmounts(slot), words, at);
     case "integer":
       return INTEGER.test(value) ? plain : (choices() ?? proposalNumber(step, value));
     case "intent":

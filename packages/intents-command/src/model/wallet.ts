@@ -52,12 +52,14 @@ export interface Validator {
   commission: number;
 }
 
+export type StakeStatus = "activating" | "active" | "deactivating" | "inactive";
+
 export interface StakeAccount {
   account: string;
   /** The vote account that the stake delegates to. */
   vote: string;
   amount: number;
-  status: "activating" | "active" | "deactivating";
+  status: StakeStatus;
 }
 
 /// A held token that is itself a position, such as a liquidity position's mint. An input of

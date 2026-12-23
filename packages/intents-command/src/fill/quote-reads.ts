@@ -9,7 +9,7 @@ import type { CommandContext } from "#/context";
 import { isAddress } from "#/model/addresses";
 import type { OptionStep } from "#/model/grammar";
 import { unitsText } from "#/model/holdings";
-import { type Input, roleOf } from "#/model/inputs";
+import { type Input, roleOf, words } from "#/model/inputs";
 import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
 import {
@@ -26,7 +26,7 @@ import {
 import { type Fit, fitProblem } from "./fit";
 import { quotedCommand } from "./prepare";
 import { quotedBy } from "./provenance";
-import { type KnownValues, unitMint } from "./quoted-mint";
+import { type KnownValues, statedDecimals, unitMint } from "./quoted-mint";
 import { type RouteFill, routable, routesOf } from "./routes";
 import type { CommandService } from "./service";
 
@@ -71,6 +71,18 @@ function quotedWord(quoted: QuotedInput, text: string, slot: SlotContext): strin
   return choicesFor(quoted.option.slot, slot).find((choice) => choice.value === text)?.key ?? text;
 }
 
+async function quotedDecimals(
+  input: Input,
+  known: KnownValues,
+  context: QuoteContext
+): Promise<number | null> {
+  const unit = input.display?.amount;
+  if (unit !== undefined && "decimals" in unit) return statedDecimals(unit, known.inputs);
+
+  const mint = unitMint(input, known, context.slot.action.definition);
+  return mint === null ? null : context.service.mintDecimals(mint);
+}
+
 /// The output as the command takes it: a decimal in an amount slot, and base units in any other.
 /// The wallet reads the decimals of an amount that the quote reports in base units only.
 async function quotedValue(
@@ -88,11 +100,8 @@ async function quotedValue(
   if (typeof value !== "string" && typeof value !== "number") return null;
   if (!amount) return { text: quotedWord(quoted, String(value), context.slot), decimals: null };
 
-  const mint = unitMint(quoted.input, known, context.slot.action.definition);
-  if (mint === null) return null;
-
-  const decimals = await context.service.mintDecimals(mint);
-  return { text: unitsText(BigInt(value), decimals), decimals };
+  const decimals = await quotedDecimals(quoted.input, known, context);
+  return decimals === null ? null : { text: unitsText(BigInt(value), decimals), decimals };
 }
 
 async function quoteOf(
@@ -110,7 +119,7 @@ async function quoteOf(
   const known = { read: quoted.read, inputs, outputs: outcome.outputs };
   const value = await quotedValue(quoted, outcome.outputs[quoted.output], known, context);
   if (value === null)
-    return { kind: "failed", message: `the ${quoted.read} read gave no ${quoted.output}` };
+    return { kind: "failed", message: `the ${quoted.read} read gave no ${words(quoted.output)}` };
 
   const bound = boundOf(context.slot.action.definition, quoted.input.name);
   return { kind: "quoted", ...value, bound, source: outcome.source };

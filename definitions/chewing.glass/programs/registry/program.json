@@ -700,7 +700,7 @@
       "data": {
         "args.change": "SetScopeLoosenDelay"
       },
-      "implements": "chewing.glass/scope.setLoosenDelay@^1",
+      "implements": "chewing.glass/scope.setLoosenDelay@^1.1",
       "message": "set loosening delay of scope {inputs.scope} to {inputs.hours} hours as {inputs.authority}, in place of {outputs.previous} hours; pay at most {inputs.maxRent} SOL of rent; this cancels any other waiting change; a shorter delay needs a second signature after the old delay",
       "postConditions": [
         {

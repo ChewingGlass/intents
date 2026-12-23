@@ -49,6 +49,7 @@ mod refusal_text;
 mod registry_errors;
 pub mod requests;
 mod services;
+mod stake_errors;
 mod state;
 #[cfg(test)]
 mod tests;

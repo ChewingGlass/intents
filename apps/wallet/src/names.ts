@@ -3,6 +3,7 @@
 // carries the short address, because anyone can give a token or a list entry any name.
 
 import { isAddress, short } from "@intents/command/model/addresses";
+import { displayWords } from "@intents/command/model/display-words";
 import type { Holding } from "@intents/command/model/holdings";
 
 import type { WalletState } from "@/data";
@@ -14,7 +15,7 @@ export type ShownName =
   | { kind: "suggested"; label: string; short: string }
   | { kind: "unnamed"; short: string };
 
-type Naming = Pick<WalletState, "book" | "offered" | "holdings" | "siblings">;
+type Naming = Pick<WalletState, "book" | "offered" | "holdings" | "siblings" | "self">;
 
 const SOL_NAME: ShownName = { kind: "native", label: "SOL" };
 
@@ -40,8 +41,9 @@ export function shownName(
   const booked = wallet.book.find((entry) => entry.address === address);
   if (booked !== undefined) return { kind: "book", label: booked.name };
 
-  const sibling = wallet.siblings?.find((entry) => entry.address === address);
-  if (sibling !== undefined) return { kind: "book", label: sibling.name };
+  const own = [...(wallet.self === undefined ? [] : [wallet.self]), ...(wallet.siblings ?? [])];
+  const bunker = own.find((entry) => entry.address === address);
+  if (bunker !== undefined) return { kind: "book", label: bunker.name };
 
   const suggested = suggestedName(address, wallet, holdings);
   return suggested === undefined
@@ -75,19 +77,6 @@ function addressOf(run: string, printed: readonly string[]): string | undefined 
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-/// `{step 1 received}`, as the signed text writes an amount that an earlier step's landing decides.
-/// A display can write "of" between an amount and its token.
-const EARLIER_AMOUNT = /\{step (\d+) [\w.]+\}(?: of\b)?/g;
-
-/// The amount in a guarantee, after its token: `the SOL of {step 1 received}`.
-const EARLIER_TOKEN = /\bthe (\S+) of \{step (\d+) [\w.]+\}/g;
-
-function plainAmounts(text: string): string {
-  return text
-    .replace(EARLIER_TOKEN, "all of step $2's $1")
-    .replace(EARLIER_AMOUNT, "all of step $1's");
-}
-
 /// A run of text, or an address in it with the name that the page shows for it. `start` is the
 /// part's offset in the text, so it keys the part.
 export type NamedPart =
@@ -95,14 +84,14 @@ export type NamedPart =
   | { kind: "address"; start: number; address: string; name: ShownName };
 
 /// The text split at each address in it that `namedText` names, so the page can draw each address
-/// with a copy button. An amount from an earlier step reads as words.
+/// with a copy button. The text around them reads as `displayWords` writes it.
 export function namedParts(
   written: string,
   wallet: Naming,
   holdings: readonly Holding[] = [],
   printed: readonly string[] = []
 ): NamedPart[] {
-  const text = plainAmounts(written);
+  const text = displayWords(written);
   const runs = [...text.matchAll(ADDRESS_RUN)].flatMap((match) => {
     const address = addressOf(match[0], printed);
     if (address === undefined) return [];
@@ -123,12 +112,14 @@ export function namedParts(
 
 /// A history row names its addresses as its signed text did. The service renders the row's display
 /// with the labels that the call's hints chose when the owner signed. So the page adds no label of
-/// today's book and no suggested name, which a later label action can change.
-export function signedParts(text: string, printed: readonly string[]): NamedPart[] {
-  return namedParts(text, NAMES_AT_SIGNING, [], printed);
+/// today's book. A token that no label named gets its symbol with its short address.
+export function signedParts(
+  text: string,
+  { offered, holdings }: Pick<Naming, "offered" | "holdings">,
+  printed: readonly string[]
+): NamedPart[] {
+  return namedParts(text, { book: [], offered, holdings }, [], printed);
 }
-
-const NAMES_AT_SIGNING: Naming = { book: [], offered: null, holdings: [] };
 
 /// The text with each address in it named, such as a guarantee or a display, which name only what
 /// the signer's own book labels. A display writes an address short, so `printed` lists the intent's
@@ -142,12 +133,6 @@ export function namedText(
   return namedParts(text, wallet, holdings, printed)
     .map((part) => (part.kind === "text" ? part.text : nameText(part.name)))
     .join("");
-}
-
-/// The displays of a plan as one title. A display's template always writes "hours", so the title
-/// corrects a count of one. The signed text keeps its own words.
-export function displayTitle(displays: readonly string[]): string {
-  return displays.map((display) => display.replace(/(?<= )1 hours$/, "1 hour")).join("; ");
 }
 
 /// The addresses among an intent's inputs, alone or in a list.

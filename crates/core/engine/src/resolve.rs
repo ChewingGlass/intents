@@ -181,6 +181,7 @@ impl Documents<'_> {
             let account = match node.node()? {
                 ComputeNode::Field { account, .. }
                 | ComputeNode::Exists { account, .. }
+                | ComputeNode::Lamports { account, .. }
                 | ComputeNode::Rent { sysvar: account, .. } => account,
                 ComputeNode::Value { .. }
                 | ComputeNode::Len { .. }

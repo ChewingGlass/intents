@@ -11,7 +11,18 @@ import { installDomStubs } from "@/test/dom";
 const VAULT = "Vau1t11111111111111111111111111111111111111";
 const OTHER = "0ther1111111111111111111111111111111111111";
 
-const state = vi.hoisted(() => ({ authority: "" }));
+const FOLLOWED: ScopeView = {
+  address: "Followed",
+  lock: "editable",
+  authority: OTHER,
+  maximumAge: 300,
+  loosenDelayHours: 0,
+  follows: null,
+  guards: [{ program: "Guard", config: "Config" }],
+  rules: [{ rule: "org:followed.com", limits: [] }],
+};
+
+const state = vi.hoisted(() => ({ authority: "", follows: null as string | null }));
 
 vi.mock("@/devnet/session-context", () => ({
   useSession: () => ({
@@ -33,17 +44,25 @@ vi.mock("@/devnet/scope", async (original) => ({
     authority: state.authority,
     maximumAge: 300,
     loosenDelayHours: 0,
-    follows: null,
+    follows: state.follows,
     guards: [],
     rules: [{ rule: "org:solana.org", limits: [] }],
   }),
+  readScope: async () => FOLLOWED,
 }));
+vi.mock("@/devnet/scope-guard", () => ({
+  readGuardTexts: async () => ["At most 5 SOL leaves in 60 seconds."],
+}));
+vi.mock("@/devnet/guard-coverage", () => ({ unguardedIntentsOf: async () => [] }));
 vi.mock("@/devnet/scope-limits", () => ({ limitTexts: async () => [] }));
 vi.mock("@/Shell", () => ({
   Page: (props: { children: React.ReactNode }) => <div>{props.children}</div>,
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  state.follows = null;
+});
 
 function renderPage() {
   installDomStubs();
@@ -76,5 +95,14 @@ describe("the scope page", () => {
     expect(
       (screen.getByRole("button", { name: "Review the change" }) as HTMLButtonElement).disabled
     ).toBe(true);
+  });
+
+  it("shows the rules and the cap of the followed scope", async () => {
+    state.authority = VAULT;
+    state.follows = "Followed";
+    renderPage();
+
+    expect(await screen.findByText("org:followed.com")).toBeTruthy();
+    expect(await screen.findByText("At most 5 SOL leaves in 60 seconds.")).toBeTruthy();
   });
 });

@@ -17,7 +17,7 @@ const WARNINGS: Readonly<
 > = {
   "token.close": closeWarning,
   "stake.deactivate": () =>
-    "No action withdraws unstaked SOL yet. The SOL stays in the stake account, which the vault controls.",
+    "The SOL stays in the stake account. Withdraw it after the stake becomes inactive, usually at the end of the epoch.",
 };
 
 /// `holdings` are those of the account that acts.

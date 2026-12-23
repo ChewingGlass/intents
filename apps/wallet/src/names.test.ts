@@ -1,8 +1,9 @@
+import { short } from "@intents/command/model/addresses";
 import { OFFERED } from "@intents/command/test/definitions";
-import { BOB, USDC_MINT } from "@intents/command/test/wallet";
+import { BOB, SOL, USDC_MINT } from "@intents/command/test/wallet";
 import { describe, expect, it } from "vitest";
 
-import { displayTitle, inputAddresses, namedParts, namedText, signedParts } from "@/names";
+import { inputAddresses, namedParts, namedText, signedParts } from "@/names";
 
 import { testWallet } from "@/test/wallet";
 
@@ -13,17 +14,19 @@ const UNNAMED = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";
 
 const wallet = testWallet({ offered: OFFERED });
 
-describe("displayTitle", () => {
-  it("writes one hour in the singular, and joins the steps", () => {
-    const delay = (hours: number) => `Set the loosening delay of scope Main to ${hours} hours`;
+describe("namedText", () => {
+  it("names the bunker itself as the wallet list does, unless its book labels it", () => {
+    const self = { name: "Bunker 0", address: UNNAMED };
+    const book = [{ name: "savings", address: UNNAMED, kind: "wallet" }];
 
-    expect(displayTitle([delay(1), delay(21)])).toBe(
-      "Set the loosening delay of scope Main to 1 hour; Set the loosening delay of scope Main to 21 hours"
+    expect(namedText(`No SOL leaves ${UNNAMED}`, testWallet({ self }))).toBe(
+      "No SOL leaves Bunker 0"
+    );
+    expect(namedText(`No SOL leaves ${UNNAMED}`, testWallet({ self, book }))).toBe(
+      "No SOL leaves savings"
     );
   });
-});
 
-describe("namedText", () => {
   it("names a suggested token with its short address, and a label of the book alone", () => {
     expect(namedText(`At most 1 ${DEV_USDC} leaves my vault`, wallet)).toBe(
       "At most 1 devUSDC (BRjp…ok1k) leaves my vault"
@@ -67,16 +70,13 @@ describe("namedText", () => {
   });
 });
 
-describe("an amount from an earlier step", () => {
-  it("reads as words in a display and in a guarantee", () => {
-    const shown = (text: string) => namedText(text, wallet);
-
-    expect(shown("transfer {step 1 received} SOL to bob")).toBe(
-      "transfer all of step 1's SOL to bob"
+describe("the words around an address", () => {
+  it("read as a page writes them", () => {
+    expect(namedText(`transfer {step 1 received} ${USDC_MINT} to bob`, wallet)).toBe(
+      "transfer all of step 1's USDC (4zMM…ncDU) to bob"
     );
-    expect(shown("add {step 2 receivedB} of SOL")).toBe("add all of step 2's SOL");
-    expect(shown("At most the SOL of {step 1 received} leaves bob")).toBe(
-      "At most all of step 1's SOL leaves bob"
+    expect(namedText("Set the loosening delay to 1 hours", wallet)).toBe(
+      "Set the loosening delay to 1 hour"
     );
   });
 });
@@ -103,6 +103,8 @@ describe("namedParts", () => {
   });
 });
 
+const NO_TOKENS = { offered: null, holdings: [] };
+
 describe("signedParts", () => {
   it("names an address in a history row only as the signed text did", () => {
     const book = [{ name: "USDC", address: USDC_MINT, kind: "mint" }];
@@ -112,6 +114,21 @@ describe("signedParts", () => {
       parts.map((part) => (part.kind === "text" ? part.text : part.name.kind)).join("");
 
     expect(namedText(display, today, [], [USDC_MINT])).toBe("Label USDC as USDC");
-    expect(shown(signedParts(display, [USDC_MINT]))).toBe("Label unnamed as USDC");
+    expect(shown(signedParts(display, NO_TOKENS, [USDC_MINT]))).toBe("Label unnamed as USDC");
+    expect(signedParts(display, today, [USDC_MINT])[1]).toMatchObject({
+      name: { kind: "suggested", label: "USDC", short: short(USDC_MINT) },
+    });
+  });
+
+  it("names a token that the vault holds by its symbol and its short address", () => {
+    const tokens = {
+      ...NO_TOKENS,
+      holdings: [{ ...SOL, mint: UNNAMED, symbol: "BNKR", amount: 2, units: "2" }],
+    };
+
+    expect(signedParts(`Send 2 ${short(UNNAMED)}`, tokens, [UNNAMED])).toMatchObject([
+      { kind: "text", text: "Send 2 " },
+      { kind: "address", name: { kind: "suggested", label: "BNKR", short: short(UNNAMED) } },
+    ]);
   });
 });

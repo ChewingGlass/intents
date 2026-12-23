@@ -4,21 +4,30 @@
   "id": "chewing.glass/stakeProgram.list",
   "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/stake.list@^1.1",
   "annotations": {
     "seeds": "stake-builder reads every seed that stakeProgram.delegate allocates, stake:0 to stake:27, and lists each delegated stake account.",
-    "statuses": "activating, active or deactivating, at the cluster's current epoch."
+    "statuses": "activating, active, deactivating or inactive, at the cluster's current epoch and by its stake history. An inactive account holds no active stake, so stakeProgram.withdraw can empty it."
   },
+  "implements": "chewing.glass/stake.list@^1.1",
   "message": "delegated stake accounts at the stake seeds of {inputs.owner}",
   "recipe": {
     "kind": "program",
     "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
     "accounts": [
-      { "name": "owner", "address": "{inputs.owner}" }
+      {
+        "name": "owner",
+        "address": "{inputs.owner}"
+      }
     ],
     "data": [
-      { "value": "5b64e1573411aab9", "encoding": "hex" },
-      { "value": "{builder.bumps}", "encoding": "borsh" }
+      {
+        "value": "5b64e1573411aab9",
+        "encoding": "hex"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
     ]
   }
 }

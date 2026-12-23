@@ -39,6 +39,7 @@ import {
   hasOwnInputs,
   ownInputsOf,
 } from "./implementation-inputs";
+import { statedDecimals } from "./quoted-mint";
 import { readInputsOf } from "./read-inputs";
 import { refusalOf } from "./refusal";
 import type { CommandService, NewKey } from "./service";
@@ -439,12 +440,10 @@ class Preparer {
     if (unit === undefined) throw new Problem(name, "The amount has no unit.");
 
     if ("decimals" in unit) {
-      const reference = typeof unit.decimals === "string" ? referencedInput(unit.decimals) : null;
-      const value = reference === null ? unit.decimals : inputs[reference];
-      if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 255)
-        throw new Problem(name, "The amount's decimals are unavailable.");
+      const decimals = statedDecimals(unit, inputs);
+      if (decimals === null) throw new Problem(name, "The amount's decimals are unavailable.");
 
-      return value;
+      return decimals;
     }
 
     const reference = referencedInput(unit.mint);

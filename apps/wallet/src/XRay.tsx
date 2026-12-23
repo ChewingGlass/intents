@@ -3,6 +3,7 @@
 // itself, so it reads the same in both modes.
 
 import { short } from "@intents/command/model/addresses";
+import { displayTitle } from "@intents/command/model/display-words";
 import type { Holding } from "@intents/command/model/holdings";
 import { RiCheckLine, RiCloseLine, RiShieldLine } from "@remixicon/react";
 import { Badge } from "@solana/ui/badge";
@@ -14,7 +15,7 @@ import { useEffect, useState } from "react";
 import type { WalletState } from "@/data";
 import { explorerTransaction } from "@/devnet/config";
 import type { LandedCommand, LandedRun, ReadyPreview } from "@/Flow";
-import { displayTitle, inputAddresses, namedText, nameText, shownName } from "@/names";
+import { inputAddresses, namedText, nameText, shownName } from "@/names";
 import { shownToken, unitsQuantity } from "@/TokenMark";
 import { AnyWallet } from "@/XRayAnyWallet";
 import { Call, Code, Stage } from "@/XRayParts";

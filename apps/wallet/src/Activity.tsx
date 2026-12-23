@@ -167,7 +167,7 @@ function ServedDisplay(props: { intent: HistoryIntent; wallet: WalletState }) {
   const { intent, wallet } = props;
   const display = intent.display ?? intent.interface ?? "An intent that the wallet cannot read";
   const multisig = multisigOf(intent, wallet);
-  const parts = signedParts(display, inputAddresses(intent.inputs ?? {}));
+  const parts = signedParts(display, wallet, inputAddresses(intent.inputs ?? {}));
 
   return (
     <>
