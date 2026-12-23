@@ -35,7 +35,7 @@ import { type LandedAmount, type Movement, movementsOf } from "@/model/movements
 import { canSign, changedLines, type Validity } from "@/model/validity";
 import { inputAddresses } from "@/names";
 import { type Landed, landedOnDevnet } from "./data";
-import { type EarlierStep, withAddedDecimals } from "./earlier-steps";
+import { addedHoldings, type EarlierStep } from "./earlier-steps";
 import { useValidity } from "./Validity";
 
 /// How long the command must rest before the page asks the service for a plan.
@@ -67,6 +67,8 @@ export type Preview =
       /// What the acting address gives and gets in every step, by each interface's flow checks.
       movements: Movement[];
       decimals: Map<string, number>;
+      /// An empty holding of each token that a step of the plan adds and the vault lacks.
+      added: Holding[];
       matched: MatchesCall;
       bookAtPlan: string;
     }
@@ -154,6 +156,7 @@ type Planning =
       intent: IntentRequest;
       newKeys: NewKey[];
       decimals: Map<string, number>;
+      added: Holding[];
       matched: MatchesCall;
       matches: Matches;
       bookAtPlan: string;
@@ -183,15 +186,20 @@ function usePlanning(
       const newKeys = [...(previous?.newKeys ?? []), ...prepared.prepared.newKeys];
       const reported = new Map([...(previous?.decimals ?? []), ...prepared.prepared.decimals]);
       const definition = parsed.action?.definition;
-      const [answer, decimals] = await Promise.all([
-        planIntents(intents, session, newKeys),
+      const answer = await planIntents(intents, session, newKeys);
+      const landedMints = answer.preview.landedMints.at(-1);
+      const own =
         definition == null
-          ? reported
-          : withAddedDecimals(
-              reported,
-              { definition, inputs: intent.inputs },
-              context.wallet.holdings
-            ),
+          ? []
+          : await addedHoldings(
+              { definition, inputs: intent.inputs, landedMints },
+              context.wallet.holdings,
+              context.offered
+            );
+      const added = [...(previous?.added ?? []), ...own];
+      const decimals = new Map([
+        ...reported,
+        ...added.map((holding): [string, number] => [holding.mint, holding.decimals]),
       ]);
 
       return {
@@ -200,6 +208,7 @@ function usePlanning(
         intent,
         newKeys,
         decimals,
+        added,
         matched,
         matches: prepared.matches,
         bookAtPlan,
@@ -316,7 +325,7 @@ function previewOf(
   const definition = parsed.action?.definition ?? null;
   const own =
     definition === null ? [] : movementsOf(definition, data.intent.inputs, parsed.acting.address);
-  const { newKeys, decimals, matched, bookAtPlan } = data;
+  const { newKeys, decimals, added, matched, bookAtPlan } = data;
   return {
     kind: "ready",
     planned: data.planned,
@@ -324,6 +333,7 @@ function previewOf(
     guarantees,
     movements: [...(previous?.movements ?? []), ...own],
     decimals,
+    added,
     matched,
     bookAtPlan,
   };

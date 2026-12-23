@@ -100,6 +100,11 @@ pub fn intent_json(intent: &PlannedIntent) -> Value {
             .iter()
             .map(|kept| json!({ "name": kept.name, "kind": kept.kind, "value": kept.value }))
             .collect::<Vec<_>>(),
+        "landedMints": intent
+            .landed_mints
+            .iter()
+            .map(|landed| json!({ "output": landed.output, "mint": base58(&landed.mint) }))
+            .collect::<Vec<_>>(),
     })
 }
 

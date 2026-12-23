@@ -94,7 +94,7 @@ pub use nested::{stored_display, StoredDisplay};
 
 pub use intents_compiler::Delivery;
 pub use intents_spec::invocation::execute_args::ChainedInputV1;
-pub use plan::{ChainedAmount, Digests, KeptOutput, Plan, PlannedIntent, SignerInput};
+pub use plan::{ChainedAmount, Digests, KeptOutput, LandedOutputMint, Plan, PlannedIntent, SignerInput};
 pub use planner::{PlanRequest, Planner, Step};
 pub use programs::{ASSOCIATED_TOKEN_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 pub use read::{Funder, ReadAmount, ReadRequest, ReadResult, ReadStep, Reader};

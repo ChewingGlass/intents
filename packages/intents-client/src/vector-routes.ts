@@ -1,6 +1,6 @@
 // The Vector wallet routes of the service, for an Ed25519 owner or an ML-DSA-44 owner.
 
-import { type ChainedInput, type KeptOutput, post } from "#/service";
+import { type ChainedInput, type KeptOutput, type LandedMint, post } from "#/service";
 
 /** The signature scheme of an owner. A request that leaves it out names an Ed25519 owner. */
 export type OwnerScheme = "ed25519" | "mlDsa44";
@@ -72,6 +72,8 @@ export interface PreparedVectorIntent {
   keptOutputs: KeptOutput[];
   /** One list for each intent, in the plan's order. A service before chained amounts sends none. */
   chained?: ChainedInput[][];
+  /** One list for each intent, in the plan's order. A service before landed mints sends none. */
+  landedMints?: LandedMint[][];
   preview: string;
   text: string;
   /** The unsigned v1 transaction in base64, with a zero blockhash, that the wallet reviews. */

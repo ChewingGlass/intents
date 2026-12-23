@@ -72,6 +72,12 @@ describe("a command that reads an earlier intent", () => {
     );
   });
 
+  it("states only the mint's own problem while the mint names no token", () => {
+    const context = chainedAfter(swapTo(USDC_MINT, "5"));
+
+    expect(Object.keys(problemsOf("send received us to bob", context))).toEqual(["mint"]);
+  });
+
   it("offers the mint that the earlier step gives first", () => {
     const context = chainedAfter(swapTo(USDC_MINT, "5"));
     const text = "send received ";

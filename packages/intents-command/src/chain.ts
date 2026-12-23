@@ -2,7 +2,7 @@
 // definitions decide it: an earlier output that an inflow bounds from below, for an amount that an
 // outflow of the later intent bounds from above.
 
-import type { InterfaceDefinition, OutputReference } from "@intents/client/service";
+import type { InterfaceDefinition, LandedMint, OutputReference } from "@intents/client/service";
 import { z } from "zod";
 
 import { referencedInput } from "#/model/inputs";
@@ -12,11 +12,13 @@ import { leastAdded, spendsAmount } from "#/outflows";
 export interface PlanMember {
   definition: Pick<InterfaceDefinition, "inputs" | "postConditions" | "landedOutputs">;
   inputs: Readonly<Record<string, unknown>>;
+  /// What the member's own plan answered, once it has one.
+  landedMints?: readonly LandedMint[];
 }
 
 export interface ChainSource {
   from: OutputReference;
-  /// `null` when only the earlier intent's implementation knows the mint.
+  /// `null` when only the earlier intent's implementation knows the mint, and no plan answered it.
   mint: string | null;
   /// The least that the earlier intent adds, as its inputs state it. It stands for the amount in a
   /// read that needs a number, such as the later intent's quote.
@@ -46,7 +48,12 @@ function mintOf(reference: string, inputs: Readonly<Record<string, unknown>>): s
 }
 
 /// The amounts that a member of a plan adds and a later one can read.
-export function sourcesOf({ definition, inputs }: PlanMember, intent: number): ChainSource[] {
+export function sourcesOf(
+  { definition, inputs, landedMints }: PlanMember,
+  intent: number
+): ChainSource[] {
+  const planned = new Map(landedMints?.map(({ output, mint }) => [output, mint]));
+
   return (definition.landedOutputs ?? []).flatMap((output) => {
     const amount = output.display?.amount;
     if (amount === undefined || !("mint" in amount)) return [];
@@ -58,7 +65,7 @@ export function sourcesOf({ definition, inputs }: PlanMember, intent: number): C
       : [
           {
             from: { intent, output: output.name },
-            mint: mintOf(amount.mint, inputs),
+            mint: mintOf(amount.mint, inputs) ?? planned.get(output.name) ?? null,
             minimum: inputs[minimum],
           },
         ];

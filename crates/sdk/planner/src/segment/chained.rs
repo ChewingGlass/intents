@@ -9,7 +9,7 @@ use intents_spec::invocation::execute_args::ChainedInputV1;
 use intents_spec::wire::{AppliesChecks, LandedOutputs};
 use intents_spec::{Address, Applies, Index, InputRef, Intent};
 
-use crate::plan::ChainedAmount;
+use crate::plan::{ChainedAmount, LandedOutputMint};
 use crate::verify::{guarded, Snapshot};
 use crate::PlanError;
 
@@ -133,6 +133,20 @@ impl SegmentPlanner<'_> {
             .collect();
 
         self.read_outputs.iter().map(|output| self.landed_estimate(checking, *output, &before, &after)).collect()
+    }
+
+    /// The mint of each landed output that adds to a holding. An output whose holding does not
+    /// resolve is left out, because nothing checks this list.
+    pub(super) fn landed_mints(&self, outputs: &[u8]) -> Result<Vec<LandedOutputMint>, PlanError> {
+        let declared = self.recipe.interface().landed_outputs()?.iter().zip(0u8..);
+        let increases =
+            declared.filter_map(|(_, index)| self.recipe.landed_increase(outputs, Index::new(index)).ok().flatten());
+
+        increases
+            .map(|increase| {
+                Ok(LandedOutputMint { output: printable(increase.name)?.to_owned(), mint: increase.holding.mint })
+            })
+            .collect()
     }
 
     fn landed_estimate(

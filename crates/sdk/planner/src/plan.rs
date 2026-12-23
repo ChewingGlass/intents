@@ -66,6 +66,16 @@ pub struct PlannedIntent {
     pub signer_inputs: Vec<SignerInput>,
     /// Each output that names a label kind, with its value, so a client can keep the account.
     pub kept_outputs: Vec<KeptOutput>,
+    /// The mint of each landed output that a later intent can read.
+    pub landed_mints: Vec<LandedOutputMint>,
+}
+
+/// A landed output that adds to a holding, and the mint of that holding. The mint of SOL is the
+/// System address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LandedOutputMint {
+    pub output: String,
+    pub mint: Address,
 }
 
 /// An input that takes a landed output of an earlier intent. `execute` gives it the amount that lands.

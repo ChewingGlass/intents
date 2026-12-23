@@ -2,7 +2,7 @@
 // the page keeps only the ones that the key derives or whose account stores the key.
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
-import type { ChainedInput } from "@intents/client/service";
+import type { ChainedInput, LandedMint } from "@intents/client/service";
 import type { WalletOrigin } from "@intents/client/vector-confirmed-wallet";
 import {
   type CreateOwner,
@@ -101,6 +101,8 @@ export interface VectorPreview {
   alsoRuns: string[];
   /// Of each intent, the inputs that read an earlier intent. The text states no estimate.
   chained: ChainedInput[][];
+  /// Of each intent, the mint of each landed output.
+  landedMints: LandedMint[][];
 }
 
 const Preview = z.object({
@@ -130,6 +132,7 @@ const Preview = z.object({
       )
     )
     .default([]),
+  landedMints: z.array(z.array(z.object({ output: z.string(), mint: z.string() }))).default([]),
 });
 
 const Submitted = z.object({

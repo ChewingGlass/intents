@@ -343,6 +343,12 @@ export interface OutputReference {
   output: string;
 }
 
+/// The mint of what a landed output adds. The mint of SOL is the System address.
+export interface LandedMint {
+  output: string;
+  mint: string;
+}
+
 /// `instructions` and `computeBudget` are absent for a provider's signed transaction. `transaction`
 /// is absent when the request asks for the instructions alone.
 export interface Plan {
@@ -358,6 +364,8 @@ export interface Plan {
     keptOutputs?: KeptOutput[];
     /// Absent from a service before chained amounts.
     chained?: ChainedInput[];
+    /// Absent from a service before landed mints.
+    landedMints?: LandedMint[];
     builder: { program: string } | null;
     verify: number | null;
     span: { start: number; end: number };

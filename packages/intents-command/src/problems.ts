@@ -5,7 +5,7 @@
 
 import { parseDecimal, parseWhole } from "@intents/client/decimal";
 import { slotsOf } from "#/model/actions";
-import { short } from "#/model/addresses";
+import { isAddress, short } from "#/model/addresses";
 import type { SlotStep } from "#/model/grammar";
 import type { Holding } from "#/model/holdings";
 import { referencedInput, roleOf, words } from "#/model/inputs";
@@ -89,6 +89,13 @@ function unheldProblem(step: SlotStep, slot: SlotContext): string | null {
   return `you hold no ${name}`;
 }
 
+/// Whether an amount names what an earlier intent adds while its mint's word names no token. The
+/// mint's own slot then states the problem.
+function awaitsMint(step: SlotStep, typed: string, slot: SlotContext): boolean {
+  const mint = amountMint(step, slot);
+  return mint !== undefined && !isAddress(mint) && outputsNamed(typed, slot).length > 0;
+}
+
 /// An amount that names what an earlier intent adds, when the amount counts another mint.
 function chainedMintProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   const [output] = outputsNamed(typed, slot);
@@ -107,6 +114,8 @@ function amountProblem(step: SlotStep, typed: string, slot: SlotContext): string
   if (chainedAmount(step, typed, slot) !== undefined) return null;
 
   const spends = spendsAmount(slot.action, step.key);
+  if (spends && awaitsMint(step, typed, slot)) return null;
+
   const chained = spends ? chainedMintProblem(step, typed, slot) : null;
   if (chained !== null) return chained;
 

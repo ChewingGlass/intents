@@ -62,6 +62,19 @@ describe("chainSources", () => {
     ]);
   });
 
+  it("offers an output only for the mint that the plan answered", () => {
+    const deposit: PlanMember = {
+      definition: definition("chewing.glass/vault.deposit"),
+      inputs: { asset: USDC, amount: "5", minShares: "4" },
+      landedMints: [{ output: "sharesMinted", mint: SOL }],
+    };
+
+    expect(chainSources([deposit], send(USDC), "amount")).toEqual([]);
+    expect(chainSources([deposit], send(SOL), "amount")).toEqual([
+      { from: { intent: 0, output: "sharesMinted" }, mint: SOL, minimum: "4" },
+    ]);
+  });
+
   it("offers an output once", () => {
     const reader: PlanMember = {
       ...stake,

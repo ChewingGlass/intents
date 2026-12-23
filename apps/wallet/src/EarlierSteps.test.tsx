@@ -56,7 +56,7 @@ function plannedFor(intents: readonly IntentRequest[]): Planned {
 
   return {
     intents,
-    preview: { chained },
+    preview: { chained, landedMints: [] },
     text: { text: display.join("\n"), display, guarantees: [[]], keptOutputs: [] },
     serviceChosen: { issuedAt: 0, expiresAt: Date.now() / 1000 + 300, relayLamports: null },
   } as unknown as Planned;

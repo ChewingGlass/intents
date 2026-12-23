@@ -84,6 +84,7 @@ function plannedWith(line: string): Planned {
   const issuedAt = Date.now() / 1000 - CHAIN_BEHIND_SECONDS;
   return {
     text: { text: line, display: [line], guarantees: [[]], keptOutputs: [] },
+    preview: { landedMints: [] },
     intents: [{ inputs: {} }],
     serviceChosen: { issuedAt, expiresAt: issuedAt + VALID_SECONDS, relayLamports: null },
   } as unknown as Planned;
