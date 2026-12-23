@@ -4,15 +4,16 @@
 
 import { startsAutomatically } from "@intents/client/vector-confirmed-wallet";
 import { describeUnknown, fail } from "@/devnet/errors";
-import type { NewWalletScope } from "@/devnet/new-wallet";
 import type { OwnerSigner } from "@/devnet/owner";
 import { landAsPayer, type PostQuantumAccess, requireFunds, routeOf } from "@/devnet/payer";
 import { lamports, sleep } from "@/devnet/rpc";
+import type { NewWalletScope } from "@/devnet/scope-choice";
 import { sendCompiledFromWallet, sendFromWallet, transfer } from "@/devnet/transfer";
 import {
   createScopedWallet,
   createWallet,
   discoverWallets,
+  nextOwnIndex,
   type VectorWallet,
 } from "@/devnet/vector";
 import {
@@ -207,8 +208,8 @@ export function actingAs(session: Session, wallet: VectorWallet): Session {
   return { ...session, wallet };
 }
 
-/// Creates a scope with `rules` and opens the account at index 0. The scope's authority is the new
-/// account, so the account changes the scope later. The owner's wallet signs and pays each
+/// Creates a scope with `rules` and opens the next account of the owner. The scope's authority is the
+/// new account, so the account changes the scope later. The owner's wallet signs and pays each
 /// transaction. The new account joins the scope `follows` with its first text.
 export async function openScopedWallet(
   session: Session,
@@ -222,7 +223,7 @@ export async function openScopedWallet(
   const scopeIndex = chosenScopes(owner.address).length;
   const { wallet, follows, messages } = await createScopedWallet(owner.address, {
     scopeIndex,
-    walletIndex: 0,
+    walletIndex: nextOwnIndex(session.wallets),
     rules,
     guardLamports,
   });

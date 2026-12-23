@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { NewWalletScope } from "@/devnet/new-wallet";
 import type { OwnerSigner } from "@/devnet/owner";
 import { OWNER_ED25519 } from "@/devnet/owner";
+import type { NewWalletScope } from "@/devnet/scope-choice";
 import type { SetupHooks } from "@/devnet/session";
 
 const calls = vi.hoisted(() => ({ fundVault: vi.fn(), openOrFindWallet: vi.fn() }));

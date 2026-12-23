@@ -2,7 +2,7 @@
 // scope, which holds the registry's default entries. A custom choice opens it the same way, and the
 // one text that opens the bunker also widens and narrows the entries. An existing choice opens the
 // wallet the same way, and the open text follows a shared scope that someone else governs. A resumed
-// custom choice signs only the edit.
+// choice signs only the edit or the follow.
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
 import { ownScopeEditPlan, scopeEntryChanges } from "@intents/client/own-scope";
@@ -13,26 +13,28 @@ import { landedRules, openBunker } from "@/devnet/open-bunker";
 import type { OwnerSigner } from "@/devnet/owner";
 import { landAsPayer, type PostQuantumAccess } from "@/devnet/payer";
 import { lamports, latestBlockhash, rentExemption } from "@/devnet/rpc";
-import { ENTRY_LENGTH } from "@/devnet/scope";
+import { ENTRY_LENGTH, readScope } from "@/devnet/scope";
+import {
+  forgetScopeChoice,
+  type NewWalletScope,
+  pendingScopeChoice,
+  rememberScopeChoice,
+} from "@/devnet/scope-choice";
+import { landScopeAction, planScopeAction } from "@/devnet/scope-edit";
 import { entryRefusal } from "@/devnet/scope-entries";
 import { accountToStart, findWallets, type Session } from "@/devnet/session";
 import { sendFromWallet, transfer } from "@/devnet/transfer";
 import type { VectorWallet } from "@/devnet/vector";
 import { chooseScope, recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
 
-export type NewWalletScope =
-  | { kind: "default" }
-  | { kind: "custom"; entries: readonly string[] }
-  | { kind: "existing"; address: string };
-
 export const DEFAULT_WALLET_SCOPE: NewWalletScope = { kind: "default" };
 
 /// What the vault keeps beside the entry rent: the fees of the scope plan.
 const PLAN_FEE_LAMPORTS = 5_000_000n;
 
-/// Opens the account at index 0 under `choice`, and returns the session that acts as it. A custom
-/// choice that fails after the wallet landed resumes on the next call: the plan holds only the
-/// entries that the scope still lacks.
+/// Opens the account at index 0 under `choice`, and returns the session that acts as it. A choice
+/// that fails after the wallet landed resumes on the next call: the text holds only what the scope
+/// still lacks.
 export async function openFirstWalletUnder(
   owner: OwnerSigner,
   choice: NewWalletScope,
@@ -43,11 +45,7 @@ export async function openFirstWalletUnder(
     case "default":
       return sessionOf(owner, existing ?? (await openBunker(owner, { index: 0 }, access)), access);
     case "existing":
-      return sessionOf(
-        owner,
-        existing ?? (await openShared(owner, choice.address, access)),
-        access
-      );
+      return openShared(owner, choice.address, access, existing);
     case "custom":
       return openCustom(owner, choice.entries, access, existing);
     default:
@@ -57,7 +55,7 @@ export async function openFirstWalletUnder(
 
 /// Finds the accounts of `owner` and acts as the one to start with. An owner with none gets a first
 /// account under the scope that `choose` answers. `choose` hears the account found, so a retry after
-/// a failed custom edit can resume it. The session also lists the accounts that the owner must
+/// a failure can resume it. A choice that a failure left behind applies in place of the default. The session also lists the accounts that the owner must
 /// select. The vault stays unfunded.
 export async function openOrFindWallet(
   owner: OwnerSigner,
@@ -66,7 +64,15 @@ export async function openOrFindWallet(
 ): Promise<Session> {
   const found = await findWallets(owner, access);
   const existing = accountToStart(owner, found);
-  const opened = await openFirstWalletUnder(owner, await choose(existing), access, existing);
+  const chosen = await choose(existing);
+  const choice =
+    existing !== null && chosen.kind === "default"
+      ? (pendingScopeChoice(owner.address) ?? chosen)
+      : chosen;
+
+  rememberScopeChoice(owner.address, choice);
+  const opened = await openFirstWalletUnder(owner, choice, access, existing);
+  forgetScopeChoice(owner.address);
   rememberActiveWallet(owner.address, opened.wallet.address);
 
   return { ...opened, wallets: existing === null ? [...opened.wallets, ...found] : found };
@@ -86,16 +92,26 @@ const sessionOf = (
 async function openShared(
   owner: OwnerSigner,
   address: string,
-  access?: PostQuantumAccess
-): Promise<VectorWallet> {
+  access: PostQuantumAccess | undefined,
+  existing: VectorWallet | null
+): Promise<Session> {
   if (fromBase58(address).length !== 32)
     return fail({ kind: "wallet", reason: "A scope address is 32 bytes in base58." });
 
-  const wallet = await openBunker(owner, { index: 0, follows: address }, access);
+  const wallet = existing ?? (await openBunker(owner, { index: 0, follows: address }, access));
+  const session = sessionOf(owner, wallet, access);
+  if (existing !== null && (await readScope(existing.scope.address)).follows !== address) {
+    await fundEntries(session, 0n, 0n);
+    await landScopeAction(
+      session,
+      await planScopeAction(session, { edits: [{ kind: "follow", follows: address }] })
+    );
+  }
+
   chooseScope(owner.address, address);
   recordWallet(owner.address, wallet.address);
 
-  return wallet;
+  return session;
 }
 
 async function openCustom(

@@ -7,7 +7,8 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { describeUnknown } from "@/devnet/errors";
-import { DEFAULT_WALLET_SCOPE, type NewWalletScope } from "@/devnet/new-wallet";
+import { DEFAULT_WALLET_SCOPE } from "@/devnet/new-wallet";
+import type { NewWalletScope } from "@/devnet/scope-choice";
 import {
   createPostQuantumWallet,
   POST_QUANTUM_STEPS,

@@ -2,7 +2,8 @@ import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { useState } from "react";
 
-import { DEFAULT_WALLET_SCOPE, type NewWalletScope } from "@/devnet/new-wallet";
+import { DEFAULT_WALLET_SCOPE } from "@/devnet/new-wallet";
+import type { NewWalletScope } from "@/devnet/scope-choice";
 import { isComplete, ScopeChoice } from "@/onboarding/ScopeChoice";
 
 /// Asks for the scope of the first account of a connected owner. The default is selected, so one

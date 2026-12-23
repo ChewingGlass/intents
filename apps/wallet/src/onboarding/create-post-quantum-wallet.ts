@@ -7,7 +7,7 @@ import { type MlDsa44PublicKey, OWNER_ML_DSA_44 } from "@intents/owner-keys/sign
 
 import { fail } from "@/devnet/errors";
 import { openPostQuantumWallet } from "@/devnet/ml-dsa-44-wallet";
-import type { NewWalletScope } from "@/devnet/new-wallet";
+import type { NewWalletScope } from "@/devnet/scope-choice";
 import type { Session } from "@/devnet/session";
 import { connectWallet, walletClient } from "@/devnet/wallets";
 import { OWNER_WALLET_NAME } from "@/onboarding/owner-key";

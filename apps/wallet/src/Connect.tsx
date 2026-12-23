@@ -24,10 +24,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { type ExplorerLink, explorerLinks } from "@/devnet/config";
 import { DevnetError, describeUnknown, failedTransaction } from "@/devnet/errors";
-import type { NewWalletScope } from "@/devnet/new-wallet";
 import type { OwnerSigner } from "@/devnet/owner";
 import { SIGN_OWNER_TEXT } from "@/devnet/owner-text-wallet";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
+import type { NewWalletScope } from "@/devnet/scope-choice";
 import { type Funding, SETUP_STEPS, type Session } from "@/devnet/session";
 import { startSession } from "@/devnet/start-session";
 import { enableTestKey, isTestKeyWallet, registerKeptTestKey } from "@/devnet/test-key";

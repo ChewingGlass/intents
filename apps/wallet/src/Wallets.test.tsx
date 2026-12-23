@@ -4,11 +4,10 @@ import { MIGRATED_WALLET_WARNING } from "@intents/client/vector-confirmed-wallet
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { nextOwnIndex } from "@/devnet/open-bunker";
 import type { OwnerSigner } from "@/devnet/owner";
 import { accountToStart, actingAs, type Session } from "@/devnet/session";
 import type { VectorWallet } from "@/devnet/vector";
+import { nextOwnIndex } from "@/devnet/vector";
 import { recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
 import { installDomStubs } from "@/test/dom";
 import { WalletsPage } from "@/Wallets";

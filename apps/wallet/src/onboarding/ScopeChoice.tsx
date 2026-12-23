@@ -6,7 +6,7 @@ import { Radio } from "@solana/ui/radio";
 import { RadioGroup } from "@solana/ui/radio-group";
 import { useState } from "react";
 
-import type { NewWalletScope } from "@/devnet/new-wallet";
+import type { NewWalletScope } from "@/devnet/scope-choice";
 import { DEFAULT_ENTRIES, entryRefusal } from "@/devnet/scope-entries";
 
 type Kind = NewWalletScope["kind"];

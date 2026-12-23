@@ -9,12 +9,12 @@ import { Input } from "@solana/ui/input";
 import { List } from "@solana/ui/list";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { nextOwnIndex, openAnotherBunker } from "@/devnet/open-bunker";
+import { openAnotherBunker } from "@/devnet/open-bunker";
 import { useBook } from "@/devnet/queries";
 import { useScope } from "@/devnet/scope";
 import { type Session, startsUnasked } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
-import type { VectorWallet } from "@/devnet/vector";
+import { nextOwnIndex, type VectorWallet } from "@/devnet/vector";
 import { Page } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
 

@@ -11,7 +11,7 @@ import type { PostQuantumAccess } from "@/devnet/payer";
 import { rentExemption, sleep } from "@/devnet/rpc";
 import { ENTRY_LENGTH, readScope } from "@/devnet/scope";
 import { fundFromWallet, openWallet, type Session } from "@/devnet/session";
-import type { VectorWallet } from "@/devnet/vector";
+import { nextOwnIndex, type VectorWallet } from "@/devnet/vector";
 import { rememberActiveWallet } from "@/devnet/wallet-records";
 
 const SCOPE_READ_ATTEMPTS = 20;
@@ -96,14 +96,6 @@ export async function openAnotherBunker(
 
   return { ...session, wallet, wallets: [...session.wallets, wallet] };
 }
-
-/// The index after the highest derived index. A migrated wallet keeps an index that another key
-/// chose, so it does not count.
-export const nextOwnIndex = (wallets: readonly VectorWallet[]): number =>
-  Math.max(
-    -1,
-    ...wallets.filter((wallet) => wallet.origin === "derived").map((wallet) => wallet.index)
-  ) + 1;
 
 async function scopeRules(address: string): Promise<string[]> {
   return (await readScope(address)).rules.map(({ rule }) => rule);

@@ -298,8 +298,7 @@ function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope): strin
   const raisesAge = (edit: ScopeEdit) =>
     edit.kind === "setMaxMessageAge" && edit.seconds > current.maximumAge;
   const forbidden = edits.find(
-    (edit) =>
-      !lockPermits(current.lock, edit) || (current.lock === "narrowOnly" && raisesAge(edit))
+    (edit) => !lockPermits(current.lock, edit) || (current.lock === "narrowOnly" && raisesAge(edit))
   );
   if (forbidden !== undefined)
     return `The lock is ${SCOPE_LOCK_LABEL[current.lock]}, so it refuses this: ${describeEdit(forbidden)}`;

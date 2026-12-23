@@ -21,6 +21,7 @@ const calls = vi.hoisted(() => ({
   run: vi.fn(),
   transfers: vi.fn(),
   scopeRules: ["org:solana.org", "org:chewing.glass"],
+  follows: null as string | null,
 }));
 
 vi.mock("@/devnet/session", () => ({
@@ -36,7 +37,10 @@ vi.mock("@/devnet/intent", () => ({
 }));
 vi.mock("@/devnet/scope", async (original) => ({
   ...(await original<typeof import("@/devnet/scope")>()),
-  readScope: async () => ({ rules: calls.scopeRules.map((rule) => ({ rule, limits: 0 })) }),
+  readScope: async () => ({
+    follows: calls.follows,
+    rules: calls.scopeRules.map((rule) => ({ rule, limits: 0 })),
+  }),
 }));
 vi.mock("@/devnet/rpc", () => ({
   lamports: async () => 0,
@@ -240,5 +244,37 @@ describe("the first account of an Ed25519 owner", () => {
 
     expect(session.wallet).toBe(wallet);
     expect(session.wallets).toEqual([wallet, migrated]);
+  });
+
+  it("applies the choice that a failure left behind, once", async () => {
+    const { openOrFindWallet } = await import("@/devnet/new-wallet");
+    const entries = ["org:solana.org", "org:chewing.glass", "org:ore.com"];
+    calls.planIntents.mockRejectedValueOnce(new Error("The relay refused."));
+    await expect(
+      openOrFindWallet(owner, undefined, async () => ({ kind: "custom", entries }))
+    ).rejects.toThrow("The relay refused.");
+
+    calls.findWallets.mockResolvedValue([wallet]);
+    calls.accountToStart.mockReturnValue(wallet);
+    calls.planIntents.mockClear();
+    await openOrFindWallet(owner, undefined, async () => ({ kind: "default" }));
+
+    expect(openedIntents()).toMatchObject([{ inputs: { entries: ["org:ore.com"] } }]);
+
+    calls.planIntents.mockClear();
+    await openOrFindWallet(owner, undefined, async () => ({ kind: "default" }));
+
+    expect(calls.planIntents).not.toHaveBeenCalled();
+  });
+
+  it("follows the chosen scope when the bunker landed without the follow", async () => {
+    const { openFirstWalletUnder } = await import("@/devnet/new-wallet");
+    // biome-ignore lint/security/noSecrets: a public scope address.
+    const address = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+
+    await openFirstWalletUnder(owner, { kind: "existing", address }, undefined, wallet);
+
+    expect(calls.openWallet).not.toHaveBeenCalled();
+    expect(openedIntents()).toMatchObject([{ inputs: { follows: address } }]);
   });
 });

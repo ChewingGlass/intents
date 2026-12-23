@@ -39,6 +39,14 @@ export interface VectorWallet {
   origin: WalletOrigin;
 }
 
+/// The index after the highest derived index. A migrated wallet keeps an index that another key
+/// chose, so it does not count.
+export const nextOwnIndex = (wallets: readonly VectorWallet[]): number =>
+  Math.max(
+    -1,
+    ...wallets.filter((wallet) => wallet.origin === "derived").map((wallet) => wallet.index)
+  ) + 1;
+
 /// The page confirms the address, and it finds every other field itself.
 const Card = z.object({
   address: z.string(),

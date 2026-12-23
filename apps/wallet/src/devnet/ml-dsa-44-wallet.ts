@@ -6,9 +6,10 @@ import { toBase64 } from "@intents/client/encoding";
 import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
 
 import { fail } from "@/devnet/errors";
-import { DEFAULT_WALLET_SCOPE, type NewWalletScope, openOrFindWallet } from "@/devnet/new-wallet";
+import { DEFAULT_WALLET_SCOPE, openOrFindWallet } from "@/devnet/new-wallet";
 import type { OwnerSigner } from "@/devnet/owner";
 import { keptPayer } from "@/devnet/payer";
+import type { NewWalletScope } from "@/devnet/scope-choice";
 import type { Session } from "@/devnet/session";
 
 /// Opens or finds the Vector account of an ML-DSA-44 owner, and the session that acts as it. The
