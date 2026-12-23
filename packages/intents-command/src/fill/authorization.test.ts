@@ -98,6 +98,21 @@ describe("commands that enter the signing request", () => {
       prepared: { intent: { inputs: { transaction: { inputs: { amount: "1500000000" } } } } },
     });
   });
+
+  it("keeps the inputs of the implementation in a nested intent", async () => {
+    const service = proposalService(async () => "0");
+
+    await expect(
+      command(
+        "propose transaction swap 1 sol for devusdc min out 0.5 pool orca sol/devusdc",
+        teamContext(),
+        service
+      )
+    ).resolves.toMatchObject({
+      kind: "ready",
+      prepared: { intent: { inputs: { transaction: { inputs: { pool: DEV_USDC_POOL } } } } },
+    });
+  });
 });
 
 describe("the rent cap of a proposal", () => {

@@ -155,7 +155,9 @@ function ownVaultChoices(slot: SlotContext, step: SlotStep): Choice[] {
   return [
     ...siblings.map(({ name, address }) => vaultChoice(name, address, "your bunker")),
     ...(refusesMultisigAccount(slot.action, step)
-      ? multisigs.map(({ name, vault }) => vaultChoice(name, vault, "multisig vault"))
+      ? multisigs.map(({ name, vault }) =>
+          vaultChoice(name, vault, vault === slot.acting.address ? "this vault" : "multisig vault")
+        )
       : []),
   ];
 }

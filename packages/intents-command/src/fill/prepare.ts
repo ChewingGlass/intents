@@ -392,7 +392,7 @@ class Preparer {
   /// `probe` is the chosen implementation of a quote or a fit probe. The service answers those reads
   /// itself, so its base units of an amount whose mint only the implementation names add no trust.
   /// The intent takes only units that the wallet converts. Each `deferred` amount stays a decimal,
-  /// because its mint is known only once a read answers.
+  /// because its mint is known only once a read answers. The inputs of an implementation stay as given.
   private async baseUnitInputs(
     action: Action,
     inputs: Inputs,
@@ -418,7 +418,7 @@ class Preparer {
       })
     );
 
-    return Object.fromEntries(entries);
+    return { ...inputs, ...Object.fromEntries(entries) };
   }
 
   /// The service's base units of an amount whose mint is an output that no lookup found.
