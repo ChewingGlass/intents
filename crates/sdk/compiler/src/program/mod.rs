@@ -124,7 +124,7 @@ pub(crate) struct Entry {
     pub instruction: String,
     /// The entry calls a builder program, so its document is a `program` recipe.
     pub builder: bool,
-    /// The `outputs` of a `program` recipe: the values that the builder reports.
+    /// The `outputs` of the recipe: the account that each output is.
     pub outputs: Option<Value>,
     /// The calls of a composition, or none.
     pub calls: Vec<Call>,
@@ -505,7 +505,7 @@ fn implementation(file: &ProgramFile<'_>, entry: &Entry, idls: &Idls, sink: &mut
         document.remove("postConditions");
     }
 
-    document.extend(lowered.map(|resolved| ("recipe".to_owned(), resolved.recipe)));
+    document.extend(lowered.map(|resolved| ("recipe".to_owned(), with_outputs(resolved.recipe, &entry.outputs))));
     let document = match idls.main() {
         Some(main) => match layout::resolve_fields(&Value::Object(document), &main.program, &main.accounts) {
             Ok(Value::Object(resolved)) => resolved,
@@ -545,20 +545,24 @@ fn from_idl(entry: &Entry, idl: &Idl, sink: &mut Sink) -> Option<Resolved> {
     let lowered = Lowering { idl, instruction, entry, sink, current: 0 }.lower()?;
 
     let recipe = match entry.builder {
-        true => {
-            let recipe = serde_json::json!({
-                "kind": "program",
-                "program": program,
-                "accounts": lowered.accounts,
-                "data": lowered.data,
-            });
-            let outputs = entry.outputs.clone().map(|outputs| ("outputs".to_owned(), outputs));
-            Value::Object(recipe.as_object().cloned().unwrap_or_default().into_iter().chain(outputs).collect())
-        }
+        true => serde_json::json!({
+            "kind": "program",
+            "program": program,
+            "accounts": lowered.accounts,
+            "data": lowered.data,
+        }),
         false => static_recipe(program, lowered),
     };
 
     Some(Resolved { recipe, display_text: instruction.message.clone() })
+}
+
+fn with_outputs(mut recipe: Value, outputs: &Option<Value>) -> Value {
+    if let (Some(fields), Some(outputs)) = (recipe.as_object_mut(), outputs) {
+        fields.insert("outputs".to_owned(), outputs.clone());
+    }
+
+    recipe
 }
 
 fn static_recipe(program: Value, lowered: Lowered) -> Value {

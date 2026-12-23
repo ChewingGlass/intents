@@ -83,7 +83,10 @@ export function describe(failure: DevnetFailure): string {
     case "service":
       if (SERVICE_EXPIRED.test(failure.message)) return PREVIEW_EXPIRED_COPY.signed;
 
-      return [failure.message, ...failure.findings].join("\n");
+      return [
+        failure.message,
+        ...failure.findings.filter((finding) => !failure.message.includes(finding)),
+      ].join("\n");
     case "previewExpired":
       return failure.signed ? PREVIEW_EXPIRED_COPY.signed : PREVIEW_EXPIRED_COPY.unsigned;
     case "blockhashNotFound":

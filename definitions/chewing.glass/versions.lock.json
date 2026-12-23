@@ -402,8 +402,8 @@
     "facets": "e056231caf3bdafc00c93f04cecd6c0077dd2647ee36af7eff7eef6386ca0067"
   },
   "chewing.glass/marinade.liquid": {
-    "version": "2.1.0",
-    "sha256": "27197c2cc2548ed8e3130e874cbb6e37484c56467053829325075d9aa7ae43f3",
+    "version": "2.1.1",
+    "sha256": "9c337940af09f8c283ae204b7e6835cc0d765e6ab6d83b1c0ed20212260b4741",
     "implements": "chewing.glass/stake.liquid@^2.1",
     "facets": "4a0725a8271f8aa7f6e11156c3653dae7c0c0fb3b1a31f64c3b1ccbd3eb5cf13"
   },

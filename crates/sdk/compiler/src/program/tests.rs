@@ -333,6 +333,24 @@ fn an_instruction_entry_takes_its_key_as_name_and_invokes_only_its_program() {
 }
 
 #[test]
+fn an_instruction_entry_keeps_its_output_bindings() {
+    let document = resolved_entry(
+        "registry.setAdmin",
+        json!({
+            "instruction": "set_config",
+            "implements": "chewing.glass/registry.setAdmin@^1",
+            "inputs": { "admin": "accounts.admin", "newAdmin": "data.change.admin" },
+            "data": { "change.organizations_gated": null },
+            "outputs": { "config": "config" },
+            "message": "set admin {inputs.newAdmin} as {inputs.admin}"
+        }),
+    );
+
+    assert_eq!(document["recipe"]["kind"], "static");
+    assert_eq!(document["recipe"]["outputs"], json!({ "config": "config" }));
+}
+
+#[test]
 fn a_read_names_an_account_field_by_its_idl_path() {
     let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/pumpFun/upstream.json")).unwrap();
     let field = |path: &str, key: &str| {

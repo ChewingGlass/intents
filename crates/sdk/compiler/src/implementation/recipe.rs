@@ -64,6 +64,8 @@ impl Build<'_, '_> {
             self.read_output_bindings(&outputs);
         }
 
+        self.require_output_bindings(object.pointer());
+
         Some(Recipe { kind: RecipeKind::Static, url: Vec::new(), shielded: None })
     }
 
@@ -362,6 +364,29 @@ impl Build<'_, '_> {
         self.range(first, self.segments.len(), "segments")
     }
 
+    /// A static recipe has no other source for an output, so a plan of the implementation fails
+    /// when a binding is absent.
+    fn require_output_bindings(&mut self, pointer: &str) {
+        let is_bound = |index: usize| self.output_bindings.iter().any(|bound| usize::from(bound.output) == index);
+        let unbound = self
+            .schema
+            .outputs
+            .iter()
+            .enumerate()
+            .filter(|(index, output)| !output.shape.optional && !is_bound(*index))
+            .map(|(_, output)| {
+                Diagnostic::new(
+                    Code::MissingKey,
+                    pointer,
+                    format!("the static recipe does not bind the output `{}`", output.name),
+                )
+                .help("name the account that is the output, such as `\"outputs\": { \"liquidMint\": \"mint\" }`")
+            })
+            .collect::<Vec<_>>();
+
+        unbound.into_iter().for_each(|diagnostic| self.sink.push(diagnostic));
+    }
+
     /// `{ "shareMint": "shareMint" }`: each output comes from an account of the table.
     fn read_output_bindings(&mut self, node: &Node<'_>) {
         let Some(map) = node.value.as_object() else {
@@ -451,6 +476,13 @@ mod tests {
     const KAMINO_DEPOSIT: &str =
         include_str!("../../../../../definitions/chewing.glass/implementations/kamino/vault/deposit.json");
 
+    const LIQUID: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/stake/liquid.json");
+    const MARINADE: &str =
+        include_str!("../../../../../definitions/chewing.glass/implementations/marinade/liquid.json");
+
+    const MARINADE_QUOTE: &str =
+        include_str!("../../../../../definitions/chewing.glass/implementations/marinade/liquid/quote.json");
+
     #[test]
     fn a_builder_binds_only_an_output_that_is_one_address() {
         let mut catalog = crate::test_support::with_reads(publishers());
@@ -471,5 +503,20 @@ mod tests {
         assert_eq!(report.diagnostics.len(), 1);
         assert_eq!(report.diagnostics[0].code, Code::WrongType);
         assert_eq!(report.diagnostics[0].pointer, "/recipe/outputs/fee");
+    }
+
+    #[test]
+    fn a_static_recipe_binds_every_output() {
+        let mut catalog = crate::test_support::with_reads(publishers());
+        catalog.compile_interface(LIQUID).unwrap();
+        catalog.compile_implementation(MARINADE_QUOTE).unwrap();
+        let binding = r#""outputs": { "liquidMint": "mint" }"#;
+        let unbound = edit(&one_line(MARINADE), binding, r#""outputs": {}"#);
+
+        let report = catalog.compile_implementation(&unbound).unwrap_err();
+
+        assert_eq!(report.codes(), [Code::MissingKey]);
+        assert_eq!(report.diagnostics[0].pointer, "/recipe");
+        assert_eq!(report.diagnostics[0].message, "the static recipe does not bind the output `liquidMint`");
     }
 }

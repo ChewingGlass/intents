@@ -80,8 +80,10 @@ impl ServiceError {
         Self::refused("badDocument", error.to_string())
     }
 
-    /// Each finding of the compiler, rendered against the request.
+    /// Each finding of the compiler, rendered against the request. The message holds them too,
+    /// because a client shows the message alone.
     pub fn compile(report: &Report, text: &str) -> Self {
+        let reasons = report.diagnostics.iter().map(|finding| finding.message.as_str()).collect::<Vec<_>>().join("; ");
         let findings: Vec<Value> = report
             .diagnostics
             .iter()
@@ -90,7 +92,7 @@ impl ServiceError {
 
         Self {
             details: json!({ "findings": findings, "rendered": report.render("request", text) }),
-            ..Self::refused("invalidIntent", "the request does not compile against the registry's documents")
+            ..Self::refused("invalidIntent", format!("the request does not compile: {reasons}"))
         }
     }
 }
@@ -243,12 +245,30 @@ impl IntoResponse for ServiceError {
 
 #[cfg(test)]
 mod tests {
+    use intents_compiler::diagnostic::{Code, Diagnostic};
     use intents_planner::{AccountMeta, Budget, Instruction, Transaction};
     use intents_spec::{AccountRole, Address};
 
     use crate::failed_program::fixtures::registry_failure;
 
     use super::*;
+
+    #[test]
+    fn a_compile_refusal_states_each_finding() {
+        let report = Report {
+            diagnostics: vec![
+                Diagnostic::new(Code::MissingKey, "/inputs", "missing the input `to`"),
+                Diagnostic::new(Code::WrongType, "/inputs/amount", "expected a number"),
+            ],
+            syntax: None,
+        };
+
+        let refusal = ServiceError::compile(&report, "{}");
+
+        assert_eq!(refusal.code, "invalidIntent");
+        assert_eq!(refusal.message, "the request does not compile: missing the input `to`; expected a number");
+        assert_eq!(refusal.details.pointer("/findings/1/pointer"), Some(&json!("/inputs/amount")));
+    }
 
     fn transfer_simulation() -> Simulation {
         let payer = Address([1; 32]);
