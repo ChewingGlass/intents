@@ -104,7 +104,7 @@ impl<'n> NestingStep<'n, '_> {
             }
         });
 
-        texts.collect::<Result<Vec<_>, _>>().map(joined)
+        texts.collect::<Result<Vec<_>, _>>().map(|texts| joined(texts, column))
     }
 
     /// The stored messages that the recipe names, in order. Fails when a call is not one of them.
@@ -136,7 +136,13 @@ impl<'n> NestingStep<'n, '_> {
     }
 }
 
-fn joined(texts: Vec<NestedText>) -> NestedText {
+/// A display is one line, so its texts take a separator that a page keeps.
+fn joined(texts: Vec<NestedText>, column: Column) -> NestedText {
+    let separator = match column {
+        Column::Display => "; ",
+        Column::Message => "\n",
+    };
+
     let (mut missing, mut rendered, mut accounts) = (Vec::new(), Vec::new(), Vec::new());
 
     for text in texts {
@@ -150,9 +156,10 @@ fn joined(texts: Vec<NestedText>) -> NestedText {
     }
 
     match missing.is_empty() {
-        true => {
-            NestedText::Rendered(RenderedNested { text: (!rendered.is_empty()).then(|| rendered.join("\n")), accounts })
-        }
+        true => NestedText::Rendered(RenderedNested {
+            text: (!rendered.is_empty()).then(|| rendered.join(separator)),
+            accounts,
+        }),
         false => NestedText::Missing(missing),
     }
 }
@@ -300,5 +307,21 @@ mod tests {
         chain.insert_fetched(&[account(USDC)], vec![Some(usdc_mint())]);
         let rendered = stored_display(&interface, &implementation, &intent, &chain).unwrap();
         assert!(matches!(&rendered, StoredDisplay::Rendered(display) if display.starts_with("Deposit 1.5 ")));
+    }
+
+    #[test]
+    fn a_display_joins_its_texts_on_one_line() {
+        let text = |column| {
+            let texts = ["Send 1 SOL", "Send 2 SOL"]
+                .map(|text| NestedText::Rendered(RenderedNested { text: Some(text.to_owned()), accounts: vec![] }));
+
+            match joined(texts.into(), column) {
+                NestedText::Rendered(nested) => nested.text,
+                NestedText::Missing(_) => None,
+            }
+        };
+
+        assert_eq!(text(Column::Display).as_deref(), Some("Send 1 SOL; Send 2 SOL"));
+        assert_eq!(text(Column::Message).as_deref(), Some("Send 1 SOL\nSend 2 SOL"));
     }
 }
