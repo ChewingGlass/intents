@@ -2,11 +2,11 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/vector.account.close",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/vector.close@^1",
+  "implements": "chewing.glass/vector.close@^1.0.1",
   "runs": "direct",
-  "message": "close Vector account {inputs.vector} and send its lamports to {inputs.receiver}",
+  "message": "close Vector account {inputs.vector} and send its own lamports to {inputs.receiver}, not the funds of its vault",
   "recipe": {
     "kind": "static",
     "accounts": [

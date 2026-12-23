@@ -29,7 +29,7 @@ import {
   unitMintOutput,
 } from "#/model/inputs";
 import { withoutVersion } from "#/model/offered";
-import { slotTypeOf } from "#/model/slot-type";
+import { slotTypeOf, VECTOR_ACCOUNT_KIND } from "#/model/slot-type";
 import { inflowInputs, receivesAt, sendsFromSigner } from "#/outflows";
 import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
@@ -489,7 +489,9 @@ class Preparer {
 
     switch (role.kind) {
       case "acting":
-        return parsed.acting.address;
+        return type?.labelKind === VECTOR_ACCOUNT_KIND
+          ? signingVectorAccount(input, slot)
+          : parsed.acting.address;
       case "newKey":
         return nested ? null : this.freshKey();
       case "read":
@@ -700,6 +702,15 @@ class Preparer {
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/// A stored command runs as its multisig or later without the owner, and no Vector account signs it.
+function signingVectorAccount(input: Input, { context, acting }: SlotContext): string {
+  const { vault, vectorAccount } = context.wallet;
+  if (vectorAccount === undefined || acting.stored === true || acting.address !== vault)
+    throw new Problem(input.name, "Only the bunker itself can sign this, in its own text.");
+
+  return vectorAccount;
+}
 
 function readProblem(read: InterfaceRead, error: unknown): Problem {
   return error instanceof Problem

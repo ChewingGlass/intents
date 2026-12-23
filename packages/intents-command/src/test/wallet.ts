@@ -6,6 +6,8 @@ import type { CommandWallet } from "#/model/wallet";
 // biome-ignore lint/security/noSecrets: a public devnet address.
 export const VAULT = "6cuXPRvrzWe27jcc8UJs48oHmvBMjRDYY3AZhucYxSHy";
 // biome-ignore lint/security/noSecrets: a public devnet address.
+export const VECTOR_ACCOUNT = "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE";
+// biome-ignore lint/security/noSecrets: a public devnet address.
 export const BOB = "devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE";
 // biome-ignore lint/security/noSecrets: a public devnet address.
 export const COIN_MINT = "EgnW7FZoiiRcZDEkRweBf3NPz3HkVDQ7TBLu4eiJ6s8a";
@@ -25,6 +27,7 @@ export const SOL: TokenInfo = {
 export function testWallet(overrides: Partial<CommandWallet> = {}): CommandWallet {
   return {
     vault: VAULT,
+    vectorAccount: VECTOR_ACCOUNT,
     holdings: [
       { ...SOL, amount: 1.5, units: "1500000000" },
       {

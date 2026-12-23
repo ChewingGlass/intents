@@ -2,7 +2,7 @@
   "organization": "chewing.glass",
   "interfaces": {
     "vector.close": {
-      "version": "1.0.0",
+      "version": "1.0.1",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -23,7 +23,7 @@
         }
       ],
       "outputs": [],
-      "display": "Close Vector account {inputs.vector} and send its lamports to {inputs.receiver}",
+      "display": "Close Vector account {inputs.vector} and send its own lamports to {inputs.receiver}, not the funds of its vault",
       "postConditions": [],
       "examples": [
         {
@@ -31,7 +31,7 @@
             "vector": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
             "receiver": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
           },
-          "sentence": "Close Vector account 9WzD…AWWM and send its lamports to Toke…Q5DA"
+          "sentence": "Close Vector account 9WzD…AWWM and send its own lamports to Toke…Q5DA, not the funds of its vault"
         }
       ]
     },

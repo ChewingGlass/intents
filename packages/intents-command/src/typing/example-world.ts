@@ -28,6 +28,8 @@ const DEFAULT_ORGANIZATION = "chewing.glass";
 const MULTISIG = "5cKwR3pcxJE1AfXbjN9ZGxbsHVPsdNn4q5hbqbtHPyvD";
 // biome-ignore lint/security/noSecrets: a fixed address with no key, for a walk's multisig vault.
 const MULTISIG_VAULT = "4f7hDuvjjrcgZWEP3VzYgn3QRtvC9e1SwxbkpCU9o5Pr";
+// biome-ignore lint/security/noSecrets: a fixed address with no key, for the walk's Vector account.
+const VECTOR_ACCOUNT = "6cuXPRvrzWe27jcc8UJs48oHmvBMjRDYY3AZhucYxSHy";
 
 /// Names a typed value as an address: a mint, a listed or book label, a position or a multisig.
 export interface Names {
@@ -158,6 +160,7 @@ export function exampleWorld(
   const multisig = multisigOf(definition, example, holdings);
   const wallet: CommandWallet = {
     ...world.wallet,
+    vectorAccount: VECTOR_ACCOUNT,
     holdings,
     positions: positionsOf(definition, example),
     multisigs: [multisig],

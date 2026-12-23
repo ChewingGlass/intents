@@ -1530,10 +1530,10 @@
     "facets": "d5a472d14a0029fb5627d7e9d982fded4bbc4368099b1b8f3ef7e015c038bda9"
   },
   "chewing.glass/vector.account.close": {
-    "version": "1.0.2",
-    "sha256": "fbfcfff0e3c24a5ca8df5c317f1b61b4ee9f8b96a33e3907a6ec06356e837ee2",
-    "implements": "chewing.glass/vector.close@^1",
-    "facets": "177218d755f2456e61ee290c833f6fb1159a23e3d6bb1e3cfed5802e1e3665e4"
+    "version": "1.1.0",
+    "sha256": "6a1aa8ff310be4356d070df332d3262ac1758b5d699b1cddd9e3832976789011",
+    "implements": "chewing.glass/vector.close@^1.0.1",
+    "facets": "f7960a7da0cba8846148105b92e46bc6dbbe48b4ffe0a65958821078b4919136"
   },
   "chewing.glass/vector.account.closeNonce": {
     "version": "1.0.2",
@@ -1560,8 +1560,8 @@
     "facets": "7f8d7320475c843cbd870655b9fa7c717855a7e69f5e9ac7a700432723201550"
   },
   "chewing.glass/vector.close": {
-    "version": "1.0.0",
-    "sha256": "77ab136abfbb739780dffa29f775e17eb9edf742eff519b5d537dc09c30adb9c",
+    "version": "1.0.1",
+    "sha256": "2590ab46fb1541d297e1ce30219db3ed24e59104f217e82dab0eeaa057e69e07",
     "implements": "",
     "facets": "696d9429168802dc57e540d59b39adec0885254fc3aa5cc037abb9e90b592b20"
   },

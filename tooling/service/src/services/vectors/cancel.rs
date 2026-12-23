@@ -22,7 +22,9 @@ use intents_spec::Address;
 
 use crate::{Service, ServiceError};
 
-use super::execution::{account, address, chain_time, own_scope, relay_quote, require_rent_funds, scope_policy};
+use super::execution::{
+    account, address, chain_time, not_open, own_scope, relay_quote, require_rent_funds, scope_policy,
+};
 use super::refused;
 use super::scheme::Scheme;
 use super::slot::holds_inline_signature;
@@ -47,7 +49,7 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
     let programs = VectorPrograms::for_cluster(service.cluster);
     let accounts = wallet_and_lane(service, vector, lane).await?;
     let [Some(account), lane_account @ ..] = accounts.as_slice() else {
-        return Err(refused("the on-chain account does not exist"));
+        return Err(not_open());
     };
     let wallet = VectorWallet::read(programs, vector, account.owner, &account.data).map_err(refused)?;
     let scheme =

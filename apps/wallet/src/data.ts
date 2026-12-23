@@ -120,6 +120,8 @@ export interface Collectible {
 export interface WalletState {
   /// The Vector account's vault, which holds the funds and acts for the owner.
   vault: string;
+  /// The Vector account itself, which signs its own close.
+  vectorAccount?: string;
   /// The owner's wallet, which signs only texts.
   owner: string;
   ownerKind: OwnerKind;

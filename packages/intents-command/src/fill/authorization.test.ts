@@ -4,7 +4,7 @@ import type { CommandContext } from "#/context";
 import { parse } from "#/parse";
 import { IMPLEMENTATION_DOCUMENTS, testContext } from "#/test/definitions";
 import { resetService, testCommandService } from "#/test/service";
-import { BOB, SOL, VAULT, VOTE } from "#/test/wallet";
+import { BOB, SOL, VAULT, VECTOR_ACCOUNT, VOTE } from "#/test/wallet";
 import { wordsOf } from "#/words";
 import { prepare } from "./prepare";
 import type { CommandService } from "./service";
@@ -43,6 +43,19 @@ describe("commands that enter the signing request", () => {
     const parsed = await command(`send 1 sol to ${BOB}`, context);
 
     expect(parsed).toMatchObject({ kind: "ready", prepared: { intent: { inputs: { to: BOB } } } });
+  });
+
+  it("closes the Vector account, not its vault, and never from a proposal", async () => {
+    const close = `close vector account and send its lamports to ${BOB}`;
+
+    expect(await command(close, testContext())).toMatchObject({
+      kind: "ready",
+      prepared: { intent: { inputs: { vector: VECTOR_ACCOUNT, receiver: BOB } } },
+    });
+    expect(await command(`propose transaction ${close}`, teamContext())).toMatchObject({
+      kind: "problem",
+      key: "transaction/vector",
+    });
   });
 
   it("rejects aliases that name different recipients after case folding", async () => {

@@ -156,6 +156,7 @@ function useSessionWallet(
     book: book.data ?? [],
     offered: offered.data ?? null,
     vault: session.wallet.vault,
+    vectorAccount: session.wallet.address,
     owner: session.owner.address,
     ownerKind: session.owner.kind,
     ownerWallet: session.owner.wallet.name,

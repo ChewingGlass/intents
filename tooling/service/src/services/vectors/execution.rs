@@ -37,6 +37,8 @@ use super::slot::holds_inline_signature;
 use super::state::{MigrationTarget, Pending};
 
 const MIGRATE_INTERFACE: &str = "chewing.glass/vector.migrate";
+/// Starts the name of each interface and each implementation that the Vector account signs.
+const VECTOR_ACCOUNT_OPS: &str = "chewing.glass/vector.";
 const FOLLOW_INTERFACE: &str = "chewing.glass/scope.follow";
 
 /// The default time from the Clock to a text's end. The owner reads the text and approves it in a
@@ -165,7 +167,7 @@ pub(super) fn compile(
 pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value, ServiceError> {
     let vector = address(&request.wallet)?;
     let programs = VectorPrograms::for_cluster(service.cluster);
-    let account = account(service, &vector).await?;
+    let account = find_account(service, &vector).await?.ok_or_else(not_open)?;
     let wallet = VectorWallet::read(programs, vector, account.owner, &account.data).map_err(refused)?;
     let scheme =
         Scheme::of_verifier(&programs, &wallet.verifier).ok_or_else(|| refused("unsupported Vector verifier"))?;
@@ -179,8 +181,8 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     };
     let relay_price =
         configure(service, &mut plan, wallet.addresses.system, settings.maximum_age, request.relay, rent)?;
-    // The Vector account signs a Migrate, so the wallet's label book does not apply to it.
-    if migration.is_some() {
+    // The label book belongs to the system wallet, which does not sign here.
+    if vector_account_signs(&plan) {
         plan.labels = None;
     }
     let preamble = follow_setup(service, &wallet, &plan, request.relay).await?;
@@ -335,7 +337,7 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
 
     let accounts = wallet_and_lane(service, pending.vector, pending.call.lane).await?;
     let [Some(account), lane_account @ ..] = accounts.as_slice() else {
-        return Err(refused("the on-chain account does not exist"));
+        return Err(not_open());
     };
     let wallet = VectorWallet::read(programs, pending.vector, account.owner, &account.data).map_err(refused)?;
     let lane = read_lane(programs, pending.call.lane, lane_account, &pending.vector)?;
@@ -520,6 +522,14 @@ async fn buffer_messages(
     })
 }
 
+/// Whether the Vector account signs the plan, and not its system wallet.
+fn vector_account_signs(plan: &PlanRequest) -> bool {
+    plan.intents.iter().any(|intent| {
+        intent.interface.starts_with(VECTOR_ACCOUNT_OPS)
+            || intent.implementation.as_ref().is_some_and(|name| name.starts_with(VECTOR_ACCOUNT_OPS))
+    })
+}
+
 fn migration_target(plan: &PlanRequest) -> Result<Option<MigrationTarget>, ServiceError> {
     let Some(intent) = plan.intents.iter().find(|intent| intent.interface.split('@').next() == Some(MIGRATE_INTERFACE))
     else {
@@ -687,14 +697,17 @@ pub(super) fn address(text: &str) -> Result<Address, ServiceError> {
 }
 
 pub(super) async fn account(service: &Service, address: &Address) -> Result<intents_planner::Account, ServiceError> {
-    service
-        .chain
-        .accounts(&[*address], Freshness::Uncached)
-        .await?
-        .into_iter()
-        .next()
-        .flatten()
-        .ok_or_else(|| refused("the on-chain account does not exist"))
+    find_account(service, address).await?.ok_or_else(|| refused("the on-chain account does not exist"))
+}
+
+async fn find_account(service: &Service, address: &Address) -> Result<Option<intents_planner::Account>, ServiceError> {
+    Ok(service.chain.accounts(&[*address], Freshness::Uncached).await?.into_iter().next().flatten())
+}
+
+/// The refusal of a Vector account that the chain does not hold. A closed account keeps its address
+/// and the funds of its system wallet.
+pub(super) fn not_open() -> ServiceError {
+    refused("the Vector account is not open; its owner can open it at the same address and reach its funds")
 }
 
 /// The settings of the scope that governs a wallet: its own scope, or the scope that it follows.

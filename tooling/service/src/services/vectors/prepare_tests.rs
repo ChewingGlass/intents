@@ -20,10 +20,12 @@ use intents_client::json::{base58, base64, from_base58};
 use intents_compiler::Catalog;
 use intents_planner::Account;
 use intents_registry_client::{
-    index_address, name_hash, organization_address, own_scope_address, version_address, IMPLEMENTATION_DISCRIMINATOR,
-    INDEX_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
+    index_address, labels_address, name_hash, organization_address, own_scope_address, version_address,
+    IMPLEMENTATION_DISCRIMINATOR, INDEX_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR,
+    VERSION_DOCUMENT_OFFSET,
 };
 use intents_spec::chain::cluster::Cluster;
+use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
 use intents_spec::registry::scope::{SCOPE_DISCRIMINATOR, SCOPE_GUARDS_VERSION, SCOPE_HEADER_LEN, SCOPE_VERSION};
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
 use intents_spec::{Address, REGISTRY_PROGRAM};
@@ -40,6 +42,7 @@ const ORGANIZATION: &str = "chewing.glass";
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 const KORA: Address = Address([12; 32]);
 const RELAY_PRICE: u64 = 5_000;
+const RECEIVER: Address = Address([42; 32]);
 
 type Accounts = HashMap<Address, Account>;
 
@@ -138,6 +141,18 @@ fn own_scope(guarded: bool) -> Account {
     }
 
     account(REGISTRY_PROGRAM, data)
+}
+
+/// The label book of a system wallet, which labels the receiver.
+fn label_book(system: Address) -> (Address, Account) {
+    let kind = KindV1::new("wallet").unwrap();
+    let entry = LabelV1::new(&system, RECEIVER, intents_spec::wire::Index::new(0), "savings").unwrap();
+    let header = LabelsHeaderV1 { authority: system, owner: system, kind_count: 1, ..LabelsHeaderV1::default() };
+    let tail = [bytemuck::bytes_of(&kind), bytemuck::bytes_of(&entry)].concat();
+    let length = u32::try_from(tail.len()).unwrap().to_le_bytes();
+    let data = [&LABELS_DISCRIMINATOR[..], bytemuck::bytes_of(&header), &length, &tail].concat();
+
+    (labels_address(&system, "").unwrap(), account(REGISTRY_PROGRAM, data))
 }
 
 fn sysvars() -> [(Address, Account); 2] {
@@ -245,6 +260,7 @@ fn service(wallet: &Wallet, guarded: bool) -> Arc<Service> {
         (wallet.vector, wallet.account.clone()),
         (wallet.system, account(SYSTEM_PROGRAM, Vec::new())),
         organization(),
+        label_book(wallet.system),
         (own_scope_address(&wallet.system).unwrap(), own_scope(guarded)),
     ];
     let accounts = state.into_iter().chain(sysvars()).chain(close_nonce_documents()).collect();
@@ -274,7 +290,7 @@ fn close_nonce(wallet: &Wallet, relay: bool) -> Value {
                 "inputs": {
                     "vector": base58(&wallet.vector),
                     "nonce": base58(&Address([41; 32])),
-                    "receiver": base58(&Address([42; 32])),
+                    "receiver": base58(&RECEIVER),
                 },
             }],
         },
@@ -314,4 +330,14 @@ async fn a_relayed_direct_op_without_a_guard_passes_the_guard_rule() {
         body["error"]["message"],
         "a Vector administration op cannot pay a relay fee; send it without the relay"
     );
+}
+
+/// The book belongs to the system wallet, and the Vector account signs the close.
+#[tokio::test]
+async fn an_op_that_the_vector_account_signs_prints_no_label_of_the_system_wallets_book() {
+    let (status, body) = prepare(false, false).await;
+    let text = body["text"].as_str().unwrap();
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(text.contains(&base58(&RECEIVER)) && !text.contains("savings"), "{text}");
 }

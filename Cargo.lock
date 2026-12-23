@@ -2846,6 +2846,7 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "bs58",
+ "bytemuck",
  "clap",
  "futures-util",
  "intents-chain",

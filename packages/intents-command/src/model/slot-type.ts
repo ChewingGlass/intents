@@ -28,6 +28,7 @@ export interface SlotType {
 
 /// The label kind of a slot that takes a wallet's scope.
 export const OWN_SCOPE_KIND = "scope";
+export const VECTOR_ACCOUNT_KIND = "vector";
 
 /// The label kind of a slot that takes rules that a scope holds.
 export const SCOPE_RULE_KIND = "scope.rule";
@@ -66,7 +67,7 @@ function kindOf(base: string, unit: AmountDisplay | null): SlotKind | null {
 const KIND_BY_NAME: ReadonlyMap<string, string> = new Map([
   ["scope", OWN_SCOPE_KIND],
   ["follows", "scope.followed"],
-  ["vector", "vector"],
+  ["vector", VECTOR_ACCOUNT_KIND],
   ["verifier", "program.verifier"],
   ["key", "key"],
   ["nonce", "nonce"],
