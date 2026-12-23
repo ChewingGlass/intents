@@ -55,7 +55,7 @@ function walletFills(
       if (labelKind === OWN_SCOPE_KIND)
         return context.wallet.ownScope === undefined ? 0 : OWN_SCOPE_SHARE;
 
-      const live = liveEntries(labelKind, liveContext(context, acting));
+      const live = liveEntries(labelKind, liveContext(context, acting, action));
       const booked = context.wallet.book.some((entry) => entry.kind === labelKind);
       return live.length > 0 || booked ? 1 : 0;
     }

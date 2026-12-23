@@ -98,7 +98,7 @@ function unique(choices: Choice[]): Choice[] {
 export function knownMints(slot: SlotContext, kind: string | null): Choice[] {
   const plain = kind === null || kind === "mint";
   const held = plain ? slot.acting.holdings.map(holdingChoice) : [];
-  const live = liveEntries(kind, liveContext(slot.context, slot.acting));
+  const live = liveEntries(kind, liveContext(slot.context, slot.acting, slot.action));
   return unique([...held, ...live, ...listEntries(slot, kind ?? "mint").map(listChoice)]);
 }
 
@@ -180,7 +180,7 @@ function addressChoices(slot: SlotContext, step: SlotStep): Choice[] {
       const detail = own(address) ? `this vault · ${short(address)}` : short(address);
       return { key: entry.name, names: [address], label: entry.name, detail, value: address };
     });
-  const live = liveEntries(kind, liveContext(slot.context, slot.acting));
+  const live = liveEntries(kind, liveContext(slot.context, slot.acting, slot.action));
   const listed = listEntries(slot, kind).map(listChoice);
   const all = unique([...live, ...listed, ...book, ...ownVaultChoices(slot, step)]);
 
@@ -311,7 +311,7 @@ export function choicesFor(step: SlotStep, slot: SlotContext): Choice[] {
       ];
     case "integer":
       return liveEntries(labelKind, {
-        ...liveContext(slot.context, slot.acting),
+        ...liveContext(slot.context, slot.acting, slot.action),
         verb: proposalVerb(slot.action, slot.context.offered),
       });
     case "bool":

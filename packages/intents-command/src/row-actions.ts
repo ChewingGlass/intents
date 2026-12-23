@@ -1,13 +1,15 @@
 // The actions that a row of the page offers for its address, from the offered interfaces only. A
 // token fills a slot that takes a mint of no other label kind. A held position fills a slot of its
-// own label kind. Any address fills a list of addresses that follows the verb directly, as in
-// "label <addresses> as <labels>". When a list of text follows that list, the row's name fills it as
-// a suggestion that the person can change. A row whose label keeps a kind in the book, such as a
-// multisig's, writes that kind in the action's option that takes a list of text. A row of values,
-// such as a proposal, offers the actions whose every template slot takes one of its values.
+// own label kind, and a stake account only where the action takes its status. Any address fills a
+// list of addresses that follows the verb directly, as in "label <addresses> as <labels>". When a
+// list of text follows that list, the row's name fills it as a suggestion that the person can
+// change. A row whose label keeps a kind in the book, such as a multisig's, writes that kind in the
+// action's option that takes a list of text. A row of values, such as a proposal, offers the
+// actions whose every template slot takes one of its values.
 
 import { type Action, actionsIn } from "#/model/actions";
 import type { OptionStep, SlotStep } from "#/model/grammar";
+import { STAKE_KIND } from "#/model/live";
 import { choicesFor, type SlotContext } from "./choices";
 import { type CommandContext, topActing } from "./context";
 import { valuesPlacement } from "./jump";
@@ -63,6 +65,8 @@ function rowAction(action: Action, row: RowAddress, context: CommandContext): Ro
 
   const slot = { context, action, values: {}, acting: topActing(context) };
   const choice = choicesFor(step, slot).find((candidate) => candidate.value === row.address);
+  if (step.type.labelKind === STAKE_KIND && choice === undefined) return null;
+
   const filled = { [step.key]: choice?.key ?? row.address };
 
   const after = steps.slice(at + 1).find((later) => later.kind === "slot");

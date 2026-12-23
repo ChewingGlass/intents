@@ -12,7 +12,7 @@
 
 import { short } from "#/model/addresses";
 import { formatAmount } from "#/model/holdings";
-import { type CommandWallet, type Multisig, placeName } from "#/model/wallet";
+import { type CommandWallet, type Multisig, placeName, type StakeStatus } from "#/model/wallet";
 import { BATCH_KIND, PROPOSAL_KIND, type ProposalVerb, takesVerb } from "./proposals";
 import { OWN_SCOPE_KIND } from "./slot-type";
 
@@ -35,9 +35,13 @@ export interface LiveContext {
   multisig: Multisig | undefined;
   /// The verb whose slot takes the entry. Without one, a proposal source offers every proposal.
   verb?: ProposalVerb;
+  /// The statuses of the stake accounts that the slot takes. Without them, it takes any.
+  stakeStatuses?: readonly StakeStatus[] | undefined;
 }
 
 type LiveSource = (context: LiveContext) => LiveEntry[];
+
+export const STAKE_KIND = "stake.account";
 
 /// The label kind that a multisig's page fills from its scope.
 export const SCOPE_LABEL_KIND = "multisig";
@@ -71,14 +75,14 @@ const LIVE_SOURCES: Partial<Record<string, LiveSource>> = {
       detail: `${validator.commission}% commission`,
       value: validator.vote,
     })),
-  "stake.account": ({ wallet }) =>
+  [STAKE_KIND]: ({ wallet, stakeStatuses }) =>
     wallet.stakes
-      .filter((stake) => stake.status !== "deactivating")
+      .filter((stake) => stakeStatuses?.includes(stake.status) ?? true)
       .map((stake) => ({
         key: stake.account,
         names: [],
         label: `${formatAmount(stake.amount)} SOL with ${placeName(stake.vote, wallet)}`,
-        detail: stake.status,
+        detail: stake.status === "inactive" ? "ready to withdraw" : stake.status,
         value: stake.account,
       })),
   [SCOPE_LABEL_KIND]: ({ wallet }) =>

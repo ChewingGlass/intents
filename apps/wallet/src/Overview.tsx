@@ -1,6 +1,7 @@
 import { formatAmount } from "@intents/command/model/holdings";
 import { capitalized } from "@intents/command/model/inputs";
-import { placeName } from "@intents/command/model/wallet";
+import { STAKE_KIND } from "@intents/command/model/live";
+import { placeName, type StakeStatus } from "@intents/command/model/wallet";
 import { RiDropLine, RiImageLine, RiStackLine } from "@remixicon/react";
 import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
@@ -10,7 +11,7 @@ import { List } from "@solana/ui/list";
 import { useTokenImage } from "@/devnet/token-image";
 import { Panel } from "@/Panel";
 import type { Collectible, WalletState } from "./data";
-import type { StakePosition, StakeStatus } from "./positions";
+import type { StakePosition } from "./positions";
 import { RowActions, type RowCommands } from "./RowActions";
 import { listedHoldings, SOL_MINT, solBalance } from "./tokens";
 
@@ -18,6 +19,7 @@ const STATUS: Record<StakeStatus, { label: string; tone: "success" | "info" | "w
   activating: { label: "Activating", tone: "info" },
   active: { label: "Earning", tone: "success" },
   deactivating: { label: "Unstaking", tone: "warning" },
+  inactive: { label: "Ready to withdraw", tone: "info" },
 };
 
 function format(value: number): string {
@@ -26,7 +28,7 @@ function format(value: number): string {
 
 /// The three balances a person checks first: what they can spend, what is staked, what is earning.
 export function BalanceCards({ wallet }: { wallet: WalletState }) {
-  const native = wallet.stakes.filter((s) => s.status !== "deactivating");
+  const native = wallet.stakes.filter((s) => s.status === "activating" || s.status === "active");
   const staked =
     native.reduce((total, s) => total + s.amount, 0) +
     wallet.liquid.reduce((total, stake) => total + stake.value, 0);
@@ -75,7 +77,7 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
 }
 
 /// Each stake, loan and held position. The box undoes one: its stake account or its vault is a
-/// suggestion there. A held position's row starts the actions that take it.
+/// suggestion there. A row starts the actions that take its stake account or its held token.
 export function Positions(props: { wallet: WalletState; commands?: RowCommands }) {
   const { stakes, earn, positions } = props.wallet;
   if (stakes.length === 0 && earn.length === 0 && positions.length === 0) return null;
@@ -94,7 +96,9 @@ export function Positions(props: { wallet: WalletState; commands?: RowCommands }
               </Avatar.Root>
             </List.Media>
             <List.Content>
-              <List.Title>{format(stake.amount)} SOL staked</List.Title>
+              <List.Title>
+                {format(stake.amount)} SOL {stake.status === "inactive" ? "unstaked" : "staked"}
+              </List.Title>
               <List.Description>
                 With {placeName(stake.vote, props.wallet)} ·{" "}
                 <Address value={stake.account} size="xs" />
@@ -103,6 +107,20 @@ export function Positions(props: { wallet: WalletState; commands?: RowCommands }
             <List.End>
               <Badge tone={STATUS[stake.status].tone}>{STATUS[stake.status].label}</Badge>
             </List.End>
+            {props.commands !== undefined && (
+              <List.Actions>
+                <RowActions
+                  row={{
+                    kind: "position",
+                    address: stake.account,
+                    name: null,
+                    labelKind: STAKE_KIND,
+                  }}
+                  commands={props.commands}
+                  hintLabel={false}
+                />
+              </List.Actions>
+            )}
           </List.Item>
         ))}
         {props.wallet.earn.map((position) => (
