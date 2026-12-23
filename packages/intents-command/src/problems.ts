@@ -28,6 +28,7 @@ import {
 } from "./choices";
 import type { CommandContext } from "./context";
 import { lookupFor, lookupReads, unboundLookupInputs } from "./lookups";
+import { membershipProblem } from "./membership";
 import { receivesAt, sendsMint, spendsAmount } from "./outflows";
 import { parallelProblems } from "./parallel-lists";
 import type { Parsed, Role } from "./parse";
@@ -222,9 +223,10 @@ function addressValueProblem(
   if (receivesAt(slot.action, step.key) && address === slot.acting.address)
     return `${typed} is this vault, which sends it`;
 
-  return refusesMultisigAccount(slot.action, step)
+  const account = refusesMultisigAccount(slot.action, step)
     ? multisigAccountProblem(typed, address, slot)
     : null;
+  return account ?? membershipProblem(step, typed, address, slot);
 }
 
 /// What is wrong with one value of a slot, or null.

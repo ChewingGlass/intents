@@ -16,6 +16,7 @@ import { formatAmount } from "#/model/holdings";
 import type { SlotKind } from "#/model/slot-type";
 import { amountHolding, type Choice, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, topActing } from "./context";
+import { fittingChoices } from "./membership";
 import { spendsAmount } from "./outflows";
 import { optionAt, type Parsed, parseIn, type Role, readsBack, typedKey } from "./parse";
 import { rowRefusal } from "./probes";
@@ -203,7 +204,7 @@ function suggestionsOf(
   const lowercase = typed !== "" && typed === typed.toLowerCase();
   const listed = listedValues(slot.step, context, held);
 
-  const choices = choicesFor(slot.step, context);
+  const choices = fittingChoices(slot.step, choicesFor(slot.step, context), context);
   const parsed: Parsed = { ...context, nested: null, roles: [], next: 0 };
   const unlisted = choices.filter((choice) => !listed.includes(choice.key));
   const rows = choicesOffered(slot.step, unlisted, typed).map((choice) => {

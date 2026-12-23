@@ -39,6 +39,8 @@ export interface Multisig {
   address: string;
   vault: string;
   threshold: number;
+  /** Absent when the wallet did not read them. */
+  members?: readonly string[];
   holdings: Holding[];
   proposals: Proposal[];
   /** The list of proposals starts at this index, so an open proposal before it is not in the list. */
