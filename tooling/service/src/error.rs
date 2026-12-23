@@ -416,7 +416,7 @@ mod tests {
 
         assert_eq!(
             refusal.message,
-            "The System program refused a transfer: the paying account holds 0 lamports and needs 4069080."
+            "The System program refused a transfer: the paying account holds 0 SOL and needs 0.00406908 SOL."
         );
     }
 

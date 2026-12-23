@@ -2857,6 +2857,7 @@ dependencies = [
  "intents-owner-schemes",
  "intents-planner",
  "intents-registry-client",
+ "intents-render",
  "intents-spec",
  "intents-squads",
  "intents-vector-text",

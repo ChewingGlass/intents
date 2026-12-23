@@ -1,6 +1,7 @@
 //! Why a transaction failed, as one sentence for the person who signs, from the transaction's logs.
 
 use intents_client::json::from_base58;
+use intents_render::sol;
 use intents_spec::chain::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use intents_spec::{Address, REGISTRY_PROGRAM};
 use intents_squads::SQUADS_PROGRAM;
@@ -33,7 +34,9 @@ fn lamport_shortfall(logs: &[String]) -> Option<String> {
     let line = logs.iter().find_map(|line| line.strip_prefix("Transfer: insufficient lamports "))?;
     let (held, needed) = line.split_once(", need ")?;
 
-    Some(format!("The System program refused a transfer: the paying account holds {held} lamports and needs {needed}."))
+    let [held, needed] = [held.parse().ok()?, needed.parse().ok()?].map(sol);
+
+    Some(format!("The System program refused a transfer: the paying account holds {held} SOL and needs {needed} SOL."))
 }
 
 fn failure_text(failed: &FailedProgram<'_>) -> String {

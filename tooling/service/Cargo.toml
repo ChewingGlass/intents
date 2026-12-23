@@ -36,6 +36,7 @@ intents-orca-ticks = { path = "../../crates/builders/orca-ticks" }
 intents-owner-schemes.workspace = true
 intents-planner.workspace = true
 intents-registry-client.workspace = true
+intents-render.workspace = true
 intents-spec.workspace = true
 intents-squads.workspace = true
 serde = { version = "=1.0.229", features = ["derive"] }
