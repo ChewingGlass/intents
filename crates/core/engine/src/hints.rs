@@ -153,7 +153,8 @@ impl AccountCheck {
 #[cfg(test)]
 mod tests {
     use crate::test_support::*;
-    use crate::EngineError;
+    use crate::{EngineError, Resolution};
+    use intents_spec::Address;
 
     const VECTOR_WITHDRAW: &str =
         include_str!("../../../../definitions/chewing.glass/implementations/vector/account/withdraw.json");
@@ -205,6 +206,24 @@ mod tests {
         assert!(recipe
             .resolve(&chain)
             .is_err_and(|error| error == EngineError::AppliesFailed { applies: intents_spec::Index::new(0) }));
+    }
+
+    #[test]
+    fn a_landed_call_resolves_after_an_account_of_a_hint_changes_its_owner() {
+        let documents = Compiled::compile(SPL_TOKEN_TRANSFER, INTENT_SPL_TRANSFER);
+        let mut chain = MapChain::default();
+        chain.insert(address(USDC), address(TOKEN_PROGRAM), mint_data(6));
+
+        let mut built = documents.recipe().unwrap();
+        built.resolve(&chain).unwrap();
+        let landed: Vec<Address> = built.resolved_addresses().copied().collect();
+
+        chain.insert(address(USDC), address(SYSTEM_PROGRAM), Vec::new());
+        assert!(documents.recipe().unwrap().resolve(&chain).is_err());
+
+        let mut read_back = documents.recipe().unwrap();
+        read_back.state_landed_accounts(&landed).unwrap();
+        assert!(matches!(read_back.resolve(&chain), Ok(Resolution::Complete)));
     }
 
     #[test]

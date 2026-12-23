@@ -200,13 +200,15 @@ impl<'a> Recipe<'a> {
     /// Takes the address of each account of the implementation from `landed`, the accounts that a
     /// landed call holds from the start of the implementation's table. History
     /// renders a landed call so, because the state that a seed or an address reads can change after
-    /// the call ran. The registry checked these accounts against the recipe when the call ran.
+    /// the call ran. The registry checked these accounts and their hints when the call ran, so
+    /// `resolve` checks no hint again. A call can close an account that its own hint names.
     #[cfg(not(target_os = "solana"))]
     pub fn state_landed_accounts(&mut self, landed: &[Address]) -> Result<(), EngineError> {
         let table_len = self.documents.implementation.accounts()?.len();
         let table = landed.get(..table_len).ok_or(EngineError::ShortLandedAccounts)?;
 
         table.iter().zip((0u8..).map(Index::new)).for_each(|(address, account)| self.addresses.set(account, *address));
+        self.account_checks = AccountChecks::default();
 
         Ok(())
     }
