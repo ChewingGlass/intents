@@ -25,6 +25,7 @@ import { type DelayedEdit, pendingChangeKey, rememberDelayedEdit } from "@/devne
 import {
   AGE_BOUNDS_COPY,
   delayedEdit,
+  describeEdit,
   draftEdits,
   EMPTY_DRAFT,
   editWarning,
@@ -266,6 +267,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
   const governs = scope.authority === session.wallet.vault;
   const ready = draftEdits(draft, scope);
   const delayed = ready.edits.map((edit) => delayedEdit(edit, scope)).find((edit) => edit !== null);
+  const immediate = ready.edits.filter((edit) => delayedEdit(edit, scope) === null);
   const warnings = ready.edits.map(editWarning).filter((warning) => warning !== null);
   const change = (next: Partial<ScopeDraft>) => {
     setAction(null);
@@ -378,8 +380,9 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
       ))}
       {delayed !== undefined && (
         <Warning>
-          This text records the change and does not apply it. You finish it on this page after{" "}
-          {hours(scope.loosenDelayHours)}.
+          This text only records this change: {describeEdit(delayed)} You finish it on this page
+          after {hours(scope.loosenDelayHours)}.
+          {immediate.length > 0 && ` This applies now: ${immediate.map(describeEdit).join(" ")}`}
         </Warning>
       )}
       {action === null ? (
