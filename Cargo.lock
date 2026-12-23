@@ -2871,6 +2871,7 @@ dependencies = [
  "solana-rpc-client",
  "solana-rpc-client-api",
  "solana-signature",
+ "solana-stake-interface",
  "solana-transaction",
  "spl-token-2022-interface",
  "spl-token-interface",
