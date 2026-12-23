@@ -25,6 +25,7 @@ use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 use crate::kora::SignaturePrice;
 use crate::planning::{lookup_tables, planned_until, rent_cap, PlanTerms, Planned, Planning};
 use crate::requests::plan::{JsonInteger, PlanOptions, PlanRequest};
+use crate::services::message_simulation::failed_run;
 use crate::{Service, ServiceError};
 
 use super::buffer::SignatureBuffer;
@@ -359,6 +360,14 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
     };
     let submitted = SubmittedMessage { transaction, tables: &tables, version, pending: &pending };
     let message = submitted.compile(recent)?;
+
+    // The owner's wallet pays for a direct send, and its RPC states a refusal as a code. A Verify
+    // that reads a signature buffer fails until the page writes the buffer.
+    if !pending.relay && pending.call.signature == SignatureSlot::Inline {
+        if let Some(failed) = failed_run(service, &message, &tables).await {
+            return Err(failed.into());
+        }
+    }
 
     if let Some(target) = pending.migration {
         service.vector_wallets.claim_migration(target, pending.vector);

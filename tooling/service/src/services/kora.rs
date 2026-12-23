@@ -14,10 +14,11 @@ use intents_chain::Freshness;
 use intents_check_call::vector::{signature_buffer, HeldSignature, ML_DSA_44_SIGNATURE};
 use intents_client::json::{base58, base64, from_base58};
 use intents_client::message::{read_transaction, WireMessage};
-use intents_planner::{Account, AccountMap, FixedMessage, Simulation, SimulationResult, Transaction};
+use intents_planner::{Account, Transaction};
 use intents_spec::Address;
 
 use crate::refusal_text::{is_out_of_scope, refusal_text};
+use crate::services::message_simulation::failed_run;
 use crate::ServiceError;
 
 pub struct KoraRelay {
@@ -234,15 +235,9 @@ fn failed_in_simulation(refusal: &ServiceError) -> bool {
 /// Kora's refusal names an instruction and a code, and holds no logs. The service simulates the same
 /// message for the logs. The refusal of Kora stays when that simulation does not fail.
 async fn explained(service: &crate::Service, message: &WireMessage, refusal: ServiceError) -> ServiceError {
-    let Ok(transaction) = message.decode(&[]) else {
-        return refusal;
-    };
-    let fixed = FixedMessage { bytes: message.bytes().to_vec(), lookup_tables: Vec::new() };
-    let simulation = Simulation { transaction, observe: Vec::new(), fixed: Some(fixed), state: Vec::new() };
-
-    match service.chain.simulate(&simulation, &AccountMap::default()).await {
-        Ok(SimulationResult { error: Some(_), logs, .. }) => with_logs(refusal, &logs),
-        _ => refusal,
+    match failed_run(service, message, &[]).await {
+        Some(failed) => with_logs(refusal, &failed.logs),
+        None => refusal,
     }
 }
 
