@@ -57,6 +57,20 @@ describe("namedText", () => {
   });
 });
 
+describe("an amount from an earlier step", () => {
+  it("reads as words in a display and in a guarantee", () => {
+    const shown = (text: string) => namedText(text, wallet);
+
+    expect(shown("transfer {step 1 received} SOL to bob")).toBe(
+      "transfer all of step 1's SOL to bob"
+    );
+    expect(shown("add {step 2 receivedB} of SOL")).toBe("add all of step 2's SOL");
+    expect(shown("At most the SOL of {step 1 received} leaves bob")).toBe(
+      "At most all of step 1's SOL leaves bob"
+    );
+  });
+});
+
 describe("namedParts", () => {
   it("splits the text at each address that it names, with the name that the page shows", () => {
     expect(namedParts(`Send 2 ${USDC_MINT} to ${BOB}.`, wallet)).toEqual([

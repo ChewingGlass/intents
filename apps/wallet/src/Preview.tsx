@@ -4,6 +4,7 @@
 
 import type { CommandContext } from "@intents/command/context";
 import { implementationName } from "@intents/command/model/actions";
+import type { Holding } from "@intents/command/model/holdings";
 import { capitalized } from "@intents/command/model/inputs";
 import { withoutVersion } from "@intents/command/model/offered";
 import type { Parsed } from "@intents/command/parse";
@@ -23,6 +24,7 @@ import { useState } from "react";
 
 import type { WalletState } from "@/data";
 import { useRentExemption } from "@/devnet/queries";
+import { actionWarning } from "@/model/action-warning";
 import { configProposalWarning } from "@/model/config-proposal";
 import type { Movement } from "@/model/movements";
 import { namedMultisig, namedProposal } from "@/model/named-proposal";
@@ -186,6 +188,19 @@ function MultisigNotes(props: { ready: Ready; parsed: Parsed; wallet: WalletStat
   );
 }
 
+/// What each step does that its text does not say.
+function StepWarnings(props: { ready: Ready; holdings: readonly Holding[] }) {
+  const warnings = props.ready.planned.intents.flatMap(
+    (intent) => actionWarning(withoutVersion(intent.interface), intent.inputs, props.holdings) ?? []
+  );
+
+  return warnings.map((warning) => (
+    <p key={warning} className="type-body-xs text-danger">
+      {warning}
+    </p>
+  ));
+}
+
 export function CommandPreview(props: {
   parsed: Parsed;
   flow: Flow;
@@ -215,6 +230,8 @@ export function CommandPreview(props: {
       </Card.Row>
 
       <MultisigNotes ready={preview} parsed={props.parsed} wallet={wallet} />
+
+      <StepWarnings ready={preview} holdings={props.parsed.acting.holdings} />
 
       <div className={`grid items-start gap-lg ${rows.length > 0 ? "md:grid-cols-2" : ""}`}>
         {rows.length > 0 && <GiveGet rows={rows} />}

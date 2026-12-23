@@ -72,6 +72,19 @@ function addressOf(run: string, printed: readonly string[]): string | undefined 
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+/// `{step 1 received}`, as the signed text writes an amount that an earlier step's landing decides.
+/// A display can write "of" between an amount and its token.
+const EARLIER_AMOUNT = /\{step (\d+) [\w.]+\}(?: of\b)?/g;
+
+/// The amount in a guarantee, after its token: `the SOL of {step 1 received}`.
+const EARLIER_TOKEN = /\bthe (\S+) of \{step (\d+) [\w.]+\}/g;
+
+function plainAmounts(text: string): string {
+  return text
+    .replace(EARLIER_TOKEN, "all of step $2's $1")
+    .replace(EARLIER_AMOUNT, "all of step $1's");
+}
+
 /// A run of text, or an address in it with the name that the page shows for it. `start` is the
 /// part's offset in the text, so it keys the part.
 export type NamedPart =
@@ -79,13 +92,14 @@ export type NamedPart =
   | { kind: "address"; start: number; address: string; name: ShownName };
 
 /// The text split at each address in it that `namedText` names, so the page can draw each address
-/// with a copy button.
+/// with a copy button. An amount from an earlier step reads as words.
 export function namedParts(
-  text: string,
+  written: string,
   wallet: Naming,
   holdings: readonly Holding[] = [],
   printed: readonly string[] = []
 ): NamedPart[] {
+  const text = plainAmounts(written);
   const runs = [...text.matchAll(ADDRESS_RUN)].flatMap((match) => {
     const address = addressOf(match[0], printed);
     if (address === undefined) return [];

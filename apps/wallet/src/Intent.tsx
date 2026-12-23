@@ -6,7 +6,7 @@ import { withCommand } from "@intents/command/history";
 import { type Lookups, NO_LOOKUPS } from "@intents/command/lookups";
 import { type Action, actionsIn } from "@intents/command/model/actions";
 import { capitalized } from "@intents/command/model/inputs";
-import { NOTHING_OFFERED } from "@intents/command/model/offered";
+import { NOTHING_OFFERED, type Offered } from "@intents/command/model/offered";
 import { commandAt, type Parsed, type Placement, parse } from "@intents/command/parse";
 import { NO_PROBES, type Probes } from "@intents/command/probes";
 import { NO_QUOTES, type Quotes } from "@intents/command/quotes";
@@ -26,6 +26,7 @@ import {
   RiStackLine,
   RiUserAddLine,
 } from "@remixicon/react";
+import { Link } from "@solana/ui/link";
 import { Suggestion } from "@solana/ui/suggestion";
 import {
   type Dispatch,
@@ -363,6 +364,7 @@ export function IntentPanel(props: Props) {
         <ActionChips
           actions={rank(actionsIn(context.offered, context.scope.kind), context)}
           scope={props.scope}
+          offered={context.offered}
           onStart={(action) => command.place(commandAt(action))}
         />
       )}
@@ -375,6 +377,7 @@ export function IntentPanel(props: Props) {
 function ActionChips(props: {
   actions: Action[];
   scope: Scope;
+  offered: Offered;
   onStart: (action: Action) => void;
 }) {
   const [more, setMore] = useState(false);
@@ -396,21 +399,32 @@ function ActionChips(props: {
     </Suggestion.Item>
   );
 
+  const { organizations, chosen = organizations } = props.offered;
+  const off = organizations.filter((name) => !chosen.includes(name));
+
   return (
-    <Suggestion.Root aria-label="Actions">
-      {featured.map(({ action, icon }) => chip(action, icon))}
-      {more && others.map((action) => chip(action, null))}
-      {others.length > 0 && (
-        <Suggestion.Item
-          icon={more ? undefined : <RiAddLine aria-hidden />}
-          aria-expanded={more}
-          className="text-subtle"
-          onMouseDown={keepFocus}
-          onClick={() => setMore(!more)}
-        >
-          {more ? "Fewer" : `More (${others.length})`}
-        </Suggestion.Item>
+    <div className="flex flex-col gap-xs">
+      <Suggestion.Root aria-label="Actions">
+        {featured.map(({ action, icon }) => chip(action, icon))}
+        {more && others.map((action) => chip(action, null))}
+        {others.length > 0 && (
+          <Suggestion.Item
+            icon={more ? undefined : <RiAddLine aria-hidden />}
+            aria-expanded={more}
+            className="text-subtle"
+            onMouseDown={keepFocus}
+            onClick={() => setMore(!more)}
+          >
+            {more ? "Fewer" : `More (${others.length})`}
+          </Suggestion.Item>
+        )}
+      </Suggestion.Root>
+      {more && off.length > 0 && (
+        <p className="type-body-xs text-subtle">
+          The actions of {off.join(", ")} are off. Turn them on in{" "}
+          <Link href="#organizations">Organizations</Link>.
+        </p>
       )}
-    </Suggestion.Root>
+    </div>
   );
 }
