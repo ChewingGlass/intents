@@ -9,7 +9,7 @@ import { getWallets } from "@wallet-standard/app";
 import type { UiWallet } from "@wallet-standard/ui";
 
 import { fail } from "@/devnet/errors";
-import { plan, run, signPlanned } from "@/devnet/intent";
+import { type Planned, plan, run, signPlanned } from "@/devnet/intent";
 import { OWNER_ED25519, type OwnerSigner } from "@/devnet/owner";
 import type { Session } from "@/devnet/session";
 import { ED25519_VERIFIER } from "@/devnet/vector";
@@ -76,16 +76,20 @@ export function migrateIntent(session: Session, newOwner: string) {
   };
 }
 
-/// Signs and runs the `Migrate`, and returns the signature of the landed transaction and the session
-/// of the new owner. The service records the new key's account for discovery, and so does this page.
-export async function migrateOwner(
-  session: Session,
-  newOwner: OwnerSigner
-): Promise<{ signature: string; session: Session }> {
+export function planMigration(session: Session, newOwner: OwnerSigner): Promise<Planned> {
   if (fromBase58(newOwner.address).length !== fromBase58(session.owner.address).length)
     fail({ kind: "wallet", reason: "The new owner is not an Ed25519 key." });
 
-  const planned = await plan(migrateIntent(session, newOwner.address), session, []);
+  return plan(migrateIntent(session, newOwner.address), session, []);
+}
+
+/// Signs and runs the reviewed `Migrate`, and returns the signature of the landed transaction. The
+/// service records the new key's account for discovery, and so does this page.
+export async function landMigration(
+  session: Session,
+  newOwner: OwnerSigner,
+  planned: Planned
+): Promise<string> {
   const signed = await signPlanned(planned, session);
   const ran = await run(planned, session, signed, []);
   const signature =
@@ -93,7 +97,13 @@ export async function migrateOwner(
 
   recordWallet(newOwner.address, session.wallet.address);
   rememberActiveWallet(newOwner.address, session.wallet.address);
+
+  return signature;
+}
+
+/// The session of the new owner after the migration landed.
+export function migratedSession(session: Session, newOwner: OwnerSigner): Session {
   const wallet = { ...session.wallet, origin: "migrated" as const };
 
-  return { signature, session: { owner: newOwner, wallet, wallets: [wallet] } };
+  return { owner: newOwner, wallet, wallets: [wallet] };
 }

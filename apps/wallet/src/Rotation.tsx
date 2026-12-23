@@ -9,20 +9,27 @@ import type { UiWallet } from "@wallet-standard/ui";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { describeUnknown, fail } from "@/devnet/errors";
 import { OWNER_KIND_NAMES, type OwnerSigner } from "@/devnet/owner";
-import { migrateOwner, signRotationTestMessage, walletAsNewOwner } from "@/devnet/rotation";
+import {
+  landMigration,
+  migratedSession,
+  planMigration,
+  signRotationTestMessage,
+  walletAsNewOwner,
+} from "@/devnet/rotation";
 import type { Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { connectWallet, walletClient } from "@/devnet/wallets";
-import { type Landed, landedOnDevnet } from "./data";
+import type { Landed } from "./data";
 import { Page } from "./Shell";
-import { TransactionFailure } from "./TransactionFailure";
+import { TextReview } from "./TextReview";
 
 const STEPS = ["New key", "Test message", "Migrate"];
 
 type Phase =
   | { kind: "choose" }
   | { kind: "test"; signer: OwnerSigner; wallet: UiWallet }
-  | { kind: "migrate"; signer: OwnerSigner; wallet: UiWallet };
+  | { kind: "migrate"; signer: OwnerSigner; wallet: UiWallet }
+  | { kind: "moved"; signer: OwnerSigner; wallet: UiWallet };
 
 function stepOf(phase: Phase): number {
   switch (phase.kind) {
@@ -32,6 +39,8 @@ function stepOf(phase: Phase): number {
       return 1;
     case "migrate":
       return 2;
+    case "moved":
+      return STEPS.length;
     default:
       return phase satisfies never;
   }
@@ -70,10 +79,13 @@ export function RotationPage(props: {
       {phase.kind === "migrate" && (
         <Migrate
           signer={phase.signer}
-          wallet={phase.wallet}
           onLanded={props.onLanded}
-          onMigrated={props.onRotated}
+          onMigrated={() => setPhase({ kind: "moved", signer: phase.signer, wallet: phase.wallet })}
+          onCancel={() => setPhase({ kind: "choose" })}
         />
+      )}
+      {phase.kind === "moved" && (
+        <Moved signer={phase.signer} wallet={phase.wallet} onContinue={props.onRotated} />
       )}
     </Page>
   );
@@ -181,46 +193,78 @@ function Warning(props: { children: ReactNode }) {
   );
 }
 
-/// The current owner signs one `Migrate`. A scope that does not permit the Vector intents refuses it.
+/// The current owner reviews and signs one `Migrate`. A scope that does not permit the Vector intents
+/// refuses it.
 function Migrate(props: {
   signer: OwnerSigner;
-  wallet: UiWallet;
   onLanded: (landed: Landed) => void;
-  onMigrated: (session: Session) => void;
+  onMigrated: () => void;
+  onCancel: () => void;
 }) {
   const session = useSession();
-  const migrating = useMutation({
-    mutationFn: async () => {
-      const moved = await migrateOwner(session, props.signer);
-      props.onLanded(landedOnDevnet("Moved the bunker to a new owner key", moved.signature));
-      await connectWallet(props.wallet);
-
-      return moved.session;
-    },
-    onSuccess: props.onMigrated,
-  });
+  const { signer } = props;
 
   return (
-    <Card.Root variant="elevated" size="sm">
+    <Card.Root variant="elevated" size="sm" className="min-w-0">
       <Card.Title>Move the bunker to the new key</Card.Title>
       <Card.Description>
         You sign the Vector Migrate intent with the current key. The bunker keeps its address, its
         vault and its scope. The old key stops signing for it as soon as the intent lands.
       </Card.Description>
-      <Address value={props.signer.address} variant="field" />
+      <Address value={signer.address} variant="field" />
       <Warning>
         Move the private balances of your Privacy Rings first. A ring that the current key opened
         stays with that key.
       </Warning>
-      {migrating.isError && (
-        <TransactionFailure error={migrating.error} lead="The migration failed: " />
+      <TextReview
+        queryKey={["migrate-review", session.wallet.address, signer.address]}
+        plan={async () => ({
+          planned: await planMigration(session, signer),
+          lead: "You sign this text with the current key.",
+          landed: "Moved the bunker to a new owner key",
+        })}
+        land={(planned) => landMigration(session, signer, planned)}
+        refusedLead="The bunker cannot move: "
+        failedLead="The migration failed: "
+        onCancel={props.onCancel}
+        onLanded={(landed) => {
+          props.onLanded(landed);
+          props.onMigrated();
+        }}
+      />
+    </Card.Root>
+  );
+}
+
+/// The new key owns the bunker. The page connects its wallet when the owner continues.
+function Moved(props: {
+  signer: OwnerSigner;
+  wallet: UiWallet;
+  onContinue: (session: Session) => void;
+}) {
+  const session = useSession();
+  const connecting = useMutation({
+    mutationFn: () => connectWallet(props.wallet),
+    onSuccess: () => props.onContinue(migratedSession(session, props.signer)),
+  });
+
+  return (
+    <Card.Root variant="elevated" size="sm">
+      <Card.Title>The bunker moved</Card.Title>
+      <Card.Description>
+        {props.wallet.name} now signs for this bunker, and the old key does not. The bunker&apos;s
+        address and its funds did not change.
+      </Card.Description>
+      <Address value={props.signer.address} variant="field" />
+      {connecting.isError && (
+        <Failure title="The wallet did not connect" error={connecting.error} />
       )}
       <Button
         className="self-start"
-        loading={migrating.isPending}
-        onClick={() => migrating.mutate()}
+        loading={connecting.isPending}
+        onClick={() => connecting.mutate()}
       >
-        Move the bunker
+        Continue with the new key
       </Button>
     </Card.Root>
   );
