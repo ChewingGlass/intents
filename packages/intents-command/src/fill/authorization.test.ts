@@ -13,6 +13,11 @@ function command(text: string, context: CommandContext, service = testCommandSer
   return prepare(parse(wordsOf(text), context), context, service, VAULT);
 }
 
+const STORING_BUILDERS = new Set([
+  "chewing.glass/squads.v4.propose",
+  "chewing.glass/squads.v4.addToBatch",
+]);
+
 beforeEach(() =>
   resetService(
     IMPLEMENTATION_DOCUMENTS.flatMap((document) => {
@@ -22,7 +27,7 @@ beforeEach(() =>
       )
         return [];
 
-      if (document.id === "chewing.glass/squads.v4.propose") return [{ ...document, applies: [] }];
+      if (STORING_BUILDERS.has(document.id)) return [{ ...document, applies: [] }];
 
       return [document];
     })
@@ -115,6 +120,10 @@ describe("the rent cap of a proposal", () => {
     await expect(proposed("propose transaction send 1 sol to bob", "0")).resolves.toBeNull();
   });
 
+  it("states the rent of a transaction that joins a batch", async () => {
+    await expect(proposed("add of batch 3 send 1 sol to bob", "2039280")).resolves.toBe("2039280");
+  });
+
   it("keeps the rent cap that the command states", async () => {
     await expect(
       proposed("propose transaction rent cap 5000 send 1 sol to bob", "844600")
@@ -153,7 +162,7 @@ function proposalService(rent: CommandService["proposalRent"]): CommandService {
       interface: body.interface,
       implementation: body.implementation ?? "",
       recipe: "read",
-      outputs: { transactionIndex: "42" },
+      outputs: { transactionIndex: "42", nextNumber: "1" },
       rawOutputs: "",
       message: "",
       display: "",

@@ -126,7 +126,12 @@ class Problem extends Error {
 
 type Inputs = Record<string, unknown>;
 
-const MULTISIG_PROPOSE = "chewing.glass/multisig.propose";
+const RENT_CAP = "rentCap";
+
+/// Whether the action stores a transaction for a multisig's vault and can state its rent cap.
+const statesProposalRent = ({ definition }: Action): boolean =>
+  definition.inputs.some(({ name }) => name === RENT_CAP) &&
+  definition.inputs.some(({ type }) => type === "intent");
 
 function isIntentRequest(value: unknown): value is IntentRequest {
   return typeof value === "object" && value !== null && "interface" in value && "inputs" in value;
@@ -231,7 +236,7 @@ class Preparer {
   /// states the rent that the service measures, and the member signs the text that states it.
   private async withProposalRent(action: Action, inputs: Inputs): Promise<Inputs> {
     const { multisig, transaction, rentCap } = inputs;
-    if (action.id !== MULTISIG_PROPOSE || (rentCap ?? null) !== null) return inputs;
+    if (!statesProposalRent(action) || (rentCap ?? null) !== null) return inputs;
     if (typeof multisig !== "string" || !isIntentRequest(transaction)) return inputs;
 
     const rent = await this.service.proposalRent(multisig, transaction);
