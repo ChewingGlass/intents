@@ -1217,6 +1217,18 @@
     "implements": "",
     "facets": "cfa15d8b3901c151396ce15894ee56f3c69be7f3454877481fb87ff0f0a83dc3"
   },
+  "chewing.glass/stake.withdraw": {
+    "version": "1.0.0",
+    "sha256": "2476537ae7c887fc2cd1f5b6112713d53262a6d78ca35d5dffb925719704408f",
+    "implements": "",
+    "facets": "1dc1e11d2d4ff9048cf2ea60bbe88ffa5786ef7090f14a6c957f6a400499cc1a"
+  },
+  "chewing.glass/stake.withdraw.quote": {
+    "version": "1.0.0",
+    "sha256": "a23d5eb944949591620e1c10479c3c07e1de172f6f3947390d9acdc972b9d8e1",
+    "implements": "",
+    "facets": "b213a04378100b741c75319080d7ca99d9168909e5f552e9b6e8536318e8950b"
+  },
   "chewing.glass/stakeProgram.deactivate": {
     "version": "1.0.5",
     "sha256": "fc344f128f85d9aadb550b651122df536c1636006d5dc8f2bd0eff454d65bcfc",
@@ -1234,6 +1246,18 @@
     "sha256": "761c1e86ce2890aab5c40ff99f4605c0a288a3b1c652839229d541607a466033",
     "implements": "chewing.glass/stake.list@^1.1",
     "facets": "8aafe9b73088212463de03fc45074c04bf4691bb1b073fb110e2f9dd7c6fd45a"
+  },
+  "chewing.glass/stakeProgram.withdraw": {
+    "version": "1.0.0",
+    "sha256": "091d882110cc2eb0576a9e38749d4b5ff2e29af361316ee120347dc57cf65620",
+    "implements": "chewing.glass/stake.withdraw@^1",
+    "facets": "75d9241a6b76badfdf97fe964c4c73b1fb6e9627c0a43b069dc55b2b1a9414de"
+  },
+  "chewing.glass/stakeProgram.withdraw.quote": {
+    "version": "1.0.0",
+    "sha256": "2af0c6f98102537ffae6e0756af7ef573ba9194d70f783c8f69e71b3be43ddc6",
+    "implements": "chewing.glass/stake.withdraw.quote@^1",
+    "facets": "f2bb9947faa919f1751c39cb783d3a00474e7dae7ac4da8c424ddca3e3b6f1d3"
   },
   "chewing.glass/system.token.payment": {
     "version": "1.0.2",

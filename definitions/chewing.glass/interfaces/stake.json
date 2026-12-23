@@ -374,6 +374,111 @@
       ],
       "display": "Stake accounts of {inputs.owner}",
       "postConditions": []
+    },
+    "stake.withdraw": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/stakeProgram.withdraw": [
+            "1.0.0"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "quote",
+          "interface": "chewing.glass/stake.withdraw.quote@^1",
+          "inputs": {
+            "stakeAccount": "{inputs.stakeAccount}"
+          }
+        }
+      ],
+      "unranked": "The Stake program is the only route, and the amount is the balance of the stake account.",
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "stakeAccount",
+          "type": "address",
+          "labelKind": "stake.account"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "from": "{reads.quote.outputs.amount}"
+        }
+      ],
+      "outputs": [],
+      "display": "Withdraw stake {inputs.stakeAccount} and receive {inputs.amount} SOL",
+      "keywords": [
+        "claim unstaked",
+        "claim stake",
+        "close stake"
+      ],
+      "postConditions": [
+        {
+          "inflow": {
+            "to": "{inputs.owner}",
+            "mint": "11111111111111111111111111111111",
+            "min": "{inputs.amount}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "stakeAccount": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9",
+            "amount": "2.00228288"
+          },
+          "sentence": "Withdraw stake CSif…hTC9 and receive 2.00228288 SOL"
+        }
+      ]
+    },
+    "stake.withdraw.quote": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/stakeProgram.withdraw.quote": [
+            "1.0.0"
+          ]
+        }
+      },
+      "read": true,
+      "inputs": [
+        {
+          "name": "stakeAccount",
+          "type": "address",
+          "labelKind": "stake.account"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          }
+        }
+      ],
+      "display": "Balance of stake account {inputs.stakeAccount}",
+      "postConditions": []
     }
   }
 }

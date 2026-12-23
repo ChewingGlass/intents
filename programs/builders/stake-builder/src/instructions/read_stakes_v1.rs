@@ -10,6 +10,8 @@ use intents_builder::Build;
 use pinocchio::account::AccountView;
 use pinocchio::sysvars::clock::Clock;
 use pinocchio::sysvars::Sysvar;
+use solana_stake_interface::state::Delegation;
+use solana_stake_interface::sysvar::stake_history::StakeHistorySysvar;
 
 use crate::instructions::build_delegate_v1::{seed, stake_account_at, SEED_COUNT};
 use crate::refusal::{finish, Stop};
@@ -29,6 +31,9 @@ const ACTIVATION_EPOCH: usize = 164;
 const DEACTIVATION_EPOCH: usize = 172;
 /// The deactivation epoch of a stake that is not deactivating.
 const NOT_DEACTIVATING: u64 = u64::MAX;
+/// The first epoch of the current warmup and cooldown rate. The Stake program uses the rate for every
+/// epoch.
+const CURRENT_RATE_EPOCH: Option<u64> = Some(0);
 
 #[derive(Accounts)]
 pub struct ReadStakesV1 {
@@ -83,13 +88,32 @@ fn delegated(account: &AccountView, epoch: u64) -> Option<Delegated> {
     let data = data::<DelegatedStake>(account)?;
     let field = |offset: usize| data.get(offset..).and_then(<[u8]>::first_chunk::<8>).copied().map(u64::from_le_bytes);
     let voter = data.get(VOTER..).and_then(<[u8]>::first_chunk::<32>).copied()?;
-    let lamports = field(DELEGATED)?;
-
-    let status = match (field(DEACTIVATION_EPOCH)? == NOT_DEACTIVATING, field(ACTIVATION_EPOCH)? >= epoch) {
-        (false, _) => "deactivating",
-        (true, true) => "activating",
-        (true, false) => "active",
+    let delegation = Delegation {
+        voter_pubkey: voter.into(),
+        stake: field(DELEGATED)?,
+        activation_epoch: field(ACTIVATION_EPOCH)?,
+        deactivation_epoch: field(DEACTIVATION_EPOCH)?,
+        ..Delegation::default()
     };
 
-    Some(Delegated { account: *account.address(), voter, lamports, status })
+    Some(Delegated {
+        account: *account.address(),
+        voter,
+        lamports: delegation.stake,
+        status: status(&delegation, epoch),
+    })
+}
+
+/// The status of a delegation at `epoch`. The Stake program lets the owner withdraw the whole balance
+/// of an account only when it is `inactive`.
+fn status(delegation: &Delegation, epoch: u64) -> &'static str {
+    let history = StakeHistorySysvar(epoch);
+    let stake = delegation.stake_activating_and_deactivating_v2(epoch, &history, CURRENT_RATE_EPOCH);
+
+    match (delegation.deactivation_epoch == NOT_DEACTIVATING, stake.activating, stake.effective) {
+        (true, 0, _) => "active",
+        (true, _, _) => "activating",
+        (false, _, 0) => "inactive",
+        (false, _, _) => "deactivating",
+    }
 }

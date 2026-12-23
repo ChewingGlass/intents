@@ -3,29 +3,17 @@
 //! delegations. Each plan is sent, signed by the owner, with another wallet as the fee payer and the
 //! rent payer.
 
+mod support;
+
 use anchor_v2_testing::litesvm::LiteSVM;
-use anchor_v2_testing::{Keypair, Signer};
+use anchor_v2_testing::Signer;
 use solana_address::Address;
 
 use intents_builder::refusal::Refusal as _;
 use intents_planner::PlanError;
-use intents_program_testing::{fixture_program, load_fixture_accounts, prepare, read, send, Documents};
+use intents_program_testing::{prepare, send, Documents};
 use stake_builder::refusal::Refusal;
-use stake_builder::{seed, stake_account_at};
-
-const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../target/deploy/stake_builder.so");
-const FIXTURE_ACCOUNTS: &str = include_str!("../fixtures/accounts.json");
-const INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/stake/delegate.json");
-const IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/stakeProgram/delegate.json");
-const LIST_INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/stake/list.json");
-const LIST_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/stakeProgram/list.json");
-
-const STAKE: Address = Address::from_str_const("Stake11111111111111111111111111111111111111");
-const VOTE: Address = Address::from_str_const("CertusDeBmqN8ZawdkxK5kFGMwBXdudvWHYwtNgNhvLu");
-const SOL: u64 = 1_000_000_000;
-const AMOUNT: u64 = 2 * SOL;
+use support::{debug, delegate, documents, list, setup, stake_address, AMOUNT, IMPLEMENTATION, INTERFACE, SOL, VOTE};
 
 /// `StakeStateV2::Stake`, and the offsets of its fields.
 const STAKE_STATE_STAKE: u32 = 2;
@@ -34,61 +22,10 @@ const WITHDRAWER: usize = 44;
 const VOTER: usize = 124;
 const DELEGATED: usize = 156;
 
-struct Setup {
-    svm: LiteSVM,
-    fee_payer: Keypair,
-    owner: Keypair,
-}
-
-fn setup() -> Result<Setup, String> {
-    let mut svm = intents_program_testing::svm()?;
-    svm.add_program(stake_builder::id(), BUILDER_PROGRAM).map_err(debug)?;
-    svm.add_program(STAKE, &fixture_program(env!("CARGO_MANIFEST_DIR"), "stake.so")?).map_err(debug)?;
-    load_fixture_accounts(&mut svm, FIXTURE_ACCOUNTS)?;
-
-    let (fee_payer, owner) = (Keypair::new(), Keypair::new());
-
-    for wallet in [&fee_payer, &owner] {
-        svm.airdrop(&wallet.pubkey(), 5 * SOL).map_err(|failed| format!("{:?}", failed.err))?;
-    }
-
-    Ok(Setup { svm, fee_payer, owner })
-}
-
-fn documents(setup: &Setup, amount: u64) -> Result<Documents, String> {
-    let intent = format!(
-        r#"{{
-  "spec": "intents@1",
-  "kind": "intent",
-  "interface": "chewing.glass/stake.delegate@^2",
-  "implementation": "chewing.glass/stakeProgram.delegate@^2",
-  "inputs": {{ "owner": "{}", "validator": "{VOTE}", "amount": "{amount}" }}
-}}"#,
-        setup.owner.pubkey(),
-    );
-
-    Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &setup.fee_payer.pubkey()).map(Documents::built_only)
-}
-
-fn stake_address(owner: &Address, index: u8) -> Option<Address> {
-    let seed = seed(index);
-    let at = stake_account_at(owner, &seed).address().ok()?;
-
-    Some(Address::new_from_array(at.to_bytes()))
-}
-
 fn field<const N: usize>(svm: &LiteSVM, address: &Address, offset: usize) -> Option<[u8; N]> {
     let account = svm.get_account(address)?;
 
     account.data.get(offset..).and_then(|bytes| bytes.first_chunk::<N>()).copied()
-}
-
-fn delegate(setup: &mut Setup, amount: u64) -> Result<(), String> {
-    let plan = prepare(&setup.svm, &documents(setup, amount)?).map_err(debug)?;
-    send(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.owner]).map_err(debug)?;
-    setup.svm.expire_blockhash();
-
-    Ok(())
 }
 
 #[test]
@@ -175,18 +112,6 @@ fn a_zero_amount_is_refused() {
     assert_eq!(result.err(), Some(expected));
 }
 
-/// The outputs of `stakeProgram.list` for the owner.
-fn list(setup: &Setup) -> Result<Vec<u8>, String> {
-    let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/stake.list@^1",
-  "implementation": "chewing.glass/stakeProgram.list@^1", "inputs": {{ "owner": "{}" }} }}"#,
-        setup.owner.pubkey(),
-    );
-    let documents = Documents::compile(&[LIST_INTERFACE], &[LIST_IMPLEMENTATION], &intent, &setup.fee_payer.pubkey())?;
-
-    Ok(read(&setup.svm, &documents)?.result.outputs)
-}
-
 /// The list holds each delegation at its seed: the account, the vote account, the lamports, and
 /// the status, which is `activating` in the epoch of the delegation.
 #[test]
@@ -219,8 +144,4 @@ fn an_owner_with_no_stake_lists_nothing() {
     let setup = setup().unwrap();
 
     assert_eq!(list(&setup).unwrap(), [0u8; 16]);
-}
-
-fn debug(error: impl core::fmt::Debug) -> String {
-    format!("{error:?}")
 }

@@ -1,0 +1,33 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/stakeProgram.withdraw.quote",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "annotations": {
+    "balance": "The balance holds the stake, the rent reserve and all lamports that others sent to the account. SOL that arrives between the read and the withdrawal makes the Stake program refuse the withdrawal."
+  },
+  "implements": "chewing.glass/stake.withdraw.quote@^1",
+  "applies": [
+    {
+      "account": "{inputs.stakeAccount}",
+      "owner": "Stake11111111111111111111111111111111111111",
+      "message": "this address is not a stake account"
+    }
+  ],
+  "message": "stake account {inputs.stakeAccount} holds {outputs.amount} SOL",
+  "recipe": {
+    "kind": "read",
+    "accounts": [
+      {
+        "name": "stakeAccount",
+        "address": "{inputs.stakeAccount}"
+      }
+    ],
+    "outputs": {
+      "amount": {
+        "lamports": "{accounts.stakeAccount}"
+      }
+    }
+  }
+}

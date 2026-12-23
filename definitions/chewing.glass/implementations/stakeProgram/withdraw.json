@@ -1,0 +1,69 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/stakeProgram.withdraw",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "annotations": {
+    "close": "The Stake program closes an account that a withdrawal empties, so a later stakeProgram.delegate can use its seed again. It refuses the whole balance of an account that has active stake or a lockup in force."
+  },
+  "implements": "chewing.glass/stake.withdraw@^1",
+  "reads": {
+    "quote": "chewing.glass/stakeProgram.withdraw.quote@^1"
+  },
+  "applies": [
+    {
+      "account": "{inputs.stakeAccount}",
+      "owner": "Stake11111111111111111111111111111111111111",
+      "message": "this address is not a stake account"
+    }
+  ],
+  "message": "withdraw {inputs.amount} SOL from stake account {inputs.stakeAccount} to {inputs.owner}, its withdrawer",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "stakeAccount",
+        "address": "{inputs.stakeAccount}",
+        "writable": true
+      },
+      {
+        "name": "recipient",
+        "address": "{inputs.owner}",
+        "writable": true
+      },
+      {
+        "name": "owner",
+        "address": "{inputs.owner}",
+        "signer": true
+      }
+    ],
+    "instructions": [
+      {
+        "program": "Stake11111111111111111111111111111111111111",
+        "accounts": [
+          "stakeAccount",
+          "recipient",
+          "owner"
+        ],
+        "data": [
+          {
+            "value": "04000000",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.amount}",
+            "encoding": "u64le"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "Stake11111111111111111111111111111111111111"
+      ]
+    }
+  ]
+}

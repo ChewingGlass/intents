@@ -1,0 +1,35 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "chewing.glass/stake.withdraw.quote",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/stakeProgram.withdraw.quote": [
+        "1.0.0"
+      ]
+    }
+  },
+  "read": true,
+  "inputs": [
+    {
+      "name": "stakeAccount",
+      "type": "address",
+      "labelKind": "stake.account"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "amount",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "11111111111111111111111111111111"
+        }
+      }
+    }
+  ],
+  "display": "Balance of stake account {inputs.stakeAccount}",
+  "postConditions": []
+}
