@@ -320,9 +320,29 @@ fn failed(message: impl ToString) -> ServiceError {
 /// A JSON-RPC error of Kora, without the JSON around its message.
 fn rpc_refusal(error: &Value) -> ServiceError {
     match error.get("message").and_then(Value::as_str) {
-        Some(message) => failed(format!("The relay refused the transaction: {message}")),
+        Some(message) => {
+            let reason = policy_reason(message).unwrap_or_else(|| message.to_owned());
+
+            failed(format!("The relay refused the transaction: {reason}"))
+        }
         None => failed("The relay refused the transaction and gave no reason."),
     }
+}
+
+/// The two rules of Kora for Token-2022 mints that a valid plan can break, in plain words. Kora
+/// reads each mint from the chain, so it does not find one that the same transaction creates.
+fn policy_reason(message: &str) -> Option<String> {
+    if let Some((_, mint)) = message.split_once("Mutable transfer-hook authority found on mint account ") {
+        return Some(format!(
+            "the issuer of the token {mint} can add a program to its transfers later, and the relay does not pay for such a token."
+        ));
+    }
+
+    let account = message.strip_prefix("Account ")?.strip_suffix(" not found")?;
+
+    Some(format!(
+        "it uses the account {account}, which does not exist yet. The relay cannot check a token that the same transaction creates."
+    ))
 }
 
 /// Whether Kora refused a transaction because its node does not know the blockhash.
@@ -495,6 +515,20 @@ mod tests {
             "The relay refused the transaction: Invalid transaction: Transaction simulation failed: Error processing Instruction 1: custom program error: 0x1777"
         );
         assert_eq!(rpc_refusal(&json!({ "code": 1 })).message, "The relay refused the transaction and gave no reason.");
+    }
+
+    #[test]
+    fn a_token_rule_of_kora_gets_plain_words() {
+        let refused = |message: &str| rpc_refusal(&json!({ "message": message })).message;
+
+        assert_eq!(
+            refused("Validation error: Mutable transfer-hook authority found on mint account Mint1"),
+            "The relay refused the transaction: the issuer of the token Mint1 can add a program to its transfers later, and the relay does not pay for such a token."
+        );
+        assert_eq!(
+            refused("Account Mint2 not found"),
+            "The relay refused the transaction: it uses the account Mint2, which does not exist yet. The relay cannot check a token that the same transaction creates."
+        );
     }
 
     #[test]
