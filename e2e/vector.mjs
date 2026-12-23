@@ -11,7 +11,8 @@
 // The ML-DSA-44 owner holds its signature inline in Verify, and a text that is too large for that
 // goes through a signature buffer. A large flow goes with the fee payer. The ML-DSA-44 owner mints a
 // Token-2022 token with a generated key through Kora, inline and, with a long URI, through a buffer
-// that the page's own payer writes. Each owner then cancels its unsent texts, once
+// that the page's own payer writes. On a surfnet it also launches a pump.fun coin and sends PYUSD through
+// Kora. Both move a mint whose transfer hook can change. Each owner then cancels its unsent texts, once
 // through Kora with the relay fee paid from the vault and once with an external fee payer. A text
 // that the owner signed before a cancel fails. A wallet's system wallet is the member of a multisig
 // that proposes a Token-2022 send from a vault with no SOL and executes it, and a SOL send.
@@ -95,6 +96,8 @@ const GUARD_CAP_LAMPORTS = "5000000";
 const SCOPE_RENT_CAP = "4000000";
 const SCOPE_DEFAULT_RULES = ["org:solana.org", "org:chewing.glass"];
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const PYUSD = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo";
+const LAUNCH_LAMPORTS = "10000000";
 const MULTISIG_CREATOR_FUNDS = 100_000_000;
 const MEMBER_FUNDS = 60_000_000;
 const VAULT_FUNDS = 5_000_000;
@@ -699,6 +702,10 @@ async function mlDsaWallet(payer) {
   console.log(`ML-DSA-44 relayed buffered flow of six sends: ${await relayedBufferedFlow({ owner, payer, wallet: created })}`);
   console.log(`ML-DSA-44 mint with a generated key through Kora: ${await mlDsaMint({ owner, payer, wallet: created })}`);
   console.log(`ML-DSA-44 large mint through Kora with a buffer: ${await bufferedMint({ owner, payer, wallet: created })}`);
+  if (!DEVNET) {
+    console.log(`ML-DSA-44 pump.fun launch through Kora: ${await relayedLaunch({ owner, payer, wallet: created })}`);
+    console.log(`ML-DSA-44 PYUSD send through Kora: ${await relayedPyusdSend({ owner, payer, wallet: created })}`);
+  }
 
   const unsent = await unsentTransfer(owner, payer, created);
   console.log(
@@ -885,6 +892,63 @@ async function mlDsaMint({ owner, payer, wallet }) {
   const landed = await relayedMlDsaFlow({ verifier, owner, payer, wallet, plan, newKeys: [mint] });
   const account = await rpc("getAccountInfo", [mint.address, { encoding: "base64", commitment: "confirmed" }]);
   expect(account.value?.owner === TOKEN_2022, "the new mint exists and Token-2022 owns it");
+
+  return landed;
+}
+
+/// Launches a pump.fun coin through Kora. The program creates the mint in the transaction, so Kora
+/// cannot read the mint before the send.
+async function relayedLaunch({ owner, payer, wallet }) {
+  const mint = await GeneratedKey.generate();
+  const verifier = await Verifier.load(
+    readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
+  );
+  const quote = await call(SERVICE, "/v1/read", {
+    interface: "chewing.glass/token.launch.quote@^1",
+    implementation: "chewing.glass/pumpFun.curve.launch.quote@^1",
+    inputs: { quote: SYSTEM, amount: LAUNCH_LAMPORTS },
+  });
+  const launch = {
+    interface: "chewing.glass/token.launch@^1",
+    implementation: "chewing.glass/pumpFun.curve.launch@^1",
+    inputs: {
+      creator: wallet.systemWallet,
+      mint: mint.address,
+      name: "Glass Coin",
+      symbol: "GLS",
+      uri: "https://example.com/glass.json",
+      quote: SYSTEM,
+      amount: LAUNCH_LAMPORTS,
+      minTokens: quote.outputs.minTokens,
+    },
+  };
+  const plan = { spec: "intents@1", kind: "plan", intents: [launch] };
+
+  const landed = await relayedMlDsaFlow({ verifier, owner, payer, wallet, plan, newKeys: [mint] });
+  expect(
+    (await tokenBalance(wallet.systemWallet, mint.address)) >= BigInt(quote.outputs.minTokens),
+    "the wallet holds at least the quoted amount of the launched coin"
+  );
+
+  return landed;
+}
+
+/// Sends PYUSD through Kora. Its mint has a transfer hook authority, which can change the hook.
+async function relayedPyusdSend({ owner, payer, wallet }) {
+  const to = (await textSigner()).address;
+  const verifier = await Verifier.load(
+    readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
+  );
+  await rpc("surfnet_setTokenAccount", [wallet.systemWallet, PYUSD, { amount: 5_000_000 }, TOKEN_2022]);
+  const send = {
+    interface: "chewing.glass/token.transfer@^1",
+    implementation: "chewing.glass/token2022.transfer.withTransferFee@^1",
+    inputs: { from: wallet.systemWallet, to, mint: PYUSD, amount: "1000000" },
+  };
+  const plan = { spec: "intents@1", kind: "plan", intents: [send] };
+
+  const landed = await relayedMlDsaFlow({ verifier, owner, payer, wallet, plan, newKeys: [] });
+  expect((await tokenBalance(to, PYUSD)) === 1_000_000n, "the recipient holds 1 PYUSD");
 
   return landed;
 }

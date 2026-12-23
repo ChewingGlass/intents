@@ -27,8 +27,8 @@
 # builds Kora. The verifiers must be built without the `devnet` feature, as `--build` does.
 #
 # E2E_KORA names Kora. The default is `target/kora-bin/kora`, else the main worktree's when it holds
-# the revision that `build-kora.mjs` pins. Each namespace mounts its own `target/playground`, so two
-# runs never share a wallet.
+# the revision and the patches that `build-kora.mjs` applies. Each namespace mounts its own
+# `target/playground`, so two runs never share a wallet.
 #
 # Each run reads the mainnet accounts that the last run cloned in a few batched calls at its
 # start. Their addresses live in `target/e2e-cache` (E2E_CACHE). Delete the folder to start over.
@@ -49,14 +49,17 @@ SOLANA_BIN="${SHIP_SOLANA_BIN:-$HOME/.local/share/solana/install/releases/$(<"$R
 export PATH="$SOLANA_BIN:$PATH"
 
 # A new worktree has no Kora, which takes minutes to build. The main worktree's Kora serves when it
-# holds the pinned revision.
+# holds the pinned revision and the same patches.
 default_kora() {
-  local main revision
+  local main patches revision source
   main=$(git -C "$ROOT" worktree list --porcelain | sed -n '1s/^worktree //p')
   revision=$(sed -n 's/^const REVISION = "\([0-9a-f]*\)";$/\1/p' "$ROOT/programs/tools/build-kora.mjs")
+  patches=$(cat "$ROOT"/programs/tools/kora-*.patch | sha256sum | cut -d" " -f1)
+  source=$main/target/kora-bin/source.json
 
   if [[ ! -x $OWN_KORA && -x $main/target/kora-bin/kora ]] \
-    && grep -q "\"revision\": \"$revision\"" "$main/target/kora-bin/source.json" 2> /dev/null; then
+    && grep -q "\"revision\": \"$revision\"" "$source" 2> /dev/null \
+    && grep -q "\"patchesSha256\": \"$patches\"" "$source"; then
     echo "$main/target/kora-bin/kora"
   else
     echo "$OWN_KORA"

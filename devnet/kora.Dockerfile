@@ -25,12 +25,13 @@ RUN git init -q . \
     && git checkout -q FETCH_HEAD \
     && test "$(git rev-parse HEAD)" = "$KORA_REVISION"
 
-COPY programs/tools/kora-prefund.patch /tmp/kora-prefund.patch
-RUN git apply /tmp/kora-prefund.patch
+COPY programs/tools/kora-prefund.patch programs/tools/kora-transfer-hook.patch /tmp/
+RUN git apply /tmp/kora-prefund.patch /tmp/kora-transfer-hook.patch
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/kora/target \
-    cargo test --locked -p kora-lib --lib reconstruct_create_account_allow_prefund \
+    cargo test --locked -p kora-lib --lib -- \
+        reconstruct_create_account_allow_prefund mutable_transfer_hook transfer_without_fee_payer \
     && cargo build --release --locked -p kora-cli \
     && cp target/release/kora /usr/local/bin/
 

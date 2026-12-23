@@ -19,7 +19,9 @@ const ROOT = new URL("../..", import.meta.url).pathname;
 const TARGET = `${ROOT}/target`;
 const CACHE = `${TARGET}/kora`;
 const BIN = `${TARGET}/kora-bin`;
-const PATCH = `${ROOT}/programs/tools/kora-prefund.patch`;
+const PATCHES = ["kora-prefund.patch", "kora-transfer-hook.patch"].map(
+  (name) => `${ROOT}/programs/tools/${name}`,
+);
 
 function run(binary, args, cwd = ROOT, env = process.env) {
   execFileSync(binary, args, { cwd, env, stdio: "inherit" });
@@ -73,7 +75,7 @@ try {
   run("git", ["-C", CACHE, "archive", "--format=tar", `--output=${archive}`, REVISION]);
   run("tar", ["-xf", archive, "-C", source]);
   const gitEnv = { ...process.env, GIT_CEILING_DIRECTORIES: work };
-  run("git", ["apply", "--no-index", PATCH], source, gitEnv);
+  run("git", ["apply", "--no-index", ...PATCHES], source, gitEnv);
 
   const digest = createHash("sha256");
   updateDigest(digest, source);
@@ -89,12 +91,24 @@ try {
     "-p",
     "kora-lib",
     "--lib",
+    "--",
     "reconstruct_create_account_allow_prefund",
+    "mutable_transfer_hook",
+    "transfer_without_fee_payer",
   ]);
   cargo(["build", "--locked", "-p", "kora-cli"]);
 
   mkdirSync(BIN, { recursive: true });
-  const provenance = { revision: REVISION, sourceSha256 };
+  // `e2e/run-all.sh` computes the same digest with `cat` and `sha256sum`.
+  const patches = createHash("sha256");
+  for (const patch of PATCHES) {
+    patches.update(readFileSync(patch));
+  }
+  const provenance = {
+    revision: REVISION,
+    patchesSha256: patches.digest("hex"),
+    sourceSha256,
+  };
   writeFileSync(`${work}/source.json`, `${JSON.stringify(provenance, null, 2)}\n`);
   renameSync(`${work}/build/debug/kora`, `${BIN}/kora`);
   renameSync(`${work}/source.json`, `${BIN}/source.json`);

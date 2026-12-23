@@ -1,0 +1,129 @@
+diff --git a/crates/lib/src/fee/fee.rs b/crates/lib/src/fee/fee.rs
+index e35ab76..844c74c 100644
+--- a/crates/lib/src/fee/fee.rs
++++ b/crates/lib/src/fee/fee.rs
+@@ -218,6 +218,7 @@ impl FeeConfigUtil {
+             config,
+             transaction,
+             rpc_client,
++            fee_payer,
+             transfer_hook_validation_flow,
+         )
+         .await?;
+@@ -429,7 +430,7 @@ mod tests {
+     use solana_sdk::{
+         account::Account,
+         hash::Hash,
+-        instruction::Instruction,
++        instruction::{AccountMeta, Instruction},
+         pubkey::Pubkey,
+         signature::{Keypair, Signer},
+     };
+@@ -778,6 +779,54 @@ mod tests {
+         }
+     }
+ 
++    /// Estimates a transfer of `mint` by another owner, with `extra_accounts` after the owner. The
++    /// RPC serves `rpc_accounts` only.
++    async fn estimate_free_fee_of_another_owner(
++        fee_payer: &Pubkey,
++        mint: &Pubkey,
++        extra_accounts: &[Pubkey],
++        rpc_accounts: Vec<&Account>,
++    ) -> Result<TotalFeeCalculation, KoraError> {
++        let mut transfer_ix = token2022_transfer_checked(&Pubkey::new_unique(), mint);
++        transfer_ix.accounts.extend(
++            extra_accounts.iter().map(|account| AccountMeta::new_readonly(*account, false)),
++        );
++
++        estimate_free_fee_with_allow_all_hook_policy(&[], &[transfer_ix], fee_payer, rpc_accounts)
++            .await
++    }
++
++    #[tokio::test]
++    async fn test_estimate_kora_fee_free_skips_mint_of_transfer_without_fee_payer() {
++        let result = estimate_free_fee_of_another_owner(
++            &Pubkey::new_unique(),
++            &Pubkey::new_unique(),
++            &[Pubkey::new_unique()],
++            vec![],
++        )
++        .await;
++
++        assert!(result.is_ok(), "a transfer without the fee payer needs no mint: {result:?}");
++    }
++
++    #[tokio::test]
++    async fn test_estimate_kora_fee_free_rejects_mutable_transfer_hook_that_receives_fee_payer() {
++        let fee_payer = Pubkey::new_unique();
++        let mint = Pubkey::new_unique();
++        let mint_account = mutable_transfer_hook_mint_account();
++
++        let result = estimate_free_fee_of_another_owner(
++            &fee_payer,
++            &mint,
++            &[Pubkey::new_unique(), fee_payer],
++            vec![&mint_account],
++        )
++        .await;
++
++        let msg = result.expect_err("a hook that receives the fee payer must be rejected");
++        assert!(msg.to_string().contains("Mutable transfer-hook authority found"));
++    }
++
+     #[tokio::test]
+     async fn test_estimate_kora_fee_free_allow_all_allows_unlisted_mint_without_transfer_hook() {
+         let owner = Pubkey::new_unique();
+diff --git a/crates/lib/src/token/token/transfer_hook.rs b/crates/lib/src/token/token/transfer_hook.rs
+index d778541..3ce7906 100644
+--- a/crates/lib/src/token/token/transfer_hook.rs
++++ b/crates/lib/src/token/token/transfer_hook.rs
+@@ -49,14 +49,16 @@ impl TokenUtil {
+         Ok(())
+     }
+ 
+-    /// Validate that every Token2022 transfer in the transaction uses a mint with immutable
+-    /// transfer-hook authority (or no transfer-hook extension). Mints in `allowed_tokens` are
++    /// Validate that every Token2022 transfer that names the fee payer uses a mint with immutable
++    /// transfer-hook authority (or no transfer-hook extension). A hook receives only the accounts
++    /// of its transfer, so it cannot use a fee payer that the transfer does not name. Mints in `allowed_tokens` are
+     /// exempt when `transfer_hook_policy` permits mutable authorities on this flow; every other
+     /// mint must have an immutable authority under any policy.
+     pub async fn validate_token2022_transfer_hooks_in_transaction(
+         config: &Config,
+         transaction_resolved: &mut VersionedTransactionResolved,
+         rpc_client: &RpcClient,
++        fee_payer: &Pubkey,
+         validation_flow: TransferHookValidationFlow,
+     ) -> Result<(), KoraError> {
+         let exempt_mints = if Self::should_reject_mutable_transfer_hook(config, validation_flow) {
+@@ -76,13 +78,27 @@ impl TokenUtil {
+ 
+         for transfer in token_transfers {
+             let ParsedSPLInstructionData::SplTokenTransfer {
+-                source_address, mint, is_2022, ..
++                owner,
++                multisig_signers,
++                mint,
++                source_address,
++                destination_address,
++                is_2022,
++                ..
+             } = transfer
+             else {
+                 continue;
+             };
+ 
+-            if !is_2022 {
++            // The parser puts every account after the owner in `multisig_signers`, so the hook's
++            // extra accounts are there too.
++            let names_fee_payer = [owner, source_address, destination_address]
++                .iter()
++                .chain(&mint)
++                .chain(&multisig_signers)
++                .any(|account| account == fee_payer);
++
++            if !is_2022 || !names_fee_payer {
+                 continue;
+             }
+ 
