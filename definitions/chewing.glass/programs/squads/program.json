@@ -1228,7 +1228,10 @@
           }
         }
       },
-      "implements": "chewing.glass/multisig.execute@^3",
+      "implements": "chewing.glass/multisig.execute@^4",
+      "reads": {
+        "stored": "chewing.glass/squads.v4.storedIntent@^3"
+      },
       "applies": [
         {
           "account": "{inputs.multisig}",
@@ -1243,12 +1246,40 @@
           "message": "the transaction is not a Squads v4 vault transaction"
         }
       ],
-      "message": "execute tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}",
+      "message": "execute tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {outputs.expiresAt}][, rent cap {outputs.rentCap} lamports]{outputs.transaction}",
       "postConditions": [
         {
           "invokesOnly": [
             "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
           ]
+        }
+      ],
+      "names": [
+        {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "vault",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "00",
+                  "encoding": "hex"
+                }
+              ]
+            }
+          },
+          "label": "multisig vault 0"
         }
       ]
     },
@@ -1317,9 +1348,10 @@
           }
         }
       },
-      "implements": "chewing.glass/multisig.executeBatch@^1.1",
+      "implements": "chewing.glass/multisig.executeBatch@^2",
       "reads": {
-        "batch": "chewing.glass/squads.v4.batch@^2"
+        "batch": "chewing.glass/squads.v4.batch@^2",
+        "part": "chewing.glass/squads.v4.batch.part@^1"
       },
       "applies": [
         {
@@ -1335,12 +1367,40 @@
           "message": "the transaction is not a Squads v4 batch"
         }
       ],
-      "message": "execute tx {inputs.transactionNumber} of batch {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}",
+      "message": "execute tx {inputs.transactionNumber} of batch {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {outputs.expiresAt}][, rent cap {outputs.rentCap} lamports]{outputs.transactions}",
       "postConditions": [
         {
           "invokesOnly": [
             "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
           ]
+        }
+      ],
+      "names": [
+        {
+          "address": {
+            "pda": {
+              "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "seeds": [
+                {
+                  "value": "multisig",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.multisig}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "vault",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "00",
+                  "encoding": "hex"
+                }
+              ]
+            }
+          },
+          "label": "multisig vault 0"
         }
       ]
     },

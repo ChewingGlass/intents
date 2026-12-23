@@ -1,11 +1,12 @@
 //! A stored message that names a signer other than the vault. Squads takes that signature from the
 //! transaction that executes the message, and passes it on to the calls that the message holds. The
-//! text of an execution shows only the index, so the builder refuses such a message.
+//! approvals do not bind that signature, so the builder refuses such a message.
 
 use anchor_v2_testing::{Keypair, Signer};
 use intents_message::MessageKey;
 use intents_spec::AccountRole;
 use intents_squads::ALL_PERMISSIONS;
+use registry::RegistryError;
 
 use super::batch::{Action, BATCH};
 use super::batch_attacks::open_batch;
@@ -46,7 +47,7 @@ impl Stored {
     fn execution(self, setup: &Setup, fee_payer: &Address) -> Result<Plan, Failure> {
         match self {
             Self::Transaction => vote_plan(setup, Vote::Execute, NEXT_INDEX, fee_payer),
-            Self::InBatch => Action::execute(1).plan(setup, fee_payer),
+            Self::InBatch => Action::execute(setup, 1)?.plan(setup, fee_payer),
         }
     }
 
@@ -138,8 +139,8 @@ fn an_execution_that_takes_the_signature_of_the_member_or_the_fee_payer_is_refus
 }
 
 /// The planned message pays the member from the vault. Then the stored message names the member as a
-/// second signer and reverses the transfer. The execution names the same accounts, so only the builder
-/// that the check runs refuses it.
+/// second signer and reverses the transfer. The execution names the same accounts, and the builder that
+/// the check runs refuses it.
 #[test]
 fn the_check_of_a_vector_execution_refuses_the_signature_of_the_member() {
     for stored in Stored::ALL {
@@ -168,17 +169,20 @@ fn the_check_of_a_vector_execution_refuses_the_signature_of_the_member() {
     }
 }
 
-/// The multisig approved the message, and it takes only the vault's signature.
+/// The multisig approved the message, and it takes only the vault's signature. No text of a Vector
+/// account states an unchecked message, so another member executes it.
 #[test]
-fn a_vector_member_executes_an_approved_message_of_another_form() {
+fn a_vector_member_executes_no_approved_message_of_another_form() {
     for stored in Stored::ALL {
         let mut member = Member::new(Scoping::Open).unwrap();
         let message = raw_transfer(&member.squads.vault, &member.squads.to);
         stored.approved(&mut member.squads, &message).unwrap();
         let fee_payer = member.payer().pubkey();
         let plan = stored.execution(&member.squads, &fee_payer).unwrap();
+        assert!(member.text(&plan).unwrap().contains(NOT_CHECKED), "{stored:?}");
 
-        member.land(&plan).unwrap();
-        assert_eq!(member.transferred(), TAKEN, "{stored:?}");
+        let refused = member.land(&plan).unwrap_err();
+        assert!(refused.is(RegistryError::UncheckedOutput), "{stored:?}: {refused}");
+        assert_eq!(member.transferred(), 0, "{stored:?}");
     }
 }

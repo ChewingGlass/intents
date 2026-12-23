@@ -4,13 +4,14 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_builder::Build;
+use intents_builder::{Build, Meta};
 use intents_engine::StoredCall;
 use intents_spec::invocation::nested_call::StoredExecute;
 use intents_spec::{Address, REGISTRY_PROGRAM};
 
 use crate::message::{LoadedInstruction, LoadedMessage};
 use crate::refusal::{Refusal, Stop};
+use crate::squads::SquadsSigners;
 
 /// The `expires_at` of a stored `execute` that never expires.
 pub const NO_EXPIRY: u64 = u64::MAX;
@@ -65,6 +66,7 @@ impl<'d> VaultExecute<'d> {
 /// A stored message, and the `execute` that is all it holds. A message of another form has none.
 pub struct StoredForm<'d> {
     message: &'d [u8],
+    loaded: LoadedMessage<'d>,
     pub execute: Option<VaultExecute<'d>>,
 }
 
@@ -81,7 +83,9 @@ impl<'d> StoredForm<'d> {
             .iter()
             .zip(loaded)
             .map(|(message, loaded)| {
-                Ok(Self { message, execute: VaultExecute::stored(&loaded.instructions()?, vault) })
+                let execute = VaultExecute::stored(&loaded.instructions()?, vault);
+
+                Ok(Self { message, loaded, execute })
             })
             .collect()
     }
@@ -92,6 +96,11 @@ impl<'d> StoredForm<'d> {
             Some(execute) => StoredCall::Execute(execute.data).output(),
             None => StoredCall::Unchecked(self.message).output(),
         }
+    }
+
+    /// The accounts that Squads needs to execute the message.
+    pub fn execute_metas(&self, signers: &SquadsSigners) -> core::result::Result<Vec<Meta>, Refusal> {
+        self.loaded.execute_metas(signers)
     }
 }
 

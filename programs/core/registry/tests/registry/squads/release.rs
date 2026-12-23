@@ -106,10 +106,10 @@ fn a_vector_member_proposes_a_release_that_its_owner_read() {
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 }
 
-/// The owner reads the release in the approval. A vote with the verify record's text fits a v1
-/// transaction.
+/// The owner reads the release in the approval and in the execution. A vote with the verify record's
+/// text fits a v1 transaction.
 #[test]
-fn a_vector_member_approves_a_release_that_its_owner_read_and_executes_it() {
+fn a_vector_member_approves_and_executes_a_release_that_its_owner_read() {
     let mut member = Member::with_permissions(Scoping::Open, INITIATE | VOTE | EXECUTE).unwrap();
     let intents = release_setup(&mut member.squads).unwrap();
     let fee_payer = member.payer().pubkey();
@@ -120,7 +120,7 @@ fn a_vector_member_approves_a_release_that_its_owner_read_and_executes_it() {
     for vote in [Vote::Approve, Vote::Execute] {
         let plan = vote_plan(&member.squads, vote, NEXT_INDEX, &fee_payer).unwrap();
         let text = member.text(&plan).unwrap();
-        assert_eq!(text.contains(&release_text(&member.squads, &intents)), matches!(vote, Vote::Approve), "{text}");
+        assert!(text.contains(&release_text(&member.squads, &intents)) && Setup::fits_a_ledger(&text), "{text}");
 
         let instructions = member.signed(&plan).unwrap();
         let size = crate::vector::sizes(&member.payer(), &instructions).unwrap().transaction;

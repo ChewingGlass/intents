@@ -20,6 +20,7 @@ use crate::vector::scope::entry;
 const TRANSFER: &str = "interface:chewing.glass/token.transfer@^1";
 const APPROVE: &str = "interface:chewing.glass/multisig.approve@^2";
 const PROPOSE: &str = "interface:chewing.glass/multisig.propose@^1";
+const EXECUTION: &str = "interface:chewing.glass/multisig.execute@^4";
 
 /// The exact entry of a definition: `impl:<id>@<version>`.
 fn exact(definition: &str) -> String {
@@ -195,6 +196,22 @@ fn a_scoped_member_refuses_an_out_of_scope_stored_intent() {
     let failed = member.land(&vote).unwrap_err();
     assert!(failed.is(RegistryError::OutOfScope), "{failed}");
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
+}
+
+/// The execution runs outside `execute`, and its check reads the scope for the stored intent too.
+#[test]
+fn a_scoped_member_refuses_to_execute_an_out_of_scope_stored_intent() {
+    let mut member = scoped(INITIATE | VOTE | EXECUTE, &[PROPOSE, APPROVE, EXECUTION, TRANSFER]).unwrap();
+    member.propose(NEXT_INDEX).unwrap();
+    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    member.narrow_scope(&[TRANSFER]).unwrap();
+
+    let failed = member.vote(Vote::Execute, NEXT_INDEX).unwrap_err();
+    assert!(failed.is(RegistryError::OutOfScope), "{failed}");
+
+    member.widen_scope(vec![entry(TRANSFER, vec![])]).unwrap();
+    member.vote(Vote::Execute, NEXT_INDEX).unwrap();
+    assert_eq!(member.transferred(), SOL);
 }
 
 /// The setup's first transaction holds a raw instruction and no `execute`. A Vector check

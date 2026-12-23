@@ -370,7 +370,7 @@ impl Vote {
     fn range(self) -> &'static str {
         match self {
             Self::Approve => "^2",
-            Self::Execute => "^3",
+            Self::Execute => "^4",
         }
     }
 }
@@ -503,13 +503,10 @@ fn vote_documents(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) ->
     compile(&setup.organization, vote.interface(), vote.implementation(), &intent, fee_payer)
 }
 
-/// The plan of `vote` on the transaction at `index`. The text of an approval shows the stored `execute`.
+/// The plan of `vote` on the transaction at `index`. Its text shows the stored `execute`.
 fn vote_plan(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, vote, index, fee_payer)?;
-    let stored = match vote {
-        Vote::Approve => checked::stored_read(setup, index)?.map(|stored| stored.execute),
-        Vote::Execute => None,
-    };
+    let stored = checked::stored_read(setup, index)?.map(|stored| stored.execute);
 
     prepare_for_voter(setup, &documents, stored.as_slice())
 }

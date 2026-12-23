@@ -175,8 +175,8 @@ fn an_unchecked_transaction_in_a_batch_is_shown_and_a_vector_vote_fails() {
     assert_eq!(proposal_status(&setup, BATCH), Some(APPROVED));
 }
 
-/// The second transaction expires. No vote covers the batch after that, and the `execute` that the
-/// registry runs refuses it when a member executes a plan from before the expiry.
+/// The second transaction expires. No vote covers the batch after that. The builder refuses to plan
+/// the execution, and the registry refuses a plan from before the expiry.
 #[test]
 fn an_expired_transaction_stops_a_vote_and_its_execution() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
@@ -198,7 +198,7 @@ fn an_expired_transaction_stops_a_vote_and_its_execution() {
     set_unix_time(&mut setup, expires_at + 1);
 
     let refused = second.plan(&setup, &member.pubkey()).unwrap_err();
-    assert!(refused.is(RegistryError::IntentExpired), "{refused}");
+    assert!(refused.to_string().contains("expired"), "{refused}");
     let failed = send_plan(&mut setup.svm, &planned, &[&member]).unwrap_err();
     assert!(failed.is(RegistryError::IntentExpired) && failed_in(&failed, &registry::ID), "{failed}");
     assert_eq!(lamports(&setup.svm, &setup.to), SOL);
@@ -228,7 +228,7 @@ fn a_batch_executes_only_in_order_and_each_transaction_once() {
     open_batch(&mut setup, &messages).unwrap();
     let approve = Action::approve(&setup).unwrap();
     land(&mut setup, &member, &approve).unwrap();
-    let [first, second] = [1, 2].map(Action::execute);
+    let [first, second] = [1, 2].map(|number| Action::execute(&setup, number).unwrap());
 
     let early = second.plan(&setup, &member.pubkey()).unwrap_err();
     assert!(early.to_string().contains("notNextNumber"), "{early}");
@@ -242,7 +242,7 @@ fn a_batch_executes_only_in_order_and_each_transaction_once() {
 
     land(&mut setup, &member, &second).unwrap();
     assert_eq!(lamports(&setup.svm, &setup.to), 3 * SOL);
-    let done = Action::execute(3).plan(&setup, &member.pubkey()).unwrap_err();
+    let done = second.plan(&setup, &member.pubkey()).unwrap_err();
     assert!(done.to_string().contains("notApproved"), "{done}");
 }
 

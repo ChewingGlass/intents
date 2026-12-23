@@ -2,10 +2,13 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.execute",
-  "version": "3.0.1",
+  "version": "4.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/multisig.execute@^3",
+  "implements": "chewing.glass/multisig.execute@^4",
   "runs": "direct",
+  "reads": {
+    "stored": "chewing.glass/squads.v4.storedIntent@^3"
+  },
   "applies": [
     {
       "account": "{inputs.multisig}",
@@ -20,7 +23,7 @@
       "message": "the transaction is not a Squads v4 vault transaction"
     }
   ],
-  "message": "execute tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}",
+  "message": "execute tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {outputs.expiresAt}][, rent cap {outputs.rentCap} lamports]{outputs.transaction}",
   "recipe": {
     "kind": "program",
     "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
@@ -110,6 +113,34 @@
       "invokesOnly": [
         "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
       ]
+    }
+  ],
+  "names": [
+    {
+      "address": {
+        "pda": {
+          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "seeds": [
+            {
+              "value": "multisig",
+              "encoding": "utf8"
+            },
+            {
+              "value": "{inputs.multisig}",
+              "encoding": "address"
+            },
+            {
+              "value": "vault",
+              "encoding": "utf8"
+            },
+            {
+              "value": "00",
+              "encoding": "hex"
+            }
+          ]
+        }
+      },
+      "label": "multisig vault 0"
     }
   ]
 }

@@ -1,10 +1,10 @@
 //! `check_direct_v1`: a verifier passes the calls of a direct op, which the caller runs itself with
 //! its own authority, and the registry checks that they are what the implementation builds and
 //! renders their text. A direct op never runs through `execute`, because its calls re-enter the
-//! program that calls the check, such as Squads execute or a Vector account op. A direct op names no
-//! nested call. The check writes no account, sets no return data and checks no signature. No guard
-//! hook runs, so a guarded scope refuses a call that writes an account of the principal, and it
-//! refuses a relay fee, which always writes the authority.
+//! program that calls the check, such as Squads execute or a Vector account op. The check writes no
+//! account, sets no return data and checks no signature. No guard hook runs, so a guarded scope
+//! refuses a call that writes an account of the principal, and it refuses a relay fee, which always
+//! writes the authority.
 
 use alloc::vec::Vec;
 
@@ -24,7 +24,6 @@ use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
 use crate::verify::execute::BuildSource;
 use crate::verify::guards::guarded;
-use crate::verify::nested::refuse_nested;
 use crate::verify::program_recipe::{BuilderApproval, RentPayer};
 use crate::verify::registry::ApprovedRecipe;
 use crate::verify::span::{self, SpanInstruction, SpanRules};
@@ -162,7 +161,6 @@ impl DirectOp<'_> {
         let signers = present_signers(&recipe)?;
         check_signer_inputs(&signers, &[self.principal, self.authority], |address| find(self.passed, address))?;
         scope::check(Some(self.scope), &recipe, ChainedMask::NONE)?;
-        refuse_nested(&recipe, self.step.outputs)?;
 
         let signer_inputs = signer_addresses(&signers);
         let source = BuildSource {

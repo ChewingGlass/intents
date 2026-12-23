@@ -1118,7 +1118,8 @@ the age of the text. Neither one writes an account or checks a signature.
 
 The calls of a direct op enter a program that an `execute` would have on the stack, such as Vector or
 Squads. The runtime refuses such a call, so a direct op runs outside `execute`. It has a static recipe or a
-pinned builder, it stores no `execute`, and no guard hook runs. So a guarded scope refuses a direct op
+pinned builder, and no guard hook runs. When the builder outputs a stored `execute`, the check binds
+the stated intent to it and applies the principal's scope to it. A guarded scope refuses a direct op
 that writes an account that the principal or the authority controls. It also refuses the relay fee of a
 direct op, because the fee moves the authority's SOL and no hook counts it. The owner's own payer then
 pays the network fee, and `prepare` says so. A role can differ from the build
@@ -1554,20 +1555,24 @@ fail when it runs.
 `StoredExecute` accepts, with the vault as both payers, is checked. A message of any other form, such
 as one from the Squads app, is unchecked. The optional `expiresAt` and `rentCap` outputs state the
 bounds of a stored `execute`. The text prints each in an optional segment. The builder refuses a vote
-on a stored `execute` after its expiry.
+and an execution of a stored `execute` after its expiry.
 
-`multisig.approve` names the `execute` output of the `multisig.storedIntent` read (4.21), which
+`multisig.approve` and `multisig.execute` name the `execute` output of the `multisig.storedIntent` read (4.21), which
 `squads.v4.storedIntent` serves, so the service fills the nested call. The read refuses an unchecked
 transaction with the code `unchecked`.
 
-**Execution.** `multisig.execute` is a direct op whose builder is pinned. Its text names the
-transaction and not the stored intent. The approvals bind the content, and Squads has no instruction
-that changes a stored message:
+**Execution.** `multisig.execute` is a direct op whose builder is pinned. The builder returns the same
+outputs as for an approval. So the text states the stored intent, and a member reads what runs:
 
 ```
 execute tx 2 of <multisig> as <member>
-execute tx 2 of batch 2 of <multisig> as <member>
+  chewing.glass/system.token.transfer@1.0.2
+  transfer 1 SOL from <vault 0> ("multisig vault 0") to <recipient>
+  Checked: guarantees, instructions
 ```
+
+`multisig.executeBatch` starts with `execute tx 2 of batch 2 of <multisig> as <member>` and states the one
+transaction that it runs. It reads that transaction from `multisig.batch.part`.
 
 Squads runs a stored message with each signature of the transaction that executes it. So a stored
 message can move the SOL of the member or of the fee payer. `squads-builder` refuses an execution
@@ -1576,8 +1581,9 @@ when a signer of the stored message is not the vault or an ephemeral signer of t
 the check runs when the plan is made, and a client that skips the plan has no such check. A stored
 message does not change after the plan.
 
-A member can execute an approved message of another form. The builder does not check the expiry. The
-stored `execute` checks it.
+A keypair member can execute an approved message of another form, and the text states it as unchecked.
+A Vector member cannot, because the registry refuses an unchecked output in a text. Another member then
+executes it.
 
 The call depth is `Passthrough`, Squads, the registry, then the program of the step. The builder of
 the step runs at the depth of that program. The runtime refuses a call back into a program that is on
@@ -1670,15 +1676,26 @@ rent cap that covers it, or its execution fails.
 
 A proposal carries the stated intent twice, once as its input and once in the stored `execute`.
 
+A Vector member's execution carries the text, the stated intent and every account of the stored
+`execute`. For a relayed Ed25519 member that pays a relay fee:
+
+| Stored intent executed | Compute units | Bytes of 4,096 | Addresses of 64 | Text bytes of 1,212 |
+| :-- | --: | --: | --: | --: |
+| A SOL send | 220,811 | 2,444 | 29 | 572 |
+| A token send | 270,445 | 2,665 | 34 | 612 |
+| An Orca swap | 412,659 | 3,228 | 46 | 695 |
+| A Kamino deposit | 464,592 | 3,062 | 41 | 714 |
+| `bpf.program.release` | 354,536 | 3,410 | 39 | 968 |
+
 For a batch of three token transfers, by a relayed Ed25519 Vector member with an open scope
 (`squads/batch.rs`). ML-DSA-44 adds about 250,000 compute units:
 
 | Action | Compute units | Bytes |
 | :-- | --: | --: |
-| Add one transfer | 307,154 | 3,506 |
-| Activate | 121,927 | 1,463 |
-| Approve the three | 338,382 | 3,942 |
-| Execute one transfer | 231,090 | 2,000 |
+| Add one transfer | 289,186 | 3,491 |
+| Activate | 115,532 | 1,459 |
+| Approve the three | 344,063 | 4,019 |
+| Execute one transfer | 281,703 | 2,726 |
 
 | Dependency | Fails, lies, or disappears |
 | :-- | :-- |
@@ -1765,11 +1782,10 @@ outputs, so a vote on a Squads transaction of another form fails with
 `UncheckedOutput`. The registry checks a scope when an intent runs, so a narrowed scope refuses an
 unsent text that it does not permit.
 
-**Nesting.** A proposal and an approval bind the intent of the stored `execute`. So a scope of
+**Nesting.** A proposal, an approval and an execution bind the intent of the stored `execute`. So a scope of
 `{multisig.approve@^2, token.transfer@^1}` lets the vault approve only proposals whose stored intent
-is a transfer. An execution states no stored intent, so the scope does not check it there. A scope
-that holds `multisig.execute` or `multisig.executeBatch` can execute every transaction that the
-members approved. The signer check of 4.7.1 keeps the member's own funds out of that execution. A Squads configuration change is an interface of its own, such as
+is a transfer. A scope of `{multisig.execute@^4, token.transfer@^1}` lets the vault execute only approved
+transfers. A Squads configuration change is an interface of its own, such as
 `multisig.proposeAddMember`.
 
 **Rejection.** `multisig.reject` (`squads.v4.reject`) has no intent output, so its check reads no

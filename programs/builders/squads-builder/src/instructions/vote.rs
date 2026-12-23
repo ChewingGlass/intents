@@ -1,8 +1,7 @@
-//! A vote on a stored transaction: an approval or an execution. A vault transaction's approval outputs
-//! what the transaction calls (`intents_engine::intent_output`), which the registry compares with the
-//! nested intent of the text. It also outputs the expiry and the rent cap of the stored `execute`. A
-//! config transaction's approval and execution output the change in words. A vault transaction's
-//! execution outputs nothing: the approvals bind what it runs.
+//! A vote on a stored transaction: an approval or an execution. Both votes on a vault transaction
+//! output what the transaction calls (`intents_engine::intent_output`), which the registry compares
+//! with the nested intent of the text. They also output the expiry and the rent cap of the stored
+//! `execute`. Both votes on a config transaction output the change in words.
 //! A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for them.
 
 use alloc::vec::Vec;
@@ -15,7 +14,6 @@ use intents_builder::{Build, Meta};
 
 use crate::batch::{Batch, BatchTransaction};
 use crate::config::{ConfigTransaction, MembersChange};
-use crate::message::LoadedMessage;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::review::Review;
 use crate::squads::{
@@ -125,22 +123,22 @@ impl Ballot<'_> {
         }
     }
 
-    /// Only the approval states what the transaction calls.
+    /// Both votes state what the transaction calls. Only the execution names its accounts.
     fn build_transaction(&self, build: &mut Build<'_>) -> core::result::Result<(), Stop> {
         let data = account::data::<VaultTransaction>(&self.accounts.transaction).ok_or(Refusal::NotSquads)?;
         let stored = VaultTransaction::read(Reader::fields(&data))?;
         self.named.require(stored.multisig, stored.index)?;
         let vault = stored.vault()?;
 
-        if matches!(self.vote, Vote::ApproveTransaction) {
-            let forms = StoredForm::read_all(build, &[stored.message], &vault)?;
-            output_forms(build, &forms)?;
+        let forms = StoredForm::read_all(build, &[stored.message], &vault)?;
+        output_forms(build, &forms)?;
 
+        if matches!(self.vote, Vote::ApproveTransaction) {
             return self.emit(build, &[]);
         }
 
         let signers = SquadsSigners::new(vault, self.accounts.transaction.address(), stored.ephemeral_bumps)?;
-        let metas = execute_metas(build, stored.message, &signers)?;
+        let metas = execute_metas(&forms, &signers)?;
 
         self.emit(build, &metas)
     }
@@ -206,9 +204,14 @@ impl Ballot<'_> {
 
         let transactions = batch.transactions(build, number..=number)?;
         let transaction = transactions.first().ok_or(Refusal::NothingLeft)?;
-        let signers =
-            SquadsSigners::new(batch.vault()?, self.accounts.transaction.address(), transaction.ephemeral_bumps()?)?;
-        let metas = execute_metas(build, transaction.message()?, &signers)?;
+        let vault = batch.vault()?;
+        let forms = StoredForm::read_all(build, &[transaction.message()?], &vault)?;
+
+        build.output_count(forms.len())?;
+        output_forms(build, &forms)?;
+
+        let signers = SquadsSigners::new(vault, self.accounts.transaction.address(), transaction.ephemeral_bumps()?)?;
+        let metas = execute_metas(&forms, &signers)?;
         let optional: Vec<Meta> = core::iter::once(Meta::readonly(&transaction.address)).chain(metas).collect();
 
         self.emit(build, &optional)
@@ -337,14 +340,11 @@ fn output_forms(build: &mut Build<'_>, forms: &[StoredForm<'_>]) -> core::result
     Ok(())
 }
 
-/// The accounts that Squads needs to execute `message`.
-fn execute_metas(
-    build: &mut Build<'_>,
-    message: &[u8],
-    signers: &SquadsSigners,
-) -> core::result::Result<Vec<Meta>, Stop> {
-    let loaded = LoadedMessage::read_all(build, &[message])?;
-    let message = loaded.first().ok_or(Refusal::BadAccount)?;
-
-    Ok(message.execute_metas(signers)?)
+/// The accounts that Squads needs to execute `forms`.
+fn execute_metas(forms: &[StoredForm<'_>], signers: &SquadsSigners) -> core::result::Result<Vec<Meta>, Refusal> {
+    forms
+        .iter()
+        .map(|form| form.execute_metas(signers))
+        .collect::<core::result::Result<Vec<_>, _>>()
+        .map(|metas| metas.concat())
 }

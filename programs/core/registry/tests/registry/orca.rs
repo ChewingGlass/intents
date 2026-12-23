@@ -6,6 +6,7 @@ use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_builder::BuildError;
+use intents_compiler::Catalog;
 use intents_program_testing::{fixture_program, load_fixture_accounts, prepare, Documents};
 
 use crate::fixture::{Named, Organization};
@@ -52,7 +53,7 @@ enum Version {
 
 /// The compiled `token.swap` and `orca.whirlpools.swap` of one version.
 struct SwapDocuments {
-    catalog: intents_compiler::Catalog,
+    catalog: Catalog,
     interface: Vec<u8>,
     implementation: Vec<u8>,
     intent_interface: &'static str,
@@ -88,19 +89,41 @@ struct Setup {
     owner: Keypair,
 }
 
-fn setup(version: Version) -> Result<Setup, Failure> {
-    let mut svm = svm()?;
+/// Loads the pool, Whirlpools and its builder, and publishes the swap.
+fn load_swap(svm: &mut LiteSVM, organization: &Organization, documents: &SwapDocuments) -> Result<(), Failure> {
     let debug = |error: &dyn core::fmt::Debug| failure(format!("{error:?}"));
     svm.add_program(ORCA_BUILDER_PROGRAM, ORCA_BUILDER).map_err(|error| debug(&error))?;
     svm.add_program(WHIRLPOOL, &fixture_program(ORCA_FIXTURES, "whirlpool.so").map_err(failure)?)
         .map_err(|error| debug(&error))?;
-    load_fixture_accounts(&mut svm, POOL_ACCOUNTS).map_err(failure)?;
+    load_fixture_accounts(svm, POOL_ACCOUNTS).map_err(failure)?;
 
-    let organization = Organization::create(&mut svm, "chewing.glass")?;
-    let documents = swap_documents_of(&organization, version)?;
     let interface = Named { name: "token.swap", document: &documents.interface };
     let implementation = Named { name: "orca.whirlpools.swap", document: &documents.implementation };
-    organization.publish_approved(&mut svm, &interface, &implementation)?;
+
+    organization.publish_approved(svm, &interface, &implementation).map(drop)
+}
+
+/// Publishes the swap and gives `owner` 1,000 USDC to swap. Returns the catalog of the swap.
+pub(crate) fn fund_swap(svm: &mut LiteSVM, organization: &Organization, owner: &Address) -> Result<Catalog, Failure> {
+    let documents = swap_documents_of(organization, Version::Two)?;
+    load_swap(svm, organization, &documents)?;
+    set_token_account(svm, &associated_token_account(owner, &USDC), &USDC, owner, 1_000 * UNIT)?;
+
+    Ok(documents.catalog)
+}
+
+/// A swap of 100 USDC for at least 1 USDT.
+pub(crate) fn swap_inputs(owner: &Address) -> String {
+    format!(
+        r#"{{ "owner": "{owner}", "sell": "{USDC}", "buy": "{USDT}", "amount": "{}", "minOut": "1", "pool": "{POOL}" }}"#,
+        100 * UNIT,
+    )
+}
+
+fn setup(version: Version) -> Result<Setup, Failure> {
+    let mut svm = svm()?;
+    let organization = Organization::create(&mut svm, "chewing.glass")?;
+    load_swap(&mut svm, &organization, &swap_documents_of(&organization, version)?)?;
 
     let fee_payer = funded(&mut svm, SOL)?;
     let owner = funded(&mut svm, SOL)?;
@@ -110,13 +133,9 @@ fn setup(version: Version) -> Result<Setup, Failure> {
     Ok(Setup { version, svm, organization, fee_payer, owner })
 }
 
-/// A swap of 100 USDC for at least 1 USDT, checked by `execute`.
+/// The swap of [`swap_inputs`], checked by `execute`.
 fn swap_documents(setup: &Setup) -> Result<Documents, Failure> {
-    let inputs = format!(
-        r#"{{ "owner": "{}", "sell": "{USDC}", "buy": "{USDT}", "amount": "{}", "minOut": "1", "pool": "{POOL}" }}"#,
-        setup.owner.pubkey(),
-        100 * UNIT,
-    );
+    let inputs = swap_inputs(&setup.owner.pubkey());
     let SwapDocuments { catalog, intent_interface, intent_implementation, .. } =
         swap_documents_of(&setup.organization, setup.version)?;
     let intent =

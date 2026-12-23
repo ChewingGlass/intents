@@ -2,15 +2,25 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/multisig.execute",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
       "chewing.glass/squads.v4.execute": [
-        "3.0.0"
+        "4.0.0"
       ]
     }
   },
+  "reads": [
+    {
+      "name": "stored",
+      "interface": "chewing.glass/multisig.storedIntent@^3",
+      "inputs": {
+        "multisig": "{inputs.multisig}",
+        "transactionIndex": "{inputs.transactionIndex}"
+      }
+    }
+  ],
   "inputs": [
     {
       "name": "member",
@@ -28,8 +38,24 @@
       "labelKind": "proposal"
     }
   ],
-  "outputs": [],
-  "display": "Execute transaction {inputs.transactionIndex} of {inputs.multisig}",
+  "outputs": [
+    {
+      "name": "transaction",
+      "type": "intent",
+      "from": "{reads.stored.outputs.execute}"
+    },
+    {
+      "name": "expiresAt",
+      "type": "u64",
+      "optional": true
+    },
+    {
+      "name": "rentCap",
+      "type": "u64",
+      "optional": true
+    }
+  ],
+  "display": "Execute transaction {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}",
   "postConditions": [
     {
       "noOtherOutflows": {
@@ -43,7 +69,10 @@
         "multisig": "Team",
         "transactionIndex": "1"
       },
-      "sentence": "Execute transaction 1 of Team"
+      "outputs": {
+        "transaction": "send 0.001 SOL to Alice"
+      },
+      "sentence": "Execute transaction 1 of Team: send 0.001 SOL to Alice"
     }
   ]
 }

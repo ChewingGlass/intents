@@ -218,7 +218,7 @@ fn the_stored_execute_refuses_an_intent_that_moves_more_than_its_outflow() {
     assert_eq!(lamports(&setup.svm, &setup.to), 0);
 }
 
-/// The proposer's expiry: the proposal and a vote name it, and once it passes a vote refuses the
+/// The proposer's expiry: the proposal and both votes name it. Once it passes, both votes refuse the
 /// transaction and the stored `execute` refuses to run.
 #[test]
 fn the_stored_execute_refuses_to_run_after_the_proposers_expiry() {
@@ -236,13 +236,15 @@ fn the_stored_execute_refuses_to_run_after_the_proposers_expiry() {
     let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
     assert!(vote.message.contains(&expiry), "{}", vote.message);
     send_plan(&mut setup.svm, &vote, &[&member]).unwrap();
+    let execute = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey()).unwrap();
+    assert!(execute.message.contains(&expiry), "{}", execute.message);
 
     let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
     clock.unix_timestamp = i64::try_from(expires_at + 1).unwrap();
     setup.svm.set_sysvar(&clock);
 
     let refused = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey()).unwrap_err();
-    assert!(refused.is(RegistryError::IntentExpired), "{refused}");
+    assert!(refused.to_string().contains("expired"), "{refused}");
 
     let failed = execute_directly(&mut setup, NEXT_INDEX, &message, &member).unwrap_err();
     assert!(failed.is(RegistryError::IntentExpired) && failed_in(&failed, &registry::ID), "{failed}");
