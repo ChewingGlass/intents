@@ -196,8 +196,8 @@ postcondition on an output, such as a vault's share mint, trusts the recipe (4.3
 
 An `amount` display places the decimal point with the decimals of the mint that it names. A mint
 that the intent creates has no decimals onchain yet, so the display can name a `u8` input that
-holds them: `{ "amount": { "decimals": "{inputs.decimals}" } }` (`chewing.glass/token.create`). A
-landed output's display names a mint.
+holds them: `{ "amount": { "decimals": "{inputs.decimals}" } }` (`chewing.glass/token.create`,
+`chewing.glass/token.launch`). A landed output's display names a mint.
 
 An interface's `display` reads as an active command: a verb, then its inputs, joined by short
 words. An example is `Deposit {inputs.amount} {inputs.asset} into {inputs.vault}`. A wallet builds
@@ -2220,7 +2220,7 @@ part, 167 bytes for an interface and 359 for an implementation, and its offsets.
 | Interface flag | `1` read |
 | Input flag | `1` signer, `2` optional, `4` no effect, `8` rank higher, `16` rank lower |
 | Input source | `1` from, `2` default, `3` new |
-| Compute node | `1` value, `2` field, `3` exists, `4` length, `5` rent, `6` add, `7` sub, `8` mulDiv, `9` equals, `10` select, `11` and, `12` or, `13` ensure |
+| Compute node | `1` value, `2` field, `3` exists, `4` length, `5` rent, `6` add, `7` sub, `8` mulDiv, `9` equals, `10` select, `11` and, `12` or, `13` ensure, `14` lamports |
 | Value type | `1` to `10` integers, `11` bool, `12` address, `13` mint, `14` string, `15` bytes, `16` intent output, `17` stated intent input, `0x80` plus a code for an array, and `0x40` on an optional output |
 
 Only a program recipe's builder call can name sources `7` and `10`. The compiler is deterministic:
@@ -3107,6 +3107,7 @@ fill an input before it plans (4.21).
 | `"{inputs.amount}"`, `"{accounts.pool}"`, `"10000"`, a base58 address | An input, an account's address, a `u128` literal, or an address |
 | `{ "u64": { "account", "owner", "offset" } }`, and `u8` to `u128` and `address` | The bytes of an account that `owner` owns. A missing account fails the read. |
 | `{ "exists": "{accounts.tokenAccount}" }` | `1` when the account exists, else `0` |
+| `{ "lamports": "{accounts.stakeAccount}" }` | The lamports of the account, or `0` when it does not exist |
 | `{ "len": "{inputs.name}" }` | The bytes of a string or bytes input |
 | `{ "rent": { "bytes", "sysvar": "{accounts.rent}" } }` | The rent-exempt minimum of an account of that size, from the Rent sysvar |
 | `{ "add": [a, b, …] }`, `{ "sub" \| "equals": [a, b] }` | Arithmetic on `u128`. An overflow or a negative result fails the read. |
