@@ -22,6 +22,17 @@ describe("suggest", () => {
     expect(hint.completion).toBe("d");
   });
 
+  it("keeps a typed amount, and finds half of the balance only by its name", () => {
+    const half = at("stake ").items.find((item) => item.label === "half");
+    const [digit = ""] = half?.word ?? "";
+
+    expect(digit).toMatch(/\d/);
+    expect(at(`stake ${digit}`).tab).toBe(`${digit} sol with `);
+    expect(at(`stake ${digit}`).items).toEqual([]);
+    expect(at(`stake ${half?.word}`).tab).toBe(`${half?.word} sol with `);
+    expect(at("stake ha").tab).toBe(half?.insert);
+  });
+
   it("offers only held tokens for a mint that the action sends", () => {
     expect(labels("send 1 ")).toEqual(["SOL", "USDC", "GLAS"]);
   });

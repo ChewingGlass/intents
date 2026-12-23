@@ -83,6 +83,23 @@ const offers = (typed: string, ...names: string[]) =>
     (name) => startsWith(name, typed) || name.split(/\s+/).some((part) => startsWith(part, typed))
   );
 
+const STARTS_NUMBER = /^[\d.]/;
+
+/// The choices that the caret word starts, an exact one first, so Tab keeps a number typed whole.
+/// A row never completes a typed amount, because its number is not what the person means. Words
+/// find such a row, such as "half".
+function choicesOffered(step: SlotStep, choices: Choice[], typed: string): Choice[] {
+  const names = (choice: Choice) =>
+    [choice.key, choice.label, ...choice.names].filter(
+      (name) => typed === "" || step.type.kind !== "amount" || !STARTS_NUMBER.test(name)
+    );
+  const exact = (choice: Choice) =>
+    names(choice).some((name) => name.toLowerCase() === typed.toLowerCase());
+  const offered = choices.filter((choice) => offers(typed, ...names(choice)));
+
+  return [...offered.filter(exact), ...offered.filter((choice) => !exact(choice))];
+}
+
 const joined = (...parts: string[]) => `${parts.filter((part) => part !== "").join(" ")} `;
 
 function completionOf(items: Suggestion[], typed: string): string {
@@ -185,24 +202,22 @@ function suggestionsOf(
 
   const choices = choicesFor(slot.step, context);
   const parsed: Parsed = { ...context, nested: null, roles: [], next: 0 };
-  const rows = choices
-    .filter((choice) => !listed.includes(choice.key))
-    .filter((choice) => offers(typed, choice.key, choice.label, ...choice.names))
-    .map((choice) => {
-      const word = lowercase && choice.exact !== true ? choice.key.toLowerCase() : choice.key;
-      const refusal =
-        rowRefusal(parsed, context.context, slot.step, choice.key) ??
-        rowReadRefusal(parsed, context.context, slot.step, choice.key);
-      return {
-        id: `${slot.step.key}-${choice.value}`,
-        insert: rowInsert(slot.step, slot.lead, unquoted(word, choice.key, choices), slot.trail),
-        word,
-        label: choice.label,
-        detail: refusal === null ? choice.detail : refusal,
-        refused: refusal !== null,
-        ...(slot.step.type.kind === "mint" ? { mint: choice.value } : {}),
-      };
-    });
+  const unlisted = choices.filter((choice) => !listed.includes(choice.key));
+  const rows = choicesOffered(slot.step, unlisted, typed).map((choice) => {
+    const word = lowercase && choice.exact !== true ? choice.key.toLowerCase() : choice.key;
+    const refusal =
+      rowRefusal(parsed, context.context, slot.step, choice.key) ??
+      rowReadRefusal(parsed, context.context, slot.step, choice.key);
+    return {
+      id: `${slot.step.key}-${choice.value}`,
+      insert: rowInsert(slot.step, slot.lead, unquoted(word, choice.key, choices), slot.trail),
+      word,
+      label: choice.label,
+      detail: refusal === null ? choice.detail : refusal,
+      refused: refusal !== null,
+      ...(slot.step.type.kind === "mint" ? { mint: choice.value } : {}),
+    };
+  });
 
   // A row whose probe the service refused goes last, so Tab writes one that can work.
   return [...rows.filter((row) => !row.refused), ...rows.filter((row) => row.refused)].map(
@@ -401,7 +416,7 @@ function optionsHint(
 }
 
 /// The quote's row in an option's value, first whatever the caret word holds, so the person sees it
-/// whenever the caret is in the slot. Tab writes it only when the caret word starts it.
+/// whenever the caret is in the slot. Tab writes it only over a word that starts it, never over a number.
 function quoteValueRow(option: OptionStep, slot: SlotContext, typed: string) {
   const quote = freshQuote(slot, option.slot.key);
   if (quote === null) return null;
@@ -413,7 +428,7 @@ function quoteValueRow(option: OptionStep, slot: SlotContext, typed: string) {
     label: quoteLabel(quote),
     detail: quote.source,
   };
-  return { row, matches: startsWith(quote.text, typed) };
+  return { row, matches: !STARTS_NUMBER.test(typed) && startsWith(quote.text, typed) };
 }
 
 /// The value of an option whose words precede the caret: the choices that fit the command first,
@@ -434,16 +449,18 @@ function optionValueHint(
   const fitting = slot.context.fits.get(option.slot.key) ?? [];
   const fits = (choice: Choice) => fitting.includes(choice.key);
   const value = (choice: Choice) => typedKey(choice.key, choices) ?? quoted(choice.key);
-  const items = [...choices.filter(fits), ...none, ...choices.filter((choice) => !fits(choice))]
-    .filter((choice) => !listed.includes(choice.key))
-    .filter((choice) => offers(caret.typed, choice.key, choice.label, ...choice.names))
-    .map((choice) => ({
-      id: `${option.slot.key}-${choice.key}`,
-      insert: none.includes(choice) ? "none " : rowInsert(option.slot, [], value(choice), []),
-      word: choice.key,
-      label: choice.label,
-      detail: fits(choice) ? `fits · ${choice.detail}` : choice.detail,
-    }));
+  const unlisted = [
+    ...choices.filter(fits),
+    ...none,
+    ...choices.filter((choice) => !fits(choice)),
+  ].filter((choice) => !listed.includes(choice.key));
+  const items = choicesOffered(option.slot, unlisted, caret.typed).map((choice) => ({
+    id: `${option.slot.key}-${choice.key}`,
+    insert: none.includes(choice) ? "none " : rowInsert(option.slot, [], value(choice), []),
+    word: choice.key,
+    label: choice.label,
+    detail: fits(choice) ? `fits · ${choice.detail}` : choice.detail,
+  }));
   const typed = caret.typed !== "";
   const quote = quoteValueRow(option, slot, caret.typed);
   const offered =
