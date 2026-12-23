@@ -22,6 +22,7 @@ import {
   MULTISIGS_KEY,
   multisigKey,
   useBook,
+  useBooks,
   useHistory,
   useOffered,
   useValidators,
@@ -44,6 +45,7 @@ import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
 import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
+import { siblingsOf } from "./model/wallet-label";
 import { OrganizationsPage } from "./Organizations";
 import { BalanceCards, Collectibles, Positions } from "./Overview";
 import { RotationPage } from "./Rotation";
@@ -134,6 +136,7 @@ function useSessionWallet(
   const offered = useOffered(organizations, session.wallet.vault);
   const vault = useVault(session.wallet.vault, offered.data);
   const book = useBook(session.wallet.vault);
+  const books = useBooks(session.wallets.map((account) => account.vault));
   const validators = useValidators();
   const followed = useFollowedMultisigs(book.data ?? [], session.wallet.vault, offered.data);
   const reading = vault.data;
@@ -154,6 +157,8 @@ function useSessionWallet(
     owner: session.owner.address,
     ownerKind: session.owner.kind,
     ownerWallet: session.owner.wallet.name,
+    ownScope: session.wallet.scope.address,
+    siblings: siblingsOf(session.wallets, books, session.wallet.vault),
   };
 
   const onLanded = (landed: Landed) => {

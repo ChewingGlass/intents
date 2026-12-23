@@ -105,7 +105,6 @@ function mintChoices(step: SlotStep, slot: SlotContext, kind: string | null): Ch
     : knownMints(slot, kind);
 }
 
-/// The acting address comes last and says so, because a command seldom sends to its own vault.
 /// The interfaces whose address list names entries of a label book, such as "forget <address>".
 const NAMES_BOOK_ENTRIES: ReadonlySet<string> = new Set([
   "chewing.glass/labels.add",
@@ -119,6 +118,20 @@ export function refusesMultisigAccount(action: Action, step: SlotStep): boolean 
   return step.type.labelKind !== SCOPE_LABEL_KIND && !NAMES_BOOK_ENTRIES.has(action.id);
 }
 
+/// The owner's other wallets, for a slot that takes one address of any kind, such as a recipient.
+function siblingChoices(slot: SlotContext, step: SlotStep): Choice[] {
+  if (step.type.labelKind !== null || step.type.list) return [];
+
+  return (slot.context.wallet.siblings ?? []).map(({ name, address }) => ({
+    key: name,
+    names: [address],
+    label: name,
+    detail: `your bunker · ${short(address)}`,
+    value: address,
+  }));
+}
+
+/// The acting address comes last and says so, because a command seldom sends to its own vault.
 function addressChoices(slot: SlotContext, step: SlotStep): Choice[] {
   const kind = step.type.labelKind;
   const leavesOutMultisigs = refusesMultisigAccount(slot.action, step);
@@ -132,7 +145,8 @@ function addressChoices(slot: SlotContext, step: SlotStep): Choice[] {
       return { key: entry.name, names: [address], label: entry.name, detail, value: address };
     });
   const live = liveEntries(kind, liveContext(slot.context, slot.acting));
-  const all = unique([...live, ...listEntries(slot, kind).map(listChoice), ...book]);
+  const listed = listEntries(slot, kind).map(listChoice);
+  const all = unique([...live, ...listed, ...book, ...siblingChoices(slot, step)]);
 
   return [
     ...all.filter((choice) => !own(choice.value)),

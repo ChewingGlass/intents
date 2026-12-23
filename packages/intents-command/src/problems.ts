@@ -115,10 +115,14 @@ function mintProblem(step: SlotStep, typed: string, slot: SlotContext): string |
 
 /// A token's name where an address goes is most often the unit of the amount before it, which the
 /// command does not take.
-function addressProblem(typed: string, slot: SlotContext): string {
-  return namesAddress(knownMints(slot, "mint"), typed)
-    ? `${typed} is a token, and this slot takes a contact or an address`
-    : `${typed} is no contact or address`;
+function addressProblem(step: SlotStep, typed: string, slot: SlotContext): string {
+  const contacts = step.type.labelKind === null;
+  if (namesAddress(knownMints(slot, "mint"), typed))
+    return `${typed} is a token, and this slot takes ${contacts ? "a contact or an address" : "an address"}`;
+
+  return contacts
+    ? `${typed} is no contact or address`
+    : `${typed} is no address and no known ${step.label.toLowerCase()}`;
 }
 
 function integerProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
@@ -165,7 +169,7 @@ function addressValueProblem(
   slot: SlotContext,
   choices: Choice[]
 ): string | null {
-  if (!namesAddress(choices, typed)) return addressProblem(typed, slot);
+  if (!namesAddress(choices, typed)) return addressProblem(step, typed, slot);
 
   const address = resolvedValue(choices, typed);
   if (receivesAt(slot.action, step.key) && address === slot.acting.address)

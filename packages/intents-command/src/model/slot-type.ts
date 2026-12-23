@@ -1,4 +1,4 @@
-// What a slot holds, from an input's type and label kind only. The kind picks the suggestions, how a
+// What a slot holds, from an input's type, label kind and name only. The kind picks the suggestions, how a
 // typed word matches, the problems, and how the value goes into the intent.
 
 import type { AmountDisplay } from "@intents/client/service";
@@ -24,6 +24,9 @@ export interface SlotType {
   /// What places an amount's decimal point: a mint or a decimals input, by reference.
   unit: AmountDisplay | null;
 }
+
+/// The label kind of a slot that takes a wallet's scope.
+export const OWN_SCOPE_KIND = "scope";
 
 const INTEGER = /^[ui](8|16|32|64|128)$/;
 
@@ -54,20 +57,40 @@ function kindOf(base: string, unit: AmountDisplay | null): SlotKind | null {
   }
 }
 
+/// The kind of account that an address input takes when its definition states no label kind. No
+/// contact and no vault is an account of these kinds.
+const KIND_BY_NAME: ReadonlyMap<string, string> = new Map([
+  ["scope", OWN_SCOPE_KIND],
+  ["follows", "scope.followed"],
+  ["vector", "vector"],
+  ["verifier", "program.verifier"],
+  ["key", "key"],
+  ["nonce", "nonce"],
+  ["program", "program"],
+  ["buffer", "program.buffer"],
+  ["idlBuffer", "program.buffer"],
+  ["config", "guard.config"],
+  ["digest", "digest"],
+]);
+
+type TypedInput = Pick<Input, "name" | "type" | "labelKind" | "display">;
+
 /// The slot type of an input, or null for a type that a person cannot type, such as bytes.
-export function slotTypeOf(input: Pick<Input, "type" | "labelKind" | "display">): SlotType | null {
+export function slotTypeOf(input: TypedInput): SlotType | null {
   const list = typeof input.type !== "string";
   const base = typeof input.type === "string" ? input.type : input.type.array;
   const unit = input.display?.amount ?? null;
   const kind = kindOf(base, unit);
   if (kind === null || (list && kind === "intent")) return null;
 
-  return { kind, list, base, labelKind: input.labelKind ?? null, unit };
+  const named = kind === "address" ? KIND_BY_NAME.get(input.name) : undefined;
+  return { kind, list, base, labelKind: input.labelKind ?? named ?? null, unit };
 }
 
 /// What a slot asks for, as the list's header says it.
 export function hintOf(type: SlotType): string {
-  const one = HINTS[type.kind];
+  const labelled = type.kind === "address" && type.labelKind !== null;
+  const one = labelled ? "an address" : HINTS[type.kind];
   return type.list ? `${one}, or several separated by commas` : one;
 }
 

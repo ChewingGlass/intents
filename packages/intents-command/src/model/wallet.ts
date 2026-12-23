@@ -53,6 +53,12 @@ export interface HeldPosition {
   detail: string;
 }
 
+/// Another wallet of the same owner. `address` is its vault.
+export interface Sibling {
+  name: string;
+  address: string;
+}
+
 export interface CommandWallet {
   /// The wallet's system address, which holds the funds and acts for the owner.
   vault: string;
@@ -65,6 +71,10 @@ export interface CommandWallet {
   book: Contact[];
   /** What the registry offers, or `null` until the page reads it. */
   offered: Offered | null;
+  /// The scope of the current wallet, once the caller knows it.
+  ownScope?: string;
+  /// The owner's other wallets, which a slot for one address of any kind offers.
+  siblings?: Sibling[];
 }
 
 /// A place, such as a validator or a vault, as the page names it: the signer's own label, then a

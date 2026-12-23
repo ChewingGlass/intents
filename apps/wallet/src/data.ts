@@ -6,7 +6,7 @@ import type { KeptOutput } from "@intents/client/service";
 import { short } from "@intents/command/model/addresses";
 import type { Holding } from "@intents/command/model/holdings";
 import type { Offered } from "@intents/command/model/offered";
-import type { HeldPosition } from "@intents/command/model/wallet";
+import type { HeldPosition, Sibling } from "@intents/command/model/wallet";
 
 import type { OwnerKind } from "@/devnet/owner";
 import type { StakePosition, Validator, ValuedPosition } from "./positions";
@@ -121,6 +121,10 @@ export interface WalletState {
   book: Contact[];
   /** What the registry offers, or `null` until the page reads it. */
   offered: Offered | null;
+  /// The scope of this wallet's guards, which a command that changes a scope offers.
+  ownScope?: string;
+  /// The owner's other wallets, which a slot for one address of any kind offers.
+  siblings?: Sibling[];
 }
 
 /// What a landed action adds to the page: an activity entry.

@@ -6,12 +6,14 @@
 // - `validator`: the cluster's vote accounts. No read lists them, because a recipe reads accounts
 //   and the cluster's validator set is no account.
 // - `multisig`: the multisigs that the person's own book labels with this kind.
+// - `scope`: the scope of the current wallet. No other scope is known.
 // - The label kind of a held position, such as `liquidity.position`: the held tokens that a
 //   position read applies to (`positions.ts`).
 
 import { short } from "#/model/addresses";
 import { formatAmount } from "#/model/holdings";
 import { type CommandWallet, type Multisig, placeName } from "#/model/wallet";
+import { OWN_SCOPE_KIND } from "./slot-type";
 
 /// `value` is what the slot takes: an address, or a number for a proposal. `holder` is the address
 /// that acts for the entry, such as a multisig's vault.
@@ -72,6 +74,19 @@ const LIVE_SOURCES: Partial<Record<string, LiveSource>> = {
       value: multisig.address,
       holder: multisig.vault,
     })),
+  [OWN_SCOPE_KIND]: ({ wallet }) =>
+    wallet.ownScope === undefined
+      ? []
+      : [
+          {
+            key: short(wallet.ownScope),
+            names: [wallet.ownScope],
+            exact: true,
+            label: "This bunker's scope",
+            detail: short(wallet.ownScope),
+            value: wallet.ownScope,
+          },
+        ],
   proposal: ({ multisig }) =>
     (multisig?.proposals ?? []).map((proposal) => ({
       key: `#${proposal.index}`,
