@@ -7,11 +7,11 @@ import { Checkbox } from "@solana/ui/checkbox";
 import { Field } from "@solana/ui/field";
 import { Steps } from "@solana/ui/steps";
 import { useState } from "react";
-
 import { OpenWallet } from "@/onboarding/OpenWallet";
 import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
 import { PasskeyStep } from "@/onboarding/PasskeyStep";
 import { RecoveryPhrase } from "@/onboarding/RecoveryPhrase";
+import { Panel } from "@/Panel";
 
 const STEPS = ["Recovery phrase", "Passkey", "Bunker"];
 
@@ -60,7 +60,7 @@ export function WritePhrase(props: { mnemonic: Mnemonic; onSaved: () => void }) 
   const [saved, setSaved] = useState(false);
 
   return (
-    <Card.Root variant="elevated" size="sm">
+    <Panel variant="elevated" size="sm">
       <Card.Title>Write down your recovery phrase</Card.Title>
       <Alert.Root tone="warning">
         <RiAlertFill aria-hidden />
@@ -84,6 +84,6 @@ export function WritePhrase(props: { mnemonic: Mnemonic; onSaved: () => void }) 
       <Button className="self-start" disabled={!saved} onClick={props.onSaved}>
         Continue
       </Button>
-    </Card.Root>
+    </Panel>
   );
 }

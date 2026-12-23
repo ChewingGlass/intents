@@ -5,10 +5,10 @@ import { Field } from "@solana/ui/field";
 import { Steps } from "@solana/ui/steps";
 import { Textarea } from "@solana/ui/textarea";
 import { useState } from "react";
-
 import { OpenWallet } from "@/onboarding/OpenWallet";
 import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
 import { PasskeyStep } from "@/onboarding/PasskeyStep";
+import { Panel } from "@/Panel";
 
 const STEPS = ["Recovery phrase", "Passkey", "Bunker"];
 const WORD_COUNT = 24;
@@ -60,7 +60,7 @@ export function EnterPhrase({ onEntered }: { onEntered: (mnemonic: Mnemonic) => 
   const invalid = count >= WORD_COUNT && !isValidMnemonic(text);
 
   return (
-    <Card.Root variant="elevated" size="sm">
+    <Panel variant="elevated" size="sm">
       <Card.Title>Enter your recovery phrase</Card.Title>
       <Field.Root invalid={invalid}>
         <Field.Label>Recovery phrase</Field.Label>
@@ -87,6 +87,6 @@ export function EnterPhrase({ onEntered }: { onEntered: (mnemonic: Mnemonic) => 
       >
         Continue
       </Button>
-    </Card.Root>
+    </Panel>
   );
 }

@@ -1,9 +1,9 @@
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { useState } from "react";
-
 import { CreateFlow } from "@/onboarding/CreateFlow";
 import { RestoreFlow } from "@/onboarding/RestoreFlow";
+import { Panel } from "@/Panel";
 
 export type OnboardingMode = "choose" | "create" | "restore";
 
@@ -26,7 +26,7 @@ export function Onboarding(props: { start: OnboardingMode; onClose: () => void }
       </header>
       {mode === "choose" && (
         <div className="grid gap-md sm:grid-cols-2">
-          <Card.Root variant="elevated" size="sm">
+          <Panel variant="elevated" size="sm">
             <Card.Title>Create a new key</Card.Title>
             <Card.Description>
               Get 24 words to write down, then protect the key with a passkey.
@@ -34,8 +34,8 @@ export function Onboarding(props: { start: OnboardingMode; onClose: () => void }
             <Button className="self-start" onClick={() => setMode("create")}>
               Create
             </Button>
-          </Card.Root>
-          <Card.Root variant="elevated" size="sm">
+          </Panel>
+          <Panel variant="elevated" size="sm">
             <Card.Title>Restore a key</Card.Title>
             <Card.Description>
               Enter your 24 words to protect your key with a passkey in this browser.
@@ -43,7 +43,7 @@ export function Onboarding(props: { start: OnboardingMode; onClose: () => void }
             <Button className="self-start" variant="secondary" onClick={() => setMode("restore")}>
               Restore
             </Button>
-          </Card.Root>
+          </Panel>
         </div>
       )}
       {mode === "create" && <CreateFlow onDone={onClose} />}

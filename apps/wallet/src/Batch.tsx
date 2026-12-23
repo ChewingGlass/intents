@@ -7,7 +7,6 @@ import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-
 import type { Landed, MultisigAccount, WalletState } from "@/data";
 import { landBatchAction, planBatchAction } from "@/devnet/batch-actions";
 import { type BatchAddress, readBatchTransaction } from "@/devnet/batch-transactions";
@@ -30,6 +29,7 @@ import {
   vaultShortfall,
 } from "@/model/vault-funding";
 import { NamedText } from "@/NamedText";
+import { Panel } from "@/Panel";
 import { proposalParts, UnnamedReason } from "@/ProposalWords";
 import { hashOf, Page } from "@/Shell";
 import { TextReview } from "@/TextReview";
@@ -122,7 +122,7 @@ function OpenBatch(props: Props & { proposal: BatchProposal }) {
 
   return (
     <>
-      <Card.Root size="sm" className="min-w-0">
+      <Panel size="sm" className="min-w-0">
         <div className="flex flex-wrap items-center gap-2xs">
           <Card.Title>
             <NamedText parts={proposalParts(proposal, multisig, wallet)} />
@@ -132,7 +132,7 @@ function OpenBatch(props: Props & { proposal: BatchProposal }) {
         <Card.Description>{batchProgressWords(proposal.status, proposal.batch)}</Card.Description>
         <UnnamedReason reading={proposal.reading} />
         <BatchSteps {...props} transactions={transactions} />
-      </Card.Root>
+      </Panel>
 
       <section className="flex min-w-0 flex-col gap-xs" aria-labelledby="batch-transactions">
         <h2 id="batch-transactions" className="type-heading-xs text-strong">

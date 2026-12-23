@@ -9,13 +9,13 @@ import { Field } from "@solana/ui/field";
 import { Input } from "@solana/ui/input";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-
 import { labelRow } from "@/devnet/book-label";
 import { describeUnknown } from "@/devnet/errors";
 import { followedRow } from "@/devnet/followed-multisigs";
 import { findMultisig, type MultisigReading } from "@/devnet/multisig-reading";
 import { useSession } from "@/devnet/session-context";
 import { nameText, shownName } from "@/names";
+import { Panel } from "@/Panel";
 
 import type { Landed, WalletState } from "./data";
 import type { RowCommands } from "./RowActions";
@@ -179,7 +179,7 @@ function FoundMultisig(props: Props & { multisig: MultisigReading }) {
     .map((member) => nameText(shownName(member, props.wallet)));
 
   return (
-    <Card.Root variant="elevated" size="sm">
+    <Panel variant="elevated" size="sm">
       <Card.Title>{nameText(shownName(props.wallet.vault, props.wallet))} is a member</Card.Title>
       <Card.Description className="wrap-anywhere">
         {multisig.threshold} of {multisig.members.length} approve each proposal. The other members:{" "}
@@ -209,6 +209,6 @@ function FoundMultisig(props: Props & { multisig: MultisigReading }) {
       >
         {added ? "Already added" : adding.isPending ? "Signing the label…" : "Add multisig"}
       </Button>
-    </Card.Root>
+    </Panel>
   );
 }

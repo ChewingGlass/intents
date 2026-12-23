@@ -21,7 +21,6 @@ import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { useState } from "react";
-
 import type { WalletState } from "@/data";
 import { useRentExemption } from "@/devnet/queries";
 import { actionWarning } from "@/model/action-warning";
@@ -36,6 +35,7 @@ import {
   vaultShortfall,
 } from "@/model/vault-funding";
 import { namedText, type ShownName, shownName } from "@/names";
+import { Panel } from "@/Panel";
 import { ProposalEffect } from "@/ProposalWords";
 import { SOL_MINT } from "@/tokens";
 import { ChainedAmounts } from "./EarlierSteps";
@@ -221,7 +221,7 @@ export function CommandPreview(props: {
   const named = (text: string) => namedText(text, wallet, props.parsed.acting.holdings);
 
   return (
-    <Card.Root variant="elevated" size="sm" render={<section aria-label="Preview" />}>
+    <Panel variant="elevated" size="sm" render={<section aria-label="Preview" />}>
       <Card.Row className="flex-wrap">
         <Card.Title className="wrap-anywhere">
           {named(preview.planned.text.display.join("; "))}
@@ -293,7 +293,7 @@ export function CommandPreview(props: {
           <Key>Enter</Key> signs · <Key>Esc</Key> {props.xray ? "closes the X-ray" : "clears"}
         </span>
       </div>
-    </Card.Root>
+    </Panel>
   );
 }
 

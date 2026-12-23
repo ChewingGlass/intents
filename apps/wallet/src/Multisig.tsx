@@ -12,7 +12,6 @@ import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { Timeline } from "@solana/ui/timeline";
 import { useState } from "react";
-
 import { ActivityList } from "@/Activity";
 import { followedRow } from "@/devnet/followed-multisigs";
 import { useRentExemption } from "@/devnet/queries";
@@ -28,6 +27,7 @@ import {
 import { proposalVotes } from "@/model/votes";
 import { NamedText } from "@/NamedText";
 import { nameText, shownName } from "@/names";
+import { Panel } from "@/Panel";
 import { proposalParts, UnnamedReason, VotesCast } from "@/ProposalWords";
 import type { BatchProgress, Landed, MultisigAccount, Proposal, WalletState } from "./data";
 import { Holdings } from "./Holdings";
@@ -136,21 +136,21 @@ function MultisigSummary(props: { multisig: MultisigAccount; wallet: WalletState
 
   return (
     <section className="grid grid-cols-1 gap-xs md:grid-cols-3" aria-label="Summary">
-      <Card.Root size="sm">
+      <Panel size="sm">
         <Card.Description>Approvals needed</Card.Description>
         <Card.Value>
           {multisig.threshold} of {multisig.voters.length}
         </Card.Value>
         <Members multisig={multisig} wallet={props.wallet} />
-      </Card.Root>
-      <Card.Root size="sm">
+      </Panel>
+      <Panel size="sm">
         <Card.Description>Open proposals</Card.Description>
         <Card.Value>{multisig.proposals.length}</Card.Value>
         <Card.Description>
           {waiting > 0 ? `${waiting} waiting on you` : "Nothing waiting on you"}
         </Card.Description>
-      </Card.Root>
-      <Card.Root size="sm">
+      </Panel>
+      <Panel size="sm">
         <Card.Description>In the vault</Card.Description>
         <Card.Value>
           {multisig.holdings
@@ -158,7 +158,7 @@ function MultisigSummary(props: { multisig: MultisigAccount; wallet: WalletState
             .join(" · ") || "Empty"}
         </Card.Value>
         <Card.Description>Spent only by proposals</Card.Description>
-      </Card.Root>
+      </Panel>
     </section>
   );
 }

@@ -3,7 +3,6 @@ import { RiAlertFill } from "@remixicon/react";
 import { Address } from "@solana/ui/address";
 import { Alert } from "@solana/ui/alert";
 import { Button } from "@solana/ui/button";
-import { Card } from "@solana/ui/card";
 import { Field } from "@solana/ui/field";
 import { Input } from "@solana/ui/input";
 import { List } from "@solana/ui/list";
@@ -15,6 +14,7 @@ import { useScope } from "@/devnet/scope";
 import { type Session, startsUnasked } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { nextOwnIndex, type VectorWallet } from "@/devnet/vector";
+import { Panel } from "@/Panel";
 import { Page } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
 
@@ -39,7 +39,7 @@ export function WalletsPage(props: {
 
   return (
     <Page title="Bunkers" description="The bunkers that your key opens.">
-      <Card.Root size="sm" className="min-w-0">
+      <Panel size="sm" className="min-w-0">
         <List.Root aria-label="Bunkers">
           {session.wallets.map((wallet) => (
             <WalletRow
@@ -87,7 +87,7 @@ export function WalletsPage(props: {
             </Button>
           )}
         </div>
-      </Card.Root>
+      </Panel>
     </Page>
   );
 }

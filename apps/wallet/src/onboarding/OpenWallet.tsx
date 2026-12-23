@@ -5,7 +5,6 @@ import { Card } from "@solana/ui/card";
 import { Steps } from "@solana/ui/steps";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-
 import { describeUnknown } from "@/devnet/errors";
 import { DEFAULT_WALLET_SCOPE } from "@/devnet/new-wallet";
 import type { NewWalletScope } from "@/devnet/scope-choice";
@@ -16,6 +15,7 @@ import {
 import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
 import { isComplete, ScopeChoice } from "@/onboarding/ScopeChoice";
 import { SyncCaveat } from "@/onboarding/SyncCaveat";
+import { Panel } from "@/Panel";
 
 /// Connects the key and opens its Vector account. A failed step shows on its row, and a retry goes on
 /// from the step that failed.
@@ -29,7 +29,7 @@ export function OpenWallet(props: { enrolled: OwnerKeyEnrolled; onDone: () => vo
   return (
     <div className="flex flex-col gap-md">
       <SyncCaveat sync={props.enrolled.sync} />
-      <Card.Root variant="elevated" size="sm">
+      <Panel variant="elevated" size="sm">
         <Card.Title>Open your bunker</Card.Title>
         <Card.Description>
           Your key is saved in this browser. The key opens a bunker that its text verifier checks.
@@ -82,7 +82,7 @@ export function OpenWallet(props: { enrolled: OwnerKeyEnrolled; onDone: () => vo
             </Button>
           </div>
         )}
-      </Card.Root>
+      </Panel>
     </div>
   );
 }

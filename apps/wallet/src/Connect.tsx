@@ -21,7 +21,6 @@ import { Spinner } from "@solana/ui/spinner";
 import { useMutation } from "@tanstack/react-query";
 import type { UiWallet } from "@wallet-standard/ui";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-
 import { type ExplorerLink, explorerLinks } from "@/devnet/config";
 import { DevnetError, describeUnknown, failedTransaction } from "@/devnet/errors";
 import type { OwnerSigner } from "@/devnet/owner";
@@ -41,6 +40,7 @@ import {
 import { Onboarding, type OnboardingMode } from "@/onboarding/Onboarding";
 import { registerKeptOwnerWallet } from "@/onboarding/owner-key";
 import { ScopePrompt } from "@/onboarding/ScopePrompt";
+import { Panel } from "@/Panel";
 import { ShellSkeleton } from "./ShellSkeleton";
 import { TextBox } from "./SignedText";
 import { ExplorerLinks } from "./TransactionFailure";
@@ -234,7 +234,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
           )}
         </section>
 
-        <Card.Root variant="elevated" size="sm" aria-label="An example of what you sign">
+        <Panel variant="elevated" size="sm" aria-label="An example of what you sign">
           <Card.Description>Wallet shows you</Card.Description>
           <TextBox text={SAMPLE} />
           <ul className="flex flex-col gap-1">
@@ -245,7 +245,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
               </li>
             ))}
           </ul>
-        </Card.Root>
+        </Panel>
       </main>
 
       <p className="type-body-xs text-subtle">

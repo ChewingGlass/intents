@@ -71,10 +71,22 @@ function assertNever(value: never): never {
   throw new Error(`unhandled failure ${JSON.stringify(value)}`);
 }
 
+const LAMPORTS_SHORTFALL = /insufficient lamports (\d+), need (\d+)/;
+const PROGRAM_LOGS = /: \d+ log messages?:[\s\S]*$/;
+const solOf = (lamports: string | undefined) => Number(lamports) / 1e9;
+
+function describeRpc(method: string, reason: string): string {
+  const shortfall = LAMPORTS_SHORTFALL.exec(reason);
+  if (shortfall !== null)
+    return `The account that pays has ${solOf(shortfall[1])} SOL, and this step needs ${solOf(shortfall[2])} SOL. Add SOL to it, then try again.`;
+
+  return `Devnet refused ${method}: ${reason.replace(PROGRAM_LOGS, "")}`;
+}
+
 export function describe(failure: DevnetFailure): string {
   switch (failure.kind) {
     case "rpc":
-      return `Devnet refused ${failure.method}: ${failure.reason}`;
+      return describeRpc(failure.method, failure.reason);
     case "rateLimited":
       return `Devnet is limiting requests (${failure.method}). Wait a moment and try again.`;
     case "transaction":

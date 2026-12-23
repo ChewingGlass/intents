@@ -7,9 +7,9 @@ import { Input } from "@solana/ui/input";
 import { Suggestion } from "@solana/ui/suggestion";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-
 import { labelRow } from "@/devnet/book-label";
 import { useSession } from "@/devnet/session-context";
+import { Panel } from "@/Panel";
 
 import type { Contact, Landed } from "./data";
 import type { RowCommands } from "./RowActions";
@@ -104,7 +104,7 @@ function ContactForm(props: Props & { onClose: () => void }) {
   };
 
   return (
-    <Card.Root variant="elevated" size="sm">
+    <Panel variant="elevated" size="sm">
       <Card.Title>Add a contact</Card.Title>
       <Field.Root>
         <Field.Label>Name</Field.Label>
@@ -151,6 +151,6 @@ function ContactForm(props: Props & { onClose: () => void }) {
           Cancel
         </Button>
       </div>
-    </Card.Root>
+    </Panel>
   );
 }

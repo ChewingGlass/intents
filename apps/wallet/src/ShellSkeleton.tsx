@@ -8,6 +8,7 @@ import { Badge } from "@solana/ui/badge";
 import { Card } from "@solana/ui/card";
 import { icon } from "@solana/ui/icon";
 import { Sidebar } from "@solana/ui/sidebar";
+import { Panel } from "@/Panel";
 
 const BrandIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 
@@ -60,11 +61,11 @@ export function ShellSkeleton() {
 
           <section className="grid grid-cols-1 gap-xs md:grid-cols-3">
             {["Available", "Staked", "Earning"].map((title) => (
-              <Card.Root key={title} size="sm" className="min-w-0">
+              <Panel key={title} size="sm" className="min-w-0">
                 <Card.Description>{title}</Card.Description>
                 <Bar className="h-7 w-24" />
                 <Bar className="h-3 w-32" />
-              </Card.Root>
+              </Panel>
             ))}
           </section>
 

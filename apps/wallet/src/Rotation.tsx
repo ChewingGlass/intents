@@ -19,6 +19,7 @@ import {
 import type { Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { connectWallet, walletClient } from "@/devnet/wallets";
+import { Panel } from "@/Panel";
 import type { Landed } from "./data";
 import { Page } from "./Shell";
 import { TextReview } from "./TextReview";
@@ -122,7 +123,7 @@ function PickWallet(props: { onPicked: (signer: OwnerSigner, wallet: UiWallet) =
   });
 
   return (
-    <Card.Root variant="elevated" size="sm">
+    <Panel variant="elevated" size="sm">
       <Card.Title>Choose the wallet</Card.Title>
       <Card.Description>
         The wallet connects beside your current owner. It signs a test message, and then you move
@@ -147,7 +148,7 @@ function PickWallet(props: { onPicked: (signer: OwnerSigner, wallet: UiWallet) =
         ))}
       </div>
       {picking.isError && <Failure title="The wallet did not connect" error={picking.error} />}
-    </Card.Root>
+    </Panel>
   );
 }
 
@@ -170,7 +171,7 @@ function TestMessage(props: { signer: OwnerSigner; onSigned: () => void }) {
   });
 
   return (
-    <Card.Root variant="elevated" size="sm">
+    <Panel variant="elevated" size="sm">
       <Card.Title>Sign a test message</Card.Title>
       <Card.Description>
         The new key signs a message that moves nothing. You move the bunker only after the key
@@ -180,7 +181,7 @@ function TestMessage(props: { signer: OwnerSigner; onSigned: () => void }) {
       <Button className="self-start" loading={signing.isPending} onClick={() => signing.mutate()}>
         {signing.isError ? "Try again" : "Sign the test message"}
       </Button>
-    </Card.Root>
+    </Panel>
   );
 }
 
@@ -205,7 +206,7 @@ function Migrate(props: {
   const { signer } = props;
 
   return (
-    <Card.Root variant="elevated" size="sm" className="min-w-0">
+    <Panel variant="elevated" size="sm" className="min-w-0">
       <Card.Title>Move the bunker to the new key</Card.Title>
       <Card.Description>
         You sign the Vector Migrate intent with the current key. The bunker keeps its address, its
@@ -232,7 +233,7 @@ function Migrate(props: {
           props.onMigrated();
         }}
       />
-    </Card.Root>
+    </Panel>
   );
 }
 
@@ -249,7 +250,7 @@ function Moved(props: {
   });
 
   return (
-    <Card.Root variant="elevated" size="sm">
+    <Panel variant="elevated" size="sm">
       <Card.Title>The bunker moved</Card.Title>
       <Card.Description>
         {props.wallet.name} now signs for this bunker, and the old key does not. The bunker&apos;s
@@ -266,6 +267,6 @@ function Moved(props: {
       >
         Continue with the new key
       </Button>
-    </Card.Root>
+    </Panel>
   );
 }

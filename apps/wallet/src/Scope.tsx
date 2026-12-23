@@ -43,6 +43,7 @@ import { openScopedWallet, type Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { unguardedWarning } from "@/model/guard-coverage";
 import { lamportsOf } from "@/model/sol-amount";
+import { Panel } from "@/Panel";
 import type { Landed } from "./data";
 import { PendingScopeChange } from "./ScopeChange";
 import { Page } from "./Shell";
@@ -103,7 +104,7 @@ function CurrentScope(props: { scope: ScopeView }) {
   const limits = useLimitTexts(scope.rules);
 
   return (
-    <Card.Root size="sm" className="min-w-0">
+    <Panel size="sm" className="min-w-0">
       <div className="flex items-center gap-2xs">
         <Card.Description>Scope</Card.Description>
         <Badge tone="success">Own scope</Badge>
@@ -158,7 +159,7 @@ function CurrentScope(props: { scope: ScopeView }) {
         </List.Root>
       )}
       {scope.guards.length > 0 && <GuardCoverage rules={scope.rules.map(({ rule }) => rule)} />}
-    </Card.Root>
+    </Panel>
   );
 }
 
@@ -281,7 +282,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
     });
 
   return (
-    <Card.Root size="sm" className="min-w-0">
+    <Panel size="sm" className="min-w-0">
       <Card.Title>Edit the scope</Card.Title>
       {!governs && (
         <Warning>
@@ -410,7 +411,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
           }}
         />
       )}
-    </Card.Root>
+    </Panel>
   );
 }
 
@@ -518,12 +519,12 @@ function NewScopedWallet(props: {
   const opened = opening.data;
   if (session.postQuantum !== undefined)
     return (
-      <Card.Root size="sm" className="min-w-0">
+      <Panel size="sm" className="min-w-0">
         <Card.Description>
           A bunker with an ML-DSA-44 key cannot create a scoped bunker yet. Open one with a Solana
           wallet instead.
         </Card.Description>
-      </Card.Root>
+      </Panel>
     );
 
   if (opened !== undefined) {
@@ -533,7 +534,7 @@ function NewScopedWallet(props: {
     };
 
     return (
-      <Card.Root size="sm" className="min-w-0">
+      <Panel size="sm" className="min-w-0">
         <Card.Title>Join the new scope</Card.Title>
         <Review
           action={{ edits: [{ kind: "follow", follows: opened.follows }] }}
@@ -543,14 +544,14 @@ function NewScopedWallet(props: {
           onCancel={enter}
           onDone={enter}
         />
-      </Card.Root>
+      </Panel>
     );
   }
 
   const problem = rulesProblem(rulesOf(rules));
 
   return (
-    <Card.Root size="sm" className="min-w-0">
+    <Panel size="sm" className="min-w-0">
       <Card.Description>
         To limit another bunker, create a scoped bunker. Its scope names the intents that it may
         run, and a guard can cap the SOL that it sends.
@@ -600,6 +601,6 @@ function NewScopedWallet(props: {
       >
         Create a scoped bunker
       </Button>
-    </Card.Root>
+    </Panel>
   );
 }

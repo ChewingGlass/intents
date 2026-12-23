@@ -7,8 +7,8 @@ import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
-
 import { useTokenImage } from "@/devnet/token-image";
+import { Panel } from "@/Panel";
 import type { Collectible, WalletState } from "./data";
 import type { StakePosition, StakeStatus } from "./positions";
 import { RowActions, type RowCommands } from "./RowActions";
@@ -39,7 +39,7 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
 
   return (
     <section className="grid grid-cols-1 gap-xs md:grid-cols-3" aria-label="Balances">
-      <Card.Root size="sm" className="min-w-0">
+      <Panel size="sm" className="min-w-0">
         <Card.Description>Available</Card.Description>
         <Card.Value className="wrap-anywhere">{format(solBalance(wallet.holdings))} SOL</Card.Value>
         <Card.Description className="wrap-anywhere">
@@ -49,8 +49,8 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
             .map((h) => `${format(h.amount)} ${h.symbol}`)
             .join(" · ")}
         </Card.Description>
-      </Card.Root>
-      <Card.Root size="sm" className="min-w-0">
+      </Panel>
+      <Panel size="sm" className="min-w-0">
         <Card.Description>Staked</Card.Description>
         <Card.Value className="wrap-anywhere">{format(staked)} SOL</Card.Value>
         <Card.Description className="wrap-anywhere">
@@ -58,8 +58,8 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
             ? "Nothing staked yet"
             : `With ${[...new Set(stakedWith)].join(", ")}`}
         </Card.Description>
-      </Card.Root>
-      <Card.Root size="sm" className="min-w-0">
+      </Panel>
+      <Panel size="sm" className="min-w-0">
         <Card.Description>Earning</Card.Description>
         <Card.Value className="wrap-anywhere">{earning[0] ?? "0"}</Card.Value>
         <Card.Description className="wrap-anywhere">
@@ -69,7 +69,7 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
               ? `And ${earning.slice(1).join(" · ")}`
               : `With ${lentWith}`}
         </Card.Description>
-      </Card.Root>
+      </Panel>
     </section>
   );
 }

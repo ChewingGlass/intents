@@ -4,7 +4,6 @@ import { Alert } from "@solana/ui/alert";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { useMutation } from "@tanstack/react-query";
-
 import { describeUnknown } from "@/devnet/errors";
 import {
   enrollOwnerKey,
@@ -13,6 +12,7 @@ import {
   type OwnerKeyEnrolled,
 } from "@/onboarding/owner-key";
 import { vaultFailureMessage } from "@/onboarding/vault-failure-message";
+import { Panel } from "@/Panel";
 
 /// Creates the passkey for the key of `mnemonic`. The parent drops the mnemonic once it hears
 /// `onEnrolled`. A rotation enrolls in the `next` slot, which keeps the key that signs today.
@@ -36,7 +36,7 @@ export function PasskeyStep(props: {
   });
 
   return (
-    <Card.Root variant="elevated" size="sm">
+    <Panel variant="elevated" size="sm">
       <Card.Title>Protect the key with a passkey</Card.Title>
       <Card.Description>
         The passkey unlocks the key each time you sign. This browser stores the key only encrypted,
@@ -77,6 +77,6 @@ export function PasskeyStep(props: {
       >
         Create passkey
       </Button>
-    </Card.Root>
+    </Panel>
   );
 }
