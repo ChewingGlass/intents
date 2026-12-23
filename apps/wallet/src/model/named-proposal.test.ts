@@ -17,8 +17,15 @@ describe("the proposal that a command names", () => {
     const vote = definitionOf("approve");
 
     expect(namedMultisig(vote, inputs, [multisig])).toBe(multisig);
-    expect(namedProposal(vote, inputs, multisig)?.index).toBe("7");
-    expect(namedProposal(vote, { ...inputs, transactionIndex: "8" }, multisig)).toBeNull();
+    expect(namedProposal(vote, inputs, multisig)?.proposal?.index).toBe("7");
+  });
+
+  it("keeps the number of a proposal that the wallet does not list", () => {
+    const vote = definitionOf("reject");
+    const older = { ...inputs, transactionIndex: "8" };
+
+    expect(namedProposal(vote, older, multisig)).toEqual({ index: "8", proposal: null });
+    expect(namedProposal(vote, inputs, null)).toEqual({ index: "7", proposal: null });
   });
 
   it("names no proposal for a command that makes a new one", () => {

@@ -12,7 +12,8 @@ vi.mock("@/devnet/reads", () => ({
   }),
   batchedRead: (...input: unknown[]) => calls.read(...input),
 }));
-vi.mock("@/devnet/proposal-names", () => ({
+vi.mock("@/devnet/proposal-names", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/devnet/proposal-names")>()),
   intentNaming: (intent: unknown) => calls.naming(intent),
 }));
 
@@ -39,10 +40,10 @@ describe("a stored transaction of a batch", () => {
     );
   });
 
-  it("says that a transaction does not decode", async () => {
+  it("says that a transaction is not one registry execute", async () => {
     calls.read.mockResolvedValue({ storedIntents: { executes: [null] } });
 
-    expect((await read()).reading.kind).toBe("stale");
+    expect((await read()).reading.kind).toBe("unchecked");
   });
 
   it.each([

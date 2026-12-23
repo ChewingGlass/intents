@@ -157,7 +157,7 @@ describe("readMultisig", () => {
 
     expect(multisig.proposals[0]).toMatchObject({
       description: "a transaction proposed outside the registry",
-      reading: { kind: "described", addresses: [] },
+      reading: { kind: "unchecked" },
     });
   });
 

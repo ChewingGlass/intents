@@ -75,6 +75,16 @@ describe("proposalVotes", () => {
     expect(proposalVotes(locked, multisig, VAULT)).toEqual(["cancel"]);
   });
 
+  it("offers only reject and cancel on a transaction proposed outside the registry", () => {
+    const unchecked = (status: string): Proposal => ({
+      ...proposal(status, []),
+      reading: { kind: "unchecked" },
+    });
+
+    expect(proposalVotes(unchecked("active"), multisig, VAULT)).toEqual(["reject"]);
+    expect(proposalVotes(unchecked("approved"), multisig, VAULT)).toEqual(["cancel"]);
+  });
+
   it("decides by the approvals alone when an older read reports no rejections or time lock", () => {
     const legacy = (status: string, approvals: string[]): Proposal => ({
       ...proposal(status, approvals),

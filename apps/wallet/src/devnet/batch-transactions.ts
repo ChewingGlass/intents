@@ -5,18 +5,18 @@ import { caretRange } from "@intents/command/model/actions";
 import type { Offered } from "@intents/command/model/offered";
 
 import { describeUnknown, fail } from "@/devnet/errors";
-import { intentNaming, type ProposalNaming } from "@/devnet/proposal-names";
+import {
+  intentNaming,
+  OUTSIDE_REGISTRY,
+  type ProposalNaming,
+  unreadNaming,
+} from "@/devnet/proposal-names";
 import { batchedRead, offeredRead } from "@/devnet/reads";
 
 export interface BatchAddress {
   multisig: string;
   index: string;
 }
-
-const UNDECODED: ProposalNaming = {
-  description: "a transaction that the wallet cannot decode",
-  reading: { kind: "stale", reason: "it does not store one registry execute" },
-};
 
 export async function readBatchTransaction(
   batch: BatchAddress,
@@ -45,11 +45,8 @@ export async function readBatchTransaction(
 
     const [intent] = intents;
 
-    return intent === null ? UNDECODED : intentNaming(intent);
+    return intent === null ? OUTSIDE_REGISTRY : intentNaming(intent);
   } catch (error) {
-    return {
-      description: "a stored transaction that did not read",
-      reading: { kind: "unread", reason: describeUnknown(error) },
-    };
+    return unreadNaming(describeUnknown(error));
   }
 }

@@ -1793,6 +1793,11 @@ stored intent. A vault whose scope holds `multisig.reject@^1` can reject any pro
 it cannot approve. The proposal's address binds it to the named multisig and index. The recipe is
 static, and Squads itself checks that the proposal is active and not stale, and that the member can vote.
 
+The text of a rejection or of a cancellation names only the proposal's number. The wallet's review
+shows beside the text what the proposal does and who voted on it. It says so when it cannot: the
+transaction is not one registry `execute`, the builder refuses it, the read fails, or the wallet does
+not list the proposal as open.
+
 **Changed votes.** While a proposal is active, a member's approval cancels their rejection, and a
 rejection cancels their approval. An approved proposal takes no rejection. `multisig.cancel`
 (`squads.v4.cancel`) stops it, also when it is stale. Its recipe is static too. Squads refuses a repeated

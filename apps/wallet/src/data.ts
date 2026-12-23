@@ -31,6 +31,11 @@ export interface StaleProposal {
   reason: string;
 }
 
+/// A stored transaction that is not one registry `execute`, so no interface says what it does.
+export interface UncheckedProposal {
+  kind: "unchecked";
+}
+
 /// A read of the stored transaction that failed for another reason. The next refresh reads it again.
 export interface UnreadProposal {
   kind: "unread";
@@ -38,7 +43,11 @@ export interface UnreadProposal {
 }
 
 /// Each proposal reads on its own, so one that does not read leaves the multisig in place.
-export type ProposalReading = DescribedProposal | StaleProposal | UnreadProposal;
+export type ProposalReading =
+  | DescribedProposal
+  | StaleProposal
+  | UncheckedProposal
+  | UnreadProposal;
 
 /// How far a batch is. A batch is one proposal that holds several stored transactions.
 export interface BatchProgress {

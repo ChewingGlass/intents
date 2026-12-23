@@ -179,16 +179,12 @@ function MultisigNotes(props: { ready: Ready; parsed: Parsed; wallet: WalletStat
   if (definition === undefined || inputs === undefined) return null;
 
   const multisig = namedMultisig(definition, inputs, props.wallet.multisigs);
-  if (multisig === null) return null;
-
-  const proposal = namedProposal(definition, inputs, multisig);
-  const warning = configProposalWarning(definition.id, inputs, multisig);
+  const named = namedProposal(definition, inputs, multisig);
+  const warning = multisig === null ? null : configProposalWarning(definition.id, inputs, multisig);
 
   return (
     <>
-      {proposal !== null && (
-        <ProposalEffect proposal={proposal} multisig={multisig} wallet={props.wallet} />
-      )}
+      {named !== null && <ProposalEffect named={named} multisig={multisig} wallet={props.wallet} />}
       {warning !== null && <p className="type-body-xs text-danger">{warning}</p>}
     </>
   );
