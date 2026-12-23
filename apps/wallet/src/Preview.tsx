@@ -114,7 +114,7 @@ function ServiceChoices(props: { chosen: VectorServiceChoices }) {
   );
 }
 
-/// The registry's guarantees, rendered from the reviewed intent.
+/// The registry's guarantees, rendered from the reviewed intent. Two steps can share a sentence.
 function Enforced(props: { guarantees: string[]; named: (text: string) => string }) {
   return (
     <div className="flex min-w-0 flex-col gap-xs">
@@ -123,7 +123,7 @@ function Enforced(props: { guarantees: string[]; named: (text: string) => string
         Enforced onchain
       </span>
       <ul className="flex flex-col gap-sm">
-        {props.guarantees.map((guarantee) => (
+        {[...new Set(props.guarantees)].map((guarantee) => (
           <li key={guarantee} className="flex items-start gap-xs type-body-sm text-strong">
             <RiCheckLine className="size-icon-sm shrink-0 text-success" aria-hidden />
             <span className="cap-trim min-w-0 wrap-anywhere">{props.named(guarantee)}</span>

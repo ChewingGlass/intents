@@ -13,6 +13,8 @@
     { "address": "A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6", "label": "Ondo USDY", "kind": "vault" },
     { "address": "3b8X44fLF9ooXaUm3hhSgjpmVs6rZZ3pPoGnGahc3Uu7", "label": "Hastra PRIME", "kind": "vault" },
     { "address": "GArhnnDj3GYhmQeApKVXaRv4TQFwhPcs3SNF6FXsTeXq", "label": "Test provider nOPAL", "kind": "vault" },
+    { "address": "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb", "label": "Jito", "kind": "stake.pool" },
+    { "address": "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC", "label": "Marinade", "kind": "stake.pool" },
     { "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "label": "SPL Token", "kind": "program" },
     { "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "label": "Token-2022", "kind": "program" },
     { "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", "label": "Associated Token", "kind": "program" },
