@@ -167,6 +167,12 @@ function exactUnits(name: string, value: string, decimals: number): string {
 
 const isApplied = (candidate: Candidate) => candidate.approved && candidate.status === "applies";
 
+/// A shielded implementation spends a private balance. `via` must name it when a public one applies.
+function publicFirst(applied: Candidate[]): Candidate[] {
+  const open = applied.filter((candidate) => candidate.recipe !== "shielded");
+  return open.length > 0 ? open : applied;
+}
+
 /// One command's preparation: the context it reads, and what it gathers on the way.
 class Preparer {
   readonly matches: Matches = new Map();
@@ -615,7 +621,7 @@ class Preparer {
       throw new Problem(VIA, `${via} does not apply to these values`);
     if (named !== undefined) return named;
 
-    const [only, second] = applied;
+    const [only, second] = publicFirst(applied);
     const refusal = only === undefined ? refusalOf(action, candidates, typedLast) : null;
     if (refusal !== null) throw new Problem(refusal.input, refusal.message);
     if (only === undefined) {
