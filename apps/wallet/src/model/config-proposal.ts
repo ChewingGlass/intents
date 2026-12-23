@@ -8,7 +8,11 @@ import type { MultisigAccount } from "@/data";
 
 type Inputs = Readonly<Record<string, unknown>>;
 
-/// Propose 1, vote 2 and execute 4.
+const PERMISSIONS = [
+  { bit: 1, verb: "propose" },
+  { bit: 2, verb: "vote" },
+  { bit: 4, verb: "execute" },
+];
 const ALL_PERMISSIONS = 7;
 
 function thresholdWarning(inputs: Inputs, { voters }: MultisigAccount): string | null {
@@ -28,9 +32,13 @@ function addMemberWarning(inputs: Inputs, { members }: MultisigAccount): string 
   if (permissions > ALL_PERMISSIONS)
     return `This change cannot execute. The permissions go up to ${ALL_PERMISSIONS}: 1 to propose, 2 to vote and 4 to execute, added together.`;
 
-  return permissions === 0
-    ? "This change gives the new member no permission to propose, vote or execute."
-    : null;
+  if (permissions === 0)
+    return "This change gives the new member no permission to propose, vote or execute.";
+
+  const granted = PERMISSIONS.filter(({ bit }) => (permissions & bit) !== 0);
+  return permissions === ALL_PERMISSIONS
+    ? null
+    : `The new member can only ${granted.map(({ verb }) => verb).join(" and ")}.`;
 }
 
 function removeMemberWarning(inputs: Inputs, multisig: MultisigAccount): string | null {

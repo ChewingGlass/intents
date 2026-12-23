@@ -120,6 +120,11 @@ function MultisigDescription(props: Props) {
           ? "."
           : ` and ${durationWords(multisig.timeLockSeconds)} pass.`}
       </span>
+      {!multisig.members.includes(props.wallet.vault) && (
+        <span className="text-danger">
+          This bunker is not a member, so it cannot propose, vote or execute here.
+        </span>
+      )}
     </span>
   );
 }

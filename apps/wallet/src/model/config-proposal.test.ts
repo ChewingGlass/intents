@@ -29,6 +29,8 @@ describe("configProposalWarning", () => {
     expect(added(BOB, "8")).toContain("go up to 7");
     expect(added(BOB, "0")).toContain("no permission");
     expect(added(BOB, "7")).toBeNull();
+    expect(added(BOB, "2")).toBe("The new member can only vote.");
+    expect(added(BOB, "5")).toBe("The new member can only propose and execute.");
   });
 
   it("refuses a removal that leaves too few voters or no executor", () => {

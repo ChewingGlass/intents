@@ -14,7 +14,7 @@ export type ShownName =
   | { kind: "suggested"; label: string; short: string }
   | { kind: "unnamed"; short: string };
 
-type Naming = Pick<WalletState, "book" | "offered" | "holdings">;
+type Naming = Pick<WalletState, "book" | "offered" | "holdings" | "siblings">;
 
 const SOL_NAME: ShownName = { kind: "native", label: "SOL" };
 
@@ -39,6 +39,9 @@ export function shownName(
 
   const booked = wallet.book.find((entry) => entry.address === address);
   if (booked !== undefined) return { kind: "book", label: booked.name };
+
+  const sibling = wallet.siblings?.find((entry) => entry.address === address);
+  if (sibling !== undefined) return { kind: "book", label: sibling.name };
 
   const suggested = suggestedName(address, wallet, holdings);
   return suggested === undefined
