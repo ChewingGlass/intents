@@ -33,7 +33,8 @@ const MAX_RULES = 8;
 const MAX_RULE_BYTES = 94;
 const SCOPE_CREATE_LOCK = 0;
 const SCOPE_MAXIMUM_AGE_SECONDS = 300;
-const GUARD_WINDOW_SECONDS = 60;
+/// The period of the guard's cap that a setup writes.
+export const GUARD_WINDOW_SECONDS = 60;
 const GUARD_CONFIG_VERSION = [1, 1, 0, 0, 0, 0, 0, 0];
 const GUARD_CONFIG_PADDING_BYTES = 656;
 const SOL_MINT = new Uint8Array(32);

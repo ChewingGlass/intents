@@ -1,4 +1,5 @@
 import type { GuardTarget } from "@intents/client/vector-create-review";
+import { GUARD_WINDOW_SECONDS } from "@intents/client/vector-setup-review";
 import { RiAlertFill } from "@remixicon/react";
 import { Address } from "@solana/ui/address";
 import { Alert } from "@solana/ui/alert";
@@ -569,7 +570,9 @@ function NewScopedWallet(props: {
         </Field.Description>
       </Field.Root>
       <Field.Root>
-        <Field.Label>Cap on SOL sent, in SOL (optional)</Field.Label>
+        <Field.Label>
+          Cap on SOL sent in {GUARD_WINDOW_SECONDS} seconds, in SOL (optional)
+        </Field.Label>
         <Input
           id="scope-cap"
           value={cap}
@@ -581,7 +584,7 @@ function NewScopedWallet(props: {
             ? "Empty sets no cap."
             : guardLamports === null
               ? "Enter an amount above zero, with up to nine decimals."
-              : ""}
+              : "A bunker with a cap can send SOL only. The guard refuses every other token."}
         </Field.Description>
       </Field.Root>
       {problem !== null && <Warning>{problem}</Warning>}
