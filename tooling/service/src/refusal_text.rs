@@ -16,6 +16,17 @@ pub fn refusal_text(logs: &[String]) -> Option<String> {
     lamport_shortfall(logs).or_else(|| failed_program(logs).map(|failed| failure_text(&failed)))
 }
 
+/// The registry's error `OutOfScope`. It covers a missing scope entry and a limit of an entry.
+const OUT_OF_SCOPE: u32 = 6056;
+
+/// Whether the registry refused the plan because the scope of the wallet does not allow it.
+pub fn is_out_of_scope(logs: &[String]) -> bool {
+    failed_program(logs).is_some_and(|failed| {
+        from_base58(failed.program) == Some(REGISTRY_PROGRAM)
+            && matches!(failed.reason, FailureReason::Custom { code: OUT_OF_SCOPE, .. })
+    })
+}
+
 /// The System program's log of a transfer from an account with too few lamports, such as a Squads
 /// vault that holds no SOL for the rent that a stored `execute` pays from it.
 fn lamport_shortfall(logs: &[String]) -> Option<String> {
@@ -98,6 +109,15 @@ mod tests {
             text(&registry_failure(6040)),
             "The registry refused the plan: The list holds this label for another address (LabelTaken)."
         );
+    }
+
+    #[test]
+    fn only_the_registrys_own_code_is_out_of_scope() {
+        assert_eq!(registry_error(OUT_OF_SCOPE).map(|error| error.name), Some("OutOfScope"));
+        assert!(is_out_of_scope(&registry_failure(OUT_OF_SCOPE)));
+        assert!(!is_out_of_scope(&registry_failure(6040)));
+        assert!(!is_out_of_scope(&under_registry(SQUADS, &[], "custom program error: 0x17a8")));
+        assert!(!is_out_of_scope(&[]));
     }
 
     /// The registry's own line repeats the code of Squads. The registry's error 6007 has another meaning.

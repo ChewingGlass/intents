@@ -11,9 +11,10 @@ use intents_chain::ChainError;
 use intents_client::json::base58;
 use intents_client::{ClientError, MessageError};
 use intents_compiler::diagnostic::Report;
+use intents_compiler::Id;
 use intents_planner::{PlanError, Simulation, VerifyError};
 
-use crate::refusal_text::refusal_text;
+use crate::refusal_text::{is_out_of_scope, refusal_text};
 
 #[derive(Debug)]
 pub struct ServiceError {
@@ -75,6 +76,32 @@ impl ServiceError {
         refusal
     }
 
+    pub(crate) fn out_of_scope(logs: &[String]) -> Self {
+        Self {
+            details: json!({ "logs": logs }),
+            ..Self::refused(OUT_OF_SCOPE, "This bunker's scope does not allow this action.")
+        }
+    }
+
+    /// Names the `interfaces` of the plan when the scope refused it. Any other refusal stays the same.
+    pub(crate) fn naming_scope_of(self, interfaces: &[Id]) -> Self {
+        if self.code != OUT_OF_SCOPE {
+            return self;
+        }
+
+        let ids = interfaces.iter().map(Id::to_string).collect::<Vec<_>>();
+        let message = match interfaces {
+            [] => self.message,
+            [only] => {
+                format!("This bunker's scope does not allow this action of {}: {}.", only.organization, only.name)
+            }
+            _ => format!("This bunker's scope does not allow one of these actions: {}.", ids.join(", ")),
+        };
+        let details = json!({ "logs": self.details.get("logs"), "interfaces": ids });
+
+        Self { message, details, ..self }
+    }
+
     /// A registry document that does not read, such as one of a kind that the service does not know.
     pub fn bad_document(error: impl core::fmt::Display) -> Self {
         Self::refused("badDocument", error.to_string())
@@ -100,6 +127,7 @@ impl ServiceError {
 impl From<ChainError> for ServiceError {
     fn from(error: ChainError) -> Self {
         match &error {
+            ChainError::Preflight { logs, .. } if is_out_of_scope(logs) => Self::out_of_scope(logs),
             ChainError::Preflight { logs, .. } => Self {
                 details: json!({ "logs": logs }),
                 ..Self::refused("transaction", refusal_text(logs).unwrap_or_else(|| error.to_string()))
@@ -124,11 +152,15 @@ fn unnamed_failure(error: &str) -> String {
 /// The code of a plan over a transaction's limit or a signed text's limit.
 pub const DOES_NOT_FIT: &str = "doesNotFit";
 
+/// The code of a plan that the wallet's scope does not allow.
+pub const OUT_OF_SCOPE: &str = "outOfScope";
+
 /// A failed simulation also gives the program logs, which name the instruction and the reason. A
 /// builder's refusal also gives its own code, so a client can act on the code without the text.
 impl From<PlanError> for ServiceError {
     fn from(error: PlanError) -> Self {
         match &error {
+            PlanError::Simulation { logs, .. } if is_out_of_scope(logs) => Self::out_of_scope(logs),
             PlanError::Simulation { error, logs } => {
                 let message = refusal_text(logs).unwrap_or_else(|| unnamed_failure(error));
 
@@ -345,6 +377,34 @@ mod tests {
             "The registry refused the plan: The list holds this label for another address (LabelTaken)."
         );
         assert_eq!(ServiceError::from(unknown).message, "the RPC refused the transaction: Blockhash not found");
+    }
+
+    #[test]
+    fn an_out_of_scope_plan_has_its_own_code_and_names_the_action() {
+        let refused = || {
+            ServiceError::from(PlanError::Simulation {
+                error: "InstructionError(2, Custom(6056))".to_owned(),
+                logs: registry_failure(6056),
+            })
+        };
+        let id = |text| Id::parse(text).unwrap();
+        let claim = refused().naming_scope_of(&[id("ore.com/miner.claim")]);
+        let both = refused().naming_scope_of(&[id("ore.com/miner.claim"), id("chewing.glass/token.transfer")]);
+
+        assert_eq!(claim.code, "outOfScope");
+        assert_eq!(claim.message, "This bunker's scope does not allow this action of ore.com: miner.claim.");
+        assert_eq!(claim.details, json!({ "logs": registry_failure(6056), "interfaces": ["ore.com/miner.claim"] }));
+        assert_eq!(
+            both.message,
+            "This bunker's scope does not allow one of these actions: ore.com/miner.claim, chewing.glass/token.transfer."
+        );
+    }
+
+    #[test]
+    fn a_refusal_that_is_not_of_the_scope_names_no_action() {
+        let refusal = ServiceError::refused("plan", "other").naming_scope_of(&[Id::parse("a.com/b").unwrap()]);
+
+        assert_eq!((refusal.code, refusal.message.as_str()), ("plan", "other"));
     }
 
     #[test]

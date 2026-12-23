@@ -17,7 +17,7 @@ use intents_client::message::{read_transaction, WireMessage};
 use intents_planner::{Account, AccountMap, FixedMessage, Simulation, SimulationResult, Transaction};
 use intents_spec::Address;
 
-use crate::refusal_text::refusal_text;
+use crate::refusal_text::{is_out_of_scope, refusal_text};
 use crate::ServiceError;
 
 pub struct KoraRelay {
@@ -247,6 +247,10 @@ async fn explained(service: &crate::Service, message: &WireMessage, refusal: Ser
 }
 
 fn with_logs(refusal: ServiceError, logs: &[String]) -> ServiceError {
+    if is_out_of_scope(logs) {
+        return ServiceError::out_of_scope(logs);
+    }
+
     ServiceError { message: refusal_text(logs).unwrap_or(refusal.message), details: json!({ "logs": logs }), ..refusal }
 }
 
