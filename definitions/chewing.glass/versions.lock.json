@@ -240,10 +240,10 @@
     "facets": "6220bcafc24e4436ac62f403dcec5f9b679c63f096c40ba8c9936ec4b13a2ac6"
   },
   "chewing.glass/intents.scope.setLoosenDelay": {
-    "version": "1.2.0",
-    "sha256": "d099070b1034fd4b141e92eb4eb4fd254620ad12e69e8c06401533606a622bfb",
-    "implements": "chewing.glass/scope.setLoosenDelay@^1",
-    "facets": "20230783f0b9f6f3932b60edb17a6d81165a49a3be826d441fcbe2621f8a73ac"
+    "version": "1.3.0",
+    "sha256": "30e5c4f11137ccc5ff96bc591387a92932321c3da38ba5011bfb93135e62d3c3",
+    "implements": "chewing.glass/scope.setLoosenDelay@^1.1",
+    "facets": "0c7c54571b975548d088e3f42fced7ddef6aae793a332f916dd7f0ee3b332646"
   },
   "chewing.glass/intents.scope.setMaxMessageAge": {
     "version": "1.2.0",
@@ -936,8 +936,8 @@
     "facets": "537dc6bdd9cec6470f00a38504b2ddc6cdb290b9e709404a9937c8f9ce58bfd7"
   },
   "chewing.glass/scope.setLoosenDelay": {
-    "version": "1.0.0",
-    "sha256": "f54702364f5d35b308854ced8d10c6692644d16856293beab2baffe8823df6d8",
+    "version": "1.1.0",
+    "sha256": "ce347399c1cba56cdcb14b1fac77f0ff4c5b69138b52f528fb0c8bca91d8a689",
     "implements": "",
     "facets": "df55fe64fefd42ca7dab233c46221fd2ca1de068c36105da4679b0fcb1583f66"
   },

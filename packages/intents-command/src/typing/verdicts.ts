@@ -178,8 +178,11 @@ export function waitsUnreached(message: string, parsed: Parsed): boolean {
   return unboundLookupInputs(parsed.action, parsed.values).length > 0;
 }
 
-/// Why the ghost at the end of a command hides a bound that the command still needs, or null.
+/// Why the ghost at the end of a command hides a bound that the command still needs, or null. The
+/// ghost of a verb row belongs to another action than the parsed one.
 export function hiddenBound(hint: Hint, parsed: Parsed): string | null {
+  if (hint.active?.kind === "verb") return null;
+
   const needed = (parsed.action?.phrase.options ?? []).find(
     (option) => option.required === true && !(option.slot.key in parsed.values)
   );

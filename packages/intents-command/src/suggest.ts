@@ -639,6 +639,53 @@ function verbHeader(
   return { label: "Action", hint };
 }
 
+/// The one row's text, or else the longest start of the rows when it is longer than `typed`.
+function tabOf(items: Suggestion[], typed: string): string | null {
+  const shared = sharedStart(items.map((item) => item.word));
+  return items.length === 1
+    ? (items[0]?.insert ?? null)
+    : shared.length > typed.length
+      ? shared
+      : null;
+}
+
+/// The template of the first verb row, or nothing before a person types.
+const verbRest = (typed: string, top: Action | undefined) =>
+  typed === "" || top === undefined ? "" : restOf(true, [...templateOf(top.phrase.steps), OPTIONS]);
+
+/// The other actions whose verb or keyword starts with `typed`, when `typed` goes past a shorter
+/// verb. "withdraw sta" is a withdrawal's amount as well as the start of "withdraw stake".
+function longerVerbHint(typed: string, { context, action, acting }: SlotContext): Hinted | null {
+  if (typed.trim().length <= action.phrase.verb.length) return null;
+
+  const offered = actionsIn(context.offered, acting.scope);
+  const others = rankedActions(
+    acting.stored === true ? storable(offered) : offered,
+    context,
+    acting
+  ).filter((other) => other.id !== action.id);
+  const named = others.filter((other) => startsWith(other.phrase.verb, typed));
+  const items = [
+    ...named.map((other) => verbRow(other, context, acting.scope)),
+    ...keywordRows(
+      typed.trim(),
+      others.filter((other) => !named.includes(other)),
+      context,
+      acting.scope
+    ),
+  ];
+  if (items.length === 0) return null;
+
+  return {
+    header: { label: "Action", hint: "what to do" },
+    items,
+    tab: tabOf(items, typed),
+    completion: completionOf(items, typed),
+    rest: verbRest(typed, named[0]),
+    active: { kind: "verb" },
+  };
+}
+
 /// The verb: every action whose verb starts with what precedes the caret, then each action that a
 /// keyword finds, then each that an implementation's name finds. A verb is written whole, so
 /// "create t" becomes "create token". A multisig's page then offers a wallet's commands as proposals.
@@ -659,22 +706,15 @@ function verbHint(typed: string, context: CommandContext, acting: Acting): Hinte
   const proposed =
     acting.scope === "multisig" && actions.length === 0 ? proposedRows(typed, context) : [];
   const items = [...rows, ...proposed, ...searched, ...keywordCommands(typed, others)];
-  const shared = sharedStart(items.map((item) => item.word));
-  const tab =
-    items.length === 1 ? (items[0]?.insert ?? null) : shared.length > typed.length ? shared : null;
-  const [top] = actions;
   const problem =
     stored || acting.scope === "multisig" ? typedStoreProblem(typed, context.offered) : null;
 
   return {
     header: verbHeader(typed, items, proposed, problem),
     items,
-    tab,
+    tab: tabOf(items, typed),
     completion: completionOf(items, typed),
-    rest:
-      typed === "" || top === undefined
-        ? ""
-        : restOf(true, [...templateOf(top.phrase.steps), OPTIONS]),
+    rest: verbRest(typed, actions[0]),
     active: { kind: "verb" },
   };
 }
@@ -719,11 +759,9 @@ function hintIn(
 
   const before = parseIn(words.slice(0, at.index), context, acting);
   const { action } = before;
-  if (action === null) {
-    const start = words[0]?.start ?? at.word.start;
-    const typed = text.slice(start, caret).replace(/\s+/g, " ");
-    return { start, end: at.word.end, ...verbHint(typed, context, acting) };
-  }
+  const start = words[0]?.start ?? at.word.start;
+  const typed = text.slice(start, caret).replace(/\s+/g, " ");
+  if (action === null) return { start, end: at.word.end, ...verbHint(typed, context, acting) };
 
   const raw = text.slice(at.word.start, at.word.end);
   // The words after the caret count too, so a mint that a command names later sets the amount's.
@@ -744,6 +782,9 @@ function hintIn(
     pending === undefined
       ? slotHint(at, raw, before, slot, chosen ?? listed?.key ?? null, held)
       : optionValueHint(at, raw, pending, slot, held);
+  const longer = hint.items.length === 0 ? longerVerbHint(typed, slot) : null;
+  if (longer !== null) return { start, end: at.word.end, ...longer };
+
   return { start: at.word.start, end: at.word.end, ...hint, items: hint.items.slice(0, LIMIT) };
 }
 
