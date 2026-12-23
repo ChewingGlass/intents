@@ -87,6 +87,8 @@ export interface CommandWallet {
   offered: Offered | null;
   /// The scope of the current wallet, once the caller knows it.
   ownScope?: string;
+  /// The rules of `ownScope`, once the caller reads them.
+  ownScopeRules?: readonly string[];
   /// The owner's other wallets, which a slot for one address of any kind offers.
   siblings?: Sibling[];
 }

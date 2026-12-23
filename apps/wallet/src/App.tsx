@@ -30,6 +30,7 @@ import {
   vaultKey,
 } from "@/devnet/queries";
 import { recentInterfaces } from "@/devnet/recent-interfaces";
+import { useScope } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
 import { actingAs } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
@@ -159,6 +160,7 @@ function useSessionWallet(
     ownerKind: session.owner.kind,
     ownerWallet: session.owner.wallet.name,
     ownScope: session.wallet.scope.address,
+    ownScopeRules: useScope(session)?.rules.map(({ rule }) => rule),
     siblings: siblingsOf(session.wallets, books, session.wallet.vault),
   };
   const wallet: WalletState = { ...read, multisigs: withOffers(read.multisigs, read) };

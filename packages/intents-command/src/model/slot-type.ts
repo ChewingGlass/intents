@@ -29,6 +29,9 @@ export interface SlotType {
 /// The label kind of a slot that takes a wallet's scope.
 export const OWN_SCOPE_KIND = "scope";
 
+/// The label kind of a slot that takes rules that a scope holds.
+export const SCOPE_RULE_KIND = "scope.rule";
+
 const INTEGER = /^[ui](8|16|32|64|128)$/;
 
 export const IMPLEMENTATION_TYPE: SlotType = {
@@ -74,7 +77,10 @@ const KIND_BY_NAME: ReadonlyMap<string, string> = new Map([
   ["digest", "digest"],
 ]);
 
-const TEXT_KIND_BY_NAME: ReadonlyMap<string, string> = new Map([["lock", SCOPE_LOCK_KIND]]);
+const TEXT_KIND_BY_NAME: ReadonlyMap<string, string> = new Map([
+  ["lock", SCOPE_LOCK_KIND],
+  ["remove", SCOPE_RULE_KIND],
+]);
 
 function kindByName(kind: SlotKind, name: string): string | null {
   switch (kind) {

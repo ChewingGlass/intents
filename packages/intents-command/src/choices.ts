@@ -14,6 +14,7 @@ import { formatAmount, type Holding, unitsText } from "#/model/holdings";
 import { referencedInput, words } from "#/model/inputs";
 import { liveEntries, SCOPE_LABEL_KIND } from "#/model/live";
 import { namedValues } from "#/model/named-values";
+import { OWN_SCOPE_KIND, SCOPE_RULE_KIND } from "#/model/slot-type";
 
 import { type ChainSource, chainSources, sourcesOf } from "./chain";
 import { type Acting, type CommandContext, liveContext } from "./context";
@@ -267,6 +268,26 @@ function implementationChoices(slot: SlotContext): Choice[] {
   });
 }
 
+/// The rules of the wallet's own scope, when the command names that scope. No other scope is read.
+function scopeRuleChoices(slot: SlotContext): Choice[] {
+  const { ownScope, ownScopeRules = [] } = slot.context.wallet;
+  const scopeStep = slot.action.phrase.steps.find(
+    (step) => step.kind === "slot" && step.type.labelKind === OWN_SCOPE_KIND
+  );
+  if (ownScope === undefined || scopeStep?.kind !== "slot") return [];
+
+  const named = resolvedValue(choicesFor(scopeStep, slot), slot.values[scopeStep.key] ?? "");
+  return named !== ownScope
+    ? []
+    : ownScopeRules.map((rule) => ({
+        key: rule,
+        names: [],
+        label: rule,
+        detail: "a rule of this bunker's scope",
+        value: rule,
+      }));
+}
+
 export function choicesFor(step: SlotStep, slot: SlotContext): Choice[] {
   const { kind, labelKind } = step.type;
 
@@ -290,6 +311,8 @@ export function choicesFor(step: SlotStep, slot: SlotContext): Choice[] {
     case "implementation":
       return implementationChoices(slot);
     case "string":
+      if (labelKind === SCOPE_RULE_KIND) return scopeRuleChoices(slot);
+
       return namedValues(labelKind).map(({ name, value, detail }) => ({
         key: name,
         names: [value],

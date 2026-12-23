@@ -1,6 +1,7 @@
 // Why no implementation applies, from the messages of the `applies` checks that failed. The line
 // goes to the input that the person typed last when a refusal names it, so a deposit into the wrong
-// vault speaks about the vault. Else it goes to the input that the most refusals name.
+// vault speaks about the vault. Else it goes to the input that the most refusals name. Only the
+// implementations that the service marks as closest count, so no unrelated one gives the reason.
 
 import type { Candidate } from "@intents/client/service";
 
@@ -20,7 +21,8 @@ interface Stated {
 function statedOf(action: Action, candidates: Candidate[]): Stated[] {
   return candidates.flatMap((candidate) => {
     const { input, message } = candidate.failed ?? {};
-    if (!candidate.approved || input == null || message == null) return [];
+    if (!candidate.approved || candidate.closest === false || input == null || message == null)
+      return [];
 
     return [{ name: implementationName(candidate.id, action.id), input, message }];
   });

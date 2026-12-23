@@ -131,6 +131,8 @@ export interface WalletState {
   offered: Offered | null;
   /// The scope of this wallet's guards, which a command that changes a scope offers.
   ownScope?: string;
+  /// The rules of `ownScope`, once the page reads them.
+  ownScopeRules?: readonly string[];
   /// The owner's other wallets, which a slot for one address of any kind offers.
   siblings?: Sibling[];
 }

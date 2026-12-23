@@ -53,4 +53,16 @@ describe("refusals", () => {
     expect(refusalOf(deposit, candidates, null)?.input).toBe("vault");
     expect(refusalOf(deposit, [], null)).toBeNull();
   });
+
+  it("leaves out an implementation that is not the closest", () => {
+    if (deposit === undefined) throw new Error("no deposit");
+
+    const [hastra, kamino] = candidates.map((one, at) => ({ ...one, closest: at === 1 }));
+    if (hastra === undefined || kamino === undefined) throw new Error("no candidates");
+
+    expect(refusalOf(deposit, [hastra, kamino], null)).toEqual({
+      input: "vault",
+      message: "the vault takes USDC",
+    });
+  });
 });

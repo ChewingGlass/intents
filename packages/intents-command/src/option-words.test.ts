@@ -60,3 +60,19 @@ describe("scope lock", () => {
     expect(problems(`${text}open`).lock).toBe("open is not one of editable, narrow only or frozen");
   });
 });
+
+describe("scope rules", () => {
+  const RULES = ["org:chewing.glass", "org:ore.com"];
+  const withRules = testContext({ ownScope: SCOPE, ownScopeRules: RULES });
+  const labels = (text: string) =>
+    hintAt(text, text.length, withRules).items.map((item) => item.label);
+
+  it("lists the rules of the wallet's own scope that the command does not remove yet", () => {
+    expect(labels(`narrow scope ${SCOPE} remove `)).toEqual(RULES);
+    expect(labels(`narrow scope ${SCOPE} remove org:ore.com, `)).toEqual(["org:chewing.glass"]);
+  });
+
+  it("lists no rule for another scope", () => {
+    expect(labels(`narrow scope ${VOTE} remove `)).toEqual([]);
+  });
+});
