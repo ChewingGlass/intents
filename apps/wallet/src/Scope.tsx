@@ -21,14 +21,21 @@ import {
   scopeKey,
   useScope,
 } from "@/devnet/scope";
+import { type DelayedEdit, pendingChangeKey, rememberDelayedEdit } from "@/devnet/scope-change";
 import {
+  AGE_BOUNDS_COPY,
+  delayedEdit,
   draftEdits,
   EMPTY_DRAFT,
+  editWarning,
   landScopeAction,
+  lockPermits,
   planScopeAction,
   rulesOf,
+  rulesProblem,
   type ScopeAction,
   type ScopeDraft,
+  type ScopeEdit,
 } from "@/devnet/scope-edit";
 import { limitTexts } from "@/devnet/scope-limits";
 import { openScopedWallet, type Session } from "@/devnet/session";
@@ -36,9 +43,12 @@ import { useSession } from "@/devnet/session-context";
 import { unguardedWarning } from "@/model/guard-coverage";
 import { lamportsOf } from "@/model/sol-amount";
 import type { Landed } from "./data";
+import { PendingScopeChange } from "./ScopeChange";
 import { Page } from "./Shell";
 import { TextReview } from "./TextReview";
 import { TransactionFailure } from "./TransactionFailure";
+
+const hours = (count: number) => (count === 1 ? "1 hour" : `${count} hours`);
 
 const LOCKS: readonly ScopeLock[] = ["editable", "narrowOnly", "frozen"];
 
@@ -63,6 +73,7 @@ export function ScopePage(props: {
   return (
     <Page title="Scope" description="The intents that this bunker runs.">
       <CurrentScope scope={scope} />
+      <WaitingChange scope={scope} onLanded={props.onLanded} />
       <EditScope scope={scope} onLanded={props.onLanded} />
       <NewScopedWallet onLanded={props.onLanded} onOpened={props.onOpened} />
     </Page>
@@ -106,6 +117,8 @@ function CurrentScope(props: { scope: ScopeView }) {
           <Address value={scope.authority} />
         )}
         . A signed text stays valid for {scope.maximumAge} seconds at most.
+        {scope.loosenDelayHours > 0 &&
+          ` A change that lets the bunker do more waits ${hours(scope.loosenDelayHours)}.`}
       </Card.Description>
       {scope.rules.length === 0 ? (
         <Card.Description>No rules, so the bunker runs no intent.</Card.Description>
@@ -174,6 +187,8 @@ function Review(props: {
   action: ScopeAction;
   landed: string;
   session?: Session;
+  /// The edit of `action` that the scope's delay holds back.
+  delayed?: DelayedEdit | null;
   onDone: () => void;
   onCancel: () => void;
   onLanded: (landed: Landed) => void;
@@ -181,6 +196,12 @@ function Review(props: {
   const current = useSession();
   const session = props.session ?? current;
   const queryClient = useQueryClient();
+  const scope = session.wallet.scope.address;
+  const rememberChange = async () => {
+    if (props.delayed != null) await rememberDelayedEdit(scope, props.delayed);
+
+    await queryClient.invalidateQueries({ queryKey: pendingChangeKey(scope) });
+  };
 
   return (
     <TextReview
@@ -196,10 +217,41 @@ function Review(props: {
       onCancel={props.onCancel}
       onLanded={(landed) => {
         props.onLanded(landed);
-        void queryClient.invalidateQueries({ queryKey: scopeKey(session.wallet.scope.address) });
+        void queryClient.invalidateQueries({ queryKey: scopeKey(scope) });
         void queryClient.invalidateQueries({ queryKey: ["plan"] });
+        void rememberChange();
         props.onDone();
       }}
+    />
+  );
+}
+
+/// The change that waits for the delay, and the review of the text that finishes or cancels it.
+function WaitingChange(props: { scope: ScopeView; onLanded: (landed: Landed) => void }) {
+  const { scope } = props;
+  const session = useSession();
+  const [edit, setEdit] = useState<ScopeEdit | null>(null);
+
+  return (
+    <PendingScopeChange
+      scope={scope}
+      disabled={scope.authority !== session.wallet.vault}
+      onPick={setEdit}
+      review={
+        edit === null ? null : (
+          <Review
+            action={{ edits: [edit] }}
+            landed={
+              edit.kind === "cancelChange"
+                ? "Canceled the waiting scope change"
+                : "Changed the bunker's scope"
+            }
+            onLanded={props.onLanded}
+            onCancel={() => setEdit(null)}
+            onDone={() => setEdit(null)}
+          />
+        )
+      }
     />
   );
 }
@@ -213,6 +265,8 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
   const [action, setAction] = useState<ScopeAction | null>(null);
   const governs = scope.authority === session.wallet.vault;
   const ready = draftEdits(draft, scope);
+  const delayed = ready.edits.map((edit) => delayedEdit(edit, scope)).find((edit) => edit !== null);
+  const warnings = ready.edits.map(editWarning).filter((warning) => warning !== null);
   const change = (next: Partial<ScopeDraft>) => {
     setAction(null);
     setDraft({ ...draft, ...next });
@@ -241,6 +295,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
             id="scope-entry"
             value={draft.add}
             placeholder="interface:chewing.glass/token.transfer@^1"
+            disabled={!lockPermits(scope.lock, { kind: "widen", add: [] })}
             onChange={(e) => change({ add: e.target.value })}
           />
         </Field.Root>
@@ -253,6 +308,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
                 variant={draft.remove.includes(rule) ? "primary" : "secondary"}
                 aria-pressed={draft.remove.includes(rule)}
                 aria-label={`Remove ${rule}`}
+                disabled={!lockPermits(scope.lock, { kind: "narrow", remove: [rule] })}
                 onClick={() => toggle(rule)}
               >
                 Remove {rule}
@@ -263,7 +319,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
         <Field.Root>
           <Field.Label>Lock</Field.Label>
           <RadioGroup
-            value={draft.lock}
+            value={draft.lock === "keep" ? scope.lock : draft.lock}
             aria-label="Lock"
             onValueChange={(next) => {
               const picked = LOCKS.find((lock) => lock === next);
@@ -272,7 +328,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
           >
             {LOCKS.map((lock) => (
               <Field.Item key={lock}>
-                <Radio.Root value={lock}>
+                <Radio.Root value={lock} disabled={LOCKS.indexOf(lock) < LOCKS.indexOf(scope.lock)}>
                   <Radio.Indicator />
                 </Radio.Root>
                 <Field.Label>{SCOPE_LOCK_LABEL[lock]}</Field.Label>
@@ -286,14 +342,26 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
             id="scope-age"
             value={draft.seconds}
             placeholder={String(scope.maximumAge)}
+            disabled={scope.lock === "frozen"}
             onChange={(e) => change({ seconds: e.target.value })}
           />
           {draft.seconds.trim() === "" && (
-            <Field.Description>Empty keeps {scope.maximumAge} seconds.</Field.Description>
+            <Field.Description>
+              Empty keeps {scope.maximumAge} seconds. {AGE_BOUNDS_COPY}
+            </Field.Description>
           )}
         </Field.Root>
-        <GuardFields draft={draft} guards={scope.guards} change={change} />
-        <FollowFields draft={draft} follows={scope.follows} change={change} />
+        {scope.guards.length > 0 && (
+          <GuardFields
+            draft={draft}
+            guards={scope.guards}
+            disabled={!lockPermits(scope.lock, { kind: "removeGuard", program: "" })}
+            change={change}
+          />
+        )}
+        {lockPermits(scope.lock, { kind: "follow", follows: null }) && (
+          <FollowFields draft={draft} follows={scope.follows} change={change} />
+        )}
         <Field.Root>
           <Field.Label>New authority</Field.Label>
           <Input
@@ -305,6 +373,15 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
         </Field.Root>
       </fieldset>
       {ready.problem !== null && <Warning>{ready.problem}</Warning>}
+      {warnings.map((warning) => (
+        <Warning key={warning}>{warning}</Warning>
+      ))}
+      {delayed !== undefined && (
+        <Warning>
+          This text records the change and does not apply it. You finish it on this page after{" "}
+          {hours(scope.loosenDelayHours)}.
+        </Warning>
+      )}
       {action === null ? (
         <Button
           className="self-start"
@@ -316,7 +393,12 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
       ) : (
         <Review
           action={action}
-          landed="Changed the bunker's scope"
+          delayed={delayed ?? null}
+          landed={
+            delayed === undefined
+              ? "Changed the bunker's scope"
+              : `Recorded a scope change that waits ${hours(scope.loosenDelayHours)}`
+          }
           onLanded={props.onLanded}
           onCancel={() => setAction(null)}
           onDone={() => {
@@ -329,11 +411,12 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
   );
 }
 
-/// The guards of the scope, each one with a toggle that removes it, and the addresses of a guard
-/// to add.
+/// The guards of the scope, each one with a toggle that removes it. The form adds no guard: a guard
+/// that does not know the bunker refuses every text, and also the text that removes it.
 function GuardFields(props: {
   draft: ScopeDraft;
   guards: readonly GuardTarget[];
+  disabled: boolean;
   change: (next: Partial<ScopeDraft>) => void;
 }) {
   const { draft, change } = props;
@@ -347,35 +430,21 @@ function GuardFields(props: {
   return (
     <Field.Root>
       <Field.Label>Guards</Field.Label>
-      {props.guards.length > 0 && (
-        <div className="flex flex-wrap gap-2xs">
-          {props.guards.map(({ program }) => (
-            <Button
-              key={program}
-              size="xs"
-              variant={draft.removeGuards.includes(program) ? "primary" : "secondary"}
-              aria-pressed={draft.removeGuards.includes(program)}
-              aria-label={`Remove the guard ${program}`}
-              onClick={() => toggle(program)}
-            >
-              Remove the guard {program}
-            </Button>
-          ))}
-        </div>
-      )}
-      <Input
-        id="guard-program"
-        value={draft.guardProgram}
-        placeholder="Program of a guard to add"
-        onChange={(e) => change({ guardProgram: e.target.value })}
-      />
-      <Input
-        id="guard-config"
-        value={draft.guardConfig}
-        placeholder="Config of the guard to add"
-        onChange={(e) => change({ guardConfig: e.target.value })}
-      />
-      <Field.Description>Empty adds no guard. A scope holds at most four guards.</Field.Description>
+      <div className="flex flex-wrap gap-2xs">
+        {props.guards.map(({ program }) => (
+          <Button
+            key={program}
+            size="xs"
+            variant={draft.removeGuards.includes(program) ? "primary" : "secondary"}
+            disabled={props.disabled}
+            aria-pressed={draft.removeGuards.includes(program)}
+            aria-label={`Remove the guard ${program}`}
+            onClick={() => toggle(program)}
+          >
+            Remove the guard {program}
+          </Button>
+        ))}
+      </div>
     </Field.Root>
   );
 }
@@ -444,7 +513,22 @@ function NewScopedWallet(props: {
     mutationFn: () => openScopedWallet(session, rulesOf(rules), guardLamports),
   });
   const opened = opening.data;
-  if (opened !== undefined)
+  if (session.postQuantum !== undefined)
+    return (
+      <Card.Root size="sm" className="min-w-0">
+        <Card.Description>
+          A bunker with an ML-DSA-44 key cannot create a scoped bunker yet. Open one with a Solana
+          wallet instead.
+        </Card.Description>
+      </Card.Root>
+    );
+
+  if (opened !== undefined) {
+    const enter = () => {
+      opening.reset();
+      props.onOpened(opened.session);
+    };
+
     return (
       <Card.Root size="sm" className="min-w-0">
         <Card.Title>Join the new scope</Card.Title>
@@ -453,11 +537,14 @@ function NewScopedWallet(props: {
           landed="Joined the new scope"
           session={opened.session}
           onLanded={props.onLanded}
-          onCancel={() => props.onOpened(opened.session)}
-          onDone={() => props.onOpened(opened.session)}
+          onCancel={enter}
+          onDone={enter}
         />
       </Card.Root>
     );
+  }
+
+  const problem = rulesProblem(rulesOf(rules));
 
   return (
     <Card.Root size="sm" className="min-w-0">
@@ -493,6 +580,7 @@ function NewScopedWallet(props: {
               : ""}
         </Field.Description>
       </Field.Root>
+      {problem !== null && <Warning>{problem}</Warning>}
       {guardLamports !== null && <GuardCoverage rules={rulesOf(rules)} />}
       {opening.isError && (
         <TransactionFailure error={opening.error} lead="The scope was not created: " />
@@ -500,7 +588,11 @@ function NewScopedWallet(props: {
       <Button
         className="self-start"
         loading={opening.isPending}
-        disabled={rulesOf(rules).length === 0 || (cap.trim() !== "" && guardLamports === null)}
+        disabled={
+          rulesOf(rules).length === 0 ||
+          problem !== null ||
+          (cap.trim() !== "" && guardLamports === null)
+        }
         onClick={() => opening.mutate()}
       >
         Create a scoped bunker

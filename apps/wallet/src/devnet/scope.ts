@@ -17,6 +17,7 @@ const DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
 const ACCOUNT_PREFIX = 8;
 const HEADER_LENGTH = 384;
 const ENTRY_COUNT_OFFSET = 380;
+const LOOSEN_DELAY_OFFSET = ACCOUNT_PREFIX + 2;
 const FOLLOWS_OFFSET = ACCOUNT_PREFIX + 76;
 const GUARD_COUNT_OFFSET = ACCOUNT_PREFIX + 109;
 const GUARDS_OFFSET = ACCOUNT_PREFIX + 116;
@@ -63,6 +64,8 @@ export interface ScopeView {
   authority: string;
   /// How long a signed text stays valid, in seconds, at most.
   maximumAge: number;
+  /// How long a loosening waits before it can apply. `0` applies it at once.
+  loosenDelayHours: number;
   /// The scope whose settings the registry enforces instead of this one, or `null`.
   follows: string | null;
   guards: GuardTarget[];
@@ -96,6 +99,7 @@ export function parseScope(address: string, { owner, data: bytes }: PageAccount)
     lock,
     authority: base58(bytes.subarray(ACCOUNT_PREFIX + 38, ACCOUNT_PREFIX + 70)),
     maximumAge: view.getUint32(ACCOUNT_PREFIX + 70, true),
+    loosenDelayHours: view.getUint16(LOOSEN_DELAY_OFFSET, true),
     follows: follows.every((byte) => byte === 0) ? null : base58(follows),
     guards: Array.from({ length: guardCount }, (_, slot) => {
       const at = GUARDS_OFFSET + slot * GUARD_LENGTH;

@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import type { IntentRequest } from "@intents/command/fill/prepare";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { checkScopeLockout, narrowProblem } from "./scope-lockout";
+import type { Session } from "./session";
+
+const calls = vi.hoisted(() => ({ readScope: vi.fn() }));
+vi.mock("@/devnet/scope", () => ({ readScope: calls.readScope }));
+
+const session = { wallet: { scope: { kind: "own", address: "Own" } } } as unknown as Session;
+const scope = {
+  loosenDelayHours: 0,
+  follows: "Followed",
+  rules: ["org:solana.org", "org:chewing.glass"].map((rule) => ({ rule, limits: [] })),
+};
+const WIDEN = "interface:chewing.glass/scope.widen@^1";
+const removing = (...remove: string[]) => ({ remove, replace: [] });
+
+const intent = (name: string, inputs: Record<string, unknown>) =>
+  ({ interface: `chewing.glass/${name}@^1`, inputs }) as unknown as IntentRequest;
+
+beforeEach(() => {
+  calls.readScope.mockReset().mockResolvedValue(scope);
+});
+
+describe("a narrowing", () => {
+  it("runs while a rule still permits a widening", () => {
+    expect(narrowProblem(scope, [], removing("org:solana.org"))).toBeNull();
+    expect(narrowProblem(scope, [WIDEN], removing("org:chewing.glass"))).toBeNull();
+  });
+
+  it("is refused when no rule permits a widening after it", () => {
+    expect(narrowProblem(scope, [], removing("org:chewing.glass"))).toContain("for ever");
+  });
+
+  it("does not count an added rule that a delay holds back", () => {
+    const delayed = { ...scope, loosenDelayHours: 24 };
+
+    expect(narrowProblem(delayed, [WIDEN], removing("org:chewing.glass"))).toContain("for ever");
+  });
+
+  it("is refused when a replacement limits the last rule that permits a widening", () => {
+    const replace = ["org:chewing.glass where amount <= 1"];
+
+    expect(narrowProblem(scope, [], { remove: [], replace })).toContain("for ever");
+  });
+
+  it("is refused without a rule and with a rule that the scope lacks", () => {
+    expect(narrowProblem(scope, [], removing())).toContain("Name the rules");
+    expect(narrowProblem(scope, [], removing("org:other"))).toContain("no rule org:other");
+  });
+});
+
+describe("the check of a planned text", () => {
+  it("reads no scope for a text that neither narrows nor guards", async () => {
+    await checkScopeLockout([intent("token.transfer", {})], session);
+
+    expect(calls.readScope).not.toHaveBeenCalled();
+  });
+
+  it.each(["Own", "Followed"])("refuses a guard on the scope %s", async (target) => {
+    await expect(
+      checkScopeLockout([intent("scope.addGuard", { scope: target })], session)
+    ).rejects.toMatchObject({ failure: { reason: expect.stringContaining("guard") } });
+  });
+
+  it("refuses the lockout and leaves the scope of another bunker alone", async () => {
+    const narrow = (target: string) =>
+      intent("scope.narrow", { scope: target, remove: ["org:chewing.glass"], replace: [] });
+
+    await expect(checkScopeLockout([narrow("Own")], session)).rejects.toBeDefined();
+    await expect(checkScopeLockout([narrow("Other")], session)).resolves.toBeUndefined();
+  });
+});

@@ -14,6 +14,7 @@ function frozenScopeAccount(rules: readonly string[]): Uint8Array {
   bytes[9] = 2;
   bytes[8 + 108] = 2;
   const view = new DataView(bytes.buffer);
+  view.setUint16(8 + 2, 24, true);
   view.setUint32(8 + 70, 300, true);
   view.setUint32(380, rules.length, true);
   rules.forEach((rule, index) => {
@@ -35,6 +36,7 @@ describe("a frozen scope", () => {
     expect(scope.lock).toBe("frozen");
     expect(scope.authority).toBe(base58(new Uint8Array(32)));
     expect(scope.maximumAge).toBe(300);
+    expect(scope.loosenDelayHours).toBe(24);
     expect(scope.guards).toEqual([]);
     expect(scope.follows).toBeNull();
     expect(scope.rules.map(({ rule }) => rule)).toEqual(rules);

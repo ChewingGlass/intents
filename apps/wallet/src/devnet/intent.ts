@@ -27,6 +27,7 @@ import {
 import { type OwnerTextSignature, signOwnerText } from "@/devnet/owner";
 import { landAsPayer, type Payer, routeOf } from "@/devnet/payer";
 import { confirm, sendTransaction } from "@/devnet/rpc";
+import { checkScopeLockout } from "@/devnet/scope-lockout";
 import type { Session } from "@/devnet/session";
 import {
   type CoSignature,
@@ -146,6 +147,7 @@ export async function planIntents(
   if (migrates && newKeys.length > 0)
     fail({ kind: "wallet", reason: "A Migrate cannot create an account with a new key." });
 
+  await checkScopeLockout(intents, session);
   const registrations = await followSetupOf({
     plan: { intents },
     payer: postQuantum?.payer.address ?? session.owner.address,

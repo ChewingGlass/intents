@@ -5,6 +5,7 @@ import {
   actionIntents,
   type CurrentScope,
   composedEdits,
+  delayedEdit,
   draftEdits,
   EMPTY_DRAFT,
   lockPermits,
@@ -30,7 +31,12 @@ const current: CurrentScope = {
   lock: "editable",
   maximumAge: 300,
   follows: null,
+  loosenDelayHours: 0,
   guards: [{ program: "Old" }],
+  rules: [
+    { rule: "org:old", limits: [] },
+    { rule: "org:chewing.glass", limits: [] },
+  ],
 };
 
 describe("a flow of scope edits", () => {
@@ -52,16 +58,10 @@ describe("a flow of scope edits", () => {
     ]);
   });
 
-  it("keeps one edit for each guard program, the last one", () => {
-    const guard = (program: string, config: string): ScopeEdit => ({
-      kind: "addGuard",
-      guard: { program, config },
-    });
+  it("keeps the removal of each guard", () => {
+    const removals: ScopeEdit[] = ["A", "B"].map((program) => ({ kind: "removeGuard", program }));
 
-    expect(composedEdits([guard("A", "1"), guard("B", "2"), guard("A", "3")])).toEqual([
-      guard("B", "2"),
-      guard("A", "3"),
-    ]);
+    expect(composedEdits(removals)).toEqual(removals);
   });
 
   it("runs every edit as an intent that the wallet's vault signs for the scope", () => {
@@ -99,8 +99,6 @@ describe("a form of scope edits", () => {
         lock: "narrowOnly",
         seconds: "120",
         removeGuards: ["Old"],
-        guardProgram: "Prog",
-        guardConfig: "Conf",
         follows: "set",
         followedScope: "Followed",
       },
@@ -112,23 +110,14 @@ describe("a form of scope edits", () => {
       "setMaxMessageAge",
       "follow",
       "removeGuard",
-      "addGuard",
       "narrow",
       "setLock",
     ]);
   });
 
-  it("removes the marked guards before it adds one, and keeps the other guards", () => {
+  it("removes the marked guards that the scope holds", () => {
     const guarded = { ...current, guards: [{ program: "Old" }, { program: "Kept" }] };
-    const add = { ...EMPTY_DRAFT, guardProgram: "Prog", guardConfig: "Conf" };
 
-    expect(draftEdits({ ...add, removeGuards: ["Old"] }, guarded).edits).toEqual([
-      { kind: "removeGuard", program: "Old" },
-      { kind: "addGuard", guard: { program: "Prog", config: "Conf" } },
-    ]);
-    expect(draftEdits(add, { ...current, guards: [] }).edits).toEqual([
-      { kind: "addGuard", guard: { program: "Prog", config: "Conf" } },
-    ]);
     expect(draftEdits({ ...EMPTY_DRAFT, removeGuards: ["Old", "Gone"] }, guarded).edits).toEqual([
       { kind: "removeGuard", program: "Old" },
     ]);
@@ -152,21 +141,53 @@ describe("a form of scope edits", () => {
     expect(draftEdits({ ...EMPTY_DRAFT, follows: "stop" }, current).edits).toEqual([]);
   });
 
-  it("refuses an age that is not a whole number and a guard without both addresses", () => {
-    expect(draftEdits({ ...EMPTY_DRAFT, seconds: "1.5" }, current).problem).toContain("seconds");
-    expect(draftEdits({ ...EMPTY_DRAFT, guardProgram: "Prog" }, current).problem).toContain(
-      "guard"
-    );
+  it.each(["1.5", "119", "2592001", "99999999"])("refuses the maximum age %s", (seconds) => {
+    expect(draftEdits({ ...EMPTY_DRAFT, seconds }, current).problem).toContain("seconds");
   });
 
-  it("refuses a guard that the scope has, a fifth guard and a follow without a scope", () => {
-    const full = { ...current, guards: ["A", "B", "C", "D"].map((program) => ({ program })) };
-    const add = (guardProgram: string) => ({ ...EMPTY_DRAFT, guardProgram, guardConfig: "Conf" });
-
-    expect(draftEdits(add("Old"), current).problem).toContain("already has");
-    expect(draftEdits(add("E"), full).problem).toContain("at most 4");
-    expect(draftEdits({ ...add("E"), removeGuards: ["A"] }, full).problem).toBeNull();
+  it("refuses text that is not a rule and a follow without a scope", () => {
+    expect(draftEdits({ ...EMPTY_DRAFT, add: "ore.com" }, current).problem).toContain("ore.com");
     expect(draftEdits({ ...EMPTY_DRAFT, follows: "set" }, current).problem).toContain("follow");
+  });
+
+  it("refuses a removal that locks the bunker out", () => {
+    const { edits, problem } = draftEdits(
+      { ...EMPTY_DRAFT, remove: ["org:chewing.glass"] },
+      current
+    );
+
+    expect(edits).toEqual([]);
+    expect(problem).toContain("for ever");
+  });
+
+  it("refuses what the lock forbids", () => {
+    const locked = { ...current, lock: "narrowOnly" as const };
+
+    expect(draftEdits({ ...EMPTY_DRAFT, add: "org:x" }, locked).problem).toContain("lock");
+    expect(draftEdits({ ...EMPTY_DRAFT, seconds: "600" }, locked).problem).toContain("lock");
+    expect(draftEdits({ ...EMPTY_DRAFT, seconds: "120" }, locked).problem).toBeNull();
+  });
+
+  it("states one delayed change at a time when the scope has a delay", () => {
+    const delayed = { ...current, loosenDelayHours: 24 };
+    const add = { ...EMPTY_DRAFT, add: "org:x" };
+
+    expect(draftEdits({ ...add, seconds: "600" }, delayed).problem).toContain("one by one");
+    expect(draftEdits({ ...add, seconds: "120" }, delayed).problem).toBeNull();
+    expect(draftEdits({ ...add, seconds: "600" }, current).problem).toBeNull();
+  });
+});
+
+describe("the delay of a scope", () => {
+  it("holds back what lets the bunker do more", () => {
+    const delayed = { maximumAge: 300, loosenDelayHours: 1 };
+    const widen: ScopeEdit = { kind: "widen", add: ["org:x"] };
+
+    expect(delayedEdit(widen, delayed)).toEqual(widen);
+    expect(delayedEdit(widen, { ...delayed, loosenDelayHours: 0 })).toBeNull();
+    expect(delayedEdit({ kind: "setMaxMessageAge", seconds: 200 }, delayed)).toBeNull();
+    expect(delayedEdit({ kind: "setMaxMessageAge", seconds: 400 }, delayed)).not.toBeNull();
+    expect(delayedEdit({ kind: "narrow", remove: ["org:x"] }, delayed)).toBeNull();
   });
 });
 
@@ -180,8 +201,6 @@ describe("a lock", () => {
     expect(lockPermits("frozen", widen)).toBe(false);
     expect(lockPermits("frozen", authority)).toBe(true);
     expect(lockPermits("narrowOnly", { kind: "follow", follows: "Other" })).toBe(false);
-    expect(
-      lockPermits("narrowOnly", { kind: "addGuard", guard: { program: "P", config: "C" } })
-    ).toBe(true);
+    expect(lockPermits("frozen", { kind: "cancelChange" })).toBe(true);
   });
 });

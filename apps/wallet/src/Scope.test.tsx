@@ -32,6 +32,7 @@ vi.mock("@/devnet/scope", async (original) => ({
     lock: "editable",
     authority: state.authority,
     maximumAge: 300,
+    loosenDelayHours: 0,
     follows: null,
     guards: [],
     rules: [{ rule: "org:solana.org", limits: [] }],

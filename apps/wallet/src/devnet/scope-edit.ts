@@ -5,19 +5,18 @@ import type { IntentRequest } from "@intents/command/fill/prepare";
 
 import { fail } from "@/devnet/errors";
 import { type Planned, planIntents, run, signPlanned } from "@/devnet/intent";
-import { SCOPE_LOCK_LABEL, type ScopeLock } from "@/devnet/scope";
+import { SCOPE_LOCK_LABEL, type ScopeLock, type ScopeView } from "@/devnet/scope";
+import type { DelayedEdit } from "@/devnet/scope-change";
+import { narrowProblem } from "@/devnet/scope-lockout";
 import type { Session } from "@/devnet/session";
 
 /// A change of the scope, each one a registry intent that the scope's authority signs.
 export type ScopeEdit =
-  | { kind: "widen"; add: readonly string[] }
+  | DelayedEdit
   | { kind: "narrow"; remove: readonly string[] }
   | { kind: "setLock"; lock: ScopeLock }
-  | { kind: "setMaxMessageAge"; seconds: number }
-  | { kind: "addGuard"; guard: { program: string; config: string } }
-  | { kind: "removeGuard"; program: string }
-  | { kind: "follow"; follows: string | null }
-  | { kind: "setAuthority"; authority: string };
+  /** Clears the loosening that waits for the scope's delay. */
+  | { kind: "cancelChange" };
 
 /// What one signed text does to the wallet's scope.
 export interface ScopeAction {
@@ -28,11 +27,11 @@ export interface ScopeAction {
 /// scope, the lock tightens after the changes that it would refuse, and the authority changes last
 /// because the old authority cannot sign after it.
 const EDIT_ORDER: readonly ScopeEdit["kind"][] = [
+  "cancelChange",
   "widen",
   "setMaxMessageAge",
   "follow",
   "removeGuard",
-  "addGuard",
   "narrow",
   "setLock",
   "setAuthority",
@@ -50,8 +49,8 @@ function changeOf(edit: ScopeEdit): { name: string; inputs: Record<string, unkno
       return { name: "scope.setLock", inputs: { lock: edit.lock } };
     case "setMaxMessageAge":
       return { name: "scope.setMaxMessageAge", inputs: { seconds: String(edit.seconds) } };
-    case "addGuard":
-      return { name: "scope.addGuard", inputs: { ...edit.guard } };
+    case "cancelChange":
+      return { name: "scope.cancelChange", inputs: {} };
     case "removeGuard":
       return { name: "scope.removeGuard", inputs: { program: edit.program } };
     case "follow":
@@ -76,8 +75,8 @@ export function intentOf(session: Session, scope: string, edit: ScopeEdit): Inte
   };
 }
 
-/// The edits with the entries of widenings and of narrowings joined, the last edit of each guard
-/// program, and the last value of each single-valued edit, in the order that `EDIT_ORDER` gives.
+/// The edits with the entries of widenings and of narrowings joined, each guard removal, and the
+/// last value of each single-valued edit, in the order that `EDIT_ORDER` gives.
 export function composedEdits(edits: readonly ScopeEdit[]): ScopeEdit[] {
   return EDIT_ORDER.flatMap((kind): ScopeEdit[] => {
     const same = edits.filter((edit) => edit.kind === kind);
@@ -96,11 +95,9 @@ export function composedEdits(edits: readonly ScopeEdit[]): ScopeEdit[] {
             remove: same.flatMap((edit) => (edit.kind === "narrow" ? edit.remove : [])),
           },
         ];
-      case "addGuard":
       case "removeGuard":
-        return same.filter(
-          (edit, at) => !same.slice(at + 1).some((later) => guardOf(later) === guardOf(edit))
-        );
+        return same;
+      case "cancelChange":
       case "setLock":
       case "setMaxMessageAge":
       case "follow":
@@ -110,25 +107,6 @@ export function composedEdits(edits: readonly ScopeEdit[]): ScopeEdit[] {
         return last satisfies never;
     }
   });
-}
-
-/// The guard program that a guard edit names, or `null` for another edit.
-function guardOf(edit: ScopeEdit): string | null {
-  switch (edit.kind) {
-    case "addGuard":
-      return edit.guard.program;
-    case "removeGuard":
-      return edit.program;
-    case "widen":
-    case "narrow":
-    case "setLock":
-    case "setMaxMessageAge":
-    case "follow":
-    case "setAuthority":
-      return null;
-    default:
-      return edit satisfies never;
-  }
 }
 
 export function describeEdit(edit: ScopeEdit): string {
@@ -141,8 +119,8 @@ export function describeEdit(edit: ScopeEdit): string {
       return `Set the lock to ${SCOPE_LOCK_LABEL[edit.lock]}.`;
     case "setMaxMessageAge":
       return `Allow a signed text to stay valid for ${edit.seconds} seconds at most.`;
-    case "addGuard":
-      return `Add the guard ${edit.guard.program}.`;
+    case "cancelChange":
+      return "Cancel the change that waits for the delay.";
     case "removeGuard":
       return `Remove the guard ${edit.program}.`;
     case "follow":
@@ -160,6 +138,8 @@ export function describeEdit(edit: ScopeEdit): string {
 /// and a change of the followed scope, and `frozen` refuses every change but a new authority. The
 /// lock does not judge the age here, because the registry compares it with the stored value.
 export function lockPermits(lock: ScopeLock, edit: ScopeEdit): boolean {
+  if (edit.kind === "cancelChange") return true;
+
   switch (lock) {
     case "editable":
       return true;
@@ -169,6 +149,55 @@ export function lockPermits(lock: ScopeLock, edit: ScopeEdit): boolean {
       return edit.kind === "setAuthority";
     default:
       return lock satisfies never;
+  }
+}
+
+/// The edit when it waits for the scope's delay, or `null`. A new maximum age waits only when it is
+/// higher.
+export function delayedEdit(
+  edit: ScopeEdit,
+  { maximumAge, loosenDelayHours }: Pick<CurrentScope, "maximumAge" | "loosenDelayHours">
+): DelayedEdit | null {
+  if (loosenDelayHours === 0) return null;
+
+  switch (edit.kind) {
+    case "widen":
+    case "removeGuard":
+    case "follow":
+    case "setAuthority":
+      return edit;
+    case "setMaxMessageAge":
+      return edit.seconds > maximumAge ? edit : null;
+    case "narrow":
+    case "setLock":
+    case "cancelChange":
+      return null;
+    default:
+      return edit satisfies never;
+  }
+}
+
+/// What the owner must know before `edit`, because no later text can undo it, or `null`.
+export function editWarning(edit: ScopeEdit): string | null {
+  switch (edit.kind) {
+    case "setLock":
+      return edit.lock === "frozen"
+        ? "A frozen scope never changes again. Only its authority can still move."
+        : "A lock only gets tighter. Nobody can make this scope editable again.";
+    case "follow":
+      return edit.follows === null
+        ? null
+        : "The bunker then runs only what the followed scope allows. It can stop following only if that scope allows chewing.glass/scope.follow.";
+    case "setAuthority":
+      return "The bunker cannot change this scope again. Only the new authority can.";
+    case "widen":
+    case "narrow":
+    case "setMaxMessageAge":
+    case "removeGuard":
+    case "cancelChange":
+      return null;
+    default:
+      return edit satisfies never;
   }
 }
 
@@ -204,9 +233,6 @@ export interface ScopeDraft {
   seconds: string;
   /// The programs of the guards to remove.
   removeGuards: readonly string[];
-  /// The guard to add, or two empty addresses to add none.
-  guardProgram: string;
-  guardConfig: string;
   follows: "keep" | "stop" | "set";
   followedScope: string;
   /// The new authority, or empty to keep it.
@@ -219,8 +245,6 @@ export const EMPTY_DRAFT: ScopeDraft = {
   lock: "keep",
   seconds: "",
   removeGuards: [],
-  guardProgram: "",
-  guardConfig: "",
   follows: "keep",
   followedScope: "",
   authority: "",
@@ -232,12 +256,10 @@ export function rulesOf(text: string): string[] {
 }
 
 /// The values of the scope that a draft changes.
-export interface CurrentScope {
-  lock: ScopeLock;
-  maximumAge: number;
-  follows: string | null;
-  guards: readonly { program: string }[];
-}
+export type CurrentScope = Pick<
+  ScopeView,
+  "lock" | "maximumAge" | "loosenDelayHours" | "follows" | "rules"
+> & { guards: readonly { program: string }[] };
 
 interface DraftedEdits {
   edits: ScopeEdit[];
@@ -247,8 +269,56 @@ interface DraftedEdits {
 const NO_EDITS: DraftedEdits = { edits: [], problem: null };
 const refused = (problem: string): DraftedEdits => ({ edits: [], problem });
 
-/// The registry refuses a fifth guard.
-const MAX_GUARDS = 4;
+/// The registry accepts a maximum age between these bounds.
+const SHORTEST_MAXIMUM_SECONDS = 120;
+const LONGEST_MAXIMUM_SECONDS = 2_592_000;
+export const AGE_BOUNDS_COPY = `From ${SHORTEST_MAXIMUM_SECONDS} seconds to ${LONGEST_MAXIMUM_SECONDS} seconds, which is 30 days.`;
+
+const ageProblem = (seconds: string): string | null =>
+  seconds === "" ||
+  (/^\d{1,7}$/.test(seconds) &&
+    Number(seconds) >= SHORTEST_MAXIMUM_SECONDS &&
+    Number(seconds) <= LONGEST_MAXIMUM_SECONDS)
+    ? null
+    : `The maximum age is a whole number of seconds. ${AGE_BOUNDS_COPY}`;
+
+const RULE_FORM = /^(org|interface|impl):\S+$/;
+
+/// Why `rules` cannot enter a scope, or `null`.
+export function rulesProblem(rules: readonly string[]): string | null {
+  const malformed = rules.find((rule) => !RULE_FORM.test(rule));
+
+  return malformed === undefined
+    ? null
+    : `${malformed} is not a rule. A rule starts with org:, interface: or impl:.`;
+}
+
+/// Why the registry would refuse `edits`, or why the owner would lose the bunker, or `null`.
+function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope): string | null {
+  const raisesAge = (edit: ScopeEdit) =>
+    edit.kind === "setMaxMessageAge" && edit.seconds > current.maximumAge;
+  const forbidden = edits.find(
+    (edit) =>
+      !lockPermits(current.lock, edit) || (current.lock === "narrowOnly" && raisesAge(edit))
+  );
+  if (forbidden !== undefined)
+    return `The lock is ${SCOPE_LOCK_LABEL[current.lock]}, so it refuses this: ${describeEdit(forbidden)}`;
+
+  if (edits.filter((edit) => delayedEdit(edit, current) !== null).length > 1)
+    return "The scope has a delay, and one change can wait at a time. Make these changes one by one.";
+
+  const added = edits.flatMap((edit) => (edit.kind === "widen" ? edit.add : []));
+
+  return (
+    edits
+      .map((edit) =>
+        edit.kind === "narrow"
+          ? narrowProblem(current, added, { remove: edit.remove, replace: [] })
+          : null
+      )
+      .find((problem) => problem !== null) ?? null
+  );
+}
 
 /// The edits that `draft` states, or the reason that it is not ready. A draft with no change
 /// answers no edits and no reason.
@@ -256,15 +326,14 @@ export function draftEdits(draft: ScopeDraft, current: CurrentScope): DraftedEdi
   const add = rulesOf(draft.add);
   const seconds = draft.seconds.trim();
   const authority = draft.authority.trim();
-  const guards = guardEdits(draft, current.guards);
   const follow = followEdits(draft, current.follows);
-  if (seconds !== "" && !/^[1-9]\d{0,9}$/.test(seconds))
-    return refused("The maximum age is a whole number of seconds.");
+  const malformed = rulesProblem(add) ?? ageProblem(seconds) ?? follow.problem;
+  if (malformed !== null) return refused(malformed);
 
-  const problem = guards.problem ?? follow.problem;
-  if (problem !== null) return refused(problem);
-
-  const edits: ScopeEdit[] = [
+  const removedGuards = current.guards.filter(({ program }) =>
+    draft.removeGuards.includes(program)
+  );
+  const edits = composedEdits([
     ...(add.length === 0 ? [] : [{ kind: "widen", add } satisfies ScopeEdit]),
     ...(draft.remove.length === 0
       ? []
@@ -275,34 +344,13 @@ export function draftEdits(draft: ScopeDraft, current: CurrentScope): DraftedEdi
     ...(seconds === "" || Number(seconds) === current.maximumAge
       ? []
       : [{ kind: "setMaxMessageAge", seconds: Number(seconds) } satisfies ScopeEdit]),
-    ...guards.edits,
+    ...removedGuards.map(({ program }): ScopeEdit => ({ kind: "removeGuard", program })),
     ...follow.edits,
     ...(authority === "" ? [] : [{ kind: "setAuthority", authority } satisfies ScopeEdit]),
-  ];
+  ]);
+  const problem = editsProblem(edits, current);
 
-  return { edits: composedEdits(edits), problem: null };
-}
-
-/// The removal of each current guard that the draft marks, then the guard that it adds.
-function guardEdits(draft: ScopeDraft, guards: readonly { program: string }[]): DraftedEdits {
-  const program = draft.guardProgram.trim();
-  const config = draft.guardConfig.trim();
-  const removed = guards
-    .map((guard) => guard.program)
-    .filter((current) => draft.removeGuards.includes(current));
-  const removals = removed.map((current): ScopeEdit => ({ kind: "removeGuard", program: current }));
-  if (program === "" && config === "") return { edits: removals, problem: null };
-
-  if (program === "" || config === "")
-    return refused("A guard needs a program and a config address.");
-
-  if (guards.some((guard) => guard.program === program))
-    return refused("The scope already has this guard.");
-
-  if (guards.length - removed.length >= MAX_GUARDS)
-    return refused(`A scope holds at most ${MAX_GUARDS} guards.`);
-
-  return { edits: [...removals, { kind: "addGuard", guard: { program, config } }], problem: null };
+  return problem === null ? { edits, problem: null } : refused(problem);
 }
 
 /// The change of the followed scope that the draft states, if it differs from `follows`.
