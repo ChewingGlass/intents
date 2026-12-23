@@ -2,7 +2,7 @@ import { BOB } from "@intents/command/test/wallet";
 import { describe, expect, it } from "vitest";
 
 import { configProposalWarning } from "@/model/config-proposal";
-import { batchMultisig, MEMBER, OPS } from "@/test/batch";
+import { batchMultisig, batchProposal, MEMBER, OPS } from "@/test/batch";
 
 const pair = {
   ...batchMultisig([]),
@@ -39,6 +39,18 @@ describe("configProposalWarning", () => {
     expect(removed(MEMBER, { ...pair, threshold: 1 })).toContain("no member that can execute");
     expect(removed(BOB, { ...pair, threshold: 1 })).toBeNull();
     expect(removed(BOB, { ...pair, members: [MEMBER] })).toContain("not a member");
+  });
+
+  it("names the open proposals that an executed change closes", () => {
+    const open = batchMultisig([
+      batchProposal({ index: "4", status: "approved" }),
+      batchProposal({ index: "5", status: "approved" }),
+      batchProposal({ index: "6", status: "draft" }),
+      batchProposal({ index: "7", status: "active" }),
+    ]);
+
+    expect(warning("executeConfig", { transactionIndex: "4" }, open)).toContain("yet: #6, #7.");
+    expect(warning("executeConfig", { transactionIndex: "4" })).toBeNull();
   });
 
   it("says nothing about another action", () => {

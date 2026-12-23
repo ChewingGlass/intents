@@ -1,5 +1,6 @@
 // A proposal to change a multisig lands even when Squads can never execute it. The execution checks
-// the change against the members, so the preview checks it before the owner signs.
+// the change against the members, so the preview checks it before the owner signs. An executed change
+// also closes other proposals, which its text does not say.
 
 import { withoutOrganization } from "@intents/command/model/actions";
 
@@ -46,15 +47,28 @@ function removeMemberWarning(inputs: Inputs, multisig: MultisigAccount): string 
     : "This change cannot execute. It leaves no member that can execute.";
 }
 
+/// Squads closes every proposal that a changed multisig has not approved yet.
+function executeWarning(inputs: Inputs, { proposals }: MultisigAccount): string | null {
+  const closed = proposals
+    .filter(({ status }) => status === "active" || status === "draft")
+    .filter(({ index }) => index !== String(inputs.transactionIndex))
+    .map(({ index }) => `#${index}`);
+
+  return closed.length === 0
+    ? null
+    : `This change also closes the open proposals that are not approved yet: ${closed.join(", ")}. Propose them again after it.`;
+}
+
 const WARNINGS: Readonly<
   Record<string, (inputs: Inputs, multisig: MultisigAccount) => string | null>
 > = {
   "multisig.proposeThreshold": thresholdWarning,
   "multisig.proposeAddMember": addMemberWarning,
   "multisig.proposeRemoveMember": removeMemberWarning,
+  "multisig.executeConfig": executeWarning,
 };
 
-/// Why the proposed change of the multisig cannot do what it says, or null when it can.
+/// Why a change of the multisig cannot do what it says, or what else it does. `null` when neither.
 export function configProposalWarning(
   interfaceId: string,
   inputs: Inputs,
