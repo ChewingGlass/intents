@@ -354,7 +354,7 @@ fn a_vault_that_the_lending_program_does_not_own_fails_the_applies_hint() {
 
     let plan = deposit_plan(&setup, &asset_account, &USDT, Amounts { amount: 100 * UNIT, floor: 0 });
 
-    assert!(matches!(plan, Err(Failure::Plan(PlanError::Engine(_)))));
+    assert!(matches!(plan, Err(Failure::Plan(PlanError::DoesNotApply { .. }))));
 }
 
 /// The program reads `u64::MAX` as the whole balance. The owner then deposits less than the

@@ -19,6 +19,7 @@ use crate::projection::{Projected, Projection};
 use crate::segment::{
     Delivered, Earlier, LandedEstimate, Segment, SegmentForm, SegmentPlace, SegmentPlanner, SegmentStep,
 };
+use crate::unmet::explained;
 use crate::{
     AccountMap, Budget, Estimates, Instruction, IntentDocuments, Plan, PlanError, RequiredSignature, Simulation,
 };
@@ -146,6 +147,7 @@ impl<'a> Planner<'a> {
                 };
 
                 SegmentPlanner::new(*documents, request.payers, request.priority_fee_lamports, place)
+                    .map_err(|error| explained(error, documents.implementation))
             })
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -261,7 +263,9 @@ impl<'a> Planner<'a> {
             };
             let segment = self.segments.get_mut(self.intents.len()).ok_or(PlanError::OutOfOrder)?;
 
-            match segment.next(&earlier)? {
+            let step = segment.next(&earlier).map_err(|error| explained(error, segment.implementation()))?;
+
+            match step {
                 SegmentStep::Fetch(addresses) => return Ok(Step::Fetch(addresses)),
                 SegmentStep::Simulate(simulation) => return Ok(Step::Simulate(simulation)),
                 SegmentStep::Call(call) => return Ok(Step::Call(call)),
@@ -292,7 +296,11 @@ impl<'a> Planner<'a> {
     /// fetches first.
     fn with_first_accounts<C: Chain>(&mut self, chain: &C, sysvars: &[Address]) -> Result<Vec<Address>, PlanError> {
         let first = match (&self.projection, self.segments.first_mut()) {
-            (None, Some(segment)) => segment.accounts_to_fetch(chain)?.addresses,
+            (None, Some(segment)) => {
+                let need = segment.accounts_to_fetch(chain);
+
+                need.map_err(|error| explained(error, segment.implementation()))?.addresses
+            }
             _ => Vec::new(),
         };
 

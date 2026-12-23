@@ -16,6 +16,11 @@ pub enum Limit {
 pub enum PlanError {
     Engine(EngineError),
     Spec(SpecError),
+    /// The implementation does not take the intent on this chain state, with its own reason.
+    DoesNotApply {
+        implementation: String,
+        reason: String,
+    },
     /// The builder refused the intent, with its code and message.
     Refused {
         code: String,
@@ -206,6 +211,7 @@ impl fmt::Display for PlanError {
         match self {
             Self::Engine(error) => write!(f, "{error}"),
             Self::Spec(error) => write!(f, "the builder result does not parse: {error}"),
+            Self::DoesNotApply { implementation, reason } => write!(f, "{implementation} refused the request: {reason}."),
             Self::Refused { code, message } => write!(f, "the builder refused: {code}: {message}"),
             Self::Simulation { error, .. } => write!(f, "the simulation failed: {error}"),
             Self::BadClock => f.write_str("the Clock sysvar holds no Unix time, or the validity window passes the last one"),

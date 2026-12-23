@@ -2,12 +2,20 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "ore.com/ore.stake.claim",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
   },
   "implements": "ore.com/stake.claim@^1.1",
+  "applies": [
+    {
+      "account": "{accounts.stake}",
+      "owner": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH",
+      "discriminator": "6c00000000000000",
+      "message": "the owner has no ORE stake"
+    }
+  ],
   "message": "claim all of the ORE staking yield of {inputs.owner}, for at least {inputs.minAmount} ORE",
   "recipe": {
     "kind": "static",

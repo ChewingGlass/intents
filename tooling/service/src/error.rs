@@ -141,6 +141,7 @@ impl From<PlanError> for ServiceError {
             },
             PlanError::Engine(_)
             | PlanError::Spec(_)
+            | PlanError::DoesNotApply { .. }
             | PlanError::NoBuilderResult
             | PlanError::BadClock
             | PlanError::NoScratch

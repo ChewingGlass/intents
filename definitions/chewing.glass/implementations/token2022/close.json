@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/token2022.close",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "amount": "The burn reads the whole balance at byte 64 of the account when the plan builds it. verify_intent reads it again when the transaction runs, so a balance that changed in between fails the transaction."
@@ -18,6 +18,11 @@
       "account": "{inputs.mint}",
       "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
       "message": "the mint is not a Token-2022 mint"
+    },
+    {
+      "account": "{accounts.account}",
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "message": "the owner has no account of this token to close"
     }
   ],
   "message": "burn whole balance of Token-2022 mint {inputs.mint} from {inputs.owner}, then close its account and return rent to {inputs.owner}",

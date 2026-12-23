@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/token2022.transferAll.withTransferFee",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "amount": "The transfer reads the whole balance at byte 64 of the account when the plan builds it. verify_intent reads it again when the transaction runs, so a balance that changed in between fails the transaction.",
@@ -11,10 +11,20 @@
   "implements": "chewing.glass/token.transferAll@^1.1",
   "applies": [
     {
+      "value": "{inputs.mint}",
+      "notEquals": "11111111111111111111111111111111",
+      "message": "SOL has no token account, so a plan cannot send all of it. Send an amount of SOL"
+    },
+    {
       "account": "{inputs.mint}",
       "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
       "extension": "transferFeeConfig",
       "message": "the mint is not a Token-2022 mint with a transfer fee"
+    },
+    {
+      "account": "{accounts.source}",
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "message": "the sender has no account of this token"
     }
   ],
   "message": "send whole balance of Token-2022 mint {inputs.mint} from {inputs.from} to {inputs.to}, less transfer fee that mint withholds, with no stated minimum received, then close account of {inputs.from} and return rent to {inputs.from}",

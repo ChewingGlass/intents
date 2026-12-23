@@ -185,6 +185,11 @@
           "account": "{inputs.mint}",
           "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
           "message": "the mint is not a Token-2022 mint"
+        },
+        {
+          "account": "{accounts.account}",
+          "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "message": "the owner has no account of this token to close"
         }
       ],
       "message": "burn whole balance of Token-2022 mint {inputs.mint} from {inputs.owner}, then close its account and return rent to {inputs.owner}",
@@ -638,6 +643,11 @@
       "implements": "chewing.glass/token.paymentAll@^1",
       "applies": [
         {
+          "value": "{inputs.mint}",
+          "notEquals": "11111111111111111111111111111111",
+          "message": "SOL has no token account, so a plan cannot send all of it. Send an amount of SOL"
+        },
+        {
           "account": "{inputs.mint}",
           "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
           "message": "the mint is not a Token-2022 mint"
@@ -646,6 +656,11 @@
           "value": "{inputs.minReceived}",
           "atLeast": "1",
           "message": "the minimum received is zero"
+        },
+        {
+          "account": "{accounts.source}",
+          "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "message": "the sender has no account of this token"
         }
       ],
       "message": "pay the whole balance of {inputs.mint} from {inputs.from} to {inputs.to}, with at least {inputs.minReceived} credited, then close the source and return its rent to {inputs.from}",
@@ -861,10 +876,20 @@
       },
       "applies": [
         {
+          "value": "{inputs.mint}",
+          "notEquals": "11111111111111111111111111111111",
+          "message": "SOL has no token account, so a plan cannot send all of it. Send an amount of SOL"
+        },
+        {
           "account": "{inputs.mint}",
           "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
           "withoutExtension": "transferFeeConfig",
           "message": "the mint is not a Token-2022 mint without a transfer fee"
+        },
+        {
+          "account": "{accounts.source}",
+          "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "message": "the sender has no account of this token"
         }
       ],
       "message": "send whole balance of Token-2022 mint {inputs.mint} from {inputs.from} to {inputs.to}, then close account of {inputs.from} and return rent to {inputs.from}",
@@ -969,10 +994,20 @@
       },
       "applies": [
         {
+          "value": "{inputs.mint}",
+          "notEquals": "11111111111111111111111111111111",
+          "message": "SOL has no token account, so a plan cannot send all of it. Send an amount of SOL"
+        },
+        {
           "account": "{inputs.mint}",
           "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
           "extension": "transferFeeConfig",
           "message": "the mint is not a Token-2022 mint with a transfer fee"
+        },
+        {
+          "account": "{accounts.source}",
+          "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "message": "the sender has no account of this token"
         }
       ],
       "message": "send whole balance of Token-2022 mint {inputs.mint} from {inputs.from} to {inputs.to}, less transfer fee that mint withholds, with no stated minimum received, then close account of {inputs.from} and return rent to {inputs.from}",

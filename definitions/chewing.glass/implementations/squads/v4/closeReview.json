@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.closeReview",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.closeReview@^1",
   "applies": [
@@ -11,6 +11,12 @@
       "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
       "discriminator": "e07479ba44a14fec",
       "message": "the multisig is not a Squads v4 multisig"
+    },
+    {
+      "account": "{accounts.review}",
+      "owner": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+      "discriminator": "441fb6a8181bd16b",
+      "message": "the member has no open review of this batch"
     }
   ],
   "message": "close the review of batch {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}",
