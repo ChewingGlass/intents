@@ -61,7 +61,7 @@ impl ServiceError {
         let mut refusal = Self::from(error);
         if unfunded {
             refusal.message = format!(
-                "The simulation's fee payer {} holds no SOL, so the simulation did not run.",
+                "{} pays the network fee and holds no SOL. Send SOL to it, then try again.",
                 base58(&simulation.transaction.fee_payer)
             );
         }
@@ -350,7 +350,7 @@ mod tests {
         let payer = base58(&simulation.transaction.fee_payer);
         assert_eq!(
             refusal.message,
-            format!("The simulation's fee payer {payer} holds no SOL, so the simulation did not run.")
+            format!("{payer} pays the network fee and holds no SOL. Send SOL to it, then try again.")
         );
         assert!(refusal.details.get("message").is_some_and(Value::is_string));
     }

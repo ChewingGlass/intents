@@ -316,7 +316,15 @@ function RoutePage(props: {
         />
       );
     case "rotation":
-      return <RotationPage onLanded={state.onLanded} onRotated={props.onSession} />;
+      return (
+        <RotationPage
+          onLanded={state.onLanded}
+          onRotated={(session) => {
+            props.onSession(session);
+            props.onRoute({ page: "wallet" });
+          }}
+        />
+      );
     case "join":
     case "multisig":
     case "batch":
