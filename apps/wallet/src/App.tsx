@@ -45,6 +45,7 @@ import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
 import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
+import { withOffers } from "./model/proposal-offer";
 import { siblingsOf } from "./model/wallet-label";
 import { OrganizationsPage } from "./Organizations";
 import { BalanceCards, Collectibles, Positions } from "./Overview";
@@ -141,7 +142,7 @@ function useSessionWallet(
   const followed = useFollowedMultisigs(book.data ?? [], session.wallet.vault, offered.data);
   const reading = vault.data;
 
-  const wallet: WalletState = {
+  const read: WalletState = {
     multisigs: followed.multisigs,
     holdings: reading?.holdings ?? [],
     earn: reading?.earn ?? [],
@@ -160,6 +161,7 @@ function useSessionWallet(
     ownScope: session.wallet.scope.address,
     siblings: siblingsOf(session.wallets, books, session.wallet.vault),
   };
+  const wallet: WalletState = { ...read, multisigs: withOffers(read.multisigs, read) };
 
   const onLanded = (landed: Landed) => {
     setActivity((current) => [landed.activity, ...current]);

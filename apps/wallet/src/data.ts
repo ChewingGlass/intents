@@ -6,7 +6,7 @@ import type { KeptOutput } from "@intents/client/service";
 import { short } from "@intents/command/model/addresses";
 import type { Holding } from "@intents/command/model/holdings";
 import type { Offered } from "@intents/command/model/offered";
-import type { HeldPosition, Sibling } from "@intents/command/model/wallet";
+import type { HeldPosition, ProposalOffer, Sibling } from "@intents/command/model/wallet";
 
 import type { OwnerKind } from "@/devnet/owner";
 import type { StakePosition, Validator, ValuedPosition } from "./positions";
@@ -66,6 +66,10 @@ export interface Proposal {
   voting: { kind: "known"; rejected: string[]; executable: boolean } | { kind: "unknown" };
   /** `null` for a proposal of one transaction or of a change of the multisig. */
   batch: BatchProgress | null;
+  /** Set for a proposal that changes the multisig itself, such as its threshold. */
+  configures?: true;
+  /** What the command bar offers of it, once the page knows the vault's book. */
+  offer?: ProposalOffer;
 }
 
 /// A multisig that the vault is a member of. The name is its label in the owner's own book.

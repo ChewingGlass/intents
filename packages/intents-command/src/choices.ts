@@ -13,10 +13,12 @@ import type { SlotStep } from "#/model/grammar";
 import { formatAmount, type Holding, unitsText } from "#/model/holdings";
 import { referencedInput, words } from "#/model/inputs";
 import { liveEntries, SCOPE_LABEL_KIND } from "#/model/live";
+
 import { type ChainSource, chainSources } from "./chain";
 import { type Acting, type CommandContext, liveContext } from "./context";
 import { lookedUp } from "./lookups";
 import { sendsMint, spendsAmount } from "./outflows";
+import { proposalVerb } from "./proposal-verb";
 
 export interface Choice {
   /// The word a suggestion inserts.
@@ -254,7 +256,10 @@ export function choicesFor(step: SlotStep, slot: SlotContext): Choice[] {
         ...heldChoices(step, slot),
       ];
     case "integer":
-      return liveEntries(labelKind, liveContext(slot.context, slot.acting));
+      return liveEntries(labelKind, {
+        ...liveContext(slot.context, slot.acting),
+        verb: proposalVerb(slot.action, slot.context.offered),
+      });
     case "bool":
       return FLAGS;
     case "implementation":

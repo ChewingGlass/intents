@@ -8,6 +8,7 @@ import { type Action, actionsIn, byRank, organizationOf, spokenVerb } from "#/mo
 import { isAddress } from "#/model/addresses";
 import type { OptionStep, ScopeKind, SlotStep, Step } from "#/model/grammar";
 import type { Offered } from "#/model/offered";
+import { namesProposal } from "#/model/proposals";
 import {
   type Choice,
   chainedAmount,
@@ -146,6 +147,12 @@ function fillerHit(words: readonly string[], value: string, slot: SlotContext): 
   return !named.includes(typed);
 }
 
+/// The number of a proposal that no choice names, typed as "#8".
+function proposalNumber(step: SlotStep, typed: string): Hit | null {
+  const digits = /^#(\d+)$/.exec(typed)?.[1];
+  return digits === undefined || !namesProposal(step.type) ? null : { length: 1, value: digits };
+}
+
 /// The words a step names exactly from `at`, or null. Free text names no step exactly.
 export function exactHit(step: Step, words: Word[], at: number, slot: SlotContext): Hit | null {
   const value = words[at]?.value ?? "";
@@ -157,7 +164,7 @@ export function exactHit(step: Step, words: Word[], at: number, slot: SlotContex
     case "amount":
       return AMOUNT.test(value) || chainedAmount(step, value, slot) !== undefined ? plain : null;
     case "integer":
-      return INTEGER.test(value) ? plain : choices();
+      return INTEGER.test(value) ? plain : (choices() ?? proposalNumber(step, value));
     case "string":
     case "intent":
       return null;

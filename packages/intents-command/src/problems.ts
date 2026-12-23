@@ -11,6 +11,7 @@ import type { Holding } from "#/model/holdings";
 import { referencedInput, roleOf, words } from "#/model/inputs";
 import { SCOPE_LABEL_KIND } from "#/model/live";
 import { labelsOfKind } from "#/model/offered";
+import { listsEvery, namesProposal, takesVerb } from "#/model/proposals";
 import {
   amountHolding,
   amountMint,
@@ -28,6 +29,7 @@ import { lookupFor, lookupReads, unboundLookupInputs } from "./lookups";
 import { receivesAt, sendsMint, spendsAmount } from "./outflows";
 import type { Parsed, Role } from "./parse";
 import { typedRefusals } from "./probes";
+import { proposalVerb } from "./proposal-verb";
 import { type Quote, type QuoteState, quotedOptions, quoteFor, quoteKey } from "./quotes";
 
 export interface Checked {
@@ -125,13 +127,31 @@ function addressProblem(step: SlotStep, typed: string, slot: SlotContext): strin
     : `${typed} is no address and no known ${step.label.toLowerCase()}`;
 }
 
+/// Why the verb cannot act on the proposal of an index, when the wallet read the multisig's open
+/// proposals. An index before the start of the list is no problem.
+function proposalProblem(step: SlotStep, index: string, slot: SlotContext): string | null {
+  const { multisig } = slot.acting;
+  if (multisig === undefined || !namesProposal(step.type)) return null;
+
+  const { verb: words } = slot.action.phrase;
+  const verb = proposalVerb(slot.action, slot.context.offered);
+  const proposal = multisig.proposals.find((one) => one.index === index);
+  if (proposal !== undefined)
+    return takesVerb(proposal, verb) ? null : `you cannot ${words} #${index} now`;
+
+  const before = BigInt(index) < BigInt(multisig.firstListedIndex ?? "0");
+  return before || !listsEvery(verb) ? null : `no open proposal has the number ${index}`;
+}
+
 function integerProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   const value = resolvedValue(choicesFor(step, slot), typed);
   const whole = parseWhole(value);
   if (whole.kind !== "valid") return "a whole number";
 
   const bits = Number(step.type.base.slice(1));
-  return BigInt(whole.text) >= 2n ** BigInt(bits) ? `at most ${2n ** BigInt(bits) - 1n}` : null;
+  return BigInt(whole.text) >= 2n ** BigInt(bits)
+    ? `at most ${2n ** BigInt(bits) - 1n}`
+    : proposalProblem(step, whole.text, slot);
 }
 
 /// A text slot takes one word, so a name of two words without quotes moves each later value on. A
