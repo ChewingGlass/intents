@@ -36,6 +36,13 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
     ...native.map((s) => placeName(s.vote, wallet)),
     ...wallet.liquid.map((stake) => stake.label),
   ];
+  const withdrawable = wallet.stakes
+    .filter((s) => s.status === "inactive")
+    .reduce((total, s) => total + s.amount, 0);
+  const stakedWords = [
+    ...(stakedWith.length === 0 ? [] : [`With ${[...new Set(stakedWith)].join(", ")}`]),
+    ...(withdrawable === 0 ? [] : [`${format(withdrawable)} SOL ready to withdraw`]),
+  ];
   const earning = wallet.earn.map((p) => `${format(p.value)} ${p.symbol}`);
   const lentWith = [...new Set(wallet.earn.map((p) => p.label))].join(", ");
 
@@ -56,9 +63,7 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
         <Card.Description>Staked</Card.Description>
         <Card.Value className="wrap-anywhere">{format(staked)} SOL</Card.Value>
         <Card.Description className="wrap-anywhere">
-          {stakedWith.length === 0
-            ? "Nothing staked yet"
-            : `With ${[...new Set(stakedWith)].join(", ")}`}
+          {stakedWords.length === 0 ? "Nothing staked yet" : stakedWords.join(" · ")}
         </Card.Description>
       </Panel>
       <Panel size="sm" className="min-w-0">
