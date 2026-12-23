@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { base58, fromBase64, toBase64 } from "@intents/client/encoding";
+import { openBunkerPlan } from "@intents/client/open-bunker";
 import type { BrowserContext, Page } from "@playwright/test";
 import { type Instruction, v1Message } from "@/devnet/message";
 
@@ -137,13 +138,37 @@ async function testKeyAddress(page: Page): Promise<string> {
   return base58(Uint8Array.from((await raw.jsonValue()) as number[]));
 }
 
+/// Signs `text` with the test key, which never leaves the page.
+async function signWithTestKey(page: Page, text: string): Promise<string> {
+  const signature = await page.evaluate(async (signed) => {
+    const opening = indexedDB.open("bunker-wallet", 1);
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      opening.onsuccess = () => resolve(opening.result);
+      opening.onerror = () => reject(opening.error);
+    });
+    const stored = await new Promise<{ privateKey: CryptoKey }>((resolve, reject) => {
+      const get = db.transaction("keys").objectStore("keys").get("test-key");
+      get.onsuccess = () => resolve(get.result);
+      get.onerror = () => reject(get.error);
+    });
+    db.close();
+    const bytes = new TextEncoder().encode(signed);
+
+    return Array.from(
+      new Uint8Array(await crypto.subtle.sign("Ed25519", stored.privateKey, bytes))
+    );
+  }, text);
+
+  return toBase64(Uint8Array.from(signature));
+}
+
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const response = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  if (!response.ok) throw new Error(`${url} answered ${response.status}: ${await response.text()}`);
 
   return (await response.json()) as T;
 }
@@ -185,6 +210,37 @@ async function signCommand(page: Page, text: string): Promise<void> {
     });
 }
 
+interface CreatedWallet {
+  wallet: string;
+  systemWallet: string;
+  messageBytes: string;
+}
+
+/// Lands the text that opens the bunker as `VAULT_LABEL`, through the relay. The wallet writes this
+/// text on its own page, because the command bar does not offer it.
+async function openBunker(
+  page: Page,
+  env: SeedEnvironment,
+  created: CreatedWallet,
+  payer: string
+): Promise<void> {
+  const { payers: _, ...plan } = openBunkerPlan({
+    systemWallet: created.systemWallet,
+    index: 0,
+    name: VAULT_LABEL,
+    payer,
+  });
+  const prepared = await postJson<{ text: string; preview: unknown }>(
+    `${env.service}/v1/vector-wallets/prepare`,
+    { wallet: created.wallet, plan, relay: true }
+  );
+  const submitted = await postJson<{ signature: string }>(
+    `${env.service}/v1/vector-wallets/submit`,
+    { preview: prepared.preview, signature: await signWithTestKey(page, prepared.text) }
+  );
+  await confirmed(env.rpc, submitted.signature);
+}
+
 /// The vault address that the wallet page shows in its header.
 async function shownVault(page: Page): Promise<string> {
   const header = page.locator("main header span[title]").first();
@@ -202,10 +258,11 @@ export async function seedTestKey(context: BrowserContext, env: SeedEnvironment)
   await page.getByRole("menuitem", { name: "Try it without a wallet" }).click();
   const owner = await testKeyAddress(page);
 
-  const created = await postJson<{ systemWallet: string; messageBytes: string }>(
-    `${env.service}/v1/vector-wallets`,
-    { owner, payer: payer.address, scope: null, index: 0 }
-  );
+  const created = await postJson<CreatedWallet>(`${env.service}/v1/vector-wallets`, {
+    owner,
+    payer: payer.address,
+    index: 0,
+  });
   await land(env.rpc, payer, fromBase64(created.messageBytes));
 
   const funding = v1Message(
@@ -214,12 +271,12 @@ export async function seedTestKey(context: BrowserContext, env: SeedEnvironment)
     await blockhash(env.rpc)
   );
   await land(env.rpc, payer, funding);
+  await openBunker(page, env, created, payer.address);
 
   await page.goto(`${env.keyOrigin}/#wallet`);
   await page.reload();
   await shownVault(page);
   await page.goto(`${env.keyOrigin}/#contacts`);
-  await signCommand(page, `open bunker as ${VAULT_LABEL}`);
   await signCommand(page, `label ${payer.address} as ${RECIPIENT_LABEL}`);
   await page.close();
 }
