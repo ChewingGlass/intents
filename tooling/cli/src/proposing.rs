@@ -33,8 +33,8 @@ pub struct Proposer<'a> {
 }
 
 impl Proposer<'_> {
-    /// Proposes `intent` at the multisig's next index, with the vault as its signer. A vote
-    /// states the stored `execute` that it approves.
+    /// Proposes `intent` at the multisig's next index, with the vault as its signer. The
+    /// approval and the execution state the stored `execute`.
     pub fn propose(&self, intent: &RegistryIntent) -> Result<(), String> {
         let registry = self.actor.action(intent.interface)?;
         let vault = Value::from(base58(&self.multisig.vault));
@@ -57,7 +57,7 @@ impl Proposer<'_> {
             let action = self.actor.action(vote)?;
             let intent = self.actor.intent(&action, self.inputs(&[("transactionIndex", index.clone())]))?;
             let stored = self.actor.stored_execute(&action, &intent)?;
-            let sent = self.actor.send(intent, stored.as_slice(), &[])?;
+            let sent = self.actor.send(intent, &[stored], &[])?;
             println!("  {vote}: {}", sent.signature);
         }
 

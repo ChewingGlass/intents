@@ -18,9 +18,9 @@ import { inputAddresses } from "@/names";
 
 export type ProposalNaming = Pick<Proposal, "description" | "reading">;
 
-const OUTSIDE_REGISTRY: ProposalNaming = {
+export const OUTSIDE_REGISTRY: ProposalNaming = {
   description: "a transaction proposed outside the registry",
-  reading: { kind: "described", addresses: [] },
+  reading: { kind: "unchecked" },
 };
 
 /// The builder's code for a transaction that is not one `execute`, which no intent proposed.
@@ -46,13 +46,14 @@ function builderRefusal(error: unknown): BuilderRefusal | null {
     : null;
 }
 
+export const unreadNaming = (reason: string): ProposalNaming => ({
+  description: "a stored transaction that did not read",
+  reading: { kind: "unread", reason },
+});
+
 function failedNaming(error: unknown): ProposalNaming {
   const refusal = builderRefusal(error);
-  if (refusal === null)
-    return {
-      description: "a stored transaction that did not read",
-      reading: { kind: "unread", reason: describeUnknown(error) },
-    };
+  if (refusal === null) return unreadNaming(describeUnknown(error));
 
   return refusal.code === UNCHECKED
     ? OUTSIDE_REGISTRY
@@ -78,7 +79,7 @@ async function readNaming(
   offered: Offered | null
 ): Promise<ProposalNaming> {
   const read = offeredRead(offered, "multisig.storedIntent");
-  if (read === null) return OUTSIDE_REGISTRY;
+  if (read === null) return unreadNaming("the registry offers no read of a stored transaction");
 
   const inputs = { multisig, transactionIndex: index.toString() };
   try {

@@ -6,6 +6,7 @@ import type { ReactElement } from "react";
 
 import type { MultisigAccount, Proposal, ProposalReading, WalletState } from "@/data";
 import type { ProposalNaming } from "@/devnet/proposal-names";
+import type { NamedProposal } from "@/model/named-proposal";
 import { NamedText } from "@/NamedText";
 import { type NamedPart, namedParts, nameText, shownName } from "@/names";
 
@@ -35,16 +36,28 @@ export function UnnamedReason({ reading }: { reading: ProposalReading }): ReactE
           It cannot execute. The builder cannot read its transaction: {reading.reason}.
         </p>
       );
+    case "unchecked":
+      return (
+        <p className="type-body-xs text-danger">
+          The wallet cannot show what it does, so you cannot approve or execute it here.
+        </p>
+      );
     case "unread":
       return <p className="type-body-xs text-danger">Devnet did not answer: {reading.reason}</p>;
   }
 }
 
-/// Who approved and who rejected the proposal. A read that reports no rejections leaves them out.
-export function VotesCast(props: { proposal: Proposal; wallet: WalletState }) {
-  const { proposal, wallet } = props;
+/// Who approved, who rejected and who voted to cancel the proposal. A cancellation needs as many votes
+/// as an approval. A read that reports only the approvals leaves the others out.
+export function VotesCast(props: {
+  proposal: Proposal;
+  multisig: MultisigAccount;
+  wallet: WalletState;
+}) {
+  const { proposal, multisig, wallet } = props;
   const { approvals, voting } = proposal;
   const rejections = voting.kind === "known" ? voting.rejected : [];
+  const cancellations = voting.kind === "known" ? voting.cancelled : [];
   const names = (members: string[]) =>
     members
       .map((member) => (member === wallet.vault ? "you" : nameText(shownName(member, wallet))))
@@ -52,6 +65,11 @@ export function VotesCast(props: { proposal: Proposal; wallet: WalletState }) {
   const words = [
     ...(approvals.length === 0 ? [] : [`Approved by ${names(approvals)}.`]),
     ...(rejections.length === 0 ? [] : [`Rejected by ${names(rejections)}.`]),
+    ...(cancellations.length === 0
+      ? []
+      : [
+          `${cancellations.length} of ${multisig.threshold} votes to cancel, by ${names(cancellations)}.`,
+        ]),
   ];
 
   return words.length === 0 ? null : (
@@ -59,22 +77,33 @@ export function VotesCast(props: { proposal: Proposal; wallet: WalletState }) {
   );
 }
 
-/// What the proposal does that a vote or an execution names only by its number.
+/// What the proposal does and who voted on it. The text of a rejection or of a cancellation names
+/// only its number.
 export function ProposalEffect(props: {
-  proposal: Proposal;
-  multisig: MultisigAccount;
+  named: NamedProposal;
+  multisig: MultisigAccount | null;
   wallet: WalletState;
 }) {
-  const { proposal, multisig, wallet } = props;
+  const { multisig, wallet } = props;
+  const { index, proposal } = props.named;
 
   return (
     <div className="flex min-w-0 flex-col gap-2xs">
-      <span className="type-body-xs-strong text-subtle">Proposal #{proposal.index}</span>
-      <p className="type-body-sm text-strong wrap-anywhere">
-        <NamedText parts={proposalParts(proposal, multisig, wallet)} />
-      </p>
-      <VotesCast proposal={proposal} wallet={wallet} />
-      <UnnamedReason reading={proposal.reading} />
+      <span className="type-body-xs-strong text-subtle">Proposal #{index}</span>
+      {proposal === null || multisig === null ? (
+        <p className="type-body-xs text-danger">
+          The wallet does not list it as an open proposal, so it knows only what the signed text
+          says.
+        </p>
+      ) : (
+        <>
+          <p className="type-body-sm text-strong wrap-anywhere">
+            <NamedText parts={proposalParts(proposal, multisig, wallet)} />
+          </p>
+          <VotesCast proposal={proposal} multisig={multisig} wallet={wallet} />
+          <UnnamedReason reading={proposal.reading} />
+        </>
+      )}
     </div>
   );
 }

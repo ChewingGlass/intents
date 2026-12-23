@@ -25,7 +25,7 @@ const proposal = (status: string, approvals: string[]): Proposal => ({
   description: "send 1 SOL",
   reading: { kind: "described", addresses: [] },
   approvals,
-  voting: { kind: "known", rejected: [], executable: status === "approved" },
+  voting: { kind: "known", rejected: [], cancelled: [], executable: status === "approved" },
   batch: null,
 });
 
@@ -36,7 +36,7 @@ const stale = (status: string, approvals: string[]): Proposal => ({
 
 const rejectedBy = (voter: string): Proposal => ({
   ...proposal("active", []),
-  voting: { kind: "known", rejected: [voter], executable: false },
+  voting: { kind: "known", rejected: [voter], cancelled: [], executable: false },
   batch: null,
 });
 
@@ -68,11 +68,31 @@ describe("proposalVotes", () => {
   it("offers only cancel on an approved proposal until the read reports it as executable", () => {
     const locked: Proposal = {
       ...proposal("approved", [VAULT, BOB]),
-      voting: { kind: "known", rejected: [], executable: false },
+      voting: { kind: "known", rejected: [], cancelled: [], executable: false },
       batch: null,
     };
 
     expect(proposalVotes(locked, multisig, VAULT)).toEqual(["cancel"]);
+  });
+
+  it("offers no second cancellation to a vault that voted to cancel", () => {
+    const cancelledBy = (voter: string): Proposal => ({
+      ...proposal("approved", [VAULT, BOB]),
+      voting: { kind: "known", rejected: [], cancelled: [voter], executable: true },
+    });
+
+    expect(proposalVotes(cancelledBy(VAULT), multisig, VAULT)).toEqual(["execute"]);
+    expect(proposalVotes(cancelledBy(BOB), multisig, VAULT)).toEqual(["execute", "cancel"]);
+  });
+
+  it("offers only reject and cancel on a transaction proposed outside the registry", () => {
+    const unchecked = (status: string): Proposal => ({
+      ...proposal(status, []),
+      reading: { kind: "unchecked" },
+    });
+
+    expect(proposalVotes(unchecked("active"), multisig, VAULT)).toEqual(["reject"]);
+    expect(proposalVotes(unchecked("approved"), multisig, VAULT)).toEqual(["cancel"]);
   });
 
   it("decides by the approvals alone when an older read reports no rejections or time lock", () => {
@@ -124,7 +144,7 @@ describe("waitsOnVault", () => {
   it("does not wait on a vault whose only votes change or cancel its earlier vote", () => {
     const locked: Proposal = {
       ...proposal("approved", [VAULT, BOB]),
-      voting: { kind: "known", rejected: [], executable: false },
+      voting: { kind: "known", rejected: [], cancelled: [], executable: false },
       batch: null,
     };
 

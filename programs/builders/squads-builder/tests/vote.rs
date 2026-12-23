@@ -10,11 +10,9 @@ use intents_planner::Instruction;
 use intents_spec::Address;
 use intents_squads::{self as squads, VaultTransaction};
 
-use common::{debug, send, solana, spec, squad_of, staged_build, Squad, SOL};
+use common::{cancel_vote, debug, send, solana, spec, squad_of, staged_build, Squad, SOL};
 
 const BUILD_APPROVE: [u8; 8] = [0x54, 0x05, 0xee, 0x4c, 0xfb, 0xa9, 0x4e, 0xeb];
-/// `proposal_cancel` with no memo.
-const PROPOSAL_CANCEL: [u8; 9] = [0x1b, 0x2a, 0x7f, 0xed, 0x26, 0xa3, 0x54, 0xcb, 0];
 const TRANSACTION_INDEX: u64 = 1;
 const ACTIVE: u8 = 1;
 const APPROVED: u8 = 3;
@@ -100,8 +98,7 @@ fn reject(squad: &mut Squad, member: &Keypair) -> Result<(), String> {
 }
 
 fn cancel(squad: &mut Squad, member: &Keypair) -> Result<(), String> {
-    let reject = squads::reject(&squad.multisig, TRANSACTION_INDEX, &spec(&member.pubkey()))?;
-    let cancel = Instruction { data: PROPOSAL_CANCEL.to_vec(), ..reject };
+    let cancel = cancel_vote(&squad.multisig, TRANSACTION_INDEX, member)?;
 
     send(&mut squad.svm, member, &[cancel], &[member])
 }

@@ -1,11 +1,11 @@
 // A Vector wallet as a member of a Squads v4 multisig on a surfnet that forks mainnet, through the
 // service: the owner signs the text of a proposal, an approval, and an execution of a SOL transfer
 // from the multisig's vault, and the treasury pays. The proposal states the transfer as an intent.
-// The vote sends no stored `execute`: the service reads it from the stored transaction. The text of
-// the execution names the transaction and not the transfer. The wallet's system address is the member. Then the wallet proposes, approves, and
-// executes a release of a program whose upgrade authority is the vault: one intent that upgrades
-// the program and sets its IDL. At the same time, a keypair authority releases a program through
-// `POST /v1/intents` in one transaction. Run it with
+// The approval and the execution send no stored `execute`: the service reads it from the stored
+// transaction. Both texts show the transfer. The wallet's system address is the member. Then the
+// wallet proposes, approves, and executes a release of a program whose upgrade authority is the
+// vault: one intent that upgrades the program and sets its IDL. At the same time, a keypair
+// authority releases a program through `POST /v1/intents` in one transaction. Run it with
 // `e2e/run-all.sh squads.mjs`, or on a surfnet with the programs placed:
 //
 //   just surfnet
@@ -234,7 +234,7 @@ async function proposals() {
   expect(stored.implementation.startsWith("chewing.glass/system.token.transfer@") && stored.inputs.to === bob.address, "the storedIntent read gives the transfer that the stored execute runs");
 
   /// A vote names the stored transaction only. The service reads its stored execute.
-  const majors = { approve: 2, execute: 3 };
+  const majors = { approve: 2, execute: 4 };
   const vote = (verb, inputs = voter) => ({
     interface: `chewing.glass/multisig.${verb}@^${majors[verb]}`,
     implementation: `chewing.glass/squads.v4.${verb}@^${majors[verb]}`,
@@ -259,7 +259,7 @@ async function proposals() {
   const executed = await send(plan(vote("execute")));
   log(`  text: ${executed.text}`);
   expect(executed.text.includes(`execute tx ${index} of ${multisig}`), "the text names the transaction");
-  expect(!executed.text.includes(transferText), "the text of the execution leaves out the transfer");
+  expect(executed.text.includes(transferText), "the execution shows the transfer");
   expect((await lamports(bob.address)) - bobBefore === SOL / 10n, "bob holds 0.1 SOL more");
 
   log("the wallet proposes a release whose upgrade authority is the multisig's vault");

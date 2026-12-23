@@ -103,6 +103,7 @@ interface ProposalVotes {
   statusSince: bigint;
   approved: string[];
   rejected: string[];
+  cancelled: string[];
 }
 
 function addressList(bytes: Uint8Array, start: number): string[] {
@@ -117,18 +118,23 @@ function addressList(bytes: Uint8Array, start: number): string[] {
   });
 }
 
+const listBytes = (addresses: readonly string[]) => COUNT_BYTES + addresses.length * ADDRESS_BYTES;
+
 function proposalVotesOf(proposal: Uint8Array): ProposalVotes | null {
   const view = dataView(proposal);
   const status = OPEN_STATUS.get(view.getUint8(PROPOSAL_STATUS));
   if (status === undefined) return null;
 
   const approved = addressList(proposal, PROPOSAL_VOTES);
+  const rejectedAt = PROPOSAL_VOTES + listBytes(approved);
+  const rejected = addressList(proposal, rejectedAt);
 
   return {
     status,
     statusSince: view.getBigInt64(PROPOSAL_STATUS_TIME, true),
     approved,
-    rejected: addressList(proposal, PROPOSAL_VOTES + COUNT_BYTES + approved.length * ADDRESS_BYTES),
+    rejected,
+    cancelled: addressList(proposal, rejectedAt + listBytes(rejected)),
   };
 }
 
@@ -221,6 +227,7 @@ async function openBatch(
       voting: {
         kind: "known",
         rejected: votes.rejected,
+        cancelled: votes.cancelled,
         executable: votes.status === "approved" && now >= unlocksAt,
       },
       batch: { ...batch.stored, reviewed },

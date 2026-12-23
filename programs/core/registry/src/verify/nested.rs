@@ -143,7 +143,7 @@ pub fn text(nested: &[NestedCall<'_>], names: &[Name], text_accounts: &[AccountV
 }
 
 /// Fails when the recipe names a nested call.
-pub fn refuse_nested(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<()> {
+fn refuse_nested(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<()> {
     let hashes = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;
     let stated = recipe.stated_intent().map_err(refused)?;
     require!(stated.is_none() && hashes.is_empty(), RegistryError::NestedIntent);

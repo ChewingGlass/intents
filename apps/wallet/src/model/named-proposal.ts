@@ -20,14 +20,25 @@ export function namedMultisig(
   return multisigs.find(({ address }) => address === inputs[input.name]) ?? null;
 }
 
-/// The open proposal whose index an input holds, such as the proposal of a vote.
+/// The proposal whose index an input holds, such as the proposal of a vote. `proposal` is `null` when
+/// the wallet does not list it as open.
+export interface NamedProposal {
+  index: string;
+  proposal: Proposal | null;
+}
+
 export function namedProposal(
   definition: Definition,
   inputs: Inputs,
-  multisig: MultisigAccount
-): Proposal | null {
+  multisig: MultisigAccount | null
+): NamedProposal | null {
   const input = definition.inputs.find(({ labelKind }) => PROPOSAL_LABEL_KINDS.has(labelKind));
   if (input === undefined) return null;
 
-  return multisig.proposals.find(({ index }) => index === String(inputs[input.name])) ?? null;
+  const named = String(inputs[input.name]);
+
+  return {
+    index: named,
+    proposal: multisig?.proposals.find(({ index }) => index === named) ?? null,
+  };
 }

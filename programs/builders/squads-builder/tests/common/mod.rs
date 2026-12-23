@@ -15,6 +15,8 @@ const SQUADS_BUILDER: &[u8] = include_bytes!("../../../../target/deploy/squads_b
 /// `ProgramConfig`: the discriminator, the authority, the creation fee, the treasury, and 64
 /// reserved bytes.
 const PROGRAM_CONFIG_DISCRIMINATOR: [u8; 8] = [0xc4, 0xd2, 0x5a, 0xe7, 0x90, 0x95, 0x8c, 0x3f];
+/// `proposal_cancel` with no memo.
+const PROPOSAL_CANCEL: [u8; 9] = [0x1b, 0x2a, 0x7f, 0xed, 0x26, 0xa3, 0x54, 0xcb, 0];
 const SCRATCH_LEN: usize = 10_240;
 pub const SOL: u64 = 1_000_000_000;
 
@@ -166,6 +168,13 @@ pub fn staged_build(
             }
         }
     }
+}
+
+/// A cancellation of the approved proposal at `index`. It takes the accounts of a rejection.
+pub fn cancel_vote(multisig: &Address, index: u64, member: &Keypair) -> Result<Instruction, String> {
+    let reject = squads::reject(multisig, index, &spec(&member.pubkey()))?;
+
+    Ok(Instruction { data: PROPOSAL_CANCEL.to_vec(), ..reject })
 }
 
 pub fn spec(address: &solana_address::Address) -> Address {

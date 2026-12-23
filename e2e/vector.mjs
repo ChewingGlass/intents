@@ -1299,7 +1299,7 @@ async function confirmedFunding(address, lamports) {
   else await pause(600);
 }
 
-const VOTE_MAJORS = { approve: 2, execute: 3 };
+const VOTE_MAJORS = { approve: 2, execute: 4 };
 
 /// A vote on the stored transaction of `voter`, which the service reads from its check.
 const vote = (verb, voter) => ({

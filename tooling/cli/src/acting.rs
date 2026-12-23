@@ -78,16 +78,15 @@ impl Actor<'_> {
         Ok(intent)
     }
 
-    /// The instruction data of the stored `execute` that an output of `action` reads. An execution
-    /// reads none.
-    pub fn stored_execute(&self, action: &Action, intent: &Value) -> Result<Option<Vec<u8>>, String> {
+    /// The instruction data of the stored `execute` that an output of `action` reads.
+    pub fn stored_execute(&self, action: &Action, intent: &Value) -> Result<Vec<u8>, String> {
         let described = self.described(action)?;
         let outputs = described.interface.get("outputs").and_then(Value::as_array).into_iter().flatten();
         let mut sources = outputs.filter_map(|output| output.get("from").and_then(Value::as_str));
-        let Some(source) = sources.next() else { return Ok(None) };
+        let source = sources.next().ok_or_else(|| format!("`{}` reads no stored `execute`", action.interface))?;
         let data = self.read_output(&described, intent, source)?;
 
-        data.as_str().and_then(from_hex).map(Some).ok_or_else(|| "the read returned no hex data".to_owned())
+        data.as_str().and_then(from_hex).ok_or_else(|| "the read returned no hex data".to_owned())
     }
 
     /// The outputs of the read `name` with `inputs`, by name, through the implementation that the
@@ -115,7 +114,7 @@ impl Actor<'_> {
         outputs_json(&interface, &result.outputs).map_err(|error| error.to_string())
     }
 
-    /// Plans `intent` with the `stored` data of the `execute` that it approves, then signs it with the
+    /// Plans `intent` with the `stored` data of the `execute` that it states, then signs it with the
     /// keypair and `new_keys` and sends it.
     pub fn send(&self, mut intent: Value, stored: &[Vec<u8>], new_keys: &[&Keypair]) -> Result<Sent, String> {
         let payer = base58(&self.address());

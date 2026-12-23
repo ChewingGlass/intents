@@ -164,7 +164,7 @@ describe("the multisig page", () => {
         {
           status: "draft",
           approvals: [BOB],
-          voting: { kind: "known", rejected: [], executable: false },
+          voting: { kind: "known", rejected: [], cancelled: [], executable: false },
         },
         { creator, size }
       );
@@ -257,7 +257,7 @@ describe("the multisig page", () => {
       description: `send 0.001 SOL to ${short(BOB)}`,
       reading: { kind: "described" as const, addresses: [VAULT, BOB] },
       approvals: [],
-      voting: { kind: "known" as const, rejected: [], executable: false },
+      voting: { kind: "known" as const, rejected: [], cancelled: [], executable: false },
       batch: null,
     };
     const ops = {
@@ -318,7 +318,7 @@ describe("the multisig page", () => {
         reason: "a Squads account has data that the builder cannot read",
       },
       approvals: [VAULT],
-      voting: { kind: "known" as const, rejected: [], executable: true },
+      voting: { kind: "known" as const, rejected: [], cancelled: [], executable: true },
       batch: null,
     };
     const ops = {
@@ -437,7 +437,7 @@ describe("the multisig page", () => {
       description: "send 1 BNKR to solflare-main",
       reading: { kind: "described" as const, addresses: [] },
       approvals: [VAULT],
-      voting: { kind: "known" as const, rejected: [], executable: true },
+      voting: { kind: "known" as const, rejected: [], cancelled: [], executable: true },
       batch: null,
     };
     const page = (vaultUnits: string) => {

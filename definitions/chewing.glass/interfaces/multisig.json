@@ -676,15 +676,25 @@
       ]
     },
     "multisig.execute": {
-      "version": "3.0.0",
+      "version": "4.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/squads.v4.execute": [
-            "3.0.0"
+            "4.0.0"
           ]
         }
       },
+      "reads": [
+        {
+          "name": "stored",
+          "interface": "chewing.glass/multisig.storedIntent@^3",
+          "inputs": {
+            "multisig": "{inputs.multisig}",
+            "transactionIndex": "{inputs.transactionIndex}"
+          }
+        }
+      ],
       "inputs": [
         {
           "name": "member",
@@ -702,8 +712,24 @@
           "labelKind": "proposal"
         }
       ],
-      "outputs": [],
-      "display": "Execute transaction {inputs.transactionIndex} of {inputs.multisig}",
+      "outputs": [
+        {
+          "name": "transaction",
+          "type": "intent",
+          "from": "{reads.stored.outputs.execute}"
+        },
+        {
+          "name": "expiresAt",
+          "type": "u64",
+          "optional": true
+        },
+        {
+          "name": "rentCap",
+          "type": "u64",
+          "optional": true
+        }
+      ],
+      "display": "Execute transaction {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}",
       "postConditions": [
         {
           "noOtherOutflows": {
@@ -717,17 +743,20 @@
             "multisig": "Team",
             "transactionIndex": "1"
           },
-          "sentence": "Execute transaction 1 of Team"
+          "outputs": {
+            "transaction": "send 0.001 SOL to Alice"
+          },
+          "sentence": "Execute transaction 1 of Team: send 0.001 SOL to Alice"
         }
       ]
     },
     "multisig.executeBatch": {
-      "version": "1.1.0",
+      "version": "2.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/squads.v4.executeBatch": [
-            "1.1.0"
+            "2.0.0"
           ]
         }
       },
@@ -739,6 +768,16 @@
             "member": "{inputs.member}",
             "multisig": "{inputs.multisig}",
             "transactionIndex": "{inputs.transactionIndex}"
+          }
+        },
+        {
+          "name": "part",
+          "interface": "chewing.glass/multisig.batch.part@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}",
+            "transactionIndex": "{inputs.transactionIndex}",
+            "first": "{inputs.transactionNumber}",
+            "last": "{inputs.transactionNumber}"
           }
         }
       ],
@@ -764,8 +803,26 @@
           "from": "{reads.batch.outputs.nextExecution}"
         }
       ],
-      "outputs": [],
-      "display": "Execute batch {inputs.transactionIndex} of {inputs.multisig}: transaction {inputs.transactionNumber}",
+      "outputs": [
+        {
+          "name": "transactions",
+          "type": {
+            "array": "intent"
+          },
+          "from": "{reads.part.outputs.executes}"
+        },
+        {
+          "name": "expiresAt",
+          "type": "u64",
+          "optional": true
+        },
+        {
+          "name": "rentCap",
+          "type": "u64",
+          "optional": true
+        }
+      ],
+      "display": "Execute batch {inputs.transactionIndex} of {inputs.multisig}, transaction {inputs.transactionNumber}: {outputs.transactions}",
       "postConditions": [
         {
           "noOtherOutflows": {
@@ -780,7 +837,12 @@
             "transactionIndex": "1",
             "transactionNumber": "2"
           },
-          "sentence": "Execute batch 1 of Team: transaction 2"
+          "outputs": {
+            "transactions": [
+              "send 0.001 SOL to Alice"
+            ]
+          },
+          "sentence": "Execute batch 1 of Team, transaction 2: send 0.001 SOL to Alice"
         }
       ]
     },
@@ -839,12 +901,12 @@
       ]
     },
     "multisig.proposals": {
-      "version": "3.0.0",
+      "version": "4.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/squads.v4.proposals": [
-            "2.0.0"
+            "3.0.0"
           ]
         }
       },
@@ -906,6 +968,18 @@
         },
         {
           "name": "rejecters",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "cancellationCounts",
+          "type": {
+            "array": "u16"
+          }
+        },
+        {
+          "name": "cancellers",
           "type": {
             "array": "address"
           }

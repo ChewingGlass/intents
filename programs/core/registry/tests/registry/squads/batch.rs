@@ -19,7 +19,7 @@ pub(super) const AMOUNT: u64 = 250_000;
 const TOKEN_ACCOUNT_LEN: usize = 165;
 pub(super) const RELAY_FEE: NonZeroU64 = NonZeroU64::new(5_000).unwrap();
 /// The most bytes of a v1 transaction.
-const TRANSACTION_LIMIT: usize = 4_096;
+pub(super) const TRANSACTION_LIMIT: usize = 4_096;
 
 /// The outputs of the `multisig.batch` read for the setup's voter.
 pub(super) struct BatchRead {
@@ -60,6 +60,11 @@ pub(super) fn part_executes(setup: &Setup, part: &RangeInclusive<u32>) -> Result
     let outputs = read_outputs(setup, "batch.part", &inputs)?;
 
     checked::borsh_vecs(&outputs).ok_or_else(ends_too_soon)
+}
+
+/// The `execute` of each checked transaction of `part`.
+fn checked_executes(setup: &Setup, part: &RangeInclusive<u32>) -> Result<Vec<Vec<u8>>, Failure> {
+    Ok(part_executes(setup, part)?.into_iter().filter(|execute| !execute.is_empty()).collect())
 }
 
 fn read_outputs(setup: &Setup, name: &str, inputs: &str) -> Result<Vec<u8>, Failure> {
@@ -110,17 +115,20 @@ impl Action {
     /// The approval of `part`, which shows the `execute` of each of its checked transactions.
     pub(super) fn approve_part(setup: &Setup, part: RangeInclusive<u32>) -> Result<Self, Failure> {
         let inputs = format!(r#", "first": {}, "last": {}"#, part.start(), part.end());
-        let executes = part_executes(setup, &part)?.into_iter().filter(|execute| !execute.is_empty()).collect();
+        let executes = checked_executes(setup, &part)?;
 
         Ok(Self { inputs, executes, ..Self::plain("approveBatch") })
     }
 
-    pub(super) fn execute(number: u32) -> Self {
-        Self { inputs: format!(r#", "transactionNumber": {number}"#), ..Self::plain("executeBatch") }
+    /// The execution of transaction `number`, which shows its `execute` when it stores one.
+    pub(super) fn execute(setup: &Setup, number: u32) -> Result<Self, Failure> {
+        let executes = checked_executes(setup, &(number..=number))?;
+
+        Ok(Self { inputs: format!(r#", "transactionNumber": {number}"#), executes, ..Self::plain("executeBatch") })
     }
 
     pub(super) fn execute_next(setup: &Setup) -> Result<Self, Failure> {
-        Ok(Self::execute(BatchRead::of(setup)?.next_execution))
+        Self::execute(setup, BatchRead::of(setup)?.next_execution)
     }
 
     pub(super) fn plan(&self, setup: &Setup, fee_payer: &Address) -> Result<Plan, Failure> {
@@ -157,7 +165,7 @@ pub(super) struct TokenSend {
 }
 
 impl TokenSend {
-    fn funded(setup: &mut Setup) -> Result<Self, Failure> {
+    pub(super) fn funded(setup: &mut Setup) -> Result<Self, Failure> {
         let (mint, vault) = (Address::new_unique(), setup.vault);
         set_mint(&mut setup.svm, &mint, 6)?;
         set_token_account(&mut setup.svm, &associated_token_account(&vault, &mint), &mint, &vault, AMOUNT)?;
@@ -165,7 +173,7 @@ impl TokenSend {
         Ok(Self { mint, to: Address::new_unique() })
     }
 
-    fn text(&self, setup: &Setup) -> String {
+    pub(super) fn text(&self, setup: &Setup) -> String {
         let inputs = format!(
             r#"{{ "from": "{}", "to": "{}", "mint": "{}", "amount": "{AMOUNT}" }}"#,
             setup.vault, self.to, self.mint
@@ -180,7 +188,7 @@ impl TokenSend {
 }
 
 /// The options of an addition whose vault pays for one new token account.
-fn token_options(setup: &Setup) -> ProposalOptions {
+pub(super) fn token_options(setup: &Setup) -> ProposalOptions {
     ProposalOptions {
         expires_at: Some(1_900_000_000),
         rent_cap: Some(setup.svm.minimum_balance_for_rent_exemption(TOKEN_ACCOUNT_LEN)),
@@ -257,8 +265,13 @@ fn vote_on_three_token_sends(scoping: Scoping) -> Result<(), Failure> {
         let execute = Action::execute_next(&member.squads)?;
         let text = member.land_batch(&execute)?;
         let (multisig, voter) = (member.squads.multisig, member.squads.voter);
-        let read = format!("\n\nexecute tx {number} of batch {BATCH} of {multisig} as {voter}\n\n");
-        assert!(text.contains(&read) && !text.contains(&send.to.to_string()), "{text}");
+        let read = format!("\n\nexecute tx {number} of batch {BATCH} of {multisig} as {voter}, expiry ");
+        assert!(text.contains(&read) && Setup::fits_a_ledger(&text), "{} bytes: {text}", text.len());
+
+        for (other, stated) in (1..).zip(&sends) {
+            assert_eq!(text.contains(&stated.to.to_string()), other == number, "{text}");
+        }
+
         assert_eq!(send.received(&member.squads), Some(AMOUNT));
     }
 

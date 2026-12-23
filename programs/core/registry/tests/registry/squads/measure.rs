@@ -1,11 +1,18 @@
 //! The compute and the size of the Squads paths that `DESIGN.md` (4.7.1) states. Run with
 //! `cargo test -p registry --test registry measure -- --ignored --nocapture`.
 
+use std::collections::BTreeSet;
+
 use anchor_v2_testing::litesvm::types::TransactionMetadata;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_squads::{ALL_PERMISSIONS, EXECUTE, INITIATE, VOTE};
+use solana_clock::Clock;
 
+use super::batch::{token_options, TokenSend, RELAY_FEE, TRANSACTION_LIMIT};
 use super::checked::Compact;
+use super::kamino::{load_lend, Move, AMOUNT, USDC_LEND};
+use super::release::{propose_release_with, release_setup};
+use super::vector_member::{Member, Scoping};
 use super::*;
 use crate::svm::send_plan;
 
@@ -97,4 +104,102 @@ fn measure_add_member_propose_and_execute() {
     let execute = plan(&setup, "multisig.executeConfig", "squads.v4.executeConfig", "");
     let sent = send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
     report("add-member execute", &execute, &sent).unwrap();
+}
+
+/// What a measured proposal stores.
+#[derive(Clone, Copy, Debug)]
+enum Stored {
+    SolSend,
+    TokenSend,
+    OrcaSwap,
+    KaminoDeposit,
+    Release,
+}
+
+impl Stored {
+    const ALL: [Self; 5] = [Self::SolSend, Self::TokenSend, Self::OrcaSwap, Self::KaminoDeposit, Self::Release];
+
+    /// A pool's fixture sets its own clock, which is outside the window that the member signs. So the
+    /// clock goes back after it.
+    fn propose(self, setup: &mut Setup, fee_payer: &Address) -> Result<Plan, Failure> {
+        let vault = setup.vault;
+        let options = ProposalOptions { registry_rent_payer: Some(*fee_payer), ..token_options(setup) };
+
+        match self {
+            Self::SolSend => propose_transfer(setup, fee_payer, Transfer::Static, &options),
+            Self::TokenSend => {
+                let mut catalog = catalog(&setup.organization);
+                catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(crate::intents::report)?;
+                catalog.compile_implementation(definitions::SPL_TOKEN_TRANSFER).map_err(crate::intents::report)?;
+                let send = TokenSend::funded(setup)?.text(setup);
+
+                propose(setup, catalog, &send, fee_payer, &options)
+            }
+            Self::OrcaSwap => {
+                let clock = setup.svm.get_sysvar::<Clock>();
+                let catalog = crate::orca::fund_swap(&mut setup.svm, &setup.organization, &vault)?;
+                setup.svm.set_sysvar(&clock);
+                let swap = stated_text("token.swap", "orca.whirlpools.swap", &crate::orca::swap_inputs(&vault));
+
+                propose(setup, catalog, &swap, fee_payer, &options)
+            }
+            Self::KaminoDeposit => {
+                let clock = setup.svm.get_sysvar::<Clock>();
+                load_lend(setup, &USDC_LEND)?;
+                setup.svm.set_sysvar(&clock);
+                let deposit = USDC_LEND.stated(Move::Deposit, &vault, AMOUNT);
+
+                propose(setup, USDC_LEND.catalog(setup, Move::Deposit)?, &deposit, fee_payer, &options)
+            }
+            Self::Release => {
+                let release = release_setup(setup)?;
+
+                propose_release_with(setup, &release, fee_payer, &options)
+            }
+        }
+    }
+}
+
+/// The votes of a relayed Vector member on each kind of proposal.
+#[test]
+#[ignore]
+fn measure_the_votes_of_a_vector_member() {
+    for stored in Stored::ALL {
+        measure_votes("Ed25519", Scoping::Open, stored).unwrap();
+        measure_votes("ML-DSA-44", Scoping::MlDsa44, stored).unwrap();
+    }
+}
+
+fn measure_votes(scheme: &str, scoping: Scoping, stored: Stored) -> Result<(), Failure> {
+    let mut member = Member::new(scoping)?;
+    let fee_payer = member.payer().pubkey();
+    let plan = stored.propose(&mut member.squads, &fee_payer)?;
+    member.land(&plan)?;
+    member.pay_relay_fee(Some(RELAY_FEE));
+
+    for vote in [Vote::Approve, Vote::Execute] {
+        measure_vote(&mut member, vote, &format!("{scheme} {stored:?} {}", vote.verb()))?;
+    }
+
+    Ok(())
+}
+
+#[allow(clippy::print_stdout, reason = "a measurement prints its result")]
+fn measure_vote(member: &mut Member, vote: Vote, path: &str) -> Result<(), Failure> {
+    let plan = member.vote_plan(vote, NEXT_INDEX)?;
+    let text_bytes = member.text(&plan)?.len();
+    let instructions = member.signed(&plan)?;
+    let size = crate::vector::sizes(&member.payer(), &instructions).map_err(failure)?.transaction;
+    let addresses: BTreeSet<_> = instructions
+        .iter()
+        .flat_map(|instruction| instruction.accounts.iter().map(|meta| meta.pubkey).chain([instruction.program_id]))
+        .collect();
+    let sent = member.send(&instructions)?;
+    println!(
+        "MEASURE {path}: {} CU, {size} bytes of {TRANSACTION_LIMIT}, {} addresses, {text_bytes} text bytes",
+        sent.compute_units_consumed,
+        addresses.len()
+    );
+
+    Ok(())
 }

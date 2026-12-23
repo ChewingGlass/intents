@@ -57,6 +57,8 @@ const PROPOSALS: ReadOutputs = {
   changes: [""],
   rejectionCounts: ["0"],
   rejecters: [],
+  cancellationCounts: ["0"],
+  cancellers: [],
   executable: [true],
 };
 
@@ -157,8 +159,31 @@ describe("readMultisig", () => {
 
     expect(multisig.proposals[0]).toMatchObject({
       description: "a transaction proposed outside the registry",
-      reading: { kind: "described", addresses: [] },
+      reading: { kind: "unchecked" },
     });
+  });
+
+  it("gives each proposal its own rejecters and cancellers", async () => {
+    proposals.mockReturnValue({
+      ...PROPOSALS,
+      indexes: ["3", "2"],
+      statuses: ["approved", "active"],
+      approvalCounts: ["1", "0"],
+      transactions: [TRANSACTION_3, ANOTHER_TRANSACTION],
+      changes: ["a change", "a change"],
+      rejectionCounts: ["0", "1"],
+      rejecters: [MEMBER],
+      cancellationCounts: ["1", "0"],
+      cancellers: [OTHER_MEMBER],
+      executable: [true, false],
+    });
+
+    const multisig = await readMultisig(OPS, MEMBER, NOTHING_OFFERED);
+
+    expect(multisig.proposals.map(({ voting }) => voting)).toEqual([
+      { kind: "known", rejected: [], cancelled: [OTHER_MEMBER], executable: true },
+      { kind: "known", rejected: [MEMBER], cancelled: [], executable: false },
+    ]);
   });
 
   it("keeps a proposal with an unknown status, and the first index that the list covers", async () => {
