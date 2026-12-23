@@ -230,7 +230,7 @@ function ProposalRow(props: ProposalProps & { proposal: Proposal }) {
         <Timeline.Description className="wrap-anywhere">
           <Address value={proposal.transaction} />
         </Timeline.Description>
-        <VotesCast proposal={proposal} wallet={context.wallet} />
+        <VotesCast proposal={proposal} multisig={multisig} wallet={context.wallet} />
         <UnnamedReason reading={proposal.reading} />
         <VoteButtonRow buttons={buttons} onStart={props.onStart} />
         {refusal !== null && <p className="type-body-xs text-danger">{refusal}</p>}
@@ -257,7 +257,7 @@ function BatchRow(props: ProposalProps & { proposal: Proposal; batch: BatchProgr
           #{proposal.index} <NamedText parts={proposalParts(proposal, multisig, context.wallet)} />
         </Timeline.Title>
         <Timeline.Description>{batchProgressWords(proposal.status, batch)}</Timeline.Description>
-        <VotesCast proposal={proposal} wallet={context.wallet} />
+        <VotesCast proposal={proposal} multisig={multisig} wallet={context.wallet} />
         <UnnamedReason reading={proposal.reading} />
         <div className="flex flex-wrap gap-2xs">
           <Button size="xs" variant="secondary" render={<a href={href} />} nativeButton={false}>

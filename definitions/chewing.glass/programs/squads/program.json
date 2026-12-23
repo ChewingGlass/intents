@@ -1515,7 +1515,7 @@
       "inputs": {
         "multisig": "accounts.multisig"
       },
-      "implements": "chewing.glass/multisig.proposals@^3",
+      "implements": "chewing.glass/multisig.proposals@^4",
       "annotations": {
         "window": "squads-builder reads the proposals of the last 20 transactions. firstIndex is the first of them, so an open proposal before it is not listed.",
         "statuses": "active, approved, or unknown for a proposal that squads-builder cannot read.",

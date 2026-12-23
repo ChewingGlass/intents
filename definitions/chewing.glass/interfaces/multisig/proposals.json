@@ -2,12 +2,12 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/multisig.proposals",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
       "chewing.glass/squads.v4.proposals": [
-        "2.0.0"
+        "3.0.0"
       ]
     }
   },
@@ -69,6 +69,18 @@
     },
     {
       "name": "rejecters",
+      "type": {
+        "array": "address"
+      }
+    },
+    {
+      "name": "cancellationCounts",
+      "type": {
+        "array": "u16"
+      }
+    },
+    {
+      "name": "cancellers",
       "type": {
         "array": "address"
       }

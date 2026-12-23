@@ -162,8 +162,8 @@ impl<'d> Settings<'d> {
     }
 }
 
-/// A proposal's multisig, its transaction index, its status, and the members who approved
-/// and rejected it. Every status but `Executing` holds the time it began.
+/// A proposal's multisig, its transaction index, its status, and the members who approved,
+/// rejected and cancelled it. Every status but `Executing` holds the time it began.
 pub struct Proposal<'d> {
     pub multisig: &'d [u8; 32],
     pub transaction_index: u64,
@@ -171,6 +171,7 @@ pub struct Proposal<'d> {
     pub status_since: Option<i64>,
     pub approved: &'d [[u8; 32]],
     pub rejected: &'d [[u8; 32]],
+    pub cancelled: &'d [[u8; 32]],
 }
 
 impl ProgramAccount for Proposal<'_> {
@@ -191,8 +192,9 @@ impl<'d> Proposal<'d> {
         reader.byte()?;
         let approved = reader.list(32)?.as_chunks::<32>().0;
         let rejected = reader.list(32)?.as_chunks::<32>().0;
+        let cancelled = reader.list(32)?.as_chunks::<32>().0;
 
-        Ok(Self { multisig, transaction_index, status, status_since, approved, rejected })
+        Ok(Self { multisig, transaction_index, status, status_since, approved, rejected, cancelled })
     }
 }
 

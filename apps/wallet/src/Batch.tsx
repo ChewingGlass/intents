@@ -30,7 +30,7 @@ import {
 } from "@/model/vault-funding";
 import { NamedText } from "@/NamedText";
 import { Panel } from "@/Panel";
-import { proposalParts, UnnamedReason } from "@/ProposalWords";
+import { proposalParts, UnnamedReason, VotesCast } from "@/ProposalWords";
 import { hashOf, Page } from "@/Shell";
 import { TextReview } from "@/TextReview";
 
@@ -130,6 +130,7 @@ function OpenBatch(props: Props & { proposal: BatchProposal }) {
           <ProposalStatus proposal={proposal} threshold={multisig.threshold} />
         </div>
         <Card.Description>{batchProgressWords(proposal.status, proposal.batch)}</Card.Description>
+        <VotesCast proposal={proposal} multisig={multisig} wallet={wallet} />
         <UnnamedReason reading={proposal.reading} />
         <BatchSteps {...props} transactions={transactions} />
       </Panel>

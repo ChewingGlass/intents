@@ -13,7 +13,7 @@ const open: Proposal = {
   description: `send 1 SOL to ${short(BOB)}`,
   reading: { kind: "described", addresses: [BOB] },
   approvals: [],
-  voting: { kind: "known", rejected: [], executable: false },
+  voting: { kind: "known", rejected: [], cancelled: [], executable: false },
   batch: null,
 };
 const ops: MultisigAccount = {

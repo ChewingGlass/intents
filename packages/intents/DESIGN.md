@@ -1801,7 +1801,9 @@ not list the proposal as open.
 **Changed votes.** While a proposal is active, a member's approval cancels their rejection, and a
 rejection cancels their approval. An approved proposal takes no rejection. `multisig.cancel`
 (`squads.v4.cancel`) stops it, also when it is stale. Its recipe is static too. Squads refuses a repeated
-vote of one kind, and a cancellation that the proposal account has no room for.
+vote of one kind, and a cancellation that the proposal account has no room for. A cancellation needs as
+many votes as an approval. `multisig.proposals` returns the members that voted for each open proposal,
+against it, and to cancel it.
 
 **Locks.**
 

@@ -97,6 +97,8 @@ const ProposalList = z.object({
 const VoteState = z.object({
   rejectionCounts: Counts,
   rejecters: z.array(z.string()),
+  cancellationCounts: Counts,
+  cancellers: z.array(z.string()),
   executable: z.array(z.boolean()),
 });
 
@@ -116,22 +118,31 @@ function votersByProposal(counts: readonly number[], voters: readonly string[]):
 }
 
 function votingOf(outputs: ReadOutputs, size: number): Proposal["voting"][] {
-  const { rejectionCounts, rejecters, executable } = outputs;
-  if (rejectionCounts === undefined && rejecters === undefined && executable === undefined)
+  if (Object.keys(VoteState.shape).every((name) => outputs[name] === undefined))
     return Array.from({ length: size }, () => ({ kind: "unknown" }));
 
   const votes = VoteState.parse(outputs);
-  if (votes.rejectionCounts.length !== size || votes.executable.length !== size)
+  if (
+    [votes.rejectionCounts, votes.cancellationCounts, votes.executable].some(
+      (column) => column.length !== size
+    )
+  )
     return fail({
       kind: "notOnDevnet",
       reason: "the proposal list's vote outputs differ in length",
     });
 
-  return votersByProposal(votes.rejectionCounts, votes.rejecters).map((rejected, at) => ({
-    kind: "known",
-    rejected,
-    executable: votes.executable[at] === true,
-  }));
+  const rejections = votersByProposal(votes.rejectionCounts, votes.rejecters);
+  const cancellations = votersByProposal(votes.cancellationCounts, votes.cancellers);
+
+  return votes.executable.map((executable, at) => {
+    const rejected = rejections[at];
+    const cancelled = cancellations[at];
+    if (rejected === undefined || cancelled === undefined)
+      return fail({ kind: "notOnDevnet", reason: "the proposal list is missing a vote" });
+
+    return { kind: "known", rejected, cancelled, executable };
+  });
 }
 
 /// The open proposals. A proposal that states no change in words stores a transaction, which the

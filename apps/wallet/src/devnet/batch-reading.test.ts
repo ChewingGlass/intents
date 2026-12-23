@@ -66,6 +66,7 @@ interface StoredBatch {
   since?: number;
   approved?: string[];
   rejected?: string[];
+  cancelled?: string[];
 }
 
 const addresses = (list: string[]) => joined([u32le(list.length), ...list.map(fromBase58)]);
@@ -93,7 +94,7 @@ async function store(batch: StoredBatch) {
       Uint8Array.of(255),
       addresses(batch.approved ?? []),
       addresses(batch.rejected ?? []),
-      addresses([]),
+      addresses(batch.cancelled ?? []),
     ])
   );
 }
@@ -125,7 +126,7 @@ describe("openBatches", () => {
         description: "a batch of 8 transactions",
         reading: { kind: "described", addresses: [] },
         approvals: [BOB],
-        voting: { kind: "known", rejected: [], executable: false },
+        voting: { kind: "known", rejected: [], cancelled: [], executable: false },
         batch: { creator: BOB, size: 8, reviewed: 3, nextExecution: 1 },
       },
     ]);
@@ -151,7 +152,17 @@ describe("openBatches", () => {
     const [batch] = await openBatches(reader, settings());
 
     expect(batch?.batch?.nextExecution).toBe(3);
-    expect(batch?.voting).toEqual({ kind: "known", rejected: [], executable: true });
+    expect(batch?.voting).toEqual({ kind: "known", rejected: [], cancelled: [], executable: true });
+  });
+
+  it("reads each list of votes after the one before it", async () => {
+    const votes = { approved: [BOB, VAULT], rejected: [VAULT], cancelled: [BOB] };
+    await store({ index: 2n, size: 1, executed: 0, status: APPROVED, ...votes });
+
+    const [batch] = await openBatches(reader, settings());
+
+    expect(batch?.approvals).toEqual([BOB, VAULT]);
+    expect(batch?.voting).toMatchObject({ rejected: [VAULT], cancelled: [BOB] });
   });
 
   it("holds an execution until the time lock passes", async () => {

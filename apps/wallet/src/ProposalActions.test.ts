@@ -31,7 +31,7 @@ const proposal = (status: string, approvals: string[]): Proposal => ({
   description: "send 1 SOL",
   reading: { kind: "described", addresses: [] },
   approvals,
-  voting: { kind: "known", rejected: [], executable: status === "approved" },
+  voting: { kind: "known", rejected: [], cancelled: [], executable: status === "approved" },
   batch: null,
 });
 

@@ -27,13 +27,13 @@ describe("what a vote's review says about the proposal", () => {
     const markup = effect(
       proposal({
         approvals: [VAULT, BOB],
-        voting: { kind: "known", rejected: [], executable: true },
+        voting: { kind: "known", rejected: [], cancelled: [BOB], executable: true },
       })
     );
 
     expect(markup).toContain("Proposal #7");
     expect(markup).toContain("Send 1 SOL");
-    expect(markup).toContain("Approved by you, bob.");
+    expect(markup).toContain("Approved by you, bob. 1 of 2 votes to cancel, by bob.");
   });
 
   it("says that the wallet cannot show a transaction proposed outside the registry", () => {

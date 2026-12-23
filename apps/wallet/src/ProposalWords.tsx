@@ -47,11 +47,17 @@ export function UnnamedReason({ reading }: { reading: ProposalReading }): ReactE
   }
 }
 
-/// Who approved and who rejected the proposal. A read that reports no rejections leaves them out.
-export function VotesCast(props: { proposal: Proposal; wallet: WalletState }) {
-  const { proposal, wallet } = props;
+/// Who approved, who rejected and who voted to cancel the proposal. A cancellation needs as many votes
+/// as an approval. A read that reports only the approvals leaves the others out.
+export function VotesCast(props: {
+  proposal: Proposal;
+  multisig: MultisigAccount;
+  wallet: WalletState;
+}) {
+  const { proposal, multisig, wallet } = props;
   const { approvals, voting } = proposal;
   const rejections = voting.kind === "known" ? voting.rejected : [];
+  const cancellations = voting.kind === "known" ? voting.cancelled : [];
   const names = (members: string[]) =>
     members
       .map((member) => (member === wallet.vault ? "you" : nameText(shownName(member, wallet))))
@@ -59,6 +65,11 @@ export function VotesCast(props: { proposal: Proposal; wallet: WalletState }) {
   const words = [
     ...(approvals.length === 0 ? [] : [`Approved by ${names(approvals)}.`]),
     ...(rejections.length === 0 ? [] : [`Rejected by ${names(rejections)}.`]),
+    ...(cancellations.length === 0
+      ? []
+      : [
+          `${cancellations.length} of ${multisig.threshold} votes to cancel, by ${names(cancellations)}.`,
+        ]),
   ];
 
   return words.length === 0 ? null : (
@@ -89,7 +100,7 @@ export function ProposalEffect(props: {
           <p className="type-body-sm text-strong wrap-anywhere">
             <NamedText parts={proposalParts(proposal, multisig, wallet)} />
           </p>
-          <VotesCast proposal={proposal} wallet={wallet} />
+          <VotesCast proposal={proposal} multisig={multisig} wallet={wallet} />
           <UnnamedReason reading={proposal.reading} />
         </>
       )}

@@ -61,6 +61,12 @@ export interface BatchProgress {
   nextExecution: number | null;
 }
 
+/// The votes against a proposal, by member address, and whether its time lock has passed. An older
+/// read reports none of them.
+export type Voting =
+  | { kind: "known"; rejected: string[]; cancelled: string[]; executable: boolean }
+  | { kind: "unknown" };
+
 /// An open proposal of a multisig.
 export interface Proposal {
   index: string;
@@ -73,8 +79,7 @@ export interface Proposal {
   reading: ProposalReading;
   /** Member addresses. */
   approvals: string[];
-  /** The rejections and whether the time lock has passed, when the read reports them. */
-  voting: { kind: "known"; rejected: string[]; executable: boolean } | { kind: "unknown" };
+  voting: Voting;
   /** `null` for a proposal of one transaction or of a change of the multisig. */
   batch: BatchProgress | null;
   /** Set for a proposal that changes the multisig itself, such as its threshold. */

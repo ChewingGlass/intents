@@ -1,5 +1,5 @@
 //! `squads.v4.state` and `squads.v4.proposals` against the mainnet Squads v4 program: a multisig's
-//! settings, and its open proposals with their approvals and changes.
+//! settings, and its open proposals with their votes and changes.
 
 mod common;
 
@@ -8,7 +8,7 @@ use intents_program_testing::{prepare, read, send as send_plan, Documents};
 use intents_spec::Address;
 use intents_squads::{self as squads, VaultTransaction, ALL_PERMISSIONS};
 
-use common::{debug, send, set_account, solana, spec, squad, Squad};
+use common::{cancel_vote, debug, send, set_account, solana, spec, squad, squad_of, Squad};
 
 const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass");
 const TIME_LOCK_OFFSET: usize = 8 + 32 + 32 + 2;
@@ -99,7 +99,7 @@ fn lists_open_proposals_with_votes_changes_and_execution_readiness() {
     let reject = squads::reject(&squad.multisig, 2, &proposer).unwrap();
     send(&mut squad.svm, &member, &[reject], &[&member]).unwrap();
 
-    let outputs = read_multisig(&squad, "proposals", "^3", "^2", &member).unwrap();
+    let outputs = read_multisig(&squad, "proposals", "^4", "^3", &member).unwrap();
     let mut read = Outputs(&outputs);
     let transactions: Vec<[u8; 32]> =
         [1, 2].map(|index| squads::transaction_address(&squad.multisig, index).unwrap().0).to_vec();
@@ -113,13 +113,43 @@ fn lists_open_proposals_with_votes_changes_and_execution_readiness() {
     assert_eq!(read.strings().unwrap(), ["", "set the threshold to 2"]);
     assert_eq!(read.list::<2>().unwrap(), [0u16.to_le_bytes(), 1u16.to_le_bytes()]);
     assert_eq!(read.list::<32>().unwrap(), [proposer.0]);
+    assert_eq!(read.list::<2>().unwrap(), [[0; 2]; 2]);
+    assert_eq!(read.list::<32>().unwrap(), [[0; 32]; 0]);
     assert_eq!(read.list::<1>().unwrap(), [[1], [0]]);
     assert!(read.0.is_empty());
 
     let multisig = solana(&squad.multisig);
     write(&mut squad, &multisig, TIME_LOCK_OFFSET, &60u32.to_le_bytes()).unwrap();
-    let locked = read_multisig(&squad, "proposals", "^3", "^2", &member).unwrap();
+    let locked = read_multisig(&squad, "proposals", "^4", "^3", &member).unwrap();
     assert_eq!(locked.last_chunk::<2>(), Some(&[0, 0]));
+}
+
+#[test]
+fn lists_who_voted_to_cancel_an_approved_proposal() {
+    let mut squad = squad_of(2, 2).unwrap();
+    let [first, second] = [0, 1].map(|at: usize| squad.members[at].insecure_clone());
+    create_vault_proposal(&mut squad, &first, 1).unwrap();
+
+    for member in [&first, &second] {
+        let approve = squads::approve(&squad.multisig, 1, &spec(&member.pubkey())).unwrap();
+        send(&mut squad.svm, member, &[approve], &[member]).unwrap();
+    }
+
+    let cancel = cancel_vote(&squad.multisig, 1, &second).unwrap();
+    send(&mut squad.svm, &second, &[cancel], &[&second]).unwrap();
+
+    let outputs = read_multisig(&squad, "proposals", "^4", "^3", &first).unwrap();
+    let cancellations = [
+        &0u32.to_le_bytes()[..],
+        &1u32.to_le_bytes(),
+        &1u16.to_le_bytes(),
+        &1u32.to_le_bytes(),
+        &second.pubkey().to_bytes(),
+    ]
+    .concat();
+    let executable = [&1u32.to_le_bytes()[..], &[1]].concat();
+
+    assert!(outputs.ends_with(&[cancellations, executable].concat()));
 }
 
 /// The first index that the read covers, and one row for each proposal that it lists.
@@ -139,7 +169,7 @@ struct Row {
 fn listed(squad: &Squad, member: &Keypair) -> Result<Listed, String> {
     const SHORT: &str = "the outputs end too soon";
 
-    let outputs = read_multisig(squad, "proposals", "^3", "^2", member)?;
+    let outputs = read_multisig(squad, "proposals", "^4", "^3", member)?;
     let mut read = Outputs(&outputs);
     let first_index = read.take().map(u64::from_le_bytes).ok_or(SHORT)?;
     let indexes = read.list::<8>().ok_or(SHORT)?;

@@ -540,8 +540,8 @@
     "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d"
   },
   "chewing.glass/multisig.proposals": {
-    "version": "3.0.0",
-    "sha256": "32948cac2bfe50f55c73e45a0ee1d0c9eec343f55f245055e566e1e250992374",
+    "version": "4.0.0",
+    "sha256": "dc1f3a0b27c6f3dd595838086ec845cd1039f163b3ce5fbf591881999745345d",
     "implements": "",
     "facets": "0723a333cca660982bc9472727f968037e7cfa90c75b6f959bb96eded2466d10"
   },
@@ -1122,10 +1122,10 @@
     "facets": "47584bd6191eb6e9e1bae631248217fa4b53ed16dc5753c912bddfb1c18feab3"
   },
   "chewing.glass/squads.v4.proposals": {
-    "version": "2.0.0",
-    "sha256": "9d6cd146a05b0cd80355c7acb3b44e466a6d70786db57120202ee02143c98693",
-    "implements": "chewing.glass/multisig.proposals@^3",
-    "facets": "8f3ea9dde767183ffb68e5de3cd568c3c854fbfc86d4d9b4cf64f39557403748"
+    "version": "3.0.0",
+    "sha256": "f90fdbeee4109454cb9feb4008a33a9146f3f7fa274cff6e76aedfcf4f05fb7b",
+    "implements": "chewing.glass/multisig.proposals@^4",
+    "facets": "68a4b547071ed31e03b0f95289eecfcb6fb55f74a5d7144b4db56bd8fd32bcb6"
   },
   "chewing.glass/squads.v4.propose": {
     "version": "1.4.5",

@@ -16,7 +16,7 @@ export const batchProposal = (
   description: "a batch of 8 transactions",
   reading: { kind: "described", addresses: [] },
   approvals: [],
-  voting: { kind: "known", rejected: [], executable: change.status === "approved" },
+  voting: { kind: "known", rejected: [], cancelled: [], executable: change.status === "approved" },
   ...change,
   batch: { creator: MEMBER, size: 8, reviewed: 0, nextExecution: 1, ...progress },
 });
