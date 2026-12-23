@@ -10,10 +10,10 @@
   "instructions": {
     "close": {
       "id": "chewing.glass/vector.account.close",
-      "version": "1.0.2",
+      "version": "1.1.0",
       "runs": "direct",
-      "implements": "chewing.glass/vector.close@^1",
-      "message": "close Vector account {inputs.vector} and send its lamports to {inputs.receiver}",
+      "implements": "chewing.glass/vector.close@^1.0.1",
+      "message": "close Vector account {inputs.vector} and send its own lamports to {inputs.receiver}, not the funds of its vault",
       "postConditions": [
         {
           "invokesOnly": [
