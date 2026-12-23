@@ -299,6 +299,9 @@ export interface Candidate {
   deprecation: Deprecation | null;
   status: CandidateStatus;
   reason: string | null;
+  /// Whether this one does not apply and passed the most `applies` checks, among those with the same
+  /// approval. Its message is the one to show when none applies.
+  closest?: boolean;
   /// For `doesNotApply`, the input that the failed `applies` check reads, and the implementation's
   /// message for it, such as `the stake program delegates at least 1 SOL`.
   failed?: { input: string | null; message: string | null } | null;

@@ -4,18 +4,19 @@
 use intents_engine::EngineError;
 use intents_render::printable;
 use intents_spec::wire::{Accounts, AppliesChecks};
-use intents_spec::{Implementation, Index};
+use intents_spec::{Applies, Implementation, Index};
 
 use crate::PlanError;
 
 /// `error` in the words of the implementation, or `error` itself when the document has no words
 /// for it.
-pub(crate) fn explained(error: PlanError, implementation: &[u8]) -> PlanError {
+pub fn explained(error: PlanError, implementation: &[u8]) -> PlanError {
     let PlanError::Engine(engine) = error else { return error };
     let Ok(view) = Implementation::parse(implementation) else { return error };
 
-    let reason = match engine {
-        EngineError::AppliesFailed { applies } => applies_message(&view, applies),
+    let stated = failed_check(&view, &engine).and_then(|applies| applies_message(&view, applies));
+
+    let reason = stated.or_else(|| match engine {
         EngineError::WrongOwner { account } => account_name(&view, account)
             .map(|name| format!("its account `{name}` does not exist, or belongs to another program")),
         EngineError::AbsentAccount { account } => {
@@ -24,7 +25,8 @@ pub(crate) fn explained(error: PlanError, implementation: &[u8]) -> PlanError {
         EngineError::ShortData { account } => {
             account_name(&view, account).map(|name| format!("its account `{name}` holds too little data"))
         }
-        EngineError::Spec(_)
+        EngineError::AppliesFailed { .. }
+        | EngineError::Spec(_)
         | EngineError::WrongDocument
         | EngineError::WrongInterface
         | EngineError::BadInput { .. }
@@ -49,13 +51,28 @@ pub(crate) fn explained(error: PlanError, implementation: &[u8]) -> PlanError {
         | EngineError::LandedOverflow
         | EngineError::Compute
         | EngineError::EnsureFailed { .. } => None,
-    };
+    });
     let name = view.name().ok().and_then(|name| printable(name).ok());
 
     match (name, reason) {
         (Some(name), Some(reason)) => PlanError::DoesNotApply { implementation: name.to_owned(), reason },
         (None, _) | (_, None) => error,
     }
+}
+
+/// The `applies` check that `error` breaks. An address that reads an account of another owner fails
+/// before the checks run, so the error then breaks the owner check of that account.
+pub fn failed_check(view: &Implementation<'_>, error: &EngineError) -> Option<Index<AppliesChecks>> {
+    if let EngineError::AppliesFailed { applies } = error {
+        return Some(*applies);
+    }
+
+    let (EngineError::WrongOwner { account } | EngineError::AbsentAccount { account }) = error else { return None };
+    let position = view.applies_checks().ok()?.iter().position(
+        |check| matches!(check.applies(), Ok(Applies::Owner { value, .. }) if value.account() == Some(*account)),
+    )?;
+
+    u8::try_from(position).ok().map(Index::new)
 }
 
 fn applies_message(view: &Implementation<'_>, applies: Index<AppliesChecks>) -> Option<String> {

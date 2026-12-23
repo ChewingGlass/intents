@@ -70,6 +70,6 @@ use http::with_limits;
 
 use services::{
     amounts, describe, destinations, implementations, intents, labels, landed, nested, orca_route, planning, read,
-    read_batch, registry, resources, shielded, stated_intents, stored_executes,
+    read_batch, registry, resources, shielded, stated_intents, stored_executes, unmet,
 };
 pub use services::{history, kora, listing, prover, vectors, warm};
