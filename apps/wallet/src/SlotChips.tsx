@@ -147,8 +147,11 @@ function planProblem(flow: Flow): PlanProblem {
       return { kind: "failed", message: preview.message };
     case "incomplete":
     case "planning":
-    case "ready":
       return { kind: "none" };
+    case "ready":
+      return flow.signingFailure === null
+        ? { kind: "none" }
+        : { kind: "failed", message: flow.signingFailure };
   }
 }
 

@@ -163,4 +163,25 @@ describe("the command bar's flow when the preview expires", () => {
     expect(flow.result.current.preview.kind).toBe("ready");
     expect(flow.result.current.validity).toEqual({ kind: "expired", late: true });
   });
+
+  it("keeps the preview when the owner's wallet refuses to sign, and signs it on the next try", async () => {
+    calls.plan.mockImplementation(async () => plannedWith("Swap 1 SOL"));
+    calls.sign.mockRejectedValueOnce(new Error("The wallet refused."));
+    const flow = mounted();
+    await settle();
+
+    act(() => {
+      flow.result.current.sign();
+    });
+    await settle();
+
+    expect(flow.result.current.preview.kind).toBe("ready");
+    expect(flow.result.current.signingFailure).toContain("The wallet refused.");
+
+    let started = false;
+    act(() => {
+      started = flow.result.current.sign();
+    });
+    expect(started).toBe(true);
+  });
 });

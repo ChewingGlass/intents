@@ -114,6 +114,8 @@ export interface Flow {
   /// The probe cache with this command's probes added, once they answered (`probes.ts`).
   probes: Probes | null;
   signature: string | undefined;
+  /// Why the owner's wallet did not sign. The preview stays ready, so the owner can sign it again.
+  signingFailure: string | null;
   /// How long the preview stays valid, or null while there is no ready preview.
   validity: Validity | null;
   /// The lines that the last refresh changed, or null when the preview was not refreshed.
@@ -379,7 +381,7 @@ function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) 
         : "signing"
       : "draft";
 
-  return { signing, phase };
+  return { signing, phase, textSigned };
 }
 
 /// The preview that a refresh replaces, to show what the new one changed.
@@ -395,7 +397,7 @@ export function useFlow(
   earlier: readonly EarlierStep[],
   onLanded: (landed: Landed, command: LandedCommand) => void
 ): Flow {
-  const { signing, phase } = useSigning(onLanded);
+  const { signing, phase, textSigned } = useSigning(onLanded);
   const previous = earlier.at(-1)?.ready;
   const planning = usePlanning(parsed, context, previous, phase === "draft");
   const fitting = useFit(parsed, context, planning);
@@ -411,6 +413,7 @@ export function useFlow(
   const lapsed = signing.isError && isPreviewExpired(signing.error);
   const refreshing =
     refreshed?.command === planning.key && planning.planned.isFetching && ready !== null;
+  const failed = signing.isError && !lapsed;
   const validity = useValidity(ready?.planned.serviceChosen.expiresAt ?? null, {
     refreshing,
     lateSignature: lapsed,
@@ -422,13 +425,14 @@ export function useFlow(
 
   return {
     phase,
-    preview: signing.isError && !lapsed ? failedPreview(signing.error) : preview,
+    preview: failed && textSigned ? failedPreview(signing.error) : preview,
     matches: planning.planned.data?.matches ?? EMPTY_MATCHES,
     fit: fit === undefined ? null : { command: planning.key, fit },
     quotes,
     lookups,
     probes,
     signature: signing.data?.signature,
+    signingFailure: failed && !textSigned ? describeUnknown(signing.error) : null,
     validity,
     changes: arrived ? changedLines(refreshed.text, ready.planned.text.text) : null,
     refresh: () => {
