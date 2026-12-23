@@ -208,7 +208,7 @@ describe("route selection", () => {
     expect(fit.rule).toBeNull();
     expect(fit.values).toEqual({});
     expect(fit.options.map((option) => option.quote)).toEqual(["0.0009", "0.001"]);
-    expect(fitPlacement(parsed, fit, context)?.text).toBe("swap 1 usdc for sol via ");
+    expect(fitPlacement(parsed, fit, context)).toBeNull();
   });
 
   it("writes the one route that quotes, with no rank", async () => {

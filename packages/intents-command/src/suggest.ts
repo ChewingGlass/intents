@@ -290,6 +290,7 @@ function slotHint(
       via: viaPending(slot, parsed),
       fillers: fillersFrom(steps, parsed.next),
       quoted: quoteRows(slot, unset, caret.typed),
+      fitting: slot.context.fits,
     });
 
   const typingLead =
@@ -341,6 +342,7 @@ interface OptionsExtra {
   via: boolean;
   fillers: string[];
   quoted: Suggestion[];
+  fitting: CommandContext["fits"];
 }
 
 /// The ghost of the options not set yet. A bound that the command needs shows by its words, so the
@@ -354,14 +356,15 @@ function optionsGhost(unset: OptionStep[]): string[] {
 }
 
 /// Once the template is whole: the options not set yet, each with what the wallet sends without it.
-/// A bound that the command needs comes first, so Tab writes it.
+/// A bound that the command needs, or an option whose choices fit, comes first, so Tab writes it.
 function optionsHint(
   caret: CaretWord,
   raw: string,
   unset: OptionStep[],
-  { via, fillers, quoted }: OptionsExtra
+  { via, fillers, quoted, fitting }: OptionsExtra
 ): Hinted {
-  const first = (option: OptionStep) => (via ? option.slot.key === VIA : option.required === true);
+  const first = (option: OptionStep) =>
+    via ? option.slot.key === VIA : option.required === true || fitting.has(option.slot.key);
   const ordered = [...unset.filter(first), ...unset.filter((option) => !first(option))];
   const typed = caret.typed !== "";
   const options = ordered

@@ -68,7 +68,7 @@ describe("fitOf", () => {
       key: "pool",
       values: ["Orca SOL/devUSDC", "Orca SOL/USDC"],
     });
-    expect(placement?.text).toBe(`${COMMAND} pool `);
+    expect(placement).toBeNull();
     expect(serviceState.calls).toEqual({ matches: 3, reads: 1 });
     if (preparation.kind !== "problem") throw new Error("the command applies");
     expect(problemAfterFit(parsed, fit, preparation).message).toBe(
@@ -76,7 +76,10 @@ describe("fitOf", () => {
     );
 
     const marked = { ...context, fits: fitsOf(fit) };
-    const text = placement?.text ?? "";
+    const opened = hintAt(`${COMMAND} `, COMMAND.length + 1, marked).items[0];
+    expect(opened?.insert).toBe("pool ");
+
+    const text = `${COMMAND} pool `;
     const rows = hintAt(text, text.length, marked).items;
     expect(rows.slice(0, 2).map((row) => row.label)).toEqual(["Orca SOL/devUSDC", "Orca SOL/USDC"]);
     expect(rows.slice(0, 2).every((row) => row.detail.startsWith("fits"))).toBe(true);
