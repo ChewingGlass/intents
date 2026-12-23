@@ -1,23 +1,18 @@
 import type { GuardTarget } from "@intents/client/vector-create-review";
 import { GUARD_WINDOW_SECONDS } from "@intents/client/vector-setup-review";
-import { RiAlertFill } from "@remixicon/react";
 import { Address } from "@solana/ui/address";
-import { Alert } from "@solana/ui/alert";
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { Field } from "@solana/ui/field";
 import { Input } from "@solana/ui/input";
-import { List } from "@solana/ui/list";
 import { Radio } from "@solana/ui/radio";
 import { RadioGroup } from "@solana/ui/radio-group";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
-import { unguardedIntentsOf } from "@/devnet/guard-coverage";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   SCOPE_LOCK_LABEL,
   type ScopeLock,
-  type ScopeRule,
   type ScopeView,
   scopeKey,
   useScope,
@@ -39,14 +34,13 @@ import {
   type ScopeDraft,
   type ScopeEdit,
 } from "@/devnet/scope-edit";
-import { limitTexts } from "@/devnet/scope-limits";
 import { openScopedWallet, type Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
-import { unguardedWarning } from "@/model/guard-coverage";
 import { lamportsOf } from "@/model/sol-amount";
 import { Panel } from "@/Panel";
 import type { Landed } from "./data";
 import { PendingScopeChange } from "./ScopeChange";
+import { FollowedScope, GuardCoverage, ScopeGuards, ScopeRules, Warning } from "./ScopeSettings";
 import { Page } from "./Shell";
 import { TextReview } from "./TextReview";
 import { TransactionFailure } from "./TransactionFailure";
@@ -83,26 +77,9 @@ export function ScopePage(props: {
   );
 }
 
-/// The limits of each rule, written from its interface. A rule without limits has no text.
-function useLimitTexts(rules: readonly ScopeRule[]): Map<string, string[]> {
-  const read = useQuery({
-    queryKey: ["scope-limits", rules.map(({ rule }) => rule)],
-    queryFn: async () =>
-      new Map(
-        await Promise.all(
-          rules.map(async ({ rule, limits }) => [rule, await limitTexts(rule, limits)] as const)
-        )
-      ),
-    retry: false,
-  });
-
-  return read.data ?? new Map();
-}
-
 function CurrentScope(props: { scope: ScopeView }) {
   const { scope } = props;
   const session = useSession();
-  const limits = useLimitTexts(scope.rules);
 
   return (
     <Panel size="sm" className="min-w-0">
@@ -123,65 +100,16 @@ function CurrentScope(props: { scope: ScopeView }) {
         {scope.loosenDelayHours > 0 &&
           ` A change that lets the bunker do more waits ${hours(scope.loosenDelayHours)}.`}
       </Card.Description>
-      {scope.rules.length === 0 ? (
-        <Card.Description>No rules, so the bunker runs no intent.</Card.Description>
-      ) : (
-        <List.Root aria-label="Scope rules">
-          {scope.rules.map(({ rule }) => (
-            <List.Item key={rule}>
-              <span className="min-w-0 flex-1 wrap-anywhere type-body-sm">
-                {rule}
-                {(limits.get(rule) ?? []).map((limit) => (
-                  <span key={limit} className="block text-subtle">
-                    {limit}
-                  </span>
-                ))}
-              </span>
-            </List.Item>
-          ))}
-        </List.Root>
-      )}
+      <ScopeRules label="Scope rules" scope={scope} />
       {scope.follows !== null && (
         <Card.Description className="wrap-anywhere">
           Follows <Address value={scope.follows} />. The registry enforces the rules, limits and
           guards of that scope instead of these.
         </Card.Description>
       )}
-      {scope.guards.length > 0 && (
-        <List.Root aria-label="Scope guards">
-          {scope.guards.map((guard) => (
-            <List.Item key={guard.program}>
-              <span className="min-w-0 flex-1 wrap-anywhere type-body-sm">
-                Guard <Address value={guard.program} /> with its config{" "}
-                <Address value={guard.config} />.
-              </span>
-            </List.Item>
-          ))}
-        </List.Root>
-      )}
-      {scope.guards.length > 0 && <GuardCoverage rules={scope.rules.map(({ rule }) => rule)} />}
+      <ScopeGuards label="Scope guards" scope={scope} />
+      {scope.follows !== null && <FollowedScope address={scope.follows} />}
     </Panel>
-  );
-}
-
-/// Warns that the guard does not limit the intents of `rules` that write accounts it cannot measure.
-function GuardCoverage(props: { rules: readonly string[] }) {
-  const read = useQuery({
-    queryKey: ["guard-coverage", props.rules],
-    queryFn: () => unguardedIntentsOf(props.rules),
-    retry: false,
-  });
-  const warning = read.data === undefined ? null : unguardedWarning(read.data);
-
-  return warning === null ? null : <Warning>{warning}</Warning>;
-}
-
-function Warning(props: { children: ReactNode }) {
-  return (
-    <Alert.Root tone="warning">
-      <RiAlertFill aria-hidden />
-      <Alert.Description>{props.children}</Alert.Description>
-    </Alert.Root>
   );
 }
 
