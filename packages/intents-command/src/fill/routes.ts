@@ -9,12 +9,13 @@ import type { CommandContext } from "#/context";
 import { type Action, implementationName } from "#/model/actions";
 import { VIA } from "#/model/grammar";
 import { unitsText } from "#/model/holdings";
-import { roleOf } from "#/model/inputs";
+import { type Input, roleOf } from "#/model/inputs";
 import type { Parsed } from "#/parse";
 import { quotedOptions } from "#/quotes";
 import { type Fit, openOptions, type RouteOption } from "./fit";
 import { type Matches, quotedCommand } from "./prepare";
 import { quotedBy } from "./provenance";
+import { unitMint } from "./quoted-mint";
 import type { CommandService } from "./service";
 
 /// A tier 2 route, such as a remote aggregator's, ranks first only when its quote beats the best
@@ -152,7 +153,9 @@ async function routeOf(
   if (pending === undefined || chosen.recipe === "remote transaction") return null;
 
   const answer = await fill.service.read(pending.body).catch(() => null);
-  const quoted = unitsOf(answer?.outputs[bound.output], bound.amount);
+  const known = { read: bound.read, inputs: found.applied.inputs, outputs: answer?.outputs ?? {} };
+  const mint = bound.amount ? unitMint(bound.input, known, action.definition) : null;
+  const quoted = await unitsOf(known.outputs[bound.output], bound.amount, mint, fill.service);
   if (quoted === null) return null;
 
   const values = Object.fromEntries(
@@ -179,12 +182,12 @@ function boundInput(action: Action): BoundInput | null {
   const bounds = quotedOptions(action).flatMap((option) => {
     const input = action.definition.inputs.find((entry) => entry.name === option.slot.key);
     const role = input === undefined ? null : roleOf(input);
-    if (role?.kind !== "read") return [];
+    if (input === undefined || role?.kind !== "read") return [];
 
     const amount = option.slot.type.kind === "amount";
     const words = option.words.join(" ");
-    const rank = input?.rank ?? null;
-    return [{ name: option.slot.key, read: role.read, output: role.output, amount, words, rank }];
+    const rank = input.rank ?? null;
+    return [{ input, read: role.read, output: role.output, amount, words, rank }];
   });
 
   return bounds.find((bound) => bound.rank !== null) ?? bounds[0] ?? null;
@@ -194,7 +197,7 @@ type Rank = "higher" | "lower";
 
 /// `amount` says the command takes the bound as a decimal of its mint. `rank` is the interface's.
 interface BoundInput {
-  name: string;
+  input: Input;
   read: string;
   output: string;
   amount: boolean;
@@ -202,17 +205,27 @@ interface BoundInput {
   rank: Rank | null;
 }
 
-function unitsOf(value: unknown, amount: boolean): Pick<Route, "units" | "unit" | "text"> | null {
+/// A quote reports an amount with its decimals, or base units alone. Base units of a mint whose
+/// decimals are unknown give no quote, because the command would then state a wrong amount.
+async function unitsOf(
+  value: unknown,
+  amount: boolean,
+  mint: string | null,
+  service: CommandService
+): Promise<Pick<Route, "units" | "unit" | "text"> | null> {
   if (isReadAmount(value)) {
     const units = BigInt(value.amount);
     const text = amount ? unitsText(units, value.decimals) : value.amount;
     return { units, unit: value.mint, text };
   }
 
-  if (typeof value === "string" && /^\d+$/.test(value))
-    return { units: BigInt(value), unit: "units", text: value };
+  if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
+  if (!amount) return { units: BigInt(value), unit: "units", text: value };
 
-  return null;
+  const decimals = mint === null ? null : await service.mintDecimals(mint).catch(() => null);
+  if (mint === null || decimals === null) return null;
+
+  return { units: BigInt(value), unit: mint, text: unitsText(BigInt(value), decimals) };
 }
 
 /// The routes as one fit: the best first, when the interface ranks the bound and every quote is in
@@ -239,7 +252,7 @@ function rankedFit(action: Action, routes: Route[], namesVia: boolean): Fit {
   return {
     kind: "route",
     values: best === null ? {} : writtenValues(best, namesVia),
-    bound: bound?.name ?? "",
+    bound: bound?.input.name ?? "",
     options,
     rule,
   };

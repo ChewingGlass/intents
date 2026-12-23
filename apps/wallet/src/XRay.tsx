@@ -14,7 +14,7 @@ import { useEffect, useState } from "react";
 import type { WalletState } from "@/data";
 import { explorerTransaction } from "@/devnet/config";
 import type { LandedCommand, LandedRun, ReadyPreview } from "@/Flow";
-import { inputAddresses, namedText, nameText, shownName } from "@/names";
+import { displayTitle, inputAddresses, namedText, nameText, shownName } from "@/names";
 import { shownToken, unitsQuantity } from "@/TokenMark";
 import { AnyWallet } from "@/XRayAnyWallet";
 import { Call, Code, Stage } from "@/XRayParts";
@@ -84,7 +84,7 @@ export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: 
             X-ray
           </Badge>
           <h2 className="type-heading-lg wrap-anywhere">
-            {shown.named(ready.planned.text.display.join("; "))}
+            {shown.named(displayTitle(ready.planned.text.display))}
           </h2>
         </div>
         <div className="flex items-center gap-md">

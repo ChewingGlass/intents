@@ -11,6 +11,7 @@ import { isAddress, short } from "#/model/addresses";
 import type { Holding } from "#/model/holdings";
 import { SCOPE_LABEL_KIND } from "#/model/live";
 import type { Offered } from "#/model/offered";
+import { namesProposal } from "#/model/proposals";
 import type { CommandWallet, HeldPosition, Multisig } from "#/model/wallet";
 import { NO_PROBES } from "#/probes";
 import { NO_QUOTES } from "#/quotes";
@@ -94,7 +95,8 @@ function multisigOf(definition: InterfaceDefinition, example: Example, holdings:
   const value = named === undefined ? undefined : example.inputs[named.name];
   const proposals = definition.inputs.flatMap((input) => {
     const index = example.inputs[input.name];
-    if (input.labelKind !== "proposal" || typeof index !== "string") return [];
+    if (!namesProposal({ labelKind: input.labelKind ?? null }) || typeof index !== "string")
+      return [];
 
     return [{ index, description: "an example proposal", approvals: [] }];
   });

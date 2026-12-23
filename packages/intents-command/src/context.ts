@@ -44,6 +44,8 @@ export interface Acting {
   holdings: Holding[];
   multisig: Multisig | undefined;
   earlier: readonly PlanMember[];
+  /// Set when a proposal or a schedule stores the command, which then runs without its owner.
+  stored?: true;
 }
 
 /// What a kept answer depends on besides the command's values: who acts, and the inputs of the
@@ -104,5 +106,6 @@ export function nestedActing(
     holdings: holdingsOf(context.wallet, address),
     multisig: context.wallet.multisigs.find((multisig) => multisig.vault === address),
     earlier: [],
+    stored: true,
   };
 }

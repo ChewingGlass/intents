@@ -2,7 +2,7 @@ import { OFFERED } from "@intents/command/test/definitions";
 import { BOB, USDC_MINT } from "@intents/command/test/wallet";
 import { describe, expect, it } from "vitest";
 
-import { inputAddresses, namedParts, namedText, signedParts } from "@/names";
+import { displayTitle, inputAddresses, namedParts, namedText, signedParts } from "@/names";
 
 import { testWallet } from "@/test/wallet";
 
@@ -12,6 +12,16 @@ const DEV_USDC = "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k";
 const UNNAMED = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";
 
 const wallet = testWallet({ offered: OFFERED });
+
+describe("displayTitle", () => {
+  it("writes one hour in the singular, and joins the steps", () => {
+    const delay = (hours: number) => `Set the loosening delay of scope Main to ${hours} hours`;
+
+    expect(displayTitle([delay(1), delay(21)])).toBe(
+      "Set the loosening delay of scope Main to 1 hour; Set the loosening delay of scope Main to 21 hours"
+    );
+  });
+});
 
 describe("namedText", () => {
   it("names a suggested token with its short address, and a label of the book alone", () => {

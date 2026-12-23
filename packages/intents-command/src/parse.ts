@@ -8,6 +8,7 @@ import { type Action, actionsIn, byRank, organizationOf, spokenVerb } from "#/mo
 import { isAddress } from "#/model/addresses";
 import type { OptionStep, ScopeKind, SlotStep, Step } from "#/model/grammar";
 import type { Offered } from "#/model/offered";
+import { namesProposal } from "#/model/proposals";
 import {
   type Choice,
   chainedAmount,
@@ -17,6 +18,7 @@ import {
   type SlotContext,
 } from "./choices";
 import { type Acting, type CommandContext, nestedActing, topActing } from "./context";
+import { repeatedValues } from "./parallel-lists";
 import { fillersFrom } from "./template";
 import { type Word, wordsOf } from "./words";
 
@@ -28,6 +30,8 @@ export type Role =
   | { kind: "slot"; key: string }
   | { kind: "extra"; word: string }
   | { kind: "unit"; key: string; word: string };
+
+type UnitRole = Extract<Role, { kind: "unit" }>;
 
 export interface Parsed {
   action: Action | null;
@@ -146,6 +150,12 @@ function fillerHit(words: readonly string[], value: string, slot: SlotContext): 
   return !named.includes(typed);
 }
 
+/// The number of a proposal that no choice names, typed as "#8".
+function proposalNumber(step: SlotStep, typed: string): Hit | null {
+  const digits = /^#(\d+)$/.exec(typed)?.[1];
+  return digits === undefined || !namesProposal(step.type) ? null : { length: 1, value: digits };
+}
+
 /// The words a step names exactly from `at`, or null. Free text names no step exactly.
 export function exactHit(step: Step, words: Word[], at: number, slot: SlotContext): Hit | null {
   const value = words[at]?.value ?? "";
@@ -157,13 +167,13 @@ export function exactHit(step: Step, words: Word[], at: number, slot: SlotContex
     case "amount":
       return AMOUNT.test(value) || chainedAmount(step, value, slot) !== undefined ? plain : null;
     case "integer":
-      return INTEGER.test(value) ? plain : choices();
-    case "string":
+      return INTEGER.test(value) ? plain : (choices() ?? proposalNumber(step, value));
     case "intent":
       return null;
     case "address":
     case "mint":
       return isAddress(value) ? plain : choices();
+    case "string":
     case "bool":
     case "implementation":
       return choices();
@@ -268,36 +278,52 @@ function stepHit(
   return hit;
 }
 
-/// The mint that an amount names itself, such as SOL for a stake, when the word before `at` filled it.
-function literalUnitBefore(walk: Walk, slot: SlotContext): { key: string; mint: string } | null {
+/// The template slot that the word before the walk's next word filled.
+function slotBefore(walk: Walk, slot: SlotContext): SlotStep | null {
   const last = walk.roles.at(-1);
-  if (last?.kind !== "slot") return null;
+  const step = slot.action.phrase.steps.find(
+    (one) => one.kind === "slot" && last?.kind === "slot" && one.key === last.key
+  );
+  return step?.kind === "slot" ? step : null;
+}
 
-  const step = slot.action.phrase.steps.find((one) => one.kind === "slot" && one.key === last.key);
-  const unit = step?.kind === "slot" && step.type.kind === "amount" ? step.type.unit : null;
-  return unit !== null && "mint" in unit && isAddress(unit.mint)
-    ? { key: last.key, mint: unit.mint }
-    : null;
+/// The mint that an amount names itself, such as SOL for a stake.
+function literalMint({ type }: SlotStep): string | null {
+  const unit = type.kind === "amount" ? type.unit : null;
+  return unit !== null && "mint" in unit && isAddress(unit.mint) ? unit.mint : null;
 }
 
 /// A token's name, or the mint's own address, after an amount whose interface names its mint is the
 /// amount's unit, as in "liquid stake 0.00001 sol in jito". `checked` compares it with the mint.
-function unitWord(walk: Walk, words: Word[], at: number, slot: SlotContext): Role | null {
-  const unit = literalUnitBefore(walk, slot);
-  if (unit === null) return null;
+/// The unit that the display writes after a whole number is one too, as in "by 5000 bps".
+function unitWord(walk: Walk, words: Word[], at: number, slot: SlotContext): UnitRole | null {
+  const step = slotBefore(walk, slot);
+  if (step === null) return null;
 
   const word = words[at]?.value ?? "";
+  if (step.unitWord !== undefined && isSameWord(word.toLowerCase(), step.unitWord))
+    return { kind: "unit", key: step.key, word };
+
+  const mint = literalMint(step);
+  if (mint === null) return null;
+
   const known = knownMints(slot, "mint");
   const value = resolvedValue(known, word);
   const named = !isAddress(word) && known.some((choice) => choice.value === value);
-  if (value !== unit.mint && !named) return null;
+  if (value !== mint && !named) return null;
 
-  return { kind: "unit", key: unit.key, word };
+  return { kind: "unit", key: step.key, word };
 }
 
 function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
   const unit = unitWord(walk, words, at, slot);
-  if (unit !== null) return { walk: { ...walk, roles: [...walk.roles, unit] }, length: 1 };
+  if (unit !== null) {
+    // A display can write the unit too, as in "stake 1 sol with", so its filler word is then done.
+    const filler = slot.action.phrase.steps[walk.next];
+    const written = filler?.kind === "word" && filler.words.includes(unit.word.toLowerCase());
+    const next = written ? walk.next + 1 : walk.next;
+    return { walk: { ...walk, next, roles: [...walk.roles, unit] }, length: 1 };
+  }
 
   const placed = place(walk, words, at, slot);
   if (placed === null) {
@@ -315,11 +341,17 @@ function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
   return { walk: { values, roles, next: Math.max(walk.next, index + 1) }, length: hit.length };
 }
 
+/// Whether a typed word is `word`, or the same word without or with an "s" at its end.
+const isSameWord = (typed: string, word: string) =>
+  typed === word || typed === `${word}s` || `${typed}s` === word;
+
 /// The option whose words start at `at`. The longest wins, so "token b" is not "token" then "b".
 export function optionAt(options: OptionStep[], words: Word[], at: number): OptionStep | undefined {
   return options
     .filter((option) =>
-      option.words.every((part, offset) => words[at + offset]?.value.toLowerCase() === part)
+      option.words.every((part, offset) =>
+        isSameWord(words[at + offset]?.value.toLowerCase() ?? "", part)
+      )
     )
     .reduce<OptionStep | undefined>(
       (longest, option) =>
@@ -442,8 +474,19 @@ function parseAs(verb: VerbMatch, words: Word[], context: CommandContext, acting
   return { action, ...walk, nested: null, acting };
 }
 
+/// The command with each repeated option that it leaves out (`parallel-lists.ts`).
+function withRepeatedValues(parsed: Parsed): Parsed {
+  const repeated = parsed.action === null ? {} : repeatedValues(parsed.action, parsed.values);
+  const nested =
+    parsed.nested === null
+      ? null
+      : { ...parsed.nested, parsed: withRepeatedValues(parsed.nested.parsed) };
+
+  return { ...parsed, values: { ...repeated, ...parsed.values }, nested };
+}
+
 export function parse(words: Word[], context: CommandContext): Parsed {
-  return parseIn(words, context, topActing(context));
+  return withRepeatedValues(parseIn(words, context, topActing(context)));
 }
 
 /// A command written from values, and where its caret goes: the first empty slot, or the end.

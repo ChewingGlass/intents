@@ -106,6 +106,16 @@ describe("route selection", () => {
     });
   });
 
+  it("writes a quote of base units alone as an amount of its mint", async () => {
+    quoting({ [USDC_POOL]: "1000" });
+    serviceState.outputs = () => ({ minOut: "1066800" });
+
+    const fit = await route("swap 1 usdc for sol");
+    expect(fit.kind === "route" && fit.options.map((option) => option.quote)).toEqual([
+      "0.0010668",
+    ]);
+  });
+
   it("skips a pool whose quote fails", async () => {
     quoting({ [USDC_POOL]: "1000" });
 
@@ -198,7 +208,7 @@ describe("route selection", () => {
     expect(fit.rule).toBeNull();
     expect(fit.values).toEqual({});
     expect(fit.options.map((option) => option.quote)).toEqual(["0.0009", "0.001"]);
-    expect(fitPlacement(parsed, fit, context)?.text).toBe("swap 1 usdc for sol via ");
+    expect(fitPlacement(parsed, fit, context)).toBeNull();
   });
 
   it("writes the one route that quotes, with no rank", async () => {

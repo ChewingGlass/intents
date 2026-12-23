@@ -259,7 +259,7 @@ describe("quotes of stated bounds", () => {
     expect(hintAt(typed, typed.length, context).items[0]).toMatchObject({ word: "0.99" });
     expect(hintAt(typed, open.length, context).items[0]).toMatchObject({ detail: source });
     expect(tabbed(typed, context)).toBe(`${typed} `);
-    expect(tabbed(`${DEPOSIT} min shares 0.9`, context)).toBe(`${DEPOSIT} min shares 0.99 `);
+    expect(tabbed(`${DEPOSIT} min shares 0.9`, context)).toBe(`${DEPOSIT} min shares 0.9 `);
   });
 
   it("writes an amount's quote as a decimal of its mint", async () => {

@@ -13,12 +13,24 @@ export interface Contact {
   kind: string;
 }
 
+export type ProposalForm = "transaction" | "change" | "batch";
+
+/// What the bar offers of a proposal, from the state that the wallet read.
+export interface ProposalOffer {
+  form: ProposalForm;
+  /** The first words of the verbs that the vault can use on it now, such as `approve`. */
+  verbs: readonly string[];
+  /** The description, with the names that the page shows for its addresses. */
+  description: string;
+}
+
 /// An open proposal of a multisig, by its index.
 export interface Proposal {
   index: string;
   description: string;
   /** Member addresses. The vault's address stands for the vault's owner. */
   approvals: string[];
+  offer?: ProposalOffer;
 }
 
 /// A multisig that the vault is a member of. The name is its label in the person's own book.
@@ -29,6 +41,8 @@ export interface Multisig {
   threshold: number;
   holdings: Holding[];
   proposals: Proposal[];
+  /** The list of proposals starts at this index, so an open proposal before it is not in the list. */
+  firstListedIndex?: string;
 }
 
 export interface Validator {
@@ -53,6 +67,12 @@ export interface HeldPosition {
   detail: string;
 }
 
+/// Another wallet of the same owner. `address` is its vault.
+export interface Sibling {
+  name: string;
+  address: string;
+}
+
 export interface CommandWallet {
   /// The wallet's system address, which holds the funds and acts for the owner.
   vault: string;
@@ -65,6 +85,10 @@ export interface CommandWallet {
   book: Contact[];
   /** What the registry offers, or `null` until the page reads it. */
   offered: Offered | null;
+  /// The scope of the current wallet, once the caller knows it.
+  ownScope?: string;
+  /// The owner's other wallets, which a slot for one address of any kind offers.
+  siblings?: Sibling[];
 }
 
 /// A place, such as a validator or a vault, as the page names it: the signer's own label, then a

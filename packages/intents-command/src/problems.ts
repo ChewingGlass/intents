@@ -10,7 +10,9 @@ import type { SlotStep } from "#/model/grammar";
 import type { Holding } from "#/model/holdings";
 import { referencedInput, roleOf, words } from "#/model/inputs";
 import { SCOPE_LABEL_KIND } from "#/model/live";
+import { namedValues, namesText } from "#/model/named-values";
 import { labelsOfKind } from "#/model/offered";
+import { listsEvery, namesProposal, takesVerb } from "#/model/proposals";
 import {
   amountHolding,
   amountMint,
@@ -19,6 +21,7 @@ import {
   choicesFor,
   knownMints,
   namesAddress,
+  outputsNamed,
   refusesMultisigAccount,
   resolvedValue,
   type SlotContext,
@@ -26,9 +29,12 @@ import {
 import type { CommandContext } from "./context";
 import { lookupFor, lookupReads, unboundLookupInputs } from "./lookups";
 import { receivesAt, sendsMint, spendsAmount } from "./outflows";
+import { parallelProblems } from "./parallel-lists";
 import type { Parsed, Role } from "./parse";
 import { typedRefusals } from "./probes";
+import { proposalVerb } from "./proposal-verb";
 import { type Quote, type QuoteState, quotedOptions, quoteFor, quoteKey } from "./quotes";
+import { storeProblem } from "./stored-commands";
 
 export interface Checked {
   problems: Record<string, string>;
@@ -82,10 +88,27 @@ function unheldProblem(step: SlotStep, slot: SlotContext): string | null {
   return `you hold no ${name}`;
 }
 
+/// An amount that names what an earlier intent adds, when the amount counts another mint.
+function chainedMintProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
+  const [output] = outputsNamed(typed, slot);
+  const wanted = amountMint(step, slot);
+  const given = output?.mint ?? null;
+  if (output === undefined || given === null || wanted === undefined || given === wanted)
+    return null;
+
+  const names = labelsOfKind(slot.context.offered, "mint");
+  const held = (mint: string) => slot.acting.holdings.find((holding) => holding.mint === mint);
+  const name = (mint: string) => held(mint)?.symbol ?? names.get(mint) ?? short(mint);
+  return `step ${output.from.intent + 1} gives ${name(given)}, not ${name(wanted)}`;
+}
+
 function amountProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   if (chainedAmount(step, typed, slot) !== undefined) return null;
 
   const spends = spendsAmount(slot.action, step.key);
+  const chained = spends ? chainedMintProblem(step, typed, slot) : null;
+  if (chained !== null) return chained;
+
   const held = amountHolding(step, slot);
   if (typed.toLowerCase() === "all")
     return spends ? allProblem(held, step, slot) : "all is only for an amount that you send";
@@ -115,10 +138,30 @@ function mintProblem(step: SlotStep, typed: string, slot: SlotContext): string |
 
 /// A token's name where an address goes is most often the unit of the amount before it, which the
 /// command does not take.
-function addressProblem(typed: string, slot: SlotContext): string {
-  return namesAddress(knownMints(slot, "mint"), typed)
-    ? `${typed} is a token, and this slot takes a contact or an address`
-    : `${typed} is no contact or address`;
+function addressProblem(step: SlotStep, typed: string, slot: SlotContext): string {
+  const contacts = step.type.labelKind === null;
+  if (namesAddress(knownMints(slot, "mint"), typed))
+    return `${typed} is a token, and this slot takes ${contacts ? "a contact or an address" : "an address"}`;
+
+  return contacts
+    ? `${typed} is no contact or address`
+    : `${typed} is no address and no known ${step.label.toLowerCase()}`;
+}
+
+/// Why the verb cannot act on the proposal of an index, when the wallet read the multisig's open
+/// proposals. An index before the start of the list is no problem.
+function proposalProblem(step: SlotStep, index: string, slot: SlotContext): string | null {
+  const { multisig } = slot.acting;
+  if (multisig === undefined || !namesProposal(step.type)) return null;
+
+  const { verb: words } = slot.action.phrase;
+  const verb = proposalVerb(slot.action, slot.context.offered);
+  const proposal = multisig.proposals.find((one) => one.index === index);
+  if (proposal !== undefined)
+    return takesVerb(proposal, verb) ? null : `you cannot ${words} #${index} now`;
+
+  const before = BigInt(index) < BigInt(multisig.firstListedIndex ?? "0");
+  return before || !listsEvery(verb) ? null : `no open proposal has the number ${index}`;
 }
 
 function integerProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
@@ -127,13 +170,21 @@ function integerProblem(step: SlotStep, typed: string, slot: SlotContext): strin
   if (whole.kind !== "valid") return "a whole number";
 
   const bits = Number(step.type.base.slice(1));
-  return BigInt(whole.text) >= 2n ** BigInt(bits) ? `at most ${2n ** BigInt(bits) - 1n}` : null;
+  return BigInt(whole.text) >= 2n ** BigInt(bits)
+    ? `at most ${2n ** BigInt(bits) - 1n}`
+    : proposalProblem(step, whole.text, slot);
 }
 
 /// A text slot takes one word, so a name of two words without quotes moves each later value on. A
 /// URL slot that holds a plain word then says how to keep the name whole.
 function stringProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
+  const fixed = namedValues(step.type.labelKind);
+  if (fixed.length > 0)
+    return fixed.some((one) => one.value === resolvedValue(choicesFor(step, slot), typed))
+      ? null
+      : `${typed} is not one of ${namesText(fixed)}`;
   if (step.type.labelKind !== METADATA_KIND) return null;
+
   if (!/^https?:\/\/\S+$/.test(typed)) {
     const texts = slot.action.phrase.steps.filter(
       (other) => other.kind === "slot" && other.type.kind === "string" && other.key !== step.key
@@ -165,7 +216,7 @@ function addressValueProblem(
   slot: SlotContext,
   choices: Choice[]
 ): string | null {
-  if (!namesAddress(choices, typed)) return addressProblem(typed, slot);
+  if (!namesAddress(choices, typed)) return addressProblem(step, typed, slot);
 
   const address = resolvedValue(choices, typed);
   if (receivesAt(slot.action, step.key) && address === slot.acting.address)
@@ -315,11 +366,20 @@ function slotChecks(parsed: Parsed, context: CommandContext): Checked {
     parsed.nested === null
       ? null
       : prefixedChecks(slotChecks(parsed.nested.parsed, context), parsed.nested.key);
-  const intentMissing =
-    intent?.kind === "slot" && (parsed.nested?.parsed.action ?? null) === null ? [intent.key] : [];
+  const innerAction = parsed.nested?.parsed.action ?? null;
+  const unstorable =
+    parsed.nested === null || innerAction === null ? null : storeProblem(innerAction);
+  const stored =
+    parsed.nested === null || unstorable === null ? {} : { [parsed.nested.key]: unstorable };
+  const intentMissing = intent?.kind === "slot" && innerAction === null ? [intent.key] : [];
 
   return {
-    problems: { ...Object.fromEntries(typed), ...inner?.problems },
+    problems: {
+      ...parallelProblems(action, parsed.values),
+      ...Object.fromEntries(typed),
+      ...inner?.problems,
+      ...stored,
+    },
     missing: [...missing, ...intentMissing, ...(inner?.missing ?? [])],
   };
 }
@@ -327,11 +387,33 @@ function slotChecks(parsed: Parsed, context: CommandContext): Checked {
 /// The key of the problem of the words that fill no slot.
 export const EXTRA = "@extra";
 
+const LISTED_OPTIONS = 4;
+
+/// The command that the last words belong to: the innermost one, which takes the rest of the text.
+const lastCommand = (parsed: Parsed): Parsed =>
+  parsed.nested === null || parsed.nested.parsed.action === null
+    ? parsed
+    : lastCommand(parsed.nested.parsed);
+
+/// Says which words the command does not take, and the words that start what it can still take.
+function extraProblem(extras: string[], parsed: Parsed): string {
+  const { action, values } = lastCommand(parsed);
+  const unset = (action?.phrase.options ?? [])
+    .filter((option) => !(option.slot.key in values))
+    .map((option) => option.words.join(" "));
+  const starts = unset.slice(0, LISTED_OPTIONS).join(", ");
+  const others = unset.length > LISTED_OPTIONS ? " and others" : "";
+  const advice = starts === "" ? "Remove it" : `Remove it, or add an option: ${starts}${others}`;
+
+  return `"${extras.join(" ")}" is no part of this command. ${advice}`;
+}
+
 /// The words that fill no slot. The plan would leave them out, so a command with one cannot sign.
 /// A run of them at the end that starts an option's words is still being typed: it is missing,
 /// not a problem.
 function extraChecks(parsed: Parsed): Checked {
-  const { action, roles } = parsed;
+  const { roles } = parsed;
+  const { action } = lastCommand(parsed);
   if (action === null) return { problems: {}, missing: [] };
 
   const runStart = roles.map((role) => role.kind !== "extra").lastIndexOf(true) + 1;
@@ -340,10 +422,9 @@ function extraChecks(parsed: Parsed): Checked {
   const typing =
     run !== "" && action.phrase.options.some((option) => option.words.join(" ").startsWith(run));
   const extras = (typing ? roles.slice(0, runStart) : roles).flatMap(extraWord);
-  const message = `${extras.join(" ")} fills no slot. Start an option with its words, as the list shows`;
 
   return {
-    problems: extras.length === 0 ? {} : { [EXTRA]: message },
+    problems: extras.length === 0 ? {} : { [EXTRA]: extraProblem(extras, parsed) },
     missing: typing ? [EXTRA] : [],
   };
 }

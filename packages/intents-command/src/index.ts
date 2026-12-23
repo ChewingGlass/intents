@@ -62,7 +62,7 @@ export function prepare(
 
 export interface Fitted {
   fit: Fit;
-  /// The command with the one fitting choice written in, or with the option opened for several.
+  /// The command with the one fitting choice written in, or null when the person must pick.
   placement: Placement | null;
 }
 

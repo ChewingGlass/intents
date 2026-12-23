@@ -72,13 +72,20 @@ export function useVault(vault: string, offered: Offered | undefined) {
   });
 }
 
+const bookQuery = (vault: string) => ({
+  queryKey: bookKey(vault),
+  queryFn: () => readBook(vault),
+  staleTime: VAULT_REFRESH_MS,
+  refetchInterval: VAULT_REFRESH_MS,
+});
+
 export function useBook(vault: string) {
-  return useQuery({
-    queryKey: bookKey(vault),
-    queryFn: () => readBook(vault),
-    staleTime: VAULT_REFRESH_MS,
-    refetchInterval: VAULT_REFRESH_MS,
-  });
+  return useQuery(bookQuery(vault));
+}
+
+/// The books of several vaults, in the order of `vaults`. A book is undefined until it reads.
+export function useBooks(vaults: readonly string[]) {
+  return useQueries({ queries: vaults.map(bookQuery) }).map((book) => book.data);
 }
 
 const HISTORY_PAGE = 10;

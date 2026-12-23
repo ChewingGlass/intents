@@ -25,7 +25,7 @@ import type { WalletState } from "@/data";
 import { useRentExemption } from "@/devnet/queries";
 import { actionWarning } from "@/model/action-warning";
 import { configProposalWarning } from "@/model/config-proposal";
-import type { Movement } from "@/model/movements";
+import type { Bound, Movement } from "@/model/movements";
 import { namedMultisig, namedProposal } from "@/model/named-proposal";
 import { relayFee, rentCap, validUntil } from "@/model/text-lines";
 import {
@@ -34,7 +34,7 @@ import {
   solUnits,
   vaultShortfall,
 } from "@/model/vault-funding";
-import { namedText, type ShownName, shownName } from "@/names";
+import { displayTitle, namedText, type ShownName, shownName } from "@/names";
 import { Panel } from "@/Panel";
 import { ProposalEffect } from "@/ProposalWords";
 import { SOL_MINT } from "@/tokens";
@@ -55,6 +55,12 @@ interface Row {
   name: ShownName;
 }
 
+export function boundQuantity(bound: Bound, token: ShownToken): string {
+  return bound.kind === "decimal"
+    ? bound.text
+    : unitsQuantity(bound.units, bound.decimals ?? token.decimals);
+}
+
 /// The rows whose mint and bound an input holds. A mint that only an output names shows no row.
 function rowsOf(ready: Ready, parsed: Parsed, context: CommandContext<WalletState>): Row[] {
   return ready.movements.flatMap((movement) => {
@@ -63,14 +69,14 @@ function rowsOf(ready: Ready, parsed: Parsed, context: CommandContext<WalletStat
 
     const { holdings } = parsed.acting;
     const token = shownToken(mint, context.wallet, holdings, ready.decimals);
-    const decimals = mint === null ? undefined : ready.decimals.get(mint);
-    const quantity =
-      bound.kind === "decimal"
-        ? bound.text
-        : decimals == null
-          ? `${bound.units} base units of`
-          : unitsQuantity(bound.units, decimals);
-    return [{ movement, token, quantity, name: shownName(mint, context.wallet, holdings) }];
+    return [
+      {
+        movement,
+        token,
+        quantity: boundQuantity(bound, token),
+        name: shownName(mint, context.wallet, holdings),
+      },
+    ];
   });
 }
 
@@ -224,7 +230,7 @@ export function CommandPreview(props: {
     <Panel variant="elevated" size="sm" render={<section aria-label="Preview" />}>
       <Card.Row className="flex-wrap">
         <Card.Title className="wrap-anywhere">
-          {named(preview.planned.text.display.join("; "))}
+          {named(displayTitle(preview.planned.text.display))}
         </Card.Title>
         <XRayToggle open={props.xray} onToggle={props.onXRay} />
       </Card.Row>

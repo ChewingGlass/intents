@@ -5,7 +5,7 @@
 
 import { choicesFor, type SlotContext } from "#/choices";
 import type { CommandContext } from "#/context";
-import { optionPlacement, valuesPlacement } from "#/jump";
+import { valuesPlacement } from "#/jump";
 import { type OptionStep, VIA } from "#/model/grammar";
 import { roleOf } from "#/model/inputs";
 import type { Parsed, Placement } from "#/parse";
@@ -145,23 +145,22 @@ export async function fitOf(
   return { kind: "none" };
 }
 
-/// The command with the fit written in: the one choice in its option, or the option opened so that
-/// its list shows. A click writes a command the same way.
+/// The command with the fit written in, or null when the person must pick. An option that the bar
+/// opened by itself would land inside the word that the person types, so its list only marks the fits.
 export function fitPlacement(parsed: Parsed, fit: Fit, context: CommandContext): Placement | null {
   const { action } = parsed;
   if (action === null) return null;
 
   switch (fit.kind) {
     case "none":
+    case "several":
       return null;
     case "one":
       return spacedAtEnd(
         valuesPlacement(action, withValue(parsed, fit.key, fit.value).values, fit.key, context)
       );
-    case "several":
-      return optionPlacement(parsed, fit.key, context);
     case "route": {
-      if (fit.rule === null) return optionPlacement(parsed, VIA, context);
+      if (fit.rule === null) return null;
 
       const values = { ...parsed.values, ...fit.values };
       const filled = Object.keys(fit.values).at(-1) ?? VIA;

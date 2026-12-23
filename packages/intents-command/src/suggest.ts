@@ -22,6 +22,7 @@ import { rowRefusal } from "./probes";
 import { type Quote, quoteFor, quoteKey, quoteLabel } from "./quotes";
 import { rankedActions } from "./rank";
 import { rowReadRefusal } from "./row-reads";
+import { proposedCommands, storable, typedStoreProblem } from "./stored-commands";
 import { emptyTemplateOf, fillersFrom, placeholder, templateOf } from "./template";
 import { type CaretWord, caretWord, quoted, type Word, wordsOf } from "./words";
 
@@ -81,6 +82,26 @@ const offers = (typed: string, ...names: string[]) =>
   names.some(
     (name) => startsWith(name, typed) || name.split(/\s+/).some((part) => startsWith(part, typed))
   );
+
+const STARTS_NUMBER = /^[\d.]/;
+
+/// The choices that the caret word starts, an exact one first, so Tab keeps a number typed whole.
+/// A row never completes a typed amount, because its number is not what the person means. Words
+/// find such a row, such as "half".
+function choicesOffered(step: SlotStep, choices: Choice[], typed: string): Choice[] {
+  const names = (choice: Choice) =>
+    [choice.key, choice.label, ...choice.names].filter(
+      (name) => typed === "" || step.type.kind !== "amount" || !STARTS_NUMBER.test(name)
+    );
+  const exact = (choice: Choice) =>
+    names(choice).some((name) => name.toLowerCase() === typed.toLowerCase());
+  const offered = choices.filter((choice) => offers(typed, ...names(choice)));
+
+  return [...offered.filter(exact), ...offered.filter((choice) => !exact(choice))];
+}
+
+/// A row's id. Two earlier steps can add an output of one name, so the value alone is not unique.
+const choiceId = (step: SlotStep, choice: Choice) => `${step.key}-${choice.label}-${choice.value}`;
 
 const joined = (...parts: string[]) => `${parts.filter((part) => part !== "").join(" ")} `;
 
@@ -184,24 +205,22 @@ function suggestionsOf(
 
   const choices = choicesFor(slot.step, context);
   const parsed: Parsed = { ...context, nested: null, roles: [], next: 0 };
-  const rows = choices
-    .filter((choice) => !listed.includes(choice.key))
-    .filter((choice) => offers(typed, choice.key, choice.label, ...choice.names))
-    .map((choice) => {
-      const word = lowercase && choice.exact !== true ? choice.key.toLowerCase() : choice.key;
-      const refusal =
-        rowRefusal(parsed, context.context, slot.step, choice.key) ??
-        rowReadRefusal(parsed, context.context, slot.step, choice.key);
-      return {
-        id: `${slot.step.key}-${choice.value}`,
-        insert: rowInsert(slot.step, slot.lead, unquoted(word, choice.key, choices), slot.trail),
-        word,
-        label: choice.label,
-        detail: refusal === null ? choice.detail : refusal,
-        refused: refusal !== null,
-        ...(slot.step.type.kind === "mint" ? { mint: choice.value } : {}),
-      };
-    });
+  const unlisted = choices.filter((choice) => !listed.includes(choice.key));
+  const rows = choicesOffered(slot.step, unlisted, typed).map((choice) => {
+    const word = lowercase && choice.exact !== true ? choice.key.toLowerCase() : choice.key;
+    const refusal =
+      rowRefusal(parsed, context.context, slot.step, choice.key) ??
+      rowReadRefusal(parsed, context.context, slot.step, choice.key);
+    return {
+      id: choiceId(slot.step, choice),
+      insert: rowInsert(slot.step, slot.lead, unquoted(word, choice.key, choices), slot.trail),
+      word,
+      label: choice.label,
+      detail: refusal === null ? choice.detail : refusal,
+      refused: refusal !== null,
+      ...(slot.step.type.kind === "mint" ? { mint: choice.value } : {}),
+    };
+  });
 
   // A row whose probe the service refused goes last, so Tab writes one that can work.
   return [...rows.filter((row) => !row.refused), ...rows.filter((row) => row.refused)].map(
@@ -209,13 +228,21 @@ function suggestionsOf(
   );
 }
 
+/// The filler words from the one that the caret word starts, or none. The person can skip a filler
+/// word, so "stake 1 with" goes on from "with" although "sol" comes before it.
+function typedLead(lead: string[], typed: string): string[] {
+  const from = typed === "" ? -1 : lead.findIndex((word) => startsWith(word, typed));
+  return from === -1 ? [] : lead.slice(from);
+}
+
 /// The ghost: the template from the slot when the caret word is empty, the rest of a filler word
 /// being typed, or else the rest of the first suggestion.
 function ghostOf(caret: CaretWord, at: SlotHere, items: Suggestion[], after: string[]) {
-  const [first = "", ...lead] = at.lead;
   const slot = placeholder(at.step.label);
   if (caret.typed === "") return { completion: "", parts: [...at.lead, slot, ...after] };
-  if (first !== "" && startsWith(first, caret.typed))
+
+  const [first, ...lead] = typedLead(at.lead, caret.typed);
+  if (first !== undefined)
     return { completion: first.slice(caret.typed.length), parts: [...lead, slot, ...after] };
 
   return { completion: completionOf(items, caret.typed), parts: after };
@@ -263,9 +290,9 @@ function slotTab(
   raw: string,
   at: SlotHere,
   items: Suggestion[],
-  typingLead: boolean
+  typing: string[]
 ): string | null {
-  if (typingLead) return joined(...at.lead);
+  if (typing.length > 0) return joined(...typing);
   if (caret.typed === "")
     return items.length === 0 && at.lead.length > 0 ? joined(...at.lead) : null;
 
@@ -289,11 +316,14 @@ function slotHint(
       via: viaPending(slot, parsed),
       fillers: fillersFrom(steps, parsed.next),
       quoted: quoteRows(slot, unset, caret.typed),
+      fitting: slot.context.fits,
     });
 
-  const typingLead =
-    at.lead[0] !== undefined && caret.typed !== "" && startsWith(at.lead[0], caret.typed);
-  const items = suggestionsOf(at, typingLead ? "" : caret.typed, slot, held);
+  const typing = typedLead(at.lead, caret.typed);
+  const items =
+    typing.length > 0
+      ? suggestionsOf({ ...at, lead: typing }, "", slot, held)
+      : suggestionsOf(at, caret.typed, slot, held);
   const later = emptyTemplateOf(steps.slice(at.index + 1), slot.values);
   const after = [...later, ...optionsGhost(unset)];
   const ghost = ghostOf(caret, at, items, after);
@@ -301,7 +331,7 @@ function slotHint(
   return {
     header: headerOf(at.step, slot),
     items,
-    tab: slotTab(caret, raw, at, items, typingLead),
+    tab: slotTab(caret, raw, at, items, typing),
     completion: ghost.completion,
     rest: restOf(caret.typed !== "", ghost.parts),
     active: { kind: "slot", key: at.step.key },
@@ -340,6 +370,7 @@ interface OptionsExtra {
   via: boolean;
   fillers: string[];
   quoted: Suggestion[];
+  fitting: CommandContext["fits"];
 }
 
 /// The ghost of the options not set yet. A bound that the command needs shows by its words, so the
@@ -353,14 +384,15 @@ function optionsGhost(unset: OptionStep[]): string[] {
 }
 
 /// Once the template is whole: the options not set yet, each with what the wallet sends without it.
-/// A bound that the command needs comes first, so Tab writes it.
+/// A bound that the command needs, or an option whose choices fit, comes first, so Tab writes it.
 function optionsHint(
   caret: CaretWord,
   raw: string,
   unset: OptionStep[],
-  { via, fillers, quoted }: OptionsExtra
+  { via, fillers, quoted, fitting }: OptionsExtra
 ): Hinted {
-  const first = (option: OptionStep) => (via ? option.slot.key === VIA : option.required === true);
+  const first = (option: OptionStep) =>
+    via ? option.slot.key === VIA : option.required === true || fitting.has(option.slot.key);
   const ordered = [...unset.filter(first), ...unset.filter((option) => !first(option))];
   const typed = caret.typed !== "";
   const options = ordered
@@ -397,7 +429,7 @@ function optionsHint(
 }
 
 /// The quote's row in an option's value, first whatever the caret word holds, so the person sees it
-/// whenever the caret is in the slot. Tab writes it only when the caret word starts it.
+/// whenever the caret is in the slot. Tab writes it only over a word that starts it, never over a number.
 function quoteValueRow(option: OptionStep, slot: SlotContext, typed: string) {
   const quote = freshQuote(slot, option.slot.key);
   if (quote === null) return null;
@@ -409,7 +441,7 @@ function quoteValueRow(option: OptionStep, slot: SlotContext, typed: string) {
     label: quoteLabel(quote),
     detail: quote.source,
   };
-  return { row, matches: startsWith(quote.text, typed) };
+  return { row, matches: !STARTS_NUMBER.test(typed) && startsWith(quote.text, typed) };
 }
 
 /// The value of an option whose words precede the caret: the choices that fit the command first,
@@ -430,16 +462,18 @@ function optionValueHint(
   const fitting = slot.context.fits.get(option.slot.key) ?? [];
   const fits = (choice: Choice) => fitting.includes(choice.key);
   const value = (choice: Choice) => typedKey(choice.key, choices) ?? quoted(choice.key);
-  const items = [...choices.filter(fits), ...none, ...choices.filter((choice) => !fits(choice))]
-    .filter((choice) => !listed.includes(choice.key))
-    .filter((choice) => offers(caret.typed, choice.key, choice.label, ...choice.names))
-    .map((choice) => ({
-      id: `${option.slot.key}-${choice.key}`,
-      insert: none.includes(choice) ? "none " : rowInsert(option.slot, [], value(choice), []),
-      word: choice.key,
-      label: choice.label,
-      detail: fits(choice) ? `fits · ${choice.detail}` : choice.detail,
-    }));
+  const unlisted = [
+    ...choices.filter(fits),
+    ...none,
+    ...choices.filter((choice) => !fits(choice)),
+  ].filter((choice) => !listed.includes(choice.key));
+  const items = choicesOffered(option.slot, unlisted, caret.typed).map((choice) => ({
+    id: choiceId(option.slot, choice),
+    insert: none.includes(choice) ? "none " : rowInsert(option.slot, [], value(choice), []),
+    word: choice.key,
+    label: choice.label,
+    detail: fits(choice) ? `fits · ${choice.detail}` : choice.detail,
+  }));
   const typed = caret.typed !== "";
   const quote = quoteValueRow(option, slot, caret.typed);
   const offered =
@@ -573,11 +607,44 @@ function implementationRows(
   );
 }
 
+/// A wallet's command typed on a multisig's page, as the proposal that runs it.
+function proposedRows(typed: string, context: CommandContext): Suggestion[] {
+  return proposedCommands(typed, context.offered).map(({ verb, command }) => {
+    const word = `${verb} ${command}`;
+    return {
+      id: `proposed-${command}`,
+      insert: `${word} `,
+      word,
+      label: word,
+      detail: "the members approve it first",
+    };
+  });
+}
+
+/// The header of the verb slot. It says why the list is empty, or why it holds only proposals.
+function verbHeader(
+  typed: string,
+  items: Suggestion[],
+  proposed: Suggestion[],
+  problem: string | null
+) {
+  const nothing = problem ?? `no action here starts with "${typed}"`;
+  const hint =
+    items.length === 0
+      ? nothing
+      : proposed.length > 0
+        ? "a multisig runs this through a proposal"
+        : "what to do";
+  return { label: "Action", hint };
+}
+
 /// The verb: every action whose verb starts with what precedes the caret, then each action that a
 /// keyword finds, then each that an implementation's name finds. A verb is written whole, so
-/// "create t" becomes "create token".
+/// "create t" becomes "create token". A multisig's page then offers a wallet's commands as proposals.
 function verbHint(typed: string, context: CommandContext, acting: Acting): Hinted {
-  const all = rankedActions(actionsIn(context.offered, acting.scope), context, acting);
+  const stored = acting.stored === true;
+  const offered = actionsIn(context.offered, acting.scope);
+  const all = rankedActions(stored ? storable(offered) : offered, context, acting);
   const actions = all.filter((action) => startsWith(action.phrase.verb, typed));
   const others = all.filter((action) => !actions.includes(action));
   const searched =
@@ -588,15 +655,18 @@ function verbHint(typed: string, context: CommandContext, acting: Acting): Hinte
           ...implementationRows(typed.trim(), all, context),
         ];
   const rows = actions.map((action) => verbRow(action, context, acting.scope));
-  const items = [...rows, ...searched, ...keywordCommands(typed, others)];
+  const proposed =
+    acting.scope === "multisig" && actions.length === 0 ? proposedRows(typed, context) : [];
+  const items = [...rows, ...proposed, ...searched, ...keywordCommands(typed, others)];
   const shared = sharedStart(items.map((item) => item.word));
   const tab =
     items.length === 1 ? (items[0]?.insert ?? null) : shared.length > typed.length ? shared : null;
   const [top] = actions;
-  const hint = items.length === 0 ? `no action here starts with "${typed}"` : "what to do";
+  const problem =
+    stored || acting.scope === "multisig" ? typedStoreProblem(typed, context.offered) : null;
 
   return {
-    header: { label: "Action", hint },
+    header: verbHeader(typed, items, proposed, problem),
     items,
     tab,
     completion: completionOf(items, typed),

@@ -15,6 +15,7 @@ import { type Session, startsUnasked } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { nextOwnIndex, type VectorWallet } from "@/devnet/vector";
 import { Panel } from "@/Panel";
+import { walletLabel } from "./model/wallet-label";
 import { Page } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
 
@@ -92,12 +93,8 @@ export function WalletsPage(props: {
   );
 }
 
-/// The label of a vault in its own book, or the index that names the account.
 export function useWalletLabel(wallet: VectorWallet): string {
-  const book = useBook(wallet.vault);
-  const own = book.data?.find((entry) => entry.address === wallet.vault);
-
-  return own?.name ?? `Bunker ${wallet.index}`;
+  return walletLabel(wallet, useBook(wallet.vault).data);
 }
 
 /// One wallet. The first click on a wallet that must not start by itself shows the warning, and the

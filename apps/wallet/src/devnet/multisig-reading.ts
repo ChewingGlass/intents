@@ -182,6 +182,7 @@ function proposalsOf(
         approvals: approved,
         voting: state,
         batch: null,
+        ...(change === "" ? {} : { configures: true as const }),
       };
     })
   );

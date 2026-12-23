@@ -1,17 +1,20 @@
 // The values that the wallet offers live, by label kind. It names no action and no input: any input of
 // these kinds takes these entries as suggestions. Each kind has one origin:
 //
-// - `stake.account` and `proposal`: the rows of the offered list read whose array output states the
+// - `stake.account`, `proposal` and `batch`: the rows of the offered list read whose array output states the
 //   kind. The caller runs the read, as the wallet's `listRead` does.
 // - `validator`: the cluster's vote accounts. No read lists them, because a recipe reads accounts
 //   and the cluster's validator set is no account.
 // - `multisig`: the multisigs that the person's own book labels with this kind.
+// - `scope`: the scope of the current wallet. No other scope is known.
 // - The label kind of a held position, such as `liquidity.position`: the held tokens that a
 //   position read applies to (`positions.ts`).
 
 import { short } from "#/model/addresses";
 import { formatAmount } from "#/model/holdings";
 import { type CommandWallet, type Multisig, placeName } from "#/model/wallet";
+import { BATCH_KIND, PROPOSAL_KIND, type ProposalVerb, takesVerb } from "./proposals";
+import { OWN_SCOPE_KIND } from "./slot-type";
 
 /// `value` is what the slot takes: an address, or a number for a proposal. `holder` is the address
 /// that acts for the entry, such as a multisig's vault.
@@ -30,6 +33,8 @@ export interface LiveEntry {
 export interface LiveContext {
   wallet: CommandWallet;
   multisig: Multisig | undefined;
+  /// The verb whose slot takes the entry. Without one, a proposal source offers every proposal.
+  verb?: ProposalVerb;
 }
 
 type LiveSource = (context: LiveContext) => LiveEntry[];
@@ -41,6 +46,19 @@ export const SCOPE_LABEL_KIND = "multisig";
 /// form, which the command reads back, instead of a vote address of 44 characters.
 function validatorName(vote: string): string {
   return `Validator ${short(vote)}`;
+}
+
+/// The open proposals that the verb can act on now.
+function openProposals({ multisig, verb }: LiveContext): LiveEntry[] {
+  return (multisig?.proposals ?? [])
+    .filter((proposal) => verb === undefined || takesVerb(proposal, verb))
+    .map((proposal) => ({
+      key: `#${proposal.index}`,
+      names: [proposal.index],
+      label: `#${proposal.index} ${proposal.offer?.description ?? proposal.description}`,
+      detail: `${proposal.approvals.length} of ${multisig?.threshold ?? 1} approvals`,
+      value: proposal.index,
+    }));
 }
 
 const LIVE_SOURCES: Partial<Record<string, LiveSource>> = {
@@ -72,14 +90,21 @@ const LIVE_SOURCES: Partial<Record<string, LiveSource>> = {
       value: multisig.address,
       holder: multisig.vault,
     })),
-  proposal: ({ multisig }) =>
-    (multisig?.proposals ?? []).map((proposal) => ({
-      key: `#${proposal.index}`,
-      names: [proposal.index],
-      label: `#${proposal.index} ${proposal.description}`,
-      detail: `${proposal.approvals.length} of ${multisig?.threshold ?? 1} approvals`,
-      value: proposal.index,
-    })),
+  [OWN_SCOPE_KIND]: ({ wallet }) =>
+    wallet.ownScope === undefined
+      ? []
+      : [
+          {
+            key: short(wallet.ownScope),
+            names: [wallet.ownScope],
+            exact: true,
+            label: "This bunker's scope",
+            detail: short(wallet.ownScope),
+            value: wallet.ownScope,
+          },
+        ],
+  [PROPOSAL_KIND]: openProposals,
+  [BATCH_KIND]: openProposals,
 };
 
 function heldPositions(labelKind: string, { wallet }: LiveContext): LiveEntry[] {

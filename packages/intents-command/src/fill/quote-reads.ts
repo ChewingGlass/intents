@@ -3,19 +3,13 @@
 // no implementation applies, or several do, no quote can read. The wallet then selects a route
 // (`routes.ts`), and each quote holds that fit.
 
-import { type InterfaceDefinition, isReadAmount } from "@intents/client/service";
+import { isReadAmount } from "@intents/client/service";
 import { choicesFor, type SlotContext } from "#/choices";
 import type { CommandContext } from "#/context";
 import { isAddress } from "#/model/addresses";
 import type { OptionStep } from "#/model/grammar";
 import { unitsText } from "#/model/holdings";
-import {
-  type Input,
-  referencedInput,
-  referencedOutput,
-  roleOf,
-  unitMintOutput,
-} from "#/model/inputs";
+import { type Input, roleOf } from "#/model/inputs";
 import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
 import {
@@ -32,6 +26,7 @@ import {
 import { type Fit, fitProblem } from "./fit";
 import { quotedCommand } from "./prepare";
 import { quotedBy } from "./provenance";
+import { type KnownValues, unitMint } from "./quoted-mint";
 import { type RouteFill, routable, routesOf } from "./routes";
 import type { CommandService } from "./service";
 
@@ -41,12 +36,6 @@ interface QuotedInput {
   option: OptionStep;
   read: string;
   output: string;
-}
-
-/// What the command states, and what the quote's read reports.
-interface KnownValues {
-  inputs: Record<string, unknown>;
-  outputs: Record<string, unknown>;
 }
 
 /// The command that a quote is for, and the service that reads a mint's decimals.
@@ -74,23 +63,6 @@ function quotedInputs(parsed: Parsed): QuotedInput[] {
   });
 }
 
-/// The mint of an amount: its mint's input, the output of this read that fills that input, or an
-/// output that the quote reports, such as a stake pool's mint.
-function unitMint(quoted: QuotedInput, known: KnownValues, definition: InterfaceDefinition) {
-  const unit = quoted.input.display?.amount;
-  if (unit === undefined || !("mint" in unit)) return undefined;
-
-  const filled = unitMintOutput(definition, quoted.input);
-  if (filled !== null)
-    return filled.read === quoted.read ? known.outputs[filled.output] : undefined;
-
-  const reference = referencedInput(unit.mint);
-  const output = referencedOutput(unit.mint);
-  if (reference !== null) return known.inputs[reference];
-
-  return output === null ? unit.mint : known.outputs[output];
-}
-
 /// A quoted address as the slot reads it: the word of the choice that names it, such as a mint's
 /// symbol. An address that no choice names stays whole, because the slot reads only that.
 function quotedWord(quoted: QuotedInput, text: string, slot: SlotContext): string {
@@ -116,8 +88,8 @@ async function quotedValue(
   if (typeof value !== "string" && typeof value !== "number") return null;
   if (!amount) return { text: quotedWord(quoted, String(value), context.slot), decimals: null };
 
-  const mint = unitMint(quoted, known, context.slot.action.definition);
-  if (typeof mint !== "string") return null;
+  const mint = unitMint(quoted.input, known, context.slot.action.definition);
+  if (mint === null) return null;
 
   const decimals = await context.service.mintDecimals(mint);
   return { text: unitsText(BigInt(value), decimals), decimals };
@@ -135,7 +107,7 @@ async function quoteOf(
   if ("error" in outcome)
     return { kind: "failed", message: `the ${quoted.read} read failed: ${outcome.error}` };
 
-  const known = { inputs, outputs: outcome.outputs };
+  const known = { read: quoted.read, inputs, outputs: outcome.outputs };
   const value = await quotedValue(quoted, outcome.outputs[quoted.output], known, context);
   if (value === null)
     return { kind: "failed", message: `the ${quoted.read} read gave no ${quoted.output}` };
