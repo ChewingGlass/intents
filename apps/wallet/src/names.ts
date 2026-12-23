@@ -127,6 +127,12 @@ export function namedText(
     .join("");
 }
 
+/// The displays of a plan as one title. A display's template always writes "hours", so the title
+/// corrects a count of one. The signed text keeps its own words.
+export function displayTitle(displays: readonly string[]): string {
+  return displays.map((display) => display.replace(/(?<= )1 hours$/, "1 hour")).join("; ");
+}
+
 /// The addresses among an intent's inputs, alone or in a list.
 export function inputAddresses(inputs: Readonly<Record<string, unknown>>): string[] {
   return Object.values(inputs)

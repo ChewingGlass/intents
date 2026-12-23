@@ -78,6 +78,12 @@ describe("grammar", () => {
     );
   });
 
+  it("drops the word that joined the moved intent to its batch", () => {
+    expect(template("multisig.addToBatch", "multisig")).toBe(
+      "add batch <transaction index> <transaction>"
+    );
+  });
+
   it("offers an action that names a multisig only on a multisig's page", () => {
     const ids = (scope: "wallet" | "multisig") =>
       actionsIn(OFFERED, scope).map((action) => action.id);

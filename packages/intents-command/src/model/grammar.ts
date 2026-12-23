@@ -144,10 +144,16 @@ function stepsOf(pieces: Piece[]): Step[] {
   return intentAt === -1
     ? trimmed
     : [
-        ...trimmed.slice(0, intentAt),
-        ...trimmed.slice(intentAt + 1),
+        ...withoutLeadingOf([...trimmed.slice(0, intentAt), ...trimmed.slice(intentAt + 1)]),
         ...trimmed.slice(intentAt, intentAt + 1),
       ];
+}
+
+/// The "of" that joined the moved intent to its owner. "Add <intent> as transaction 1 of batch 13"
+/// then reads "add batch 13 <intent>".
+function withoutLeadingOf(steps: Step[]): Step[] {
+  const [first, ...rest] = steps;
+  return first?.kind === "word" && first.words[0] === "of" ? rest : steps;
 }
 
 function fallbackText(value: BoundValue | null): string {

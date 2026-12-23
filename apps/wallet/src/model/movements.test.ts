@@ -33,8 +33,22 @@ describe("movementsOf", () => {
         condition: 1,
         mintReference: "{inputs.buy}",
         mint: USDC,
-        bound: { kind: "units", units: 22297n },
+        bound: { kind: "units", units: 22297n, decimals: null },
       },
+    ]);
+  });
+
+  it("takes a new coin's decimals from the input that states them", () => {
+    const create = definition("chewing.glass/token.create");
+    const inputs = { creator: VAULT, mint: SHARES, supply: "1000000000", maxCost: "2000000" };
+    const bounds = (stated: Record<string, unknown>) =>
+      movementsOf(create, { ...inputs, ...stated }, VAULT).map((movement) => movement.bound);
+    const rent = { kind: "units", units: 2000000n, decimals: null };
+
+    expect(bounds({})).toEqual([rent, { kind: "units", units: 1000000000n, decimals: 6 }]);
+    expect(bounds({ decimals: 2 })).toEqual([
+      rent,
+      { kind: "units", units: 1000000000n, decimals: 2 },
     ]);
   });
 

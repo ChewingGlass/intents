@@ -8,7 +8,10 @@ import { z } from "zod";
 
 /// An amount as the intent holds it: a decimal that the service converts with the mint's decimals,
 /// or base units, such as a read's minimum.
-export type Bound = { kind: "decimal"; text: string } | { kind: "units"; units: bigint };
+export type Bound =
+  | { kind: "decimal"; text: string }
+  /// `decimals` are those that the interface states for the amount. A mint's own are null here.
+  | { kind: "units"; units: bigint; decimals: number | null };
 
 export interface Movement {
   direction: "gives" | "gets";
@@ -40,15 +43,35 @@ function resolved(reference: string, inputs: Readonly<Record<string, unknown>>):
 
 const Decimal = z.object({ decimal: z.string() });
 const UNITS = /^\d+$/;
+const Decimals = z.coerce.number().int().nonnegative();
 
-function boundOf(value: unknown): Bound | null {
+/// The decimals that another input states for the amount `name`, as a new coin's `decimals` does.
+function statedDecimals(
+  definition: Pick<InterfaceDefinition, "inputs">,
+  inputs: Readonly<Record<string, unknown>>,
+  name: string | undefined
+): number | null {
+  const unit = definition.inputs.find((input) => input.name === name)?.display?.amount;
+  if (unit === undefined || !("decimals" in unit)) return null;
+
+  const source = INPUT.exec(String(unit.decimals))?.[1];
+  const stated =
+    source === undefined
+      ? unit.decimals
+      : (inputs[source] ?? definition.inputs.find((input) => input.name === source)?.default);
+  const decimals = Decimals.safeParse(stated);
+  return decimals.success ? decimals.data : null;
+}
+
+function boundOf(value: unknown, decimals: number | null): Bound | null {
   const decimal = Decimal.safeParse(value);
   if (decimal.success) return { kind: "decimal", text: decimal.data.decimal };
-  if (isReadAmount(value)) return { kind: "units", units: BigInt(value.amount) };
+  if (isReadAmount(value))
+    return { kind: "units", units: BigInt(value.amount), decimals: value.decimals };
 
   const text = typeof value === "number" ? String(value) : value;
   return typeof text === "string" && UNITS.test(text)
-    ? { kind: "units", units: BigInt(text) }
+    ? { kind: "units", units: BigInt(text), decimals }
     : null;
 }
 
@@ -56,7 +79,7 @@ const asText = (value: unknown) => (typeof value === "string" ? value : null);
 
 /// The outflows and inflows of `actor`, in the order that the interface states them.
 export function movementsOf(
-  definition: Pick<InterfaceDefinition, "postConditions">,
+  definition: Pick<InterfaceDefinition, "postConditions" | "inputs">,
   inputs: Readonly<Record<string, unknown>>,
   actor: string
 ): Movement[] {
@@ -80,7 +103,10 @@ export function movementsOf(
         condition: index,
         mintReference: check.mint,
         mint: asText(resolved(check.mint, inputs)),
-        bound: boundOf(resolved(amount, inputs)),
+        bound: boundOf(
+          resolved(amount, inputs),
+          statedDecimals(definition, inputs, INPUT.exec(amount)?.[1])
+        ),
       },
     ];
   });
