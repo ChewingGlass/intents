@@ -42,6 +42,9 @@ import { useValidity } from "./Validity";
 const PLAN_DEBOUNCE_MS = 500;
 /// A plan's text stays valid for minutes, so a planned preview holds for this long.
 const PLAN_FRESH_MS = 30_000;
+/// A refusal can depend on the chain, such as a time lock or an empty vault, so the page plans the
+/// same command again.
+const REFUSED_PLAN_RETRY_MS = 10_000;
 /// Which choices fit a command changes only when the registry or the chain changes.
 export const FIT_FRESH_MS = 60_000;
 /// A quote moves with the market, so the page reads it again this often.
@@ -204,6 +207,8 @@ function usePlanning(
     },
     enabled: draft && complete && settled,
     staleTime: PLAN_FRESH_MS,
+    refetchInterval: ({ state }) =>
+      state.status === "error" || state.data?.kind === "problem" ? REFUSED_PLAN_RETRY_MS : false,
     gcTime: 0,
     retry: false,
   });
