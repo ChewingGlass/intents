@@ -1,6 +1,7 @@
 //! Computed reads over the quote definitions: an Orca swap in each direction, a Kamino Lend
 //! deposit, a Token-2022 mint's rent, a Squads multisig's next transaction index, the SOL value of a
-//! liquid staking token, and the balance of a stake account. An `ensure` refuses a pair or an asset that the account does not hold.
+//! liquid staking token, and the balance of a stake account. An `ensure` refuses a pair or an asset
+//! that the account does not hold.
 
 use serde_json::json;
 
