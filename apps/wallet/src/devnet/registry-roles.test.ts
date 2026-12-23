@@ -34,6 +34,13 @@ describe("registry roles", () => {
     expect(offer.definitions.has("chewing.glass/token.transfer")).toBe(true);
   });
 
+  it("hides the open of a bunker, which only the page runs", () => {
+    const offer = signableOffer(OFFERED, registry(VAULT, false), VAULT);
+
+    expect(OFFERED.definitions.has("chewing.glass/bunker.open")).toBe(true);
+    expect(offer.definitions.has("chewing.glass/bunker.open")).toBe(false);
+  });
+
   it("keeps an action that the vault holds the authority of", () => {
     const offer = signableOffer(OFFERED, registry(VAULT, false), VAULT);
     expect(offer.definitions.has("chewing.glass/registry.setAdmin")).toBe(true);

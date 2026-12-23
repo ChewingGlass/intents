@@ -62,9 +62,16 @@ export function holds(registry: Registry, vault: string, authority: RegistryAuth
   }
 }
 
-/// The offer without each registry admin interface whose authority `vault` does not hold.
+/// The first text of a new bunker, which the page writes. In the command bar it would name the
+/// bunker that already acts, and open none.
+const PAGE_ONLY: ReadonlySet<string> = new Set(["chewing.glass/bunker.open"]);
+
+/// The offer without the interfaces that only a page runs, and without each registry admin
+/// interface whose authority `vault` does not hold.
 export function signableOffer(offered: Offered, registry: Registry, vault: string): Offered {
   const signable = ([id]: [string, unknown]) => {
+    if (PAGE_ONLY.has(id)) return false;
+
     const authority = REGISTRY_AUTHORITIES[id];
     return authority === undefined || holds(registry, vault, authority);
   };
