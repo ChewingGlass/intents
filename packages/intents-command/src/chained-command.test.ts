@@ -72,6 +72,25 @@ describe("a command that reads an earlier intent", () => {
     );
   });
 
+  it("names an output of several words by its words", async () => {
+    const context = chainedAfter({
+      definition: definition("chewing.glass/vault.deposit"),
+      inputs: { owner: VAULT, asset: SOL.mint, amount: "5", minShares: "4" },
+      landedMints: [{ output: "sharesMinted", mint: USDC_MINT }],
+    });
+    const [row] = hintAt("send ", 5, context).items;
+    const text = "send shares minted usdc to bob";
+
+    expect(row).toMatchObject({ label: "all USDC from step 1", word: "shares minted" });
+    expect(problemsOf(text, context)).toEqual({});
+    expect(problemsOf("send shares minted sol to bob", context).amount).toBe(
+      "step 1 gives USDC, not SOL"
+    );
+    expect(await prepare(read(text, context), context, testCommandService, VAULT)).toMatchObject({
+      prepared: { intent: { inputs: { amount: { from: { intent: 0, output: "sharesMinted" } } } } },
+    });
+  });
+
   it("states only the mint's own problem while the mint names no token", () => {
     const context = chainedAfter(swapTo(USDC_MINT, "5"));
 

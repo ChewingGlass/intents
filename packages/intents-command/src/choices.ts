@@ -106,7 +106,7 @@ export function knownMints(slot: SlotContext, kind: string | null): Choice[] {
 export function outputsNamed(typed: string, slot: SlotContext): ChainSource[] {
   return slot.acting.earlier
     .flatMap(sourcesOf)
-    .filter(({ from }) => namesMatch(from.output, typed));
+    .filter(({ from }) => namesMatch(words(from.output), typed));
 }
 
 /// The mints of the earlier outputs that the command's amount of `mintKey` already names.
@@ -236,7 +236,12 @@ export function chainedAmount(
   typed: string,
   slot: SlotContext
 ): ChainSource | undefined {
-  return amountSources(step, slot).find(({ from }) => namesMatch(from.output, typed));
+  return amountSources(step, slot).find(({ from }) => namesMatch(words(from.output), typed));
+}
+
+/// What the earlier intents add, whatever its mint, so that a problem can name the wrong mint.
+export function earlierAmounts(slot: SlotContext): Choice[] {
+  return slot.acting.earlier.flatMap(sourcesOf).map((source) => sourceChoice(source, slot));
 }
 
 function sourceChoice({ from, mint }: ChainSource, slot: SlotContext): Choice {
@@ -244,7 +249,7 @@ function sourceChoice({ from, mint }: ChainSource, slot: SlotContext): Choice {
   const token = known ?? (mint === null ? words(from.output) : short(mint));
   const number = from.intent + 1;
   return {
-    key: from.output,
+    key: words(from.output),
     names: [],
     label: `all ${token} from step ${number}`,
     detail: `what step ${number} adds, known only when it runs`,

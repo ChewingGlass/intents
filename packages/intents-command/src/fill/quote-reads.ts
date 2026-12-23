@@ -9,7 +9,7 @@ import type { CommandContext } from "#/context";
 import { isAddress } from "#/model/addresses";
 import type { OptionStep } from "#/model/grammar";
 import { unitsText } from "#/model/holdings";
-import { type Input, roleOf } from "#/model/inputs";
+import { type Input, roleOf, words } from "#/model/inputs";
 import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
 import {
@@ -119,7 +119,7 @@ async function quoteOf(
   const known = { read: quoted.read, inputs, outputs: outcome.outputs };
   const value = await quotedValue(quoted, outcome.outputs[quoted.output], known, context);
   if (value === null)
-    return { kind: "failed", message: `the ${quoted.read} read gave no ${quoted.output}` };
+    return { kind: "failed", message: `the ${quoted.read} read gave no ${words(quoted.output)}` };
 
   const bound = boundOf(context.slot.action.definition, quoted.input.name);
   return { kind: "quoted", ...value, bound, source: outcome.source };
