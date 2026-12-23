@@ -65,11 +65,21 @@ class Stub {
     return value === undefined ? undefined : this.source.names.address(value);
   }
 
+  /// The decimals that the example or a default states, for an amount of a coin without a mint yet.
+  private statedDecimals(unit: AmountDisplay | undefined): number | null {
+    if (unit === undefined || !("decimals" in unit)) return null;
+
+    const { definition, example } = this.source;
+    const name = referencedInput(String(unit.decimals));
+    const fallback = definition.inputs.find((input) => input.name === name)?.default;
+    return Number(name === null ? unit.decimals : (example.inputs[name] ?? fallback));
+  }
+
   private units(value: { decimal: string }, unit: AmountDisplay | undefined, inputs: Inputs) {
     const mint = this.unitMint(unit, inputs);
-    return mint === undefined
-      ? value.decimal
-      : baseUnits(value.decimal, this.source.names.decimals(mint));
+    const decimals =
+      mint === undefined ? this.statedDecimals(unit) : this.source.names.decimals(mint);
+    return decimals === null ? value.decimal : baseUnits(value.decimal, decimals);
   }
 
   matches(id: string, body: { inputs: Inputs }): Candidate[] {
@@ -126,6 +136,8 @@ class Stub {
       const unit = output.display?.amount ?? filled?.display?.amount;
       const own = (name: string) => this.exampleOutput(reader.definition.id, name).value;
       const mint = this.unitMint(unit, { ...this.exampleAddresses(), ...body.inputs }, own);
+      const stated = this.statedDecimals(unit);
+      if (mint === undefined && stated !== null) return [[output.name, baseUnits(value, stated)]];
       if (mint === undefined) return [[output.name, value]];
 
       const decimals = this.source.names.decimals(mint);
