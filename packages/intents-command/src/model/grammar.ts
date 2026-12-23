@@ -31,6 +31,8 @@ export interface SlotStep {
   hint: string;
   /// A template slot that the command may leave empty, which then takes the input's default.
   optional?: true;
+  /// The unit that the display writes after a whole number, such as "bps". A command may type it.
+  unitWord?: string;
 }
 
 export type Step = { kind: "word"; words: string[] } | SlotStep;
@@ -89,6 +91,12 @@ type Piece =
   | { kind: "slot"; step: SlotStep }
   | { kind: "dropped" };
 
+/// The word after a slot when the input's name also ends in it, such as "bps" for `shareBps`.
+function unitWordOf(name: string, after: string): string | undefined {
+  const [word] = wordsIn(after);
+  return word === nameWords(name).at(-1) ? word : undefined;
+}
+
 /// `withOptions` also makes a slot of each option input that the display places, as an optional
 /// slot. A phrase takes it when no stated input makes a slot, so the display's words still lead to
 /// the value, as in "set maximum message lifetime to 600".
@@ -114,8 +122,13 @@ function piecesOf(
       return [{ kind: "dropped" }];
 
     used.add(part);
-    const step = slotStep(part, part, type);
-    return [{ kind: "slot", step: optional ? { ...step, optional: true } : step }];
+    const unitWord = type.kind === "integer" ? unitWordOf(part, parts[index + 1] ?? "") : undefined;
+    const step: SlotStep = {
+      ...slotStep(part, part, type),
+      ...(optional ? { optional: true } : {}),
+      ...(unitWord === undefined ? {} : { unitWord }),
+    };
+    return [{ kind: "slot", step }];
   });
 }
 

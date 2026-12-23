@@ -278,31 +278,41 @@ function stepHit(
   return hit;
 }
 
-/// The mint that an amount names itself, such as SOL for a stake, when the word before `at` filled it.
-function literalUnitBefore(walk: Walk, slot: SlotContext): { key: string; mint: string } | null {
+/// The template slot that the word before the walk's next word filled.
+function slotBefore(walk: Walk, slot: SlotContext): SlotStep | null {
   const last = walk.roles.at(-1);
-  if (last?.kind !== "slot") return null;
+  const step = slot.action.phrase.steps.find(
+    (one) => one.kind === "slot" && last?.kind === "slot" && one.key === last.key
+  );
+  return step?.kind === "slot" ? step : null;
+}
 
-  const step = slot.action.phrase.steps.find((one) => one.kind === "slot" && one.key === last.key);
-  const unit = step?.kind === "slot" && step.type.kind === "amount" ? step.type.unit : null;
-  return unit !== null && "mint" in unit && isAddress(unit.mint)
-    ? { key: last.key, mint: unit.mint }
-    : null;
+/// The mint that an amount names itself, such as SOL for a stake.
+function literalMint({ type }: SlotStep): string | null {
+  const unit = type.kind === "amount" ? type.unit : null;
+  return unit !== null && "mint" in unit && isAddress(unit.mint) ? unit.mint : null;
 }
 
 /// A token's name, or the mint's own address, after an amount whose interface names its mint is the
 /// amount's unit, as in "liquid stake 0.00001 sol in jito". `checked` compares it with the mint.
+/// The unit that the display writes after a whole number is one too, as in "by 5000 bps".
 function unitWord(walk: Walk, words: Word[], at: number, slot: SlotContext): UnitRole | null {
-  const unit = literalUnitBefore(walk, slot);
-  if (unit === null) return null;
+  const step = slotBefore(walk, slot);
+  if (step === null) return null;
 
   const word = words[at]?.value ?? "";
+  if (step.unitWord !== undefined && isSameWord(word.toLowerCase(), step.unitWord))
+    return { kind: "unit", key: step.key, word };
+
+  const mint = literalMint(step);
+  if (mint === null) return null;
+
   const known = knownMints(slot, "mint");
   const value = resolvedValue(known, word);
   const named = !isAddress(word) && known.some((choice) => choice.value === value);
-  if (value !== unit.mint && !named) return null;
+  if (value !== mint && !named) return null;
 
-  return { kind: "unit", key: unit.key, word };
+  return { kind: "unit", key: step.key, word };
 }
 
 function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
@@ -331,8 +341,8 @@ function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
   return { walk: { values, roles, next: Math.max(walk.next, index + 1) }, length: hit.length };
 }
 
-/// Whether a typed word is an option's word, or the same word without or with an "s" at its end.
-const isOptionWord = (typed: string, word: string) =>
+/// Whether a typed word is `word`, or the same word without or with an "s" at its end.
+const isSameWord = (typed: string, word: string) =>
   typed === word || typed === `${word}s` || `${typed}s` === word;
 
 /// The option whose words start at `at`. The longest wins, so "token b" is not "token" then "b".
@@ -340,7 +350,7 @@ export function optionAt(options: OptionStep[], words: Word[], at: number): Opti
   return options
     .filter((option) =>
       option.words.every((part, offset) =>
-        isOptionWord(words[at + offset]?.value.toLowerCase() ?? "", part)
+        isSameWord(words[at + offset]?.value.toLowerCase() ?? "", part)
       )
     )
     .reduce<OptionStep | undefined>(

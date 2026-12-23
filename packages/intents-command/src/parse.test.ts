@@ -249,9 +249,23 @@ describe("parse", () => {
   it("reads an option by every word of its camelCase name, so min a is not min", () => {
     // biome-ignore lint/security/noSecrets: a public devnet address.
     const position = "G7atc7TrEqZ68zH9nka8WWmr3A8rVt6oXNYH86W42N7r";
-    const reduce = read(`reduce liquidity of ${position} by 10000 min a 0.001 min b 0.02`);
+    const reduce = read(`reduce liquidity of ${position} by 10000 bps min a 0.001 min b 0.02`);
 
     expect(reduce.values).toMatchObject({ minA: "0.001", minB: "0.02" });
+  });
+
+  it("reads the unit that the display writes after a whole number", () => {
+    // biome-ignore lint/security/noSecrets: a public devnet address.
+    const position = "G7atc7TrEqZ68zH9nka8WWmr3A8rVt6oXNYH86W42N7r";
+    const unitOf = (text: string) => read(text).roles.at(-1);
+
+    expect(unitOf(`reduce liquidity of ${position} by 5000 bps`)).toEqual({
+      kind: "unit",
+      key: "shareBps",
+      word: "bps",
+    });
+    expect(unitOf(`set loosening delay of scope ${position} to 1 hour`)?.kind).toBe("unit");
+    expect(unitOf(`reduce liquidity of ${position} by 5000 sol`)?.kind).toBe("extra");
   });
 
   it("reads via as the implementation", () => {
