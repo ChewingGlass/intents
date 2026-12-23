@@ -15,8 +15,8 @@ export interface ProposalVerb {
 export const namesProposal = ({ labelKind }: { labelKind: string | null }): boolean =>
   labelKind === PROPOSAL_KIND || labelKind === BATCH_KIND;
 
-/// The verbs that act on a batch before its votes open. The list of open proposals leaves that
-/// batch out.
+/// The verbs that act on a batch before its votes open. The person often uses them right after the
+/// batch lands, when the list of open proposals may not hold it yet.
 const UNOPENED_VERBS: ReadonlySet<string> = new Set(["open", "add"]);
 
 /// Whether the list of open proposals holds every proposal that the verb can act on.

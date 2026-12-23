@@ -56,4 +56,13 @@ describe("withOffers", () => {
       verbs: ["approve", "reject", "close"],
     });
   });
+
+  it("lets only the creator of a draft batch add to it, and open it once it holds a transaction", () => {
+    const draft = (creator: string, size: number) =>
+      offer({ status: "draft", batch: { size, reviewed: 0, nextExecution: null, creator } })?.verbs;
+
+    expect(draft(VAULT, 0)).toEqual(["add"]);
+    expect(draft(VAULT, 2)).toEqual(["add", "open"]);
+    expect(draft(BOB, 2)).toEqual([]);
+  });
 });

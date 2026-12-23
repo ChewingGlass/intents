@@ -6,24 +6,35 @@ import { valuesPlacement } from "@intents/command/jump";
 import { actionsIn, withoutOrganization } from "@intents/command/model/actions";
 import type { Placement } from "@intents/command/parse";
 
-import type { BatchProgress, MultisigAccount, Proposal, WalletState } from "@/data";
+import type { MultisigAccount, Proposal, WalletState } from "@/data";
 
 export interface DraftAction {
   label: string;
   placement: Placement;
 }
 
+export type DraftVerb = "add" | "open";
+
+/// The verbs that Squads takes from the vault on a draft batch. An empty batch cannot open.
+export function draftVerbs(
+  proposal: Proposal,
+  multisig: MultisigAccount,
+  vault: string
+): DraftVerb[] {
+  const { batch, status } = proposal;
+  if (status !== "draft" || batch?.creator !== vault || !multisig.members.includes(vault))
+    return [];
+
+  return batch.size === 0 ? ["add"] : ["add", "open"];
+}
+
 /// The commands that continue the batch. `context` is the multisig's own, which fills the multisig.
 export function draftBatchActions(
   proposal: Proposal,
-  batch: BatchProgress,
   multisig: MultisigAccount,
   context: CommandContext<WalletState>
 ): DraftAction[] {
-  const { vault } = context.wallet;
-  if (proposal.status !== "draft" || batch.creator !== vault || !multisig.members.includes(vault))
-    return [];
-
+  const verbs = draftVerbs(proposal, multisig, context.wallet.vault);
   const values = { transactionIndex: proposal.index };
   const actions = actionsIn(context.offered, "multisig");
   const started = (label: string, id: string): DraftAction[] => {
@@ -34,7 +45,7 @@ export function draftBatchActions(
   };
 
   return [
-    ...started("Add a transaction", "multisig.addToBatch"),
-    ...(batch.size === 0 ? [] : started("Open for votes", "multisig.activateBatch")),
+    ...(verbs.includes("add") ? started("Add a transaction", "multisig.addToBatch") : []),
+    ...(verbs.includes("open") ? started("Open for votes", "multisig.activateBatch") : []),
   ];
 }

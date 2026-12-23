@@ -4,6 +4,7 @@
 import type { ProposalOffer } from "@intents/command/model/wallet";
 
 import type { MultisigAccount, Proposal, WalletState } from "@/data";
+import { draftVerbs } from "@/model/draft-batch";
 import { proposalVotes } from "@/model/votes";
 import { namedText } from "@/names";
 
@@ -18,7 +19,11 @@ function formOf(proposal: Proposal): ProposalOffer["form"] {
 /// The review of a batch is one that the vault can close once it recorded a transaction.
 function verbsOf(proposal: Proposal, multisig: MultisigAccount, vault: string): string[] {
   const closes = (proposal.batch?.reviewed ?? 0) > 0;
-  return [...proposalVotes(proposal, multisig, vault), ...(closes ? ["close"] : [])];
+  return [
+    ...proposalVotes(proposal, multisig, vault),
+    ...draftVerbs(proposal, multisig, vault),
+    ...(closes ? ["close"] : []),
+  ];
 }
 
 function offerOf(proposal: Proposal, multisig: MultisigAccount, wallet: Naming): ProposalOffer {

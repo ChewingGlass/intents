@@ -241,7 +241,7 @@ function ProposalRow(props: ProposalProps & { proposal: Proposal }) {
 /// A batch takes its votes on its own page, which shows every transaction.
 function BatchRow(props: ProposalProps & { proposal: Proposal; batch: BatchProgress }) {
   const { proposal, multisig, batch, context } = props;
-  const drafting = draftBatchActions(proposal, batch, multisig, context);
+  const drafting = draftBatchActions(proposal, multisig, context);
   const href = hashOf({ page: "batch", address: multisig.address, index: proposal.index });
 
   return (

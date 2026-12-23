@@ -4,7 +4,7 @@
 //
 // The intent slot of a multisig's page counts as filled, because any command fills it. A stored
 // command, such as a proposal's, most often pays from the vault that acts. Its list starts with the
-// payments.
+// payments, before the recent actions, because those are the actions of another vault.
 //
 // An address slot with no label kind takes any address. The own book may hold that address or not,
 // so such a slot counts as half a slot that the wallet fills. A scope slot also counts as half: each
@@ -115,7 +115,7 @@ export function rankedActions(
   return ranked
     .sort(
       (one, other) =>
-        recentFirst(one, other) || one.payment - other.payment || other.share - one.share
+        one.payment - other.payment || recentFirst(one, other) || other.share - one.share
     )
     .map((entry) => entry.action);
 }
