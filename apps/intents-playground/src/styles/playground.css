@@ -153,7 +153,23 @@
 }
 
 .sb-bottom {
+  gap: 12px;
   padding: 20px;
+}
+
+.page-link {
+  font-size: 13px;
+  color: var(--emph-m);
+}
+
+.page-link:hover {
+  color: var(--emph-h);
+}
+
+.vector-wallets {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 40px;
 }
 
 .tree-switch,
@@ -440,6 +456,7 @@
   gap: 10px;
   font-size: 14px;
   color: var(--emph-h);
+  overflow-wrap: anywhere;
 }
 
 .check {

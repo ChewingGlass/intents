@@ -38,7 +38,9 @@ export function VectorWallets() {
 
   return (
     <main className="vector-wallets">
-      <a href="#registry">Back to registry</a>
+      <a className="page-link" href="#registry">
+        Back to registry
+      </a>
       <div ref={panel} />
     </main>
   );

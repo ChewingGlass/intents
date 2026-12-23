@@ -66,7 +66,6 @@ function RegistryApp() {
       />
       <div className="content-wrap">
         <div className="content-card workspace">
-          <a href="#vectors">Vector wallets</a>
           <InterfaceView
             listed={listed}
             form={form}

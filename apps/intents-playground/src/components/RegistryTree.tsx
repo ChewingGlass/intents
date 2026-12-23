@@ -111,6 +111,9 @@ export function RegistryTree(props: Props) {
           </span>
           Show unapproved implementations
         </label>
+        <a className="page-link" href="#vectors">
+          Vector wallets
+        </a>
       </div>
     </aside>
   );

@@ -133,6 +133,9 @@ class VectorPageController {
 
     this.root.replaceChildren(title, this.connectButtons, this.actions, this.status);
     const stop = watchWallets((wallets) => {
+      if (this.connected === null)
+        this.status.textContent =
+          wallets.length === 0 ? "This browser has no Solana wallet that signs messages." : "";
       this.connectButtons.replaceChildren(
         ...wallets.map((wallet) =>
           button(`Connect ${wallet.name}`, () =>
