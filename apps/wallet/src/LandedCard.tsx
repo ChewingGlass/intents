@@ -42,7 +42,7 @@ export function LandedCard(props: {
   const promises = `${landed.promises} of ${landed.promises} ${landed.promises === 1 ? "promise" : "promises"} held onchain`;
 
   return (
-    <Card.Root variant="outlined" size="sm" aria-live="polite">
+    <Card.Root variant="outlined" size="sm" render={<section aria-live="polite" />}>
       <div className="flex flex-wrap items-center gap-x-lg gap-y-sm">
         <Avatar.Root size="md" color="green" aria-hidden>
           <Avatar.Fallback>

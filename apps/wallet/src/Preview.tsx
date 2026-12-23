@@ -111,7 +111,7 @@ function Enforced(props: { guarantees: string[]; named: (text: string) => string
         <RiShieldCheckLine aria-hidden className="size-icon-xs text-success" />
         Enforced onchain
       </span>
-      <ul className="flex flex-col gap-xs">
+      <ul className="flex flex-col gap-sm">
         {props.guarantees.map((guarantee) => (
           <li key={guarantee} className="flex items-start gap-xs type-body-sm text-strong">
             <RiCheckLine className="size-icon-sm shrink-0 text-success" aria-hidden />

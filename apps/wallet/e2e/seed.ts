@@ -1,6 +1,6 @@
 // Seeds a new Chromium profile with a test key that owns a funded Vector account, so the smoke
 // suite needs no saved profile. The devnet funder opens the account and pays its vault, because the
-// test key signs only texts. A seeded profile holds one new key per run.
+// new test key holds no SOL. A seeded profile holds one new key per run.
 
 import { createPrivateKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";

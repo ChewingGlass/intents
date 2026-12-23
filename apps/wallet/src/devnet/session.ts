@@ -68,6 +68,9 @@ const VAULT_MINIMUM_LAMPORTS = 10_000_000n;
 /// What the owner's wallet keeps beside the float: the network fee, the rent of the Vector account
 /// and its label book, and the rent-exempt minimum of an account with no data.
 const WALLET_RESERVE_LAMPORTS = 5_000n + 7_000_000n + 890_880n;
+/// What an owner's wallet with too little devnet SOL is asked for. It covers the open of an account
+/// and the float of its vault, so the person sends SOL once.
+const OPENING_LAMPORTS = 80_000_000n;
 const FUNDS_POLL_MS = 3000;
 
 /// The accounts that the owner's key opens.
@@ -123,6 +126,7 @@ export async function openWallet(
   );
 
   if (access === undefined) {
+    await requireOwnerFunds(owner, WALLET_RESERVE_LAMPORTS + (fundLamports ?? 0n));
     for (const message of messages) await sendCompiledFromWallet(owner, message);
   } else {
     await requireFunds(access.payer, PAYER_MINIMUM_LAMPORTS);
@@ -132,6 +136,15 @@ export async function openWallet(
   recordWallet(owner.address, wallet.address);
 
   return wallet;
+}
+
+async function requireOwnerFunds(owner: OwnerSigner, minimum: bigint): Promise<void> {
+  if (BigInt(await lamports(owner.address)) >= minimum) return;
+
+  fail({
+    kind: "wallet",
+    reason: `${owner.wallet.name} holds too little devnet SOL to open a wallet. Send ${Number(OPENING_LAMPORTS) / 1e9} SOL to ${owner.address}, then try again.`,
+  });
 }
 
 /// Funds the vault: from the owner's wallet when it can, and otherwise at the faucet.

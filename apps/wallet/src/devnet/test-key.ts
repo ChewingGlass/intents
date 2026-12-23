@@ -1,9 +1,10 @@
 // The key for a person with no wallet extension, such as a headless test. It is a Wallet Standard
 // wallet that the page registers, so the wallet plugin lists it and reconnects it like any other.
 // Its Ed25519 key cannot be exported and stays in IndexedDB. It signs with no prompt, so it shows
-// nothing to an owner, and it signs no transaction, so it acts only through a Vector account.
+// nothing to an owner. It signs transactions too, because the owner pays to open a Vector account.
 
 import { base58 } from "@intents/client/encoding";
+import { address, getTransactionDecoder, getTransactionEncoder, signatureBytes } from "@solana/kit";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 
@@ -62,10 +63,20 @@ async function register(keys: CryptoKeyPair, name: string): Promise<void> {
     address: base58(publicKey),
     publicKey,
     chains: [CHAIN],
-    features: ["solana:signMessage"],
+    features: ["solana:signMessage", "solana:signTransaction"],
   };
   const sign = async (message: Uint8Array) =>
     new Uint8Array(await crypto.subtle.sign("Ed25519", keys.privateKey, Uint8Array.from(message)));
+  const signTransaction = async (wire: Uint8Array) => {
+    const transaction = getTransactionDecoder().decode(wire);
+    const signature = await sign(Uint8Array.from(transaction.messageBytes));
+    const signatures = {
+      ...transaction.signatures,
+      [address(account.address)]: signatureBytes(signature),
+    };
+
+    return Uint8Array.from(getTransactionEncoder().encode({ ...transaction, signatures }));
+  };
   const wallet: Wallet = {
     version: "1.0.0",
     name,
@@ -82,6 +93,16 @@ async function register(keys: CryptoKeyPair, name: string): Promise<void> {
             inputs.map(async ({ message }) => ({
               signedMessage: message,
               signature: await sign(message),
+            }))
+          ),
+      },
+      "solana:signTransaction": {
+        version: "1.0.0",
+        supportedTransactionVersions: ["legacy", 0, 1],
+        signTransaction: (...inputs: { transaction: Uint8Array }[]) =>
+          Promise.all(
+            inputs.map(async ({ transaction }) => ({
+              signedTransaction: await signTransaction(transaction),
             }))
           ),
       },
