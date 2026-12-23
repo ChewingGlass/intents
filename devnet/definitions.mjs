@@ -27,6 +27,8 @@ import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC resolver.
 import { resolveRpc } from "../scripts/rpc.mjs";
+// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the base58 helpers.
+import { fromBase58 } from "../e2e/surfnet.mjs";
 
 const { values: args } = parseArgs({
   options: {
@@ -71,10 +73,13 @@ const documents = ORGANIZATIONS.flatMap((organization) => {
   });
 });
 
+/// A Codama node name can hold only base58 characters, so the decoded length decides.
+const isAddress = (text) => BASE58.test(text) && fromBase58(text).length === 32;
+
 /// Every literal address in a document. Templates hold `{`, so they never match.
 const addressesOf = (value) =>
   typeof value === "string"
-    ? BASE58.test(value) ? [value] : []
+    ? isAddress(value) ? [value] : []
     : Array.isArray(value)
       ? value.flatMap(addressesOf)
       : value && typeof value === "object"
