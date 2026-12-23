@@ -34,7 +34,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             .parse_args::<syn::LitStr>()?
             .value();
         let name = variant.ident.to_string();
-        writeln!(table, "    RegistryErrorText {{ name: \"{name}\", message: \"{}\" }},", message.escape_default())?;
+        writeln!(table, "    ErrorText {{ name: \"{name}\", message: \"{}\" }},", message.escape_default())?;
     }
     table.push(']');
 

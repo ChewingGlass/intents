@@ -135,6 +135,9 @@
         "pool": "instructions.deposit.accounts.state",
         "amount": "instructions.deposit.data.lamports"
       },
+      "outputs": {
+        "liquidMint": "mint"
+      },
       "implements": "chewing.glass/stake.liquid@^2.1",
       "reads": {
         "quote": "chewing.glass/marinade.liquid.quote@^2"

@@ -33,6 +33,12 @@
           "value": "{inputs.mint}",
           "equals": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp",
           "message": "the mint is not ORE"
+        },
+        {
+          "account": "{accounts.miner}",
+          "owner": "oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv",
+          "discriminator": "6700000000000000",
+          "message": "the owner has no ORE miner"
         }
       ],
       "message": "checkpoint the last ORE round of {inputs.owner}, then claim all of its ORE rewards for at least {inputs.minAmount} ORE. ORE keeps 10% of the unrefined rewards as a fee.",
@@ -263,6 +269,12 @@
           "value": "{inputs.mint}",
           "equals": "11111111111111111111111111111111",
           "message": "the mint is not SOL"
+        },
+        {
+          "account": "{accounts.miner}",
+          "owner": "oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv",
+          "discriminator": "6700000000000000",
+          "message": "the owner has no ORE miner"
         }
       ],
       "message": "checkpoint the last ORE round of {inputs.owner}, then claim at least {inputs.minAmount} SOL of its mining rewards",
@@ -579,6 +591,14 @@
       "annotations": {
         "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
       },
+      "applies": [
+        {
+          "account": "{accounts.stake}",
+          "owner": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH",
+          "discriminator": "6c00000000000000",
+          "message": "the owner has no ORE stake"
+        }
+      ],
       "message": "claim all of the ORE staking yield of {inputs.owner}, for at least {inputs.minAmount} ORE",
       "postConditions": [
         {
@@ -747,6 +767,14 @@
       "annotations": {
         "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
       },
+      "applies": [
+        {
+          "account": "{accounts.stake}",
+          "owner": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH",
+          "discriminator": "6c00000000000000",
+          "message": "the owner has no ORE stake"
+        }
+      ],
       "message": "withdraw {inputs.amount} ORE of {inputs.owner} from ORE staking. The unclaimed yield stays in its stake account.",
       "postConditions": [
         {

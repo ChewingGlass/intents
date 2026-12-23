@@ -34,7 +34,7 @@ use crate::kora::KoraRelay;
 use crate::tests::{post_json, service_over};
 use crate::Service;
 
-use super::known_guard::SCOPE_GUARD;
+use crate::program_errors::SCOPE_GUARD;
 
 const ORGANIZATION: &str = "chewing.glass";
 const SYSTEM_PROGRAM: Address = Address([0; 32]);

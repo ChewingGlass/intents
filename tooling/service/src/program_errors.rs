@@ -1,0 +1,80 @@
+//! The errors of the scope guard and the Squads builder by their codes, worded for the person who
+//! signs. Neither program logs its own text. Tests pin each table against the source of its program.
+
+use solana_address::Address as Pubkey;
+
+use intents_spec::Address;
+
+use crate::error_text::{error_at, text, ErrorText};
+
+const fn program(text: &'static str) -> Address {
+    Address(Pubkey::from_str_const(text).to_bytes())
+}
+
+pub const SCOPE_GUARD: Address = program("3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm");
+pub const SQUADS_BUILDER: Address = program("Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr");
+
+/// `GuardError` numbers its variants from 1.
+const FIRST_GUARD_CODE: u32 = 1;
+const GUARD_ERRORS: [ErrorText; 3] = [
+    text("Delay", "this action needs a schedule, and its waiting period must end first"),
+    text("Cooldown", "this action needs a free cooldown slot, and its earlier cooldown must end first"),
+    text("SpendLimit", "the transaction spends more than the limit of a token, or a token that has no limit"),
+];
+
+/// Anchor's first custom error code.
+const FIRST_REVIEW_CODE: u32 = 6000;
+const REVIEW_ERRORS: [ErrorText; 2] = [
+    text("NotActive", "the proposal does not take votes"),
+    text("OutOfOrder", "the part does not start after the last transaction that the member reviewed"),
+];
+
+pub fn guard_error(code: u32) -> Option<&'static ErrorText> {
+    error_at(&GUARD_ERRORS, FIRST_GUARD_CODE, code)
+}
+
+pub fn review_error(code: u32) -> Option<&'static ErrorText> {
+    error_at(&REVIEW_ERRORS, FIRST_REVIEW_CODE, code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The variants of the enum `name` in the Rust source `source`, in their order.
+    fn variants(source: &str, name: &str) -> Vec<String> {
+        syn::parse_file(source)
+            .unwrap()
+            .items
+            .into_iter()
+            .filter_map(|item| if let syn::Item::Enum(errors) = item { Some(errors) } else { None })
+            .find(|errors| errors.ident == name)
+            .unwrap()
+            .variants
+            .iter()
+            .map(|variant| variant.ident.to_string())
+            .collect()
+    }
+
+    fn names(errors: &[ErrorText]) -> Vec<&str> {
+        errors.iter().map(|error| error.name).collect()
+    }
+
+    #[test]
+    fn the_guard_table_holds_each_code_of_the_program() {
+        let source = include_str!("../../../programs/core/scope-guard/src/error.rs");
+
+        assert_eq!(names(&GUARD_ERRORS), variants(source, "GuardError"));
+        for (code, error) in (FIRST_GUARD_CODE..).zip(&GUARD_ERRORS) {
+            assert!(source.contains(&format!("Self::{} => {code},", error.name)), "{}", error.name);
+        }
+    }
+
+    /// Anchor numbers `ReviewError` in order, so its names pin the codes.
+    #[test]
+    fn the_review_table_holds_each_code_of_the_program() {
+        let source = include_str!("../../../programs/builders/squads-builder/src/review.rs");
+
+        assert_eq!(names(&REVIEW_ERRORS), variants(source, "ReviewError"));
+    }
+}

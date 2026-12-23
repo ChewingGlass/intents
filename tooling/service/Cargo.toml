@@ -62,6 +62,8 @@ solana-rpc-client-api = "=4.3.2"
 # already locks these versions.
 spl-token-2022-interface = "=3.1.2"
 spl-token-interface = "=3.0.0"
+# Reads the error enums of the scope guard and the Squads builder, which pin `program_errors.rs`.
+syn = { version = "=2.0.119", default-features = false, features = ["full", "parsing"] }
 
 [lints]
 workspace = true

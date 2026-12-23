@@ -12,13 +12,10 @@ use intents_spec::registry::scope::{GUARD_CONFIG_SEED, GUARD_COUNTER_SEED, SCOPE
 use intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 
+use crate::program_errors::SCOPE_GUARD;
 use crate::{Service, ServiceError};
 
-use super::{
-    execution::address,
-    known_guard::{KnownGuard, SCOPE_GUARD},
-    refused,
-};
+use super::{execution::address, known_guard::KnownGuard, refused};
 
 /// The tags of the registry's `ScopeUpdate` that a setup sends.
 const UPDATE_ADD_GUARD: u8 = 3;

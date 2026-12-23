@@ -62,6 +62,7 @@ mod shielded;
 mod simulation;
 mod stated_execute;
 mod transaction;
+mod unmet;
 mod verification;
 use verification as verifier;
 mod verify;
@@ -109,6 +110,7 @@ pub use intents_render::{utc_time, with_decimals, Name, NameSource};
 pub use shielded::{ShieldedCall, ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend};
 pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
 pub use transaction::{estimated_fee, Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM};
+pub use unmet::{explained, failed_check};
 pub use verifier::{
     passed_steps, render_landed_call, render_review_call, supplied_instructions, verify_transaction, LandedCall,
     LandedCallStep, PassedStep, RenderedCall, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep,

@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/marinade.liquid",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "release": "Marinade liquid staking program MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD, instruction `deposit`. The same program and state serve mainnet and devnet."
@@ -199,7 +199,10 @@
           }
         ]
       }
-    ]
+    ],
+    "outputs": {
+      "liquidMint": "mint"
+    }
   },
   "landed": {
     "received": {

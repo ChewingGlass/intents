@@ -11,7 +11,10 @@ use intents_chain::ChainError;
 use intents_client::json::base58;
 use intents_client::{ClientError, MessageError};
 use intents_compiler::diagnostic::Report;
+use intents_compiler::Id;
 use intents_planner::{PlanError, Simulation, VerifyError};
+
+use crate::refusal_text::{is_out_of_scope, refusal_text};
 
 #[derive(Debug)]
 pub struct ServiceError {
@@ -73,13 +76,41 @@ impl ServiceError {
         refusal
     }
 
+    pub(crate) fn out_of_scope(logs: &[String]) -> Self {
+        Self {
+            details: json!({ "logs": logs }),
+            ..Self::refused(OUT_OF_SCOPE, "This bunker's scope does not allow this action.")
+        }
+    }
+
+    /// Names the `interfaces` of the plan when the scope refused it. Any other refusal stays the same.
+    pub(crate) fn naming_scope_of(self, interfaces: &[Id]) -> Self {
+        if self.code != OUT_OF_SCOPE {
+            return self;
+        }
+
+        let ids = interfaces.iter().map(Id::to_string).collect::<Vec<_>>();
+        let message = match interfaces {
+            [] => self.message,
+            [only] => {
+                format!("This bunker's scope does not allow this action of {}: {}.", only.organization, only.name)
+            }
+            _ => format!("This bunker's scope does not allow one of these actions: {}.", ids.join(", ")),
+        };
+        let details = json!({ "logs": self.details.get("logs"), "interfaces": ids });
+
+        Self { message, details, ..self }
+    }
+
     /// A registry document that does not read, such as one of a kind that the service does not know.
     pub fn bad_document(error: impl core::fmt::Display) -> Self {
         Self::refused("badDocument", error.to_string())
     }
 
-    /// Each finding of the compiler, rendered against the request.
+    /// Each finding of the compiler, rendered against the request. The message holds them too,
+    /// because a client shows the message alone.
     pub fn compile(report: &Report, text: &str) -> Self {
+        let reasons = report.diagnostics.iter().map(|finding| finding.message.as_str()).collect::<Vec<_>>().join("; ");
         let findings: Vec<Value> = report
             .diagnostics
             .iter()
@@ -88,14 +119,19 @@ impl ServiceError {
 
         Self {
             details: json!({ "findings": findings, "rendered": report.render("request", text) }),
-            ..Self::refused("invalidIntent", "the request does not compile against the registry's documents")
+            ..Self::refused("invalidIntent", format!("the request does not compile: {reasons}"))
         }
     }
 }
 
 impl From<ChainError> for ServiceError {
     fn from(error: ChainError) -> Self {
-        match error {
+        match &error {
+            ChainError::Preflight { logs, .. } if is_out_of_scope(logs) => Self::out_of_scope(logs),
+            ChainError::Preflight { logs, .. } => Self {
+                details: json!({ "logs": logs }),
+                ..Self::refused("transaction", refusal_text(logs).unwrap_or_else(|| error.to_string()))
+            },
             ChainError::BudgetExceeded { .. } => Self::refused("rpcBudget", error.to_string()),
             ChainError::Rpc(_) | ChainError::Decode(_) => Self::new(StatusCode::BAD_GATEWAY, "rpc", error.to_string()),
         }
@@ -108,33 +144,25 @@ fn is_fee_payer_error(error: &str) -> bool {
     ["AccountNotFound", "InvalidAccountForFee", "InsufficientFundsForFee"].iter().any(|name| error.contains(name))
 }
 
-/// The System program's log of a transfer from an account with too few lamports, such as a Squads
-/// vault that holds no SOL for the rent that a stored `execute` pays from it.
-fn lamport_shortfall(logs: &[String]) -> Option<String> {
-    let line = logs.iter().find_map(|line| line.strip_prefix("Transfer: insufficient lamports "))?;
-    let (held, needed) = line.split_once(", need ")?;
-
-    Some(format!("The System program refused a transfer: the paying account holds {held} lamports and needs {needed}."))
+/// The logs are missing or cut, so the text names no program.
+fn unnamed_failure(error: &str) -> String {
+    format!("The simulation failed, and its logs do not show which program refused it: {error}.")
 }
 
 /// The code of a plan over a transaction's limit or a signed text's limit.
 pub const DOES_NOT_FIT: &str = "doesNotFit";
+
+/// The code of a plan that the wallet's scope does not allow.
+pub const OUT_OF_SCOPE: &str = "outOfScope";
 
 /// A failed simulation also gives the program logs, which name the instruction and the reason. A
 /// builder's refusal also gives its own code, so a client can act on the code without the text.
 impl From<PlanError> for ServiceError {
     fn from(error: PlanError) -> Self {
         match &error {
-            PlanError::Simulation { logs, .. } => {
-                let registry = crate::registry_errors::registry_refusal(logs)
-                    .map(|refused| format!("The registry refused the plan: {} ({}).", refused.message, refused.name));
-                let token = || {
-                    crate::token_errors::token_refusal(logs).map(|refused| {
-                        format!("The token program refused the plan: {} ({}).", refused.message, refused.name)
-                    })
-                };
-                let message =
-                    registry.or_else(token).or_else(|| lamport_shortfall(logs)).unwrap_or_else(|| error.to_string());
+            PlanError::Simulation { logs, .. } if is_out_of_scope(logs) => Self::out_of_scope(logs),
+            PlanError::Simulation { error, logs } => {
+                let message = refusal_text(logs).unwrap_or_else(|| unnamed_failure(error));
 
                 Self { details: json!({ "logs": logs }), ..Self::refused("plan", message) }
             }
@@ -145,6 +173,7 @@ impl From<PlanError> for ServiceError {
             },
             PlanError::Engine(_)
             | PlanError::Spec(_)
+            | PlanError::DoesNotApply { .. }
             | PlanError::NoBuilderResult
             | PlanError::BadClock
             | PlanError::NoScratch
@@ -249,10 +278,30 @@ impl IntoResponse for ServiceError {
 
 #[cfg(test)]
 mod tests {
+    use intents_compiler::diagnostic::{Code, Diagnostic};
     use intents_planner::{AccountMeta, Budget, Instruction, Transaction};
     use intents_spec::{AccountRole, Address};
 
+    use crate::failed_program::fixtures::registry_failure;
+
     use super::*;
+
+    #[test]
+    fn a_compile_refusal_states_each_finding() {
+        let report = Report {
+            diagnostics: vec![
+                Diagnostic::new(Code::MissingKey, "/inputs", "missing the input `to`"),
+                Diagnostic::new(Code::WrongType, "/inputs/amount", "expected a number"),
+            ],
+            syntax: None,
+        };
+
+        let refusal = ServiceError::compile(&report, "{}");
+
+        assert_eq!(refusal.code, "invalidIntent");
+        assert_eq!(refusal.message, "the request does not compile: missing the input `to`; expected a number");
+        assert_eq!(refusal.details.pointer("/findings/1/pointer"), Some(&json!("/inputs/amount")));
+    }
 
     fn transfer_simulation() -> Simulation {
         let payer = Address([1; 32]);
@@ -304,6 +353,58 @@ mod tests {
             format!("The simulation's fee payer {payer} holds no SOL, so the simulation did not run.")
         );
         assert!(refusal.details.get("message").is_some_and(Value::is_string));
+    }
+
+    #[test]
+    fn a_failure_without_logs_names_no_program() {
+        let failed = PlanError::Simulation { error: "InstructionError(3, Custom(6000))".to_owned(), logs: Vec::new() };
+
+        assert_eq!(
+            ServiceError::from(failed).message,
+            "The simulation failed, and its logs do not show which program refused it: InstructionError(3, Custom(6000))."
+        );
+    }
+
+    #[test]
+    fn a_preflight_failure_names_the_program_and_keeps_an_unknown_blockhash() {
+        let logs = registry_failure(6040);
+        let refused =
+            ServiceError::from(ChainError::Preflight { reason: "Transaction simulation failed".to_owned(), logs });
+        let unknown = ChainError::Preflight { reason: "Blockhash not found".to_owned(), logs: Vec::new() };
+
+        assert_eq!(
+            refused.message,
+            "The registry refused the plan: The list holds this label for another address (LabelTaken)."
+        );
+        assert_eq!(ServiceError::from(unknown).message, "the RPC refused the transaction: Blockhash not found");
+    }
+
+    #[test]
+    fn an_out_of_scope_plan_has_its_own_code_and_names_the_action() {
+        let refused = || {
+            ServiceError::from(PlanError::Simulation {
+                error: "InstructionError(2, Custom(6056))".to_owned(),
+                logs: registry_failure(6056),
+            })
+        };
+        let id = |text| Id::parse(text).unwrap();
+        let claim = refused().naming_scope_of(&[id("ore.com/miner.claim")]);
+        let both = refused().naming_scope_of(&[id("ore.com/miner.claim"), id("chewing.glass/token.transfer")]);
+
+        assert_eq!(claim.code, "outOfScope");
+        assert_eq!(claim.message, "This bunker's scope does not allow this action of ore.com: miner.claim.");
+        assert_eq!(claim.details, json!({ "logs": registry_failure(6056), "interfaces": ["ore.com/miner.claim"] }));
+        assert_eq!(
+            both.message,
+            "This bunker's scope does not allow one of these actions: ore.com/miner.claim, chewing.glass/token.transfer."
+        );
+    }
+
+    #[test]
+    fn a_refusal_that_is_not_of_the_scope_names_no_action() {
+        let refusal = ServiceError::refused("plan", "other").naming_scope_of(&[Id::parse("a.com/b").unwrap()]);
+
+        assert_eq!((refusal.code, refusal.message.as_str()), ("plan", "other"));
     }
 
     #[test]

@@ -288,6 +288,11 @@ impl<'a> SegmentPlanner<'a> {
         Ok(())
     }
 
+    /// The bytes of the implementation document.
+    pub(crate) fn implementation(&self) -> &'a [u8] {
+        self.documents.implementation
+    }
+
     /// The builder program of a program recipe.
     pub(super) fn builder(&self) -> Option<Address> {
         builder_program(&self.recipe)

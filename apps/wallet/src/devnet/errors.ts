@@ -16,6 +16,7 @@ export type DevnetFailure =
       code: string;
       message: string;
       findings: readonly string[];
+      /** The failing lines of the program logs. The shown text leaves them out. */
       logs: readonly string[];
       /** The builder's own refusal, when a builder refused the plan. */
       refusal: BuilderRefusal | null;
@@ -94,7 +95,10 @@ export function describe(failure: DevnetFailure): string {
     case "service":
       if (SERVICE_EXPIRED.test(failure.message)) return PREVIEW_EXPIRED_COPY.signed;
 
-      return [failure.message, ...failure.findings, ...failure.logs].join("\n");
+      return [
+        failure.message,
+        ...failure.findings.filter((finding) => !failure.message.includes(finding)),
+      ].join("\n");
     case "previewExpired":
       return failure.signed ? PREVIEW_EXPIRED_COPY.signed : PREVIEW_EXPIRED_COPY.unsigned;
     case "blockhashNotFound":

@@ -11,15 +11,16 @@ use intents_chain::{CachedRpc, Freshness};
 use intents_client::json::{base58, from_base58};
 use intents_compiler::IdRange;
 use intents_engine::{EngineError, Payers, Recipe, Resolution};
-use intents_planner::AccountMap;
+use intents_planner::{explained, AccountMap};
 use intents_registry_client::{IndexView, OrganizationView, REGISTRY_PROGRAM};
 use intents_spec::wire::DocumentKind;
-use intents_spec::{Address, Implementation, Interface, RecipeKind};
+use intents_spec::{Address, Implementation, RecipeKind};
 
-use crate::describe::{applies_text, recipe_name, short_name, unmet_text, Names};
+use crate::describe::recipe_name;
 use crate::error::ServiceError;
 use crate::listing::RegistryListing;
 use crate::registry::{catalog, first_finding, pick, released, Document, IndexKey, Registry, VersionChoice};
+use crate::unmet::Unmet;
 
 /// An implementation has at most 4 `read` address levels, and the hints can need one more read.
 const MAX_RESOLVE_ROUNDS: usize = 6;
@@ -50,14 +51,6 @@ enum Fit {
     InvalidInputs(String),
     /// A read failed, or the documents do not load.
     Unknown(String),
-}
-
-/// A failed `applies` check: its sentence, the input that it reads, and the implementation's message
-/// for it, which a client shows on that input.
-struct Unmet {
-    reason: String,
-    input: Option<String>,
-    message: Option<String>,
 }
 
 struct Evaluated {
@@ -125,7 +118,7 @@ impl ImplementationSearch<'_> {
 
         Ok(json!({
             "interface": { "id": request.interface.id.to_string(), "version": interface_choice.version.to_string() },
-            "implementations": evaluated.iter().map(Evaluated::json).collect::<Vec<_>>(),
+            "implementations": listed(&evaluated),
         }))
     }
 }
@@ -298,41 +291,23 @@ async fn spendable(chain: &CachedRpc, recipe: &Recipe<'_>, request: &Request, co
             reason: refusal.message.clone(),
             input: crate::destinations::input_named(&request.inputs, &refusal.address),
             message: Some(refusal.message),
+            checks_held: recipe.implementation().applies_checks().map_or(0, <[_]>::len),
         }),
         Err(error) => Fit::Unknown(error.message),
     }
 }
 
-/// A failed `applies` check as its sentence, with the implementation's message for it, or a
-/// sentence for a person when it states none. Any other error is inputs that the recipe cannot
-/// read, with its message.
+/// A failed `applies` check, or inputs that the recipe cannot read.
 fn failed(interface: &Document, implementation: &Document, reference: &str, error: EngineError) -> Fit {
-    let EngineError::AppliesFailed { applies } = error else {
-        return Fit::InvalidInputs(error.to_string());
-    };
-
-    let documents = Interface::parse(&interface.bytes).ok().zip(Implementation::parse(&implementation.bytes).ok());
-    let unmet = documents.and_then(|(interface, implementation)| {
-        let names = Names::of_interface(&interface).ok()?.with_accounts(&implementation).ok()?;
-        let stored = implementation.applies_checks().ok()?.get(usize::from(applies))?;
-        let sentence = applies_text(&implementation, stored, &names).ok()?;
-        let check = stored.applies().ok()?;
-        let schema = intents_spec::InputSchema::new(interface, implementation);
-        let input = schema.name(check.subject()).ok().map(|name| String::from_utf8_lossy(name).into_owned());
-        let kind = check.kind();
-        let stated =
-            implementation.applies_message(applies).ok()?.map(|text| String::from_utf8_lossy(text).into_owned());
-        let message = stated.or_else(|| Some(unmet_text(kind, input.as_deref()?, short_name(reference))));
-
-        Some(Unmet { reason: format!("the check \"{sentence}\" does not hold"), input, message })
-    });
-
-    Fit::DoesNotApply(unmet.unwrap_or(Unmet { reason: error.to_string(), input: None, message: None }))
+    match Unmet::of_error(&interface.bytes, &implementation.bytes, reference, &error) {
+        Some(unmet) => Fit::DoesNotApply(unmet),
+        None => Fit::InvalidInputs(explained(error.into(), &implementation.bytes).to_string()),
+    }
 }
 
 /// The implementations that apply first, then those not decided yet, then those with invalid
-/// inputs, then those that do not apply. Within each, a static recipe, then a builder or a
-/// shielded spend, then a remote endpoint.
+/// inputs, then those that do not apply, the closest first. Within each, a static recipe, then a
+/// builder or a shielded spend, then a remote endpoint.
 fn rank(left: &Evaluated, right: &Evaluated) -> Ordering {
     let fit = |evaluated: &Evaluated| match evaluated.fit {
         Fit::Applies(_) => 0,
@@ -353,13 +328,40 @@ fn rank(left: &Evaluated, right: &Evaluated) -> Ordering {
 
     fit(left)
         .cmp(&fit(right))
+        .then(right.checks_held().cmp(&left.checks_held()))
         .then(deprecated(left).cmp(&deprecated(right)))
         .then(recipe(left).cmp(&recipe(right)))
         .then(left.id.cmp(&right.id))
 }
 
+/// The JSON of each implementation. `closest` marks the ones that do not apply and passed the most
+/// checks, among those with the same approval, so a client shows no reason of an unrelated one.
+fn listed(evaluated: &[Evaluated]) -> Vec<Value> {
+    let most_held = |approved: bool| {
+        evaluated.iter().filter(|other| other.approved == approved).filter_map(Evaluated::checks_held).max()
+    };
+    let (approved, unapproved) = (most_held(true), most_held(false));
+
+    evaluated
+        .iter()
+        .map(|one| {
+            let most_held = if one.approved { approved } else { unapproved };
+
+            one.json(one.checks_held().is_some() && one.checks_held() == most_held)
+        })
+        .collect()
+}
+
 impl Evaluated {
-    fn json(&self) -> Value {
+    /// The count of checks that hold, for an implementation that does not apply.
+    fn checks_held(&self) -> Option<usize> {
+        match &self.fit {
+            Fit::DoesNotApply(unmet) => Some(unmet.checks_held),
+            Fit::Applies(_) | Fit::InvalidInputs(_) | Fit::Unknown(_) => None,
+        }
+    }
+
+    fn json(&self, closest: bool) -> Value {
         let (status, reason) = match &self.fit {
             Fit::Applies(_) => ("applies", None),
             Fit::DoesNotApply(unmet) => ("doesNotApply", Some(&unmet.reason)),
@@ -379,6 +381,7 @@ impl Evaluated {
             "deprecation": self.deprecation,
             "status": status,
             "reason": reason,
+            "closest": closest,
             "failed": failed,
             "inputs": match &self.fit {
                 Fit::Applies(inputs) => inputs.clone(),
@@ -392,4 +395,89 @@ fn address(value: Option<&str>) -> Result<Option<Address>, ServiceError> {
     value
         .map(|text| from_base58(text).ok_or_else(|| ServiceError::invalid_request("a payer is not a base58 address")))
         .transpose()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use intents_compiler::Catalog;
+
+    const OWNER: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
+    const ORE: &str = "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp";
+
+    macro_rules! ore {
+        ($path:literal) => {
+            include_str!(concat!("../../../../definitions/ore.com/", $path))
+        };
+    }
+
+    /// The fit of an implementation of `miner.claim` for `mint`, on a chain that holds no account.
+    fn miner_claim(name: &str, definition: &str, mint: &str) -> Evaluated {
+        let mut catalog = Catalog::default().with_publisher("ore.com", Address([7; 32]));
+        let document = |kind, bytes| Document { organization: "ore.com".to_owned(), kind, bytes };
+        let interface = catalog.compile_interface(ore!("interfaces/miner/claim.json")).unwrap().bytes.clone();
+        let interface = document(DocumentKind::Interface, interface);
+        let implementation = catalog.compile_implementation(definition).unwrap().bytes.clone();
+        let implementation = document(DocumentKind::Implementation, implementation);
+        let intent = json!({
+            "spec": "intents@1",
+            "kind": "intent",
+            "interface": "ore.com/miner.claim@^1",
+            "implementation": format!("ore.com/{name}@^1"),
+            "inputs": { "owner": OWNER, "mint": mint, "minAmount": "1" },
+        });
+        let intent = catalog.compile_intent(&intent.to_string()).unwrap().bytes;
+        let nobody = Address::default();
+        let payers = Payers { fee: &nobody, rent: &nobody };
+
+        let error = Recipe::parse(&interface.bytes, &implementation.bytes, &intent, payers)
+            .and_then(|mut recipe| {
+                let mut accounts = AccountMap::default();
+                while let Resolution::Missing(missing) = recipe.resolve(&accounts)? {
+                    let missing: Vec<Address> = missing.addresses().copied().collect();
+                    accounts.insert_fetched(&missing, vec![None; missing.len()]);
+                }
+
+                Ok(())
+            })
+            .unwrap_err();
+
+        Evaluated {
+            id: format!("ore.com/{name}"),
+            version: "1.0.0".to_owned(),
+            recipe: RecipeKind::Static,
+            approved: true,
+            fit: failed(&interface, &implementation, &format!("ore.com/{name}@1.0.0"), error),
+            deprecation: Value::Null,
+        }
+    }
+
+    fn miner_claims(mint: &str) -> Vec<Value> {
+        let mut evaluated = [
+            miner_claim("ore.miner.claim.sol", ore!("implementations/ore/miner/claim/sol.json"), mint),
+            miner_claim("ore.miner.claim.ore", ore!("implementations/ore/miner/claim/ore.json"), mint),
+        ];
+        evaluated.sort_by(rank);
+
+        listed(&evaluated)
+    }
+
+    #[test]
+    fn the_implementation_that_passes_the_most_checks_is_first_and_closest() {
+        let listed = miner_claims(ORE);
+        let [ore, sol] = listed.as_slice() else { panic!("{listed:?}") };
+
+        assert_eq!(ore["id"], "ore.com/ore.miner.claim.ore");
+        assert_eq!(ore["closest"], true);
+        assert_eq!(ore["failed"], json!({ "input": "owner", "message": "the owner has no ORE miner" }));
+        assert_eq!(sol["closest"], false);
+        assert_eq!(sol["failed"], json!({ "input": "mint", "message": "the mint is not SOL" }));
+    }
+
+    #[test]
+    fn implementations_that_fail_equally_early_are_all_closest() {
+        let listed = miner_claims(OWNER);
+
+        assert!(listed.iter().all(|one| one["closest"] == true), "{listed:?}");
+    }
 }

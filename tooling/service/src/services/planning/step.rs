@@ -4,12 +4,12 @@ use std::num::NonZeroU64;
 use super::execution::{plan, Answered};
 use super::inputs::{PlanTerms, PlannerInputs};
 use super::references::references;
-use crate::registry::{catalog, Registry};
+use crate::registry::{catalog, IntentReference, Registry};
 use crate::requests::plan::PlanRequest as ApiPlanRequest;
 use crate::stored_executes::{add_stored_executes, take_stored_executes, FoundExecute};
 use crate::{Service, ServiceError};
 use intents_client::{instructions_only, json as plan_json, prepared};
-use intents_compiler::{CompiledPlan, PlanOutput};
+use intents_compiler::{CompiledPlan, Id, PlanOutput};
 use intents_engine::{EngineError, Recipe, SignerKind};
 use intents_planner::{Estimates, Payers, Plan, PlanError, RemoteAnswer, ShieldedCall};
 use intents_spec::invocation::execute_args::ExecuteArgsView;
@@ -198,7 +198,8 @@ pub(crate) async fn planned_until(
     let mut request = request.value()?;
     let found_executes = add_stored_executes(service, &mut request).await?;
     let registry = Registry { chain: &service.chain };
-    let documents = registry.intent_documents(&references(&request)?).await?;
+    let references = references(&request)?;
+    let documents = registry.intent_documents(&references).await?;
     let stored = take_stored_executes(&mut request)?;
     let catalog = catalog(documents.iter().flat_map(|intent| [&intent.interface, &intent.implementation]))?;
     let mut request = crate::amounts::in_base_units(&service.chain, &catalog, &request, None).await?;
@@ -218,12 +219,28 @@ pub(crate) async fn planned_until(
     };
     let plan_request = inputs.request();
 
-    Ok(match plan(service, &plan_request, answer).await? {
+    let answered = plan(service, &plan_request, answer)
+        .await
+        .map_err(|refusal| refusal.naming_scope_of(&interfaces(&references)))?;
+
+    Ok(match answered {
         Answered::Plan(plan) => {
             Planning::Planned(Box::new(Planned { plan: *plan, output: compiled.output, relay_fee, found_executes }))
         }
         Answered::Build(call) => Planning::Build(call),
     })
+}
+
+/// The interface of each intent of the request once, with the intents inside other intents.
+fn interfaces(references: &[IntentReference]) -> Vec<Id> {
+    let mut seen = HashSet::new();
+
+    references
+        .iter()
+        .map(|reference| &reference.interface.id)
+        .filter(|id| seen.insert(id.to_string()))
+        .cloned()
+        .collect()
 }
 
 /// Sets each stated signer that the request leaves out to the address that the implementation

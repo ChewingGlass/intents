@@ -287,9 +287,18 @@ async fn planned_text(
 ) -> Result<Planned, ServiceError> {
     let lifetime = plan.options.as_ref().and_then(|options| options.valid_for_seconds.as_ref());
     let expires_at = lifetime.map(JsonInteger::number).transpose()?.and_then(|seconds| now.checked_add(seconds));
-    match planned_until(service, plan, None, PlanTerms { expires_at, ..terms }).await? {
+
+    without_private_proof(planned_until(service, plan, None, PlanTerms { expires_at, ..terms }).await?)
+}
+
+/// The spender's wallet builds the proof of a shielded step, and a Vector preview takes no proof.
+fn without_private_proof(planning: Planning) -> Result<Planned, ServiceError> {
+    match planning {
         Planning::Planned(planned) => Ok(*planned),
-        Planning::Build(_) => Err(refused("a wallet preview needs a checked plan")),
+        Planning::Build(_) => Err(ServiceError::refused(
+            "privateNotSupported",
+            "A bunker cannot shield, unshield or pay privately yet. The action needs a private proof, and a bunker cannot build one.",
+        )),
     }
 }
 
@@ -792,8 +801,41 @@ async fn follow_setup(
 
 #[cfg(test)]
 mod tests {
-    use super::super::known_guard::SCOPE_GUARD;
+    use intents_planner::{ShieldedCall, ShieldedCircuit, ShieldedSpend};
+    use intents_spec::wire::DocumentIdV1;
+    use intents_spec::ShieldedProtocol;
+
     use super::*;
+    use crate::program_errors::SCOPE_GUARD;
+
+    #[test]
+    fn a_shielded_step_is_refused_in_plain_words() {
+        let circuit = ShieldedCircuit {
+            id: DocumentIdV1::default(),
+            name: "privacyRings.confidential".to_owned(),
+            proving_keys: [3; 32],
+        };
+        let spend = ShieldedSpend {
+            protocol: ShieldedProtocol::PrivacyRings,
+            circuit,
+            spender: Address([4; 32]),
+            notes: Vec::new(),
+            deposits: Vec::new(),
+            withdrawals: Vec::new(),
+        };
+        let call = ShieldedCall {
+            pool: Address([5; 32]),
+            spend,
+            fee_payer: Address([6; 32]),
+            rent_payer: Address([6; 32]),
+            priority_fee_lamports: 0,
+        };
+
+        let refused = without_private_proof(Planning::Build(Box::new(call))).err();
+
+        assert_eq!(refused.as_ref().map(|error| error.code), Some("privateNotSupported"));
+        assert!(refused.is_some_and(|error| error.message.starts_with("A bunker cannot shield, unshield or pay")));
+    }
 
     fn options(priority_fee_lamports: Option<JsonInteger>) -> PlanOptions {
         PlanOptions { priority_fee_lamports, ..PlanOptions::default() }

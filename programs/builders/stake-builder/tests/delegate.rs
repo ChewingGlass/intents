@@ -153,7 +153,7 @@ fn a_zero_amount_is_refused() {
     let setup = setup().unwrap();
 
     let refused = prepare(&setup.svm, &documents(&setup, 0).unwrap());
-    assert!(matches!(refused, Err(PlanError::Engine(_))), "{:?}", refused.err());
+    assert!(matches!(refused, Err(PlanError::DoesNotApply { .. })), "{:?}", refused.err());
 
     let minimum = r#",
     { "value": "{inputs.amount}", "atLeast": "1000000000", "message": "the stake program delegates at least 1 SOL" }"#;
