@@ -100,6 +100,9 @@ function choicesOffered(step: SlotStep, choices: Choice[], typed: string): Choic
   return [...offered.filter(exact), ...offered.filter((choice) => !exact(choice))];
 }
 
+/// A row's id. Two earlier steps can add an output of one name, so the value alone is not unique.
+const choiceId = (step: SlotStep, choice: Choice) => `${step.key}-${choice.label}-${choice.value}`;
+
 const joined = (...parts: string[]) => `${parts.filter((part) => part !== "").join(" ")} `;
 
 function completionOf(items: Suggestion[], typed: string): string {
@@ -209,7 +212,7 @@ function suggestionsOf(
       rowRefusal(parsed, context.context, slot.step, choice.key) ??
       rowReadRefusal(parsed, context.context, slot.step, choice.key);
     return {
-      id: `${slot.step.key}-${choice.value}`,
+      id: choiceId(slot.step, choice),
       insert: rowInsert(slot.step, slot.lead, unquoted(word, choice.key, choices), slot.trail),
       word,
       label: choice.label,
@@ -465,7 +468,7 @@ function optionValueHint(
     ...choices.filter((choice) => !fits(choice)),
   ].filter((choice) => !listed.includes(choice.key));
   const items = choicesOffered(option.slot, unlisted, caret.typed).map((choice) => ({
-    id: `${option.slot.key}-${choice.key}`,
+    id: choiceId(option.slot, choice),
     insert: none.includes(choice) ? "none " : rowInsert(option.slot, [], value(choice), []),
     word: choice.key,
     label: choice.label,

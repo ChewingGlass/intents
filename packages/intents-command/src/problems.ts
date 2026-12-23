@@ -21,6 +21,7 @@ import {
   choicesFor,
   knownMints,
   namesAddress,
+  outputsNamed,
   refusesMultisigAccount,
   resolvedValue,
   type SlotContext,
@@ -87,10 +88,27 @@ function unheldProblem(step: SlotStep, slot: SlotContext): string | null {
   return `you hold no ${name}`;
 }
 
+/// An amount that names what an earlier intent adds, when the amount counts another mint.
+function chainedMintProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
+  const [output] = outputsNamed(typed, slot);
+  const wanted = amountMint(step, slot);
+  const given = output?.mint ?? null;
+  if (output === undefined || given === null || wanted === undefined || given === wanted)
+    return null;
+
+  const names = labelsOfKind(slot.context.offered, "mint");
+  const held = (mint: string) => slot.acting.holdings.find((holding) => holding.mint === mint);
+  const name = (mint: string) => held(mint)?.symbol ?? names.get(mint) ?? short(mint);
+  return `step ${output.from.intent + 1} gives ${name(given)}, not ${name(wanted)}`;
+}
+
 function amountProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   if (chainedAmount(step, typed, slot) !== undefined) return null;
 
   const spends = spendsAmount(slot.action, step.key);
+  const chained = spends ? chainedMintProblem(step, typed, slot) : null;
+  if (chained !== null) return chained;
+
   const held = amountHolding(step, slot);
   if (typed.toLowerCase() === "all")
     return spends ? allProblem(held, step, slot) : "all is only for an amount that you send";

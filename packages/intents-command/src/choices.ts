@@ -15,7 +15,7 @@ import { referencedInput, words } from "#/model/inputs";
 import { liveEntries, SCOPE_LABEL_KIND } from "#/model/live";
 import { namedValues } from "#/model/named-values";
 
-import { type ChainSource, chainSources } from "./chain";
+import { type ChainSource, chainSources, sourcesOf } from "./chain";
 import { type Acting, type CommandContext, liveContext } from "./context";
 import { lookedUp } from "./lookups";
 import { sendsMint, spendsAmount } from "./outflows";
@@ -101,11 +101,35 @@ export function knownMints(slot: SlotContext, kind: string | null): Choice[] {
   return unique([...held, ...live, ...listEntries(slot, kind ?? "mint").map(listChoice)]);
 }
 
-/// A mint that the action sends takes only what the acting address holds.
+/// The outputs of earlier intents that `typed` names, whatever their mint.
+export function outputsNamed(typed: string, slot: SlotContext): ChainSource[] {
+  return slot.acting.earlier
+    .flatMap(sourcesOf)
+    .filter(({ from }) => namesMatch(from.output, typed));
+}
+
+/// The mints of the earlier outputs that the command's amount of `mintKey` already names.
+function chainedMints(mintKey: string, slot: SlotContext): (string | null)[] {
+  return slot.action.phrase.steps.flatMap((step) => {
+    const unit = step.kind === "slot" ? step.type.unit : null;
+    const counts = unit !== null && "mint" in unit && referencedInput(unit.mint) === mintKey;
+    return step.kind === "slot" && counts
+      ? outputsNamed(slot.values[step.key] ?? "", slot).map(({ mint }) => mint)
+      : [];
+  });
+}
+
+/// A mint that the action sends takes only what the acting address holds. The mint of the earlier
+/// output that the amount names comes first.
 function mintChoices(step: SlotStep, slot: SlotContext, kind: string | null): Choice[] {
-  return sendsMint(slot.action, step.key)
-    ? slot.acting.holdings.map(holdingChoice)
-    : knownMints(slot, kind);
+  if (!sendsMint(slot.action, step.key)) return knownMints(slot, kind);
+
+  const chained = chainedMints(step.key, slot);
+  const held = slot.acting.holdings.map(holdingChoice);
+  return [
+    ...held.filter((choice) => chained.includes(choice.value)),
+    ...held.filter((choice) => !chained.includes(choice.value)),
+  ];
 }
 
 /// The interfaces whose address list names entries of a label book, such as "forget <address>".

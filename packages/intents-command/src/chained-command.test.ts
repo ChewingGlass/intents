@@ -67,6 +67,34 @@ describe("a command that reads an earlier intent", () => {
     expect(problemsOf("send received usdc to bob", context)).toEqual({});
     expect(problemsOf("send received sol to bob", context)).toHaveProperty("amount");
     expect(problemsOf("stake received", context)).toHaveProperty("amount");
+    expect(problemsOf("send received sol to bob", context).amount).toBe(
+      "step 1 gives USDC, not SOL"
+    );
+  });
+
+  it("offers the mint that the earlier step gives first", () => {
+    const context = chainedAfter(swapTo(USDC_MINT, "5"));
+    const text = "send received ";
+
+    expect(hintAt(text, text.length, context).items.map((item) => item.label)).toEqual([
+      "USDC",
+      "SOL",
+      "GLAS",
+    ]);
+  });
+
+  it("gives the outputs of two earlier steps two rows, and only in the amount", () => {
+    const context = {
+      ...testContext(),
+      earlier: [swapTo(USDC_MINT, "5"), swapTo(SOL.mint, "1000000000")],
+    };
+    const itemsOf = (text: string) => hintAt(text, text.length, context).items;
+    const rows = itemsOf("send ");
+
+    expect(rows.map((row) => row.label)).toEqual(["all USDC from step 1", "all SOL from step 2"]);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(2);
+    for (const later of ["send received usdc to ", "send received usdc to bob "])
+      expect(itemsOf(later).filter((row) => row.label.includes("from step"))).toEqual([]);
   });
 
   it("offers no `all` of a token that only the earlier intent adds", () => {
