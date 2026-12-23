@@ -165,12 +165,12 @@ export function exactHit(step: Step, words: Word[], at: number, slot: SlotContex
       return AMOUNT.test(value) || chainedAmount(step, value, slot) !== undefined ? plain : null;
     case "integer":
       return INTEGER.test(value) ? plain : (choices() ?? proposalNumber(step, value));
-    case "string":
     case "intent":
       return null;
     case "address":
     case "mint":
       return isAddress(value) ? plain : choices();
+    case "string":
     case "bool":
     case "implementation":
       return choices();
@@ -322,11 +322,17 @@ function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
   return { walk: { values, roles, next: Math.max(walk.next, index + 1) }, length: hit.length };
 }
 
+/// Whether a typed word is an option's word, or the same word without or with an "s" at its end.
+const isOptionWord = (typed: string, word: string) =>
+  typed === word || typed === `${word}s` || `${typed}s` === word;
+
 /// The option whose words start at `at`. The longest wins, so "token b" is not "token" then "b".
 export function optionAt(options: OptionStep[], words: Word[], at: number): OptionStep | undefined {
   return options
     .filter((option) =>
-      option.words.every((part, offset) => words[at + offset]?.value.toLowerCase() === part)
+      option.words.every((part, offset) =>
+        isOptionWord(words[at + offset]?.value.toLowerCase() ?? "", part)
+      )
     )
     .reduce<OptionStep | undefined>(
       (longest, option) =>

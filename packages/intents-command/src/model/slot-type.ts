@@ -3,6 +3,7 @@
 
 import type { AmountDisplay } from "@intents/client/service";
 import type { Input } from "./inputs";
+import { namedValues, namesText, SCOPE_LOCK_KIND } from "./named-values";
 
 export type SlotKind =
   | "mint"
@@ -73,6 +74,24 @@ const KIND_BY_NAME: ReadonlyMap<string, string> = new Map([
   ["digest", "digest"],
 ]);
 
+const TEXT_KIND_BY_NAME: ReadonlyMap<string, string> = new Map([["lock", SCOPE_LOCK_KIND]]);
+
+function kindByName(kind: SlotKind, name: string): string | null {
+  switch (kind) {
+    case "address":
+      return KIND_BY_NAME.get(name) ?? null;
+    case "string":
+      return TEXT_KIND_BY_NAME.get(name) ?? null;
+    case "mint":
+    case "amount":
+    case "integer":
+    case "bool":
+    case "intent":
+    case "implementation":
+      return null;
+  }
+}
+
 type TypedInput = Pick<Input, "name" | "type" | "labelKind" | "display">;
 
 /// The slot type of an input, or null for a type that a person cannot type, such as bytes.
@@ -83,12 +102,14 @@ export function slotTypeOf(input: TypedInput): SlotType | null {
   const kind = kindOf(base, unit);
   if (kind === null || (list && kind === "intent")) return null;
 
-  const named = kind === "address" ? KIND_BY_NAME.get(input.name) : undefined;
-  return { kind, list, base, labelKind: input.labelKind ?? named ?? null, unit };
+  return { kind, list, base, labelKind: input.labelKind ?? kindByName(kind, input.name), unit };
 }
 
 /// What a slot asks for, as the list's header says it.
 export function hintOf(type: SlotType): string {
+  const fixed = namedValues(type.labelKind);
+  if (fixed.length > 0) return namesText(fixed);
+
   const labelled = type.kind === "address" && type.labelKind !== null;
   const one = labelled ? "an address" : HINTS[type.kind];
   return type.list ? `${one}, or several separated by commas` : one;

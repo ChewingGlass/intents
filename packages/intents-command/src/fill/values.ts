@@ -49,6 +49,7 @@ function one(step: SlotStep, text: string, slot: SlotContext): unknown {
     case "bool":
       return text.toLowerCase() === "yes";
     case "string":
+      return resolvedValue(choices(), text);
     case "intent":
     case "implementation":
       return text;

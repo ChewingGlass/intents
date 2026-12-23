@@ -13,6 +13,7 @@ import type { SlotStep } from "#/model/grammar";
 import { formatAmount, type Holding, unitsText } from "#/model/holdings";
 import { referencedInput, words } from "#/model/inputs";
 import { liveEntries, SCOPE_LABEL_KIND } from "#/model/live";
+import { namedValues } from "#/model/named-values";
 
 import { type ChainSource, chainSources } from "./chain";
 import { type Acting, type CommandContext, liveContext } from "./context";
@@ -265,6 +266,13 @@ export function choicesFor(step: SlotStep, slot: SlotContext): Choice[] {
     case "implementation":
       return implementationChoices(slot);
     case "string":
+      return namedValues(labelKind).map(({ name, value, detail }) => ({
+        key: name,
+        names: [value],
+        label: name,
+        detail,
+        value,
+      }));
     case "intent":
       return [];
   }

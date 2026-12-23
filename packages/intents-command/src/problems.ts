@@ -10,6 +10,7 @@ import type { SlotStep } from "#/model/grammar";
 import type { Holding } from "#/model/holdings";
 import { referencedInput, roleOf, words } from "#/model/inputs";
 import { SCOPE_LABEL_KIND } from "#/model/live";
+import { namedValues, namesText } from "#/model/named-values";
 import { labelsOfKind } from "#/model/offered";
 import { listsEvery, namesProposal, takesVerb } from "#/model/proposals";
 import {
@@ -157,7 +158,13 @@ function integerProblem(step: SlotStep, typed: string, slot: SlotContext): strin
 /// A text slot takes one word, so a name of two words without quotes moves each later value on. A
 /// URL slot that holds a plain word then says how to keep the name whole.
 function stringProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
+  const fixed = namedValues(step.type.labelKind);
+  if (fixed.length > 0)
+    return fixed.some((one) => one.value === resolvedValue(choicesFor(step, slot), typed))
+      ? null
+      : `${typed} is not one of ${namesText(fixed)}`;
   if (step.type.labelKind !== METADATA_KIND) return null;
+
   if (!/^https?:\/\/\S+$/.test(typed)) {
     const texts = slot.action.phrase.steps.filter(
       (other) => other.kind === "slot" && other.type.kind === "string" && other.key !== step.key
@@ -351,6 +358,20 @@ function slotChecks(parsed: Parsed, context: CommandContext): Checked {
 /// The key of the problem of the words that fill no slot.
 export const EXTRA = "@extra";
 
+const LISTED_OPTIONS = 4;
+
+/// Says which words the command does not take, and the words that start what it can still take.
+function extraProblem(extras: string[], parsed: Parsed): string {
+  const unset = (parsed.action?.phrase.options ?? [])
+    .filter((option) => !(option.slot.key in parsed.values))
+    .map((option) => option.words.join(" "));
+  const starts = unset.slice(0, LISTED_OPTIONS).join(", ");
+  const others = unset.length > LISTED_OPTIONS ? " and others" : "";
+  const advice = starts === "" ? "Remove it" : `Remove it, or add an option: ${starts}${others}`;
+
+  return `"${extras.join(" ")}" is no part of this command. ${advice}`;
+}
+
 /// The words that fill no slot. The plan would leave them out, so a command with one cannot sign.
 /// A run of them at the end that starts an option's words is still being typed: it is missing,
 /// not a problem.
@@ -364,10 +385,9 @@ function extraChecks(parsed: Parsed): Checked {
   const typing =
     run !== "" && action.phrase.options.some((option) => option.words.join(" ").startsWith(run));
   const extras = (typing ? roles.slice(0, runStart) : roles).flatMap(extraWord);
-  const message = `${extras.join(" ")} fills no slot. Start an option with its words, as the list shows`;
 
   return {
-    problems: extras.length === 0 ? {} : { [EXTRA]: message },
+    problems: extras.length === 0 ? {} : { [EXTRA]: extraProblem(extras, parsed) },
     missing: typing ? [EXTRA] : [],
   };
 }
