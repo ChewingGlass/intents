@@ -31,6 +31,8 @@ export type Role =
   | { kind: "extra"; word: string }
   | { kind: "unit"; key: string; word: string };
 
+type UnitRole = Extract<Role, { kind: "unit" }>;
+
 export interface Parsed {
   action: Action | null;
   values: Readonly<Record<string, string>>;
@@ -290,7 +292,7 @@ function literalUnitBefore(walk: Walk, slot: SlotContext): { key: string; mint: 
 
 /// A token's name, or the mint's own address, after an amount whose interface names its mint is the
 /// amount's unit, as in "liquid stake 0.00001 sol in jito". `checked` compares it with the mint.
-function unitWord(walk: Walk, words: Word[], at: number, slot: SlotContext): Role | null {
+function unitWord(walk: Walk, words: Word[], at: number, slot: SlotContext): UnitRole | null {
   const unit = literalUnitBefore(walk, slot);
   if (unit === null) return null;
 
@@ -305,7 +307,13 @@ function unitWord(walk: Walk, words: Word[], at: number, slot: SlotContext): Rol
 
 function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
   const unit = unitWord(walk, words, at, slot);
-  if (unit !== null) return { walk: { ...walk, roles: [...walk.roles, unit] }, length: 1 };
+  if (unit !== null) {
+    // A display can write the unit too, as in "stake 1 sol with", so its filler word is then done.
+    const filler = slot.action.phrase.steps[walk.next];
+    const written = filler?.kind === "word" && filler.words.includes(unit.word.toLowerCase());
+    const next = written ? walk.next + 1 : walk.next;
+    return { walk: { ...walk, next, roles: [...walk.roles, unit] }, length: 1 };
+  }
 
   const placed = place(walk, words, at, slot);
   if (placed === null) {

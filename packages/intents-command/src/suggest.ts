@@ -225,13 +225,21 @@ function suggestionsOf(
   );
 }
 
+/// The filler words from the one that the caret word starts, or none. The person can skip a filler
+/// word, so "stake 1 with" goes on from "with" although "sol" comes before it.
+function typedLead(lead: string[], typed: string): string[] {
+  const from = typed === "" ? -1 : lead.findIndex((word) => startsWith(word, typed));
+  return from === -1 ? [] : lead.slice(from);
+}
+
 /// The ghost: the template from the slot when the caret word is empty, the rest of a filler word
 /// being typed, or else the rest of the first suggestion.
 function ghostOf(caret: CaretWord, at: SlotHere, items: Suggestion[], after: string[]) {
-  const [first = "", ...lead] = at.lead;
   const slot = placeholder(at.step.label);
   if (caret.typed === "") return { completion: "", parts: [...at.lead, slot, ...after] };
-  if (first !== "" && startsWith(first, caret.typed))
+
+  const [first, ...lead] = typedLead(at.lead, caret.typed);
+  if (first !== undefined)
     return { completion: first.slice(caret.typed.length), parts: [...lead, slot, ...after] };
 
   return { completion: completionOf(items, caret.typed), parts: after };
@@ -279,9 +287,9 @@ function slotTab(
   raw: string,
   at: SlotHere,
   items: Suggestion[],
-  typingLead: boolean
+  typing: string[]
 ): string | null {
-  if (typingLead) return joined(...at.lead);
+  if (typing.length > 0) return joined(...typing);
   if (caret.typed === "")
     return items.length === 0 && at.lead.length > 0 ? joined(...at.lead) : null;
 
@@ -308,9 +316,11 @@ function slotHint(
       fitting: slot.context.fits,
     });
 
-  const typingLead =
-    at.lead[0] !== undefined && caret.typed !== "" && startsWith(at.lead[0], caret.typed);
-  const items = suggestionsOf(at, typingLead ? "" : caret.typed, slot, held);
+  const typing = typedLead(at.lead, caret.typed);
+  const items =
+    typing.length > 0
+      ? suggestionsOf({ ...at, lead: typing }, "", slot, held)
+      : suggestionsOf(at, caret.typed, slot, held);
   const later = emptyTemplateOf(steps.slice(at.index + 1), slot.values);
   const after = [...later, ...optionsGhost(unset)];
   const ghost = ghostOf(caret, at, items, after);
@@ -318,7 +328,7 @@ function slotHint(
   return {
     header: headerOf(at.step, slot),
     items,
-    tab: slotTab(caret, raw, at, items, typingLead),
+    tab: slotTab(caret, raw, at, items, typing),
     completion: ghost.completion,
     rest: restOf(caret.typed !== "", ghost.parts),
     active: { kind: "slot", key: at.step.key },

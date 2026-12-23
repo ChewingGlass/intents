@@ -33,6 +33,18 @@ describe("suggest", () => {
     expect(at("stake ha").tab).toBe(half?.insert);
   });
 
+  it("writes each filler word once", () => {
+    expect(at("stake 1 sol").tab).toBe("sol with ");
+    expect(at("stake 1 sol wi").tab).toBe("with ");
+    expect(at("stake 1 sol with").tab).toBe("with ");
+    expect(at("stake 1 with").tab).toBe("with ");
+    expect(at("stake 1 sol ").items[0]?.insert).toMatch(/^with vgc/);
+    expect(at("stake 1 sol ").rest).toBe("with <validator> [options]");
+    expect(at("liquid stake 1 sol in").tab).toBe("in ");
+    expect(at("add liquidity to position with").tab).toBe("with at most ");
+    expect(at("add liquidity to position with at most").tab).toBe("most ");
+  });
+
   it("offers only held tokens for a mint that the action sends", () => {
     expect(labels("send 1 ")).toEqual(["SOL", "USDC", "GLAS"]);
   });
