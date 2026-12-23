@@ -121,7 +121,7 @@ describe("the rent cap of a proposal", () => {
   });
 
   it("states the rent of a transaction that joins a batch", async () => {
-    await expect(proposed("add of batch 3 send 1 sol to bob", "2039280")).resolves.toBe("2039280");
+    await expect(proposed("add batch 3 send 1 sol to bob", "2039280")).resolves.toBe("2039280");
   });
 
   it("keeps the rent cap that the command states", async () => {

@@ -24,6 +24,7 @@ const ops: MultisigAccount = {
   voters: [VAULT],
   executors: [VAULT],
   threshold: 1,
+  timeLockSeconds: 0,
   holdings: [],
   proposals: [],
   firstListedIndex: "1",
@@ -48,7 +49,9 @@ describe("withOffers", () => {
 
   it("tells a change of the multisig and a batch from a transaction", () => {
     expect(offer({ configures: true })?.form).toBe("change");
-    expect(offer({ batch: { size: 2, reviewed: 1, nextExecution: 1 } })).toMatchObject({
+    expect(
+      offer({ batch: { size: 2, reviewed: 1, nextExecution: 1, creator: VAULT } })
+    ).toMatchObject({
       form: "batch",
       verbs: ["approve", "reject", "close"],
     });
