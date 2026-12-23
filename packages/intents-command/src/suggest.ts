@@ -22,6 +22,7 @@ import { rowRefusal } from "./probes";
 import { type Quote, quoteFor, quoteKey, quoteLabel } from "./quotes";
 import { rankedActions } from "./rank";
 import { rowReadRefusal } from "./row-reads";
+import { proposedCommands, storable, typedStoreProblem } from "./stored-commands";
 import { emptyTemplateOf, fillersFrom, placeholder, templateOf } from "./template";
 import { type CaretWord, caretWord, quoted, type Word, wordsOf } from "./words";
 
@@ -573,11 +574,44 @@ function implementationRows(
   );
 }
 
+/// A wallet's command typed on a multisig's page, as the proposal that runs it.
+function proposedRows(typed: string, context: CommandContext): Suggestion[] {
+  return proposedCommands(typed, context.offered).map(({ verb, command }) => {
+    const word = `${verb} ${command}`;
+    return {
+      id: `proposed-${command}`,
+      insert: `${word} `,
+      word,
+      label: word,
+      detail: "the members approve it first",
+    };
+  });
+}
+
+/// The header of the verb slot. It says why the list is empty, or why it holds only proposals.
+function verbHeader(
+  typed: string,
+  items: Suggestion[],
+  proposed: Suggestion[],
+  problem: string | null
+) {
+  const nothing = problem ?? `no action here starts with "${typed}"`;
+  const hint =
+    items.length === 0
+      ? nothing
+      : proposed.length > 0
+        ? "a multisig runs this through a proposal"
+        : "what to do";
+  return { label: "Action", hint };
+}
+
 /// The verb: every action whose verb starts with what precedes the caret, then each action that a
 /// keyword finds, then each that an implementation's name finds. A verb is written whole, so
-/// "create t" becomes "create token".
+/// "create t" becomes "create token". A multisig's page then offers a wallet's commands as proposals.
 function verbHint(typed: string, context: CommandContext, acting: Acting): Hinted {
-  const all = rankedActions(actionsIn(context.offered, acting.scope), context, acting);
+  const stored = acting.stored === true;
+  const offered = actionsIn(context.offered, acting.scope);
+  const all = rankedActions(stored ? storable(offered) : offered, context, acting);
   const actions = all.filter((action) => startsWith(action.phrase.verb, typed));
   const others = all.filter((action) => !actions.includes(action));
   const searched =
@@ -588,15 +622,18 @@ function verbHint(typed: string, context: CommandContext, acting: Acting): Hinte
           ...implementationRows(typed.trim(), all, context),
         ];
   const rows = actions.map((action) => verbRow(action, context, acting.scope));
-  const items = [...rows, ...searched, ...keywordCommands(typed, others)];
+  const proposed =
+    acting.scope === "multisig" && actions.length === 0 ? proposedRows(typed, context) : [];
+  const items = [...rows, ...proposed, ...searched, ...keywordCommands(typed, others)];
   const shared = sharedStart(items.map((item) => item.word));
   const tab =
     items.length === 1 ? (items[0]?.insert ?? null) : shared.length > typed.length ? shared : null;
   const [top] = actions;
-  const hint = items.length === 0 ? `no action here starts with "${typed}"` : "what to do";
+  const problem =
+    stored || acting.scope === "multisig" ? typedStoreProblem(typed, context.offered) : null;
 
   return {
-    header: { label: "Action", hint },
+    header: verbHeader(typed, items, proposed, problem),
     items,
     tab,
     completion: completionOf(items, typed),

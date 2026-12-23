@@ -33,6 +33,7 @@ import type { Parsed, Role } from "./parse";
 import { typedRefusals } from "./probes";
 import { proposalVerb } from "./proposal-verb";
 import { type Quote, type QuoteState, quotedOptions, quoteFor, quoteKey } from "./quotes";
+import { storeProblem } from "./stored-commands";
 
 export interface Checked {
   problems: Record<string, string>;
@@ -347,14 +348,19 @@ function slotChecks(parsed: Parsed, context: CommandContext): Checked {
     parsed.nested === null
       ? null
       : prefixedChecks(slotChecks(parsed.nested.parsed, context), parsed.nested.key);
-  const intentMissing =
-    intent?.kind === "slot" && (parsed.nested?.parsed.action ?? null) === null ? [intent.key] : [];
+  const innerAction = parsed.nested?.parsed.action ?? null;
+  const unstorable =
+    parsed.nested === null || innerAction === null ? null : storeProblem(innerAction);
+  const stored =
+    parsed.nested === null || unstorable === null ? {} : { [parsed.nested.key]: unstorable };
+  const intentMissing = intent?.kind === "slot" && innerAction === null ? [intent.key] : [];
 
   return {
     problems: {
       ...parallelProblems(action, parsed.values),
       ...Object.fromEntries(typed),
       ...inner?.problems,
+      ...stored,
     },
     missing: [...missing, ...intentMissing, ...(inner?.missing ?? [])],
   };
@@ -365,10 +371,17 @@ export const EXTRA = "@extra";
 
 const LISTED_OPTIONS = 4;
 
+/// The command that the last words belong to: the innermost one, which takes the rest of the text.
+const lastCommand = (parsed: Parsed): Parsed =>
+  parsed.nested === null || parsed.nested.parsed.action === null
+    ? parsed
+    : lastCommand(parsed.nested.parsed);
+
 /// Says which words the command does not take, and the words that start what it can still take.
 function extraProblem(extras: string[], parsed: Parsed): string {
-  const unset = (parsed.action?.phrase.options ?? [])
-    .filter((option) => !(option.slot.key in parsed.values))
+  const { action, values } = lastCommand(parsed);
+  const unset = (action?.phrase.options ?? [])
+    .filter((option) => !(option.slot.key in values))
     .map((option) => option.words.join(" "));
   const starts = unset.slice(0, LISTED_OPTIONS).join(", ");
   const others = unset.length > LISTED_OPTIONS ? " and others" : "";
@@ -381,7 +394,8 @@ function extraProblem(extras: string[], parsed: Parsed): string {
 /// A run of them at the end that starts an option's words is still being typed: it is missing,
 /// not a problem.
 function extraChecks(parsed: Parsed): Checked {
-  const { action, roles } = parsed;
+  const { roles } = parsed;
+  const { action } = lastCommand(parsed);
   if (action === null) return { problems: {}, missing: [] };
 
   const runStart = roles.map((role) => role.kind !== "extra").lastIndexOf(true) + 1;
