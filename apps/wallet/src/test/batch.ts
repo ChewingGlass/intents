@@ -18,7 +18,7 @@ export const batchProposal = (
   approvals: [],
   voting: { kind: "known", rejected: [], executable: change.status === "approved" },
   ...change,
-  batch: { size: 8, reviewed: 0, nextExecution: 1, ...progress },
+  batch: { creator: MEMBER, size: 8, reviewed: 0, nextExecution: 1, ...progress },
 });
 
 export const batchMultisig = (proposals: BatchProposal[]): MultisigAccount => ({
@@ -29,6 +29,7 @@ export const batchMultisig = (proposals: BatchProposal[]): MultisigAccount => ({
   voters: [MEMBER],
   executors: [MEMBER],
   threshold: 1,
+  timeLockSeconds: 0,
   holdings: [],
   proposals,
   firstListedIndex: "1",

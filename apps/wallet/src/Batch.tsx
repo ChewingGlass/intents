@@ -14,7 +14,7 @@ import { type BatchAddress, readBatchTransaction } from "@/devnet/batch-transact
 import type { ProposalNaming } from "@/devnet/proposal-names";
 import { MULTISIGS_KEY, useRentExemption } from "@/devnet/queries";
 import { useSession } from "@/devnet/session-context";
-import { ProposalStatus, proposalParts, UnnamedReason } from "@/Multisig";
+import { ProposalStatus } from "@/Multisig";
 import {
   type BatchAction,
   type BatchProposal,
@@ -30,6 +30,7 @@ import {
   vaultShortfall,
 } from "@/model/vault-funding";
 import { NamedText } from "@/NamedText";
+import { proposalParts, UnnamedReason } from "@/ProposalWords";
 import { hashOf, Page } from "@/Shell";
 import { TextReview } from "@/TextReview";
 

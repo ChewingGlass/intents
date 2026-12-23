@@ -19,6 +19,7 @@ const ops: MultisigAccount = {
   voters: [VAULT, BOB],
   executors: [VAULT, BOB],
   threshold: 1,
+  timeLockSeconds: 0,
   holdings: [],
   proposals: [],
   firstListedIndex: "1",

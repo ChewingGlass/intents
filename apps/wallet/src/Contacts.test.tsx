@@ -16,6 +16,7 @@ const ops = {
   voters: [VAULT],
   executors: [VAULT],
   threshold: 1,
+  timeLockSeconds: 0,
   holdings: [],
   proposals: [],
   firstListedIndex: "1",

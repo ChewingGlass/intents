@@ -83,7 +83,7 @@ describe("the words of a batch", () => {
   });
 
   it("says how far the review or the execution is", () => {
-    const progress = { size: 8, reviewed: 3, nextExecution: 4 };
+    const progress = { creator: MEMBER, size: 8, reviewed: 3, nextExecution: 4 };
 
     expect(batchProgressWords("active", progress)).toBe("Your recorded review covers 3 of 8.");
     expect(batchProgressWords("approved", progress)).toBe("Transaction 4 of 8 runs next.");

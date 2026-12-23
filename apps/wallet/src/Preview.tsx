@@ -23,7 +23,9 @@ import { useState } from "react";
 
 import type { WalletState } from "@/data";
 import { useRentExemption } from "@/devnet/queries";
+import { configProposalWarning } from "@/model/config-proposal";
 import type { Movement } from "@/model/movements";
+import { namedMultisig, namedProposal } from "@/model/named-proposal";
 import { relayFee, rentCap, validUntil } from "@/model/text-lines";
 import {
   GUARD_ACCOUNT_MIN_BYTES,
@@ -32,6 +34,7 @@ import {
   vaultShortfall,
 } from "@/model/vault-funding";
 import { namedText, type ShownName, shownName } from "@/names";
+import { ProposalEffect } from "@/ProposalWords";
 import { SOL_MINT } from "@/tokens";
 import { ChainedAmounts } from "./EarlierSteps";
 import type { Flow, Preview } from "./Flow";
@@ -160,6 +163,29 @@ function proposalWarning(
   return shortfall === null ? null : proposeWarning(shortfall);
 }
 
+/// What the shown command says about a multisig: the proposal that it acts on, and why a proposed
+/// change cannot execute.
+function MultisigNotes(props: { ready: Ready; parsed: Parsed; wallet: WalletState }) {
+  const definition = props.parsed.action?.definition;
+  const inputs = props.ready.planned.intents.at(-1)?.inputs;
+  if (definition === undefined || inputs === undefined) return null;
+
+  const multisig = namedMultisig(definition, inputs, props.wallet.multisigs);
+  if (multisig === null) return null;
+
+  const proposal = namedProposal(definition, inputs, multisig);
+  const warning = configProposalWarning(definition.id, inputs, multisig);
+
+  return (
+    <>
+      {proposal !== null && (
+        <ProposalEffect proposal={proposal} multisig={multisig} wallet={props.wallet} />
+      )}
+      {warning !== null && <p className="type-body-xs text-danger">{warning}</p>}
+    </>
+  );
+}
+
 export function CommandPreview(props: {
   parsed: Parsed;
   flow: Flow;
@@ -187,6 +213,8 @@ export function CommandPreview(props: {
         </Card.Title>
         <XRayToggle open={props.xray} onToggle={props.onXRay} />
       </Card.Row>
+
+      <MultisigNotes ready={preview} parsed={props.parsed} wallet={wallet} />
 
       <div className={`grid items-start gap-lg ${rows.length > 0 ? "md:grid-cols-2" : ""}`}>
         {rows.length > 0 && <GiveGet rows={rows} />}

@@ -87,12 +87,15 @@ export function MultisigAccountFlag(props: { address: string; kind: string; wall
   const multisig = props.wallet.multisigs.find((followed) => followed.address === props.address);
   return (
     <List.Description className="flex flex-wrap items-center gap-2xs">
-      Multisig account: cannot receive funds.
-      {multisig === undefined ? null : (
-        <>
-          Its vault is <Address value={multisig.vault} />
-        </>
-      )}
+      <span>
+        Multisig account: cannot receive funds.
+        {multisig === undefined ? null : (
+          <>
+            {" Its vault is "}
+            <Address value={multisig.vault} />
+          </>
+        )}
+      </span>
     </List.Description>
   );
 }

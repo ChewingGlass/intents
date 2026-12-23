@@ -126,7 +126,7 @@ describe("openBatches", () => {
         reading: { kind: "described", addresses: [] },
         approvals: [BOB],
         voting: { kind: "known", rejected: [], executable: false },
-        batch: { size: 8, reviewed: 3, nextExecution: 1 },
+        batch: { creator: BOB, size: 8, reviewed: 3, nextExecution: 1 },
       },
     ]);
     expect(chain.read.mock.calls[0]?.[1]).toEqual({
@@ -134,6 +134,15 @@ describe("openBatches", () => {
       multisig: OPS,
       transactionIndex: "5",
     });
+  });
+
+  it("lists a draft, which only its creator fills", async () => {
+    await store({ index: 5n, size: 1, executed: 0, status: DRAFT });
+
+    const [batch] = await openBatches(reader, settings());
+
+    expect(batch?.status).toBe("draft");
+    expect(batch?.batch?.creator).toBe(BOB);
   });
 
   it("says which transaction of a partly executed batch runs next", async () => {
@@ -155,13 +164,13 @@ describe("openBatches", () => {
     expect(await executable(100)).toMatchObject({ executable: true });
   });
 
-  it("leaves out a draft, an executed batch and a stale active batch, and keeps a stale approved one", async () => {
+  it("keeps only the approved one of the stale batches, and no executed one", async () => {
     await store({ index: 1n, size: 1, executed: 0, status: APPROVED });
     await store({ index: 2n, size: 1, executed: 0, status: ACTIVE });
     await store({ index: 3n, size: 1, executed: 0, status: DRAFT });
     await store({ index: 4n, size: 1, executed: 1, status: EXECUTED });
 
-    const open = await openBatches(reader, settings({ staleTransactionIndex: 2n }));
+    const open = await openBatches(reader, settings({ staleTransactionIndex: 3n }));
 
     expect(open.map(({ index }) => index)).toEqual(["1"]);
   });
@@ -173,7 +182,7 @@ describe("openBatches", () => {
     const [batch] = await openBatches(reader, settings());
 
     expect(batch?.reading).toEqual({ kind: "unread", reason: "the RPC call failed" });
-    expect(batch?.batch).toEqual({ size: 2, reviewed: null, nextExecution: 1 });
+    expect(batch?.batch).toEqual({ creator: BOB, size: 2, reviewed: null, nextExecution: 1 });
   });
 });
 

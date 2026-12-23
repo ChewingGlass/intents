@@ -42,6 +42,8 @@ export type ProposalReading = DescribedProposal | StaleProposal | UnreadProposal
 
 /// How far a batch is. A batch is one proposal that holds several stored transactions.
 export interface BatchProgress {
+  /** The member that created the batch. Only this member adds transactions to it. */
+  creator: string;
   size: number;
   /** The transactions, from the first, that the vault's onchain review records. `null` when the
    *  review did not read. */
@@ -78,6 +80,8 @@ export interface MultisigAccount {
   voters: string[];
   executors: string[];
   threshold: number;
+  /** The seconds between the last approval that a proposal needs and its execution. */
+  timeLockSeconds: number;
   holdings: Holding[];
   proposals: Proposal[];
   /** The list holds no proposal before this index, also when one is open. */

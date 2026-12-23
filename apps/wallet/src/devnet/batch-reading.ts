@@ -64,17 +64,22 @@ export function squadsSettings(multisig: Uint8Array): SquadsSettings {
   };
 }
 
+const BATCH_CREATOR = 40;
 const BATCH_SIZE = 83;
 const BATCH_EXECUTED = 87;
 
-type BatchCounts = Pick<BatchProgress, "size" | "nextExecution">;
+type StoredBatch = Pick<BatchProgress, "creator" | "size" | "nextExecution">;
 
-function batchCounts(batch: Uint8Array): BatchCounts {
+function storedBatch(batch: Uint8Array): StoredBatch {
   const view = dataView(batch);
   const size = view.getUint32(BATCH_SIZE, true);
   const executed = view.getUint32(BATCH_EXECUTED, true);
 
-  return { size, nextExecution: executed < size ? executed + 1 : null };
+  return {
+    creator: base58(batch.subarray(BATCH_CREATOR, BATCH_CREATOR + ADDRESS_BYTES)),
+    size,
+    nextExecution: executed < size ? executed + 1 : null,
+  };
 }
 
 const PROPOSAL_STATUS = 48;
@@ -84,9 +89,11 @@ const PROPOSAL_STATUS_TIME = 49;
 const PROPOSAL_VOTES = 58;
 const COUNT_BYTES = 4;
 
-type OpenStatus = "active" | "approved";
+/// A draft takes transactions from its creator, and no votes.
+type OpenStatus = "draft" | "active" | "approved";
 
 const OPEN_STATUS: ReadonlyMap<number, OpenStatus> = new Map([
+  [0, "draft"],
   [1, "active"],
   [3, "approved"],
 ]);
@@ -152,7 +159,7 @@ async function reviewReading(reader: BatchReader, index: bigint): Promise<Review
 interface FoundBatch {
   index: bigint;
   address: string;
-  counts: BatchCounts;
+  stored: StoredBatch;
 }
 
 const transactionAddress = (multisig: string, index: bigint, tail: Uint8Array[] = []) =>
@@ -179,7 +186,7 @@ async function newestBatches(multisig: string, newest: bigint): Promise<FoundBat
 
       return data === null || address === undefined
         ? []
-        : [{ index, address, counts: batchCounts(data) }];
+        : [{ index, address, stored: storedBatch(data) }];
     })
   );
 
@@ -208,7 +215,7 @@ async function openBatch(
       index: String(batch.index),
       transaction: batch.address,
       status: votes.status,
-      description: batchWords(batch.counts.size),
+      description: batchWords(batch.stored.size),
       reading,
       approvals: votes.approved,
       voting: {
@@ -216,7 +223,7 @@ async function openBatch(
         rejected: votes.rejected,
         executable: votes.status === "approved" && now >= unlocksAt,
       },
-      batch: { ...batch.counts, reviewed },
+      batch: { ...batch.stored, reviewed },
     },
   ];
 }

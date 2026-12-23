@@ -1,6 +1,5 @@
 import type { CommandContext } from "@intents/command/context";
 import { NO_LOOKUPS } from "@intents/command/lookups";
-import { capitalized } from "@intents/command/model/inputs";
 import { NOTHING_OFFERED } from "@intents/command/model/offered";
 import type { Placement } from "@intents/command/parse";
 import { NO_PROBES } from "@intents/command/probes";
@@ -12,13 +11,14 @@ import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { Timeline } from "@solana/ui/timeline";
-import { type ReactElement, useState } from "react";
+import { useState } from "react";
 
 import { ActivityList } from "@/Activity";
 import { followedRow } from "@/devnet/followed-multisigs";
-import type { ProposalNaming } from "@/devnet/proposal-names";
 import { useRentExemption } from "@/devnet/queries";
 import { batchProgressWords } from "@/model/batch";
+import { draftBatchActions } from "@/model/draft-batch";
+import { durationWords } from "@/model/duration";
 import {
   fundedVotes,
   GUARD_ACCOUNT_MIN_BYTES,
@@ -27,15 +27,9 @@ import {
 } from "@/model/vault-funding";
 import { proposalVotes } from "@/model/votes";
 import { NamedText } from "@/NamedText";
-import { type NamedPart, namedParts, nameText, shownName } from "@/names";
-import type {
-  BatchProgress,
-  Landed,
-  MultisigAccount,
-  Proposal,
-  ProposalReading,
-  WalletState,
-} from "./data";
+import { nameText, shownName } from "@/names";
+import { proposalParts, UnnamedReason, VotesCast } from "@/ProposalWords";
+import type { BatchProgress, Landed, MultisigAccount, Proposal, WalletState } from "./data";
 import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
 import { useProposalButtons, VoteButtonRow, VoteMenu } from "./ProposalActions";
@@ -116,12 +110,24 @@ function MultisigDescription(props: Props) {
         <Address value={multisig.vault} className="text-strong" />
         <RowActions row={vaultRow} commands={props.commands} hintLabel={vaultName === undefined} />
       </span>
+      <span className="flex flex-wrap items-center gap-xs">
+        Multisig account <Address value={multisig.address} /> cannot receive funds. Another member
+        adds this address to its own wallet.
+      </span>
       <span>
-        Each action becomes a proposal. It runs once {multisig.threshold} of{" "}
-        {multisig.members.length} members approve it.
+        Each action becomes a proposal. It can run once {votersNeeded(multisig)} approve it
+        {multisig.timeLockSeconds === 0
+          ? "."
+          : ` and ${durationWords(multisig.timeLockSeconds)} pass.`}
       </span>
     </span>
   );
+}
+
+/// Only a member with the vote permission counts toward the threshold.
+function votersNeeded({ threshold, voters, members }: MultisigAccount): string {
+  const who = voters.length === members.length ? "members" : "voting members";
+  return `${threshold} of ${voters.length} ${who}`;
 }
 
 function MultisigSummary(props: { multisig: MultisigAccount; wallet: WalletState }) {
@@ -133,7 +139,7 @@ function MultisigSummary(props: { multisig: MultisigAccount; wallet: WalletState
       <Card.Root size="sm">
         <Card.Description>Approvals needed</Card.Description>
         <Card.Value>
-          {multisig.threshold} of {multisig.members.length}
+          {multisig.threshold} of {multisig.voters.length}
         </Card.Value>
         <Members multisig={multisig} wallet={props.wallet} />
       </Card.Root>
@@ -171,7 +177,7 @@ function Proposals(props: ProposalProps) {
         Proposals
       </h2>
       {props.multisig.proposals.length === 0 ? (
-        <p className="type-body-sm text-subtle">No proposals yet.</p>
+        <p className="type-body-sm text-subtle">No open proposals.</p>
       ) : (
         <Timeline.Root line aria-label="Proposals">
           {props.multisig.proposals.map((proposal) =>
@@ -180,8 +186,7 @@ function Proposals(props: ProposalProps) {
             ) : (
               <BatchRow
                 key={proposal.index}
-                multisig={props.multisig}
-                wallet={props.context.wallet}
+                {...props}
                 proposal={proposal}
                 batch={proposal.batch}
               />
@@ -220,6 +225,7 @@ function ProposalRow(props: ProposalProps & { proposal: Proposal }) {
         <Timeline.Description className="wrap-anywhere">
           <Address value={proposal.transaction} />
         </Timeline.Description>
+        <VotesCast proposal={proposal} wallet={context.wallet} />
         <UnnamedReason reading={proposal.reading} />
         <VoteButtonRow buttons={buttons} onStart={props.onStart} />
         {refusal !== null && <p className="type-body-xs text-danger">{refusal}</p>}
@@ -233,13 +239,9 @@ function ProposalRow(props: ProposalProps & { proposal: Proposal }) {
 }
 
 /// A batch takes its votes on its own page, which shows every transaction.
-function BatchRow(props: {
-  multisig: MultisigAccount;
-  wallet: WalletState;
-  proposal: Proposal;
-  batch: BatchProgress;
-}) {
-  const { proposal, multisig } = props;
+function BatchRow(props: ProposalProps & { proposal: Proposal; batch: BatchProgress }) {
+  const { proposal, multisig, batch, context } = props;
+  const drafting = draftBatchActions(proposal, batch, multisig, context);
   const href = hashOf({ page: "batch", address: multisig.address, index: proposal.index });
 
   return (
@@ -247,62 +249,38 @@ function BatchRow(props: {
       <Timeline.Indicator />
       <Timeline.Content>
         <Timeline.Title className="wrap-anywhere">
-          #{proposal.index} <NamedText parts={proposalParts(proposal, multisig, props.wallet)} />
+          #{proposal.index} <NamedText parts={proposalParts(proposal, multisig, context.wallet)} />
         </Timeline.Title>
-        <Timeline.Description>
-          {batchProgressWords(proposal.status, props.batch)}
-        </Timeline.Description>
+        <Timeline.Description>{batchProgressWords(proposal.status, batch)}</Timeline.Description>
+        <VotesCast proposal={proposal} wallet={context.wallet} />
         <UnnamedReason reading={proposal.reading} />
-        <Button
-          className="self-start"
-          size="xs"
-          variant="secondary"
-          render={<a href={href} />}
-          nativeButton={false}
-        >
-          Open batch
-        </Button>
+        <div className="flex flex-wrap gap-2xs">
+          <Button size="xs" variant="secondary" render={<a href={href} />} nativeButton={false}>
+            {proposal.status === "draft" ? "Show batch" : "Open batch"}
+          </Button>
+          {drafting.map(({ label, placement }) => (
+            <Button
+              key={label}
+              size="xs"
+              variant="secondary"
+              onClick={() => props.onStart(placement)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
       </Timeline.Content>
       <ProposalStatus proposal={proposal} threshold={multisig.threshold} />
     </Timeline.Item>
   );
 }
 
-/// A display prints an address short, so the intent's addresses and the members say which address
-/// a short run is.
-export function proposalParts(
-  proposal: ProposalNaming,
-  multisig: MultisigAccount,
-  wallet: WalletState
-): NamedPart[] {
-  const addresses = proposal.reading.kind === "described" ? proposal.reading.addresses : [];
-  const printed = [...addresses, ...multisig.members];
-  const parts = namedParts(proposal.description, wallet, multisig.holdings, printed);
-  const [first, ...rest] = parts;
-
-  return first?.kind === "text" ? [{ ...first, text: capitalized(first.text) }, ...rest] : parts;
-}
-
-/// Why the row cannot say what the proposal does.
-export function UnnamedReason({ reading }: { reading: ProposalReading }): ReactElement | null {
-  switch (reading.kind) {
-    case "described":
-      return null;
-    case "stale":
-      return (
-        <p className="type-body-xs text-danger">
-          It cannot execute. The builder cannot read its transaction: {reading.reason}.
-        </p>
-      );
-    case "unread":
-      return <p className="type-body-xs text-danger">Devnet did not answer: {reading.reason}</p>;
-  }
-}
-
 export function ProposalStatus({ proposal, threshold }: { proposal: Proposal; threshold: number }) {
   if (proposal.reading.kind === "stale") return <Badge tone="danger">Cannot execute</Badge>;
 
   if (proposal.status === "unknown") return <Badge tone="danger">Unknown status</Badge>;
+
+  if (proposal.status === "draft") return <Badge tone="neutral">Draft</Badge>;
 
   if (proposal.status === "approved") {
     const { voting } = proposal;
@@ -320,6 +298,19 @@ export function ProposalStatus({ proposal, threshold }: { proposal: Proposal; th
     <Badge tone="warning">
       {proposal.approvals.length} of {threshold} approvals
     </Badge>
+  );
+}
+
+/// The member's limits, for a member that cannot both vote and execute.
+function MissingPermissions(props: { multisig: MultisigAccount; member: string }) {
+  const { voters, executors } = props.multisig;
+  const missing = [
+    ...(voters.includes(props.member) ? [] : ["vote"]),
+    ...(executors.includes(props.member) ? [] : ["execute"]),
+  ];
+
+  return missing.length === 0 ? null : (
+    <List.Description>Cannot {missing.join(" or ")}</List.Description>
   );
 }
 
@@ -343,6 +334,7 @@ function Members({ multisig, wallet }: { multisig: MultisigAccount; wallet: Wall
               <List.Description>
                 {booked ? <Address value={address} size="xs" /> : "Not in your contacts"}
               </List.Description>
+              <MissingPermissions multisig={multisig} member={address} />
             </List.Content>
           </List.Item>
         );

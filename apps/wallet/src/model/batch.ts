@@ -79,6 +79,7 @@ export function withheldReason(
 /// How far the member's review or the execution is.
 export function batchProgressWords(status: string, batch: BatchProgress): string {
   const { size, reviewed, nextExecution } = batch;
+  if (status === "draft") return "It takes no votes until its creator opens it for votes.";
   if (status === "approved")
     return nextExecution === null
       ? "Every transaction ran."

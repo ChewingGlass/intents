@@ -17,6 +17,9 @@ import { readVault } from "@/devnet/vault";
 /// the vault. So the page reads it again each minute, and when the person comes back to the tab.
 const VAULT_REFRESH_MS = 60_000;
 
+/// The other members change a multisig, and each of them waits for the votes of the others.
+const MULTISIG_REFRESH_MS = 15_000;
+
 export const vaultKey = (vault: string) => ["vault", vault] as const;
 
 export const bookKey = (vault: string) => ["book", vault] as const;
@@ -101,7 +104,8 @@ export function useMultisigs(addresses: string[], vault: string, offered: Offere
       queryKey: multisigKey(address, vault),
       queryFn: () => readMultisig(address, vault, offered ?? null),
       enabled: offered !== undefined,
-      refetchInterval: VAULT_REFRESH_MS,
+      refetchInterval: MULTISIG_REFRESH_MS,
+      refetchOnWindowFocus: "always" as const,
     })),
   });
 }

@@ -186,7 +186,7 @@ describe("readMultisig", () => {
       reading: { kind: "described", addresses: [] },
       approvals: [],
       voting: { kind: "unknown" },
-      batch: { size: 2, reviewed: 0, nextExecution: 1 },
+      batch: { creator: MEMBER, size: 2, reviewed: 0, nextExecution: 1 },
     };
     proposals.mockReturnValue({ ...PROPOSALS, changes: ["a batch"] });
     batches.mockResolvedValueOnce([batch]);

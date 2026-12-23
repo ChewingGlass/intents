@@ -38,6 +38,7 @@ describe("the multisig page", () => {
       voters: [VAULT],
       executors: [VAULT],
       threshold: 1,
+      timeLockSeconds: 0,
       holdings: [],
       proposals: [],
       firstListedIndex: "1",
@@ -85,6 +86,7 @@ describe("the multisig page", () => {
       voters: [VAULT, BOB],
       executors: [VAULT, BOB],
       threshold: 1,
+      timeLockSeconds: 0,
       holdings: [],
       proposals: [],
       firstListedIndex: "1",
@@ -156,6 +158,57 @@ describe("the multisig page", () => {
     expect(markup).not.toContain(">Approve<");
   });
 
+  it("offers a draft's next steps to its creator only, and says who voted", () => {
+    const page = (creator: string, size = 2) => {
+      const proposal = batchProposal(
+        {
+          status: "draft",
+          approvals: [BOB],
+          voting: { kind: "known", rejected: [], executable: false },
+        },
+        { creator, size }
+      );
+      const ops = { ...batchMultisig([proposal]), members: [VAULT, BOB], voters: [BOB] };
+      const wallet = testWallet({
+        offered: OFFERED,
+        multisigs: [ops],
+        book: [{ name: "bob", address: BOB, kind: "wallet" }],
+      });
+      const context = {
+        wallet,
+        offered: OFFERED,
+        scope: { kind: "wallet" as const },
+        matches: new Map(),
+        fits: new Map(),
+        quotes: NO_QUOTES,
+        lookups: NO_LOOKUPS,
+        probes: NO_PROBES,
+        recent: [],
+      };
+
+      return renderToStaticMarkup(
+        <QueryClientProvider client={new QueryClient()}>
+          <MultisigPage
+            wallet={wallet}
+            onLanded={() => undefined}
+            multisig={ops}
+            commands={{ context, onStart: () => undefined }}
+          />
+        </QueryClientProvider>
+      );
+    };
+
+    const own = page(VAULT);
+    expect(own).toContain(">Draft<");
+    expect(own).toContain("Add a transaction");
+    expect(own).toContain("Open for votes");
+    expect(own).toContain("Approved by bob.");
+    expect(own).toContain("1 of 1 voting members");
+    expect(own).toContain("Cannot vote");
+    expect(page(VAULT, 0)).not.toContain("Open for votes");
+    expect(page(BOB)).not.toContain("Add a transaction");
+  });
+
   it("says which proposals it does not list, and marks a status that it cannot read", () => {
     const page = (firstListedIndex: string) => {
       const [unread] = batchMultisig([batchProposal({ status: "unknown" })]).proposals;
@@ -215,6 +268,7 @@ describe("the multisig page", () => {
       voters: [VAULT],
       executors: [VAULT],
       threshold: 1,
+      timeLockSeconds: 0,
       holdings: [],
       proposals: [proposal],
       firstListedIndex: "1",
@@ -275,6 +329,7 @@ describe("the multisig page", () => {
       voters: [VAULT],
       executors: [VAULT],
       threshold: 1,
+      timeLockSeconds: 0,
       holdings: [],
       proposals: [proposal],
       firstListedIndex: "1",
@@ -319,6 +374,7 @@ describe("the multisig page", () => {
       voters: [VAULT],
       executors: [VAULT],
       threshold: 1,
+      timeLockSeconds: 0,
       holdings: [],
       proposals: [],
       firstListedIndex: "1",
@@ -393,6 +449,7 @@ describe("the multisig page", () => {
         voters: [VAULT],
         executors: [VAULT],
         threshold: 1,
+        timeLockSeconds: 0,
         holdings: [{ ...SOL, amount: Number(vaultUnits) / 1e9, units: vaultUnits }],
         proposals: [proposal],
         firstListedIndex: "1",

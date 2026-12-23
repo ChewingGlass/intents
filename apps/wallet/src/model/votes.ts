@@ -13,8 +13,8 @@ export type Vote = (typeof VOTES)[number];
 
 /// The votes that Squads takes from the vault. An active proposal takes an approval and a
 /// rejection, each of which replaces the vault's other vote. An approved proposal takes an
-/// execution once its time lock has passed, and a cancellation. A vote needs the vault's
-/// permission. The read reports no cancellations, so the fit check hides a repeated one. A read
+/// execution once its time lock has passed, and a cancellation. A draft takes none. A vote needs the
+/// vault's permission. The read reports no cancellations, so the fit check hides a repeated one. A read
 /// that does not report rejections and time locks leaves only the approvals to decide. A proposal
 /// that the page cannot describe takes no approval or execution. A rejection and a cancellation
 /// do not read its transaction, so the page still offers them.

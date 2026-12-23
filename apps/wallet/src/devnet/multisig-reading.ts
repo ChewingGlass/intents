@@ -246,6 +246,7 @@ export async function readMultisig(
     voters: membersWith(state, VOTES),
     executors: membersWith(state, EXECUTES),
     threshold: Number(text(state, "threshold")),
+    timeLockSeconds: settings.timeLockSeconds,
     holdings,
     proposals: newestFirst([...others, ...batches]),
     firstListedIndex: ProposalIndex.parse(proposals.firstIndex),
