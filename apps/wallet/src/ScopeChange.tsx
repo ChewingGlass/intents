@@ -4,7 +4,6 @@
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import type { ReactNode } from "react";
-import { chainOrWallNowMs } from "@/devnet/chain-clock";
 import type { ScopeView } from "@/devnet/scope";
 import {
   type ChangeReadiness,
@@ -14,6 +13,7 @@ import {
   usePendingChange,
 } from "@/devnet/scope-change";
 import { describeEdit, type ScopeEdit } from "@/devnet/scope-edit";
+import { useChainNowMs } from "@/devnet/use-chain-now";
 import { Panel } from "@/Panel";
 
 const timeOf = (seconds: number) => new Date(seconds * 1000).toLocaleString();
@@ -43,10 +43,11 @@ export function PendingScopeChange(props: {
 }) {
   const { scope } = props;
   const change = usePendingChange(scope);
+  const chainNowMs = useChainNowMs(change !== undefined && change !== null);
   if (change === undefined || change === null) return null;
 
   const window = changeWindow(change, scope.loosenDelayHours);
-  const readiness = readinessAt(window, chainOrWallNowMs() / 1000);
+  const readiness = readinessAt(window, (chainNowMs ?? Date.now()) / 1000);
   const edit = delayedEditOf(scope.address, change);
 
   return (

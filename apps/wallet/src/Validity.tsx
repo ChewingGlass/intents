@@ -3,10 +3,9 @@
 // the new text before signing, so a refresh never signs.
 
 import { Button } from "@solana/ui/button";
-import { useEffect, useState } from "react";
 
-import { chainNowMs, refreshChainClock } from "@/devnet/chain-clock";
 import { PREVIEW_EXPIRED_COPY } from "@/devnet/errors";
+import { useChainNowMs } from "@/devnet/use-chain-now";
 import { countdown, type Validity, validityAt } from "@/model/validity";
 
 export const REFRESH_LABEL = "Refresh preview";
@@ -17,19 +16,7 @@ export function useValidity(
   expiresAt: number | null,
   state: { refreshing: boolean; lateSignature: boolean }
 ): Validity | null {
-  const [nowMs, setNowMs] = useState(chainNowMs);
-
-  useEffect(() => {
-    if (expiresAt === null) return;
-
-    setNowMs(chainNowMs());
-    const timer = setInterval(() => {
-      void refreshChainClock();
-      setNowMs(chainNowMs());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [expiresAt]);
-
+  const nowMs = useChainNowMs(expiresAt !== null);
   if (expiresAt === null) return null;
 
   return validityAt({ expiresAt, nowMs, ...state });
