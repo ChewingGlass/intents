@@ -140,6 +140,7 @@ describe("parse", () => {
     expect(read(`label bob, ${VOTE} as friend, "my validator"`).values).toEqual({
       addresses: `bob,${VOTE}`,
       labels: "friend,my validator",
+      kinds: "wallet,wallet",
     });
   });
 

@@ -28,6 +28,7 @@ import {
 import type { CommandContext } from "./context";
 import { lookupFor, lookupReads, unboundLookupInputs } from "./lookups";
 import { receivesAt, sendsMint, spendsAmount } from "./outflows";
+import { parallelProblems } from "./parallel-lists";
 import type { Parsed, Role } from "./parse";
 import { typedRefusals } from "./probes";
 import { proposalVerb } from "./proposal-verb";
@@ -350,7 +351,11 @@ function slotChecks(parsed: Parsed, context: CommandContext): Checked {
     intent?.kind === "slot" && (parsed.nested?.parsed.action ?? null) === null ? [intent.key] : [];
 
   return {
-    problems: { ...Object.fromEntries(typed), ...inner?.problems },
+    problems: {
+      ...parallelProblems(action, parsed.values),
+      ...Object.fromEntries(typed),
+      ...inner?.problems,
+    },
     missing: [...missing, ...intentMissing, ...(inner?.missing ?? [])],
   };
 }

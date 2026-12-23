@@ -18,6 +18,7 @@ import {
   type SlotContext,
 } from "./choices";
 import { type Acting, type CommandContext, nestedActing, topActing } from "./context";
+import { repeatedValues } from "./parallel-lists";
 import { fillersFrom } from "./template";
 import { type Word, wordsOf } from "./words";
 
@@ -455,8 +456,19 @@ function parseAs(verb: VerbMatch, words: Word[], context: CommandContext, acting
   return { action, ...walk, nested: null, acting };
 }
 
+/// The command with each repeated option that it leaves out (`parallel-lists.ts`).
+function withRepeatedValues(parsed: Parsed): Parsed {
+  const repeated = parsed.action === null ? {} : repeatedValues(parsed.action, parsed.values);
+  const nested =
+    parsed.nested === null
+      ? null
+      : { ...parsed.nested, parsed: withRepeatedValues(parsed.nested.parsed) };
+
+  return { ...parsed, values: { ...repeated, ...parsed.values }, nested };
+}
+
 export function parse(words: Word[], context: CommandContext): Parsed {
-  return parseIn(words, context, topActing(context));
+  return withRepeatedValues(parseIn(words, context, topActing(context)));
 }
 
 /// A command written from values, and where its caret goes: the first empty slot, or the end.

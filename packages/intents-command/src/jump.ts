@@ -8,6 +8,7 @@ import type { OptionStep, SlotStep, Step } from "#/model/grammar";
 import type { Offered } from "#/model/offered";
 import { choicesFor, type SlotContext } from "./choices";
 import { type CommandContext, topActing } from "./context";
+import { repeatedValues } from "./parallel-lists";
 import { optionAt, type Parsed, type Placement, parse, typedKey } from "./parse";
 import { quoted, wordsOf } from "./words";
 
@@ -62,12 +63,14 @@ function templateParts(
   });
 }
 
-/// The options that the command sets, each with its value or `none`, then the open option.
+/// The options that the command sets, each with its value or `none`, then the open option. The parse
+/// fills a repeated option again, so its words stay out.
 function optionParts(parsed: Parsed, at: CaretAt, word: ValueWord): Part[] {
   const phrase = (option: OptionStep) => option.words.map((text): Part => ({ kind: "word", text }));
+  const repeated = parsed.action === null ? {} : repeatedValues(parsed.action, parsed.values);
   const set = (parsed.action?.phrase.options ?? []).flatMap((option): Part[] => {
     const value = parsed.values[option.slot.key];
-    if (value === undefined) return [];
+    if (value === undefined || value === repeated[option.slot.key]) return [];
 
     const text = value === "" ? "none" : word(option.slot, value);
     return [...phrase(option), ...slotParts(option.slot.key, [{ kind: "word", text }], at)];
