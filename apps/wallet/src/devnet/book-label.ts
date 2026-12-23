@@ -3,6 +3,7 @@
 
 import type { CommandContext } from "@intents/command/context";
 import { prepare } from "@intents/command/fill/prepare";
+import { displayTitle } from "@intents/command/model/display-words";
 import { parse } from "@intents/command/parse";
 import { type RowAddress, rowActions } from "@intents/command/row-actions";
 import { wordsOf } from "@intents/command/words";
@@ -35,6 +36,6 @@ export async function labelRow(
   const signature = await signPlanned(planned, session);
   const ran = await run(planned, session, signature, newKeys);
 
-  const display = planned.text.display.join("; ");
+  const display = displayTitle(planned.text.display);
   return landedOnDevnet(display, ran.signatures.at(-1) ?? "", planned.text.keptOutputs);
 }

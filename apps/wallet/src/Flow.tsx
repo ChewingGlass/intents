@@ -15,6 +15,7 @@ import { probesOf, probesWanted } from "@intents/command/fill/probe-reads";
 import { quotedFit, quotesOf, quotesWanted } from "@intents/command/fill/quote-reads";
 import type { NewKey } from "@intents/command/fill/service";
 import { type Lookups, lookupKey, NO_LOOKUPS } from "@intents/command/lookups";
+import { displayTitle } from "@intents/command/model/display-words";
 import type { Holding } from "@intents/command/model/holdings";
 import type { Parsed } from "@intents/command/parse";
 import { type Probes, probeKey } from "@intents/command/probes";
@@ -349,7 +350,7 @@ function landedCommand(signing: Signing, ran: Ran): LandedCommand {
   const { ready, definition } = signing;
   const { answer } = ran;
   return {
-    display: ready.planned.text.display.join("; "),
+    display: displayTitle(ready.planned.text.display),
     signature: ran.signatures.at(-1) ?? "",
     promises: ready.guarantees.length,
     before: signing.before,

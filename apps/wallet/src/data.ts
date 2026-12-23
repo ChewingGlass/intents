@@ -135,6 +135,8 @@ export interface WalletState {
   ownScopeRules?: readonly string[];
   /// The owner's other wallets, which a slot for one address of any kind offers.
   siblings?: Sibling[];
+  /// This wallet as the page's wallet list names it.
+  self?: Sibling;
 }
 
 /// What a landed action adds to the page: an activity entry.

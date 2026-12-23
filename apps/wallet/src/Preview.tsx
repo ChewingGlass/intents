@@ -4,6 +4,7 @@
 
 import type { CommandContext } from "@intents/command/context";
 import { implementationName } from "@intents/command/model/actions";
+import { displayTitle } from "@intents/command/model/display-words";
 import type { Holding } from "@intents/command/model/holdings";
 import { capitalized } from "@intents/command/model/inputs";
 import { withoutVersion } from "@intents/command/model/offered";
@@ -34,7 +35,7 @@ import {
   solUnits,
   vaultShortfall,
 } from "@/model/vault-funding";
-import { displayTitle, namedText, type ShownName, shownName } from "@/names";
+import { namedText, type ShownName, shownName } from "@/names";
 import { Panel } from "@/Panel";
 import { ProposalEffect } from "@/ProposalWords";
 import { SOL_MINT } from "@/tokens";

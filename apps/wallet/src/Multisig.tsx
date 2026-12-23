@@ -70,7 +70,7 @@ export function MultisigPage(props: Props) {
           <ActivityList
             vault={multisig.vault}
             activity={[]}
-            wallet={props.wallet}
+            wallet={{ ...props.wallet, holdings: [...multisig.holdings, ...props.wallet.holdings] }}
             emptyText="The vault has no landed transactions yet."
           />
         </div>

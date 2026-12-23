@@ -47,7 +47,7 @@ import { IntentPanel } from "./Intent";
 import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
 import { withOffers } from "./model/proposal-offer";
-import { siblingsOf } from "./model/wallet-label";
+import { siblingsOf, walletLabel } from "./model/wallet-label";
 import { OrganizationsPage } from "./Organizations";
 import { BalanceCards, Collectibles, Positions } from "./Overview";
 import { RotationPage } from "./Rotation";
@@ -162,6 +162,7 @@ function useSessionWallet(
     ownScope: session.wallet.scope.address,
     ownScopeRules: useScope(session)?.rules.map(({ rule }) => rule),
     siblings: siblingsOf(session.wallets, books, session.wallet.vault),
+    self: { name: walletLabel(session.wallet, book.data), address: session.wallet.vault },
   };
   const wallet: WalletState = { ...read, multisigs: withOffers(read.multisigs, read) };
 
