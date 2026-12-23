@@ -68,6 +68,22 @@ describe("problems", () => {
     expect(problems(`forget ${account}`)).toEqual({});
   });
 
+  it("offers the vault of a followed multisig as a recipient, under the multisig's name", () => {
+    const account = "Stake11111111111111111111111111111111111111";
+    const vault = "Vote111111111111111111111111111111111111111";
+    const context = testContext({
+      book: [{ name: "ops", address: account, kind: "multisig" }],
+      multisigs: [
+        { name: "ops", address: account, vault, threshold: 1, holdings: [], proposals: [] },
+      ],
+    });
+    const text = "send 1 sol to ";
+    const row = hintAt(text, text.length, context).items.find((item) => item.label === "ops");
+
+    expect(row?.detail).toBe(`multisig vault · ${short(vault)}`);
+    expect(checked(parse(wordsOf("send 1 sol to ops"), context), context).problems).toEqual({});
+  });
+
   it("says how to keep a name of two words whole", () => {
     expect(
       check("create token Glass Coin GLAS https://example.com/t.json 1000").problems

@@ -305,7 +305,7 @@ describe("parse", () => {
     ]);
     expect(choices.some((choice) => choice.label === "team")).toBe(false);
     expect(choices.some((choice) => choice.value === TEAM.address)).toBe(false);
-    expect(resolvedValue(choices, "team")).toBe("team");
+    expect(resolvedValue(choices, "team")).toBe(TEAM.vault);
   });
 
   it("reads a proposal by its number", () => {

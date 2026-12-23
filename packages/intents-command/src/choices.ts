@@ -2,8 +2,8 @@
 // the live entries of its kind and the organization's mints. An address takes the live entries, the
 // organization's entries and the book's entries of its label kind, or the whole book when it has
 // none. A multisig's account neither holds funds nor signs, so a label of a multisig is left out of every
-// slot that does not ask for a multisig or a label's own address. Every other label shows under its
-// own name. An amount that the action sends takes `all` of a held mint, half of it, and what an earlier
+// slot that does not ask for a multisig or a label's own address. A recipient slot takes the vault of a
+// followed multisig under the multisig's name. Every other label shows under its own name. An amount that the action sends takes `all` of a held mint, half of it, and what an earlier
 // intent of the plan adds of it.
 
 import type { LabelEntry } from "@intents/client/service";
@@ -146,17 +146,23 @@ export function refusesMultisigAccount(action: Action, step: SlotStep): boolean 
   return step.type.labelKind !== SCOPE_LABEL_KIND && !NAMES_BOOK_ENTRIES.has(action.id);
 }
 
-/// The owner's other wallets, for a slot that takes one address of any kind, such as a recipient.
-function siblingChoices(slot: SlotContext, step: SlotStep): Choice[] {
+/// The owner's other wallets and the vaults of the followed multisigs, for a slot that takes one
+/// address of any kind, such as a recipient.
+function ownVaultChoices(slot: SlotContext, step: SlotStep): Choice[] {
   if (step.type.labelKind !== null || step.type.list) return [];
 
-  return (slot.context.wallet.siblings ?? []).map(({ name, address }) => ({
-    key: name,
-    names: [address],
-    label: name,
-    detail: `your bunker · ${short(address)}`,
-    value: address,
-  }));
+  const { siblings = [], multisigs } = slot.context.wallet;
+  return [
+    ...siblings.map(({ name, address }) => vaultChoice(name, address, "your bunker")),
+    ...(refusesMultisigAccount(slot.action, step)
+      ? multisigs.map(({ name, vault }) => vaultChoice(name, vault, "multisig vault"))
+      : []),
+  ];
+}
+
+function vaultChoice(name: string, address: string, owner: string): Choice {
+  const detail = `${owner} · ${short(address)}`;
+  return { key: name, names: [address], label: name, detail, value: address };
 }
 
 /// The acting address comes last and says so, because a command seldom sends to its own vault.
@@ -174,7 +180,7 @@ function addressChoices(slot: SlotContext, step: SlotStep): Choice[] {
     });
   const live = liveEntries(kind, liveContext(slot.context, slot.acting));
   const listed = listEntries(slot, kind).map(listChoice);
-  const all = unique([...live, ...listed, ...book, ...siblingChoices(slot, step)]);
+  const all = unique([...live, ...listed, ...book, ...ownVaultChoices(slot, step)]);
 
   return [
     ...all.filter((choice) => !own(choice.value)),
