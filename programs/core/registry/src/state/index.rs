@@ -571,10 +571,12 @@ mod tests {
             case(&other_major, Some(v200), at_100, too_new()),
         ];
 
+        // The IDL build's `SemverV1` has no `Debug`, so the versions compare as their parts.
+        let parts = |version: SemverV1| [version.major.get(), version.minor.get(), version.patch.get()];
         for resolution in cases {
-            let expected = resolution.expected.as_ref().copied().map_err(ToString::to_string);
+            let expected = resolution.expected.as_ref().copied().map(parts).map_err(ToString::to_string);
 
-            assert_eq!(resolution.resolved().map_err(|error| error.to_string()), expected);
+            assert_eq!(resolution.resolved().map(parts).map_err(|error| error.to_string()), expected);
         }
     }
 
