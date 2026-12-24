@@ -253,9 +253,8 @@ impl DirectOp<'_> {
     }
 }
 
-/// Whether a role of `roles` writes one of `owners`. `proofs.rs` proves that a direct op that passes
-/// this rule writes no owner in the calls that run.
-pub(super) fn writes_an_owner(roles: &[Meta], owners: &[SpecAddress]) -> bool {
+/// Whether a role of `roles` writes one of `owners`.
+fn writes_an_owner(roles: &[Meta], owners: &[SpecAddress]) -> bool {
     roles.iter().any(|meta| meta.role.writable() && owners.contains(&meta.address))
 }
 

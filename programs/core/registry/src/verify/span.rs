@@ -162,8 +162,8 @@ fn check_programs(recipe: &Recipe<'_>, span: &[SpanInstruction<'_>]) -> Result<(
     Ok(())
 }
 
-/// Whether every signer of `named` is in `allowed`. `proofs.rs` proves it.
-pub fn signers_allowed(named: &[Meta], allowed: &[SpecAddress]) -> bool {
+/// Whether every signer of `named` is in `allowed`.
+fn signers_allowed(named: &[Meta], allowed: &[SpecAddress]) -> bool {
     named.iter().filter(|meta| meta.role.signer()).all(|meta| allowed.contains(&meta.address))
 }
 
