@@ -13,14 +13,22 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the devnet settings.
 import { localConfig } from "../../devnet/local-config.mjs";
-// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the base58 helpers.
-import { base58, SYSTEM } from "../../e2e/surfnet.mjs";
+// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the devnet stack.
+import {
+  httpStatus,
+  koraArguments,
+  koraFeePayer,
+  pollUntil,
+  relayKeys,
+  STACK,
+  serviceArguments,
+} from "../../devnet/stack.mjs";
 // biome-ignore lint/style/noRestrictedImports: The ship scripts share the cluster settings.
 import { runLogged } from "./tasks.mjs";
 
-const KORA_PORT = 18093;
-const SERVICE = "127.0.0.1:8790";
-const RELAY_FEE = "5000";
+const KORA_PORT = STACK.koraPort;
+const SERVICE_PORT = STACK.servicePort;
+const SERVICE = `127.0.0.1:${SERVICE_PORT}`;
 const READY_MS = 120_000;
 
 /// The PIDs that listen on `port`, from `ss -ltnpH`. The path is absolute, because a command named
@@ -66,53 +74,20 @@ function startDetached({ command, args, cwd, env, log }) {
 }
 
 async function waitFor(name, log, ready) {
-  for (const started = Date.now(); Date.now() - started < READY_MS; await sleep(500)) {
-    if (await ready().catch(() => false)) return;
-  }
-
-  throw new Error(`${name} did not start. See ${log}`);
-}
-
-function relayKeys(koraDir) {
-  const payer = Uint8Array.from(JSON.parse(readFileSync(join(koraDir, "fee-payer.json"), "utf8")));
-  return {
-    apiKey: readFileSync(join(koraDir, "api-key"), "utf8").trim(),
-    payer: base58(payer.subarray(32)),
-    privateKey: base58(payer),
-  };
-}
-
-async function payerSigner(apiKey) {
-  const response = await fetch(`http://127.0.0.1:${KORA_PORT}`, {
-    method: "POST",
-    signal: AbortSignal.timeout(2000),
-    headers: { "content-type": "application/json", "x-api-key": apiKey },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getPayerSigner", params: {} }),
-  });
-  return (await response.json()).result?.signer_address;
+  if (!(await pollUntil(ready, { timeoutMs: READY_MS, intervalMs: 500 })))
+    throw new Error(`${name} did not start. See ${log}`);
 }
 
 /// The environment without the RPC, for a process that does not read it.
 const withoutRpc = ({ RPC_URL: _url, RPC_KEY: _key, INTENTS_RPC: _rpc, ...rest }) => rest;
 
-const answers = async (url) =>
-  (await fetch(url, { signal: AbortSignal.timeout(2000) })).status === 200;
+const answers = async (url) => (await httpStatus(url)) === 200;
 
 async function startKora(ship, door, local, keys, logs) {
   const log = join(logs, "kora.log");
-  const kora = [
-    "--config",
-    join(ship.repo, "devnet/kora.toml"),
-    "rpc",
-    "start",
-    "--port",
-    String(KORA_PORT),
-    "--signers-config",
-    join(ship.repo, "devnet/kora-signers.toml"),
-  ];
   startDetached({
     command: process.execPath,
-    args: [join(ship.repo, "scripts/ship/supervise.mjs"), log, "--", local.koraBin, ...kora],
+    args: [join(ship.repo, "scripts/ship/supervise.mjs"), log, "--", local.koraBin, ...koraArguments(ship.repo, KORA_PORT)],
     cwd: ship.repo,
     env: door.keyedEnv({
       SHIP_REDACT_URL: door.url,
@@ -121,24 +96,17 @@ async function startKora(ship, door, local, keys, logs) {
     }),
     log,
   });
-  await waitFor("Kora", log, async () => (await payerSigner(keys.apiKey)) === keys.payer);
+  await waitFor(
+    "Kora",
+    log,
+    async () => (await koraFeePayer(`http://127.0.0.1:${KORA_PORT}`, keys.apiKey)) === keys.payer
+  );
   console.log(`  Kora on :${KORA_PORT} with fee payer ${keys.payer}`);
 }
 
 async function startService(ship, door, keys, logs) {
   const log = join(logs, "service.log");
-  const service = [
-    "--cluster",
-    "devnet",
-    "--listen",
-    SERVICE,
-    "--kora",
-    `http://127.0.0.1:${KORA_PORT}`,
-    "--relay-fee",
-    RELAY_FEE,
-    "--relay-mint",
-    SYSTEM,
-  ];
+  const service = serviceArguments(SERVICE, `http://127.0.0.1:${KORA_PORT}`);
   startDetached({
     command: process.execPath,
     args: [
@@ -192,7 +160,7 @@ export async function restart(ship, door) {
   const logs = join(ship.repo, "target/ship-logs");
   mkdirSync(logs, { recursive: true });
 
-  const running = { kora: listeners(KORA_PORT), service: listeners(8790) };
+  const running = { kora: listeners(KORA_PORT), service: listeners(SERVICE_PORT) };
   const vites = VITES.map(
     (vite) => `${vite.name} ${listeners(vite.port).length > 0 ? "runs" : "is stopped"}`
   );
@@ -205,7 +173,7 @@ export async function restart(ship, door) {
   }
 
   await rebuild(ship);
-  await stopPort(8790, "intents-service");
+  await stopPort(SERVICE_PORT, "intents-service");
   await stopPort(KORA_PORT, "kora");
   await startKora(ship, door, local, keys, logs);
   await startService(ship, door, keys, logs);
