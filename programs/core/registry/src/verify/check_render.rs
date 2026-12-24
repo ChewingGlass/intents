@@ -22,7 +22,7 @@ use crate::verify::registry::ApprovedRecipe;
 use crate::verify::span;
 use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
 use crate::verify::text::{self, RenderedStep, StepPart};
-use crate::verify::{present_signers, resolve, scope, PayerAddresses};
+use crate::verify::{present_signers, resolve, scope};
 
 pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Result<()> {
     let call = ExecuteCall::parse(passed, args.calls)?;
@@ -50,7 +50,7 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
     let steps = execute.steps.iter().enumerate();
     let steps = steps.map(|(position, step)| bundle.step(position, step, &mut landed)).collect::<Result<Vec<_>>>()?;
 
-    let fee_payer = spec_address(lookup.fee_payer().address());
+    let fee_payer = spec_address(lookup.fee_payer.address());
     let relay = execute.relay_fee.map(|lamports| RelayLine { lamports, recipient: &fee_payer });
 
     text::compare(&steps, relay, window, args.text)
@@ -90,7 +90,7 @@ impl<'a> ExecuteCall<'a> {
             return Err(RegistryError::WrongInstruction.into());
         };
 
-        Ok(Lookup { fixed: [*fee_payer, *rent_payer, *system_program], remaining })
+        Ok(Lookup { fee_payer: *fee_payer, rent_payer: *rent_payer, system_program: *system_program, remaining })
     }
 }
 
@@ -114,7 +114,7 @@ impl RenderedBundle<'_> {
 
         let passed = self.lookup.step_accounts(step.accounts)?;
         let loaded = LoadedStep::load(&passed, step)?;
-        let payers = PayerAddresses::of(self.lookup.fee_payer().address(), self.lookup.rent_payer().address());
+        let payers = self.lookup.payers();
         let unmeasured = ChainedMask::of(step)?;
         let ApprovedRecipe { mut recipe, .. } = loaded.recipe(step, payers.borrow(), Runs::Execute, unmeasured)?;
 
@@ -138,6 +138,6 @@ impl RenderedBundle<'_> {
             text_accounts: self.passed,
         };
 
-        part.render(&spec_address(self.lookup.rent_payer().address()), step.rent_cap)
+        part.render(&spec_address(self.lookup.rent_payer.address()), step.rent_cap)
     }
 }

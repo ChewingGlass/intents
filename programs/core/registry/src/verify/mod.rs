@@ -34,7 +34,6 @@ use intents_engine::{EngineError, Payers, PresentSigner, Recipe, Resolution};
 use intents_spec::{Address as SpecAddress, RecipeKind};
 
 use crate::error::RegistryError;
-use crate::state::spec_address;
 use chain::PassedAccounts;
 
 pub use check_direct::check_direct;
@@ -48,10 +47,6 @@ struct PayerAddresses {
 }
 
 impl PayerAddresses {
-    fn of(fee: &Address, rent: &Address) -> Self {
-        Self { fee: spec_address(fee), rent: spec_address(rent) }
-    }
-
     fn borrow(&self) -> Payers<'_> {
         Payers { fee: &self.fee, rent: &self.rent }
     }

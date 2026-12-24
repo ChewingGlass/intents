@@ -10,32 +10,30 @@ use intents_spec::{Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
 use crate::instructions::StepArgs;
+use crate::state::spec_address;
 use crate::verify::chained::ChainedMask;
 use crate::verify::nested::StepAccounts;
 use crate::verify::registry::{ApprovedRecipe, ApprovedVersions};
+use crate::verify::PayerAddresses;
 
-/// The accounts of an `execute` call: the fee payer, the rent payer and the System program, then
-/// the remaining accounts, which a step's positions index.
+/// The accounts of an `execute` call: its three fixed accounts, then the remaining accounts, which a
+/// step's positions index.
 pub struct Lookup<'v> {
-    pub fixed: [AccountView; 3],
+    pub fee_payer: AccountView,
+    pub rent_payer: AccountView,
+    pub system_program: AccountView,
     pub remaining: &'v [AccountView],
 }
 
 impl Lookup<'_> {
-    pub fn fee_payer(&self) -> &AccountView {
-        let [fee_payer, ..] = &self.fixed;
-
-        fee_payer
-    }
-
-    pub fn rent_payer(&self) -> &AccountView {
-        let [_, rent_payer, _] = &self.fixed;
-
-        rent_payer
+    pub fn payers(&self) -> PayerAddresses {
+        PayerAddresses { fee: spec_address(self.fee_payer.address()), rent: spec_address(self.rent_payer.address()) }
     }
 
     pub fn view(&self, address: &SpecAddress) -> Option<AccountView> {
-        self.fixed.iter().chain(self.remaining).find(|view| view.address().as_ref() == address.0).copied()
+        let fixed = [&self.fee_payer, &self.rent_payer, &self.system_program];
+
+        fixed.into_iter().chain(self.remaining).find(|view| view.address().as_ref() == address.0).copied()
     }
 
     pub fn step_accounts(&self, positions: &[u8]) -> Result<Vec<AccountView>> {

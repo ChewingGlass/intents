@@ -39,14 +39,15 @@ use crate::verify::registry::ApprovedRecipe;
 use crate::verify::scope::{self, Binding};
 use crate::verify::span::{self, RunningCalls, SpanInstruction, SpanRules};
 use crate::verify::step::{check_new_accounts, LoadedStep, Lookup};
-use crate::verify::PayerAddresses;
 use crate::verify::{check_unexpired, present_signers, recipe_kind, refused, resolve, signer_addresses, static_recipe};
 
 pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs<'_>) -> Result<()> {
     check_unexpired(args.expires_at)?;
 
     let lookup = Lookup {
-        fixed: [*accounts.fee_payer.account(), *accounts.rent_payer.account(), *accounts.system_program.account()],
+        fee_payer: *accounts.fee_payer.account(),
+        rent_payer: *accounts.rent_payer.account(),
+        system_program: *accounts.system_program.account(),
         remaining,
     };
     let bundle = Bundle::check(&lookup, args)?;
@@ -61,7 +62,7 @@ pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs
 
     bundle.hooks().map_or(Ok(()), GuardHooks::after)?;
 
-    bundle.pay_relay_fee(lookup.fee_payer())
+    bundle.pay_relay_fee(&lookup.fee_payer)
 }
 
 /// The declared principal, once the bundle holds as `execute` requires. It is `None` when the fee
@@ -101,7 +102,7 @@ impl Bundle {
 
         let view = slot.of(lookup.remaining).copied().ok_or(RegistryError::WrongStepAccounts)?;
         let signer = Signer::load(view).map_err(|_| RegistryError::PrincipalNotSigner)?;
-        require!(signer.address() != lookup.fee_payer().address(), RegistryError::RelayFeeInvalid);
+        require!(signer.address() != lookup.fee_payer.address(), RegistryError::RelayFeeInvalid);
 
         let binding = scope::binding(&spec_address(signer.address()), &|address| lookup.view(address))?;
         let hooks = match &binding {
@@ -238,11 +239,11 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
 
     let passed = lookup.step_accounts(step.accounts)?;
     let loaded = LoadedStep::load(&passed, step)?;
-    let payers = PayerAddresses::of(lookup.fee_payer().address(), lookup.rent_payer().address());
+    let payers = lookup.payers();
     let approved = loaded.recipe(step, payers.borrow(), Runs::Execute, ChainedMask::NONE)?;
     let ApprovedRecipe { mut recipe, pin } = approved;
 
-    let result_account = ResultAccount::top_up(&recipe, loaded.chain, lookup.rent_payer())?;
+    let result_account = ResultAccount::top_up(&recipe, loaded.chain, &lookup.rent_payer)?;
     let chain = PassedAccounts::borrow_except(loaded.chain, result_account.map(|account| account.position))?;
     resolve(&mut recipe, &chain)?;
     let signers = present_signers(&recipe)?;
@@ -262,7 +263,7 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
     };
     let built = match recipe_kind(&recipe)? {
         RecipeKind::Static => source.build_static(&recipe)?,
-        RecipeKind::Program => source.call_builder(&recipe, RentPayer { view: lookup.rent_payer(), result_account })?,
+        RecipeKind::Program => source.call_builder(&recipe, RentPayer { view: &lookup.rent_payer, result_account })?,
         RecipeKind::Remote | RecipeKind::Shielded => supplied(step, &recipe, loaded.accounts.own)?,
         RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => {
             return Err(RegistryError::WrongRecipeKind.into());
@@ -360,7 +361,7 @@ impl CheckedStep<'_, '_> {
         let rules = SpanRules { recipe: self.recipe, signer_inputs: self.signer_inputs };
         let named = rules.check(&RunningCalls::executed(instructions), &self.allowed_signers())?;
 
-        let fee_payer = *self.lookup.fee_payer();
+        let fee_payer = self.lookup.fee_payer;
         let guarded = self.guarded(&named)?;
         let snapshot = snapshot(self.recipe, outputs, &named, &guarded, self.rent_cap)?;
 
@@ -393,14 +394,14 @@ impl CheckedStep<'_, '_> {
     fn allowed_signers(&self) -> Vec<SpecAddress> {
         let signs = |input: &SpecAddress| self.lookup.view(input).is_some_and(|view| Signer::load(view).is_ok());
         let signing_inputs = self.signer_inputs.iter().copied().filter(signs);
-        let payers = self.lookup.fixed.iter().take(2).map(|view| spec_address(view.address()));
+        let payers = self.lookup.payers();
 
-        signing_inputs.chain(payers).collect()
+        signing_inputs.chain([payers.fee, payers.rent]).collect()
     }
 
     /// The accounts that the built instructions can change, as `guarded_addresses` orders them.
     fn guarded(&self, named: &[Meta]) -> Result<Vec<AccountView>> {
-        let fee = spec_address(self.lookup.fee_payer().address());
+        let fee = spec_address(self.lookup.fee_payer.address());
         let view = |address: SpecAddress| self.lookup.view(&address).ok_or(RegistryError::WrongGuardedAccounts.into());
 
         guarded_addresses(named.iter().copied(), &fee).into_iter().map(view).collect()
