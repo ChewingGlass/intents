@@ -196,8 +196,8 @@ pub struct ScopeLimit {
     pub input: [u8; 32],
     pub value: [u8; 32],
     pub op: Checked<ScopeOp, 1>,
-    pub value_type: u8,
-    pub reserved: Reserved<2>,
+    pub value_type: Checked<ValueType, 2>,
+    pub reserved: Reserved<1>,
 }
 
 impl ScopeLimit {
@@ -206,7 +206,7 @@ impl ScopeLimit {
     }
 
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
-        ValueType::try_from(self.value_type)
+        self.value_type.get()
     }
 
     fn check(&self) -> Result<(), SpecError> {
@@ -527,7 +527,8 @@ mod tests {
 
     #[test]
     fn a_scope_refuses_an_entry_in_another_encoding() {
-        let limit = ScopeLimit { value_type: 4, ..ScopeLimit::zeroed() };
+        let u64_type = ValueType { base: crate::BaseType::U64, array: false };
+        let limit = ScopeLimit { value_type: Checked::new(u64_type), ..ScopeLimit::zeroed() };
         let mut limited = ScopeEntry { limit_count: 1, ..organization_entry() };
         limited.limits[0] = limit;
         let bytes = scope_of(&limited);
@@ -540,8 +541,9 @@ mod tests {
         };
 
         assert!(Scope::parse(&bytes).is_ok());
-        assert_eq!(edit(66, 1), Some(SpecError::NotCanonical));
+        assert_eq!(edit(67, 1), Some(SpecError::NotCanonical));
         assert_eq!(edit(65, 0x7f), Some(SpecError::BadCode));
+        assert_eq!(edit(66, 2), Some(SpecError::BadCode));
         assert_eq!(edit(68 + 65, 4), Some(SpecError::NotCanonical));
         assert_eq!(
             Scope::parse(&scope_of(&ScopeEntry { rule_len: 0, ..organization_entry() })).err(),

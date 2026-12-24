@@ -11,7 +11,6 @@ import type { RawLimit } from "@/devnet/scope";
 const OPERATORS = ["=", "<", "<=", ">", ">="] as const;
 const SOL_MINT = "11111111111111111111111111111111";
 const SOL_DECIMALS = 9;
-const ARRAY_FLAG = 0x80;
 
 type InterfaceInput = InterfaceDefinition["inputs"][number];
 
@@ -88,8 +87,7 @@ function decimalsOf(
 }
 
 function valueText(limit: RawLimit, input: InterfaceInput, decimals: number | null): string {
-  const array = (limit.valueType & ARRAY_FLAG) !== 0;
-  const base = limit.valueType & ~ARRAY_FLAG;
+  const { array, baseType: base } = limit;
   const integer = array ? undefined : BASE_TYPES[base];
   if (integer !== undefined) {
     const units = integerOf(limit.value, integer);

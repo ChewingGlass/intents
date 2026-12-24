@@ -19,7 +19,7 @@ use intents_render::{base58, decimal_digits, hex_bytes};
 use intents_spec::registry::scope::{ScopeOp, MAX_LIMITS};
 use intents_spec::registry::scope_rule::ScopeRule;
 use intents_spec::values::mint::{mint_decimals, NATIVE_MINT};
-use intents_spec::wire::DocumentKind;
+use intents_spec::wire::{Checked, DocumentKind};
 use intents_spec::InputV1;
 use pinocchio::account::AccountView;
 
@@ -407,7 +407,7 @@ fn encode_limit(
         input: anchor_lang::sha256(limit.input.as_bytes()),
         value: encode_value(typed.kind, limit.value, places)?,
         operator: u8::from(limit.op),
-        value_type: u8::from(typed.kind),
+        value_type: Checked::new(typed.kind).to_bytes(),
     })
 }
 

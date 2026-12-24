@@ -29,7 +29,8 @@ pub struct ScopeLimitArgs {
     pub input: [u8; 32],
     pub value: [u8; 32],
     pub operator: u8,
-    pub value_type: u8,
+    /// The base type's code, then 1 for an array or 0.
+    pub value_type: [u8; 2],
 }
 
 pub(crate) fn maximum_age(seconds: u32) -> Result<PodU32> {
@@ -68,7 +69,7 @@ fn scope_limit(input: &ScopeLimitArgs) -> ScopeLimit {
         input: input.input,
         value: input.value,
         op: Checked::from_bytes([input.operator]),
-        value_type: input.value_type,
+        value_type: Checked::from_bytes(input.value_type),
         reserved: Reserved::ZERO,
     }
 }

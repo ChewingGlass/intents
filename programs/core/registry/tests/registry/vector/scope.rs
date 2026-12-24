@@ -120,13 +120,13 @@ pub(crate) fn capped(maximum: u64) -> ScopeEntryArgs {
                 input: solana_sha256_hasher::hash(b"amount").to_bytes(),
                 value: ceiling,
                 operator: ScopeOp::AtMost.into(),
-                value_type: BaseType::U64.into(),
+                value_type: [BaseType::U64.into(), 0],
             },
             ScopeLimitArgs {
                 input: solana_sha256_hasher::hash(b"mint").to_bytes(),
                 value: [0; 32],
                 operator: ScopeOp::Equal.into(),
-                value_type: BaseType::Mint.into(),
+                value_type: [BaseType::Mint.into(), 0],
             },
         ],
     )
@@ -203,7 +203,7 @@ fn a_limit_refuses_an_excess_or_absent_input_and_needs_the_mint() {
         input: solana_sha256_hasher::hash(b"memo").to_bytes(),
         value: solana_sha256_hasher::hash(b"almanac").to_bytes(),
         operator: ScopeOp::Equal.into(),
-        value_type: BaseType::String.into(),
+        value_type: [BaseType::String.into(), 0],
     });
 
     let change =
@@ -236,7 +236,7 @@ fn a_limited_input_keeps_its_place_after_its_interface_version_is_removed() {
         input: solana_sha256_hasher::hash(b"to").to_bytes(),
         value: setup.recipient.to_bytes(),
         operator: ScopeOp::Equal.into(),
-        value_type: BaseType::Address.into(),
+        value_type: [BaseType::Address.into(), 0],
     };
     let rule = entry("interface:chewing.glass/token.transfer@^1", vec![recipient]);
     scope.create(&mut setup, vec![rule], 300).unwrap();

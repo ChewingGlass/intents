@@ -204,7 +204,7 @@ mod tests {
 
     fn input(fixture: &mut InterfaceFixture, name: &[u8], optional: bool) -> InputV1 {
         let name = fixture.text(name);
-        let value_type = ValueType::try_from(14).unwrap();
+        let value_type = ValueType { base: crate::BaseType::String, array: false };
 
         InputV1::new(name, value_type, crate::InputMode { signer: false, optional }, crate::Display::PLAIN)
     }
@@ -259,7 +259,7 @@ mod tests {
         let with_output = |optional: bool, minor| {
             let mut fixture = InterfaceFixture::token_transfer();
             let name = fixture.text(b"receipt");
-            let value_type = ValueType::try_from(14).unwrap();
+            let value_type = ValueType { base: crate::BaseType::String, array: false };
             fixture.outputs.push(OutputV1::new(name, value_type, optional, crate::Display::PLAIN));
 
             at_minor(fixture, minor)
