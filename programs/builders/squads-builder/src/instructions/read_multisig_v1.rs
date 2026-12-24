@@ -2,6 +2,8 @@
 //! config authority, its next transaction index, and its first vault, for the `multisig.state` read
 //! interface. It builds no instructions.
 
+use alloc::vec::Vec;
+
 use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
 use intents_builder::Build;
