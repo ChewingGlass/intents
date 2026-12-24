@@ -32,8 +32,8 @@ export interface LiveSource {
   symbols: Record<string, string>;
 }
 
-const rpcCall = <T>(rpc: string, method: string, params: unknown[]) =>
-  post<{ result: T }>(rpc, "", { jsonrpc: "2.0", id: 1, method, params }).then(
+const rpcCall = (rpc: string, method: string, params: unknown[]) =>
+  post(rpc, "", { jsonrpc: "2.0", id: 1, method, params }, z.object({ result: z.unknown() })).then(
     (answer) => answer.result
   );
 

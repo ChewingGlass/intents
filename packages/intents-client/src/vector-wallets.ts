@@ -11,8 +11,7 @@ import {
 import { fromBase64, toBase64 } from "#/encoding";
 import { vectorEnvelope } from "#/owner-signature";
 import type { ReadAccount } from "#/page-account";
-import { post } from "#/service";
-import type { Created, ScopeSetupMessages, Submitted } from "#/service-types";
+import type { Created, Prepared, ScopeSetupMessages } from "#/service-types";
 import {
   type ConfirmedWallet,
   discoverConfirmedWallets,
@@ -27,6 +26,12 @@ import {
   vectorProgramsOf,
 } from "#/vector-create-review";
 import { followSetup } from "#/vector-follow-setup";
+import {
+  createVectorWallet,
+  prepareVectorIntent,
+  setupVectorWallet,
+  submitVectorIntent,
+} from "#/vector-routes";
 import { guardCapOf, reviewScopeSetup } from "#/vector-setup-review";
 import { reviewVectorSubmit } from "#/vector-submit-review";
 
@@ -46,16 +51,8 @@ export interface VectorPage {
   send(transaction: Uint8Array): Promise<string>;
 }
 
-type Preview = {
-  preview: string;
-  text: string;
-  message: string;
-  signer: string;
-  wallet: string;
-  systemWallet: string;
-};
 /// A preview whose text the page reviewed, with the instructions that can run before its `Verify`.
-type ReviewedPreview = Preview & { setup: ExpectedInstruction[] };
+type ReviewedPreview = Prepared & { setup: ExpectedInstruction[] };
 type Opened = Created | ScopeSetupMessages;
 
 const SOL = "11111111111111111111111111111111";
@@ -217,7 +214,6 @@ class VectorPageController {
   private async create(scoped: boolean): Promise<void> {
     const owner = this.owner().account.address;
     const walletIndex = index(this.index.value);
-    const route = scoped ? "/v1/vector-wallets/setup" : "/v1/vector-wallets/create";
     const setup: ScopeSetupChoice = {
       scopeIndex: index(this.scopeIndex.value),
       rules: this.rules.value
@@ -226,16 +222,14 @@ class VectorPageController {
         .filter(Boolean),
       guardLamports: this.limit.value || null,
     };
-    const body = scoped
-      ? {
+    const opened: Opened = scoped
+      ? await setupVectorWallet(this.page.service, { owner, walletIndex, ...setup })
+      : await createVectorWallet(this.page.service, {
           owner,
-          walletIndex,
-          scopeIndex: setup.scopeIndex,
-          rules: setup.rules,
-          guardLamports: setup.guardLamports,
-        }
-      : { owner, payer: owner, index: walletIndex, follows: this.scope.value || null };
-    const opened = await post<Opened>(this.page.service, route, body);
+          payer: owner,
+          index: walletIndex,
+          follows: this.scope.value || null,
+        });
     const { messages } = opened;
     if (scoped) await this.reviewSetup(owner, walletIndex, setup, opened, messages);
     else await this.reviewCreate(owner, walletIndex, opened, messages);
@@ -342,10 +336,7 @@ class VectorPageController {
       throw new Error("This page has no text review, so it cannot sign.");
 
     const plan = { spec: "intents@1", kind: "plan", payers: { fee: payer }, intents: [intent] };
-    const preview = await post<Preview>(this.page.service, "/v1/vector-wallets/prepare", {
-      wallet: wallet.address,
-      plan,
-    });
+    const preview = await prepareVectorIntent(this.page.service, { wallet: wallet.address, plan });
     if (
       preview.wallet !== wallet.address ||
       preview.systemWallet !== wallet.systemWallet ||
@@ -434,7 +425,7 @@ class VectorPageController {
       signature
     );
 
-    const result = await post<Submitted>(this.page.service, "/v1/vector-wallets/submit", {
+    const result = await submitVectorIntent(this.page.service, {
       preview: preview.preview,
       signature: toBase64(signature.signature),
       ...(envelope === undefined ? {} : { envelope }),

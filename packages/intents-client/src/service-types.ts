@@ -55,3 +55,9 @@ export type ScopeSetupMessages = { wallet: string, systemWallet: string, scope: 
 export type PreparedCancel = { preview: string, text: string, message: string, scheme: Scheme, signer: string, wallet: string, systemWallet: string, lane: string | null, };
 
 export type Relayed = { signature: string, };
+
+export type LabelList = { address: string, entries: Array<LabelEntry>, };
+
+export type LabelEntry = { address: string, label: string, kind: string, };
+
+export type RentCap = { rentCap: string, };

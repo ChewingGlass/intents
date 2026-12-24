@@ -1,4 +1,5 @@
 use crate::http::middleware::Endpoint;
+use crate::labels::LabelList;
 use crate::requests::wire::WireAddress;
 use crate::{labels, ServiceError, Shared};
 use axum::{
@@ -6,9 +7,7 @@ use axum::{
     routing::get,
     Json,
 };
-use serde_json::Value;
-
-type Answer = Result<Json<Value>, ServiceError>;
+type Answer = Result<Json<LabelList>, ServiceError>;
 
 pub(super) fn routes() -> Vec<Endpoint> {
     vec![

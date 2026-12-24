@@ -3,7 +3,7 @@
 //! user's messages print.
 
 use crate::ErrorCode;
-use serde_json::{json, Value};
+use serde::Serialize;
 
 use intents_chain::Freshness;
 use intents_client::json::base58;
@@ -16,22 +16,40 @@ use crate::error::ServiceError;
 use crate::Service;
 
 /// `GET /v1/labels/{organization}/{name}`: an organization's list, such as `chewing.glass/assets`.
-pub async fn list(service: &Service, organization: &str, name: &str) -> Result<Value, ServiceError> {
+pub async fn list(service: &Service, organization: &str, name: &str) -> Result<LabelList, ServiceError> {
     let owner = organization_address(organization).map_err(refused)?;
     let address = labels_address(&owner, name).map_err(refused)?;
 
     entries(service, &address).await
 }
 
+/// A labels list: an organization's list, or a user's book. A list that does not exist yet has no
+/// entries.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(crate) struct LabelList {
+    address: String,
+    entries: Vec<LabelEntry>,
+}
+
+/// The label that names an address, and the kind of the address.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(crate) struct LabelEntry {
+    address: String,
+    label: String,
+    kind: String,
+}
+
 /// `GET /v1/labels/book/{owner}`: the book of a user, or of a wallet's vault.
-pub async fn book(service: &Service, owner: &Address) -> Result<Value, ServiceError> {
+pub async fn book(service: &Service, owner: &Address) -> Result<LabelList, ServiceError> {
     entries(service, &labels_address(owner, "").map_err(refused)?).await
 }
 
 /// The list's entries, or none when the registry holds no list there yet.
-async fn entries(service: &Service, address: &Address) -> Result<Value, ServiceError> {
+async fn entries(service: &Service, address: &Address) -> Result<LabelList, ServiceError> {
     let account = service.chain.accounts(&[*address], Freshness::Live).await?.into_iter().next().flatten();
-    let Some(account) = account else { return Ok(json!({ "address": base58(address), "entries": [] })) };
+    let Some(account) = account else { return Ok(LabelList { address: base58(address), entries: Vec::new() }) };
     if account.owner != REGISTRY_PROGRAM {
         return Err(refused("a labels list must belong to the registry"));
     }
@@ -45,11 +63,11 @@ async fn entries(service: &Service, address: &Address) -> Result<Value, ServiceE
             let label = entry.label().map_err(|error| refused(error.to_string()))?;
             let kind = labels.kind(entry).map_err(|error| refused(error.to_string()))?;
 
-            Ok(json!({ "address": base58(&entry.address), "label": label, "kind": kind }))
+            Ok(LabelEntry { address: base58(&entry.address), label: label.to_owned(), kind: kind.to_owned() })
         })
         .collect::<Result<Vec<_>, ServiceError>>()?;
 
-    Ok(json!({ "address": base58(address), "entries": entries }))
+    Ok(LabelList { address: base58(address), entries })
 }
 
 /// The labels of organization lists, such as `chewing.glass/assets`, for a display that people read.

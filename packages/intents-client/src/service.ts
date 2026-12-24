@@ -1,6 +1,13 @@
 // The intents service's routes and types, as `tooling/service/src/lib.rs` lists them. Every
 // document comes from the service, which reads it from the registry.
 
+import { z } from "zod";
+
+import type { LabelEntry as GeneratedLabelEntry, LabelList, RentCap } from "#/service-types";
+
+/// One entry of a labels list, as the service generates its type.
+export type LabelEntry = GeneratedLabelEntry;
+
 export type Recipe =
   | "static"
   | "program"
@@ -523,6 +530,8 @@ export interface ContinueBody {
   built?: Record<string, unknown>;
 }
 
+/// A refusal. `code` is an `ErrorCode` of the service, or `unreadableAnswer` for an answer that is not
+/// the route's JSON.
 export class ServiceError extends Error {
   constructor(
     readonly status: number,
@@ -534,53 +543,71 @@ export class ServiceError extends Error {
   }
 }
 
-interface ErrorBody {
-  error?: { code: string; message: string; details: unknown };
-}
+const RefusalSchema = z.object({
+  error: z.object({ code: z.string(), message: z.string(), details: z.unknown() }),
+});
 
-/// One entry of a labels list: the label that names an address, and the kind of the address.
-export interface LabelEntry {
-  address: string;
-  label: string;
-  kind: string;
-}
-
-/// A labels list: an organization's list, or a user's book. A list that does not exist yet has no
-/// entries.
-export interface LabelList {
-  address: string;
-  entries: LabelEntry[];
-}
-
-/// A call to the service at `base`, such as `/api` behind a dev server or the service's own URL.
-export async function call<T>(base: string, path: string, init?: RequestInit): Promise<T> {
+/// A call to the service at `base`, such as `/api` behind a dev server or the service's own URL. The
+/// answer must parse with `schema`, and any other status is a refusal.
+export async function call<T>(
+  base: string,
+  path: string,
+  schema: z.ZodType<T>,
+  init?: RequestInit
+): Promise<T> {
   const response = await fetch(`${base}${path}`, init);
-  const body = (await response.json()) as T & ErrorBody;
+  const text = await response.text();
+  const body = jsonOf(text);
+  const unreadable = (reason: string) =>
+    new ServiceError(response.status, "unreadableAnswer", `${path}: ${reason}`, text.slice(0, 200));
 
-  if (body.error !== undefined) {
-    throw new ServiceError(
-      response.status,
-      body.error.code,
-      body.error.message,
-      body.error.details
-    );
+  if (!response.ok) {
+    const refusal = RefusalSchema.safeParse(body);
+    if (!refusal.success) throw unreadable(`the service answered ${response.status}`);
+
+    const { code, message, details } = refusal.data.error;
+    throw new ServiceError(response.status, code, message, details);
   }
 
-  return body;
+  const answer = schema.safeParse(body);
+  if (!answer.success) throw unreadable(z.prettifyError(answer.error));
+
+  return answer.data;
+}
+
+function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 export function post<T>(
   base: string,
   path: string,
   body: unknown,
+  schema: z.ZodType<T>,
   headers: Record<string, string> = {}
 ): Promise<T> {
-  return call<T>(base, path, {
+  return call(base, path, schema, {
     method: "POST",
     headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 }
+
+const LabelListSchema = z.object({
+  address: z.string(),
+  entries: z.array(z.object({ address: z.string(), label: z.string(), kind: z.string() })),
+}) satisfies z.ZodType<LabelList>;
+
+const RentCapSchema = z.object({ rentCap: z.string() }) satisfies z.ZodType<RentCap>;
+
+/// An answer whose type this package writes by hand, until the service generates it. Only its JSON
+/// object form is checked here, and each reader checks the fields that it uses.
+const handTyped = <T>() =>
+  z.custom<T>((value) => typeof value === "object" && value !== null && !Array.isArray(value));
 
 function shown(index: Omit<ListedIndex, "shown">): string | null {
   return index.head ?? index.versions.filter((entry) => !entry.removed).at(-1)?.version ?? null;
@@ -592,8 +619,13 @@ function idPath(id: string): string {
 }
 
 type ServiceTransport = {
-  get<T>(path: string): Promise<T>;
-  send<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T>;
+  get<T>(path: string, schema: z.ZodType<T>): Promise<T>;
+  send<T>(
+    path: string,
+    body: unknown,
+    schema: z.ZodType<T>,
+    headers?: Record<string, string>
+  ): Promise<T>;
 };
 
 /// One intent of a landed transaction, as the wallet's history shows it. `message` is the text that
@@ -638,7 +670,7 @@ export interface WalletHistory {
 function registryRoutes({ get, send }: ServiceTransport) {
   return {
     registry: () =>
-      get<Registry>("/v1/registry").then((registry) => ({
+      get("/v1/registry", handTyped<Registry>()).then((registry) => ({
         ...registry,
         interfaces: registry.interfaces.map((listed) => ({ ...listed, shown: shown(listed) })),
         implementations: registry.implementations.map((listed) => ({
@@ -647,17 +679,25 @@ function registryRoutes({ get, send }: ServiceTransport) {
         })),
       })),
     circuitVersion: (id: string, version: string) =>
-      get<Published<CircuitDefinition>>(`/v1/circuits/${idPath(id)}/versions/${version}`),
+      get(
+        `/v1/circuits/${idPath(id)}/versions/${version}`,
+        handTyped<Published<CircuitDefinition>>()
+      ),
     interfaceVersion: (id: string, version: string) =>
-      get<Published<InterfaceDefinition>>(`/v1/interfaces/${idPath(id)}/versions/${version}`),
+      get(
+        `/v1/interfaces/${idPath(id)}/versions/${version}`,
+        handTyped<Published<InterfaceDefinition>>()
+      ),
     implementationVersion: (id: string, version: string) =>
-      get<Published<ImplementationDefinition>>(
-        `/v1/implementations/${idPath(id)}/versions/${version}`
+      get(
+        `/v1/implementations/${idPath(id)}/versions/${version}`,
+        handTyped<Published<ImplementationDefinition>>()
       ),
     matches: (interfaceId: string, version: string, body: unknown) =>
-      send<{ implementations: Candidate[] }>(
+      send(
         `/v1/interfaces/${idPath(interfaceId)}/versions/${version}/matches`,
-        body
+        body,
+        z.object({ implementations: z.array(handTyped<Candidate>()) })
       ).then((answer) => answer.implementations),
   };
 }
@@ -665,13 +705,13 @@ function registryRoutes({ get, send }: ServiceTransport) {
 function intentRoutes({ send }: ServiceTransport) {
   return {
     start: (request: unknown, tamper = false) =>
-      send<Answer>("/v1/intents", request, tamper ? { "x-intents-tamper": "1" } : {}),
-    resume: (body: ContinueBody) => send<Answer>("/v1/intents/continue", body),
-    read: (body: ReadBody) => send<ReadAnswer>("/v1/read", body),
-    reads: (reads: BatchedRead[]) => send<ReadsAnswer>("/v1/reads", { reads }),
+      send("/v1/intents", request, handTyped<Answer>(), tamper ? { "x-intents-tamper": "1" } : {}),
+    resume: (body: ContinueBody) => send("/v1/intents/continue", body, handTyped<Answer>()),
+    read: (body: ReadBody) => send("/v1/read", body, handTyped<ReadAnswer>()),
+    reads: (reads: BatchedRead[]) => send("/v1/reads", { reads }, handTyped<ReadsAnswer>()),
     /// The lamports that `transaction` spends on rent when the vault of `multisig` runs it.
     proposalRent: (multisig: string, transaction: unknown) =>
-      send<{ rentCap: string }>("/v1/proposals/rent", { multisig, transaction }).then(
+      send("/v1/proposals/rent", { multisig, transaction }, RentCapSchema).then(
         (answer) => answer.rentCap
       ),
   };
@@ -680,8 +720,8 @@ function intentRoutes({ send }: ServiceTransport) {
 function labelRoutes({ get }: ServiceTransport) {
   return {
     /// An organization's list by its id, such as `chewing.glass/assets`.
-    labelList: (id: string) => get<LabelList>(`/v1/labels/${idPath(id)}`),
-    book: (owner: string) => get<LabelList>(`/v1/labels/book/${owner}`),
+    labelList: (id: string) => get(`/v1/labels/${idPath(id)}`, LabelListSchema),
+    book: (owner: string) => get(`/v1/labels/book/${owner}`, LabelListSchema),
     /// `lists` are organization lists, such as `chewing.glass/assets`, whose labels the displays
     /// print. No signed text prints them.
     walletHistory: (
@@ -690,10 +730,11 @@ function labelRoutes({ get }: ServiceTransport) {
       limit: number,
       lists: readonly string[] = []
     ) =>
-      get<WalletHistory>(
+      get(
         `/v1/wallets/${wallet}/history?limit=${limit}${before === null ? "" : `&before=${before}`}${
           lists.length === 0 ? "" : `&lists=${lists.map(encodeURIComponent).join(",")}`
-        }`
+        }`,
+        handTyped<WalletHistory>()
       ),
   };
 }
@@ -701,8 +742,8 @@ function labelRoutes({ get }: ServiceTransport) {
 /// The service's routes at `base`.
 export function serviceClient(base: string) {
   const transport: ServiceTransport = {
-    get: (path) => call(base, path),
-    send: (path, body, headers) => post(base, path, body, headers),
+    get: (path, schema) => call(base, path, schema),
+    send: (path, body, schema, headers) => post(base, path, body, schema, headers),
   };
 
   return {

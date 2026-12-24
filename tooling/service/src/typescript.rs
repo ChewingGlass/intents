@@ -5,6 +5,8 @@
 use ts_rs::{Config, TS};
 
 use crate::error::{ErrorCode, Refusal, RefusalBody};
+use crate::labels::{LabelEntry, LabelList};
+use crate::planning::RentCap;
 use crate::vectors;
 
 const TYPES_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/intents-client/src/service-types.ts");
@@ -30,6 +32,9 @@ fn declarations() -> String {
         vectors::ScopeSetupMessages::decl(&config),
         vectors::PreparedCancel::decl(&config),
         vectors::Relayed::decl(&config),
+        LabelList::decl(&config),
+        LabelEntry::decl(&config),
+        RentCap::decl(&config),
     ];
 
     declarations

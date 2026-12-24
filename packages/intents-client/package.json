@@ -39,7 +39,8 @@
     "lint": "biome check src/"
   },
   "dependencies": {
-    "@intents/verifier": "workspace:*"
+    "@intents/verifier": "workspace:*",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",

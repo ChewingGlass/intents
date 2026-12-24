@@ -1,5 +1,7 @@
 // The Vector wallet routes of the service, for an Ed25519 owner or an ML-DSA-44 owner.
 
+import { z } from "zod";
+
 import { post } from "#/service";
 import type {
   Created,
@@ -8,6 +10,7 @@ import type {
   PreparedCancel,
   Relayed,
   Scheme,
+  ScopeSetupMessages,
   Submitted,
 } from "#/service-types";
 
@@ -70,21 +73,14 @@ export interface SubmitVectorIntentRequest {
   envelope?: string;
 }
 
-/// A followed scope that does not exist, or that the registry does not own, makes the route refuse.
-export const createVectorWallet = (service: string, request: CreateVectorWalletRequest) =>
-  post<Created>(service, "/v1/vector-wallets/create", request);
-
-export const discoverVectorWallets = (service: string, request: DiscoverVectorWalletsRequest) =>
-  post<Discovered>(service, "/v1/vector-wallets/discover", request);
-
-export const prepareVectorIntent = (service: string, request: PrepareVectorIntentRequest) =>
-  post<Prepared>(service, "/v1/vector-wallets/prepare", request);
-
-export const submitVectorIntent = (service: string, request: SubmitVectorIntentRequest) =>
-  post<Submitted>(service, "/v1/vector-wallets/submit", request);
-
-export const cancelVectorTexts = (service: string, request: CancelVectorTextsRequest) =>
-  post<PreparedCancel>(service, "/v1/vector-wallets/cancel", request);
+/** The scope and the first wallet that `owner` creates, with the scope's rules and guard cap. */
+export interface SetupVectorWalletRequest {
+  owner: string;
+  scopeIndex: number;
+  walletIndex: number;
+  rules: string[];
+  guardLamports: string | null;
+}
 
 /** A base58 Ed25519 signature of a relayed message by a key beside Kora. */
 export interface CoSignature {
@@ -100,5 +96,102 @@ export interface RelayVectorIntentRequest {
   signatureWriter?: string;
 }
 
+// Each schema is checked against the type that the service generates, so a field that the service
+// adds fails to compile here.
+const scheme = z.enum(["ed25519", "mlDsa44"]) satisfies z.ZodType<Scheme>;
+const opened = {
+  wallet: z.string(),
+  systemWallet: z.string(),
+  scope: z.string(),
+  index: z.number(),
+};
+const signed = {
+  messageBytes: z.string(),
+  lastValidBlockHeight: z.number(),
+  coSigners: z.array(z.string()),
+};
+const previewed = {
+  preview: z.string(),
+  text: z.string(),
+  message: z.string(),
+  scheme,
+  signer: z.string(),
+  wallet: z.string(),
+  systemWallet: z.string(),
+};
+
+const CreatedSchema = z.object({
+  ...opened,
+  lastValidBlockHeight: z.number(),
+  messages: z.array(z.string()),
+}) satisfies z.ZodType<Created>;
+
+const ScopeSetupSchema = z.object({
+  ...opened,
+  messages: z.array(z.string()),
+}) satisfies z.ZodType<ScopeSetupMessages>;
+
+const DiscoveredSchema = z.object({
+  wallets: z.array(
+    z.object({ ...opened, address: z.string(), migrated: z.boolean() }).omit({ wallet: true })
+  ),
+}) satisfies z.ZodType<Discovered>;
+
+const PreparedSchema = z.object({
+  ...previewed,
+  display: z.string(),
+  guarantees: z.array(z.string()),
+  keptOutputs: z.array(z.object({ name: z.string(), kind: z.string(), value: z.string() })),
+  chained: z.array(
+    z.array(
+      z.object({
+        input: z.string(),
+        from: z.object({ intent: z.number(), output: z.string() }),
+        estimate: z.object({ amount: z.string(), mint: z.string() }),
+      })
+    )
+  ),
+  landedMints: z.array(z.array(z.object({ output: z.string(), mint: z.string() }))),
+  alsoRuns: z.array(z.string()),
+}) satisfies z.ZodType<Prepared>;
+
+const SubmittedSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("landed"), signature: z.string() }),
+  z.object({ kind: z.literal("sign"), ...signed }),
+  z.object({
+    kind: z.literal("buffered"),
+    ...signed,
+    signatureBufferMessages: z.array(z.string()),
+    closeMessageBytes: z.string(),
+    signatureWriter: z.string().exactOptional(),
+  }),
+]) satisfies z.ZodType<Submitted>;
+
+const PreparedCancelSchema = z.object({
+  ...previewed,
+  lane: z.string().nullable(),
+}) satisfies z.ZodType<PreparedCancel>;
+
+const RelayedSchema = z.object({ signature: z.string() }) satisfies z.ZodType<Relayed>;
+
+/// A followed scope that does not exist, or that the registry does not own, makes the route refuse.
+export const createVectorWallet = (service: string, request: CreateVectorWalletRequest) =>
+  post(service, "/v1/vector-wallets/create", request, CreatedSchema);
+
+export const setupVectorWallet = (service: string, request: SetupVectorWalletRequest) =>
+  post(service, "/v1/vector-wallets/setup", request, ScopeSetupSchema);
+
+export const discoverVectorWallets = (service: string, request: DiscoverVectorWalletsRequest) =>
+  post(service, "/v1/vector-wallets/discover", request, DiscoveredSchema);
+
+export const prepareVectorIntent = (service: string, request: PrepareVectorIntentRequest) =>
+  post(service, "/v1/vector-wallets/prepare", request, PreparedSchema);
+
+export const submitVectorIntent = (service: string, request: SubmitVectorIntentRequest) =>
+  post(service, "/v1/vector-wallets/submit", request, SubmittedSchema);
+
+export const cancelVectorTexts = (service: string, request: CancelVectorTextsRequest) =>
+  post(service, "/v1/vector-wallets/cancel", request, PreparedCancelSchema);
+
 export const relayVectorIntent = (service: string, request: RelayVectorIntentRequest) =>
-  post<Relayed>(service, "/v1/vector-wallets/relay", request);
+  post(service, "/v1/vector-wallets/relay", request, RelayedSchema);
