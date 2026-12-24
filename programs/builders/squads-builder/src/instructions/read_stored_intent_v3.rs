@@ -29,7 +29,13 @@ pub(crate) fn handler(ctx: &mut Context<ReadStoredIntentV3>, args: ReadStoredInt
     finish(read_stored_intent(&mut build, &ctx.accounts, args.transaction_index), build)
 }
 
-/// The intent, then the data of the stored `execute`.
+/// The outputs of `multisig.storedIntent`.
+#[derive(AnchorSerialize)]
+struct StoredIntentOutputs<'a> {
+    intent: &'a [u8],
+    execute: &'a [u8],
+}
+
 fn read_stored_intent(
     build: &mut Build<'_>,
     accounts: &ReadStoredIntentV3,
@@ -43,8 +49,5 @@ fn read_stored_intent(
     let forms = StoredForm::read_all(build, &[stored.message], &stored.vault()?)?;
     let execute = forms.first().and_then(|form| form.execute.as_ref()).ok_or(Refusal::Unchecked)?;
 
-    build.output_bytes(execute.intent())?;
-    build.output_bytes(execute.data)?;
-
-    Ok(())
+    Ok(build.outputs(&StoredIntentOutputs { intent: execute.intent(), execute: execute.data })?)
 }

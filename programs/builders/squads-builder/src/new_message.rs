@@ -32,10 +32,18 @@ pub struct NewMessage<'p> {
     pub nested_call: &'p [u8],
 }
 
-/// The message in Squads' compact form, and the number of ephemeral signers that sign it.
+/// The message in Squads' compact form, the number of ephemeral signers that sign it, and the
+/// bounds of the stored `execute` in words.
 pub struct CompactMessage {
     pub bytes: Vec<u8>,
     pub ephemeral_signers: u8,
+    pub checks: String,
+}
+
+/// The outputs of `multisig.propose` and `multisig.addToBatch`.
+#[derive(AnchorSerialize)]
+pub struct ChecksOutputs<'a> {
+    pub checks: &'a str,
 }
 
 /// The nested call as the one instruction of the stored message.
@@ -72,7 +80,7 @@ impl MessageInstruction for StoredInstruction<'_> {
 }
 
 impl NewMessage<'_> {
-    /// Outputs the bounds of the stored `execute`, and returns the message that holds it.
+    /// The message that holds the stored `execute`.
     pub fn build(&self, build: &mut Build<'_>) -> core::result::Result<CompactMessage, Stop> {
         let vault = to_spec(self.vault);
         let call = StoredInstruction::parse(self.nested_call).ok_or(Refusal::OtherExecute)?;
@@ -90,9 +98,8 @@ impl NewMessage<'_> {
 
         let signers = [&[vault], new_accounts.as_slice()].concat();
         let bytes = self.message(build, call, &signers)?;
-        build.output_bytes(bounds_text(&execute).as_bytes())?;
 
-        Ok(CompactMessage { bytes, ephemeral_signers })
+        Ok(CompactMessage { bytes, ephemeral_signers, checks: bounds_text(&execute) })
     }
 
     /// The nested call, when it has the payer, the expiry and the rent cap of the inputs.

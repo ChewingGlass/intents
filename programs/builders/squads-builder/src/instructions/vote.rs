@@ -21,7 +21,7 @@ use crate::squads::{
     ACTIVE, APPROVED, BATCH_EXECUTE_TRANSACTION, CONFIG_TRANSACTION_EXECUTE, EXECUTE, PROPOSAL_APPROVE, SQUADS,
     VAULT_TRANSACTION_EXECUTE, VOTE,
 };
-use crate::vault_execute::{bounds_outputs, StoredForm, VaultExecute};
+use crate::vault_execute::{StoredCalls, StoredForm};
 
 /// The accounts of an approval and an execution.
 #[derive(Accounts)]
@@ -131,7 +131,10 @@ impl Ballot<'_> {
         let vault = stored.vault()?;
 
         let forms = StoredForm::read_all(build, &[stored.message], &vault)?;
-        output_forms(build, &forms)?;
+        let calls = StoredCalls::of(&forms)?;
+        let transaction = *calls.transactions.first().ok_or(Refusal::BadAccount)?;
+        let outputs = TransactionOutputs { transaction, expires_at: calls.expires_at, rent_cap: calls.rent_cap };
+        build.outputs(&outputs)?;
 
         if matches!(self.vote, Vote::ApproveTransaction) {
             return self.emit(build, &[]);
@@ -148,7 +151,7 @@ impl Ballot<'_> {
         let data = account::data::<ConfigTransaction>(&self.accounts.transaction).ok_or(Refusal::NotSquads)?;
         let stored = ConfigTransaction::read(&data)?;
         self.named.require(stored.multisig, stored.index)?;
-        build.output_bytes(stored.change.as_bytes())?;
+        build.outputs(&ConfigOutputs { change: &stored.change })?;
 
         if matches!(self.vote, Vote::ApproveConfig) {
             return self.emit(build, &[]);
@@ -177,9 +180,14 @@ impl Ballot<'_> {
             transactions.iter().map(BatchTransaction::message).collect::<core::result::Result<Vec<_>, _>>()?;
         let forms = StoredForm::read_all(build, &messages, &batch.vault()?)?;
 
-        build.output(&batch.size.to_le_bytes());
-        build.output_count(forms.len())?;
-        output_forms(build, &forms)?;
+        let calls = StoredCalls::of(&forms)?;
+        let outputs = BatchApprovalOutputs {
+            size: batch.size,
+            transactions: calls.transactions,
+            expires_at: calls.expires_at,
+            rent_cap: calls.rent_cap,
+        };
+        build.outputs(&outputs)?;
 
         let review = Review::of(build, self.accounts.proposal.address(), self.accounts.member.address())?;
         review.record(build, stated.clone())?;
@@ -207,8 +215,13 @@ impl Ballot<'_> {
         let vault = batch.vault()?;
         let forms = StoredForm::read_all(build, &[transaction.message()?], &vault)?;
 
-        build.output_count(forms.len())?;
-        output_forms(build, &forms)?;
+        let calls = StoredCalls::of(&forms)?;
+        let outputs = BatchExecutionOutputs {
+            transactions: calls.transactions,
+            expires_at: calls.expires_at,
+            rent_cap: calls.rent_cap,
+        };
+        build.outputs(&outputs)?;
 
         let signers = SquadsSigners::new(vault, self.accounts.transaction.address(), transaction.ephemeral_bumps()?)?;
         let metas = execute_metas(&forms, &signers)?;
@@ -330,14 +343,35 @@ fn executable(settings: &Settings<'_>, proposal: &Proposal<'_>, member: &Address
     Ok(())
 }
 
-/// What each stored message calls, then the bounds of all of them. An `execute` past its expiry
-/// refuses the vote.
-fn output_forms(build: &mut Build<'_>, forms: &[StoredForm<'_>]) -> core::result::Result<(), Stop> {
-    forms.iter().filter_map(|form| form.execute.as_ref()).try_for_each(VaultExecute::check_unexpired)?;
-    forms.iter().for_each(|form| build.output(&form.intent_output()));
-    build.output(&bounds_outputs(forms));
+/// The outputs of `multisig.approve` and `multisig.execute`.
+#[derive(AnchorSerialize)]
+struct TransactionOutputs {
+    transaction: [u8; 32],
+    expires_at: Option<u64>,
+    rent_cap: Option<u64>,
+}
 
-    Ok(())
+/// The outputs of `multisig.approveBatch`.
+#[derive(AnchorSerialize)]
+struct BatchApprovalOutputs {
+    size: u32,
+    transactions: Vec<[u8; 32]>,
+    expires_at: Option<u64>,
+    rent_cap: Option<u64>,
+}
+
+/// The outputs of `multisig.executeBatch`.
+#[derive(AnchorSerialize)]
+struct BatchExecutionOutputs {
+    transactions: Vec<[u8; 32]>,
+    expires_at: Option<u64>,
+    rent_cap: Option<u64>,
+}
+
+/// The outputs of `multisig.approveConfig` and `multisig.executeConfig`.
+#[derive(AnchorSerialize)]
+struct ConfigOutputs<'a> {
+    change: &'a str,
 }
 
 /// The accounts that Squads needs to execute `forms`.

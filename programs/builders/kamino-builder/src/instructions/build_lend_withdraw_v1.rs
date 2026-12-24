@@ -15,7 +15,7 @@ use klend_interface::state::Reserve;
 use pinocchio::error::ProgramError;
 
 use crate::instructions::BuildReserveV1;
-use crate::kamino::{self, address, pubkey};
+use crate::kamino::{self, address, pubkey, ShareMintOutputs};
 use crate::lend;
 use crate::refusal::{finish, Refusal, Stop};
 
@@ -74,9 +74,7 @@ fn build_withdrawal(
         build.close_wrapped_sol(wrapped)?;
     }
 
-    build.output(reserve.collateral.mint_pubkey.as_ref());
-
-    Ok(())
+    Ok(build.outputs(&ShareMintOutputs { share_mint: address(&reserve.collateral.mint_pubkey) })?)
 }
 
 /// The liquidity is an estimate from the reserve as the account holds it. The refresh accrues

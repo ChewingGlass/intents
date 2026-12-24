@@ -73,9 +73,8 @@ pub(crate) fn upgrade(build: &mut Build<'_>, accounts: &BuildUpgradeV1) -> core:
     let hash = solana_sha256_hasher::hashv(&[executable.get(..end).unwrap_or_default()]).to_bytes();
     let record = RecordTexts::read(&accounts.verify_record);
 
-    build.output_bytes(&hash)?;
-    build.output_bytes(record.repository.as_bytes())?;
-    build.output_bytes(record.commit.as_bytes())?;
+    let outputs = UpgradeOutputs { executable_hash: &hash, repository: &record.repository, commit: &record.commit };
+    build.outputs(&outputs)?;
 
     let metas = [
         Meta::writable(accounts.program_data.address()),
@@ -88,6 +87,14 @@ pub(crate) fn upgrade(build: &mut Build<'_>, accounts: &BuildUpgradeV1) -> core:
     ];
 
     Ok(build.instruction(&LOADER, &metas, &UPGRADE)?)
+}
+
+/// The outputs of `program.upgrade`.
+#[derive(AnchorSerialize)]
+struct UpgradeOutputs<'a> {
+    executable_hash: &'a [u8],
+    repository: &'a str,
+    commit: &'a str,
 }
 
 /// `BuildParams` of the verify program.

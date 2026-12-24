@@ -9,7 +9,7 @@ use intents_builder::account::{AddressOnly, Loaded};
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 
-use crate::new_message::{CompactMessage, NewMessage};
+use crate::new_message::{ChecksOutputs, CompactMessage, NewMessage};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{Settings, INITIATE, PROPOSAL_CREATE, SQUADS, VAULT_TRANSACTION_CREATE};
 
@@ -85,7 +85,9 @@ impl Proposed<'_> {
         };
         let message = message.build(build)?;
 
-        self.emit(build, &message)
+        self.emit(build, &message)?;
+
+        Ok(build.outputs(&ChecksOutputs { checks: &message.checks })?)
     }
 
     /// Vault 0, with an ephemeral signer for each new account.

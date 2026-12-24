@@ -104,19 +104,28 @@ impl<'d> StoredForm<'d> {
     }
 }
 
-/// A vote's `expiresAt` and `rentCap` outputs: the earliest expiry and the sum of the rent caps. Each
-/// is absent when it bounds nothing, and both are absent when a message has another form.
-pub fn bounds_outputs(stored: &[StoredForm<'_>]) -> Vec<u8> {
-    let executes: Vec<_> = stored.iter().map(|form| form.execute.as_ref()).collect::<Option<_>>().unwrap_or_default();
-    let expires_at = executes.iter().map(|execute| execute.expires_at()).min().filter(|time| *time != NO_EXPIRY);
-    let rent_cap = executes.iter().map(|execute| execute.rent_cap()).fold(0, u64::saturating_add);
-
-    [option(expires_at), option((rent_cap > 0).then_some(rent_cap))].concat()
+/// What a vote outputs about the stored messages: what each one calls, the earliest expiry, and the
+/// sum of the rent caps. The expiry and the rent cap are absent when they bound nothing, and both are
+/// absent when a message has another form.
+pub struct StoredCalls {
+    pub transactions: Vec<[u8; 32]>,
+    pub expires_at: Option<u64>,
+    pub rent_cap: Option<u64>,
 }
 
-fn option(value: Option<u64>) -> Vec<u8> {
-    match value {
-        Some(value) => [&[1][..], &value.to_le_bytes()].concat(),
-        None => alloc::vec![0],
+impl StoredCalls {
+    /// An `execute` past its expiry refuses the vote.
+    pub fn of(stored: &[StoredForm<'_>]) -> core::result::Result<Self, Stop> {
+        stored.iter().filter_map(|form| form.execute.as_ref()).try_for_each(VaultExecute::check_unexpired)?;
+
+        let executes: Vec<_> =
+            stored.iter().map(|form| form.execute.as_ref()).collect::<Option<_>>().unwrap_or_default();
+        let rent_cap = executes.iter().map(|execute| execute.rent_cap()).fold(0, u64::saturating_add);
+
+        Ok(Self {
+            transactions: stored.iter().map(StoredForm::intent_output).collect(),
+            expires_at: executes.iter().map(|execute| execute.expires_at()).min().filter(|time| *time != NO_EXPIRY),
+            rent_cap: (rent_cap > 0).then_some(rent_cap),
+        })
     }
 }

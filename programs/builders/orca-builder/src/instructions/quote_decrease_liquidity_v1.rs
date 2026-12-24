@@ -7,7 +7,7 @@ use intents_builder::Build;
 use pinocchio::error::ProgramError;
 
 use crate::instructions::ReadPositionV1;
-use crate::observed::observe;
+use crate::observed::{observe, QuoteOutputs};
 use crate::price::{amounts_for_liquidity, less_bps};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::share::liquidity_share;
@@ -28,7 +28,6 @@ pub(crate) fn handler(ctx: &mut Context<ReadPositionV1>, args: QuoteDecreaseLiqu
     finish(quoted, build)
 }
 
-/// The outputs are the least amounts of A and B, then both mints.
 fn quote(
     build: &mut Build<'_>,
     accounts: &ReadPositionV1,
@@ -52,10 +51,5 @@ fn quote(
     let least = |amount: u64| less_bps(amount, slippage_bps).ok_or(ProgramError::ArithmeticOverflow);
     let [token_a, token_b] = observed.tokens();
 
-    build.output(&least(amounts.a)?.to_le_bytes());
-    build.output(&least(amounts.b)?.to_le_bytes());
-    build.output(token_a.as_ref());
-    build.output(token_b.as_ref());
-
-    Ok(())
+    Ok(build.outputs(&QuoteOutputs { min_a: least(amounts.a)?, min_b: least(amounts.b)?, token_a, token_b })?)
 }

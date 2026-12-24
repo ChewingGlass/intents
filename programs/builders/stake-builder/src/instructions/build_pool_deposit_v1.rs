@@ -88,9 +88,13 @@ fn build_pool_deposit(
 
     stake_pool.deposit(build, accounts.owner.address(), amount)?;
 
-    build.output(head.pool_mint().as_ref());
+    Ok(build.outputs(&LiquidOutputs { liquid_mint: head.pool_mint() })?)
+}
 
-    Ok(())
+/// The outputs of `stake.liquid`.
+#[derive(AnchorSerialize)]
+struct LiquidOutputs {
+    liquid_mint: Address,
 }
 
 /// Whether the build runs the pool's epoch update. The build states its choice, so `execute`

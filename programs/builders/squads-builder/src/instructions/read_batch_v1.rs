@@ -32,9 +32,14 @@ pub(crate) fn handler(ctx: &mut Context<ReadBatchV1>, args: ReadBatchV1Args<'_>)
     finish(read_batch(&mut build, &ctx.accounts, args.transaction_index), build)
 }
 
-/// The number that the next added transaction takes, the number of the transaction that executes
-/// next, which is 0 when nothing is left, then the number of the first transaction that the member
-/// did not review.
+/// The outputs of `multisig.batch`. The next execution is 0 when nothing is left.
+#[derive(AnchorSerialize)]
+struct BatchOutputs {
+    next_number: u32,
+    next_execution: u32,
+    next_review: u32,
+}
+
 fn read_batch(build: &mut Build<'_>, accounts: &ReadBatchV1, transaction_index: u64) -> core::result::Result<(), Stop> {
     let data = accounts.batch.data()?;
     let batch = Batch::read(&data)?;
@@ -44,9 +49,11 @@ fn read_batch(build: &mut Build<'_>, accounts: &ReadBatchV1, transaction_index: 
     let review = accounts.review.data_created();
     let reviewed = review.map_or(Ok(0), |review| Reader::fields(&review).u32())?;
 
-    build.output(&batch.next_to_add()?.to_le_bytes());
-    build.output(&batch.next_to_execute().unwrap_or_default().to_le_bytes());
-    build.output(&reviewed.checked_add(1).ok_or(Refusal::BadAccount)?.to_le_bytes());
+    let outputs = BatchOutputs {
+        next_number: batch.next_to_add()?,
+        next_execution: batch.next_to_execute().unwrap_or_default(),
+        next_review: reviewed.checked_add(1).ok_or(Refusal::BadAccount)?,
+    };
 
-    Ok(())
+    Ok(build.outputs(&outputs)?)
 }

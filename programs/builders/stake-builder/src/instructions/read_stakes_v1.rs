@@ -59,6 +59,15 @@ struct Delegated {
     status: &'static str,
 }
 
+/// The outputs of `stake.list`.
+#[derive(AnchorSerialize)]
+struct ListOutputs {
+    accounts: Vec<Address>,
+    validators: Vec<[u8; 32]>,
+    amounts: Vec<u64>,
+    statuses: Vec<&'static str>,
+}
+
 fn read_stakes(build: &mut Build<'_>, owner: &Address) -> core::result::Result<(), Stop> {
     let seeds: Vec<_> = (0..SEED_COUNT).map(seed).collect();
     let addresses = seeds
@@ -71,16 +80,14 @@ fn read_stakes(build: &mut Build<'_>, owner: &Address) -> core::result::Result<(
     let epoch = Clock::get()?.epoch;
     let delegated: Vec<Delegated> = accounts.iter().filter_map(|account| delegated(account, epoch)).collect();
 
-    build.output_count(delegated.len())?;
-    delegated.iter().for_each(|stake| build.output(stake.account.as_ref()));
-    build.output_count(delegated.len())?;
-    delegated.iter().for_each(|stake| build.output(&stake.voter));
-    build.output_count(delegated.len())?;
-    delegated.iter().for_each(|stake| build.output(&stake.lamports.to_le_bytes()));
-    build.output_count(delegated.len())?;
-    delegated.iter().try_for_each(|stake| build.output_bytes(stake.status.as_bytes()))?;
+    let outputs = ListOutputs {
+        accounts: delegated.iter().map(|stake| stake.account).collect(),
+        validators: delegated.iter().map(|stake| stake.voter).collect(),
+        amounts: delegated.iter().map(|stake| stake.lamports).collect(),
+        statuses: delegated.iter().map(|stake| stake.status).collect(),
+    };
 
-    Ok(())
+    Ok(build.outputs(&outputs)?)
 }
 
 /// The delegation in `account`, or `None` for an address with no delegated stake account.

@@ -10,7 +10,7 @@ use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 
 use crate::batch::Batch;
-use crate::new_message::{CompactMessage, NewMessage};
+use crate::new_message::{ChecksOutputs, CompactMessage, NewMessage};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{NamedTransaction, Proposal, Settings, BATCH_ADD_TRANSACTION, DRAFT, INITIATE, SQUADS};
 
@@ -84,7 +84,9 @@ impl Addition<'_> {
             check_first_new_accounts(build, &batch)?;
         }
 
-        self.emit(build, &message)
+        self.emit(build, &message)?;
+
+        Ok(build.outputs(&ChecksOutputs { checks: &message.checks })?)
     }
 
     /// The batch and its proposal have the stated index, the proposal is a draft, and the member can

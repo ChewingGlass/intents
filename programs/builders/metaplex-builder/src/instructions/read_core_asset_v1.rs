@@ -43,20 +43,24 @@ pub(crate) fn handler(ctx: &mut Context<ReadCoreAssetV1>, args: ReadCoreAssetV1A
     finish(read_asset(&mut build, &data), build)
 }
 
+/// The outputs of `collectible.metadata`.
+#[derive(AnchorSerialize)]
+struct AssetOutputs<'a> {
+    owner: [u8; 32],
+    name: &'a str,
+    uri: &'a str,
+}
+
 fn read_asset(build: &mut Build<'_>, data: &[u8]) -> core::result::Result<(), Stop> {
-    let owner = data.get(OWNER).ok_or(Refusal::NotACoreAsset)?;
+    let owner = data.get(OWNER).and_then(|owner| owner.try_into().ok()).ok_or(Refusal::NotACoreAsset)?;
     let name_offset = match data.get(AUTHORITY_KIND_OFFSET) {
         Some(0) => NAME_AFTER_NO_ADDRESS,
         Some(1 | 2) => NAME_AFTER_ADDRESS,
         _ => return Err(Refusal::NotACoreAsset.into()),
     };
     let name_and_uri = data.get(name_offset..).and_then(borsh_texts::<2>).ok_or(Refusal::NotACoreAsset)?;
+    let [name, uri] = name_and_uri.texts;
+    let text = |bytes| utf8_text(bytes).map_err(|_| Refusal::NotACoreAsset);
 
-    build.output(owner);
-    for text in name_and_uri.texts {
-        let text = utf8_text(text).map_err(|_| Refusal::NotACoreAsset)?;
-        build.output_bytes(text.as_bytes())?;
-    }
-
-    Ok(())
+    Ok(build.outputs(&AssetOutputs { owner, name: text(name)?, uri: text(uri)? })?)
 }

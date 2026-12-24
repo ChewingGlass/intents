@@ -27,6 +27,12 @@ pub struct ReadBatchPartV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
+/// The outputs of `multisig.batch.part`.
+#[derive(AnchorSerialize)]
+struct PartOutputs<'a> {
+    executes: Vec<&'a [u8]>,
+}
+
 pub(crate) fn handler(ctx: &mut Context<ReadBatchPartV1>, args: ReadBatchPartV1Args<'_>) -> Result<()> {
     let mut build = Build::from_context(ctx, args.bumps)?;
 
@@ -46,11 +52,7 @@ fn read_batch_part(
     let transactions = batch.transactions(build, args.first..=args.last)?;
     let messages = transactions.iter().map(BatchTransaction::message).collect::<core::result::Result<Vec<_>, _>>()?;
     let forms = StoredForm::read_all(build, &messages, &batch.vault()?)?;
-    let executes: Vec<&[u8]> =
-        forms.iter().map(|form| form.execute.as_ref().map_or(&[][..], |execute| execute.data)).collect();
+    let executes = forms.iter().map(|form| form.execute.as_ref().map_or(&[][..], |execute| execute.data)).collect();
 
-    build.output_count(executes.len())?;
-    executes.iter().try_for_each(|execute| build.output_bytes(execute))?;
-
-    Ok(())
+    Ok(build.outputs(&PartOutputs { executes })?)
 }

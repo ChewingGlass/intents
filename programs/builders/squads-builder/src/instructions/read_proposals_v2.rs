@@ -82,7 +82,6 @@ fn read_proposals(
     let data = multisig.data()?;
     let settings = Settings::read(&data)?;
     let first = settings.transaction_index.saturating_sub(PROPOSAL_WINDOW).saturating_add(1);
-    build.output(&first.to_le_bytes());
 
     let indexes: Vec<u64> = (first..=settings.transaction_index).collect();
     let addresses = indexes
@@ -100,7 +99,60 @@ fn read_proposals(
         .filter_map(|(index, [proposal, transaction])| open_proposal(*index, proposal, transaction, stale_index))
         .collect::<Vec<_>>();
 
-    write_outputs(build, &open, &settings, clock)
+    let approvals = Votes::of(&open, |proposal| &proposal.approved)?;
+    let rejections = Votes::of(&open, |proposal| &proposal.rejected)?;
+    let cancellations = Votes::of(&open, |proposal| &proposal.cancelled)?;
+
+    let outputs = ProposalsOutputs {
+        first_index: first,
+        indexes: open.iter().map(|proposal| proposal.index).collect(),
+        statuses: open.iter().map(|proposal| proposal.status).collect(),
+        approval_counts: approvals.counts,
+        approvers: approvals.voters,
+        transactions: open.iter().map(|proposal| proposal.transaction).collect(),
+        changes: open.iter().map(|proposal| proposal.change.as_str()).collect(),
+        rejection_counts: rejections.counts,
+        rejecters: rejections.voters,
+        cancellation_counts: cancellations.counts,
+        cancellers: cancellations.voters,
+        executable: open.iter().map(|proposal| proposal.is_executable(&settings, clock)).collect(),
+    };
+
+    Ok(build.outputs(&outputs)?)
+}
+
+/// The outputs of `multisig.proposals`.
+#[derive(AnchorSerialize)]
+struct ProposalsOutputs<'a> {
+    first_index: u64,
+    indexes: Vec<u64>,
+    statuses: Vec<&'static str>,
+    approval_counts: Vec<u16>,
+    approvers: Vec<&'a [u8; 32]>,
+    transactions: Vec<Address>,
+    changes: Vec<&'a str>,
+    rejection_counts: Vec<u16>,
+    rejecters: Vec<&'a [u8; 32]>,
+    cancellation_counts: Vec<u16>,
+    cancellers: Vec<&'a [u8; 32]>,
+    executable: Vec<bool>,
+}
+
+/// One kind of vote: each proposal's count of voters, then the voters of every proposal in order.
+struct Votes<'a> {
+    counts: Vec<u16>,
+    voters: Vec<&'a [u8; 32]>,
+}
+
+impl<'a> Votes<'a> {
+    fn of(open: &'a [Open], voters: fn(&Open) -> &[[u8; 32]]) -> core::result::Result<Self, Refusal> {
+        let counts = open
+            .iter()
+            .map(|proposal| u16::try_from(voters(proposal).len()).map_err(|_| Refusal::BadAccount))
+            .collect::<core::result::Result<_, _>>()?;
+
+        Ok(Self { counts, voters: open.iter().flat_map(voters).collect() })
+    }
 }
 
 /// The proposal and the transaction at `index`, in that order.
@@ -155,53 +207,4 @@ fn change_words(transaction: &AccountView) -> String {
         || UNREAD_TRANSACTION.into(),
         |config| ConfigTransaction::read(&config).map_or_else(|_| UNREAD_CHANGE.into(), |stored| stored.change),
     )
-}
-
-/// The outputs after the first index, in the interface's order.
-fn write_outputs(
-    build: &mut Build<'_>,
-    open: &[Open],
-    settings: &Settings<'_>,
-    clock: &Clock,
-) -> core::result::Result<(), Stop> {
-    build.output_count(open.len())?;
-    open.iter().for_each(|proposal| build.output(&proposal.index.to_le_bytes()));
-
-    build.output_count(open.len())?;
-    open.iter().try_for_each(|proposal| build.output_bytes(proposal.status.as_bytes()))?;
-
-    write_voters(build, open, |proposal| &proposal.approved)?;
-
-    build.output_count(open.len())?;
-    open.iter().for_each(|proposal| build.output(proposal.transaction.as_ref()));
-
-    build.output_count(open.len())?;
-    open.iter().try_for_each(|proposal| build.output_bytes(proposal.change.as_bytes()))?;
-
-    write_voters(build, open, |proposal| &proposal.rejected)?;
-    write_voters(build, open, |proposal| &proposal.cancelled)?;
-
-    build.output_count(open.len())?;
-    open.iter().for_each(|proposal| build.output(&[u8::from(proposal.is_executable(settings, clock))]));
-
-    Ok(())
-}
-
-/// Two outputs for one kind of vote: each proposal's count of voters, then the voters of every
-/// proposal in order.
-fn write_voters(
-    build: &mut Build<'_>,
-    open: &[Open],
-    voters: fn(&Open) -> &[[u8; 32]],
-) -> core::result::Result<(), Stop> {
-    build.output_count(open.len())?;
-    for proposal in open {
-        let count = u16::try_from(voters(proposal).len()).map_err(|_| Refusal::BadAccount)?;
-        build.output(&count.to_le_bytes());
-    }
-
-    build.output_count(open.iter().map(|proposal| voters(proposal).len()).sum())?;
-    open.iter().flat_map(voters).for_each(|voter| build.output(voter));
-
-    Ok(())
 }

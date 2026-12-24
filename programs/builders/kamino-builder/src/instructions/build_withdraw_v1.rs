@@ -19,7 +19,7 @@ use solana_instruction_2::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
 
 use crate::instructions::BuildVaultV1;
-use crate::kamino::{self, address, pubkey};
+use crate::kamino::{self, address, pubkey, ShareMintOutputs};
 use crate::legs::{self, Leg, Withdrawable};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::reserve;
@@ -77,9 +77,7 @@ fn build_withdrawal(
         kamino::push(build, &leg_accounts.instruction(leg)?)?;
     }
 
-    build.output(state.shares_mint.as_ref());
-
-    Ok(())
+    Ok(build.outputs(&ShareMintOutputs { share_mint: address(&state.shares_mint) })?)
 }
 
 fn precondition(state: &VaultState, accounts: &BuildVaultV1, shares: u64) -> Result<Option<Refusal>> {

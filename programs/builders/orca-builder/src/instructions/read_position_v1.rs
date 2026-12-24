@@ -32,8 +32,23 @@ pub(crate) fn handler(ctx: &mut Context<ReadPositionV1>, args: ReadPositionV1Arg
     finish(read_position(&mut build, &ctx.accounts), build)
 }
 
-/// The outputs, in the interface's order: the amounts and the prices of the range as `u64`, whether
-/// the price is in the range, both mints, the position mint, the pool, the liquidity, and the fees.
+/// The outputs of `liquidity.position`.
+#[derive(AnchorSerialize)]
+struct PositionOutputs {
+    amount_a: u64,
+    amount_b: u64,
+    lower_price: u64,
+    upper_price: u64,
+    in_range: bool,
+    token_a: Address,
+    token_b: Address,
+    token: Address,
+    pool: Address,
+    liquidity: u128,
+    fees_a: u64,
+    fees_b: u64,
+}
+
 fn read_position(build: &mut Build<'_>, accounts: &ReadPositionV1) -> core::result::Result<(), Stop> {
     let observed = observe(build, accounts)?;
     let ticked = tick(build, &observed)?;
@@ -44,21 +59,22 @@ fn read_position(build: &mut Build<'_>, accounts: &ReadPositionV1) -> core::resu
     let price_at = |tick: i32| sqrt_price_at_tick(tick).map(|sqrt_price| Price::at(sqrt_price, ticked.decimals_a));
     let lower_price = price_at(range.lower).ok_or(ProgramError::InvalidAccountData)?;
     let upper_price = price_at(range.upper).ok_or(ProgramError::InvalidAccountData)?;
-    let in_range = standing(observed.price().tick_current, range) == Standing::Inside;
     let [token_a, token_b] = observed.tokens();
 
-    build.output(&amounts.a.to_le_bytes());
-    build.output(&amounts.b.to_le_bytes());
-    build.output(&lower_price.to_le_bytes());
-    build.output(&upper_price.to_le_bytes());
-    build.output(&[u8::from(in_range)]);
-    build.output(token_a.as_ref());
-    build.output(token_b.as_ref());
-    build.output(accounts.position.address().as_ref());
-    build.output(observed.position.whirlpool().as_ref());
-    build.output(&observed.position.liquidity().to_le_bytes());
-    build.output(&ticked.fees.a.to_le_bytes());
-    build.output(&ticked.fees.b.to_le_bytes());
+    let outputs = PositionOutputs {
+        amount_a: amounts.a,
+        amount_b: amounts.b,
+        lower_price,
+        upper_price,
+        in_range: standing(observed.price().tick_current, range) == Standing::Inside,
+        token_a,
+        token_b,
+        token: *accounts.position.address(),
+        pool: observed.position.whirlpool(),
+        liquidity: observed.position.liquidity(),
+        fees_a: ticked.fees.a,
+        fees_b: ticked.fees.b,
+    };
 
-    Ok(())
+    Ok(build.outputs(&outputs)?)
 }

@@ -5,7 +5,7 @@
 use anchor_lang::prelude::*;
 use intents_builder::account::{Loaded, ProgramAccount};
 use intents_builder::programs::TOKEN;
-use intents_builder::text::borsh_texts;
+use intents_builder::text::{borsh_texts, TokenMetadataOutputs};
 use intents_builder::token::Mint;
 use intents_builder::Build;
 
@@ -61,12 +61,9 @@ pub(crate) fn handler(ctx: &mut Context<ReadTokenMetadataV1>, args: ReadTokenMet
     let master_edition = edition.is_some_and(|data| data.first().is_some_and(|key| MASTER_EDITION_KEYS.contains(key)));
     let collectible = master_edition && decimals == 0 && supply == 1;
 
-    for text in name_symbol_uri {
-        let text = utf8_text(text).map_err(|_| ProgramError::InvalidAccountData)?;
-        build.output_bytes(text.as_bytes())?;
-    }
-
-    build.output(&[u8::from(collectible)]);
+    let [name, symbol, uri] = name_symbol_uri;
+    let text = |bytes| utf8_text(bytes).map_err(|_| ProgramError::InvalidAccountData);
+    build.outputs(&TokenMetadataOutputs { name: text(name)?, symbol: text(symbol)?, uri: text(uri)?, collectible })?;
 
     Ok(build.finish()?)
 }

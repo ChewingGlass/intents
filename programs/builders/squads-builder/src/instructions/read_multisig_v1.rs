@@ -25,8 +25,18 @@ pub(crate) fn handler(ctx: &mut Context<ReadMultisigV1>, args: ReadMultisigV1Arg
     finish(read_multisig(&mut build, &ctx.accounts.multisig), build)
 }
 
-/// The outputs in the interface's order: the members, their permissions, the threshold, the time
-/// lock, the config authority, the next transaction index, and vault 0.
+/// The outputs of `multisig.state`. The vault is vault 0.
+#[derive(AnchorSerialize)]
+struct StateOutputs<'a> {
+    members: Vec<&'a [u8; 32]>,
+    permissions: Vec<u8>,
+    threshold: u16,
+    time_lock: u32,
+    config_authority: &'a [u8; 32],
+    next_transaction_index: u64,
+    vault: Address,
+}
+
 fn read_multisig(build: &mut Build<'_>, multisig: &Loaded<Settings<'_>>) -> core::result::Result<(), Stop> {
     let data = multisig.data()?;
     let settings = Settings::read(&data)?;
@@ -34,16 +44,25 @@ fn read_multisig(build: &mut Build<'_>, multisig: &Loaded<Settings<'_>>) -> core
     let vault_seeds: [&[u8]; 4] = [SEED_PREFIX, multisig.address().as_ref(), SEED_VAULT, &[0]];
     let vault = build.program_address(&vault_seeds, &SQUADS)?;
 
-    build.output_count(settings.members.len())?;
-    settings.members.iter().for_each(|member| build.output(member.split_at(32).0));
-    build.output_count(settings.members.len())?;
-    settings.members.iter().for_each(|member| build.output(member.split_at(32).1));
+    let (members, permissions) = settings
+        .members
+        .iter()
+        .map(|member| {
+            let [key @ .., permissions] = member;
 
-    build.output(&settings.threshold.to_le_bytes());
-    build.output(&settings.time_lock.to_le_bytes());
-    build.output(settings.config_authority);
-    build.output(&next_index.to_le_bytes());
-    build.output(vault.as_ref());
+            (key, *permissions)
+        })
+        .unzip();
 
-    Ok(())
+    let outputs = StateOutputs {
+        members,
+        permissions,
+        threshold: settings.threshold,
+        time_lock: settings.time_lock,
+        config_authority: settings.config_authority,
+        next_transaction_index: next_index,
+        vault,
+    };
+
+    Ok(build.outputs(&outputs)?)
 }

@@ -242,7 +242,8 @@ impl<'a> Build<'a> {
         serialize_into(&mut self.outputs, outputs, BORSH_CONFIG).map_err(|_| BuildError::TooLarge)
     }
 
-    /// Adds to the interface's outputs, which the builder writes in order, in borsh.
+    /// Adds borsh bytes to the outputs. [`Build::outputs`] writes them from a type, which holds their
+    /// order.
     pub fn output(&mut self, bytes: &[u8]) {
         self.outputs.extend_from_slice(bytes);
     }

@@ -6,7 +6,7 @@ use anchor_lang::prelude::*;
 use intents_builder::Build;
 
 use crate::instructions::ReadPositionV1;
-use crate::observed::{observe, tick};
+use crate::observed::{observe, tick, QuoteOutputs};
 use crate::refusal::{finish, Stop};
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -20,17 +20,12 @@ pub(crate) fn handler(ctx: &mut Context<ReadPositionV1>, args: QuoteCollectFeesV
     finish(quote(&mut build, &ctx.accounts), build)
 }
 
-/// The outputs are the fees of A and B, then both mints.
+/// The least amounts are the fees.
 fn quote(build: &mut Build<'_>, accounts: &ReadPositionV1) -> core::result::Result<(), Stop> {
     let observed = observe(build, accounts)?;
     let ticked = tick(build, &observed)?;
 
     let [token_a, token_b] = observed.tokens();
 
-    build.output(&ticked.fees.a.to_le_bytes());
-    build.output(&ticked.fees.b.to_le_bytes());
-    build.output(token_a.as_ref());
-    build.output(token_b.as_ref());
-
-    Ok(())
+    Ok(build.outputs(&QuoteOutputs { min_a: ticked.fees.a, min_b: ticked.fees.b, token_a, token_b })?)
 }

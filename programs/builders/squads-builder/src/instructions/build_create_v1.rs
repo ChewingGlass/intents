@@ -47,6 +47,12 @@ pub struct BuildCreateV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
+/// The outputs of `multisig.create`.
+#[derive(AnchorSerialize)]
+struct CreateOutputs {
+    multisig: Address,
+}
+
 pub(crate) fn handler(ctx: &mut Context<BuildCreateV1>, args: BuildCreateV1Args<'_>) -> Result<()> {
     let mut build = Build::from_context(ctx, args.bumps)?;
 
@@ -75,9 +81,8 @@ fn build_create(
     ];
 
     build.instruction(&SQUADS, &metas, &data)?;
-    build.output(multisig.as_ref());
 
-    Ok(())
+    Ok(build.outputs(&CreateOutputs { multisig })?)
 }
 
 /// The treasury of a program config that charges no creation fee.

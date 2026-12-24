@@ -45,6 +45,12 @@ pub struct BuildDelegateV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
+/// The outputs of `stake.delegate`.
+#[derive(AnchorSerialize)]
+struct DelegateOutputs {
+    stake_account: Address,
+}
+
 pub(crate) fn handler(ctx: &mut Context<BuildDelegateV1>, args: BuildDelegateV1Args<'_>) -> Result<()> {
     let mut build = Build::from_context(ctx, args.bumps)?;
 
@@ -67,9 +73,7 @@ fn build_delegate(build: &mut Build<'_>, accounts: &BuildDelegateV1, amount: u64
     build.instruction(&STAKE_PROGRAM, &initialize, &initialize_data(owner))?;
     build.instruction(&STAKE_PROGRAM, &delegate, &STAKE_DELEGATE.to_le_bytes())?;
 
-    build.output(stake.as_ref());
-
-    Ok(())
+    Ok(build.outputs(&DelegateOutputs { stake_account: stake })?)
 }
 
 /// The first seed whose address holds no account. The build asks for the addresses of each round

@@ -106,8 +106,8 @@ pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> c
     let [encoding, compression, format] =
         *metadata.get(ENCODING).and_then(|bytes| bytes.first_chunk::<3>()).ok_or(Refusal::NotMetadata)?;
 
-    build.output_bytes(&solana_sha256_hasher::hashv(&[idl]).to_bytes())?;
-    build.output_bytes(describe(encoding, compression, format).as_bytes())?;
+    let idl_hash = solana_sha256_hasher::hashv(&[idl]).to_bytes();
+    build.outputs(&SetIdlOutputs { idl_hash: &idl_hash, format: &describe(encoding, compression, format) })?;
 
     let metas = [
         Meta::writable(accounts.metadata.address()),
@@ -119,6 +119,13 @@ pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> c
     let data = [SET_DATA, encoding, compression, format, DIRECT];
 
     Ok(build.instruction(&PROGRAM_METADATA, &metas, &data)?)
+}
+
+/// The outputs of `program.setIdl`.
+#[derive(AnchorSerialize)]
+struct SetIdlOutputs<'a> {
+    idl_hash: &'a [u8],
+    format: &'a str,
 }
 
 fn upgrades(accounts: &SetIdlAccounts<'_>) -> bool {
