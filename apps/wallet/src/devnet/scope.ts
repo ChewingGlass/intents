@@ -37,7 +37,8 @@ const WORD = 32;
 
 export type ScopeLock = "editable" | "narrowOnly" | "frozen";
 
-const LOCKS: readonly ScopeLock[] = ["editable", "narrowOnly", "frozen"];
+/// The locks in the order of the registry's lock byte, the loosest first.
+export const SCOPE_LOCKS: readonly ScopeLock[] = ["editable", "narrowOnly", "frozen"];
 
 export const SCOPE_LOCK_LABEL: Record<ScopeLock, string> = {
   editable: "Editable",
@@ -84,7 +85,7 @@ function malformed(): never {
 export function parseScope(address: string, { owner, data: bytes }: PageAccount): ScopeView {
   const view = dataView(bytes);
   const entryCount = bytes.length < HEADER_LENGTH ? 0 : view.getUint32(ENTRY_COUNT_OFFSET, true);
-  const lock = LOCKS[bytes[ACCOUNT_PREFIX + 1] ?? LOCKS.length];
+  const lock = SCOPE_LOCKS[bytes[ACCOUNT_PREFIX + 1] ?? SCOPE_LOCKS.length];
   const guardCount = bytes[GUARD_COUNT_OFFSET] ?? 0;
   if (
     owner !== REGISTRY ||

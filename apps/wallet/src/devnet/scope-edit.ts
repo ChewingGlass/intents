@@ -5,7 +5,7 @@ import type { IntentRequest } from "@intents/command/fill/prepare";
 
 import { fail } from "@/devnet/errors";
 import { type Planned, planIntents, run, signPlanned } from "@/devnet/intent";
-import { SCOPE_LOCK_LABEL, type ScopeLock, type ScopeView } from "@/devnet/scope";
+import { SCOPE_LOCK_LABEL, SCOPE_LOCKS, type ScopeLock, type ScopeView } from "@/devnet/scope";
 import type { DelayedEdit } from "@/devnet/scope-change";
 import { narrowProblem } from "@/devnet/scope-lockout";
 import type { Session } from "@/devnet/session";
@@ -23,182 +23,151 @@ export interface ScopeAction {
   edits: readonly ScopeEdit[];
 }
 
-/// The order that one text runs its edits in. An added rule exists before a removal can empty the
-/// scope, the lock tightens after the changes that it would refuse, and the authority changes last
-/// because the old authority cannot sign after it.
-const EDIT_ORDER: readonly ScopeEdit["kind"][] = [
-  "cancelChange",
-  "widen",
-  "setMaxMessageAge",
-  "follow",
-  "removeGuard",
-  "narrow",
-  "setLock",
-  "setAuthority",
-];
+type EditKind = ScopeEdit["kind"];
+type EditsByKind = { [E in ScopeEdit as E["kind"]]: E };
+type EditOf<K extends EditKind> = EditsByKind[K];
 
-/// The inputs of the `chewing.glass/scope.*` interface that each edit runs. A widening's entries are
-/// rules, each one optionally followed by ` where <input> <op> <value>` limits.
-function changeOf(edit: ScopeEdit): { name: string; inputs: Record<string, unknown> } {
-  switch (edit.kind) {
-    case "widen":
-      return { name: "scope.widen", inputs: { entries: edit.add } };
-    case "narrow":
-      return { name: "scope.narrow", inputs: { remove: edit.remove } };
-    case "setLock":
-      return { name: "scope.setLock", inputs: { lock: edit.lock } };
-    case "setMaxMessageAge":
-      return { name: "scope.setMaxMessageAge", inputs: { seconds: String(edit.seconds) } };
-    case "cancelChange":
-      return { name: "scope.cancelChange", inputs: {} };
-    case "removeGuard":
-      return { name: "scope.removeGuard", inputs: { program: edit.program } };
-    case "follow":
-      return {
-        name: "scope.follow",
-        inputs: edit.follows === null ? {} : { follows: edit.follows },
-      };
-    case "setAuthority":
-      return { name: "scope.setAuthority", inputs: { newAuthority: edit.authority } };
-    default:
-      return edit satisfies never;
-  }
+/// What one kind of edit means. A new kind of edit needs one row, and the compiler refuses a table
+/// with a missing row. The rows are in the order that one text runs its edits in: an added rule
+/// exists before a removal can empty the scope, the lock tightens after the changes that it would
+/// refuse, and the authority changes last because the old authority cannot sign after it.
+interface EditRow<K extends EditKind> {
+  /// The inputs of the `chewing.glass/scope.<kind>` interface that the edit runs. A widening's
+  /// entries are rules, each one optionally followed by ` where <input> <op> <value>` limits.
+  inputs(edit: EditOf<K>): Record<string, unknown>;
+  describe(edit: EditOf<K>): string;
+  /// The loosest lock that still lets the authority run the edit. The lock does not judge the age
+  /// here, because the registry compares it with the stored value.
+  loosestLock: ScopeLock;
+  /// The edit when it waits for the scope's delay, or `null`.
+  delayed(edit: EditOf<K>, scope: Pick<CurrentScope, "maximumAge">): DelayedEdit | null;
+  /// What the owner must know before the edit, because no later text can undo it, or `null`.
+  warning(edit: EditOf<K>): string | null;
+  /// The edits of this kind that one text holds, joined into the edits that it runs.
+  compose(edits: readonly EditOf<K>[]): EditOf<K>[];
 }
 
+const lastOnly = <E>(edits: readonly E[]): E[] => edits.slice(-1);
+
+const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
+  cancelChange: {
+    inputs: () => ({}),
+    describe: () => "Cancel the change that waits for the delay.",
+    loosestLock: "frozen",
+    delayed: () => null,
+    warning: () => null,
+    compose: lastOnly,
+  },
+  widen: {
+    inputs: (edit) => ({ entries: edit.add }),
+    describe: (edit) => `Add ${edit.add.join(", ")}.`,
+    loosestLock: "editable",
+    delayed: (edit) => edit,
+    warning: () => null,
+    compose: (edits) => [{ kind: "widen", add: edits.flatMap((edit) => edit.add) }],
+  },
+  setMaxMessageAge: {
+    inputs: (edit) => ({ seconds: String(edit.seconds) }),
+    describe: (edit) => `Allow a signed text to stay valid for ${edit.seconds} seconds at most.`,
+    loosestLock: "narrowOnly",
+    delayed: (edit, { maximumAge }) => (edit.seconds > maximumAge ? edit : null),
+    warning: () => null,
+    compose: lastOnly,
+  },
+  follow: {
+    inputs: (edit) => (edit.follows === null ? {} : { follows: edit.follows }),
+    describe: (edit) =>
+      edit.follows === null ? "Stop following another scope." : `Follow the scope ${edit.follows}.`,
+    loosestLock: "editable",
+    delayed: (edit) => edit,
+    warning: (edit) =>
+      edit.follows === null
+        ? null
+        : "The bunker then runs only what the followed scope allows. It can stop following only if that scope allows chewing.glass/scope.follow.",
+    compose: lastOnly,
+  },
+  removeGuard: {
+    inputs: (edit) => ({ program: edit.program }),
+    describe: (edit) => `Remove the guard ${edit.program}.`,
+    loosestLock: "editable",
+    delayed: (edit) => edit,
+    warning: () => null,
+    compose: (edits) => [...edits],
+  },
+  narrow: {
+    inputs: (edit) => ({ remove: edit.remove }),
+    describe: (edit) => `Remove ${edit.remove.join(", ")}.`,
+    loosestLock: "narrowOnly",
+    delayed: () => null,
+    warning: () => null,
+    compose: (edits) => [{ kind: "narrow", remove: edits.flatMap((edit) => edit.remove) }],
+  },
+  setLock: {
+    inputs: (edit) => ({ lock: edit.lock }),
+    describe: (edit) => `Set the lock to ${SCOPE_LOCK_LABEL[edit.lock]}.`,
+    loosestLock: "narrowOnly",
+    delayed: () => null,
+    warning: (edit) =>
+      edit.lock === "frozen"
+        ? "A frozen scope never changes again. Only its authority can still move."
+        : "A lock only gets tighter. Nobody can make this scope editable again.",
+    compose: lastOnly,
+  },
+  setAuthority: {
+    inputs: (edit) => ({ newAuthority: edit.authority }),
+    describe: (edit) => `Give the scope to ${edit.authority}.`,
+    loosestLock: "frozen",
+    delayed: (edit) => edit,
+    warning: () => "The bunker cannot change this scope again. Only the new authority can.",
+    compose: lastOnly,
+  },
+};
+
+const EDIT_KINDS = Object.keys(EDIT_ROWS) as EditKind[];
+
+/// The row of `kind`, which takes the edits of any kind. A caller passes it the edits of `kind`.
+const rowOfKind = (kind: EditKind): EditRow<EditKind> => EDIT_ROWS[kind];
+
+const rowOf = (edit: ScopeEdit): EditRow<EditKind> => rowOfKind(edit.kind);
+
 export function intentOf(session: Session, scope: string, edit: ScopeEdit): IntentRequest {
-  const { name, inputs } = changeOf(edit);
+  const name = `scope.${edit.kind}`;
 
   return {
     interface: `chewing.glass/${name}@^1`,
     implementation: `chewing.glass/intents.${name}@^1`,
-    inputs: { scope, authority: session.wallet.vault, ...inputs },
+    inputs: { scope, authority: session.wallet.vault, ...rowOf(edit).inputs(edit) },
   };
 }
 
 /// The edits with the entries of widenings and of narrowings joined, each guard removal, and the
-/// last value of each single-valued edit, in the order that `EDIT_ORDER` gives.
+/// last value of each single-valued edit, in the order of the rows.
 export function composedEdits(edits: readonly ScopeEdit[]): ScopeEdit[] {
-  return EDIT_ORDER.flatMap((kind): ScopeEdit[] => {
+  return EDIT_KINDS.flatMap((kind): ScopeEdit[] => {
     const same = edits.filter((edit) => edit.kind === kind);
-    const last = same.at(-1);
-    if (last === undefined) return [];
 
-    switch (last.kind) {
-      case "widen":
-        return [
-          { kind: "widen", add: same.flatMap((edit) => (edit.kind === "widen" ? edit.add : [])) },
-        ];
-      case "narrow":
-        return [
-          {
-            kind: "narrow",
-            remove: same.flatMap((edit) => (edit.kind === "narrow" ? edit.remove : [])),
-          },
-        ];
-      case "removeGuard":
-        return same;
-      case "cancelChange":
-      case "setLock":
-      case "setMaxMessageAge":
-      case "follow":
-      case "setAuthority":
-        return [last];
-      default:
-        return last satisfies never;
-    }
+    return same.length === 0 ? [] : rowOfKind(kind).compose(same);
   });
 }
 
-export function describeEdit(edit: ScopeEdit): string {
-  switch (edit.kind) {
-    case "widen":
-      return `Add ${edit.add.join(", ")}.`;
-    case "narrow":
-      return `Remove ${edit.remove.join(", ")}.`;
-    case "setLock":
-      return `Set the lock to ${SCOPE_LOCK_LABEL[edit.lock]}.`;
-    case "setMaxMessageAge":
-      return `Allow a signed text to stay valid for ${edit.seconds} seconds at most.`;
-    case "cancelChange":
-      return "Cancel the change that waits for the delay.";
-    case "removeGuard":
-      return `Remove the guard ${edit.program}.`;
-    case "follow":
-      return edit.follows === null
-        ? "Stop following another scope."
-        : `Follow the scope ${edit.follows}.`;
-    case "setAuthority":
-      return `Give the scope to ${edit.authority}.`;
-    default:
-      return edit satisfies never;
-  }
-}
+export const describeEdit = (edit: ScopeEdit): string => rowOf(edit).describe(edit);
 
-/// Whether the lock lets the authority run `edit`. `narrowOnly` refuses a widening, a removed guard
-/// and a change of the followed scope, and `frozen` refuses every change but a new authority. The
-/// lock does not judge the age here, because the registry compares it with the stored value.
-export function lockPermits(lock: ScopeLock, edit: ScopeEdit): boolean {
-  if (edit.kind === "cancelChange") return true;
+/// What the owner must know before `edit`, because no later text can undo it, or `null`.
+export const editWarning = (edit: ScopeEdit): string | null => rowOf(edit).warning(edit);
 
-  switch (lock) {
-    case "editable":
-      return true;
-    case "narrowOnly":
-      return edit.kind !== "widen" && edit.kind !== "removeGuard" && edit.kind !== "follow";
-    case "frozen":
-      return edit.kind === "setAuthority";
-    default:
-      return lock satisfies never;
-  }
-}
+/// Whether the lock lets the authority run an edit of `kind`. `narrowOnly` refuses a widening, a
+/// removed guard and a change of the followed scope, and `frozen` refuses every change but a new
+/// authority.
+export const lockPermits = (lock: ScopeLock, kind: EditKind): boolean =>
+  SCOPE_LOCKS.indexOf(lock) <= SCOPE_LOCKS.indexOf(EDIT_ROWS[kind].loosestLock);
 
 /// The edit when it waits for the scope's delay, or `null`. A new maximum age waits only when it is
 /// higher.
 export function delayedEdit(
   edit: ScopeEdit,
-  { maximumAge, loosenDelayHours }: Pick<CurrentScope, "maximumAge" | "loosenDelayHours">
+  scope: Pick<CurrentScope, "maximumAge" | "loosenDelayHours">
 ): DelayedEdit | null {
-  if (loosenDelayHours === 0) return null;
-
-  switch (edit.kind) {
-    case "widen":
-    case "removeGuard":
-    case "follow":
-    case "setAuthority":
-      return edit;
-    case "setMaxMessageAge":
-      return edit.seconds > maximumAge ? edit : null;
-    case "narrow":
-    case "setLock":
-    case "cancelChange":
-      return null;
-    default:
-      return edit satisfies never;
-  }
-}
-
-/// What the owner must know before `edit`, because no later text can undo it, or `null`.
-export function editWarning(edit: ScopeEdit): string | null {
-  switch (edit.kind) {
-    case "setLock":
-      return edit.lock === "frozen"
-        ? "A frozen scope never changes again. Only its authority can still move."
-        : "A lock only gets tighter. Nobody can make this scope editable again.";
-    case "follow":
-      return edit.follows === null
-        ? null
-        : "The bunker then runs only what the followed scope allows. It can stop following only if that scope allows chewing.glass/scope.follow.";
-    case "setAuthority":
-      return "The bunker cannot change this scope again. Only the new authority can.";
-    case "widen":
-    case "narrow":
-    case "setMaxMessageAge":
-    case "removeGuard":
-    case "cancelChange":
-      return null;
-    default:
-      return edit satisfies never;
-  }
+  return scope.loosenDelayHours === 0 ? null : rowOf(edit).delayed(edit, scope);
 }
 
 /// The intents of `action`, which the owner signs as one text.
@@ -233,8 +202,7 @@ export interface ScopeDraft {
   seconds: string;
   /// The programs of the guards to remove.
   removeGuards: readonly string[];
-  follows: "keep" | "stop" | "set";
-  followedScope: string;
+  follow: { kind: "keep" } | { kind: "stop" } | { kind: "set"; scope: string };
   /// The new authority, or empty to keep it.
   authority: string;
 }
@@ -245,8 +213,7 @@ export const EMPTY_DRAFT: ScopeDraft = {
   lock: "keep",
   seconds: "",
   removeGuards: [],
-  follows: "keep",
-  followedScope: "",
+  follow: { kind: "keep" },
   authority: "",
 };
 
@@ -298,7 +265,8 @@ function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope): strin
   const raisesAge = (edit: ScopeEdit) =>
     edit.kind === "setMaxMessageAge" && edit.seconds > current.maximumAge;
   const forbidden = edits.find(
-    (edit) => !lockPermits(current.lock, edit) || (current.lock === "narrowOnly" && raisesAge(edit))
+    (edit) =>
+      !lockPermits(current.lock, edit.kind) || (current.lock === "narrowOnly" && raisesAge(edit))
   );
   if (forbidden !== undefined)
     return `The lock is ${SCOPE_LOCK_LABEL[current.lock]}, so it refuses this: ${describeEdit(forbidden)}`;
@@ -354,21 +322,22 @@ export function draftEdits(draft: ScopeDraft, current: CurrentScope): DraftedEdi
 
 /// The change of the followed scope that the draft states, if it differs from `follows`.
 function followEdits(draft: ScopeDraft, follows: string | null): DraftedEdits {
-  const scope = draft.followedScope.trim();
-  switch (draft.follows) {
+  switch (draft.follow.kind) {
     case "keep":
       return NO_EDITS;
     case "stop":
       return follows === null
         ? NO_EDITS
         : { edits: [{ kind: "follow", follows: null }], problem: null };
-    case "set":
+    case "set": {
+      const scope = draft.follow.scope.trim();
       if (scope === "") return refused("Name the scope to follow.");
 
       return scope === follows
         ? NO_EDITS
         : { edits: [{ kind: "follow", follows: scope }], problem: null };
+    }
     default:
-      return draft.follows satisfies never;
+      return draft.follow satisfies never;
   }
 }

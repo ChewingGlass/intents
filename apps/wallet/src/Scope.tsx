@@ -11,13 +11,7 @@ import { Radio } from "@solana/ui/radio";
 import { RadioGroup } from "@solana/ui/radio-group";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import {
-  SCOPE_LOCK_LABEL,
-  type ScopeLock,
-  type ScopeView,
-  scopeKey,
-  useScope,
-} from "@/devnet/scope";
+import { SCOPE_LOCK_LABEL, SCOPE_LOCKS, type ScopeView, scopeKey, useScope } from "@/devnet/scope";
 import { type DelayedEdit, pendingChangeKey, rememberDelayedEdit } from "@/devnet/scope-change";
 import {
   AGE_BOUNDS_COPY,
@@ -47,8 +41,6 @@ import { TextReview } from "./TextReview";
 import { TransactionFailure } from "./TransactionFailure";
 
 const hours = (count: number) => (count === 1 ? "1 hour" : `${count} hours`);
-
-const LOCKS: readonly ScopeLock[] = ["editable", "narrowOnly", "frozen"];
 
 /// The account's scope: the rules that its intents must match, the lock on changing them, the
 /// guards and the scope that it follows. Each action is one text that the owner reviews and signs.
@@ -228,7 +220,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
             id="scope-entry"
             value={draft.add}
             placeholder="interface:chewing.glass/token.transfer@^1"
-            disabled={!lockPermits(scope.lock, { kind: "widen", add: [] })}
+            disabled={!lockPermits(scope.lock, "widen")}
             onChange={(e) => change({ add: e.target.value })}
           />
         </Field.Root>
@@ -241,7 +233,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
                 variant={draft.remove.includes(rule) ? "primary" : "secondary"}
                 aria-pressed={draft.remove.includes(rule)}
                 aria-label={`Remove ${rule}`}
-                disabled={!lockPermits(scope.lock, { kind: "narrow", remove: [rule] })}
+                disabled={!lockPermits(scope.lock, "narrow")}
                 onClick={() => toggle(rule)}
               >
                 Remove {rule}
@@ -255,13 +247,16 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
             value={draft.lock === "keep" ? scope.lock : draft.lock}
             aria-label="Lock"
             onValueChange={(next) => {
-              const picked = LOCKS.find((lock) => lock === next);
+              const picked = SCOPE_LOCKS.find((lock) => lock === next);
               change({ lock: picked ?? "keep" });
             }}
           >
-            {LOCKS.map((lock) => (
+            {SCOPE_LOCKS.map((lock) => (
               <Field.Item key={lock}>
-                <Radio.Root value={lock} disabled={LOCKS.indexOf(lock) < LOCKS.indexOf(scope.lock)}>
+                <Radio.Root
+                  value={lock}
+                  disabled={SCOPE_LOCKS.indexOf(lock) < SCOPE_LOCKS.indexOf(scope.lock)}
+                >
                   <Radio.Indicator />
                 </Radio.Root>
                 <Field.Label>{SCOPE_LOCK_LABEL[lock]}</Field.Label>
@@ -288,11 +283,11 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
           <GuardFields
             draft={draft}
             guards={scope.guards}
-            disabled={!lockPermits(scope.lock, { kind: "removeGuard", program: "" })}
+            disabled={!lockPermits(scope.lock, "removeGuard")}
             change={change}
           />
         )}
-        {lockPermits(scope.lock, { kind: "follow", follows: null }) && (
+        {lockPermits(scope.lock, "follow") && (
           <FollowFields draft={draft} follows={scope.follows} change={change} />
         )}
         <Field.Root>
@@ -395,10 +390,17 @@ function FollowFields(props: {
     <Field.Root>
       <Field.Label>Followed scope</Field.Label>
       <RadioGroup
-        value={draft.follows}
+        value={draft.follow.kind}
         aria-label="Followed scope"
         onValueChange={(next) =>
-          change({ follows: next === "stop" || next === "set" ? next : "keep" })
+          change({
+            follow:
+              next === "stop"
+                ? { kind: "stop" }
+                : next === "set"
+                  ? { kind: "set", scope: "" }
+                  : { kind: "keep" },
+          })
         }
       >
         <Field.Item>
@@ -422,15 +424,15 @@ function FollowFields(props: {
           <Field.Label>Follow a scope</Field.Label>
         </Field.Item>
       </RadioGroup>
-      {draft.follows === "set" && (
+      {draft.follow.kind === "set" && (
         <Input
           id="followed-scope"
-          value={draft.followedScope}
+          value={draft.follow.scope}
           placeholder="Address of the scope to follow"
-          onChange={(e) => change({ followedScope: e.target.value })}
+          onChange={(e) => change({ follow: { kind: "set", scope: e.target.value } })}
         />
       )}
-      {draft.follows === "set" && (
+      {draft.follow.kind === "set" && (
         <Warning>
           The authority of a followed scope that is not frozen can change it. A change can stop
           every action of this bunker, a withdrawal included.

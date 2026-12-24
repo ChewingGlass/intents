@@ -6,8 +6,11 @@ import {
   type CurrentScope,
   composedEdits,
   delayedEdit,
+  describeEdit,
   draftEdits,
   EMPTY_DRAFT,
+  editWarning,
+  intentOf,
   lockPermits,
   type ScopeEdit,
 } from "./scope-edit";
@@ -99,8 +102,7 @@ describe("a form of scope edits", () => {
         lock: "narrowOnly",
         seconds: "120",
         removeGuards: ["Old"],
-        follows: "set",
-        followedScope: "Followed",
+        follow: { kind: "set", scope: "Followed" },
       },
       current
     );
@@ -125,20 +127,19 @@ describe("a form of scope edits", () => {
 
   it("follows a scope, stops following it, and states no edit for the same scope", () => {
     const following = { ...current, follows: "Followed" };
-    const follow = (followedScope: string) => ({
+    const follow = (scope: string) => ({
       ...EMPTY_DRAFT,
-      follows: "set" as const,
-      followedScope,
+      follow: { kind: "set" as const, scope },
     });
 
     expect(draftEdits(follow("Followed"), current).edits).toEqual([
       { kind: "follow", follows: "Followed" },
     ]);
     expect(draftEdits(follow("Followed"), following).edits).toEqual([]);
-    expect(draftEdits({ ...EMPTY_DRAFT, follows: "stop" }, following).edits).toEqual([
+    expect(draftEdits({ ...EMPTY_DRAFT, follow: { kind: "stop" } }, following).edits).toEqual([
       { kind: "follow", follows: null },
     ]);
-    expect(draftEdits({ ...EMPTY_DRAFT, follows: "stop" }, current).edits).toEqual([]);
+    expect(draftEdits({ ...EMPTY_DRAFT, follow: { kind: "stop" } }, current).edits).toEqual([]);
   });
 
   it.each(["1.5", "119", "2592001", "99999999"])("refuses the maximum age %s", (seconds) => {
@@ -147,7 +148,9 @@ describe("a form of scope edits", () => {
 
   it("refuses text that is not a rule and a follow without a scope", () => {
     expect(draftEdits({ ...EMPTY_DRAFT, add: "ore.com" }, current).problem).toContain("ore.com");
-    expect(draftEdits({ ...EMPTY_DRAFT, follows: "set" }, current).problem).toContain("follow");
+    expect(
+      draftEdits({ ...EMPTY_DRAFT, follow: { kind: "set", scope: "" } }, current).problem
+    ).toContain("follow");
   });
 
   it("refuses a removal that locks the bunker out", () => {
@@ -193,14 +196,85 @@ describe("the delay of a scope", () => {
 
 describe("a lock", () => {
   it("permits what the registry permits", () => {
-    const widen: ScopeEdit = { kind: "widen", add: [] };
-    const authority: ScopeEdit = { kind: "setAuthority", authority: OWNER };
-
-    expect(lockPermits("editable", widen)).toBe(true);
-    expect(lockPermits("narrowOnly", widen)).toBe(false);
-    expect(lockPermits("frozen", widen)).toBe(false);
-    expect(lockPermits("frozen", authority)).toBe(true);
-    expect(lockPermits("narrowOnly", { kind: "follow", follows: "Other" })).toBe(false);
-    expect(lockPermits("frozen", { kind: "cancelChange" })).toBe(true);
+    expect(lockPermits("editable", "widen")).toBe(true);
+    expect(lockPermits("narrowOnly", "widen")).toBe(false);
+    expect(lockPermits("frozen", "widen")).toBe(false);
+    expect(lockPermits("frozen", "setAuthority")).toBe(true);
+    expect(lockPermits("narrowOnly", "follow")).toBe(false);
+    expect(lockPermits("narrowOnly", "narrow")).toBe(true);
+    expect(lockPermits("frozen", "setLock")).toBe(false);
+    expect(lockPermits("frozen", "cancelChange")).toBe(true);
   });
+});
+
+describe("each kind of edit", () => {
+  const rows: { edit: ScopeEdit; inputs: object; text: string; warns: boolean }[] = [
+    {
+      edit: { kind: "cancelChange" },
+      inputs: {},
+      text: "Cancel the change that waits for the delay.",
+      warns: false,
+    },
+    {
+      edit: { kind: "widen", add: ["org:a", "org:b"] },
+      inputs: { entries: ["org:a", "org:b"] },
+      text: "Add org:a, org:b.",
+      warns: false,
+    },
+    {
+      edit: { kind: "setMaxMessageAge", seconds: 400 },
+      inputs: { seconds: "400" },
+      text: "Allow a signed text to stay valid for 400 seconds at most.",
+      warns: false,
+    },
+    {
+      edit: { kind: "follow", follows: "Other" },
+      inputs: { follows: "Other" },
+      text: "Follow the scope Other.",
+      warns: true,
+    },
+    {
+      edit: { kind: "follow", follows: null },
+      inputs: {},
+      text: "Stop following another scope.",
+      warns: false,
+    },
+    {
+      edit: { kind: "removeGuard", program: "Old" },
+      inputs: { program: "Old" },
+      text: "Remove the guard Old.",
+      warns: false,
+    },
+    {
+      edit: { kind: "narrow", remove: ["org:a"] },
+      inputs: { remove: ["org:a"] },
+      text: "Remove org:a.",
+      warns: false,
+    },
+    {
+      edit: { kind: "setLock", lock: "frozen" },
+      inputs: { lock: "frozen" },
+      text: "Set the lock to Frozen.",
+      warns: true,
+    },
+    {
+      edit: { kind: "setAuthority", authority: OWNER },
+      inputs: { newAuthority: OWNER },
+      text: `Give the scope to ${OWNER}.`,
+      warns: true,
+    },
+  ];
+
+  it.each(rows)(
+    "runs, says and warns as its row states: $text",
+    ({ edit, inputs, text, warns }) => {
+      const intent = intentOf(session, SCOPE, edit);
+
+      expect(intent.interface).toBe(`chewing.glass/scope.${edit.kind}@^1`);
+      expect(intent.implementation).toBe(`chewing.glass/intents.scope.${edit.kind}@^1`);
+      expect(intent.inputs).toEqual({ scope: SCOPE, authority: VAULT, ...inputs });
+      expect(describeEdit(edit)).toBe(text);
+      expect(editWarning(edit) !== null).toBe(warns);
+    }
+  );
 });
