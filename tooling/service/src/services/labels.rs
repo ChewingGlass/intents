@@ -2,6 +2,7 @@
 //! interface's inputs, and no message prints it. A user's book holds the only labels that the
 //! user's messages print.
 
+use crate::ErrorCode;
 use serde_json::{json, Value};
 
 use intents_chain::Freshness;
@@ -95,5 +96,5 @@ fn labels_names(labels: &Labels<'_>) -> Vec<Name> {
 }
 
 fn refused(error: impl ToString) -> ServiceError {
-    ServiceError::refused("labels", error.to_string())
+    ServiceError::refused(ErrorCode::Labels, error.to_string())
 }

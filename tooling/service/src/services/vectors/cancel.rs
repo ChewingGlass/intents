@@ -20,7 +20,7 @@ use intents_client::message::{MessageVersion, WireMessage};
 use intents_planner::{fee_only_execute, Account, AccountMap, FeeOnlyWindow, Instruction};
 use intents_spec::Address;
 
-use crate::{Service, ServiceError};
+use crate::{ErrorCode, Service, ServiceError};
 
 use super::execution::{
     account, address, chain_slot, chain_time, not_open, own_scope, relay_quote, require_rent_funds, scope_policy,
@@ -86,7 +86,10 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
 
         if !holds_inline_signature(&sized, false)? {
             if relay.is_some() {
-                return Err(refused("the cancel does not hold the ML-DSA-44 signature; send an unpaid cancel"));
+                return Err(ServiceError::refused(
+                    ErrorCode::CancelUnpaid,
+                    "the cancel does not hold the ML-DSA-44 signature; send an unpaid cancel",
+                ));
             }
 
             terms.signature = SignatureSlot::Buffer { writer: fee_payer };
@@ -171,7 +174,8 @@ async fn relayed_cancel(
         }
     }
 
-    let unpaid = |reason: &str| refused(format!("{reason}; send an unpaid cancel"));
+    let unpaid =
+        |reason: &str| ServiceError::refused(ErrorCode::CancelUnpaid, format!("{reason}; send an unpaid cancel"));
     let pause = account(service, &pause_address(&wallet.verifier).map_err(refused)?).await?;
     if verifier_paused(&pause.data, chain_slot(service).await?) != Some(false) {
         return Err(unpaid("the verifier is paused"));

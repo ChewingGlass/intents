@@ -12,7 +12,7 @@ use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use tokio::sync::Semaphore;
 
-use crate::{ServiceError, Shared};
+use crate::{ErrorCode, ServiceError, Shared};
 
 /// A proof of many notes runs for minutes on a cold key, and the prover caps its own work below this.
 const PROVE_TIMEOUT: Duration = Duration::from_secs(600);
@@ -75,9 +75,9 @@ pub async fn forward(
     };
     let relayed = relay(service.prover.as_ref(), forwarded).await;
     let outcome = match &relayed {
-        Ok(response) if response.status().is_success() => "ok",
-        Ok(_) => "proverRefused",
-        Err(error) => error.code,
+        Ok(response) if response.status().is_success() => None,
+        Ok(_) => Some(ErrorCode::ProverRefused),
+        Err(error) => Some(error.code),
     };
     service.metrics.observe("prover", outcome, started.elapsed());
 
@@ -85,13 +85,14 @@ pub async fn forward(
 }
 
 async fn relay(prover: Option<&Prover>, forwarded: Forwarded) -> Result<Response, ServiceError> {
-    let prover =
-        prover.ok_or_else(|| ServiceError::new(StatusCode::NOT_FOUND, "noProver", "the service runs no prover"))?;
+    let prover = prover
+        .ok_or_else(|| ServiceError::new(StatusCode::NOT_FOUND, ErrorCode::NoProver, "the service runs no prover"))?;
     let Ok(_permit) = prover.permits.try_acquire() else {
         return Ok(busy());
     };
-    let unavailable =
-        |error: reqwest::Error| ServiceError::new(StatusCode::BAD_GATEWAY, "proverUnavailable", failure(&error));
+    let unavailable = |error: reqwest::Error| {
+        ServiceError::new(StatusCode::BAD_GATEWAY, ErrorCode::ProverUnavailable, failure(&error))
+    };
     let query = forwarded.query.map(|query| format!("?{query}")).unwrap_or_default();
     let mut request =
         prover.http.request(forwarded.method, format!("{}/{}{query}", prover.url, forwarded.path)).body(forwarded.body);
@@ -108,7 +109,7 @@ async fn relay(prover: Option<&Prover>, forwarded: Forwarded) -> Result<Response
         .collect();
     let bytes = capped(answer).await.map_err(|error| match error {
         Capped::TooLarge => {
-            ServiceError::new(StatusCode::BAD_GATEWAY, "proverUnavailable", "the prover's answer is too large")
+            ServiceError::new(StatusCode::BAD_GATEWAY, ErrorCode::ProverUnavailable, "the prover's answer is too large")
         }
         Capped::Failed(error) => unavailable(error),
     })?;
@@ -148,7 +149,7 @@ async fn capped(mut answer: reqwest::Response) -> Result<Vec<u8>, Capped> {
 /// Every permit is in use. The caller retries, or proves in its own host.
 fn busy() -> Response {
     let mut response =
-        ServiceError::new(StatusCode::SERVICE_UNAVAILABLE, "proverBusy", "the prover is busy").into_response();
+        ServiceError::new(StatusCode::SERVICE_UNAVAILABLE, ErrorCode::ProverBusy, "the prover is busy").into_response();
     response.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
 
     response

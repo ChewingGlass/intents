@@ -3,6 +3,7 @@
 //! The chain's record of the transaction is offchain history, so this proves nothing
 //! onchain, and the plan's postconditions still bound what moved.
 
+use crate::ErrorCode;
 use base64::Engine as _;
 use serde_json::{json, Value};
 
@@ -48,11 +49,11 @@ pub async fn landed(service: &Service, plan: &Value, signature: &str) -> Result<
     let key = signature.parse().map_err(|_| ServiceError::invalid_request("the transaction signature is invalid"))?;
     let Some(answer) = service.chain.landed_with_meta(signature).await? else { return Ok(None) };
     if !answer.pointer("/meta/err").is_some_and(Value::is_null) {
-        return Err(ServiceError::refused("landed", "the transaction does not report successful settlement"));
+        return Err(ServiceError::refused(ErrorCode::Landed, "the transaction does not report successful settlement"));
     }
 
     if !super::intents::receipt::matches(service, plan, &key, &answer).await? {
-        return Err(ServiceError::refused("signatureMismatch", "the transaction does not match the plan"));
+        return Err(ServiceError::refused(ErrorCode::SignatureMismatch, "the transaction does not match the plan"));
     }
 
     landed_from_answer(service, plan, &answer).await.map(Some)
@@ -102,7 +103,7 @@ pub(crate) async fn landed_from_answer(
 }
 
 pub(crate) fn read(answer: &Value) -> Result<LandedTransaction, ServiceError> {
-    LandedTransaction::read(answer).map_err(|reason| ServiceError::refused("landed", reason))
+    LandedTransaction::read(answer).map_err(|reason| ServiceError::refused(ErrorCode::Landed, reason))
 }
 
 /// The static account keys that the message of a `getTransaction` answer can write.
@@ -110,12 +111,12 @@ fn written_statics(answer: &Value) -> Result<Vec<Address>, ServiceError> {
     let encoded = answer
         .pointer("/transaction/0")
         .and_then(Value::as_str)
-        .ok_or_else(|| ServiceError::refused("landed", "the RPC answered the transaction without base64"))?;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(encoded)
-        .map_err(|error| ServiceError::refused("landed", format!("the landed transaction is not base64: {error}")))?;
+        .ok_or_else(|| ServiceError::refused(ErrorCode::Landed, "the RPC answered the transaction without base64"))?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|error| {
+        ServiceError::refused(ErrorCode::Landed, format!("the landed transaction is not base64: {error}"))
+    })?;
 
-    landed_writes(&bytes).map_err(|error| ServiceError::refused("landed", error.to_string()))
+    landed_writes(&bytes).map_err(|error| ServiceError::refused(ErrorCode::Landed, error.to_string()))
 }
 
 /// The accounts that a landed transaction can write: its static writable keys, and the writable
@@ -127,7 +128,7 @@ fn written(answer: &Value) -> Result<Vec<Address>, ServiceError> {
         .iter()
         .map(|key| key.as_str().and_then(from_base58))
         .collect::<Option<Vec<Address>>>()
-        .ok_or_else(|| ServiceError::refused("landed", "a loaded address is not base58"))?;
+        .ok_or_else(|| ServiceError::refused(ErrorCode::Landed, "a loaded address is not base58"))?;
 
     Ok(written_statics(answer)?.into_iter().chain(loaded).collect())
 }

@@ -24,7 +24,7 @@ use crate::kora::SignaturePrice;
 use crate::planning::{lookup_tables, planned_until, rent_cap, PlanTerms, Planned, Planning};
 use crate::requests::plan::{JsonInteger, PlanOptions, PlanRequest};
 use crate::services::message_simulation::failed_run;
-use crate::{Service, ServiceError};
+use crate::{ErrorCode, Service, ServiceError};
 
 use super::buffer::SignatureBuffer;
 use super::cancel::{read_lane, wallet_and_lane};
@@ -298,7 +298,7 @@ fn without_private_proof(planning: Planning) -> Result<Planned, ServiceError> {
     match planning {
         Planning::Planned(planned) => Ok(*planned),
         Planning::Build(_) => Err(ServiceError::refused(
-            "privateNotSupported",
+            ErrorCode::PrivateNotSupported,
             "A bunker cannot shield, unshield or pay privately yet. The action needs a private proof, and a bunker cannot build one.",
         )),
     }
@@ -451,7 +451,8 @@ fn buffer_writer(
 ) -> Result<Address, ServiceError> {
     match (relay_payer, requested) {
         (None, _) => Ok(fee_payer),
-        (Some(_), None) => Err(refused(
+        (Some(_), None) => Err(ServiceError::refused(
+            ErrorCode::RelayUnavailable,
             "the transaction does not hold the ML-DSA-44 signature, and the relay needs signatureWriter for a buffered text; send it without the relay",
         )),
         (Some(kora), Some(writer)) if writer == kora => {
@@ -749,7 +750,8 @@ impl ScopePolicy {
     /// No guard hook runs for a direct op, so `check_direct_v1` refuses its relay fee under a guard.
     fn check_direct_relay(&self, fee: Option<NonZeroU64>) -> Result<(), ServiceError> {
         match fee.is_some() && !self.guards.is_empty() {
-            true => Err(refused(
+            true => Err(ServiceError::refused(
+                ErrorCode::RelayUnavailable,
                 "the guards of the wallet's scope cannot count the relay fee of this intent, so the owner's own payer must pay the network fee; send it without the relay",
             )),
             false => Ok(()),
@@ -822,8 +824,12 @@ async fn follow_setup(
     }
 
     let payer = plan.payers.as_ref().and_then(|payers| payers.fee.as_deref()).filter(|_| !relay);
-    let payer = payer
-        .ok_or_else(|| refused("the guard registration of a follow needs a fee payer; send it without the relay"))?;
+    let payer = payer.ok_or_else(|| {
+        ServiceError::refused(
+            ErrorCode::RelayUnavailable,
+            "the guard registration of a follow needs a fee payer; send it without the relay",
+        )
+    })?;
 
     Ok(policy.registrations(&missing, address(payer)?, system))
 }
@@ -862,7 +868,7 @@ mod tests {
 
         let refused = without_private_proof(Planning::Build(Box::new(call))).err();
 
-        assert_eq!(refused.as_ref().map(|error| error.code), Some("privateNotSupported"));
+        assert_eq!(refused.as_ref().map(|error| error.code), Some(ErrorCode::PrivateNotSupported));
         assert!(refused.is_some_and(|error| error.message.starts_with("A bunker cannot shield, unshield or pay")));
     }
 
@@ -918,9 +924,9 @@ mod tests {
         let guard = GuardAccounts { program: Address([1; 32]), config: Address([2; 32]), counter: Address([3; 32]) };
         let policy = |guards| ScopePolicy { governing: Address([4; 32]), maximum_age: MessageAge::DEFAULT, guards };
         let fee = NonZeroU64::new(5_000);
-        let refused = policy(vec![guard]).check_direct_relay(fee).err().map(|error| error.message);
+        let refused = policy(vec![guard]).check_direct_relay(fee).err();
 
-        assert!(refused.is_some_and(|message| message.ends_with("send it without the relay")));
+        assert_eq!(refused.map(|error| error.code), Some(ErrorCode::RelayUnavailable));
         assert!(policy(vec![guard]).check_direct_relay(None).is_ok());
         assert!(policy(Vec::new()).check_direct_relay(fee).is_ok());
     }
@@ -935,9 +941,9 @@ mod tests {
 
     #[test]
     fn a_relayed_buffer_without_a_writer_is_refused() {
-        let refused = buffer_writer(Some(Address([1; 32])), None, Address([3; 32])).err().map(|error| error.message);
+        let refused = buffer_writer(Some(Address([1; 32])), None, Address([3; 32])).err();
 
-        assert!(refused.is_some_and(|message| message.ends_with("send it without the relay")));
+        assert_eq!(refused.map(|error| error.code), Some(ErrorCode::RelayUnavailable));
     }
 
     #[test]

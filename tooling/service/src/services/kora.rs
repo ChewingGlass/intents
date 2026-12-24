@@ -20,7 +20,7 @@ use intents_spec::Address;
 
 use crate::refusal_text::{is_out_of_scope, refusal_text};
 use crate::services::message_simulation::failed_run;
-use crate::ServiceError;
+use crate::{ErrorCode, ServiceError};
 
 pub struct KoraRelay {
     client: reqwest::Client,
@@ -307,10 +307,10 @@ async fn read_answer(mut response: reqwest::Response) -> Result<Value, ServiceEr
 }
 
 fn refused(message: impl ToString) -> ServiceError {
-    ServiceError::refused("relay", message.to_string())
+    ServiceError::refused(ErrorCode::Relay, message.to_string())
 }
 fn failed(message: impl ToString) -> ServiceError {
-    ServiceError::refused("kora", message.to_string())
+    ServiceError::refused(ErrorCode::Kora, message.to_string())
 }
 
 /// A JSON-RPC error of Kora, without the JSON around its message.
@@ -505,7 +505,7 @@ mod tests {
         let refusal = kora_simulation_failure();
 
         assert!(failed_in_simulation(&refusal));
-        assert_eq!(refusal.code, "kora");
+        assert_eq!(refusal.code, ErrorCode::Kora);
         assert_eq!(
             refusal.message,
             "The relay refused the transaction: Invalid transaction: Transaction simulation failed: Error processing Instruction 1: custom program error: 0x1777"
@@ -532,7 +532,7 @@ mod tests {
         let logs = under_registry(SQUADS, &[STALE_PROPOSAL], "custom program error: 0x1777");
 
         let named = with_logs(kora_simulation_failure(), &logs);
-        assert_eq!(named.code, "kora");
+        assert_eq!(named.code, ErrorCode::Kora);
         assert_eq!(named.message, "Squads refused the plan: Proposal is stale (StaleProposal).");
         assert_eq!(named.details, json!({ "logs": logs }));
 

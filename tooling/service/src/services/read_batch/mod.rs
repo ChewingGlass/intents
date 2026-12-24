@@ -8,6 +8,7 @@
 
 mod documents;
 
+use crate::ErrorCode;
 use futures_util::future;
 use serde_json::{json, Value};
 
@@ -102,7 +103,7 @@ pub async fn reads(service: &Service, body: &ReadsRequest) -> Result<Value, Serv
             Task::Finished(finished) => finished?,
             Task::Selecting { .. } | Task::Reading { .. } => {
                 return Err(ServiceError::refused(
-                    "read",
+                    ErrorCode::Read,
                     format!("the read needs more than {MAX_BATCH_ROUNDS} rounds"),
                 ))
             }
@@ -344,7 +345,7 @@ fn selected(loaded: &Loaded, fits: &[Fit<'_>]) -> Result<usize, ServiceError> {
             Err(ServiceError {
                 details: json!({ "implementations": reasons }),
                 ..ServiceError::not_found(
-                    "noImplementation",
+                    ErrorCode::NoImplementation,
                     format!("no approved implementation of {} applies to the inputs", loaded.requested_interface),
                 )
             })
@@ -357,7 +358,7 @@ fn selected(loaded: &Loaded, fits: &[Fit<'_>]) -> Result<usize, ServiceError> {
                 .collect();
 
             Err(ServiceError::refused(
-                "ambiguousImplementation",
+                ErrorCode::AmbiguousImplementation,
                 format!("{} apply to the inputs", names.join(" and ")),
             ))
         }

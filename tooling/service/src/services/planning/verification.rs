@@ -1,5 +1,5 @@
 use super::step::{needs_build, planned, Planning};
-use crate::{Service, ServiceError};
+use crate::{ErrorCode, Service, ServiceError};
 use base64::Engine as _;
 use intents_chain::{CachedRpc, Freshness};
 use intents_client::message::{read_transaction, LookupTable, WireMessage};
@@ -110,7 +110,7 @@ async fn verified(
     }
 
     Err(ServiceError::refused(
-        "verify",
+        ErrorCode::Verify,
         format!("the verifier asked for accounts in more than {MAX_VERIFY_ROUNDS} rounds"),
     ))
 }

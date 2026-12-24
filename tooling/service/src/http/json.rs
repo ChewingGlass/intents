@@ -1,7 +1,7 @@
 use axum::response::{IntoResponse, Response};
 use serde_json::{json, Value};
 
-use crate::ServiceError;
+use crate::{ErrorCode, ServiceError};
 
 pub(crate) struct RpcJson(pub Value);
 
@@ -10,7 +10,7 @@ impl IntoResponse for RpcJson {
         let Some(calls) = intents_chain::request_calls() else {
             return ServiceError::new(
                 axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-                "rpcAccounting",
+                ErrorCode::RpcAccounting,
                 "the route has no request accounting scope",
             )
             .into_response();

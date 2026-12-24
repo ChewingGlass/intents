@@ -7,7 +7,7 @@ use intents_spec::{AccountRole, Address};
 use serde_json::Value;
 use solana_signature::Signature;
 
-use crate::{Service, ServiceError};
+use crate::{ErrorCode, Service, ServiceError};
 
 pub(crate) async fn matches(
     service: &Service,
@@ -17,7 +17,8 @@ pub(crate) async fn matches(
 ) -> Result<bool, ServiceError> {
     let encoded = answer.pointer("/transaction/0").and_then(Value::as_str).ok_or_else(bad_receipt)?;
     let wire = decode(encoded)?;
-    let landed = read_transaction(&wire).map_err(|error| ServiceError::refused("landed", error.to_string()))?;
+    let landed =
+        read_transaction(&wire).map_err(|error| ServiceError::refused(ErrorCode::Landed, error.to_string()))?;
     if landed.signatures.first() != Some(&<[u8; 64]>::from(*signature)) {
         return Ok(false);
     }
@@ -28,7 +29,8 @@ pub(crate) async fn matches(
 
     let expected = CallerMessage::read(plan)?;
     let tables = crate::planning::lookup_tables(&service.chain, &landed.message.lookup_tables()).await?;
-    let actual = landed.message.decode(&tables).map_err(|error| ServiceError::refused("landed", error.to_string()))?;
+    let actual =
+        landed.message.decode(&tables).map_err(|error| ServiceError::refused(ErrorCode::Landed, error.to_string()))?;
 
     Ok(expected.matches(&landed.message, &actual))
 }
@@ -38,7 +40,7 @@ fn decode(encoded: &str) -> Result<Vec<u8>, ServiceError> {
 }
 
 fn bad_receipt() -> ServiceError {
-    ServiceError::refused("landed", "the planned or landed transaction is malformed")
+    ServiceError::refused(ErrorCode::Landed, "the planned or landed transaction is malformed")
 }
 
 struct CallerMessage {

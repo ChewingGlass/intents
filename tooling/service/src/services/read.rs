@@ -3,6 +3,7 @@
 //! postconditions. An `intent` output returns as the stated intent's JSON (`stated_intents.rs`).
 //! `storedIntents` holds the intent of each stored `execute` that a `bytes[]` output holds.
 
+use crate::ErrorCode;
 use serde_json::{json, Map, Value};
 
 use intents_chain::{CachedRpc, Freshness};
@@ -56,7 +57,7 @@ async fn read_with(
         .intent_documents(core::slice::from_ref(&reference))
         .await?
         .pop()
-        .ok_or_else(|| ServiceError::not_found("unknownInterface", "the registry holds no such read"))?;
+        .ok_or_else(|| ServiceError::not_found(ErrorCode::UnknownInterface, "the registry holds no such read"))?;
     let catalog = catalog([&documents.interface, &documents.implementation])?;
     let intent = json!({
         "spec": "intents@1",
@@ -249,7 +250,7 @@ async fn run(service: &Service, request: ReadRequest<'_>, name: &str) -> Result<
         }
     }
 
-    Err(ServiceError::refused("read", format!("the read needs more than {MAX_READ_ROUNDS} rounds")))
+    Err(ServiceError::refused(ErrorCode::Read, format!("the read needs more than {MAX_READ_ROUNDS} rounds")))
 }
 
 /// A failed `ensure` names the implementation and the inputs that its condition reads, for a
@@ -265,7 +266,7 @@ pub(crate) fn read_failure(error: PlanError, interface: &[u8], implementation: &
 
     ServiceError {
         details: json!({ "implementation": name, "condition": stated }),
-        ..ServiceError::refused("ensureFailed", message)
+        ..ServiceError::refused(ErrorCode::EnsureFailed, message)
     }
 }
 

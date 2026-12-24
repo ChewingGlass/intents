@@ -4,6 +4,7 @@
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use serde::Serialize;
 use serde_json::{json, Value};
 
 use base64::Engine;
@@ -16,29 +17,106 @@ use intents_planner::{PlanError, Simulation, VerifyError};
 
 use crate::refusal_text::{is_out_of_scope, refusal_text};
 
+/// The stable code of a refusal. A client branches on the code and shows the message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ErrorCode {
+    AmbiguousImplementation,
+    BadDocument,
+    Busy,
+    CancelUnpaid,
+    ConfirmedRead,
+    DestinationCannotSpend,
+    DoesNotApply,
+    DoesNotFit,
+    EnsureFailed,
+    InvalidIntent,
+    InvalidRequest,
+    Kora,
+    Labels,
+    Landed,
+    MintsNotInPool,
+    MissingSigner,
+    NeedsBuild,
+    NeedsStoredExecute,
+    NewAccount,
+    NoDocument,
+    NoImplementation,
+    NoPayers,
+    NoPrice,
+    NoProver,
+    NoRoute,
+    NoVersion,
+    NotAMint,
+    NotAWhirlpool,
+    NotApproved,
+    OutOfScope,
+    Paused,
+    Plan,
+    PreviewExpired,
+    PrivateNotSupported,
+    ProverBusy,
+    ProverRefused,
+    ProverUnavailable,
+    Read,
+    RegistryLoading,
+    Relay,
+    RelayUnavailable,
+    Remote,
+    Removed,
+    RentCap,
+    Rpc,
+    RpcAccounting,
+    RpcBudget,
+    SignatureMismatch,
+    SignatureNeeded,
+    Timeout,
+    Transaction,
+    UnknownCircuit,
+    UnknownImplementation,
+    UnknownInterface,
+    Unproven,
+    Unresolved,
+    VectorWallet,
+    Verify,
+    VersionPin,
+    WrongAccount,
+    WrongDocument,
+}
+
+/// The code as JSON writes it, such as `invalidRequest`.
+impl core::fmt::Display for ErrorCode {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match serde_json::to_value(self) {
+            Ok(Value::String(name)) => formatter.write_str(&name),
+            _ => Err(core::fmt::Error),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct ServiceError {
     pub status: StatusCode,
-    pub code: &'static str,
+    pub code: ErrorCode,
     pub message: String,
     pub details: Value,
 }
 
 impl ServiceError {
-    pub fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
+    pub fn new(status: StatusCode, code: ErrorCode, message: impl Into<String>) -> Self {
         Self { status, code, message: message.into(), details: Value::Null }
     }
 
     pub fn invalid_request(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::BAD_REQUEST, "invalidRequest", message)
+        Self::new(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, message)
     }
 
     /// The request names something that the registry refuses, such as a removed version.
-    pub fn refused(code: &'static str, message: impl Into<String>) -> Self {
+    pub fn refused(code: ErrorCode, message: impl Into<String>) -> Self {
         Self::new(StatusCode::UNPROCESSABLE_ENTITY, code, message)
     }
 
-    pub fn not_found(code: &'static str, message: impl Into<String>) -> Self {
+    pub fn not_found(code: ErrorCode, message: impl Into<String>) -> Self {
         Self::new(StatusCode::NOT_FOUND, code, message)
     }
 
@@ -47,7 +125,7 @@ impl ServiceError {
             details: json!({ "signature": signature, "confirmed": true }),
             ..Self::new(
                 StatusCode::BAD_GATEWAY,
-                "confirmedRead",
+                ErrorCode::ConfirmedRead,
                 format!("The transaction confirmed, but its account refresh failed: {error}"),
             )
         }
@@ -79,13 +157,13 @@ impl ServiceError {
     pub(crate) fn out_of_scope(logs: &[String]) -> Self {
         Self {
             details: json!({ "logs": logs }),
-            ..Self::refused(OUT_OF_SCOPE, "This bunker's scope does not allow this action.")
+            ..Self::refused(ErrorCode::OutOfScope, "This bunker's scope does not allow this action.")
         }
     }
 
     /// Names the `interfaces` of the plan when the scope refused it. Any other refusal stays the same.
     pub(crate) fn naming_scope_of(self, interfaces: &[Id]) -> Self {
-        if self.code != OUT_OF_SCOPE {
+        if self.code != ErrorCode::OutOfScope {
             return self;
         }
 
@@ -104,7 +182,7 @@ impl ServiceError {
 
     /// A registry document that does not read, such as one of a kind that the service does not know.
     pub fn bad_document(error: impl core::fmt::Display) -> Self {
-        Self::refused("badDocument", error.to_string())
+        Self::refused(ErrorCode::BadDocument, error.to_string())
     }
 
     /// Each finding of the compiler, rendered against the request. The message holds them too,
@@ -119,7 +197,7 @@ impl ServiceError {
 
         Self {
             details: json!({ "findings": findings, "rendered": report.render("request", text) }),
-            ..Self::refused("invalidIntent", format!("the request does not compile: {reasons}"))
+            ..Self::refused(ErrorCode::InvalidIntent, format!("the request does not compile: {reasons}"))
         }
     }
 }
@@ -130,10 +208,12 @@ impl From<ChainError> for ServiceError {
             ChainError::Preflight { logs, .. } if is_out_of_scope(logs) => Self::out_of_scope(logs),
             ChainError::Preflight { logs, .. } => Self {
                 details: json!({ "logs": logs }),
-                ..Self::refused("transaction", refusal_text(logs).unwrap_or_else(|| error.to_string()))
+                ..Self::refused(ErrorCode::Transaction, refusal_text(logs).unwrap_or_else(|| error.to_string()))
             },
-            ChainError::BudgetExceeded { .. } => Self::refused("rpcBudget", error.to_string()),
-            ChainError::Rpc(_) | ChainError::Decode(_) => Self::new(StatusCode::BAD_GATEWAY, "rpc", error.to_string()),
+            ChainError::BudgetExceeded { .. } => Self::refused(ErrorCode::RpcBudget, error.to_string()),
+            ChainError::Rpc(_) | ChainError::Decode(_) => {
+                Self::new(StatusCode::BAD_GATEWAY, ErrorCode::Rpc, error.to_string())
+            }
         }
     }
 }
@@ -149,12 +229,6 @@ fn unnamed_failure(error: &str) -> String {
     format!("The simulation failed, and its logs do not show which program refused it: {error}.")
 }
 
-/// The code of a plan over a transaction's limit or a signed text's limit.
-pub const DOES_NOT_FIT: &str = "doesNotFit";
-
-/// The code of a plan that the wallet's scope does not allow.
-pub const OUT_OF_SCOPE: &str = "outOfScope";
-
 /// A failed simulation also gives the program logs, which name the instruction and the reason. A
 /// builder's refusal also gives its own code, so a client can act on the code without the text.
 impl From<PlanError> for ServiceError {
@@ -164,12 +238,12 @@ impl From<PlanError> for ServiceError {
             PlanError::Simulation { error, logs } => {
                 let message = refusal_text(logs).unwrap_or_else(|| unnamed_failure(error));
 
-                Self { details: json!({ "logs": logs }), ..Self::refused("plan", message) }
+                Self { details: json!({ "logs": logs }), ..Self::refused(ErrorCode::Plan, message) }
             }
-            PlanError::DoesNotFit { .. } => Self::refused(DOES_NOT_FIT, error.to_string()),
+            PlanError::DoesNotFit { .. } => Self::refused(ErrorCode::DoesNotFit, error.to_string()),
             PlanError::Refused { code, message } => Self {
                 details: json!({ "refusal": { "code": code, "message": message } }),
-                ..Self::refused("plan", error.to_string())
+                ..Self::refused(ErrorCode::Plan, error.to_string())
             },
             PlanError::Engine(_)
             | PlanError::Spec(_)
@@ -225,14 +299,14 @@ impl From<PlanError> for ServiceError {
             | PlanError::ReadBuilt
             | PlanError::ReadOutput(_)
             | PlanError::ReadTrailing
-            | PlanError::NoFunder => Self::refused("plan", error.to_string()),
+            | PlanError::NoFunder => Self::refused(ErrorCode::Plan, error.to_string()),
         }
     }
 }
 
 impl From<VerifyError> for ServiceError {
     fn from(error: VerifyError) -> Self {
-        Self::refused("verify", error.to_string())
+        Self::refused(ErrorCode::Verify, error.to_string())
     }
 }
 
@@ -241,14 +315,14 @@ impl From<ClientError> for ServiceError {
         match error {
             ClientError::Plan(error) => error.into(),
             ClientError::Verify(error) => error.into(),
-            ClientError::Rpc(error) => Self::new(StatusCode::BAD_GATEWAY, "rpc", error.to_string()),
+            ClientError::Rpc(error) => Self::new(StatusCode::BAD_GATEWAY, ErrorCode::Rpc, error.to_string()),
             ClientError::Decode(message) | ClientError::Compile(message) => Self::invalid_request(message),
-            ClientError::Remote(message) => Self::new(StatusCode::BAD_GATEWAY, "remote", message),
+            ClientError::Remote(message) => Self::new(StatusCode::BAD_GATEWAY, ErrorCode::Remote, message),
             ClientError::MissingSigner(address) => {
-                Self::refused("missingSigner", format!("no local wallet holds the key of {address}"))
+                Self::refused(ErrorCode::MissingSigner, format!("no local wallet holds the key of {address}"))
             }
-            ClientError::Relay(message) => Self::refused("relay", message),
-            ClientError::Unproven(reason) => Self::refused("unproven", reason.to_string()),
+            ClientError::Relay(message) => Self::refused(ErrorCode::Relay, message),
+            ClientError::Unproven(reason) => Self::refused(ErrorCode::Unproven, reason.to_string()),
         }
     }
 }
@@ -270,7 +344,7 @@ impl IntoResponse for ServiceError {
         let body = json!({ "error": { "code": self.code, "message": self.message, "details": self.details } });
 
         let mut response = (self.status, Json(body)).into_response();
-        response.extensions_mut().insert(crate::http::ErrorCode(self.code));
+        response.extensions_mut().insert(self.code);
 
         response
     }
@@ -286,6 +360,15 @@ mod tests {
 
     use super::*;
 
+    /// A client branches on these codes, so their JSON names stay fixed.
+    #[test]
+    fn the_codes_that_a_wallet_branches_on_keep_their_names() {
+        let names = [ErrorCode::RelayUnavailable, ErrorCode::CancelUnpaid, ErrorCode::PreviewExpired]
+            .map(|code| code.to_string());
+
+        assert_eq!(names, ["relayUnavailable", "cancelUnpaid", "previewExpired"]);
+    }
+
     #[test]
     fn a_compile_refusal_states_each_finding() {
         let report = Report {
@@ -298,7 +381,7 @@ mod tests {
 
         let refusal = ServiceError::compile(&report, "{}");
 
-        assert_eq!(refusal.code, "invalidIntent");
+        assert_eq!(refusal.code, ErrorCode::InvalidIntent);
         assert_eq!(refusal.message, "the request does not compile: missing the input `to`; expected a number");
         assert_eq!(refusal.details.pointer("/findings/1/pointer"), Some(&json!("/inputs/amount")));
     }
@@ -336,7 +419,7 @@ mod tests {
         let message = refusal.details.get("message").and_then(Value::as_str).unwrap();
         assert_eq!(base64::engine::general_purpose::STANDARD.decode(message).unwrap(), ran);
         assert_eq!(refusal.details.get("logs"), Some(&json!(["log"])));
-        assert_eq!(refusal.code, "plan");
+        assert_eq!(refusal.code, ErrorCode::Plan);
     }
 
     /// The message names the fee payer, and the details keep the logs and the message that ran.
@@ -391,7 +474,7 @@ mod tests {
         let claim = refused().naming_scope_of(&[id("ore.com/miner.claim")]);
         let both = refused().naming_scope_of(&[id("ore.com/miner.claim"), id("chewing.glass/token.transfer")]);
 
-        assert_eq!(claim.code, "outOfScope");
+        assert_eq!(claim.code, ErrorCode::OutOfScope);
         assert_eq!(claim.message, "This bunker's scope does not allow this action of ore.com: miner.claim.");
         assert_eq!(claim.details, json!({ "logs": registry_failure(6056), "interfaces": ["ore.com/miner.claim"] }));
         assert_eq!(
@@ -402,9 +485,9 @@ mod tests {
 
     #[test]
     fn a_refusal_that_is_not_of_the_scope_names_no_action() {
-        let refusal = ServiceError::refused("plan", "other").naming_scope_of(&[Id::parse("a.com/b").unwrap()]);
+        let refusal = ServiceError::refused(ErrorCode::Plan, "other").naming_scope_of(&[Id::parse("a.com/b").unwrap()]);
 
-        assert_eq!((refusal.code, refusal.message.as_str()), ("plan", "other"));
+        assert_eq!((refusal.code, refusal.message.as_str()), (ErrorCode::Plan, "other"));
     }
 
     #[test]
@@ -426,7 +509,7 @@ mod tests {
 
         let refusal = ServiceError::from(refused);
 
-        assert_eq!(refusal.code, "plan");
+        assert_eq!(refusal.code, ErrorCode::Plan);
         assert_eq!(refusal.message, "the builder refused: uncovered: outside");
         assert_eq!(refusal.details, json!({ "refusal": { "code": "uncovered", "message": "outside" } }));
     }

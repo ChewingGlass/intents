@@ -11,7 +11,7 @@ use intents_spec::Address;
 use super::pricing::{PoolQuote, PoolWindow, Trade};
 use super::{fetch, live_pools, SwapInputs};
 use crate::requests::endpoints::OrcaQuoteInputs;
-use crate::{Service, ServiceError};
+use crate::{ErrorCode, Service, ServiceError};
 
 /// Orca's slippage tolerance is at most the whole amount.
 const MAX_SLIPPAGE_BPS: u16 = 10_000;
@@ -45,16 +45,16 @@ pub(crate) async fn quote(service: &Service, inputs: &OrcaQuoteInputs) -> Result
         .pools
         .into_iter()
         .next()
-        .ok_or_else(|| ServiceError::refused("notAWhirlpool", "the pool is not an Orca Whirlpool"))?;
+        .ok_or_else(|| ServiceError::refused(ErrorCode::NotAWhirlpool, "the pool is not an Orca Whirlpool"))?;
     let window = PoolWindow::of(pool, &inputs.swap.sell, &inputs.swap.buy)
-        .ok_or_else(|| ServiceError::refused("mintsNotInPool", "this pool does not trade these two tokens"))?;
+        .ok_or_else(|| ServiceError::refused(ErrorCode::MintsNotInPool, "this pool does not trade these two tokens"))?;
 
     let addresses: Vec<Address> = window.accounts().collect();
     let fetched = fetch(&service.chain, &addresses).await?;
     let trade =
         Trade { amount: inputs.swap.amount, slippage_bps: inputs.slippage_bps, unix_timestamp: live.unix_timestamp };
     let quote = window.price(trade, &fetched).ok_or_else(|| {
-        ServiceError::refused("noPrice", "the pool cannot fill the amount within the tick arrays of the swap")
+        ServiceError::refused(ErrorCode::NoPrice, "the pool cannot fill the amount within the tick arrays of the swap")
     })?;
 
     Ok(answer(&quote))

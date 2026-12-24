@@ -2,6 +2,7 @@
 //! accounts are published copies, because a version never changes while it exists, and the live
 //! index that lists it is read first.
 
+use crate::ErrorCode;
 use intents_chain::{CachedRpc, Freshness};
 use intents_compiler::diagnostic::Report;
 use intents_compiler::{Catalog, Id, IdRange};
@@ -98,7 +99,11 @@ impl IndexAccount {
     /// The index that `key` names, from its account, which the registry must own.
     pub fn of(key: IndexKey, address: Address, account: Option<Account>) -> Result<Self, ServiceError> {
         let Some(account) = account.filter(|account| account.owner == REGISTRY_PROGRAM) else {
-            let code = if key.kind == DocumentKind::Interface { "unknownInterface" } else { "unknownImplementation" };
+            let code = if key.kind == DocumentKind::Interface {
+                ErrorCode::UnknownInterface
+            } else {
+                ErrorCode::UnknownImplementation
+            };
 
             return Err(ServiceError::not_found(
                 code,
@@ -110,13 +115,13 @@ impl IndexAccount {
     }
 
     pub fn view(&self) -> Result<IndexView<'_>, ServiceError> {
-        IndexView::parse(&self.data).map_err(|error| ServiceError::refused("wrongAccount", error.to_string()))
+        IndexView::parse(&self.data).map_err(|error| ServiceError::refused(ErrorCode::WrongAccount, error.to_string()))
     }
 }
 
 impl VersionChoice {
     pub fn of(index: &IndexView<'_>, entry: &VersionEntry) -> Result<Self, ServiceError> {
-        let kind = index.kind().map_err(|error| ServiceError::refused("wrongAccount", error.to_string()))?;
+        let kind = index.kind().map_err(|error| ServiceError::refused(ErrorCode::WrongAccount, error.to_string()))?;
 
         Ok(Self { kind, organization: *index.organization(), name_hash: *index.name_hash(), version: entry.version })
     }
@@ -145,7 +150,7 @@ impl VersionChoice {
             .and_then(|account| account.data.get(VERSION_DOCUMENT_OFFSET..).map(<[u8]>::to_vec))
             .ok_or_else(|| {
                 ServiceError::not_found(
-                    "noDocument",
+                    ErrorCode::NoDocument,
                     format!("the registry holds no document at version {}", self.version),
                 )
             })
@@ -225,7 +230,7 @@ pub fn choose(
 
     if !approved && !reference.allow_unapproved {
         return Err(ServiceError::refused(
-            "notApproved",
+            ErrorCode::NotApproved,
             format!(
                 "{}@{} is not approved for {}. Set `options.allowUnapproved` to use it.",
                 implementation.key.id, implementation_entry.version, interface.key.id,
@@ -245,7 +250,7 @@ pub fn choose(
 pub fn pick(index: &IndexView<'_>, range: &IdRange) -> Result<VersionEntry, ServiceError> {
     if index.paused() {
         return Err(ServiceError::refused(
-            "paused",
+            ErrorCode::Paused,
             format!("{} is paused by the registry's definition pause authority, so no intent of it runs", range.id),
         ));
     }
@@ -261,9 +266,12 @@ pub fn pick(index: &IndexView<'_>, range: &IdRange) -> Result<VersionEntry, Serv
     match highest {
         Some(entry) => Ok(entry),
         None if range.exact && index.entry(&range.lowest).is_some_and(|entry| entry.removed) => {
-            Err(ServiceError::refused("removed", format!("{}@{} was removed", range.id, range.lowest)))
+            Err(ServiceError::refused(ErrorCode::Removed, format!("{}@{} was removed", range.id, range.lowest)))
         }
-        None => Err(ServiceError::refused("noVersion", format!("no released version of {} is in the range", range.id))),
+        None => Err(ServiceError::refused(
+            ErrorCode::NoVersion,
+            format!("no released version of {} is in the range", range.id),
+        )),
     }
 }
 
@@ -293,13 +301,13 @@ pub fn catalog<'d>(documents: impl IntoIterator<Item = &'d Document> + Clone) ->
             }
             DocumentKind::Intent | DocumentKind::Circuit => {
                 return Err(ServiceError::refused(
-                    "wrongDocument",
+                    ErrorCode::WrongDocument,
                     "a catalog holds interfaces and implementations only",
                 ))
             }
         };
 
-        inserted.map_err(|error| ServiceError::refused("wrongDocument", error.to_string()))?;
+        inserted.map_err(|error| ServiceError::refused(ErrorCode::WrongDocument, error.to_string()))?;
     }
 
     Ok(catalog)
@@ -350,7 +358,7 @@ mod tests {
         [fixed, entries].concat()
     }
 
-    fn resolve(data: &[u8], range: &str) -> Result<String, &'static str> {
+    fn resolve(data: &[u8], range: &str) -> Result<String, ErrorCode> {
         let range = IdRange::parse(&format!("chewing.glass/token.transfer@{range}")).unwrap();
 
         pick(&IndexView::parse(data).unwrap(), &range)
@@ -366,7 +374,7 @@ mod tests {
         );
 
         assert_eq!(resolve(&data, "^1"), Ok("1.1.0".to_owned()));
-        assert_eq!(resolve(&data, "^1.2"), Err("noVersion"));
+        assert_eq!(resolve(&data, "^1.2"), Err(ErrorCode::NoVersion));
         assert_eq!(resolve(&data, "1.2.0"), Ok("1.2.0".to_owned()));
     }
 
@@ -378,14 +386,14 @@ mod tests {
         );
 
         assert_eq!(resolve(&data, "^1.0.1"), Ok("1.1.0".to_owned()));
-        assert_eq!(resolve(&data, "1.0.1"), Err("removed"));
+        assert_eq!(resolve(&data, "1.0.1"), Err(ErrorCode::Removed));
     }
 
     #[test]
     fn an_index_with_no_head_releases_nothing() {
         let data = index(None, &[(semver(1, 0, 0), false)]);
 
-        assert_eq!(resolve(&data, "^1"), Err("noVersion"));
+        assert_eq!(resolve(&data, "^1"), Err(ErrorCode::NoVersion));
         assert_eq!(resolve(&data, "1.0.0"), Ok("1.0.0".to_owned()));
         assert!(released(&IndexView::parse(&data).unwrap()).is_none());
     }
@@ -398,7 +406,7 @@ mod tests {
         data[paused_at] = 1;
 
         assert!(IndexView::parse(&data).unwrap().paused());
-        assert_eq!(resolve(&data, "^1"), Err("paused"));
-        assert_eq!(resolve(&data, "1.0.0"), Err("paused"));
+        assert_eq!(resolve(&data, "^1"), Err(ErrorCode::Paused));
+        assert_eq!(resolve(&data, "1.0.0"), Err(ErrorCode::Paused));
     }
 }

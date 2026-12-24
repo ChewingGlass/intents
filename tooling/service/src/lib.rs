@@ -55,7 +55,7 @@ mod state;
 mod tests;
 mod token_errors;
 
-pub use error::ServiceError;
+pub use error::{ErrorCode, ServiceError};
 pub use history::LandedHistory;
 pub use http::{router, MAX_CONCURRENT_REQUESTS, REQUEST_TIMEOUT};
 pub use listing::RegistryListing;

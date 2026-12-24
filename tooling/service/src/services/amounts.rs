@@ -12,7 +12,7 @@ use intents_planner::{BoundOutputSearch, BoundOutputStep, Payers};
 use intents_spec::Address;
 use serde_json::Value;
 
-use crate::ServiceError;
+use crate::{ErrorCode, ServiceError};
 
 /// The most account reads that resolving one bound output takes, one for each `read` address level.
 const MAX_RESOLVE_ROUNDS: usize = 6;
@@ -42,7 +42,7 @@ pub async fn in_base_units(
 
             mint_decimals(mint, account).map(|decimals| MintDecimals { mint: *mint, decimals }).ok_or_else(|| {
                 ServiceError::refused(
-                    "notAMint",
+                    ErrorCode::NotAMint,
                     format!("{} is not a mint, so an amount of it has no decimals", intents_client::json::base58(mint)),
                 )
             })
@@ -81,7 +81,10 @@ async fn bound_mints(
     } else {
         let intent = catalog.compile_intent(&zeroed).map_err(compile_error)?;
         let payers = payers.ok_or_else(|| {
-            ServiceError::refused("noPayers", "the amount's mint is a bound output, which resolves only in a plan")
+            ServiceError::refused(
+                ErrorCode::NoPayers,
+                "the amount's mint is a bound output, which resolves only in a plan",
+            )
         })?;
 
         for bound in outputs {
@@ -114,11 +117,11 @@ async fn resolve(
     }
 
     Err(ServiceError::refused(
-        "unresolved",
+        ErrorCode::Unresolved,
         format!("the account of output {} needs more than {MAX_RESOLVE_ROUNDS} reads", bound.output),
     ))
 }
 
 fn missing_intent() -> ServiceError {
-    ServiceError::refused("invalidIntent", "a bound output names an intent that the plan does not hold")
+    ServiceError::refused(ErrorCode::InvalidIntent, "a bound output names an intent that the plan does not hold")
 }

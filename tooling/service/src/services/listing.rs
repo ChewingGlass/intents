@@ -3,6 +3,7 @@
 //! registry with `getProgramAccounts`. The start-up read lists it again every `warm::REFRESH`, so a
 //! new organization or index joins the lists within that time.
 
+use crate::ErrorCode;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use axum::http::StatusCode;
@@ -33,7 +34,7 @@ impl RegistryListing {
         self.listed.read().unwrap_or_else(PoisonError::into_inner).clone().ok_or_else(|| {
             ServiceError::new(
                 StatusCode::SERVICE_UNAVAILABLE,
-                "registryLoading",
+                ErrorCode::RegistryLoading,
                 "the service has not listed the registry yet",
             )
         })

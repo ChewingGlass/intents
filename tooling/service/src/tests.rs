@@ -1,6 +1,7 @@
 //! The bounds of the service's state and work against a mock RPC: what a stream of requests from
 //! one caller can make the service hold, call, or run at once.
 
+use crate::ErrorCode;
 use intents_spec::chain::cluster::Cluster;
 use std::sync::Arc;
 use std::time::Duration;
@@ -152,7 +153,7 @@ async fn the_router_times_a_request_out() {
 async fn a_spent_budget_is_the_request_s_refusal() {
     let error = ServiceError::from(intents_chain::ChainError::BudgetExceeded { limit: 20 });
 
-    assert_eq!((error.status, error.code), (StatusCode::UNPROCESSABLE_ENTITY, "rpcBudget"));
+    assert_eq!((error.status, error.code), (StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::RpcBudget));
     let service = service();
     let endpoint = crate::http::middleware::Endpoint::local("/budget", "budget", get(budgeted_lookup));
     let routes = endpoint.install(axum::Router::new(), &service).with_state(Arc::clone(&service));

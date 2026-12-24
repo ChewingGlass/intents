@@ -3,7 +3,7 @@ use super::{
     progress::{Progress, StepRecord},
     receipt, Flight, MatchedTransaction, Outcomes,
 };
-use crate::{Service, ServiceError};
+use crate::{ErrorCode, Service, ServiceError};
 
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -75,7 +75,7 @@ impl Outcomes {
 
             if !receipt::matches(service, &plan.step, &signature, answer).await? {
                 return Err(ServiceError::refused(
-                    "signatureMismatch",
+                    ErrorCode::SignatureMismatch,
                     format!("the transaction for step `{name}` does not match its planned operation"),
                 ));
             }
@@ -115,7 +115,7 @@ pub(super) async fn in_flight(
     let Some(expires) = planned.expires else {
         return match planned.signatures.is_empty() {
             true => Err(ServiceError::refused(
-                "signatureNeeded",
+                ErrorCode::SignatureNeeded,
                 format!("step `{name}` holds instructions that the caller compiled. Send the signature of that transaction."),
             )),
             false => Ok(Flight::Landing(json!({
@@ -142,7 +142,7 @@ pub(super) async fn in_flight(
             "checkAfter": check_after(),
         }))),
         (false, true) => Err(ServiceError::refused(
-            "signatureNeeded",
+            ErrorCode::SignatureNeeded,
             format!(
                 "step `{name}` expired, and without its signature the service cannot tell whether it landed. \
                  Send the signature, or start again."

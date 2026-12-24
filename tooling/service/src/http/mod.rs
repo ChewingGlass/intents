@@ -5,9 +5,8 @@ pub(crate) mod middleware;
 pub(crate) use context::Body;
 pub(crate) use context::RequestContext;
 pub(crate) use json::RpcJson;
-pub(crate) use middleware::ErrorCode;
 
-use crate::{controllers, prover, Service, ServiceError, Shared};
+use crate::{controllers, prover, ErrorCode, Service, ServiceError, Shared};
 use axum::{
     error_handling::HandleErrorLayer,
     extract::State,
@@ -72,8 +71,10 @@ pub(crate) fn with_limits<S: Clone + Send + Sync + 'static>(
 /// What a limit layer answers in place of the route.
 async fn refused_by_limits(error: BoxError) -> Response {
     let refused = match error.is::<tower::timeout::error::Elapsed>() {
-        true => ServiceError::new(StatusCode::GATEWAY_TIMEOUT, "timeout", "the request ran past its time"),
-        false => ServiceError::new(StatusCode::SERVICE_UNAVAILABLE, "busy", "the service runs its most requests"),
+        true => ServiceError::new(StatusCode::GATEWAY_TIMEOUT, ErrorCode::Timeout, "the request ran past its time"),
+        false => {
+            ServiceError::new(StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Busy, "the service runs its most requests")
+        }
     };
 
     refused.into_response()

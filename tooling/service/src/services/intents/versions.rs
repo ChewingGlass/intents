@@ -2,6 +2,7 @@ use super::{
     progress::{IntentVersions, Progress, VersionPins},
     IndexKind, Pin,
 };
+use crate::ErrorCode;
 use crate::{
     registry::{pick, IndexKey, Registry},
     Service, ServiceError,
@@ -30,7 +31,7 @@ pub(super) struct Pinned {
 }
 
 pub(super) fn missing_pin() -> ServiceError {
-    ServiceError::refused("versionPin", "an intent has no exact interface and implementation pair")
+    ServiceError::refused(ErrorCode::VersionPin, "an intent has no exact interface and implementation pair")
 }
 
 pub(super) fn check_exact(requested: &str, exact: &str) -> Result<IdRange, ServiceError> {

@@ -116,6 +116,8 @@ pub enum CallError {
     TextTooLong {
         used: usize,
     },
+    /// A relay fee leaves the system wallet, which does not sign a Vector administration op.
+    AdministrationRelayFee,
     Invalid(String),
 }
 
@@ -137,6 +139,9 @@ impl core::fmt::Display for CallError {
                 "the text is {used} bytes, and a hardware wallet signs at most {}. Plan fewer intents.",
                 SignedTextParts::MAX_SIGNED_LEN
             ),
+            Self::AdministrationRelayFee => {
+                formatter.write_str("a Vector administration op cannot pay a relay fee; send it without the relay")
+            }
             Self::Invalid(reason) => formatter.write_str(reason),
         }
     }
@@ -389,9 +394,7 @@ impl<'b> Build<'b> {
             (_, 0) => Err("a direct op has no instruction".into()),
             (0, _) => Ok(system),
             (all, len) if all == len && self.terms.relay_fee.is_none() => Ok(vector),
-            (all, len) if all == len => {
-                Err("a Vector administration op cannot pay a relay fee; send it without the relay".into())
-            }
+            (all, len) if all == len => Err(CallError::AdministrationRelayFee),
             _ => Err("a direct op must use one signing address".into()),
         }
     }

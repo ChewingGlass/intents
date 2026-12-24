@@ -16,7 +16,7 @@ use serde_json::{json, Map, Value};
 use super::step::{planned, Planning};
 use crate::requests::plan::{Payers, PlanRequest};
 use crate::requests::planning::ProposalRentRequest;
-use crate::{Service, ServiceError};
+use crate::{ErrorCode, Service, ServiceError};
 
 /// The rent cap of a proposal of `transaction` to `multisig`, as `{ "rentCap": "<lamports>" }`.
 pub async fn proposal_rent(service: &Service, request: &ProposalRentRequest) -> Result<Value, ServiceError> {
@@ -49,7 +49,7 @@ pub(crate) fn rent_cap(transaction: &Transaction) -> Result<u64, ServiceError> {
 }
 
 fn refused(reason: impl Into<String>) -> ServiceError {
-    ServiceError::refused("rentCap", reason)
+    ServiceError::refused(ErrorCode::RentCap, reason)
 }
 
 #[cfg(test)]

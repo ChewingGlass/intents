@@ -1,6 +1,6 @@
 use intents_check_call::vector::CallError;
 
-use crate::error::DOES_NOT_FIT;
+use crate::ErrorCode;
 
 mod buffer;
 mod cancel;
@@ -23,13 +23,14 @@ pub(crate) use setup::{setup, Setup};
 pub use state::VectorStore;
 
 fn refused(reason: impl Into<String>) -> crate::ServiceError {
-    crate::ServiceError::refused("vectorWallet", reason)
+    crate::ServiceError::refused(ErrorCode::VectorWallet, reason)
 }
 
 impl From<CallError> for crate::ServiceError {
     fn from(error: CallError) -> Self {
         match &error {
-            CallError::TextTooLong { .. } => Self::refused(DOES_NOT_FIT, error.to_string()),
+            CallError::TextTooLong { .. } => Self::refused(ErrorCode::DoesNotFit, error.to_string()),
+            CallError::AdministrationRelayFee => Self::refused(ErrorCode::RelayUnavailable, error.to_string()),
             CallError::NewSignerIsWallet { .. }
             | CallError::NewSignerUnsigned { .. }
             | CallError::OtherSigner { .. }
