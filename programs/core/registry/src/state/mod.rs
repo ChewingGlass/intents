@@ -22,7 +22,6 @@ use anchor_lang::accounts::AccountInitialize;
 use anchor_lang::prelude::*;
 use intents_builder::account::{is_uninitialized, AccountKind, Loaded};
 
-use crate::error::RegistryError;
 use wire::SemverV1;
 pub use wire::{semver, stored_version};
 
@@ -62,18 +61,6 @@ pub(crate) fn load_or_create<A: AccountInitialize + AnchorAccount>(
 
 fn create<A: AccountInitialize>(view: &AccountView, payer: &Signer, space: usize, seeds: &[&[u8]]) -> Result<A> {
     A::create_and_initialize(payer.account(), view, space, &crate::ID, &Default::default(), Some(seeds), None)
-}
-
-/// Moves every lamport of a registry account to `recipient`, then closes it.
-pub(crate) fn close(view: &mut AccountView, recipient: &mut AccountView) -> Result<()> {
-    require!(view.address() != recipient.address(), RegistryError::WrongAccount);
-
-    // allow-account-check: Anchor closes only the account types that hold the data borrow
-    let lamports = recipient.lamports().checked_add(view.lamports()).ok_or(ProgramError::ArithmeticOverflow)?;
-    recipient.set_lamports(lamports);
-    view.set_lamports(0);
-
-    view.close()
 }
 
 /// Casts to spec's `SemverV1`, because the IDL build stores a copy of it without an order.

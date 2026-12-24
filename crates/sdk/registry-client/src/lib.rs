@@ -49,6 +49,8 @@ pub enum RegistryError {
     WrongAccount,
     /// The document is longer than a buffer holds.
     DocumentTooLarge,
+    /// The registry does not publish an intent.
+    NotPublishable,
 }
 
 impl core::fmt::Display for RegistryError {
@@ -57,6 +59,7 @@ impl core::fmt::Display for RegistryError {
             Self::NoAddress => f.write_str("no bump puts the registry address off the curve"),
             Self::WrongAccount => f.write_str("the account is not a registry account of this kind"),
             Self::DocumentTooLarge => f.write_str("the document is longer than a registry buffer holds"),
+            Self::NotPublishable => f.write_str("the registry does not publish an intent"),
         }
     }
 }

@@ -108,8 +108,8 @@ pub mod registry {
         instructions::close_buffer(ctx)
     }
 
-    pub fn publish(ctx: &mut Context<Publish>, document_hash: [u8; 32]) -> Result<()> {
-        instructions::publish(ctx, document_hash)
+    pub fn publish(ctx: &mut Context<Publish>, args: PublishArgs) -> Result<()> {
+        instructions::publish(ctx, args)
     }
 
     #[access_control(ctx.accounts.check_replacement(&update))]

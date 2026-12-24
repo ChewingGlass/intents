@@ -18,7 +18,7 @@ use crate::state::index::{IndexAccount, InterfaceIndex};
 use crate::state::organization::OrganizationV1;
 use crate::state::version::InterfaceVersion;
 use crate::state::{stored_version, ProgramHasher};
-use crate::PublicationV1;
+use crate::{PublicationV1, PublishArgs};
 use anchor_lang::prelude::*;
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
@@ -69,7 +69,9 @@ pub fn publish(build: &mut Build<'_>, authority: &Address, change: &PublicationV
         optional(neighbours.higher, Meta::readonly),
     ];
 
-    push_instruction(build, &publication, &crate::instruction::Publish { document_hash })
+    let args = PublishArgs::new(document_hash, document.kind, document.id).ok_or(Refusal::BadDocument)?;
+
+    push_instruction(build, &publication, &crate::instruction::Publish { args })
 }
 
 /// The version accounts that `publish` checks a new interface version against.

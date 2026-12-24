@@ -18,6 +18,7 @@ use crate::error::RegistryError;
 use crate::state::compare_versions;
 use crate::state::organization::OrganizationV1;
 use crate::state::tail::{insert, shrink, TailAccount};
+use crate::state::version::version_id;
 use crate::state::wire::{PodBool, PodU32, PodU64, SemverV1};
 
 #[account]
@@ -64,6 +65,14 @@ impl VersionIndexV1 {
     /// `organization` must be the index's own. It resolves a stored `Address::default()`.
     pub fn approve_authority(&self, organization: &OrganizationV1) -> Address {
         *organization.resolve(&self.approve_authority)
+    }
+
+    /// The address of the version account of `version` of this index's document.
+    pub fn version_address(&self, version: &SemverV1) -> Result<Address> {
+        let id = version_id(&self.organization, &self.name_hash, version);
+        let seeds = intents_spec::version_seeds(self.kind()?, &id).ok_or(RegistryError::WrongIndexKind)?;
+
+        Ok(anchor_lang::find_program_address(&seeds, &crate::ID).0)
     }
 
     fn versions_len(&self) -> Result<usize> {
