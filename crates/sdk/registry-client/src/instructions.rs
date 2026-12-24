@@ -12,7 +12,7 @@ use crate::{
     REGISTRY_PROGRAM,
 };
 
-pub(crate) const SYSTEM_PROGRAM: Address = Address([0; 32]);
+pub(crate) use intents_engine::payers::SYSTEM_PROGRAM;
 /// A registry buffer holds a document of at most 10,000 bytes.
 const MAX_DOCUMENT_LEN: usize = 10_000;
 

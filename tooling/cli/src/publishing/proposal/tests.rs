@@ -177,7 +177,7 @@ fn the_flip_upgrades_and_writes_the_idl_in_the_stored_format_after_the_refusals(
         ["update_index", "approve", "update_approvals"]
     );
     assert_eq!(loader_upgrade.program, UPGRADEABLE_LOADER);
-    assert_eq!(set_data.program, from_base58(PROGRAM_METADATA).unwrap());
+    assert_eq!(set_data.program, PROGRAM_METADATA);
     assert_eq!(set_data.data, [&[SET_DATA][..], &recorded[83..86], &[DIRECT]].concat());
     assert_eq!(set_data.accounts.first().map(|meta| meta.address), Some(metadata));
     assert!(StoredFormat::read(&Address([7; 32]), &recorded).is_err());

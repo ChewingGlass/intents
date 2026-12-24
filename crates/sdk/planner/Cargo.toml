@@ -16,6 +16,7 @@ intents-registry-client.workspace = true
 intents-render.workspace = true
 intents-spec.workspace = true
 serde_json.workspace = true
+solana-address = { workspace = true, features = ["decode"] }
 sha2.workspace = true
 
 [dev-dependencies]

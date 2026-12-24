@@ -10,8 +10,8 @@ use base64::Engine as _;
 use intents_check_call::vector::{VectorPrograms, VectorWallet};
 use intents_engine::{Payers, SignerKind};
 use intents_planner::{
-    json::{base58, from_base58},
-    render_review_call, AccountMap, LandedCall, LandedCallStep, Transaction,
+    clock_unix_seconds, json::base58, render_review_call, AccountMap, LandedCall, LandedCallStep, Transaction,
+    CLOCK_SYSVAR, SYSVAR_OWNER,
 };
 use intents_registry_client::labels_address;
 use intents_render::{bundle_text, printed_text, MessagePart, RelayLine, RentLine, StepText};
@@ -27,13 +27,10 @@ use crate::vector_transaction::{VectorLayout, VectorOperation};
 use crate::verification::Decoded;
 use crate::Input;
 
-const CLOCK: &str = "SysvarC1ock11111111111111111111111111111111";
-const SYSVAR_OWNER: &str = "Sysvar1111111111111111111111111111111111111";
-
 pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Result<Review, String> {
     let expected = Expected::read(request)?;
     let programs = VectorPrograms::for_cluster(expected.cluster);
-    let missing = input.missing([expected.wallet, sysvar(CLOCK)?]);
+    let missing = input.missing([expected.wallet, CLOCK_SYSVAR]);
     if !missing.is_empty() {
         return Ok(Review::Fetch(missing));
     }
@@ -354,11 +351,9 @@ impl VectorReview<'_> {
     }
 
     fn now(&self) -> Result<u64, String> {
-        let clock = self.input.owned(&sysvar(CLOCK)?, &sysvar(SYSVAR_OWNER)?)?;
-        let timestamp =
-            clock.data.get(32..).and_then(|bytes| bytes.first_chunk::<8>()).ok_or("the Clock is invalid")?;
+        let clock = self.input.owned(&CLOCK_SYSVAR, &SYSVAR_OWNER)?;
 
-        u64::try_from(i64::from_le_bytes(*timestamp)).map_err(|_| "the Clock time is invalid".to_owned())
+        clock_unix_seconds(&clock.data).map_err(|error| error.to_string())
     }
 }
 
@@ -368,8 +363,4 @@ fn key_text(key: &[u8]) -> String {
         Ok(key) => base58(&Address(key)),
         Err(_) => base64::engine::general_purpose::STANDARD.encode(key),
     }
-}
-
-fn sysvar(value: &str) -> Result<Address, String> {
-    from_base58(value).ok_or_else(|| format!("the sysvar address {value} is invalid"))
 }

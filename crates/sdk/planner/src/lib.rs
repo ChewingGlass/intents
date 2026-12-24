@@ -98,7 +98,9 @@ pub use intents_compiler::Delivery;
 pub use intents_spec::invocation::execute_args::ChainedInputV1;
 pub use plan::{ChainedAmount, Digests, KeptOutput, LandedOutputMint, Plan, PlannedIntent, SignerInput};
 pub use planner::{PlanRequest, Planner, Step};
-pub use programs::{ASSOCIATED_TOKEN_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+pub use programs::{
+    clock_unix_seconds, ASSOCIATED_TOKEN_PROGRAM, CLOCK_SYSVAR, SYSVAR_OWNER, TOKEN_2022_PROGRAM, TOKEN_PROGRAM,
+};
 pub use read::{Funder, ReadAmount, ReadRequest, ReadResult, ReadStep, Reader};
 pub use read_json::{outputs_json, outputs_with_amounts_json};
 pub use registry::REGISTRY_PROGRAM;

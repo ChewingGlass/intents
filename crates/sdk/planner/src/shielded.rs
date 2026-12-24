@@ -9,7 +9,7 @@ use intents_spec::wire::{DocumentIdV1, DocumentKind};
 use intents_spec::{AccountRole, Address, Circuit, ShieldedEntry, ShieldedProtocol};
 
 use crate::plan::Built;
-use crate::programs::{ASSOCIATED_TOKEN_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+use crate::programs::{ASSOCIATED_TOKEN_PROGRAM, SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use crate::registry::{version_address, version_document};
 use crate::remote::{RemoteAnswer, RemoteBody};
 use crate::{Instruction, PlanError};
@@ -17,7 +17,6 @@ use intents_registry_client::find_program_address;
 
 const CREATE_IDEMPOTENT: u8 = 1;
 /// The System program, which also names SOL in a statement.
-const SYSTEM_PROGRAM: Address = Address([0; 32]);
 const SOL: Address = SYSTEM_PROGRAM;
 
 /// An entry's asset is the first 32 bytes of its data, and its amount the 8 after.

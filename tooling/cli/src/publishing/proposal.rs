@@ -18,12 +18,10 @@ use intents_squads::{DoesNotFit, VaultStep, VaultTransaction};
 
 use super::landing::Change;
 use super::{implemented_index, implemented_version, index_of, place, Document, StepSigner, Sync};
+use crate::drift::PROGRAM_METADATA;
 use crate::error::CliError;
 use crate::registry::instruction;
 
-const RENT_SYSVAR: &str = "SysvarRent111111111111111111111111111111111";
-const CLOCK_SYSVAR: &str = "SysvarC1ock11111111111111111111111111111111";
-const PROGRAM_METADATA: &str = "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S";
 /// The first byte of a Program Metadata account that holds data, as opposed to a buffer.
 const METADATA_ACCOUNT: u8 = 2;
 /// `SetData` with the `direct` data source, which copies the bytes of the buffer.
@@ -299,7 +297,6 @@ impl Sync<'_> {
     /// `Upgrade` of the upgradeable loader, then `SetData` of the program's canonical IDL account.
     fn upgrade(&self, upgrade: &ProgramUpgrade) -> Result<Vec<Instruction>, CliError> {
         let program_data = registry::builder_program_data_address(&upgrade.program)?;
-        let decoded = |text: &str| intents_client::json::from_base58(text).ok_or("a fixed address does not decode");
         let meta = |address: Address, role: AccountRole| AccountMeta { address, role };
 
         let loader_accounts = vec![
@@ -307,8 +304,8 @@ impl Sync<'_> {
             meta(upgrade.program, AccountRole::Writable),
             meta(upgrade.buffer, AccountRole::Writable),
             meta(self.authority, AccountRole::Writable),
-            meta(decoded(RENT_SYSVAR)?, AccountRole::Readonly),
-            meta(decoded(CLOCK_SYSVAR)?, AccountRole::Readonly),
+            meta(intents_engine::RENT_SYSVAR, AccountRole::Readonly),
+            meta(intents_planner::CLOCK_SYSVAR, AccountRole::Readonly),
             meta(self.authority, AccountRole::ReadonlySigner),
         ];
         let loader_upgrade =
@@ -317,7 +314,7 @@ impl Sync<'_> {
         let metadata = crate::commands::drift::metadata_address(&upgrade.program)?;
         let format = upgrade.idl_format;
         let set_data = Instruction {
-            program: decoded(PROGRAM_METADATA)?,
+            program: PROGRAM_METADATA,
             accounts: vec![
                 meta(metadata, AccountRole::Writable),
                 meta(self.authority, AccountRole::ReadonlySigner),

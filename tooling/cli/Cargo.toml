@@ -26,6 +26,7 @@ intents-spec.workspace = true
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json.workspace = true
 sha2.workspace = true
+solana-address = { workspace = true, features = ["decode"] }
 
 [dev-dependencies]
 bytemuck.workspace = true

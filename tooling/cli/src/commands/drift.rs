@@ -27,7 +27,8 @@ use crate::error::CliError;
 use crate::lint::{compile_tree, Outcome};
 use crate::tree::Tree;
 
-const PROGRAM_METADATA: &str = "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S";
+pub(crate) const PROGRAM_METADATA: Address =
+    Address(solana_address::Address::from_str_const("ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S").to_bytes());
 
 #[derive(Args)]
 pub struct DriftArgs {
@@ -257,9 +258,8 @@ fn inflate(mut decoder: impl std::io::Read) -> Result<Vec<u8>, CliError> {
 pub(crate) fn metadata_address(program: &Address) -> Result<Address, CliError> {
     let mut seed = [0u8; 16];
     seed.iter_mut().zip(b"idl").for_each(|(slot, byte)| *slot = *byte);
-    let metadata = from_base58(PROGRAM_METADATA).ok_or("the Program Metadata address does not decode")?;
 
-    find_program_address(&[&program.0, &seed], &metadata).map_err(CliError::from)
+    find_program_address(&[&program.0, &seed], &PROGRAM_METADATA).map_err(CliError::from)
 }
 
 /// The account that Anchor derives with the seed `anchor:idl` from the program's signer address.

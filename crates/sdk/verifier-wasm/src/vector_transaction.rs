@@ -6,7 +6,7 @@ use std::num::NonZeroU64;
 
 use intents_check_call::vector::{pause_address, signature_buffer, VectorWallet};
 use intents_owner_schemes::SignatureLocation;
-use intents_planner::{json::from_base58, AccountMeta, Instruction, LandedCall, Transaction};
+use intents_planner::{AccountMeta, Instruction, LandedCall, Transaction};
 use intents_spec::invocation::direct_args::DirectArgsView;
 use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::{Address, EXECUTE, REGISTRY_PROGRAM};
@@ -14,7 +14,7 @@ use intents_vector_text::args::VerifyRequestV2;
 
 use crate::request_documents::error;
 
-const INSTRUCTIONS_SYSVAR: &str = "Sysvar1nstructions1111111111111111111111111";
+const INSTRUCTIONS_SYSVAR: Address = Address(intents_vector_text::transaction::INSTRUCTIONS_SYSVAR.to_bytes());
 const SYSTEM_TRANSFER: [u8; 4] = [2, 0, 0, 0];
 /// The `VerifyRequestV2` head, after the tag of `Verify`.
 const VERIFY_HEAD: core::ops::Range<usize> = 1..8;
@@ -163,7 +163,7 @@ impl VectorLayout<'_> {
         let accounts: Vec<Address> = advance.accounts.iter().map(|meta| meta.address).collect();
         let data = [&[0][..], &u64::MAX.to_le_bytes()].concat();
         if advance.program != self.core
-            || accounts != [self.wallet.addresses.vector, sysvar()?]
+            || accounts != [self.wallet.addresses.vector, INSTRUCTIONS_SYSVAR]
             || advance.data != data
             || !advance.accounts.first().is_some_and(|meta| meta.role.writable())
         {
@@ -181,7 +181,11 @@ impl VectorLayout<'_> {
             return Err("the Verify has too few accounts".to_owned());
         };
 
-        if verify.program != wallet.verifier || *account != vector || *instructions != sysvar()? || *nonce != vector {
+        if verify.program != wallet.verifier
+            || *account != vector
+            || *instructions != INSTRUCTIONS_SYSVAR
+            || *nonce != vector
+        {
             return Err("the Verify names another wallet, verifier or nonce".to_owned());
         }
 
@@ -218,7 +222,7 @@ impl VectorLayout<'_> {
         let malformed = || "the Passthrough is malformed".to_owned();
         let (fixed, mut metas) = passthrough.accounts.split_at_checked(2).ok_or_else(malformed)?;
         let fixed: Vec<Address> = fixed.iter().map(|meta| meta.address).collect();
-        if passthrough.program != self.core || fixed != [sysvar()?, self.wallet.addresses.vector] {
+        if passthrough.program != self.core || fixed != [INSTRUCTIONS_SYSVAR, self.wallet.addresses.vector] {
             return Err("the Passthrough names another program or wallet".to_owned());
         }
 
@@ -273,8 +277,4 @@ fn signature_location<'a>(
     tail.strip_prefix(&registry_accounts[..]).filter(|tail| tail.first() == Some(&REGISTRY_PROGRAM)).ok_or_else(|| {
         "the Verify names another signature buffer or pause, or its tail does not start with the registry".to_owned()
     })
-}
-
-fn sysvar() -> Result<Address, String> {
-    from_base58(INSTRUCTIONS_SYSVAR).ok_or_else(|| "the instructions sysvar address is invalid".to_owned())
 }

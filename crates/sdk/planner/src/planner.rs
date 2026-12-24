@@ -14,7 +14,7 @@ use intents_render::MessagePart;
 
 use crate::execute::{BundleTerms, ExecuteStep};
 use crate::plan::{plan_message, MessageHeader, PlannedIntent};
-use crate::programs::{CLOCK_SYSVAR, CLOCK_UNIX_TIMESTAMP};
+use crate::programs::{clock_unix_seconds, CLOCK_SYSVAR};
 use crate::projection::{Projected, Projection};
 use crate::segment::{
     Delivered, Earlier, LandedEstimate, Segment, SegmentForm, SegmentPlace, SegmentPlanner, SegmentStep,
@@ -64,13 +64,6 @@ impl PlanRequest<'_> {
             .map(|reference| reference.output)
             .collect()
     }
-}
-
-/// The Clock sysvar's `unix_timestamp`.
-fn clock_unix_seconds(data: &[u8]) -> Result<u64, PlanError> {
-    let timestamp = data.get(CLOCK_UNIX_TIMESTAMP..).and_then(<[u8]>::first_chunk::<8>).ok_or(PlanError::BadClock)?;
-
-    u64::try_from(i64::from_le_bytes(*timestamp)).map_err(|_| PlanError::BadClock)
 }
 
 /// What the caller does next for the planner.
