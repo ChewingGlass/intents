@@ -3,7 +3,7 @@
 
 use alloc::vec::Vec;
 
-use intents_engine::{Chain, Recipe};
+use intents_engine::{BorshReader, Chain, Recipe, Scalar};
 use intents_spec::values::mint::{mint_decimals, MintAccount, NATIVE_MINT};
 use intents_spec::wire::{ImplementationInputs, Inputs, Outputs};
 use intents_spec::ValueType;
@@ -73,7 +73,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
             return Ok(Typed { value: Value::Text(message), base: BaseType::StatedIntent, decimals: None });
         }
 
-        let value = Reader(self.recipe.intent().input(index.into())?).read(value_type, input.optional())?;
+        let value = Reader::new(self.recipe.intent().input(index.into())?).read(value_type, input.optional())?;
         let decimals = self.unit_decimals(input.amount_mint()?)?;
 
         Ok(Typed { value, base: value_type.base, decimals })
@@ -81,7 +81,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
 
     /// An intent output reads as the text of the nested calls.
     pub fn output(&self, index: Index<Outputs>) -> Result<Typed<'r>, RenderError> {
-        let mut reader = Reader(self.outputs);
+        let mut reader = Reader::new(self.outputs);
         let outputs = self.recipe.interface().outputs()?;
         let earlier = outputs.get(..usize::from(index)).ok_or(SpecError::BadIndex)?;
         let output = outputs.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
@@ -237,7 +237,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         let schema = self.recipe.schema();
         let input = schema.field(value)?.declaration;
 
-        Reader(schema.value(self.recipe.intent(), value)?).read(input.value_type()?, input.optional())
+        Reader::new(schema.value(self.recipe.intent(), value)?).read(input.value_type()?, input.optional())
     }
 }
 
@@ -245,7 +245,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
 /// holds (`intents_engine::StoredCall`). The outputs are borsh, so the reader walks every output
 /// to find them.
 pub fn intent_outputs(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<Vec<[u8; 32]>, RenderError> {
-    let mut reader = Reader(outputs);
+    let mut reader = Reader::new(outputs);
 
     recipe.interface().outputs()?.iter().try_fold(Vec::new(), |mut found, output| {
         let value_type = output.value_type()?;
@@ -267,13 +267,17 @@ pub fn intent_outputs(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<Vec<[u8; 32
     })
 }
 
-/// Reads borsh values from the front of some bytes. `Recipe::bind` checked every input, so a read
-/// fails only on outputs that a builder wrote wrong.
-pub struct Reader<'v>(pub &'v [u8]);
+/// Reads borsh values with the engine's reader, so the renderer accepts only the bytes that the
+/// engine accepts.
+pub struct Reader<'v>(BorshReader<'v>);
 
 impl<'v> Reader<'v> {
+    pub fn new(bytes: &'v [u8]) -> Self {
+        Self(BorshReader::new(bytes))
+    }
+
     pub fn read(&mut self, value_type: ValueType, optional: bool) -> Result<Value<'v>, RenderError> {
-        if optional && self.take(1)? == [0] {
+        if optional && !self.0.tag().ok_or(SpecError::BadCode)? {
             return Ok(Value::Absent);
         }
 
@@ -281,72 +285,60 @@ impl<'v> Reader<'v> {
             return self.base(value_type.base);
         }
 
-        let count = self.length()?;
+        let count = self.0.length().ok_or(SpecError::Truncated)?;
         let items = (0..count).map(|_| self.base(value_type.base)).collect::<Result<Vec<_>, _>>()?;
 
         Ok(Value::List(items))
     }
 
     fn base(&mut self, base: BaseType) -> Result<Value<'v>, RenderError> {
-        let value = match base {
-            BaseType::Bool => Value::Bool(self.take(1)? == [1]),
-            BaseType::Address | BaseType::Mint => Value::Address(Address(self.array()?)),
-            BaseType::Intent => Value::Bytes(self.take(32)?),
-            BaseType::String => {
-                let len = self.length()?;
-                Value::Text(core::str::from_utf8(self.take(len)?).map_err(|_| SpecError::BadCode)?)
-            }
-            BaseType::Bytes | BaseType::StatedIntent => {
-                let len = self.length()?;
-                Value::Bytes(self.take(len)?)
-            }
-            BaseType::U8 | BaseType::U16 | BaseType::U32 | BaseType::U64 | BaseType::U128 => {
-                Value::Unsigned(u128::from_le_bytes(widen(self.integer(base)?, 0)?))
-            }
-            BaseType::I8 | BaseType::I16 | BaseType::I32 | BaseType::I64 | BaseType::I128 => {
-                let bytes = self.integer(base)?;
-                let fill = if bytes.last().is_some_and(|top| top & 0x80 != 0) { 0xff } else { 0 };
-
-                Value::Signed(i128::from_le_bytes(widen(bytes, fill)?))
-            }
+        let value = match self.0.scalar(base).ok_or(SpecError::BadCode)? {
+            Scalar::Bool(value) => Value::Bool(value),
+            Scalar::Address(address) => Value::Address(*address),
+            Scalar::Text(text) => Value::Text(text),
+            Scalar::Bytes(bytes) => Value::Bytes(bytes),
+            Scalar::Unsigned(value) => Value::Unsigned(value),
+            Scalar::Signed(value) => Value::Signed(value),
         };
 
         Ok(value)
     }
-
-    fn integer(&mut self, base: BaseType) -> Result<&'v [u8], RenderError> {
-        self.take(base.integer_len().ok_or(SpecError::BadCode)?)
-    }
-
-    fn array(&mut self) -> Result<[u8; 32], RenderError> {
-        self.take(32)?.try_into().map_err(|_| RenderError::Spec(SpecError::Truncated))
-    }
-
-    fn length(&mut self) -> Result<usize, RenderError> {
-        let bytes: [u8; 4] = self.take(4)?.try_into().map_err(|_| SpecError::Truncated)?;
-
-        usize::try_from(u32::from_le_bytes(bytes)).map_err(|_| RenderError::Spec(SpecError::OutOfBounds))
-    }
-
-    fn take(&mut self, len: usize) -> Result<&'v [u8], RenderError> {
-        let (taken, rest) = self.0.split_at_checked(len).ok_or(SpecError::Truncated)?;
-        self.0 = rest;
-
-        Ok(taken)
-    }
-}
-
-fn widen(bytes: &[u8], fill: u8) -> Result<[u8; 16], RenderError> {
-    let mut wide = [fill; 16];
-    wide.get_mut(..bytes.len()).ok_or(SpecError::OutOfBounds)?.copy_from_slice(bytes);
-
-    Ok(wide)
 }
 
 #[cfg(test)]
 mod tests {
+    use alloc::{format, vec};
+    use proptest::prelude::*;
+
     use super::*;
-    use alloc::vec;
+
+    fn borsh_bytes() -> impl Strategy<Value = Vec<u8>> {
+        let parts = (prop::option::of(0u8..3), prop::option::of(0u32..6), prop::collection::vec(any::<u8>(), 0..40));
+
+        parts.prop_map(|(tag, len, rest)| {
+            let len = len.map(|len| len.to_le_bytes().to_vec()).unwrap_or_default();
+
+            tag.into_iter().chain(len).chain(rest).collect()
+        })
+    }
+
+    proptest! {
+        /// The engine measures a value where the renderer reads one, and both end at the same byte.
+        #[test]
+        fn the_renderer_reads_exactly_the_values_that_the_engine_measures(
+            code in 1u8..=17,
+            array in any::<bool>(),
+            optional in any::<bool>(),
+            bytes in borsh_bytes(),
+        ) {
+            let value_type = ValueType { base: BaseType::try_from(code).unwrap(), array };
+            let output = OutputV1::new(Default::default(), value_type, optional, intents_spec::Display::PLAIN);
+            let mut reader = Reader::new(&bytes);
+            let read = reader.read(value_type, optional).ok().and_then(|_| bytes.len().checked_sub(reader.0.rest().len()));
+
+            prop_assert_eq!(read, intents_engine::output_len(&output, &bytes));
+        }
+    }
 
     #[test]
     fn reads_borsh_values() {
@@ -354,13 +346,13 @@ mod tests {
         let signed = ValueType { base: BaseType::I16, array: false };
         let list = ValueType { base: BaseType::U8, array: true };
 
-        assert_eq!(Reader(&[0]).read(string, true), Ok(Value::Absent));
-        assert_eq!(Reader(&[1, 2, 0, 0, 0, b'h', b'i']).read(string, true), Ok(Value::Text("hi")));
-        assert_eq!(Reader(&[0xfe, 0xff]).read(signed, false), Ok(Value::Signed(-2)));
+        assert_eq!(Reader::new(&[0]).read(string, true), Ok(Value::Absent));
+        assert_eq!(Reader::new(&[1, 2, 0, 0, 0, b'h', b'i']).read(string, true), Ok(Value::Text("hi")));
+        assert_eq!(Reader::new(&[0xfe, 0xff]).read(signed, false), Ok(Value::Signed(-2)));
         assert_eq!(
-            Reader(&[2, 0, 0, 0, 7, 8]).read(list, false),
+            Reader::new(&[2, 0, 0, 0, 7, 8]).read(list, false),
             Ok(Value::List(vec![Value::Unsigned(7), Value::Unsigned(8)]))
         );
-        assert!(Reader(&[1]).read(signed, false).is_err());
+        assert!(Reader::new(&[1]).read(signed, false).is_err());
     }
 }

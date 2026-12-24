@@ -30,7 +30,7 @@ pub(crate) fn encode_outputs(interface: &Interface<'_>, outputs: &Map<String, Va
 
 /// Each output of the interface, by name, as JSON.
 pub fn outputs_json(interface: &Interface<'_>, outputs: &[u8]) -> Result<Map<String, Value>, PlanError> {
-    let mut reader = Reader(outputs);
+    let mut reader = Reader::new(outputs);
 
     interface
         .outputs()?

@@ -11,7 +11,7 @@ use intents_spec::wire::{Accounts, ComputeNodes, ImplementationAddresses};
 use intents_spec::ComputeNodeV1;
 use intents_spec::{Address, BaseType, ComputeNode, ComputeSource, Index, SpecError, ValueRef, ValueType};
 
-use crate::borsh::LENGTH_PREFIX;
+use crate::borsh::{BorshReader, Scalar, LENGTH_PREFIX};
 use crate::rent::{rent_exempt_minimum, RENT_SYSVAR};
 use crate::value::Context;
 use crate::{Chain, EngineError};
@@ -176,21 +176,13 @@ impl<'r, C: Chain> Context<'r, C> {
 
 /// An unsigned integer, little-endian, or a key.
 fn scalar(value_type: ValueType, bytes: &[u8]) -> Result<Computed, EngineError> {
-    if value_type.array {
-        return Err(EngineError::Compute);
+    let scalar = BorshReader::new(bytes).scalar(value_type.base).filter(|_| !value_type.array);
+
+    match scalar.ok_or(EngineError::Compute)? {
+        Scalar::Address(key) => Ok(Computed::Key(*key)),
+        Scalar::Unsigned(value) => Ok(Computed::Integer(value)),
+        Scalar::Bool(_) | Scalar::Text(_) | Scalar::Bytes(_) | Scalar::Signed(_) => Err(EngineError::Compute),
     }
-
-    if matches!(value_type.base, BaseType::Address | BaseType::Mint) {
-        let key: [u8; 32] = bytes.try_into().map_err(|_| EngineError::Compute)?;
-
-        return Ok(Computed::Key(Address(key)));
-    }
-
-    let len = value_type.base.integer_len().filter(|_| value_type.base.is_unsigned()).ok_or(EngineError::Compute)?;
-    let mut wide = [0u8; 16];
-    wide.get_mut(..len).ok_or(EngineError::Compute)?.copy_from_slice(bytes.get(..len).ok_or(EngineError::Compute)?);
-
-    Ok(Computed::Integer(u128::from_le_bytes(wide)))
 }
 
 /// `a * b / divisor`, rounded down, through a 256-bit product, so that a price in Q64.64 squared

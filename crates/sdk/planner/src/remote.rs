@@ -142,7 +142,7 @@ pub(crate) fn call(recipe: &Recipe<'_>, priority_fee_lamports: u64) -> Result<Re
             let field = schema.field(reference)?;
             let input = field.declaration;
             let value =
-                Reader(schema.value(recipe.intent(), reference)?).read(input.value_type()?, input.optional())?;
+                Reader::new(schema.value(recipe.intent(), reference)?).read(input.value_type()?, input.optional())?;
 
             Ok(RemoteInput { name: text(schema.name(reference)?), value: InputValue::from(value) })
         })

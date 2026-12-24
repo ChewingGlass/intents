@@ -80,7 +80,7 @@ mod value;
 #[cfg(test)]
 mod test_support;
 
-pub use borsh::{output_len, value_len};
+pub use borsh::{output_len, value_len, BorshReader, Scalar};
 pub use chain::{AccountData, Chain, NoAccounts};
 pub use chained::LandedIncrease;
 #[cfg(not(target_os = "solana"))]

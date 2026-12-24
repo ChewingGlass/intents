@@ -2,102 +2,152 @@
 //! so a later read of an input never reaches past it.
 
 use intents_spec::OutputV1;
-use intents_spec::{BaseType, ValueType};
+use intents_spec::{Address, BaseType, ValueType};
 
 /// The `u32` length before a borsh string, byte vector, or vector.
 pub(crate) const LENGTH_PREFIX: usize = 4;
 
+/// The bytes of an address, a mint, or an intent hash.
+const HASH_LEN: usize = 32;
+
 /// Whether `bytes` are exactly one value of `value_type`. An optional value starts with its tag.
 pub(crate) fn is_value(value_type: ValueType, optional: bool, bytes: &[u8]) -> bool {
-    let value = match (optional, bytes.split_first()) {
-        (false, _) => bytes,
-        (true, Some((0, rest))) => return rest.is_empty(),
-        (true, Some((1, rest))) => rest,
-        (true, _) => return false,
-    };
+    let mut reader = BorshReader::new(bytes);
 
-    value_len(value_type, value) == Some(value.len())
+    reader.skip(value_type, optional).is_some() && reader.rest().is_empty()
 }
 
 /// The length of output `output`'s value at the front of `bytes`. An optional output starts with
 /// its tag, and an absent one is the tag alone.
 pub fn output_len(output: &OutputV1, bytes: &[u8]) -> Option<usize> {
-    let value_type = output.value_type().ok()?;
-
-    match (output.optional(), bytes.split_first()) {
-        (false, _) => value_len(value_type, bytes),
-        (true, Some((0, _))) => Some(1),
-        (true, Some((1, rest))) => value_len(value_type, rest)?.checked_add(1),
-        (true, _) => None,
-    }
+    read_len(output.value_type().ok()?, output.optional(), bytes)
 }
 
 /// The value of an unsigned integer of type `base` in little endian, or `None` when `base` is not
 /// an unsigned integer type or `bytes` are not its width.
 pub(crate) fn unsigned(base: BaseType, bytes: &[u8]) -> Option<u128> {
-    let width = base.integer_len()?;
+    let mut reader = BorshReader::new(bytes);
 
-    if base.is_signed() || bytes.len() != width {
-        return None;
+    match (reader.scalar(base)?, reader.rest()) {
+        (Scalar::Unsigned(value), []) => Some(value),
+        _ => None,
     }
-
-    let mut wide = [0u8; 16];
-    wide.get_mut(..width)?.copy_from_slice(bytes);
-
-    Some(u128::from_le_bytes(wide))
 }
 
 /// The length of the one value of `value_type` at the front of `bytes`, or `None` when they do not
 /// start with one.
 pub fn value_len(value_type: ValueType, bytes: &[u8]) -> Option<usize> {
-    if !value_type.array {
-        return base_len(value_type.base, bytes);
-    }
-
-    let count = length(bytes)?;
-    let mut rest = bytes.get(LENGTH_PREFIX..)?;
-    let mut consumed = LENGTH_PREFIX;
-
-    // Each element takes at least one byte, so the loop ends when the bytes do.
-    for _ in 0..count {
-        let len = base_len(value_type.base, rest)?;
-        rest = rest.get(len..)?;
-        consumed = consumed.checked_add(len)?;
-    }
-
-    Some(consumed)
+    read_len(value_type, false, bytes)
 }
 
-fn base_len(base: BaseType, bytes: &[u8]) -> Option<usize> {
-    let fixed = match base {
-        BaseType::Bool => return matches!(bytes.first(), Some(0 | 1)).then_some(1),
-        BaseType::Address | BaseType::Mint | BaseType::Intent => 32,
-        BaseType::String => {
-            let text = bytes.get(LENGTH_PREFIX..)?.get(..length(bytes)?)?;
-            core::str::from_utf8(text).ok()?;
+fn read_len(value_type: ValueType, optional: bool, bytes: &[u8]) -> Option<usize> {
+    let mut reader = BorshReader::new(bytes);
+    reader.skip(value_type, optional)?;
 
-            return LENGTH_PREFIX.checked_add(text.len());
+    bytes.len().checked_sub(reader.rest().len())
+}
+
+/// One value of a base type, as borsh holds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scalar<'v> {
+    Bool(bool),
+    Address(&'v Address),
+    Text(&'v str),
+    /// The bytes of a byte vector or of a stated intent, or the 32 bytes of an intent hash.
+    Bytes(&'v [u8]),
+    Unsigned(u128),
+    Signed(i128),
+}
+
+/// Reads borsh values from the front of some bytes. It is the one reader of inputs and outputs, so
+/// each reader refuses the same bytes: an option tag or a bool byte other than 0 or 1, a string
+/// that is not UTF-8, and a value that the bytes cut short.
+#[derive(Clone, Copy, Debug)]
+pub struct BorshReader<'v>(&'v [u8]);
+
+impl<'v> BorshReader<'v> {
+    pub fn new(bytes: &'v [u8]) -> Self {
+        Self(bytes)
+    }
+
+    /// The bytes after the values read so far.
+    pub fn rest(&self) -> &'v [u8] {
+        self.0
+    }
+
+    /// Whether an optional value is present.
+    pub fn tag(&mut self) -> Option<bool> {
+        match self.take(1)? {
+            [0] => Some(false),
+            [1] => Some(true),
+            _ => None,
         }
-        BaseType::Bytes | BaseType::StatedIntent => return LENGTH_PREFIX.checked_add(length(bytes)?),
-        integer @ (BaseType::U8
-        | BaseType::U16
-        | BaseType::U32
-        | BaseType::U64
-        | BaseType::U128
-        | BaseType::I8
-        | BaseType::I16
-        | BaseType::I32
-        | BaseType::I64
-        | BaseType::I128) => integer.integer_len()?,
-    };
+    }
 
-    (bytes.len() >= fixed).then_some(fixed)
+    /// The `u32` length of a string, byte vector, or vector.
+    pub fn length(&mut self) -> Option<usize> {
+        let [a, b, c, d] = *self.take(LENGTH_PREFIX)?.first_chunk::<LENGTH_PREFIX>()?;
+
+        usize::try_from(u32::from_le_bytes([a, b, c, d])).ok()
+    }
+
+    pub fn scalar(&mut self, base: BaseType) -> Option<Scalar<'v>> {
+        let scalar = match base {
+            BaseType::Bool => Scalar::Bool(self.tag()?),
+            BaseType::Address | BaseType::Mint => Scalar::Address(bytemuck::try_from_bytes(self.take(HASH_LEN)?).ok()?),
+            BaseType::Intent => Scalar::Bytes(self.take(HASH_LEN)?),
+            BaseType::String => {
+                let len = self.length()?;
+
+                Scalar::Text(core::str::from_utf8(self.take(len)?).ok()?)
+            }
+            BaseType::Bytes | BaseType::StatedIntent => {
+                let len = self.length()?;
+
+                Scalar::Bytes(self.take(len)?)
+            }
+            BaseType::U8 | BaseType::U16 | BaseType::U32 | BaseType::U64 | BaseType::U128 => {
+                Scalar::Unsigned(u128::from_le_bytes(widened(self.take(base.integer_len()?)?, 0)?))
+            }
+            BaseType::I8 | BaseType::I16 | BaseType::I32 | BaseType::I64 | BaseType::I128 => {
+                let bytes = self.take(base.integer_len()?)?;
+                let fill = if bytes.last().is_some_and(|top| top & 0x80 != 0) { 0xff } else { 0 };
+
+                Scalar::Signed(i128::from_le_bytes(widened(bytes, fill)?))
+            }
+        };
+
+        Some(scalar)
+    }
+
+    /// Reads one value of `value_type` and keeps nothing of it.
+    fn skip(&mut self, value_type: ValueType, optional: bool) -> Option<()> {
+        if optional && !self.tag()? {
+            return Some(());
+        }
+
+        if !value_type.array {
+            return self.scalar(value_type.base).map(drop);
+        }
+
+        // Each element takes at least one byte, so the loop ends when the bytes do.
+        (0..self.length()?).try_for_each(|_| self.scalar(value_type.base).map(drop))
+    }
+
+    fn take(&mut self, len: usize) -> Option<&'v [u8]> {
+        let (taken, rest) = self.0.split_at_checked(len)?;
+        self.0 = rest;
+
+        Some(taken)
+    }
 }
 
-fn length(bytes: &[u8]) -> Option<usize> {
-    let [a, b, c, d] = *bytes.first_chunk::<LENGTH_PREFIX>()?;
+/// `bytes` in the low end of 16 bytes, with `fill` above them.
+fn widened(bytes: &[u8], fill: u8) -> Option<[u8; 16]> {
+    let mut wide = [fill; 16];
+    wide.get_mut(..bytes.len())?.copy_from_slice(bytes);
 
-    usize::try_from(u32::from_le_bytes([a, b, c, d])).ok()
+    Some(wide)
 }
 
 #[cfg(test)]
