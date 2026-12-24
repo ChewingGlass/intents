@@ -9,8 +9,6 @@ use crate::state::{MaybeCreated, BUFFER_SEED};
 /// rent. Each later write must come from the same writer and name the same length. The handler
 /// checks both, because the first write creates the account that it checks.
 #[derive(Accounts)]
-// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
-// warning.
 #[instruction(_buffer_id: u32)]
 pub struct WriteBuffer {
     #[account(mut)]

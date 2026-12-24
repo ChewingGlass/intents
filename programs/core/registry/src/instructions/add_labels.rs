@@ -8,8 +8,6 @@ use crate::state::{spec_address, MaybeCreated};
 /// The list is the PDA of `owner` and the name's hash. A user's book has the user as `owner` and the
 /// hash of the empty name. An organization's list has the organization account as `owner`.
 #[derive(Accounts)]
-// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
-// warning.
 #[instruction(_args: ChangeLabelsArgs)]
 pub struct AddLabels {
     #[account(mut)]

@@ -12,8 +12,6 @@ use crate::state::wire::{PodBool, SemverV1};
 /// in the index removed. The entry stays, so the version cannot be published again. The head
 /// version stays until the head moves.
 #[derive(Accounts)]
-// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
-// warning.
 #[instruction(_args: VersionArgs)]
 pub struct Remove {
     #[account(address = index.update_authority(&organization) @ RegistryError::WrongAuthority)]

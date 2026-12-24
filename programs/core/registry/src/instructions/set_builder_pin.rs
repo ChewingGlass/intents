@@ -14,8 +14,6 @@ use crate::state::version::ImplementationVersion;
 
 /// `check_pin` checks `builder` and `program_data` against the deployment that the pin names.
 #[derive(Accounts)]
-// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
-// warning.
 #[instruction(_args: SetBuilderPinArgs)]
 pub struct SetBuilderPin {
     #[account(mut)]

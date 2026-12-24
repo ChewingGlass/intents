@@ -9,8 +9,6 @@ use crate::state::{CONFIG_SEED, ORGANIZATION_SEED};
 /// whoever asked for it. Otherwise the name is first come. Either way the creator names the
 /// authority, which need not sign.
 #[derive(Accounts)]
-// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
-// warning.
 #[instruction(_name_hash: [u8; 32])]
 pub struct CreateOrganization {
     #[account(mut)]
