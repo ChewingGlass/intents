@@ -8,10 +8,18 @@ use solana_ml_dsa::ml_dsa_44::PreparedVerifyingKey;
 pub use solana_ml_dsa::ml_dsa_44::{PreparedPoly, Signature, VerifyingKey};
 use solana_shake::Shake256;
 
-use crate::SchemeError;
+use crate::{SchemeError, SignatureLocation};
 
 /// The prepared form of an ML-DSA-44 key for SHAKE, not TurboSHAKE.
 pub type PreparedKey = PreparedVerifyingKey<false>;
+
+pub const KEY_LEN: usize = VerifyingKey::<false>::BYTE_LEN;
+pub const SIGNATURE_LEN: usize = Signature::BYTE_LEN;
+pub const SIGNATURE: SignatureLocation = SignatureLocation::InlineOrBuffer(SIGNATURE_LEN);
+/// The first return of the verifier's `Expand`, which aligns the prepared key in the account.
+pub const PREPARED_KEY_PADDING: [u8; 1] = [0; 1];
+/// What the verifier's `Expand` adds to the identity: the padding, then the prepared key.
+pub const ADDED_LEN: usize = PREPARED_KEY_PADDING.len() + PreparedKey::BYTE_LEN;
 
 /// The bytes before the message in FIPS 204 `M′ = 0 ‖ |ctx| ‖ ctx ‖ M`, for an empty context.
 const EMPTY_CONTEXT: [u8; 2] = [0, 0];

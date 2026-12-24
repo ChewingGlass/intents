@@ -2,9 +2,9 @@
 //! polynomial at a time, so that `Verify` reads a prepared key in place.
 
 use anchor_lang::prelude::*;
-use intents_owner_schemes::ml_dsa_44::{self, PreparedKey, PreparedPoly, Signature, VerifyingKey};
+use intents_owner_schemes::ml_dsa_44::{self, PreparedKey, PreparedPoly, VerifyingKey, KEY_LEN, PREPARED_KEY_PADDING};
+use intents_owner_schemes::SignatureLocation;
 use intents_vector_text::identity::VECTOR_IDENTITY_TAIL_LEN;
-use intents_vector_text::signature::SignatureLocation;
 use intents_vector_text::vector::IDENTITY_OFFSET;
 use intents_vector_text::VectorTextError;
 use pinocchio::cpi::{set_return_data, MAX_RETURN_DATA};
@@ -12,10 +12,6 @@ use pinocchio::cpi::{set_return_data, MAX_RETURN_DATA};
 use text_verifier::SignatureScheme;
 
 const POLY_BYTES: usize = core::mem::size_of::<PreparedPoly>();
-pub const KEY_LEN: usize = VerifyingKey::<false>::BYTE_LEN;
-pub const SIGNATURE_LEN: usize = Signature::BYTE_LEN;
-/// The first return of `Expand` aligns the prepared key in the account.
-pub const PREPARED_KEY_PADDING: [u8; 1] = [0; 1];
 
 const _: () = assert!(POLY_BYTES == MAX_RETURN_DATA);
 const _: () = assert!((IDENTITY_OFFSET + KEY_LEN + VECTOR_IDENTITY_TAIL_LEN + PREPARED_KEY_PADDING.len())
@@ -25,7 +21,7 @@ pub struct MlDsa44Text;
 
 impl SignatureScheme for MlDsa44Text {
     const KEY_LEN: usize = KEY_LEN;
-    const SIGNATURE: SignatureLocation = SignatureLocation::InlineOrBuffer(SIGNATURE_LEN);
+    const SIGNATURE: SignatureLocation = ml_dsa_44::SIGNATURE;
 
     type PublicKey = PreparedKey;
 

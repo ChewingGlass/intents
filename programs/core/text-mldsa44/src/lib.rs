@@ -12,7 +12,7 @@ mod scheme;
 extern crate alloc;
 
 pub use instructions::*;
-pub use scheme::PREPARED_KEY_PADDING;
+pub use intents_owner_schemes::ml_dsa_44::PREPARED_KEY_PADDING;
 pub use text_verifier::error;
 pub use text_verifier::instructions::InitializePauseArgs;
 

@@ -6,7 +6,7 @@
 //! the pause or names the cluster's Vector program.
 
 use anchor_lang::prelude::*;
-use intents_vector_text::signature::SignatureLocation;
+use intents_owner_schemes::SignatureLocation;
 use intents_vector_text::{Cluster, Deployment};
 
 extern crate alloc;

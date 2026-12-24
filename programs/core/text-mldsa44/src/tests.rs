@@ -36,7 +36,7 @@ mod wallet_signatures {
     use alloc::vec;
     use alloc::vec::Vec;
 
-    use intents_owner_schemes::ml_dsa_44::{PreparedKey, VerifyingKey};
+    use intents_owner_schemes::ml_dsa_44::{VerifyingKey, ADDED_LEN};
     use serde_json::Value;
     use text_verifier::SignatureScheme;
 
@@ -62,10 +62,9 @@ mod wallet_signatures {
         ))
         .unwrap();
         let public_key = unhex(fixture["publicKey"].as_str().unwrap());
-        let added_len = PREPARED_KEY_PADDING.len() + PreparedKey::BYTE_LEN;
-        let mut words = vec![0u32; (PADDING_START + added_len).div_ceil(4)];
+        let mut words = vec![0u32; (PADDING_START + ADDED_LEN).div_ceil(4)];
         let bytes: &mut [u8] = bytemuck::cast_slice_mut(&mut words);
-        let added = &mut bytes[PADDING_START..PADDING_START + added_len];
+        let added = &mut bytes[PADDING_START..PADDING_START + ADDED_LEN];
         let host_key = VerifyingKey::<false>::ref_from_bytes(&public_key).unwrap().prepare();
         added[PREPARED_KEY_PADDING.len()..].copy_from_slice(host_key.as_bytes());
         let added = &*added;

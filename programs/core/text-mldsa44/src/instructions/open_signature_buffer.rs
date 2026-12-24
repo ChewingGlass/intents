@@ -3,7 +3,7 @@ use anchor_lang::IdlAccountType;
 use bytemuck::{Pod, Zeroable};
 use intents_vector_text::signature::SIGNATURE_BUFFER_SEED;
 
-use crate::scheme::SIGNATURE_LEN;
+use intents_owner_schemes::ml_dsa_44::SIGNATURE_LEN;
 
 /// The signature's bytes and nothing else, so `Verify` and the relay know a buffer by its owner and
 /// its length.
