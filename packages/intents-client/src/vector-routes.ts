@@ -6,6 +6,7 @@ import { post } from "#/service";
 import type {
   Created,
   Discovered,
+  HeldBackVersion,
   Prepared,
   PreparedCancel,
   Relayed,
@@ -137,6 +138,18 @@ const DiscoveredSchema = z.object({
   ),
 }) satisfies z.ZodType<Discovered>;
 
+/// A newer version that the wallet's minimum version age holds back. The estimates are `null` when
+/// the service has no slot time of the cluster.
+export const HeldBackSchema = z.object({
+  document: z.string(),
+  used: z.string().nullable(),
+  newer: z.string(),
+  slotsLeft: z.number(),
+  minimumSlots: z.number(),
+  estimatedSecondsLeft: z.number().nullable(),
+  estimatedMinimumSeconds: z.number().nullable(),
+}) satisfies z.ZodType<HeldBackVersion>;
+
 const PreparedSchema = z.object({
   ...previewed,
   display: z.string(),
@@ -153,6 +166,8 @@ const PreparedSchema = z.object({
   ),
   landedMints: z.array(z.array(z.object({ output: z.string(), mint: z.string() }))),
   alsoRuns: z.array(z.string()),
+  heldBack: z.array(HeldBackSchema),
+  implementations: z.array(z.string()),
 }) satisfies z.ZodType<Prepared>;
 
 const SubmittedSchema = z.discriminatedUnion("kind", [

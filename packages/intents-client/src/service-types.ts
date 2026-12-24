@@ -32,7 +32,12 @@ alsoRuns: Array<string>,
 /**
  * Each newer version that the scope's minimum version age holds back.
  */
-heldBack: Array<HeldBackVersion>, display: string, guarantees: Array<string>, keptOutputs: { name: string; kind: string; value: string }[], chained: { input: string; from: { intent: number; output: string }; estimate: { amount: string; mint: string } }[][], landedMints: { output: string; mint: string }[][], };
+heldBack: Array<HeldBackVersion>, 
+/**
+ * The implementation of each intent, such as `chewing.glass/intents.token.transfer@1.0.0`, as
+ * the text names it.
+ */
+implementations: Array<string>, display: string, guarantees: Array<string>, keptOutputs: { name: string; kind: string; value: string }[], chained: { input: string; from: { intent: number; output: string }; estimate: { amount: string; mint: string } }[][], landedMints: { output: string; mint: string }[][], };
 
 export type HeldBackVersion = { 
 /**
@@ -42,11 +47,15 @@ document: string,
 /**
  * The version that the plan uses, or `None` when no version is old enough.
  */
-used: string | null, newer: string, slotsLeft: number, 
+used: string | null, newer: string, slotsLeft: number, minimumSlots: number, 
 /**
- * The estimate of `slots_left` at 400 ms a slot.
+ * `slots_left` at the cluster's measured slot time. Slot times change, so it is an estimate.
  */
-secondsLeft: number, minimumSlots: number, };
+estimatedSecondsLeft: number | null, 
+/**
+ * `minimum_slots` at the cluster's measured slot time.
+ */
+estimatedMinimumSeconds: number | null, };
 
 export type SubmittedMessageBytes = { messageBytes: string, lastValidBlockHeight: number, 
 /**

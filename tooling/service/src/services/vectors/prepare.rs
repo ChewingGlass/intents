@@ -78,6 +78,9 @@ pub(crate) struct Prepared {
     also_runs: Vec<String>,
     /// Each newer version that the scope's minimum version age holds back.
     held_back: Vec<HeldBackVersion>,
+    /// The implementation of each intent, such as `chewing.glass/intents.token.transfer@1.0.0`, as
+    /// the text names it.
+    implementations: Vec<String>,
 }
 
 /// The fields of the intents of the plan that a wallet shows beside the text.
@@ -186,6 +189,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
             .into_iter()
             .collect(),
         held_back,
+        implementations: planned.intents.iter().map(|intent| intent.part.implementation.clone()).collect(),
     };
     let verifier = wallet.verifier;
     let saved = Instant::now();

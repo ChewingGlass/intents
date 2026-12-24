@@ -14,9 +14,6 @@ use crate::error::CliError;
 use crate::lint::Outcome;
 use crate::registry::{instruction, send};
 
-/// A slot takes about 400 ms, so a day holds about 216 000 slots.
-const SLOTS_PER_DAY: u64 = 216_000;
-
 #[derive(clap::Args)]
 pub struct MinimumVersionAgeArgs {
     #[command(flatten)]
@@ -29,7 +26,8 @@ pub struct MinimumVersionAgeArgs {
     #[arg(long, value_parser = address)]
     scope: Address,
 
-    /// The minimum in slots. Zero is no minimum.
+    /// The minimum in slots. Zero is no minimum. The time of a slot changes, so the CLI converts no
+    /// time to slots.
     #[arg(long)]
     slots: u64,
 }
@@ -42,10 +40,9 @@ pub fn run(args: &MinimumVersionAgeArgs) -> Result<Outcome, CliError> {
 
     send(&client, &authority, vec![instruction(&built)])?;
     println!(
-        "Sent the minimum version age of {} as {} slots, about {} days. A lower minimum waits for the scope's loosening delay.",
+        "Sent the minimum version age of {} as {} slots. A lower minimum waits for the scope's loosening delay.",
         base58(&args.scope),
-        args.slots,
-        args.slots / SLOTS_PER_DAY
+        args.slots
     );
 
     Ok(Outcome::Clean)

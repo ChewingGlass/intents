@@ -4,14 +4,14 @@ use std::num::NonZeroU64;
 use super::execution::{plan, Answered};
 use super::inputs::{PlanTerms, PlannerInputs};
 use super::references::references;
-use crate::registry::{catalog, HeldBackVersion, IntentReference, Registry};
+use crate::registry::{catalog, HeldBackVersion, IntentReference, Registry, WalletAge};
 use crate::requests::plan::PlanRequest as ApiPlanRequest;
 use crate::stored_executes::{add_stored_executes, take_stored_executes, FoundExecute};
 use crate::{ErrorCode, Service, ServiceError};
 use intents_client::{instructions_only, json as plan_json, prepared};
 use intents_compiler::{CompiledPlan, Id, PlanOutput};
 use intents_engine::{EngineError, Recipe, SignerKind};
-use intents_planner::{Estimates, Payers, Plan, PlanError, RemoteAnswer, ShieldedCall, VersionAge};
+use intents_planner::{Estimates, Payers, Plan, PlanError, RemoteAnswer, ShieldedCall};
 use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::{Address, EXECUTE};
 use serde_json::Value;
@@ -136,7 +136,7 @@ pub(super) fn needs_build() -> ServiceError {
 pub async fn check_request(service: &Service, request: &ApiPlanRequest) -> Result<(), ServiceError> {
     let request = request.value()?;
     let references = references(&request)?;
-    let documents = Registry { chain: &service.chain }.intent_documents(&references, VersionAge::NONE).await?;
+    let documents = Registry { chain: &service.chain }.intent_documents(&references, WalletAge::NONE).await?;
     let catalog = catalog(documents.iter().flat_map(|intent| [&intent.interface, &intent.implementation]))?;
     let mut request = request.clone();
     take_stored_executes(&mut request)?;
@@ -207,7 +207,7 @@ pub(crate) async fn planned_until(
     let references = references(&request)?;
     let age = match terms.principal {
         Some(principal) => registry.version_age(&principal).await?,
-        None => VersionAge::NONE,
+        None => WalletAge::NONE,
     };
     let documents = registry.intent_documents(&references, age).await?;
     let held_back = documents.iter().flat_map(|intent| intent.held_back.iter().cloned()).collect();

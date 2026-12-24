@@ -2038,8 +2038,10 @@ So `released_slot` is the later of the publish and the release. A version is old
 **Slots.** Each value that the check compares is a slot: the release slot, and the deploy slot in a
 builder's program data. The Clock sysvar gives the current slot, so the check converts nothing. The
 maximum message age and the loosening delay use seconds, because they compare Unix times that a text
-states or that the registry records. A client converts a wait to slots at 400 ms a slot. Slots take
-about that long or longer today, so the wallet waits about the time that it asked for, or longer.
+states or that the registry records. The time of a slot changes, so no client holds it as a
+constant. A client converts between slots and time at the cluster's measured slot time, from
+`getRecentPerformanceSamples`, and it shows each converted time as an estimate. When slots become
+shorter, the wallet waits less time than it asked for.
 
 **Setting it.** A new scope and an own scope start at zero. The scope defaults hold no minimum, so
 each wallet opts in itself. `update_scope` takes `SetMinimumVersionAge(u64)`, the last variant, tag

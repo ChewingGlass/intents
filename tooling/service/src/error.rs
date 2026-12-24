@@ -158,11 +158,9 @@ impl ServiceError {
         refusal
     }
 
-    /// A refusal under the minimum version age, with the wait in slots and in seconds.
+    /// A refusal under the minimum version age, with the wait in slots.
     fn waiting(code: ErrorCode, slots_left: u64, error: &PlanError) -> Self {
-        let wait = json!({ "slotsLeft": slots_left, "secondsLeft": seconds_at_slot_time(slots_left) });
-
-        Self { details: json!({ "wait": wait }), ..Self::refused(code, error.to_string()) }
+        Self { details: json!({ "wait": { "slotsLeft": slots_left } }), ..Self::refused(code, error.to_string()) }
     }
 
     pub(crate) fn out_of_scope(logs: &[String]) -> Self {
@@ -234,11 +232,6 @@ impl From<ChainError> for ServiceError {
 
 /// The runtime refuses a fee payer that has no account or too few lamports before any instruction
 /// runs. LiteSVM and the RPC both give the error's `Debug` form.
-/// The seconds that `slots` take at 400 ms a slot. Slots take about that long or longer.
-pub(crate) fn seconds_at_slot_time(slots: u64) -> u64 {
-    slots.saturating_mul(2) / 5
-}
-
 fn is_fee_payer_error(error: &str) -> bool {
     ["AccountNotFound", "InvalidAccountForFee", "InsufficientFundsForFee"].iter().any(|name| error.contains(name))
 }

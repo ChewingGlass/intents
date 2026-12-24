@@ -2,8 +2,8 @@
 //! hold for the inputs. It reads the interface index, then the implementation indexes, then the
 //! documents and the organizations in one call, then the accounts that each recipe resolves.
 
+use crate::registry::WalletAge;
 use crate::ErrorCode;
-use intents_planner::VersionAge;
 use std::cmp::Ordering;
 
 use futures_util::future;
@@ -88,7 +88,7 @@ impl ImplementationSearch<'_> {
             })?;
         let interface_view = interface.view()?;
         let interface_choice =
-            VersionChoice::of(&interface_view, &pick(&interface_view, &request.interface, VersionAge::NONE)?.entry)?;
+            VersionChoice::of(&interface_view, &pick(&interface_view, &request.interface, WalletAge::NONE)?.entry)?;
 
         let candidates = candidates(self.chain, self.listing, &interface.address, &interface_view, request.all).await?;
         let addresses = [interface_choice.address()?]
@@ -132,7 +132,7 @@ impl ImplementationSearch<'_> {
     /// The documents of each intent that an input states, which the intent compiles with.
     async fn nested_documents(&self, inputs: &Value) -> Result<Vec<Document>, ServiceError> {
         let references = crate::nested::references(&json!({ "inputs": inputs }), 0)?;
-        let documents = Registry { chain: self.chain }.intent_documents(&references, VersionAge::NONE).await?;
+        let documents = Registry { chain: self.chain }.intent_documents(&references, WalletAge::NONE).await?;
 
         Ok(documents.into_iter().flat_map(|documents| [documents.interface, documents.implementation]).collect())
     }

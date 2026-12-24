@@ -10,8 +10,8 @@
 //! RPC: the intent's documents, which planning reads anyway, at most one read of organizations
 //! that the documents do not name, then the read's own calls (`read.rs`).
 
+use crate::registry::WalletAge;
 use crate::ErrorCode;
-use intents_planner::VersionAge;
 use serde_json::{json, Map, Value};
 
 use intents_chain::Freshness;
@@ -86,9 +86,8 @@ pub(crate) fn take_stored_executes(request: &mut Value) -> Result<Vec<Vec<Vec<u8
 /// The stored `execute`s of the intent output that names a source.
 async fn stored_executes(service: &Service, intent: &Value) -> Result<Vec<FoundExecute>, ServiceError> {
     let Some(reference) = reference(intent) else { return Ok(Vec::new()) };
-    let documents = Registry { chain: &service.chain }
-        .intent_documents(core::slice::from_ref(&reference), VersionAge::NONE)
-        .await?;
+    let documents =
+        Registry { chain: &service.chain }.intent_documents(core::slice::from_ref(&reference), WalletAge::NONE).await?;
     let Some(documents) = documents.first() else { return Ok(Vec::new()) };
     let interface = Interface::parse(&documents.interface.bytes).map_err(ServiceError::bad_document)?;
 

@@ -3,8 +3,8 @@
 //! postconditions. An `intent` output returns as the stated intent's JSON (`stated_intents.rs`).
 //! `storedIntents` holds the intent of each stored `execute` that a `bytes[]` output holds.
 
+use crate::registry::WalletAge;
 use crate::ErrorCode;
-use intents_planner::VersionAge;
 use serde_json::{json, Map, Value};
 
 use intents_chain::{CachedRpc, Freshness};
@@ -55,7 +55,7 @@ async fn read_with(
 ) -> Result<Value, ServiceError> {
     let reference = reference(body, allow_unapproved)?;
     let documents = Registry { chain: &service.chain }
-        .intent_documents(core::slice::from_ref(&reference), VersionAge::NONE)
+        .intent_documents(core::slice::from_ref(&reference), WalletAge::NONE)
         .await?
         .pop()
         .ok_or_else(|| ServiceError::not_found(ErrorCode::UnknownInterface, "the registry holds no such read"))?;
