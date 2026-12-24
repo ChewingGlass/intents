@@ -73,12 +73,8 @@ impl InputSource {
 }
 
 const _: () = assert!(core::mem::size_of::<InterfaceReadV1>() == 80);
-const _: () = assert!(core::mem::offset_of!(InterfaceReadV1, interface) == 4);
-const _: () = assert!(core::mem::offset_of!(InterfaceReadV1, inputs) == 78);
 const _: () = assert!(core::mem::size_of::<ReadInputV1>() == 6);
 const _: () = assert!(core::mem::size_of::<SourcedInputV1>() == 8);
-const _: () = assert!(core::mem::align_of::<InterfaceReadV1>() == 1);
-const _: () = assert!(core::mem::align_of::<SourcedInputV1>() == 1);
 
 impl SourcedInputV1 {
     pub fn new(input: u8, source: InputSource) -> Self {

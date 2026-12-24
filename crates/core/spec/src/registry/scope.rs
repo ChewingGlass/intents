@@ -1,3 +1,4 @@
+use crate::Entry;
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use crate::wire::code::wire_code;
@@ -19,7 +20,7 @@ pub const SCOPE_DEFAULTS_SEED: &[u8] = b"scope defaults";
 pub const SCOPE_DEFAULTS_DISCRIMINATOR: [u8; 8] = [188, 13, 147, 34, 65, 207, 102, 206];
 pub const SCOPE_DEFAULTS_VERSION: u8 = 1;
 /// Where the entries start, after the discriminator, the header and the `u32` entry count.
-pub const SCOPE_DEFAULTS_HEADER_LEN: usize = 20;
+pub const SCOPE_DEFAULTS_HEADER_LEN: usize = 8 + core::mem::size_of::<ScopeDefaultsHeader>() + 4;
 pub const SCOPE_DISCRIMINATOR: [u8; 8] = [212, 27, 141, 63, 221, 164, 102, 214];
 pub const SCOPE_VERSION: u8 = 2;
 pub const MAX_LIMITS: usize = 4;
@@ -58,7 +59,7 @@ wire_code! {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable, Entry)]
 pub struct GuardTarget {
     pub program: Address,
     pub config: Address,
@@ -71,7 +72,7 @@ const GUARD_SLOT_EMPTY: GuardTarget = GuardTarget { program: Address([0; 32]), c
 /// The guards of a scope. The registry calls each before hook in list order before the first step,
 /// and each after hook in the same order after the last step.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable, Entry)]
 pub struct ScopeGuardsV2 {
     pub version: u8,
     pub count: u8,
@@ -81,13 +82,7 @@ pub struct ScopeGuardsV2 {
 
 const _: () = {
     assert!(core::mem::size_of::<GuardTarget>() == 64);
-    assert!(core::mem::align_of::<GuardTarget>() == 1);
-    assert!(core::mem::offset_of!(GuardTarget, config) == 32);
     assert!(core::mem::size_of::<ScopeGuardsV2>() == 264);
-    assert!(core::mem::align_of::<ScopeGuardsV2>() == 1);
-    assert!(core::mem::offset_of!(ScopeGuardsV2, count) == 1);
-    assert!(core::mem::offset_of!(ScopeGuardsV2, reserved) == 2);
-    assert!(core::mem::offset_of!(ScopeGuardsV2, guards) == 8);
 };
 
 impl ScopeGuardsV2 {
@@ -145,7 +140,7 @@ impl ScopeGuardsV2 {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable, Entry)]
 pub struct ScopeHeader {
     pub version: u8,
     pub lock: Checked<ScopeLock, 1>,
@@ -196,7 +191,7 @@ impl ScopeHeader {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Pod, Zeroable, Entry)]
 pub struct ScopeLimit {
     pub input: [u8; 32],
     pub value: [u8; 32],
@@ -226,7 +221,7 @@ impl ScopeLimit {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable, Entry)]
 pub struct ScopeEntry {
     pub key: [u8; 32],
     pub rule: [u8; RULE_LEN],
@@ -271,42 +266,18 @@ impl ScopeEntry {
 }
 
 /// Where the entries start, after the discriminator, the header and the `u32` entry count.
-pub const SCOPE_HEADER_LEN: usize = 384;
+pub const SCOPE_HEADER_LEN: usize = 8 + core::mem::size_of::<ScopeHeader>() + 4;
 pub const SCOPE_ENTRY_LEN: usize = 400;
 
 const _: () = {
-    assert!(core::mem::size_of::<ScopeHeader>() == SCOPE_HEADER_LEN - 12);
-    assert!(core::mem::align_of::<ScopeHeader>() == 1);
-    assert!(core::mem::offset_of!(ScopeHeader, version) == 0);
-    assert!(core::mem::offset_of!(ScopeHeader, lock) == 1);
-    assert!(core::mem::offset_of!(ScopeHeader, loosen_delay_hours) == 2);
-    assert!(core::mem::offset_of!(ScopeHeader, creator) == 4);
-    assert!(core::mem::offset_of!(ScopeHeader, index) == 36);
-    assert!(core::mem::offset_of!(ScopeHeader, authority) == 38);
-    assert!(core::mem::offset_of!(ScopeHeader, maximum_age) == 70);
-    assert!(core::mem::offset_of!(ScopeHeader, enforcement) == 74);
-    assert!(core::mem::offset_of!(ScopeHeader, reserved) == 75);
-    assert!(core::mem::offset_of!(ScopeHeader, follows) == 76);
-    assert!(core::mem::offset_of!(ScopeHeader, guards) == 108);
+    assert!(SCOPE_HEADER_LEN == 384);
     assert!(core::mem::size_of::<ScopeEntry>() == SCOPE_ENTRY_LEN);
-    assert!(core::mem::align_of::<ScopeEntry>() == 1);
-    assert!(core::mem::offset_of!(ScopeEntry, key) == 0);
-    assert!(core::mem::offset_of!(ScopeEntry, rule) == 32);
-    assert!(core::mem::offset_of!(ScopeEntry, rule_len) == 126);
-    assert!(core::mem::offset_of!(ScopeEntry, limit_count) == 127);
-    assert!(core::mem::offset_of!(ScopeEntry, limits) == 128);
     assert!(core::mem::size_of::<ScopeLimit>() == 68);
-    assert!(core::mem::align_of::<ScopeLimit>() == 1);
-    assert!(core::mem::offset_of!(ScopeLimit, input) == 0);
-    assert!(core::mem::offset_of!(ScopeLimit, value) == 32);
-    assert!(core::mem::offset_of!(ScopeLimit, op) == 64);
-    assert!(core::mem::offset_of!(ScopeLimit, value_type) == 65);
-    assert!(core::mem::offset_of!(ScopeLimit, reserved) == 66);
 };
 
 /// The start of every wallet's own scope: its maximum message age and its entries.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable, Entry)]
 pub struct ScopeDefaultsHeader {
     pub version: u8,
     pub reserved: Reserved<3>,
@@ -314,11 +285,7 @@ pub struct ScopeDefaultsHeader {
 }
 
 const _: () = {
-    assert!(core::mem::size_of::<ScopeDefaultsHeader>() == SCOPE_DEFAULTS_HEADER_LEN - 12);
-    assert!(core::mem::align_of::<ScopeDefaultsHeader>() == 1);
-    assert!(core::mem::offset_of!(ScopeDefaultsHeader, version) == 0);
-    assert!(core::mem::offset_of!(ScopeDefaultsHeader, reserved) == 1);
-    assert!(core::mem::offset_of!(ScopeDefaultsHeader, maximum_age) == 4);
+    assert!(SCOPE_DEFAULTS_HEADER_LEN == 20);
 };
 
 pub struct ScopeDefaults<'a> {

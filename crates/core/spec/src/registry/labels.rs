@@ -7,6 +7,7 @@
 //! An entry names its kind by its index in the kinds. A new kind moves the entries by `KIND_LEN`,
 //! but no entry index changes, so a hint stays valid.
 
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use crate::wire::pod::PodU32;
@@ -43,7 +44,7 @@ pub const MAX_KIND_LEN: usize = 31;
 /// The fixed part. `owner` and `name_hash` are the seeds after `LABELS_SEED`. A user's book has
 /// the user as both owner and authority, and the SHA-256 of the empty name.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct LabelsHeaderV1 {
     pub authority: Address,
     pub owner: Address,
@@ -52,14 +53,14 @@ pub struct LabelsHeaderV1 {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct KindV1 {
     pub len: u8,
     pub text: [u8; MAX_KIND_LEN],
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct LabelV1 {
     pub address: Address,
     pub kind: Index<LabelKinds>,
@@ -74,22 +75,9 @@ pub const ENTRY_LEN: usize = core::mem::size_of::<LabelV1>();
 
 const _: () = {
     assert!(core::mem::size_of::<LabelsHeaderV1>() == 97);
-    assert!(core::mem::align_of::<LabelsHeaderV1>() == 1);
-    assert!(core::mem::offset_of!(LabelsHeaderV1, authority) == 0);
-    assert!(core::mem::offset_of!(LabelsHeaderV1, owner) == 32);
-    assert!(core::mem::offset_of!(LabelsHeaderV1, name_hash) == 64);
-    assert!(core::mem::offset_of!(LabelsHeaderV1, kind_count) == 96);
     assert!(HEADER_LEN == 109);
     assert!(KIND_LEN == 32);
-    assert!(core::mem::align_of::<KindV1>() == 1);
-    assert!(core::mem::offset_of!(KindV1, len) == 0);
-    assert!(core::mem::offset_of!(KindV1, text) == 1);
     assert!(ENTRY_LEN == 64);
-    assert!(core::mem::align_of::<LabelV1>() == 1);
-    assert!(core::mem::offset_of!(LabelV1, address) == 0);
-    assert!(core::mem::offset_of!(LabelV1, kind) == 32);
-    assert!(core::mem::offset_of!(LabelV1, label_len) == 33);
-    assert!(core::mem::offset_of!(LabelV1, label) == 34);
 };
 
 impl KindV1 {

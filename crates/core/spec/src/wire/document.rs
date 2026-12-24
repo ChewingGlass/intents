@@ -4,7 +4,7 @@ use crate::wire::code::wire_code;
 use crate::wire::name::{DocumentName, NameHasher};
 use crate::wire::region::{bounded_slice, Pool, Region};
 use crate::wire::{Checked, PodU16, Range, Table, TableOf, Text};
-use crate::{Address, LiteralV1, SpecError};
+use crate::{Address, Entry, LiteralV1, SpecError};
 
 pub const MAGIC: [u8; 4] = *b"INTN";
 /// The one version of the spec. A reader refuses any other, because a field that it does not know
@@ -23,7 +23,7 @@ wire_code! {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct DocumentHeaderV1 {
     pub magic: [u8; 4],
     pub version: u8,
@@ -33,10 +33,6 @@ pub struct DocumentHeaderV1 {
 }
 
 const _: () = assert!(DocumentHeaderV1::LEN == 8);
-const _: () = assert!(core::mem::align_of::<DocumentHeaderV1>() == 1);
-const _: () = assert!(core::mem::offset_of!(DocumentHeaderV1, version) == 4);
-const _: () = assert!(core::mem::offset_of!(DocumentHeaderV1, kind) == 5);
-const _: () = assert!(core::mem::offset_of!(DocumentHeaderV1, body_len) == 6);
 
 impl DocumentHeaderV1 {
     pub const LEN: usize = core::mem::size_of::<Self>();
@@ -213,7 +209,7 @@ impl<'a, T: RecipePart> DocumentView<'a, T> {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable, Entry)]
 pub struct SemverV1 {
     pub major: PodU16,
     pub minor: PodU16,
@@ -250,7 +246,7 @@ impl SemverV1 {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable, Entry)]
 pub struct DocumentIdV1 {
     pub publisher: Address,
     /// SHA-256 of the name, such as `token.transfer`.

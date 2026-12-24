@@ -1,5 +1,6 @@
-//! `#[derive(Entry)]`: the name, offset, size and type of each field of a table's entry, so the
-//! layout snapshot lists every stored byte. A const asserts that the fields cover the entry.
+//! `#[derive(Entry)]`: the name, offset, size and type of each field of a stored struct, such as a
+//! table's entry or an account's header, so a layout snapshot lists every stored byte. Consts assert
+//! that the fields cover the struct and that its alignment is 1, so a cast of any bytes reads it.
 
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -46,5 +47,6 @@ pub fn entry(item: &DeriveInput) -> syn::Result<TokenStream> {
         }
 
         const _: () = assert!(0 #(+ #sizes)* == core::mem::size_of::<#ty>(), "the fields do not cover the entry");
+        const _: () = assert!(core::mem::align_of::<#ty>() == 1, "a stored struct has alignment 1");
     })
 }

@@ -24,8 +24,6 @@ pub struct OutputIntentSourceV1 {
 }
 
 const _: () = assert!(core::mem::size_of::<OutputIntentSourceV1>() == 6);
-const _: () = assert!(core::mem::offset_of!(OutputIntentSourceV1, intent) == 2);
-const _: () = assert!(core::mem::align_of::<OutputIntentSourceV1>() == 1);
 
 #[cfg(not(target_os = "solana"))]
 impl<'a> Interface<'a> {

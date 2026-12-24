@@ -14,13 +14,13 @@
 #[cfg(not(target_os = "solana"))]
 use alloc::vec::Vec;
 use core::marker::PhantomData;
-use core::mem::{align_of, offset_of, size_of};
+use core::mem::size_of;
 
 use super::cursor::ByteCursor;
 #[cfg(not(target_os = "solana"))]
 use super::{count, write_vec};
 use crate::wire::{Index, Inputs, LandedOutputs, PodU16, Steps};
-use crate::{Address, SpecError};
+use crate::{Address, Entry, SpecError};
 
 /// One step of `execute`, borrowed from its data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,7 +48,7 @@ pub struct StepView<'a> {
 /// An input that takes the amount that an earlier step of the bundle adds. The intent states zero for
 /// it. `execute` replaces the zero with the landed output of the earlier step.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable, Entry)]
 pub struct ChainedInputV1 {
     pub input: Index<Inputs>,
     /// The earlier step.
@@ -59,10 +59,6 @@ pub struct ChainedInputV1 {
 
 const _: () = {
     assert!(size_of::<ChainedInputV1>() == 3);
-    assert!(align_of::<ChainedInputV1>() == 1);
-    assert!(offset_of!(ChainedInputV1, input) == 0);
-    assert!(offset_of!(ChainedInputV1, step) == 1);
-    assert!(offset_of!(ChainedInputV1, output) == 2);
 };
 
 /// One guard entry of `execute`.

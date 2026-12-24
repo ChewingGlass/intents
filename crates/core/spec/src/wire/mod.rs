@@ -11,6 +11,8 @@ pub(crate) mod document;
 mod entry;
 mod flags;
 mod index_set;
+#[cfg(test)]
+mod layouts;
 pub(crate) mod name;
 pub(crate) mod pod;
 #[cfg(kani)]

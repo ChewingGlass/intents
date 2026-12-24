@@ -10,6 +10,7 @@
 //! The before data is `GUARD_BEFORE_V2`, the head, `step_count` steps, then the `StepArgs` bytes of
 //! each step after a `u16` length. The after data is `GUARD_AFTER_V2`, then the head.
 
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use crate::invocation::cursor::ByteCursor;
@@ -29,7 +30,7 @@ pub fn executor_seeds(guard_program: &Address) -> [&[u8]; 2] {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct GuardClaimHeadV2 {
     pub version: u8,
     pub step_count: u8,
@@ -46,7 +47,7 @@ pub struct GuardClaimHeadV2 {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct GuardStepV2 {
     /// The SHA-256 of the intent, then of each chained input: its index, the index of the output
     /// and the digest of the step that it reads. Without a chain, the SHA-256 of the intent.
@@ -56,22 +57,11 @@ pub struct GuardStepV2 {
 }
 
 const _: () = {
-    use core::mem::{align_of, offset_of, size_of};
+    use core::mem::size_of;
 
-    assert!(size_of::<GuardClaimHeadV2>() == 144 && align_of::<GuardClaimHeadV2>() == 1);
-    assert!(offset_of!(GuardClaimHeadV2, step_count) == 1);
-    assert!(offset_of!(GuardClaimHeadV2, tracked_count) == 2);
-    assert!(offset_of!(GuardClaimHeadV2, tail_count) == 3);
-    assert!(offset_of!(GuardClaimHeadV2, reserved) == 4);
-    assert!(offset_of!(GuardClaimHeadV2, relay_fee) == 8);
-    assert!(offset_of!(GuardClaimHeadV2, principal) == 16);
-    assert!(offset_of!(GuardClaimHeadV2, scope) == 48);
-    assert!(offset_of!(GuardClaimHeadV2, bundle_hash) == 80);
-    assert!(offset_of!(GuardClaimHeadV2, tracked_hash) == 112);
+    assert!(size_of::<GuardClaimHeadV2>() == 144);
 
-    assert!(size_of::<GuardStepV2>() == 172 && align_of::<GuardStepV2>() == 1);
-    assert!(offset_of!(GuardStepV2, interface) == 32);
-    assert!(offset_of!(GuardStepV2, implementation) == 102);
+    assert!(size_of::<GuardStepV2>() == 172);
 };
 
 fn parse_head<'a>(

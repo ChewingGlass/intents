@@ -83,17 +83,8 @@ pub struct AuthorityV1 {
 }
 
 const _: () = assert!(core::mem::size_of::<FunderSlotV1>() == 15);
-const _: () = assert!(core::mem::offset_of!(FunderSlotV1, account) == 2);
-const _: () = assert!(core::mem::offset_of!(FunderSlotV1, data_prefix) == 3);
-const _: () = assert!(core::mem::offset_of!(FunderSlotV1, prefund_lamports) == 7);
 const _: () = assert!(core::mem::size_of::<AccountKindV1>() == 14);
-const _: () = assert!(core::mem::offset_of!(AccountKindV1, owner) == 4);
-const _: () = assert!(core::mem::offset_of!(AccountKindV1, discriminator) == 6);
-const _: () = assert!(core::mem::offset_of!(AccountKindV1, data_len) == 10);
-const _: () = assert!(core::mem::offset_of!(AccountKindV1, authorities) == 12);
 const _: () = assert!(core::mem::size_of::<AuthorityV1>() == 6);
-const _: () = assert!(core::mem::offset_of!(AuthorityV1, tag) == 2);
-const _: () = assert!(core::mem::align_of::<AccountKindV1>() == 1);
 
 impl<'a> Implementation<'a> {
     /// A slot's program and a kind's owner are an address or an account. A prefix and a discriminator

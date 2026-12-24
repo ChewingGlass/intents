@@ -11,11 +11,11 @@ use bytemuck::{Pod, Zeroable};
 use super::view::Implementation;
 use crate::values::counts::Counts;
 use crate::wire::{Checked, Range, Seeds};
-use crate::{SpecError, ValueRef};
+use crate::{Entry, SpecError, ValueRef};
 
 /// `program` is none when the implementation declares no stated signers.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct StatedSignersV1 {
     pub program: Checked<ValueRef, 2>,
     pub seeds: Range<Seeds>,
@@ -23,9 +23,6 @@ pub struct StatedSignersV1 {
 }
 
 const _: () = assert!(core::mem::size_of::<StatedSignersV1>() == 5);
-const _: () = assert!(core::mem::offset_of!(StatedSignersV1, seeds) == 2);
-const _: () = assert!(core::mem::offset_of!(StatedSignersV1, first_signer_seed) == 4);
-const _: () = assert!(core::mem::align_of::<StatedSignersV1>() == 1);
 
 /// A decoded [`StatedSignersV1`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

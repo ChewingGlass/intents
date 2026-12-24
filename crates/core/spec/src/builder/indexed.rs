@@ -6,6 +6,7 @@
 //! The layout is a count, then for each instruction an [`IndexedHeaderV1`], `num_accounts`
 //! entries of [`IndexedMetaV1`], and `data_len` bytes of data.
 
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use crate::invocation::cursor::ByteCursor;
@@ -34,7 +35,7 @@ impl PassedAccountIndex {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct IndexedHeaderV1 {
     pub program: PassedAccountIndex,
     pub num_accounts: u8,
@@ -42,7 +43,7 @@ pub struct IndexedHeaderV1 {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct IndexedMetaV1 {
     pub account: PassedAccountIndex,
     pub role: Checked<AccountRole, 1>,
@@ -114,14 +115,11 @@ impl<'a> Iterator for IndexedInstructions<'a> {
 }
 
 const _: () = {
-    use core::mem::{align_of, offset_of, size_of};
+    use core::mem::size_of;
 
     assert!(size_of::<PassedAccountIndex>() == 1);
-    assert!(size_of::<IndexedHeaderV1>() == 4 && align_of::<IndexedHeaderV1>() == 1);
-    assert!(offset_of!(IndexedHeaderV1, num_accounts) == 1);
-    assert!(offset_of!(IndexedHeaderV1, data_len) == 2);
-    assert!(size_of::<IndexedMetaV1>() == 2 && align_of::<IndexedMetaV1>() == 1);
-    assert!(offset_of!(IndexedMetaV1, role) == 1);
+    assert!(size_of::<IndexedHeaderV1>() == 4);
+    assert!(size_of::<IndexedMetaV1>() == 2);
 };
 
 #[cfg(test)]

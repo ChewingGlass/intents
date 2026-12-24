@@ -1,5 +1,6 @@
 //! Builder pins follow the version and approval lists of an implementation index.
 
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use crate::wire::{PodU64, Reserved, SemverV1};
@@ -8,7 +9,7 @@ use crate::Address;
 const PIN_VERSION: u8 = 1;
 
 #[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct BuilderPinV1 {
     wire_version: u8,
     reserved: Reserved<1>,
@@ -19,12 +20,6 @@ pub struct BuilderPinV1 {
 
 const _: () = {
     assert!(core::mem::size_of::<BuilderPinV1>() == 48);
-    assert!(core::mem::align_of::<BuilderPinV1>() == 1);
-    assert!(core::mem::offset_of!(BuilderPinV1, wire_version) == 0);
-    assert!(core::mem::offset_of!(BuilderPinV1, reserved) == 1);
-    assert!(core::mem::offset_of!(BuilderPinV1, version) == 2);
-    assert!(core::mem::offset_of!(BuilderPinV1, program) == 8);
-    assert!(core::mem::offset_of!(BuilderPinV1, deployment_slot) == 40);
 };
 
 impl BuilderPinV1 {

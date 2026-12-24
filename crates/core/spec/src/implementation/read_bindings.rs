@@ -32,9 +32,6 @@ pub struct ReadBindingV1 {
 }
 
 const _: () = assert!(core::mem::size_of::<ReadBindingV1>() == 80);
-const _: () = assert!(core::mem::offset_of!(ReadBindingV1, implementation) == 4);
-const _: () = assert!(core::mem::offset_of!(ReadBindingV1, inputs) == 78);
-const _: () = assert!(core::mem::align_of::<ReadBindingV1>() == 1);
 
 #[cfg(not(target_os = "solana"))]
 impl<'a> Implementation<'a> {

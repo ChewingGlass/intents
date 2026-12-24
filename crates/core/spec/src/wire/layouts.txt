@@ -1,0 +1,139 @@
+DocumentHeaderV1 (8 bytes)
+   0   4 magic: [u8; 4]
+   4   1 version: u8
+   5   1 kind: Checked<DocumentKind, 1>
+   6   2 body_len: PodU16
+
+DocumentIdV1 (70 bytes)
+   0  32 publisher: Address
+  32  32 name_hash: [u8; 32]
+  64   6 version: SemverV1
+
+SemverV1 (6 bytes)
+   0   2 major: PodU16
+   2   2 minor: PodU16
+   4   2 patch: PodU16
+
+StatedSignersV1 (5 bytes)
+   0   2 program: Checked<ValueRef, 2>
+   2   2 seeds: Range<Seeds>
+   4   1 first_signer_seed: u8
+
+ScopeHeader (372 bytes)
+   0   1 version: u8
+   1   1 lock: Checked<ScopeLock, 1>
+   2   2 loosen_delay_hours: PodU16
+   4  32 creator: Address
+  36   2 index: PodU16
+  38  32 authority: Address
+  70   4 maximum_age: PodU32
+  74   1 enforcement: Checked<Enforcement, 1>
+  75   1 reserved: Reserved<1>
+  76  32 follows: Address
+ 108 264 guards: ScopeGuardsV2
+
+ScopeGuardsV2 (264 bytes)
+   0   1 version: u8
+   1   1 count: u8
+   2   6 reserved: Reserved<6>
+   8 256 guards: [GuardTarget; MAX_GUARDS]
+
+GuardTarget (64 bytes)
+   0  32 program: Address
+  32  32 config: Address
+
+ScopeEntry (400 bytes)
+   0  32 key: [u8; 32]
+  32  94 rule: [u8; RULE_LEN]
+ 126   1 rule_len: u8
+ 127   1 limit_count: u8
+ 128 272 limits: [ScopeLimit; MAX_LIMITS]
+
+ScopeLimit (68 bytes)
+   0  32 input: [u8; 32]
+  32  32 value: [u8; 32]
+  64   1 op: Checked<ScopeOp, 1>
+  65   1 value_type: u8
+  66   2 reserved: Reserved<2>
+
+ScopeDefaultsHeader (8 bytes)
+   0   1 version: u8
+   1   3 reserved: Reserved<3>
+   4   4 maximum_age: PodU32
+
+LabelsHeaderV1 (97 bytes)
+   0  32 authority: Address
+  32  32 owner: Address
+  64  32 name_hash: [u8; 32]
+  96   1 kind_count: u8
+
+KindV1 (32 bytes)
+   0   1 len: u8
+   1  31 text: [u8; MAX_KIND_LEN]
+
+LabelV1 (64 bytes)
+   0  32 address: Address
+  32   1 kind: Index<LabelKinds>
+  33   1 label_len: u8
+  34  30 label: [u8; MAX_LABEL_LEN]
+
+GuardClaimHeadV2 (144 bytes)
+   0   1 version: u8
+   1   1 step_count: u8
+   2   1 tracked_count: u8
+   3   1 tail_count: u8
+   4   4 reserved: Reserved<4>
+   8   8 relay_fee: PodU64
+  16  32 principal: Address
+  48  32 scope: Address
+  80  32 bundle_hash: [u8; 32]
+ 112  32 tracked_hash: [u8; 32]
+
+GuardStepV2 (172 bytes)
+   0  32 digest: [u8; 32]
+  32  70 interface: DocumentIdV1
+ 102  70 implementation: DocumentIdV1
+
+ResultPointerV1 (10 bytes)
+   0   1 kind: Checked<ResultKind, 1>
+   1   1 account_index: u8
+   2   4 offset: PodU32
+   6   4 len: PodU32
+
+AccountMetaV1 (33 bytes)
+   0  32 address: Address
+  32   1 role: Checked<AccountRole, 1>
+
+MoreAccountsHeaderV1 (1 bytes)
+   0   1 num_addresses: u8
+
+RefusedHeaderV1 (3 bytes)
+   0   1 code_len: u8
+   1   2 message_len: PodU16
+
+BuiltHeaderV1 (6 bytes)
+   0   1 kind: Checked<ResultKind, 1>
+   1   2 outputs_len: PodU16
+   3   2 stated_len: PodU16
+   5   1 inline_count: u8
+
+IndexedHeaderV1 (4 bytes)
+   0   1 program: PassedAccountIndex
+   1   1 num_accounts: u8
+   2   2 data_len: PodU16
+
+IndexedMetaV1 (2 bytes)
+   0   1 account: PassedAccountIndex
+   1   1 role: Checked<AccountRole, 1>
+
+BuilderPinV1 (48 bytes)
+   0   1 wire_version: u8
+   1   1 reserved: Reserved<1>
+   2   6 version: SemverV1
+   8  32 program: Address
+  40   8 deployment_slot: PodU64
+
+ChainedInputV1 (3 bytes)
+   0   1 input: Index<Inputs>
+   1   1 step: Index<Steps>
+   2   1 output: Index<LandedOutputs>
