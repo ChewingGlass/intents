@@ -56,11 +56,11 @@ fn attempted(signature: &str, message: &str) -> Progress {
         "request": PlanRequest::default(),
         "pins": { "request": [] },
         "steps": { "request": {
-            "attempt": { "state": "transaction", "value": {
+            "planned": {
                 "step": { "transaction": { "messageBytes": message } },
                 "signatures": [signature],
                 "expires": { "blockHeight": 999 }
-            } },
+            },
             "landed": { "signature": "forged", "slot": 0, "intents": [] },
         } },
     })))

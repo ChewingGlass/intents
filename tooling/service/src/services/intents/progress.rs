@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::error::ServiceError;
 
-pub const VERSION: u8 = 3;
+pub const VERSION: u8 = 4;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Progress {
@@ -30,35 +30,22 @@ pub struct IntentVersions {
     pub implementation: String,
 }
 
+/// A step, and its planned transaction until it lands or expires.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct StepRecord {
-    #[serde(default)]
-    pub attempt: Attempt,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planned: Option<PlannedStep>,
     #[serde(skip)]
     pub landed: Option<crate::landed::LandedRecord>,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(tag = "state", content = "value", rename_all = "camelCase")]
-pub enum Attempt {
-    #[default]
-    Empty,
-    Transaction(PlannedStep),
-}
-
 impl StepRecord {
     pub fn planned(&self) -> Option<&PlannedStep> {
-        match &self.attempt {
-            Attempt::Transaction(planned) => Some(planned),
-            Attempt::Empty => None,
-        }
+        self.planned.as_ref()
     }
 
     pub fn planned_mut(&mut self) -> Option<&mut PlannedStep> {
-        match &mut self.attempt {
-            Attempt::Transaction(planned) => Some(planned),
-            Attempt::Empty => None,
-        }
+        self.planned.as_mut()
     }
 }
 
@@ -110,7 +97,7 @@ impl Progress {
         self.steps
             .values_mut()
             .filter(|record| record.planned().is_some_and(|planned| planned.step == step))
-            .for_each(|record| record.attempt = Attempt::Empty);
+            .for_each(|record| record.planned = None);
     }
 
     pub fn step(&mut self, name: &str) -> &mut StepRecord {
