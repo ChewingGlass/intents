@@ -118,12 +118,13 @@ pub fn check(recipe: &Recipe<'_>, outputs: &[u8], nested: &[NestedCall<'_>], rul
     let stated = recipe.stated_intent().map_err(refused)?;
     let hashes = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;
 
-    if let Some(stated) = stated {
-        let [call] = nested else { return Err(RegistryError::WrongNestedIntent.into()) };
-        require!(call.stored.step().intent == stated, RegistryError::NestedCallDiffers);
+    match stated {
+        Some(stated) => {
+            let [call] = nested else { return Err(RegistryError::WrongNestedIntent.into()) };
+            require!(call.stored.step().intent == stated, RegistryError::NestedCallDiffers);
+        }
+        None => require!(nested.is_empty() || !hashes.is_empty(), RegistryError::WrongNestedIntent),
     }
-
-    require!(stated.is_some() || nested.is_empty() || !hashes.is_empty(), RegistryError::WrongNestedIntent);
 
     let mut unmatched = hashes.iter();
     let mut names = |call: &NestedCall<'_>| {
