@@ -17,7 +17,7 @@ use crate::error::RegistryError;
 use crate::instructions::create_scope::{compile_entries, compile_entry, limits, maximum_age, ScopeEntryArgs};
 use crate::state::scope::{set_entries, sort_unique, ScopeAccount};
 use crate::state::scope_change::{Readiness, ScopeChangeV1, SCOPE_CHANGE_SEED};
-use crate::state::{created, load_or_create, spec_address, MaybeCreated};
+use crate::state::{spec_address, MaybeCreated};
 use crate::verify::scope::tightens;
 
 const SECONDS_PER_HOUR: u64 = 3_600;
@@ -233,12 +233,12 @@ impl UpdateScope {
         let digest = update.digest()?;
         let now = u64::try_from(Clock::get()?.unix_timestamp).map_err(|_| RegistryError::InvalidScope)?;
         let delay = u64::from(delay_hours).checked_mul(SECONDS_PER_HOUR).ok_or(ProgramError::ArithmeticOverflow)?;
-        let mut stored = self.open_pending(bump)?;
+        let stored = self.open_pending(bump)?;
         if stored.is_valid() && stored.digest == digest {
             match stored.readiness(now, delay)? {
                 Readiness::Waiting => return Err(RegistryError::ScopeChangeNotReady.into()),
                 Readiness::Ready => {
-                    *stored = ScopeChangeV1::none();
+                    **stored = ScopeChangeV1::none();
 
                     return Ok(false);
                 }
@@ -246,7 +246,7 @@ impl UpdateScope {
             }
         }
 
-        *stored = ScopeChangeV1::new(digest, now);
+        **stored = ScopeChangeV1::new(digest, now);
 
         Ok(true)
     }
@@ -262,12 +262,12 @@ impl UpdateScope {
 
     /// The pending account. It is created with no change when it is missing. The authority pays its
     /// rent once, when it sets a delay, so a later loosening moves no lamports.
-    fn open_pending(&mut self, bump: u8) -> Result<Account<ScopeChangeV1>> {
-        let missing = created(&self.pending)?.is_none();
+    fn open_pending(&mut self, bump: u8) -> Result<&mut Account<ScopeChangeV1>> {
+        let missing = self.pending.existing().is_none();
         let seeds = [SCOPE_CHANGE_SEED, self.scope.address().as_ref(), &[bump]];
-        let mut pending = load_or_create(&self.pending, &self.authority, SCOPE_CHANGE_LEN, &seeds)?;
+        let pending = self.pending.get_or_create(&self.authority, SCOPE_CHANGE_LEN, &seeds)?;
         if missing {
-            *pending = ScopeChangeV1::none();
+            **pending = ScopeChangeV1::none();
         }
 
         Ok(pending)
@@ -275,11 +275,10 @@ impl UpdateScope {
 
     /// Closes the pending account when the scope has no delay left. The authority takes its rent.
     fn close_pending(&mut self) -> Result<()> {
-        if created(&self.pending)?.is_none() {
-            return Ok(());
+        match &mut self.pending {
+            MaybeCreated::Existing(pending) => pending.close(*self.authority.account()),
+            MaybeCreated::Missing(_) => Ok(()),
         }
-
-        Account::<ScopeChangeV1>::load_mut(*self.pending)?.close(*self.authority.account())
     }
 }
 
@@ -299,7 +298,7 @@ pub fn update_scope(ctx: &mut Context<UpdateScope>, update: ScopeUpdate) -> Resu
     match update {
         ScopeUpdate::SetLoosenDelay(0) => accounts.close_pending(),
         ScopeUpdate::SetLoosenDelay(_) => {
-            *accounts.open_pending(ctx.bumps.pending)? = ScopeChangeV1::none();
+            **accounts.open_pending(ctx.bumps.pending)? = ScopeChangeV1::none();
 
             Ok(())
         }

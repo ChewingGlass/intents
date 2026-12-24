@@ -16,11 +16,11 @@ pub mod tail;
 pub mod version;
 pub mod wire;
 
-use core::marker::PhantomData;
+use core::ops::Deref;
 
 use anchor_lang::accounts::AccountInitialize;
 use anchor_lang::prelude::*;
-use intents_builder::account::{is_uninitialized, AccountKind, Loaded};
+use intents_builder::account::is_uninitialized;
 
 use wire::SemverV1;
 pub use wire::{semver, stored_version};
@@ -29,33 +29,75 @@ pub(crate) use intents_builder::ProgramHasher;
 
 pub use intents_spec::registry::{BUFFER_SEED, CONFIG_SEED, INDEX_SEED, ORGANIZATION_SEED};
 
-/// An account that the Anchor type `A` loads.
-pub struct LoadsAs<A>(PhantomData<A>);
+/// An `A`, or an address where no program created an account yet. It loads the account once.
+pub enum MaybeCreated<A> {
+    Existing(A),
+    Missing(AccountView),
+}
 
-impl<A: AnchorAccount> AccountKind for LoadsAs<A> {
-    fn matches(account: &AccountView) -> bool {
-        A::load(*account).is_ok()
+impl<A: AnchorAccount> AnchorAccount for MaybeCreated<A> {
+    type Data = AccountView;
+
+    fn load(view: AccountView) -> core::result::Result<Self, ProgramError> {
+        match is_uninitialized(&view) {
+            true => Ok(Self::Missing(view)),
+            false => A::load(view).map(Self::Existing),
+        }
+    }
+
+    fn load_mut(view: AccountView) -> core::result::Result<Self, ProgramError> {
+        match is_uninitialized(&view) {
+            true => Ok(Self::Missing(view)),
+            false => A::load_mut(view).map(Self::Existing),
+        }
+    }
+
+    fn account(&self) -> &AccountView {
+        match self {
+            Self::Existing(account) => account.account(),
+            Self::Missing(view) => view,
+        }
+    }
+
+    fn exit(&mut self) -> ProgramResult {
+        match self {
+            Self::Existing(account) => account.exit(),
+            Self::Missing(_) => Ok(()),
+        }
     }
 }
 
-/// An `A`, or an address where no program created an account yet.
-pub type MaybeCreated<A> = Loaded<Option<LoadsAs<A>>>;
+impl<A: AnchorAccount> Deref for MaybeCreated<A> {
+    type Target = AccountView;
 
-pub(crate) fn created<A: AnchorAccount>(account: &MaybeCreated<A>) -> Result<Option<A>> {
-    (!is_uninitialized(account)).then(|| A::load(**account)).transpose()
+    fn deref(&self) -> &AccountView {
+        self.account()
+    }
 }
 
-/// The account, created with `space` bytes when no program created it yet. Anchor's
-/// `init_if_needed` refuses an existing account whose size differs from `space`.
-pub(crate) fn load_or_create<A: AccountInitialize + AnchorAccount>(
-    account: &MaybeCreated<A>,
-    payer: &Signer,
-    space: usize,
-    seeds: &[&[u8]],
-) -> Result<A> {
-    match is_uninitialized(account) {
-        true => create(account, payer, space, seeds),
-        false => A::load_mut(**account),
+impl<A> anchor_lang::IdlAccountType for MaybeCreated<A> {}
+
+impl<A> MaybeCreated<A> {
+    pub fn existing(&self) -> Option<&A> {
+        match self {
+            Self::Existing(account) => Some(account),
+            Self::Missing(_) => None,
+        }
+    }
+}
+
+impl<A: AccountInitialize + AnchorAccount> MaybeCreated<A> {
+    /// The account, created with `space` bytes when no program created it yet. Anchor's
+    /// `init_if_needed` refuses an existing account whose size differs from `space`.
+    pub(crate) fn get_or_create(&mut self, payer: &Signer, space: usize, seeds: &[&[u8]]) -> Result<&mut A> {
+        if let Self::Missing(view) = self {
+            *self = Self::Existing(create(view, payer, space, seeds)?);
+        }
+
+        match self {
+            Self::Existing(account) => Ok(account),
+            Self::Missing(_) => Err(ProgramError::UninitializedAccount),
+        }
     }
 }
 

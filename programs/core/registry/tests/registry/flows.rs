@@ -244,7 +244,7 @@ fn publish_refuses_a_wrong_hash_a_wrong_signer_and_another_name() {
     };
     let wrong_hash = send(
         &mut svm,
-        &[client::publish(&publication, [7; 32], DocumentKind::Interface, INTERFACE, &version(1, 0, 0))],
+        &[client::publish(&publication, [7; 32], registry::PublishedKind::Interface, INTERFACE, &version(1, 0, 0))],
         &[&organization.authority],
     )
     .unwrap_err();
@@ -265,7 +265,7 @@ fn publish_refuses_a_wrong_hash_a_wrong_signer_and_another_name() {
         &[client::publish(
             &publication,
             anchor_lang::sha256(&document),
-            DocumentKind::Interface,
+            registry::PublishedKind::Interface,
             INTERFACE,
             &version(1, 0, 0),
         )],

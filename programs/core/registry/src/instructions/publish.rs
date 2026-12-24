@@ -15,7 +15,7 @@ use crate::state::organization::OrganizationV1;
 use crate::state::tail::create_with_tail;
 use crate::state::version::{version_id, CircuitV1, ImplementationV1, InterfaceV1, InterfaceVersion};
 use crate::state::wire::{PodBool, PodU64};
-use crate::state::{created, spec_address, stored_version, MaybeCreated, INDEX_SEED};
+use crate::state::{spec_address, stored_version, MaybeCreated, INDEX_SEED};
 
 /// Publishes the document in `buffer` as a new version of `index`, and closes the buffer. The head
 /// does not move. `interface_index` and `interface_version` are the interface's index and the
@@ -85,21 +85,24 @@ pub enum PublishedKind {
 
 impl PublishArgs {
     /// The arguments that publish the document of `kind` and `id`, which `document_hash` names.
-    pub fn new(document_hash: [u8; 32], kind: DocumentKind, id: &DocumentIdV1) -> Option<Self> {
-        let kind = match kind {
-            DocumentKind::Interface => PublishedKind::Interface,
-            DocumentKind::Implementation => PublishedKind::Implementation,
-            DocumentKind::Circuit => PublishedKind::Circuit,
-            DocumentKind::Intent => return None,
-        };
+    pub fn new(document_hash: [u8; 32], kind: PublishedKind, id: &DocumentIdV1) -> Self {
         let version =
             VersionArgs { major: id.version.major.get(), minor: id.version.minor.get(), patch: id.version.patch.get() };
 
-        Some(Self { document_hash, kind, name_hash: id.name_hash, version })
+        Self { document_hash, kind, name_hash: id.name_hash, version }
     }
 }
 
 impl PublishedKind {
+    pub fn of(kind: DocumentKind) -> Option<Self> {
+        match kind {
+            DocumentKind::Interface => Some(Self::Interface),
+            DocumentKind::Implementation => Some(Self::Implementation),
+            DocumentKind::Circuit => Some(Self::Circuit),
+            DocumentKind::Intent => None,
+        }
+    }
+
     pub fn document_kind(self) -> DocumentKind {
         match self {
             Self::Interface => DocumentKind::Interface,
@@ -155,10 +158,13 @@ pub fn publish(ctx: &mut Context<Publish>, args: PublishArgs) -> Result<()> {
         View::Circuit => Checked::Circuit,
     };
 
-    match created(&accounts.index)? {
-        Some(index) => check_unpublished(&Index::of(&index)?, &target.args.version.semver())?,
-        None => accounts.create_index(&target)?,
-    }
+    let created = match accounts.index.existing() {
+        Some(index) => {
+            check_unpublished(&Index::of(index)?, &target.args.version.semver())?;
+            None
+        }
+        None => Some(accounts.create_index(&target)?),
+    };
 
     let publish_slot = PodU64::from(Clock::get()?.slot);
     accounts.create_version(&target, publish_slot, bytes, &checked)?;
@@ -176,7 +182,14 @@ pub fn publish(ctx: &mut Context<Publish>, args: PublishArgs) -> Result<()> {
         tier: approval.tier,
     };
 
-    index::insert_version(&mut IndexAccount::load_mut(*accounts.index)?, &accounts.payer, entry)
+    let Publish { index, payer, .. } = &mut ctx.accounts;
+    if let Some(created) = created {
+        *index = MaybeCreated::Existing(created);
+    }
+
+    let MaybeCreated::Existing(index) = index else { return Err(ProgramError::UninitializedAccount) };
+
+    index::insert_version(index, payer, entry)
 }
 
 /// A version that the index lists, removed or not, cannot be published again.
@@ -207,7 +220,7 @@ fn may_publish(
     index: &MaybeCreated<IndexAccount>,
     signer: &Address,
 ) -> Result<bool> {
-    Ok(match created(index)? {
+    Ok(match index.existing() {
         Some(index) => organization.authorizes(&index.update_authority, signer),
         None => *signer == organization.authority,
     })
@@ -240,7 +253,7 @@ impl Publish {
     /// Creates the index with the organization authority as its authorities. A later change names
     /// other authorities. An implementation's index links to the interface index that
     /// `check_implements` checked, and the link never changes.
-    fn create_index(&self, target: &Target) -> Result<()> {
+    fn create_index(&self, target: &Target) -> Result<IndexAccount> {
         let kind = target.args.kind.document_kind();
         let interface = match kind {
             DocumentKind::Implementation => {
@@ -253,17 +266,15 @@ impl Publish {
         let seeds: [&[u8]; 5] = [INDEX_SEED, &[kind.code()], organization.as_ref(), &name_hash, &[target.index_bump]];
         let new = VersionIndexV1::new(kind, organization, name_hash, Address::default());
 
-        create_with_tail(&self.index, &self.payer, VersionIndexV1 { interface, ..new }, 0, &seeds)?;
-
-        Ok(())
+        create_with_tail(&self.index, &self.payer, VersionIndexV1 { interface, ..new }, 0, &seeds)
     }
 
     /// Implementations bind an interface's inputs and outputs by position across its major, so the
     /// new version must keep the layout of the version below it, and the version above it must keep
     /// the new one's.
     fn check_neighbours(&self, target: &Target, interface: &Interface<'_>) -> Result<()> {
-        let Some(index) = created(&self.index)? else { return Ok(()) };
-        let neighbours = Index::of(&index)?.neighbours(&target.args.version.semver())?;
+        let Some(index) = self.index.existing() else { return Ok(()) };
+        let neighbours = Index::of(index)?.neighbours(&target.args.version.semver())?;
         let lower = self.neighbour(target, neighbours.lower, self.lower_version.as_ref())?;
         let higher = self.neighbour(target, neighbours.higher, self.higher_version.as_ref())?;
 
@@ -301,10 +312,10 @@ impl Publish {
     /// position of each value of an earlier one, and verify refuses each input that it adds.
     fn check_fits_interface<'a>(&self, unfitted: Unfitted<'a>) -> Result<Fits<'a>> {
         let passed = self.interface_version.as_ref().ok_or(RegistryError::WrongAccount)?;
-        let version = created(passed)?.ok_or(RegistryError::WrongAccount)?;
-        check_interface_version(unfitted.implements(), &version)?;
+        let version = passed.existing().ok_or(RegistryError::WrongAccount)?;
+        check_interface_version(unfitted.implements(), version)?;
 
-        unfitted.fit(published_interface(&version)?)
+        unfitted.fit(published_interface(version)?)
     }
 
     /// The interface index must list the lowest version of the range that the implementation names.
@@ -312,7 +323,7 @@ impl Publish {
     fn check_implements(&self, implements: &DocumentIdV1) -> Result<()> {
         let interface_index = self.interface_index.as_ref().ok_or(RegistryError::WrongAccount)?;
 
-        if let Some(index) = created(&self.index)? {
+        if let Some(index) = self.index.existing() {
             require!(index.interface == *interface_index.address(), RegistryError::WrongAccount);
         }
 
@@ -333,9 +344,9 @@ impl Publish {
 
     fn policy_approves(&self, tier: u8) -> Result<bool> {
         let interface_index = self.interface_index.as_ref().ok_or(RegistryError::WrongAccount)?;
-        let Some(implementation) = created(&self.index)? else { return Ok(false) };
+        let Some(implementation) = self.index.existing() else { return Ok(false) };
 
-        Ok(Index::of(interface_index)?.policy_approves(self.index.address(), &Index::of(&implementation)?, tier))
+        Ok(Index::of(interface_index)?.policy_approves(self.index.address(), &Index::of(implementation)?, tier))
     }
 
     fn create_version(

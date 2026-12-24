@@ -253,7 +253,7 @@ pub struct Publication {
 pub fn publish(
     publication: &Publication,
     document_hash: [u8; 32],
-    kind: DocumentKind,
+    kind: registry::PublishedKind,
     name: &str,
     version: &SemverV1,
 ) -> Instruction {
@@ -273,7 +273,7 @@ pub fn publish(
     };
 
     let id = DocumentIdV1 { publisher: Default::default(), name_hash: name_hash(name), version: *version };
-    let args = registry::PublishArgs::new(document_hash, kind, &id).expect("the registry publishes the kind");
+    let args = registry::PublishArgs::new(document_hash, kind, &id);
 
     registry_instruction(instruction::Publish { args }.data(), accounts)
 }

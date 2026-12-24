@@ -41,9 +41,12 @@ fn refuses_other_layouts(
     for other in other_layouts() {
         svm.set_account(address, other).map_err(|error| failure(format!("{error:?}")))?;
 
-        // A `Slab` refuses another owner with `IllegalOwner`.
+        // A `Slab` refuses another owner with `IllegalOwner`, and a tail longer than the data with
+        // `AccountDataTooSmall`.
+        let refusals =
+            [ProgramError::InvalidAccountData, ProgramError::IllegalOwner, ProgramError::AccountDataTooSmall];
         match send(svm, std::slice::from_ref(call), &[signer]) {
-            Err(refused) if refused.is(ProgramError::InvalidAccountData) || refused.is(ProgramError::IllegalOwner) => {}
+            Err(refused) if refusals.into_iter().any(|refusal| refused.is(refusal)) => {}
             Err(refused) => return Err(refused),
             Ok(_) => return Err(failure(format!("{address} holds another layout"))),
         }
@@ -116,7 +119,8 @@ fn publish_takes_only_its_index_and_the_versions_beside_the_new_one() {
     let document = interface_document(&organization, "1.1.0").unwrap();
     let hash = anchor_lang::sha256(&document);
     let new = (DocumentKind::Interface, INTERFACE, version(1, 1, 0));
-    let publish = |publication: &Publication| client::publish(publication, hash, new.0, new.1, &new.2);
+    let kind = registry::PublishedKind::Interface;
+    let publish = |publication: &Publication| client::publish(publication, hash, kind, new.1, &new.2);
     let between = Publication {
         lower_version: Some(lower),
         higher_version: Some(higher),
@@ -150,7 +154,8 @@ fn publish_takes_only_the_interface_version_that_the_implementation_names() {
     let document = implementation_document(&organization, "1.0.1").unwrap();
     let hash = anchor_lang::sha256(&document);
     let new = (DocumentKind::Implementation, IMPLEMENTATION, version(1, 0, 1));
-    let publish = |publication: &Publication| client::publish(publication, hash, new.0, new.1, &new.2);
+    let kind = registry::PublishedKind::Implementation;
+    let publish = |publication: &Publication| client::publish(publication, hash, kind, new.1, &new.2);
     let mut implementation = Publication {
         interface_index: Some(interface_index),
         interface_version: Some(first),

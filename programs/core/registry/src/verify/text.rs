@@ -21,7 +21,7 @@ use crate::intent_args::LabelHints;
 use crate::state::labels::{self, LabelsAccount};
 use crate::state::organization::OrganizationV1;
 use crate::state::scope::ScopeAccount;
-use crate::state::{created, spec_address, MaybeCreated};
+use crate::state::{spec_address, MaybeCreated};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::nested::{self, NestedCall, NestedRules};
 
@@ -130,8 +130,8 @@ fn book_names(chain: &PassedAccounts<'_>, labels: Option<&LabelHints<'_>>, owner
     let book = SpecAddress(*book.as_array());
     require!(own_book(owner) == Some(book), RegistryError::WrongLabelHint);
 
-    let account = MaybeCreated::load(*chain.view(&book).ok_or(RegistryError::WrongLabelHint)?)?;
-    let Some(account) = created::<LabelsAccount>(&account)? else {
+    let book = MaybeCreated::<LabelsAccount>::load(*chain.view(&book).ok_or(RegistryError::WrongLabelHint)?)?;
+    let MaybeCreated::Existing(account) = book else {
         require!(hints.is_empty(), RegistryError::WrongLabelHint);
 
         return Ok(Vec::new());

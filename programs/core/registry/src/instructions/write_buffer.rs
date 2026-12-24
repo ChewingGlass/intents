@@ -1,5 +1,4 @@
 use anchor_lang::prelude::*;
-use intents_builder::account::is_uninitialized;
 
 use crate::error::RegistryError;
 use crate::state::buffer::{BufferAccount, BufferV1, MAX_DOCUMENT_LEN};
@@ -39,19 +38,17 @@ impl WriteBufferArgs<'_> {
 }
 
 pub fn write_buffer(ctx: &mut Context<WriteBuffer>, args: WriteBufferArgs<'_>) -> Result<()> {
-    let WriteBuffer { writer, buffer, .. } = &ctx.accounts;
+    let WriteBuffer { writer, buffer, .. } = &mut ctx.accounts;
     let document_len = usize::from(args.document_len);
     let buffer_id = args.buffer_id.to_le_bytes();
     let seeds: [&[u8]; 4] = [BUFFER_SEED, writer.address().as_ref(), &buffer_id, &[ctx.bumps.buffer]];
 
-    let mut buffer = match is_uninitialized(buffer) {
-        true => {
-            let header = BufferV1 { authority: *writer.address() };
+    if let MaybeCreated::Missing(view) = buffer {
+        let header = BufferV1 { authority: *writer.address() };
+        *buffer = MaybeCreated::Existing(create_with_tail(view, writer, header, document_len, &seeds)?);
+    }
 
-            create_with_tail(buffer, writer, header, document_len, &seeds)?
-        }
-        false => BufferAccount::load_mut(**buffer)?,
-    };
+    let MaybeCreated::Existing(buffer) = buffer else { return Err(ProgramError::UninitializedAccount) };
     require!(buffer.authority == *writer.address() && buffer.len() == document_len, RegistryError::WrongBuffer);
 
     let start = usize::from(args.offset);

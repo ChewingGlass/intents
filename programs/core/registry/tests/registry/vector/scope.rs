@@ -300,7 +300,7 @@ fn a_loosening_takes_only_a_scope_change_as_the_pending_account() {
     for other in other_layouts() {
         setup.svm.set_account(scope.pending(), other).unwrap();
         let refused = scope.change(&mut setup, loosen(), &scope.admin).unwrap_err();
-        assert!(refused.is(ProgramError::InvalidAccountData), "{refused}");
+        assert!(refused.is(ProgramError::InvalidAccountData) || refused.is(ProgramError::IllegalOwner), "{refused}");
     }
 
     setup.svm.set_account(scope.pending(), Default::default()).unwrap();

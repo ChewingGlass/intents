@@ -120,7 +120,13 @@ impl Organization {
         };
         let sent = send(
             svm,
-            &[client::publish(&publication, anchor_lang::sha256(document), target.kind, name, &target.version)],
+            &[client::publish(
+                &publication,
+                anchor_lang::sha256(document),
+                target.published_kind()?,
+                name,
+                &target.version,
+            )],
             &[authority],
         )?;
         let units = units_consumed(&sent.logs, &registry::ID)
@@ -219,6 +225,10 @@ pub struct DocumentTarget {
 }
 
 impl DocumentTarget {
+    pub fn published_kind(&self) -> Result<registry::PublishedKind, Failure> {
+        registry::PublishedKind::of(self.kind).ok_or_else(|| failure("the registry does not publish an intent".into()))
+    }
+
     pub fn of(document: &[u8]) -> Result<Self, Failure> {
         if let Ok(interface) = Interface::parse_published(document) {
             return Ok(Self { kind: DocumentKind::Interface, version: interface.id().version });
