@@ -1,10 +1,39 @@
 import { base58, fromBase64, toBase64 } from "@intents/client/encoding";
+import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isPreviewExpired } from "@/devnet/errors";
-import { landAsPayer, payerTransaction } from "@/devnet/payer";
+import { OWNER_ED25519, type Owner } from "@/devnet/owner";
+import { feePayerOf, landAsPayer, payerOf, payerTransaction, routeOf } from "@/devnet/payer";
 
 const SIGNATURE = new Uint8Array(64).fill(7);
+
+const payer = { address: "payer", sign: async () => SIGNATURE };
+const ed25519Owner = { address: "owner", kind: OWNER_ED25519 } as unknown as Owner;
+const postQuantumOwner = {
+  address: "identity",
+  kind: OWNER_ML_DSA_44,
+  publicKey: "key",
+  payer,
+} as unknown as Owner;
+
+describe("the owner of each scheme", () => {
+  it("is named in the routes by its scheme", () => {
+    expect(routeOf(ed25519Owner)).toEqual({ scheme: "ed25519", owner: "owner" });
+    expect(routeOf(postQuantumOwner)).toEqual({
+      scheme: "mlDsa44",
+      owner: "key",
+      identity: "identity",
+    });
+  });
+
+  it("pays with the payer of an ML-DSA-44 owner and with itself otherwise", () => {
+    expect(payerOf(ed25519Owner)).toBeUndefined();
+    expect(feePayerOf(ed25519Owner)).toBe("owner");
+    expect(payerOf(postQuantumOwner)).toBe(payer);
+    expect(feePayerOf(postQuantumOwner)).toBe("payer");
+  });
+});
 
 describe("payerTransaction", () => {
   it("puts the signature after a v1 message", () => {

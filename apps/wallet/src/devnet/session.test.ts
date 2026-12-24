@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { OwnerSigner } from "@/devnet/owner";
+import { OWNER_ED25519, type Owner } from "@/devnet/owner";
 import { openWallet } from "@/devnet/session";
 
 const calls = vi.hoisted(() => ({
@@ -13,7 +13,11 @@ vi.mock("@/devnet/vector", () => ({ createWallet: calls.createWallet }));
 vi.mock("@/devnet/transfer", () => ({ sendCompiledFromWallet: calls.sendCompiledFromWallet }));
 vi.mock("@/devnet/wallet-records", () => ({ recordWallet: vi.fn() }));
 
-const owner = { address: "owner", wallet: { name: "Test key" } } as unknown as OwnerSigner;
+const owner = {
+  address: "owner",
+  kind: OWNER_ED25519,
+  wallet: { name: "Test key" },
+} as unknown as Owner;
 const wallet = { address: "wallet" };
 
 beforeEach(() => {
@@ -32,7 +36,7 @@ describe("the open of an Ed25519 owner's account", () => {
   it("counts what the create sends to the vault", async () => {
     calls.lamports.mockResolvedValue(10_000_000);
 
-    await expect(openWallet(owner, 0, null, undefined, 9_000_000n)).rejects.toThrow(/too little/);
+    await expect(openWallet(owner, 0, null, 9_000_000n)).rejects.toThrow(/too little/);
   });
 
   it("sends the create when the owner can pay for it", async () => {

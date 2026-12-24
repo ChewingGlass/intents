@@ -16,6 +16,7 @@ import { ED25519_VERIFIER } from "@/devnet/vector";
 import { recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
 import { ownerOf } from "@/devnet/wallets";
 
+const ED25519_ONLY = "A Migrate names a 32-byte Ed25519 key.";
 const TEST_MESSAGE = "Rotation test: this key can sign. The message moves nothing.";
 
 /// Connects the wallet `picked` beside the owner's wallet. The wallet that the page remembers stays
@@ -47,8 +48,7 @@ export async function walletAsNewOwner(picked: UiWallet): Promise<OwnerSigner> {
 /// Asks the new key to sign a message, and refuses it unless the signature verifies. The owner
 /// moves the account only to a key that proves that it can sign.
 export async function signRotationTestMessage(signer: OwnerSigner): Promise<void> {
-  if (signer.kind !== OWNER_ED25519)
-    return fail({ kind: "wallet", reason: "A Migrate names a 32-byte Ed25519 key." });
+  if (signer.kind !== OWNER_ED25519) return fail({ kind: "wallet", reason: ED25519_ONLY });
 
   const message = new TextEncoder().encode(TEST_MESSAGE);
   const { signature, signedMessage } = await signer.sign(TEST_MESSAGE);
@@ -103,7 +103,9 @@ export async function landMigration(
 
 /// The session of the new owner after the migration landed.
 export function migratedSession(session: Session, newOwner: OwnerSigner): Session {
+  if (newOwner.kind !== OWNER_ED25519) return fail({ kind: "wallet", reason: ED25519_ONLY });
+
   const wallet = { ...session.wallet, origin: "migrated" as const };
 
-  return { owner: newOwner, wallet, wallets: [wallet] };
+  return { owner: { ...newOwner, kind: newOwner.kind }, wallet, wallets: [wallet] };
 }

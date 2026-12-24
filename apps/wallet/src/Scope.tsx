@@ -1,5 +1,6 @@
 import type { GuardTarget } from "@intents/client/vector-create-review";
 import { GUARD_WINDOW_SECONDS } from "@intents/client/vector-setup-review";
+import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
 import { Address } from "@solana/ui/address";
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
@@ -452,7 +453,7 @@ function NewScopedWallet(props: {
     mutationFn: () => openScopedWallet(session, rulesOf(rules), guardLamports),
   });
   const opened = opening.data;
-  if (session.postQuantum !== undefined)
+  if (session.owner.kind === OWNER_ML_DSA_44)
     return (
       <Panel size="sm" className="min-w-0">
         <Card.Description>

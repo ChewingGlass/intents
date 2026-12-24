@@ -8,6 +8,7 @@ import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
 import { VerifyError } from "@intents/verifier";
 
 import { utf8 } from "@/devnet/bytes";
+import type { Payer } from "@/devnet/payer";
 import { vectorEnvelopeOf } from "@/devnet/verifier";
 
 /// The owner's key scheme. Each scheme has its own text verifier program.
@@ -39,6 +40,12 @@ export interface OwnerSigner {
   /// its own. `null` when the wallet signs no transactions.
   signOwnTransaction: ((transaction: Uint8Array) => Promise<Uint8Array>) | null;
 }
+
+/// The owner with what its scheme needs. An ML-DSA-44 owner holds the public key in base64 that
+/// names it in each route, and the payer that signs and lands the messages of its texts.
+export type Owner =
+  | (OwnerSigner & { kind: typeof OWNER_ED25519 })
+  | (OwnerSigner & { kind: typeof OWNER_ML_DSA_44; publicKey: string; payer: Payer });
 
 /// The owner's signature of a text, and the base64 envelope of the off-chain message that the wallet
 /// signed around it. The envelope is `undefined` when the wallet signed the raw text.

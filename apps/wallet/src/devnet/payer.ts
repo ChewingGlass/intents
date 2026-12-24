@@ -8,10 +8,11 @@ import {
   transactionLayout,
   withBlockhash,
 } from "@intents/client/transaction-layout";
+import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
 
 import { fail, isBlockhashNotFound, sendingMessage } from "@/devnet/errors";
 import { keepKeyPair } from "@/devnet/kept-keys";
-import type { OwnerSigner } from "@/devnet/owner";
+import { OWNER_ED25519, type Owner } from "@/devnet/owner";
 import { confirm, lamports, latestBlockhash, sendTransaction } from "@/devnet/rpc";
 import type { OwnerRoute } from "@/devnet/vector";
 
@@ -22,19 +23,24 @@ export interface Payer {
   sign: (message: Uint8Array) => Promise<Uint8Array>;
 }
 
-/// An ML-DSA-44 owner as the service routes name it, and the payer that sends its messages.
-export interface PostQuantumAccess {
-  /// The 1,312-byte public key in base64, which names the owner in each route.
-  publicKey: string;
-  payer: Payer;
+/// The owner as the routes name it.
+export function routeOf(owner: Owner): OwnerRoute {
+  switch (owner.kind) {
+    case OWNER_ED25519:
+      return { scheme: "ed25519", owner: owner.address };
+    case OWNER_ML_DSA_44:
+      return { scheme: "mlDsa44", owner: owner.publicKey, identity: owner.address };
+    default:
+      return owner satisfies never;
+  }
 }
 
-/// The owner as the routes name it. `access` is set for an ML-DSA-44 owner only.
-export function routeOf(owner: OwnerSigner, access: PostQuantumAccess | undefined): OwnerRoute {
-  return access === undefined
-    ? { scheme: "ed25519", owner: owner.address }
-    : { scheme: "mlDsa44", owner: access.publicKey, identity: owner.address };
-}
+/// The payer of an ML-DSA-44 owner, whose key cannot sign a transaction. An Ed25519 owner has none.
+export const payerOf = (owner: Owner): Payer | undefined =>
+  owner.kind === OWNER_ML_DSA_44 ? owner.payer : undefined;
+
+/// The address that pays the fee of the owner's transactions.
+export const feePayerOf = (owner: Owner): string => payerOf(owner)?.address ?? owner.address;
 
 /// The transaction of `message`, whose only signer is the payer.
 export function payerTransaction(message: Uint8Array, signature: Uint8Array): Uint8Array {
