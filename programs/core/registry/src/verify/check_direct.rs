@@ -9,7 +9,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_engine::payers::SYSTEM_PROGRAM;
+use intents_engine::payers::{SYSTEM_PROGRAM, TRANSFER};
 use intents_engine::Recipe;
 use intents_guards::{controlled_by, Meta};
 use intents_render::RelayLine;
@@ -32,9 +32,6 @@ use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_signer_inputs, step_accounts, LoadedStep};
 use crate::verify::text::{self, RenderedStep, StepPart};
 use crate::verify::{refused, scope, PayerAddresses};
-
-/// The System program's `Transfer` instruction index, which starts its data.
-const TRANSFER: [u8; 4] = [2, 0, 0, 0];
 
 pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Result<()> {
     let direct = &args.direct;
