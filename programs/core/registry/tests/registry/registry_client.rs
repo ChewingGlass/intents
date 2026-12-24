@@ -152,12 +152,22 @@ fn builds_the_instructions_that_anchor_builds() {
         anchor_change.set_deprecation(true, Some(implementation_index), 1_800_000_000),
     );
     assert_same(change.set_deprecation(None), anchor_change.set_deprecation(false, None, 0));
-    let scope = crate::vector::own_scope::address(&authority);
-    let minimum = registry_client::set_minimum_version_age(&spec_address(&scope), &spec_address(&authority), 500);
-    assert_same(
-        minimum.unwrap(),
-        crate::execute::own_scope_update(&authority, registry::ScopeUpdate::SetMinimumVersionAge(500), &[]),
-    );
+    let scope = spec_address(&crate::vector::own_scope::address(&authority));
+    let [program, config] = [Address::new_unique(), Address::new_unique()];
+    let updates = [
+        (
+            registry_client::ScopeUpdate::AddGuard { program: spec_address(&program), config: spec_address(&config) },
+            registry::ScopeUpdate::AddGuard(registry::ScopeGuardArgs { program, config }),
+        ),
+        (registry_client::ScopeUpdate::SetAuthority(spec_address(&payer)), registry::ScopeUpdate::SetAuthority(payer)),
+        (registry_client::ScopeUpdate::SetMinimumVersionAge(500), registry::ScopeUpdate::SetMinimumVersionAge(500)),
+    ];
+    for (update, anchor_update) in updates {
+        let built = registry_client::update_scope(&scope, &spec_address(&authority), update).unwrap();
+
+        assert_same(built, crate::execute::own_scope_update(&authority, anchor_update, &[]));
+    }
+
     assert_same(
         registry_client::set_organization_authority(
             &spec_address(&organization),

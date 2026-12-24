@@ -23,6 +23,7 @@ const GUARD_MODE_AMOUNT: u8 = 1;
 /// The tags of the registry's `ScopeUpdate`, in the order of its variants.
 const ADD_GUARD: u8 = 3;
 const SET_AUTHORITY: u8 = 7;
+const SET_MINIMUM_VERSION_AGE: u8 = 9;
 
 /// An editable scope.
 const EDITABLE: u8 = 0;
@@ -47,11 +48,16 @@ pub fn create_scope(
     Ok(instruction("scope_create", &args, accounts))
 }
 
-/// The updates of `update_scope` that a wallet setup sends.
+/// The updates of `update_scope` that a wallet setup and an owner send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScopeUpdate {
-    AddGuard { program: Address, config: Address },
+    AddGuard {
+        program: Address,
+        config: Address,
+    },
     SetAuthority(Address),
+    /// In slots. A lower minimum waits for the scope's loosening delay.
+    SetMinimumVersionAge(u64),
 }
 
 /// Changes `scope`. Its authority signs and pays the rent of a pending loosening.
@@ -62,12 +68,13 @@ pub fn update_scope(
 ) -> Result<RegistryInstruction, RegistryError> {
     let pending = find_program_address(&[SCOPE_CHANGE_SEED, &scope.0], &REGISTRY_PROGRAM)?;
     let accounts = vec![writable(scope), writable_signer(authority), readonly(&SYSTEM_PROGRAM), writable(&pending)];
-    let args: [&[u8]; 3] = match &update {
-        ScopeUpdate::AddGuard { program, config } => [&[ADD_GUARD], &program.0, &config.0],
-        ScopeUpdate::SetAuthority(next) => [&[SET_AUTHORITY], &next.0, &[]],
+    let args = match update {
+        ScopeUpdate::AddGuard { program, config } => [&[ADD_GUARD][..], &program.0, &config.0].concat(),
+        ScopeUpdate::SetAuthority(next) => [&[SET_AUTHORITY][..], &next.0].concat(),
+        ScopeUpdate::SetMinimumVersionAge(slots) => [&[SET_MINIMUM_VERSION_AGE][..], &slots.to_le_bytes()].concat(),
     };
 
-    Ok(instruction("update_scope", &args, accounts))
+    Ok(instruction("update_scope", &[&args], accounts))
 }
 
 /// The config of `guard` for `scope`, and the counter of `wallet` under it.

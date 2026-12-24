@@ -8,17 +8,18 @@ import { lockPermits } from "./scope-edit";
 
 /// A frozen scope with no authority.
 function frozenScopeAccount(rules: readonly string[]): Uint8Array {
-  const bytes = new Uint8Array(384 + rules.length * 400);
+  const bytes = new Uint8Array(392 + rules.length * 400);
   bytes.set([212, 27, 141, 63, 221, 164, 102, 214]);
-  bytes[8] = 2;
+  bytes[8] = 3;
   bytes[9] = 2;
   bytes[8 + 108] = 2;
   const view = new DataView(bytes.buffer);
   view.setUint16(8 + 2, 24, true);
   view.setUint32(8 + 70, 300, true);
-  view.setUint32(380, rules.length, true);
+  view.setBigUint64(8 + 372, 9000n, true);
+  view.setUint32(388, rules.length, true);
   rules.forEach((rule, index) => {
-    const start = 384 + index * 400;
+    const start = 392 + index * 400;
     bytes.set(new TextEncoder().encode(rule), start + 32);
     bytes[start + 126] = rule.length;
   });
@@ -37,6 +38,7 @@ describe("a frozen scope", () => {
     expect(scope.authority).toBe(base58(new Uint8Array(32)));
     expect(scope.maximumAge).toBe(300);
     expect(scope.loosenDelayHours).toBe(24);
+    expect(scope.minimumVersionAgeSlots).toBe(9000n);
     expect(scope.guards).toEqual([]);
     expect(scope.follows).toBeNull();
     expect(scope.rules.map(({ rule }) => rule)).toEqual(rules);

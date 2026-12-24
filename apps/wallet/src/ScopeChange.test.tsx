@@ -30,6 +30,7 @@ const SCOPE: ScopeView = {
   authority: "Vau1t11111111111111111111111111111111111111",
   maximumAge: 300,
   loosenDelayHours: 1,
+  minimumVersionAgeSlots: 0n,
   follows: null,
   guards: [],
   rules: [],

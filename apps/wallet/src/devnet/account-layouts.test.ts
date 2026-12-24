@@ -43,6 +43,7 @@ describe("the registry scope account", () => {
         { program: address(3), config: address(4) },
         { program: address(5), config: address(6) },
       ],
+      minimumVersionAgeSlots: 216_000n,
     });
     expect(scope.rules.map(({ rule }) => rule)).toEqual([
       "org:solana.org",
@@ -62,7 +63,7 @@ describe("the registry scope account", () => {
 
   it("refuses a layout of another version", () => {
     const next = Uint8Array.from(bytes);
-    next[8] = 3;
+    next[8] = 4;
 
     expect(() => parseScope("scope", { owner: REGISTRY, data: next })).toThrow(/scope account/);
   });

@@ -15,14 +15,15 @@ import type { Session } from "@/devnet/session";
 
 const DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
 /// `SCOPE_VERSION` of the registry.
-const SCOPE_VERSION = 2;
+const SCOPE_VERSION = 3;
 const ACCOUNT_PREFIX = 8;
-const HEADER_LENGTH = 384;
-const ENTRY_COUNT_OFFSET = 380;
+const HEADER_LENGTH = 392;
+const ENTRY_COUNT_OFFSET = 388;
 const LOOSEN_DELAY_OFFSET = ACCOUNT_PREFIX + 2;
 const FOLLOWS_OFFSET = ACCOUNT_PREFIX + 76;
 const GUARD_COUNT_OFFSET = ACCOUNT_PREFIX + 109;
 const GUARDS_OFFSET = ACCOUNT_PREFIX + 116;
+const MINIMUM_VERSION_AGE_OFFSET = ACCOUNT_PREFIX + 372;
 const GUARD_LENGTH = 64;
 const MAX_GUARDS = 4;
 export const ENTRY_LENGTH = 400;
@@ -75,6 +76,8 @@ export interface ScopeView {
   /// The scope whose settings the registry enforces instead of this one, or `null`.
   follows: string | null;
   guards: GuardTarget[];
+  /// The slots that a new version or a builder deploy waits before a step uses it. `0n` is no wait.
+  minimumVersionAgeSlots: bigint;
   rules: ScopeRule[];
 }
 
@@ -82,7 +85,7 @@ function malformed(): never {
   return fail({ kind: "wallet", reason: "The registry scope account is invalid." });
 }
 
-/// The scope account at `address`, as the registry lays it out: an 8-byte discriminator, a 372-byte
+/// The scope account at `address`, as the registry lays it out: an 8-byte discriminator, a 380-byte
 /// header, a u32 count, then 400-byte entries. An account that another program owns is refused.
 export function parseScope(address: string, { owner, data: bytes }: PageAccount): ScopeView {
   const view = dataView(bytes);
@@ -116,6 +119,7 @@ export function parseScope(address: string, { owner, data: bytes }: PageAccount)
         config: base58(bytes.subarray(at + WORD, at + 2 * WORD)),
       };
     }),
+    minimumVersionAgeSlots: view.getBigUint64(MINIMUM_VERSION_AGE_OFFSET, true),
     rules: Array.from({ length: entryCount }, (_, index) => {
       const start = HEADER_LENGTH + index * ENTRY_LENGTH;
       const length = bytes[start + RULE_LENGTH_OFFSET];

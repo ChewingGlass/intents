@@ -456,7 +456,7 @@ describe("KnownGuard", () => {
 
 describe("scopeGuardsOf", () => {
   const scopeAccount = (guards: number, program = SCOPE_GUARD_PROGRAM) => {
-    const data = new Uint8Array(384);
+    const data = new Uint8Array(392);
     data.set([212, 27, 141, 63, 221, 164, 102, 214]);
     data[8 + 109] = guards;
     Array.from({ length: Math.min(guards, 4) }, (_, slot) =>
@@ -475,7 +475,7 @@ describe("scopeGuardsOf", () => {
   });
 
   it("refuses bytes that are no scope", () => {
-    expect(() => guardsOf(new Uint8Array(384))).toThrow(VectorCreateRefused);
+    expect(() => guardsOf(new Uint8Array(392))).toThrow(VectorCreateRefused);
     expect(() => guardsOf(new Uint8Array(10))).toThrow(VectorCreateRefused);
     expect(() => guardsOf(scopeAccount(5))).toThrow(VectorCreateRefused);
   });

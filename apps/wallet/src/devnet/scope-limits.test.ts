@@ -59,6 +59,14 @@ describe("the limits of a scope entry", () => {
     );
   });
 
+  it("reads a known recipients limit without a value", async () => {
+    const limits: RawLimit[] = [
+      { input: await hashOf("to"), value: new Uint8Array(32), op: 5, baseType: 12, array: false },
+    ];
+
+    expect(describeLimits(limits, await inputsByHash(TRANSFER))).toEqual(["to in label book"]);
+  });
+
   it("writes base units with the mint's decimals", () => {
     expect(withDecimals(1_500_000_000n, 9)).toBe("1.5");
     expect(withDecimals(7n, 0)).toBe("7");
