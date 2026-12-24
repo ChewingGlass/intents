@@ -5,7 +5,6 @@
 //! owner's wrapped SOL account before the swap. SOL out goes to a new wrapped SOL account, which the
 //! build closes after the swap (`intents_builder::wrapped_sol`).
 
-use alloc::string::ToString;
 use alloc::vec::Vec;
 use core::num::NonZeroU16;
 
@@ -20,7 +19,7 @@ use intents_builder::{Build, BuildError, Meta};
 use intents_orca_ticks::{array_start, tick_array_window, window_holds};
 use pinocchio::error::ProgramError;
 
-use crate::liquidity::side;
+use crate::liquidity::{side, tick_array_address};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::whirlpool::{Direction, WhirlpoolHeadV1};
 use crate::WHIRLPOOL_PROGRAM;
@@ -162,9 +161,7 @@ impl Swap<'_> {
         Ok(fixed.into_iter().chain(supplemental).collect())
     }
 
-    /// The tick arrays of the window around the anchor, at the program address of
-    /// `["tick_array", pool, start]` with the start in decimal text. The anchor is the array that
-    /// holds the price when the plan is made, which the build states, so `execute` names the
+    /// The tick arrays of the window around the anchor. The anchor is the array that holds the price when the plan is made, which the build states, so `execute` names the
     /// same arrays while the price stays within one array of it.
     fn tick_arrays(&self, build: &mut Build<'_>) -> core::result::Result<Vec<Address>, Stop> {
         let spacing = NonZeroU16::new(self.head.tick_spacing()).ok_or(ProgramError::InvalidAccountData)?;
@@ -178,15 +175,7 @@ impl Swap<'_> {
 
         let window = tick_array_window(anchor, spacing, self.direction).ok_or(ProgramError::InvalidAccountData)?;
 
-        window
-            .starts()
-            .map(|start| {
-                let start = start.to_string();
-                let seeds: [&[u8]; 3] = [b"tick_array", self.pool.as_ref(), start.as_bytes()];
-
-                build.program_address(&seeds, &WHIRLPOOL_PROGRAM).map_err(Stop::from)
-            })
-            .collect()
+        window.starts().map(|start| tick_array_address(build, self.pool, start).map_err(Stop::from)).collect()
     }
 }
 

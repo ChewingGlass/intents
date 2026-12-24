@@ -36,7 +36,7 @@ pub const CLOSE_POSITION: [u8; 8] = [123, 134, 81, 0, 49, 68, 98, 98];
 pub const CLOSE_POSITION_WITH_TOKEN_EXTENSIONS: [u8; 8] = [1, 182, 135, 59, 155, 25, 99, 223];
 
 /// The borsh `None` of `remaining_accounts_info`: no transfer hook and no supplemental array.
-const NO_REMAINING_ACCOUNTS: u8 = 0;
+pub const NO_REMAINING_ACCOUNTS: u8 = 0;
 
 /// `mint` as a side of the owner.
 pub fn side(build: &Build<'_>, owner: &Address, mint: &Loaded<MintOrSol>) -> Result<Side, Stop> {

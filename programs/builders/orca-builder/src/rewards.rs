@@ -15,15 +15,13 @@ use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 
 use crate::held::Held;
+use crate::liquidity::NO_REMAINING_ACCOUNTS;
 use crate::refusal::{Refusal, Stop};
 use crate::whirlpool::{WhirlpoolRewardV1, WhirlpoolV1};
 use crate::WHIRLPOOL_PROGRAM;
 
 /// `sha256("global:collect_reward_v2")[..8]`.
 pub const COLLECT_REWARD_V2: [u8; 8] = [177, 107, 37, 180, 160, 19, 49, 209];
-
-/// The borsh `None` of `remaining_accounts_info`.
-const NO_REMAINING_ACCOUNTS: u8 = 0;
 
 /// A reward of the pool at `index` that the collect pays to the owner's `account`.
 pub struct RewardClaim<'a> {
