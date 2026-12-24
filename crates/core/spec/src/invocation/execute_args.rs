@@ -11,7 +11,9 @@
 //! (a `u32` count, then per guard a `u8` counter position and `tail` as `Vec<u8>`), and
 //! `labels: Option<LabelHints>`.
 
+#[cfg(not(target_os = "solana"))]
 use alloc::vec::Vec;
+use core::marker::PhantomData;
 use core::mem::{align_of, offset_of, size_of};
 
 use super::cursor::ByteCursor;
@@ -72,7 +74,90 @@ pub struct GuardView<'a> {
     pub tail: &'a [u8],
 }
 
-/// The arguments of `execute`, with the bytes of each step and guard borrowed.
+/// The arguments of `execute`, read in place. The steps and the guards stay in the data, so a
+/// program reads them without a copy.
+#[derive(Clone, Copy)]
+pub struct ExecuteArgsInPlace<'a> {
+    pub steps: Entries<'a, StepView<'a>>,
+    pub expires_at: u64,
+    pub issued_at: u64,
+    pub principal: Option<AccountSlot>,
+    pub relay_fee: Option<u64>,
+    pub guards: Entries<'a, GuardView<'a>>,
+    pub labels: Option<LabelHintsView<'a>>,
+}
+
+impl<'a> ExecuteArgsInPlace<'a> {
+    /// The whole of `data`, which follows the discriminator, must be the arguments.
+    pub fn parse(data: &'a [u8]) -> Result<Self, SpecError> {
+        let mut cursor = ByteCursor::new(data, SpecError::Truncated);
+        let args = Self {
+            steps: Entries::read(&mut cursor)?,
+            expires_at: cursor.u64()?,
+            issued_at: cursor.u64()?,
+            principal: cursor.option_tag()?.then(|| cursor.byte().map(AccountSlot::new)).transpose()?,
+            relay_fee: cursor.option_tag()?.then(|| cursor.u64()).transpose()?,
+            guards: Entries::read(&mut cursor)?,
+            labels: LabelHintsView::read_option(&mut cursor)?,
+        };
+
+        cursor.finish()?;
+
+        Ok(args)
+    }
+}
+
+/// An entry of a borsh list in the arguments of `execute`.
+pub trait ReadEntry<'a>: Sized {
+    fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError>;
+}
+
+/// A borsh list read in place: a `u32` count, then the entries. The read of the list reads each
+/// entry once, so a later read of an entry fails only on bytes that changed.
+#[derive(Clone, Copy)]
+pub struct Entries<'a, T> {
+    cursor: ByteCursor<'a, SpecError>,
+    remaining: usize,
+    entry: PhantomData<T>,
+}
+
+impl<'a, T: ReadEntry<'a>> Entries<'a, T> {
+    /// Reads the list and leaves `cursor` after its last entry.
+    fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
+        let remaining = usize::try_from(cursor.u32()?).map_err(|_| SpecError::OutOfBounds)?;
+        let entries = Self { cursor: *cursor, remaining, entry: PhantomData };
+        (0..remaining).try_for_each(|_| T::read(cursor).map(drop))?;
+
+        Ok(entries)
+    }
+
+    pub fn len(&self) -> usize {
+        self.remaining
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.remaining == 0
+    }
+}
+
+impl<'a, T: ReadEntry<'a>> Iterator for Entries<'a, T> {
+    type Item = Result<T, SpecError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.remaining = self.remaining.checked_sub(1)?;
+        let entry = T::read(&mut self.cursor);
+
+        if entry.is_err() {
+            self.remaining = 0;
+        }
+
+        Some(entry)
+    }
+}
+
+/// The arguments of `execute`, with the bytes of each step and guard borrowed. The planner writes
+/// one. A program reads [`ExecuteArgsInPlace`].
+#[cfg(not(target_os = "solana"))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExecuteArgsView<'a> {
     pub steps: Vec<StepView<'a>>,
@@ -84,27 +169,24 @@ pub struct ExecuteArgsView<'a> {
     pub labels: Option<LabelHintsView<'a>>,
 }
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> ExecuteArgsView<'a> {
     /// The whole of `data`, which follows the discriminator, must be the arguments.
     pub fn parse(data: &'a [u8]) -> Result<Self, SpecError> {
-        let mut cursor = ByteCursor::new(data, SpecError::Truncated);
-        let args = Self {
-            steps: (0..cursor.u32()?).map(|_| StepView::read(&mut cursor)).collect::<Result<_, _>>()?,
-            expires_at: cursor.u64()?,
-            issued_at: cursor.u64()?,
-            principal: cursor.option_tag()?.then(|| cursor.byte().map(AccountSlot::new)).transpose()?,
-            relay_fee: cursor.option_tag()?.then(|| cursor.u64()).transpose()?,
-            guards: (0..cursor.u32()?).map(|_| GuardView::read(&mut cursor)).collect::<Result<_, _>>()?,
-            labels: LabelHintsView::read_option(&mut cursor)?,
-        };
+        let args = ExecuteArgsInPlace::parse(data)?;
 
-        cursor.finish()?;
-
-        Ok(args)
+        Ok(Self {
+            steps: args.steps.collect::<Result<_, _>>()?,
+            expires_at: args.expires_at,
+            issued_at: args.issued_at,
+            principal: args.principal,
+            relay_fee: args.relay_fee,
+            guards: args.guards.collect::<Result<_, _>>()?,
+            labels: args.labels,
+        })
     }
 
     /// The discriminator and the arguments.
-    #[cfg(not(target_os = "solana"))]
     pub fn instruction_data(&self) -> Result<Vec<u8>, SpecError> {
         let mut data = crate::EXECUTE.to_vec();
         data.extend_from_slice(&count(self.steps.len())?);
@@ -125,8 +207,8 @@ impl<'a> ExecuteArgsView<'a> {
     }
 }
 
-impl<'a> StepView<'a> {
-    pub(super) fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
+impl<'a> ReadEntry<'a> for StepView<'a> {
+    fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
         Ok(Self {
             intent: cursor.u32_vec()?,
             outputs: cursor.u32_vec()?,
@@ -140,7 +222,9 @@ impl<'a> StepView<'a> {
             chained: cursor.option_tag()?.then(|| counted_slice(cursor)).transpose()?,
         })
     }
+}
 
+impl StepView<'_> {
     #[cfg(not(target_os = "solana"))]
     pub(super) fn write(&self, data: &mut Vec<u8>) -> Result<(), SpecError> {
         [self.intent, self.outputs, self.builder_stated].into_iter().try_for_each(|bytes| write_vec(data, bytes))?;
@@ -163,7 +247,7 @@ impl<'a> StepView<'a> {
     }
 }
 
-impl<'a> GuardView<'a> {
+impl<'a> ReadEntry<'a> for GuardView<'a> {
     fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
         Ok(Self { counter: AccountSlot::new(cursor.byte()?), tail: cursor.u32_vec()? })
     }

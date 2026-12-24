@@ -60,7 +60,7 @@ pub struct StepArgs<'a> {
     /// instructions here. It is empty for any other recipe.
     pub supplied: &'a [u8],
     /// The `execute` that the step stores, or each one that it approves, in the order of the intent
-    /// outputs (`intents_spec::invocation::nested_call::NestedCallView::list`).
+    /// outputs (`intents_spec::invocation::nested_call::NestedCalls`).
     pub nested_calls: &'a [u8],
     /// The program data accounts that end the step's accounts, which approve the builder's pin.
     pub builder_program_data: AccountCount,

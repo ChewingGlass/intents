@@ -4,7 +4,9 @@ use proptest::prelude::*;
 use std::vec::Vec;
 
 use super::*;
-use crate::invocation::execute_args::{AccountCount, AccountSlot, ChainedInputV1, GuardView, LabelHintsView};
+use crate::invocation::execute_args::{
+    AccountCount, AccountSlot, ChainedInputV1, ExecuteArgsView, GuardView, LabelHintsView,
+};
 use crate::{AccountRole, Address, Index};
 
 fn step<'a>() -> StepView<'a> {
@@ -91,6 +93,7 @@ proptest! {
 
         let repeated = bytes.repeat(3);
         prop_assert_eq!(NestedCallView::list(&repeated), Ok(std::vec![call; 3]));
+        prop_assert_eq!(NestedCalls::parse(&repeated).map(|calls| calls.len()), Ok(3));
 
         let longer = [bytes.as_slice(), &[0]].concat();
         prop_assert_eq!(NestedCallView::parse(&longer), Err(SpecError::LengthMismatch));

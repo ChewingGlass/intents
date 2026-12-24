@@ -5,7 +5,7 @@
 use alloc::vec::Vec;
 
 use super::cursor::ByteCursor;
-use super::execute_args::{write_option, LabelHintsView, StepView};
+use super::execute_args::{write_option, LabelHintsView, ReadEntry, StepView};
 use crate::registry::CHECK_DIRECT_V1;
 use crate::{Address, SpecError};
 

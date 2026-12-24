@@ -12,7 +12,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_engine::{Payers, Recipe, StoredCall};
 use intents_render::{intent_outputs, nested_intent_text, Name, NestedIntent};
-use intents_spec::invocation::nested_call::{NestedCallView, StoredExecute, NESTED_DOCUMENT_ACCOUNTS};
+use intents_spec::invocation::nested_call::{NestedCalls, StoredExecute, NESTED_DOCUMENT_ACCOUNTS};
 use intents_spec::{Address as SpecAddress, RecipeKind, Runs};
 
 use crate::error::RegistryError;
@@ -36,11 +36,13 @@ impl<'a> StepAccounts<'a> {
     pub fn split(passed: &'a [AccountView], step: &StepArgs<'a>) -> Result<Self> {
         let ordinary = passed.len().checked_sub(step.builder_program_data.count());
         let (rest, program_data) = passed.split_at(ordinary.ok_or(RegistryError::WrongStepAccounts)?);
-        let calls = NestedCallView::list(step.nested_calls).map_err(|_| RegistryError::WrongNestedIntent)?;
+        let calls = NestedCalls::parse(step.nested_calls).map_err(|_| RegistryError::WrongNestedIntent)?;
         let own = calls.len().checked_mul(NESTED_DOCUMENT_ACCOUNTS).and_then(|count| rest.len().checked_sub(count));
         let (own, documents) = rest.split_at(own.ok_or(RegistryError::WrongNestedIntent)?);
         let documents = documents.as_chunks::<NESTED_DOCUMENT_ACCOUNTS>().0;
-        let nested = calls.into_iter().zip(documents).map(|(call, documents)| NestedCall::load(call.data, documents));
+        let nested = calls.zip(documents).map(|(call, documents)| {
+            NestedCall::load(call.map_err(|_| RegistryError::WrongNestedIntent)?.data, documents)
+        });
 
         Ok(Self { own, nested: nested.collect::<Result<_>>()?, program_data })
     }

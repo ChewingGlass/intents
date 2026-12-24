@@ -6,10 +6,11 @@
 //! included. `accounts` is a `u32` count, then an [`AccountMetaV1`] of 33 bytes per account. Only a
 //! step that stores a new message states the accounts. A step holds its calls one after the other.
 
+#[cfg(not(target_os = "solana"))]
 use alloc::vec::Vec;
 
 use super::cursor::ByteCursor;
-use super::execute_args::{counted_slice, ExecuteArgsView, StepView};
+use super::execute_args::{counted_slice, ExecuteArgsInPlace, StepView};
 use crate::builder::AccountMetaV1;
 use crate::{SpecError, EXECUTE};
 
@@ -36,10 +37,9 @@ impl<'a> NestedCallView<'a> {
     }
 
     /// The nested calls of a step, which must be the whole of `bytes`. A step with none has no bytes.
+    #[cfg(not(target_os = "solana"))]
     pub fn list(bytes: &'a [u8]) -> Result<Vec<Self>, SpecError> {
-        let mut cursor = ByteCursor::new(bytes, SpecError::Truncated);
-
-        core::iter::from_fn(|| (!cursor.rest().is_empty()).then(|| Self::read(&mut cursor))).collect()
+        NestedCalls::parse(bytes)?.collect()
     }
 
     fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
@@ -59,6 +59,49 @@ impl<'a> NestedCallView<'a> {
     }
 }
 
+/// The nested calls of a step, read in place. `parse` reads each call once, so a later read of a
+/// call fails only on bytes that changed.
+#[derive(Clone, Copy)]
+pub struct NestedCalls<'a> {
+    cursor: ByteCursor<'a, SpecError>,
+    remaining: usize,
+}
+
+impl<'a> NestedCalls<'a> {
+    /// The calls must be the whole of `bytes`. A step with none has no bytes.
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
+        let cursor = ByteCursor::new(bytes, SpecError::Truncated);
+        let mut walk = cursor;
+        let remaining = core::iter::from_fn(|| (!walk.rest().is_empty()).then(|| NestedCallView::read(&mut walk)))
+            .try_fold(0, |count: usize, call| call.map(|_| count.saturating_add(1)))?;
+
+        Ok(Self { cursor, remaining })
+    }
+
+    pub fn len(&self) -> usize {
+        self.remaining
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.remaining == 0
+    }
+}
+
+impl<'a> Iterator for NestedCalls<'a> {
+    type Item = Result<NestedCallView<'a>, SpecError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.remaining = self.remaining.checked_sub(1)?;
+        let call = NestedCallView::read(&mut self.cursor);
+
+        if call.is_err() {
+            self.remaining = 0;
+        }
+
+        Some(call)
+    }
+}
+
 /// The arguments of an `execute` that a program stores and calls later. It has one step, which has
 /// no nested call and no chained input. It declares no principal, no relay fee, no guard and no label,
 /// because a stored call that declares one would not say so in the text that the members sign.
@@ -71,8 +114,10 @@ pub struct StoredExecute<'a> {
 impl<'a> StoredExecute<'a> {
     /// The whole of `data` must be the instruction data of such a call.
     pub fn parse(data: &'a [u8]) -> Result<Self, SpecError> {
-        let args = ExecuteArgsView::parse(data.strip_prefix(&EXECUTE).ok_or(SpecError::WrongKind)?)?;
-        let [step] = args.steps[..] else { return Err(SpecError::BadRecipe) };
+        let args = ExecuteArgsInPlace::parse(data.strip_prefix(&EXECUTE).ok_or(SpecError::WrongKind)?)?;
+        let mut steps = args.steps;
+        let (Some(step), None) = (steps.next(), steps.next()) else { return Err(SpecError::BadRecipe) };
+        let step = step?;
         let states_only_the_step = args.issued_at == 0
             && args.principal.is_none()
             && args.relay_fee.is_none()
