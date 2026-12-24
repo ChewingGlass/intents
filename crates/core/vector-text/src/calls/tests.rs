@@ -57,10 +57,10 @@ fn passthrough_sysvar(mode: u8, calls: &[TestCall], extra: &[(Address, u8)]) -> 
 }
 
 fn extract(sysvar: &[u8], lane_book: Option<Address>, tail: &[&Address]) -> Result<PassedCalls, ProgramError> {
-    let shape = Shape { operation: Transaction::read(sysvar)?.at(0)?, has_lane: lane_book.is_some() };
+    let operation = Transaction::read(sysvar)?.at(0)?;
     let wallet = WalletAddresses { vector: &WALLET, system: &SYSTEM_WALLET, lane_book };
 
-    PassedCalls::extract(&shape, &wallet, tail)
+    PassedCalls::of_operation(&operation, &wallet, tail)
 }
 
 fn call(program: Address, accounts: &[(Address, u8)], data: &[u8]) -> TestCall {

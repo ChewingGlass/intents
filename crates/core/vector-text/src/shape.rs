@@ -14,9 +14,21 @@ const NO_SLOT_EXPIRY: [u8; 8] = u64::MAX.to_le_bytes();
 const OPERATION_AT: usize = 2;
 
 /// The `Passthrough` that runs the calls as the wallet, and whether the text moves a lane.
+/// [`Shape::check`] is its only constructor.
 pub struct Shape<'a> {
-    pub operation: Instruction<'a>,
-    pub has_lane: bool,
+    operation: Instruction<'a>,
+    has_lane: bool,
+}
+
+/// An unpaid cancel, and whether it moves a lane. [`Shape::check_cancel`] is its only constructor.
+pub struct CancelShape {
+    has_lane: bool,
+}
+
+impl CancelShape {
+    pub fn has_lane(&self) -> bool {
+        self.has_lane
+    }
 }
 
 impl<'a> Shape<'a> {
@@ -43,16 +55,25 @@ impl<'a> Shape<'a> {
         Ok(Self { operation, has_lane })
     }
 
+    pub(crate) fn operation(&self) -> &Instruction<'a> {
+        &self.operation
+    }
+
+    pub fn has_lane(&self) -> bool {
+        self.has_lane
+    }
+
     /// An unpaid cancel is this `Verify` and its `Advance`. No `Passthrough` names the wallet.
     pub fn check_cancel(
         transaction: &Transaction<'a>,
         deployment: &Deployment<'_>,
         vector: &Address,
         nonce_or_vector: &Address,
-    ) -> Result<(), ProgramError> {
-        check_verify_and_advance(transaction, deployment, vector, nonce_or_vector)?;
+    ) -> Result<CancelShape, ProgramError> {
+        let has_lane = check_verify_and_advance(transaction, deployment, vector, nonce_or_vector)?;
+        check_other_vector_instructions(transaction, deployment.vector, vector, None)?;
 
-        check_other_vector_instructions(transaction, deployment.vector, vector, None)
+        Ok(CancelShape { has_lane })
     }
 }
 

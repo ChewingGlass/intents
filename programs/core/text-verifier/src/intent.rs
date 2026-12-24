@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_spec::registry::checks::BundleForm;
 use intents_vector_text::args::{IntentCheck, IntentRequest};
-use intents_vector_text::calls::{CallsKind, PassedCalls, WalletAddresses};
+use intents_vector_text::calls::{CallsKind, PassedCalls};
 use intents_vector_text::shape::Shape;
 use intents_vector_text::transaction::Transaction;
 use intents_vector_text::vector::VectorHeader;
@@ -30,7 +30,7 @@ pub fn verify<P: VerifierProgram>(
 
     let wallet = wallet(vector)?;
     let shape = Shape::check(transaction, &P::DEPLOYMENT, vector.address(), nonce_or_vector.address())?;
-    let nonce = effective_nonce(&wallet, shape.has_lane.then_some(nonce_or_vector))?;
+    let nonce = effective_nonce(&wallet, shape.has_lane().then_some(nonce_or_vector))?;
     let calls = passed_calls(&shape, &wallet, tail)?;
 
     let check = RegistryCheck { tail, principal: wallet.system(), calls: &calls.indexed, text: request.text };
@@ -58,7 +58,7 @@ pub fn verify<P: VerifierProgram>(
 pub fn passed_calls(shape: &Shape<'_>, wallet: &Wallet, tail: &[AccountView]) -> Result<PassedCalls> {
     let addresses: Vec<&Address> = tail.iter().map(AccountView::address).collect();
 
-    PassedCalls::extract(shape, &WalletAddresses::of(wallet, shape.has_lane)?, &addresses)
+    PassedCalls::extract(shape, wallet, &addresses)
 }
 
 /// Refuses a `Close` of a Vector account that `Migrate` moved. Vector lets the first key create
