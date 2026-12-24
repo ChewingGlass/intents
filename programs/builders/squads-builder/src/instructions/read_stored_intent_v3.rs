@@ -8,12 +8,12 @@ use intents_builder::account::Loaded;
 use intents_builder::Build;
 
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{NamedTransaction, Reader, Settings, VaultTransaction};
+use crate::squads::{fields, Multisig, NamedTransaction, VaultTransaction};
 use crate::vault_execute::StoredForm;
 
 #[derive(Accounts)]
 pub struct ReadStoredIntentV3 {
-    pub multisig: Loaded<Settings<'static>>,
+    pub multisig: Loaded<Multisig>,
     pub transaction: Loaded<VaultTransaction<'static>>,
 }
 
@@ -42,7 +42,7 @@ fn read_stored_intent(
     transaction_index: u64,
 ) -> core::result::Result<(), Stop> {
     let data = accounts.transaction.data()?;
-    let stored = VaultTransaction::read(Reader::fields(&data))?;
+    let stored = VaultTransaction::read(fields(&data))?;
     let named = NamedTransaction { multisig: accounts.multisig.address(), index: transaction_index };
     named.require(stored.multisig, stored.index)?;
 

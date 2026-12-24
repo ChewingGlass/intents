@@ -12,31 +12,24 @@ use intents_builder::account::{AddressOnly, Loaded, ProgramAccount};
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 
+use squads_builder_layout::program::{create_multisig_data, Member, ProgramConfig, PROGRAM_CONFIG_DISCRIMINATOR};
+
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{Reader, EXECUTE, INITIATE, SEED_PREFIX, SQUADS, VOTE};
+use crate::squads::{fields, ALL_PERMISSIONS, SEED_MULTISIG, SEED_PREFIX, SQUADS};
 
-/// `multisig_create_v2`.
-pub const MULTISIG_CREATE_V2: [u8; 8] = [0x32, 0xdd, 0xc7, 0x5d, 0x28, 0xf5, 0x8b, 0xe9];
-const SEED_MULTISIG: &[u8] = b"multisig";
-const ALL_PERMISSIONS: u8 = INITIATE | VOTE | EXECUTE;
-/// No config authority, then after the members no time lock, no rent collector and no memo.
-const NO_CONFIG_AUTHORITY: u8 = 0;
-const NO_TIME_LOCK: u32 = 0;
-const NONE: u8 = 0;
+/// Squads' program config.
+pub struct SquadsProgramConfig;
 
-/// Squads' config, which holds its authority, the creation fee, then the treasury.
-pub struct ProgramConfig;
-
-impl ProgramAccount for ProgramConfig {
+impl ProgramAccount for SquadsProgramConfig {
     const OWNER: Address = SQUADS;
-    const DISCRIMINATOR: &'static [u8] = &[0xc4, 0xd2, 0x5a, 0xe7, 0x90, 0x95, 0x8c, 0x3f];
+    const DISCRIMINATOR: &'static [u8] = &PROGRAM_CONFIG_DISCRIMINATOR;
 }
 
 /// The accounts of `chewing.glass/squads.v4.create`, in its order.
 #[derive(Accounts)]
 pub struct BuildCreateV1 {
     pub creator: AddressOnly,
-    pub program_config: Loaded<ProgramConfig>,
+    pub program_config: Loaded<SquadsProgramConfig>,
     pub create_key: AddressOnly,
 }
 
@@ -67,7 +60,7 @@ fn build_create(
 ) -> core::result::Result<(), Stop> {
     let data = create_data(members, threshold)?;
     let config = accounts.program_config.data()?;
-    let treasury = free_treasury(Reader::fields(&config))?;
+    let treasury = free_treasury(fields(&config).rest())?;
 
     let create_key = accounts.create_key.address();
     let multisig = build.program_address(&[SEED_PREFIX, SEED_MULTISIG, create_key.as_ref()], &SQUADS)?;
@@ -86,20 +79,18 @@ fn build_create(
 }
 
 /// The treasury of a program config that charges no creation fee.
-fn free_treasury(mut reader: Reader<'_>) -> core::result::Result<Address, Refusal> {
-    reader.address()?;
+fn free_treasury(fields: &[u8]) -> core::result::Result<Address, Refusal> {
+    let config = ProgramConfig::read(fields)?;
 
-    if reader.u64()? != 0 {
-        return Err(Refusal::CreationFee);
+    match config.creation_fee {
+        0 => Ok(Address::new_from_array(*config.treasury)),
+        _ => Err(Refusal::CreationFee),
     }
-
-    Ok(Address::new_from_array(*reader.address()?))
 }
 
 /// `MultisigCreateArgsV2` after the discriminator. Squads refuses an empty member list, a repeated
 /// member and a threshold outside 1 to the member count. The builder refuses them first.
 fn create_data(members: &[[u8; 32]], threshold: u16) -> core::result::Result<Vec<u8>, Refusal> {
-    let count = u32::try_from(members.len()).map_err(|_| Refusal::BadMembers)?;
     let repeats =
         members.iter().enumerate().any(|(at, member)| members.get(..at).is_some_and(|before| before.contains(member)));
     let threshold_fits = threshold != 0 && usize::from(threshold) <= members.len();
@@ -108,17 +99,18 @@ fn create_data(members: &[[u8; 32]], threshold: u16) -> core::result::Result<Vec
         return Err(Refusal::BadMembers);
     }
 
-    let entries = members.iter().flat_map(|member| member.iter().copied().chain([ALL_PERMISSIONS]));
+    let members: Vec<Member> = members
+        .iter()
+        .map(|key| {
+            let mut member = [ALL_PERMISSIONS; 33];
+            let [member_key @ .., _] = &mut member;
+            *member_key = *key;
 
-    Ok(MULTISIG_CREATE_V2
-        .into_iter()
-        .chain([NO_CONFIG_AUTHORITY])
-        .chain(threshold.to_le_bytes())
-        .chain(count.to_le_bytes())
-        .chain(entries)
-        .chain(NO_TIME_LOCK.to_le_bytes())
-        .chain([NONE, NONE])
-        .collect())
+            member
+        })
+        .collect();
+
+    create_multisig_data(&members, threshold).ok_or(Refusal::BadMembers)
 }
 
 #[cfg(test)]
@@ -130,7 +122,7 @@ mod tests {
         let data = create_data(&[[1; 32], [2; 32]], 2);
 
         let expected: Vec<u8> = [
-            &MULTISIG_CREATE_V2[..],
+            &squads_builder_layout::program::MULTISIG_CREATE_V2[..],
             &[0],
             &2u16.to_le_bytes(),
             &2u32.to_le_bytes(),
@@ -157,7 +149,7 @@ mod tests {
     fn a_creation_fee_is_refused() {
         let config = |fee: u64| [&[3; 32][..], &fee.to_le_bytes(), &[9; 32]].concat();
 
-        assert_eq!(free_treasury(Reader::new(&config(0))), Ok(Address::new_from_array([9; 32])));
-        assert_eq!(free_treasury(Reader::new(&config(1))), Err(Refusal::CreationFee));
+        assert_eq!(free_treasury(&config(0)), Ok(Address::new_from_array([9; 32])));
+        assert_eq!(free_treasury(&config(1)), Err(Refusal::CreationFee));
     }
 }

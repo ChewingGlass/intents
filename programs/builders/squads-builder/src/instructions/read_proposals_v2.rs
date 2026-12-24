@@ -23,13 +23,12 @@ use crate::batch::Batch;
 use crate::config::ConfigTransaction;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{
-    Proposal, Settings, StoredTransaction, VaultTransaction, ACTIVE, APPROVED, CANCELLED, SEED_PREFIX,
-    SEED_TRANSACTION, SQUADS,
+    settings, Multisig, Proposal, Settings, StoredTransaction, VaultTransaction, ACTIVE, APPROVED, CANCELLED,
+    SEED_PREFIX, SEED_PROPOSAL, SEED_TRANSACTION, SQUADS,
 };
 
 /// The most recent transactions that the read looks at.
 pub const PROPOSAL_WINDOW: u64 = 20;
-const SEED_PROPOSAL: &[u8] = b"proposal";
 /// The words of a config change that `ConfigTransaction` cannot read, such as a spending limit.
 const UNREAD_CHANGE: &str =
     "a change of the multisig that this list cannot read; it can change members, the threshold or spending limits";
@@ -38,7 +37,7 @@ const UNREAD_TRANSACTION: &str = "a transaction of a kind that this list cannot 
 
 #[derive(Accounts)]
 pub struct ReadProposalsV2 {
-    pub multisig: Loaded<Settings<'static>>,
+    pub multisig: Loaded<Multisig>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -74,13 +73,9 @@ impl Open {
     }
 }
 
-fn read_proposals(
-    build: &mut Build<'_>,
-    multisig: &Loaded<Settings<'_>>,
-    clock: &Clock,
-) -> core::result::Result<(), Stop> {
+fn read_proposals(build: &mut Build<'_>, multisig: &Loaded<Multisig>, clock: &Clock) -> core::result::Result<(), Stop> {
     let data = multisig.data()?;
-    let settings = Settings::read(&data)?;
+    let settings = settings(&data)?;
     let first = settings.transaction_index.saturating_sub(PROPOSAL_WINDOW).saturating_add(1);
 
     let indexes: Vec<u64> = (first..=settings.transaction_index).collect();

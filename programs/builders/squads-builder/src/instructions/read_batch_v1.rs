@@ -8,11 +8,11 @@ use intents_builder::Build;
 use crate::batch::Batch;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::review::ReviewV1;
-use crate::squads::{NamedTransaction, Reader, Settings};
+use crate::squads::{fields, Multisig, NamedTransaction};
 
 #[derive(Accounts)]
 pub struct ReadBatchV1 {
-    pub multisig: Loaded<Settings<'static>>,
+    pub multisig: Loaded<Multisig>,
     pub member: AddressOnly,
     pub batch: Loaded<Batch<'static>>,
     /// The implementation derives `review` from it.
@@ -47,7 +47,7 @@ fn read_batch(build: &mut Build<'_>, accounts: &ReadBatchV1, transaction_index: 
     named.require(batch.multisig, batch.index)?;
 
     let review = accounts.review.data_created();
-    let reviewed = review.map_or(Ok(0), |review| Reader::fields(&review).u32())?;
+    let reviewed = review.map_or(Ok(0), |review| fields(&review).u32()).map_err(Refusal::from)?;
 
     let outputs = BatchOutputs {
         next_number: batch.next_to_add()?,

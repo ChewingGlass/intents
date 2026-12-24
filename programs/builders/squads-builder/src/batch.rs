@@ -11,9 +11,7 @@ use intents_spec::Address as SpecAddress;
 use pinocchio::address::Address;
 
 use crate::refusal::{Refusal, Stop};
-use crate::squads::{vault_address, Reader, SEED_PREFIX, SEED_TRANSACTION, SQUADS};
-
-const SEED_BATCH_TRANSACTION: &[u8] = b"batch_transaction";
+use crate::squads::{fields, vault_address, SEED_BATCH_TRANSACTION, SEED_PREFIX, SEED_TRANSACTION, SQUADS};
 
 /// A batch's multisig, its creator, its index, and the counts of its transactions.
 pub struct Batch<'d> {
@@ -33,7 +31,7 @@ impl ProgramAccount for Batch<'_> {
 
 impl<'d> Batch<'d> {
     pub fn read(data: &'d AccountData<'_, Batch<'_>>) -> Result<Self, Refusal> {
-        let mut reader = Reader::fields(data);
+        let mut reader = fields(data);
         let multisig = reader.address()?;
         let creator = reader.address()?;
         let index = reader.u64()?;
@@ -106,7 +104,7 @@ pub struct BatchTransaction<'a> {
 impl BatchTransaction<'_> {
     /// The bump and the ephemeral signers' bumps come before the message.
     pub fn message(&self) -> Result<&[u8], Refusal> {
-        let mut reader = Reader::fields(&self.data);
+        let mut reader = fields(&self.data);
         reader.byte()?;
         reader.list(1)?;
 
@@ -114,9 +112,9 @@ impl BatchTransaction<'_> {
     }
 
     pub fn ephemeral_bumps(&self) -> Result<&[u8], Refusal> {
-        let mut reader = Reader::fields(&self.data);
+        let mut reader = fields(&self.data);
         reader.byte()?;
 
-        reader.list(1)
+        Ok(reader.list(1)?)
     }
 }

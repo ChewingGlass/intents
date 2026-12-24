@@ -2,6 +2,7 @@ use intents_message::{MessageKey, MessageVersion, WireMessage};
 use intents_planner::{AccountMeta, Budget, Instruction, Limit, Transaction};
 use intents_registry_client::borsh_bytes;
 use intents_spec::{AccountRole, Address};
+use squads_builder_layout::program::{PROPOSAL_CREATE, VAULT_TRANSACTION_CREATE, VAULT_TRANSACTION_EXECUTE};
 use squads_builder_layout::{squads_message, SquadsMessage, SquadsMessageError};
 
 use crate::instructions::{instruction, meta, readonly, writable};
@@ -50,7 +51,7 @@ impl VaultTransaction<'_> {
         let message = borsh_bytes(message).ok_or("the message is too long")?;
         let args = [&[0u8, ephemeral_signers][..], &message, &[0]].concat();
         let create = instruction(
-            "vault_transaction_create",
+            &VAULT_TRANSACTION_CREATE,
             &args,
             vec![
                 writable(self.multisig),
@@ -62,7 +63,7 @@ impl VaultTransaction<'_> {
         );
 
         let proposal = instruction(
-            "proposal_create",
+            &PROPOSAL_CREATE,
             &[&self.index.to_le_bytes()[..], &[0]].concat(),
             vec![
                 readonly(self.multisig),
@@ -131,7 +132,7 @@ pub fn execute(multisig: &Address, index: u64, member: &Address, keys: &[Message
         meta(member, AccountRole::ReadonlySigner),
     ];
 
-    Ok(instruction("vault_transaction_execute", &[], fixed.into_iter().chain(execute_accounts(keys)).collect()))
+    Ok(instruction(&VAULT_TRANSACTION_EXECUTE, &[], fixed.into_iter().chain(execute_accounts(keys)).collect()))
 }
 
 /// The compact message of a vault transaction. Every signer must be the vault.

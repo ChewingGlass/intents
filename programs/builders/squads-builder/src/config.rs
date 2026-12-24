@@ -11,7 +11,7 @@ use intents_render::base58;
 use intents_spec::Address;
 
 use crate::refusal::Refusal;
-use crate::squads::{Reader, EXECUTE, INITIATE, SQUADS, VOTE};
+use crate::squads::{fields, Reader, EXECUTE, INITIATE, SQUADS, VOTE};
 
 /// A config transaction's multisig, its index, its actions in words, and the count of members after
 /// them.
@@ -60,7 +60,7 @@ impl ProgramAccount for ConfigTransaction<'_> {
 impl<'d> ConfigTransaction<'d> {
     /// The multisig, the creator, the index, and the bump come before the actions.
     pub fn read(data: &'d AccountData<'_, ConfigTransaction<'_>>) -> Result<Self, Refusal> {
-        let mut reader = Reader::fields(data);
+        let mut reader = fields(data);
         let multisig = reader.address()?;
         reader.address()?;
         let index = reader.u64()?;

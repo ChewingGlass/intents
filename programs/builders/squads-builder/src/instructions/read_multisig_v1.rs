@@ -7,11 +7,11 @@ use intents_builder::account::Loaded;
 use intents_builder::Build;
 
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{Settings, SEED_PREFIX, SEED_VAULT, SQUADS};
+use crate::squads::{first_vault, settings, Multisig};
 
 #[derive(Accounts)]
 pub struct ReadMultisigV1 {
-    pub multisig: Loaded<Settings<'static>>,
+    pub multisig: Loaded<Multisig>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -37,12 +37,11 @@ struct StateOutputs<'a> {
     vault: Address,
 }
 
-fn read_multisig(build: &mut Build<'_>, multisig: &Loaded<Settings<'_>>) -> core::result::Result<(), Stop> {
+fn read_multisig(build: &mut Build<'_>, multisig: &Loaded<Multisig>) -> core::result::Result<(), Stop> {
     let data = multisig.data()?;
-    let settings = Settings::read(&data)?;
+    let settings = settings(&data)?;
     let next_index = settings.transaction_index.checked_add(1).ok_or(Refusal::BadAccount)?;
-    let vault_seeds: [&[u8]; 4] = [SEED_PREFIX, multisig.address().as_ref(), SEED_VAULT, &[0]];
-    let vault = build.program_address(&vault_seeds, &SQUADS)?;
+    let vault = first_vault(build, multisig.address())?;
 
     let (members, permissions) = settings
         .members

@@ -10,12 +10,12 @@ use intents_builder::Build;
 
 use crate::batch::{Batch, BatchTransaction};
 use crate::refusal::{finish, Stop};
-use crate::squads::{NamedTransaction, Settings};
+use crate::squads::{Multisig, NamedTransaction};
 use crate::vault_execute::StoredForm;
 
 #[derive(Accounts)]
 pub struct ReadBatchPartV1 {
-    pub multisig: Loaded<Settings<'static>>,
+    pub multisig: Loaded<Multisig>,
     pub batch: Loaded<Batch<'static>>,
 }
 

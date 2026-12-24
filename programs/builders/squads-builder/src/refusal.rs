@@ -65,3 +65,9 @@ intents_builder::refusals! {
         ),
     }
 }
+
+impl From<crate::squads::Malformed> for Refusal {
+    fn from(_: crate::squads::Malformed) -> Self {
+        Self::BadAccount
+    }
+}
