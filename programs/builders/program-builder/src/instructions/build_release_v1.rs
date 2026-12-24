@@ -7,14 +7,14 @@ use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
 use intents_builder::Build;
 
-use crate::build_set_idl_v1::{set_idl, MetadataState, SetIdlAccounts};
+use crate::build_set_idl_v1::{set_idl, MetadataState, PmpBuffer, SetIdlAccounts};
 use crate::build_upgrade_v1::upgrade;
 use crate::refusal::finish;
 
 #[derive(Accounts)]
 pub struct BuildReleaseV1 {
     pub upgrade: Nested<crate::build_upgrade_v1::BuildUpgradeV1>,
-    pub idl_buffer: Loaded<MetadataState>,
+    pub idl_buffer: Loaded<PmpBuffer>,
     /// A program can have no IDL yet.
     pub metadata: Loaded<Option<MetadataState>>,
 }

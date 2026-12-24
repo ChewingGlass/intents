@@ -11,7 +11,7 @@ intents_builder::refusals! {
         BufferAuthority => ("bufferAuthority", "the buffer's authority is not the signer"),
         NotMetadata => (
             "notMetadata",
-            "the metadata account is not a mutable metadata account of the program, or the buffer is not a buffer",
+            "the metadata account is not a mutable metadata account of the program, or the buffer has no header",
         ),
     }
 }
