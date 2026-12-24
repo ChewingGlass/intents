@@ -2,7 +2,7 @@
 //! the build, under the step's postconditions. A step reads its accounts through the positions in
 //! `StepArgs::accounts`, so the bundle passes each address once.
 //!
-//! A step's checks read the documents and the accounts in [`prepare`], which returns owned data
+//! A step's checks read the documents and the accounts in [`check_step`], which returns owned data
 //! only. The callees write accounts that those reads borrow, so every borrow ends before the first
 //! CPI. The guards of a step are snapshot before its calls and evaluated after them, so a step
 //! never evaluates the guards of another.
@@ -58,7 +58,7 @@ pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs
     let mut landed = UnspentOutputs::new(&args.steps);
     for (position, step) in args.steps.iter().enumerate() {
         let links = StepLinks { chained_inputs: landed.take(step)?, read_outputs: landed.read_outputs(position) };
-        landed.add(prepare(&lookup, step, &links, &bundle)?.run()?);
+        landed.add(check_step(&lookup, step, &links, &bundle)?.run()?);
     }
 
     bundle.hooks().map_or(Ok(()), GuardHooks::after)?;
@@ -175,7 +175,7 @@ struct PreparedStep {
     snapshot: Snapshot,
     read_outputs: Vec<UnmeasuredOutput>,
     /// The fee payer, then each other account that the guards name.
-    guarded: Vec<AccountView>,
+    evaluated: Vec<AccountView>,
 }
 
 impl PreparedStep {
@@ -183,7 +183,7 @@ impl PreparedStep {
     fn run(self) -> Result<Vec<Landed<u64>>> {
         self.calls.iter().try_for_each(Call::invoke)?;
 
-        let borrowed = BorrowedAccounts::of(&self.guarded)?;
+        let borrowed = BorrowedAccounts::of(&self.evaluated)?;
         let after = borrowed.guarded();
         evaluate(&self.snapshot, &after)?;
 
@@ -233,7 +233,7 @@ impl Call {
 
 /// Every read of the step's documents and accounts. The borrows end when it returns.
 #[inline(never)]
-fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: &Bundle) -> Result<PreparedStep> {
+fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: &Bundle) -> Result<PreparedStep> {
     let intent = links.chained_inputs.fill(step.intent)?;
     let step = &StepArgs { intent: &intent, ..*step };
 
@@ -268,14 +268,14 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
     let result_address = result_account.map(|account| spec_address(account.view.address()));
     let executors = bundle.hooks().into_iter().flat_map(GuardHooks::executors);
     let reserved: Vec<SpecAddress> = executors.chain(result_address).collect();
-    let checked =
-        CheckedStep { resolved: &resolved, lookup, rent_cap, reserved: &reserved, read_outputs: &links.read_outputs };
+    let step_span =
+        StepSpan { resolved: &resolved, lookup, rent_cap, reserved: &reserved, read_outputs: &links.read_outputs };
 
-    checked.prepare(&built, step.outputs)
+    step_span.prepare(&built, step.outputs)
 }
 
 /// The rules over a step's built instructions, then the snapshot of its guards.
-struct CheckedStep<'c, 'r> {
+struct StepSpan<'c, 'r> {
     resolved: &'c ResolvedRecipe<'r>,
     lookup: &'c Lookup<'c>,
     rent_cap: u64,
@@ -284,7 +284,7 @@ struct CheckedStep<'c, 'r> {
     read_outputs: &'c [StepOutput],
 }
 
-impl CheckedStep<'_, '_> {
+impl StepSpan<'_, '_> {
     #[inline(never)]
     fn prepare(&self, built: &Built<'_>, outputs: &[u8]) -> Result<PreparedStep> {
         let instructions = &built.instructions;
@@ -304,7 +304,7 @@ impl CheckedStep<'_, '_> {
         let read_outputs = self.unmeasured_outputs(outputs, &evaluated)?;
         let calls = instructions.iter().map(|instruction| Call::of(self.lookup, instruction)).collect::<Result<_>>()?;
 
-        Ok(PreparedStep { calls, snapshot, read_outputs, guarded: evaluated })
+        Ok(PreparedStep { calls, snapshot, read_outputs, evaluated })
     }
 
     fn unmeasured_outputs(&self, outputs: &[u8], evaluated: &[AccountView]) -> Result<Vec<UnmeasuredOutput>> {
