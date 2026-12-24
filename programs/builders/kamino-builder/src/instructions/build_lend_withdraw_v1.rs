@@ -70,9 +70,7 @@ fn build_withdrawal(
     kamino::push(build, &lend::refresh(pubkey(accounts.reserve.address()), reserve))?;
     kamino::push(build, &lend::redeem(accounts, destination, reserve, withdrawal.shares))?;
 
-    if let Holding::Sol(wrapped) = &liquidity {
-        build.close_wrapped_sol(wrapped)?;
-    }
+    build.close_wrapped([&liquidity])?;
 
     Ok(build.outputs(&ShareMintOutputs { share_mint: address(&reserve.collateral.mint_pubkey) })?)
 }

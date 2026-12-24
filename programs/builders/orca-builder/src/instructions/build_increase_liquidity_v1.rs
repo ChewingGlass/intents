@@ -7,12 +7,13 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::refusal::common::Common;
+use intents_builder::refusal::Stop as BuildStop;
 use intents_builder::Build;
 use pinocchio::error::ProgramError;
 
 use crate::held::held_position;
 use crate::instructions::ChangePositionV1;
-use crate::liquidity::{check_holds, close_sides, increase_by_amounts_data, open_paying_side};
+use crate::liquidity::increase_by_amounts_data;
 use crate::price::{liquidity_for_amounts, Amounts, DepositPriceQuote};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::WHIRLPOOL_PROGRAM;
@@ -55,10 +56,10 @@ fn build_increase(
 
     let held = held_position(build, accounts)?;
 
-    check_holds(&held.a, held.account_a, &held.owner, held.owner_lamports, request.max.a)?;
-    check_holds(&held.b, held.account_b, &held.owner, held.owner_lamports, request.max.b)?;
+    held.a.check_pays(held.account_a, &held.owner, held.owner_lamports, request.max.a).map_err(BuildStop::widen)?;
+    held.b.check_pays(held.account_b, &held.owner, held.owner_lamports, request.max.b).map_err(BuildStop::widen)?;
 
-    let quote = DepositPriceQuote::record(build, held.pool.sqrt_price(), held.a.decimals)?;
+    let quote = DepositPriceQuote::record(build, held.pool.sqrt_price(), held.a.decimals())?;
     let price = quote.at_tick(held.pool.tick_current_index()).ok_or(ProgramError::ArithmeticOverflow)?;
 
     if liquidity_for_amounts(price, held.position.range(), request.max).unwrap_or(0) == 0 {
@@ -67,11 +68,11 @@ fn build_increase(
 
     let bounds = quote.bounds(request.slippage_bps).ok_or(ProgramError::ArithmeticOverflow)?;
 
-    open_paying_side(build, &held.a, request.max.a)?;
-    open_paying_side(build, &held.b, request.max.b)?;
+    build.open_paying(&held.a, request.max.a)?;
+    build.open_paying(&held.b, request.max.b)?;
 
     let data = increase_by_amounts_data(request.max.a, request.max.b, bounds.min, bounds.max);
     build.instruction(&WHIRLPOOL_PROGRAM, &held.accounts().change_metas(), &data)?;
 
-    Ok(close_sides(build, [&held.a, &held.b])?)
+    Ok(build.close_wrapped([held.a.holding(), held.b.holding()])?)
 }

@@ -7,7 +7,7 @@ use intents_builder::Build;
 
 use crate::held::held_position;
 use crate::instructions::ChangePositionV1;
-use crate::liquidity::{close_sides, decrease_data};
+use crate::liquidity::decrease_data;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::share::liquidity_share;
 use crate::WHIRLPOOL_PROGRAM;
@@ -44,5 +44,5 @@ fn build_decrease(
     let data = decrease_data(liquidity, args.min_a, args.min_b);
     build.instruction(&WHIRLPOOL_PROGRAM, &held.accounts().change_metas(), &data)?;
 
-    Ok(close_sides(build, [&held.a, &held.b])?)
+    Ok(build.close_wrapped([held.a.holding(), held.b.holding()])?)
 }

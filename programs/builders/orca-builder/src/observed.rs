@@ -5,14 +5,14 @@
 use anchor_lang::AnchorSerialize;
 use intents_builder::account::read;
 use intents_builder::token::Mint;
-use intents_builder::wrapped_sol::WRAPPED_SOL;
+use intents_builder::wrapped_sol::{requested_mint, WRAPPED_SOL};
 use intents_builder::Build;
 use intents_spec::values::mint::NATIVE_MINT_DECIMALS;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 
 use crate::instructions::ReadPositionV1;
-use crate::liquidity::{position_of, range_array_starts, requested_mint, tick_array_address};
+use crate::liquidity::{position_of, range_array_starts, tick_array_address};
 use crate::position::{fee_growth_outside, fees_owed, OwedFees, PositionV1};
 use crate::price::PoolPrice;
 use crate::refusal::{Refusal, Stop};
@@ -40,7 +40,7 @@ impl Observed {
 
     /// The pool's mints as a request names them, wrapped SOL as the System program.
     pub fn tokens(&self) -> [Address; 2] {
-        [requested_mint(self.pool.mint_a()), requested_mint(self.pool.mint_b())]
+        [requested_mint(&self.pool.mint_a()), requested_mint(&self.pool.mint_b())]
     }
 }
 

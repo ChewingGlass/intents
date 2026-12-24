@@ -10,6 +10,7 @@ pub enum Common {
     ZeroShares,
     InsufficientShares,
     NoSolForWrappedRent,
+    UnsupportedMint,
 }
 
 impl Common {
@@ -28,6 +29,10 @@ impl Refuses for Common {
             Self::NoSolForWrappedRent => refused(
                 "noSolForWrappedRent",
                 "the owner holds too little SOL for the rent of a wrapped SOL account, which the transaction returns",
+            ),
+            Self::UnsupportedMint => refused(
+                "unsupportedMint",
+                "a Token-2022 mint has a transfer hook, freezes new accounts, or has an extension that the builder does not handle",
             ),
         }
     }
@@ -53,6 +58,7 @@ mod tests {
             (Common::ZeroShares, "zeroShares"),
             (Common::InsufficientShares, "insufficientShares"),
             (Common::NoSolForWrappedRent, "noSolForWrappedRent"),
+            (Common::UnsupportedMint, "unsupportedMint"),
         ];
 
         for (refusal, code) in pinned {

@@ -1,5 +1,6 @@
-use intents_builder::refusal::common;
+use intents_builder::refusal::common::{self, Common};
 pub use intents_builder::refusal::finish;
+use intents_builder::wrapped_sol::Shortfall;
 
 intents_builder::refusals! {
     /// A precondition that the builder reads from the accounts and that does not hold.
@@ -32,5 +33,14 @@ intents_builder::refusals! {
             "unprintablePrice",
             "the pool's price of one token A is below one base unit of token B, or does not fit in an amount",
         ),
+    }
+}
+
+impl From<Shortfall> for Refusal {
+    fn from(shortfall: Shortfall) -> Self {
+        match shortfall {
+            Shortfall::Balance => Self::InsufficientBalance,
+            Shortfall::WrappedRent => Self::Common(Common::NoSolForWrappedRent),
+        }
     }
 }

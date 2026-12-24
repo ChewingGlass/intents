@@ -8,7 +8,7 @@ use intents_builder::Build;
 
 use crate::held::held_position;
 use crate::instructions::ChangePositionV1;
-use crate::liquidity::{close_sides, collect_fees_data, UPDATE_FEES_AND_REWARDS};
+use crate::liquidity::{collect_fees_data, UPDATE_FEES_AND_REWARDS};
 use crate::refusal::{finish, Stop};
 use crate::rewards::{claim_reward, reward_claims};
 use crate::WHIRLPOOL_PROGRAM;
@@ -39,5 +39,5 @@ fn build_collect(build: &mut Build<'_>, accounts: &ChangePositionV1) -> core::re
     build.instruction(&WHIRLPOOL_PROGRAM, &liquidity.collect_metas(), &collect_fees_data())?;
     claims.iter().try_for_each(|claim| claim_reward(build, &held, claim))?;
 
-    Ok(close_sides(build, [&held.a, &held.b])?)
+    Ok(build.close_wrapped([held.a.holding(), held.b.holding()])?)
 }

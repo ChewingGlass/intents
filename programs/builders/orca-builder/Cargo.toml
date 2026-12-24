@@ -21,7 +21,7 @@ no-log-ix-name = []
 anchor-lang.workspace = true
 bytemuck.workspace = true
 pinocchio.workspace = true
-intents-builder = { path = "../../../crates/core/builder" }
+intents-builder = { path = "../../../crates/core/builder", features = ["token2022"] }
 intents-orca-ticks = { path = "../../../crates/builders/orca-ticks" }
 intents-spec.workspace = true
 

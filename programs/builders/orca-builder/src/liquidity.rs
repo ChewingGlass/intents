@@ -2,21 +2,20 @@
 //! and the Whirlpool instructions that change a position.
 //!
 //! The System program as a mint is SOL, which the pool holds as wrapped SOL. A side of SOL moves
-//! through the owner's temporary wrapped SOL account (`intents_builder::wrapped_sol`), so the
+//! through the owner's temporary wrapped SOL account (`intents_builder::wrapped_sol::Side`), so the
 //! owner's lamports pay in and receive. A side of a token moves through the owner's associated token
 //! account.
 
 use alloc::string::ToString;
 use alloc::vec::Vec;
-use intents_builder::refusal::common::Common;
 
 use intents_builder::account::{Loaded, Slot};
-use intents_builder::programs::{MEMO, SYSTEM, TOKEN};
-use intents_builder::token::{token_account_amount, token_slot, Mint, MintOrSol};
-use intents_builder::wrapped_sol::{WrappedSol, WRAPPED_SOL};
+use intents_builder::programs::MEMO;
+use intents_builder::refusal::Stop as BuildStop;
+use intents_builder::token::{token_slot, Mint, MintOrSol};
+use intents_builder::wrapped_sol::Side;
 use intents_builder::{Build, BuildError, Meta};
 use intents_orca_ticks::array_start;
-use intents_spec::values::mint::NATIVE_MINT_DECIMALS;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 
@@ -39,47 +38,14 @@ pub const CLOSE_POSITION_WITH_TOKEN_EXTENSIONS: [u8; 8] = [1, 182, 135, 59, 155,
 /// The borsh `None` of `remaining_accounts_info`: no transfer hook and no supplemental array.
 const NO_REMAINING_ACCOUNTS: u8 = 0;
 
-/// One token of a pool as the owner holds it.
-pub struct Side {
-    /// The mint that the pool holds: wrapped SOL for SOL.
-    pub mint: Address,
-    pub token_program: Address,
-    pub decimals: u8,
-    /// The owner's temporary wrapped SOL account for SOL, or its associated token account.
-    pub owner_account: Address,
-    pub wrapped: Option<WrappedSol>,
-}
-
 /// `mint` as a side of the owner.
-pub fn side(build: &mut Build<'_>, owner: &Address, mint: &Loaded<MintOrSol>) -> Result<Side, Stop> {
-    let Some(Mint { token_program, decimals, .. }) = MintOrSol::mint(mint)? else {
-        let wrapped = WrappedSol::of(owner)?;
-
-        return Ok(Side {
-            mint: WRAPPED_SOL,
-            token_program: TOKEN,
-            decimals: NATIVE_MINT_DECIMALS,
-            owner_account: *wrapped.address(),
-            wrapped: Some(wrapped),
-        });
-    };
-
-    let owner_account = build.associated_token_address(owner, mint.address(), &token_program)?;
-
-    Ok(Side { mint: *mint.address(), token_program, decimals, owner_account, wrapped: None })
-}
-
-/// The pool's two mints, in order, as a request names them: wrapped SOL as the System program.
-pub fn requested_mint(mint: Address) -> Address {
-    match mint == WRAPPED_SOL {
-        true => SYSTEM,
-        false => mint,
-    }
+pub fn side(build: &Build<'_>, owner: &Address, mint: &Loaded<MintOrSol>) -> Result<Side, Stop> {
+    Side::of(build, owner, mint).map_err(BuildStop::widen)
 }
 
 /// Refuses unless the mints of `pool` are `a` and `b` in order.
 pub fn check_mints(pool: &WhirlpoolHeadV1, a: &Side, b: &Side) -> Result<(), Refusal> {
-    match pool.mint_a() == a.mint && pool.mint_b() == b.mint {
+    match pool.mint_a() == *a.mint() && pool.mint_b() == *b.mint() {
         true => Ok(()),
         false => Err(Refusal::MintsNotInPool),
     }
@@ -159,16 +125,16 @@ impl LiquidityAccounts<'_> {
 
         [
             Meta::writable(self.pool),
-            Meta::readonly(&self.a.token_program),
-            Meta::readonly(&self.b.token_program),
+            Meta::readonly(self.a.token_program()),
+            Meta::readonly(self.b.token_program()),
             Meta::readonly(&MEMO),
             Meta::signer(self.owner),
             Meta::writable(self.position),
             Meta::readonly(self.position_token_account),
-            Meta::readonly(&self.a.mint),
-            Meta::readonly(&self.b.mint),
-            Meta::writable(&self.a.owner_account),
-            Meta::writable(&self.b.owner_account),
+            Meta::readonly(self.a.mint()),
+            Meta::readonly(self.b.mint()),
+            Meta::writable(self.a.owner_account()),
+            Meta::writable(self.b.owner_account()),
             Meta::writable(&self.head.vault_a()),
             Meta::writable(&self.head.vault_b()),
             Meta::writable(lower),
@@ -182,14 +148,14 @@ impl LiquidityAccounts<'_> {
             Meta::signer(self.owner),
             Meta::writable(self.position),
             Meta::readonly(self.position_token_account),
-            Meta::readonly(&self.a.mint),
-            Meta::readonly(&self.b.mint),
-            Meta::writable(&self.a.owner_account),
+            Meta::readonly(self.a.mint()),
+            Meta::readonly(self.b.mint()),
+            Meta::writable(self.a.owner_account()),
             Meta::writable(&self.head.vault_a()),
-            Meta::writable(&self.b.owner_account),
+            Meta::writable(self.b.owner_account()),
             Meta::writable(&self.head.vault_b()),
-            Meta::readonly(&self.a.token_program),
-            Meta::readonly(&self.b.token_program),
+            Meta::readonly(self.a.token_program()),
+            Meta::readonly(self.b.token_program()),
             Meta::readonly(&MEMO),
         ]
     }
@@ -229,65 +195,6 @@ pub fn decrease_data(liquidity: u128, min_a: u64, min_b: u64) -> Vec<u8> {
 
 pub fn collect_fees_data() -> Vec<u8> {
     [&COLLECT_FEES_V2[..], &[NO_REMAINING_ACCOUNTS]].concat()
-}
-
-/// Whether the owner holds `amount` of a side: its lamports for SOL, with the rent of the wrapped
-/// SOL account, or its token account's amount.
-pub fn check_holds(
-    side: &Side,
-    account: &AccountView,
-    owner: &Address,
-    owner_lamports: u64,
-    amount: u64,
-) -> Result<(), Stop> {
-    match &side.wrapped {
-        Some(wrapped) => {
-            if owner_lamports < amount {
-                return Err(Refusal::InsufficientBalance.into());
-            }
-
-            match owner_lamports >= wrapped.lamports_needed(amount)? {
-                true => Ok(()),
-                false => Err(Common::NoSolForWrappedRent.into()),
-            }
-        }
-        None => match token_account_amount(account, owner, &side.mint, &side.token_program)?.unwrap_or_default().raw()
-            >= amount
-        {
-            true => Ok(()),
-            false => Err(Refusal::InsufficientBalance.into()),
-        },
-    }
-}
-
-/// Opens the wrapped SOL account of a SOL side with `lamports`. A token side needs nothing before
-/// it pays.
-pub fn open_paying_side(build: &mut Build<'_>, side: &Side, lamports: u64) -> Result<(), BuildError> {
-    match &side.wrapped {
-        Some(wrapped) => build.open_wrapped_sol(wrapped, lamports),
-        None => Ok(()),
-    }
-}
-
-/// Opens the wrapped SOL account of a SOL side, or creates the owner's token account of a token side
-/// idempotently, so the side can receive.
-pub fn open_receiving_side(
-    build: &mut Build<'_>,
-    side: &Side,
-    owner: &Address,
-    account: &AccountView,
-    owner_lamports: u64,
-) -> Result<(), Stop> {
-    match &side.wrapped {
-        Some(wrapped) if owner_lamports < wrapped.lamports_needed(0)? => Err(Common::NoSolForWrappedRent.into()),
-        Some(wrapped) => Ok(build.open_wrapped_sol(wrapped, 0)?),
-        None => Ok(build.ensure_associated_token_account(account, owner, &side.mint, &side.token_program)?),
-    }
-}
-
-/// Closes the wrapped SOL account of each SOL side, which returns its lamports to the owner.
-pub fn close_sides(build: &mut Build<'_>, sides: [&Side; 2]) -> Result<(), BuildError> {
-    sides.iter().filter_map(|side| side.wrapped.as_ref()).try_for_each(|wrapped| build.close_wrapped_sol(wrapped))
 }
 
 #[cfg(test)]

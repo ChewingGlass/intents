@@ -14,6 +14,7 @@
 use alloc::vec::Vec;
 use core::num::NonZeroU16;
 use intents_builder::refusal::common::Common;
+use intents_builder::refusal::Stop as BuildStop;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{is_uninitialized, Loaded, SolPayer};
@@ -23,8 +24,8 @@ use intents_builder::{Build, BuildError, Meta};
 use pinocchio::error::ProgramError;
 
 use crate::liquidity::{
-    check_holds, check_mints, close_sides, increase_by_amounts_data, open_paying_side, range_array_starts, side,
-    tick_array_address, LiquidityAccounts, INITIALIZE_DYNAMIC_TICK_ARRAY, OPEN_POSITION_WITH_TOKEN_EXTENSIONS,
+    check_mints, increase_by_amounts_data, range_array_starts, side, tick_array_address, LiquidityAccounts,
+    INITIALIZE_DYNAMIC_TICK_ARRAY, OPEN_POSITION_WITH_TOKEN_EXTENSIONS,
 };
 use crate::price::{liquidity_for_amounts, range_for_prices, Amounts, DepositPriceQuote, Price, RangeError, TickRange};
 use crate::refusal::{finish, Refusal, Stop};
@@ -100,18 +101,19 @@ fn build_open(
     let b = side(build, owner, &accounts.token_b)?;
     let pool = accounts.pool.read()?;
     check_mints(&pool, &a, &b)?;
-    let range = range_of(&pool, a.decimals, request)?;
+    let range = range_of(&pool, a.decimals(), request)?;
     let [lower_start, upper_start] = range_array_starts(range, pool.tick_spacing())?;
     let arrays =
         [tick_array_address(build, pool_address, lower_start)?, tick_array_address(build, pool_address, upper_start)?];
 
     let [account_a, account_b, lower_array, upper_array] =
-        build.require(&[a.owner_account, b.owner_account, arrays[0], arrays[1]])?;
+        build.require(&[*a.owner_account(), *b.owner_account(), arrays[0], arrays[1]])?;
 
-    check_holds(&a, account_a, owner, accounts.owner.sol_balance(), request.max.a)?;
-    check_holds(&b, account_b, owner, accounts.owner.sol_balance(), request.max.b)?;
+    let owner_lamports = accounts.owner.sol_balance();
+    a.check_pays(account_a, owner, owner_lamports, request.max.a).map_err(BuildStop::widen)?;
+    b.check_pays(account_b, owner, owner_lamports, request.max.b).map_err(BuildStop::widen)?;
 
-    let quote = DepositPriceQuote::record(build, pool.sqrt_price(), a.decimals)?;
+    let quote = DepositPriceQuote::record(build, pool.sqrt_price(), a.decimals())?;
     let price = quote.at_tick(pool.tick_current_index()).ok_or(ProgramError::ArithmeticOverflow)?;
 
     if liquidity_for_amounts(price, range, request.max).unwrap_or(0) == 0 {
@@ -122,8 +124,8 @@ fn build_open(
     let missing = [is_uninitialized(lower_array), is_uninitialized(upper_array) && upper_start != lower_start];
     let creates = build.stated(missing)?.checked_elsewhere();
 
-    open_paying_side(build, &a, request.max.a)?;
-    open_paying_side(build, &b, request.max.b)?;
+    build.open_paying(&a, request.max.a)?;
+    build.open_paying(&b, request.max.b)?;
 
     open_tick_arrays(build, pool_address, creates, [lower_start, upper_start], &arrays)?;
 
@@ -154,7 +156,7 @@ fn build_open(
     let data = increase_by_amounts_data(request.max.a, request.max.b, bounds.min, bounds.max);
     build.instruction(&WHIRLPOOL_PROGRAM, &deposit.change_metas(), &data)?;
 
-    Ok(close_sides(build, [&a, &b])?)
+    Ok(build.close_wrapped([a.holding(), b.holding()])?)
 }
 
 fn open_tick_arrays(

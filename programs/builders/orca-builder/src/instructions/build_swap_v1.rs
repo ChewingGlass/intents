@@ -8,17 +8,19 @@
 use alloc::string::ToString;
 use alloc::vec::Vec;
 use core::num::NonZeroU16;
-use intents_builder::refusal::common::Common;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{read, Loaded, SolPayer};
-use intents_builder::programs::{MEMO, SYSTEM, TOKEN};
-use intents_builder::token::{token_account_amount, MintOrSol};
-use intents_builder::wrapped_sol::{Holding, WrappedSol, WRAPPED_SOL};
+use intents_builder::programs::{MEMO, SYSTEM};
+use intents_builder::refusal::common::Common;
+use intents_builder::refusal::Stop as BuildStop;
+use intents_builder::token::MintOrSol;
+use intents_builder::wrapped_sol::{traded_mint, Side, WRAPPED_SOL};
 use intents_builder::{Build, BuildError, Meta};
 use intents_orca_ticks::{array_start, tick_array_window, window_holds};
 use pinocchio::error::ProgramError;
 
+use crate::liquidity::side;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::whirlpool::{Direction, WhirlpoolHeadV1};
 use crate::WHIRLPOOL_PROGRAM;
@@ -49,15 +51,6 @@ pub struct BuildSwapV1Args<'a> {
     pub min_output: u64,
     pub pool: Option<[u8; 32]>,
     pub bumps: &'a [u8],
-}
-
-/// One side of the swap: the mint that the pool trades, its token program, and the owner's token
-/// account. `is_sol` marks a side that the owner trades as SOL.
-struct Side {
-    mint: Address,
-    token_program: Address,
-    owner_account: Address,
-    is_sol: bool,
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildSwapV1>, args: BuildSwapV1Args<'_>) -> Result<()> {
@@ -96,22 +89,11 @@ fn build_swap(build: &mut Build<'_>, accounts: &BuildSwapV1, request: &SwapReque
     let input = side(build, owner, &accounts.input_mint)?;
     let output = side(build, owner, &accounts.output_mint)?;
 
-    let [owner_input, owner_output] = build.require(&[input.owner_account, output.owner_account])?;
+    let [owner_input, owner_output] = build.require(&[*input.owner_account(), *output.owner_account()])?;
 
-    let input_holding = input_holding(owner_input, &input, owner, request)?;
-    let output_holding = output_holding(&output, owner, request)?;
-
-    match &input_holding {
-        Holding::Sol(wrapped) => build.open_wrapped_sol(wrapped, request.amount)?,
-        Holding::Token => {}
-    }
-
-    match &output_holding {
-        Holding::Sol(wrapped) => build.open_wrapped_sol(wrapped, 0)?,
-        Holding::Token => {
-            build.ensure_associated_token_account(owner_output, owner, &output.mint, &output.token_program)?
-        }
-    }
+    input.check_pays(owner_input, owner, request.owner_lamports, request.amount).map_err(BuildStop::widen)?;
+    build.open_paying(&input, request.amount)?;
+    build.open_receiving(&output, owner, owner_output, request.owner_lamports).map_err(BuildStop::widen)?;
 
     let swap = Swap { pool: &pool_address, head: &pool, owner, direction, input, output };
     let tick_arrays = swap.tick_arrays(build)?;
@@ -121,22 +103,7 @@ fn build_swap(build: &mut Build<'_>, accounts: &BuildSwapV1, request: &SwapReque
     let metas = swap.metas(build, &tick_arrays)?;
     build.instruction(&WHIRLPOOL_PROGRAM, &metas, &data)?;
 
-    for holding in [&input_holding, &output_holding] {
-        if let Holding::Sol(wrapped) = holding {
-            build.close_wrapped_sol(wrapped)?;
-        }
-    }
-
-    Ok(())
-}
-
-/// The pool trades SOL as wrapped SOL.
-fn traded_mint(mint: &Address) -> Address {
-    if *mint == SYSTEM {
-        WRAPPED_SOL
-    } else {
-        *mint
-    }
+    Ok(build.close_wrapped([swap.input.holding(), swap.output.holding()])?)
 }
 
 fn direction(pool: &WhirlpoolHeadV1, input: &Address, output: &Address) -> core::result::Result<Direction, Refusal> {
@@ -148,66 +115,6 @@ fn direction(pool: &WhirlpoolHeadV1, input: &Address, output: &Address) -> core:
         None if trades_sol && !pool_has_sol => Err(Refusal::NoWrappedSolSide),
         None => Err(Refusal::MintsNotInPool),
     }
-}
-
-/// The token program that owns `mint`, and the owner's associated token account for it. SOL is a
-/// temporary wrapped SOL account.
-fn side(build: &mut Build<'_>, owner: &Address, mint: &Loaded<MintOrSol>) -> core::result::Result<Side, Stop> {
-    let (traded, token_program, is_sol) = match MintOrSol::mint(mint)? {
-        None => (WRAPPED_SOL, TOKEN, true),
-        Some(created) => (*mint.address(), created.token_program, false),
-    };
-    let owner_account = match is_sol {
-        true => *WrappedSol::of(owner)?.address(),
-        false => build.associated_token_address(owner, &traded, &token_program)?,
-    };
-
-    Ok(Side { mint: traded, token_program, owner_account, is_sol })
-}
-
-/// SOL in draws on the owner's lamports, and on the rent of the wrapped SOL account until the close.
-fn input_holding(
-    account: &AccountView,
-    input: &Side,
-    owner: &Address,
-    request: &SwapRequest,
-) -> core::result::Result<Holding, Stop> {
-    if !input.is_sol {
-        if token_account_amount(account, owner, &input.mint, &input.token_program)?.unwrap_or_default().raw()
-            < request.amount
-        {
-            return Err(Refusal::InsufficientBalance.into());
-        }
-
-        return Ok(Holding::Token);
-    }
-
-    let wrapped = WrappedSol::of(owner)?;
-
-    if request.owner_lamports < request.amount {
-        return Err(Refusal::InsufficientBalance.into());
-    }
-
-    if request.owner_lamports < wrapped.lamports_needed(request.amount)? {
-        return Err(Common::NoSolForWrappedRent.into());
-    }
-
-    Ok(Holding::Sol(wrapped))
-}
-
-/// SOL out goes to a temporary wrapped SOL account, which the build then closes to the owner.
-fn output_holding(output: &Side, owner: &Address, request: &SwapRequest) -> core::result::Result<Holding, Stop> {
-    if !output.is_sol {
-        return Ok(Holding::Token);
-    }
-
-    let wrapped = WrappedSol::of(owner)?;
-
-    if request.owner_lamports < wrapped.lamports_needed(0)? {
-        return Err(Common::NoSolForWrappedRent.into());
-    }
-
-    Ok(Holding::Sol(wrapped))
 }
 
 /// What the `swap_v2` instruction names.
@@ -234,16 +141,16 @@ impl Swap<'_> {
         };
 
         let fixed = [
-            Meta::readonly(&a.token_program),
-            Meta::readonly(&b.token_program),
+            Meta::readonly(a.token_program()),
+            Meta::readonly(b.token_program()),
             Meta::readonly(&MEMO),
             Meta::signer(self.owner),
             Meta::writable(self.pool),
-            Meta::readonly(&a.mint),
-            Meta::readonly(&b.mint),
-            Meta::writable(&a.owner_account),
+            Meta::readonly(a.mint()),
+            Meta::readonly(b.mint()),
+            Meta::writable(a.owner_account()),
             Meta::writable(&self.head.vault_a()),
-            Meta::writable(&b.owner_account),
+            Meta::writable(b.owner_account()),
             Meta::writable(&self.head.vault_b()),
             Meta::writable(main(0)),
             Meta::writable(main(1)),
