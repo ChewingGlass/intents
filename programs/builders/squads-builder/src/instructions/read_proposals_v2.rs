@@ -123,7 +123,6 @@ outputs! {
 }
 
 /// Each proposal's count of voters of one kind.
-#[inline(never)]
 fn vote_counts(open: &[Open], voters: fn(&Open) -> &[[u8; 32]]) -> core::result::Result<Vec<u16>, Refusal> {
     open.iter().map(|proposal| u16::try_from(voters(proposal).len()).map_err(|_| Refusal::BadAccount)).collect()
 }
