@@ -9,7 +9,7 @@ use intents_vector_text::vector::IDENTITY_OFFSET;
 use intents_vector_text::VectorTextError;
 use pinocchio::cpi::{set_return_data, MAX_RETURN_DATA};
 
-use text_verifier::{Envelopes, SignatureScheme};
+use text_verifier::SignatureScheme;
 
 const POLY_BYTES: usize = core::mem::size_of::<PreparedPoly>();
 pub const KEY_LEN: usize = VerifyingKey::<false>::BYTE_LEN;
@@ -26,12 +26,11 @@ pub struct MlDsa44Text;
 impl SignatureScheme for MlDsa44Text {
     const KEY_LEN: usize = KEY_LEN;
     const SIGNATURE: SignatureLocation = SignatureLocation::InlineOrBuffer(SIGNATURE_LEN);
-    const ENVELOPES: Envelopes = Envelopes::TextOnly;
 
     type PublicKey = PreparedKey;
 
     /// The prepared key that `Expand` added after the padding.
-    fn public_key<'a>(_identity: &'a [u8], added: &'a [u8]) -> Result<&'a PreparedKey> {
+    fn public_key<'a>(_key: &'a [u8], added: &'a [u8]) -> Result<&'a PreparedKey> {
         let added = added.strip_prefix(&PREPARED_KEY_PADDING).ok_or(ProgramError::InvalidAccountData)?;
 
         PreparedKey::ref_from_bytes(added).map_err(|_| ProgramError::InvalidAccountData)
@@ -43,8 +42,8 @@ impl SignatureScheme for MlDsa44Text {
 
     /// Returns the next piece of the prepared key after `added`: the padding, each polynomial, then the
     /// hash of the public key. A complete identity returns nothing.
-    fn expand(identity: &[u8], added: &[u8]) -> Result<()> {
-        let key = VerifyingKey::<false>::ref_from_bytes(identity).map_err(|_| ProgramError::InvalidAccountData)?;
+    fn expand(key: &[u8], added: &[u8]) -> Result<()> {
+        let verifying_key = VerifyingKey::<false>::ref_from_bytes(key).map_err(|_| ProgramError::InvalidAccountData)?;
         if added.is_empty() {
             set_return_data(&PREPARED_KEY_PADDING);
 
@@ -53,16 +52,16 @@ impl SignatureScheme for MlDsa44Text {
 
         let prepared = added.strip_prefix(&PREPARED_KEY_PADDING).ok_or(ProgramError::InvalidAccountData)?;
         match prepared.len() {
-            PreparedKey::BYTE_LEN => Self::public_key(identity, added).map(|_| ()),
+            PreparedKey::BYTE_LEN => Self::public_key(key, added).map(|_| ()),
             PreparedKey::PUBLIC_KEY_HASH_OFFSET => {
-                set_return_data(&key.public_key_hash());
+                set_return_data(&verifying_key.public_key_hash());
 
                 Ok(())
             }
             len if len < PreparedKey::PUBLIC_KEY_HASH_OFFSET && len.is_multiple_of(POLY_BYTES) => {
                 let index = len.checked_div(POLY_BYTES).ok_or(ProgramError::InvalidAccountData)?;
                 let mut poly = PreparedPoly::ZERO;
-                key.prepare_poly_into(index, &mut poly).map_err(|_| ProgramError::InvalidAccountData)?;
+                verifying_key.prepare_poly_into(index, &mut poly).map_err(|_| ProgramError::InvalidAccountData)?;
                 set_return_data(poly.as_bytes());
 
                 Ok(())

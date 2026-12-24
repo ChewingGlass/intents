@@ -6,11 +6,12 @@ use intents_spec::Address as SpecAddress;
 use solana_address::Address;
 use solana_program_error::ProgramError;
 
-use crate::vector::{IdentityBytes, NonceAccount, VectorHeader, VECTOR_SEED};
+use crate::vector::{NonceAccount, StoredIdentity, VectorHeader, VECTOR_SEED};
 use crate::Deployment;
 
-/// The identity of a verifier: `key || scope || index`, then what `Expand` added. The registry
-/// finds the scope from the system wallet, so the verifier only checks that the tail parses.
+/// The identity of a verifier: the owner's key without the scope tail, and what `Expand` added. The
+/// registry finds the scope from the system wallet, so the verifier only checks that the tail parses.
+#[derive(Clone, Copy)]
 pub struct Identity<'a> {
     pub key: &'a [u8],
     pub added: &'a [u8],
@@ -18,11 +19,11 @@ pub struct Identity<'a> {
 
 impl<'a> Identity<'a> {
     pub fn read(data: &'a [u8], key_len: usize) -> Result<Self, ProgramError> {
-        let identity = IdentityBytes::read(data).ok_or(ProgramError::InvalidAccountData)?;
-        let (key, tail) = identity.key.split_at_checked(key_len).ok_or(ProgramError::InvalidAccountData)?;
+        let stored = StoredIdentity::read(data).ok_or(ProgramError::InvalidAccountData)?;
+        let (key, tail) = stored.key_and_tail.split_at_checked(key_len).ok_or(ProgramError::InvalidAccountData)?;
         VectorIdentityTail::parse(tail).map_err(|_| ProgramError::InvalidAccountData)?;
 
-        Ok(Self { key, added: identity.added })
+        Ok(Self { key, added: stored.added })
     }
 
     /// The identity of an account that names this verifier. The caller checks that Vector owns it.

@@ -51,7 +51,7 @@ pub fn verify<P: VerifierProgram>(
 
     let suffix = vector_message_suffix(P::CLUSTER, &nonce);
 
-    owner.check(vector, &[request.text, suffix.as_bytes()])
+    owner.check(vector, [request.text, suffix.as_bytes()])
 }
 
 /// The calls of the `Passthrough` over the tail, which the registry check reads by index.

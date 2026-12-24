@@ -40,28 +40,26 @@ pub trait VerifierProgram: Sized {
 pub trait SignatureScheme {
     const KEY_LEN: usize;
     const SIGNATURE: SignatureLocation;
-    const ENVELOPES: Envelopes;
 
     type PublicKey: ?Sized;
 
-    /// The key of the identity `identity || scope || index || added`.
-    fn public_key<'a>(identity: &'a [u8], added: &'a [u8]) -> Result<&'a Self::PublicKey>;
+    /// The public key from the owner's `key` and what `Expand` added after the scope tail.
+    fn public_key<'a>(key: &'a [u8], added: &'a [u8]) -> Result<&'a Self::PublicKey>;
+
+    /// The key that a Solana off-chain message around the text must name as a signer. `None` means
+    /// that the owner signs only the text itself.
+    fn envelope_signer(_key: &Self::PublicKey) -> Option<&[u8; 32]> {
+        None
+    }
 
     /// Refuses a signature that `key` did not make over `message`, which is in pieces.
     fn verify(key: &Self::PublicKey, message: &[&[u8]], signature: &[u8]) -> Result<()>;
 
     /// Vector's `Expand`: returns the next piece of the identity after `added`, or nothing. By default
     /// `Expand` adds nothing, and accepts only a complete identity.
-    fn expand(identity: &[u8], added: &[u8]) -> Result<()> {
-        Self::public_key(identity, added).map(|_| ())
+    fn expand(key: &[u8], added: &[u8]) -> Result<()> {
+        Self::public_key(key, added).map(|_| ())
     }
-}
-
-/// What an owner may sign around the text.
-pub enum Envelopes {
-    TextOnly,
-    /// The text, or a Solana off-chain message that names the 32-byte identity key as a signer.
-    OffchainMessage,
 }
 
 #[doc(hidden)]

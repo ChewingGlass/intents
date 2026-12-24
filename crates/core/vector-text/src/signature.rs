@@ -22,10 +22,8 @@ impl SignatureLocation {
         }
     }
 
-    /// The length of the signature at the end of the data of `Verify`.
-    pub fn inline_len(&self, buffered: bool) -> usize {
+    pub fn signature_len(&self) -> usize {
         match *self {
-            Self::InlineOrBuffer(_) if buffered => 0,
             Self::Inline(len) | Self::InlineOrBuffer(len) => len,
         }
     }

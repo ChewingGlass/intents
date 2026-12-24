@@ -51,7 +51,7 @@ pub fn verify<P: VerifierProgram>(
     let lane_address = lane.map(|view| SpecAddress(view.address().to_bytes()));
     let cancel = vector_cancel_message(P::CLUSTER, lane_address.as_ref(), &nonce, relay_line);
 
-    owner.check(vector, &[cancel.as_bytes()]).map_err(|_| VectorTextError::CancelSignature.into())
+    owner.check(vector, [cancel.as_bytes(), &[]]).map_err(|_| VectorTextError::CancelSignature.into())
 }
 
 /// Checks the `execute` with no steps that pays the relay fee, and the registry's relay line.
