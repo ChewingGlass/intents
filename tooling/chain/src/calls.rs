@@ -82,6 +82,24 @@ pub struct RpcCalls {
     pub budget_exceeded: u64,
 }
 
+impl RpcCalls {
+    /// The calls of each RPC method, by the method's JSON-RPC name.
+    pub fn by_method(&self) -> [(&'static str, u64); 10] {
+        [
+            ("getMultipleAccounts", self.get_multiple_accounts),
+            ("simulateTransaction", self.simulate_transaction),
+            ("getLatestBlockhash", self.get_latest_blockhash),
+            ("getProgramAccounts", self.get_program_accounts),
+            ("sendTransaction", self.send_transaction),
+            ("getBlockHeight", self.get_block_height),
+            ("getSignatureStatuses", self.get_signature_statuses),
+            ("getSignaturesForAddress", self.get_signatures_for_address),
+            ("getTransaction", self.get_transaction),
+            ("getGenesisHash", self.get_genesis_hash),
+        ]
+    }
+}
+
 /// An RPC method. Each call of one costs one call of a budget.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum RpcMethod {

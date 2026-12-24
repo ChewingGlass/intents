@@ -5,7 +5,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{extract::State, routing::post, Json};
 use serde_json::{json, Value};
 
-use crate::http::{middleware::Endpoint, Body, ErrorCode};
+use crate::http::{middleware::Endpoint, Body};
 use crate::requests::endpoints::{OrcaQuoteRequest, OrcaRouteRequest};
 use crate::{orca_route, ServiceError, Shared};
 
@@ -36,7 +36,7 @@ impl IntoResponse for EndpointRefusal {
     fn into_response(self) -> Response {
         let ServiceError { status, code, message, .. } = self.0;
         let mut response = (status, Json(json!({ "error": message, "code": code }))).into_response();
-        response.extensions_mut().insert(ErrorCode(code));
+        response.extensions_mut().insert(code);
 
         response
     }

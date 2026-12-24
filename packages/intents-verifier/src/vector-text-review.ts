@@ -1,8 +1,9 @@
 import { encodeInput } from "#/codec";
 import { VerifyError } from "#/error";
 import { parseVectorTextReview } from "#/responses";
+import { fetchRounds } from "#/rounds";
 import { SigningAccounts, type SigningRpc } from "#/signing-rpc";
-import type { Account, ReviewedVectorText } from "#/types";
+import type { ReviewedVectorText } from "#/types";
 import type { WasmModule } from "#/wasm";
 
 /// What a Vector wallet asked for, and what `POST /v1/vector-wallets/prepare` answered.
@@ -30,27 +31,24 @@ export async function reviewVectorText(
   rpc: SigningRpc
 ): Promise<ReviewedVectorText> {
   const input = new TextEncoder().encode(JSON.stringify({ ...request, kind: "vector" }));
-  const accounts = new Map<string, Account | null>();
   let signingAccounts: SigningAccounts | null = null;
-
-  for (let round = 0; round < MAX_ROUNDS; round += 1) {
-    const result = parseVectorTextReview(
-      module.call(encodeInput(input, accounts, []), "signingReview")
-    );
-    if ("reviewed" in result) {
-      if (result.reviewed.text !== request.text) {
-        throw new VerifyError("signingReview", "the reviewed text is not the service's text");
-      }
-
-      return result.reviewed;
-    }
-
-    signingAccounts ??= await SigningAccounts.open(rpc);
-    const fetched = await signingAccounts.read(result.fetch);
-    for (const [index, address] of result.fetch.entries()) {
-      accounts.set(address, fetched[index] ?? null);
-    }
+  const reviewed = await fetchRounds(
+    (accounts) => {
+      const result = parseVectorTextReview(
+        module.call(encodeInput(input, accounts, []), "signingReview")
+      );
+      return "reviewed" in result ? { answer: result.reviewed } : result;
+    },
+    async (addresses) => {
+      signingAccounts ??= await SigningAccounts.open(rpc);
+      return signingAccounts.read(addresses);
+    },
+    MAX_ROUNDS,
+    () => new VerifyError("signingReview", "the Vector text review needs more account reads")
+  );
+  if (reviewed.text !== request.text) {
+    throw new VerifyError("signingReview", "the reviewed text is not the service's text");
   }
 
-  throw new VerifyError("signingReview", "the Vector text review needs more account reads");
+  return reviewed;
 }

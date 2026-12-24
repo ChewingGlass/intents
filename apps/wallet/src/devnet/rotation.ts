@@ -3,8 +3,8 @@
 // address, its vault and its scope. The account's key cannot sign a test message with the new key,
 // so the page asks the new key for one first, and builds the `Migrate` only when it verifies.
 
-import { verifySignature } from "@intents/client/browser-wallet";
 import { fromBase58 } from "@intents/client/encoding";
+import { verifySignature } from "@intents/client/owner-signature";
 import { getWallets } from "@wallet-standard/app";
 import type { UiWallet } from "@wallet-standard/ui";
 

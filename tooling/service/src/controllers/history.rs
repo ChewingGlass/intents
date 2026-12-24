@@ -1,11 +1,16 @@
 use axum::{
-    extract::{Path, RawQuery, State},
+    extract::{
+        rejection::{PathRejection, QueryRejection},
+        Path, Query, State,
+    },
     routing::get,
     Json,
 };
 use serde_json::Value;
 
+use crate::history::PageQuery;
 use crate::http::middleware::Endpoint;
+use crate::requests::wire::WireAddress;
 use crate::{history, ServiceError, Shared};
 
 pub(super) fn routes() -> Vec<Endpoint> {
@@ -14,8 +19,10 @@ pub(super) fn routes() -> Vec<Endpoint> {
 
 async fn history_of(
     State(service): Shared,
-    Path(address): Path<String>,
-    RawQuery(query): RawQuery,
+    wallet: Result<Path<WireAddress>, PathRejection>,
+    query: Result<Query<PageQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ServiceError> {
-    history::history(&service, &address, query.as_deref()).await.map(Json)
+    let (Path(WireAddress(wallet)), Query(query)) = (wallet?, query?);
+
+    history::history(&service, wallet, query).await.map(Json)
 }

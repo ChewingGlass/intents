@@ -6,8 +6,7 @@
 
 use std::time::Instant;
 
-use serde::Deserialize;
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
 
 use intents_chain::Freshness;
 use intents_check_call::relay_payer::RELAY_BUDGET;
@@ -20,32 +19,51 @@ use intents_client::message::{MessageVersion, WireMessage};
 use intents_planner::{fee_only_execute, Account, AccountMap, FeeOnlyWindow, Instruction};
 use intents_spec::Address;
 
-use crate::{Service, ServiceError};
+use crate::requests::wire::WireAddress;
+use crate::{ErrorCode, Service, ServiceError};
 
-use super::execution::{
-    account, address, chain_slot, chain_time, not_open, own_scope, relay_quote, require_rent_funds, scope_policy,
-};
+use super::chain_reads::{account, chain_clock, not_open, require_rent_funds};
+use super::create::own_scope;
 use super::refused;
+use super::relay::relay_quote;
 use super::scheme::Scheme;
+use super::scope_policy::scope_policy;
 use super::slot::holds_inline_signature;
 use super::state::Pending;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Cancel {
-    wallet: String,
+    wallet: WireAddress,
     /// A nonce account of the wallet. Without it, the cancel moves the main nonce.
-    lane: Option<String>,
+    lane: Option<WireAddress>,
     /// The fee payer of an unpaid cancel. A relayed cancel has the relay's payer.
-    payer: Option<String>,
+    payer: Option<WireAddress>,
     /// Pays the relay fee from the system wallet, so that the relay signs and pays the network fee.
     #[serde(default)]
     relay: bool,
 }
 
-pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, ServiceError> {
-    let vector = address(&request.wallet)?;
-    let lane = request.lane.as_deref().map(address).transpose()?;
+/// The text is `cancel every unsent text`, with ` in lane <lane>` for a lane, then a relay line for a
+/// relayed cancel, then the network and nonce lines. `message` is the unsigned v1 transaction.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PreparedCancel {
+    preview: String,
+    text: String,
+    message: String,
+    scheme: Scheme,
+    signer: String,
+    wallet: String,
+    system_wallet: String,
+    lane: Option<String>,
+}
+
+pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<PreparedCancel, ServiceError> {
+    let WireAddress(vector) = request.wallet;
+    let lane = request.lane.map(|WireAddress(lane)| lane);
+    let payer = request.payer.map(|WireAddress(payer)| payer);
     let programs = VectorPrograms::for_cluster(service.cluster);
     let accounts = wallet_and_lane(service, vector, lane).await?;
     let [Some(account), lane_account @ ..] = accounts.as_slice() else {
@@ -56,12 +74,12 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
         Scheme::of_verifier(&programs, &wallet.verifier).ok_or_else(|| refused("unsupported Vector verifier"))?;
     let lane = read_lane(programs, lane, lane_account, &vector)?;
     let relay = match request.relay {
-        true => Some(relayed_cancel(service, &wallet, request.payer.as_deref()).await?),
+        true => Some(relayed_cancel(service, &wallet, payer).await?),
         false => None,
     };
-    let fee_payer = match (&relay, request.payer.as_deref()) {
+    let fee_payer = match (&relay, payer) {
         (Some(relay), _) => relay.payer,
-        (None, Some(payer)) => address(payer)?,
+        (None, Some(payer)) => payer,
         (None, None) => return Err(refused("an unpaid cancel needs a fee payer")),
     };
     let payment = match &relay {
@@ -86,7 +104,7 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
 
         if !holds_inline_signature(&sized, false)? {
             if relay.is_some() {
-                return Err(refused("the cancel does not hold the ML-DSA-44 signature; send an unpaid cancel"));
+                return Err(unpaid("the cancel does not hold the ML-DSA-44 signature"));
             }
 
             terms.signature = SignatureSlot::Buffer { writer: fee_payer };
@@ -97,16 +115,16 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
     let unsigned =
         WireMessage::compile(&call.transaction, intents_client::Blockhash::default(), MessageVersion::V1, &[])?;
     let preview = base58(&intents_client::fresh_address());
-    let answer = json!({
-        "preview": preview,
-        "text": call.text.signed,
-        "message": base64(unsigned.bytes()),
-        "scheme": scheme,
-        "signer": scheme.key_text(&call.key),
-        "wallet": base58(&vector),
-        "systemWallet": base58(&wallet.addresses.system),
-        "lane": call.lane.as_ref().map(base58),
-    });
+    let answer = PreparedCancel {
+        preview: preview.clone(),
+        text: call.text.signed.clone(),
+        message: base64(unsigned.bytes()),
+        scheme,
+        signer: scheme.key_text(&call.key),
+        wallet: base58(&vector),
+        system_wallet: base58(&wallet.addresses.system),
+        lane: call.lane.as_ref().map(base58),
+    };
     let pending = Pending {
         call,
         relay: relay.is_some(),
@@ -161,19 +179,17 @@ struct RelayedCancel {
 async fn relayed_cancel(
     service: &Service,
     wallet: &VectorWallet<'_>,
-    requested_payer: Option<&str>,
+    requested_payer: Option<Address>,
 ) -> Result<RelayedCancel, ServiceError> {
     let quote = relay_quote(service)?;
     let fee = quote.per_signature.fee(0)?;
-    if let Some(payer) = requested_payer {
-        if address(payer)? != quote.payer {
-            return Err(refused("a relayed cancel has the relay's fee payer"));
-        }
+    if requested_payer.is_some_and(|payer| payer != quote.payer) {
+        return Err(refused("a relayed cancel has the relay's fee payer"));
     }
 
-    let unpaid = |reason: &str| refused(format!("{reason}; send an unpaid cancel"));
     let pause = account(service, &pause_address(&wallet.verifier).map_err(refused)?).await?;
-    if verifier_paused(&pause.data, chain_slot(service).await?) != Some(false) {
+    let clock = chain_clock(service).await?;
+    if verifier_paused(&pause.data, clock.slot) != Some(false) {
         return Err(unpaid("the verifier is paused"));
     }
 
@@ -185,11 +201,16 @@ async fn relayed_cancel(
     let scopes: Vec<Address> = [own].into_iter().chain((policy.governing != own).then_some(policy.governing)).collect();
     let mut chain = AccountMap::default();
     chain.insert_fetched(&scopes, service.chain.accounts(&scopes, Freshness::Uncached).await?);
-    let issued_at = chain_time(service).await?.saturating_sub(CLOCK_SKEW_SECONDS);
+    let issued_at = clock.unix_time.saturating_sub(CLOCK_SKEW_SECONDS);
     let expires_at = issued_at.saturating_add(u64::from(policy.maximum_age.seconds()));
     let window = FeeOnlyWindow { issued_at, expires_at };
     let execute = fee_only_execute(&quote.payer, &system, fee, window, &chain);
     let execute = execute.map_err(|error| refused(error.to_string()))?;
 
     Ok(RelayedCancel { payer: quote.payer, fee, issued_at, execute })
+}
+
+/// A refusal of a relayed cancel. The unpaid cancel has no such condition.
+fn unpaid(reason: &str) -> ServiceError {
+    ServiceError::refused(ErrorCode::CancelUnpaid, format!("{reason}; send an unpaid cancel"))
 }

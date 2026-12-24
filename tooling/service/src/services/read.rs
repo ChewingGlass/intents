@@ -3,11 +3,11 @@
 //! postconditions. An `intent` output returns as the stated intent's JSON (`stated_intents.rs`).
 //! `storedIntents` holds the intent of each stored `execute` that a `bytes[]` output holds.
 
+use crate::ErrorCode;
 use serde_json::{json, Map, Value};
 
 use intents_chain::{CachedRpc, Freshness};
 use intents_client::fresh_address;
-use intents_client::json::from_base58;
 use intents_client::remote::{self, RemoteTransport};
 use intents_compiler::{decompile_expression, IdRange};
 use intents_engine::{output_len, EngineError};
@@ -21,6 +21,7 @@ use intents_spec::{BaseType, Implementation, Interface};
 use crate::describe::recipe_name;
 use crate::error::ServiceError;
 use crate::registry::{catalog, Document, IntentReference, Registry};
+use crate::requests::wire::WireAddress;
 use crate::Service;
 
 /// A borsh `Vec<u8>` starts with its `u32` length.
@@ -56,7 +57,7 @@ async fn read_with(
         .intent_documents(core::slice::from_ref(&reference))
         .await?
         .pop()
-        .ok_or_else(|| ServiceError::not_found("unknownInterface", "the registry holds no such read"))?;
+        .ok_or_else(|| ServiceError::not_found(ErrorCode::UnknownInterface, "the registry holds no such read"))?;
     let catalog = catalog([&documents.interface, &documents.implementation])?;
     let intent = json!({
         "spec": "intents@1",
@@ -68,7 +69,7 @@ async fn read_with(
     let text = crate::amounts::in_base_units(&service.chain, &catalog, &intent, None).await?.to_string();
     let compiled = catalog.compile_intent(&text).map_err(|report| ServiceError::compile(&report, &text))?;
 
-    let funder = funder(&service.chain, body.funder.as_deref())?;
+    let funder = funder(&service.chain, body.funder);
     let request = ReadRequest {
         interface: &documents.interface.bytes,
         implementation: &documents.implementation.bytes,
@@ -214,16 +215,11 @@ fn reference(
 
 /// The service's simulator gives a fresh address the lamports. A simulation over RPC needs a funded
 /// account that the caller names, and without one a program read fails.
-pub(crate) fn funder(chain: &CachedRpc, named: Option<&str>) -> Result<Option<Funder>, ServiceError> {
+pub(crate) fn funder(chain: &CachedRpc, named: Option<WireAddress>) -> Option<Funder> {
     match (named, chain.simulates_in_process()) {
-        (Some(text), _) => {
-            let address =
-                from_base58(text).ok_or_else(|| ServiceError::invalid_request("`funder` is a base58 address"))?;
-
-            Ok(Some(Funder::Account(address)))
-        }
-        (None, true) => Ok(Some(Funder::Simulated(fresh_address()))),
-        (None, false) => Ok(None),
+        (Some(WireAddress(address)), _) => Some(Funder::Account(address)),
+        (None, true) => Some(Funder::Simulated(fresh_address())),
+        (None, false) => None,
     }
 }
 
@@ -249,7 +245,7 @@ async fn run(service: &Service, request: ReadRequest<'_>, name: &str) -> Result<
         }
     }
 
-    Err(ServiceError::refused("read", format!("the read needs more than {MAX_READ_ROUNDS} rounds")))
+    Err(ServiceError::refused(ErrorCode::Read, format!("the read needs more than {MAX_READ_ROUNDS} rounds")))
 }
 
 /// A failed `ensure` names the implementation and the inputs that its condition reads, for a
@@ -265,7 +261,7 @@ pub(crate) fn read_failure(error: PlanError, interface: &[u8], implementation: &
 
     ServiceError {
         details: json!({ "implementation": name, "condition": stated }),
-        ..ServiceError::refused("ensureFailed", message)
+        ..ServiceError::refused(ErrorCode::EnsureFailed, message)
     }
 }
 

@@ -80,7 +80,7 @@ const ScopeSetup = z.object({
   systemWallet: z.string(),
   scope: z.string(),
   index: z.number().int(),
-  messageBytes: z.array(z.string()),
+  messages: z.array(z.string()),
 });
 
 export interface VectorPreview {
@@ -295,7 +295,7 @@ export async function createScopedWallet(
     walletIndex: choice.walletIndex,
     rules: choice.rules,
     guardLamports: choice.guardLamports === null ? null : guardCapOf(choice.guardLamports),
-    messages: setup.messageBytes,
+    messages: setup.messages,
   });
   if (
     setup.wallet !== own.wallet ||
@@ -313,7 +313,7 @@ export async function createScopedWallet(
       origin: "derived",
     },
     follows: own.scope,
-    messages: setup.messageBytes,
+    messages: setup.messages,
   };
 }
 

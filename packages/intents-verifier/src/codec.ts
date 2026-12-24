@@ -1,5 +1,10 @@
 import type { Account } from "#/types";
 
+/// Base64 of `bytes`, one character at a time, so that a long account stays within the call stack.
+export function base64Of(bytes: Uint8Array): string {
+  return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+}
+
 /// The input layout of `crates/sdk/verifier-wasm/src/lib.rs`.
 export function encodeInput(
   message: Uint8Array,

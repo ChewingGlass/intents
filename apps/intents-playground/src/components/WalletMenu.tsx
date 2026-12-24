@@ -5,9 +5,9 @@ import {
   derivationMessage,
   type StandardWallet,
   signMessage,
-  verifySignature,
   watchWallets,
 } from "@intents/client/browser-wallet";
+import { verifySignature } from "@intents/client/owner-signature";
 import { createTestWallet, isTestWallet } from "@intents/client/test-wallet";
 import { useEffect, useRef, useState } from "react";
 import { bunkerMode } from "@/bunker";

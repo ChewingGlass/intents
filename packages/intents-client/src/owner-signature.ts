@@ -65,3 +65,16 @@ export function readWalletSignature(
 
   return { signature, signedMessage: signed instanceof Uint8Array ? signed : message };
 }
+
+/// Whether `signature` is the account's Ed25519 signature over `message`.
+export async function verifySignature(
+  publicKey: Uint8Array,
+  message: Uint8Array,
+  signature: Uint8Array
+): Promise<boolean> {
+  const key = await crypto.subtle.importKey("raw", Uint8Array.from(publicKey), "Ed25519", false, [
+    "verify",
+  ]);
+
+  return crypto.subtle.verify("Ed25519", key, Uint8Array.from(signature), Uint8Array.from(message));
+}

@@ -3,9 +3,9 @@
 // knows, and it refuses any difference.
 
 import type { Verifier } from "@intents/verifier";
+import { concat, equal, u16le, u64le } from "#/bytes";
 import { base58, fromBase58, fromBase64 } from "#/encoding";
 import type { PageAccount } from "#/page-account";
-import { concat, equal } from "#/transaction-layout";
 import { type DecodedInstruction, type DecodedV1Message, decodeV1Message } from "#/v1-message";
 
 export interface VectorPrograms {
@@ -237,7 +237,7 @@ function identityTail(scope: ScopeName, index: number): Uint8Array {
   const tail = new Uint8Array(IDENTITY_TAIL_BYTES);
   tail[0] = scope.kind === "own" ? OWN_TAG : SHARED_TAG;
   if (scope.kind === "shared") tail.set(fromBase58(scope.address), 1);
-  new DataView(tail.buffer).setUint16(33, index, true);
+  tail.set(u16le(index), 33);
 
   return tail;
 }
@@ -402,14 +402,11 @@ function systemTransfer(
   systemWallet: string,
   lamports: bigint
 ): ExpectedInstruction {
-  const amount = new Uint8Array(8);
-  new DataView(amount.buffer).setBigUint64(0, lamports, true);
-
   return {
     name: "funding transfer",
     program: SYSTEM_PROGRAM,
     accounts: [signerWritable(payer), writable(systemWallet)],
-    data: concat([Uint8Array.from(SYSTEM_TRANSFER), amount]),
+    data: concat([Uint8Array.from(SYSTEM_TRANSFER), u64le(lamports)]),
   };
 }
 

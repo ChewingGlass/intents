@@ -309,7 +309,7 @@ async fn a_relayed_direct_op_under_a_guard_refuses_with_the_retry_hint() {
     let (status, body) = prepare(true, true).await;
 
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-    assert!(body["error"]["message"].as_str().unwrap().ends_with("send it without the relay"), "{body}");
+    assert_eq!(body["error"]["code"], "relayUnavailable", "{body}");
 }
 
 #[tokio::test]
@@ -330,6 +330,7 @@ async fn a_relayed_direct_op_without_a_guard_passes_the_guard_rule() {
         body["error"]["message"],
         "a Vector administration op cannot pay a relay fee; send it without the relay"
     );
+    assert_eq!(body["error"]["code"], "relayUnavailable", "{body}");
 }
 
 /// The book belongs to the system wallet, and the Vector account signs the close.

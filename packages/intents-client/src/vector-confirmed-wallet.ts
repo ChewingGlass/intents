@@ -2,9 +2,10 @@
 // the key itself or from the chain, so the service cannot name another key's wallet as the owner's.
 
 import { type VectorWalletIdentity, type Verifier, VerifyError } from "@intents/verifier";
+import { equal } from "#/bytes";
 import { fromBase64 } from "#/encoding";
 import type { ReadAccount } from "#/page-account";
-import { equal } from "#/transaction-layout";
+import type { WalletCard } from "#/service-types";
 import {
   type CreateOwner,
   deriveVectorWallet,
@@ -13,7 +14,7 @@ import {
   ownScopeAddress,
   vectorProgramsOf,
 } from "#/vector-create-review";
-import { discoverVectorWallets, type VectorWalletCard } from "#/vector-routes";
+import { discoverVectorWallets } from "#/vector-routes";
 
 const DISCOVER_THROUGH = 99;
 
@@ -59,7 +60,7 @@ export class ConfirmedWallet implements WalletFields {
   static async of(
     chain: WalletChain,
     owner: CreateOwner,
-    claim: Pick<VectorWalletCard, "address" | "index">
+    claim: Pick<WalletCard, "address" | "index">
   ): Promise<ConfirmedWallet | null> {
     const programs = vectorProgramsOf(chain.cluster);
     if (programs === null) throw new Error("The page knows no Vector programs on this chain.");
@@ -124,7 +125,7 @@ const holdsKey = (stored: VectorWalletIdentity, owner: OwnerKey): boolean =>
 export async function confirmedWallets(
   chain: WalletChain,
   owner: CreateOwner,
-  claims: readonly Pick<VectorWalletCard, "address" | "index">[]
+  claims: readonly Pick<WalletCard, "address" | "index">[]
 ): Promise<ConfirmedWallet[]> {
   const checked = await Promise.all(claims.map((claim) => ConfirmedWallet.of(chain, owner, claim)));
 

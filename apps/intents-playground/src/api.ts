@@ -4,6 +4,7 @@
 import { toBase64 } from "@intents/client/encoding";
 import { call, type Plan, post, serviceClient } from "@intents/client/service";
 import type { ReviewedTransaction } from "@intents/verifier";
+import { z } from "zod";
 
 /// Where a build proves its spend. The service's prover sees the spend; it cannot sign it.
 export type Prover = "wallet" | "service";
@@ -27,27 +28,51 @@ export interface Wallet {
 
 const WALLET = "/wallet";
 
+const RingBalanceSchema = z.object({
+  name: z.string(),
+  address: z.string(),
+  lamports: z.number(),
+  tokens: z.record(z.string(), z.string()),
+}) satisfies z.ZodType<RingBalance>;
+
+const WalletSchema = z.object({
+  name: z.string(),
+  address: z.string(),
+  mine: z.boolean().exactOptional(),
+}) satisfies z.ZodType<Wallet>;
+
 export const api = {
   ...serviceClient("/api"),
-  wallets: () => call<{ wallets: Wallet[] }>(WALLET, "/wallets").then((body) => body.wallets),
+  wallets: () =>
+    call(WALLET, "/wallets", z.object({ wallets: z.array(WalletSchema) })).then(
+      (body) => body.wallets
+    ),
   /// The wallet builds the spend that a `build` names, and proves it with its own prover or the
   /// service's. Only the caller talks to its wallet.
   build: (spend: Record<string, unknown>, prover: Prover) =>
-    post<Record<string, unknown>>(WALLET, "/shielded/build", { spend, prover }),
+    post(WALLET, "/shielded/build", { spend, prover }, z.record(z.string(), z.unknown())),
   send: (
     transaction: ReviewedTransaction,
     presigned: NonNullable<Plan["transaction"]>["presigned"] = []
   ) =>
-    post<{ signature: string; override?: string }>(WALLET, "/send", {
-      message: toBase64(transaction.message()),
-      presigned,
-      intents: transaction.known,
-      allowedSigners: transaction.signers,
-      ...(transaction.book === null ? {} : { labels: transaction.book }),
-    }),
-  ring: () => call<{ wallets: RingBalance[] }>(WALLET, "/ring").then((body) => body.wallets),
+    post(
+      WALLET,
+      "/send",
+      {
+        message: toBase64(transaction.message()),
+        presigned,
+        intents: transaction.known,
+        allowedSigners: transaction.signers,
+        ...(transaction.book === null ? {} : { labels: transaction.book }),
+      },
+      z.object({ signature: z.string(), override: z.string().exactOptional() })
+    ),
+  ring: () =>
+    call(WALLET, "/ring", z.object({ wallets: z.array(RingBalanceSchema) })).then(
+      (body) => body.wallets
+    ),
   shield: (address: string, lamports: number) =>
-    post<{ lamports: number }>(WALLET, "/ring/shield", { address, lamports }),
+    post(WALLET, "/ring/shield", { address, lamports }, z.object({ lamports: z.number() })),
   /// The Jupiter wrapper's switch that adds an approval to an attacker.
   adapterMode: (malicious: boolean) =>
     fetch("/adapter/mode", { method: "POST", body: JSON.stringify({ malicious }) }).then(

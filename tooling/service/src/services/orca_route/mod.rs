@@ -31,7 +31,7 @@ use intents_spec::chain::whirlpool::WHIRLPOOL_PROGRAM;
 use intents_spec::Address;
 
 use crate::requests::endpoints::OrcaRouteInputs;
-use crate::{Service, ServiceError};
+use crate::{ErrorCode, Service, ServiceError};
 
 pub use pairs::OrcaPools;
 use pairs::Pair;
@@ -132,11 +132,10 @@ struct LivePools {
 async fn live_pools(chain: &CachedRpc, listed: &[Address]) -> Result<LivePools, ServiceError> {
     let addresses: Vec<Address> = listed.iter().copied().chain([pool::CLOCK_SYSVAR]).collect();
     let fetched = fetch(chain, &addresses).await?;
-    let unix_timestamp = fetched
-        .get(&pool::CLOCK_SYSVAR)
-        .and_then(Option::as_ref)
-        .and_then(pool::clock_timestamp)
-        .ok_or_else(|| ServiceError::new(axum::http::StatusCode::BAD_GATEWAY, "rpc", "the clock does not read"))?;
+    let unix_timestamp =
+        fetched.get(&pool::CLOCK_SYSVAR).and_then(Option::as_ref).and_then(pool::clock_timestamp).ok_or_else(|| {
+            ServiceError::new(axum::http::StatusCode::BAD_GATEWAY, ErrorCode::Rpc, "the clock does not read")
+        })?;
     let pools = listed.iter().filter_map(|address| Pool::parse(*address, fetched.get(address)?.as_ref()?)).collect();
 
     Ok(LivePools { pools, unix_timestamp })
@@ -159,8 +158,9 @@ async fn fetch(chain: &CachedRpc, addresses: &[Address]) -> Result<Fetched, Serv
 }
 
 fn answer(quotes: &[PoolQuote]) -> Result<Value, ServiceError> {
-    let best =
-        quotes.first().ok_or_else(|| ServiceError::refused("noRoute", "no Orca pool of the pair prices the amount"))?;
+    let best = quotes
+        .first()
+        .ok_or_else(|| ServiceError::refused(ErrorCode::NoRoute, "no Orca pool of the pair prices the amount"))?;
     let pools: Vec<Value> = quotes
         .iter()
         .map(|quote| {

@@ -1,8 +1,9 @@
-import { encodeInput } from "#/codec";
+import { base64Of, encodeInput } from "#/codec";
 import { VerifyError } from "#/error";
 import { parseSigningReview } from "#/responses";
+import { fetchRounds } from "#/rounds";
 import { SigningAccounts, type SigningRpc } from "#/signing-rpc";
-import type { Account, ReviewedSigning, VerifiedTransaction } from "#/types";
+import type { ReviewedSigning, VerifiedTransaction } from "#/types";
 import type { WasmModule } from "#/wasm";
 
 export interface SigningReviewRequest {
@@ -39,23 +40,22 @@ export class ReviewedTransaction {
     rpc: SigningRpc
   ): Promise<ReviewedTransaction> {
     const bytes = message.slice();
-    const encoded = btoa(String.fromCharCode(...bytes));
-    const input = new TextEncoder().encode(JSON.stringify({ ...request, message: encoded }));
-    const accounts = new Map<string, Account | null>();
+    const input = new TextEncoder().encode(
+      JSON.stringify({ ...request, message: base64Of(bytes) })
+    );
     const signingAccounts = await SigningAccounts.open(rpc);
+    const reviewed = await fetchRounds(
+      (accounts) => {
+        const result = parseSigningReview(
+          module.call(encodeInput(input, accounts, []), "signingReview")
+        );
+        return "reviewed" in result ? { answer: result.reviewed } : result;
+      },
+      (addresses) => signingAccounts.read(addresses),
+      MAX_ROUNDS,
+      () => new VerifyError("signingReview", "the transaction review needs more account reads")
+    );
 
-    for (let round = 0; round < MAX_ROUNDS; round += 1) {
-      const result = parseSigningReview(
-        module.call(encodeInput(input, accounts, []), "signingReview")
-      );
-      if ("reviewed" in result) return new ReviewedTransaction(bytes, result.reviewed);
-
-      const fetched = await signingAccounts.read(result.fetch);
-      for (const [index, address] of result.fetch.entries()) {
-        accounts.set(address, fetched[index] ?? null);
-      }
-    }
-
-    throw new VerifyError("signingReview", "the transaction review needs more account reads");
+    return new ReviewedTransaction(bytes, reviewed);
   }
 }

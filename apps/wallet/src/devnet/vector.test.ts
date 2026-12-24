@@ -89,7 +89,7 @@ function answerFor(index: number) {
   const own = { wallet: "wallet", systemWallet: "vault", scope: "scope" };
   review.result = own;
 
-  return { ...own, messageBytes: "bQ==", index };
+  return { ...own, messages: ["bQ=="], index };
 }
 
 describe("creating a wallet", () => {
@@ -285,7 +285,7 @@ describe("creating a scope and its first wallet", () => {
     systemWallet: "vault",
     scope: "scope",
     index: 1,
-    messageBytes: ["bQ==", "bg=="],
+    messages: ["bQ==", "bg=="],
   };
 
   it("has the page review the setup messages with its own request", async () => {

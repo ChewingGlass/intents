@@ -6,6 +6,7 @@ mod addresses;
 mod instructions;
 mod labels;
 mod scope_defaults;
+mod scopes;
 mod state;
 
 use intents_spec::{AccountRole, Address};
@@ -20,6 +21,10 @@ pub use instructions::{
 };
 pub use labels::{add_labels, labels_address, remove_labels, LabelEntry};
 pub use scope_defaults::{create_own_scope, own_scope_address, scope_defaults_address, set_scope_defaults};
+pub use scopes::{
+    configure_sol_cap, create_scope, guard_config_address, guard_counter_address, register_with_guard, scope_address,
+    update_scope, ScopeUpdate, GUARD_CONFIG_LEN,
+};
 pub use state::{
     ConfigView, Deprecation, IndexView, OrganizationView, VersionEntry, CIRCUIT_DISCRIMINATOR, CONFIG_DISCRIMINATOR,
     IMPLEMENTATION_DISCRIMINATOR, INDEX_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR,

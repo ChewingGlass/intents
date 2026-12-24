@@ -2,8 +2,8 @@
 // has its own scope, and its first signed text follows the shared scope. The page builds the
 // transactions from its own request, and it refuses any difference.
 
+import { concat, u16le, u32le, u64le } from "#/bytes";
 import { fromBase58 } from "#/encoding";
-import { concat } from "#/transaction-layout";
 import {
   type AddressDeriver,
   deriveVectorWallet,
@@ -186,9 +186,9 @@ async function scopeCreate(
       u16(request.scopeIndex, "scope index"),
       fromBase58(payer),
       Uint8Array.of(SCOPE_CREATE_LOCK),
-      u32(SCOPE_MAXIMUM_AGE_SECONDS),
-      u32(rules.length),
-      ...rules.flatMap((rule) => [u32(rule.length), rule, ENTRY_WITHOUT_LIMITS_AND_PINS]),
+      u32le(SCOPE_MAXIMUM_AGE_SECONDS),
+      u32le(rules.length),
+      ...rules.flatMap((rule) => [u32le(rule.length), rule, ENTRY_WITHOUT_LIMITS_AND_PINS]),
     ]),
   };
 }
@@ -199,9 +199,9 @@ const GUARD_CONFIGURE = Uint8Array.of(0xf5, 0x07, 0x6c, 0x75, 0x5f, 0xc4, 0x36, 
 function guardConfiguration(payer: string, scope: string, guard: ScopeGuard): ExpectedInstruction {
   const solLimit = concat([
     SOL_MINT,
-    u32(GUARD_WINDOW_SECONDS),
+    u32le(GUARD_WINDOW_SECONDS),
     Uint8Array.of(1, 0, 0, 0),
-    u64(guard.lamports),
+    u64le(guard.lamports),
   ]);
 
   return {
@@ -261,22 +261,5 @@ function u16(value: number, name: string): Uint8Array {
     throw new VectorCreateRefused(`the ${name} is not a u16`);
   }
 
-  const bytes = new Uint8Array(2);
-  new DataView(bytes.buffer).setUint16(0, value, true);
-
-  return bytes;
-}
-
-function u32(value: number): Uint8Array {
-  const bytes = new Uint8Array(4);
-  new DataView(bytes.buffer).setUint32(0, value, true);
-
-  return bytes;
-}
-
-function u64(value: bigint): Uint8Array {
-  const bytes = new Uint8Array(8);
-  new DataView(bytes.buffer).setBigUint64(0, value, true);
-
-  return bytes;
+  return u16le(value);
 }

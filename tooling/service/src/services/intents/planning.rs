@@ -1,6 +1,6 @@
 use super::{
     build,
-    progress::{Attempt, Expiry, PlannedStep, Progress},
+    progress::{Expiry, PlannedStep, Progress},
     sign, sign_step,
     versions::{check_exact, missing_pin},
     Built, PlanTarget,
@@ -58,7 +58,7 @@ pub(super) async fn plan_intent(
         signatures: Vec::new(),
     };
 
-    names.iter().for_each(|packed| progress.step(packed).attempt = Attempt::Transaction(planned.clone()));
+    names.iter().for_each(|packed| progress.step(packed).planned = Some(planned.clone()));
 
     Ok(sign(step))
 }

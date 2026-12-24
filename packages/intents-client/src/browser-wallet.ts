@@ -2,15 +2,13 @@
 // registers, connects one account, and asks it to sign. The wallet sees the transaction bytes, not
 // the intent's message, so the page shows the message and the chain checks it.
 
+import { getWallets } from "@wallet-standard/app";
+import type { Wallet } from "@wallet-standard/base";
+
+import { concat, equal } from "#/bytes";
 import { readWalletSignature, type WalletSignature } from "#/owner-signature";
 import { createStore } from "#/store";
-import {
-  concat,
-  equal,
-  type Presigned,
-  presignedFor,
-  transactionLayout,
-} from "#/transaction-layout";
+import { type Presigned, presignedFor, transactionLayout } from "#/transaction-layout";
 
 const CHAIN = "solana:mainnet";
 /// The chain of a transaction that the page sends to devnet itself, so the wallet reads it there.
@@ -28,41 +26,27 @@ export interface StandardWallet {
   features: Readonly<Record<string, unknown>>;
 }
 
-interface Registration {
-  register: (...wallets: StandardWallet[]) => () => void;
+/// The wallets that registered, now and after each change. `getWallets` registers the page with
+/// each wallet on its first call, and not at import.
+export function watchWallets(listener: (wallets: StandardWallet[]) => void): () => void {
+  const wallets = getWallets();
+  const notify = () => listener(wallets.get().map(standardWallet));
+  const stops = [wallets.on("register", notify), wallets.on("unregister", notify)];
+  notify();
+
+  return () => {
+    for (const stop of stops) stop();
+  };
 }
 
-type Listener = (wallets: StandardWallet[]) => void;
+function standardWallet(wallet: Wallet): StandardWallet {
+  const accounts = wallet.accounts.map(({ address, publicKey }) => ({
+    address,
+    publicKey: Uint8Array.from(publicKey),
+  }));
 
-const registered = new Set<StandardWallet>();
-const listeners = new Set<Listener>();
-
-const registration: Registration = {
-  register: (...wallets) => {
-    for (const wallet of wallets) registered.add(wallet);
-    for (const listener of listeners) listener([...registered]);
-
-    return () => {
-      for (const wallet of wallets) registered.delete(wallet);
-    };
-  },
-};
-
-/// A wallet that loads after the page registers through this event, and one that loaded before it
-/// answers the `app-ready` event.
-export function watchWallets(listener: Listener): () => void {
-  listeners.add(listener);
-  listener([...registered]);
-
-  return () => listeners.delete(listener);
+  return { name: wallet.name, icon: wallet.icon, accounts, features: wallet.features };
 }
-
-window.addEventListener("wallet-standard:register-wallet", (event) => {
-  const callback = event instanceof CustomEvent ? event.detail : null;
-
-  if (typeof callback === "function") callback(registration);
-});
-window.dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: registration }));
 
 /// A wallet's feature as a method, or `null` when the wallet does not have it.
 function method(wallet: StandardWallet, feature: string, name: string) {
@@ -235,19 +219,6 @@ export function derivationMessage(publicKey: Uint8Array): Uint8Array {
     Uint8Array.of(payload.length & 0xff, payload.length >> 8),
     payload,
   ]);
-}
-
-/// Whether `signature` is the account's Ed25519 signature over `message`.
-export async function verifySignature(
-  publicKey: Uint8Array,
-  message: Uint8Array,
-  signature: Uint8Array
-): Promise<boolean> {
-  const key = await crypto.subtle.importKey("raw", Uint8Array.from(publicKey), "Ed25519", false, [
-    "verify",
-  ]);
-
-  return crypto.subtle.verify("Ed25519", key, Uint8Array.from(signature), Uint8Array.from(message));
 }
 
 /// The page's connected wallet, which every component reads through `useConnectedWallet`.

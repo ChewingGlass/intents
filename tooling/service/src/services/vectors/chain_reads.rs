@@ -1,0 +1,81 @@
+use std::num::NonZeroU64;
+
+use intents_chain::Freshness;
+use intents_client::json::base58;
+use intents_engine::Rent;
+use intents_planner::with_decimals;
+use intents_spec::Address;
+
+use crate::{Service, ServiceError};
+
+use super::refused;
+
+/// The system wallet pays the rent and the relay fee, and keeps the rent-exempt minimum of an empty
+/// account. A wallet with less fails on chain, so the owner learns it before signing.
+pub(super) async fn require_rent_funds(
+    service: &Service,
+    system: &Address,
+    rent_cap: u64,
+    relay: Option<NonZeroU64>,
+) -> Result<(), ServiceError> {
+    if rent_cap == 0 && relay.is_none() {
+        return Ok(());
+    }
+
+    let kept = Rent::HIGHEST.exempt_minimum(0).ok_or_else(|| refused("the rent minimum overflows"))?;
+    let needed = [rent_cap, relay.map_or(0, NonZeroU64::get), kept]
+        .into_iter()
+        .try_fold(0u64, u64::checked_add)
+        .ok_or_else(|| refused("the rent cap is too large"))?;
+    let held = service.chain.account(system, Freshness::Uncached).await?;
+    let balance = held.map_or(0, |account| account.lamports);
+
+    match balance < needed {
+        true => Err(refused(format!(
+            "the wallet needs {} SOL for rent; add SOL to {}",
+            with_decimals(needed.to_string(), Some(9)),
+            base58(system)
+        ))),
+        false => Ok(()),
+    }
+}
+
+const CLOCK_SYSVAR: Address =
+    Address(solana_address::Address::from_str_const("SysvarC1ock11111111111111111111111111111111").to_bytes());
+
+/// The slot and the Unix time of the live Clock sysvar, which the programs that check a text's
+/// window and a verifier's pause read. `solana_clock::Clock` lays out `slot` at byte 0 and
+/// `unix_timestamp` at byte 32.
+pub(super) struct ChainClock {
+    pub(super) slot: u64,
+    pub(super) unix_time: u64,
+}
+
+pub(super) async fn chain_clock(service: &Service) -> Result<ChainClock, ServiceError> {
+    let clock = service.chain.account(&CLOCK_SYSVAR, Freshness::Live).await?;
+    let data = clock.map(|clock| clock.data).unwrap_or_default();
+    let field = |at: usize| data.get(at..).and_then(|bytes| bytes.first_chunk::<8>()).copied();
+    let (Some(slot), Some(time)) = (field(0), field(32)) else {
+        return Err(refused("the Clock sysvar is invalid"));
+    };
+    let unix_time = u64::try_from(i64::from_le_bytes(time)).map_err(|_| refused("the Clock sysvar time is invalid"))?;
+
+    Ok(ChainClock { slot: u64::from_le_bytes(slot), unix_time })
+}
+
+pub(super) async fn account(service: &Service, address: &Address) -> Result<intents_planner::Account, ServiceError> {
+    find_account(service, address).await?.ok_or_else(|| refused("the on-chain account does not exist"))
+}
+
+pub(super) async fn find_account(
+    service: &Service,
+    address: &Address,
+) -> Result<Option<intents_planner::Account>, ServiceError> {
+    Ok(service.chain.account(address, Freshness::Uncached).await?)
+}
+
+/// The refusal of a Vector account that the chain does not hold. A closed account keeps its address
+/// and the funds of its system wallet.
+pub(super) fn not_open() -> ServiceError {
+    refused("the Vector account is not open; its owner can open it at the same address and reach its funds")
+}

@@ -1,6 +1,7 @@
 //! The bounds of the service's state and work against a mock RPC: what a stream of requests from
 //! one caller can make the service hold, call, or run at once.
 
+use crate::ErrorCode;
 use intents_spec::chain::cluster::Cluster;
 use std::sync::Arc;
 use std::time::Duration;
@@ -152,7 +153,7 @@ async fn the_router_times_a_request_out() {
 async fn a_spent_budget_is_the_request_s_refusal() {
     let error = ServiceError::from(intents_chain::ChainError::BudgetExceeded { limit: 20 });
 
-    assert_eq!((error.status, error.code), (StatusCode::UNPROCESSABLE_ENTITY, "rpcBudget"));
+    assert_eq!((error.status, error.code), (StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::RpcBudget));
     let service = service();
     let endpoint = crate::http::middleware::Endpoint::local("/budget", "budget", get(budgeted_lookup));
     let routes = endpoint.install(axum::Router::new(), &service).with_state(Arc::clone(&service));
@@ -215,5 +216,23 @@ async fn a_batch_of_more_than_100_reads_is_refused() {
     let (status, body) = post_json(&service(), "/v1/reads", serde_json::json!({ "reads": reads })).await;
 
     assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "invalidRequest");
+}
+
+/// A page can send a `text/plain` body without a preflight, so a route reads only a JSON body.
+#[tokio::test]
+async fn a_body_without_the_json_content_type_is_refused() {
+    let request = Request::builder()
+        .method("POST")
+        .uri("/v1/vector-wallets/relay")
+        .header("content-type", "text/plain")
+        .body(Body::from(r#"{"messageBytes":"","signatures":[]}"#))
+        .unwrap();
+
+    let response = router(service()).oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(body["error"]["code"], "invalidRequest");
 }

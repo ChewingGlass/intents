@@ -10,10 +10,7 @@ use axum::{
 };
 use intents_chain::RpcBudget;
 
-use crate::Service;
-
-#[derive(Clone, Copy)]
-pub(crate) struct ErrorCode(pub &'static str);
+use crate::{ErrorCode, Service};
 
 pub(crate) struct Endpoint {
     path: &'static str,
@@ -73,10 +70,8 @@ async fn observe(State(observation): State<Observation>, request: Request, next:
     let started = Instant::now();
     let counted = intents_chain::counted(observation.policy.budget, next.run(request)).await;
     let response = counted.output;
-    let outcome = response
-        .extensions()
-        .get::<ErrorCode>()
-        .map_or_else(|| if response.status().is_success() { "ok" } else { "invalidRequest" }, |code| code.0);
+    let refused = response.extensions().get::<ErrorCode>().copied();
+    let outcome = refused.or((!response.status().is_success()).then_some(ErrorCode::InvalidRequest));
     observation.service.metrics.observe(observation.policy.name, outcome, started.elapsed());
 
     response

@@ -1,6 +1,7 @@
 //! The documents of a batch: the indexes, then the approved implementation indexes of the reads
 //! that name no implementation, then the versions and their organizations, three calls in all.
 
+use crate::ErrorCode;
 use std::collections::HashMap;
 
 use futures_util::future;
@@ -253,11 +254,13 @@ fn implementing(candidate: &Candidate, fetched: &Fetched) -> Result<Implementing
     let organization = fetched
         .get(&candidate.choice.organization)
         .and_then(|account| OrganizationView::parse(&account.data).ok()?.name().ok().map(str::to_owned))
-        .ok_or_else(|| ServiceError::refused("wrongAccount", "an approved implementation has no organization"))?;
+        .ok_or_else(|| {
+            ServiceError::refused(ErrorCode::WrongAccount, "an approved implementation has no organization")
+        })?;
     let bytes = candidate.choice.document(fetched.get(&candidate.choice.address()?))?;
     let name = Implementation::parse(&bytes)
         .and_then(|implementation| implementation.name().map(<[u8]>::to_vec))
-        .map_err(|error| ServiceError::refused("wrongDocument", error.to_string()))?;
+        .map_err(|error| ServiceError::refused(ErrorCode::WrongDocument, error.to_string()))?;
     let reference = format!("{organization}/{}@{}", String::from_utf8_lossy(&name), candidate.choice.version);
 
     Ok(Implementing { document: Document { organization, kind: DocumentKind::Implementation, bytes }, reference })

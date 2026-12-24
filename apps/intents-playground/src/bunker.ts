@@ -11,6 +11,7 @@ import {
 } from "@intents/client/browser-wallet";
 import { fromBase64, toBase64 } from "@intents/client/encoding";
 import { vectorEnvelope } from "@intents/client/owner-signature";
+import type { Prepared } from "@intents/client/service-types";
 import { createStore } from "@intents/client/store";
 import {
   type ConfirmedWallet,
@@ -25,7 +26,6 @@ import {
 import { followSetup } from "@intents/client/vector-follow-setup";
 import {
   createVectorWallet,
-  type PreparedVectorIntent,
   prepareVectorIntent,
   submitVectorIntent,
 } from "@intents/client/vector-routes";
@@ -108,7 +108,9 @@ export async function bunkerOf(connected: Connected): Promise<Bunker> {
     payer: owner,
     index: WALLET_INDEX,
   });
-  if (!("messageBytes" in created)) throw new Error("The owner's key must be an Ed25519 key.");
+  const [opening] = created.messages;
+  if (opening === undefined || created.messages.length !== 1)
+    throw new Error("The owner's key must be an Ed25519 key.");
 
   const reviewed = await reviewVectorCreate(chain.verifier, {
     programs: DEVNET_VECTOR_PROGRAMS,
@@ -117,7 +119,7 @@ export async function bunkerOf(connected: Connected): Promise<Bunker> {
     index: WALLET_INDEX,
     payer: owner,
     fundLamports: null,
-    messages: [created.messageBytes],
+    messages: created.messages,
   });
   if (
     reviewed.wallet !== created.wallet ||
@@ -127,7 +129,7 @@ export async function bunkerOf(connected: Connected): Promise<Bunker> {
     throw new Error("The service named another wallet than the key derives.");
   }
 
-  await sendOwnerTransaction(connected, created.messageBytes);
+  await sendOwnerTransaction(connected, opening);
   recordWallet(owner, created.wallet);
 
   return {
@@ -139,7 +141,7 @@ export async function bunkerOf(connected: Connected): Promise<Bunker> {
 
 /// The text that the owner signs, with the browser's review of it.
 export interface PreparedText {
-  prepared: PreparedVectorIntent;
+  prepared: Prepared;
   reviewed: ReviewedVectorText;
   /// The instructions that the service can run before the `Verify`.
   setup: ExpectedInstruction[];
@@ -208,11 +210,7 @@ export async function signText(connected: Connected, text: PreparedText): Promis
     signature,
     ...(envelope === null ? {} : { envelope }),
   });
-  if (
-    submitted.messageBytes === undefined ||
-    (submitted.coSigners ?? []).length > 0 ||
-    submitted.signatureBufferMessages !== undefined
-  ) {
+  if (submitted.kind !== "sign" || submitted.coSigners.length > 0) {
     throw new Error("The playground sends only a text that the owner pays for alone.");
   }
 

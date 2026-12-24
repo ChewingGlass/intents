@@ -6,7 +6,7 @@ use intents_check_call::vector::VectorTransaction;
 use intents_planner::Instruction;
 use intents_spec::Address;
 
-use crate::ServiceError;
+use crate::{ErrorCode, ServiceError};
 
 use super::refused;
 
@@ -82,7 +82,7 @@ impl VectorStore {
             .get(key)
             .filter(|entry| entry.saved.elapsed() < PREVIEW_LIFETIME)
             .cloned()
-            .ok_or_else(|| refused("the Vector preview expired"))
+            .ok_or_else(|| ServiceError::refused(ErrorCode::PreviewExpired, "the Vector preview expired"))
     }
 
     /// Notes a Migrate that the owner signed and the service built. The target comes from the signed

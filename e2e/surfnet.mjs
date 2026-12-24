@@ -217,7 +217,7 @@ async function signedTransaction(message, signers) {
 export async function createVectorWallet({ service, rpc, owner, payer, index = 0 }) {
   const created = await call(service, "/v1/vector-wallets/create", { owner: owner.address, payer: payer.address, index });
 
-  return { ...created, signature: await sendMessage(rpc, created.messageBytes, payer) };
+  return { ...created, signature: await sendMessage(rpc, created.messages[0], payer) };
 }
 
 /// The service renders the text of `plan` for `wallet`, and `owner` signs it. It answers the text

@@ -4,6 +4,7 @@
 
 use std::num::NonZeroU64;
 
+use crate::ErrorCode;
 use axum::http::StatusCode;
 use base64::Engine as _;
 use serde_json::{json, Value};
@@ -143,7 +144,7 @@ fn sol_trades_as_wrapped_sol() {
 
 #[test]
 fn no_priced_pool_is_no_route() {
-    assert_eq!(answer(&[]).unwrap_err().code, "noRoute");
+    assert_eq!(answer(&[]).unwrap_err().code, ErrorCode::NoRoute);
 }
 
 #[tokio::test]

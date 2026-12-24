@@ -1,8 +1,8 @@
 import { DEVNET_CHAIN } from "@intents/client/browser-wallet";
-import { mountVectorWallets } from "@intents/client/vector-wallets";
 import { useEffect, useRef } from "react";
 import { readAccount, SIGNING_RPC } from "@/rpc";
 import { sendAndConfirm } from "@/vector-send";
+import { mountVectorWallets } from "@/vector-wallets";
 import { verifier } from "@/verifier";
 
 export function VectorWallets() {

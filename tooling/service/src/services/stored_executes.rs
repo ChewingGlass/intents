@@ -10,6 +10,7 @@
 //! RPC: the intent's documents, which planning reads anyway, at most one read of organizations
 //! that the documents do not name, then the read's own calls (`read.rs`).
 
+use crate::ErrorCode;
 use serde_json::{json, Map, Value};
 
 use intents_chain::Freshness;
@@ -261,7 +262,7 @@ async fn organizations(service: &Service, documents: &IntentDocuments) -> Result
 
 fn needs_stored_execute(output: &str, reason: &str) -> ServiceError {
     ServiceError::refused(
-        "needsStoredExecute",
+        ErrorCode::NeedsStoredExecute,
         format!(
             "the service cannot read the stored `execute` of output `{output}`: {reason}. Send its instruction data as \
              the intent's `storedExecutes`, a list of hex data."
@@ -320,6 +321,6 @@ mod tests {
 
         let refused = vote.source(&json!({ "inputs": {} }), &output).map(drop).unwrap_err();
 
-        assert_eq!(refused.code, "needsStoredExecute");
+        assert_eq!(refused.code, ErrorCode::NeedsStoredExecute);
     }
 }

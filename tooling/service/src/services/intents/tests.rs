@@ -1,5 +1,6 @@
 use super::{progress::*, *};
 use crate::requests::{intents::ContinueRequest, plan::PlanRequest};
+use crate::ErrorCode;
 use serde_json::{json, Value};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -55,11 +56,11 @@ fn attempted(signature: &str, message: &str) -> Progress {
         "request": PlanRequest::default(),
         "pins": { "request": [] },
         "steps": { "request": {
-            "attempt": { "state": "transaction", "value": {
+            "planned": {
                 "step": { "transaction": { "messageBytes": message } },
                 "signatures": [signature],
                 "expires": { "blockHeight": 999 }
-            } },
+            },
             "landed": { "signature": "forged", "slot": 0, "intents": [] },
         } },
     })))
@@ -83,7 +84,7 @@ async fn another_successful_signature_cannot_advance_a_step() {
     let progress = attempted(&signature, "Ag==");
     let result = Outcomes::read(&service, &progress).await;
 
-    assert!(matches!(result, Err(error) if error.code == "signatureMismatch"));
+    assert!(matches!(result, Err(error) if error.code == ErrorCode::SignatureMismatch));
 }
 
 #[tokio::test]

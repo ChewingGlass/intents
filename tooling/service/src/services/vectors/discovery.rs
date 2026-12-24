@@ -1,7 +1,6 @@
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 
 use intents_chain::Freshness;
 use intents_check_call::vector::{derive_wallet, VectorPrograms, VectorWallet};
@@ -9,6 +8,7 @@ use intents_client::json::{base58, from_base58};
 use intents_spec::Address;
 use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 
+use crate::requests::wire::WireAddress;
 use crate::{Service, ServiceError};
 
 use super::refused;
@@ -23,12 +23,13 @@ pub(crate) struct Discovery {
     scheme: Scheme,
     through: u16,
     #[serde(default)]
-    wallets: Vec<String>,
+    wallets: Vec<WireAddress>,
 }
 
 #[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub(super) struct WalletCard {
+pub(crate) struct WalletCard {
     address: String,
     system_wallet: String,
     scope: String,
@@ -49,18 +50,18 @@ impl WalletCard {
     }
 }
 
-pub(crate) async fn discover(service: &Service, request: Discovery) -> Result<Value, ServiceError> {
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(crate) struct Discovered {
+    wallets: Vec<WalletCard>,
+}
+
+pub(crate) async fn discover(service: &Service, request: Discovery) -> Result<Discovered, ServiceError> {
     let owner = request.scheme.parse_key(&request.owner)?;
     let programs = VectorPrograms::for_cluster(service.cluster);
     let verifier = request.scheme.verifier(&programs);
     let mut candidates = derive_known(programs, verifier, &owner, request.through)?;
-    candidates.extend(
-        request
-            .wallets
-            .iter()
-            .map(|text| from_base58(text).ok_or_else(|| refused("invalid wallet")))
-            .collect::<Result<Vec<_>, _>>()?,
-    );
+    candidates.extend(request.wallets.iter().map(|WireAddress(wallet)| *wallet));
 
     let mut seen = HashSet::new();
     candidates.retain(|address| seen.insert(*address));
@@ -99,7 +100,7 @@ pub(crate) async fn discover(service: &Service, request: Discovery) -> Result<Va
     wallets.dedup_by(|a, b| a.address == b.address);
     wallets.sort_by(|a, b| a.scope.cmp(&b.scope).then(a.index.cmp(&b.index)));
 
-    Ok(json!({ "wallets": wallets }))
+    Ok(Discovered { wallets })
 }
 
 fn derive_known(

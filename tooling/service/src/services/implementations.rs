@@ -2,6 +2,7 @@
 //! hold for the inputs. It reads the interface index, then the implementation indexes, then the
 //! documents and the organizations in one call, then the accounts that each recipe resolves.
 
+use crate::ErrorCode;
 use std::cmp::Ordering;
 
 use futures_util::future;
@@ -81,7 +82,9 @@ impl ImplementationSearch<'_> {
             .indexes(vec![IndexKey::interface(&request.interface.id)])
             .await?
             .pop()
-            .ok_or_else(|| ServiceError::not_found("unknownInterface", "the registry holds no such interface"))?;
+            .ok_or_else(|| {
+                ServiceError::not_found(ErrorCode::UnknownInterface, "the registry holds no such interface")
+            })?;
         let interface_view = interface.view()?;
         let interface_choice = VersionChoice::of(&interface_view, &pick(&interface_view, &request.interface)?)?;
 
@@ -215,15 +218,18 @@ async fn evaluate(
         .as_ref()
         .and_then(|account| OrganizationView::parse(&account.data).ok()?.name().ok().map(str::to_owned))
         .ok_or_else(|| {
-            ServiceError::refused("wrongAccount", format!("{} has no organization", base58(&candidate.address)))
+            ServiceError::refused(
+                ErrorCode::WrongAccount,
+                format!("{} has no organization", base58(&candidate.address)),
+            )
         })?;
     let implementation =
         Document { organization, kind: DocumentKind::Implementation, bytes: candidate.choice.document(document)? };
     let view = Implementation::parse(&implementation.bytes)
-        .map_err(|error| ServiceError::refused("wrongDocument", error.to_string()))?;
+        .map_err(|error| ServiceError::refused(ErrorCode::WrongDocument, error.to_string()))?;
     let id = format!("{}/{}", implementation.organization, String::from_utf8_lossy(view.name().unwrap_or_default()));
     let version = candidate.choice.version.to_string();
-    let recipe = view.recipe().map_err(|error| ServiceError::refused("wrongDocument", error.to_string()))?;
+    let recipe = view.recipe().map_err(|error| ServiceError::refused(ErrorCode::WrongDocument, error.to_string()))?;
     let fit = fit(chain, request, documents, &implementation, &format!("{id}@{version}")).await;
 
     Ok(Evaluated { id, version, recipe, approved: candidate.approved, fit, deprecation: Value::Null })

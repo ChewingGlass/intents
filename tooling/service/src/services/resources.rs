@@ -6,6 +6,7 @@
 //! documents are pinned, so a list after the start-up read makes no RPC call. A single index or
 //! version reads only the addresses that its organization, name, and version derive.
 
+use crate::ErrorCode;
 use std::collections::HashMap;
 
 use serde_json::{json, Map, Value};
@@ -151,7 +152,7 @@ pub async fn version(chain: &CachedRpc, key: IndexKey, version: SemverV1) -> Res
     let entry = view.entry(&version).ok_or_else(|| no_version(&id, version))?;
 
     if entry.removed {
-        return Err(ServiceError::refused("removed", format!("{id}@{} was removed", version)));
+        return Err(ServiceError::refused(ErrorCode::Removed, format!("{id}@{} was removed", version)));
     }
 
     let replacement: Vec<Address> =
@@ -507,16 +508,16 @@ fn list_key(kind: DocumentKind) -> &'static str {
 
 fn unknown(kind: DocumentKind, id: &Id) -> ServiceError {
     let (code, noun) = match kind {
-        DocumentKind::Interface => ("unknownInterface", "interface"),
-        DocumentKind::Circuit => ("unknownCircuit", "circuit"),
-        DocumentKind::Implementation | DocumentKind::Intent => ("unknownImplementation", "implementation"),
+        DocumentKind::Interface => (ErrorCode::UnknownInterface, "interface"),
+        DocumentKind::Circuit => (ErrorCode::UnknownCircuit, "circuit"),
+        DocumentKind::Implementation | DocumentKind::Intent => (ErrorCode::UnknownImplementation, "implementation"),
     };
 
     ServiceError::not_found(code, format!("the registry holds no {noun} `{id}`"))
 }
 
 fn no_version(id: &Id, version: SemverV1) -> ServiceError {
-    ServiceError::not_found("noVersion", format!("the registry holds no version {} of {id}", version))
+    ServiceError::not_found(ErrorCode::NoVersion, format!("the registry holds no version {} of {id}", version))
 }
 
 fn text(bytes: &[u8]) -> String {

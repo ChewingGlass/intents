@@ -32,7 +32,7 @@ async fn verify(
 async fn proposal_rent(
     State(service): Shared,
     Body(body): Body<crate::requests::planning::ProposalRentRequest>,
-) -> Result<Json<Value>, ServiceError> {
+) -> Result<Json<planning::RentCap>, ServiceError> {
     planning::proposal_rent(&service, &body).await.map(Json)
 }
 

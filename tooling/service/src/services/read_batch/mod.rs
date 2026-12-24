@@ -8,6 +8,7 @@
 
 mod documents;
 
+use crate::ErrorCode;
 use futures_util::future;
 use serde_json::{json, Value};
 
@@ -74,7 +75,7 @@ pub async fn reads(service: &Service, body: &ReadsRequest) -> Result<Value, Serv
         return Err(ServiceError::invalid_request(format!("a batch holds at most {MAX_BATCH_READS} reads")));
     }
 
-    let funder = funder(&service.chain, body.funder.as_deref())?;
+    let funder = funder(&service.chain, body.funder);
     let loaded = load(service, &body.reads).await?;
     let compiled =
         future::join_all(body.reads.iter().zip(&loaded).map(|(read, loaded)| compile(service, read, loaded))).await;
@@ -102,7 +103,7 @@ pub async fn reads(service: &Service, body: &ReadsRequest) -> Result<Value, Serv
             Task::Finished(finished) => finished?,
             Task::Selecting { .. } | Task::Reading { .. } => {
                 return Err(ServiceError::refused(
-                    "read",
+                    ErrorCode::Read,
                     format!("the read needs more than {MAX_BATCH_ROUNDS} rounds"),
                 ))
             }
@@ -344,7 +345,7 @@ fn selected(loaded: &Loaded, fits: &[Fit<'_>]) -> Result<usize, ServiceError> {
             Err(ServiceError {
                 details: json!({ "implementations": reasons }),
                 ..ServiceError::not_found(
-                    "noImplementation",
+                    ErrorCode::NoImplementation,
                     format!("no approved implementation of {} applies to the inputs", loaded.requested_interface),
                 )
             })
@@ -357,7 +358,7 @@ fn selected(loaded: &Loaded, fits: &[Fit<'_>]) -> Result<usize, ServiceError> {
                 .collect();
 
             Err(ServiceError::refused(
-                "ambiguousImplementation",
+                ErrorCode::AmbiguousImplementation,
                 format!("{} apply to the inputs", names.join(" and ")),
             ))
         }
@@ -382,5 +383,5 @@ pub(super) fn clone_error(error: &ServiceError) -> ServiceError {
 }
 
 fn error_json(error: &ServiceError) -> Value {
-    json!({ "error": { "code": error.code, "message": error.message, "details": error.details } })
+    serde_json::to_value(crate::error::Refusal::from(error)).unwrap_or(Value::Null)
 }

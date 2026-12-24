@@ -7,6 +7,8 @@ use std::time::Duration;
 
 use intents_chain::{Footprint, RpcCalls};
 
+use crate::ErrorCode;
+
 #[derive(Default)]
 pub struct Metrics {
     routes: Mutex<BTreeMap<RouteOutcome, RouteTotals>>,
@@ -15,7 +17,7 @@ pub struct Metrics {
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct RouteOutcome {
     route: &'static str,
-    outcome: &'static str,
+    refused: Option<ErrorCode>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -25,10 +27,10 @@ struct RouteTotals {
 }
 
 impl Metrics {
-    /// `outcome` is `ok`, or the error code.
-    pub fn observe(&self, route: &'static str, outcome: &'static str, elapsed: Duration) {
+    /// `refused` is the error code of a refusal, and `None` for an answer.
+    pub fn observe(&self, route: &'static str, refused: Option<ErrorCode>, elapsed: Duration) {
         let mut routes = self.routes.lock().unwrap_or_else(PoisonError::into_inner);
-        let totals = routes.entry(RouteOutcome { route, outcome }).or_default();
+        let totals = routes.entry(RouteOutcome { route, refused }).or_default();
         let microseconds = u64::try_from(elapsed.as_micros()).unwrap_or(u64::MAX);
 
         totals.requests = totals.requests.saturating_add(1);
@@ -40,25 +42,14 @@ impl Metrics {
         let mut text = String::from("# TYPE intents_requests_total counter\n");
 
         for (key, totals) in &routes {
-            let labels = format!("route=\"{}\",outcome=\"{}\"", key.route, key.outcome);
+            let outcome = key.refused.map_or_else(|| "ok".to_owned(), |code| code.to_string());
+            let labels = format!("route=\"{}\",outcome=\"{outcome}\"", key.route);
             let _ = writeln!(text, "intents_requests_total{{{labels}}} {}", totals.requests);
             let _ = writeln!(text, "intents_request_microseconds_total{{{labels}}} {}", totals.microseconds);
         }
 
-        let rpc = [
-            ("getMultipleAccounts", calls.get_multiple_accounts),
-            ("simulateTransaction", calls.simulate_transaction),
-            ("getLatestBlockhash", calls.get_latest_blockhash),
-            ("getProgramAccounts", calls.get_program_accounts),
-            ("sendTransaction", calls.send_transaction),
-            ("getBlockHeight", calls.get_block_height),
-            ("getSignatureStatuses", calls.get_signature_statuses),
-            ("getSignaturesForAddress", calls.get_signatures_for_address),
-            ("getTransaction", calls.get_transaction),
-            ("getGenesisHash", calls.get_genesis_hash),
-        ];
         text.push_str("# TYPE intents_rpc_calls_total counter\n");
-        rpc.iter().for_each(|(method, count)| {
+        calls.by_method().iter().for_each(|(method, count)| {
             let _ = writeln!(text, "intents_rpc_calls_total{{method=\"{method}\"}} {count}");
         });
 

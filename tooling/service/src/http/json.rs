@@ -1,7 +1,7 @@
 use axum::response::{IntoResponse, Response};
-use serde_json::{json, Value};
+use serde_json::Value;
 
-use crate::ServiceError;
+use crate::{ErrorCode, ServiceError};
 
 pub(crate) struct RpcJson(pub Value);
 
@@ -10,7 +10,7 @@ impl IntoResponse for RpcJson {
         let Some(calls) = intents_chain::request_calls() else {
             return ServiceError::new(
                 axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-                "rpcAccounting",
+                ErrorCode::RpcAccounting,
                 "the route has no request accounting scope",
             )
             .into_response();
@@ -32,13 +32,5 @@ impl IntoResponse for RpcJson {
 /// The RPC requests that one plan made. The cache's hits and misses count accounts, so only
 /// `/metrics` shows them.
 fn calls_json(calls: intents_chain::RpcCalls) -> Value {
-    json!({
-        "getMultipleAccounts": calls.get_multiple_accounts,
-        "simulateTransaction": calls.simulate_transaction,
-        "getLatestBlockhash": calls.get_latest_blockhash,
-        "getBlockHeight": calls.get_block_height,
-        "getSignatureStatuses": calls.get_signature_statuses,
-        "getSignaturesForAddress": calls.get_signatures_for_address,
-        "getTransaction": calls.get_transaction,
-    })
+    calls.by_method().into_iter().map(|(method, count)| (method.to_owned(), Value::from(count))).collect()
 }

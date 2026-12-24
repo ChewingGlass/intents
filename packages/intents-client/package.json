@@ -8,7 +8,7 @@
   },
   "exports": {
     "./service": "./src/service.ts",
-    "./vector-wallets": "./src/vector-wallets.ts",
+    "./service-types": "./src/service-types.ts",
     "./vector-routes": "./src/vector-routes.ts",
     "./browser-wallet": "./src/browser-wallet.ts",
     "./transaction-layout": "./src/transaction-layout.ts",
@@ -38,7 +38,10 @@
     "lint": "biome check src/"
   },
   "dependencies": {
-    "@intents/verifier": "workspace:*"
+    "@intents/verifier": "workspace:*",
+    "@wallet-standard/app": "1.1.1",
+    "@wallet-standard/base": "1.1.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",

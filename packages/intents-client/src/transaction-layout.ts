@@ -2,6 +2,7 @@
 // before the message, and a v1 transaction writes them after it. This module holds no browser state,
 // so a page and a test import it alike.
 
+import { concat } from "#/bytes";
 import { base58 } from "#/encoding";
 
 export type Presigned = { address: string; signature: Uint8Array }[];
@@ -130,19 +131,4 @@ function shortVecValue(bytes: Uint8Array, offset: number, length: number): numbe
     (total, byte, index) => total | ((byte & 0x7f) << (7 * index)),
     0
   );
-}
-
-export function concat(parts: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
-  parts.reduce((offset, part) => {
-    out.set(part, offset);
-
-    return offset + part.length;
-  }, 0);
-
-  return out;
-}
-
-export function equal(left: Uint8Array, right: Uint8Array): boolean {
-  return left.length === right.length && left.every((byte, index) => byte === right[index]);
 }

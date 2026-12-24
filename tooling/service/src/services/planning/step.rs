@@ -7,7 +7,7 @@ use super::references::references;
 use crate::registry::{catalog, IntentReference, Registry};
 use crate::requests::plan::PlanRequest as ApiPlanRequest;
 use crate::stored_executes::{add_stored_executes, take_stored_executes, FoundExecute};
-use crate::{Service, ServiceError};
+use crate::{ErrorCode, Service, ServiceError};
 use intents_client::{instructions_only, json as plan_json, prepared};
 use intents_compiler::{CompiledPlan, Id, PlanOutput};
 use intents_engine::{EngineError, Recipe, SignerKind};
@@ -120,7 +120,7 @@ pub(crate) enum Planning {
 
 pub(super) fn needs_build() -> ServiceError {
     ServiceError::refused(
-        "needsBuild",
+        ErrorCode::NeedsBuild,
         "the request holds a shielded step, which the spender's wallet builds. Run it with POST /v1/intents.",
     )
 }
@@ -141,7 +141,7 @@ pub async fn check_request(service: &Service, request: &ApiPlanRequest) -> Resul
 
     for recipe in recipes(&compiled) {
         if let Some(refusal) = crate::destinations::refusal(&service.chain, &recipe?).await? {
-            return Err(ServiceError::refused("destinationCannotSpend", refusal.message));
+            return Err(ServiceError::refused(ErrorCode::DestinationCannotSpend, refusal.message));
         }
     }
 
@@ -158,7 +158,7 @@ fn recipes<'c>(compiled: &'c CompiledPlan<'_>) -> impl Iterator<Item = Result<Re
 }
 
 fn does_not_apply(error: EngineError) -> ServiceError {
-    ServiceError::refused("doesNotApply", format!("the implementation refuses the intent: {error}"))
+    ServiceError::refused(ErrorCode::DoesNotApply, format!("the implementation refuses the intent: {error}"))
 }
 
 /// The accounts that the intents create at a new key. Each key signs the message once.
@@ -246,7 +246,8 @@ fn interfaces(references: &[IntentReference]) -> Vec<Id> {
 /// Sets each stated signer that the request leaves out to the address that the implementation
 /// declares, so the person never names one (`intents_client::set_stated_signers`).
 fn set_stated_signers(catalog: &intents_compiler::Catalog, request: &mut Value) -> Result<(), ServiceError> {
-    intents_client::set_stated_signers(catalog, request).map_err(|reason| ServiceError::refused("newAccount", reason))
+    intents_client::set_stated_signers(catalog, request)
+        .map_err(|reason| ServiceError::refused(ErrorCode::NewAccount, reason))
 }
 
 /// Changes the last byte of what the first step runs: its supplied instructions, or its intent when

@@ -1,8 +1,9 @@
-import { encodeInput } from "#/codec";
+import { base64Of, encodeInput } from "#/codec";
 import { VerifyError } from "#/error";
 import { parseVectorRelay } from "#/responses";
+import { fetchRounds } from "#/rounds";
 import { getMultipleAccounts } from "#/rpc";
-import type { Account, VectorApproval, VectorRelay } from "#/types";
+import type { VectorApproval, VectorRelay } from "#/types";
 import type { WasmModule } from "#/wasm";
 
 const MAX_ROUNDS = 3;
@@ -58,26 +59,25 @@ async function inspect(
   rpc: string,
   { cluster, wallet }: VectorApproval
 ): Promise<VectorRelay> {
-  const message = btoa(String.fromCharCode(...bytes));
-  const request = new TextEncoder().encode(JSON.stringify({ cluster, wallet, message }));
-  const accounts = new Map<string, Account | null>();
+  const request = new TextEncoder().encode(
+    JSON.stringify({ cluster, wallet, message: base64Of(bytes) })
+  );
 
-  for (let round = 0; round < MAX_ROUNDS; round += 1) {
-    const response = parseVectorRelay(
-      module.call(encodeInput(request, accounts, []), "vectorRelay")
-    );
-    if ("relay" in response) return response.relay;
-
-    const fetched = await getMultipleAccounts(rpc, response.fetch).catch((error: unknown) => {
-      throw new VerifyError(
-        "vectorRelay",
-        `the accounts of the transaction could not be read: ${String(error)}`
+  return fetchRounds(
+    (accounts) => {
+      const response = parseVectorRelay(
+        module.call(encodeInput(request, accounts, []), "vectorRelay")
       );
-    });
-    for (const [index, address] of response.fetch.entries()) {
-      accounts.set(address, fetched[index] ?? null);
-    }
-  }
-
-  throw new VerifyError("vectorRelay", "the transaction needs more account reads");
+      return "relay" in response ? { answer: response.relay } : response;
+    },
+    (addresses) =>
+      getMultipleAccounts(rpc, addresses).catch((error: unknown) => {
+        throw new VerifyError(
+          "vectorRelay",
+          `the accounts of the transaction could not be read: ${String(error)}`
+        );
+      }),
+    MAX_ROUNDS,
+    () => new VerifyError("vectorRelay", "the transaction needs more account reads")
+  );
 }

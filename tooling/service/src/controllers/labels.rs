@@ -1,13 +1,13 @@
 use crate::http::middleware::Endpoint;
+use crate::labels::LabelList;
+use crate::requests::wire::WireAddress;
 use crate::{labels, ServiceError, Shared};
 use axum::{
-    extract::{Path, State},
+    extract::{rejection::PathRejection, Path, State},
     routing::get,
     Json,
 };
-use serde_json::Value;
-
-type Answer = Result<Json<Value>, ServiceError>;
+type Answer = Result<Json<LabelList>, ServiceError>;
 
 pub(super) fn routes() -> Vec<Endpoint> {
     vec![
@@ -20,6 +20,8 @@ async fn labels_list(State(service): Shared, Path((organization, name)): Path<(S
     labels::list(&service, &organization, &name).await.map(Json)
 }
 
-async fn labels_book(State(service): Shared, Path(owner): Path<String>) -> Answer {
+async fn labels_book(State(service): Shared, owner: Result<Path<WireAddress>, PathRejection>) -> Answer {
+    let Path(WireAddress(owner)) = owner?;
+
     labels::book(&service, &owner).await.map(Json)
 }

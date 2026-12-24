@@ -1,9 +1,21 @@
 // The Vector wallet routes of the service, for an Ed25519 owner or an ML-DSA-44 owner.
 
-import { type ChainedInput, type KeptOutput, type LandedMint, post } from "#/service";
+import { z } from "zod";
+
+import { post } from "#/service";
+import type {
+  Created,
+  Discovered,
+  Prepared,
+  PreparedCancel,
+  Relayed,
+  Scheme,
+  ScopeSetupMessages,
+  Submitted,
+} from "#/service-types";
 
 /** The signature scheme of an owner. A request that leaves it out names an Ed25519 owner. */
-export type OwnerScheme = "ed25519" | "mlDsa44";
+export type OwnerScheme = Scheme;
 
 /** An Ed25519 owner is a base58 public key. An ML-DSA-44 owner is a base64 public key of 1,312 bytes. */
 export interface CreateVectorWalletRequest {
@@ -19,41 +31,11 @@ export interface CreateVectorWalletRequest {
   fundLamports?: string | number;
 }
 
-interface CreatedVectorWallet {
-  wallet: string;
-  systemWallet: string;
-  index: number;
-  lastValidBlockHeight: number;
-  /// The wallet's own scope.
-  scope: string;
-}
-
-/** An Ed25519 create is one message. */
-export interface CreatedEd25519Wallet extends CreatedVectorWallet {
-  messageBytes: string;
-}
-
-/**
- * An ML-DSA-44 create is several base64 messages that the payer signs and sends in order, each
- * after the one before lands. The first holds the key and is a v1 message.
- */
-export interface CreatedMlDsa44Wallet extends CreatedVectorWallet {
-  messages: string[];
-}
-
 export interface DiscoverVectorWalletsRequest {
   owner: string;
   scheme?: OwnerScheme;
   through: number;
   wallets?: string[];
-}
-
-export interface VectorWalletCard {
-  address: string;
-  systemWallet: string;
-  scope: string;
-  index: number;
-  migrated: boolean;
 }
 
 export interface PrepareVectorIntentRequest {
@@ -63,26 +45,6 @@ export interface PrepareVectorIntentRequest {
   lookupTables?: string[];
   /** A relayed ML-DSA-44 text only: the page's Ed25519 payer, which writes and funds the signature buffer. */
   signatureWriter?: string;
-}
-
-export interface PreparedVectorIntent {
-  /** The same fields as the intent of an ordinary plan. */
-  display: string;
-  guarantees: string[];
-  keptOutputs: KeptOutput[];
-  /** One list for each intent, in the plan's order. A service before chained amounts sends none. */
-  chained?: ChainedInput[][];
-  /** One list for each intent, in the plan's order. A service before landed mints sends none. */
-  landedMints?: LandedMint[][];
-  preview: string;
-  text: string;
-  /** The unsigned v1 transaction in base64, with a zero blockhash, that the wallet reviews. */
-  message: string;
-  scheme: OwnerScheme;
-  /** The owner's public key in the encoding of its scheme. */
-  signer: string;
-  wallet: string;
-  systemWallet: string;
 }
 
 /**
@@ -101,22 +63,6 @@ export interface CancelVectorTextsRequest {
 }
 
 /**
- * The text is `cancel every unsent text`, with ` in lane <lane>` for a lane, then a `Relay: <amount>
- * SOL to <payer>` line for a relayed cancel, then the network and nonce lines.
- */
-export interface PreparedVectorCancel {
-  preview: string;
-  text: string;
-  /** The unsigned v1 transaction in base64. */
-  message: string;
-  scheme: OwnerScheme;
-  signer: string;
-  wallet: string;
-  systemWallet: string;
-  lane: string | null;
-}
-
-/**
  * The signature is base64: 64 bytes for Ed25519, 2,420 bytes for ML-DSA-44. `envelope` is the base64
  * header of the off-chain message that an Ed25519 owner's wallet signed around the text, as
  * `vectorEnvelope` builds it. Without it, the owner signed the raw text.
@@ -127,39 +73,14 @@ export interface SubmitVectorIntentRequest {
   envelope?: string;
 }
 
-/**
- * A relayed text with no new key answers `signature` of the landed transaction. Any other text
- * answers `messageBytes`, which the fee payer signs and sends.
- */
-export interface SubmittedVectorIntent {
-  signature?: string;
-  messageBytes?: string;
-  lastValidBlockHeight?: number;
-  /** The keys of new accounts that sign beside the fee payer, after the page approves the message. */
-  coSigners?: string[];
-  /** ML-DSA-44 only, when the signature does not fit inline: the messages that fill the buffer. They land before `messageBytes`. */
-  signatureBufferMessages?: string[];
-  /** ML-DSA-44 only, with a buffer: the message that closes it for its rent. It lands after `messageBytes`. */
-  closeMessageBytes?: string;
-  /** A relayed text with a buffer: the base58 writer of the buffer. The relay request names it again. */
-  signatureWriter?: string;
+/** The scope and the first wallet that `owner` creates, with the scope's rules and guard cap. */
+export interface SetupVectorWalletRequest {
+  owner: string;
+  scopeIndex: number;
+  walletIndex: number;
+  rules: string[];
+  guardLamports: string | null;
 }
-
-/// A followed scope that does not exist, or that the registry does not own, makes the route refuse.
-export const createVectorWallet = (service: string, request: CreateVectorWalletRequest) =>
-  post<CreatedEd25519Wallet | CreatedMlDsa44Wallet>(service, "/v1/vector-wallets/create", request);
-
-export const discoverVectorWallets = (service: string, request: DiscoverVectorWalletsRequest) =>
-  post<{ wallets: VectorWalletCard[] }>(service, "/v1/vector-wallets/discover", request);
-
-export const prepareVectorIntent = (service: string, request: PrepareVectorIntentRequest) =>
-  post<PreparedVectorIntent>(service, "/v1/vector-wallets/prepare", request);
-
-export const submitVectorIntent = (service: string, request: SubmitVectorIntentRequest) =>
-  post<SubmittedVectorIntent>(service, "/v1/vector-wallets/submit", request);
-
-export const cancelVectorTexts = (service: string, request: CancelVectorTextsRequest) =>
-  post<PreparedVectorCancel>(service, "/v1/vector-wallets/cancel", request);
 
 /** A base58 Ed25519 signature of a relayed message by a key beside Kora. */
 export interface CoSignature {
@@ -175,5 +96,102 @@ export interface RelayVectorIntentRequest {
   signatureWriter?: string;
 }
 
+// Each schema is checked against the type that the service generates, so a field that the service
+// adds fails to compile here.
+const scheme = z.enum(["ed25519", "mlDsa44"]) satisfies z.ZodType<Scheme>;
+const opened = {
+  wallet: z.string(),
+  systemWallet: z.string(),
+  scope: z.string(),
+  index: z.number(),
+};
+const signed = {
+  messageBytes: z.string(),
+  lastValidBlockHeight: z.number(),
+  coSigners: z.array(z.string()),
+};
+const previewed = {
+  preview: z.string(),
+  text: z.string(),
+  message: z.string(),
+  scheme,
+  signer: z.string(),
+  wallet: z.string(),
+  systemWallet: z.string(),
+};
+
+const CreatedSchema = z.object({
+  ...opened,
+  lastValidBlockHeight: z.number(),
+  messages: z.array(z.string()),
+}) satisfies z.ZodType<Created>;
+
+const ScopeSetupSchema = z.object({
+  ...opened,
+  messages: z.array(z.string()),
+}) satisfies z.ZodType<ScopeSetupMessages>;
+
+const DiscoveredSchema = z.object({
+  wallets: z.array(
+    z.object({ ...opened, address: z.string(), migrated: z.boolean() }).omit({ wallet: true })
+  ),
+}) satisfies z.ZodType<Discovered>;
+
+const PreparedSchema = z.object({
+  ...previewed,
+  display: z.string(),
+  guarantees: z.array(z.string()),
+  keptOutputs: z.array(z.object({ name: z.string(), kind: z.string(), value: z.string() })),
+  chained: z.array(
+    z.array(
+      z.object({
+        input: z.string(),
+        from: z.object({ intent: z.number(), output: z.string() }),
+        estimate: z.object({ amount: z.string(), mint: z.string() }),
+      })
+    )
+  ),
+  landedMints: z.array(z.array(z.object({ output: z.string(), mint: z.string() }))),
+  alsoRuns: z.array(z.string()),
+}) satisfies z.ZodType<Prepared>;
+
+const SubmittedSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("landed"), signature: z.string() }),
+  z.object({ kind: z.literal("sign"), ...signed }),
+  z.object({
+    kind: z.literal("buffered"),
+    ...signed,
+    signatureBufferMessages: z.array(z.string()),
+    closeMessageBytes: z.string(),
+    signatureWriter: z.string().exactOptional(),
+  }),
+]) satisfies z.ZodType<Submitted>;
+
+const PreparedCancelSchema = z.object({
+  ...previewed,
+  lane: z.string().nullable(),
+}) satisfies z.ZodType<PreparedCancel>;
+
+const RelayedSchema = z.object({ signature: z.string() }) satisfies z.ZodType<Relayed>;
+
+/// A followed scope that does not exist, or that the registry does not own, makes the route refuse.
+export const createVectorWallet = (service: string, request: CreateVectorWalletRequest) =>
+  post(service, "/v1/vector-wallets/create", request, CreatedSchema);
+
+export const setupVectorWallet = (service: string, request: SetupVectorWalletRequest) =>
+  post(service, "/v1/vector-wallets/setup", request, ScopeSetupSchema);
+
+export const discoverVectorWallets = (service: string, request: DiscoverVectorWalletsRequest) =>
+  post(service, "/v1/vector-wallets/discover", request, DiscoveredSchema);
+
+export const prepareVectorIntent = (service: string, request: PrepareVectorIntentRequest) =>
+  post(service, "/v1/vector-wallets/prepare", request, PreparedSchema);
+
+export const submitVectorIntent = (service: string, request: SubmitVectorIntentRequest) =>
+  post(service, "/v1/vector-wallets/submit", request, SubmittedSchema);
+
+export const cancelVectorTexts = (service: string, request: CancelVectorTextsRequest) =>
+  post(service, "/v1/vector-wallets/cancel", request, PreparedCancelSchema);
+
 export const relayVectorIntent = (service: string, request: RelayVectorIntentRequest) =>
-  post<{ signature: string }>(service, "/v1/vector-wallets/relay", request);
+  post(service, "/v1/vector-wallets/relay", request, RelayedSchema);

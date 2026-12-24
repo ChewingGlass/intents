@@ -13,6 +13,7 @@ use super::refused;
 /// The signature scheme of a wallet's owner. The request names the owner as the public key in the
 /// encoding of its scheme: Base58 for Ed25519 and Base64 for ML-DSA-44.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Scheme {
     #[default]
