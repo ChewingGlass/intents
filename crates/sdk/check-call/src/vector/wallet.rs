@@ -1,7 +1,7 @@
 use sha2::{Digest, Sha256};
 use solana_address::Address as SolanaAddress;
 
-use intents_owner_schemes::ml_dsa_44::PreparedKey;
+use intents_owner_schemes::Scheme;
 use intents_planner::{AccountMeta, Instruction};
 use intents_registry_client::{find_program_address, own_scope_address};
 use intents_spec::chain::cluster::Cluster;
@@ -16,9 +16,6 @@ const ED25519: Address =
 const ML_DSA_44: Address =
     Address(SolanaAddress::from_str_const("AQyBAuaRS9XeuedCB4Eqj7ZJVij3sM58RFwow5boKUTa").to_bytes());
 const VECTOR_SEED: &[u8] = b"vector";
-const ML_DSA_44_KEY_LEN: usize = 1_312;
-/// What the ML-DSA-44 verifier appends to the identity: one byte of padding and the prepared key.
-const ML_DSA_44_ADDED_LEN: usize = 1 + PreparedKey::BYTE_LEN;
 /// What one `Initialize` appends at most, as the verifier returns it, and how far one instruction grows an account.
 const EXPAND_LEN: usize = 1_024;
 const MAX_ACCOUNT_GROWTH: usize = 10_240;
@@ -37,14 +34,16 @@ impl VectorPrograms {
         Self { core: cluster.vector(), ed25519: ED25519, mldsa44: ML_DSA_44 }
     }
 
-    pub fn key_len(self, verifier: &Address) -> Option<usize> {
-        if verifier == &self.ed25519 {
-            Some(32)
-        } else if verifier == &self.mldsa44 {
-            Some(ML_DSA_44_KEY_LEN)
-        } else {
-            None
+    pub fn verifier(self, scheme: Scheme) -> Address {
+        match scheme {
+            Scheme::Ed25519 => self.ed25519,
+            Scheme::MlDsa44 => self.mldsa44,
         }
+    }
+
+    /// The scheme of the owners of `verifier`, if it is a verifier of these programs.
+    pub fn scheme(self, verifier: &Address) -> Option<Scheme> {
+        Scheme::ALL.into_iter().find(|scheme| self.verifier(*scheme) == *verifier)
     }
 }
 
@@ -97,7 +96,7 @@ impl GuardAccounts {
 /// The pause is the verifier's Anchor account `PauseV1`: an 8-byte discriminator, the version, the
 /// slot at which the last pause ends, two keys and 6 reserved bytes.
 const PAUSE_DISCRIMINATOR: [u8; 8] = [22, 85, 66, 63, 210, 12, 140, 102];
-const PAUSE_VERSION: u8 = 2;
+const PAUSE_VERSION: u8 = 1;
 const PAUSE_LEN: usize = 87;
 const PAUSE_KEYS_LEN: usize = 64;
 
@@ -124,7 +123,7 @@ pub fn initialize(
     key: &[u8],
     tail: VectorIdentityTail,
 ) -> Result<Instruction, String> {
-    if programs.key_len(&verifier) != Some(key.len()) {
+    if programs.scheme(&verifier).map(Scheme::key_len) != Some(key.len()) {
         return Err("the owner key has the wrong length for the verifier".into());
     }
 
@@ -152,7 +151,7 @@ pub fn initialize_steps(
     tail: VectorIdentityTail,
 ) -> Result<Vec<Instruction>, String> {
     let first = initialize(programs, verifier, payer, key, tail)?;
-    let added = if verifier == programs.mldsa44 { ML_DSA_44_ADDED_LEN } else { 0 };
+    let added = programs.scheme(&verifier).map_or(0, Scheme::added_len);
     let mut later = first.clone();
     later.data.truncate(1);
 
@@ -182,6 +181,8 @@ fn identity_bytes(key: &[u8], tail: VectorIdentityTail) -> Vec<u8> {
 pub struct VectorWallet<'a> {
     pub addresses: VectorAddresses,
     pub verifier: Address,
+    /// The scheme of the owner, which the verifier selects.
+    pub scheme: Scheme,
     pub key: &'a [u8],
     pub tail: VectorIdentityTail,
     pub nonce: [u8; 32],
@@ -197,7 +198,8 @@ impl<'a> VectorWallet<'a> {
         let nonce = read32(header, 0)?;
         let seed = read32(header, 32)?;
         let verifier = Address(read32(header, 64)?);
-        let key_len = programs.key_len(&verifier).ok_or("unsupported Vector verifier")?;
+        let scheme = programs.scheme(&verifier).ok_or("unsupported Vector verifier")?;
+        let key_len = scheme.key_len();
         let bump = header.get(104).ok_or("missing Vector bump")?;
         let system_bump = header.get(105).ok_or("missing system bump")?;
         let stored_len = header.get(106..108).and_then(|bytes| bytes.try_into().ok()).map(u16::from_le_bytes);
@@ -215,7 +217,7 @@ impl<'a> VectorWallet<'a> {
         let tail = tail.first_chunk::<VECTOR_IDENTITY_TAIL_LEN>().ok_or("missing wallet scope and index")?;
         let tail = VectorIdentityTail::parse(tail).map_err(crate::text)?;
 
-        Ok(Self { addresses: VectorAddresses { vector: address, system }, verifier, key, tail, nonce })
+        Ok(Self { addresses: VectorAddresses { vector: address, system }, verifier, scheme, key, tail, nonce })
     }
 
     /// The nonce that a text of `lane`, or of the main nonce, names.
@@ -306,16 +308,16 @@ mod tests {
 
     #[test]
     fn a_pause_reads_only_where_the_chain_reads_it() {
-        assert_eq!(verifier_paused(&pause(2, 0, 0), 10), Some(false));
-        assert_eq!(verifier_paused(&pause(2, 11, 0), 10), Some(true));
-        assert_eq!(verifier_paused(&pause(2, 10, 0), 10), Some(false));
-        assert_eq!(verifier_paused(&pause(1, 0, 0), 10), None);
-        assert_eq!(verifier_paused(&pause(2, 0, 1), 10), None);
+        assert_eq!(verifier_paused(&pause(1, 0, 0), 10), Some(false));
+        assert_eq!(verifier_paused(&pause(1, 11, 0), 10), Some(true));
+        assert_eq!(verifier_paused(&pause(1, 10, 0), 10), Some(false));
+        assert_eq!(verifier_paused(&pause(2, 0, 0), 10), None);
+        assert_eq!(verifier_paused(&pause(1, 0, 1), 10), None);
 
-        let other_account = [[0; 8].as_slice(), &pause(2, 0, 0)[8..]].concat();
+        let other_account = [[0; 8].as_slice(), &pause(1, 0, 0)[8..]].concat();
         assert_eq!(verifier_paused(&other_account, 10), None);
-        assert_eq!(verifier_paused(&[pause(2, 0, 0), vec![0]].concat(), 10), None);
-        assert_eq!(verifier_paused(&pause(2, 0, 0)[..PAUSE_LEN - 1], 10), None);
+        assert_eq!(verifier_paused(&[pause(1, 0, 0), vec![0]].concat(), 10), None);
+        assert_eq!(verifier_paused(&pause(1, 0, 0)[..PAUSE_LEN - 1], 10), None);
     }
 
     #[test]

@@ -12,6 +12,7 @@ use std::num::NonZeroU64;
 
 use solana_address::Address as SolanaAddress;
 
+use intents_owner_schemes::SignatureLocation;
 use intents_planner::{
     AccountMeta, Instruction, Plan, PlannedIntent, PlannedLabels, SignerInput, SignerKind, Transaction,
 };
@@ -421,10 +422,14 @@ impl<'b> Build<'b> {
 
     /// The signature buffer that `Verify` names after its nonce slot, if the terms use one.
     fn buffer(&self) -> Result<Option<Address>, CallError> {
-        match (self.terms.signature, self.wallet.key.len()) {
+        match (self.terms.signature, self.wallet.scheme.signature()) {
             (SignatureSlot::Inline, _) => Ok(None),
-            (SignatureSlot::Buffer { .. }, 32) => Err("an Ed25519 signature is always inline".into()),
-            (SignatureSlot::Buffer { writer }, _) => Ok(Some(signature_buffer(&self.wallet.verifier, &writer)?)),
+            (SignatureSlot::Buffer { .. }, SignatureLocation::Inline(_)) => {
+                Err("an Ed25519 signature is always inline".into())
+            }
+            (SignatureSlot::Buffer { writer }, SignatureLocation::InlineOrBuffer(_)) => {
+                Ok(Some(signature_buffer(&self.wallet.verifier, &writer)?))
+            }
         }
     }
 

@@ -21,7 +21,6 @@ mod error;
 pub mod identity;
 pub mod passthrough;
 pub mod shape;
-pub mod signature;
 pub mod text;
 pub mod transaction;
 pub mod vector;

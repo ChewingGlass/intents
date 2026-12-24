@@ -16,12 +16,12 @@ use intents_vector_text::transaction::Transaction;
 use intents_vector_text::wallet::Wallet;
 use intents_vector_text::{vector_cancel_message, VectorTextError};
 
-use crate::account::NonceOrVector;
+use crate::account::{wallet, NonceOrVector};
 use crate::instructions::VerifyAccounts;
 use crate::intent::{effective_nonce, passed_calls};
 use crate::owner::OwnerSignature;
 use crate::registry::{registry_tail, RegistryCheck};
-use crate::{SignatureScheme, VerifierProgram};
+use crate::VerifierProgram;
 
 pub fn verify<P: VerifierProgram>(
     verify: &VerifyAccounts<'_, P>,
@@ -30,38 +30,47 @@ pub fn verify<P: VerifierProgram>(
     owner: OwnerSignature<'_>,
 ) -> Result<()> {
     let VerifyAccounts { vector, nonce_or_vector, remaining, .. } = *verify;
-    let wallet = Wallet::read(vector.address(), &vector.data()?, &P::DEPLOYMENT, P::Scheme::KEY_LEN)?;
+    let wallet = wallet(vector)?;
 
-    let relay_line = match relay_text {
-        Some(text) => {
-            relay(transaction, &wallet, nonce_or_vector, remaining, text)?;
-            Some(core::str::from_utf8(text).map_err(|_| ProgramError::InvalidInstructionData)?)
-        }
+    let has_lane = match relay_text {
+        Some(text) => relay(transaction, &wallet, nonce_or_vector, remaining, text)?.has_lane(),
         None => {
-            Shape::check_cancel(transaction, &P::DEPLOYMENT, vector.address(), nonce_or_vector.address())
+            let shape = Shape::check_cancel(transaction, &P::DEPLOYMENT, vector.address(), nonce_or_vector.address())
                 .map_err(|_| VectorTextError::CancelNotAlone)?;
             require!(remaining.is_empty(), VectorTextError::CancelArguments);
 
-            None
+            shape.has_lane()
         }
     };
 
-    let lane = (nonce_or_vector.address() != vector.address()).then_some(nonce_or_vector);
+    let relay_line =
+        relay_text.map(core::str::from_utf8).transpose().map_err(|_| ProgramError::InvalidInstructionData)?;
+
+    let lane = has_lane.then_some(nonce_or_vector);
     let nonce = effective_nonce(&wallet, lane)?;
     let lane_address = lane.map(|view| SpecAddress(view.address().to_bytes()));
     let cancel = vector_cancel_message(P::CLUSTER, lane_address.as_ref(), &nonce, relay_line);
 
-    owner.check(vector, &[cancel.as_bytes()]).map_err(|_| VectorTextError::CancelSignature.into())
+    owner.check(vector, [cancel.as_bytes(), &[]]).map_err(cancel_signature)
 }
 
-/// Checks the `execute` with no steps that pays the relay fee, and the registry's relay line.
-fn relay<P: VerifierProgram>(
-    transaction: &Transaction<'_>,
+/// A signature that does not cover the cancel text is `CancelSignature`. Any other error passes on.
+fn cancel_signature(error: ProgramError) -> ProgramError {
+    match error == VectorTextError::WrongSignature.into() {
+        true => VectorTextError::CancelSignature.into(),
+        false => error,
+    }
+}
+
+/// Checks the `execute` with no steps that pays the relay fee, and the registry's relay line. Answers
+/// the shape of the transaction.
+fn relay<'a, P: VerifierProgram>(
+    transaction: &Transaction<'a>,
     wallet: &Wallet,
     nonce_or_vector: &NonceOrVector<P>,
     accounts: &[AccountView],
     relay_text: &[u8],
-) -> Result<()> {
+) -> Result<Shape<'a>> {
     let tail = registry_tail::<P>(accounts)?;
     let shape = Shape::check(transaction, &P::DEPLOYMENT, wallet.address(), nonce_or_vector.address())
         .map_err(|_| VectorTextError::CancelNotAlone)?;
@@ -69,5 +78,7 @@ fn relay<P: VerifierProgram>(
     require!(calls.kind == CallsKind::Execute, VectorTextError::CancelNotAlone);
 
     RegistryCheck { tail, principal: wallet.system(), calls: &calls.indexed, text: relay_text }
-        .render(BundleForm::FeeOnly)
+        .render(BundleForm::FeeOnly)?;
+
+    Ok(shape)
 }

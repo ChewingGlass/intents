@@ -23,15 +23,15 @@ use crate::REGISTRY;
 const FIRST_CALL: usize = 2;
 
 /// The addresses of the wallet that the calls sign as, and the book that they may not write.
-pub struct WalletAddresses<'a> {
-    pub vector: &'a Address,
-    pub system: &'a Address,
+struct WalletAddresses<'a> {
+    vector: &'a Address,
+    system: &'a Address,
     /// The own label book of the wallet, when the text moves a lane.
-    pub lane_book: Option<Address>,
+    lane_book: Option<Address>,
 }
 
 impl<'a> WalletAddresses<'a> {
-    pub fn of(wallet: &'a Wallet, has_lane: bool) -> Result<Self, ProgramError> {
+    fn of(wallet: &'a Wallet, has_lane: bool) -> Result<Self, ProgramError> {
         let own_book_seeds: &[&[u8]] = &[LABELS_SEED, wallet.system().as_ref(), &OWN_BOOK_NAME_HASH];
 
         Ok(Self { vector: wallet.address(), system: wallet.system(), lane_book: lane_book(has_lane, own_book_seeds)? })
@@ -54,10 +54,18 @@ pub struct PassedCalls {
 }
 
 impl PassedCalls {
+    /// The calls of the `Passthrough` of `shape`, which signs as `wallet`.
+    pub fn extract(shape: &Shape<'_>, wallet: &Wallet, tail: &[&Address]) -> Result<Self, ProgramError> {
+        Self::of_operation(shape.operation(), &WalletAddresses::of(wallet, shape.has_lane())?, tail)
+    }
+
     /// The mode of the `Passthrough` must match its first call. A Vector-mode call is a wallet
     /// instruction of Vector, and a System-mode call is not a call of Vector.
-    pub fn extract(shape: &Shape<'_>, wallet: &WalletAddresses<'_>, tail: &[&Address]) -> Result<Self, ProgramError> {
-        let operation = &shape.operation;
+    fn of_operation(
+        operation: &Instruction<'_>,
+        wallet: &WalletAddresses<'_>,
+        tail: &[&Address],
+    ) -> Result<Self, ProgramError> {
         let passthrough = Passthrough::try_from(operation.data())?;
         let first_program = operation.key(FIRST_CALL)?;
         let mode = match first_program == operation.program_id() {

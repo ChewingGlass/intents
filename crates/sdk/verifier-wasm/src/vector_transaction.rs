@@ -5,6 +5,7 @@
 use std::num::NonZeroU64;
 
 use intents_check_call::vector::{pause_address, signature_buffer, VectorWallet};
+use intents_owner_schemes::SignatureLocation;
 use intents_planner::{json::from_base58, AccountMeta, Instruction, LandedCall, Transaction};
 use intents_spec::invocation::direct_args::DirectArgsView;
 use intents_spec::invocation::execute_args::ExecuteArgsView;
@@ -262,9 +263,9 @@ fn signature_location<'a>(
     writer: Option<&Address>,
     rest: &'a [Address],
 ) -> Result<&'a [Address], String> {
-    let buffered = match (wallet.key.len(), writer) {
-        (32, _) | (_, None) => None,
-        (_, Some(writer)) => Some(signature_buffer(&wallet.verifier, writer)?),
+    let buffered = match (wallet.scheme.signature(), writer) {
+        (SignatureLocation::Inline(_), _) | (SignatureLocation::InlineOrBuffer(_), None) => None,
+        (SignatureLocation::InlineOrBuffer(_), Some(writer)) => Some(signature_buffer(&wallet.verifier, writer)?),
     };
     let registry_accounts = [pause_address(&wallet.verifier)?, REGISTRY_PROGRAM];
     let tail = buffered.and_then(|buffer| rest.strip_prefix(&[buffer][..])).unwrap_or(rest);

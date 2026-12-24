@@ -63,7 +63,7 @@ pub fn vector_fee(transaction: &Transaction, programs: VectorPrograms, payer: &A
 
     let calls = transaction.instructions.iter().filter(|ix| !ix.is_budget()).collect::<Vec<_>>();
     let [verify, advance, passthrough] = calls.as_slice() else { return Err("wrong Vector relay shape") };
-    if ![programs.ed25519, programs.mldsa44].contains(&verify.program)
+    if programs.scheme(&verify.program).is_none()
         || !verify.data.starts_with(&[0])
         || advance.program != programs.core
         || !advance.data.starts_with(&[0])

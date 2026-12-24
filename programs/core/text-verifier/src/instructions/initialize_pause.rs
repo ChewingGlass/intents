@@ -11,15 +11,6 @@ pub struct InitializePauseArgs {
     pub admin: Address,
 }
 
-impl InitializePauseArgs {
-    #[inline]
-    pub fn check(&self) -> Result<()> {
-        crate::state::require_key(&self.authority)?;
-
-        crate::state::require_key(&self.admin)
-    }
-}
-
 #[inline]
 pub fn stored_upgrade_authority(program_data: &Loaded<ProgramData>) -> Result<Address> {
     let data = program_data.data()?;

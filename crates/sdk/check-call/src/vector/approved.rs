@@ -8,13 +8,14 @@
 //! account is a hash of the transaction, and `Verify` fails when it is wrong. The envelope changes
 //! only the bytes that the signature covers, so a wrong envelope makes `Verify` fail.
 //!
-//! [`HeldSignature::locate`] finds the signature as the verifier does. The wallet's identity gives the
+//! [`HeldSignature::locate`] finds the signature as the verifier does. The wallet's verifier gives the
 //! scheme. An Ed25519 signature is the last 64 bytes of the `Verify` data. An ML-DSA-44 signature is in
 //! the signature buffer at the slot after the nonce account when the verifier owns a 2,420-byte account
 //! there, and otherwise it is the last 2,420 bytes. The form keeps the address of the buffer.
 
 use core::fmt;
 
+use intents_owner_schemes::SignatureLocation;
 use intents_planner::{Budget, Instruction, Transaction};
 use intents_spec::Address;
 
@@ -23,9 +24,6 @@ use super::VectorWallet;
 
 /// The message account of `Verify` before `bind_message` sets it.
 pub const MESSAGE_PLACEHOLDER: Address = Address([255; 32]);
-const ED25519_SIGNATURE: usize = 64;
-pub const ML_DSA_44_SIGNATURE: usize = 2_420;
-const ED25519_KEY: usize = 32;
 const MESSAGE_ACCOUNT: usize = 1;
 /// The account of `Verify` after its nonce slot.
 const BUFFER_SLOT: usize = 4;
@@ -104,18 +102,17 @@ impl HeldSignature {
             return Err(ApprovalError::OtherWallet);
         }
 
-        if wallet.key.len() == ED25519_KEY {
-            return Ok(Self(Held::Inline { len: ED25519_SIGNATURE }));
-        }
+        let len = match wallet.scheme.signature() {
+            SignatureLocation::Inline(len) => return Ok(Self(Held::Inline { len })),
+            SignatureLocation::InlineOrBuffer(len) => len,
+        };
 
         let buffer = verify.accounts.get(BUFFER_SLOT).map(|meta| meta.address);
         match (buffer, slot) {
-            (Some(address), Some(account))
-                if account.owner == wallet.verifier && account.data.len() == ML_DSA_44_SIGNATURE =>
-            {
+            (Some(address), Some(account)) if account.owner == wallet.verifier && account.data.len() == len => {
                 Ok(Self(Held::Buffer { address, contents: account.data.to_vec() }))
             }
-            _ => Ok(Self(Held::Inline { len: ML_DSA_44_SIGNATURE })),
+            _ => Ok(Self(Held::Inline { len })),
         }
     }
 }
@@ -185,6 +182,7 @@ impl SignedVector {
 
 #[cfg(test)]
 mod tests {
+    use intents_owner_schemes::Scheme;
     use intents_planner::{AccountMeta, Instruction};
     use intents_spec::AccountRole;
     use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
@@ -195,8 +193,15 @@ mod tests {
     const VERIFIER: Address = Address([9; 32]);
     const VECTOR: Address = Address([1; 32]);
     const BUFFER: Address = Address([6; 32]);
-    const ED25519_OWNER: [u8; 32] = [8; 32];
-    const ML_DSA_44_OWNER: [u8; 1_312] = [8; 1_312];
+    const ML_DSA_44_SIGNATURE: usize = 2_420;
+
+    struct Owner {
+        scheme: Scheme,
+        key: &'static [u8],
+    }
+
+    const ED25519_OWNER: Owner = Owner { scheme: Scheme::Ed25519, key: &[8; 32] };
+    const ML_DSA_44_OWNER: Owner = Owner { scheme: Scheme::MlDsa44, key: &[8; 1_312] };
 
     fn meta(byte: u8) -> AccountMeta {
         AccountMeta { address: Address([byte; 32]), role: AccountRole::Readonly }
@@ -206,11 +211,12 @@ mod tests {
         Instruction { program, accounts: vec![meta(1), meta(2)], data }
     }
 
-    fn wallet(key: &[u8]) -> VectorWallet<'_> {
+    fn wallet(owner: &Owner) -> VectorWallet<'static> {
         VectorWallet {
             addresses: VectorAddresses { vector: VECTOR, system: Address([5; 32]) },
             verifier: VERIFIER,
-            key,
+            scheme: owner.scheme,
+            key: owner.key,
             tail: VectorIdentityTail { scope: VectorScope::Own, index: 0 },
             nonce: [3; 32],
         }
@@ -245,16 +251,16 @@ mod tests {
         ReviewedVector::of_unsigned(&unsigned(buffered)).unwrap()
     }
 
-    fn located(key: &[u8], transaction: &Transaction, slot: Option<SlotAccount<'_>>) -> HeldSignature {
-        HeldSignature::locate(&wallet(key), transaction, slot).unwrap()
+    fn located(owner: &Owner, transaction: &Transaction, slot: Option<SlotAccount<'_>>) -> HeldSignature {
+        HeldSignature::locate(&wallet(owner), transaction, slot).unwrap()
     }
 
     fn split(
-        key: &[u8],
+        owner: &Owner,
         transaction: &Transaction,
         slot: Option<SlotAccount<'_>>,
     ) -> Result<SignedVector, ApprovalError> {
-        SignedVector::split(transaction, &located(key, transaction, slot))
+        SignedVector::split(transaction, &located(owner, transaction, slot))
     }
 
     /// An account at slot 4 that the verifier owns, holding `data`.

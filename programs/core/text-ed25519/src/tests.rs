@@ -4,7 +4,7 @@
 use anchor_lang::Discriminator;
 use intents_spec::registry::{CHECK_DIRECT_V1, CHECK_RENDER_V1};
 use intents_vector_text::vector::{
-    IdentityBytes, NonceAccount, VectorHeader, ADVANCE, CLOSE, CLOSE_NONCE, IDENTITY_OFFSET, KEY_LEN_OFFSET, MIGRATE,
+    NonceAccount, StoredIdentity, VectorHeader, ADVANCE, CLOSE, CLOSE_NONCE, IDENTITY_OFFSET, KEY_LEN_OFFSET, MIGRATE,
     PASSTHROUGH, VECTOR_SEED, WITHDRAW,
 };
 use intents_vector_text::VECTOR_ID;
@@ -58,7 +58,7 @@ fn the_vector_layouts_read_as_the_signer_crate_reads_them() {
     assert_eq!((ours.nonce, ours.seed, ours.verifier), (theirs.nonce, theirs.seed, theirs.verifier));
     assert_eq!((ours.bump, ours.system_bump), (theirs.bump, theirs.system_bump));
     assert_eq!(
-        IdentityBytes::read(&data).map(|identity| identity.key),
+        StoredIdentity::read(&data).map(|identity| identity.key_and_tail),
         vector_interface::key_and_added(&data).map(|both| both.0)
     );
 

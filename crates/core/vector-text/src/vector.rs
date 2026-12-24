@@ -54,9 +54,9 @@ impl VectorHeader {
     /// key, so anyone who holds that key can create the address again after a `Close`.
     pub fn is_migrated(data: &[u8]) -> Result<bool, ProgramError> {
         let header = Self::read(data)?;
-        let identity = IdentityBytes::read(data).ok_or(ProgramError::InvalidAccountData)?;
+        let identity = StoredIdentity::read(data).ok_or(ProgramError::InvalidAccountData)?;
 
-        Ok(solana_sha256_hasher::hashv(&[header.verifier.as_ref(), identity.key]).to_bytes() != header.seed)
+        Ok(solana_sha256_hasher::hashv(&[header.verifier.as_ref(), identity.key_and_tail]).to_bytes() != header.seed)
     }
 
     /// The header of an account that `Initialize` completed.
@@ -70,19 +70,19 @@ impl VectorHeader {
     }
 }
 
-/// The identity of a Vector account: the key that `Initialize` stored, and what the verifier's
-/// `Expand` added after it.
-pub struct IdentityBytes<'a> {
-    pub key: &'a [u8],
+/// The identity of a Vector account: the bytes that `Initialize` stored, which are the owner's key and
+/// the scope tail, and what the verifier's `Expand` added after them.
+pub struct StoredIdentity<'a> {
+    pub key_and_tail: &'a [u8],
     pub added: &'a [u8],
 }
 
-impl<'a> IdentityBytes<'a> {
+impl<'a> StoredIdentity<'a> {
     pub fn read(data: &'a [u8]) -> Option<Self> {
-        let key_len = u16::from_le_bytes(*data.get(KEY_LEN_OFFSET..)?.first_chunk()?);
-        let (key, added) = data.get(IDENTITY_OFFSET..)?.split_at_checked(usize::from(key_len))?;
+        let stored_len = u16::from_le_bytes(*data.get(KEY_LEN_OFFSET..)?.first_chunk()?);
+        let (key_and_tail, added) = data.get(IDENTITY_OFFSET..)?.split_at_checked(usize::from(stored_len))?;
 
-        Some(Self { key, added })
+        Some(Self { key_and_tail, added })
     }
 }
 

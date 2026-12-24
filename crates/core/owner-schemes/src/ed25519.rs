@@ -3,12 +3,16 @@
 
 use solana_address::Address;
 
-use crate::SchemeError;
+use crate::{SchemeError, SignatureLocation};
 
+pub const KEY_LEN: usize = 32;
 pub const SIGNATURE_LEN: usize = 64;
+pub const SIGNATURE: SignatureLocation = SignatureLocation::Inline(SIGNATURE_LEN);
+/// The verifier's `Expand` adds nothing to an Ed25519 identity.
+pub const ADDED_LEN: usize = 0;
 
 /// `message` is the signed message in parts, which the check reads in order as one message.
-pub fn verify(key: &[u8; 32], message: &[&[u8]], signature: &[u8]) -> Result<(), SchemeError> {
+pub fn verify(key: &[u8; KEY_LEN], message: &[&[u8]], signature: &[u8]) -> Result<(), SchemeError> {
     let signature = <&[u8; SIGNATURE_LEN]>::try_from(signature).map_err(|_| SchemeError::WrongSignature)?;
 
     brine_ed25519::verify_strict(&Address::new_from_array(*key), signature, message)
@@ -55,5 +59,12 @@ mod tests {
 
         assert_eq!(verify(&KEY, &[&[0x72]], &SIGNATURE[..63]), Err(SchemeError::WrongSignature));
         assert_eq!(verify(&KEY, &[&[0x72]], &longer), Err(SchemeError::WrongSignature));
+    }
+
+    #[test]
+    fn the_host_scheme_runs_this_check() {
+        assert_eq!(crate::Scheme::Ed25519.verify(&KEY, &[0x72], &SIGNATURE), Ok(()));
+        assert_eq!(crate::Scheme::Ed25519.verify(&KEY, &[0x73], &SIGNATURE), Err(SchemeError::WrongSignature));
+        assert_eq!(crate::Scheme::Ed25519.verify(&KEY[..31], &[0x72], &SIGNATURE), Err(SchemeError::WrongKey));
     }
 }

@@ -121,6 +121,11 @@ fn the_public_key_verifies_what_the_owner_signed_and_nothing_else() {
     assert_eq!(verify_public_key(&owner.public_key, b"send one SOL", &signature), Ok(()));
     assert_eq!(verify_public_key(&owner.public_key, b"send two SOL", &signature), Err(SchemeError::WrongSignature));
     assert_eq!(verify_public_key(&owner.public_key[1..], b"send one SOL", &signature), Err(SchemeError::WrongKey));
+    assert_eq!(crate::Scheme::MlDsa44.verify(&owner.public_key, b"send one SOL", &signature), Ok(()));
+    assert_eq!(
+        crate::Scheme::MlDsa44.verify(&owner.public_key, b"send two SOL", &signature),
+        Err(SchemeError::WrongSignature)
+    );
 }
 
 /// The wallet signer of `packages/owner-keys` made these signatures with Noble.

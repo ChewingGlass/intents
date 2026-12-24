@@ -2,11 +2,11 @@
 //! generic over a `VerifierProgram`, which gives the program's address, cluster and scheme.
 //!
 //! Anchor ties the owner of an `#[account]` type to `crate::ID`, and an accounts struct cannot be
-//! generic. So `program!` stamps into the program the pause, and each accounts struct that holds
-//! the pause or names the cluster's Vector program.
+//! generic. So `program!` stamps into the program the pause, the signature buffer of a scheme that
+//! takes one, and each accounts struct that holds them or names the cluster's Vector program.
 
 use anchor_lang::prelude::*;
-use intents_vector_text::signature::SignatureLocation;
+use intents_owner_schemes::SignatureLocation;
 use intents_vector_text::{Cluster, Deployment};
 
 extern crate alloc;
@@ -19,6 +19,7 @@ mod intent;
 mod owner;
 mod program;
 mod registry;
+pub mod signature_buffer;
 pub mod state;
 
 pub use owner::verify_owner;
@@ -40,32 +41,31 @@ pub trait VerifierProgram: Sized {
 pub trait SignatureScheme {
     const KEY_LEN: usize;
     const SIGNATURE: SignatureLocation;
-    const ENVELOPES: Envelopes;
 
     type PublicKey: ?Sized;
 
-    /// The key of the identity `identity || scope || index || added`.
-    fn public_key<'a>(identity: &'a [u8], added: &'a [u8]) -> Result<&'a Self::PublicKey>;
+    /// The public key from the owner's `key` and what `Expand` added after the scope tail.
+    fn public_key<'a>(key: &'a [u8], added: &'a [u8]) -> Result<&'a Self::PublicKey>;
+
+    /// The key that a Solana off-chain message around the text must name as a signer. `None` means
+    /// that the owner signs only the text itself.
+    fn envelope_signer(_key: &Self::PublicKey) -> Option<&[u8; 32]> {
+        None
+    }
 
     /// Refuses a signature that `key` did not make over `message`, which is in pieces.
     fn verify(key: &Self::PublicKey, message: &[&[u8]], signature: &[u8]) -> Result<()>;
 
     /// Vector's `Expand`: returns the next piece of the identity after `added`, or nothing. By default
     /// `Expand` adds nothing, and accepts only a complete identity.
-    fn expand(identity: &[u8], added: &[u8]) -> Result<()> {
-        Self::public_key(identity, added).map(|_| ())
+    fn expand(key: &[u8], added: &[u8]) -> Result<()> {
+        Self::public_key(key, added).map(|_| ())
     }
-}
-
-/// What an owner may sign around the text.
-pub enum Envelopes {
-    TextOnly,
-    /// The text, or a Solana off-chain message that names the 32-byte identity key as a signer.
-    OffchainMessage,
 }
 
 #[doc(hidden)]
 pub mod __private {
     pub use intents_accounts::loader::LOADER;
+    pub use intents_owner_schemes::SignatureLocation;
     pub use intents_vector_text::Cluster;
 }

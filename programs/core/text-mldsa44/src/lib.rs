@@ -6,20 +6,19 @@
 
 use anchor_lang::prelude::*;
 
-pub mod instructions;
 mod scheme;
 
 extern crate alloc;
 
-pub use instructions::*;
-pub use scheme::PREPARED_KEY_PADDING;
+pub use intents_owner_schemes::ml_dsa_44::PREPARED_KEY_PADDING;
 pub use text_verifier::error;
 pub use text_verifier::instructions::InitializePauseArgs;
+pub use text_verifier::signature_buffer::WriteSignatureBufferArgs;
 
 // The address on every cluster, which `devnet/programs.json` names and ship checks.
 declare_id!("AQyBAuaRS9XeuedCB4Eqj7ZJVij3sM58RFwow5boKUTa");
 
-text_verifier::program!(scheme::MlDsa44Text);
+text_verifier::program!(scheme::MlDsa44Text, signature_buffer);
 
 /// Each discriminator is one byte. Vector calls `Verify` with the tag 0 and `Expand` with no data,
 /// which the entrypoint of `text_verifier::program!` takes before this dispatch.
@@ -28,13 +27,11 @@ pub mod text_mldsa44 {
     use super::*;
 
     #[discrim = 0]
-    #[access_control(text_verifier::instructions::require_top_level())]
     pub fn verify(ctx: &mut Context<Verify>) -> Result<()> {
         vector::verify(ctx)
     }
 
     #[discrim = 0x80]
-    #[access_control(args.check())]
     pub fn initialize_pause(ctx: &mut Context<InitializePause>, args: InitializePauseArgs) -> Result<()> {
         pause::initialize_pause(ctx, args)
     }
@@ -50,20 +47,18 @@ pub mod text_mldsa44 {
     }
 
     #[discrim = 0x83]
-    #[access_control(state::require_key(&authority))]
     pub fn set_pause_authority(ctx: &mut Context<SetPauseAuthority>, authority: Address) -> Result<()> {
         pause::set_pause_authority(ctx, authority)
     }
 
     #[discrim = 0x84]
-    #[access_control(state::require_key(&admin))]
     pub fn set_pause_admin(ctx: &mut Context<SetPauseAdmin>, admin: Address) -> Result<()> {
         pause::set_pause_admin(ctx, admin)
     }
 
     #[discrim = 0x85]
     pub fn open_signature_buffer(ctx: &mut Context<OpenSignatureBuffer>) -> Result<()> {
-        instructions::open_signature_buffer(ctx)
+        signature_buffer::open_signature_buffer(ctx)
     }
 
     #[discrim = 0x86]
@@ -71,12 +66,12 @@ pub mod text_mldsa44 {
         ctx: &mut Context<WriteSignatureBuffer>,
         args: WriteSignatureBufferArgs<'_>,
     ) -> Result<()> {
-        instructions::write_signature_buffer(ctx, args)
+        signature_buffer::write_signature_buffer(ctx, args)
     }
 
     #[discrim = 0x87]
     pub fn close_signature_buffer(ctx: &mut Context<CloseSignatureBuffer>) -> Result<()> {
-        instructions::close_signature_buffer(ctx)
+        signature_buffer::close_signature_buffer(ctx)
     }
 }
 

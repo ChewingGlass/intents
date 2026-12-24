@@ -50,29 +50,17 @@ impl VerifyRequestV2 {
     }
 }
 
-/// The form of the message that the owner signs around the text, such as a Solana off-chain
-/// message. Each signature scheme reads its own form.
-#[derive(Clone, Copy)]
-pub struct Envelope<'a>(&'a [u8]);
-
-impl<'a> Envelope<'a> {
-    /// The text alone, with no message around it.
-    pub const NONE: Envelope<'static> = Envelope(&[]);
-
-    pub fn bytes(self) -> &'a [u8] {
-        self.0
-    }
-}
-
 /// The data of `Verify` before the signature is split from the slices.
 pub struct VerifyData<'a> {
     head: VerifyRequestV2,
-    envelope: Envelope<'a>,
+    envelope: &'a [u8],
     after_envelope: &'a [u8],
 }
 
 pub struct VerifyArgs<'a> {
-    pub envelope: Envelope<'a>,
+    /// The wire of the message that the owner signs around the text, unread. An empty envelope is
+    /// the text alone.
+    pub envelope: &'a [u8],
     pub request: Request<'a>,
     pub signature: &'a [u8],
 }
@@ -105,7 +93,7 @@ impl<'a> VerifyData<'a> {
         let head = *bytemuck::checked::try_from_bytes::<VerifyRequestV2>(head).map_err(|_| bad.clone())?;
         let (envelope, after_envelope) = rest.split_at_checked(head.lengths().envelope).ok_or(bad)?;
 
-        Ok(Self { head, envelope: Envelope(envelope), after_envelope })
+        Ok(Self { head, envelope, after_envelope })
     }
 
     /// The arguments, with the signature of `signature_len` bytes at the end of the data. The text
@@ -200,7 +188,7 @@ mod tests {
             panic!("a direct request is an intent");
         };
 
-        assert_eq!((envelope.bytes(), intent.text, signature), (&[7][..], &b"ab"[..], &SIGNATURE[..]));
+        assert_eq!((envelope, intent.text, signature), (&[7][..], &b"ab"[..], &SIGNATURE[..]));
         assert!(matches!(intent.check, IntentCheck::Direct([1, 2, 3])));
 
         let relayed = data(

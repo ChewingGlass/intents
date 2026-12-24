@@ -9,12 +9,9 @@ pub use verify::*;
 use anchor_lang::prelude::*;
 use intents_vector_text::transaction::Transaction;
 
-/// `Verify` reads the transaction around it, so it refuses a CPI.
 #[inline]
-pub fn require_top_level() -> Result<()> {
-    require!(solana_instruction::syscalls::get_stack_height() == 1, ProgramError::InvalidInstructionData);
-
-    Ok(())
+pub fn is_top_level() -> bool {
+    solana_instruction::syscalls::get_stack_height() == 1
 }
 
 /// The data of the running top-level instruction after its tag. Vector reads `Verify` from the
