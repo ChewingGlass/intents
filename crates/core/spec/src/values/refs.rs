@@ -4,7 +4,7 @@ use crate::wire::{
     Accounts, Addresses, ImplementationAddresses, ImplementationInputs, ImplementationLiterals, Index, Inputs,
     Literals, Outputs, Zero, Zero1,
 };
-use crate::SpecError;
+use crate::{InputOrOutput, SpecError};
 
 /// The payer that a `ValueRef::Payer` names.
 #[repr(u8)]
@@ -115,6 +115,25 @@ impl ValueRef {
         let Self::Literal(literal) = *self else { return None };
 
         Some(literal)
+    }
+
+    /// The input or the output of the interface that the value names, or `None` when it names
+    /// neither.
+    pub fn input_or_output(&self) -> Option<InputOrOutput> {
+        match *self {
+            Self::Input(input) => Some(InputOrOutput::Input(input)),
+            Self::Output(output) => Some(InputOrOutput::Output(output)),
+            Self::None(_)
+            | Self::Payer(_)
+            | Self::Account(_)
+            | Self::Address(_)
+            | Self::ImplementationAddress(_)
+            | Self::Literal(_)
+            | Self::ImplementationLiteral(_)
+            | Self::Bumps(_)
+            | Self::ImplementationInput(_)
+            | Self::NestedCall(_) => None,
+        }
     }
 
     /// The input table that the value names, or `None` when it names no input.
@@ -242,6 +261,17 @@ mod tests {
         for (value, code) in codes {
             assert_eq!(Checked::<ValueRef, 2>::new(value).to_bytes(), [code, 0]);
         }
+    }
+
+    #[test]
+    fn only_an_input_or_an_output_narrows_to_one() {
+        let narrowed = [ValueRef::Input(Index::new(2)), ValueRef::Output(Index::new(1)), ValueRef::BUMPS]
+            .map(|value| value.input_or_output());
+
+        assert_eq!(
+            narrowed,
+            [Some(InputOrOutput::Input(Index::new(2))), Some(InputOrOutput::Output(Index::new(1))), None]
+        );
     }
 
     #[test]

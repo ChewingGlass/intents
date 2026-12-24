@@ -1,4 +1,3 @@
-#[cfg(not(target_os = "solana"))]
 use super::entries::InputOrOutput;
 use super::InterfaceDoc;
 use crate::template::Template;
@@ -7,7 +6,7 @@ use crate::wire::DocumentIdV1;
 #[cfg(not(target_os = "solana"))]
 use crate::wire::Inputs;
 use crate::wire::{Index, Outputs};
-use crate::{Address, BaseType, SpecError, Text, ValueRef};
+use crate::{Address, BaseType, SpecError, Text, ValueRef, ValueType};
 
 /// What places the decimal point of an `amount` display: the decimals of a `mint` value, or a `u8`
 /// value that holds them. A mint that the intent creates has no decimals to read yet.
@@ -16,6 +15,15 @@ pub enum AmountUnit {
     None,
     Mint(ValueRef),
     Decimals(ValueRef),
+}
+
+/// What an interface declares for one of its inputs or outputs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Declared {
+    pub value_type: ValueType,
+    /// The unit of an amount display, or `ValueRef::None` for a plain one.
+    pub amount_mint: ValueRef,
+    pub optional: bool,
 }
 
 /// An interface document that `parse` validated, borrowed from its bytes.
@@ -72,6 +80,29 @@ impl<'a> Interface<'a> {
         core::str::from_utf8(self.text(entry.kind)?).map(Some).map_err(|_| SpecError::BadCode)
     }
 
+    pub fn declared(&self, of: InputOrOutput) -> Result<Declared, SpecError> {
+        match of {
+            InputOrOutput::Input(input) => {
+                let input = self.entry(input)?;
+
+                Ok(Declared {
+                    value_type: input.value_type()?,
+                    amount_mint: input.amount_mint()?,
+                    optional: input.optional(),
+                })
+            }
+            InputOrOutput::Output(output) => {
+                let output = self.entry(output)?;
+
+                Ok(Declared {
+                    value_type: output.value_type()?,
+                    amount_mint: output.amount_mint()?,
+                    optional: output.optional(),
+                })
+            }
+        }
+    }
+
     /// The mint of output `index`'s `amount` display, or `ValueRef::None` when it has none.
     pub fn output_amount_mint(&self, index: Index<Outputs>) -> Result<ValueRef, SpecError> {
         self.entry(index)?.amount_mint()
@@ -80,24 +111,18 @@ impl<'a> Interface<'a> {
     /// The unit of an `amount` display, by the type of the input or output that it names. A display
     /// can name a mint by its address, such as SOL's.
     pub fn amount_unit(&self, display: ValueRef) -> Result<AmountUnit, SpecError> {
-        let named_type = match display {
-            ValueRef::None(_) => return Ok(AmountUnit::None),
-            ValueRef::Address(address) => {
-                self.entry(address)?;
+        if display.is_none() {
+            return Ok(AmountUnit::None);
+        }
 
-                return Ok(AmountUnit::Mint(display));
-            }
-            ValueRef::Input(input) => self.entry(input)?.value_type()?,
-            ValueRef::Output(output) => self.entry(output)?.value_type()?,
-            ValueRef::Payer(_)
-            | ValueRef::Account(_)
-            | ValueRef::Literal(_)
-            | ValueRef::ImplementationAddress(_)
-            | ValueRef::ImplementationLiteral(_)
-            | ValueRef::Bumps(_)
-            | ValueRef::ImplementationInput(_)
-            | ValueRef::NestedCall(_) => return Err(SpecError::BadIndex),
-        };
+        if let ValueRef::Address(address) = display {
+            self.entry(address)?;
+
+            return Ok(AmountUnit::Mint(display));
+        }
+
+        let named = display.input_or_output().ok_or(SpecError::BadIndex)?;
+        let named_type = self.declared(named)?.value_type;
 
         match (named_type.base, named_type.array) {
             (BaseType::Mint, false) => Ok(AmountUnit::Mint(display)),

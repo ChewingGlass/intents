@@ -127,12 +127,7 @@ impl<'a> Interface<'a> {
     /// A default names an input of this interface, or a literal.
     #[cfg(not(target_os = "solana"))]
     fn check_bound_value(&self, counts: Counts, value: ValueRef) -> Result<(), SpecError> {
-        counts.check_value(value)?;
-
-        match Place::InputBound.allows(value) {
-            true => Ok(()),
-            false => Err(SpecError::BadIndex),
-        }
+        counts.check_at(Place::InputBound, value)
     }
 
     /// A signer takes only a fresh key, and only a signer takes one, because a client signs only

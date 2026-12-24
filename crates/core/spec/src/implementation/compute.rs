@@ -269,10 +269,7 @@ fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(),
     node.children().into_iter().flatten().try_for_each(|child| check_index(child, position))?;
 
     match *node {
-        ComputeNode::Value { value, .. } => match Place::ComputeValue.allows(value) {
-            true => counts.check_value(value),
-            false => Err(SpecError::BadIndex),
-        },
+        ComputeNode::Value { value, .. } => counts.check_at(Place::ComputeValue, value),
         ComputeNode::Field { account, owner, value_type, .. } => {
             check_index(account, counts.accounts)?;
             check_index(owner, counts.implementation_addresses)?;

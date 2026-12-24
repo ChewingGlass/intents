@@ -145,13 +145,7 @@ pub fn key_fits_after_tag(offset: u16, tag_len: usize) -> bool {
 }
 
 pub(super) fn check_program(counts: Counts, program: Checked<ValueRef, 2>) -> Result<(), SpecError> {
-    let program = program.get()?;
-
-    if !Place::Program.allows(program) {
-        return Err(SpecError::BadIndex);
-    }
-
-    counts.check_value(program)
+    counts.check_at(Place::Program, program.get()?)
 }
 
 pub(super) fn check_len(bytes: &[u8], max: usize) -> Result<(), SpecError> {

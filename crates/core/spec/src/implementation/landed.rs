@@ -71,10 +71,7 @@ fn check_binding(counts: Counts, binding: &LandedV1) -> Result<(), SpecError> {
         LandedSource::Increase { owner, mint, .. } | LandedSource::Decrease { owner, mint, .. } => (owner, mint),
     };
 
-    [owner, mint].into_iter().try_for_each(|value| match Place::Balance.allows(value) {
-        true => counts.check_value(value),
-        false => Err(SpecError::BadIndex),
-    })
+    [owner, mint].into_iter().try_for_each(|value| counts.check_at(Place::Balance, value))
 }
 
 /// Whether two bindings give the same landed output.

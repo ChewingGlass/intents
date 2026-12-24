@@ -1,6 +1,6 @@
 //! Checks that a `ValueRef` names an entry that exists.
 
-use crate::{SpecError, ValueRef};
+use crate::{Place, SpecError, ValueRef};
 
 /// The table lengths that bound a `ValueRef`. An interface has no accounts. An implementation's
 /// input and output counts are those of the interface version that it implements.
@@ -42,6 +42,16 @@ impl Counts {
         }
 
         Ok(())
+    }
+}
+
+impl Counts {
+    /// Fails unless `place` allows `value`, and `value` names an entry that exists.
+    pub(crate) fn check_at(self, place: Place, value: ValueRef) -> Result<(), SpecError> {
+        match place.allows(value) {
+            true => self.check_value(value),
+            false => Err(SpecError::BadIndex),
+        }
     }
 }
 

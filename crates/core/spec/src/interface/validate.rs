@@ -2,7 +2,7 @@
 //! puts each inside the document, and `check_limits` bounds its count. `hints.rs` checks what they
 //! hold, off chain.
 
-use super::entries::{Display, InputV1, LandedOutputV1, OutputV1};
+use super::entries::{Display, InputOrOutput, InputV1, LandedOutputV1, OutputV1};
 use super::view::{AmountUnit, Interface};
 use crate::values::counts::Counts;
 use crate::values::post_condition::check_post_condition;
@@ -202,20 +202,7 @@ impl<'a> Interface<'a> {
 
     /// The `amount` display of the input or output that `value` names.
     fn display_of(&self, value: ValueRef) -> Result<ValueRef, SpecError> {
-        match value {
-            ValueRef::Input(input) => self.entry(input)?.amount_mint(),
-            ValueRef::Output(output) => self.entry(output)?.amount_mint(),
-            ValueRef::None(_)
-            | ValueRef::Payer(_)
-            | ValueRef::Account(_)
-            | ValueRef::Address(_)
-            | ValueRef::ImplementationAddress(_)
-            | ValueRef::Literal(_)
-            | ValueRef::ImplementationLiteral(_)
-            | ValueRef::Bumps(_)
-            | ValueRef::ImplementationInput(_)
-            | ValueRef::NestedCall(_) => Err(SpecError::BadIndex),
-        }
+        Ok(self.declared(value.input_or_output().ok_or(SpecError::BadIndex)?)?.amount_mint)
     }
 
     /// An intent output is one intent or a list of them. A read's `intent` output holds one stated
@@ -237,19 +224,11 @@ impl<'a> Interface<'a> {
 
     /// An optional output can be absent, so no check or display can take its value.
     fn check_not_optional_output(&self, value: ValueRef) -> Result<(), SpecError> {
-        let optional = match value {
-            ValueRef::Output(output) => self.outputs()?.get(usize::from(output)).is_some_and(OutputV1::optional),
-            ValueRef::None(_)
-            | ValueRef::Input(_)
-            | ValueRef::Payer(_)
-            | ValueRef::Account(_)
-            | ValueRef::Address(_)
-            | ValueRef::ImplementationAddress(_)
-            | ValueRef::Literal(_)
-            | ValueRef::ImplementationLiteral(_)
-            | ValueRef::Bumps(_)
-            | ValueRef::ImplementationInput(_)
-            | ValueRef::NestedCall(_) => false,
+        let optional = match value.input_or_output() {
+            Some(InputOrOutput::Output(output)) => {
+                self.outputs()?.get(usize::from(output)).is_some_and(OutputV1::optional)
+            }
+            Some(InputOrOutput::Input(_)) | None => false,
         };
 
         match optional {

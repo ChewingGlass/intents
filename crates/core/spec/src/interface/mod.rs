@@ -37,7 +37,7 @@ pub use output_intents::OutputIntentSourceV1;
 #[cfg(not(target_os = "solana"))]
 pub use rank::{bound_rank, rank_faults, RankFault, RankFinding, RankedInput};
 pub use sources::{InputSource, InterfaceReadV1, ReadInputV1, SourcedInputV1};
-pub use view::{AmountUnit, Interface};
+pub use view::{AmountUnit, Declared, Interface};
 
 /// An interface: the inputs, the outputs, the display, and the postconditions of an intent. This
 /// struct is the fixed part as it is stored. `layout.txt` beside it lists each field's offset and
