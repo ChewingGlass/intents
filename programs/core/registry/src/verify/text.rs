@@ -14,7 +14,7 @@ use intents_render::{
 };
 use intents_spec::registry::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
 use intents_spec::Address as SpecAddress;
-use intents_spec::{MessageAge, MessageWindow};
+use intents_spec::{MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
 
 use crate::error::RegistryError;
 use crate::intent_args::LabelHints;
@@ -96,8 +96,9 @@ impl RenderedStep {
 /// `maximum`.
 pub(super) fn window(issued_at: u64, expires_at: u64, maximum: MessageAge) -> Result<MessageWindow> {
     let now = u64::try_from(Clock::get()?.unix_timestamp).map_err(|_| RegistryError::IntentExpired)?;
+    let stated = StatedTimes { issued_at: UnixSeconds(issued_at), expires_at: UnixSeconds(expires_at) };
 
-    Ok(MessageWindow::new(issued_at, expires_at, now, maximum).map_err(|_| RegistryError::IntentExpired)?)
+    Ok(MessageWindow::new(stated, Now(UnixSeconds(now)), maximum).map_err(|_| RegistryError::IntentExpired)?)
 }
 
 /// Fails unless `signed` is the bundle text of `steps`, byte for byte.

@@ -84,7 +84,9 @@ pub use interface::{
 pub use interface::{check_minor_successor, AmountUnit, CompatError, InputSource, Interface, Rank};
 #[cfg(not(target_os = "solana"))]
 pub use message_window::CLOCK_SKEW_SECONDS;
-pub use message_window::{MessageAge, MessageWindow, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS};
+pub use message_window::{
+    MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS,
+};
 pub use publish::PublishError;
 pub use registry::{is_id_part, version_seeds, EXECUTE, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 pub use template::{Placeholder, Template, TemplatePart};

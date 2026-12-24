@@ -67,7 +67,7 @@ mod tests {
     use alloc::format;
     use alloc::vec::Vec;
 
-    use intents_spec::{MessageAge, MessageWindow};
+    use intents_spec::{MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
     use proptest::prelude::*;
 
     use super::*;
@@ -82,7 +82,13 @@ mod tests {
 
     #[test]
     fn one_step_is_the_unpaid_single_intent_text() {
-        let window = MessageWindow::new(100, 160, 120, MessageAge::DEFAULT).unwrap().text();
+        let window = MessageWindow::new(
+            StatedTimes { issued_at: UnixSeconds(100), expires_at: UnixSeconds(160) },
+            Now(UnixSeconds(120)),
+            MessageAge::DEFAULT,
+        )
+        .unwrap()
+        .text();
         let part = "org/transfer@1.0.0\n\ntransfer 1 SOL to Bob";
         let no_rent = String::new();
         let unpaid_single_intent_text = [part, "\n\n", &no_rent, &window].concat();

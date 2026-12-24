@@ -16,7 +16,7 @@ use intents_planner::{
 use intents_registry_client::labels_address;
 use intents_render::{bundle_text, printed_text, RelayLine, RentLine, StepText};
 use intents_spec::chain::cluster::Cluster;
-use intents_spec::{registry::scope::Scope, Address, REGISTRY_PROGRAM};
+use intents_spec::{registry::scope::Scope, Address, Now, StatedTimes, UnixSeconds, REGISTRY_PROGRAM};
 use intents_vector_text::{vector_message_suffix, MessageAge, MessageWindow};
 use serde_json::{json, Value};
 
@@ -304,9 +304,12 @@ impl VectorReview<'_> {
     fn finish(&self, steps: &[ReviewedStep]) -> Result<Review, String> {
         let system = self.wallet.addresses.system;
         let operation = &self.operation;
-        let window =
-            MessageWindow::new(operation.issued_at, operation.expires_at, self.now()?, self.policy.maximum_age)
-                .map_err(|_| "the validity window is outside the wallet's message lifetime".to_owned())?;
+        let window = MessageWindow::new(
+            StatedTimes { issued_at: UnixSeconds(operation.issued_at), expires_at: UnixSeconds(operation.expires_at) },
+            Now(UnixSeconds(self.now()?)),
+            self.policy.maximum_age,
+        )
+        .map_err(|_| "the validity window is outside the wallet's message lifetime".to_owned())?;
         let label = operation.steps.first().and_then(|step| step.hinted_label(&self.accounts(), &system));
         let rent_payer = (operation.rent_payer == system)
             .then(|| label.map_or_else(|| base58(&system), |label| printed_text(&label)));

@@ -15,7 +15,7 @@ use intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction, Plan}
 use intents_program_testing::{definitions, prepare};
 use intents_render::{bundle_text, RelayLine, StepText};
 use intents_spec::registry::checks::{check_render_data, BundleForm};
-use intents_spec::{AccountRole, MessageAge, MessageWindow};
+use intents_spec::{AccountRole, MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
 use registry::RegistryError;
 
 use crate::client::system_program;
@@ -75,7 +75,11 @@ impl Rendered {
         let steps: Vec<StepText<'_>> = parts.iter().map(|part| StepText { part, rent: None }).collect();
         let fee_payer = spec_address(&self.setup.fee_payer.pubkey());
         let relay = terms.relay_fee.map(|lamports| RelayLine { lamports, recipient: &fee_payer });
-        let window = MessageWindow::new(terms.issued_at, terms.expires_at.unwrap(), now(), MessageAge::DEFAULT);
+        let window = MessageWindow::new(
+            StatedTimes { issued_at: UnixSeconds(terms.issued_at), expires_at: UnixSeconds(terms.expires_at.unwrap()) },
+            Now(UnixSeconds(now())),
+            MessageAge::DEFAULT,
+        );
 
         bundle_text(&spec_address(&self.setup.from.pubkey()), &steps, relay, &window.unwrap().text()).unwrap()
     }

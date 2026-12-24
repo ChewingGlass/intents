@@ -13,7 +13,7 @@ use intents_planner::{
 use intents_program_testing::{fetch, prepare_request, Documents};
 use intents_render::{bundle_text, StepText};
 use intents_spec::registry::checks::BundleForm;
-use intents_spec::{AccountRole, Index, Intent, MessageAge, MessageWindow};
+use intents_spec::{AccountRole, Index, Intent, MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
 use solana_clock::Clock;
 
 use crate::chained_flows::{
@@ -152,7 +152,12 @@ fn a_chain_goes_from_json_to_bytes_to_text_without_its_estimate() {
     assert_eq!(landed_parts(&wallets, &execute), parts);
     let steps = parts.each_ref().map(|part| StepText { part, rent: None });
     let now = now(&wallets);
-    let window = MessageWindow::new(now, now + 60, now, MessageAge::DEFAULT).unwrap();
+    let window = MessageWindow::new(
+        StatedTimes { issued_at: UnixSeconds(now), expires_at: UnixSeconds(now + 60) },
+        Now(UnixSeconds(now)),
+        MessageAge::DEFAULT,
+    )
+    .unwrap();
     let owner = wallets.owner.pubkey();
     let text = bundle_text(&spec_address(&owner), &steps, None, &window.text()).unwrap();
     let calls = [&execute].into_iter();

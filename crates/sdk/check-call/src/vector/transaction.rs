@@ -20,7 +20,7 @@ use intents_spec::chain::cluster::Cluster;
 use intents_spec::invocation::direct_args::DirectArgsView;
 use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
 use intents_spec::wire::PodU16;
-use intents_spec::{AccountRole, Address, EXECUTE, REGISTRY_PROGRAM};
+use intents_spec::{AccountRole, Address, Now, StatedTimes, UnixSeconds, EXECUTE, REGISTRY_PROGRAM};
 use intents_vector_text::{vector_cancel_message, vector_message_suffix, MessageAge, MessageWindow};
 
 use super::instructions::{advance, passthrough, read, transfer, VerifyRequest, SYSVAR};
@@ -408,8 +408,12 @@ impl<'b> Build<'b> {
         authority: Address,
     ) -> Result<String, CallError> {
         let terms = self.terms;
-        let window = MessageWindow::new(terms.issued_at, expires_at, terms.now, terms.maximum_age)
-            .map_err(|_| "the validity window is outside the wallet's message lifetime")?;
+        let window = MessageWindow::new(
+            StatedTimes { issued_at: UnixSeconds(terms.issued_at), expires_at: UnixSeconds(expires_at) },
+            Now(UnixSeconds(terms.now)),
+            terms.maximum_age,
+        )
+        .map_err(|_| "the validity window is outside the wallet's message lifetime")?;
         let relay = terms.relay_fee.map(|fee| RelayLine { lamports: fee.get(), recipient: &fee_payer });
 
         bundle_text(&authority, steps, relay, &window.text()).map_err(|error| crate::text(error).into())

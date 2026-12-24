@@ -39,15 +39,33 @@ impl TryFrom<u32> for MessageAge {
     }
 }
 
+/// Seconds since the Unix epoch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct UnixSeconds(pub u64);
+
+/// The time that a reader of the Clock found, such as the registry at `Clock::get`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Now(pub UnixSeconds);
+
+/// The times that a signed text states.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StatedTimes {
+    pub issued_at: UnixSeconds,
+    pub expires_at: UnixSeconds,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MessageWindow {
-    issued_at: u64,
-    expires_at: u64,
+    issued_at: UnixSeconds,
+    expires_at: UnixSeconds,
 }
 
 impl MessageWindow {
-    pub fn new(issued_at: u64, expires_at: u64, now: u64, maximum: MessageAge) -> Result<Self, SpecError> {
-        let age = expires_at.checked_sub(issued_at).ok_or(SpecError::OutOfBounds)?;
+    pub fn new(stated: StatedTimes, now: Now, maximum: MessageAge) -> Result<Self, SpecError> {
+        let StatedTimes { issued_at, expires_at } = stated;
+        let Now(now) = now;
+        let age = expires_at.0.checked_sub(issued_at.0).ok_or(SpecError::OutOfBounds)?;
+
         if issued_at > now || now >= expires_at || age == 0 || age > u64::from(maximum.seconds()) {
             return Err(SpecError::OutOfBounds);
         }
@@ -55,11 +73,11 @@ impl MessageWindow {
         Ok(Self { issued_at, expires_at })
     }
 
-    pub fn issued_at(self) -> u64 {
+    pub fn issued_at(self) -> UnixSeconds {
         self.issued_at
     }
 
-    pub fn expires_at(self) -> u64 {
+    pub fn expires_at(self) -> UnixSeconds {
         self.expires_at
     }
 
@@ -67,7 +85,7 @@ impl MessageWindow {
     /// text omits the start, because the start is `CLOCK_SKEW_SECONDS` before the Clock. The
     /// verifier still refuses a text before its start.
     pub fn text(self) -> String {
-        let (from, to) = (DateTime::of(self.issued_at), DateTime::of(self.expires_at));
+        let (from, to) = (DateTime::of(self.issued_at.0), DateTime::of(self.expires_at.0));
 
         match from.date == to.date {
             true => ["Valid: until ", &to.time, " UTC"].concat(),
@@ -95,32 +113,38 @@ impl DateTime {
 mod tests {
     use super::*;
 
+    fn window(issued_at: u64, expires_at: u64, now: u64, maximum: MessageAge) -> Result<MessageWindow, SpecError> {
+        let stated = StatedTimes { issued_at: UnixSeconds(issued_at), expires_at: UnixSeconds(expires_at) };
+
+        MessageWindow::new(stated, Now(UnixSeconds(now)), maximum)
+    }
+
     #[test]
     fn default_and_configured_windows_have_exact_bounds() {
         assert_eq!(MessageAge::DEFAULT.seconds(), 300);
         assert!(MessageAge::try_from(0).is_err());
         assert!(MessageAge::try_from(SHORTEST_MAXIMUM_SECONDS - 1).is_err());
         assert!(MessageAge::try_from(LONGEST_MAXIMUM_SECONDS + 1).is_err());
-        assert!(MessageWindow::new(100, 400, 100, MessageAge::DEFAULT).is_ok());
-        assert!(MessageWindow::new(100, 401, 100, MessageAge::DEFAULT).is_err());
-        assert!(MessageWindow::new(100, 400, 99, MessageAge::DEFAULT).is_err());
-        assert!(MessageWindow::new(100, 400, 400, MessageAge::DEFAULT).is_err());
-        assert!(MessageWindow::new(100, 100, 100, MessageAge::DEFAULT).is_err());
-        assert!(MessageWindow::new(101, 100, 100, MessageAge::DEFAULT).is_err());
+        assert!(window(100, 400, 100, MessageAge::DEFAULT).is_ok());
+        assert!(window(100, 401, 100, MessageAge::DEFAULT).is_err());
+        assert!(window(100, 400, 99, MessageAge::DEFAULT).is_err());
+        assert!(window(100, 400, 400, MessageAge::DEFAULT).is_err());
+        assert!(window(100, 100, 100, MessageAge::DEFAULT).is_err());
+        assert!(window(101, 100, 100, MessageAge::DEFAULT).is_err());
         let day = MessageAge::try_from(86_400).unwrap();
-        assert!(MessageWindow::new(100, 86_500, 1000, day).is_ok());
+        assert!(window(100, 86_500, 1000, day).is_ok());
     }
 
     #[test]
     fn a_window_across_midnight_names_both_dates() {
-        let window = MessageWindow::new(1_796_428_700, 1_796_428_900, 1_796_428_700, MessageAge::DEFAULT).unwrap();
+        let window = window(1_796_428_700, 1_796_428_900, 1_796_428_700, MessageAge::DEFAULT).unwrap();
 
         assert_eq!(window.text(), "Valid: until 2026-12-05 00:01:40 UTC");
     }
 
     #[test]
     fn a_window_within_one_day_names_only_the_end_time() {
-        let window = MessageWindow::new(1_796_428_000, 1_796_428_120, 1_796_428_030, MessageAge::DEFAULT).unwrap();
+        let window = window(1_796_428_000, 1_796_428_120, 1_796_428_030, MessageAge::DEFAULT).unwrap();
 
         assert_eq!(window.text(), "Valid: until 23:48:40 UTC");
     }

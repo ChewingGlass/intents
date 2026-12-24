@@ -16,7 +16,7 @@ use intents_program_testing::{definitions, prepare};
 use intents_render::{bundle_text, RelayLine, StepText};
 use intents_spec::registry::checks::check_direct_data;
 use intents_spec::registry::scope::{GuardTarget, ScopeGuardsV2, ScopeHeader, SCOPE_GUARDS_VERSION};
-use intents_spec::{AccountRole, MessageAge, MessageWindow};
+use intents_spec::{AccountRole, MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
 use registry::intent_args::ChainedInput;
 use registry::RegistryError;
 
@@ -111,7 +111,13 @@ impl Direct {
         let part = prepare(&self.setup.svm, &documents).unwrap().intents[0].text.clone();
         let fee_payer = spec_address(&self.setup.fee_payer.pubkey());
         let relay = relay_fee.map(|lamports| RelayLine { lamports, recipient: &fee_payer });
-        let window = MessageWindow::new(now(), now() + 60, now(), MessageAge::DEFAULT).unwrap().text();
+        let window = MessageWindow::new(
+            StatedTimes { issued_at: UnixSeconds(now()), expires_at: UnixSeconds(now() + 60) },
+            Now(UnixSeconds(now())),
+            MessageAge::DEFAULT,
+        )
+        .unwrap()
+        .text();
         let steps = [StepText { part: &part, rent: None }];
 
         bundle_text(&spec_address(&self.principal.pubkey()), &steps, relay, &window).unwrap()
