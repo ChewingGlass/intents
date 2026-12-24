@@ -11,7 +11,6 @@ const calls = vi.hoisted(() => ({
 vi.mock("@/devnet/rpc", () => ({ lamports: calls.lamports, sleep: vi.fn() }));
 vi.mock("@/devnet/vector", () => ({ createWallet: calls.createWallet }));
 vi.mock("@/devnet/transfer", () => ({ sendCompiledFromWallet: calls.sendCompiledFromWallet }));
-vi.mock("@/devnet/wallet-records", () => ({ recordWallet: vi.fn() }));
 
 const owner = {
   address: "owner",

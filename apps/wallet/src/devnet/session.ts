@@ -2,7 +2,11 @@
 // The owner's text verifier checks each signed text, Kora pays each network fee, and the vault pays
 // the relay's fee and the rent of what a text creates, so setup puts a little SOL in the vault.
 
-import { startsAutomatically } from "@intents/client/vector-confirmed-wallet";
+import {
+  recordedWallets,
+  recordWallet,
+  startsAutomatically,
+} from "@intents/client/vector-confirmed-wallet";
 import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
 import { describeUnknown, fail } from "@/devnet/errors";
 import type { Owner, OwnerSigner } from "@/devnet/owner";
@@ -18,12 +22,7 @@ import {
   unusedScopeIndex,
   type VectorWallet,
 } from "@/devnet/vector";
-import {
-  lastActiveWallet,
-  recordedWallets,
-  recordWallet,
-  rememberActiveWallet,
-} from "@/devnet/wallet-records";
+import { lastActiveWallet, rememberActiveWallet } from "@/devnet/wallet-records";
 
 export interface Session {
   owner: Owner;

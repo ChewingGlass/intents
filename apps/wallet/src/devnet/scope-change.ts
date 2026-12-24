@@ -4,6 +4,7 @@
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
 import type { PageAccount } from "@intents/client/page-account";
+import { persisted } from "@intents/client/persisted";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 
@@ -94,27 +95,19 @@ export function usePendingChange(scope: ScopeView): PendingChange | null | undef
 }
 
 const Remembered = z.object({ digest: z.string(), edit: DelayedEdit });
-const rememberedKey = (scope: string) => `intents:scope-change:${scope}`;
+const remembered = (scope: string) => persisted(`intents:scope-change:${scope}`, Remembered);
 
 /// Keeps `edit` as the change that the registry just recorded for `scope`.
 export async function rememberDelayedEdit(scope: string, edit: DelayedEdit): Promise<void> {
   const change = await readPendingChange(scope);
   if (change === null) return;
 
-  try {
-    localStorage.setItem(rememberedKey(scope), JSON.stringify({ digest: change.digest, edit }));
-  } catch {
-    // Without storage the page asks the owner to repeat the change.
-  }
+  remembered(scope).write({ digest: change.digest, edit });
 }
 
 /// The edit behind `change`, or `null` when another page recorded it.
 export function delayedEditOf(scope: string, change: PendingChange): DelayedEdit | null {
-  try {
-    const kept = Remembered.safeParse(JSON.parse(localStorage.getItem(rememberedKey(scope)) ?? ""));
+  const kept = remembered(scope).read();
 
-    return kept.success && kept.data.digest === change.digest ? kept.data.edit : null;
-  } catch {
-    return null;
-  }
+  return kept !== null && kept.digest === change.digest ? kept.edit : null;
 }

@@ -15,6 +15,8 @@ import { createStore } from "@intents/client/store";
 import {
   type ConfirmedWallet,
   discoverConfirmedWallets,
+  recordedWallets,
+  recordWallet,
   startsAutomatically,
 } from "@intents/client/vector-confirmed-wallet";
 import {
@@ -37,7 +39,6 @@ import { verifier } from "@/verifier";
 
 const SERVICE = "/api";
 const BUNKER_MODE_KEY = "intents-playground.bunkerMode";
-const RECORDED_LIMIT = 50;
 const WALLET_INDEX = 0;
 
 /// The Vector wallet that Bunker mode acts through. `systemWallet` is the address that funds sit in.
@@ -60,36 +61,6 @@ function readBunkerMode(): boolean {
     return localStorage.getItem(BUNKER_MODE_KEY) === "true";
   } catch {
     return false;
-  }
-}
-
-function recordedKey(owner: string): string {
-  return `intents:vector-wallets:${owner}`;
-}
-
-/// The Vector wallets that this browser created or used for `owner`. The Vector panel shares the list.
-export function recordedWallets(owner: string): string[] {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(recordedKey(owner)) ?? "[]");
-
-    return Array.isArray(stored)
-      ? stored.filter((entry): entry is string => typeof entry === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-function recordWallet(owner: string, wallet: string): void {
-  const rest = recordedWallets(owner).filter((entry) => entry !== wallet);
-
-  try {
-    localStorage.setItem(
-      recordedKey(owner),
-      JSON.stringify([wallet, ...rest].slice(0, RECORDED_LIMIT))
-    );
-  } catch {
-    // The page works without storage.
   }
 }
 

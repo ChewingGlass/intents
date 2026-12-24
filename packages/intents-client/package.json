@@ -14,6 +14,7 @@
     "./transaction-layout": "./src/transaction-layout.ts",
     "./encoding": "./src/encoding.ts",
     "./rpc": "./src/rpc.ts",
+    "./persisted": "./src/persisted.ts",
     "./decimal": "./src/decimal.ts",
     "./new-keys": "./src/new-keys.ts",
     "./store": "./src/store.ts",

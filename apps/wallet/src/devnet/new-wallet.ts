@@ -6,6 +6,7 @@
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
 import { ownScopeEditPlan, scopeEntryChanges } from "@intents/client/own-scope";
+import { recordWallet } from "@intents/client/vector-confirmed-wallet";
 import { fail } from "@/devnet/errors";
 import { planIntents, run, signPlanned } from "@/devnet/intent";
 import { v1Message } from "@/devnet/message";
@@ -25,7 +26,7 @@ import { entryRefusal } from "@/devnet/scope-entries";
 import { accountToStart, findWallets, type Session } from "@/devnet/session";
 import { sendFromWallet, transfer } from "@/devnet/transfer";
 import type { VectorWallet } from "@/devnet/vector";
-import { recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
+import { rememberActiveWallet } from "@/devnet/wallet-records";
 
 export const DEFAULT_WALLET_SCOPE: NewWalletScope = { kind: "default" };
 

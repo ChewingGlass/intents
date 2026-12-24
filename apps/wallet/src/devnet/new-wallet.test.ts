@@ -52,10 +52,7 @@ vi.mock("@/devnet/transfer", () => ({
   transfer: (from: string, to: string, amount: bigint) => ({ from, to, amount }),
   sendFromWallet: calls.transfers,
 }));
-vi.mock("@/devnet/wallet-records", () => ({
-  recordWallet: vi.fn(),
-  rememberActiveWallet: vi.fn(),
-}));
+vi.mock("@/devnet/wallet-records", () => ({ rememberActiveWallet: vi.fn() }));
 
 /// The label book, one entry and the fee allowance, at 3,000,000 lamports of rent each.
 const FUNDING = 3_000_000n + 5_000_000n;

@@ -5,6 +5,7 @@
 
 import { verifySignature } from "@intents/client/browser-wallet";
 import { fromBase58 } from "@intents/client/encoding";
+import { recordWallet } from "@intents/client/vector-confirmed-wallet";
 import { getWallets } from "@wallet-standard/app";
 import type { UiWallet } from "@wallet-standard/ui";
 
@@ -13,7 +14,7 @@ import { type Planned, plan, run, signPlanned } from "@/devnet/intent";
 import { OWNER_ED25519, type OwnerSigner } from "@/devnet/owner";
 import type { Session } from "@/devnet/session";
 import { ED25519_VERIFIER } from "@/devnet/vector";
-import { recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
+import { rememberActiveWallet } from "@/devnet/wallet-records";
 import { ownerOf } from "@/devnet/wallets";
 
 const ED25519_ONLY = "A Migrate names a 32-byte Ed25519 key.";
