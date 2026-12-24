@@ -5,10 +5,6 @@ intents_builder::refusals! {
     pub enum Refusal {
         NotSquads => ("notSquads", "an account is not the Squads v4 account that the vote needs"),
         BadAccount => ("badAccount", "a Squads account has data that the builder cannot read"),
-        WrongTransaction => (
-            "wrongTransaction",
-            "the proposal or the transaction belongs to another multisig or index",
-        ),
         NotAVoter => ("notAVoter", "the member cannot vote on the multisig"),
         NotActive => ("notActive", "the proposal does not take votes"),
         Stale => ("stale", "a later change of the multisig made the proposal stale"),

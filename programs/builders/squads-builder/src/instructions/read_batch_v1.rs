@@ -8,12 +8,18 @@ use intents_builder::Build;
 use crate::batch::Batch;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::review::ReviewV1;
-use crate::squads::{fields, Multisig, NamedTransaction};
+use crate::squads::{fields, Multisig, SEED_PREFIX, SEED_TRANSACTION, SQUADS};
 
 #[derive(Accounts)]
+#[instruction(_transaction_index: u64)]
 pub struct ReadBatchV1 {
     pub multisig: Loaded<Multisig>,
     pub member: AddressOnly,
+    #[account(
+        seeds = [SEED_PREFIX, multisig.address().as_ref(), SEED_TRANSACTION, &_transaction_index.to_le_bytes()],
+        bump,
+        seeds::program = SQUADS,
+    )]
     pub batch: Loaded<Batch<'static>>,
     /// The implementation derives `review` from it.
     pub proposal: AddressOnly,
@@ -29,7 +35,7 @@ pub struct ReadBatchV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<ReadBatchV1>, args: ReadBatchV1Args<'_>) -> Result<()> {
     let mut build = Build::from_context(ctx, args.bumps)?;
 
-    finish(read_batch(&mut build, &ctx.accounts, args.transaction_index), build)
+    finish(read_batch(&mut build, &ctx.accounts), build)
 }
 
 /// The outputs of `multisig.batch`. The next execution is 0 when nothing is left.
@@ -40,11 +46,9 @@ struct BatchOutputs {
     next_review: u32,
 }
 
-fn read_batch(build: &mut Build<'_>, accounts: &ReadBatchV1, transaction_index: u64) -> core::result::Result<(), Stop> {
+fn read_batch(build: &mut Build<'_>, accounts: &ReadBatchV1) -> core::result::Result<(), Stop> {
     let data = accounts.batch.data()?;
     let batch = Batch::read(&data)?;
-    let named = NamedTransaction { multisig: accounts.multisig.address(), index: transaction_index };
-    named.require(batch.multisig, batch.index)?;
 
     let review = accounts.review.data_created();
     let reviewed = review.map_or(Ok(0), |review| fields(&review).u32()).map_err(Refusal::from)?;

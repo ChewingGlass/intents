@@ -17,18 +17,35 @@ use crate::config::{ConfigTransaction, MembersChange};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::review::Review;
 use crate::squads::{
-    fields, multisig_len, settings, Multisig, NamedTransaction, Proposal, Settings, SquadsSigners, StoredTransaction,
-    VaultTransaction, ACTIVE, APPROVED, BATCH_EXECUTE_TRANSACTION, CONFIG_TRANSACTION_EXECUTE, EXECUTE,
-    PROPOSAL_APPROVE_DATA, SQUADS, VAULT_TRANSACTION_EXECUTE, VOTE,
+    fields, multisig_len, settings, Multisig, Proposal, Settings, SquadsSigners, StoredTransaction, VaultTransaction,
+    ACTIVE, APPROVED, BATCH_EXECUTE_TRANSACTION, CONFIG_TRANSACTION_EXECUTE, EXECUTE, PROPOSAL_APPROVE_DATA,
+    SEED_PREFIX, SEED_PROPOSAL, SEED_TRANSACTION, SQUADS, VAULT_TRANSACTION_EXECUTE, VOTE,
 };
 use crate::vault_execute::{StoredCalls, StoredForm};
 
-/// The accounts of an approval and an execution.
+/// The accounts of an approval and an execution. Every vote's arguments start with the index.
 #[derive(Accounts)]
+#[instruction(_transaction_index: u64)]
 pub struct BuildVoteV1 {
     pub multisig: Loaded<Multisig>,
     pub member: AddressOnly,
+    #[account(
+        seeds = [SEED_PREFIX, multisig.address().as_ref(), SEED_TRANSACTION, &_transaction_index.to_le_bytes()],
+        bump,
+        seeds::program = SQUADS,
+    )]
     pub transaction: Loaded<StoredTransaction>,
+    #[account(
+        seeds = [
+            SEED_PREFIX,
+            multisig.address().as_ref(),
+            SEED_TRANSACTION,
+            &_transaction_index.to_le_bytes(),
+            SEED_PROPOSAL,
+        ],
+        bump,
+        seeds::program = SQUADS,
+    )]
     pub proposal: Loaded<Proposal<'static>>,
 }
 
@@ -60,9 +77,7 @@ pub struct BuildApproveBatchV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<BuildVoteV1>, vote: Vote, args: BuildVoteV1Args<'_>) -> Result<()> {
     let mut build = Build::from_context(ctx, args.bumps)?;
     let accounts = &ctx.accounts;
-    let named = NamedTransaction { multisig: accounts.multisig.address(), index: args.transaction_index };
-
-    finish(Ballot { vote, accounts, named }.build(&mut build), build)
+    finish(Ballot { vote, accounts }.build(&mut build), build)
 }
 
 #[derive(Clone, Copy)]
@@ -83,11 +98,10 @@ pub(crate) enum Vote {
     ExecuteConfig,
 }
 
-/// A vote, its accounts, and the transaction that the instruction names.
+/// A vote and its accounts.
 struct Ballot<'a> {
     vote: Vote,
     accounts: &'a BuildVoteV1,
-    named: NamedTransaction<'a>,
 }
 
 impl Ballot<'_> {
@@ -108,7 +122,6 @@ impl Ballot<'_> {
     fn check(&self, settings: &Settings<'_>) -> core::result::Result<(), Stop> {
         let data = self.accounts.proposal.data()?;
         let proposal = Proposal::read(&data)?;
-        self.named.require(proposal.multisig, proposal.transaction_index)?;
         let member = self.accounts.member.address();
 
         match self.vote {
@@ -127,7 +140,6 @@ impl Ballot<'_> {
     fn build_transaction(&self, build: &mut Build<'_>) -> core::result::Result<(), Stop> {
         let data = account::data::<VaultTransaction>(&self.accounts.transaction).ok_or(Refusal::NotSquads)?;
         let stored = VaultTransaction::read(fields(&data))?;
-        self.named.require(stored.multisig, stored.index)?;
         let vault = stored.vault()?;
 
         let forms = StoredForm::read_all(build, &[stored.message], &vault)?;
@@ -150,7 +162,6 @@ impl Ballot<'_> {
     fn build_config(&self, build: &mut Build<'_>, settings: &Settings<'_>) -> core::result::Result<(), Stop> {
         let data = account::data::<ConfigTransaction>(&self.accounts.transaction).ok_or(Refusal::NotSquads)?;
         let stored = ConfigTransaction::read(&data)?;
-        self.named.require(stored.multisig, stored.index)?;
         build.outputs(&ConfigOutputs { change: &stored.change })?;
 
         if matches!(self.vote, Vote::ApproveConfig) {
@@ -169,7 +180,6 @@ impl Ballot<'_> {
     ) -> core::result::Result<(), Stop> {
         let data = account::data::<Batch>(&self.accounts.transaction).ok_or(Refusal::NotSquads)?;
         let batch = Batch::read(&data)?;
-        self.named.require(batch.multisig, batch.index)?;
 
         if stated.is_empty() {
             return Err(Refusal::NothingLeft.into());
@@ -204,7 +214,6 @@ impl Ballot<'_> {
     fn build_batch_execution(&self, build: &mut Build<'_>, number: u32) -> core::result::Result<(), Stop> {
         let data = account::data::<Batch>(&self.accounts.transaction).ok_or(Refusal::NotSquads)?;
         let batch = Batch::read(&data)?;
-        self.named.require(batch.multisig, batch.index)?;
 
         if number != batch.next_to_execute().ok_or(Refusal::NothingLeft)? {
             return Err(Refusal::NotNextNumber.into());

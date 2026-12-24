@@ -13,11 +13,9 @@ use intents_spec::Address;
 use crate::refusal::Refusal;
 use crate::squads::{fields, Reader, EXECUTE, INITIATE, SQUADS, VOTE};
 
-/// A config transaction's multisig, its index, its actions in words, and the count of members after
-/// them.
-pub struct ConfigTransaction<'d> {
-    pub multisig: &'d [u8; 32],
-    pub index: u64,
+/// A config transaction's actions in words, and the count of members after them. The accounts struct
+/// derives its address from the multisig and the index.
+pub struct ConfigTransaction {
     pub change: String,
     pub members_change: MembersChange,
 }
@@ -52,18 +50,18 @@ struct Action {
     words: String,
 }
 
-impl ProgramAccount for ConfigTransaction<'_> {
+impl ProgramAccount for ConfigTransaction {
     const OWNER: pinocchio::address::Address = SQUADS;
     const DISCRIMINATOR: &'static [u8] = &[0x5e, 0x08, 0x04, 0x23, 0x71, 0x8b, 0x8b, 0x70];
 }
 
-impl<'d> ConfigTransaction<'d> {
+impl ConfigTransaction {
     /// The multisig, the creator, the index, and the bump come before the actions.
-    pub fn read(data: &'d AccountData<'_, ConfigTransaction<'_>>) -> Result<Self, Refusal> {
+    pub fn read(data: &AccountData<'_, ConfigTransaction>) -> Result<Self, Refusal> {
         let mut reader = fields(data);
-        let multisig = reader.address()?;
         reader.address()?;
-        let index = reader.u64()?;
+        reader.address()?;
+        reader.u64()?;
         reader.byte()?;
 
         let count = reader.u32()?;
@@ -71,7 +69,7 @@ impl<'d> ConfigTransaction<'d> {
         let members_change = actions.iter().fold(MembersChange::default(), MembersChange::with);
         let words: Vec<&str> = actions.iter().map(|action| action.words.as_str()).collect();
 
-        Ok(Self { multisig, index, change: words.join("; "), members_change })
+        Ok(Self { change: words.join("; "), members_change })
     }
 }
 
