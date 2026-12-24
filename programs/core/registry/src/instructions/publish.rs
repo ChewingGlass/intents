@@ -2,9 +2,8 @@ use anchor_lang::accounts::{SlabInit, SlabSchema};
 use anchor_lang::prelude::*;
 use bytemuck::Pod;
 use intents_builder::account::AddressOnly;
-use intents_spec::values::message_coverage::unprinted_inputs;
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
-use intents_spec::{check_minor_successor, template::unambiguous, Fits, Interface};
+use intents_spec::{check_minor_successor, Fits, Interface};
 
 use crate::document::{Document, Unfitted, View};
 use crate::error::RegistryError;
@@ -236,22 +235,8 @@ impl Publish {
         let passed = self.interface_version.as_ref().ok_or(RegistryError::WrongAccount)?;
         let version = created(passed)?.ok_or(RegistryError::WrongAccount)?;
         check_interface_version(unfitted.implements(), &version)?;
-        let interface = published_interface(&version)?;
-        let fits = unfitted.fit(&interface)?;
-        let implementation = fits.implementation();
 
-        let bad = |_| RegistryError::BadDocument;
-        let mut unprinted = unprinted_inputs(
-            &interface,
-            implementation.message().map_err(bad)?,
-            implementation.applies_checks().map_err(bad)?,
-        )
-        .map_err(bad)?;
-        require!(unprinted.next().is_none(), RegistryError::UnprintedInput);
-
-        unambiguous::check_message(interface, implementation).map_err(|_| RegistryError::AmbiguousMessage)?;
-
-        Ok(fits)
+        unfitted.fit(published_interface(&version)?)
     }
 
     /// The interface index must list the lowest version of the range that the implementation names.

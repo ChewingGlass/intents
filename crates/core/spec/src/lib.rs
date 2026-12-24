@@ -4,8 +4,8 @@
 //! [`Intent::parse`] validate the bytes once, then each accessor returns entries in place. An entry
 //! decodes its variant on demand into a small `Copy` value, such as [`AddressSource`] or
 //! [`Segment`]. Nothing allocates, so a program can read a document inside its 4 KB stack frame.
-//! `parse` builds only off chain. A program calls `parse_without_hints`, or `parse_for` for an
-//! implementation, which skip what the client-hint tables hold (`DESIGN.md`, 4.9).
+//! `parse` builds only off chain. A program calls `publishable` for a document that it publishes,
+//! and `parse_without_hints` otherwise. Both skip what the client-hint tables hold (`DESIGN.md`, 4.9).
 //!
 //! ```
 //! use intents_spec::{AddressSource, Implementation, SpecError};
@@ -53,6 +53,7 @@ mod error;
 pub mod invocation;
 pub mod limits;
 mod message_window;
+pub mod publish;
 pub mod registry;
 pub mod template;
 pub mod time;
@@ -83,6 +84,7 @@ pub use interface::{check_minor_successor, AmountUnit, CompatError, InputSource,
 #[cfg(not(target_os = "solana"))]
 pub use message_window::CLOCK_SKEW_SECONDS;
 pub use message_window::{MessageAge, MessageWindow, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS};
+pub use publish::PublishError;
 pub use registry::{is_id_part, version_seeds, EXECUTE, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 pub use template::{Placeholder, Template, TemplatePart};
 pub use values::input_schema::{InputField, InputSchema};

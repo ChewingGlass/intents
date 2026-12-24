@@ -22,13 +22,13 @@ impl Implemented {
     }
 
     /// An offchain reader without the interface bounds no interface index. Only
-    /// [`Implementation::parse_for`] checks an implementation for `publish`.
+    /// [`Implementation::publishable`] checks an implementation for `publish`.
     #[cfg(not(target_os = "solana"))]
     pub(crate) const UNREAD: Self = Self { inputs: usize::MAX, outputs: usize::MAX, landed_outputs: usize::MAX };
 }
 
 /// An implementation that passed every check of `publish` against the interface version that it
-/// implements. [`Implementation::parse_for`] is its one constructor.
+/// implements. [`Implementation::publishable`] is its one constructor.
 #[derive(Clone, Copy)]
 pub struct Fits<'a> {
     implementation: Implementation<'a>,
@@ -48,10 +48,10 @@ impl<'a> Fits<'a> {
 }
 
 impl<'a> Implementation<'a> {
-    /// Reads an implementation with the checks of `publish`, which skip what the client hints hold.
-    /// `implements` is the interface version that the implementation names. A reader that shows or
-    /// uses a hint calls `Implementation::parse`.
-    pub fn parse_for(bytes: &'a [u8], implements: &Interface<'_>) -> Result<Fits<'a>, SpecError> {
+    /// Reads an implementation with the table checks of `publish`, which skip what the client hints
+    /// hold. `implements` is the interface version that the implementation names. A reader that shows
+    /// or uses a hint calls `Implementation::parse`.
+    pub(crate) fn parse_for(bytes: &'a [u8], implements: &Interface<'_>) -> Result<Fits<'a>, SpecError> {
         let implementation = Self::parse_published(bytes)?;
 
         if implementation.implements() != implements.id() {

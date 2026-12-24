@@ -233,7 +233,7 @@ impl InterfaceTarget {
         let interface =
             Interface::parse_without_hints(interface_version.as_slice()).map_err(|_| Refusal::NoInterfaceVersion)?;
         let name = interface.bound_name::<ProgramHasher>().map_err(|_| Refusal::NoInterfaceVersion)?;
-        let fits = implementation.fit(&interface).map_err(|_| Refusal::BadDocument)?;
+        let fits = implementation.fit(interface).map_err(|_| Refusal::BadDocument)?;
         let tier = fits.implementation().tier().map_err(|_| Refusal::BadDocument)?;
         let organization = read_organization(organization)?;
         let id = format!(

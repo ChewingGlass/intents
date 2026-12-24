@@ -1,9 +1,8 @@
 //! A document as `publish` stores it. The builder and the instruction both read it here.
 
 use anchor_lang::prelude::*;
-use intents_spec::limits::check_implementation;
 use intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind, DocumentView, NamedPart};
-use intents_spec::{Circuit, DocumentName, Fits, Implementation, Interface};
+use intents_spec::{Circuit, DocumentName, Fits, Implementation, Interface, PublishError};
 
 use crate::error::RegistryError;
 use crate::state::buffer::MAX_DOCUMENT_LEN;
@@ -40,11 +39,15 @@ impl<'a> Unfitted<'a> {
     }
 
     /// Runs the checks of the implementation against `interface`, the version that it implements.
-    pub fn fit(&self, interface: &Interface<'_>) -> Result<Fits<'a>> {
-        let fits = Implementation::parse_for(self.bytes, interface).map_err(|_| RegistryError::BadDocument)?;
-        check_implementation(&fits.implementation()).map_err(|_| RegistryError::BadDocument)?;
-
-        Ok(fits)
+    pub fn fit(&self, interface: Interface<'_>) -> Result<Fits<'a>> {
+        Implementation::publishable(self.bytes, interface).map_err(|error| {
+            match error {
+                PublishError::Unprinted(_) => RegistryError::UnprintedInput,
+                PublishError::Ambiguity(_) => RegistryError::AmbiguousMessage,
+                PublishError::Spec(_) | PublishError::Limit(_) => RegistryError::BadDocument,
+            }
+            .into()
+        })
     }
 }
 
@@ -57,8 +60,7 @@ impl<'a> Document<'a> {
 
         match DocumentKind::try_from(*kind).map_err(|_| RegistryError::BadDocument)? {
             DocumentKind::Interface => {
-                let interface = Interface::parse_without_hints(bytes).map_err(|_| RegistryError::BadDocument)?;
-                interface.check_limits().map_err(|_| RegistryError::BadDocument)?;
+                let interface = Interface::publishable(bytes).map_err(|_| RegistryError::BadDocument)?;
 
                 Self::named(interface, View::Interface(interface))
             }

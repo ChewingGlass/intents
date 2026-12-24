@@ -10,7 +10,7 @@ use crate::SpecError;
 
 impl Implementation<'_> {
     /// Every check of `Implementation::parse`, the client hints included, without the interface.
-    /// A program calls [`Self::parse_for`].
+    /// A program calls [`Self::publishable`].
     pub(super) fn validate(&self) -> Result<(), SpecError> {
         self.validate_without_hints(Implemented::UNREAD)?;
         self.check_client_hints()
