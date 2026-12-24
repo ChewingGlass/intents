@@ -1,6 +1,7 @@
 use alloc::vec::Vec;
 
-use anchor_lang::{Context, TryAccounts};
+use anchor_lang::wincode::config::serialize_into;
+use anchor_lang::{AnchorSerialize, Context, TryAccounts, BORSH_CONFIG};
 use bytemuck::bytes_of;
 use intents_spec::builder::ResultKind;
 use pinocchio::account::AccountView;
@@ -161,22 +162,36 @@ impl<'a> Build<'a> {
     }
 
     /// A choice that the build made from live state, such as which accounts of a range to name. A
-    /// simulation records `chosen`. Under the registry it returns the stated bytes
-    /// instead, so the executed build makes the same choice. The planner states them, and no
-    /// signature covers them, so [`Stated`] names the two uses that keep the text in control.
-    pub fn stated<const N: usize>(&mut self, chosen: [u8; N]) -> Result<Stated<N>, BuildError> {
+    /// simulation records `live`. Under the registry it returns the stated value instead, so the
+    /// executed build makes the same choice. The planner states it, and no signature covers it, so
+    /// [`Stated`] names the use that keeps the text in control.
+    pub fn stated<T: StatedValue>(&mut self, live: T) -> Result<Stated<T>, BuildError> {
+        self.stated_value(live).map(Stated)
+    }
+
+    /// A stated value that the build also writes as the next output, which the signed text prints.
+    /// The instruction then uses only the printed value. The outputs that come before it are already
+    /// written.
+    pub fn output_stated<T: StatedValue + AnchorSerialize>(&mut self, live: T) -> Result<T, BuildError> {
+        let value = self.stated_value(live)?;
+        self.outputs(&value)?;
+
+        Ok(value)
+    }
+
+    fn stated_value<T: StatedValue>(&mut self, live: T) -> Result<T, BuildError> {
         match &mut self.stated {
             StatedBytes::Found(found) => {
-                found.extend_from_slice(&chosen);
+                live.write(found);
 
-                Ok(Stated(chosen))
+                Ok(live)
             }
             StatedBytes::Stated { bytes, used } => {
-                let end = used.checked_add(N).ok_or(BuildError::WrongBumps)?;
-                let stated = bytes.get(*used..end).and_then(|stated| stated.try_into().ok());
+                let end = used.checked_add(T::LEN).ok_or(BuildError::WrongBumps)?;
+                let stated = bytes.get(*used..end).and_then(T::read);
                 *used = end;
 
-                stated.map(Stated).ok_or(BuildError::WrongBumps)
+                stated.ok_or(BuildError::WrongBumps)
             }
         }
     }
@@ -220,6 +235,11 @@ impl<'a> Build<'a> {
         }
 
         self.section.push(program, accounts, data)
+    }
+
+    /// Writes `outputs` in borsh. The fields of the type are the interface's outputs, in its order.
+    pub fn outputs<T: AnchorSerialize>(&mut self, outputs: &T) -> Result<(), BuildError> {
+        serialize_into(&mut self.outputs, outputs, BORSH_CONFIG).map_err(|_| BuildError::TooLarge)
     }
 
     /// Adds to the interface's outputs, which the builder writes in order, in borsh.
@@ -315,21 +335,121 @@ fn write_pointed(
     Ok(())
 }
 
-/// Bytes that the planner states and that no signature covers. Each accessor names a use that
-/// keeps the signed text in control of the transaction.
+/// A value that the planner states and that no signature covers. Its one accessor names the use
+/// that keeps the signed text in control. [`Build::output_stated`] covers the other use, a value that
+/// the text prints.
 #[must_use]
-pub struct Stated<const N: usize>([u8; N]);
+pub struct Stated<T>(T);
 
-impl<const N: usize> Stated<N> {
+impl<T> Stated<T> {
     /// For a choice that the builder checks against live state, or that another program checks,
     /// such as an idempotent create.
-    pub fn checked_elsewhere(self) -> [u8; N] {
+    pub fn checked_elsewhere(self) -> T {
         self.0
     }
+}
 
-    /// For a value that the builder returns as an output, which the signed text prints. The
-    /// instruction uses only the printed value, never these bytes.
-    pub fn to_print(self) -> [u8; N] {
-        self.0
+mod sealed {
+    pub trait Sealed {}
+}
+
+/// A type that the build can state. Each one reads only its own encoding, so a stated `bool` is
+/// `0` or `1`.
+pub trait StatedValue: sealed::Sealed + Copy {
+    const LEN: usize;
+
+    fn write(self, bytes: &mut Vec<u8>);
+
+    /// `None` unless `bytes` is `LEN` bytes of a value.
+    fn read(bytes: &[u8]) -> Option<Self>;
+}
+
+impl sealed::Sealed for bool {}
+
+impl StatedValue for bool {
+    const LEN: usize = 1;
+
+    fn write(self, bytes: &mut Vec<u8>) {
+        bytes.push(u8::from(self));
+    }
+
+    fn read(bytes: &[u8]) -> Option<Self> {
+        match bytes {
+            [0] => Some(false),
+            [1] => Some(true),
+            _ => None,
+        }
+    }
+}
+
+impl<const N: usize> sealed::Sealed for [bool; N] {}
+
+impl<const N: usize> StatedValue for [bool; N] {
+    const LEN: usize = N;
+
+    fn write(self, bytes: &mut Vec<u8>) {
+        self.into_iter().for_each(|value| value.write(bytes));
+    }
+
+    fn read(bytes: &[u8]) -> Option<Self> {
+        let bytes: &[u8; N] = bytes.try_into().ok()?;
+        let mut values = [false; N];
+
+        for (value, byte) in values.iter_mut().zip(bytes) {
+            *value = bool::read(&[*byte])?;
+        }
+
+        Some(values)
+    }
+}
+
+macro_rules! stated_integer {
+    ($($integer:ty),*) => {$(
+        impl sealed::Sealed for $integer {}
+
+        impl StatedValue for $integer {
+            const LEN: usize = core::mem::size_of::<$integer>();
+
+            fn write(self, bytes: &mut Vec<u8>) {
+                bytes.extend_from_slice(&self.to_le_bytes());
+            }
+
+            fn read(bytes: &[u8]) -> Option<Self> {
+                bytes.try_into().ok().map(<$integer>::from_le_bytes)
+            }
+        }
+    )*};
+}
+
+stated_integer!(i32, u64, u128);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn round_trip<T: StatedValue + PartialEq + core::fmt::Debug>(value: T) {
+        let mut bytes = Vec::new();
+        value.write(&mut bytes);
+
+        assert_eq!(bytes.len(), T::LEN);
+        assert_eq!(T::read(&bytes), Some(value));
+    }
+
+    #[test]
+    fn each_stated_value_round_trips() {
+        round_trip(true);
+        round_trip(false);
+        round_trip([true, false]);
+        round_trip(-7_i32);
+        round_trip(u64::MAX);
+        round_trip(u128::MAX);
+    }
+
+    #[test]
+    fn a_stated_bool_is_zero_or_one() {
+        assert_eq!(bool::read(&[2]), None);
+        assert_eq!(<[bool; 2]>::read(&[1, 2]), None);
+        assert_eq!(<[bool; 2]>::read(&[1]), None);
+        assert_eq!(u64::read(&[0; 7]), None);
     }
 }

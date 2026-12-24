@@ -263,7 +263,7 @@ impl Swap<'_> {
         let spacing = NonZeroU16::new(self.head.tick_spacing()).ok_or(ProgramError::InvalidAccountData)?;
         let tick = self.head.tick_current_index();
         let live_anchor = array_start(tick, spacing).ok_or(ProgramError::InvalidAccountData)?;
-        let anchor = i32::from_le_bytes(build.stated(live_anchor.to_le_bytes())?.checked_elsewhere());
+        let anchor = build.stated(live_anchor)?.checked_elsewhere();
 
         if !window_holds(anchor, tick, spacing) {
             return Err(Refusal::PriceLeftTickWindow.into());

@@ -63,29 +63,24 @@ const NEGATIVE_FACTORS: [(i32, u128); 18] = [
 ];
 
 /// The pool price that sets the deposit's execution bounds, as the signed text prints it. The
-/// planner states the pool's sqrt price, and nothing compares it with the price when the transaction
-/// runs. So the builder returns the price as the `planPrice` output, rounded down, and keeps only the
-/// printed price. Two stated prices that print one text then build one deposit.
+/// planner states the price, and nothing compares it with the price when the transaction runs. So
+/// the stated value is the `planPrice` output, the pool's price rounded down, and the bounds come
+/// only from it.
 pub(crate) struct DepositPriceQuote(Price);
 
 impl DepositPriceQuote {
     pub(crate) fn record(build: &mut Build<'_>, live_sqrt_price: u128, decimals_a: u8) -> Result<Self, Stop> {
-        let stated = build.stated(live_sqrt_price.to_le_bytes())?;
-        let quote = Self::printing(u128::from_le_bytes(stated.to_print()), decimals_a)?;
-        build.output(&quote.0.b_per_whole_a.to_le_bytes());
+        let printed = build.output_stated(Price::at(live_sqrt_price, decimals_a))?;
 
-        Ok(quote)
+        Self::printed(printed, decimals_a)
     }
 
-    /// The quote of the price that the text prints for `sqrt_price`.
-    fn printing(sqrt_price: u128, decimals_a: u8) -> Result<Self, Stop> {
-        let printed = Price::at(sqrt_price, decimals_a);
-
-        if printed == 0 || printed == u64::MAX {
+    fn printed(b_per_whole_a: u64, decimals_a: u8) -> Result<Self, Stop> {
+        if b_per_whole_a == 0 || b_per_whole_a == u64::MAX {
             return Err(Refusal::UnprintablePrice.into());
         }
 
-        Ok(Self(Price { b_per_whole_a: printed, decimals_a }))
+        Ok(Self(Price { b_per_whole_a, decimals_a }))
     }
 
     pub(crate) fn at_tick(&self, tick_current: i32) -> Option<PoolPrice> {
@@ -487,7 +482,7 @@ mod tests {
     #[test]
     fn slippage_bounds_hold_the_price() {
         let sqrt_price = 2_764_594_492_613_740_036_u128;
-        let quote = DepositPriceQuote::printing(sqrt_price, 9).unwrap();
+        let quote = printing(sqrt_price, 9).unwrap();
 
         let bounds = quote.bounds(100).unwrap();
 
@@ -504,7 +499,7 @@ mod tests {
             decimals_a in 0u8..13,
             slippage_bps in 0u16..10_000,
         ) {
-            let Ok(quote) = DepositPriceQuote::printing(sqrt_price, decimals_a) else { return Ok(()) };
+            let Ok(quote) = printing(sqrt_price, decimals_a) else { return Ok(()) };
             let bounds = quote.bounds(slippage_bps).unwrap();
             let bps = u128::from(slippage_bps);
 
@@ -513,6 +508,11 @@ mod tests {
                 share_bps(quote.0, bounds.max) <= BPS.checked_add(bps).unwrap() || bounds.max == MAX_SQRT_PRICE_X64
             );
         }
+    }
+
+    /// The quote of the price that the text prints for `sqrt_price`.
+    fn printing(sqrt_price: u128, decimals_a: u8) -> Result<DepositPriceQuote, Stop> {
+        DepositPriceQuote::printed(Price::at(sqrt_price, decimals_a), decimals_a)
     }
 
     /// The price at `sqrt_price` as a share of `printed`, in basis points, rounded down.
@@ -529,13 +529,13 @@ mod tests {
     }
 
     fn quote(sqrt_price: u128) -> DepositPriceQuote {
-        DepositPriceQuote::printing(sqrt_price, 6).unwrap()
+        printing(sqrt_price, 6).unwrap()
     }
 
-    /// The text prints the plan price rounded down to one base unit of B. A stated price of 4.01
-    /// and one of 4.99 print the same text, so they must give the same deposit.
+    /// The build states the plan price rounded down to one base unit of B. A pool price of 4.01 and
+    /// one of 4.99 state the same price, so they give the same deposit.
     #[test]
-    fn two_stated_prices_with_one_text_give_the_same_bounds() {
+    fn two_pool_prices_with_one_text_give_the_same_bounds() {
         let [low, high] = [sqrt_of(401), sqrt_of(499)];
         assert_eq!([Price::at(low, 6), Price::at(high, 6)], [4, 4]);
 

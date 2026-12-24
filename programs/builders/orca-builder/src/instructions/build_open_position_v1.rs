@@ -120,12 +120,12 @@ fn build_open(
 
     let bounds = quote.bounds(request.slippage_bps).ok_or(ProgramError::ArithmeticOverflow)?;
     let missing = [is_uninitialized(lower_array), is_uninitialized(upper_array) && upper_start != lower_start];
-    let [create_lower, create_upper] = build.stated(missing.map(u8::from))?.checked_elsewhere();
+    let creates = build.stated(missing)?.checked_elsewhere();
 
     open_paying_side(build, &a, request.max.a)?;
     open_paying_side(build, &b, request.max.b)?;
 
-    open_tick_arrays(build, pool_address, [create_lower, create_upper], [lower_start, upper_start], &arrays)?;
+    open_tick_arrays(build, pool_address, creates, [lower_start, upper_start], &arrays)?;
 
     let position_address = build.program_address(&[b"position", position.as_ref()], &WHIRLPOOL_PROGRAM)?;
     let position_token_account = build.associated_token_address(owner, position, &TOKEN_2022)?;
@@ -160,12 +160,12 @@ fn build_open(
 fn open_tick_arrays(
     build: &mut Build<'_>,
     pool: &Address,
-    creates: [u8; 2],
+    creates: [bool; 2],
     starts: [i32; 2],
     arrays: &[Address; 2],
 ) -> core::result::Result<(), BuildError> {
     for ((create, start), array) in creates.into_iter().zip(starts).zip(arrays) {
-        if create == 1 {
+        if create {
             initialize_tick_array(build, pool, array, start)?;
         }
     }
