@@ -541,6 +541,6 @@ mod tests {
         assert_eq!(isqrt(0), 0);
         assert_eq!(isqrt(15), 3);
         assert_eq!(isqrt(16), 4);
-        assert_eq!(isqrt(u128::MAX), u64::MAX.into());
+        assert_eq!(isqrt(u128::MAX), u128::from(u64::MAX));
     }
 }
