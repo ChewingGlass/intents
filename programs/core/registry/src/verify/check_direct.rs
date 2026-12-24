@@ -24,6 +24,7 @@ use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
 use crate::verify::execute::BuildSource;
 use crate::verify::guards::guarded;
+use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::RentPayer;
 use crate::verify::registry::ResolvedRecipe;
 use crate::verify::scope::Binding;
@@ -170,10 +171,12 @@ impl DirectOp<'_> {
         self.check_built(&resolved, &built, supplied)?;
         drop(chain);
 
+        let nested = &loaded.accounts.nested;
+        nested::check(resolved.recipe(), self.step.outputs, nested, NestedRules::Rendered(self.scope))?;
+
         let part = StepPart {
             resolved: &resolved,
-            nested: &loaded.accounts.nested,
-            scope: self.scope,
+            nested,
             outputs: self.step.outputs,
             chained: &[],
             labels: self.labels,
@@ -181,7 +184,7 @@ impl DirectOp<'_> {
             text_accounts: self.passed,
         };
 
-        part.render(&self.authority, 0)
+        part.render(None)
     }
 
     /// A static recipe, or a builder call with every account readonly. A remote or a shielded

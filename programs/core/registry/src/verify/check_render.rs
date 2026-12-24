@@ -4,6 +4,7 @@
 //! flags and the postconditions when the call runs.
 
 use alloc::vec::Vec;
+use core::num::NonZeroU64;
 
 use anchor_lang::prelude::*;
 use anchor_lang::{wincode, BORSH_CONFIG};
@@ -18,6 +19,7 @@ use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{ChainedMask, IncreaseOutput, Landed, UnspentOutputs};
+use crate::verify::nested::{self, NestedRules};
 use crate::verify::scope;
 use crate::verify::span;
 use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
@@ -127,10 +129,12 @@ impl RenderedBundle<'_> {
         let increase = |output| IncreaseOutput::of(recipe, step.outputs, output).map(Landed::unmeasured);
         landed.add(read_outputs.map(increase).collect::<Result<_>>()?);
 
+        let nested = &loaded.accounts.nested;
+        nested::check(recipe, step.outputs, nested, NestedRules::Rendered(self.scope))?;
+
         let part = StepPart {
             resolved: &resolved,
-            nested: &loaded.accounts.nested,
-            scope: self.scope,
+            nested,
             outputs: step.outputs,
             chained: &chained_inputs.texts(),
             labels: self.labels,
@@ -138,6 +142,8 @@ impl RenderedBundle<'_> {
             text_accounts: self.passed,
         };
 
-        part.render(&spec_address(self.lookup.rent_payer.address()), step.rent_cap)
+        let principal_pays = spec_address(self.lookup.rent_payer.address()) == *self.principal;
+
+        part.render(NonZeroU64::new(step.rent_cap).filter(|_| principal_pays))
     }
 }

@@ -5,6 +5,7 @@
 use alloc::borrow::ToOwned;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::num::NonZeroU64;
 
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
@@ -20,10 +21,9 @@ use crate::error::RegistryError;
 use crate::intent_args::LabelHints;
 use crate::state::labels::{self, LabelsAccount};
 use crate::state::organization::OrganizationV1;
-use crate::state::scope::ScopeAccount;
 use crate::state::{spec_address, MaybeCreated};
 use crate::verify::chain::PassedAccounts;
-use crate::verify::nested::{self, NestedCall, NestedRules};
+use crate::verify::nested::{self, NestedCall};
 use crate::verify::registry::ResolvedRecipe;
 
 /// What one step's part renders from. The principal's book labels the step's message and its nested
@@ -31,7 +31,6 @@ use crate::verify::registry::ResolvedRecipe;
 pub(super) struct StepPart<'s, 'a> {
     pub resolved: &'s ResolvedRecipe<'a>,
     pub nested: &'s [NestedCall<'a>],
-    pub scope: &'s ScopeAccount,
     pub outputs: &'s [u8],
     pub chained: &'s [ChainedText<'s>],
     pub labels: Option<&'s LabelHints<'s>>,
@@ -53,10 +52,9 @@ struct RentPayment {
 }
 
 impl StepPart<'_, '_> {
-    /// The step's part, with the `Rent:` line when `rent_payer` is the principal and `rent_cap` is
-    /// not zero.
+    /// The step's part, with the `Rent:` line when the principal pays at most `rent` for it.
     #[inline(never)]
-    pub fn render(&self, rent_payer: &SpecAddress, rent_cap: u64) -> Result<RenderedStep> {
+    pub fn render(&self, rent: Option<NonZeroU64>) -> Result<RenderedStep> {
         let recipe = self.resolved.recipe();
         let chain = PassedAccounts::borrow(self.text_accounts)?;
 
@@ -65,7 +63,6 @@ impl StepPart<'_, '_> {
         let principal_label =
             book.iter().find(|name| name.address == *self.principal).map(|name| printed_text(&name.label));
         let labeled: Vec<Name> = book.into_iter().chain(names(recipe, &chain)?).collect();
-        nested::check(recipe, self.outputs, self.nested, NestedRules::Rendered(self.scope))?;
         let nested = nested::text(self.nested, &labeled, self.text_accounts)?;
         let organization = organization_name(self.text_accounts, &recipe.implementation().id().publisher)?;
         let values = Values {
@@ -78,9 +75,8 @@ impl StepPart<'_, '_> {
         };
         let part = values.message(&organization).map_err(not_rendered)?;
 
-        let pays_rent = rent_payer == self.principal && rent_cap != 0;
         let payer = principal_label.unwrap_or_else(|| base58(self.principal));
-        let rent = pays_rent.then_some(RentPayment { lamports: rent_cap, payer });
+        let rent = rent.map(|lamports| RentPayment { lamports: lamports.get(), payer });
 
         Ok(RenderedStep { part, rent })
     }
