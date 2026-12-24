@@ -27,8 +27,8 @@ import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC resolver.
 import { resolveRpc } from "../scripts/rpc.mjs";
-// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the base58 helpers.
-import { fromBase58 } from "../e2e/surfnet.mjs";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the client by path.
+import { fromBase58 } from "../packages/intents-client/src/encoding.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the client by path.
 import { rpcCall } from "../packages/intents-client/src/rpc.ts";
 

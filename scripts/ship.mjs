@@ -25,8 +25,8 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the devnet settings.
 import { localConfig } from "../devnet/local-config.mjs";
-// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the base58 helpers.
-import { base58 } from "../e2e/surfnet.mjs";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the client by path.
+import { base58 } from "../packages/intents-client/src/encoding.ts";
 import { checkPlan } from "./ship/check.mjs";
 import { deploy } from "./ship/deploy.mjs";
 import { build } from "./ship/programs.mjs";

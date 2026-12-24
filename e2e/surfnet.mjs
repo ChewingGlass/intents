@@ -6,7 +6,9 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync } fr
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
-// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the layout by path.
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the client by path.
+import { base58, fromBase58 as decodeBase58 } from "../packages/intents-client/src/encoding.ts";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the client by path.
 import { rpcCall } from "../packages/intents-client/src/rpc.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the client by path.
 import { signerAddresses, withBlockhash } from "../packages/intents-client/src/transaction-layout.ts";
@@ -14,7 +16,6 @@ import { PROFILING, currentFlow, markCheck, timed, timedSync } from "./profile.m
 
 const CLI = new URL("../target/debug/intents", import.meta.url).pathname;
 const ROOT = new URL("..", import.meta.url).pathname;
-const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 export const SYSTEM = "11111111111111111111111111111111";
@@ -33,27 +34,10 @@ export const PROVIDER_WALLET = "ProviderWa11et11111111111111111111111111111";
 
 const fromBase64Url = (text) => new Uint8Array(Buffer.from(text, "base64url"));
 
-export function base58(bytes) {
-  let value = 0n;
-  for (const byte of bytes) value = value * 256n + BigInt(byte);
+export { base58 };
 
-  let text = "";
-  for (; value > 0n; value /= 58n) text = ALPHABET[Number(value % 58n)] + text;
-
-  const zeros = bytes.findIndex((byte) => byte !== 0);
-  return "1".repeat(zeros === -1 ? bytes.length : zeros) + text;
-}
-
-export function fromBase58(text) {
-  let value = 0n;
-  for (const character of text) value = value * 58n + BigInt(ALPHABET.indexOf(character));
-
-  const bytes = [];
-  for (; value > 0n; value /= 256n) bytes.unshift(Number(value % 256n));
-
-  const zeros = text.length - text.replace(/^1+/, "").length;
-  return Buffer.from([...new Array(zeros).fill(0), ...bytes]);
-}
+/// The bytes of a base58 text, as a `Buffer`. A character outside the alphabet throws.
+export const fromBase58 = (text) => Buffer.from(decodeBase58(text));
 
 /// Places an active address lookup table at `address` that holds `addresses`. Its header is the
 /// tag of a table, a deactivation slot of `u64::MAX`, and zeros to 56 bytes.

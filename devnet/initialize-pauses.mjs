@@ -12,8 +12,10 @@
 
 import { parseArgs } from "node:util";
 
-// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC client.
-import { base58, fromBase58, rpcClient } from "../e2e/surfnet.mjs";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the client by path.
+import { base58, fromBase58 } from "../packages/intents-client/src/encoding.ts";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the client by path.
+import { rpcCall } from "../packages/intents-client/src/rpc.ts";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the PDA helper.
 import { findProgramAddress } from "../programs/tools/anchor-idl.mjs";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC resolver.
@@ -46,7 +48,7 @@ if (!args["dry-run"] && !args["pause-admin"])
 
 const url = await resolveRpc("devnet");
 const redact = redactor(url);
-const rpc = rpcClient(url);
+const rpc = (method, params) => rpcCall(url, method, params, (result) => result);
 
 const pda = (seeds, program) => base58(findProgramAddress(seeds, fromBase58(program)));
 
