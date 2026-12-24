@@ -9,8 +9,6 @@
 use crate::Entry;
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
-#[cfg(not(target_os = "solana"))]
-use super::entries::RecipeKind;
 use super::view::Implementation;
 use crate::wire::PodU32;
 use crate::wire::{Accounts, Checked, ComputeNodes, ImplementationAddresses, Index, Zero5, Zero6, Zero7};
@@ -251,9 +249,8 @@ impl<'a> Implementation<'a> {
     pub(super) fn validate_compute(&self, counts: Counts) -> Result<(), SpecError> {
         let nodes = self.compute_nodes()?;
         let outputs = self.computed_outputs()?;
-        let read = self.recipe()? == RecipeKind::Read;
 
-        let fits = match read {
+        let fits = match self.recipe()?.parts().compute {
             true => !outputs.is_empty(),
             false => nodes.is_empty() && outputs.is_empty(),
         };

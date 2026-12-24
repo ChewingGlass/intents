@@ -33,7 +33,10 @@ pub use declarations::{
     MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 pub use document_ref::DocumentRefV1;
-pub use entries::{AccountFlags, AccountV1, Encoding, InstructionV1, OutputBindingV1, RecipeKind, Runs, SegmentV1};
+pub use entries::{
+    AccountFlags, AccountV1, Encoding, InstructionCount, InstructionV1, OutputBindingV1, RecipeKind, RecipeParts, Runs,
+    SegmentV1,
+};
 pub use fits::Fits;
 pub use inputs::ImplementationInputKindV1;
 pub use landed::{LandedSource, LandedV1};

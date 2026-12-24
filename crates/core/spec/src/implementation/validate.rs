@@ -5,7 +5,7 @@
 
 use super::account::AddressSource;
 use super::applies::{Applies, AppliesV1};
-use super::entries::{AccountV1, InstructionV1, RecipeKind, SegmentV1};
+use super::entries::{AccountV1, InstructionV1, SegmentV1};
 use super::fits::Implemented;
 use super::names::{NameAddress, NameV1};
 use super::segment::Segment;
@@ -35,7 +35,7 @@ impl Implementation<'_> {
         self.check_layout()?;
         crate::wire::name::check_id_part(self.name()?)?;
         self.validate_recipe()?;
-        self.validate_recipe_parts()?;
+        self.validate_shielded()?;
         self.runs()?;
 
         let counts = self.counts(implemented)?;
@@ -48,7 +48,7 @@ impl Implementation<'_> {
             self.check_account(counts, position, account)
         })?;
         self.check_stated_payer()?;
-        let call = Counts { bumps: self.recipe()? == RecipeKind::Program, ..counts };
+        let call = Counts { bumps: self.recipe()?.parts().builder_call, ..counts };
         self.instructions()?.iter().try_for_each(|instruction| self.check_instruction(call, instruction))?;
 
         self.applies_checks()?.iter().try_for_each(|applies| check_applies(counts, applies))?;
@@ -74,7 +74,7 @@ impl Implementation<'_> {
         let mut payers = self.accounts()?.iter().filter(|account| account.stated_payer());
         let fits = match (payers.next(), payers.next()) {
             (None, _) => true,
-            (Some(payer), None) => self.recipe()? == RecipeKind::Program && !payer.writable() && !payer.signer(),
+            (Some(payer), None) => self.recipe()?.parts().builder_call && !payer.writable() && !payer.signer(),
             (Some(_), Some(_)) => false,
         };
 
@@ -104,60 +104,43 @@ impl Implementation<'_> {
         }
     }
 
+    /// Each part that the recipe kind does not fill is empty (`RecipeKind::parts`).
     fn validate_recipe(&self) -> Result<(), SpecError> {
-        let instruction_count = self.instructions()?.len();
-        let has_url = !self.url()?.is_empty();
-
-        let fits = match self.recipe()? {
-            RecipeKind::Static => instruction_count > 0 && !has_url,
-            RecipeKind::Program => instruction_count == 1 && !has_url,
-            RecipeKind::Remote | RecipeKind::RemoteTransaction => instruction_count == 0 && has_url,
-            RecipeKind::RemoteOutputs => instruction_count == 0 && has_url && self.reads_only()?,
-            RecipeKind::Shielded => instruction_count > 0 && !has_url && self.shielded_outputs_fit()?,
-            RecipeKind::Read => instruction_count == 0 && !has_url && self.reads_only()?,
-        };
-
-        if !fits {
-            return Err(SpecError::BadRecipe);
-        }
-
-        Ok(())
-    }
-
-    /// A read builds no instructions, so nothing binds an output to an account and no postcondition
-    /// bounds it.
-    fn reads_only(&self) -> Result<bool, SpecError> {
-        Ok(self.output_bindings()?.is_empty() && self.implementation_post_conditions()?.is_empty())
-    }
-
-    /// A shielded recipe's part is empty unless the recipe is shielded, so a document has one
-    /// encoding.
-    fn validate_recipe_parts(&self) -> Result<(), SpecError> {
-        let recipe = self.recipe()?;
+        let parts = self.recipe()?.parts();
         let shielded_unused = self.fixed().shielded == ImplementationDoc::default().shielded;
+        let declares = !(self.funder_slots()?.is_empty() && self.account_kinds()?.is_empty());
+        let binds = !(self.output_bindings()?.is_empty() && self.implementation_post_conditions()?.is_empty());
 
-        if recipe != RecipeKind::Shielded && !shielded_unused {
+        let fits = parts.instructions.fits(self.instructions()?.len())
+            && parts.url == !self.url()?.is_empty()
+            && (parts.shielded || shielded_unused)
+            && (parts.builds_instructions || !(declares || binds))
+            && (parts.own_inputs || self.implementation_inputs()?.is_empty());
+
+        match fits {
+            true => Ok(()),
+            false => Err(SpecError::BadRecipe),
+        }
+    }
+
+    /// A shielded recipe's instructions are its notes, and it names its protocol and its circuit.
+    fn validate_shielded(&self) -> Result<(), SpecError> {
+        if !self.recipe()?.parts().shielded {
+            return Ok(());
+        }
+
+        if !self.shielded_outputs_fit()? {
             return Err(SpecError::BadRecipe);
         }
 
-        match recipe {
-            RecipeKind::Static
-            | RecipeKind::Read
-            | RecipeKind::Program
-            | RecipeKind::Remote
-            | RecipeKind::RemoteTransaction
-            | RecipeKind::RemoteOutputs => Ok(()),
-            RecipeKind::Shielded => {
-                self.shielded_protocol()?;
-                let circuit = self.shielded()?.ok_or(SpecError::BadRecipe)?.circuit;
+        self.shielded_protocol()?;
+        let circuit = self.shielded()?.ok_or(SpecError::BadRecipe)?.circuit;
 
-                if circuit.is_empty() {
-                    return Err(SpecError::BadRecipe);
-                }
-
-                self.text(circuit.name).map(|_| ())
-            }
+        if circuit.is_empty() {
+            return Err(SpecError::BadRecipe);
         }
+
+        self.text(circuit.name).map(|_| ())
     }
 
     /// Each entry names the pool as its program and one account. A note has at least the asset and

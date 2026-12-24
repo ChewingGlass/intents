@@ -43,13 +43,65 @@ impl RecipeKind {
         }
     }
 
-    /// A read and remote outputs build no instructions.
-    pub fn builds_instructions(self) -> bool {
+    /// The parts of an implementation that a recipe of this kind fills. Each part that the kind
+    /// does not use is empty, so a document has one encoding.
+    pub const fn parts(self) -> RecipeParts {
+        const BUILT: RecipeParts = RecipeParts {
+            instructions: InstructionCount::AtLeastOne,
+            url: false,
+            shielded: false,
+            builder_call: false,
+            builds_instructions: true,
+            own_inputs: true,
+            compute: false,
+        };
+        const REMOTE: RecipeParts = RecipeParts { instructions: InstructionCount::None, url: true, ..BUILT };
+
         match self {
-            Self::Static | Self::Program | Self::Remote | Self::RemoteTransaction | Self::Shielded => true,
-            Self::Read | Self::RemoteOutputs => false,
+            Self::Static => BUILT,
+            Self::Program => RecipeParts { instructions: InstructionCount::One, builder_call: true, ..BUILT },
+            Self::Remote | Self::RemoteTransaction => REMOTE,
+            Self::RemoteOutputs => RecipeParts { builds_instructions: false, ..REMOTE },
+            Self::Shielded => RecipeParts { shielded: true, own_inputs: false, ..BUILT },
+            Self::Read => {
+                RecipeParts { instructions: InstructionCount::None, builds_instructions: false, compute: true, ..BUILT }
+            }
         }
     }
+}
+
+/// How many instructions a recipe kind states.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InstructionCount {
+    None,
+    One,
+    AtLeastOne,
+}
+
+impl InstructionCount {
+    pub fn fits(self, count: usize) -> bool {
+        match self {
+            Self::None => count == 0,
+            Self::One => count == 1,
+            Self::AtLeastOne => count > 0,
+        }
+    }
+}
+
+/// What [`RecipeKind::parts`] says a recipe kind fills.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecipeParts {
+    pub instructions: InstructionCount,
+    pub url: bool,
+    pub shielded: bool,
+    /// One call of a builder, which can name bumps and a stated payer.
+    pub builder_call: bool,
+    /// Instructions whose accounts outputs bind and postconditions bound. Only such a recipe declares
+    /// funder slots and account kinds, and binds the reads of its inputs.
+    pub builds_instructions: bool,
+    pub own_inputs: bool,
+    /// The compute nodes and the computed outputs of a read.
+    pub compute: bool,
 }
 
 wire_code! {
@@ -144,5 +196,36 @@ mod tests {
         assert_eq!([Runs::Execute.code(), Runs::Direct.code()], [0, 1]);
         assert_eq!(AccountFlags::STATED_PAYER.bits(), 4);
         assert_eq!(AccountFlags::RESULT.bits(), 8);
+    }
+
+    /// Each row is the instruction count, then `url`, `shielded`, `builder_call`,
+    /// `builds_instructions`, `own_inputs` and `compute`.
+    #[test]
+    fn the_parts_of_each_recipe_kind_are_pinned() {
+        use InstructionCount::{AtLeastOne, None as Zero, One};
+
+        let rows = [
+            (RecipeKind::Static, AtLeastOne, [false, false, false, true, true, false]),
+            (RecipeKind::Program, One, [false, false, true, true, true, false]),
+            (RecipeKind::Remote, Zero, [true, false, false, true, true, false]),
+            (RecipeKind::RemoteTransaction, Zero, [true, false, false, true, true, false]),
+            (RecipeKind::Shielded, AtLeastOne, [false, true, false, true, false, false]),
+            (RecipeKind::Read, Zero, [false, false, false, false, true, true]),
+            (RecipeKind::RemoteOutputs, Zero, [true, false, false, false, true, false]),
+        ];
+
+        for (kind, instructions, flags) in rows {
+            let parts = kind.parts();
+            let stated = [
+                parts.url,
+                parts.shielded,
+                parts.builder_call,
+                parts.builds_instructions,
+                parts.own_inputs,
+                parts.compute,
+            ];
+
+            assert_eq!((parts.instructions, stated), (instructions, flags), "{kind:?}");
+        }
     }
 }

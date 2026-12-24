@@ -11,7 +11,7 @@ use bytemuck::{Pod, Zeroable};
 
 use super::document_ref::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
-use super::{entries::RecipeKind, view::Implementation};
+use super::view::Implementation;
 use crate::wire::{ImplementationReadInputs, Range};
 use crate::Text;
 #[cfg(not(target_os = "solana"))]
@@ -47,9 +47,8 @@ impl<'a> Implementation<'a> {
     /// name is an id part, a read is bound once, and each binding names an implementation.
     pub(super) fn validate_read_bindings(&self) -> Result<(), SpecError> {
         let bindings = self.read_bindings()?;
-        let reads = matches!(self.recipe()?, RecipeKind::Read | RecipeKind::RemoteOutputs);
 
-        if reads && !bindings.is_empty() {
+        if !self.recipe()?.parts().builds_instructions && !bindings.is_empty() {
             return Err(SpecError::BadRecipe);
         }
 

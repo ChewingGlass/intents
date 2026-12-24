@@ -10,7 +10,6 @@
 use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
-use super::entries::RecipeKind;
 use super::view::Implementation;
 use crate::wire::region::Pool;
 use crate::wire::{ImplementationInputs, Index, ReadBindings};
@@ -68,11 +67,6 @@ impl<'a> Implementation<'a> {
     /// checks.
     pub(super) fn validate_implementation_inputs(&self) -> Result<(), SpecError> {
         let inputs = self.implementation_inputs()?;
-
-        if !inputs.is_empty() && self.recipe()? == RecipeKind::Shielded {
-            return Err(SpecError::BadRecipe);
-        }
-
         let pool = self.pool()?;
 
         inputs

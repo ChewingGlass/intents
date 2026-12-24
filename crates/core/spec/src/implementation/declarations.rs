@@ -98,22 +98,14 @@ const _: () = assert!(core::mem::align_of::<AccountKindV1>() == 1);
 impl<'a> Implementation<'a> {
     /// A slot's program and a kind's owner are an address or an account. A prefix and a discriminator
     /// hold at most 8 bytes. A kind has a name that a signer reads and at least one authority, and
-    /// each key fits after its tag in a `u16` offset. A read and remote outputs build no
-    /// instructions, so they declare nothing.
+    /// each key fits after its tag in a `u16` offset.
     pub(super) fn validate_declarations(&self, counts: Counts) -> Result<(), SpecError> {
-        let slots = self.funder_slots()?;
-        let kinds = self.account_kinds()?;
-
-        if !self.recipe()?.builds_instructions() && !(slots.is_empty() && kinds.is_empty()) {
-            return Err(SpecError::BadRecipe);
-        }
-
-        slots.iter().try_for_each(|slot| {
+        self.funder_slots()?.iter().try_for_each(|slot| {
             check_program(counts, slot.program)?;
             check_len(self.text(slot.data_prefix)?, MAX_MATCH_BYTES)
         })?;
 
-        kinds.iter().try_for_each(|kind| self.check_kind(counts, kind))
+        self.account_kinds()?.iter().try_for_each(|kind| self.check_kind(counts, kind))
     }
 
     fn check_kind(&self, counts: Counts, kind: &AccountKindV1) -> Result<(), SpecError> {
