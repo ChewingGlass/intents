@@ -130,6 +130,7 @@ impl<'a> Interface<'a> {
             Ok(Placeholder::Input(index)) => Some(index),
             Ok(Placeholder::ImplementationInput(_) | Placeholder::Output(_)) | Err(_) => None,
         });
+
         let sourced = self.input_sources()?.iter().map(|entry| entry.input);
         let filled = IndexSet::of(shown.chain(sourced))?;
 

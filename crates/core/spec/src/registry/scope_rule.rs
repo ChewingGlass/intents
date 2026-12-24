@@ -123,6 +123,7 @@ fn implementation(text: &str) -> Result<ScopeRule<'_>, ScopeError> {
     let (Some(major), Some(minor), Some(patch), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
         return Err(ScopeError::BadName);
     };
+
     let [major, minor, patch] = [number(major)?, number(minor)?, number(patch)?].map(PodU16::new);
     let version = SemverV1 { major, minor, patch };
 

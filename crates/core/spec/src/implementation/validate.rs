@@ -47,6 +47,7 @@ impl Implementation<'_> {
             pool.text(account.name)?;
             self.check_account(counts, position, account)
         })?;
+
         self.check_stated_payer()?;
         let call = Counts { bumps: self.recipe()?.parts().builder_call, ..counts };
         self.instructions()?.iter().try_for_each(|instruction| self.check_instruction(call, instruction))?;
@@ -60,6 +61,7 @@ impl Implementation<'_> {
             check_index(binding.output, counts.outputs)?;
             check_index(binding.account, counts.accounts)
         })?;
+
         self.validate_landed(counts, implemented.landed_outputs)?;
         self.implementation_literals()?.iter().try_for_each(|literal| pool.text(literal.bytes).map(|_| ()))?;
         self.validate_declarations(counts)?;

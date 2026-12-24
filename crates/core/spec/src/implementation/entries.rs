@@ -66,6 +66,7 @@ impl RecipeKind {
             own_inputs: true,
             compute: false,
         };
+
         const REMOTE: RecipeParts = RecipeParts { instructions: InstructionCount::None, url: true, ..BUILT };
 
         match self {
