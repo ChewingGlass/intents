@@ -32,9 +32,18 @@ use super::accounts::read_integer;
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::{address, ADDRESS_TEXT_LENGTHS};
-use crate::reader::Node;
+use crate::reader::{value_of, Node};
 use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Names};
+
+/// The operations of two operands. `add`, `and` and `or` also take more, left to right.
+pub(crate) const BINARY_OPS: [(&str, BinaryOp); 5] = [
+    ("add", BinaryOp::Add),
+    ("sub", BinaryOp::Sub),
+    ("equals", BinaryOp::Equals),
+    ("and", BinaryOp::And),
+    ("or", BinaryOp::Or),
+];
 
 /// What a literal in an expression is. An integer keeps its text, which `integer_literal` reads.
 enum ExpressionLiteral {
@@ -92,12 +101,17 @@ impl Build<'_, '_> {
             return self.field(operand, ValueType { base, array: false });
         }
 
-        let binary = |op| {
-            move |operands: &[Index<ComputeNodes>]| match operands {
+        if let Some(op) = value_of(&BINARY_OPS, key) {
+            let binary = move |operands: &[Index<ComputeNodes>]| match operands {
                 [left, right] => Some(ComputeNode::binary(BinaryNode { op, left: *left, right: *right })),
                 _ => None,
-            }
-        };
+            };
+
+            return match op {
+                BinaryOp::Add | BinaryOp::And | BinaryOp::Or => self.chain(operand, op, pointer),
+                BinaryOp::Sub | BinaryOp::Equals => self.operation(operand, 2, binary, pointer),
+            };
+        }
 
         match key {
             "exists" => {
@@ -113,11 +127,6 @@ impl Build<'_, '_> {
                 self.node(ComputeNode::len(value), pointer)
             }
             "rent" => self.rent(operand, pointer),
-            "add" => self.chain(operand, BinaryOp::Add, pointer),
-            "and" => self.chain(operand, BinaryOp::And, pointer),
-            "or" => self.chain(operand, BinaryOp::Or, pointer),
-            "sub" => self.operation(operand, 2, binary(BinaryOp::Sub), pointer),
-            "equals" => self.operation(operand, 2, binary(BinaryOp::Equals), pointer),
             "mulDiv" => self.operation(
                 operand,
                 3,

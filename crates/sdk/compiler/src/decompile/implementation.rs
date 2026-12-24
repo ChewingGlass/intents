@@ -8,7 +8,8 @@ use super::names::{AddressTable, Names};
 use super::post_condition::post_condition;
 use super::{document_name, DecompileError, Organizations};
 use crate::envelope::SPEC;
-use crate::implementation::cluster_text;
+use crate::implementation::{cluster_text, RUNS};
+use crate::reader::name_of;
 
 /// An implementation, with the names that its references resolve to. The steps that read the
 /// recipe are methods in `recipe.rs`, `accounts.rs`, and `programs.rs`.
@@ -99,7 +100,13 @@ pub fn decompile_implementation(
         ("version", Some(Value::from(view.id().version.to_string()))),
         ("cluster", Some(Value::from(cluster_text(view.cluster())))),
         ("implements", Some(Value::from(implements))),
-        ("runs", (view.runs()? == Runs::Direct).then(|| Value::from("direct"))),
+        (
+            "runs",
+            Some(view.runs()?)
+                .filter(|runs| *runs != Runs::Execute)
+                .and_then(|runs| name_of(&RUNS, &runs))
+                .map(Value::from),
+        ),
         ("inputs", non_empty(own_inputs)),
         ("reads", (!reads.is_empty()).then(|| Value::Object(reads.into_iter().collect()))),
         ("applies", non_empty(applies)),

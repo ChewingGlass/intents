@@ -1,4 +1,4 @@
-use intents_spec::{AmountUnit, Interface, Rank};
+use intents_spec::{AmountUnit, Interface};
 use intents_spec::{InputV1, LandedOutputV1, OutputV1};
 use serde_json::Value;
 
@@ -7,6 +7,8 @@ use super::names::{AddressTable, Names};
 use super::post_condition::post_condition;
 use super::{document_name, DecompileError, Organizations};
 use crate::envelope::SPEC;
+use crate::interface::RANKS;
+use crate::reader::name_of;
 
 pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Result<Value, DecompileError> {
     let interface = Interface::parse(bytes)?;
@@ -118,7 +120,7 @@ fn input_entry(
         ("display", display),
         ("labelKind", described.kind.map(Value::from)),
         ("affects", (!input.affects()).then_some(Value::Bool(false))),
-        ("rank", input.rank()?.map(|rank| Value::from(rank_text(rank)))),
+        ("rank", input.rank()?.and_then(|rank| name_of(&RANKS, &rank)).map(Value::from)),
     ]);
 
     if let (Some(source), Value::Object(map)) = (source, &mut entry) {
@@ -168,11 +170,4 @@ fn amount_display(unit: AmountUnit, names: &Names<'_>) -> Result<Option<Value>, 
     };
 
     Ok(Some(object([("amount", object([(key, Value::from(names.value(value)?))]))])))
-}
-
-fn rank_text(rank: Rank) -> &'static str {
-    match rank {
-        Rank::Higher => "higher",
-        Rank::Lower => "lower",
-    }
 }

@@ -11,10 +11,23 @@ use super::Build;
 use crate::circuit::PROTOCOLS;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::Shape;
-use crate::reader::{list, Node, Object};
+use crate::reader::{list, named, Node, Object};
 use crate::suggest::unknown;
 
-const KINDS: [&str; 5] = ["static", "program", "remote", "shielded", "read"];
+/// A remote recipe's kind follows from what the endpoint `RETURNS`.
+const KINDS: [(&str, RecipeKind); 5] = [
+    ("static", RecipeKind::Static),
+    ("program", RecipeKind::Program),
+    ("remote", RecipeKind::Remote),
+    ("shielded", RecipeKind::Shielded),
+    ("read", RecipeKind::Read),
+];
+
+pub(crate) const RETURNS: [(&str, RecipeKind); 3] = [
+    ("instructions", RecipeKind::Remote),
+    ("transaction", RecipeKind::RemoteTransaction),
+    ("outputs", RecipeKind::RemoteOutputs),
+];
 
 pub(super) struct Recipe {
     pub(super) kind: RecipeKind,
@@ -27,22 +40,16 @@ impl Build<'_, '_> {
     pub(super) fn read_recipe(&mut self, node: &Node<'_>) -> Option<Recipe> {
         let mut object = node.object(self.sink)?;
         let kind_node = object.required("kind", self.sink)?;
-        let kind = kind_node.str(self.sink)?;
 
-        let recipe = match kind {
-            "static" => self.read_static(&mut object),
-            "program" => self.read_program(&mut object),
-            "remote" => self.read_remote(&mut object),
-            "shielded" => self.read_shielded(&mut object),
-            "read" => self.read_static_read(&mut object),
-            _ => {
-                let diagnostic =
-                    Diagnostic::new(Code::InvalidValue, &kind_node.pointer, format!("`{kind}` is not a recipe kind"));
-
-                self.sink.push(diagnostic.help(unknown(kind, &KINDS, "kinds")));
-                None
+        let recipe = named(&kind_node, &KINDS, "recipe kinds", self.sink).and_then(|kind| match kind {
+            RecipeKind::Static => self.read_static(&mut object),
+            RecipeKind::Program => self.read_program(&mut object),
+            RecipeKind::Remote | RecipeKind::RemoteTransaction | RecipeKind::RemoteOutputs => {
+                self.read_remote(&mut object)
             }
-        };
+            RecipeKind::Shielded => self.read_shielded(&mut object),
+            RecipeKind::Read => self.read_static_read(&mut object),
+        });
         object.finish(self.sink);
 
         recipe
@@ -73,22 +80,8 @@ impl Build<'_, '_> {
     fn read_remote(&mut self, object: &mut Object<'_>) -> Option<Recipe> {
         let url =
             object.required("url", self.sink).and_then(|url| url.str(self.sink).map(|url| url.as_bytes().to_vec()));
-        let returns = object.required("returns", self.sink).and_then(|returns| match returns.str(self.sink)? {
-            "instructions" => Some(RecipeKind::Remote),
-            "transaction" => Some(RecipeKind::RemoteTransaction),
-            "outputs" => Some(RecipeKind::RemoteOutputs),
-            other => {
-                self.sink.push(
-                    Diagnostic::new(
-                        Code::InvalidValue,
-                        &returns.pointer,
-                        format!("`{other}` is not what an endpoint returns"),
-                    )
-                    .help("an endpoint returns `instructions`, `transaction`, or `outputs`"),
-                );
-                None
-            }
-        });
+        let returns =
+            object.required("returns", self.sink).and_then(|returns| named(&returns, &RETURNS, "returns", self.sink));
 
         if let Some(accounts) = object.field("accounts") {
             self.read_accounts(&accounts, Table::Static);
@@ -105,7 +98,8 @@ impl Build<'_, '_> {
     /// account is the spender, whose notes the spend consumes. Each entry is stored as an instruction
     /// of the pool, notes first, so the account sources and segments of a static recipe apply to it.
     fn read_shielded(&mut self, object: &mut Object<'_>) -> Option<Recipe> {
-        let protocol = object.required("protocol", self.sink).and_then(|protocol| self.read_protocol(&protocol));
+        let protocol =
+            object.required("protocol", self.sink).and_then(|node| named(&node, &PROTOCOLS, "protocols", self.sink));
         let pool = object.required("pool", self.sink).and_then(|pool| self.read_literal_address(&pool));
         let circuit = object.required("circuit", self.sink);
 
@@ -184,21 +178,6 @@ impl Build<'_, '_> {
         }
 
         Some(DocumentRefV1 { id: circuit.document_id, name: self.pool.add(circuit.id.name.as_bytes()) })
-    }
-
-    fn read_protocol(&mut self, node: &Node<'_>) -> Option<ShieldedProtocol> {
-        let name = node.str(self.sink)?;
-        let found = PROTOCOLS.iter().find(|(known, _)| *known == name).map(|(_, protocol)| *protocol);
-
-        if found.is_none() {
-            let names: Vec<&str> = PROTOCOLS.iter().map(|(known, _)| *known).collect();
-            self.sink.push(
-                Diagnostic::new(Code::InvalidValue, &node.pointer, format!("`{name}` is not a shielded protocol"))
-                    .help(format!("the protocols are {}", list(&names))),
-            );
-        }
-
-        found
     }
 
     /// `{ "owner": "recipient", "asset": { … }, "amount": { … }, "data": [ … ] }` for a note, and the

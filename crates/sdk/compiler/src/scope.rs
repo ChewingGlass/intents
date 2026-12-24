@@ -5,14 +5,14 @@ use intents_spec::{BaseType, Index, PayerRole, ValueRef, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::Shape;
-use crate::reader::{list, Sink};
+use crate::reader::{list, value_of, Sink};
 use crate::reference::{Reference, Scope};
 use crate::suggest::closest;
 
-const PAYERS: [&str; 2] = ["fee", "rent"];
+pub(crate) const PAYERS: [(&str, PayerRole); 2] = [("fee", PayerRole::Fee), ("rent", PayerRole::Rent)];
 /// `{builder.bumps}`: the signing count, then the builder's choices, in borsh.
 /// `{builder.nestedCall}`: the stored `execute` that the step stores or approves, in borsh.
-const BUILDER: [&str; 2] = ["bumps", "nestedCall"];
+pub(crate) const BUILDER: [(&str, ValueRef); 2] = [("bumps", ValueRef::BUMPS), ("nestedCall", ValueRef::NESTED_CALL)];
 const BYTES: Shape = Shape { value_type: ValueType { base: BaseType::Bytes, array: false }, optional: false };
 const ADDRESS: Shape = Shape { value_type: ValueType { base: BaseType::Address, array: false }, optional: false };
 
@@ -121,11 +121,7 @@ impl<'s> Names<'s> {
                 }),
             Scope::Outputs => find(&self.schema.outputs, reference.name, |output| ValueRef::Output(Index::new(output))),
             Scope::Payers => {
-                let role =
-                    PAYERS.iter().position(|known| *known == reference.name).and_then(|index| u8::try_from(index).ok());
-                let role = role.and_then(|index| PayerRole::try_from(index).ok());
-
-                role.map(|role| Resolved { value: ValueRef::Payer(role), shape: ADDRESS })
+                value_of(&PAYERS, reference.name).map(|role| Resolved { value: ValueRef::Payer(role), shape: ADDRESS })
             }
             Scope::Accounts => {
                 let account = self.accounts.iter().position(|known| *known == reference.name);
@@ -133,11 +129,8 @@ impl<'s> Names<'s> {
 
                 account.map(|account| Resolved { value: ValueRef::Account(Index::new(account)), shape: ADDRESS })
             }
-            Scope::Builder if reference.name == "nestedCall" => {
-                Some(Resolved { value: ValueRef::NESTED_CALL, shape: BYTES })
-            }
-            Scope::Builder if reference.name == "bumps" => Some(Resolved { value: ValueRef::BUMPS, shape: BYTES }),
-            Scope::Builder | Scope::Landed => None,
+            Scope::Builder => value_of(&BUILDER, reference.name).map(|value| Resolved { value, shape: BYTES }),
+            Scope::Landed => None,
         };
 
         if found.is_none() {
@@ -153,9 +146,9 @@ impl<'s> Names<'s> {
                 self.schema.inputs.iter().chain(&self.schema.own_inputs).map(|field| field.name.as_str()).collect()
             }
             Scope::Outputs => self.schema.outputs.iter().map(|field| field.name.as_str()).collect(),
-            Scope::Payers => PAYERS.to_vec(),
+            Scope::Payers => PAYERS.iter().map(|(name, _)| *name).collect(),
             Scope::Accounts => self.accounts.iter().map(String::as_str).collect(),
-            Scope::Builder => BUILDER.to_vec(),
+            Scope::Builder => BUILDER.iter().map(|(name, _)| *name).collect(),
             Scope::Landed => self.schema.landed.iter().map(|field| field.name.as_str()).collect(),
         };
         let scope = reference.scope.as_str();

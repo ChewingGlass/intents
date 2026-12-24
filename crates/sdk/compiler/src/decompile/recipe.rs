@@ -1,6 +1,6 @@
 //! The recipe: a static list of instructions, a builder call, a remote endpoint, or a shielded spend.
 
-use intents_spec::{AddressSource, RecipeKind, ShieldedEntry, ShieldedProtocol, SpecError};
+use intents_spec::{AddressSource, RecipeKind, ShieldedEntry, SpecError};
 use intents_spec::{DocumentRefV1, InstructionV1};
 use serde_json::{Map, Value};
 
@@ -8,17 +8,20 @@ use super::implementation::Document;
 use super::json::{non_empty, object, sparse_object, utf8, LiteralPlace};
 use super::programs::ProgramName;
 use super::{document_name, DecompileError};
+use crate::circuit::PROTOCOLS;
+use crate::implementation::RETURNS;
+use crate::reader::name_of;
 
 impl Document<'_, '_> {
     pub(super) fn recipe(&self) -> Result<Value, DecompileError> {
         match self.view.recipe()? {
             RecipeKind::Static => self.static_recipe(),
             RecipeKind::Program => self.program_recipe(),
-            RecipeKind::Remote => self.remote_recipe("instructions"),
-            RecipeKind::RemoteTransaction => self.remote_recipe("transaction"),
+            kind @ (RecipeKind::Remote | RecipeKind::RemoteTransaction | RecipeKind::RemoteOutputs) => {
+                self.remote_recipe(kind)
+            }
             RecipeKind::Shielded => self.shielded_recipe(),
             RecipeKind::Read => self.read_recipe(),
-            RecipeKind::RemoteOutputs => self.remote_recipe("outputs"),
         }
     }
 
@@ -108,13 +111,9 @@ impl Document<'_, '_> {
                 .collect()
         };
 
-        let protocol = match doc.protocol.get()? {
-            ShieldedProtocol::PrivacyRings => "privacy-rings",
-        };
-
         Ok(sparse_object([
             ("kind", Some(Value::from("shielded"))),
-            ("protocol", Some(Value::from(protocol))),
+            ("protocol", name_of(&PROTOCOLS, &doc.protocol.get()?).map(Value::from)),
             ("pool", Some(Value::from(self.program(pool)?))),
             ("circuit", Some(Value::from(self.circuit(&doc.circuit)?))),
             ("accounts", Some(Value::Array(self.accounts(declared)?))),
@@ -143,13 +142,13 @@ impl Document<'_, '_> {
         Ok(EntryFields { account: self.names.account(*account)?.to_owned(), asset, amount, data: segments.collect() })
     }
 
-    fn remote_recipe(&self, returns: &str) -> Result<Value, DecompileError> {
+    fn remote_recipe(&self, kind: RecipeKind) -> Result<Value, DecompileError> {
         let accounts = self.accounts(self.view.accounts()?.len())?;
 
         Ok(sparse_object([
             ("kind", Some(Value::from("remote"))),
             ("url", Some(Value::from(utf8(self.view.url()?)?))),
-            ("returns", Some(Value::from(returns))),
+            ("returns", name_of(&RETURNS, &kind).map(Value::from)),
             ("accounts", non_empty(accounts)),
             ("outputs", self.output_bindings()?),
         ]))

@@ -22,6 +22,9 @@ mod write;
 
 pub(crate) use cluster::{cluster_text, read_cluster};
 pub(crate) use compile::compile_implementation;
+pub(crate) use compute::BINARY_OPS;
+pub(crate) use recipe::RETURNS;
+pub(crate) use runs::RUNS;
 
 use intents_spec::wire::{Accounts, ComputeNodes};
 use intents_spec::wire::{DocumentIdV1, SemverV1, Text};

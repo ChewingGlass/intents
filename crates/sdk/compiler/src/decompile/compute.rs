@@ -11,6 +11,8 @@ use super::json::object;
 use super::names::{AddressTable, Names};
 use super::{DecompileError, Organizations};
 use crate::encoding::ADDRESS_TEXT_LENGTHS;
+use crate::implementation::BINARY_OPS;
+use crate::reader::name_of;
 
 /// The deepest expression that JSON writes. A node names only earlier nodes, so a tree is never
 /// deeper than the nodes.
@@ -52,9 +54,9 @@ impl Document<'_, '_> {
         if let Some(BinaryNode { op, left, right }) = entry.as_binary() {
             return Ok(match op {
                 BinaryOp::Add | BinaryOp::And | BinaryOp::Or => {
-                    object([(binary_key(op), operands(&self.chain_operands(op, left, right)?)?)])
+                    object([(binary_key(op)?, operands(&self.chain_operands(op, left, right)?)?)])
                 }
-                BinaryOp::Sub | BinaryOp::Equals => object([(binary_key(op), operands(&[left, right])?)]),
+                BinaryOp::Sub | BinaryOp::Equals => object([(binary_key(op)?, operands(&[left, right])?)]),
             });
         }
 
@@ -162,12 +164,6 @@ fn field_key(base: BaseType) -> Result<&'static str, DecompileError> {
         .ok_or(DecompileError::Unrepresentable("a field of this type"))
 }
 
-fn binary_key(op: BinaryOp) -> &'static str {
-    match op {
-        BinaryOp::Add => "add",
-        BinaryOp::Sub => "sub",
-        BinaryOp::Equals => "equals",
-        BinaryOp::And => "and",
-        BinaryOp::Or => "or",
-    }
+fn binary_key(op: BinaryOp) -> Result<&'static str, DecompileError> {
+    name_of(&BINARY_OPS, &op).ok_or(DecompileError::Unrepresentable("an operation that has no name"))
 }

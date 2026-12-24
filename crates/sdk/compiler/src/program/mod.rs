@@ -57,7 +57,7 @@ use lower::{Lowered, Lowering};
 pub use stub::{stubs, Stub, Stubs, STUB_PREFIX};
 
 /// The order of the keys of an implementation, as the decompiler writes them. Other keys follow.
-const KEY_ORDER: [&str; 19] = [
+pub(crate) const KEY_ORDER: [&str; 20] = [
     "spec",
     "kind",
     "id",
@@ -77,6 +77,7 @@ const KEY_ORDER: [&str; 19] = [
     "names",
     "funderSlots",
     "accountKinds",
+    "statedSigners",
 ];
 
 /// Keys that the resolver reads. The entry passes every other key to the implementation.

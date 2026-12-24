@@ -12,7 +12,7 @@ use crate::envelope::{read_envelope, reported, root};
 use crate::id::Id;
 use crate::limits;
 use crate::post_condition::{read_post_condition, ArgScope};
-use crate::reader::{Node, Object, Sink};
+use crate::reader::{named, Node, Object, Sink};
 use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Field, Names, Resolved, Schema};
 use crate::template::compile_template;
@@ -387,7 +387,7 @@ fn read_input<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<InputDraft<'v>> {
     let source = super::sources::read_source(object.field("from"), object.field("default"), object.field("new"), sink);
     let no_effect = object.field("affects").and_then(|affects| affects.bool(sink)) == Some(false);
     let label_kind = object.field("labelKind").and_then(|kind| read_label_kind(&kind, sink));
-    let rank = object.field("rank").and_then(|rank| read_rank(&rank, sink));
+    let rank = object.field("rank").and_then(|rank| named(&rank, &RANKS, "ranks", sink));
     object.finish(sink);
 
     Some(InputDraft {
@@ -403,18 +403,8 @@ fn read_input<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<InputDraft<'v>> {
     })
 }
 
-/// `"rank": "higher"` or `"rank": "lower"`: the order in which a client ranks routes.
-pub(crate) fn read_rank(node: &Node<'_>, sink: &mut Sink) -> Option<Rank> {
-    match node.str(sink)? {
-        "higher" => Some(Rank::Higher),
-        "lower" => Some(Rank::Lower),
-        other => {
-            let finding = format!("expected `higher` or `lower`, found `{other}`");
-            sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, finding));
-            None
-        }
-    }
-}
+/// The order in which a client ranks routes.
+pub(crate) const RANKS: [(&str, Rank); 2] = [("higher", Rank::Higher), ("lower", Rank::Lower)];
 
 fn rank_diagnostic(draft: &InputDraft<'_>, fault: RankFault) -> Diagnostic {
     let pointer = &draft.name_node.pointer;
