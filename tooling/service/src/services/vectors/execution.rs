@@ -679,17 +679,29 @@ fn refuse_priority_fee(options: &PlanOptions) -> Result<(), ServiceError> {
 
 /// The Unix time of the Clock sysvar, which the program that checks a text's window reads.
 pub(super) async fn chain_time(service: &Service) -> Result<u64, ServiceError> {
+    let bytes = clock_field(service, 32..40).await?;
+
+    u64::try_from(i64::from_le_bytes(bytes)).map_err(|_| refused("the Clock sysvar time is invalid"))
+}
+
+/// The chain's current slot, from the Clock sysvar.
+pub(super) async fn chain_slot(service: &Service) -> Result<u64, ServiceError> {
+    Ok(u64::from_le_bytes(clock_field(service, 0..8).await?))
+}
+
+/// The eight bytes at `range` of the live Clock sysvar.
+async fn clock_field(service: &Service, range: core::ops::Range<usize>) -> Result<[u8; 8], ServiceError> {
     let clock =
         Address(solana_address::Address::from_str_const("SysvarC1ock11111111111111111111111111111111").to_bytes());
     let accounts = service.chain.accounts(&[clock], Freshness::Live).await?;
     let bytes = accounts
         .first()
         .and_then(Option::as_ref)
-        .and_then(|clock| clock.data.get(32..40))
+        .and_then(|clock| clock.data.get(range))
         .and_then(|bytes| bytes.first_chunk::<8>())
         .ok_or_else(|| refused("the Clock sysvar is invalid"))?;
 
-    u64::try_from(i64::from_le_bytes(*bytes)).map_err(|_| refused("the Clock sysvar time is invalid"))
+    Ok(*bytes)
 }
 
 pub(super) fn address(text: &str) -> Result<Address, ServiceError> {

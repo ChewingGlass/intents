@@ -19,6 +19,8 @@ pub enum VectorTextError {
     /// A direct op closes a Vector account that `Migrate` moved. The first key could create its address
     /// again and control its system wallet.
     MigratedClose,
+    /// A pause starts before the verifier ran for `MIN_RUNNING_SLOTS` after the last pause.
+    PauseTooSoon,
 }
 
 impl VectorTextError {
@@ -31,6 +33,7 @@ impl VectorTextError {
             Self::CancelNotAlone => 9,
             Self::CancelSignature => 10,
             Self::MigratedClose => 12,
+            Self::PauseTooSoon => 13,
         }
     }
 }
@@ -55,6 +58,7 @@ mod tests {
             (VectorTextError::CancelNotAlone, 9),
             (VectorTextError::CancelSignature, 10),
             (VectorTextError::MigratedClose, 12),
+            (VectorTextError::PauseTooSoon, 13),
         ];
 
         assert!(codes.iter().all(|(error, code)| error.code() == *code));

@@ -95,32 +95,26 @@ impl GuardAccounts {
 }
 
 /// The pause is the verifier's Anchor account `PauseV1`: an 8-byte discriminator, the version, the
-/// `paused` byte, two keys and 6 reserved bytes.
+/// slot at which the last pause ends, two keys and 6 reserved bytes.
 const PAUSE_DISCRIMINATOR: [u8; 8] = [22, 85, 66, 63, 210, 12, 140, 102];
-const PAUSE_VERSION: u8 = 1;
-const PAUSE_LEN: usize = 80;
+const PAUSE_VERSION: u8 = 2;
+const PAUSE_LEN: usize = 87;
 const PAUSE_KEYS_LEN: usize = 64;
 
-/// Whether the pause account `data` of a verifier holds a set pause, or `None` for another account.
-/// It refuses what the chain's `PauseV1::running` refuses: another version, or reserved bytes that
-/// are not zero.
-pub fn verifier_paused(data: &[u8]) -> Option<bool> {
+/// Whether the pause account `data` of a verifier holds a pause at `slot`, or `None` for another
+/// account. It refuses what the chain's `PauseV1::paused_until` refuses: another version, or
+/// reserved bytes that are not zero.
+pub fn verifier_paused(data: &[u8], slot: u64) -> Option<bool> {
     let (discriminator, fields) = data.split_first_chunk::<8>()?;
-    let (&[version, paused], rest) = fields.split_first_chunk::<2>()?;
+    let (&[version], fields) = fields.split_first_chunk::<1>()?;
+    let (paused_until, rest) = fields.split_first_chunk::<8>()?;
     let reserved = rest.get(PAUSE_KEYS_LEN..)?;
     let is_pause = data.len() == PAUSE_LEN
         && discriminator == &PAUSE_DISCRIMINATOR
         && version == PAUSE_VERSION
         && reserved.iter().all(|byte| *byte == 0);
-    if !is_pause {
-        return None;
-    }
 
-    match paused {
-        0 => Some(false),
-        1 => Some(true),
-        _ => None,
-    }
+    is_pause.then(|| slot < u64::from_le_bytes(*paused_until))
 }
 
 pub fn initialize(
@@ -296,8 +290,9 @@ mod tests {
         assert_eq!(SolanaAddress::from_str_const(devnet).to_bytes(), Cluster::Devnet.vector().0);
     }
 
-    fn pause(version: u8, paused: u8, reserved: u8) -> Vec<u8> {
-        let fields = [version, paused].into_iter().chain([7; PAUSE_KEYS_LEN]).chain([reserved; 6]);
+    fn pause(version: u8, paused_until: u64, reserved: u8) -> Vec<u8> {
+        let fields =
+            core::iter::once(version).chain(paused_until.to_le_bytes()).chain([7; PAUSE_KEYS_LEN]).chain([reserved; 6]);
 
         PAUSE_DISCRIMINATOR.into_iter().chain(fields).collect()
     }
@@ -311,16 +306,16 @@ mod tests {
 
     #[test]
     fn a_pause_reads_only_where_the_chain_reads_it() {
-        assert_eq!(verifier_paused(&pause(1, 0, 0)), Some(false));
-        assert_eq!(verifier_paused(&pause(1, 1, 0)), Some(true));
-        assert_eq!(verifier_paused(&pause(2, 0, 0)), None);
-        assert_eq!(verifier_paused(&pause(1, 0, 1)), None);
-        assert_eq!(verifier_paused(&pause(1, 2, 0)), None);
+        assert_eq!(verifier_paused(&pause(2, 0, 0), 10), Some(false));
+        assert_eq!(verifier_paused(&pause(2, 11, 0), 10), Some(true));
+        assert_eq!(verifier_paused(&pause(2, 10, 0), 10), Some(false));
+        assert_eq!(verifier_paused(&pause(1, 0, 0), 10), None);
+        assert_eq!(verifier_paused(&pause(2, 0, 1), 10), None);
 
-        let other_account = [[0; 8].as_slice(), &pause(1, 0, 0)[8..]].concat();
-        assert_eq!(verifier_paused(&other_account), None);
-        assert_eq!(verifier_paused(&[pause(1, 0, 0), vec![0]].concat()), None);
-        assert_eq!(verifier_paused(&pause(1, 0, 0)[..PAUSE_LEN - 1]), None);
+        let other_account = [[0; 8].as_slice(), &pause(2, 0, 0)[8..]].concat();
+        assert_eq!(verifier_paused(&other_account, 10), None);
+        assert_eq!(verifier_paused(&[pause(2, 0, 0), vec![0]].concat(), 10), None);
+        assert_eq!(verifier_paused(&pause(2, 0, 0)[..PAUSE_LEN - 1], 10), None);
     }
 
     #[test]

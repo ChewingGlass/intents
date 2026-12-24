@@ -23,7 +23,7 @@ use intents_spec::Address;
 use crate::{Service, ServiceError};
 
 use super::execution::{
-    account, address, chain_time, not_open, own_scope, relay_quote, require_rent_funds, scope_policy,
+    account, address, chain_slot, chain_time, not_open, own_scope, relay_quote, require_rent_funds, scope_policy,
 };
 use super::refused;
 use super::scheme::Scheme;
@@ -173,7 +173,7 @@ async fn relayed_cancel(
 
     let unpaid = |reason: &str| refused(format!("{reason}; send an unpaid cancel"));
     let pause = account(service, &pause_address(&wallet.verifier).map_err(refused)?).await?;
-    if verifier_paused(&pause.data) != Some(false) {
+    if verifier_paused(&pause.data, chain_slot(service).await?) != Some(false) {
         return Err(unpaid("the verifier is paused"));
     }
 

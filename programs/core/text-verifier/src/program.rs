@@ -58,47 +58,53 @@ macro_rules! program {
 
         pub mod state {
             use anchor_lang::prelude::*;
-            pub use $crate::state::{require_key, PAUSE_SEED};
+            pub use $crate::state::{require_key, PausedUntil, PAUSE_SEED};
 
-            const VERSION: u8 = 1;
+            const VERSION: u8 = 2;
             const RESERVED_LEN: usize = 6;
 
             #[account]
             pub struct PauseV1 {
                 pub version: u8,
-                pub paused: PodBool,
+                /// The slot at which the last pause ends, or zero before the first pause.
+                pub paused_until: PodU64,
                 pub authority: Address,
                 pub admin: Address,
                 pub reserved: [u8; RESERVED_LEN],
             }
 
-            const _: () = assert!(core::mem::size_of::<PauseV1>() == 72);
+            const _: () = assert!(core::mem::size_of::<PauseV1>() == 79);
             const _: () = assert!(core::mem::align_of::<PauseV1>() == 1);
-            const _: () = assert!(core::mem::offset_of!(PauseV1, paused) == 1);
-            const _: () = assert!(core::mem::offset_of!(PauseV1, authority) == 2);
-            const _: () = assert!(core::mem::offset_of!(PauseV1, admin) == 34);
-            const _: () = assert!(core::mem::offset_of!(PauseV1, reserved) == 66);
+            const _: () = assert!(core::mem::offset_of!(PauseV1, paused_until) == 1);
+            const _: () = assert!(core::mem::offset_of!(PauseV1, authority) == 9);
+            const _: () = assert!(core::mem::offset_of!(PauseV1, admin) == 41);
+            const _: () = assert!(core::mem::offset_of!(PauseV1, reserved) == 73);
 
             impl PauseV1 {
                 pub fn new(authority: Address, admin: Address) -> Self {
                     Self {
                         version: VERSION,
-                        paused: PodBool::from(false),
+                        paused_until: PodU64::from(PausedUntil::NEVER.slot()),
                         authority,
                         admin,
                         reserved: [0; RESERVED_LEN],
                     }
                 }
 
-                /// Whether the verifier runs. A pause of another version, or with reserved bytes
-                /// that are not zero, is no pause of this program.
-                pub fn running(&self) -> Result<bool> {
+                /// The stored pause. A pause of another version, or with reserved bytes that are
+                /// not zero, is no pause of this program.
+                pub fn paused_until(&self) -> Result<PausedUntil> {
                     require!(
                         self.version == VERSION && self.reserved == [0; RESERVED_LEN],
                         ProgramError::InvalidAccountData
                     );
 
-                    Ok(!self.paused.get())
+                    Ok(PausedUntil::of(self.paused_until.get()))
+                }
+
+                /// Whether the verifier runs at the current slot.
+                pub fn running(&self) -> Result<bool> {
+                    Ok(self.paused_until()?.running(Clock::get()?.slot))
                 }
 
                 pub fn may_pause(&self, key: &Address) -> bool {
@@ -144,7 +150,7 @@ macro_rules! program {
                 pub program_data: Loaded<ProgramData>,
             }
 
-            /// The pause authority or the admin sets the pause.
+            /// The pause authority or the admin starts a pause, which ends by itself.
             #[derive(Accounts)]
             pub struct Pause {
                 #[account(mut, seeds = [PAUSE_SEED], bump)]
@@ -153,7 +159,7 @@ macro_rules! program {
                 pub authority: Signer,
             }
 
-            /// Only the admin clears the pause, so a stolen pause authority cannot end a pause.
+            /// Only the admin ends a pause early, so a stolen pause authority cannot end a pause.
             #[derive(Accounts)]
             pub struct Unpause {
                 #[account(mut, seeds = [PAUSE_SEED], bump)]
@@ -186,13 +192,15 @@ macro_rules! program {
             }
 
             pub fn pause(ctx: &mut Context<Pause>) -> Result<()> {
-                ctx.accounts.pause.paused = PodBool::from(true);
+                let paused = ctx.accounts.pause.paused_until()?.start(Clock::get()?.slot)?;
+                ctx.accounts.pause.paused_until = PodU64::from(paused.slot());
 
                 Ok(())
             }
 
             pub fn unpause(ctx: &mut Context<Unpause>) -> Result<()> {
-                ctx.accounts.pause.paused = PodBool::from(false);
+                let ended = ctx.accounts.pause.paused_until()?.end(Clock::get()?.slot);
+                ctx.accounts.pause.paused_until = PodU64::from(ended.slot());
 
                 Ok(())
             }
