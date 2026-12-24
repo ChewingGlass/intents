@@ -2,24 +2,23 @@
 
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
+use super::declarations::MAX_MATCH_BYTES;
+use crate::wire::region::length_prefixed;
 use crate::wire::{Checked, ImplementationAddresses, Index, PodU16, PodU64, Zero10, Zero2, Zero7, Zero9};
 use crate::{Entry, InputRef, SpecError, ValueRef};
-
-/// The most bytes of an owner check's discriminator.
-pub const MAX_DISCRIMINATOR_BYTES: usize = 8;
 
 /// The first `len` bytes of an account's data. The bytes past `len` are zero.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct Discriminator {
     pub len: u8,
-    pub bytes: [u8; MAX_DISCRIMINATOR_BYTES],
+    pub bytes: [u8; MAX_MATCH_BYTES],
 }
 
 impl Discriminator {
     /// `None` when `prefix` is longer than 8 bytes.
     pub fn new(prefix: &[u8]) -> Option<Self> {
-        let mut bytes = [0; MAX_DISCRIMINATOR_BYTES];
+        let mut bytes = [0; MAX_MATCH_BYTES];
         bytes.get_mut(..prefix.len())?.copy_from_slice(prefix);
 
         Some(Self { len: u8::try_from(prefix.len()).ok()?, bytes })
@@ -27,12 +26,7 @@ impl Discriminator {
 
     /// The prefix, or `BadCode` when `len` is past 8 or a byte past `len` is not zero.
     pub fn prefix(&self) -> Result<&[u8], SpecError> {
-        let (prefix, rest) = self.bytes.split_at_checked(usize::from(self.len)).ok_or(SpecError::BadCode)?;
-
-        match rest.iter().all(|byte| *byte == 0) {
-            true => Ok(prefix),
-            false => Err(SpecError::BadCode),
-        }
+        length_prefixed(&self.bytes, self.len)
     }
 }
 

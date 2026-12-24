@@ -9,6 +9,17 @@ use crate::wire::Entry;
 use crate::wire::{Table, Text};
 use crate::SpecError;
 
+/// The first `len` bytes of a field that a length byte bounds, such as a label. A byte past `len` must
+/// be zero, so one value has one encoding. Otherwise the read fails with `BadCode`.
+pub(crate) fn length_prefixed(stored: &[u8], len: u8) -> Result<&[u8], SpecError> {
+    let (value, rest) = stored.split_at_checked(usize::from(len)).ok_or(SpecError::BadCode)?;
+
+    match rest.iter().all(|byte| *byte == 0) {
+        true => Ok(value),
+        false => Err(SpecError::BadCode),
+    }
+}
+
 /// `len` bytes of `bytes` from `offset`, or `OutOfBounds`.
 #[inline]
 pub(crate) fn bounded_slice(bytes: &[u8], offset: usize, len: usize) -> Result<&[u8], SpecError> {

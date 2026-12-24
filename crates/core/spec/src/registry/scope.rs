@@ -2,7 +2,7 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use crate::wire::code::wire_code;
 use crate::wire::pod::{PodU16, PodU32};
-use crate::wire::region::Region;
+use crate::wire::region::{length_prefixed, Region};
 use crate::wire::{Checked, Reserved};
 use crate::{Address, SpecError, ValueType};
 
@@ -237,8 +237,8 @@ pub struct ScopeEntry {
 
 impl ScopeEntry {
     pub fn rule(&self) -> Result<&str, SpecError> {
-        let (rule, rest) = self.rule.split_at_checked(usize::from(self.rule_len)).ok_or(SpecError::BadCode)?;
-        if rule.is_empty() || rest.iter().any(|byte| *byte != 0) {
+        let rule = length_prefixed(&self.rule, self.rule_len)?;
+        if rule.is_empty() {
             return Err(SpecError::BadCode);
         }
 

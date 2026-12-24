@@ -7,7 +7,7 @@
 
 use intents_spec::wire::ImplementationAddresses;
 use intents_spec::wire::Text;
-use intents_spec::{Applies, Index, InputRef, ValueRef, MAX_DISCRIMINATOR_BYTES};
+use intents_spec::{Applies, Index, InputRef, ValueRef, MAX_MATCH_BYTES};
 use intents_spec::{AppliesV1, Discriminator};
 
 use super::Build;
@@ -270,7 +270,7 @@ impl Build<'_, '_> {
             self.sink.push(Diagnostic::new(
                 Code::InvalidValue,
                 &node.pointer,
-                format!("{} bytes, and a discriminator is at most {MAX_DISCRIMINATOR_BYTES}", bytes.len()),
+                format!("{} bytes, and a discriminator is at most {MAX_MATCH_BYTES}", bytes.len()),
             ));
         }
 

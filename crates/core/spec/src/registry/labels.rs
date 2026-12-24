@@ -10,7 +10,7 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::wire::pod::PodU32;
-use crate::wire::region::Region;
+use crate::wire::region::{length_prefixed, Region};
 use crate::wire::{Index, LabelKinds};
 use crate::{Address, SpecError};
 
@@ -102,9 +102,7 @@ impl KindV1 {
     }
 
     pub fn text(&self) -> Result<&str, SpecError> {
-        let bytes = self.text.get(..usize::from(self.len)).ok_or(SpecError::OutOfBounds)?;
-
-        core::str::from_utf8(bytes).map_err(|_| SpecError::BadCode)
+        core::str::from_utf8(length_prefixed(&self.text, self.len)?).map_err(|_| SpecError::BadCode)
     }
 }
 
@@ -125,9 +123,7 @@ impl LabelV1 {
     }
 
     pub fn label(&self) -> Result<&str, SpecError> {
-        let bytes = self.label.get(..usize::from(self.label_len)).ok_or(SpecError::OutOfBounds)?;
-
-        core::str::from_utf8(bytes).map_err(|_| SpecError::BadCode)
+        core::str::from_utf8(length_prefixed(&self.label, self.label_len)?).map_err(|_| SpecError::BadCode)
     }
 }
 
@@ -284,6 +280,18 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_text_with_a_byte_past_its_length_refuses() {
+        let kind = KindV1::new("wallet").unwrap();
+        let mut stale = kind;
+        stale.text[MAX_KIND_LEN - 1] = b'x';
+        let long = KindV1 { len: u8::MAX, ..kind };
+
+        assert_eq!(kind.text(), Ok("wallet"));
+        assert_eq!(stale.text(), Err(SpecError::BadCode));
+        assert_eq!(long.text(), Err(SpecError::BadCode));
+    }
 
     #[test]
     fn layout_is_pinned() {
