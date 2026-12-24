@@ -218,3 +218,21 @@ async fn a_batch_of_more_than_100_reads_is_refused() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"]["code"], "invalidRequest");
 }
+
+/// A page can send a `text/plain` body without a preflight, so a route reads only a JSON body.
+#[tokio::test]
+async fn a_body_without_the_json_content_type_is_refused() {
+    let request = Request::builder()
+        .method("POST")
+        .uri("/v1/vector-wallets/relay")
+        .header("content-type", "text/plain")
+        .body(Body::from(r#"{"messageBytes":"","signatures":[]}"#))
+        .unwrap();
+
+    let response = router(service()).oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["error"]["code"], "invalidRequest");
+}

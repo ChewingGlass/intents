@@ -20,6 +20,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use futures_util::{stream, StreamExt as _};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use solana_signature::Signature;
 
@@ -75,44 +76,43 @@ impl LandedHistory {
 
 /// `?before=<signature>&limit=<n>&lists=<list>,<list>`, with `limit` at most [`MAX_PAGE`]. Each list,
 /// such as `chewing.glass/assets`, names addresses in the displays, and in no signed text.
-struct PageQuery {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PageQuery {
+    before: Option<String>,
+    limit: Option<usize>,
+    lists: Option<String>,
+}
+
+struct Page {
     before: Option<Signature>,
     limit: usize,
     lists: Vec<String>,
 }
 
-impl PageQuery {
-    fn parse(query: Option<&str>) -> Result<Self, ServiceError> {
-        let mut page = Self { before: None, limit: DEFAULT_PAGE, lists: Vec::new() };
+impl TryFrom<PageQuery> for Page {
+    type Error = ServiceError;
 
-        for pair in query.unwrap_or_default().split('&').filter(|pair| !pair.is_empty()) {
-            match pair.split_once('=') {
-                Some(("before", text)) => {
-                    let signature =
-                        text.parse().map_err(|_| ServiceError::invalid_request("`before` is a signature"))?;
-                    page.before = Some(signature);
-                }
-                Some(("limit", text)) => {
-                    let limit = text.parse().ok().filter(|limit| (1..=MAX_PAGE).contains(limit));
-                    page.limit = limit
-                        .ok_or_else(|| ServiceError::invalid_request(format!("`limit` is from 1 to {MAX_PAGE}")))?;
-                }
-                Some(("lists", text)) => {
-                    let decoded = text.replace("%2F", "/").replace("%2f", "/").replace("%2C", ",").replace("%2c", ",");
-                    page.lists = decoded.split(',').filter(|list| !list.is_empty()).map(str::to_owned).collect();
-                }
-                _ => return Err(ServiceError::invalid_request("the query takes `before`, `limit` and `lists`")),
-            }
-        }
+    fn try_from(query: PageQuery) -> Result<Self, ServiceError> {
+        let before = query.before.map(|text| text.parse()).transpose();
+        let limit = query.limit.unwrap_or(DEFAULT_PAGE);
+        let lists = query.lists.unwrap_or_default();
 
-        Ok(page)
+        Ok(Self {
+            before: before.map_err(|_| ServiceError::invalid_request("`before` is a signature"))?,
+            limit: (1..=MAX_PAGE)
+                .contains(&limit)
+                .then_some(limit)
+                .ok_or_else(|| ServiceError::invalid_request(format!("`limit` is from 1 to {MAX_PAGE}")))?,
+            lists: lists.split(',').filter(|list| !list.is_empty()).map(str::to_owned).collect(),
+        })
     }
 }
 
 /// `{ transactions, next }`. `next` is the `before` of the following page, when this page is full.
-pub async fn history(service: &Service, address: &str, query: Option<&str>) -> Result<Value, ServiceError> {
+pub(crate) async fn history(service: &Service, address: &str, query: PageQuery) -> Result<Value, ServiceError> {
     let wallet = from_base58(address).ok_or_else(|| ServiceError::invalid_request("the wallet is a base58 address"))?;
-    let page = PageQuery::parse(query)?;
+    let page = Page::try_from(query)?;
     let signed = service.chain.recent_signatures(&wallet, page.before.as_ref(), page.limit).await?;
     let key = |entry: &SignedEntry| HistoryKey { wallet, signature: entry.signature, lists: page.lists.clone() };
 

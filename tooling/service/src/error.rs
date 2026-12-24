@@ -1,6 +1,7 @@
 //! Each refusal as JSON: `{ "error": { "code", "message", "details" } }`. The code is stable, and
 //! the message is for people.
 
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -336,6 +337,24 @@ impl From<MessageError> for ServiceError {
 impl From<serde_json::Error> for ServiceError {
     fn from(error: serde_json::Error) -> Self {
         Self::invalid_request(format!("the body is not JSON: {error}"))
+    }
+}
+
+impl From<JsonRejection> for ServiceError {
+    fn from(rejection: JsonRejection) -> Self {
+        Self::invalid_request(rejection.body_text())
+    }
+}
+
+impl From<QueryRejection> for ServiceError {
+    fn from(rejection: QueryRejection) -> Self {
+        Self::invalid_request(rejection.body_text())
+    }
+}
+
+impl From<PathRejection> for ServiceError {
+    fn from(rejection: PathRejection) -> Self {
+        Self::invalid_request(rejection.body_text())
     }
 }
 

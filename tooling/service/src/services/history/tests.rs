@@ -13,7 +13,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use crate::ServiceError;
 use axum::body::Body;
+use axum::extract::Query;
 use axum::http::Request;
 use serde_json::{json, Value};
 use solana_rpc_client::mock_sender::MocksMap;
@@ -30,7 +32,7 @@ use intents_spec::Address;
 
 use super::landed::{LandedRead, ProgramCall, RegistryCall};
 use super::render::{as_signed, intent_json, labels_covered, page_calls, IntentCall, MAX_RENDER_ROUNDS};
-use super::{failure_reason, landed_steps, signed_by_wallet, PageQuery, MAX_PAGE};
+use super::{failure_reason, landed_steps, signed_by_wallet, Page, PageQuery, MAX_PAGE};
 
 mod chained;
 
@@ -274,14 +276,22 @@ fn a_failure_reads_as_its_instruction_and_code() {
 
 #[test]
 fn a_page_query_takes_a_bounded_limit_and_a_signature() {
-    let page = PageQuery::parse(Some(&format!("limit=5&before={TRANSFER_IN_SIGNATURE}"))).unwrap();
+    let parse = |query: &str| {
+        let uri: axum::http::Uri = format!("/history?{query}").parse().unwrap();
+        let Query(query) = Query::<PageQuery>::try_from_uri(&uri).map_err(ServiceError::from)?;
+
+        Page::try_from(query)
+    };
+    let page = parse(&format!("limit=5&before={TRANSFER_IN_SIGNATURE}&lists=a.com%2Fx,b.com%2Fy")).unwrap();
 
     assert_eq!(page.limit, 5);
     assert_eq!(page.before.map(|before| before.to_string()).as_deref(), Some(TRANSFER_IN_SIGNATURE));
-    assert!(PageQuery::parse(Some(&format!("limit={}", MAX_PAGE + 1))).is_err());
-    assert!(PageQuery::parse(Some("limit=0")).is_err());
-    assert!(PageQuery::parse(Some("before=nope")).is_err());
-    assert!(PageQuery::parse(Some("after=1")).is_err());
+    assert_eq!(page.lists, ["a.com/x", "b.com/y"]);
+    assert!(parse(&format!("limit={}", MAX_PAGE + 1)).is_err());
+    assert!(parse("limit=0").is_err());
+    assert!(parse("before=nope").is_err());
+    assert!(parse("after=1").is_err());
+    assert!(parse("limit=1&limit=2").is_err());
 }
 
 async fn history(service: &Arc<crate::Service>) -> Value {

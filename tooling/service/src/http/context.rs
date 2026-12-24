@@ -6,17 +6,16 @@ use axum::{
 use serde::de::DeserializeOwned;
 use std::{convert::Infallible, sync::Arc};
 
+/// A JSON body, which `axum::Json` reads, refused with the service's error body.
 pub(crate) struct Body<T>(pub T);
 
 impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Body<T> {
     type Rejection = ServiceError;
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
-        let bytes = axum::body::Bytes::from_request(request, state)
-            .await
-            .map_err(|error| ServiceError::invalid_request(error.body_text()))?;
+        let axum::Json(body) = axum::Json::from_request(request, state).await?;
 
-        Ok(Self(serde_json::from_slice(&bytes)?))
+        Ok(Self(body))
     }
 }
 
