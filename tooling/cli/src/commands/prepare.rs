@@ -9,21 +9,15 @@ use std::path::PathBuf;
 use serde_json::Value;
 
 use intents_client::{json, plan_request, Client, ClientError};
-use intents_planner::{BoundOutputSearch, BoundOutputStep, Estimates, Payers, PlanError};
+use intents_planner::{AccountMap, BaseUnitError, BaseUnitStep, BaseUnits, Estimates, PlanError};
 
 use intents_compiler::diagnostic::Report;
-use intents_compiler::{
-    bound_outputs, decimal_mints, mint_decimals, with_base_units, with_zero_amounts, BoundMint, Catalog, MintAccount,
-    MintDecimals, PlanOutput,
-};
+use intents_compiler::{Catalog, PlanOutput};
 
 use crate::args::rpc_url;
 use crate::lint::Outcome;
 use crate::output::Format;
 use crate::tree::Tree;
-
-/// The most account reads that resolving one bound output takes, one for each `read` address level.
-const MAX_RESOLVE_ROUNDS: usize = 6;
 
 #[derive(clap::Args)]
 pub struct PrepareArgs {
@@ -65,9 +59,9 @@ pub fn run(args: &PrepareArgs) -> Result<Outcome, String> {
 
     let client = Client::new(&args.rpc);
     let text = match in_base_units(&client, compiled.catalog(), &text)? {
-        BaseUnits::Rewritten(text) => text,
-        BaseUnits::Findings(report) => {
-            eprint!("{}", report.render(&args.request.display().to_string(), &text));
+        BaseUnitRequest::Rewritten(text) => text,
+        BaseUnitRequest::Findings { report, source } => {
+            eprint!("{}", report.render(&args.request.display().to_string(), &source));
             return Ok(Outcome::Findings);
         }
     };
@@ -97,84 +91,31 @@ pub fn run(args: &PrepareArgs) -> Result<Outcome, String> {
     Ok(Outcome::Clean)
 }
 
-/// A request in base units, or what is wrong with its decimal amounts.
-pub enum BaseUnits {
+/// A request in base units, or what is wrong with its decimal amounts. The pointers of `report`
+/// name `source`.
+pub enum BaseUnitRequest {
     Rewritten(String),
-    Findings(Report),
+    Findings { report: Report, source: String },
 }
 
-/// `text` with each `{ "decimal": … }` amount in the base units of its mint, from one read of the
-/// mints. `text` is a plan request. A mint that an implementation binds to an output resolves first.
-pub fn in_base_units(client: &Client, catalog: &Catalog, text: &str) -> Result<BaseUnits, String> {
+/// `text` with each `{ "decimal": … }` amount in the base units of its mint. `text` is a plan
+/// request. A mint that an implementation binds to an output resolves first.
+pub fn in_base_units(client: &Client, catalog: &Catalog, text: &str) -> Result<BaseUnitRequest, String> {
     let request: Value = serde_json::from_str(text).map_err(|error| error.to_string())?;
-    let bound = match bound_mints(client, catalog, &request)? {
-        Ok(bound) => bound,
-        Err(report) => return Ok(BaseUnits::Findings(report)),
-    };
+    let mut rewrite = BaseUnits::new(catalog, &request, None);
+    let mut accounts = AccountMap::default();
 
-    let mints = decimal_mints(&request, catalog, &bound);
-    let accounts = match mints.is_empty() {
-        true => Vec::new(),
-        false => client.accounts(&mints).map_err(|error| error.to_string())?,
-    };
-
-    let decimals = mints
-        .iter()
-        .zip(&accounts)
-        .map(|(mint, account)| {
-            let account = account.as_ref().map(|account| MintAccount { owner: &account.owner, data: &account.data });
-
-            mint_decimals(mint, account)
-                .map(|decimals| MintDecimals { mint: *mint, decimals })
-                .ok_or_else(|| format!("{} is not a mint", json::base58(mint)))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-
-    Ok(match with_base_units(&request, catalog, &bound, &decimals) {
-        Ok(rewritten) => BaseUnits::Rewritten(rewritten.to_string()),
-        Err(report) => BaseUnits::Findings(report),
-    })
-}
-
-/// The address of each output that a decimal amount takes its mint from, with the amounts at zero.
-fn bound_mints(client: &Client, catalog: &Catalog, request: &Value) -> Result<Result<Vec<BoundMint>, Report>, String> {
-    let outputs = bound_outputs(request, catalog);
-
-    if outputs.is_empty() {
-        return Ok(Ok(Vec::new()));
-    }
-
-    let zeroed = with_zero_amounts(request, catalog).to_string();
-    let plan = match catalog.compile_plan(&zeroed) {
-        Ok(plan) => plan,
-        Err(report) => return Ok(Err(report)),
-    };
-
-    let payers = Payers { fee: &plan.payers.fee, rent: &plan.payers.rent };
-
-    outputs
-        .into_iter()
-        .map(|bound| {
-            let intent = plan.intents.get(bound.intent).ok_or("a bound output names an intent that the plan lacks")?;
-            let documents =
-                [intent.interface.bytes.as_slice(), intent.implementation.bytes.as_slice(), intent.bytes.as_slice()];
-            let mut search =
-                BoundOutputSearch::new(documents, payers, bound.output).map_err(|error| error.to_string())?;
-
-            for _ in 0..MAX_RESOLVE_ROUNDS {
-                match search.step().map_err(|error| error.to_string())? {
-                    BoundOutputStep::Found(mint) => return Ok(BoundMint { bound, mint }),
-                    BoundOutputStep::Missing(missing) => {
-                        let fetched = client.accounts(&missing).map_err(|error| error.to_string())?;
-                        search.insert_fetched(&missing, fetched);
-                    }
-                }
+    loop {
+        match rewrite.next(&accounts) {
+            Ok(BaseUnitStep::Fetch(addresses)) => {
+                let fetched = client.accounts(&addresses).map_err(|error| error.to_string())?;
+                accounts.insert_fetched(&addresses, fetched);
             }
-
-            Err(format!("the account of output {} needs more than {MAX_RESOLVE_ROUNDS} reads", bound.output))
-        })
-        .collect::<Result<Vec<_>, String>>()
-        .map(Ok)
+            Ok(BaseUnitStep::Done(rewritten)) => return Ok(BaseUnitRequest::Rewritten(rewritten.to_string())),
+            Err(BaseUnitError::Findings { report, source }) => return Ok(BaseUnitRequest::Findings { report, source }),
+            Err(error) => return Err(error.render("the request")),
+        }
+    }
 }
 
 /// A failed simulation also shows the program logs, which name the instruction and the reason.

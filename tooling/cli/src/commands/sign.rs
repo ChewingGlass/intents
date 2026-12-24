@@ -229,8 +229,8 @@ fn reviewed(plan: PlanFile, client: &Client, policy: &ReviewPolicy<'_>) -> Resul
     let checked = crate::lint::check(&tree).map_err(|findings| findings.render(crate::output::Format::Human))?;
     let catalog = checked.catalog();
     let text = match crate::prepare::in_base_units(client, catalog, &text)? {
-        crate::prepare::BaseUnits::Rewritten(text) => text,
-        crate::prepare::BaseUnits::Findings(report) => return Err(report.render("request", &text)),
+        crate::prepare::BaseUnitRequest::Rewritten(text) => text,
+        crate::prepare::BaseUnitRequest::Findings { report, source } => return Err(report.render("request", &source)),
     };
 
     let compiled_request = catalog.compile_plan(&text).map_err(|report| report.render("request", &text))?;
