@@ -105,7 +105,7 @@ nothing on a real cluster.
   when the wallet connects. To use a browser wallet, install its extension, open the playground, and
   pick it in the wallet menu. The test key is an Ed25519 key in the page. It signs messages with no
   prompt and signs no transaction.
-- Vector wallets: `#vectors` opens the panel of `@intents/client/vector-wallets`. A Vector wallet
+- Vector wallets: `#vectors` opens the panel of `src/vector-wallets.ts`. A Vector wallet
   holds its owner's key, and the owner signs the text that the registry renders for an intent.
 - Bunker mode: a switch in the wallet menu. The connected wallet owns a Vector wallet, which the
   page finds or creates. A request that names the wallet's system wallet runs as three calls:
