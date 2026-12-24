@@ -192,7 +192,9 @@ impl<C: Chain> Context<'_, C> {
         match account.address()? {
             AddressSource::Value { value, .. } => self.address(value).copied(),
             AddressSource::Static { address, .. } => self.static_address(address).copied(),
-            AddressSource::Pda { program, seeds, .. } => self.pda(self.address(program)?, seeds, index),
+            AddressSource::Pda { program, seeds, .. } => {
+                self.find_pda(self.address(program)?, seeds, EngineError::BadSeeds { account: index })
+            }
             AddressSource::Ata { owner, mint, token_program } => {
                 let [owner, mint, token_program] =
                     [owner, mint, token_program].map(|value| self.address(value)).map(|address| address.copied());
@@ -213,17 +215,7 @@ impl<C: Chain> Context<'_, C> {
 
     pub(crate) fn name_address(&self, name: &NameV1) -> Result<Address, EngineError> {
         match name.address()? {
-            NameAddress::Pda { program, seeds } => {
-                let seeds = self.documents.implementation.seeds_in(seeds)?;
-                let mut parts = [Bytes::EMPTY; MAX_SEEDS];
-                let parts = parts.get_mut(..seeds.len()).ok_or(EngineError::BadName)?;
-
-                for (part, seed) in parts.iter_mut().zip(seeds) {
-                    *part = self.segment(seed)?;
-                }
-
-                pda::find(parts, self.address(program)?).map(|found| found.address).ok_or(EngineError::BadName)
-            }
+            NameAddress::Pda { program, seeds } => self.find_pda(self.address(program)?, seeds, EngineError::BadName),
             NameAddress::Value { value, .. } => self.address(value).copied(),
         }
     }
@@ -251,17 +243,17 @@ impl<C: Chain> Context<'_, C> {
         pda::find(parts, program).map(|found| found.address).ok_or(EngineError::BadStatedSigner)
     }
 
-    fn pda(&self, program: &Address, seeds: Range<Seeds>, account: Index<Accounts>) -> Result<Address, EngineError> {
-        let bad_seeds = EngineError::BadSeeds { account };
+    /// The program address of `seeds`, or `refused` when they are too many or find no address.
+    fn find_pda(&self, program: &Address, seeds: Range<Seeds>, refused: EngineError) -> Result<Address, EngineError> {
         let seeds = self.documents.implementation.seeds_in(seeds)?;
         let mut parts = [Bytes::EMPTY; MAX_SEEDS];
-        let parts = parts.get_mut(..seeds.len()).ok_or(bad_seeds)?;
+        let parts = parts.get_mut(..seeds.len()).ok_or(refused)?;
 
         for (part, seed) in parts.iter_mut().zip(seeds) {
             *part = self.segment(seed)?;
         }
 
-        pda::find(parts, program).map(|found| found.address).ok_or(bad_seeds)
+        pda::find(parts, program).map(|found| found.address).ok_or(refused)
     }
 }
 
