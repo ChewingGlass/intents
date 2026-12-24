@@ -37,7 +37,7 @@ fn deployed_builders(catalog: &Catalog, slot: u64) -> HashMap<Address, Account> 
     let data = [&3u32.to_le_bytes()[..], &slot.to_le_bytes(), &[0; 33]].concat();
     let account = Account { owner: registry::UPGRADEABLE_LOADER, lamports: 1, data };
 
-    Sync::builder_addresses(catalog).unwrap().into_iter().map(|address| (address, account.clone())).collect()
+    PublishPlan::builder_addresses(catalog).unwrap().into_iter().map(|address| (address, account.clone())).collect()
 }
 
 fn descriptions(tree: &Tree, settings: &TreeSettings) -> Vec<String> {
@@ -45,7 +45,7 @@ fn descriptions(tree: &Tree, settings: &TreeSettings) -> Vec<String> {
     let mut accounts = config(SIGNER, true);
     accounts.extend(deployed_builders(&compiled.catalog, DEPLOYMENT_SLOT));
 
-    let sync = Sync {
+    let sync = PublishPlan {
         catalog: &compiled.catalog,
         organizations: &settings.organizations,
         indexes: &settings.indexes,
@@ -63,7 +63,7 @@ fn creator(accounts: &HashMap<Address, Account>, authority: Address) -> Result<S
     let tree = definitions();
     let compiled = compile_tree(&tree);
     let settings = read_settings(&tree).unwrap();
-    let sync = Sync {
+    let sync = PublishPlan {
         catalog: &compiled.catalog,
         organizations: &settings.organizations,
         indexes: &settings.indexes,
@@ -237,8 +237,8 @@ fn held_index(version: &SemverV1) -> Vec<u8> {
     [fixed, version, 7u64.to_le_bytes().to_vec(), vec![0, 0, 1]].concat()
 }
 
-fn sync_of<'s>(catalog: &'s Catalog, accounts: &'s HashMap<Address, Account>) -> Sync<'s> {
-    Sync {
+fn sync_of<'s>(catalog: &'s Catalog, accounts: &'s HashMap<Address, Account>) -> PublishPlan<'s> {
+    PublishPlan {
         catalog,
         organizations: &[],
         indexes: &[],
@@ -261,7 +261,7 @@ fn the_plan_refuses_a_minor_version_that_adds_an_output() {
     accounts.insert(at.index, registry_account(held_index(&held.version)));
 
     let adds_an_output = proposals("1.1.0", 2);
-    assert_eq!(Sync::neighbour_addresses(&adds_an_output, &accounts), Ok(vec![at.version]));
+    assert_eq!(PublishPlan::neighbour_addresses(&adds_an_output, &accounts), Ok(vec![at.version]));
 
     let version_account = [&[0; VERSION_DOCUMENT_OFFSET], held.bytes.as_slice()].concat();
     accounts.insert(at.version, registry_account(version_account));
@@ -289,7 +289,7 @@ fn the_plan_refuses_an_interface_version_beside_a_removed_one() {
 
     let error = sync_of(&tree, &accounts).steps().err().unwrap();
 
-    assert_eq!(Sync::neighbour_addresses(&tree, &accounts), Ok(vec![]));
+    assert_eq!(PublishPlan::neighbour_addresses(&tree, &accounts), Ok(vec![]));
     assert!(
         error.to_string().contains("@1.1.0: VersionRemoved: the registry removed 1.0.0, the version beside it"),
         "{error}"
@@ -347,7 +347,7 @@ fn execute_pin_steps(pinned: Option<u64>) -> Result<Vec<String>, CliError> {
     index.extend(pin.iter().flat_map(bytemuck::bytes_of));
     accounts.insert(index_of(DocumentKind::Implementation, &execute).unwrap(), registry_account(index));
 
-    let sync = Sync { indexes: &settings.indexes, ..sync_of(&compiled.catalog, &accounts) };
+    let sync = PublishPlan { indexes: &settings.indexes, ..sync_of(&compiled.catalog, &accounts) };
     let steps = sync.builder_pin_steps(&id("multisig.execute"))?;
 
     Ok(steps.into_iter().map(|step| step.description).collect())

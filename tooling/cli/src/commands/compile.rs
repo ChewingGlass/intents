@@ -12,7 +12,7 @@ use crate::args::{address, rpc_url};
 use crate::commands::drift::metadata_address;
 use crate::error::CliError;
 use crate::publishing::proposal::{LandingVault, ProgramUpgrade, StoredFormat};
-use crate::publishing::Sync;
+use crate::publishing::PublishPlan;
 use crate::registry::read_accounts;
 
 use intents_compiler::{stubs, Catalog};
@@ -143,10 +143,10 @@ fn proposals(args: &ProposalArgs, multisig: Address, catalog: &Catalog, changes:
     let member = args.member.ok_or("--multisig needs --member")?;
     let rpc = args.rpc.as_deref().ok_or("--multisig reads the registry: pass --rpc or set RPC_URL")?;
     let client = intents_client::Client::new(rpc);
-    let mut accounts = read_accounts(&client, Sync::addresses(catalog)?)?;
-    accounts.extend(read_accounts(&client, Sync::neighbour_addresses(catalog, &accounts)?)?);
+    let mut accounts = read_accounts(&client, PublishPlan::addresses(catalog)?)?;
+    accounts.extend(read_accounts(&client, PublishPlan::neighbour_addresses(catalog, &accounts)?)?);
 
-    let sync = Sync {
+    let sync = PublishPlan {
         catalog,
         organizations: &[],
         indexes: &[],

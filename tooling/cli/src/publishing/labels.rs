@@ -11,9 +11,9 @@ use serde_json::Value;
 
 use intents_client::json::base58;
 
-use super::{intent_step, RegistryIntent, Step, Sync};
+use super::{intent_step, PublishPlan, RegistryIntent, Step};
 const LIST_BATCH: usize = 8;
-impl Sync<'_> {
+impl PublishPlan<'_> {
     pub(super) fn list_steps(&self, list: &LabelsList) -> Result<Vec<Step>, CliError> {
         let owner = publisher(&list.organization);
         let held = match self.accounts.get(&list_address(list)?) {

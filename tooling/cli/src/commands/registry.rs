@@ -21,7 +21,7 @@ use crate::error::CliError;
 use crate::lint::{CheckedTree, Outcome};
 use crate::output::Format;
 use crate::proposing::{Multisig, Proposer};
-use crate::sync::{Step, StepSigner, Sync};
+use crate::sync::{PublishPlan, Step, StepSigner};
 use crate::tree::Tree;
 
 use super::batching::{buffers_are_distinct, is_write, send_packed, send_parallel, writes};
@@ -177,9 +177,10 @@ fn planned(args: &SyncArgs, client: &Client) -> Result<Planned, CliError> {
         }
     };
 
-    let addresses = [Sync::addresses(checked.catalog())?, Sync::list_addresses(checked.lists())?].concat();
+    let addresses =
+        [PublishPlan::addresses(checked.catalog())?, PublishPlan::list_addresses(checked.lists())?].concat();
     let mut accounts = read_accounts(client, addresses)?;
-    let neighbours = Sync::neighbour_addresses(checked.catalog(), &accounts)?;
+    let neighbours = PublishPlan::neighbour_addresses(checked.catalog(), &accounts)?;
     accounts.extend(read_accounts(client, neighbours)?);
 
     let writer = Address(keypair.pubkey().to_bytes());
@@ -193,7 +194,7 @@ fn planned(args: &SyncArgs, client: &Client) -> Result<Planned, CliError> {
         .transpose()?;
     let authority = multisig.as_ref().map_or(writer, |multisig| multisig.vault);
 
-    let sync = Sync {
+    let sync = PublishPlan {
         catalog: checked.catalog(),
         organizations: &checked.settings().organizations,
         indexes: &checked.settings().indexes,

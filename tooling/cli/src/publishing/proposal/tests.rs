@@ -68,8 +68,8 @@ fn idl_name(idl: &Value, instruction: &Instruction) -> String {
     found["name"].as_str().unwrap().to_owned()
 }
 
-fn sync<'s>(catalog: &'s Catalog, accounts: &'s HashMap<Address, Account>) -> Sync<'s> {
-    Sync {
+fn sync<'s>(catalog: &'s Catalog, accounts: &'s HashMap<Address, Account>) -> PublishPlan<'s> {
+    PublishPlan {
         catalog,
         organizations: &[],
         indexes: &[],

@@ -6,8 +6,8 @@ use crate::lint::publisher;
 
 use serde_json::Value;
 
-use super::{intent_step, RegistryIntent, Step, StepSigner, StepTransaction, Sync};
-impl Sync<'_> {
+use super::{intent_step, PublishPlan, RegistryIntent, Step, StepSigner, StepTransaction};
+impl PublishPlan<'_> {
     /// Each step signs as the organization authority, so an organization that the registry holds
     /// must have that authority.
     pub(super) fn check_signer(&self, name: &str) -> Result<(), CliError> {

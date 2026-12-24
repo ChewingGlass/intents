@@ -6,39 +6,20 @@ use intents_registry_client::{self as registry, IndexView, Publication, VERSION_
 use intents_spec::wire::{DocumentKind, SemverV1};
 use intents_spec::Address;
 
-use super::{
-    implemented_index, implemented_version, place, Document, RegistryIntent, Side, Step, StepSigner, StepTransaction,
-    Sync,
-};
+use super::{place, Document, PublishPlan, RegistryIntent, Side, Step, StepSigner, StepTransaction};
 
 use crate::error::CliError;
 const BUFFER_PART: usize = 800;
-impl Sync<'_> {
+impl PublishPlan<'_> {
     /// `publish` creates a missing index, with the organization authority as its authorities.
     pub(super) fn interface_steps(&self, interface: &CompiledInterface) -> Result<Vec<Step>, CliError> {
-        let document = Document {
-            id: &interface.id,
-            version: &interface.version,
-            bytes: &interface.bytes,
-            at: place(DocumentKind::Interface, &interface.id, &interface.version)?,
-            interface_index: None,
-            interface_version: None,
-            kind: DocumentKind::Interface,
-        };
+        let document = Document::new(DocumentKind::Interface, &interface.id, &interface.version, &interface.bytes)?;
 
         Ok(self.publish_step(&document)?.into_iter().collect())
     }
 
     pub(super) fn circuit_steps(&self, circuit: &CompiledCircuit) -> Result<Vec<Step>, CliError> {
-        let document = Document {
-            id: &circuit.id,
-            version: &circuit.version,
-            bytes: &circuit.bytes,
-            at: place(DocumentKind::Circuit, &circuit.id, &circuit.version)?,
-            interface_index: None,
-            interface_version: None,
-            kind: DocumentKind::Circuit,
-        };
+        let document = Document::new(DocumentKind::Circuit, &circuit.id, &circuit.version, &circuit.bytes)?;
 
         Ok(self.publish_step(&document)?.into_iter().collect())
     }
@@ -47,17 +28,7 @@ impl Sync<'_> {
         &self,
         implementation: &CompiledImplementation,
     ) -> Result<Option<Step>, CliError> {
-        let document = Document {
-            id: &implementation.id,
-            version: &implementation.version,
-            bytes: &implementation.bytes,
-            at: place(DocumentKind::Implementation, &implementation.id, &implementation.version)?,
-            interface_index: Some(implemented_index(implementation)?),
-            interface_version: Some(implemented_version(implementation)?),
-            kind: DocumentKind::Implementation,
-        };
-
-        self.publish_step(&document)
+        self.publish_step(&Document::implementation(implementation)?)
     }
 
     /// Writes the document to a buffer in parts, then publishes it. A version that the registry

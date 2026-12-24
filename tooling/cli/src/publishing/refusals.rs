@@ -12,11 +12,13 @@ use intents_spec::wire::{DocumentKind, SemverV1};
 use intents_spec::{check_minor_successor, Address, Interface};
 
 use super::documents::neighbour_version;
-use super::{implemented_index, place, sorted_circuits, sorted_implementations, sorted_interfaces, Place, Side, Sync};
+use super::{
+    implemented_index, place, sorted_circuits, sorted_implementations, sorted_interfaces, Place, PublishPlan, Side,
+};
 
 use crate::error::CliError;
 
-impl Sync<'_> {
+impl PublishPlan<'_> {
     /// One line for each new version that `publish` refuses, with the registry's error.
     pub(super) fn refusals(&self) -> Result<Vec<String>, CliError> {
         let ours = |organization: &str| self.publishes_organization(organization);

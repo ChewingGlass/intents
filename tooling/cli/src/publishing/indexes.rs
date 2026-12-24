@@ -11,8 +11,8 @@ use crate::tree::Kind;
 
 use serde_json::Value;
 
-use super::{document_kind, index_of, intent_step, RegistryIntent, Step, Sync};
-impl Sync<'_> {
+use super::{document_kind, index_of, intent_step, PublishPlan, RegistryIntent, Step};
+impl PublishPlan<'_> {
     /// The head, then the authorities, that the index file states.
     pub(super) fn index_tail(&self, kind: Kind, id: &Id) -> Result<Vec<Step>, CliError> {
         let Some(settings) = self.index_settings(kind, id) else { return Ok(Vec::new()) };

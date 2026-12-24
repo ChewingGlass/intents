@@ -13,9 +13,9 @@ use intents_spec::{Address, Implementation, RecipeKind, Runs};
 use crate::error::CliError;
 use crate::tree::Kind;
 
-use super::{index_of, place, sorted_implementations, Step, StepSigner, StepTransaction, Sync};
+use super::{index_of, place, sorted_implementations, PublishPlan, Step, StepSigner, StepTransaction};
 
-impl Sync<'_> {
+impl PublishPlan<'_> {
     /// The program data account of each builder that a direct implementation calls.
     pub(super) fn builder_addresses(catalog: &Catalog) -> Result<Vec<Address>, CliError> {
         sorted_implementations(catalog)

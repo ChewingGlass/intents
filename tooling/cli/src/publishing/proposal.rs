@@ -17,7 +17,7 @@ use intents_spec::{AccountRole, Address};
 use intents_squads::{DoesNotFit, VaultStep, VaultTransaction};
 
 use super::landing::Change;
-use super::{implemented_index, implemented_version, index_of, place, Document, StepSigner, Sync};
+use super::{implemented_index, implemented_version, index_of, place, Document, PublishPlan, StepSigner};
 use crate::drift::PROGRAM_METADATA;
 use crate::error::CliError;
 use crate::registry::instruction;
@@ -147,7 +147,7 @@ fn instruction_json(instruction: &Instruction) -> Value {
     json!({ "program": base58(&instruction.program), "accounts": accounts, "data": data })
 }
 
-impl Sync<'_> {
+impl PublishPlan<'_> {
     /// The buffer writes and the vault transactions of the landing of `changes`. The sync's authority
     /// is the vault. A landing with nothing to flip takes no flip transaction.
     pub fn landing_proposals(&self, changes: &[Change], vault: &LandingVault) -> Result<LandingProposals, CliError> {

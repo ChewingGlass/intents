@@ -85,7 +85,7 @@ pub enum StepSigner {
 
 /// The definitions, the accounts that the registry holds for them, and the keys that sign. Without
 /// `--squads`, the writer and the authority are the same key.
-pub struct Sync<'s> {
+pub struct PublishPlan<'s> {
     pub catalog: &'s Catalog,
     pub organizations: &'s [OrganizationSettings],
     pub indexes: &'s [IndexSettings],
@@ -114,6 +114,42 @@ struct Document<'d> {
     interface_index: Option<Address>,
     interface_version: Option<Address>,
     kind: DocumentKind,
+}
+
+impl<'d> Document<'d> {
+    /// A circuit or an interface. An implementation also names the interface version it implements.
+    fn new(kind: DocumentKind, id: &'d Id, version: &'d SemverV1, bytes: &'d [u8]) -> Result<Self, CliError> {
+        let at = place(kind, id, version)?;
+
+        Ok(Self { id, version, bytes, at, interface_index: None, interface_version: None, kind })
+    }
+
+    fn implementation(implementation: &'d CompiledImplementation) -> Result<Self, CliError> {
+        Ok(Self {
+            interface_index: Some(implemented_index(implementation)?),
+            interface_version: Some(implemented_version(implementation)?),
+            ..Self::new(
+                DocumentKind::Implementation,
+                &implementation.id,
+                &implementation.version,
+                &implementation.bytes,
+            )?
+        })
+    }
+}
+
+/// Every document of the catalog, in the order that the steps publish them: circuits, interfaces,
+/// then implementations.
+fn documents(catalog: &Catalog) -> Result<Vec<Document<'_>>, CliError> {
+    let circuits = sorted_circuits(catalog)
+        .into_iter()
+        .map(|circuit| Document::new(DocumentKind::Circuit, &circuit.id, &circuit.version, &circuit.bytes));
+    let interfaces = sorted_interfaces(catalog)
+        .into_iter()
+        .map(|interface| Document::new(DocumentKind::Interface, &interface.id, &interface.version, &interface.bytes));
+    let implementations = sorted_implementations(catalog).into_iter().map(Document::implementation);
+
+    circuits.chain(interfaces).chain(implementations).collect()
 }
 
 mod approvals;

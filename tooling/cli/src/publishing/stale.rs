@@ -7,26 +7,17 @@ use std::collections::BTreeMap;
 use intents_compiler::Id;
 use intents_spec::wire::{DocumentKind, SemverV1};
 
-use super::{index_of, sorted_circuits, sorted_implementations, sorted_interfaces, Sync};
+use super::{documents, index_of, PublishPlan};
 
 use crate::error::CliError;
 
-impl Sync<'_> {
+impl PublishPlan<'_> {
     /// One line for each document of ours whose index holds a version above the tree's highest.
     pub(super) fn stale_documents(&self) -> Result<Vec<String>, CliError> {
-        let circuits = sorted_circuits(self.catalog)
-            .into_iter()
-            .map(|circuit| (DocumentKind::Circuit, &circuit.id, circuit.version));
-        let interfaces = sorted_interfaces(self.catalog)
-            .into_iter()
-            .map(|interface| (DocumentKind::Interface, &interface.id, interface.version));
-        let implementations = sorted_implementations(self.catalog)
-            .into_iter()
-            .map(|implementation| (DocumentKind::Implementation, &implementation.id, implementation.version));
-
-        let highest = circuits
-            .chain(interfaces)
-            .chain(implementations)
+        let documents = documents(self.catalog)?;
+        let highest = documents
+            .iter()
+            .map(|document| (document.kind, document.id, *document.version))
             .filter(|(_, id, _)| self.publishes_organization(&id.organization))
             .fold(
                 BTreeMap::<(u8, String), (DocumentKind, &Id, SemverV1)>::new(),

@@ -14,28 +14,20 @@ use crate::tree::Kind;
 use super::documents::neighbour_version;
 use super::labels::list_address;
 use super::{
-    all, organization_names, place, sorted_circuits, sorted_implementations, sorted_interfaces, Side, Step, Sync,
+    all, documents, organization_names, place, sorted_circuits, sorted_implementations, sorted_interfaces, PublishPlan,
+    Side, Step,
 };
 
-impl Sync<'_> {
+impl PublishPlan<'_> {
     /// Every account that the steps read: each organization, index, and version account, and the
     /// program data of each builder that a version pins.
     pub fn addresses(catalog: &Catalog) -> Result<Vec<Address>, CliError> {
-        let interfaces = sorted_interfaces(catalog)
-            .into_iter()
-            .map(|interface| place(DocumentKind::Interface, &interface.id, &interface.version));
-        let implementations = sorted_implementations(catalog)
-            .into_iter()
-            .map(|implementation| place(DocumentKind::Implementation, &implementation.id, &implementation.version));
-        let circuits = sorted_circuits(catalog)
-            .into_iter()
-            .map(|circuit| place(DocumentKind::Circuit, &circuit.id, &circuit.version));
-        let places = circuits.chain(interfaces).chain(implementations).collect::<Result<Vec<_>, _>>()?;
-
+        let documents = documents(catalog)?;
         let config = registry::config_address()?;
 
         let builders = Self::builder_addresses(catalog)?;
-        let places = places.iter().flat_map(|at| [at.organization, at.index, at.version]);
+        let places =
+            documents.iter().flat_map(|document| [document.at.organization, document.at.index, document.at.version]);
 
         Ok(places.chain(builders).fold(vec![config], |mut unique, address| {
             if !unique.contains(&address) {

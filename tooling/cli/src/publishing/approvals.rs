@@ -9,8 +9,8 @@ use crate::tree::Kind;
 
 use serde_json::Value;
 
-use super::{index_of, intent_step, RegistryIntent, Step, Sync};
-impl Sync<'_> {
+use super::{index_of, intent_step, PublishPlan, RegistryIntent, Step};
+impl PublishPlan<'_> {
     pub(super) fn policy_step(&self, interface: &Id) -> Result<Option<Step>, CliError> {
         let wanted =
             self.index_settings(Kind::Interface, interface).is_some_and(|settings| settings.approve_new_versions);
