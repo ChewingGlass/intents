@@ -77,7 +77,7 @@ pub struct Text {
 
 /// `N` bytes that the parser requires to be zero, so that a later version can give them a meaning.
 #[repr(transparent)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Pod, Zeroable)]
 pub struct Reserved<const N: usize>([u8; N]);
 
 impl<const N: usize> Reserved<N> {

@@ -32,7 +32,7 @@ wire_code! {
     }
 }
 
-/// The bit that marks an array in the one-byte code of a scope limit or a compute node.
+/// The bit that marks an array in the one-byte code of a scope limit.
 const ARRAY_CODE: u8 = 0x80;
 
 impl BaseType {
@@ -136,7 +136,7 @@ pub struct ValueType {
 
 const _: () = assert!(core::mem::size_of::<ValueType>() == 2);
 
-/// The one-byte code that a scope limit and a compute node store.
+/// The one-byte code that a scope limit stores.
 impl TryFrom<u8> for ValueType {
     type Error = SpecError;
 

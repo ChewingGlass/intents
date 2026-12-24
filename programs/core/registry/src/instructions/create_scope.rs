@@ -121,7 +121,7 @@ fn scope_limit(input: &ScopeLimitArgs) -> ScopeLimit {
         value: input.value,
         op: Checked::from_bytes([input.operator]),
         value_type: input.value_type,
-        reserved: [0; 2],
+        reserved: Reserved::ZERO,
     }
 }
 

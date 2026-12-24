@@ -202,7 +202,7 @@ pub struct ScopeLimit {
     pub value: [u8; 32],
     pub op: Checked<ScopeOp, 1>,
     pub value_type: u8,
-    pub reserved: [u8; 2],
+    pub reserved: Reserved<2>,
 }
 
 impl ScopeLimit {
@@ -212,6 +212,16 @@ impl ScopeLimit {
 
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
         ValueType::try_from(self.value_type)
+    }
+
+    fn check(&self) -> Result<(), SpecError> {
+        self.op()?;
+        self.value_type()?;
+
+        match self.reserved.is_zero() {
+            true => Ok(()),
+            false => Err(SpecError::NotCanonical),
+        }
     }
 }
 
@@ -237,6 +247,19 @@ impl ScopeEntry {
 
     pub fn limits(&self) -> Result<&[ScopeLimit], SpecError> {
         self.limits.get(..usize::from(self.limit_count)).ok_or(SpecError::BadCode)
+    }
+
+    /// The entry is in its one encoding: a rule with a zero tail, limits with known codes, and zero in
+    /// each limit slot after the last limit.
+    pub fn check(&self) -> Result<(), SpecError> {
+        self.rule()?;
+        let (used, unused) = self.limits.split_at_checked(usize::from(self.limit_count)).ok_or(SpecError::BadCode)?;
+        used.iter().try_for_each(ScopeLimit::check)?;
+
+        match unused.iter().all(|limit| *limit == ScopeLimit::zeroed()) {
+            true => Ok(()),
+            false => Err(SpecError::NotCanonical),
+        }
     }
 
     pub fn compare(&self, other: &Self) -> core::cmp::Ordering {
@@ -315,7 +338,10 @@ impl<'a> ScopeDefaults<'a> {
             return Err(SpecError::UnsupportedVersion);
         }
 
-        Ok(Self { header, entries: region.counted_tail(SCOPE_DEFAULTS_HEADER_LEN)? })
+        let entries: &[ScopeEntry] = region.counted_tail(SCOPE_DEFAULTS_HEADER_LEN)?;
+        entries.iter().try_for_each(ScopeEntry::check)?;
+
+        Ok(Self { header, entries })
     }
 }
 
@@ -333,8 +359,10 @@ impl<'a> Scope<'a> {
 
         let header: &ScopeHeader = region.fixed(8)?;
         header.check()?;
+        let entries: &[ScopeEntry] = region.counted_tail(SCOPE_HEADER_LEN)?;
+        entries.iter().try_for_each(ScopeEntry::check)?;
 
-        Ok(Self { header, entries: region.counted_tail(SCOPE_HEADER_LEN)? })
+        Ok(Self { header, entries })
     }
 }
 
@@ -515,11 +543,50 @@ mod tests {
         assert_eq!(header.follows(), None);
     }
 
+    /// An entry with the rule `org:ore.com` and no limit.
+    fn organization_entry() -> ScopeEntry {
+        let mut entry = ScopeEntry::zeroed();
+        entry.rule[..11].copy_from_slice(b"org:ore.com");
+        entry.rule_len = 11;
+
+        entry
+    }
+
+    fn scope_of(entry: &ScopeEntry) -> Vec<u8> {
+        let header = ScopeHeader { version: SCOPE_VERSION, guards: ScopeGuardsV2::NONE, ..ScopeHeader::zeroed() };
+
+        [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header), &1u32.to_le_bytes(), bytes_of(entry)].concat()
+    }
+
+    #[test]
+    fn a_scope_refuses_an_entry_in_another_encoding() {
+        let limit = ScopeLimit { value_type: 4, ..ScopeLimit::zeroed() };
+        let mut limited = ScopeEntry { limit_count: 1, ..organization_entry() };
+        limited.limits[0] = limit;
+        let bytes = scope_of(&limited);
+        let limits = SCOPE_HEADER_LEN + core::mem::offset_of!(ScopeEntry, limits);
+        let edit = |offset: usize, byte: u8| {
+            let mut edited = bytes.clone();
+            edited[limits..][offset] = byte;
+
+            Scope::parse(&edited).err()
+        };
+
+        assert!(Scope::parse(&bytes).is_ok());
+        assert_eq!(edit(66, 1), Some(SpecError::NotCanonical));
+        assert_eq!(edit(65, 0x7f), Some(SpecError::BadCode));
+        assert_eq!(edit(68 + 65, 4), Some(SpecError::NotCanonical));
+        assert_eq!(
+            Scope::parse(&scope_of(&ScopeEntry { rule_len: 0, ..organization_entry() })).err(),
+            Some(SpecError::BadCode)
+        );
+    }
+
     #[test]
     fn a_scope_refuses_a_count_that_differs_from_its_entries() {
         let header = ScopeHeader { version: SCOPE_VERSION, guards: ScopeGuardsV2::NONE, ..ScopeHeader::zeroed() };
         let start = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header)].concat();
-        let entry = [7; SCOPE_ENTRY_LEN];
+        let entry = bytes_of(&organization_entry()).to_vec();
         let one = [&start[..], &1u32.to_le_bytes(), &entry].concat();
 
         assert_eq!(Scope::parse(&one).map(|scope| scope.entries.len()), Ok(1));

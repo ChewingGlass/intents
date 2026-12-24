@@ -174,7 +174,7 @@ pub fn validate_limits(interface: &Interface<'_>, limits: &[ScopeLimit]) -> Resu
         let input = find_input(interface, &limit.input)?.input;
         let kind = input.value_type().map_err(|_| RegistryError::InvalidScopeLimit)?;
         let op = limit.op().map_err(|_| RegistryError::InvalidScopeLimit)?;
-        require!(u8::from(kind) == limit.value_type && limit.reserved == [0; 2], RegistryError::InvalidScopeLimit);
+        require!(u8::from(kind) == limit.value_type && limit.reserved.is_zero(), RegistryError::InvalidScopeLimit);
         if let Some(len) = kind.fixed_len() {
             let bytes = limit.value.get(..len).ok_or(RegistryError::InvalidScopeLimit)?;
             require!(canonical_value(kind, bytes)? == limit.value, RegistryError::InvalidScopeLimit);
@@ -381,7 +381,13 @@ mod tests {
     }
 
     fn limit(kind: ValueType, op: ScopeOp, value: [u8; 32]) -> ScopeLimit {
-        ScopeLimit { input: [7; 32], value, op: Checked::new(op), value_type: u8::from(kind), reserved: [0; 2] }
+        ScopeLimit {
+            input: [7; 32],
+            value,
+            op: Checked::new(op),
+            value_type: u8::from(kind),
+            reserved: intents_spec::wire::Reserved::ZERO,
+        }
     }
 
     fn is_upper_bound(op: ScopeOp) -> bool {
