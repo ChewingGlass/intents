@@ -7,7 +7,8 @@ use intents_engine::{Chain, Recipe};
 use intents_spec::values::mint::{mint_decimals, MintAccount, NATIVE_MINT};
 use intents_spec::wire::{ImplementationInputs, Inputs, Outputs};
 use intents_spec::OutputV1;
-use intents_spec::{Address, AmountUnit, BaseType, Index, PayerRole, SpecError, ValueRef, ValueType};
+use intents_spec::ValueType;
+use intents_spec::{Address, AddressRef, AmountRef, AmountUnit, BaseType, Index, PayerRole, SpecError, ValueRef};
 
 use crate::RenderError;
 
@@ -100,19 +101,16 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     }
 
     pub fn address(&self, value: ValueRef) -> Result<Address, RenderError> {
-        let typed = match value {
-            ValueRef::Input(_) | ValueRef::ImplementationInput(_) => self.input_value(value)?,
-            ValueRef::Output(output) => self.output(output)?.value,
-            ValueRef::Payer(PayerRole::Fee) => Value::Address(*self.recipe.payers().fee),
-            ValueRef::Payer(PayerRole::Rent) => Value::Address(*self.recipe.payers().rent),
-            ValueRef::Account(account) => Value::Address(*self.recipe.address(account).ok_or(RenderError::Unresolved)?),
-            ValueRef::Address(address) => Value::Address(*self.recipe.interface().entry(address)?),
-            ValueRef::ImplementationAddress(address) => Value::Address(*self.recipe.implementation().entry(address)?),
-            ValueRef::None(_)
-            | ValueRef::Literal(_)
-            | ValueRef::ImplementationLiteral(_)
-            | ValueRef::Bumps(_)
-            | ValueRef::NestedCall(_) => Value::Absent,
+        let typed = match value.address_ref().ok_or(SpecError::BadCode)? {
+            AddressRef::Input(input) => self.input_value(input.into())?,
+            AddressRef::Output(output) => self.output(output)?.value,
+            AddressRef::Payer(PayerRole::Fee) => Value::Address(*self.recipe.payers().fee),
+            AddressRef::Payer(PayerRole::Rent) => Value::Address(*self.recipe.payers().rent),
+            AddressRef::Account(account) => {
+                Value::Address(*self.recipe.address(account).ok_or(RenderError::Unresolved)?)
+            }
+            AddressRef::Address(address) => Value::Address(*self.recipe.interface().entry(address)?),
+            AddressRef::ImplementationAddress(address) => Value::Address(*self.recipe.implementation().entry(address)?),
         };
 
         match typed {
@@ -130,35 +128,19 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     /// A postcondition's amount: an unsigned integer, or a literal of the document that states it.
     #[cfg(not(target_os = "solana"))]
     pub fn bound(&self, value: ValueRef) -> Result<u128, RenderError> {
-        match value {
-            ValueRef::Literal(literal) => Ok(self.recipe.interface().literal_amount(literal)?),
-            ValueRef::ImplementationLiteral(literal) => Ok(self.recipe.implementation().literal_amount(literal)?),
-            ValueRef::None(_)
-            | ValueRef::Input(_)
-            | ValueRef::Output(_)
-            | ValueRef::Payer(_)
-            | ValueRef::Account(_)
-            | ValueRef::Address(_)
-            | ValueRef::ImplementationAddress(_)
-            | ValueRef::Bumps(_)
-            | ValueRef::ImplementationInput(_)
-            | ValueRef::NestedCall(_) => self.integer(value),
+        match value.amount_ref().ok_or(SpecError::BadCode)? {
+            AmountRef::Literal(literal) => Ok(self.recipe.interface().literal_amount(literal)?),
+            AmountRef::ImplementationLiteral(literal) => Ok(self.recipe.implementation().literal_amount(literal)?),
+            AmountRef::Input(_) | AmountRef::Output(_) => self.integer(value),
         }
     }
 
+    /// An unsigned integer input or output.
     pub fn integer(&self, value: ValueRef) -> Result<u128, RenderError> {
-        let typed = match value {
-            ValueRef::Input(_) | ValueRef::ImplementationInput(_) => self.input_value(value)?,
-            ValueRef::Output(output) => self.output(output)?.value,
-            ValueRef::None(_)
-            | ValueRef::Payer(_)
-            | ValueRef::Account(_)
-            | ValueRef::Address(_)
-            | ValueRef::ImplementationAddress(_)
-            | ValueRef::Literal(_)
-            | ValueRef::ImplementationLiteral(_)
-            | ValueRef::Bumps(_)
-            | ValueRef::NestedCall(_) => Value::Absent,
+        let typed = match value.amount_ref().ok_or(SpecError::BadCode)? {
+            AmountRef::Input(input) => self.input_value(input.into())?,
+            AmountRef::Output(output) => self.output(output)?.value,
+            AmountRef::Literal(_) | AmountRef::ImplementationLiteral(_) => Value::Absent,
         };
 
         match typed {

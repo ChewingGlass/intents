@@ -211,20 +211,7 @@ impl<C: Chain> Values<'_, '_, C> {
 
     /// The chained input that `bound` reads, whose stated amount is zero.
     fn chained_bound(&self, bound: ValueRef) -> Option<&ChainedText<'_>> {
-        match bound {
-            ValueRef::Input(input) => self.chained_input(input),
-            ValueRef::None(_)
-            | ValueRef::ImplementationInput(_)
-            | ValueRef::Output(_)
-            | ValueRef::Payer(_)
-            | ValueRef::Account(_)
-            | ValueRef::Address(_)
-            | ValueRef::ImplementationAddress(_)
-            | ValueRef::Literal(_)
-            | ValueRef::ImplementationLiteral(_)
-            | ValueRef::Bumps(_)
-            | ValueRef::NestedCall(_) => None,
-        }
+        bound.input().and_then(|input| self.chained_input(input))
     }
 
     /// An amount with the decimals of its mint, then the mint. Without decimals it states base units.

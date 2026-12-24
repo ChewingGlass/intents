@@ -2,8 +2,6 @@
 //! data allows, and names the accounts whose data the next pass needs.
 
 use intents_spec::wire::{Accounts, Seeds};
-#[cfg(not(target_os = "solana"))]
-use intents_spec::ComputeNode;
 use intents_spec::Range;
 #[cfg(not(target_os = "solana"))]
 use intents_spec::StatedSigners;
@@ -178,22 +176,7 @@ impl Documents<'_> {
         // Only a read recipe computes, and no program runs one, so a program never reads a node.
         #[cfg(not(target_os = "solana"))]
         for node in self.implementation.compute_nodes()? {
-            let account = match node.node()? {
-                ComputeNode::Field { account, .. }
-                | ComputeNode::Exists { account, .. }
-                | ComputeNode::Lamports { account, .. }
-                | ComputeNode::Rent { sysvar: account, .. } => account,
-                ComputeNode::Value { .. }
-                | ComputeNode::Len { .. }
-                | ComputeNode::Add { .. }
-                | ComputeNode::Sub { .. }
-                | ComputeNode::Equals { .. }
-                | ComputeNode::And { .. }
-                | ComputeNode::Or { .. }
-                | ComputeNode::MulDiv { .. }
-                | ComputeNode::Select { .. }
-                | ComputeNode::Ensure { .. } => continue,
-            };
+            let Some(account) = node.node()?.read_account() else { continue };
 
             if addresses.get(account).is_some_and(|address| chain.account(address).is_none()) {
                 missing.insert_address(account, addresses);

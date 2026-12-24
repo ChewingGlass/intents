@@ -1,7 +1,7 @@
 //! Reads the value that a `ValueRef` names, as an address or as bytes in an encoding.
 
 use intents_spec::wire::{Accounts, ImplementationAddresses, Outputs as OutputTable};
-use intents_spec::{Address, BaseType, Encoding, Index, PayerRole, Segment, ValueRef, ValueType};
+use intents_spec::{Address, AddressRef, BaseType, Encoding, Index, PayerRole, Segment, ValueRef, ValueType};
 use intents_spec::{OutputV1, SegmentV1};
 
 use crate::borsh::{output_len, LENGTH_PREFIX};
@@ -116,24 +116,23 @@ impl<'r, C: Chain> Context<'r, C> {
     }
 
     pub(crate) fn address(&self, value: ValueRef) -> Result<&'r Address, EngineError> {
+        self.address_of(value.address_ref().ok_or(EngineError::BadEncoding)?)
+    }
+
+    pub(crate) fn address_of(&self, value: AddressRef) -> Result<&'r Address, EngineError> {
         match value {
-            ValueRef::Input(_) | ValueRef::ImplementationInput(_) => self.input_address(value),
-            ValueRef::Payer(PayerRole::Fee) => Ok(self.documents.payers.fee),
-            ValueRef::Payer(PayerRole::Rent) => Ok(self.documents.payers.rent),
-            ValueRef::Account(account) => self.addresses.get(account).ok_or(EngineError::Unresolved { account }),
-            ValueRef::Address(address) => Ok(self.documents.interface.entry(address)?),
-            ValueRef::ImplementationAddress(address) => Ok(self.documents.implementation.entry(address)?),
-            ValueRef::Output(output) => match self.outputs {
+            AddressRef::Input(input) => self.input_address(input.into()),
+            AddressRef::Payer(PayerRole::Fee) => Ok(self.documents.payers.fee),
+            AddressRef::Payer(PayerRole::Rent) => Ok(self.documents.payers.rent),
+            AddressRef::Account(account) => self.addresses.get(account).ok_or(EngineError::Unresolved { account }),
+            AddressRef::Address(address) => Ok(self.documents.interface.entry(address)?),
+            AddressRef::ImplementationAddress(address) => Ok(self.documents.implementation.entry(address)?),
+            AddressRef::Output(output) => match self.outputs {
                 Outputs::Bound => self.output_address(output),
                 Outputs::Returned(_) => {
                     bytemuck::try_from_bytes(self.returned_output(output)?.bytes).map_err(|_| EngineError::BadCondition)
                 }
             },
-            ValueRef::None(_)
-            | ValueRef::Literal(_)
-            | ValueRef::ImplementationLiteral(_)
-            | ValueRef::Bumps(_)
-            | ValueRef::NestedCall(_) => Err(EngineError::BadEncoding),
         }
     }
 

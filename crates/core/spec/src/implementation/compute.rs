@@ -16,7 +16,7 @@ use crate::wire::{Accounts, Checked, ComputeNodes, ImplementationAddresses, Inde
 use crate::{
     values::counts::{check_index, Counts},
     wire::code::wire_code,
-    Place, SpecError,
+    SpecError,
 };
 use crate::{ValueRef, ValueType};
 
@@ -224,6 +224,26 @@ impl ComputeNode {
         Some(BinaryNode { op, left, right })
     }
 
+    /// The account whose data or lamports this node reads.
+    pub fn read_account(&self) -> Option<Index<Accounts>> {
+        match *self {
+            Self::Field { account, .. }
+            | Self::Exists { account, .. }
+            | Self::Lamports { account, .. }
+            | Self::Rent { sysvar: account, .. } => Some(account),
+            Self::Value { .. }
+            | Self::Len { .. }
+            | Self::Add { .. }
+            | Self::Sub { .. }
+            | Self::Equals { .. }
+            | Self::And { .. }
+            | Self::Or { .. }
+            | Self::MulDiv { .. }
+            | Self::Select { .. }
+            | Self::Ensure { .. } => None,
+        }
+    }
+
     /// The nodes that this node reads.
     pub fn children(&self) -> [Option<Index<ComputeNodes>>; 3] {
         match *self {
@@ -269,7 +289,10 @@ fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(),
     node.children().into_iter().flatten().try_for_each(|child| check_index(child, position))?;
 
     match *node {
-        ComputeNode::Value { value, .. } => counts.check_at(Place::ComputeValue, value),
+        ComputeNode::Value { value, .. } => match value.compute_source() {
+            Some(_) => counts.check_value(value),
+            None => Err(SpecError::BadIndex),
+        },
         ComputeNode::Field { account, owner, value_type, .. } => {
             check_index(account, counts.accounts)?;
             check_index(owner, counts.implementation_addresses)?;

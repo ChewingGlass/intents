@@ -2714,6 +2714,7 @@ name = "intents-engine"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "ethnum",
  "intents-compiler",
  "intents-spec",
  "solana-address 2.7.0",

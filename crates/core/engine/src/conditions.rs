@@ -5,7 +5,7 @@
 
 use intents_spec::wire::{IndexSet, Inputs};
 use intents_spec::PostConditionV1;
-use intents_spec::{Address, Check, Index, InputSource, ValueRef};
+use intents_spec::{Address, AmountRef, Check, Index, InputSource, ValueRef};
 
 use crate::borsh::unsigned;
 use crate::value::{Context, Outputs, TypedBytes};
@@ -156,45 +156,25 @@ impl<C: Chain> Context<'_, C> {
     /// A postcondition names an address by an input, an output, a payer, an account, or an entry of
     /// the address table of the document that states it.
     pub(crate) fn condition_address(&self, value: ValueRef) -> Result<Address, EngineError> {
-        match value {
-            ValueRef::Input(_)
-            | ValueRef::ImplementationInput(_)
-            | ValueRef::Output(_)
-            | ValueRef::Payer(_)
-            | ValueRef::Account(_)
-            | ValueRef::Address(_)
-            | ValueRef::ImplementationAddress(_) => self.address(value).copied(),
-            ValueRef::None(_)
-            | ValueRef::Literal(_)
-            | ValueRef::ImplementationLiteral(_)
-            | ValueRef::Bumps(_)
-            | ValueRef::NestedCall(_) => Err(EngineError::BadCondition),
-        }
+        self.address_of(value.address_ref().ok_or(EngineError::BadCondition)?).copied()
     }
 
     /// An unsigned integer input, output, or literal of the document that states the check.
     fn bound(&self, value: ValueRef) -> Result<u128, EngineError> {
-        let typed = match value {
-            ValueRef::Input(_) | ValueRef::ImplementationInput(_) => {
-                let input = self.documents.input(value).map_err(|_| EngineError::BadCondition)?;
+        let typed = match value.amount_ref().ok_or(EngineError::BadCondition)? {
+            AmountRef::Input(input) => {
+                let input = self.documents.input(input.into()).map_err(|_| EngineError::BadCondition)?;
                 let bytes = input.present().ok_or(EngineError::BadCondition)?;
 
                 TypedBytes { value_type: input.declaration.value_type()?, bytes }
             }
-            ValueRef::Output(output) => self.returned_output(output)?,
-            ValueRef::Literal(literal) => {
+            AmountRef::Output(output) => self.returned_output(output)?,
+            AmountRef::Literal(literal) => {
                 return self.documents.interface.literal_amount(literal).map_err(|_| EngineError::BadCondition);
             }
-            ValueRef::ImplementationLiteral(literal) => {
+            AmountRef::ImplementationLiteral(literal) => {
                 return self.documents.implementation.literal_amount(literal).map_err(|_| EngineError::BadCondition);
             }
-            ValueRef::None(_)
-            | ValueRef::Payer(_)
-            | ValueRef::Account(_)
-            | ValueRef::Address(_)
-            | ValueRef::ImplementationAddress(_)
-            | ValueRef::Bumps(_)
-            | ValueRef::NestedCall(_) => return Err(EngineError::BadCondition),
         };
 
         if typed.value_type.array {

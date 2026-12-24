@@ -17,7 +17,9 @@ intents-spec.workspace = true
 solana-address = { workspace = true, features = ["syscalls"] }
 solana-sha256-hasher = "=3.1.0"
 
+# `ethnum` gives the 256-bit product of a compute node's `mulDiv`, which only an offchain read evaluates.
 [target.'cfg(not(target_os = "solana"))'.dependencies]
+ethnum = "=1.5.3"
 solana-address = { workspace = true, features = ["curve25519"] }
 solana-sha256-hasher = { version = "=3.1.0", features = ["sha2"] }
 

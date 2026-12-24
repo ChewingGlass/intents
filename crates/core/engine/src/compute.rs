@@ -5,10 +5,11 @@
 //!
 //! Offchain only: the table of values exceeds the SBF stack frame, and no program reads a quote.
 
+use ethnum::U256;
 use intents_spec::limits::COMPUTE_NODES;
 use intents_spec::wire::{Accounts, ComputeNodes, ImplementationAddresses};
 use intents_spec::ComputeNodeV1;
-use intents_spec::{Address, BaseType, BinaryNode, BinaryOp, ComputeNode, Index, SpecError, ValueRef, ValueType};
+use intents_spec::{Address, BaseType, ComputeNode, ComputeSource, Index, SpecError, ValueRef, ValueType};
 
 use crate::borsh::LENGTH_PREFIX;
 use crate::rent::{rent_exempt_minimum, RENT_SYSVAR};
@@ -60,18 +61,9 @@ impl<'r, C: Chain> Context<'r, C> {
         let earlier =
             |index: Index<ComputeNodes>| *values.get(usize::from(index)).unwrap_or(&Err(EngineError::Compute));
         let integer = |index: Index<ComputeNodes>| earlier(index)?.integer();
-        let node = entry.node()?;
+        let flag = |value: bool| Ok(Computed::Integer(u128::from(value)));
 
-        if let Some(BinaryNode { op, left, right }) = node.as_binary() {
-            return match op {
-                BinaryOp::Equals => Ok(Computed::Integer(u128::from(earlier(left)? == earlier(right)?))),
-                BinaryOp::Add | BinaryOp::Sub | BinaryOp::And | BinaryOp::Or => {
-                    binary(op, integer(left)?, integer(right)?).map(Computed::Integer)
-                }
-            };
-        }
-
-        match node {
+        match entry.node()? {
             ComputeNode::Value { value, .. } => self.computed_value(value),
             ComputeNode::Field { account, owner, offset, value_type } => {
                 self.field(account, owner, offset.get(), value_type)
@@ -94,35 +86,31 @@ impl<'r, C: Chain> Context<'r, C> {
                 0 => Err(EngineError::EnsureFailed { condition }),
                 _ => earlier(value),
             },
-            ComputeNode::Add { .. }
-            | ComputeNode::Sub { .. }
-            | ComputeNode::Equals { .. }
-            | ComputeNode::And { .. }
-            | ComputeNode::Or { .. } => Err(EngineError::Compute),
+            ComputeNode::Add { left, right, .. } => {
+                integer(left)?.checked_add(integer(right)?).map(Computed::Integer).ok_or(EngineError::Compute)
+            }
+            ComputeNode::Sub { left, right, .. } => {
+                integer(left)?.checked_sub(integer(right)?).map(Computed::Integer).ok_or(EngineError::Compute)
+            }
+            ComputeNode::Equals { left, right, .. } => flag(earlier(left)? == earlier(right)?),
+            ComputeNode::And { left, right, .. } => flag(integer(left)? != 0 && integer(right)? != 0),
+            ComputeNode::Or { left, right, .. } => flag(integer(left)? != 0 || integer(right)? != 0),
         }
     }
 
     fn computed_value(&self, value: ValueRef) -> Result<Computed, EngineError> {
-        match value {
-            ValueRef::Input(_) | ValueRef::ImplementationInput(_) => {
-                let input = self.documents.input(value)?;
+        match value.compute_source().ok_or(EngineError::Compute)? {
+            ComputeSource::Input(input) => {
+                let input = self.documents.input(input.into())?;
 
                 scalar(input.declaration.value_type()?, input.present().ok_or(EngineError::Compute)?)
             }
-            ValueRef::ImplementationLiteral(literal) => {
+            ComputeSource::Literal(literal) => {
                 let literal = self.documents.implementation.entry(literal)?;
 
                 scalar(literal.value_type()?, self.documents.implementation.text(literal.bytes)?)
             }
-            ValueRef::Address(_) | ValueRef::ImplementationAddress(_) | ValueRef::Account(_) => {
-                self.address(value).map(|address| Computed::Key(*address))
-            }
-            ValueRef::None(_)
-            | ValueRef::Literal(_)
-            | ValueRef::Output(_)
-            | ValueRef::Payer(_)
-            | ValueRef::Bumps(_)
-            | ValueRef::NestedCall(_) => Err(EngineError::Compute),
+            ComputeSource::Key(key) => self.address_of(key).map(|address| Computed::Key(*address)),
         }
     }
 
@@ -205,64 +193,13 @@ fn scalar(value_type: ValueType, bytes: &[u8]) -> Result<Computed, EngineError> 
     Ok(Computed::Integer(u128::from_le_bytes(wide)))
 }
 
-fn binary(op: BinaryOp, left: u128, right: u128) -> Result<u128, EngineError> {
-    let result = match op {
-        BinaryOp::Add => left.checked_add(right),
-        BinaryOp::Sub => left.checked_sub(right),
-        BinaryOp::Equals => Some(u128::from(left == right)),
-        BinaryOp::And => Some(u128::from(left != 0 && right != 0)),
-        BinaryOp::Or => Some(u128::from(left != 0 || right != 0)),
-    };
-
-    result.ok_or(EngineError::Compute)
-}
-
 /// `a * b / divisor`, rounded down, through a 256-bit product, so that a price in Q64.64 squared
 /// does not overflow. The quotient must fit 128 bits.
 pub(crate) fn mul_div(a: u128, b: u128, divisor: u128) -> Result<u128, EngineError> {
-    if divisor == 0 {
-        return Err(EngineError::Compute);
-    }
+    let product = U256::from(a).checked_mul(U256::from(b));
+    let quotient = product.and_then(|product| product.checked_div(U256::from(divisor)));
 
-    let (high, low) = wide_mul(a, b);
-
-    if high >= divisor {
-        return Err(EngineError::Compute);
-    }
-
-    let (mut remainder, mut quotient) = (high, 0u128);
-
-    for bit in (0..128u32).rev() {
-        let next = low.checked_shr(bit).unwrap_or(0) & 1;
-        let carry = remainder.checked_shr(127).unwrap_or(0);
-        remainder = remainder.wrapping_shl(1) | next;
-
-        if carry == 1 || remainder >= divisor {
-            remainder = remainder.wrapping_sub(divisor);
-            quotient |= 1u128.checked_shl(bit).unwrap_or(0);
-        }
-    }
-
-    Ok(quotient)
-}
-
-/// The 256-bit product as its high and low halves. Each partial product of two 64-bit halves fits
-/// 128 bits, and no sum overflows, so the wrapping operations never wrap.
-fn wide_mul(a: u128, b: u128) -> (u128, u128) {
-    const LOW: u128 = 0xFFFF_FFFF_FFFF_FFFF;
-
-    let (a_high, a_low) = (a >> 64, a & LOW);
-    let (b_high, b_low) = (b >> 64, b & LOW);
-    let low_low = a_low.wrapping_mul(b_low);
-    let high_low = a_high.wrapping_mul(b_low);
-    let low_high = a_low.wrapping_mul(b_high);
-    let high_high = a_high.wrapping_mul(b_high);
-
-    let middle = (low_low >> 64).wrapping_add(high_low & LOW).wrapping_add(low_high & LOW);
-    let low = (middle << 64) | (low_low & LOW);
-    let high = high_high.wrapping_add(high_low >> 64).wrapping_add(low_high >> 64).wrapping_add(middle >> 64);
-
-    (high, low)
+    quotient.and_then(|quotient| u128::try_from(quotient).ok()).ok_or(EngineError::Compute)
 }
 
 #[cfg(test)]

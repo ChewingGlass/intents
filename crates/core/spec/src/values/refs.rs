@@ -179,8 +179,6 @@ impl InputRef {
 pub enum Place {
     /// The bound of an interface input's source.
     InputBound,
-    /// A compute `Value` node.
-    ComputeValue,
     /// A funder slot's program, an account kind's owner, or the program of the stated signers or
     /// of the stored message.
     Program,
@@ -192,19 +190,100 @@ impl Place {
     /// The one table of the sources that each place allows, so a new source breaks only this match.
     pub fn allows(self, value: ValueRef) -> bool {
         match value {
-            ValueRef::Input(_) => {
-                matches!(self, Self::InputBound | Self::ComputeValue | Self::Balance)
-            }
-            ValueRef::ImplementationInput(_) => self == Self::ComputeValue,
+            ValueRef::Input(_) => matches!(self, Self::InputBound | Self::Balance),
             ValueRef::Output(_) => self == Self::Balance,
-            ValueRef::Account(_) => matches!(self, Self::ComputeValue | Self::Program),
-            ValueRef::Address(_) | ValueRef::ImplementationAddress(_) => {
-                matches!(self, Self::ComputeValue | Self::Program | Self::Balance)
+            ValueRef::Account(_) => self == Self::Program,
+            ValueRef::Address(_) | ValueRef::ImplementationAddress(_) => matches!(self, Self::Program | Self::Balance),
+            ValueRef::Literal(_) | ValueRef::ImplementationLiteral(_) => self == Self::InputBound,
+            ValueRef::None(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::NestedCall(_) => false,
+        }
+    }
+}
+
+/// A value that names an address: an address input or output, a payer, an account, or an entry of
+/// an address table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AddressRef {
+    Input(InputRef),
+    Output(Index<Outputs>),
+    Payer(PayerRole),
+    Account(Index<Accounts>),
+    Address(Index<Addresses>),
+    ImplementationAddress(Index<ImplementationAddresses>),
+}
+
+/// A value that names an amount: an unsigned integer input or output, or a literal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AmountRef {
+    Input(InputRef),
+    Output(Index<Outputs>),
+    Literal(Index<Literals>),
+    ImplementationLiteral(Index<ImplementationLiterals>),
+}
+
+/// What a compute `Value` node reads: an input, a literal of the implementation, or a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ComputeSource {
+    Input(InputRef),
+    Literal(Index<ImplementationLiterals>),
+    Key(AddressRef),
+}
+
+impl ValueRef {
+    /// The value as an address, or `None` for a source that names no address.
+    pub fn address_ref(self) -> Option<AddressRef> {
+        match self {
+            Self::Input(input) => Some(AddressRef::Input(InputRef::Interface(input))),
+            Self::ImplementationInput(input) => Some(AddressRef::Input(InputRef::Implementation(input))),
+            Self::Output(output) => Some(AddressRef::Output(output)),
+            Self::Payer(role) => Some(AddressRef::Payer(role)),
+            Self::Account(account) => Some(AddressRef::Account(account)),
+            Self::Address(address) => Some(AddressRef::Address(address)),
+            Self::ImplementationAddress(address) => Some(AddressRef::ImplementationAddress(address)),
+            Self::None(_)
+            | Self::Literal(_)
+            | Self::ImplementationLiteral(_)
+            | Self::Bumps(_)
+            | Self::NestedCall(_) => None,
+        }
+    }
+
+    /// The value as an amount, or `None` for a source that names no amount.
+    pub fn amount_ref(self) -> Option<AmountRef> {
+        match self {
+            Self::Input(input) => Some(AmountRef::Input(InputRef::Interface(input))),
+            Self::ImplementationInput(input) => Some(AmountRef::Input(InputRef::Implementation(input))),
+            Self::Output(output) => Some(AmountRef::Output(output)),
+            Self::Literal(literal) => Some(AmountRef::Literal(literal)),
+            Self::ImplementationLiteral(literal) => Some(AmountRef::ImplementationLiteral(literal)),
+            Self::None(_)
+            | Self::Payer(_)
+            | Self::Account(_)
+            | Self::Address(_)
+            | Self::ImplementationAddress(_)
+            | Self::Bumps(_)
+            | Self::NestedCall(_) => None,
+        }
+    }
+
+    /// The value as a compute source, or `None` for a source that a compute node cannot read.
+    pub fn compute_source(self) -> Option<ComputeSource> {
+        match self {
+            Self::Input(_) | Self::ImplementationInput(_) => self.input_ref().map(ComputeSource::Input),
+            Self::ImplementationLiteral(literal) => Some(ComputeSource::Literal(literal)),
+            Self::Account(_) | Self::Address(_) | Self::ImplementationAddress(_) => {
+                self.address_ref().map(ComputeSource::Key)
             }
-            ValueRef::Literal(_) | ValueRef::ImplementationLiteral(_) => {
-                matches!(self, Self::InputBound | Self::ComputeValue)
-            }
-            ValueRef::None(_) | ValueRef::Payer(_) | ValueRef::Bumps(_) | ValueRef::NestedCall(_) => false,
+            Self::None(_)
+            | Self::Literal(_)
+            | Self::Output(_)
+            | Self::Payer(_)
+            | Self::Bumps(_)
+            | Self::NestedCall(_) => None,
         }
     }
 }
@@ -214,6 +293,20 @@ mod tests {
     use super::*;
     use crate::wire::Checked;
     use crate::SpecError;
+
+    #[test]
+    fn a_compute_node_reads_no_interface_literal_output_or_payer() {
+        let refused =
+            [ValueRef::Literal(Index::new(0)), ValueRef::Output(Index::new(0)), ValueRef::Payer(PayerRole::Fee)];
+        let read = [
+            ValueRef::Input(Index::new(0)),
+            ValueRef::ImplementationLiteral(Index::new(0)),
+            ValueRef::Account(Index::new(0)),
+        ];
+
+        assert!(refused.iter().all(|value| value.compute_source().is_none()));
+        assert!(read.iter().all(|value| value.compute_source().is_some()));
+    }
 
     #[test]
     fn value_ref_decodes_its_source() {
