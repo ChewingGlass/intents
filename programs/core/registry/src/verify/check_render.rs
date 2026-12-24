@@ -113,11 +113,12 @@ impl RenderedBundle<'_> {
         let chained_inputs = landed.take(step)?;
         chained_inputs.check_stated(step.intent)?;
 
+        let core = step.core();
         let passed = self.lookup.step_accounts(step.accounts)?;
-        let loaded = LoadedStep::load(&passed, step)?;
+        let loaded = LoadedStep::load(&passed, &core)?;
         let payers = self.lookup.payers();
         let unmeasured = ChainedMask::of(step)?;
-        let approved = loaded.recipe(step, payers.borrow(), Runs::Execute, unmeasured)?;
+        let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, unmeasured)?;
         let resolved = approved.resolve(&PassedAccounts::borrow(loaded.chain)?)?;
         let recipe = resolved.recipe();
 

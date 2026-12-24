@@ -44,7 +44,7 @@ const VECTOR_SQUADS_EXECUTE: &str = include_str!("fixtures/vector-squads-execute
 const VECTOR_SQUADS_EXECUTE_ACCOUNTS: &str = include_str!("fixtures/vector-squads-execute-accounts.json");
 /// The wallet that approved, and the multisig's vault and the recipient that its book labels.
 const VOTER: &str = "2ESBwPXT3iZsAGjTBzRx3vYEMqowSRms6SCk55PVV4dL";
-const MULTISIG_VAULT: &str = "5zbzF4XxYBfCSfVd3ott9N11AvK4CRueZ6DktsfpptJx";
+const MULTISIG_VAULT: &str = "ByF6CJLPV6UCMgkDMfhdqoHdFJyghAAKn3Lkcc52uzu6";
 const RECIPIENT: &str = "1117mWrzzrZr312ebPDHu8tbfMwFNvCvMbr6WepCNG";
 /// The address that the registry's tests load the text verifier at, `text_ed25519::ID`
 /// (`3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM`).
@@ -250,7 +250,7 @@ fn a_direct_op_renders_from_the_check_of_its_verify() {
     let text = |call: &IntentCall<'_>| recorded_from(&call.call, VECTOR_SQUADS_EXECUTE_ACCOUNTS).rendered.part.text();
 
     assert_eq!(by_verifier, [true, false]);
-    assert!(text(&execute).ends_with("execute tx 2 of \"Ops multisig\" as \"my vault\""), "{}", text(&execute));
+    assert!(text(&execute).contains("execute tx 2 of \"Ops multisig\" as \"my vault\"\n"), "{}", text(&execute));
     assert!(text(&stored).starts_with("chewing.glass/system.token.transfer@"), "{}", text(&stored));
 }
 

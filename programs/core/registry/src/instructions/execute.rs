@@ -68,6 +68,28 @@ pub struct StepArgs<'a> {
     pub chained: Option<&'a [ChainedInput]>,
 }
 
+/// The fields of a [`StepArgs`] that a direct op holds too. A direct op supplies no instruction,
+/// reads no earlier step and has no rent cap, so its step is only these.
+#[derive(Clone, Copy, AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct StepCore<'a> {
+    pub intent: &'a [u8],
+    pub outputs: &'a [u8],
+    pub builder_stated: &'a [u8],
+    pub accounts: &'a [u8],
+    pub chain_len: AccountCount,
+    pub nested_calls: &'a [u8],
+    pub builder_program_data: AccountCount,
+}
+
+impl<'a> StepArgs<'a> {
+    pub fn core(&self) -> StepCore<'a> {
+        let Self { intent, outputs, builder_stated, accounts, chain_len, nested_calls, builder_program_data, .. } =
+            *self;
+
+        StepCore { intent, outputs, builder_stated, accounts, chain_len, nested_calls, builder_program_data }
+    }
+}
+
 pub fn execute(ctx: &mut Context<Execute>, args: ExecuteArgs<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
 

@@ -237,10 +237,11 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
     let intent = links.chained_inputs.fill(step.intent)?;
     let step = &StepArgs { intent: &intent, ..*step };
 
+    let core = step.core();
     let passed = lookup.step_accounts(step.accounts)?;
-    let loaded = LoadedStep::load(&passed, step)?;
+    let loaded = LoadedStep::load(&passed, &core)?;
     let payers = lookup.payers();
-    let approved = loaded.recipe(step, payers.borrow(), Runs::Execute, ChainedMask::NONE)?;
+    let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, ChainedMask::NONE)?;
 
     let result_account = ResultAccount::top_up(approved.recipe(), loaded.chain, &lookup.rent_payer)?;
     let chain = PassedAccounts::borrow_except(loaded.chain, result_account.map(|account| account.position))?;
@@ -252,7 +253,8 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
     bundle.check_scopes(&ScopedStep { resolved: &resolved, chained: ChainedMask::of(step)? }, lookup)?;
     links.chained_inputs.check_sinks(recipe, step.outputs)?;
 
-    let source = BuildSource { chain: &chain, step, program_data: loaded.accounts.program_data };
+    let source =
+        BuildSource { chain: &chain, step: &core, supplied: step.supplied, program_data: loaded.accounts.program_data };
     let built = match StepBuild::of(recipe)? {
         StepBuild::Static => source.build_static(recipe)?,
         StepBuild::Program => source.call_builder(&resolved, RentPayer { view: &lookup.rent_payer, result_account })?,

@@ -38,7 +38,7 @@ mod tests {
     use intents_spec::Address as SpecAddress;
 
     use super::*;
-    use crate::instructions::{CheckDirect, CheckDirectArgs, DirectArgs, StepArgs};
+    use crate::instructions::{CheckDirect, CheckDirectArgs, DirectArgs, StepCore};
     use crate::intent_args::AccountCount;
 
     /// Neither check names an account, so a verifier passes every account readonly.
@@ -55,17 +55,14 @@ mod tests {
         let args = CheckRenderArgs { principal, form: BundleForm::FeeOnly, calls: &[2], text: &[3, 4] };
         assert_eq!(crate::instruction::CheckRenderV1 { args }.data(), render);
 
-        let step = StepArgs {
+        let step = StepCore {
             intent: b"intent",
             outputs: &[],
             builder_stated: &[5, 6],
-            rent_cap: 0,
             accounts: &[0, 1, 2, 3],
             chain_len: AccountCount::new(0),
-            supplied: &[],
             nested_calls: &[],
             builder_program_data: AccountCount::new(0),
-            chained: None,
         };
         let direct = DirectArgs { step, expires_at: 7, issued_at: 8, relay_fee: Some(9), labels: None };
         let direct_bytes = wincode::config::serialize(&direct, BORSH_CONFIG).unwrap();

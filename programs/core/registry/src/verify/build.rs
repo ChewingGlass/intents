@@ -8,7 +8,7 @@ use intents_engine::Recipe;
 use intents_spec::{Address as SpecAddress, RecipeKind};
 
 use crate::error::RegistryError;
-use crate::instructions::StepArgs;
+use crate::instructions::StepCore;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::program_recipe::{self, RentPayer};
@@ -51,10 +51,12 @@ impl StepBuild {
     }
 }
 
-/// What a step's build reads besides the recipe. `program_data` approves a builder's pin.
+/// What a step's build reads besides the recipe. `supplied` holds the instructions of a remote or a
+/// shielded step, and `program_data` approves a builder's pin.
 pub struct BuildSource<'s, 'a> {
     pub chain: &'s PassedAccounts<'a>,
-    pub step: &'s StepArgs<'s>,
+    pub step: &'s StepCore<'s>,
+    pub supplied: &'s [u8],
     pub program_data: &'a [AccountView],
 }
 
@@ -67,14 +69,14 @@ pub struct Built<'d> {
 
 impl<'s> BuildSource<'s, '_> {
     pub fn build_static(&self, recipe: &Recipe<'_>) -> Result<Built<'static>> {
-        require!(self.step.supplied.is_empty(), RegistryError::WrongRecipeKind);
+        require!(self.supplied.is_empty(), RegistryError::WrongRecipeKind);
         require!(static_recipe::outputs(recipe)? == self.step.outputs, RegistryError::WrongOutputs);
 
         Ok(Built { instructions: static_recipe::build(recipe, self.chain)?, builder: Some(spec_address(&crate::ID)) })
     }
 
     pub fn call_builder(&self, resolved: &ResolvedRecipe<'_>, rent_payer: RentPayer<'_>) -> Result<Built<'static>> {
-        require!(self.step.supplied.is_empty(), RegistryError::WrongRecipeKind);
+        require!(self.supplied.is_empty(), RegistryError::WrongRecipeKind);
 
         let nested_calls = self.step.nested_calls;
         let built = program_recipe::call(resolved, self.chain, rent_payer, nested_calls, self.program_data)?;
@@ -86,7 +88,7 @@ impl<'s> BuildSource<'s, '_> {
     /// The instructions that the step supplies, whose accounts are positions in `own`. The step
     /// states every output, and each output that the implementation binds is the implementation's.
     pub fn supplied(&self, recipe: &Recipe<'_>, own: &[AccountView]) -> Result<Built<'s>> {
-        let instructions = span::from_indexed(self.step.supplied, own)?;
+        let instructions = span::from_indexed(self.supplied, own)?;
         require!(!instructions.is_empty(), RegistryError::WrongInstruction);
 
         let count = recipe.interface().outputs().map_err(|error| refused(error.into()))?.len();

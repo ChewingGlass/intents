@@ -1,18 +1,19 @@
 //! The borsh `DirectArgs` of the registry's `check_direct_v1`, which a direct op's `Verify` holds
 //! after its text. The registry decodes them with Anchor. The step's positions index the tail of
-//! `Verify`. It supplies no instruction and chains no input, and the registry ignores its rent cap.
+//! `Verify`. The step holds no supplied instructions, no chained input and no rent cap.
 
 use alloc::vec::Vec;
 
 use super::cursor::ByteCursor;
-use super::execute_args::{write_option, LabelHintsView, ReadEntry, StepView};
+use super::execute_args::{write_option, AccountCount, LabelHintsView, StepView};
+use super::write_vec;
 use crate::registry::CHECK_DIRECT_V1;
 use crate::{Address, SpecError};
 
 /// `DirectArgs`, with its bytes borrowed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DirectArgsView<'a> {
-    pub step: StepView<'a>,
+    pub step: DirectStepView<'a>,
     pub expires_at: u64,
     pub issued_at: u64,
     pub relay_fee: Option<u64>,
@@ -24,7 +25,7 @@ impl<'a> DirectArgsView<'a> {
     pub fn parse(data: &'a [u8]) -> Result<Self, SpecError> {
         let mut cursor = ByteCursor::new(data, SpecError::Truncated);
         let args = Self {
-            step: StepView::read(&mut cursor)?,
+            step: DirectStepView::read(&mut cursor)?,
             expires_at: cursor.u64()?,
             issued_at: cursor.u64()?,
             relay_fee: cursor.option_tag()?.then(|| cursor.u64()).transpose()?,
@@ -45,6 +46,70 @@ impl<'a> DirectArgsView<'a> {
         LabelHintsView::write_option(self.labels, &mut data)?;
 
         Ok(data)
+    }
+}
+
+/// The registry's `StepCore`: the fields of a [`StepView`] that a direct op holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DirectStepView<'a> {
+    pub intent: &'a [u8],
+    pub outputs: &'a [u8],
+    pub builder_stated: &'a [u8],
+    pub accounts: &'a [u8],
+    pub chain_len: AccountCount,
+    pub nested_calls: &'a [u8],
+    pub builder_program_data: AccountCount,
+}
+
+impl<'a> DirectStepView<'a> {
+    /// The fields of `step` that a direct op holds.
+    pub fn of(step: StepView<'a>) -> Self {
+        let StepView {
+            intent, outputs, builder_stated, accounts, chain_len, nested_calls, builder_program_data, ..
+        } = step;
+
+        Self { intent, outputs, builder_stated, accounts, chain_len, nested_calls, builder_program_data }
+    }
+
+    /// The step as `execute` holds it, with no supplied instructions, no chained input and no rent cap.
+    pub fn step(self) -> StepView<'a> {
+        let Self { intent, outputs, builder_stated, accounts, chain_len, nested_calls, builder_program_data } = self;
+
+        StepView {
+            intent,
+            outputs,
+            builder_stated,
+            rent_cap: 0,
+            accounts,
+            chain_len,
+            supplied: &[],
+            nested_calls,
+            builder_program_data,
+            chained: None,
+        }
+    }
+
+    fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
+        Ok(Self {
+            intent: cursor.u32_vec()?,
+            outputs: cursor.u32_vec()?,
+            builder_stated: cursor.u32_vec()?,
+            accounts: cursor.u32_vec()?,
+            chain_len: AccountCount::new(cursor.byte()?),
+            nested_calls: cursor.u32_vec()?,
+            builder_program_data: AccountCount::new(cursor.byte()?),
+        })
+    }
+
+    fn write(&self, data: &mut Vec<u8>) -> Result<(), SpecError> {
+        [self.intent, self.outputs, self.builder_stated, self.accounts]
+            .into_iter()
+            .try_for_each(|bytes| write_vec(data, bytes))?;
+        data.push(self.chain_len.get());
+        write_vec(data, self.nested_calls)?;
+        data.push(self.builder_program_data.get());
+
+        Ok(())
     }
 }
 
@@ -75,22 +140,18 @@ impl<'a> CheckDirectView<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::invocation::execute_args::AccountCount;
     use crate::wire::PodU16;
 
     #[test]
     fn written_direct_args_read_back() {
-        let step = StepView {
+        let step = DirectStepView {
             intent: b"intent",
             outputs: b"o",
             builder_stated: &[1],
-            rent_cap: 9,
             accounts: &[0, 1, 2],
             chain_len: AccountCount::new(1),
-            supplied: b"supplied",
             nested_calls: b"nested",
             builder_program_data: AccountCount::new(1),
-            chained: None,
         };
         let entries = [2, 7].map(PodU16::new);
         let labels = LabelHintsView { book: Address([4; 32]), entries: &entries };

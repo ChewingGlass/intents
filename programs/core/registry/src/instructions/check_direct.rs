@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::instructions::StepArgs;
+use crate::instructions::StepCore;
 use crate::intent_args::LabelHints;
 use crate::verify;
 
@@ -22,8 +22,8 @@ pub struct CheckDirectArgs<'a> {
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct DirectArgs<'a> {
-    /// Positions index the remaining accounts. `supplied` is empty and `chained` is absent. The check ignores `rent_cap`.
-    pub step: StepArgs<'a>,
+    /// Positions index the remaining accounts.
+    pub step: StepCore<'a>,
     pub expires_at: u64,
     pub issued_at: u64,
     /// A System transfer of this amount from `authority` to a signer ends `calls`.

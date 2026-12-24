@@ -1,4 +1,4 @@
-//! One step of a bundle, read through the positions in `StepArgs::accounts`: its four documents, its
+//! One step of a bundle, read through the positions in `StepCore::accounts`: its four documents, its
 //! nested call, and its chain. `execute`, `check_render` and `check_direct` share it.
 
 use alloc::vec::Vec;
@@ -9,7 +9,7 @@ use intents_engine::{Payers, PresentSigner, SignerKind};
 use intents_spec::{Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
-use crate::instructions::StepArgs;
+use crate::instructions::StepCore;
 use crate::state::spec_address;
 use crate::verify::chained::ChainedMask;
 use crate::verify::nested::StepAccounts;
@@ -58,7 +58,7 @@ pub struct LoadedStep<'a> {
 
 impl<'a> LoadedStep<'a> {
     /// `passed` holds the step's accounts in the order of its positions.
-    pub fn load(passed: &'a [AccountView], step: &StepArgs<'a>) -> Result<Self> {
+    pub fn load(passed: &'a [AccountView], step: &StepCore<'a>) -> Result<Self> {
         let (fixed, rest) = passed.split_first_chunk::<4>().ok_or(RegistryError::WrongStepAccounts)?;
         let accounts = StepAccounts::split(rest, step)?;
         let chain = step.chain_len.first(accounts.own).ok_or(RegistryError::WrongRecipeAccount)?;
@@ -70,7 +70,7 @@ impl<'a> LoadedStep<'a> {
     /// as `runs` says.
     pub fn recipe<'d>(
         &'d self,
-        step: &'d StepArgs<'d>,
+        step: &'d StepCore<'d>,
         payers: Payers<'d>,
         runs: Runs,
         unmeasured: ChainedMask,

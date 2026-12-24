@@ -7,7 +7,8 @@
 
 use intents_engine::{Chain, Payers, Resolution};
 use intents_render::{ChainedText, Column, MessagePart, Name, Values};
-use intents_spec::invocation::execute_args::{ChainedInputV1, ExecuteArgsView, LabelHintsView, StepView};
+use intents_spec::invocation::direct_args::DirectStepView;
+use intents_spec::invocation::execute_args::{ChainedInputV1, ExecuteArgsView, LabelHintsView};
 use intents_spec::wire::DocumentKind;
 use intents_spec::{AccountRole, Address, Intent, EXECUTE};
 
@@ -59,7 +60,7 @@ impl<'d> LandedCall<'d> {
     /// The step of a direct op, which `check_direct_v1` builds with `authority` as both payers. Its
     /// accounts are positions in `remaining`.
     pub fn direct(
-        step: StepView<'d>,
+        step: DirectStepView<'d>,
         expires_at: u64,
         authority: Address,
         remaining: &[Address],
@@ -68,12 +69,7 @@ impl<'d> LandedCall<'d> {
         let authority = AccountMeta { address: authority, role: AccountRole::Readonly };
         let payers = StepPayers { fee: authority, rent: authority };
 
-        // A direct op holds one step, which has no earlier step to read.
-        if step.chained.is_some() {
-            return Err(VerifyError::BadExecute(0));
-        }
-
-        Ok(Self::labeled(decode_step(0, step, expires_at, payers, &readonly(remaining))?, labels))
+        Ok(Self::labeled(decode_step(0, step.step(), expires_at, payers, &readonly(remaining))?, labels))
     }
 
     fn labeled(step: DecodedVerify<'d>, labels: Option<LabelHintsView<'_>>) -> Self {

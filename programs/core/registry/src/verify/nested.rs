@@ -16,7 +16,7 @@ use intents_spec::invocation::nested_call::{NestedCalls, StoredExecute, NESTED_D
 use intents_spec::{Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
-use crate::instructions::StepArgs;
+use crate::instructions::StepCore;
 use crate::state::scope::ScopeAccount;
 use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
@@ -34,7 +34,7 @@ pub struct StepAccounts<'a> {
 }
 
 impl<'a> StepAccounts<'a> {
-    pub fn split(passed: &'a [AccountView], step: &StepArgs<'a>) -> Result<Self> {
+    pub fn split(passed: &'a [AccountView], step: &StepCore<'a>) -> Result<Self> {
         let ordinary = passed.len().checked_sub(step.builder_program_data.count());
         let (rest, program_data) = passed.split_at(ordinary.ok_or(RegistryError::WrongStepAccounts)?);
         let calls = NestedCalls::parse(step.nested_calls).map_err(|_| RegistryError::WrongNestedIntent)?;

@@ -2599,11 +2599,11 @@
           {
             "name": "step",
             "docs": [
-              "Positions index the remaining accounts. `supplied` is empty and `chained` is absent. The check ignores `rent_cap`."
+              "Positions index the remaining accounts."
             ],
             "type": {
               "defined": {
-                "name": "StepArgs"
+                "name": "StepCore"
               }
             }
           },
@@ -3886,6 +3886,54 @@
                     "name": "ChainedInput"
                   }
                 }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "StepCore",
+      "docs": [
+        "The fields of a [`StepArgs`] that a direct op holds too. A direct op supplies no instruction,",
+        "reads no earlier step and has no rent cap, so its step is only these."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "intent",
+            "type": "bytes"
+          },
+          {
+            "name": "outputs",
+            "type": "bytes"
+          },
+          {
+            "name": "builder_stated",
+            "type": "bytes"
+          },
+          {
+            "name": "accounts",
+            "type": "bytes"
+          },
+          {
+            "name": "chain_len",
+            "type": {
+              "defined": {
+                "name": "AccountCount"
+              }
+            }
+          },
+          {
+            "name": "nested_calls",
+            "type": "bytes"
+          },
+          {
+            "name": "builder_program_data",
+            "type": {
+              "defined": {
+                "name": "AccountCount"
               }
             }
           }

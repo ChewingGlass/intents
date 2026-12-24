@@ -18,8 +18,8 @@ use intents_planner::{
 };
 use intents_render::{base58, bundle_text, printed_text, relay_line, RelayLine, RentLine, StepText};
 use intents_spec::chain::cluster::Cluster;
-use intents_spec::invocation::direct_args::DirectArgsView;
-use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
+use intents_spec::invocation::direct_args::{DirectArgsView, DirectStepView};
+use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::wire::PodU16;
 use intents_spec::{AccountRole, Address, Now, StatedTimes, UnixSeconds, EXECUTE, REGISTRY_PROGRAM};
 use intents_vector_text::{vector_cancel_message, vector_message_suffix, MessageAge, MessageWindow};
@@ -283,7 +283,7 @@ impl VectorTransaction {
         let positions = step.accounts.iter().map(position).collect::<Option<Vec<u8>>>();
         let positions = positions.ok_or("a direct op names too many accounts")?;
         let direct = DirectArgsView {
-            step: StepView { accounts: &positions, rent_cap: 0, supplied: &[], ..step },
+            step: DirectStepView { accounts: &positions, ..DirectStepView::of(step) },
             expires_at: call.args.expires_at,
             issued_at: call.args.issued_at,
             relay_fee: terms.relay_fee.map(NonZeroU64::get),

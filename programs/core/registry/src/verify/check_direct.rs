@@ -16,7 +16,7 @@ use intents_render::RelayLine;
 use intents_spec::{AccountRole, Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
-use crate::instructions::{CheckDirectArgs, StepArgs};
+use crate::instructions::{CheckDirectArgs, StepCore};
 use crate::intent_args::LabelHints;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
@@ -138,7 +138,7 @@ fn relay_recipient(transfer: &SpanInstruction<'_>, lamports: u64, authority: &Sp
 /// One direct op: its step, the governing scope, and the keys that sign its calls.
 struct DirectOp<'o> {
     passed: &'o [AccountView],
-    step: &'o StepArgs<'o>,
+    step: &'o StepCore<'o>,
     scope: &'o ScopeAccount,
     principal: SpecAddress,
     authority: SpecAddress,
@@ -153,8 +153,6 @@ impl DirectOp<'_> {
     /// The step's text, once its build equals `supplied`. The authority is the fee payer.
     #[inline(never)]
     fn check(&self, supplied: &[SpanInstruction<'_>]) -> Result<RenderedStep> {
-        require!(self.step.chained.is_none(), RegistryError::ChainNotAllowed);
-
         let passed = step_accounts(self.passed, self.step.accounts)?;
         let loaded = LoadedStep::load(&passed, self.step)?;
         let payers = PayerAddresses { fee: self.authority, rent: self.rent_payer };
@@ -166,7 +164,8 @@ impl DirectOp<'_> {
         check_signer_inputs(resolved.signers(), &wallets, |address| find(self.passed, address))?;
         scope::check(self.scope, resolved.recipe(), ChainedMask::NONE)?;
 
-        let source = BuildSource { chain: &chain, step: self.step, program_data: loaded.accounts.program_data };
+        let source =
+            BuildSource { chain: &chain, step: self.step, supplied: &[], program_data: loaded.accounts.program_data };
         let built = self.build(&source, &resolved)?;
         self.check_built(&resolved, &built, supplied)?;
         drop(chain);
