@@ -10,6 +10,8 @@ import { type Landed, landedOnDevnet } from "@/data";
 import { isPreviewExpired } from "@/devnet/errors";
 import type { Planned } from "@/devnet/intent";
 import { canSign, changedLines } from "@/model/validity";
+import { rememberSigned, versionNotices } from "@/model/version-notices";
+import { Warning } from "@/ScopeSettings";
 import { TextBox } from "@/SignedText";
 import { TransactionFailure } from "@/TransactionFailure";
 import { RefreshButton, RefreshedChanges, useValidity, ValidityNote } from "@/Validity";
@@ -45,7 +47,12 @@ export function TextReview<Text extends ReviewedText>(props: Props<Text>) {
     null
   );
   const signing = useMutation({
-    mutationFn: async (text: Text) => ({ text, signature: await props.land(text.planned) }),
+    mutationFn: async (text: Text) => {
+      const signature = await props.land(text.planned);
+      rememberSigned(text.planned.preview.implementations);
+
+      return { text, signature };
+    },
     onSuccess: ({ text, signature }) =>
       props.onLanded(landedOnDevnet(text.landed, signature), text),
   });
@@ -68,6 +75,8 @@ export function TextReview<Text extends ReviewedText>(props: Props<Text>) {
     );
 
   const { text, preview, serviceChosen } = reviewed.data.planned;
+  // After a failure, the notices follow it, because a newer version can be the fix.
+  const notices = versionNotices(preview).map((notice) => <Warning key={notice}>{notice}</Warning>);
   const refresh = () => {
     setRefreshedFrom({ text: text.text, expiresAt: serviceChosen.expiresAt });
     signing.reset();
@@ -90,8 +99,12 @@ export function TextReview<Text extends ReviewedText>(props: Props<Text>) {
           The transaction also runs, without your signature: {preview.alsoRuns.join(" ")}
         </Card.Description>
       )}
+      {!(signing.isError && !lapsed) && notices}
       {signing.isError && !lapsed && (
-        <TransactionFailure error={signing.error} lead={props.failedLead} />
+        <>
+          <TransactionFailure error={signing.error} lead={props.failedLead} />
+          {notices}
+        </>
       )}
       {validity !== null && <ValidityNote validity={validity} />}
       <div className="flex gap-2xs">

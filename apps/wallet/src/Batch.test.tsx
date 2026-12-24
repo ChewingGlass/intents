@@ -43,7 +43,7 @@ const described = (number: number) => ({
 const step = (lead: string, landed: string, continuesAfter: number | null) => ({
   planned: {
     text: { text: lead, display: [lead], guarantees: [[]], keptOutputs: [] },
-    preview: { alsoRuns: [], landedMints: [] },
+    preview: { alsoRuns: [], landedMints: [], heldBack: [], implementations: [] },
     serviceChosen: {
       issuedAt: Date.now() / 1000,
       expiresAt: Date.now() / 1000 + 300,

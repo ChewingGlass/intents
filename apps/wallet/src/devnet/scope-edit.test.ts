@@ -33,6 +33,7 @@ const session = {
 const current: CurrentScope = {
   lock: "editable",
   maximumAge: 300,
+  minimumVersionAgeSlots: 0n,
   follows: null,
   loosenDelayHours: 0,
   guards: [{ program: "Old" }],
@@ -183,7 +184,7 @@ describe("a form of scope edits", () => {
 
 describe("the delay of a scope", () => {
   it("holds back what lets the bunker do more", () => {
-    const delayed = { maximumAge: 300, loosenDelayHours: 1 };
+    const delayed = { maximumAge: 300, minimumVersionAgeSlots: 1000n, loosenDelayHours: 1 };
     const widen: ScopeEdit = { kind: "widen", add: ["org:x"] };
 
     expect(delayedEdit(widen, delayed)).toEqual(widen);
@@ -277,4 +278,51 @@ describe("each kind of edit", () => {
       expect(editWarning(edit) !== null).toBe(warns);
     }
   );
+});
+
+describe("the minimum version age and known recipients of a draft", () => {
+  const slotTime = { secondsPerSlot: 0.2 };
+  const day = { ...current, minimumVersionAgeSlots: 432_000n };
+  const age = (days: string, hours = "") => ({ ...EMPTY_DRAFT, minimumAge: { days, hours } });
+
+  it("stores the days and hours at the measured slot time", () => {
+    expect(draftEdits(age("2"), day, slotTime).edits).toEqual([
+      { kind: "setMinimumVersionAge", stored: 864_000, shown: "about 2 days" },
+    ]);
+    expect(draftEdits(age("1"), day, slotTime).edits).toEqual([]);
+    expect(draftEdits(age("1"), day).problem).toMatch(/slot time/);
+    expect(draftEdits(age("one"), day, slotTime).problem).toMatch(/whole number/);
+  });
+
+  it("holds a shorter minimum for the delay, and a narrow-only lock refuses it", () => {
+    const shorter = draftEdits(age("0", "6"), day, slotTime).edits[0];
+    if (shorter === undefined) throw new Error("no edit");
+
+    expect(delayedEdit(shorter, { ...day, loosenDelayHours: 1 })).toEqual(shorter);
+    expect(
+      delayedEdit(draftEdits(age("3"), day, slotTime).edits[0] ?? shorter, {
+        ...day,
+        loosenDelayHours: 1,
+      })
+    ).toBeNull();
+    expect(draftEdits(age("0", "6"), { ...day, lock: "narrowOnly" }, slotTime).problem).toMatch(
+      /refuses/
+    );
+  });
+
+  it("limits each added rule's input to the label book", () => {
+    const known = {
+      ...EMPTY_DRAFT,
+      add: "interface:chewing.glass/token.transfer@^1",
+      knownRecipients: "to",
+    };
+
+    expect(draftEdits(known, current).edits).toEqual([
+      { kind: "widen", add: ["interface:chewing.glass/token.transfer@^1 where to in label book"] },
+    ]);
+    expect(draftEdits({ ...known, add: "org:ore.com" }, current).problem).toMatch(/org: rule/);
+    expect(draftEdits({ ...known, knownRecipients: "" }, current).problem).toMatch(
+      /Name the address input/
+    );
+  });
 });

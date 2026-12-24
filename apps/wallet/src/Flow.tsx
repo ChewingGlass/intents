@@ -34,6 +34,7 @@ import { useDebounced } from "@/devnet/queries";
 import { useSession } from "@/devnet/session-context";
 import { type LandedAmount, type Movement, movementsOf } from "@/model/movements";
 import { canSign, changedLines, type Validity } from "@/model/validity";
+import { heldBackNotice, rememberSigned } from "@/model/version-notices";
 import { inputAddresses } from "@/names";
 import { type Landed, landedOnDevnet } from "./data";
 import { addedHoldings, type EarlierStep } from "./earlier-steps";
@@ -295,10 +296,14 @@ function useProbes(parsed: Parsed, context: CommandContext, draft: boolean): Pro
   return found.data ?? null;
 }
 
-function failedPreview(error: unknown): Preview {
+/// A failed transaction that ran a version the minimum holds back also says so, because a newer
+/// version can be the fix.
+function failedPreview(error: unknown, ran?: Planned): Preview {
+  const heldBack = (ran?.preview.heldBack ?? []).map(heldBackNotice);
+
   return {
     kind: "failed",
-    message: describeUnknown(error),
+    message: [describeUnknown(error), ...heldBack].join(" "),
     links: explorerLinks(failedTransaction(error)),
   };
 }
@@ -374,6 +379,7 @@ function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) 
       const { ready } = signed;
       setTextSigned(false);
       const signature = await signPlanned(ready.planned, session);
+      rememberSigned(ready.planned.preview.implementations);
       setTextSigned(true);
       const ran = await sendingSignedWithBook(session.wallet.vault, ready.bookAtPlan, () =>
         run(ready.planned, session, signature, ready.newKeys)
@@ -441,7 +447,10 @@ export function useFlow(
 
   return {
     phase,
-    preview: failed && textSigned ? failedPreview(signing.error) : preview,
+    preview:
+      failed && textSigned
+        ? failedPreview(signing.error, signing.variables?.ready.planned)
+        : preview,
     matches: planning.planned.data?.matches ?? EMPTY_MATCHES,
     fit: fit === undefined ? null : { command: planning.key, fit },
     quotes,

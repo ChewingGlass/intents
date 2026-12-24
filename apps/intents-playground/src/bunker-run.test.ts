@@ -23,6 +23,8 @@ const prepared: PreparedText = {
     chained: [],
     landedMints: [],
     alsoRuns: [],
+    heldBack: [],
+    implementations: [],
     preview: "preview",
     text: "text",
     message: "message",

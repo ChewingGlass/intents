@@ -5,6 +5,7 @@ import { Address } from "@solana/ui/address";
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
+import { Checkbox } from "@solana/ui/checkbox";
 import { Field } from "@solana/ui/field";
 import { Input } from "@solana/ui/input";
 import { Radio } from "@solana/ui/radio";
@@ -31,6 +32,7 @@ import {
 } from "@/devnet/scope-edit";
 import { openScopedWallet, type Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
+import { estimatedText, type SlotTime, useSlotTime } from "@/devnet/version-age";
 import { lamportsOf } from "@/model/sol-amount";
 import { Panel } from "@/Panel";
 import type { Landed } from "./data";
@@ -73,6 +75,7 @@ export function ScopePage(props: {
 function CurrentScope(props: { scope: ScopeView }) {
   const { scope } = props;
   const session = useSession();
+  const slotTime = useSlotTime();
 
   return (
     <Panel size="sm" className="min-w-0">
@@ -92,6 +95,9 @@ function CurrentScope(props: { scope: ScopeView }) {
         . A signed text stays valid for {scope.maximumAge} seconds at most.
         {scope.loosenDelayHours > 0 &&
           ` A change that lets the bunker do more waits ${hours(scope.loosenDelayHours)}.`}
+        {scope.minimumVersionAgeSlots > 0n &&
+          slotTime !== undefined &&
+          ` A new version or a builder update waits ${estimatedText(scope.minimumVersionAgeSlots, slotTime)} before the bunker uses it.`}
       </Card.Description>
       <ScopeRules label="Scope rules" scope={scope} />
       {scope.follows !== null && (
@@ -187,8 +193,9 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
   const session = useSession();
   const [draft, setDraft] = useState<ScopeDraft>(EMPTY_DRAFT);
   const [action, setAction] = useState<ScopeAction | null>(null);
+  const slotTime = useSlotTime();
   const governs = scope.authority === session.wallet.vault;
-  const ready = draftEdits(draft, scope);
+  const ready = draftEdits(draft, scope, slotTime);
   const delayed = ready.edits.map((edit) => delayedEdit(edit, scope)).find((edit) => edit !== null);
   const immediate = ready.edits.filter((edit) => delayedEdit(edit, scope) === null);
   const warnings = ready.edits.map(editWarning).filter((warning) => warning !== null);
@@ -224,6 +231,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
             onChange={(e) => change({ add: e.target.value })}
           />
         </Field.Root>
+        {lockPermits(scope.lock, "widen") && <KnownRecipientsField draft={draft} change={change} />}
         {scope.rules.length > 0 && (
           <div className="flex flex-wrap gap-2xs">
             {scope.rules.map(({ rule }) => (
@@ -279,6 +287,13 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
             </Field.Description>
           )}
         </Field.Root>
+        <MinimumAgeField
+          draft={draft}
+          scope={scope}
+          slotTime={slotTime}
+          disabled={!lockPermits(scope.lock, "setMinimumVersionAge")}
+          change={change}
+        />
         {scope.guards.length > 0 && (
           <GuardFields
             draft={draft}
@@ -337,6 +352,90 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
         />
       )}
     </Panel>
+  );
+}
+
+/// Limits an address input of each added rule to the addresses of the bunker's label book.
+function KnownRecipientsField(props: {
+  draft: ScopeDraft;
+  change: (next: Partial<ScopeDraft>) => void;
+}) {
+  const { draft, change } = props;
+
+  return (
+    <Field.Root>
+      <Field.Item>
+        <Checkbox.Root
+          checked={draft.knownRecipients !== null}
+          onCheckedChange={(checked) => change({ knownRecipients: checked ? "to" : null })}
+        >
+          <Checkbox.Indicator />
+        </Checkbox.Root>
+        <Field.Label>Known recipients only</Field.Label>
+      </Field.Item>
+      {draft.knownRecipients !== null && (
+        <>
+          <Input
+            id="known-recipients-input"
+            aria-label="Address input"
+            value={draft.knownRecipients}
+            placeholder="to"
+            onChange={(e) => change({ knownRecipients: e.target.value.trim() })}
+          />
+          <Field.Description>
+            Each added rule then allows only the addresses in this bunker's label book as{" "}
+            {draft.knownRecipients || "the input"}. The rule reads where {draft.knownRecipients} in
+            label book.
+          </Field.Description>
+        </>
+      )}
+    </Field.Root>
+  );
+}
+
+/// The minimum version age in days and hours. The cluster's measured slot time converts it, so
+/// each time is an estimate.
+function MinimumAgeField(props: {
+  draft: ScopeDraft;
+  scope: ScopeView;
+  slotTime: SlotTime | undefined;
+  disabled: boolean;
+  change: (next: Partial<ScopeDraft>) => void;
+}) {
+  const { draft, scope, slotTime, change } = props;
+  const current =
+    slotTime === undefined ? null : estimatedText(scope.minimumVersionAgeSlots, slotTime);
+  const set = (part: Partial<ScopeDraft["minimumAge"]>) =>
+    change({ minimumAge: { ...draft.minimumAge, ...part } });
+
+  return (
+    <Field.Root>
+      <Field.Label>Minimum version age</Field.Label>
+      <div className="flex gap-2xs">
+        <Input
+          id="minimum-age-days"
+          aria-label="Minimum version age, days"
+          value={draft.minimumAge.days}
+          placeholder="Days"
+          disabled={props.disabled || slotTime === undefined}
+          onChange={(e) => set({ days: e.target.value })}
+        />
+        <Input
+          id="minimum-age-hours"
+          aria-label="Minimum version age, hours"
+          value={draft.minimumAge.hours}
+          placeholder="Hours"
+          disabled={props.disabled || slotTime === undefined}
+          onChange={(e) => set({ hours: e.target.value })}
+        />
+      </div>
+      <Field.Description>
+        A new version or a builder update waits this long before the bunker uses it.{" "}
+        {current === null ? "Reading the cluster's slot time…" : `Empty keeps ${current}.`} The
+        registry counts slots, so each time here is an estimate at the cluster's current slot time.
+        A shorter wait lets the bunker do more, so it waits for the delay.
+      </Field.Description>
+    </Field.Root>
   );
 }
 

@@ -9,6 +9,7 @@ import { SCOPE_LOCK_LABEL, SCOPE_LOCKS, type ScopeLock, type ScopeView } from "@
 import type { DelayedEdit } from "@/devnet/scope-change";
 import { narrowProblem } from "@/devnet/scope-lockout";
 import type { Session } from "@/devnet/session";
+import { durationText, type SlotTime, secondsOf, storedAge } from "@/devnet/version-age";
 
 /// A change of the scope, each one a registry intent that the scope's authority signs.
 export type ScopeEdit =
@@ -40,7 +41,10 @@ interface EditRow<K extends EditKind> {
   /// here, because the registry compares it with the stored value.
   loosestLock: ScopeLock;
   /// The edit when it waits for the scope's delay, or `null`.
-  delayed(edit: EditOf<K>, scope: Pick<CurrentScope, "maximumAge">): DelayedEdit | null;
+  delayed(
+    edit: EditOf<K>,
+    scope: Pick<CurrentScope, "maximumAge" | "minimumVersionAgeSlots">
+  ): DelayedEdit | null;
   /// What the owner must know before the edit, because no later text can undo it, or `null`.
   warning(edit: EditOf<K>): string | null;
   /// The edits of this kind that one text holds, joined into the edits that it runs.
@@ -71,6 +75,18 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     describe: (edit) => `Allow a signed text to stay valid for ${edit.seconds} seconds at most.`,
     loosestLock: "narrowOnly",
     delayed: (edit, { maximumAge }) => (edit.seconds > maximumAge ? edit : null),
+    warning: () => null,
+    compose: lastOnly,
+  },
+  setMinimumVersionAge: {
+    inputs: (edit) => ({ slots: String(edit.stored) }),
+    describe: (edit) =>
+      edit.stored === 0
+        ? "Use a new version as soon as it is approved."
+        : `Wait ${edit.shown} before the bunker uses a new version or a builder update.`,
+    loosestLock: "narrowOnly",
+    delayed: (edit, { minimumVersionAgeSlots }) =>
+      edit.stored < Number(minimumVersionAgeSlots) ? edit : null,
     warning: () => null,
     compose: lastOnly,
   },
@@ -162,10 +178,10 @@ export const lockPermits = (lock: ScopeLock, kind: EditKind): boolean =>
   SCOPE_LOCKS.indexOf(lock) <= SCOPE_LOCKS.indexOf(EDIT_ROWS[kind].loosestLock);
 
 /// The edit when it waits for the scope's delay, or `null`. A new maximum age waits only when it is
-/// higher.
+/// higher, and a new minimum version age only when it is lower.
 export function delayedEdit(
   edit: ScopeEdit,
-  scope: Pick<CurrentScope, "maximumAge" | "loosenDelayHours">
+  scope: Pick<CurrentScope, "maximumAge" | "minimumVersionAgeSlots" | "loosenDelayHours">
 ): DelayedEdit | null {
   return scope.loosenDelayHours === 0 ? null : rowOf(edit).delayed(edit, scope);
 }
@@ -205,6 +221,10 @@ export interface ScopeDraft {
   follow: { kind: "keep" } | { kind: "stop" } | { kind: "set"; scope: string };
   /// The new authority, or empty to keep it.
   authority: string;
+  /// The new minimum version age in days and hours, or both empty to keep it.
+  minimumAge: { days: string; hours: string };
+  /// The address input that each added rule limits to the bunker's label book, or `null`.
+  knownRecipients: string | null;
 }
 
 export const EMPTY_DRAFT: ScopeDraft = {
@@ -215,6 +235,8 @@ export const EMPTY_DRAFT: ScopeDraft = {
   removeGuards: [],
   follow: { kind: "keep" },
   authority: "",
+  minimumAge: { days: "", hours: "" },
+  knownRecipients: null,
 };
 
 /// Rules separated by spaces or commas, such as `org:chewing.glass`.
@@ -225,7 +247,7 @@ export function rulesOf(text: string): string[] {
 /// The values of the scope that a draft changes.
 export type CurrentScope = Pick<
   ScopeView,
-  "lock" | "maximumAge" | "loosenDelayHours" | "follows" | "rules"
+  "lock" | "maximumAge" | "minimumVersionAgeSlots" | "loosenDelayHours" | "follows" | "rules"
 > & { guards: readonly { program: string }[] };
 
 interface DraftedEdits {
@@ -262,11 +284,12 @@ export function rulesProblem(rules: readonly string[]): string | null {
 
 /// Why the registry would refuse `edits`, or why the owner would lose the bunker, or `null`.
 function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope): string | null {
-  const raisesAge = (edit: ScopeEdit) =>
-    edit.kind === "setMaxMessageAge" && edit.seconds > current.maximumAge;
+  const loosens = (edit: ScopeEdit) =>
+    (edit.kind === "setMaxMessageAge" && edit.seconds > current.maximumAge) ||
+    (edit.kind === "setMinimumVersionAge" && edit.stored < Number(current.minimumVersionAgeSlots));
   const forbidden = edits.find(
     (edit) =>
-      !lockPermits(current.lock, edit.kind) || (current.lock === "narrowOnly" && raisesAge(edit))
+      !lockPermits(current.lock, edit.kind) || (current.lock === "narrowOnly" && loosens(edit))
   );
   if (forbidden !== undefined)
     return `The lock is ${SCOPE_LOCK_LABEL[current.lock]}, so it refuses this: ${describeEdit(forbidden)}`;
@@ -288,14 +311,28 @@ function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope): strin
 }
 
 /// The edits that `draft` states, or the reason that it is not ready. A draft with no change
-/// answers no edits and no reason.
-export function draftEdits(draft: ScopeDraft, current: CurrentScope): DraftedEdits {
-  const add = rulesOf(draft.add);
+/// answers no edits and no reason. `slotTime` converts a new minimum version age.
+export function draftEdits(
+  draft: ScopeDraft,
+  current: CurrentScope,
+  slotTime?: SlotTime
+): DraftedEdits {
+  const rules = rulesOf(draft.add);
   const seconds = draft.seconds.trim();
   const authority = draft.authority.trim();
   const follow = followEdits(draft, current.follows);
-  const malformed = rulesProblem(add) ?? ageProblem(seconds) ?? follow.problem;
+  const minimum = minimumEdits(draft.minimumAge, current, slotTime);
+  const malformed =
+    rulesProblem(rules) ??
+    knownRecipientsProblem(rules, draft.knownRecipients) ??
+    ageProblem(seconds) ??
+    minimum.problem ??
+    follow.problem;
   if (malformed !== null) return refused(malformed);
+
+  const add = rules.map((rule) =>
+    draft.knownRecipients === null ? rule : `${rule} where ${draft.knownRecipients} in label book`
+  );
 
   const removedGuards = current.guards.filter(({ program }) =>
     draft.removeGuards.includes(program)
@@ -311,6 +348,7 @@ export function draftEdits(draft: ScopeDraft, current: CurrentScope): DraftedEdi
     ...(seconds === "" || Number(seconds) === current.maximumAge
       ? []
       : [{ kind: "setMaxMessageAge", seconds: Number(seconds) } satisfies ScopeEdit]),
+    ...minimum.edits,
     ...removedGuards.map(({ program }): ScopeEdit => ({ kind: "removeGuard", program })),
     ...follow.edits,
     ...(authority === "" ? [] : [{ kind: "setAuthority", authority } satisfies ScopeEdit]),
@@ -318,6 +356,43 @@ export function draftEdits(draft: ScopeDraft, current: CurrentScope): DraftedEdi
   const problem = editsProblem(edits, current);
 
   return problem === null ? { edits, problem: null } : refused(problem);
+}
+
+const INPUT_NAME = /^[A-Za-z_]\w*$/;
+
+/// Why `rules` cannot take a known recipients limit on `input`, or `null`. The registry also
+/// refuses an input that is not one address.
+function knownRecipientsProblem(rules: readonly string[], input: string | null): string | null {
+  if (input === null) return null;
+  if (!INPUT_NAME.test(input)) return "Name the address input to limit, such as to.";
+  if (rules.length === 0) return "Add a rule to limit to known recipients.";
+
+  return rules.some((rule) => rule.startsWith("org:"))
+    ? "Known recipients only limits an input of an interface: or impl: rule, and an org: rule has no input."
+    : null;
+}
+
+const WHOLE = /^\d{1,4}$/;
+
+/// The new minimum version age that the draft states, if it differs from the current one.
+function minimumEdits(
+  age: ScopeDraft["minimumAge"],
+  current: CurrentScope,
+  slotTime: SlotTime | undefined
+): DraftedEdits {
+  const [days, hours] = [age.days.trim(), age.hours.trim()];
+  if (days === "" && hours === "") return NO_EDITS;
+  if (![days, hours].every((part) => part === "" || WHOLE.test(part)))
+    return refused("The minimum version age is a whole number of days and hours.");
+  if (slotTime === undefined) return refused("Reading the cluster's slot time…");
+
+  const seconds = secondsOf(Number(days || "0"), Number(hours || "0"));
+  const stored = storedAge(seconds, slotTime);
+  if (stored === Number(current.minimumVersionAgeSlots)) return NO_EDITS;
+
+  const shown = `about ${durationText(seconds)}`;
+
+  return { edits: [{ kind: "setMinimumVersionAge", stored, shown }], problem: null };
 }
 
 /// The change of the followed scope that the draft states, if it differs from `follows`.

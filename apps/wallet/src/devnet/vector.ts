@@ -3,12 +3,14 @@
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
 import type { ChainedInput, LandedMint } from "@intents/client/service";
+import type { HeldBackVersion } from "@intents/client/service-types";
 import type { WalletOrigin } from "@intents/client/vector-confirmed-wallet";
 import {
   type CreateOwner,
   DEVNET_VECTOR_PROGRAMS,
   KnownGuard,
 } from "@intents/client/vector-create-review";
+import { HeldBackSchema } from "@intents/client/vector-routes";
 import { guardCapOf } from "@intents/client/vector-setup-review";
 import { z } from "zod";
 
@@ -103,6 +105,10 @@ export interface VectorPreview {
   chained: ChainedInput[][];
   /// Of each intent, the mint of each landed output.
   landedMints: LandedMint[][];
+  /// Each newer version that the scope's minimum version age holds back.
+  heldBack: HeldBackVersion[];
+  /// Each intent's implementation, with its version, as the text names it.
+  implementations: string[];
 }
 
 const Preview = z.object({
@@ -133,6 +139,8 @@ const Preview = z.object({
     )
     .default([]),
   landedMints: z.array(z.array(z.object({ output: z.string(), mint: z.string() }))).default([]),
+  heldBack: z.array(HeldBackSchema).default([]),
+  implementations: z.array(z.string()).default([]),
 });
 
 const Submitted = z.object({

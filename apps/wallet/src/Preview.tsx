@@ -35,9 +35,11 @@ import {
   solUnits,
   vaultShortfall,
 } from "@/model/vault-funding";
+import { versionNotices } from "@/model/version-notices";
 import { namedText, type ShownName, shownName } from "@/names";
 import { Panel } from "@/Panel";
 import { ProposalEffect } from "@/ProposalWords";
+import { Warning } from "@/ScopeSettings";
 import { SOL_MINT } from "@/tokens";
 import { ChainedAmounts } from "./EarlierSteps";
 import type { Flow, Preview } from "./Flow";
@@ -235,6 +237,10 @@ export function CommandPreview(props: {
       <MultisigNotes ready={preview} parsed={props.parsed} wallet={wallet} />
 
       <StepWarnings ready={preview} holdings={props.parsed.acting.holdings} />
+
+      {versionNotices(preview.planned.preview).map((notice) => (
+        <Warning key={notice}>{notice}</Warning>
+      ))}
 
       <div className={`grid items-start gap-lg ${rows.length > 0 ? "md:grid-cols-2" : ""}`}>
         {rows.length > 0 && <GiveGet rows={rows} />}
