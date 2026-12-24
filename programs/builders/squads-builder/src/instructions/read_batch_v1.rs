@@ -63,3 +63,16 @@ fn read_batch(build: &mut Build<'_>, accounts: &ReadBatchV1) -> core::result::Re
 
     Ok(build.outputs(&outputs)?)
 }
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(BatchOutputs::FIELDS, "chewing.glass/multisig.batch");
+    }
+}

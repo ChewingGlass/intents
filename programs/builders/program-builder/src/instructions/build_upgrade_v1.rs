@@ -92,7 +92,7 @@ pub(crate) fn upgrade(build: &mut Build<'_>, accounts: &BuildUpgradeV1) -> core:
 
 outputs! {
     /// The outputs of `program.upgrade`.
-    struct UpgradeOutputs<'a> {
+    pub(crate) struct UpgradeOutputs<'a> {
         executable_hash: &'a [u8],
         repository: &'a str,
         commit: &'a str,
@@ -132,5 +132,18 @@ impl RecordTexts {
         let _version = text()?;
 
         Some(Self { repository: text()?.into(), commit: text()?.into() })
+    }
+}
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(UpgradeOutputs::FIELDS, "chewing.glass/program.upgrade");
     }
 }

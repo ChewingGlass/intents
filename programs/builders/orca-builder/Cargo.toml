@@ -26,6 +26,7 @@ intents-orca-ticks = { path = "../../../crates/builders/orca-ticks" }
 intents-spec.workspace = true
 
 [dev-dependencies]
+intents-builder = { path = "../../../crates/core/builder", features = ["pin"] }
 proptest = "=1.7.0"
 anchor-v2-testing.workspace = true
 intents-planner = { path = "../../../crates/sdk/planner" }

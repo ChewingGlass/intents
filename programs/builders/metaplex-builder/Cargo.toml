@@ -22,6 +22,7 @@ anchor-lang.workspace = true
 intents-builder = { path = "../../../crates/core/builder" }
 
 [dev-dependencies]
+intents-builder = { path = "../../../crates/core/builder", features = ["pin"] }
 anchor-v2-testing.workspace = true
 intents-program-testing = { path = "../../../crates/testing/program-testing" }
 solana-account = "=4.7.0"

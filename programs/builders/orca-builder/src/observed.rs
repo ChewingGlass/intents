@@ -96,3 +96,17 @@ fn decimals(mint: &AccountView, address: &Address) -> Option<u8> {
         false => Mint::read(mint).map(|mint| mint.decimals),
     }
 }
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(QuoteOutputs::FIELDS, "chewing.glass/liquidity.collect.quote");
+        assert_outputs(QuoteOutputs::FIELDS, "chewing.glass/liquidity.remove.quote");
+    }
+}

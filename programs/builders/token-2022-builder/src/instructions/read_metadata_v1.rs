@@ -61,3 +61,16 @@ fn name_symbol_uri(fields: &[u8]) -> Option<[&[u8]; 3]> {
 
     rest.is_empty().then_some(read.texts)
 }
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(TokenMetadataOutputs::FIELDS, "chewing.glass/token.metadata");
+    }
+}

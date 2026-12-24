@@ -27,6 +27,7 @@ intents-spec.workspace = true
 solana-sha256-hasher.workspace = true
 
 [dev-dependencies]
+intents-builder = { path = "../../../crates/core/builder", features = ["pin"] }
 anchor-v2-testing.workspace = true
 intents-planner = { path = "../../../crates/sdk/planner" }
 intents-program-testing = { path = "../../../crates/testing/program-testing" }

@@ -29,6 +29,7 @@ intents-spec.workspace = true
 squads-builder-layout = { path = "layout" }
 
 [dev-dependencies]
+intents-builder = { path = "../../../crates/core/builder", features = ["pin"] }
 anchor-v2-testing.workspace = true
 solana-sha256-hasher.workspace = true
 intents-planner = { path = "../../../crates/sdk/planner" }

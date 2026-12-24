@@ -396,3 +396,21 @@ fn execute_metas(forms: &[StoredForm<'_>], signers: &SquadsSigners) -> core::res
         .collect::<core::result::Result<Vec<_>, _>>()
         .map(|metas| metas.concat())
 }
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(TransactionOutputs::FIELDS, "chewing.glass/multisig.approve");
+        assert_outputs(TransactionOutputs::FIELDS, "chewing.glass/multisig.execute");
+        assert_outputs(BatchApprovalOutputs::FIELDS, "chewing.glass/multisig.approveBatch");
+        assert_outputs(BatchExecutionOutputs::FIELDS, "chewing.glass/multisig.executeBatch");
+        assert_outputs(ConfigOutputs::FIELDS, "chewing.glass/multisig.approveConfig");
+        assert_outputs(ConfigOutputs::FIELDS, "chewing.glass/multisig.executeConfig");
+    }
+}

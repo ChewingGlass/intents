@@ -84,6 +84,9 @@
 
 #![no_std]
 
+#[cfg(feature = "pin")]
+extern crate std;
+
 extern crate alloc;
 
 pub mod address;
@@ -94,6 +97,8 @@ mod meta;
 #[cfg(not(target_os = "solana"))]
 pub mod offchain;
 mod outputs;
+#[cfg(feature = "pin")]
+pub mod pin;
 pub mod programs;
 pub mod refusal;
 mod result_account;

@@ -130,7 +130,7 @@ pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> c
 
 outputs! {
     /// The outputs of `program.setIdl`.
-    struct SetIdlOutputs<'a> {
+    pub(crate) struct SetIdlOutputs<'a> {
         idl_hash: &'a [u8],
         format: &'a str,
     }
@@ -153,4 +153,17 @@ fn describe(encoding: u8, compression: u8, format: u8) -> String {
     let compression = word(&["uncompressed", "gzip", "zlib"], compression).unwrap_or("unknown compression");
 
     format!("{format}/{encoding}/{compression}")
+}
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(SetIdlOutputs::FIELDS, "chewing.glass/program.setIdl");
+    }
 }

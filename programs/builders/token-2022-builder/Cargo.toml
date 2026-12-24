@@ -24,6 +24,7 @@ intents-builder = { path = "../../../crates/core/builder", features = ["token202
 # The tests create mints with the instructions of the interface crate. The Solana crates are the
 # versions that LiteSVM 0.18 uses.
 [dev-dependencies]
+intents-builder = { path = "../../../crates/core/builder", features = ["pin"] }
 anchor-v2-testing.workspace = true
 intents-planner = { path = "../../../crates/sdk/planner" }
 intents-program-testing = { path = "../../../crates/testing/program-testing" }

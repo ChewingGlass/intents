@@ -30,6 +30,7 @@ solana-instruction-2 = { package = "solana-instruction", version = "=2.3.3", def
 solana-pubkey = { version = "=2.4.0", default-features = false }
 
 [dev-dependencies]
+intents-builder = { path = "../../../crates/core/builder", features = ["pin"] }
 anchor-v2-testing.workspace = true
 intents-planner = { path = "../../../crates/sdk/planner" }
 intents-program-testing = { path = "../../../crates/testing/program-testing" }

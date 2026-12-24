@@ -48,3 +48,17 @@ mod tests {
         assert_eq!(KLEND, Address::from_str_const("KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD"));
     }
 }
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(ShareMintOutputs::FIELDS, "chewing.glass/vault.deposit");
+        assert_outputs(ShareMintOutputs::FIELDS, "chewing.glass/vault.withdraw");
+    }
+}

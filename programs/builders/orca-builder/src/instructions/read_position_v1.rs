@@ -80,3 +80,16 @@ fn read_position(build: &mut Build<'_>, accounts: &ReadPositionV1) -> core::resu
 
     Ok(build.outputs(&outputs)?)
 }
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(PositionOutputs::FIELDS, "chewing.glass/liquidity.position");
+    }
+}

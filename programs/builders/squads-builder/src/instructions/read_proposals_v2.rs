@@ -193,3 +193,16 @@ fn change_words(transaction: &AccountView) -> String {
         |config| ConfigTransaction::read(&config).map_or_else(|_| UNREAD_CHANGE.into(), |stored| stored.change),
     )
 }
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(ProposalsOutputs::FIELDS, "chewing.glass/multisig.proposals");
+    }
+}

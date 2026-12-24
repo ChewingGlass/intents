@@ -126,3 +126,16 @@ fn status(delegation: &Delegation, epoch: u64) -> &'static str {
         (false, _, _) => "deactivating",
     }
 }
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(ListOutputs::FIELDS, "chewing.glass/stake.list");
+    }
+}

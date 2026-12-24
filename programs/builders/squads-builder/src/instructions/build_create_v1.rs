@@ -155,3 +155,16 @@ mod tests {
         assert_eq!(free_treasury(&config(1)), Err(Refusal::CreationFee));
     }
 }
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(CreateOutputs::FIELDS, "chewing.glass/multisig.create");
+    }
+}

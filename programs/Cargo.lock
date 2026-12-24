@@ -1877,6 +1877,7 @@ dependencies = [
  "intents-engine",
  "intents-spec",
  "pinocchio",
+ "serde_json",
  "solana-address 2.7.0",
  "solana-instruction 4.0.0",
  "solana-sha256-hasher 3.1.0",

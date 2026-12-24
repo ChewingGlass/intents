@@ -66,3 +66,16 @@ fn read_asset(build: &mut Build<'_>, data: &[u8]) -> core::result::Result<(), St
 
     Ok(build.outputs(&AssetOutputs { owner, name: text(name)?, uri: text(uri)? })?)
 }
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(AssetOutputs::FIELDS, "chewing.glass/collectible.metadata");
+    }
+}

@@ -53,3 +53,16 @@ fn read_stored_intent(build: &mut Build<'_>, accounts: &ReadStoredIntentV3) -> c
 
     Ok(build.outputs(&StoredIntentOutputs { intent: execute.intent(), execute: execute.data })?)
 }
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(StoredIntentOutputs::FIELDS, "chewing.glass/multisig.storedIntent");
+    }
+}
