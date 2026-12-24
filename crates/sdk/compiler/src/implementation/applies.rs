@@ -107,8 +107,7 @@ impl Build<'_, '_> {
 
         for hint in hints {
             let Ok(ValueText::Reference(reference)) = parse_value(&hint.reference) else { continue };
-            let names =
-                Names::new(self.schema, &self.account_names, Allowed { payers: false, accounts: true, builder: false });
+            let names = Names::new(self.schema, &self.account_names, Allowed::ACCOUNTS);
             let value = names.resolve(reference, &hint.pointer, self.sink).map(|resolved| resolved.value);
 
             let stored = self.applies.get_mut(hint.index);
@@ -255,7 +254,7 @@ impl Build<'_, '_> {
             }
         };
 
-        let names = Names::new(self.schema, &[], Allowed { payers: false, accounts: false, builder: false });
+        let names = Names::new(self.schema, &[], Allowed::INPUTS_AND_OUTPUTS);
 
         names.resolve(reference, &node.pointer, self.sink).and_then(|resolved| resolved.value.input_ref())
     }

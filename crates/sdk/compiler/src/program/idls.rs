@@ -4,7 +4,7 @@
 //! `builder` resolves the `builder` entries; without it they resolve against the main IDL.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -35,12 +35,13 @@ impl IdlTexts {
 /// file.
 pub fn idl_texts(program: ProgramText<'_>) -> Result<IdlTexts, Report> {
     let value = parse_json(program.text)?;
-    let base = program.path.and_then(Path::parent).unwrap_or(Path::new("."));
     let read = |pointer: String, relative: &str| {
-        std::fs::read_to_string(base.join(relative)).map_err(|error| Report {
-            diagnostics: vec![Diagnostic::new(Code::InvalidValue, &pointer, error.to_string())],
-            syntax: None,
-        })
+        idl_path(program.path, relative)
+            .and_then(|path| std::fs::read_to_string(path).map_err(|error| error.to_string()))
+            .map_err(|message| Report {
+                diagnostics: vec![Diagnostic::new(Code::InvalidValue, &pointer, message)],
+                syntax: None,
+            })
     };
 
     let main = match value.pointer("/idl/path").and_then(Value::as_str) {
@@ -57,6 +58,23 @@ pub fn idl_texts(program: ProgramText<'_>) -> Result<IdlTexts, Report> {
         .collect::<Result<_, Report>>()?;
 
     Ok(IdlTexts { main, named })
+}
+
+/// The file that `relative` names. It stays inside the definitions root after symbolic links
+/// resolve. The root holds the organization folder whose `programs` folder holds the program file.
+/// An IDL can be another organization's, so the rule of an include, which stays inside the program's
+/// directory, is too strict here.
+fn idl_path(program: Option<&Path>, relative: &str) -> Result<PathBuf, String> {
+    let directory = program.and_then(Path::parent).ok_or("an IDL path needs a program file read from disk")?;
+    let directory = Path::new(".").join(directory).canonicalize().map_err(|error| error.to_string())?;
+    let programs = directory.ancestors().find(|folder| folder.file_name().is_some_and(|name| name == "programs"));
+    let root = programs.and_then(Path::parent).and_then(Path::parent).unwrap_or(&directory);
+    let resolved = directory.join(relative).canonicalize().map_err(|_| format!("`{relative}` names no file"))?;
+
+    match Path::new(relative).is_relative() && resolved.starts_with(root) {
+        true => Ok(resolved),
+        false => Err(format!("`{relative}` leaves the definitions root")),
+    }
 }
 
 /// The parsed IDLs of a program file.

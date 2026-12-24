@@ -204,7 +204,7 @@ impl Build<'_, '_> {
         let seeds: Vec<_> = seeds?.iter().filter_map(|seed| self.read_segment(seed, visible, false)).collect();
         self.seeds.extend(seeds);
 
-        let range = self.range(first, self.seeds.len(), "seeds")?;
+        let range = self.range(first, self.seeds.len(), &node.pointer, "seeds")?;
 
         Some(AddressSource::pda(program?, range))
     }
@@ -262,11 +262,7 @@ impl Build<'_, '_> {
             return None;
         }
 
-        let names = Names::new(
-            self.schema,
-            self.account_names.get(..visible).unwrap_or_default(),
-            Allowed { payers: true, accounts: true, builder: false },
-        );
+        let names = Names::new(self.schema, self.account_names.get(..visible).unwrap_or_default(), Allowed::RECIPE);
         let resolved = names.resolve(reference, &node.pointer, self.sink)?;
 
         if !matches!(resolved.shape.value_type.base, BaseType::Address | BaseType::Mint)
@@ -298,11 +294,7 @@ impl Build<'_, '_> {
             }
         };
 
-        let names = Names::new(
-            self.schema,
-            self.account_names.get(..visible).unwrap_or_default(),
-            Allowed { payers: false, accounts: true, builder: false },
-        );
+        let names = Names::new(self.schema, self.account_names.get(..visible).unwrap_or_default(), Allowed::ACCOUNTS);
 
         names.resolve(reference, &node.pointer, self.sink).and_then(|resolved| resolved.value.account())
     }

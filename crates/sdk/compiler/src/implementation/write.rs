@@ -2,11 +2,10 @@ use intents_spec::wire::Builder;
 use intents_spec::wire::DocumentIdV1;
 use intents_spec::ImplementationDoc;
 
-use intents_spec::{Implementation, Text};
+use intents_spec::Text;
 
 use super::recipe::Recipe;
 use super::Build;
-use crate::diagnostic::{Code, Diagnostic};
 use crate::envelope::Envelope;
 use crate::limits;
 use crate::resolve::InterfaceMatch;
@@ -48,8 +47,6 @@ impl Build<'_, '_> {
         let bytes = crate::limits::written(self.build(&header, &recipe), self.sink)?;
         limits::check(self.sink, "", "bytes in the document", bytes.len(), limits::DOCUMENT_BYTES);
 
-        self.check_document(&bytes);
-
         self.sink.is_empty().then_some(bytes)
     }
 
@@ -72,7 +69,7 @@ impl Build<'_, '_> {
             instruction_accounts: &self.instruction_accounts,
             segments: &self.segments,
             output_bindings: &self.output_bindings,
-            implementation_literals: &self.literals,
+            implementation_literals: self.literals.entries(),
             names: &self.names,
             landed: &self.landed,
             compute_nodes: &self.compute_nodes,
@@ -92,19 +89,5 @@ impl Build<'_, '_> {
         };
 
         builder.build()
-    }
-
-    fn check_document(&mut self, bytes: &[u8]) {
-        match Implementation::parse(bytes) {
-            Ok(compiled) => {
-                crate::limits::check_spec(intents_spec::limits::check_implementation(&compiled), self.sink);
-            }
-
-            Err(error) => self.sink.push(Diagnostic::new(
-                Code::Internal,
-                "",
-                format!("the compiled implementation does not parse: {error}"),
-            )),
-        }
     }
 }

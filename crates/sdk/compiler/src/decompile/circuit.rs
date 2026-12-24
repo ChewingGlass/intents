@@ -1,11 +1,12 @@
 use intents_spec::Circuit;
 use serde_json::Value;
 
-use super::json::hex;
 use super::json::{sparse_object, utf8};
 use super::{document_name, DecompileError, Organizations};
 use crate::circuit::{PROOF_SYSTEMS, PROTOCOLS};
+use crate::encoding::to_hex;
 use crate::envelope::SPEC;
+use crate::reader::name_of;
 
 pub fn decompile_circuit(bytes: &[u8], organizations: &Organizations) -> Result<Value, DecompileError> {
     let circuit = Circuit::parse(bytes)?;
@@ -22,13 +23,10 @@ pub fn decompile_circuit(bytes: &[u8], organizations: &Organizations) -> Result<
         ("kind", Some(Value::from("circuit"))),
         ("id", Some(Value::from(document_name(circuit.id(), circuit.name()?, organizations)?))),
         ("version", Some(Value::from(circuit.id().version.to_string()))),
-        ("protocol", PROTOCOLS.iter().find(|(_, known)| *known == protocol).map(|(name, _)| Value::from(*name))),
-        (
-            "proofSystem",
-            PROOF_SYSTEMS.iter().find(|(_, known)| *known == proof_system).map(|(name, _)| Value::from(*name)),
-        ),
-        ("provingKeys", Some(Value::from(hex(circuit.proving_keys())))),
-        ("module", circuit.module().map(|module| Value::from(hex(module)))),
+        ("protocol", name_of(&PROTOCOLS, &protocol).map(Value::from)),
+        ("proofSystem", name_of(&PROOF_SYSTEMS, &proof_system).map(Value::from)),
+        ("provingKeys", Some(Value::from(to_hex(circuit.proving_keys())))),
+        ("module", circuit.module().map(|module| Value::from(to_hex(module)))),
         ("sources", Some(Value::Array(sources))),
     ]))
 }

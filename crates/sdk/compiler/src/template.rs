@@ -88,7 +88,7 @@ mod tests {
             shape: Shape { value_type: ValueType { base: BaseType::Address, array: false }, optional: false },
         };
         let schema = Schema { inputs: vec![field("from"), field("to")], ..Schema::default() };
-        let names = Names::new(&schema, &[], Allowed { payers: false, accounts: false, builder: false });
+        let names = Names::new(&schema, &[], Allowed::INPUTS_AND_OUTPUTS);
         let mut sink = Sink::default();
 
         let value = json!("Send to {inputs.to} now");
@@ -108,7 +108,7 @@ mod tests {
             shape: Shape { value_type: ValueType { base: BaseType::StatedIntent, array: false }, optional: false },
         };
         let schema = Schema { inputs: vec![address("to"), stated], ..Schema::default() };
-        let names = Names::new(&schema, &[], Allowed { payers: false, accounts: false, builder: false });
+        let names = Names::new(&schema, &[], Allowed::INPUTS_AND_OUTPUTS);
         let mut sink = Sink::default();
         let value = json!(template);
         let compiled = compile_template(&Node::root(&value), &names, &mut sink);

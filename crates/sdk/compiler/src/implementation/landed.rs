@@ -16,18 +16,13 @@ impl Build<'_, '_> {
     /// `{ "<landed output>": <binding> }`, read after the recipe, so that a balance can name an
     /// output.
     pub(super) fn read_landed(&mut self, node: &Node<'_>) {
-        let Some(mut object) = node.object(self.sink) else { return };
-        let names: Vec<String> = node.value.as_object().map(|map| map.keys().cloned().collect()).unwrap_or_default();
+        let Some(entries) = node.entries(self.sink) else { return };
 
-        for name in names {
-            let Some(binding) = object.field(&name) else { continue };
-
-            if let Some(binding) = self.read_landed_binding(&name, &binding) {
+        for (name, binding) in entries {
+            if let Some(binding) = self.read_landed_binding(name, &binding) {
                 self.landed.push(binding);
             }
         }
-
-        object.finish(self.sink);
     }
 
     /// The binding of the landed output `name`.

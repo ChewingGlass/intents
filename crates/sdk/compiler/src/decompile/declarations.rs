@@ -6,8 +6,9 @@ use intents_spec::{AccountKindV1, FunderSlotV1};
 use serde_json::Value;
 
 use super::implementation::Document;
-use super::json::{hex, non_empty, object, sparse_object, utf8};
+use super::json::{non_empty, object, sparse_object, utf8};
 use super::DecompileError;
+use crate::encoding::to_hex;
 
 impl Document<'_, '_> {
     pub(super) fn funder_slots(&self) -> Result<Option<Value>, DecompileError> {
@@ -35,7 +36,7 @@ impl Document<'_, '_> {
 
         Ok(sparse_object([
             ("program", Some(Value::from(self.names.value(slot.program.get()?)?))),
-            ("dataPrefix", (!data_prefix.is_empty()).then(|| Value::from(hex(data_prefix)))),
+            ("dataPrefix", (!data_prefix.is_empty()).then(|| Value::from(to_hex(data_prefix)))),
             ("account", Some(Value::from(u8::from(slot.account).to_string()))),
             ("prefund", prefund(slot.prefund_lamports.get())),
         ]))
@@ -49,14 +50,14 @@ impl Document<'_, '_> {
 
             Ok(sparse_object([
                 ("offset", Some(Value::from(authority.offset.get().to_string()))),
-                ("tag", (!tag.is_empty()).then(|| Value::from(hex(tag)))),
+                ("tag", (!tag.is_empty()).then(|| Value::from(to_hex(tag)))),
             ]))
         });
 
         Ok(sparse_object([
             ("name", Some(Value::from(utf8(self.view.text(kind.name)?)?))),
             ("owner", Some(Value::from(self.names.value(kind.owner.get()?)?))),
-            ("discriminator", (!discriminator.is_empty()).then(|| Value::from(hex(discriminator)))),
+            ("discriminator", (!discriminator.is_empty()).then(|| Value::from(to_hex(discriminator)))),
             ("dataLength", (data_len != 0).then(|| Value::from(data_len.to_string()))),
             ("authorities", Some(Value::Array(authorities.collect::<Result<_, DecompileError>>()?))),
         ]))

@@ -6,8 +6,7 @@ use intents_spec::{
 };
 
 use crate::diagnostic::{Code, Diagnostic};
-use crate::limits;
-use crate::post_condition::{read_post_condition, Literals};
+use crate::post_condition::{read_post_condition, ArgScope};
 use crate::reader::Object;
 use crate::scope::{Allowed, Names};
 
@@ -33,20 +32,24 @@ impl Build<'_, '_> {
         // An implementation's postcondition can name its accounts, such as a provider's receiving wallet
         // that the implementation pins (`DESIGN.md`, 4.15).
         let account_names = self.account_names.clone();
-        let names = Names::new(self.schema, &account_names, Allowed { payers: false, accounts: true, builder: false });
+        let names = Names::new(self.schema, &account_names, Allowed::ACCOUNTS);
 
         let conditions: Vec<PostConditionV1> = nodes
             .iter()
             .filter_map(|condition| {
-                let literals = Literals { literals: &mut self.literals, pool: &mut self.pool };
+                let scope = ArgScope {
+                    names: &names,
+                    stater: Stater::Implementation,
+                    addresses: &mut self.addresses,
+                    literals: &mut self.literals,
+                    pool: &mut self.pool,
+                };
 
-                read_post_condition(condition, &names, Stater::Implementation, &mut self.addresses, literals, self.sink)
+                read_post_condition(condition, scope, self.sink)
             })
             .collect();
 
         self.post_conditions.extend(conditions);
-        // `literal_values` holds one entry for each literal, so that a compute literal finds its index.
-        self.literal_values.resize(self.literals.len(), None);
     }
 
     /// A read interface takes a static read, a builder, or an endpoint that returns outputs, and only
@@ -75,7 +78,13 @@ impl Build<'_, '_> {
     /// can be where value goes. So the signer must read it: the message prints it, an `applies`
     /// check pins it, or a postcondition of the interface or the implementation names it as a
     /// sender or a receiver.
-    pub(super) fn check_printed_inputs(&mut self, recipe: RecipeKind, message: &[u8], interface: &[u8], pointer: &str) {
+    pub(super) fn check_printed_inputs(
+        &mut self,
+        recipe: RecipeKind,
+        message: &[u8],
+        interface: Interface<'_>,
+        pointer: &str,
+    ) {
         let reaches_value = |account: &AccountV1| account.writable() || recipe == RecipeKind::Program;
         let account_inputs: Vec<u8> = self
             .accounts
@@ -86,8 +95,7 @@ impl Build<'_, '_> {
                 _ => None,
             })
             .collect();
-        let interface_conditions = Interface::parse(interface).and_then(|interface| interface.post_conditions());
-        let conditions = self.post_conditions.iter().chain(interface_conditions.unwrap_or_default());
+        let conditions = self.post_conditions.iter().chain(interface.post_conditions().unwrap_or_default());
         let subjects: Vec<u8> = conditions.filter_map(post_condition_subject).collect();
         let printed: Vec<u8> = Template::parse(message)
             .map(|template| {
@@ -128,8 +136,7 @@ impl Build<'_, '_> {
 
     /// Reports each input that the message leaves out (`intents_spec::values::message_coverage`).
     /// `publish` refuses the same implementation.
-    pub(super) fn check_message_coverage(&mut self, message: &[u8], interface: &[u8], pointer: &str) {
-        let Ok(interface) = Interface::parse(interface) else { return };
+    pub(super) fn check_message_coverage(&mut self, message: &[u8], interface: Interface<'_>, pointer: &str) {
         let Ok(template) = Template::parse(message) else { return };
         let Ok(unprinted) = unprinted_inputs(&interface, template, &self.applies) else { return };
         let unprinted: Vec<String> = unprinted
@@ -152,11 +159,12 @@ impl Build<'_, '_> {
 
     /// Each value of the message ends where a reader can see it end, so that no two intents print
     /// the same text (`intents_spec::template::unambiguous`). It reads the written `implementation`.
-    pub(super) fn check_unambiguous_message(&mut self, implementation: &[u8], interface: &[u8], pointer: &str) {
-        let (Ok(interface), Ok(implementation)) = (Interface::parse(interface), Implementation::parse(implementation))
-        else {
-            return;
-        };
+    pub(super) fn check_unambiguous_message(
+        &mut self,
+        implementation: Implementation<'_>,
+        interface: Interface<'_>,
+        pointer: &str,
+    ) {
         let Err(ambiguity) = unambiguous::check_message(interface, implementation) else {
             return;
         };
@@ -187,22 +195,6 @@ impl Build<'_, '_> {
                 .help("list every program that the endpoint's or the spend's instructions can call"),
             );
         }
-    }
-
-    pub(super) fn check_limits(&mut self, pointer: &str) {
-        let counts = [
-            ("applies checks", self.applies.len(), limits::APPLIES),
-            ("post conditions", self.post_conditions.len(), limits::POST_CONDITIONS),
-            ("addresses", self.addresses.as_slice().len(), limits::ADDRESSES),
-            ("accounts", self.accounts.len(), limits::ACCOUNTS),
-            ("seeds", self.seeds.len(), limits::SEEDS),
-            ("instructions", self.instructions.len(), limits::INSTRUCTIONS),
-            ("instruction accounts", self.instruction_accounts.len(), limits::INSTRUCTION_ACCOUNTS),
-            ("segments", self.segments.len(), limits::SEGMENTS),
-            ("names", self.names.len(), limits::NAMES),
-        ];
-
-        counts.into_iter().for_each(|(what, count, limit)| limits::check(self.sink, pointer, what, count, limit));
     }
 }
 

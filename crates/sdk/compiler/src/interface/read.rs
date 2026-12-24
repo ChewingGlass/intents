@@ -1,7 +1,7 @@
 use intents_spec::{
     bound_rank, rank_faults, Address, BaseType, Rank, RankFault, RankFinding, RankedInput, Stater, ValueType,
 };
-use intents_spec::{Display, InputMode, InputOrOutput, InputV1, InterfaceFlags, LiteralV1, PostConditionV1};
+use intents_spec::{Display, InputMode, InputOrOutput, InputV1, InterfaceFlags, PostConditionV1};
 use intents_spec::{Index, Placeholder, ValueRef};
 use serde_json::Value;
 
@@ -11,12 +11,13 @@ use crate::encoding::Shape;
 use crate::envelope::{read_envelope, reported, root};
 use crate::id::Id;
 use crate::limits;
-use crate::post_condition::{read_post_condition, Literals};
-use crate::reader::{Node, Object, Sink};
+use crate::post_condition::{read_post_condition, ArgScope};
+use crate::reader::{named, Node, Object, Sink};
 use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Field, Names, Resolved, Schema};
 use crate::template::compile_template;
 use crate::value_type::read_value_type;
+use crate::writer::LiteralTable;
 
 use super::{
     check_unique, AmountDisplay, Build, CompiledInterface, Document, InputDraft, OutputDraft, Suggestion, UnitKind,
@@ -59,10 +60,7 @@ impl Build {
         let schema = Schema { inputs, own_inputs: Vec::new(), outputs, landed, read };
         let failed: Vec<String> =
             drafts.iter().filter(|draft| draft.failed).map(|draft| draft.field.name.clone()).collect();
-        let names = Names {
-            failed: &failed,
-            ..Names::new(&schema, &[], Allowed { payers: false, accounts: false, builder: false })
-        };
+        let names = Names { failed: &failed, ..Names::new(&schema, &[], Allowed::INPUTS_AND_OUTPUTS) };
 
         let display = object
             .required("display", &mut self.sink)
@@ -263,7 +261,7 @@ impl Build {
         &mut self,
         object: &mut Object<'_>,
         names: &Names<'_>,
-        literals: &mut Vec<LiteralV1>,
+        literals: &mut LiteralTable,
     ) -> Vec<PostConditionV1> {
         let nodes =
             object.field("postConditions").and_then(|conditions| conditions.array(&mut self.sink)).unwrap_or_default();
@@ -271,9 +269,15 @@ impl Build {
         nodes
             .iter()
             .filter_map(|condition| {
-                let literals = Literals { literals: &mut *literals, pool: &mut self.pool };
+                let scope = ArgScope {
+                    names,
+                    stater: Stater::Interface,
+                    addresses: &mut self.addresses,
+                    literals: &mut *literals,
+                    pool: &mut self.pool,
+                };
 
-                read_post_condition(condition, names, Stater::Interface, &mut self.addresses, literals, &mut self.sink)
+                read_post_condition(condition, scope, &mut self.sink)
             })
             .collect()
     }
@@ -383,7 +387,7 @@ fn read_input<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<InputDraft<'v>> {
     let source = super::sources::read_source(object.field("from"), object.field("default"), object.field("new"), sink);
     let no_effect = object.field("affects").and_then(|affects| affects.bool(sink)) == Some(false);
     let label_kind = object.field("labelKind").and_then(|kind| read_label_kind(&kind, sink));
-    let rank = object.field("rank").and_then(|rank| read_rank(&rank, sink));
+    let rank = object.field("rank").and_then(|rank| named(&rank, &RANKS, "ranks", sink));
     object.finish(sink);
 
     Some(InputDraft {
@@ -399,18 +403,8 @@ fn read_input<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<InputDraft<'v>> {
     })
 }
 
-/// `"rank": "higher"` or `"rank": "lower"`: the order in which a client ranks routes.
-pub(crate) fn read_rank(node: &Node<'_>, sink: &mut Sink) -> Option<Rank> {
-    match node.str(sink)? {
-        "higher" => Some(Rank::Higher),
-        "lower" => Some(Rank::Lower),
-        other => {
-            let finding = format!("expected `higher` or `lower`, found `{other}`");
-            sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, finding));
-            None
-        }
-    }
-}
+/// The order in which a client ranks routes.
+pub(crate) const RANKS: [(&str, Rank); 2] = [("higher", Rank::Higher), ("lower", Rank::Lower)];
 
 fn rank_diagnostic(draft: &InputDraft<'_>, fault: RankFault) -> Diagnostic {
     let pointer = &draft.name_node.pointer;

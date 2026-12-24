@@ -12,7 +12,7 @@ use crate::encoding::address;
 use crate::envelope::{parse_json, read_kind, reported, root};
 use crate::implementation::{cluster_text, read_cluster};
 use crate::intent::{read_intent, CompiledIntent, IntentSources};
-use crate::reader::{Node, Sink};
+use crate::reader::{named, Node, Sink};
 
 /// A plan request in binary form: its intents, in the order of their segments in the transaction,
 /// and what they share.
@@ -163,25 +163,16 @@ fn read_options(node: &Node<'_>, sink: &mut Sink) -> Option<PlanOptions> {
             }
             seconds => Some(seconds),
         });
-    let output = object.field("output").map_or(Some(PlanOutput::Transaction), |node| match node.str(sink)? {
-        "transaction" => Some(PlanOutput::Transaction),
-        "instructions" => Some(PlanOutput::Instructions),
-        _ => {
-            sink.push(Diagnostic::new(
-                Code::InvalidValue,
-                &node.pointer,
-                "`output` is `transaction` or `instructions`",
-            ));
-            None
-        }
+    let output = object.field("output").map_or(Some(PlanOutput::Transaction), |node| {
+        named(
+            &node,
+            &[("transaction", PlanOutput::Transaction), ("instructions", PlanOutput::Instructions)],
+            "outputs",
+            sink,
+        )
     });
-    let delivery = object.field("delivery").map_or(Some(Delivery::Registry), |node| match node.str(sink)? {
-        "registry" => Some(Delivery::Registry),
-        "builtOnly" => Some(Delivery::BuiltOnly),
-        _ => {
-            sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, "`delivery` is `registry` or `builtOnly`"));
-            None
-        }
+    let delivery = object.field("delivery").map_or(Some(Delivery::Registry), |node| {
+        named(&node, &[("registry", Delivery::Registry), ("builtOnly", Delivery::BuiltOnly)], "deliveries", sink)
     });
     object.finish(sink);
 

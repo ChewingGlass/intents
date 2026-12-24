@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 use crate::diagnostic::{Code, Diagnostic, Report};
 use crate::spans::escape_pointer;
-use crate::suggest::closest;
+use crate::suggest::{closest, unknown};
 
 /// Keys that any object may hold. Readers ignore them.
 const IGNORED_KEYS: [&str; 1] = ["annotations"];
@@ -78,6 +78,19 @@ impl<'v> Node<'v> {
         Some(Object { map, pointer: self.pointer.clone(), asked: Vec::new() })
     }
 
+    /// Each key and value of an object that maps names to values, in the order of the JSON.
+    pub fn entries(&self, sink: &mut Sink) -> Option<Vec<(&'v str, Node<'v>)>> {
+        let Some(map) = self.value.as_object() else {
+            return self.wrong_type(sink, "an object");
+        };
+
+        let entry = |(key, value): (&'v String, &'v Value)| {
+            (key.as_str(), Node { value, pointer: format!("{}/{}", self.pointer, escape_pointer(key)) })
+        };
+
+        Some(map.iter().map(entry).collect())
+    }
+
     pub fn is_object(&self) -> bool {
         self.value.is_object()
     }
@@ -143,6 +156,32 @@ impl<'v> Object<'v> {
     }
 }
 
+/// The value that `name` spells in a table of JSON spellings. The compiler reads a spelling from
+/// the table that the decompiler writes it from, with [`name_of`].
+pub fn value_of<T: Copy>(known: &[(&str, T)], name: &str) -> Option<T> {
+    known.iter().find(|(known, _)| *known == name).map(|(_, value)| *value)
+}
+
+pub fn name_of<T: PartialEq>(known: &[(&'static str, T)], value: &T) -> Option<&'static str> {
+    known.iter().find(|(_, known)| known == value).map(|(name, _)| *name)
+}
+
+/// The value that the string at `node` spells, or a finding that suggests one. `what` names the
+/// spellings, such as `protocols`.
+pub fn named<T: Copy>(node: &Node<'_>, known: &[(&str, T)], what: &str, sink: &mut Sink) -> Option<T> {
+    let name = node.str(sink)?;
+    let found = value_of(known, name);
+
+    if found.is_none() {
+        let names: Vec<&str> = known.iter().map(|(known, _)| *known).collect();
+        let diagnostic =
+            Diagnostic::new(Code::InvalidValue, &node.pointer, format!("`{name}` is not one of the {what}"));
+        sink.push(diagnostic.help(unknown(name, &names, what)));
+    }
+
+    found
+}
+
 /// Lists names as `` `a`, `b`, `c` ``.
 pub fn list<S: AsRef<str>>(names: &[S]) -> String {
     names.iter().map(|name| format!("`{}`", name.as_ref())).collect::<Vec<_>>().join(", ")
@@ -178,6 +217,33 @@ mod tests {
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics.first().unwrap().pointer, "/typ");
         assert_eq!(diagnostics.first().unwrap().help.as_deref(), Some("did you mean `type`?"));
+    }
+
+    /// Each table of JSON spellings names every value of its enum, and reads back the same value.
+    #[test]
+    fn each_table_of_spellings_names_every_value_once() {
+        use intents_spec::{BinaryOp, PayerRole, Rank, RecipeKind, Runs, ShieldedProtocol, ValueRef};
+
+        fn two_way<T: PartialEq + Copy + std::fmt::Debug>(table: &[(&'static str, T)], values: &[T]) {
+            assert_eq!(table.len(), values.len());
+            values.iter().for_each(|value| {
+                assert_eq!(name_of(table, value).and_then(|name| value_of(table, name)), Some(*value))
+            });
+        }
+
+        two_way(&crate::implementation::RUNS, &[Runs::Execute, Runs::Direct]);
+        two_way(&crate::interface::RANKS, &[Rank::Higher, Rank::Lower]);
+        two_way(
+            &crate::implementation::RETURNS,
+            &[RecipeKind::Remote, RecipeKind::RemoteTransaction, RecipeKind::RemoteOutputs],
+        );
+        two_way(
+            &crate::implementation::BINARY_OPS,
+            &[BinaryOp::Add, BinaryOp::Sub, BinaryOp::Equals, BinaryOp::And, BinaryOp::Or],
+        );
+        two_way(&crate::scope::PAYERS, &[PayerRole::Fee, PayerRole::Rent]);
+        two_way(&crate::scope::BUILDER, &[ValueRef::BUMPS, ValueRef::NESTED_CALL]);
+        two_way(&crate::circuit::PROTOCOLS, &[ShieldedProtocol::PrivacyRings]);
     }
 
     #[test]

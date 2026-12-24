@@ -9,9 +9,9 @@ use intents_spec::{Address, Implementation, Interface, Placeholder, SpecError, T
 use super::json::utf8;
 use super::DecompileError;
 use crate::encoding::base58;
+use crate::reader::name_of;
 use crate::reference::is_name;
-
-const PAYERS: [&str; 2] = ["fee", "rent"];
+use crate::scope::{BUILDER, PAYERS};
 
 /// The addresses table of the document that the names were read from. An entry names only the
 /// addresses of its own document.
@@ -66,12 +66,8 @@ impl<'d> Names<'d> {
             ValueRef::ImplementationInput(input) => scoped("inputs", &self.implementation_inputs, input.into()),
             ValueRef::Output(output) => scoped("outputs", &self.outputs, output.into()),
             ValueRef::Account(account) => scoped("accounts", &self.accounts, account.into()),
-            ValueRef::Payer(role) => PAYERS
-                .get(usize::from(role.code()))
-                .map(|payer| format!("{{payers.{payer}}}"))
-                .ok_or(DecompileError::Spec(SpecError::BadIndex)),
-            ValueRef::Bumps(_) => Ok("{builder.bumps}".to_owned()),
-            ValueRef::NestedCall(_) => Ok("{builder.nestedCall}".to_owned()),
+            ValueRef::Payer(role) => scoped_name("payers", name_of(&PAYERS, &role)),
+            value @ (ValueRef::Bumps(_) | ValueRef::NestedCall(_)) => scoped_name("builder", name_of(&BUILDER, &value)),
             ValueRef::Address(_)
             | ValueRef::Literal(_)
             | ValueRef::ImplementationAddress(_)
@@ -182,6 +178,11 @@ fn scoped(scope: &str, names: &[String], index: u8) -> Result<String, DecompileE
     }
 
     Ok(format!("{{{scope}.{name}}}"))
+}
+
+/// `{payers.rent}`, from the name that a table of the compiler gives the value.
+fn scoped_name(scope: &str, name: Option<&str>) -> Result<String, DecompileError> {
+    name.map(|name| format!("{{{scope}.{name}}}")).ok_or(DecompileError::Unrepresentable("a value that has no name"))
 }
 
 #[cfg(test)]

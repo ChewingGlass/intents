@@ -11,10 +11,23 @@ use super::Build;
 use crate::circuit::PROTOCOLS;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::Shape;
-use crate::reader::{list, Node, Object};
-use crate::suggest::closest;
+use crate::reader::{list, named, Node, Object};
+use crate::suggest::unknown;
 
-const KINDS: [&str; 5] = ["static", "program", "remote", "shielded", "read"];
+/// A remote recipe's kind follows from what the endpoint `RETURNS`.
+const KINDS: [(&str, RecipeKind); 5] = [
+    ("static", RecipeKind::Static),
+    ("program", RecipeKind::Program),
+    ("remote", RecipeKind::Remote),
+    ("shielded", RecipeKind::Shielded),
+    ("read", RecipeKind::Read),
+];
+
+pub(crate) const RETURNS: [(&str, RecipeKind); 3] = [
+    ("instructions", RecipeKind::Remote),
+    ("transaction", RecipeKind::RemoteTransaction),
+    ("outputs", RecipeKind::RemoteOutputs),
+];
 
 pub(super) struct Recipe {
     pub(super) kind: RecipeKind,
@@ -27,25 +40,16 @@ impl Build<'_, '_> {
     pub(super) fn read_recipe(&mut self, node: &Node<'_>) -> Option<Recipe> {
         let mut object = node.object(self.sink)?;
         let kind_node = object.required("kind", self.sink)?;
-        let kind = kind_node.str(self.sink)?;
 
-        let recipe = match kind {
-            "static" => self.read_static(&mut object),
-            "program" => self.read_program(&mut object),
-            "remote" => self.read_remote(&mut object),
-            "shielded" => self.read_shielded(&mut object),
-            "read" => self.read_static_read(&mut object),
-            _ => {
-                let diagnostic =
-                    Diagnostic::new(Code::InvalidValue, &kind_node.pointer, format!("`{kind}` is not a recipe kind"));
-
-                self.sink.push(match closest(kind, KINDS.into_iter()) {
-                    Some(known) => diagnostic.help(format!("did you mean `{known}`?")),
-                    None => diagnostic.help(format!("the kinds are {}", list(&KINDS))),
-                });
-                None
+        let recipe = named(&kind_node, &KINDS, "recipe kinds", self.sink).and_then(|kind| match kind {
+            RecipeKind::Static => self.read_static(&mut object),
+            RecipeKind::Program => self.read_program(&mut object),
+            RecipeKind::Remote | RecipeKind::RemoteTransaction | RecipeKind::RemoteOutputs => {
+                self.read_remote(&mut object)
             }
-        };
+            RecipeKind::Shielded => self.read_shielded(&mut object),
+            RecipeKind::Read => self.read_static_read(&mut object),
+        });
         object.finish(self.sink);
 
         recipe
@@ -76,22 +80,8 @@ impl Build<'_, '_> {
     fn read_remote(&mut self, object: &mut Object<'_>) -> Option<Recipe> {
         let url =
             object.required("url", self.sink).and_then(|url| url.str(self.sink).map(|url| url.as_bytes().to_vec()));
-        let returns = object.required("returns", self.sink).and_then(|returns| match returns.str(self.sink)? {
-            "instructions" => Some(RecipeKind::Remote),
-            "transaction" => Some(RecipeKind::RemoteTransaction),
-            "outputs" => Some(RecipeKind::RemoteOutputs),
-            other => {
-                self.sink.push(
-                    Diagnostic::new(
-                        Code::InvalidValue,
-                        &returns.pointer,
-                        format!("`{other}` is not what an endpoint returns"),
-                    )
-                    .help("an endpoint returns `instructions`, `transaction`, or `outputs`"),
-                );
-                None
-            }
-        });
+        let returns =
+            object.required("returns", self.sink).and_then(|returns| named(&returns, &RETURNS, "returns", self.sink));
 
         if let Some(accounts) = object.field("accounts") {
             self.read_accounts(&accounts, Table::Static);
@@ -108,7 +98,8 @@ impl Build<'_, '_> {
     /// account is the spender, whose notes the spend consumes. Each entry is stored as an instruction
     /// of the pool, notes first, so the account sources and segments of a static recipe apply to it.
     fn read_shielded(&mut self, object: &mut Object<'_>) -> Option<Recipe> {
-        let protocol = object.required("protocol", self.sink).and_then(|protocol| self.read_protocol(&protocol));
+        let protocol =
+            object.required("protocol", self.sink).and_then(|node| named(&node, &PROTOCOLS, "protocols", self.sink));
         let pool = object.required("pool", self.sink).and_then(|pool| self.read_literal_address(&pool));
         let circuit = object.required("circuit", self.sink);
 
@@ -127,7 +118,7 @@ impl Build<'_, '_> {
             );
         }
 
-        let pool = self.program_account(pool?, "pool")?;
+        let pool = self.program_account(pool?, "pool", object.pointer())?;
         let entries = [ShieldedList::NOTES, ShieldedList::DEPOSITS, ShieldedList::WITHDRAWALS]
             .map(|list| self.read_shielded_list(object, list, pool));
 
@@ -143,8 +134,8 @@ impl Build<'_, '_> {
         let [_, deposits, withdrawals] = entries;
         let doc = ShieldedV1 {
             protocol: protocol.into(),
-            deposits: self.fit(deposits, "deposits")?,
-            withdrawals: self.fit(withdrawals, "withdrawals")?,
+            deposits: self.fit(deposits, object.pointer(), "deposits")?,
+            withdrawals: self.fit(withdrawals, object.pointer(), "withdrawals")?,
             circuit: circuit?,
         };
 
@@ -189,21 +180,6 @@ impl Build<'_, '_> {
         Some(DocumentRefV1 { id: circuit.document_id, name: self.pool.add(circuit.id.name.as_bytes()) })
     }
 
-    fn read_protocol(&mut self, node: &Node<'_>) -> Option<ShieldedProtocol> {
-        let name = node.str(self.sink)?;
-        let found = PROTOCOLS.iter().find(|(known, _)| *known == name).map(|(_, protocol)| *protocol);
-
-        if found.is_none() {
-            let names: Vec<&str> = PROTOCOLS.iter().map(|(known, _)| *known).collect();
-            self.sink.push(
-                Diagnostic::new(Code::InvalidValue, &node.pointer, format!("`{name}` is not a shielded protocol"))
-                    .help(format!("the protocols are {}", list(&names))),
-            );
-        }
-
-        found
-    }
-
     /// `{ "owner": "recipient", "asset": { … }, "amount": { … }, "data": [ … ] }` for a note, and the
     /// same with `from` or `to` and no data for a deposit or a withdrawal. The asset is an `address`
     /// segment and the amount a `u64le` segment.
@@ -246,9 +222,9 @@ impl Build<'_, '_> {
         let first_account = self.instruction_accounts.len();
         self.instruction_accounts.push(account);
 
-        let accounts = self.range(first_account, self.instruction_accounts.len(), "instruction accounts");
+        let accounts = self.range(first_account, self.instruction_accounts.len(), &pointer, "instruction accounts");
 
-        if let (Some(accounts), Some(segments)) = (accounts, self.push_segments(segments)) {
+        if let (Some(accounts), Some(segments)) = (accounts, self.push_segments(segments, &pointer)) {
             self.instructions.push(InstructionV1 { program: pool, accounts, segments });
         }
     }
@@ -272,16 +248,18 @@ impl Build<'_, '_> {
         let segments: Vec<SegmentV1> =
             data?.iter().filter_map(|segment| self.read_segment(segment, account_count, true)).collect();
 
+        let pointer = object.pointer().to_owned();
         let first_account = self.instruction_accounts.len();
-        let indexes: Vec<Index<Accounts>> =
-            (0..account_count).map(|index| self.fit(index, "accounts").map(Index::new)).collect::<Option<_>>()?;
+        let indexes: Vec<Index<Accounts>> = (0..account_count)
+            .map(|index| self.fit(index, &pointer, "accounts").map(Index::new))
+            .collect::<Option<_>>()?;
         self.instruction_accounts.extend(indexes);
 
-        let program = self.program_account(program?, "program")?;
+        let program = self.program_account(program?, "program", &pointer)?;
         let instruction = InstructionV1 {
             program,
-            accounts: self.range(first_account, self.instruction_accounts.len(), "instruction accounts")?,
-            segments: self.push_segments(segments)?,
+            accounts: self.range(first_account, self.instruction_accounts.len(), &pointer, "instruction accounts")?,
+            segments: self.push_segments(segments, &pointer)?,
         };
         self.instructions.push(instruction);
 
@@ -296,7 +274,8 @@ impl Build<'_, '_> {
         let program = object.required("program", self.sink).and_then(|program| {
             let text = program.str(self.sink)?.to_owned();
 
-            self.read_literal_address(&program).and_then(|address| self.program_account(address, &text))
+            self.read_literal_address(&program)
+                .and_then(|address| self.program_account(address, &text, &program.pointer))
         });
         let accounts = object.required("accounts", self.sink).and_then(|accounts| accounts.array(self.sink));
         let data = object.required("data", self.sink).and_then(|data| data.array(self.sink));
@@ -317,9 +296,10 @@ impl Build<'_, '_> {
 
         let first_account = self.instruction_accounts.len();
         self.instruction_accounts.extend(indexes);
-        let accounts = self.range(first_account, self.instruction_accounts.len(), "instruction accounts");
+        let accounts =
+            self.range(first_account, self.instruction_accounts.len(), &node.pointer, "instruction accounts");
 
-        if let (Some(accounts), Some(segments)) = (accounts, self.push_segments(segments)) {
+        if let (Some(accounts), Some(segments)) = (accounts, self.push_segments(segments, &node.pointer)) {
             self.instructions.push(InstructionV1 { program, accounts, segments });
         }
     }
@@ -331,19 +311,19 @@ impl Build<'_, '_> {
         if index.is_none() {
             let diagnostic =
                 Diagnostic::new(Code::UnknownReference, &node.pointer, format!("no account is named `{name}`"));
-            let help = match closest(name, self.account_names.iter().map(String::as_str)) {
-                Some(known) => format!("did you mean `{known}`?"),
-                None => format!("the accounts are {}", list(&self.account_names)),
-            };
-
-            self.sink.push(diagnostic.help(help));
+            self.sink.push(diagnostic.help(unknown(name, &self.account_names, "accounts")));
         }
 
-        self.fit(index?, "accounts").map(Index::new)
+        self.fit(index?, &node.pointer, "accounts").map(Index::new)
     }
 
     /// The account of a program. A static account with the same address is used when there is one.
-    fn program_account(&mut self, address: Index<ImplementationAddresses>, name: &str) -> Option<Index<Accounts>> {
+    fn program_account(
+        &mut self,
+        address: Index<ImplementationAddresses>,
+        name: &str,
+        pointer: &str,
+    ) -> Option<Index<Accounts>> {
         let source = AddressSource::static_address(address);
         let existing = self.accounts.iter().position(|account| account.address() == Ok(source));
 
@@ -354,14 +334,14 @@ impl Build<'_, '_> {
             self.accounts.len().saturating_sub(1)
         });
 
-        self.fit(index, "accounts").map(Index::new)
+        self.fit(index, pointer, "accounts").map(Index::new)
     }
 
-    fn push_segments(&mut self, segments: Vec<SegmentV1>) -> Option<Range<Segments>> {
+    fn push_segments(&mut self, segments: Vec<SegmentV1>, pointer: &str) -> Option<Range<Segments>> {
         let first = self.segments.len();
         self.segments.extend(segments);
 
-        self.range(first, self.segments.len(), "segments")
+        self.range(first, self.segments.len(), pointer, "segments")
     }
 
     /// A static recipe has no other source for an output, so a plan of the implementation fails
@@ -389,25 +369,18 @@ impl Build<'_, '_> {
 
     /// `{ "shareMint": "shareMint" }`: each output comes from an account of the table.
     fn read_output_bindings(&mut self, node: &Node<'_>) {
-        let Some(map) = node.value.as_object() else {
-            self.sink.push(Diagnostic::new(
-                Code::WrongType,
-                &node.pointer,
-                "expected an object of output names to account names",
-            ));
-            return;
-        };
+        let Some(entries) = node.entries(self.sink) else { return };
 
-        let bindings: Vec<OutputBindingV1> = map
-            .iter()
+        let bindings: Vec<OutputBindingV1> = entries
+            .into_iter()
             .filter_map(|(output, account)| {
-                let pointer = format!("{}/{}", node.pointer, crate::spans::escape_pointer(output));
-                let output_index = self.schema.outputs.iter().position(|field| field.name == *output);
+                let pointer = account.pointer;
+                let output_index = self.schema.outputs.iter().position(|field| field.name == output);
                 let one_address = output_index
                     .and_then(|index| self.schema.outputs.get(index))
                     .is_none_or(|field| is_one_address(field.shape));
                 let account_index =
-                    account.as_str().and_then(|name| self.account_names.iter().position(|known| known == name));
+                    account.value.as_str().and_then(|name| self.account_names.iter().position(|known| known == name));
 
                 if output_index.is_none() {
                     self.sink.push(

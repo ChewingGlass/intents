@@ -12,6 +12,15 @@ pub fn closest<'c>(word: &str, candidates: impl Iterator<Item = &'c str>) -> Opt
         .map(|(_, candidate)| candidate)
 }
 
+/// The help for an unknown `word`: the candidate it is a typo of, or else every `what`, such as
+/// "the encodings are …".
+pub fn unknown<S: AsRef<str>>(word: &str, candidates: &[S], what: &str) -> String {
+    match closest(word, candidates.iter().map(AsRef::as_ref)) {
+        Some(known) => format!("did you mean `{known}`?"),
+        None => format!("the {what} are {}", crate::reader::list(candidates)),
+    }
+}
+
 /// Optimal string alignment distance, by characters: Levenshtein distance in which swapping two
 /// neighbors costs one edit, because a swap is the most common typo.
 fn distance(a: &str, b: &str) -> usize {

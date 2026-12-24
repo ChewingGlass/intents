@@ -6,7 +6,7 @@ mod sources;
 mod tests;
 mod write;
 
-pub(crate) use read::read_label_kind;
+pub(crate) use read::{read_label_kind, RANKS};
 
 use intents_spec::wire::{DocumentIdV1, SemverV1};
 use intents_spec::{InputKindV1, InputV1, PostConditionV1};

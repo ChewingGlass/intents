@@ -48,7 +48,7 @@ impl Build {
             outputs: &pooled.outputs,
             post_conditions: document.post_conditions,
             addresses: self.addresses.entries()?,
-            literals: &document.sources.literals,
+            literals: document.sources.literals.entries(),
             input_sources: &document.sources.input_sources,
             suggestions_owner: pooled.suggestions.owner,
             suggestions_name: pooled.suggestions.name,

@@ -1,8 +1,8 @@
 use intents_spec::{BaseType, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
-use crate::reader::{list, Node, Sink};
-use crate::suggest::closest;
+use crate::reader::{Node, Sink};
+use crate::suggest::unknown;
 
 /// The JSON name of each value type.
 pub(crate) const BASE_TYPE_NAMES: [(&str, BaseType); 16] = [
@@ -57,10 +57,7 @@ fn read_base(node: &Node<'_>, sink: &mut Sink) -> Option<BaseType> {
         let names: Vec<&str> = BASE_TYPE_NAMES.iter().map(|(name, _)| *name).collect();
         let diagnostic = Diagnostic::new(Code::InvalidValue, &node.pointer, format!("`{text}` is not a value type"));
 
-        sink.push(match closest(text, names.iter().copied()) {
-            Some(known) => diagnostic.help(format!("did you mean `{known}`?")),
-            None => diagnostic.help(format!("the value types are {}", list(&names))),
-        });
+        sink.push(diagnostic.help(unknown(text, &names, "value types")));
     }
 
     found

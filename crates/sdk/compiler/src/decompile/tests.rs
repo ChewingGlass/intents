@@ -9,6 +9,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::{decompile_circuit, decompile_implementation, decompile_interface, DecompileError, Organizations};
+use crate::program::KEY_ORDER;
 use crate::Catalog;
 
 const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions");
@@ -199,6 +200,11 @@ fn every_definition_compiles_back_to_its_bytes() {
         let bytes = compiled.unwrap_or_else(|report| panic!("{}", report.render(&definition.path, &text)));
 
         assert!(bytes == definition.bytes, "{} compiles to other bytes:\n{text}", definition.path);
+
+        let keys = json.as_object().unwrap().keys();
+        let key_order: Option<Vec<usize>> = keys.map(|key| KEY_ORDER.iter().position(|known| known == key)).collect();
+        let ordered = key_order.is_some_and(|order| order.is_sorted());
+        assert!(definition.implements.is_none() || ordered, "{} has keys out of KEY_ORDER", definition.path);
     }
 }
 

@@ -2,8 +2,7 @@
 //! such as the pool of an Orca swap. Each one is optional, and the message prints it. A client fills
 //! it `from` a read that the implementation binds, and a person can state another value.
 
-use intents_spec::wire::ReadBindings;
-use intents_spec::wire::{Index, Text};
+use intents_spec::wire::{ImplementationInputs, Index};
 use intents_spec::{ImplementationInputKindV1, ImplementationSourcedInputV1, InputV1};
 use intents_spec::{Placeholder, Template, ValueType};
 
@@ -101,23 +100,25 @@ impl Build<'_, '_> {
                 self.own_input_kinds.push(ImplementationInputKindV1 { input: Index::new(index), kind });
             }
 
-            let source = draft.from.as_ref().and_then(|from| self.own_input_source(from, draft.field.shape.value_type));
-
-            if let Some((read, output)) = source {
-                self.own_input_sources.push(ImplementationSourcedInputV1 { input: Index::new(index), read, output });
-            }
+            let source = self.own_input_source(draft, Index::new(index));
+            self.own_input_sources.extend(source);
         }
     }
 
     /// `{reads.route.outputs.pool}`: an output of a read of the interface that the implementation
     /// binds, of the input's type.
-    fn own_input_source(&mut self, node: &Node<'_>, value_type: ValueType) -> Option<(Index<ReadBindings>, Text)> {
+    fn own_input_source(
+        &mut self,
+        draft: &OwnInputDraft<'_>,
+        input: Index<ImplementationInputs>,
+    ) -> Option<ImplementationSourcedInputV1> {
+        let node = draft.from.as_ref()?;
         let reads: Vec<NamedRead<'_>> =
             self.bound_reads.iter().map(|read| NamedRead { name: &read.name, outputs: &read.outputs }).collect();
-        let found = read_output_reference(node, value_type, &reads, self.sink)?;
-        let read = self.fit(found.read, "read bindings")?;
+        let found = read_output_reference(node, draft.field.shape.value_type, &reads, self.sink)?;
+        let read = Index::new(self.fit(found.read, &node.pointer, "read bindings")?);
 
-        Some((Index::new(read), self.pool.add(found.output.as_bytes())))
+        Some(ImplementationSourcedInputV1 { input, read, output: self.pool.add(found.output.as_bytes()) })
     }
 
     /// The message prints every implementation input, so the signed text names each value. The

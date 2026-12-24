@@ -504,11 +504,10 @@ fn join_constants(pieces: impl Iterator<Item = Piece>) -> Vec<Value> {
 }
 
 fn hex_segment(bytes: &[u8]) -> Value {
-    json!({ "value": bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>(), "encoding": "hex" })
+    json!({ "value": crate::encoding::to_hex(bytes), "encoding": "hex" })
 }
 
-/// A constant seed, as `utf8` when its bytes are printable text, and as an address when it is 32 bytes,
-/// as the decompiler writes them.
+/// A constant seed, as `utf8` when its bytes are printable text, and as an address when it is 32 bytes.
 fn constant_segment(bytes: &[u8]) -> Value {
     match std::str::from_utf8(bytes) {
         Ok(text) if !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_graphic()) => {

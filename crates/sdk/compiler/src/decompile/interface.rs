@@ -1,4 +1,4 @@
-use intents_spec::{AmountUnit, Interface, Rank};
+use intents_spec::{AmountUnit, Interface};
 use intents_spec::{InputV1, LandedOutputV1, OutputV1};
 use serde_json::Value;
 
@@ -7,28 +7,13 @@ use super::names::{AddressTable, Names};
 use super::post_condition::post_condition;
 use super::{document_name, DecompileError, Organizations};
 use crate::envelope::SPEC;
+use crate::interface::RANKS;
+use crate::reader::name_of;
 
 pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Result<Value, DecompileError> {
     let interface = Interface::parse(bytes)?;
     let names = Names::new(&interface, Vec::new(), AddressTable::Interface(interface.addresses()?))?;
 
-    let inputs: Vec<Value> = interface
-        .inputs()?
-        .iter()
-        .zip(&names.inputs)
-        .zip(0u8..)
-        .map(|((input, name), index)| {
-            let unit = interface.amount_unit(input.amount_mint()?)?;
-            let source = super::sources::input_source(&interface, index, &names)?;
-
-            input_entry(
-                input,
-                name,
-                Described { kind: interface.input_kind(intents_spec::Index::new(index))?, unit, source },
-                &names,
-            )
-        })
-        .collect::<Result<_, _>>()?;
     let suggestions = Some(*interface.suggestions_owner())
         .filter(|owner| *owner != intents_spec::Address::default())
         .map(|owner| {
@@ -38,20 +23,6 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         })
         .transpose()?;
 
-    let outputs: Vec<Value> = interface
-        .outputs()?
-        .iter()
-        .zip(&names.outputs)
-        .zip(0u8..)
-        .map(|((output, name), index)| {
-            let unit = interface.amount_unit(interface.output_amount_mint(intents_spec::Index::new(index))?)?;
-            let described =
-                Described { kind: interface.output_kind(intents_spec::Index::new(index))?, unit, source: None };
-            let output_intent = super::sources::output_intent_source(&interface, index)?;
-
-            output_entry(output, name, described, output_intent, &names)
-        })
-        .collect::<Result<_, _>>()?;
     let landed: Vec<Value> = interface
         .landed_outputs()?
         .iter()
@@ -83,13 +54,45 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         ("read", interface.is_read().then_some(Value::Bool(true))),
         ("suggestions", suggestions),
         ("reads", reads),
-        ("inputs", Some(Value::Array(inputs))),
-        ("outputs", Some(Value::Array(outputs))),
+        ("inputs", Some(Value::Array(inputs(&interface, &names)?))),
+        ("outputs", Some(Value::Array(outputs(&interface, &names)?))),
         ("landedOutputs", super::json::non_empty(landed)),
         ("display", Some(Value::from(names.template(interface.display()?)?))),
         ("keywords", super::json::non_empty(keywords)),
         ("postConditions", Some(Value::Array(post_conditions))),
     ]))
+}
+
+fn inputs(interface: &Interface<'_>, names: &Names<'_>) -> Result<Vec<Value>, DecompileError> {
+    interface
+        .inputs()?
+        .iter()
+        .zip(&names.inputs)
+        .zip(0u8..)
+        .map(|((input, name), index)| {
+            let unit = interface.amount_unit(input.amount_mint()?)?;
+            let source = super::sources::input_source(interface, index, names)?;
+            let kind = interface.input_kind(intents_spec::Index::new(index))?;
+
+            input_entry(input, name, Described { kind, unit, source }, names)
+        })
+        .collect()
+}
+
+fn outputs(interface: &Interface<'_>, names: &Names<'_>) -> Result<Vec<Value>, DecompileError> {
+    interface
+        .outputs()?
+        .iter()
+        .zip(&names.outputs)
+        .zip(0u8..)
+        .map(|((output, name), index)| {
+            let unit = interface.amount_unit(interface.output_amount_mint(intents_spec::Index::new(index))?)?;
+            let kind = interface.output_kind(intents_spec::Index::new(index))?;
+            let output_intent = super::sources::output_intent_source(interface, index)?;
+
+            output_entry(output, name, Described { kind, unit, source: None }, output_intent, names)
+        })
+        .collect()
 }
 
 /// What an input states beside its name and type.
@@ -118,7 +121,7 @@ fn input_entry(
         ("display", display),
         ("labelKind", described.kind.map(Value::from)),
         ("affects", (!input.affects()).then_some(Value::Bool(false))),
-        ("rank", input.rank()?.map(|rank| Value::from(rank_text(rank)))),
+        ("rank", input.rank()?.and_then(|rank| name_of(&RANKS, &rank)).map(Value::from)),
     ]);
 
     if let (Some(source), Value::Object(map)) = (source, &mut entry) {
@@ -168,11 +171,4 @@ fn amount_display(unit: AmountUnit, names: &Names<'_>) -> Result<Option<Value>, 
     };
 
     Ok(Some(object([("amount", object([(key, Value::from(names.value(value)?))]))])))
-}
-
-fn rank_text(rank: Rank) -> &'static str {
-    match rank {
-        Rank::Higher => "higher",
-        Rank::Lower => "lower",
-    }
 }
