@@ -7,10 +7,11 @@ use std::path::PathBuf;
 use serde_json::{Map, Value};
 
 use intents_client::json::base58;
-use intents_client::{Client, Keypair, Signer as _};
+use intents_client::{Keypair, Signer as _};
+use intents_spec::Address;
 
 use crate::acting::Actor;
-use crate::args::{address, keypair, rpc_url};
+use crate::args::{address, keypair, Rpc};
 use crate::error::CliError;
 use crate::lint::Outcome;
 use crate::output::Format;
@@ -18,16 +19,16 @@ use crate::tree::Tree;
 
 #[derive(clap::Args)]
 pub struct MultisigCreateArgs {
-    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
-    rpc: String,
+    #[command(flatten)]
+    rpc: Rpc,
 
     /// The keypair of the first member, which creates the multisig and pays.
     #[arg(long)]
     keypair: PathBuf,
 
     /// Another member's address. Repeat it for each member.
-    #[arg(long = "member")]
-    members: Vec<String>,
+    #[arg(long = "member", value_parser = address)]
+    members: Vec<Address>,
 
     /// The approvals that a transaction needs.
     #[arg(long, default_value = "1")]
@@ -41,14 +42,12 @@ pub struct MultisigCreateArgs {
 pub fn run(args: &MultisigCreateArgs) -> Result<Outcome, CliError> {
     let member = keypair(&args.keypair)?;
     let create_key = Keypair::new();
-    let client = Client::new(&args.rpc);
+    let client = args.rpc.client();
     let tree = Tree::read(&args.root)?;
     let checked = crate::lint::check(&tree).map_err(|findings| findings.render(Format::Human))?;
     let actor = Actor { client: &client, catalog: checked.catalog(), settings: checked.settings(), keypair: &member };
 
-    let others = args.members.iter().map(|member| address(member).map(|member| Value::from(base58(&member))));
-    let members =
-        [Ok(Value::from(base58(&actor.address())))].into_iter().chain(others).collect::<Result<Vec<_>, _>>()?;
+    let members = [actor.address()].iter().chain(&args.members).map(|member| Value::from(base58(member))).collect();
     let inputs: Map<String, Value> = [
         ("creator", Value::from(base58(&actor.address()))),
         ("createKey", Value::from(create_key.pubkey().to_string())),

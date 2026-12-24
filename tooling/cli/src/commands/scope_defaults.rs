@@ -5,13 +5,13 @@
 use std::path::PathBuf;
 
 use intents_client::json::base58;
-use intents_client::{Client, Signer as _};
+use intents_client::Signer as _;
 use intents_registry_client::{self as registry};
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::registry::scope::ScopeDefaults;
 use intents_spec::Address;
 
-use crate::args::{keypair, rpc_url};
+use crate::args::{keypair, Rpc};
 use crate::error::CliError;
 use crate::lint::Outcome;
 use crate::registry::{instruction, send};
@@ -21,8 +21,8 @@ const MAXIMUM_AGE: u32 = 300;
 
 #[derive(clap::Args)]
 pub struct ScopeDefaultsArgs {
-    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
-    rpc: String,
+    #[command(flatten)]
+    rpc: Rpc,
 
     /// The registry admin. It signs and pays.
     #[arg(long)]
@@ -38,7 +38,7 @@ fn cluster(name: &str) -> Result<Cluster, String> {
 
 /// Writes the defaults when the stored age or rules differ from the cluster's. A second run changes nothing.
 pub fn run(args: &ScopeDefaultsArgs) -> Result<Outcome, CliError> {
-    let client = Client::new(&args.rpc);
+    let client = args.rpc.client();
     let defaults = registry::scope_defaults_address()?;
     let stored = client.accounts(&[defaults])?.into_iter().next().flatten();
 

@@ -52,7 +52,7 @@ pub(super) fn buffers_are_distinct(steps: &[Step]) -> bool {
 pub(super) fn send_parallel(args: &SyncArgs, keypair: &Keypair, writes: &[&StepTransaction]) -> Result<(), CliError> {
     let next = AtomicUsize::new(0);
     let worker = || {
-        let client = Client::new(&args.rpc);
+        let client = args.rpc.client();
 
         while let Some(write) = writes.get(next.fetch_add(1, Ordering::Relaxed)) {
             send(&client, keypair, &[write], REGISTRY_BUDGET).map_err(|error| format!("write a buffer: {error}"))?;

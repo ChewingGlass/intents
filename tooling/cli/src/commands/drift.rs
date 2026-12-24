@@ -18,12 +18,11 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use intents_client::json::from_base58;
-use intents_client::Client;
 use intents_compiler::{idl_texts, resolve_program, Catalog, ProgramText};
 use intents_registry_client::find_program_address;
 use intents_spec::Address;
 
-use crate::args::rpc_url;
+use crate::args::Rpc;
 use crate::error::CliError;
 use crate::lint::{compile_tree, Outcome};
 use crate::tree::Tree;
@@ -35,8 +34,8 @@ pub struct DriftArgs {
     /// The folder that holds `<organization>/programs/`.
     #[arg(long, default_value = "definitions")]
     root: PathBuf,
-    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
-    rpc: String,
+    #[command(flatten)]
+    rpc: Rpc,
 }
 
 /// What the onchain IDL of one program means for its program file.
@@ -57,7 +56,7 @@ pub fn run(args: &DriftArgs) -> Result<Outcome, CliError> {
     let tree = Tree::read(&args.root)?;
     let catalog = compile_tree(&tree).catalog;
     let snapshots = snapshot_values(&tree);
-    let client = Client::new(&args.rpc);
+    let client = args.rpc.client();
 
     for path in program_files(&args.root)? {
         let text = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;

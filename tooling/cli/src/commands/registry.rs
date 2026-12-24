@@ -16,7 +16,7 @@ use intents_registry_client::{RegistryInstruction, REGISTRY_PROGRAM};
 use intents_spec::Address;
 
 use crate::acting::Actor;
-use crate::args::{address, keypair, rpc_url};
+use crate::args::{address, keypair, Rpc};
 use crate::error::CliError;
 use crate::lint::{CheckedTree, Outcome};
 use crate::output::Format;
@@ -33,9 +33,8 @@ pub(crate) const REGISTRY_BUDGET: Budget =
 
 #[derive(clap::Args)]
 pub struct SyncArgs {
-    /// The cluster that holds the registry.
-    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
-    pub(crate) rpc: String,
+    #[command(flatten)]
+    pub(crate) rpc: Rpc,
 
     /// The keypair that writes each buffer. Without `--multisig`, it is also the authority.
     #[arg(long)]
@@ -73,7 +72,7 @@ pub struct SyncArgs {
 }
 
 pub fn plan(args: &SyncArgs) -> Result<Outcome, CliError> {
-    let client = Client::new(&args.rpc);
+    let client = args.rpc.client();
     let steps = planned(args, &client)?.steps;
 
     if steps.is_empty() {
@@ -89,7 +88,7 @@ pub fn plan(args: &SyncArgs) -> Result<Outcome, CliError> {
 }
 
 pub fn apply(args: &SyncArgs) -> Result<Outcome, CliError> {
-    let client = Client::new(&args.rpc);
+    let client = args.rpc.client();
     let Planned { keypair, checked, multisig, steps } = planned(args, &client)?;
     let actor = Actor { client: &client, catalog: checked.catalog(), settings: checked.settings(), keypair: &keypair };
     let proposer = multisig.map(|multisig| Proposer { actor: &actor, multisig, execute: args.execute });

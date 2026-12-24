@@ -14,7 +14,7 @@ use intents_planner::{AccountMap, BaseUnitError, BaseUnitStep, BaseUnits, Estima
 use intents_compiler::diagnostic::Report;
 use intents_compiler::{Catalog, PlanOutput};
 
-use crate::args::rpc_url;
+use crate::args::Rpc;
 use crate::error::CliError;
 use crate::lint::Outcome;
 use crate::output::Format;
@@ -25,9 +25,8 @@ pub struct PrepareArgs {
     /// The plan request, as JSON: the payers, then each intent.
     request: PathBuf,
 
-    /// The RPC that the fetches and the simulations use.
-    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
-    rpc: String,
+    #[command(flatten)]
+    rpc: Rpc,
 
     /// The folder that holds `<organization>/<kind>/<name>/<version>.json`.
     #[arg(long, default_value = "definitions")]
@@ -58,7 +57,7 @@ pub fn run(args: &PrepareArgs) -> Result<Outcome, CliError> {
     let text = std::fs::read_to_string(&args.request)
         .map_err(|error| format!("cannot read `{}`: {error}", args.request.display()))?;
 
-    let client = Client::new(&args.rpc);
+    let client = args.rpc.client();
     let text = match in_base_units(&client, compiled.catalog(), &text)? {
         BaseUnitRequest::Rewritten(text) => text,
         BaseUnitRequest::Findings { report, source } => {

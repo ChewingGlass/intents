@@ -13,7 +13,7 @@ use intents_planner::json::presigned_from_json;
 use intents_planner::{Budget, Estimates, ProviderSignature, Transaction, VerifiedTransaction};
 use intents_spec::Address;
 
-use crate::args::{address, keypair, rpc_url};
+use crate::args::{address, keypair, Rpc};
 use crate::error::CliError;
 use crate::lint::Outcome;
 use crate::tree::Tree;
@@ -23,8 +23,8 @@ pub struct VerifyArgs {
     /// The plan, as `prepare` prints it.
     plan: PathBuf,
 
-    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
-    rpc: String,
+    #[command(flatten)]
+    rpc: Rpc,
 
     /// The independently operated RPC that confirms signing inputs.
     #[arg(long, env = "SIGNING_RPC_URL", hide_env_values = true)]
@@ -63,8 +63,8 @@ pub struct SendArgs {
     /// The plan, as `prepare` prints it.
     plan: PathBuf,
 
-    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
-    rpc: String,
+    #[command(flatten)]
+    rpc: Rpc,
 
     /// The independently operated RPC that confirms signing inputs.
     #[arg(long, env = "SIGNING_RPC_URL", hide_env_values = true)]
@@ -181,10 +181,10 @@ pub fn send(args: &SendArgs) -> Result<Outcome, CliError> {
     Ok(Outcome::Clean)
 }
 
-fn client(rpc: &str, signing_rpc: Option<&str>) -> Client {
+fn client(rpc: &Rpc, signing_rpc: Option<&str>) -> Client {
     match signing_rpc {
-        Some(signing_rpc) => Client::new(rpc).with_signing_rpc(signing_rpc),
-        None => Client::new(rpc),
+        Some(signing_rpc) => rpc.client().with_signing_rpc(signing_rpc),
+        None => rpc.client(),
     }
 }
 

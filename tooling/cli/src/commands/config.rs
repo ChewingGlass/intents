@@ -13,7 +13,7 @@ use intents_registry_client::{self as registry, RegistryInstruction};
 use intents_spec::Address;
 
 use crate::acting::Actor;
-use crate::args::{address, keypair, rpc_url};
+use crate::args::{address, keypair, Rpc};
 use crate::error::CliError;
 use crate::lint::Outcome;
 use crate::output::Format;
@@ -24,30 +24,30 @@ use crate::tree::Tree;
 
 #[derive(clap::Args)]
 pub struct InitArgs {
-    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
-    rpc: String,
+    #[command(flatten)]
+    rpc: Rpc,
 
     /// The registry program's upgrade authority. It signs and pays.
     #[arg(long)]
     keypair: PathBuf,
 
     /// The key or vault that admits organizations.
-    #[arg(long)]
-    admin: String,
+    #[arg(long, value_parser = address)]
+    admin: Address,
 
     /// The key that pauses definitions. Only the pause admin unpauses them.
-    #[arg(long)]
-    pause_authority: String,
+    #[arg(long, value_parser = address)]
+    pause_authority: Address,
 
     /// The key or vault that replaces the definition pause authority.
-    #[arg(long)]
-    pause_admin: String,
+    #[arg(long, value_parser = address)]
+    pause_admin: Address,
 }
 
 #[derive(clap::Args)]
 pub struct AdminArgs {
-    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
-    rpc: String,
+    #[command(flatten)]
+    rpc: Rpc,
 
     /// The admin, or with `--multisig` a member who can initiate.
     #[arg(long)]
@@ -55,8 +55,8 @@ pub struct AdminArgs {
 
     /// A multisig whose vault is the admin. The registry must hold the definitions of
     /// `multisig.propose` and the registry interfaces.
-    #[arg(long)]
-    multisig: Option<String>,
+    #[arg(long, value_parser = address)]
+    multisig: Option<Address>,
 
     /// With `--multisig`, approves and executes the proposal with the keypair. Only a member who
     /// meets the threshold alone can.
@@ -73,9 +73,15 @@ pub struct GateArgs {
     #[command(flatten)]
     admin: AdminArgs,
 
-    /// `on` lets only the admin create organizations. `off` lets anyone.
-    #[arg(value_parser = ["on", "off"])]
-    gate: String,
+    gate: Gate,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum Gate {
+    /// Only the admin creates organizations.
+    On,
+    /// Anyone creates organizations.
+    Off,
 }
 
 #[derive(clap::Args)]
@@ -84,13 +90,14 @@ pub struct SetAdminArgs {
     admin: AdminArgs,
 
     /// The new admin.
-    new_admin: String,
+    #[arg(value_parser = address)]
+    new_admin: Address,
 }
 
 /// Creates the config once. When it exists, prints its admin and changes nothing, so a setup script
 /// can run again.
 pub fn init(args: &InitArgs) -> Result<Outcome, CliError> {
-    let client = Client::new(&args.rpc);
+    let client = args.rpc.client();
     let config_address = registry::config_address()?;
     let existing = client.accounts(&[config_address])?.into_iter().next().flatten();
 
@@ -104,22 +111,16 @@ pub fn init(args: &InitArgs) -> Result<Outcome, CliError> {
 
     let keypair = keypair(&args.keypair)?;
     let signer = Address(keypair.pubkey().to_bytes());
-    let created = registry::initialize_config(
-        &signer,
-        &signer,
-        &address(&args.admin)?,
-        &address(&args.pause_authority)?,
-        &address(&args.pause_admin)?,
-    )?;
+    let created = registry::initialize_config(&signer, &signer, &args.admin, &args.pause_authority, &args.pause_admin)?;
 
     send(&client, &keypair, vec![instruction(&created)])?;
-    println!("The registry config admits organizations only through {}.", args.admin);
+    println!("The registry config admits organizations only through {}.", base58(&args.admin));
 
     Ok(Outcome::Clean)
 }
 
 pub fn set_gate(args: &GateArgs) -> Result<Outcome, CliError> {
-    let gated = args.gate == "on";
+    let gated = args.gate == Gate::On;
     let admin = Admin::new(&args.admin)?;
     let change = ConfigChange {
         interface: "registry.setOrganizationsGated",
@@ -134,7 +135,7 @@ pub fn set_gate(args: &GateArgs) -> Result<Outcome, CliError> {
 }
 
 pub fn set_admin(args: &SetAdminArgs) -> Result<Outcome, CliError> {
-    let new_admin = address(&args.new_admin)?;
+    let new_admin = args.new_admin;
     let admin = Admin::new(&args.admin)?;
     let change = ConfigChange {
         interface: "registry.setAdmin",
@@ -145,7 +146,7 @@ pub fn set_admin(args: &SetAdminArgs) -> Result<Outcome, CliError> {
         )?,
     };
 
-    admin.submit(change, &format!("The registry admin is {}.", args.new_admin))
+    admin.submit(change, &format!("The registry admin is {}.", base58(&new_admin)))
 }
 
 /// One change to the config: the registry interface that a multisig proposes, with its inputs other
@@ -165,7 +166,7 @@ struct Admin<'a> {
 
 impl<'a> Admin<'a> {
     fn new(args: &'a AdminArgs) -> Result<Self, CliError> {
-        Ok(Self { args, keypair: keypair(&args.keypair)?, client: Client::new(&args.rpc) })
+        Ok(Self { args, keypair: keypair(&args.keypair)?, client: args.rpc.client() })
     }
 
     fn address(&self) -> Address {
@@ -173,7 +174,7 @@ impl<'a> Admin<'a> {
     }
 
     fn submit(&self, change: ConfigChange, done: &str) -> Result<Outcome, CliError> {
-        let Some(multisig) = self.args.multisig.as_deref() else {
+        let Some(multisig) = self.args.multisig else {
             send(&self.client, &self.keypair, vec![instruction(&change.instruction)])?;
             println!("{done}");
 
@@ -188,7 +189,7 @@ impl<'a> Admin<'a> {
             settings: checked.settings(),
             keypair: &self.keypair,
         };
-        let multisig = Multisig::read(&actor, address(multisig)?)?;
+        let multisig = Multisig::read(&actor, multisig)?;
         let inputs = change.inputs.into_iter().map(|(name, value)| (name.to_owned(), value)).collect();
         let intent = RegistryIntent { interface: change.interface, signer: "admin", inputs };
 
