@@ -55,6 +55,8 @@ wire_code! {
         AtMost = 2,
         Greater = 3,
         AtLeast = 4,
+        /// The input is an address in the principal's own label book. The value is zero.
+        InLabelBook = 5,
     }
 }
 

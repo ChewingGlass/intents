@@ -20,6 +20,7 @@ mod follows;
 mod guard_hooks;
 mod guarded;
 mod intents;
+mod known_recipients;
 mod labels;
 mod orca;
 mod payment;

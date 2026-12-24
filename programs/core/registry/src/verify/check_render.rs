@@ -22,7 +22,7 @@ use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{ChainedMask, IncreaseOutput, Landed, UnspentOutputs};
 use crate::verify::nested::{self, NestedRules};
-use crate::verify::scope;
+use crate::verify::scope::{self, LabelBook};
 use crate::verify::span;
 use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
 use crate::verify::text::{self, RenderedStep, StepPart};
@@ -109,6 +109,10 @@ struct RenderedBundle<'b> {
 }
 
 impl RenderedBundle<'_> {
+    fn book(&self) -> LabelBook<'_> {
+        LabelBook { owner: self.principal, hint: self.labels.map(|labels| &labels.book), accounts: self.passed }
+    }
+
     /// The step's text, once it is approved, unpaused and allowed by the scope, and each signer input
     /// is the principal or a new account. No amount of `landed` is known yet, so no check of
     /// `applies` reads a chained input here. `execute` runs each one at the measured amount.
@@ -128,7 +132,8 @@ impl RenderedBundle<'_> {
         StepBuild::of(recipe)?;
 
         check_signer_inputs(resolved.signers(), &[*self.principal], |address| self.lookup.view(address))?;
-        scope::check(self.scope, recipe, unmeasured)?;
+        let book = self.book();
+        scope::check(self.scope, recipe, unmeasured, &book)?;
         chained_inputs.check_sinks(recipe, step.outputs)?;
 
         let read_outputs = landed.read_outputs(position).into_iter();
@@ -136,7 +141,7 @@ impl RenderedBundle<'_> {
         landed.add(read_outputs.map(increase).collect::<Result<_>>()?);
 
         let nested = &loaded.accounts.nested;
-        nested::check(recipe, step.outputs, nested, NestedRules::Rendered(self.scope), self.cutoff)?;
+        nested::check(recipe, step.outputs, nested, NestedRules::Rendered(self.scope, book), self.cutoff)?;
 
         let part = StepPart {
             resolved: &resolved,

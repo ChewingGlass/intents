@@ -23,6 +23,7 @@ use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
 use crate::verify::registry::StepVersions;
+use crate::verify::scope::LabelBook;
 use crate::verify::text::{not_rendered, publisher};
 use crate::verify::{refused, scope};
 
@@ -55,8 +56,9 @@ impl<'a> StepAccounts<'a> {
 pub enum NestedRules<'s> {
     /// `execute`: a vote may approve a message that nothing checks, such as one from the Squads app.
     Executed,
-    /// A signed text: the scope must allow the nested intent, and an unchecked message fails.
-    Rendered(&'s ScopeAccount),
+    /// A signed text: the scope must allow the nested intent, and an unchecked message fails. The
+    /// principal's book serves its `in label book` limits.
+    Rendered(&'s ScopeAccount, LabelBook<'s>),
 }
 
 pub struct NestedCall<'a> {
@@ -89,7 +91,7 @@ impl<'a> NestedCall<'a> {
 
         match rules {
             NestedRules::Executed => Ok(()),
-            NestedRules::Rendered(scope) => scope::check(scope, recipe, ChainedMask::NONE),
+            NestedRules::Rendered(scope, book) => scope::check(scope, recipe, ChainedMask::NONE, &book),
         }
     }
 

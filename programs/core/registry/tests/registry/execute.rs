@@ -170,6 +170,8 @@ pub struct BundleTerms {
     pub issued_at: u64,
     /// `u64::MAX` when none.
     pub expires_at: Option<u64>,
+    /// The label book that the label hints name, with no hinted entry.
+    pub book: Option<Address>,
 }
 
 /// One guard entry of a bundle: the counter, which the hooks write, and the tail.
@@ -209,6 +211,7 @@ pub fn execute_bundle(
     }
 
     terms.accounts.iter().try_for_each(|meta| accounts.position(meta.address, meta.role).map(drop))?;
+    terms.book.iter().try_for_each(|book| accounts.position(spec_address(book), AccountRole::Readonly).map(drop))?;
     let principal_role = match terms.relay_fee {
         Some(_) => AccountRole::WritableSigner,
         None => AccountRole::ReadonlySigner,
@@ -238,7 +241,7 @@ pub fn execute_bundle(
                 tail,
             })
             .collect(),
-        labels: None,
+        labels: terms.book.map(|book| registry::intent_args::LabelHints { book, entries: &[] }),
     };
     let data = anchor_lang::InstructionData::data(&registry::instruction::Execute { args });
     let fee_payer = spec_address(fee_payer);
