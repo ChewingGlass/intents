@@ -33,12 +33,18 @@ pub struct ChangeLabelsArgs {
     pub kinds: Vec<String>,
 }
 
-pub fn add_labels(ctx: &mut Context<AddLabels>, args: ChangeLabelsArgs) -> Result<()> {
-    require!(
-        args.addresses.len() == args.labels.len() && args.addresses.len() == args.kinds.len(),
-        RegistryError::UnevenLabels
-    );
+impl ChangeLabelsArgs {
+    pub fn check_lengths(&self) -> Result<()> {
+        require!(
+            self.addresses.len() == self.labels.len() && self.addresses.len() == self.kinds.len(),
+            RegistryError::UnevenLabels
+        );
 
+        Ok(())
+    }
+}
+
+pub fn add_labels(ctx: &mut Context<AddLabels>, args: ChangeLabelsArgs) -> Result<()> {
     let AddLabels { payer, owner, labels: list, .. } = &mut ctx.accounts;
     let owner = owner.address();
     let seeds: [&[u8]; 4] = [LABELS_SEED, owner.as_ref(), &args.name_hash, &[ctx.bumps.labels]];

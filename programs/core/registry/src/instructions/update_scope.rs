@@ -118,6 +118,30 @@ impl Effect {
 }
 
 impl ScopeUpdate {
+    /// The checks that read only the update, the scope, and the followed scope.
+    pub fn check(&self, ctx: &mut Context<UpdateScope>) -> Result<()> {
+        let remaining = ctx.remaining_accounts();
+        let scope = &ctx.accounts.scope;
+
+        match self {
+            Self::AddGuard(guard) => require!(guard.program != crate::ID, RegistryError::InvalidScope),
+            Self::SetFollows(Some(target)) => check_followed(target, scope, remaining)?,
+            Self::SetLock(lock) => {
+                let lock = ScopeLock::try_from(*lock).map_err(|_| RegistryError::InvalidScope)?;
+                require!(lock.code() > scope.current_lock()?.code(), RegistryError::ScopeLocked);
+            }
+            Self::SetAuthority(authority) => require!(*authority != Address::default(), RegistryError::WrongAuthority),
+            Self::Widen(_)
+            | Self::Narrow(_)
+            | Self::SetMaximumAge(_)
+            | Self::RemoveGuard(_)
+            | Self::SetFollows(None)
+            | Self::SetLoosenDelay(_) => (),
+        }
+
+        Ok(())
+    }
+
     fn revise(&self, scope: &ScopeAccount, remaining: &[AccountView]) -> Result<Revision> {
         let header = scope.enforced();
         let keep_entries = |header, effect| Revision { header, entries: None, effect };
@@ -140,7 +164,6 @@ impl ScopeUpdate {
                 keep_entries(ScopeHeader { maximum_age: maximum_age(*seconds)?, ..header }, effect)
             }
             Self::AddGuard(guard) => {
-                require!(guard.program != crate::ID, RegistryError::InvalidScope);
                 let target = GuardTarget { program: spec_address(&guard.program), config: spec_address(&guard.config) };
                 let guards = header.guards.with_added(target).map_err(|_| RegistryError::InvalidScope)?;
 
@@ -153,20 +176,16 @@ impl ScopeUpdate {
             }
             // A followed scope replaces every setting of this one, so a change of it always loosens.
             Self::SetFollows(follows) => {
-                follows.as_ref().map_or(Ok(()), |target| check_followed(target, scope, remaining))?;
                 let follows = follows.as_ref().map(spec_address).unwrap_or_default();
 
                 keep_entries(ScopeHeader { follows, ..header }, Effect::Loosens)
             }
             Self::SetLock(lock) => {
                 let lock = ScopeLock::try_from(*lock).map_err(|_| RegistryError::InvalidScope)?;
-                require!(lock.code() > scope.current_lock()?.code(), RegistryError::ScopeLocked);
 
                 keep_entries(ScopeHeader { lock: Checked::new(lock), ..header }, Effect::Tightens)
             }
             Self::SetAuthority(authority) => {
-                require!(authority != &Address::default(), RegistryError::WrongAuthority);
-
                 keep_entries(ScopeHeader { authority: spec_address(authority), ..header }, Effect::HandsOver)
             }
             Self::SetLoosenDelay(hours) => {

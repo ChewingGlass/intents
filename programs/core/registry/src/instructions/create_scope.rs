@@ -34,9 +34,21 @@ pub struct CreateScopeArgs {
     pub entries: Vec<ScopeEntryArgs>,
 }
 
+impl CreateScopeArgs {
+    pub fn check(&self) -> Result<()> {
+        self.lock()?;
+        require!(self.authority != Address::default(), RegistryError::WrongAuthority);
+
+        Ok(())
+    }
+
+    fn lock(&self) -> Result<ScopeLock> {
+        ScopeLock::try_from(self.lock).map_err(|_| RegistryError::InvalidScope.into())
+    }
+}
+
 pub fn scope_create(ctx: &mut Context<CreateScope>, args: CreateScopeArgs) -> Result<()> {
-    let lock = ScopeLock::try_from(args.lock).map_err(|_| RegistryError::InvalidScope)?;
-    require!(args.authority != Address::default(), RegistryError::WrongAuthority);
+    let lock = args.lock()?;
     let remaining = ctx.remaining_accounts();
     let mut entries = compile_entries(&args.entries, remaining)?;
     let creator = &ctx.accounts.creator;

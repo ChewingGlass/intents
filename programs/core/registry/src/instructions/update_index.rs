@@ -38,18 +38,20 @@ impl UpdateIndex {
     /// A deprecation's replacement is an index of the same kind, and for an implementation, of the
     /// same interface. The exclusive borrow of `index` already refuses the index itself. No other
     /// change takes a replacement.
-    pub fn check_replacement(&self, update: &IndexUpdate) -> Result<()> {
-        let Some(replacement) = &self.replacement else { return Ok(()) };
-
-        match update {
-            IndexUpdate::SetDeprecation(_) => {
+    pub fn check_update(&self, update: &IndexUpdate) -> Result<()> {
+        match (update, &self.replacement) {
+            (IndexUpdate::SetHead(args), None) => Index::of(&self.index)?.live_entry(&args.semver()).map(drop),
+            (IndexUpdate::SetDeprecation(_), Some(replacement)) => {
                 let same_kind = replacement.kind()? == self.index.kind()?;
                 let same_interface = replacement.interface == self.index.interface;
                 require!(same_kind && same_interface, RegistryError::WrongReplacement);
 
                 Ok(())
             }
-            IndexUpdate::SetHead(_) | IndexUpdate::SetUpdateAuthority(_) => Err(RegistryError::WrongReplacement.into()),
+            (IndexUpdate::SetDeprecation(_) | IndexUpdate::SetUpdateAuthority(_), None) => Ok(()),
+            (IndexUpdate::SetHead(_) | IndexUpdate::SetUpdateAuthority(_), Some(_)) => {
+                Err(RegistryError::WrongReplacement.into())
+            }
         }
     }
 }
@@ -59,11 +61,8 @@ pub fn update_index(ctx: &mut Context<UpdateIndex>, update: IndexUpdate) -> Resu
 
     match update {
         IndexUpdate::SetHead(args) => {
-            let version = args.semver();
-            Index::of(index)?.live_entry(&version)?;
-
             index.has_head = PodBool::from(true);
-            index.head = version;
+            index.head = args.semver();
         }
         IndexUpdate::SetUpdateAuthority(new_authority) => index.update_authority = new_authority,
         IndexUpdate::SetDeprecation(args) => {
