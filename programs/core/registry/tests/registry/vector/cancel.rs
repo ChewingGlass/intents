@@ -236,6 +236,25 @@ fn a_cancel_and_an_intent_refuse_each_other_s_text() {
     assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
 }
 
+/// Only a signature that does not cover the cancel text is `CancelSignature`. An envelope that does
+/// not name the owner is a wrong request.
+#[test]
+fn a_cancel_in_an_envelope_of_another_signer_is_a_wrong_request() {
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let cancel = prepare_cancel(&setup, None, SignatureSlot::Inline);
+    let signature = setup.owner.sign_message(cancel.text().as_bytes());
+    let envelope = intents_owner_schemes::offchain::v1_wire(&[[0xff; 32]]);
+    let mut transaction = cancel.call.signed_transaction(signature.as_ref()).unwrap();
+    let verify = &mut transaction.instructions[0];
+    verify.data.splice(2..4, u16::try_from(envelope.len()).unwrap().to_le_bytes());
+    verify.data.splice(8..8, envelope);
+    let instructions =
+        bound(Transaction { budget: BUDGET, ..transaction }, &setup.verifier, &cancel.call.nonce).unwrap();
+
+    let failed = send_expired(&mut setup, &instructions).unwrap_err();
+    assert_eq!(failed.error, verify_error(ProgramError::InvalidInstructionData), "{failed}");
+}
+
 #[test]
 fn an_ml_dsa_44_owner_cancels_with_a_buffered_signature() {
     let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
