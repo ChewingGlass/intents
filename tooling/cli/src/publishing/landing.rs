@@ -36,7 +36,7 @@ impl DeployedRelease {
     /// Each lock holds the documents of exactly one organization.
     pub fn read(locks: &[DeployedLock]) -> Result<Self, String> {
         let read = locks.iter().map(|lock| {
-            let heads = read_lock(&lock.text);
+            let heads = read_lock(&lock.path, &lock.text)?;
             let organizations: BTreeSet<String> = heads.keys().filter_map(|id| organization(id)).collect();
 
             match organizations.len() {
@@ -123,8 +123,12 @@ mod tests {
     use super::{landing, Change, DeployedLock, DeployedRelease};
 
     fn lock(path: &str, ids: &[&str]) -> DeployedLock {
-        let heads: serde_json::Map<String, serde_json::Value> =
-            ids.iter().map(|id| ((*id).to_owned(), json!({ "version": "1.0.0", "sha256": "00" }))).collect();
+        let heads: serde_json::Map<String, serde_json::Value> = ids
+            .iter()
+            .map(|id| {
+                ((*id).to_owned(), json!({ "version": "1.0.0", "sha256": "00", "implements": "", "facets": "00" }))
+            })
+            .collect();
         DeployedLock { path: path.into(), text: serde_json::Value::Object(heads).to_string() }
     }
 
@@ -144,7 +148,8 @@ mod tests {
     #[test]
     fn a_lock_of_no_organization_or_of_two_is_refused() {
         let mixed = lock("mixed.json", &["acme.xyz/vault.deposit", "ore.com/miner.mine"]);
-        let empty = DeployedLock { path: "empty.json".into(), text: "not json".into() };
+        let empty = DeployedLock { path: "empty.json".into(), text: "{}".into() };
+        let broken = DeployedLock { path: "broken.json".into(), text: "not json".into() };
 
         assert_eq!(
             DeployedRelease::read(&[mixed]).err(),
@@ -154,6 +159,7 @@ mod tests {
             DeployedRelease::read(&[empty]).err(),
             Some("empty.json names 0 organizations; a lock names one".into())
         );
+        assert!(DeployedRelease::read(&[broken]).is_err());
     }
 
     fn change(id: &str, head: Option<&str>, next: &str, interface: Option<&str>) -> Change {

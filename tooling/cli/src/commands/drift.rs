@@ -58,7 +58,7 @@ pub fn run(args: &DriftArgs) -> Result<Outcome, String> {
     let snapshots = snapshot_values(&tree);
     let client = Client::new(&args.rpc);
 
-    for path in program_files(&args.root) {
+    for path in program_files(&args.root)? {
         let text = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         let Some(file) = ProgramFile::read(&path, &text) else { continue };
 
@@ -95,20 +95,29 @@ fn describe(drift: &Drift) -> String {
     }
 }
 
-fn program_files(root: &Path) -> Vec<PathBuf> {
-    let programs = |organization: PathBuf| std::fs::read_dir(organization.join("programs")).into_iter().flatten();
-    let mut files: Vec<PathBuf> = std::fs::read_dir(root)
+/// Each `<organization>/programs/<program>/program.json` under `root`. An organization without a
+/// `programs` folder has none.
+fn program_files(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries = |folder: &Path| -> Result<Vec<PathBuf>, String> {
+        let listed = std::fs::read_dir(folder).and_then(|entries| entries.map(|entry| Ok(entry?.path())).collect());
+
+        listed.map_err(|error| format!("cannot read `{}`: {error}", folder.display()))
+    };
+    let programs = entries(root)?
         .into_iter()
-        .flatten()
-        .flatten()
-        .flat_map(|organization| programs(organization.path()))
-        .flatten()
-        .map(|program| program.path().join("program.json"))
+        .map(|organization| organization.join("programs"))
+        .filter(|programs| programs.is_dir())
+        .map(|programs| entries(&programs))
+        .collect::<Result<Vec<_>, String>>()?;
+    let mut files: Vec<PathBuf> = programs
+        .concat()
+        .into_iter()
+        .map(|program| program.join("program.json"))
         .filter(|path| path.exists())
         .collect();
     files.sort();
 
-    files
+    Ok(files)
 }
 
 /// Each snapshot's value, by its document id.

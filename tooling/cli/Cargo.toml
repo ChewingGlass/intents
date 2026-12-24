@@ -23,6 +23,7 @@ intents-registry-client.workspace = true
 intents-squads.workspace = true
 intents-render.workspace = true
 intents-spec.workspace = true
+serde = { version = "=1.0.229", features = ["derive"] }
 serde_json.workspace = true
 sha2.workspace = true
 

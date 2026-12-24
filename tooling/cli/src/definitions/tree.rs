@@ -185,7 +185,7 @@ impl Tree {
                 Place::Program => sources.programs.push(path),
                 Place::InterfaceGroup => sources.groups.push(path),
                 Place::Lock { organization } => {
-                    sources.locks.insert(organization, read_lock(&read(&path)?));
+                    sources.locks.insert(organization, read_lock(&path, &read(&path)?)?);
                 }
                 Place::SourceSupport => {}
                 Place::Organization { organization } => {
@@ -218,7 +218,7 @@ impl Tree {
 
         let interfaces: Vec<&Definition> =
             definitions.iter().filter(|definition| definition.position.kind == Kind::Interface).collect();
-        let resolved = resolve_sources(root, &sources, &interfaces);
+        let resolved = resolve_sources(root, &sources, &interfaces)?;
         let sourced = resolved.definitions.iter().map(|definition| definition.path.clone()).collect();
         definitions
             .extend(resolved.definitions.into_iter().map(|definition| with_snapshot_text(definition, &snapshots)));

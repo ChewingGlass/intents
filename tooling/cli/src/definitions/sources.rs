@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use intents_compiler::diagnostic::Report;
 use intents_compiler::{idl_texts, resolve_interface_group, resolve_program, Catalog, ProgramText, ResolvedDocument};
@@ -29,7 +29,8 @@ pub struct SourceReport {
 
 /// One head in the lock: its version, the SHA-256 of its bytes, the interface range that it
 /// implements, and the SHA-256 of the parts that a signer reads or that bind it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LockedHead {
     pub version: String,
     pub sha256: String,
@@ -39,41 +40,16 @@ pub struct LockedHead {
 
 pub type Lock = BTreeMap<String, LockedHead>;
 
-pub fn read_lock(text: &str) -> Lock {
-    let value: Value = serde_json::from_str(text).unwrap_or_default();
-    let field = |head: &Value, key: &str| head.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
-
-    value
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(id, head)| {
-            let locked = LockedHead {
-                version: field(head, "version"),
-                sha256: field(head, "sha256"),
-                implements: field(head, "implements"),
-                facets: field(head, "facets"),
-            };
-            (id.clone(), locked)
-        })
-        .collect()
+/// The lock that `text` holds. A lock that does not parse is an error, because a lock read as
+/// empty gives each changed document a version that the registry already holds.
+pub fn read_lock(path: &Path, text: &str) -> Result<Lock, String> {
+    serde_json::from_str(text).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-pub fn lock_text(lock: &Lock) -> String {
-    let heads: Map<String, Value> = lock
-        .iter()
-        .map(|(id, head)| {
-            let entry = json!({
-                "version": head.version,
-                "sha256": head.sha256,
-                "implements": head.implements,
-                "facets": head.facets,
-            });
-            (id.clone(), entry)
-        })
-        .collect();
+pub fn lock_text(lock: &Lock) -> Result<String, String> {
+    let text = serde_json::to_string_pretty(lock).map_err(|error| error.to_string())?;
 
-    format!("{}\n", serde_json::to_string_pretty(&Value::Object(heads)).unwrap_or_default())
+    Ok(format!("{text}\n"))
 }
 
 /// The source files of the tree, by kind.
@@ -93,10 +69,11 @@ pub struct Resolved {
 
 /// Resolves every group, then every program file against a catalog of the interfaces so far, so an
 /// entry can bind an interface's optional inputs.
-pub fn resolve_sources(root: &Path, sources: &Sources, interfaces: &[&Definition]) -> Resolved {
+pub fn resolve_sources(root: &Path, sources: &Sources, interfaces: &[&Definition]) -> Result<Resolved, String> {
     let mut reports = Vec::new();
-    let groups = sources.groups.iter().filter_map(|path| resolved(path, &mut reports, resolve_interface_group));
-    let group_documents: Vec<ResolvedDocument> = groups.flatten().collect();
+    let groups = sources.groups.iter().map(|path| resolved(path, &mut reports, resolve_interface_group));
+    let group_documents: Vec<ResolvedDocument> =
+        groups.collect::<Result<Vec<_>, String>>()?.into_iter().flatten().flatten().collect();
 
     let mut catalog = Catalog::default();
     let texts: Vec<String> = interfaces
@@ -113,26 +90,28 @@ pub fn resolve_sources(root: &Path, sources: &Sources, interfaces: &[&Definition
         texts.iter().for_each(|text| drop(catalog.compile_interface(text)));
     }
 
-    let programs = sources.programs.iter().filter_map(|path| {
-        resolved(path, &mut reports, |program| resolve_program(program, &idl_texts(program)?, &catalog))
-    });
-    let documents: Vec<ResolvedDocument> = group_documents.into_iter().chain(programs.flatten()).collect();
+    let programs = sources
+        .programs
+        .iter()
+        .map(|path| resolved(path, &mut reports, |program| resolve_program(program, &idl_texts(program)?, &catalog)));
+    let programs = programs.collect::<Result<Vec<_>, String>>()?;
+    let documents = group_documents.into_iter().chain(programs.into_iter().flatten().flatten());
 
-    let definitions = documents.into_iter().filter_map(|document| definition(root, document, &sources.locks)).collect();
+    let definitions = documents.filter_map(|document| definition(root, document, &sources.locks)).collect();
 
-    Resolved { definitions, reports }
+    Ok(Resolved { definitions, reports })
 }
 
 fn resolved(
     path: &Path,
     reports: &mut Vec<SourceReport>,
     resolve: impl Fn(ProgramText<'_>) -> Result<Vec<ResolvedDocument>, Report>,
-) -> Option<Vec<ResolvedDocument>> {
-    let text = std::fs::read_to_string(path).unwrap_or_default();
+) -> Result<Option<Vec<ResolvedDocument>>, String> {
+    let text = std::fs::read_to_string(path).map_err(|error| format!("cannot read `{}`: {error}", path.display()))?;
 
-    resolve(ProgramText { text: &text, path: Some(path) })
+    Ok(resolve(ProgramText { text: &text, path: Some(path) })
         .map_err(|report| reports.push(SourceReport { path: path.to_path_buf(), text: text.clone(), report }))
-        .ok()
+        .ok())
 }
 
 /// The definition of a resolved document at its snapshot's place, with its version from the lock
@@ -185,4 +164,20 @@ fn apply_lock(value: &mut Value, written: &[String], locks: &BTreeMap<String, Lo
 
 fn text_id(text: &str) -> Option<String> {
     serde_json::from_str::<Value>(text).ok()?.get("id")?.as_str().map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LOCK: &str = include_str!("../../../../definitions/ore.com/versions.lock.json");
+
+    #[test]
+    fn a_lock_writes_back_its_own_bytes_and_a_broken_lock_is_an_error() {
+        let path = Path::new(LOCK_FILE);
+
+        assert_eq!(lock_text(&read_lock(path, LOCK).unwrap()).unwrap(), LOCK);
+        assert!(read_lock(path, "").is_err());
+        assert!(read_lock(path, r#"{ "ore.com/miner.claim": { "version": "1.0.0" } }"#).is_err());
+    }
 }

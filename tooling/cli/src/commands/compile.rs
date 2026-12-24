@@ -191,7 +191,7 @@ pub fn run(args: &CompileArgs) -> Result<Outcome, String> {
         return Ok(Outcome::Findings);
     }
 
-    missing_entries(&tree).iter().for_each(|warning| eprintln!("warning: {warning}"));
+    missing_entries(&tree)?.iter().for_each(|warning| eprintln!("warning: {warning}"));
     let changes = next_versions(&tree, &compiled.catalog)?;
 
     if args.check {
@@ -259,40 +259,36 @@ fn write_snapshots(tree: &Tree) -> Result<(), String> {
 fn write_locks(root: &Path, locks: &std::collections::BTreeMap<String, crate::sources::Lock>) -> Result<(), String> {
     locks.iter().try_for_each(|(organization, lock)| {
         let path = root.join(organization).join(LOCK_FILE);
-        std::fs::write(&path, lock_text(lock)).map_err(|error| format!("cannot write `{}`: {error}", path.display()))
+        std::fs::write(&path, lock_text(lock)?).map_err(|error| format!("cannot write `{}`: {error}", path.display()))
     })
 }
 
 /// A warning for each IDL instruction that its program file has no entry for.
-fn missing_entries(tree: &Tree) -> Vec<String> {
-    tree.sources
-        .programs
-        .iter()
-        .flat_map(|path| {
-            let text = std::fs::read_to_string(path).unwrap_or_default();
-            let value: Value = serde_json::from_str(&text).unwrap_or_default();
-            let base = path.parent().unwrap_or(Path::new("."));
-            let idl = value
-                .pointer("/idl/path")
-                .and_then(Value::as_str)
-                .and_then(|idl| std::fs::read_to_string(base.join(idl)).ok());
-            let instructions = value.get("instructions").cloned().unwrap_or_default();
-            let directory = instructions.get("include").and_then(Value::as_str).map(|folder| base.join(folder));
-            let has_entry = |name: &str| {
-                instructions.get(name).is_some()
-                    || directory.as_ref().is_some_and(|folder| folder.join(format!("{name}.json")).exists())
-            };
-            let names = idl.and_then(|idl| stubs(&idl).ok()).map(|generated| generated.stubs).unwrap_or_default();
+fn missing_entries(tree: &Tree) -> Result<Vec<String>, String> {
+    let entries = tree.sources.programs.iter().map(|path| {
+        let text = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let value: Value = serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+        let base = path.parent().unwrap_or(Path::new("."));
+        let idl = value
+            .pointer("/idl/path")
+            .and_then(Value::as_str)
+            .and_then(|idl| std::fs::read_to_string(base.join(idl)).ok());
+        let instructions = value.get("instructions").cloned().unwrap_or_default();
+        let directory = instructions.get("include").and_then(Value::as_str).map(|folder| base.join(folder));
+        let has_entry = |name: &str| {
+            instructions.get(name).is_some()
+                || directory.as_ref().is_some_and(|folder| folder.join(format!("{name}.json")).exists())
+        };
+        let names = idl.and_then(|idl| stubs(&idl).ok()).map(|generated| generated.stubs).unwrap_or_default();
 
-            names
-                .into_iter()
-                .filter(|stub| !has_entry(&stub.instruction))
-                .map(|stub| {
-                    format!("{}: `{}` has no entry; run `intents init` to add a stub", path.display(), stub.instruction)
-                })
-                .collect::<Vec<_>>()
-        })
-        .collect()
+        let missing = names.into_iter().filter(|stub| !has_entry(&stub.instruction)).map(|stub| {
+            format!("{}: `{}` has no entry; run `intents init` to add a stub", path.display(), stub.instruction)
+        });
+
+        Ok(missing.collect::<Vec<_>>())
+    });
+
+    Ok(entries.collect::<Result<Vec<_>, String>>()?.concat())
 }
 
 #[cfg(test)]
