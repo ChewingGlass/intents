@@ -3,9 +3,10 @@ use serde::{Deserialize, Serialize};
 use intents_check_call::vector::VectorPrograms;
 use intents_client::message::WireMessage;
 
-use crate::kora::{co_signature, from_base64, submit_vector};
+use crate::kora::{co_signature, from_base64, submit_vector, SignaturePrice};
 use crate::requests::wire::WireAddress;
 use crate::{Service, ServiceError};
+use intents_spec::Address;
 
 use super::refused;
 
@@ -48,4 +49,21 @@ pub(crate) async fn relay(service: &Service, request: Relay) -> Result<Relayed, 
     let signature = submit_vector(service, &message, programs, &co_signatures, writer).await?;
 
     Ok(Relayed { signature })
+}
+
+/// The relay's price in SOL and the fee payer that receives it.
+pub(super) struct RelayQuote {
+    pub(super) per_signature: SignaturePrice,
+    pub(super) payer: Address,
+}
+
+/// The configured quote. A Vector relay takes SOL, paid to its own fee payer.
+pub(super) fn relay_quote(service: &Service) -> Result<RelayQuote, ServiceError> {
+    let relay = service.relay.as_ref().ok_or_else(|| refused("no local Kora is configured"))?;
+    let price = relay.price();
+    if price.mint != Address::default() || price.recipient != relay.payer() {
+        return Err(refused("a Vector relay quotes SOL to its own fee payer"));
+    }
+
+    Ok(RelayQuote { per_signature: price.per_signature, payer: relay.payer() })
 }

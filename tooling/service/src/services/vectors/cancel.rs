@@ -22,11 +22,12 @@ use intents_spec::Address;
 use crate::requests::wire::WireAddress;
 use crate::{ErrorCode, Service, ServiceError};
 
-use super::execution::{
-    account, chain_slot, chain_time, not_open, own_scope, relay_quote, require_rent_funds, scope_policy,
-};
+use super::chain_reads::{account, chain_slot, chain_time, not_open, require_rent_funds};
+use super::create::own_scope;
 use super::refused;
+use super::relay::relay_quote;
 use super::scheme::Scheme;
+use super::scope_policy::scope_policy;
 use super::slot::holds_inline_signature;
 use super::state::Pending;
 
@@ -103,10 +104,7 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Prepare
 
         if !holds_inline_signature(&sized, false)? {
             if relay.is_some() {
-                return Err(ServiceError::refused(
-                    ErrorCode::CancelUnpaid,
-                    "the cancel does not hold the ML-DSA-44 signature; send an unpaid cancel",
-                ));
+                return Err(unpaid("the cancel does not hold the ML-DSA-44 signature"));
             }
 
             terms.signature = SignatureSlot::Buffer { writer: fee_payer };
@@ -189,8 +187,6 @@ async fn relayed_cancel(
         return Err(refused("a relayed cancel has the relay's fee payer"));
     }
 
-    let unpaid =
-        |reason: &str| ServiceError::refused(ErrorCode::CancelUnpaid, format!("{reason}; send an unpaid cancel"));
     let pause = account(service, &pause_address(&wallet.verifier).map_err(refused)?).await?;
     if verifier_paused(&pause.data, chain_slot(service).await?) != Some(false) {
         return Err(unpaid("the verifier is paused"));
@@ -211,4 +207,9 @@ async fn relayed_cancel(
     let execute = execute.map_err(|error| refused(error.to_string()))?;
 
     Ok(RelayedCancel { payer: quote.payer, fee, issued_at, execute })
+}
+
+/// A refusal of a relayed cancel. The unpaid cancel has no such condition.
+fn unpaid(reason: &str) -> ServiceError {
+    ServiceError::refused(ErrorCode::CancelUnpaid, format!("{reason}; send an unpaid cancel"))
 }

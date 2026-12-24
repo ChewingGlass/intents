@@ -4,25 +4,31 @@ use crate::ErrorCode;
 
 mod buffer;
 mod cancel;
+mod chain_reads;
+mod create;
 mod discovery;
-mod execution;
 mod known_guard;
+mod prepare;
 #[cfg(test)]
 mod prepare_tests;
 mod relay;
 mod scheme;
+mod scope_policy;
 mod setup;
 mod slot;
 mod state;
+mod submit;
 
 pub(crate) use cancel::{cancel, Cancel, PreparedCancel};
+pub(crate) use create::{create, Create, Created};
 pub(crate) use discovery::{discover, Discovered, Discovery};
-pub(crate) use execution::{create, prepare, submit, Create, Created, Prepare, Prepared, Submit, Submitted};
+pub(crate) use prepare::{prepare, Prepare, Prepared};
 pub(crate) use relay::{relay, Relay, Relayed};
 pub(crate) use setup::{setup, ScopeSetupMessages, Setup};
 pub use state::VectorStore;
+pub(crate) use submit::{submit, Submit, Submitted};
 #[cfg(test)]
-pub(crate) use {discovery::WalletCard, execution::SubmittedMessageBytes, scheme::Scheme};
+pub(crate) use {discovery::WalletCard, scheme::Scheme, submit::SubmittedMessageBytes};
 
 fn refused(reason: impl Into<String>) -> crate::ServiceError {
     crate::ServiceError::refused(ErrorCode::VectorWallet, reason)

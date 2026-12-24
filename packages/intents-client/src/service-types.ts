@@ -19,7 +19,7 @@ export type WalletCard = { address: string, systemWallet: string, scope: string,
 
 export type Discovered = { wallets: Array<WalletCard>, };
 
-export type Prepared = { display: string, guarantees: Array<string>, keptOutputs: { name: string; kind: string; value: string }[], chained: { input: string; from: { intent: number; output: string }; estimate: { amount: string; mint: string } }[][], landedMints: { output: string; mint: string }[][], preview: string, text: string, message: string, scheme: Scheme, 
+export type Prepared = { preview: string, text: string, message: string, scheme: Scheme, 
 /**
  * The owner's public key in the encoding of its scheme.
  */
@@ -28,7 +28,7 @@ signer: string, wallet: string, systemWallet: string,
  * What the transaction also runs without the owner's signature, such as the registration with
  * each guard of a followed scope.
  */
-alsoRuns: Array<string>, };
+alsoRuns: Array<string>, display: string, guarantees: Array<string>, keptOutputs: { name: string; kind: string; value: string }[], chained: { input: string; from: { intent: number; output: string }; estimate: { amount: string; mint: string } }[][], landedMints: { output: string; mint: string }[][], };
 
 export type SubmittedMessageBytes = { messageBytes: string, lastValidBlockHeight: number, 
 /**
