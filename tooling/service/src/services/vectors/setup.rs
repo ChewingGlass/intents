@@ -138,7 +138,7 @@ impl ScopeSetup {
         let header = [1, 1, 0, 0, 0, 0, 0, 0];
         let sol = [0; 32];
         let mint = [&sol[..], &60u32.to_le_bytes(), &[1, 0, 0, 0], &limit.get().to_le_bytes()].concat();
-        let data = [&b"ScopeCfg"[..], &header, &self.scope.0, &mint, &[0; 656]].concat();
+        let data = [&instruction_discriminator("configure")[..], &header, &self.scope.0, &mint, &[0; 656]].concat();
 
         Instruction {
             program: SCOPE_GUARD,
@@ -185,7 +185,7 @@ pub(super) fn guard_registration(
             write(guard.counter),
             read(Address::default()),
         ],
-        data: b"ScopeReg".to_vec(),
+        data: instruction_discriminator("register").to_vec(),
     }
 }
 

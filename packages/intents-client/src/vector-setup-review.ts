@@ -193,6 +193,9 @@ async function scopeCreate(
   };
 }
 
+/// The Anchor discriminator of the scope guard's `configure`.
+const GUARD_CONFIGURE = Uint8Array.of(0xf5, 0x07, 0x6c, 0x75, 0x5f, 0xc4, 0x36, 0xd9);
+
 function guardConfiguration(payer: string, scope: string, guard: ScopeGuard): ExpectedInstruction {
   const solLimit = concat([
     SOL_MINT,
@@ -211,7 +214,7 @@ function guardConfiguration(payer: string, scope: string, guard: ScopeGuard): Ex
       readonly(SYSTEM_PROGRAM),
     ],
     data: concat([
-      utf8("ScopeCfg"),
+      GUARD_CONFIGURE,
       Uint8Array.from(GUARD_CONFIG_VERSION),
       fromBase58(scope),
       solLimit,

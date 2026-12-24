@@ -25,7 +25,7 @@ fn cancel(guarded: &mut Guarded, signer: &Keypair, digest: Address) -> Result<Tr
             AccountMeta::new_readonly(guarded.scope.key, false),
             AccountMeta::new(counter, false),
         ],
-        &[scope_guard::CANCEL.as_slice(), digest.as_ref()].concat(),
+        &anchor_lang::InstructionData::data(&scope_guard::instruction::Cancel { digest: digest.to_bytes() }),
     );
 
     send(&mut guarded.setup.svm, &[instruction], &[signer])

@@ -74,7 +74,8 @@ impl Harness {
             AccountMeta::new(config_address(&self.scope), false),
             AccountMeta::new_readonly(Address::default(), false),
         ];
-        let data = [scope_guard::CONFIGURE.as_slice(), bytes_of(&config)].concat();
+        let data =
+            anchor_lang::InstructionData::data(&scope_guard::instruction::Configure { config: bytemuck::cast(config) });
 
         self.send(&[Instruction { program_id: scope_guard::ID, accounts, data }])
     }
@@ -89,7 +90,11 @@ impl Harness {
             AccountMeta::new_readonly(Address::default(), false),
         ];
 
-        self.send(&[Instruction { program_id: scope_guard::ID, accounts, data: scope_guard::REGISTER.to_vec() }])
+        self.send(&[Instruction {
+            program_id: scope_guard::ID,
+            accounts,
+            data: anchor_lang::InstructionData::data(&scope_guard::instruction::Register {}),
+        }])
     }
 
     fn schedule(&mut self, digest: [u8; 32], window_seconds: u32) -> Result<Logs, String> {
@@ -98,7 +103,8 @@ impl Harness {
             AccountMeta::new_readonly(self.scope, false),
             AccountMeta::new(self.counter(), false),
         ];
-        let data = [scope_guard::SCHEDULE.as_slice(), &digest, &window_seconds.to_le_bytes()].concat();
+        let args = scope_guard::instructions::ScheduleArgs { digest, window_seconds: Some(window_seconds) };
+        let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule { args });
 
         self.send(&[Instruction { program_id: scope_guard::ID, accounts, data }])
     }
@@ -109,7 +115,7 @@ impl Harness {
             AccountMeta::new_readonly(self.scope, false),
             AccountMeta::new(self.counter(), false),
         ];
-        let data = [scope_guard::CANCEL.as_slice(), &digest].concat();
+        let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Cancel { digest });
 
         self.send(&[Instruction { program_id: scope_guard::ID, accounts, data }])
     }
@@ -394,7 +400,8 @@ fn an_account_of_another_scope_or_wallet_is_refused() {
         AccountMeta::new_readonly(harness.scope, false),
         AccountMeta::new(counter, false),
     ];
-    let data = [scope_guard::SCHEDULE.as_slice(), &[1; 32], &60_u32.to_le_bytes()].concat();
+    let args = scope_guard::instructions::ScheduleArgs { digest: [1; 32], window_seconds: Some(60) };
+    let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule { args });
     let schedule = Instruction { program_id: scope_guard::ID, accounts, data };
     assert!(refused_by(&harness.send(&[schedule]), GuardError::WrongScope));
 }

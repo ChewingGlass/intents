@@ -10,7 +10,7 @@ use super::{Versioned, MAX_MINTS, MAX_TIMINGS, VERSION};
 use crate::code::MintMode;
 use crate::error::GuardError;
 
-pub const CONFIG_TAG: &[u8; 8] = b"GrdCfgV1";
+pub const CONFIG_LEN: usize = core::mem::size_of::<ConfigV1>();
 
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq, Pod, Zeroable)]
@@ -68,8 +68,7 @@ impl TimingRule {
     }
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[account]
 pub struct ConfigV1 {
     pub version: u8,
     pub mint_count: u8,
@@ -143,14 +142,6 @@ impl Versioned for ConfigV1 {
     fn is_valid(&self) -> bool {
         self.version == VERSION && self.reserved == [0; 5]
     }
-}
-
-impl Owner for ConfigV1 {
-    const OWNER: Address = crate::ID;
-}
-
-impl Discriminator for ConfigV1 {
-    const DISCRIMINATOR: &'static [u8] = CONFIG_TAG;
 }
 
 const _: () = {

@@ -10,7 +10,6 @@ use super::{ConfigV1, Versioned, MAX_MINTS, MAX_SCHEDULED, MAX_TIMINGS, MAX_TRAC
 use crate::code::{CallPhase, CloseAuthority, DebtSlot, TokenKind};
 use crate::error::GuardError;
 
-pub const COUNTER_TAG: &[u8; 8] = b"GrdUseV1";
 pub const COUNTER_LEN: usize = 8 + core::mem::size_of::<CounterV1>();
 
 #[repr(C)]
@@ -57,8 +56,7 @@ impl Scheduled {
     }
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[account]
 pub struct CounterV1 {
     pub version: u8,
     pub phase: Checked<CallPhase, 1>,
@@ -124,14 +122,6 @@ impl CounterV1 {
 
         Ok(())
     }
-}
-
-impl Owner for CounterV1 {
-    const OWNER: Address = crate::ID;
-}
-
-impl Discriminator for CounterV1 {
-    const DISCRIMINATOR: &'static [u8] = COUNTER_TAG;
 }
 
 const _: () = {

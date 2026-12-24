@@ -348,9 +348,12 @@ export function guardRegistrations(
       writable(guardCounter(deriver, scope.address, guard, systemWallet)),
       readonly(SYSTEM_PROGRAM),
     ],
-    data: utf8("ScopeReg"),
+    data: GUARD_REGISTER,
   }));
 }
+
+/// The Anchor discriminator of the scope guard's `register`.
+const GUARD_REGISTER = Uint8Array.of(0xd3, 0x7c, 0x43, 0x0f, 0xd3, 0xc2, 0xb2, 0xf0);
 
 /// The counter of `systemWallet` at `guard` of the scope `scope`.
 export const guardCounter = (

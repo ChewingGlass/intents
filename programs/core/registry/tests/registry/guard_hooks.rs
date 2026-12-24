@@ -10,7 +10,7 @@
 use anchor_lang::solana_program::instruction::{AccountMeta as SolanaMeta, Instruction as SolanaInstruction};
 use anchor_lang::Address;
 use anchor_v2_testing::Signer;
-use bytemuck::{bytes_of, Zeroable};
+use bytemuck::Zeroable;
 use intents_planner::AccountMeta;
 use intents_program_testing::definitions;
 use intents_spec::registry::guard_hook::EXECUTOR_SEED;
@@ -96,7 +96,9 @@ impl Guarded {
                 SolanaMeta::new(self.config, false),
                 SolanaMeta::new_readonly(system_program(), false),
             ],
-            data: [scope_guard::CONFIGURE.as_slice(), bytes_of(&config)].concat(),
+            data: anchor_lang::InstructionData::data(&scope_guard::instruction::Configure {
+                config: bytemuck::cast(config),
+            }),
         };
         let register = SolanaInstruction {
             program_id: scope_guard::ID,
@@ -108,7 +110,7 @@ impl Guarded {
                 SolanaMeta::new(self.counter, false),
                 SolanaMeta::new_readonly(system_program(), false),
             ],
-            data: scope_guard::REGISTER.to_vec(),
+            data: anchor_lang::InstructionData::data(&scope_guard::instruction::Register {}),
         };
         let guard = registry::ScopeGuardArgs { program: scope_guard::ID, config: self.config };
         let add_guard = SolanaInstruction {

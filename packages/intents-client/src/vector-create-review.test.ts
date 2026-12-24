@@ -128,7 +128,7 @@ function honest(
       ),
       account(SYSTEM, false, false),
     ],
-    data: new TextEncoder().encode("ScopeReg"),
+    data: Uint8Array.of(0xd3, 0x7c, 0x43, 0x0f, 0xd3, 0xc2, 0xb2, 0xf0),
   }));
   const first = [
     createOwnScope,

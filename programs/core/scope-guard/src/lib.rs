@@ -23,7 +23,7 @@ pub use breaker::interface_key;
 pub use code::{CallPhase, CloseAuthority, MintMode, TokenKind};
 pub use error::GuardError;
 use instructions::*;
-use state::ConfigV1;
+use state::{ConfigV1, CONFIG_LEN};
 
 extern crate alloc;
 
@@ -40,32 +40,39 @@ pub(crate) const CLUSTER: Cluster = Cluster::Localnet;
 // The address on every cluster, which `devnet/programs.json` names and ship checks.
 declare_id!("3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm");
 
-pub const CONFIGURE: &[u8; 8] = b"ScopeCfg";
-pub const REGISTER: &[u8; 8] = b"ScopeReg";
-pub const SCHEDULE: &[u8; 8] = b"ScopeSch";
-pub const CANCEL: &[u8; 8] = b"ScopeCan";
+/// Each instruction other than the hooks, by Anchor's discriminators. The entrypoint sends the
+/// hooks to [`route_hook`], because their claim is not borsh.
+#[program]
+pub mod scope_guard {
+    use super::*;
 
-/// Sends an instruction to its handler by the opcode at the start of its data.
-pub fn route(program_id: &Address, cursor: &mut AccountCursor, data: &[u8], accounts: usize) -> Result<()> {
+    pub fn configure(ctx: &mut Context<Configure>, config: [u8; CONFIG_LEN]) -> Result<()> {
+        instructions::configure(ctx, ConfigV1::parse(&config)?)
+    }
+
+    pub fn register(ctx: &mut Context<Register>) -> Result<()> {
+        instructions::register(ctx)
+    }
+
+    pub fn schedule(ctx: &mut Context<Schedule>, args: ScheduleArgs) -> Result<()> {
+        instructions::schedule(ctx, args)
+    }
+
+    pub fn cancel(ctx: &mut Context<Cancel>, digest: [u8; 32]) -> Result<()> {
+        instructions::cancel(ctx, digest)
+    }
+}
+
+/// Sends a hook to its handler by the discriminator at the start of its data.
+pub fn route_hook(program_id: &Address, cursor: &mut AccountCursor, data: &[u8], accounts: usize) -> Result<()> {
     require!(program_id == &ID, ProgramError::IncorrectProgramId);
-    let (opcode, next) = data.split_first_chunk().ok_or(ProgramError::InvalidInstructionData)?;
 
-    match (opcode, next) {
-        (&GUARD_BEFORE_V2, _) => run_handler::<GuardBefore, _>(program_id, cursor, data, accounts, |ctx, ()| {
+    match data.first_chunk() {
+        Some(&GUARD_BEFORE_V2) => run_handler::<GuardBefore, _>(program_id, cursor, data, accounts, |ctx, ()| {
             guard_before(ctx, &BeforeClaim::parse(data).map_err(|_| ProgramError::InvalidInstructionData)?)
         }),
-        (&GUARD_AFTER_V2, _) => run_handler::<GuardAfter, _>(program_id, cursor, data, accounts, |ctx, ()| {
+        Some(&GUARD_AFTER_V2) => run_handler::<GuardAfter, _>(program_id, cursor, data, accounts, |ctx, ()| {
             guard_after(ctx, &AfterClaim::parse(data).map_err(|_| ProgramError::InvalidInstructionData)?)
-        }),
-        (CONFIGURE, next) => run_handler::<Configure, _>(program_id, cursor, next, accounts, |ctx, ()| {
-            configure(ctx, ConfigV1::parse(next)?)
-        }),
-        (REGISTER, []) => run_handler::<Register, _>(program_id, cursor, next, accounts, |ctx, ()| register(ctx)),
-        (SCHEDULE, args) => run_handler::<Schedule, _>(program_id, cursor, args, accounts, |ctx, ()| {
-            schedule(ctx, ScheduleArgs::parse(args)?)
-        }),
-        (CANCEL, digest) => run_handler::<Cancel, _>(program_id, cursor, digest, accounts, |ctx, ()| {
-            cancel(ctx, <[u8; 32]>::try_from(digest).map_err(|_| ProgramError::InvalidInstructionData)?)
         }),
         _ => Err(ProgramError::InvalidInstructionData),
     }
