@@ -1,12 +1,13 @@
 //! Kani harnesses for the signer rule, under which a built instruction names a signer only from the
-//! allowed list, for the role rule of a direct op, and for the write of a chained input.
+//! allowed list, for the role rule and the guarded write rule of a direct op, and for the write of a
+//! chained input.
 //! Run them from `programs` with `cargo kani -p registry -Z stubbing`.
 
 use intents_guards::Meta;
 use intents_spec::{AccountRole, Address as SpecAddress};
 
 use super::chained::{disjoint, write_amount};
-use super::check_direct::direct_role_matches;
+use super::check_direct::{direct_role_matches, writes_an_owner};
 use super::span::signers_allowed;
 
 /// An address whose first byte is symbolic. Two such addresses are equal exactly when that byte is,
@@ -45,6 +46,25 @@ fn direct_roles_raise_only_the_authority() {
     let raised_at_authority = supplied.address == built.address && supplied.address == authority && keeps_each_flag;
 
     assert_eq!(direct_role_matches(built, supplied, &authority), same || raised_at_authority);
+}
+
+/// The guarded write rule of a direct op reads the roles that run. For any built and supplied role
+/// that `direct_role_matches` accepts, a supplied role that passes the rule writes no owner, even
+/// where the built role is readonly. `RunningCalls::compared` holds the supplied calls, so the rule
+/// reads these roles.
+#[kani::proof]
+#[kani::unwind(34)]
+fn a_guarded_direct_op_writes_no_owner_in_the_calls_that_run() {
+    let built = Meta { address: any_address(), role: AccountRole::new(kani::any(), kani::any()) };
+    let supplied = Meta { address: any_address(), role: AccountRole::new(kani::any(), kani::any()) };
+    let authority = any_address();
+    let owners = [any_address(), authority];
+
+    kani::assume(direct_role_matches(built, supplied, &authority));
+
+    if !writes_an_owner(&[supplied], &owners) {
+        assert!(!supplied.role.writable() || !owners.contains(&supplied.address));
+    }
 }
 
 /// The write of an amount changes only the eight bytes of its input. An input that is disjoint from

@@ -70,6 +70,44 @@ pub fn roles(span: &[SpanInstruction<'_>]) -> Vec<Meta> {
     span.iter().flat_map(|instruction| instruction.accounts.iter().copied()).collect()
 }
 
+/// The calls that run, with the roles that they run with. [`SpanRules`] and the guarded write rule
+/// of a direct op read only these, so no rule reads a built role that the call does not run with.
+pub struct RunningCalls<'s, 'd>(&'s [SpanInstruction<'d>]);
+
+impl<'s, 'd> RunningCalls<'s, 'd> {
+    /// `execute` runs each built call with its built roles.
+    pub fn executed(built: &'s [SpanInstruction<'d>]) -> Self {
+        Self(built)
+    }
+
+    /// The supplied calls of a direct op, when each is the built call at its place: the same
+    /// program, data and accounts, and each role as `direct_role_matches` allows.
+    pub fn compared(
+        built: &[SpanInstruction<'_>],
+        supplied: &'s [SpanInstruction<'d>],
+        authority: &SpecAddress,
+    ) -> Option<Self> {
+        let same_call = |(built, supplied): (&SpanInstruction<'_>, &SpanInstruction<'_>)| {
+            built.program == supplied.program
+                && built.data == supplied.data
+                && built.accounts.len() == supplied.accounts.len()
+                && built.accounts.iter().zip(&supplied.accounts).all(|(built, supplied)| {
+                    crate::verify::check_direct::direct_role_matches(*built, *supplied, authority)
+                })
+        };
+
+        (built.len() == supplied.len() && built.iter().zip(supplied).all(same_call)).then_some(Self(supplied))
+    }
+
+    pub fn calls(&self) -> &'s [SpanInstruction<'d>] {
+        self.0
+    }
+
+    pub fn roles(&self) -> Vec<Meta> {
+        roles(self.0)
+    }
+}
+
 /// The rules that hold for the instructions of every step and of every direct op.
 pub struct SpanRules<'s, 'd> {
     pub recipe: &'s Recipe<'d>,
@@ -80,12 +118,12 @@ impl SpanRules<'_, '_> {
     /// The role of each account of `span`, once its programs, signers and payer slots hold. A CPI
     /// passes on each signature that the caller has. So a signer outside `allowed` fails, because
     /// no postcondition guards that key.
-    pub fn check(&self, span: &[SpanInstruction<'_>], allowed: &[SpecAddress]) -> Result<Vec<Meta>> {
-        self.check_programs(span)?;
+    pub fn check(&self, running: &RunningCalls<'_, '_>, allowed: &[SpecAddress]) -> Result<Vec<Meta>> {
+        self.check_programs(running.calls())?;
 
-        let named = roles(span);
+        let named = running.roles();
         require!(signers_allowed(&named, allowed), RegistryError::UnexpectedSigner);
-        SpanPayers::of(self.recipe, self.signer_inputs)?.check_slots(span)?;
+        SpanPayers::of(self.recipe, self.signer_inputs)?.check_slots(running.calls())?;
 
         Ok(named)
     }

@@ -37,7 +37,7 @@ use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::{self, BuilderApproval, CalledRecipe, RentPayer, ResultAccount};
 use crate::verify::registry::ApprovedRecipe;
 use crate::verify::scope::{self, Governing};
-use crate::verify::span::{self, SpanInstruction, SpanRules};
+use crate::verify::span::{self, RunningCalls, SpanInstruction, SpanRules};
 use crate::verify::step::{check_new_accounts, LoadedStep, Lookup};
 use crate::verify::PayerAddresses;
 use crate::verify::{check_unexpired, present_signers, recipe_kind, refused, resolve, signer_addresses, static_recipe};
@@ -360,7 +360,7 @@ impl CheckedStep<'_, '_> {
         refuse_reserved(instructions, self.reserved)?;
 
         let rules = SpanRules { recipe: self.recipe, signer_inputs: self.signer_inputs };
-        let named = rules.check(instructions, &self.allowed_signers())?;
+        let named = rules.check(&RunningCalls::executed(instructions), &self.allowed_signers())?;
 
         let fee_payer = *self.lookup.fee_payer();
         let guarded = self.guarded(&named)?;

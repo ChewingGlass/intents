@@ -26,7 +26,7 @@ use crate::verify::execute::BuildSource;
 use crate::verify::guards::guarded;
 use crate::verify::program_recipe::{BuilderApproval, RentPayer};
 use crate::verify::registry::ApprovedRecipe;
-use crate::verify::span::{self, SpanInstruction, SpanRules};
+use crate::verify::span::{self, RunningCalls, SpanInstruction, SpanRules};
 use crate::verify::step::{check_signer_inputs, step_accounts, LoadedStep};
 use crate::verify::text::{self, RenderedStep, StepPart};
 use crate::verify::{present_signers, recipe_kind, refused, resolve, scope, signer_addresses, PayerAddresses};
@@ -216,57 +216,48 @@ impl DirectOp<'_> {
         built: &[SpanInstruction<'_>],
         supplied: &[SpanInstruction<'_>],
     ) -> Result<()> {
-        compare(built, supplied, &self.authority)?;
+        let running = RunningCalls::compared(built, supplied, &self.authority).ok_or(RegistryError::DirectDiffers)?;
 
         let allowed: Vec<SpecAddress> =
             signer_inputs.iter().copied().chain([self.authority, self.rent_payer]).collect();
-        let named = SpanRules { recipe, signer_inputs }.check(built, &allowed)?;
+        SpanRules { recipe, signer_inputs }.check(&running, &allowed)?;
 
         match self.guarded {
-            true => self.refuse_controlled_writes(recipe, &named),
+            true => self.refuse_controlled_writes(recipe, &running),
             false => Ok(()),
         }
     }
 
     /// A guarded scope refuses a write to an account that the principal or the authority controls:
-    /// either key itself, or an account whose authority is either key.
-    fn refuse_controlled_writes(&self, recipe: &Recipe<'_>, named: &[Meta]) -> Result<()> {
-        let kinds = recipe.account_kinds().collect::<core::result::Result<Vec<_>, _>>().map_err(refused)?;
+    /// either key itself, or an account whose authority is either key. The write is one that the
+    /// call runs, which can be a write that the build does not make.
+    fn refuse_controlled_writes(&self, recipe: &Recipe<'_>, running: &RunningCalls<'_, '_>) -> Result<()> {
         let owners = [self.principal, self.authority];
-        let controlled = |meta: &Meta| -> Result<bool> {
+        let roles = running.roles();
+        require!(!writes_an_owner(&roles, &owners), RegistryError::GuardedDirect);
+
+        let kinds = recipe.account_kinds().collect::<core::result::Result<Vec<_>, _>>().map_err(refused)?;
+        let held = |meta: &Meta| -> Result<bool> {
             let view = find(self.passed, &meta.address).ok_or(RegistryError::WrongInstruction)?;
             #[allow(clippy::disallowed_methods, reason = "the instruction can write an account of any program")]
             let data = view.try_borrow()?;
             let account = guarded(&view, &data);
-            let held = controlled_by(&account, &kinds, &owners).map_err(|_| RegistryError::AssertionsRefused)?;
 
-            Ok(owners.contains(&meta.address) || held)
+            Ok(controlled_by(&account, &kinds, &owners).map_err(|_| RegistryError::AssertionsRefused)?)
         };
 
-        let writes = named.iter().filter(|meta| meta.role.writable());
-        let writes_controlled = writes.map(controlled).collect::<Result<Vec<_>>>()?.contains(&true);
-        require!(!writes_controlled, RegistryError::GuardedDirect);
+        let writes = roles.iter().filter(|meta| meta.role.writable());
+        let writes_held = writes.map(held).collect::<Result<Vec<_>>>()?.contains(&true);
+        require!(!writes_held, RegistryError::GuardedDirect);
 
         Ok(())
     }
 }
 
-/// Each supplied call is the built call at its place: the same program, data and accounts, and each
-/// role as `direct_role_matches` allows.
-fn compare(built: &[SpanInstruction<'_>], supplied: &[SpanInstruction<'_>], authority: &SpecAddress) -> Result<()> {
-    let same_call = |(built, supplied): (&SpanInstruction<'_>, &SpanInstruction<'_>)| {
-        built.program == supplied.program
-            && built.data == supplied.data
-            && built.accounts.len() == supplied.accounts.len()
-            && built
-                .accounts
-                .iter()
-                .zip(&supplied.accounts)
-                .all(|(built, supplied)| direct_role_matches(*built, *supplied, authority))
-    };
-    require!(built.len() == supplied.len() && built.iter().zip(supplied).all(same_call), RegistryError::DirectDiffers);
-
-    Ok(())
+/// Whether a role of `roles` writes one of `owners`. `proofs.rs` proves that a direct op that passes
+/// this rule writes no owner in the calls that run.
+pub(super) fn writes_an_owner(roles: &[Meta], owners: &[SpecAddress]) -> bool {
+    roles.iter().any(|meta| meta.role.writable() && owners.contains(&meta.address))
 }
 
 /// The supplied account is the built one with the built role, or with more flags at the authority.

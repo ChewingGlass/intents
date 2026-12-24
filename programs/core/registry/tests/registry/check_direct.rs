@@ -277,6 +277,30 @@ fn check_direct_refuses_a_guarded_scope() {
     assert!(failed.is(RegistryError::GuardedDirect), "{failed}");
 }
 
+/// The build names the authority as a readonly signer, and the caller marks it writable, as a
+/// Vector Passthrough does from the transaction's flags. The call runs with the authority writable,
+/// so the guarded scope refuses it. The plan's simulation needs a writable sender, so the test
+/// clears the flag in the published version after the plan.
+#[test]
+fn check_direct_refuses_a_guarded_write_that_only_the_supplied_role_makes() {
+    let mut direct = Direct::new(direct_transfer());
+    let call = direct.call(None);
+    let [.., implementation_version] = call.step.fixed;
+    let mut version = direct.setup.svm.get_account(&implementation_version).unwrap();
+    let document = &version.data[intents_spec::VERSION_HEADER_LEN..];
+    let from = &intents_spec::Implementation::parse(document).unwrap().accounts().unwrap()[0];
+    assert!(from.writable() && from.signer());
+    let at = core::ptr::from_ref(&from.flags).addr() - version.data.as_ptr().addr();
+    version.data[at] &= !1;
+    direct.setup.svm.set_account(implementation_version, version).unwrap();
+    direct.check(&call).unwrap();
+
+    direct.name_a_guard();
+    let failed = direct.check(&call).unwrap_err();
+
+    assert!(failed.is(RegistryError::GuardedDirect), "{failed}");
+}
+
 /// The transfer of nothing is from a declared new account, which neither key controls, so the guarded scope lets
 /// it pass.
 #[test]
