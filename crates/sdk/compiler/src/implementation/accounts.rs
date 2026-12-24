@@ -1,7 +1,7 @@
 //! The account table, and the address sources that its entries use.
 
 use intents_spec::wire::{Accounts, ImplementationAddresses};
-use intents_spec::AccountV1;
+use intents_spec::{AccountRole, AccountV1};
 use intents_spec::{AddressSource, BaseType, Index, ValueRef};
 
 use super::Build;
@@ -76,7 +76,8 @@ impl Build<'_, '_> {
             ));
         }
 
-        let account = address.map(|address| AccountV1::new(self.pool.add(name.as_bytes()), writable, signer, address));
+        let account = address
+            .map(|address| AccountV1::new(self.pool.add(name.as_bytes()), AccountRole::new(writable, signer), address));
         let account = account.map(|account| if stated_payer { account.with_stated_payer() } else { account });
         let account = account.map(|account| if result { account.with_result() } else { account });
         self.push_account(name, account.unwrap_or_default());

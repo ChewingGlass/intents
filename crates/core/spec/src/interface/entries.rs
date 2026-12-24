@@ -111,10 +111,18 @@ pub struct OutputV1 {
     pub display: Checked<Display, 3>,
 }
 
+/// Whether an input is a signer, and whether it can be absent.
+#[cfg(not(target_os = "solana"))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InputMode {
+    pub signer: bool,
+    pub optional: bool,
+}
+
 impl InputV1 {
     #[cfg(not(target_os = "solana"))]
-    pub fn new(name: Text, value_type: ValueType, signer: bool, optional: bool, display: Display) -> Self {
-        let flags = InputFlags::empty().with(InputFlags::SIGNER, signer).with(InputFlags::OPTIONAL, optional);
+    pub fn new(name: Text, value_type: ValueType, mode: InputMode, display: Display) -> Self {
+        let flags = InputFlags::empty().with(InputFlags::SIGNER, mode.signer).with(InputFlags::OPTIONAL, mode.optional);
 
         Self { name, value_type: Checked::new(value_type), flags, display: Checked::new(display) }
     }

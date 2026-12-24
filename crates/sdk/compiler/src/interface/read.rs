@@ -1,7 +1,7 @@
 use intents_spec::{
     bound_rank, rank_faults, Address, BaseType, Rank, RankFault, RankFinding, RankedInput, Stater, ValueType,
 };
-use intents_spec::{Display, InputOrOutput, InputV1, InterfaceFlags, LiteralV1, PostConditionV1};
+use intents_spec::{Display, InputMode, InputOrOutput, InputV1, InterfaceFlags, LiteralV1, PostConditionV1};
 use intents_spec::{Index, Placeholder, ValueRef};
 use serde_json::Value;
 
@@ -310,8 +310,7 @@ impl Build {
         let input = InputV1::new(
             self.pool.add(draft.field.name.as_bytes()),
             draft.field.shape.value_type,
-            draft.signer,
-            draft.field.shape.optional,
+            InputMode { signer: draft.signer, optional: draft.field.shape.optional },
             amount_mint.unwrap_or(Display::PLAIN),
         );
         let input = match draft.no_effect {

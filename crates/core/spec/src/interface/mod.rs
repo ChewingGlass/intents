@@ -25,6 +25,8 @@ use crate::wire::{DocumentHeaderV1, DocumentIdV1, Reserved};
 use crate::{document, Address, LiteralV1, PostConditionV1, Table, Text};
 
 pub use compat::{check_minor_successor, CompatError};
+#[cfg(not(target_os = "solana"))]
+pub use entries::InputMode;
 pub use entries::{
     Display, InputFlags, InputKindV1, InputOrOutput, InputV1, InterfaceFlags, LandedOutputV1, OutputFlags, OutputV1,
     Rank,

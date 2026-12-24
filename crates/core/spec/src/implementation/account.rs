@@ -2,7 +2,7 @@ use bytemuck::{CheckedBitPattern, NoUninit};
 
 use super::entries::{AccountFlags, AccountV1};
 use crate::wire::{Accounts, Checked, ImplementationAddresses, Index, PodU16, Range, Seeds, Zero2, Zero4, Zero5};
-use crate::{SpecError, Text, ValueRef};
+use crate::{AccountRole, SpecError, Text, ValueRef};
 
 /// Where an account's address comes from, as an account stores it. A new source is a new variant.
 #[repr(u8)]
@@ -56,8 +56,10 @@ impl AddressSource {
 }
 
 impl AccountV1 {
-    pub fn new(name: Text, writable: bool, signer: bool, address: AddressSource) -> Self {
-        let flags = AccountFlags::empty().with(AccountFlags::WRITABLE, writable).with(AccountFlags::SIGNER, signer);
+    pub fn new(name: Text, role: AccountRole, address: AddressSource) -> Self {
+        let flags = AccountFlags::empty()
+            .with(AccountFlags::WRITABLE, role.writable())
+            .with(AccountFlags::SIGNER, role.signer());
 
         Self { name, flags, address: Checked::new(address) }
     }
@@ -119,7 +121,7 @@ mod tests {
         ];
 
         sources.into_iter().for_each(|source| {
-            let account = AccountV1::new(Text::default(), true, false, source);
+            let account = AccountV1::new(Text::default(), AccountRole::Writable, source);
 
             assert_eq!(account.address(), Ok(source));
             assert!(account.writable() && !account.signer());

@@ -1,4 +1,4 @@
-use super::entries::{AccountV1, RecipeKind, Runs, SegmentV1};
+use super::entries::{AccountV1, RecipeKind, Runs, SegmentV1, Tier};
 use super::{AddressSource, ImplementationDoc};
 use crate::template::Template;
 use crate::wire::document::{DocumentView, NamedPart, RecipePart};
@@ -48,7 +48,7 @@ impl<'a> Implementation<'a> {
     }
 
     /// The recipe's trust tier, which the recipe kind fixes.
-    pub fn tier(&self) -> Result<u8, SpecError> {
+    pub fn tier(&self) -> Result<Tier, SpecError> {
         Ok(self.recipe()?.tier())
     }
 

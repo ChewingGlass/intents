@@ -30,16 +30,27 @@ wire_code! {
     }
 }
 
+wire_code! {
+    /// The trust tier of `DESIGN.md`, 4.16. A version index stores the code.
+    pub enum Tier {
+        /// `execute` builds the instructions.
+        Built = 1,
+        /// Only the assertions bound the instructions.
+        Asserted = 2,
+        /// Only a simulation checks the instructions.
+        Simulated = 3,
+    }
+}
+
 impl RecipeKind {
-    /// The trust tier of `DESIGN.md`, 4.16: 1 when `execute` builds the instructions, 2 when
-    /// only the assertions bound them, and 3 when only a simulation checks them. A shielded spend is 2:
-    /// `execute` limits it to the pool, and the assertions bound its public effects. A read proves
-    /// nothing onchain, so its tier says only whom it trusts: the registry, or an operator.
-    pub fn tier(self) -> u8 {
+    /// A shielded spend is `Asserted`: `execute` limits it to the pool, and the assertions bound its
+    /// public effects. A read proves nothing onchain, so its tier says only whom it trusts: the
+    /// registry, or an operator.
+    pub fn tier(self) -> Tier {
         match self {
-            Self::Static | Self::Program | Self::Read => 1,
-            Self::Remote | Self::Shielded => 2,
-            Self::RemoteTransaction | Self::RemoteOutputs => 3,
+            Self::Static | Self::Program | Self::Read => Tier::Built,
+            Self::Remote | Self::Shielded => Tier::Asserted,
+            Self::RemoteTransaction | Self::RemoteOutputs => Tier::Simulated,
         }
     }
 
@@ -194,6 +205,7 @@ mod tests {
     #[test]
     fn codes_and_flags_are_pinned() {
         assert_eq!([Runs::Execute.code(), Runs::Direct.code()], [0, 1]);
+        assert_eq!([Tier::Built.code(), Tier::Asserted.code(), Tier::Simulated.code()], [1, 2, 3]);
         assert_eq!(AccountFlags::STATED_PAYER.bits(), 4);
         assert_eq!(AccountFlags::RESULT.bits(), 8);
     }

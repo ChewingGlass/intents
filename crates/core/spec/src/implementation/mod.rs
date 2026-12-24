@@ -35,7 +35,7 @@ pub use declarations::{
 pub use document_ref::DocumentRefV1;
 pub use entries::{
     AccountFlags, AccountV1, Encoding, InstructionCount, InstructionV1, OutputBindingV1, RecipeKind, RecipeParts, Runs,
-    SegmentV1,
+    SegmentV1, Tier,
 };
 pub use fits::Fits;
 pub use inputs::ImplementationInputKindV1;

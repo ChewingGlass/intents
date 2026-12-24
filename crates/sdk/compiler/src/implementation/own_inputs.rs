@@ -92,8 +92,7 @@ impl Build<'_, '_> {
             self.own_inputs.push(InputV1::new(
                 name,
                 draft.field.shape.value_type,
-                false,
-                true,
+                intents_spec::InputMode { signer: false, optional: true },
                 intents_spec::Display::PLAIN,
             ));
 

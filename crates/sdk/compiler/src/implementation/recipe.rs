@@ -2,7 +2,7 @@
 //! read.
 
 use intents_spec::wire::{Accounts, ImplementationAddresses, Segments};
-use intents_spec::{AccountV1, DocumentRefV1, InstructionV1, OutputBindingV1, SegmentV1, ShieldedV1};
+use intents_spec::{AccountRole, AccountV1, DocumentRefV1, InstructionV1, OutputBindingV1, SegmentV1, ShieldedV1};
 use intents_spec::{AddressSource, BaseType, RecipeKind, ShieldedProtocol, ValueType};
 use intents_spec::{Index, Range};
 
@@ -348,7 +348,7 @@ impl Build<'_, '_> {
         let existing = self.accounts.iter().position(|account| account.address() == Ok(source));
 
         let index = existing.unwrap_or_else(|| {
-            let account = AccountV1::new(self.pool.add(name.as_bytes()), false, false, source);
+            let account = AccountV1::new(self.pool.add(name.as_bytes()), AccountRole::Readonly, source);
             self.push_account(name.to_owned(), account);
 
             self.accounts.len().saturating_sub(1)

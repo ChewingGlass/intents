@@ -206,7 +206,7 @@ mod tests {
         let name = fixture.text(name);
         let value_type = ValueType::try_from(14).unwrap();
 
-        InputV1::new(name, value_type, false, optional, crate::Display::PLAIN)
+        InputV1::new(name, value_type, crate::InputMode { signer: false, optional }, crate::Display::PLAIN)
     }
 
     #[test]

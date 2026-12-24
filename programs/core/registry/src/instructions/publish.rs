@@ -150,7 +150,7 @@ impl Publish {
         let implementation = fits.implementation();
         require!(*implementation.cluster() == crate::CLUSTER, RegistryError::WrongCluster);
 
-        let tier = implementation.tier().map_err(|_| RegistryError::BadDocument)?;
+        let tier = implementation.tier().map_err(|_| RegistryError::BadDocument)?.code();
         let approval = Approval { approved: self.policy_approves(tier)?, tier };
 
         Ok(Checked::Implementation { fits, approval })

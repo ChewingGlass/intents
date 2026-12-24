@@ -69,7 +69,7 @@ pub use error::SpecError;
 pub use implementation::{
     key_fits_after_tag, kind_name_fits, AccountPosition, AddressSource, Applies, AppliesKind, ComputeNode, Encoding,
     Fits, Implementation, InstructionCount, LandedSource, NameAddress, RecipeKind, RecipeParts, Runs, Segment,
-    ShieldedEntry, ShieldedProtocol, StatedSigners, KEY_BYTES, MAX_DISCRIMINATOR_BYTES, MAX_KIND_NAME_BYTES,
+    ShieldedEntry, ShieldedProtocol, StatedSigners, Tier, KEY_BYTES, MAX_DISCRIMINATOR_BYTES, MAX_KIND_NAME_BYTES,
     MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 #[cfg(not(target_os = "solana"))]
@@ -78,8 +78,8 @@ pub use intent::Intent;
 pub use intents_spec_derive::{document, Entry};
 #[cfg(not(target_os = "solana"))]
 pub use interface::{
-    bound_rank, check_keywords, display_verb, rank_faults, KeywordError, RankFault, RankFinding, RankedInput,
-    MAX_KEYWORD_LEN,
+    bound_rank, check_keywords, display_verb, rank_faults, InputMode, KeywordError, RankFault, RankFinding,
+    RankedInput, MAX_KEYWORD_LEN,
 };
 pub use interface::{check_minor_successor, AmountUnit, CompatError, InputSource, Interface, Rank};
 #[cfg(not(target_os = "solana"))]

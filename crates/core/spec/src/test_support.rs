@@ -5,9 +5,9 @@ use crate::Check;
 
 use crate::wire::{Index, PodU16, Range};
 use crate::{
-    AccountV1, Address, AddressSource, AppliesV1, Encoding, ImplementationDoc, ImplementationInputKindV1, InputV1,
-    InstructionV1, LiteralV1, OutputBindingV1, OutputV1, PostConditionV1, ReadBindingV1, ReadInputV1, RecipeKind, Runs,
-    Segment, SegmentV1, SourcedInputV1, Text, ValueRef,
+    AccountRole, AccountV1, Address, AddressSource, AppliesV1, Encoding, ImplementationDoc, ImplementationInputKindV1,
+    InputV1, InstructionV1, LiteralV1, OutputBindingV1, OutputV1, PostConditionV1, ReadBindingV1, ReadInputV1,
+    RecipeKind, Runs, Segment, SegmentV1, SourcedInputV1, Text, ValueRef,
 };
 
 /// A byte pool that fixtures add text to.
@@ -63,9 +63,13 @@ impl Fixture {
         let name = pool.text(b"system.token.transfer");
         let message = pool.text(b"transfer {i3} lamports from {i0} to {i1}");
         let accounts = vec![
-            AccountV1::new(pool.text(b"from"), true, true, AddressSource::value(input_ref(0))),
-            AccountV1::new(pool.text(b"to"), true, false, AddressSource::value(input_ref(1))),
-            AccountV1::new(pool.text(b"systemProgram"), false, false, AddressSource::static_address(Index::new(0))),
+            AccountV1::new(pool.text(b"from"), AccountRole::WritableSigner, AddressSource::value(input_ref(0))),
+            AccountV1::new(pool.text(b"to"), AccountRole::Writable, AddressSource::value(input_ref(1))),
+            AccountV1::new(
+                pool.text(b"systemProgram"),
+                AccountRole::Readonly,
+                AddressSource::static_address(Index::new(0)),
+            ),
         ];
         let discriminator = pool.text(&[2, 0, 0, 0]);
         let segments = vec![
