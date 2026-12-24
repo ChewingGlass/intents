@@ -24,9 +24,9 @@ use crate::error::RegistryError;
 use crate::state::builder_deployment::check_deployment;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
-use crate::verify::refused;
 use crate::verify::registry::ResolvedRecipe;
 use crate::verify::span::SpanInstruction;
+use crate::verify::{refused, static_recipe};
 
 /// The call of the builder, in the form that a CPI takes.
 struct BuilderCall<'a> {
@@ -56,7 +56,7 @@ impl<'a> ResultAccount<'a> {
     /// runs before the chain borrows the rent payer. `resolve` then checks the address, and a wrong
     /// account fails the instruction with its transfer.
     pub fn top_up(recipe: &Recipe<'_>, table: &'a [AccountView], rent_payer: &AccountView) -> Result<Option<Self>> {
-        let accounts = recipe.implementation().accounts().map_err(|error| refused(error.into()))?;
+        let accounts = recipe.implementation().accounts().map_err(refused)?;
         let Some(position) = accounts.iter().position(AccountV1::result) else {
             return Ok(None);
         };
@@ -107,7 +107,7 @@ pub fn call<'a>(
     program_data: &[AccountView],
 ) -> Result<BuilderResult> {
     let recipe = resolved.recipe();
-    let table_len = recipe.implementation().accounts().map_err(|error| refused(error.into()))?.len();
+    let table_len = recipe.implementation().accounts().map_err(refused)?.len();
     let extra_accounts: Vec<intents_spec::Address> =
         chain.views.get(table_len..).unwrap_or_default().iter().map(|view| spec_address(view.address())).collect();
     let call = builder_call(resolved, chain, &extra_accounts, rent_payer, nested_calls)?;
@@ -195,11 +195,7 @@ fn builder_call<'a>(
     let nested_calls = as_borsh(nested_calls)?;
     let call = recipe.nesting_builder_call(chain, extra_accounts, &nested_calls).map_err(refused)?;
 
-    let data = call.data().try_fold(Vec::new(), |mut data, segment| {
-        data.extend_from_slice(segment.map_err(refused)?.as_slice());
-
-        Ok::<Vec<u8>, anchor_lang::Error>(data)
-    })?;
+    let data = static_recipe::concat(call.data())?;
 
     let called = call
         .accounts()

@@ -103,8 +103,7 @@ impl<'a> NestedCall<'a> {
             intent: step.intent,
             outputs: step.outputs,
         };
-        let implementation = intents_spec::Implementation::parse_published(nested.implementation)
-            .map_err(|error| refused(error.into()))?;
+        let implementation = intents_spec::Implementation::parse_published(nested.implementation).map_err(refused)?;
         let publishers = [publisher(text_accounts, implementation)?];
 
         nested_intent_text(&nested, &PassedAccounts::borrow(text_accounts)?, names, &publishers).map_err(not_rendered)

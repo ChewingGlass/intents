@@ -100,19 +100,13 @@ impl<'a> DirectCalls<'a> {
     /// program signs only as the authority, so that signer signs the transaction itself, as the
     /// external payer of a Vector Migrate does. As a payer, it sits only in a funder slot.
     fn rent_payer(&self, authority: &SpecAddress) -> SpecAddress {
-        let others =
-            span::roles(&self.span).into_iter().filter(|meta| meta.role.signer() && meta.address != *authority);
-        let signers = others.fold(Vec::new(), |mut signers, meta| {
-            if !signers.contains(&meta.address) {
-                signers.push(meta.address);
-            }
+        let roles = span::roles(&self.span);
+        let mut others =
+            roles.iter().filter(|meta| meta.role.signer() && meta.address != *authority).map(|meta| meta.address);
 
-            signers
-        });
-
-        match signers.as_slice() {
-            [signer] => *signer,
-            _ => *authority,
+        match others.next() {
+            Some(signer) if others.all(|other| other == signer) => signer,
+            Some(_) | None => *authority,
         }
     }
 }

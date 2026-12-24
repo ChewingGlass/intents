@@ -191,7 +191,7 @@ impl<A> ChainedInputs<A> {
     /// Where each chained input sits in `intent`, once its stated amount is zero. Each input shares
     /// no byte with another input.
     fn stated_ranges(&self, intent: &[u8]) -> Result<Vec<Range<usize>>> {
-        let parsed = Intent::parse(intent).map_err(|error| refused(error.into()))?;
+        let parsed = Intent::parse(intent).map_err(refused)?;
 
         self.inputs.iter().map(|read| read.stated_range(&parsed)).collect()
     }
@@ -252,9 +252,9 @@ impl<A> ReadInput<A> {
     /// Each maximum that the input sets is of the output's holding, and one of them is an outflow.
     fn check_sink(&self, recipe: &Recipe<'_>, outputs: &[u8]) -> Result<()> {
         let source = &self.landed.output;
-        let inputs = recipe.interface().inputs().map_err(|error| refused(error.into()))?;
+        let inputs = recipe.interface().inputs().map_err(refused)?;
         let input = inputs.get(usize::from(self.input)).ok_or(RegistryError::ChainInputInvalid)?;
-        let value_type = input.value_type().map_err(|error| refused(error.into()))?;
+        let value_type = input.value_type().map_err(refused)?;
         let amount = value_type.base == BaseType::U64 && !value_type.array && !input.optional();
         require!(amount && value_type == source.value_type, RegistryError::ChainInputInvalid);
 

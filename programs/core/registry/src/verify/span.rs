@@ -10,7 +10,7 @@ use intents_engine::{Recipe, ASSOCIATED_TOKEN_PROGRAM};
 use intents_guards::Meta;
 use intents_spec::builder::{IndexedInstruction, IndexedInstructions, PassedAccountIndex};
 use intents_spec::chain::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
-use intents_spec::{Address as SpecAddress, SpecError};
+use intents_spec::Address as SpecAddress;
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
@@ -144,14 +144,13 @@ pub fn check(
 /// instructions need a list, because an endpoint chose them.
 fn check_programs(recipe: &Recipe<'_>, span: &[SpanInstruction<'_>]) -> Result<()> {
     let implementation = recipe.implementation();
-    let spec = |error: SpecError| refused(error.into());
-    let conditions = implementation.implementation_post_conditions().map_err(spec)?;
+    let conditions = implementation.implementation_post_conditions().map_err(refused)?;
     let listed = conditions.iter().filter_map(|condition| {
         condition.decode().map(|check| check.invokes_only()).transpose().map(|list| implementation.resolve(list?))
     });
-    let lists = listed.collect::<core::result::Result<Vec<_>, _>>().map_err(spec)?;
+    let lists = listed.collect::<core::result::Result<Vec<_>, _>>().map_err(refused)?;
 
-    let table = implementation.implementation_addresses().map_err(spec)?;
+    let table = implementation.implementation_addresses().map_err(refused)?;
     let rebuilt = StepBuild::of(recipe)?.rebuilt();
     let allowed = |program: &SpecAddress| match lists.as_slice() {
         [] => rebuilt && (table.contains(program) || ALWAYS_ALLOWED.contains(program)),

@@ -68,16 +68,15 @@ impl<'v> StepVersions<'v> {
     pub fn ids(&self) -> Result<[DocumentIdV1; 2]> {
         let interface = Interface::parse_published(self.interface.as_slice());
         let implementation = Implementation::parse_published(self.implementation.as_slice());
-        let spec = |error: intents_spec::SpecError| refused(error.into());
 
-        Ok([*interface.map_err(spec)?.id(), *implementation.map_err(spec)?.id()])
+        Ok([*interface.map_err(refused)?.id(), *implementation.map_err(refused)?.id()])
     }
 
     /// Where the implementation runs: in `execute`, or as a direct op.
     pub fn runs(&self) -> Result<Runs> {
         let implementation = Implementation::parse_published(self.implementation.as_slice());
 
-        implementation.and_then(|implementation| implementation.runs()).map_err(|error| refused(error.into()))
+        implementation.and_then(|implementation| implementation.runs()).map_err(refused)
     }
 
     /// The recipe of `intent`, once the indexes approve it. It states `builder_stated` to a builder.
@@ -116,7 +115,7 @@ impl<'d> ApprovedRecipe<'d> {
             return Err(RegistryError::WrongRecipeAccount.into());
         }
 
-        let table_len = recipe.implementation().accounts().map_err(|error| refused(error.into()))?.len();
+        let table_len = recipe.implementation().accounts().map_err(refused)?.len();
         let program_recipe = recipe_kind(&recipe)? == RecipeKind::Program;
         let passed = chain.views.len();
         require!(passed == table_len || (program_recipe && passed > table_len), RegistryError::WrongRecipeAccount);

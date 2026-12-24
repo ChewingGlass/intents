@@ -51,7 +51,7 @@ impl PayerAddresses {
 }
 
 fn recipe_kind(recipe: &Recipe<'_>) -> Result<RecipeKind> {
-    recipe.implementation().recipe().map_err(|error| refused(error.into()))
+    recipe.implementation().recipe().map_err(refused)
 }
 
 /// Refuses after `expires_at`, in Unix seconds.
@@ -63,8 +63,8 @@ fn check_unexpired(expires_at: u64) -> Result<()> {
 }
 
 /// The engine's reason goes to the log, and the instruction fails with `RecipeRefused`.
-pub(crate) fn refused(error: EngineError) -> anchor_lang::Error {
-    msg!("intent: {:?}", error);
+pub(crate) fn refused(error: impl Into<EngineError>) -> anchor_lang::Error {
+    msg!("intent: {:?}", error.into());
 
     RegistryError::RecipeRefused.into()
 }

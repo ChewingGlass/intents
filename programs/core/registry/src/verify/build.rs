@@ -91,7 +91,7 @@ impl<'s> BuildSource<'s, '_> {
         let instructions = span::from_indexed(self.supplied, own)?;
         require!(!instructions.is_empty(), RegistryError::WrongInstruction);
 
-        let count = recipe.interface().outputs().map_err(|error| refused(error.into()))?.len();
+        let count = recipe.interface().outputs().map_err(refused)?.len();
         let (outputs, rest) = self.step.outputs.as_chunks::<OUTPUT_LEN>();
         require!(outputs.len() == count && rest.is_empty(), RegistryError::WrongOutputs);
 
