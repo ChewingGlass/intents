@@ -4,6 +4,7 @@ use intents_program_testing::definitions;
 use intents_spec::registry::scope::{Scope, ScopeLock, ScopeOp, SCOPE_SEED};
 use intents_spec::BaseType;
 use registry::instruction as ix;
+use registry::intent_args::AccountSlot;
 use registry::{
     CreateScopeArgs, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeGuardArgs, ScopeLimitArgs, ScopeReplacement,
     ScopeUpdate,
@@ -104,8 +105,8 @@ pub(crate) fn install(setup: &mut Setup, owner: Keypair, scope: Address) -> Resu
 }
 
 pub(crate) fn entry(rule: &str, limits: Vec<ScopeLimitArgs>) -> ScopeEntryArgs {
-    let interface = (!limits.is_empty()).then_some(0);
-    let implementation = (interface.is_some() && rule.starts_with("impl:")).then_some(1);
+    let interface = (!limits.is_empty()).then_some(AccountSlot::new(0));
+    let implementation = (interface.is_some() && rule.starts_with("impl:")).then_some(AccountSlot::new(1));
 
     ScopeEntryArgs { rule: rule.into(), limits, interface, implementation }
 }

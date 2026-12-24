@@ -25,6 +25,7 @@ use pinocchio::account::AccountView;
 
 use crate::builder::accounts::{index_address, index_lists, organization_address, read_index, version_address};
 use crate::builder::refusal::{Refusal, Stop};
+use crate::intent_args::AccountSlot;
 use crate::state::index::InterfaceIndex;
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::state::wire::SemverV1;
@@ -374,7 +375,7 @@ fn finish(
     Ok(compiled)
 }
 
-fn account_position(accounts: &mut Vec<Address>, address: Address) -> core::result::Result<u8, Refusal> {
+fn account_position(accounts: &mut Vec<Address>, address: Address) -> core::result::Result<AccountSlot, Refusal> {
     let position = match accounts.iter().position(|known| *known == address) {
         Some(position) => position,
         None => {
@@ -383,7 +384,7 @@ fn account_position(accounts: &mut Vec<Address>, address: Address) -> core::resu
         }
     };
 
-    u8::try_from(position).map_err(|_| Refusal::BadScopeLimit)
+    u8::try_from(position).map(AccountSlot::new).map_err(|_| Refusal::BadScopeLimit)
 }
 
 fn encode_limit(

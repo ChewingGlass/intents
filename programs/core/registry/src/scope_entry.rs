@@ -12,6 +12,7 @@ use intents_spec::MessageAge;
 use intents_spec::{Implementation, Interface};
 
 use crate::error::RegistryError;
+use crate::intent_args::AccountSlot;
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::state::{spec_address, ProgramHasher, ORGANIZATION_SEED};
 use crate::verify::scope;
@@ -20,8 +21,8 @@ use crate::verify::scope;
 pub struct ScopeEntryArgs {
     pub rule: String,
     pub limits: Vec<ScopeLimitArgs>,
-    pub interface: Option<u8>,
-    pub implementation: Option<u8>,
+    pub interface: Option<AccountSlot>,
+    pub implementation: Option<AccountSlot>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -85,7 +86,7 @@ fn validate_entry(entry: &ScopeEntry, kind: ScopeKind, args: &ScopeEntryArgs, re
         return Ok(());
     }
 
-    let interface = args.interface.and_then(|index| remaining.get(usize::from(index)));
+    let interface = args.interface.and_then(|slot| slot.of(remaining));
     let version = InterfaceVersion::load(*interface.ok_or(RegistryError::InvalidScopeLimit)?)?;
     let interface = Interface::parse_published(version.as_slice()).map_err(|_| RegistryError::InvalidScopeLimit)?;
     let key = match kind {
@@ -114,7 +115,7 @@ fn validate_entry(entry: &ScopeEntry, kind: ScopeKind, args: &ScopeEntryArgs, re
 /// The exact key of the implementation that `args` names, which must implement the major of
 /// `interface`.
 fn implementation_key(args: &ScopeEntryArgs, remaining: &[AccountView], interface: &Interface<'_>) -> Result<[u8; 32]> {
-    let view = args.implementation.and_then(|index| remaining.get(usize::from(index)));
+    let view = args.implementation.and_then(|slot| slot.of(remaining));
     let version = ImplementationVersion::load(*view.ok_or(RegistryError::InvalidScopeLimit)?)?;
     let implementation =
         Implementation::parse_published(version.as_slice()).map_err(|_| RegistryError::InvalidScopeLimit)?;
