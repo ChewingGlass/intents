@@ -14,6 +14,7 @@ use intents_spec::wire::{Checked, IndexSet, Inputs};
 use intents_spec::{Address as SpecAddress, InputV1, MessageAge};
 
 use crate::error::RegistryError;
+use crate::state::index::ReleaseCutoff;
 use crate::state::scope::ScopeAccount;
 use crate::state::{spec_address, ProgramHasher};
 use crate::verify::chained::ChainedMask;
@@ -24,6 +25,7 @@ use crate::verify::chained::ChainedMask;
 pub struct Governing {
     view: AccountView,
     maximum_age: u32,
+    cutoff: ReleaseCutoff,
 }
 
 /// How its scope binds a principal. An own scope binds from the first change that its authority
@@ -47,6 +49,11 @@ impl Governing {
 
     pub fn maximum_age(&self) -> Result<MessageAge> {
         Ok(MessageAge::try_from(self.maximum_age).map_err(|_| RegistryError::InvalidScope)?)
+    }
+
+    /// The scope's minimum version age at the current slot.
+    pub fn cutoff(&self) -> ReleaseCutoff {
+        self.cutoff
     }
 
     /// The scope, which is borrowed until the result drops.
@@ -94,7 +101,8 @@ pub fn binding(principal: &SpecAddress, find: impl Fn(&SpecAddress) -> Option<Ac
 
     let scope = ScopeAccount::load(view)?;
     let guards = scope.guards().map_err(|_| RegistryError::InvalidScope)?.to_vec();
-    let governing = Governing { view, maximum_age: scope.maximum_age.get() };
+    let cutoff = ReleaseCutoff::of(scope.minimum_version_age_slots.get())?;
+    let governing = Governing { view, maximum_age: scope.maximum_age.get(), cutoff };
 
     match (enforcement, guards.is_empty()) {
         (Enforcement::Unenforced, true) => Ok(Binding::Unenforced(governing)),

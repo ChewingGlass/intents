@@ -193,6 +193,20 @@ fn check_direct_accepts_a_direct_transfer() {
     direct.check(&call).unwrap();
 }
 
+#[test]
+fn check_direct_refuses_a_version_younger_than_the_minimum() {
+    let mut direct = Direct::new(direct_transfer());
+    let slots = crate::version_age::aged(&mut direct.setup);
+    let call = direct.call(None);
+    crate::version_age::approve_again(&mut direct.setup);
+
+    let young = direct.check(&call).unwrap_err();
+    assert!(young.is(RegistryError::VersionTooNew), "{young}");
+
+    direct.setup.svm.warp_to_slot(slots.old_enough);
+    direct.check(&call).unwrap();
+}
+
 /// The authority signs every call for the principal, as a Vector address does for its system
 /// wallet.
 #[test]

@@ -70,6 +70,7 @@ struct VersionEntryV1 {
     approved: PodBool,
     removed: PodBool,
     tier: u8,
+    released_slot: PodU64,
 }
 
 /// The registry's config: its admin, whether only the admin creates organizations, and the definition
@@ -133,8 +134,9 @@ const _: () = {
     assert!(core::mem::offset_of!(VersionIndexV1, head) == 163);
     assert!(core::mem::offset_of!(VersionIndexV1, version_count) == 169);
     assert!(core::mem::offset_of!(VersionIndexV1, paused) == 214);
-    assert!(size_of::<VersionEntryV1>() == 17);
+    assert!(size_of::<VersionEntryV1>() == 25);
     assert!(core::mem::offset_of!(VersionEntryV1, tier) == 16);
+    assert!(core::mem::offset_of!(VersionEntryV1, released_slot) == 17);
 };
 
 /// An index: the fixed part, the entries in version order, the approvals, and any builder pins.
@@ -161,6 +163,9 @@ pub struct VersionEntry {
     pub approved: bool,
     pub removed: bool,
     pub tier: u8,
+    /// The slot from which the version's age counts: its publish, its approval, or the head move
+    /// that released it, whichever came last.
+    pub released_slot: u64,
 }
 
 impl From<&VersionEntryV1> for VersionEntry {
@@ -171,6 +176,7 @@ impl From<&VersionEntryV1> for VersionEntry {
             approved: entry.approved.get(),
             removed: entry.removed.get(),
             tier: entry.tier,
+            released_slot: entry.released_slot.get(),
         }
     }
 }

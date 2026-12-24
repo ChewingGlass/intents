@@ -8,7 +8,7 @@ use intents_spec::registry::scope::{
     Enforcement, Scope, ScopeDefaults, ScopeDefaultsHeader, ScopeEntry, ScopeGuardsV2, ScopeHeader, ScopeLock,
     SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DISCRIMINATOR, SCOPE_VERSION,
 };
-use intents_spec::wire::{Checked, PodU16, PodU32, Reserved};
+use intents_spec::wire::{Checked, PodU16, PodU32, PodU64, Reserved};
 use intents_spec::{Address as SpecAddress, SpecError};
 
 use crate::error::RegistryError;
@@ -51,7 +51,7 @@ impl SpecHeader<ScopeHeader> {
     }
 }
 
-/// A scope that follows no scope, names no guard, and has no loosening delay.
+/// A scope that follows no scope, names no guard, and has no loosening delay or minimum version age.
 pub fn new_scope(
     creator: SpecAddress,
     index: u16,
@@ -72,6 +72,7 @@ pub fn new_scope(
         reserved: Reserved::ZERO,
         follows: Default::default(),
         guards: ScopeGuardsV2::NONE,
+        minimum_version_age_slots: PodU64::new(0),
     }
 }
 

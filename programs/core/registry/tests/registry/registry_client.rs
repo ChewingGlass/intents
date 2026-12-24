@@ -152,6 +152,12 @@ fn builds_the_instructions_that_anchor_builds() {
         anchor_change.set_deprecation(true, Some(implementation_index), 1_800_000_000),
     );
     assert_same(change.set_deprecation(None), anchor_change.set_deprecation(false, None, 0));
+    let scope = crate::vector::own_scope::address(&authority);
+    let minimum = registry_client::set_minimum_version_age(&spec_address(&scope), &spec_address(&authority), 500);
+    assert_same(
+        minimum.unwrap(),
+        crate::execute::own_scope_update(&authority, registry::ScopeUpdate::SetMinimumVersionAge(500), &[]),
+    );
     assert_same(
         registry_client::set_organization_authority(
             &spec_address(&organization),
@@ -192,6 +198,7 @@ fn reads_the_accounts_that_the_registry_writes() {
     let version = SemverV1 { major: PodU16::new(1), minor: PodU16::new(0), patch: PodU16::new(3) };
     let entry = IndexView::parse(&implementation).unwrap().entry(&version).unwrap();
     assert!(entry.approved && !entry.removed);
+    assert!(entry.released_slot >= entry.publish_slot);
 
     let version_account = read(&accounts.implementation_version);
     assert_eq!(version_account.get(..8), Some(&registry_client::IMPLEMENTATION_DISCRIMINATOR[..]));

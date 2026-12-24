@@ -10,6 +10,7 @@ use intents_spec::{Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
 use crate::instructions::StepCore;
+use crate::state::index::ReleaseCutoff;
 use crate::state::spec_address;
 use crate::verify::chained::ChainedMask;
 use crate::verify::nested::StepAccounts;
@@ -66,14 +67,15 @@ impl<'a> LoadedStep<'a> {
         Ok(Self { versions: StepVersions::load(fixed.each_ref())?, accounts, chain })
     }
 
-    /// The step's approved recipe. A read fails, and so does an implementation that does not run
-    /// as `runs` says.
+    /// The step's approved recipe under `cutoff`. A read fails, and so does an implementation that
+    /// does not run as `runs` says.
     pub fn recipe<'d>(
         &'d self,
         step: &'d StepCore<'d>,
         payers: Payers<'d>,
         runs: Runs,
         unmeasured: ChainedMask,
+        cutoff: ReleaseCutoff,
     ) -> Result<ApprovedRecipe<'d>> {
         match (runs, self.versions.runs()?) {
             (Runs::Execute, Runs::Execute) | (Runs::Direct, Runs::Direct) => Ok(()),
@@ -81,7 +83,7 @@ impl<'a> LoadedStep<'a> {
             (Runs::Direct, Runs::Execute) => Err(RegistryError::NotDirect),
         }?;
 
-        let approved = self.versions.recipe(step.intent, payers, step.builder_stated, unmeasured)?;
+        let approved = self.versions.recipe(step.intent, payers, step.builder_stated, unmeasured, cutoff)?;
         require!(!approved.recipe().interface().is_read(), RegistryError::WrongRecipeKind);
 
         Ok(approved)

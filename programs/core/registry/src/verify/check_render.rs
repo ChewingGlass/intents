@@ -15,6 +15,7 @@ use intents_spec::{Address as SpecAddress, Runs};
 use crate::error::RegistryError;
 use crate::instructions::{BundleForm, CheckRenderArgs, ExecuteArgs, StepArgs};
 use crate::intent_args::LabelHints;
+use crate::state::index::ReleaseCutoff;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::build::StepBuild;
@@ -45,6 +46,7 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
         passed,
         lookup: &lookup,
         scope: &scope,
+        cutoff: governing.cutoff(),
         principal: &principal,
         labels: execute.labels.as_ref(),
     };
@@ -101,6 +103,7 @@ struct RenderedBundle<'b> {
     passed: &'b [AccountView],
     lookup: &'b Lookup<'b>,
     scope: &'b ScopeAccount,
+    cutoff: ReleaseCutoff,
     principal: &'b SpecAddress,
     labels: Option<&'b LabelHints<'b>>,
 }
@@ -119,7 +122,7 @@ impl RenderedBundle<'_> {
         let loaded = LoadedStep::load(&passed, &core)?;
         let payers = self.lookup.payers();
         let unmeasured = ChainedMask::of(step)?;
-        let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, unmeasured)?;
+        let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, unmeasured, self.cutoff)?;
         let resolved = approved.resolve(&PassedAccounts::borrow(loaded.chain)?)?;
         let recipe = resolved.recipe();
         StepBuild::of(recipe)?;
@@ -133,7 +136,7 @@ impl RenderedBundle<'_> {
         landed.add(read_outputs.map(increase).collect::<Result<_>>()?);
 
         let nested = &loaded.accounts.nested;
-        nested::check(recipe, step.outputs, nested, NestedRules::Rendered(self.scope))?;
+        nested::check(recipe, step.outputs, nested, NestedRules::Rendered(self.scope), self.cutoff)?;
 
         let part = StepPart {
             resolved: &resolved,

@@ -7,7 +7,7 @@ use super::VersionArgs;
 use crate::error::RegistryError;
 use crate::state::index::{self, ImplementationIndex, Index, InterfaceIndex};
 use crate::state::organization::OrganizationV1;
-use crate::state::wire::PodBool;
+use crate::state::wire::{PodBool, PodU64};
 
 /// `organization` is the interface's, which resolves an approve authority of `Address::default()`.
 #[derive(Accounts)]
@@ -39,6 +39,7 @@ pub fn approve(ctx: &mut Context<Approve>, args: VersionArgs) -> Result<()> {
     let entry = index::live_entry_mut(implementation_index, &args.semver())?;
     require!(!entry.approved.get(), RegistryError::AlreadyApproved);
     entry.approved = PodBool::from(true);
+    entry.released_slot = PodU64::from(Clock::get()?.slot);
 
     Ok(())
 }

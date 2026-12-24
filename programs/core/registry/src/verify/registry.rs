@@ -1,5 +1,6 @@
-//! The registry part of a check: the indexes name the documents, neither
-//! is paused, and the implementation version is approved. No intent can waive the approval.
+//! The registry part of a check: the indexes name the documents, neither is paused, the
+//! implementation version is approved, and both versions are old enough for the governing scope.
+//! No intent can waive the approval.
 //! [`check_passed_indexes`] also checks the kinds of the indexes and the interface of the
 //! implementation index. Every intent that a check uses passes its two indexes here: its own, and
 //! its nested call's. So one paused flag stops both.
@@ -19,7 +20,7 @@ use intents_spec::wire::DocumentIdV1;
 use intents_spec::{Address as SpecAddress, Implementation, Interface, RecipeKind, Runs};
 
 use crate::error::RegistryError;
-use crate::state::index::{ImplementationIndex, Index, InterfaceIndex};
+use crate::state::index::{ImplementationIndex, Index, InterfaceIndex, ReleaseCutoff};
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::state::{compare_versions, spec_address, stored_version};
 use crate::verify::chain::PassedAccounts;
@@ -79,14 +80,15 @@ impl<'v> StepVersions<'v> {
         implementation.and_then(|implementation| implementation.runs()).map_err(refused)
     }
 
-    /// The recipe of `intent`, once the indexes approve it. It states `builder_stated` to a builder.
-    /// `unmeasured` marks each input whose amount is not known yet.
+    /// The recipe of `intent`, once the indexes approve it under `cutoff`. It states `builder_stated`
+    /// to a builder. `unmeasured` marks each input whose amount is not known yet.
     pub fn recipe<'d>(
         &'d self,
         intent: &'d [u8],
         payers: Payers<'d>,
         builder_stated: &[u8],
         unmeasured: ChainedMask,
+        cutoff: ReleaseCutoff,
     ) -> Result<ApprovedRecipe<'d>> {
         let interface = self.interface.as_slice();
         let implementation = self.implementation.as_slice();
@@ -96,7 +98,7 @@ impl<'v> StepVersions<'v> {
         recipe.state_to_builder(builder_stated).map_err(refused)?;
 
         let [interface_index, implementation_index] = self.indexes;
-        let pin = check_passed_indexes(interface_index, implementation_index, DocumentIds::of(&recipe))?;
+        let pin = check_passed_indexes(interface_index, implementation_index, DocumentIds::of(&recipe), cutoff)?;
 
         Ok(ApprovedRecipe { recipe, pin })
     }
@@ -174,12 +176,14 @@ impl<'d> DocumentIds<'d> {
     }
 }
 
-/// The documents that `ids` names are approved and not paused, and the interface version is the one
-/// that the implementation's range resolves to. Returns the builder pin of the implementation version.
+/// The documents that `ids` names are approved, not paused, and old enough for `cutoff`, and the
+/// interface version is the one that the implementation's range resolves to under `cutoff`.
+/// Returns the builder pin of the implementation version.
 fn check_passed_indexes(
     interface_index: &AccountView,
     implementation_index: &AccountView,
     ids: DocumentIds<'_>,
+    cutoff: ReleaseCutoff,
 ) -> Result<Option<BuilderPin>> {
     let interface_index = InterfaceIndex::load(*interface_index)?;
     let implementation_index = ImplementationIndex::load(*implementation_index)?;
@@ -193,18 +197,16 @@ fn check_passed_indexes(
     require_names(&implementation, implementation_id)?;
     require!(!interface.header.paused.get() && !implementation.header.paused.get(), RegistryError::DefinitionPaused);
 
-    let version_approved =
-        implementation.entry(&stored_version(&implementation_id.version)).is_some_and(|entry| entry.approved.get());
-    require!(version_approved && interface.approves(implementation_index.address()), RegistryError::NotApproved);
+    let entry = implementation.entry(&stored_version(&implementation_id.version));
+    let approved = entry.filter(|entry| entry.approved.get() && interface.approves(implementation_index.address()));
+    let approved = approved.ok_or(RegistryError::NotApproved)?;
+    require!(cutoff.admits(approved.released_slot.get()), RegistryError::VersionTooNew);
 
     // The text names the implementation version but not the interface version. So the interface
     // version must follow from the implementation and the index, or one text could name either.
-    let resolved = interface.resolve_caret(&stored_version(&ids.implements.version));
+    let resolved = interface.resolve_caret(&stored_version(&ids.implements.version), cutoff)?;
     let named = stored_version(&ids.interface.version);
-    require!(
-        resolved.is_some_and(|entry| compare_versions(&entry.version, &named).is_eq()),
-        RegistryError::InterfaceNotResolved
-    );
+    require!(compare_versions(&resolved.version, &named).is_eq(), RegistryError::InterfaceNotResolved);
 
     Ok(implementation.builder_pin(&stored_version(&implementation_id.version)))
 }

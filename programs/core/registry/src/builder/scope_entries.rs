@@ -26,7 +26,7 @@ use pinocchio::account::AccountView;
 use crate::builder::accounts::{index_address, index_lists, organization_address, read_index, version_address};
 use crate::builder::refusal::{Refusal, Stop};
 use crate::intent_args::AccountSlot;
-use crate::state::index::InterfaceIndex;
+use crate::state::index::{InterfaceIndex, ReleaseCutoff};
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::state::wire::SemverV1;
 use crate::state::{semver, stored_version};
@@ -224,7 +224,7 @@ fn implements(view: &AccountView) -> core::result::Result<intents_spec::wire::Do
 fn interface_version(build: &mut Build<'_>, limited: &LimitedEntry<'_>) -> core::result::Result<Address, Stop> {
     let index: InterfaceIndex = read_index(limited.interface_index).ok_or(Refusal::NoDocument)?;
     let index = index_lists(&index)?;
-    let released = index.resolve_caret(&limited.lowest).ok_or(Refusal::VersionNotLive)?;
+    let released = index.resolve_caret(&limited.lowest, ReleaseCutoff::NONE).map_err(|_| Refusal::VersionNotLive)?;
 
     version_address(
         build,

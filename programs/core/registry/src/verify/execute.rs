@@ -26,6 +26,7 @@ use pinocchio::instruction::{InstructionAccount, InstructionView};
 
 use crate::error::RegistryError;
 use crate::instructions::{Execute, ExecuteArgs, StepArgs};
+use crate::state::index::ReleaseCutoff;
 use crate::state::spec_address;
 use crate::verify::build::{BuildSource, Built, StepBuild};
 use crate::verify::chain::PassedAccounts;
@@ -67,9 +68,11 @@ pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs
 }
 
 /// The declared principal, once the bundle holds as `execute` requires. It is `None` when the fee
-/// payer signs the transaction itself: no scope or guard binds it, and it pays no relay fee.
+/// payer signs the transaction itself: no scope or guard binds it, and it pays no relay fee. The
+/// minimum version age of its scope resolves the interface of each step.
 struct Bundle {
     principal: Option<Principal>,
+    cutoff: ReleaseCutoff,
 }
 
 /// The declared principal, which signs and is not the fee payer. `hooks` is set when its binding is
@@ -97,7 +100,7 @@ impl Bundle {
             require!(relay_fee.is_none(), RegistryError::RelayFeeInvalid);
             require!(args.guards.is_empty(), RegistryError::WrongGuardAccounts);
 
-            return Ok(Self { principal: None });
+            return Ok(Self { principal: None, cutoff: ReleaseCutoff::NONE });
         };
 
         let view = slot.of(lookup.remaining).copied().ok_or(RegistryError::WrongStepAccounts)?;
@@ -116,7 +119,9 @@ impl Bundle {
             }
         };
 
-        Ok(Self { principal: Some(Principal { signer, binding, hooks, relay_fee }) })
+        let cutoff = binding.enforced().map_or(ReleaseCutoff::NONE, |governing| governing.cutoff());
+
+        Ok(Self { principal: Some(Principal { signer, binding, hooks, relay_fee }), cutoff })
     }
 
     fn hooks(&self) -> Option<&GuardHooks> {
@@ -140,6 +145,8 @@ impl Bundle {
         self.principal.as_ref().filter(|principal| spec_address(principal.signer.address()) == *address)
     }
 
+    /// The step's versions passed the declared principal's minimum version age, so another
+    /// principal's scope must not ask for a longer one.
     fn check_scope(&self, scoped: &ScopedStep<'_, '_>, input: &SpecAddress, lookup: &Lookup<'_>) -> Result<()> {
         let enforced = match self.declared(input) {
             Some(principal) => principal.binding.enforced(),
@@ -150,7 +157,10 @@ impl Bundle {
             },
         };
 
-        enforced.map_or(Ok(()), |governing| governing.allows(scoped.resolved.recipe(), scoped.chained))
+        let Some(governing) = enforced else { return Ok(()) };
+        require!(self.cutoff.covers(governing.cutoff()), RegistryError::VersionTooNew);
+
+        governing.allows(scoped.resolved.recipe(), scoped.chained)
     }
 
     fn pay_relay_fee(&self, fee_payer: &AccountView) -> Result<()> {
@@ -241,7 +251,7 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
     let passed = lookup.step_accounts(step.accounts)?;
     let loaded = LoadedStep::load(&passed, &core)?;
     let payers = lookup.payers();
-    let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, ChainedMask::NONE)?;
+    let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, ChainedMask::NONE, bundle.cutoff)?;
 
     let result_account = ResultAccount::top_up(approved.recipe(), loaded.chain, &lookup.rent_payer)?;
     let chain = PassedAccounts::borrow_except(loaded.chain, result_account.map(|account| account.position))?;
@@ -260,7 +270,7 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
         StepBuild::Program => source.call_builder(&resolved, RentPayer { view: &lookup.rent_payer, result_account })?,
         StepBuild::Supplied => source.supplied(recipe, loaded.accounts.own)?,
     };
-    nested::check(recipe, step.outputs, &loaded.accounts.nested, NestedRules::Executed)?;
+    nested::check(recipe, step.outputs, &loaded.accounts.nested, NestedRules::Executed, bundle.cutoff)?;
 
     let topped_up = result_account.map_or(0, |account| account.topped_up);
     let rent_cap = step.rent_cap.checked_sub(topped_up).ok_or(RegistryError::RentCapExceeded)?;

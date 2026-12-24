@@ -112,6 +112,23 @@ fn a_widening_applies_only_when_it_runs_again_after_the_delay() {
 }
 
 #[test]
+fn a_lower_minimum_version_age_waits_and_a_higher_one_applies_at_once() {
+    let mut delayed = Delayed::new().unwrap();
+    let minimum = |delayed: &Delayed| delayed.header().unwrap().minimum_version_age_slots.get();
+    delayed.change(ScopeUpdate::SetMinimumVersionAge(500)).unwrap();
+    assert_eq!(minimum(&delayed), 500);
+    assert!(!delayed.pending());
+
+    delayed.change(ScopeUpdate::SetMinimumVersionAge(100)).unwrap();
+    assert!(delayed.pending());
+    assert_eq!(minimum(&delayed), 500);
+
+    delayed.advance(DELAY_SECONDS);
+    delayed.change(ScopeUpdate::SetMinimumVersionAge(100)).unwrap();
+    assert_eq!(minimum(&delayed), 100);
+}
+
+#[test]
 fn the_authority_cancels_a_pending_loosening() {
     let mut delayed = Delayed::new().unwrap();
     delayed.change(ScopeUpdate::SetMaximumAge(600)).unwrap();

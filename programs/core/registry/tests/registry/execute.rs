@@ -464,26 +464,44 @@ fn a_static_step_refuses_supplied_instructions() {
 
 /// The narrow that the scope's authority signs with no change, which makes the scope bind.
 pub fn enforce(svm: &mut LiteSVM, authority: &Keypair) -> Result<(), Failure> {
-    let narrow = anchor_lang::solana_program::instruction::Instruction {
-        program_id: registry::ID,
-        accounts: vec![
-            anchor_lang::solana_program::instruction::AccountMeta::new(own_scope::address(&authority.pubkey()), false),
-            anchor_lang::solana_program::instruction::AccountMeta::new(authority.pubkey(), true),
-            anchor_lang::solana_program::instruction::AccountMeta::new_readonly(system_program(), false),
-            anchor_lang::solana_program::instruction::AccountMeta::new(
-                own_scope::pending(&own_scope::address(&authority.pubkey())),
-                false,
-            ),
-        ],
-        data: anchor_lang::InstructionData::data(&registry::instruction::UpdateScope {
-            update: registry::ScopeUpdate::Narrow(registry::NarrowScopeArgs {
-                remove: Vec::new(),
-                replace: Vec::new(),
-            }),
-        }),
-    };
+    let narrow = registry::ScopeUpdate::Narrow(registry::NarrowScopeArgs { remove: Vec::new(), replace: Vec::new() });
 
-    crate::svm::send(svm, &[narrow], &[authority]).map(drop)
+    change_own_scope(svm, authority, narrow, &[])
+}
+
+/// Sends `update` to the own scope of `authority`, with `remaining` as its readonly remaining accounts.
+pub fn change_own_scope(
+    svm: &mut LiteSVM,
+    authority: &Keypair,
+    update: registry::ScopeUpdate,
+    remaining: &[Address],
+) -> Result<(), Failure> {
+    let update = own_scope_update(&authority.pubkey(), update, remaining);
+
+    crate::svm::send(svm, &[update], &[authority]).map(drop)
+}
+
+pub fn own_scope_update(
+    authority: &Address,
+    update: registry::ScopeUpdate,
+    remaining: &[Address],
+) -> anchor_lang::solana_program::instruction::Instruction {
+    use anchor_lang::solana_program::instruction::AccountMeta as Meta;
+
+    let scope = own_scope::address(authority);
+    let accounts = [
+        Meta::new(scope, false),
+        Meta::new(*authority, true),
+        Meta::new_readonly(system_program(), false),
+        Meta::new(own_scope::pending(&scope), false),
+    ];
+    let remaining = remaining.iter().map(|address| Meta::new_readonly(*address, false));
+
+    anchor_lang::solana_program::instruction::Instruction {
+        program_id: registry::ID,
+        accounts: accounts.into_iter().chain(remaining).collect(),
+        data: anchor_lang::InstructionData::data(&registry::instruction::UpdateScope { update }),
+    }
 }
 
 /// A scope that a stranger creates binds nothing. Once its authority signs a change, it binds, and

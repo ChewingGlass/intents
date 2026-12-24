@@ -18,6 +18,7 @@ use intents_spec::{AccountRole, Address as SpecAddress, Runs};
 use crate::error::RegistryError;
 use crate::instructions::{CheckDirectArgs, StepCore};
 use crate::intent_args::LabelHints;
+use crate::state::index::ReleaseCutoff;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::build::{BuildSource, StepBuild};
@@ -53,6 +54,7 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
         passed,
         step: &direct.step,
         scope: &scope,
+        cutoff: governing.cutoff(),
         principal,
         authority,
         rent_payer: calls.rent_payer(&authority),
@@ -131,6 +133,7 @@ struct DirectOp<'o> {
     passed: &'o [AccountView],
     step: &'o StepCore<'o>,
     scope: &'o ScopeAccount,
+    cutoff: ReleaseCutoff,
     principal: SpecAddress,
     authority: SpecAddress,
     /// The authority, or the one other key that signs the calls.
@@ -147,7 +150,7 @@ impl DirectOp<'_> {
         let passed = step_accounts(self.passed, self.step.accounts)?;
         let loaded = LoadedStep::load(&passed, self.step)?;
         let payers = PayerAddresses { fee: self.authority, rent: self.rent_payer };
-        let approved = loaded.recipe(self.step, payers.borrow(), Runs::Direct, ChainedMask::NONE)?;
+        let approved = loaded.recipe(self.step, payers.borrow(), Runs::Direct, ChainedMask::NONE, self.cutoff)?;
         let chain = PassedAccounts::borrow(loaded.chain)?;
         let resolved = approved.resolve(&chain)?;
 
@@ -162,7 +165,7 @@ impl DirectOp<'_> {
         drop(chain);
 
         let nested = &loaded.accounts.nested;
-        nested::check(resolved.recipe(), self.step.outputs, nested, NestedRules::Rendered(self.scope))?;
+        nested::check(resolved.recipe(), self.step.outputs, nested, NestedRules::Rendered(self.scope), self.cutoff)?;
 
         let part = StepPart {
             resolved: &resolved,

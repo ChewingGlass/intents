@@ -19,7 +19,9 @@ pub use instructions::{
     set_organization_authority, write_buffer, Approval, ConfigChange, IndexChange, Publication,
 };
 pub use labels::{add_labels, labels_address, remove_labels, LabelEntry};
-pub use scope_defaults::{create_own_scope, own_scope_address, scope_defaults_address, set_scope_defaults};
+pub use scope_defaults::{
+    create_own_scope, own_scope_address, scope_defaults_address, set_minimum_version_age, set_scope_defaults,
+};
 pub use state::{
     ConfigView, Deprecation, IndexView, OrganizationView, VersionEntry, CIRCUIT_DISCRIMINATOR, CONFIG_DISCRIMINATOR,
     IMPLEMENTATION_DISCRIMINATOR, INDEX_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR,

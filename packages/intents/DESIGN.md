@@ -2018,7 +2018,7 @@ authority sets them. This is a Critical change under SDLC §2.
 | Field | Place | Meaning |
 | :-- | :-- | :-- |
 | `released_slot: PodU64` | `VersionEntryV1`, after `tier`. An entry is 25 bytes. | The slot from which the version's age counts |
-| `minimum_version_age_slots: PodU32` | `ScopeHeader`, after `guards`. The header is 376 bytes, and `SCOPE_VERSION` is 3. | The minimum age in slots. Zero is no minimum. |
+| `minimum_version_age_slots: PodU64` | `ScopeHeader`, after `guards`. The header is 380 bytes, so the entries start at byte 392, a multiple of 8. `SCOPE_VERSION` is 3. | The minimum age in slots. Zero is no minimum. |
 | `ScopeOp::InLabelBook` | Limit operator 5 | The input's address is in the principal's own label book |
 
 Three instructions write `released_slot`, each with the current slot:
@@ -2041,7 +2041,7 @@ states or that the registry records. A client converts a wait to slots at 400 ms
 about that long or longer today, so the wallet waits about the time that it asked for, or longer.
 
 **Setting it.** A new scope and an own scope start at zero. The scope defaults hold no minimum, so
-each wallet opts in itself. `update_scope` takes `SetMinimumVersionAge(u32)`, the last variant, tag
+each wallet opts in itself. `update_scope` takes `SetMinimumVersionAge(u64)`, the last variant, tag
 9. A higher minimum tightens and applies at once. A lower minimum loosens: it waits for the
 loosening delay, and `narrowOnly` and `frozen` refuse it. Every update enforces its scope, so an
 unenforced scope holds zero, and `execute` and the text checks read the same minimum. The governing
@@ -2054,11 +2054,12 @@ minimum. A zero minimum gives no cutoff, and the registry reads no clock for it.
    `check_render_v1` and `check_direct_v1`. The implementation version must be released at or before
    the cutoff, or the step fails with `VersionTooNew`.
 2. The interface version must be the one that the caret range resolves to under the cutoff.
-3. In `execute`, the enforced scope of each other principal of a step checks the step too. The later
-   release slot of the step's two versions must be at or before that scope's cutoff.
+3. In `execute`, the declared principal's minimum checks every step. The enforced scope of another
+   principal of a step must not have a longer minimum, or the step fails with `VersionTooNew`. So a
+   wallet with a minimum signs as the declared principal.
 4. A step that calls a builder reads the slot of the builder's last deploy from its program data.
-   The step fails with `BuilderTooNew` when that slot is after the strictest cutoff of the step. A
-   pinned builder's deploy is the pin's slot. The registry is exempt as the builder of its own
+   The step fails with `BuilderTooNew` when that slot is after the cutoff. A pinned builder's deploy
+   is the pin's slot. The registry is exempt as the builder of its own
    administration, because its own code runs the check.
 5. No step names a circuit, so no check reads a circuit's release slot.
 

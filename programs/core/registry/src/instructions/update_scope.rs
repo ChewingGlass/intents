@@ -11,7 +11,7 @@ use anchor_lang::prelude::*;
 use anchor_lang::{wincode, AccountClose, BORSH_CONFIG};
 use bytemuck::bytes_of;
 use intents_spec::registry::scope::{GuardTarget, ScopeEntry, ScopeHeader, ScopeLock};
-use intents_spec::wire::{Checked, PodU16};
+use intents_spec::wire::{Checked, PodU16, PodU64};
 
 use crate::error::RegistryError;
 use crate::scope_entry::{compile_entries, compile_entry, limits, maximum_age, ScopeEntryArgs};
@@ -59,6 +59,8 @@ pub enum ScopeUpdate {
     SetAuthority(Address),
     /// In hours.
     SetLoosenDelay(u16),
+    /// In slots.
+    SetMinimumVersionAge(u64),
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -136,7 +138,8 @@ impl ScopeUpdate {
             | Self::SetMaximumAge(_)
             | Self::RemoveGuard(_)
             | Self::SetFollows(None)
-            | Self::SetLoosenDelay(_) => (),
+            | Self::SetLoosenDelay(_)
+            | Self::SetMinimumVersionAge(_) => (),
         }
 
         Ok(())
@@ -192,6 +195,11 @@ impl ScopeUpdate {
                 let effect = Effect::loosens_if(*hours < header.loosen_delay_hours.get());
 
                 keep_entries(ScopeHeader { loosen_delay_hours: PodU16::new(*hours), ..header }, effect)
+            }
+            Self::SetMinimumVersionAge(slots) => {
+                let effect = Effect::loosens_if(*slots < header.minimum_version_age_slots.get());
+
+                keep_entries(ScopeHeader { minimum_version_age_slots: PodU64::new(*slots), ..header }, effect)
             }
         })
     }
@@ -328,7 +336,8 @@ pub fn update_scope(ctx: &mut Context<UpdateScope>, update: ScopeUpdate) -> Resu
         | ScopeUpdate::RemoveGuard(_)
         | ScopeUpdate::SetFollows(_)
         | ScopeUpdate::SetLock(_)
-        | ScopeUpdate::SetAuthority(_) => Ok(()),
+        | ScopeUpdate::SetAuthority(_)
+        | ScopeUpdate::SetMinimumVersionAge(_) => Ok(()),
     }
 }
 

@@ -17,6 +17,7 @@ use intents_spec::{Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
 use crate::instructions::StepCore;
+use crate::state::index::ReleaseCutoff;
 use crate::state::scope::ScopeAccount;
 use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
@@ -71,14 +72,14 @@ impl<'a> NestedCall<'a> {
         Ok(Self { data, stored, versions: StepVersions::load(documents.each_ref())? })
     }
 
-    /// Fails unless the documents are approved and the intent is one that `execute` can run with
-    /// no supplied instructions.
+    /// Fails unless the documents are approved under `cutoff` and the intent is one that `execute`
+    /// can run with no supplied instructions.
     #[inline(never)]
-    fn check(&self, rules: NestedRules<'_>) -> Result<()> {
+    fn check(&self, rules: NestedRules<'_>, cutoff: ReleaseCutoff) -> Result<()> {
         let nobody = SpecAddress::default();
         let step = self.stored.step();
         let payers = Payers { fee: &nobody, rent: &nobody };
-        let approved = self.versions.recipe(step.intent, payers, step.builder_stated, ChainedMask::NONE)?;
+        let approved = self.versions.recipe(step.intent, payers, step.builder_stated, ChainedMask::NONE, cutoff)?;
         let recipe = approved.recipe();
 
         let runs = self.versions.runs()? == Runs::Execute && !recipe.interface().is_read();
@@ -112,8 +113,14 @@ impl<'a> NestedCall<'a> {
 
 /// Fails unless `nested` holds the calls that the recipe names. The recipe names one call by its
 /// stated intent, or each call by its hash in the intent outputs. The calls keep the order of the
-/// hashes. Only `execute` runs with a hash that no call has.
-pub fn check(recipe: &Recipe<'_>, outputs: &[u8], nested: &[NestedCall<'_>], rules: NestedRules<'_>) -> Result<()> {
+/// hashes. Only `execute` runs with a hash that no call has. `cutoff` is the outer step's.
+pub fn check(
+    recipe: &Recipe<'_>,
+    outputs: &[u8],
+    nested: &[NestedCall<'_>],
+    rules: NestedRules<'_>,
+    cutoff: ReleaseCutoff,
+) -> Result<()> {
     let stated = recipe.stated_intent().map_err(refused)?;
     let hashes = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;
 
@@ -136,7 +143,7 @@ pub fn check(recipe: &Recipe<'_>, outputs: &[u8], nested: &[NestedCall<'_>], rul
     let may_skip = stated.is_none() && matches!(rules, NestedRules::Executed);
     require!(may_skip || hashes.is_empty() || hashes.len() == nested.len(), RegistryError::UncheckedOutput);
 
-    nested.iter().try_for_each(|call| call.check(rules))
+    nested.iter().try_for_each(|call| call.check(rules, cutoff))
 }
 
 /// The nested texts of `nested`, joined, or `None` for a step with no nested call.
