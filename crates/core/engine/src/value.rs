@@ -116,12 +116,8 @@ impl<'r, C: Chain> Context<'r, C> {
     }
 
     pub(crate) fn address(&self, value: ValueRef) -> Result<&'r Address, EngineError> {
-        self.address_of(value.address_ref().ok_or(EngineError::BadEncoding)?)
-    }
-
-    pub(crate) fn address_of(&self, value: AddressRef) -> Result<&'r Address, EngineError> {
-        match value {
-            AddressRef::Input(input) => self.input_address(input.into()),
+        match value.address_ref().ok_or(EngineError::BadEncoding)? {
+            AddressRef::Input(_) => self.input_address(value),
             AddressRef::Payer(PayerRole::Fee) => Ok(self.documents.payers.fee),
             AddressRef::Payer(PayerRole::Rent) => Ok(self.documents.payers.rent),
             AddressRef::Account(account) => self.addresses.get(account).ok_or(EngineError::Unresolved { account }),

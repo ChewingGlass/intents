@@ -110,7 +110,7 @@ impl<'r, C: Chain> Context<'r, C> {
 
                 scalar(literal.value_type()?, self.documents.implementation.text(literal.bytes)?)
             }
-            ComputeSource::Key(key) => self.address_of(key).map(|address| Computed::Key(*address)),
+            ComputeSource::Key(_) => self.address(value).map(|address| Computed::Key(*address)),
         }
     }
 

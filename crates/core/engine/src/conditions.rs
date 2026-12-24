@@ -156,7 +156,9 @@ impl<C: Chain> Context<'_, C> {
     /// A postcondition names an address by an input, an output, a payer, an account, or an entry of
     /// the address table of the document that states it.
     pub(crate) fn condition_address(&self, value: ValueRef) -> Result<Address, EngineError> {
-        self.address_of(value.address_ref().ok_or(EngineError::BadCondition)?).copied()
+        value.address_ref().ok_or(EngineError::BadCondition)?;
+
+        self.address(value).copied()
     }
 
     /// An unsigned integer input, output, or literal of the document that states the check.
