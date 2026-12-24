@@ -81,6 +81,7 @@ pub fn supplied_step(setup: &Transfer, published: &Published, text: &str, built:
         rent_cap: u64::MAX,
         supplied: true,
         message_accounts: Vec::new(),
+        program_data: Vec::new(),
     }
 }
 

@@ -9,6 +9,7 @@ use intents_spec::{Address as SpecAddress, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::instructions::StepCore;
+use crate::state::index::ReleaseCutoff;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::program_recipe::{self, RentPayer};
@@ -53,12 +54,14 @@ impl StepBuild {
 }
 
 /// What a step's build reads besides the recipe. `supplied` holds the instructions of a remote or a
-/// shielded step, and `program_data` approves a builder's pin.
+/// shielded step. `program_data` shows that a builder's deployment matches its pin and is old
+/// enough for `cutoff`.
 pub struct BuildSource<'s, 'a> {
     pub chain: &'s PassedAccounts<'a>,
     pub step: &'s StepCore<'s>,
     pub supplied: &'s [u8],
     pub program_data: &'a [AccountView],
+    pub cutoff: ReleaseCutoff,
 }
 
 /// The built instructions, and the program that built them. The registry builds a static recipe.
@@ -80,7 +83,8 @@ impl<'s> BuildSource<'s, '_> {
         require!(self.supplied.is_empty(), RegistryError::WrongRecipeKind);
 
         let nested_calls = self.step.nested_calls;
-        let built = program_recipe::call(resolved, self.chain, rent_payer, nested_calls, self.program_data)?;
+        let built =
+            program_recipe::call(resolved, self.chain, rent_payer, nested_calls, self.program_data, self.cutoff)?;
         require!(built.outputs == self.step.outputs, RegistryError::WrongOutputs);
 
         Ok(Built { instructions: built.instructions, builder: Some(built.builder) })

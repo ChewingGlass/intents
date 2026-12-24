@@ -14,6 +14,16 @@ pub fn check_deployment(
 ) -> Result<()> {
     require!(spec_address(program.address()) == pin.program, RegistryError::BuilderDeployment);
 
+    let deployed = deployed_slot(program, program_data)?;
+    // Loader v3 makes the deployment effective in the next slot.
+    require!(deployed == pin.deployment_slot && Clock::get()?.slot > deployed, RegistryError::BuilderDeployment);
+
+    Ok(())
+}
+
+/// The slot of the last deploy of `program`, from the program data among `program_data` that the
+/// program account names.
+pub fn deployed_slot(program: &Loaded<UpgradeableProgram>, program_data: &[AccountView]) -> Result<u64> {
     #[allow(clippy::disallowed_methods, reason = "`UpgradeableProgram` proves the account and has no typed data")]
     let program = program.try_borrow()?;
     let address = program_data_address(&program).ok_or(RegistryError::BuilderDeployment)?;
@@ -25,9 +35,6 @@ pub fn check_deployment(
     require!(!runs, RegistryError::BuilderDeployment);
 
     let data = data::<ProgramData>(data_account).ok_or(RegistryError::BuilderDeployment)?;
-    let deployed = program_data_slot(&data).ok_or(RegistryError::BuilderDeployment)?;
-    // Loader v3 makes the deployment effective in the next slot.
-    require!(deployed == pin.deployment_slot && Clock::get()?.slot > deployed, RegistryError::BuilderDeployment);
 
-    Ok(())
+    Ok(program_data_slot(&data).ok_or(RegistryError::BuilderDeployment)?)
 }

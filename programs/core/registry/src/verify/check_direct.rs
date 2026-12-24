@@ -158,8 +158,8 @@ impl DirectOp<'_> {
         check_signer_inputs(resolved.signers(), &wallets, |address| find(self.passed, address))?;
         scope::check(self.scope, resolved.recipe(), ChainedMask::NONE)?;
 
-        let source =
-            BuildSource { chain: &chain, step: self.step, supplied: &[], program_data: loaded.accounts.program_data };
+        let program_data = loaded.accounts.program_data;
+        let source = BuildSource { chain: &chain, step: self.step, supplied: &[], program_data, cutoff: self.cutoff };
         let built = self.build(&source, &resolved)?;
         self.check_built(&resolved, &built, supplied)?;
         drop(chain);

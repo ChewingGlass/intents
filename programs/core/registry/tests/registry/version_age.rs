@@ -9,6 +9,7 @@
 )]
 
 use anchor_lang::Address;
+use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::Signer;
 use intents_planner::AccountMeta;
 use intents_program_testing::definitions;
@@ -19,7 +20,7 @@ use registry::{RegistryError, ScopeUpdate};
 
 use crate::check_render::Rendered;
 use crate::client::{system_program, version, IndexChange};
-use crate::execute::{change_own_scope, BundleTerms, Transfer};
+use crate::execute::{change_own_scope, BundleTerms, TestStep, Transfer};
 use crate::flows::{interface_document, INTERFACE};
 use crate::follows::follow;
 use crate::intents::spec_address;
@@ -247,4 +248,55 @@ fn check_render_refuses_a_version_younger_than_the_minimum() {
 
     rendered.setup.svm.warp_to_slot(slots.old_enough);
     rendered.check(&bundle, BundleForm::Steps, &text).unwrap();
+}
+
+const TEST_BUILDER_TRANSFER: &str =
+    include_str!("../../../../testing/test-builder/fixtures/test-builder-transfer.json");
+
+pub fn program_data_of(program: &Address) -> Address {
+    let address = intents_registry_client::builder_program_data_address(&spec_address(program)).unwrap();
+
+    Address::new_from_array(address.0)
+}
+
+/// Writes `slot` as the slot of the last deploy of `program`, as an upgrade in that slot does.
+pub fn redeploy(svm: &mut LiteSVM, program: &Address, slot: u64) {
+    let address = program_data_of(program);
+    let mut account = svm.get_account(&address).unwrap();
+    account.data[4..12].copy_from_slice(&slot.to_le_bytes());
+    svm.set_account(address, account).unwrap();
+}
+
+/// A transfer by the test builder, whose step ends with `program_data`.
+fn builder_transfer(setup: &mut Transfer, program_data: &[Address]) -> Result<(), Failure> {
+    let step = setup.step("test-builder-transfer", &system_program(), SOL)?;
+    let step = TestStep {
+        extra_accounts: vec![spec_address(&test_builder::EXTRA_ACCOUNT)],
+        program_data: program_data.iter().map(spec_address).collect(),
+        ..step
+    };
+    let bundle = setup.bundle_with(&[step], &declared(setup))?;
+
+    setup.send(&bundle)
+}
+
+/// Under a minimum, a step that calls a builder passes the builder's program data, and fails while
+/// the builder's last deploy is younger than the minimum.
+#[test]
+fn a_builder_deployed_within_the_minimum_fails_the_step() {
+    let AgedTransfer { mut setup, slots } = aged_transfer(TEST_BUILDER_TRANSFER);
+    let program_data = program_data_of(&test_builder::ID);
+    builder_transfer(&mut setup, &[program_data]).unwrap();
+
+    let missing = builder_transfer(&mut setup, &[]).unwrap_err();
+    assert!(missing.is(RegistryError::BuilderDeployment), "{missing}");
+    let other = builder_transfer(&mut setup, &[program_data_of(&registry::ID)]).unwrap_err();
+    assert!(other.is(RegistryError::BuilderDeployment), "{other}");
+
+    redeploy(&mut setup.svm, &test_builder::ID, slots.start);
+    let young = builder_transfer(&mut setup, &[program_data]).unwrap_err();
+    assert!(young.is(RegistryError::BuilderTooNew), "{young}");
+
+    setup.svm.warp_to_slot(slots.old_enough);
+    builder_transfer(&mut setup, &[program_data]).unwrap();
 }

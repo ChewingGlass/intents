@@ -263,8 +263,9 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
     bundle.check_scopes(&ScopedStep { resolved: &resolved, chained: ChainedMask::of(step)? }, lookup)?;
     links.chained_inputs.check_sinks(recipe, step.outputs)?;
 
+    let program_data = loaded.accounts.program_data;
     let source =
-        BuildSource { chain: &chain, step: &core, supplied: step.supplied, program_data: loaded.accounts.program_data };
+        BuildSource { chain: &chain, step: &core, supplied: step.supplied, program_data, cutoff: bundle.cutoff };
     let built = match StepBuild::of(recipe)? {
         StepBuild::Static => source.build_static(recipe)?,
         StepBuild::Program => source.call_builder(&resolved, RentPayer { view: &lookup.rent_payer, result_account })?,

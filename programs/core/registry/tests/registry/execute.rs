@@ -27,6 +27,8 @@ pub struct TestStep {
     pub supplied: bool,
     /// Accounts that only the text reads, such as the publisher's organization.
     pub message_accounts: Vec<intents_spec::Address>,
+    /// The builder's program data, which ends the step's accounts.
+    pub program_data: Vec<intents_spec::Address>,
 }
 
 /// The step's own accounts: the implementation's table, the builder's last round, then every
@@ -36,6 +38,7 @@ struct OwnAccounts {
     supplied: Vec<u8>,
     builder_stated: Vec<u8>,
     positions: Vec<u8>,
+    program_data: u8,
 }
 
 impl TestStep {
@@ -48,7 +51,15 @@ impl TestStep {
         let unnamed = self.message_accounts.iter().filter(|address| !writer.addresses.contains(address));
         let addresses = writer.addresses.iter().chain(unnamed).copied().collect();
 
-        Ok(OwnAccounts { addresses, supplied, builder_stated: table.builder_stated, positions: Vec::new() })
+        let program_data = u8::try_from(self.program_data.len()).map_err(|error| failure(error.to_string()))?;
+
+        Ok(OwnAccounts {
+            addresses,
+            supplied,
+            builder_stated: table.builder_stated,
+            positions: Vec::new(),
+            program_data,
+        })
     }
 
     fn chain_len(&self, svm: &LiteSVM) -> Result<u8, Failure> {
@@ -83,7 +94,7 @@ impl PositionedStep {
             chain_len: registry::intent_args::AccountCount::new(self.chain_len),
             supplied: &self.own.supplied,
             nested_calls: &[],
-            builder_program_data: registry::intent_args::AccountCount::new(0),
+            builder_program_data: registry::intent_args::AccountCount::new(self.own.program_data),
             chained: None,
         }
     }
@@ -125,8 +136,12 @@ impl BundleAccounts {
     ) -> Result<registry::StepArgs<'s>, Failure> {
         let documents = step.fixed.iter().map(|address| (spec_address(address), AccountRole::Readonly));
         let named = own.addresses.iter().map(|address| (*address, built_role(&step.built, address)));
-        own.positions =
-            documents.chain(named).map(|(address, role)| self.position(address, role)).collect::<Result<_, _>>()?;
+        let program_data = step.program_data.iter().map(|address| (*address, AccountRole::Readonly));
+        own.positions = documents
+            .chain(named)
+            .chain(program_data)
+            .map(|(address, role)| self.position(address, role))
+            .collect::<Result<_, _>>()?;
 
         Ok(registry::StepArgs {
             intent: &step.documents.intent,
@@ -137,7 +152,7 @@ impl BundleAccounts {
             chain_len: registry::intent_args::AccountCount::new(step.chain_len(svm)?),
             supplied: &own.supplied,
             nested_calls: &[],
-            builder_program_data: registry::intent_args::AccountCount::new(0),
+            builder_program_data: registry::intent_args::AccountCount::new(own.program_data),
             chained: None,
         })
     }
@@ -324,6 +339,7 @@ impl Transfer {
             rent_cap: u64::MAX,
             supplied,
             message_accounts: Vec::new(),
+            program_data: Vec::new(),
         })
     }
 
