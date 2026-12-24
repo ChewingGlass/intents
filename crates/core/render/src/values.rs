@@ -6,9 +6,9 @@ use alloc::vec::Vec;
 use intents_engine::{Chain, Recipe};
 use intents_spec::values::mint::{mint_decimals, MintAccount, NATIVE_MINT};
 use intents_spec::wire::{ImplementationInputs, Inputs, Outputs};
-use intents_spec::OutputV1;
 use intents_spec::ValueType;
 use intents_spec::{Address, AddressRef, AmountRef, AmountUnit, BaseType, Index, PayerRole, SpecError, ValueRef};
+use intents_spec::{InputV1, OutputV1};
 
 use crate::RenderError;
 
@@ -159,12 +159,12 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     /// decimals of.
     pub fn amount_mints(&self) -> Result<Vec<Address>, RenderError> {
         let interface = self.recipe.interface();
-        let input_mints = interface.inputs()?.iter().filter_map(|input| input.amount_mint().ok());
-        let output_mints = interface.outputs()?.iter().map(OutputV1::amount_mint).collect::<Result<Vec<_>, _>>()?;
+        let input_mints = interface.inputs()?.iter().map(InputV1::amount_mint);
+        let output_mints = interface.outputs()?.iter().map(OutputV1::amount_mint);
 
         input_mints
             .chain(output_mints)
-            .filter_map(|display| match interface.amount_unit(display) {
+            .filter_map(|display| match display.and_then(|display| interface.amount_unit(display)) {
                 Ok(AmountUnit::Mint(mint)) => Some(Ok(mint)),
                 Ok(AmountUnit::None | AmountUnit::Decimals(_)) => None,
                 Err(error) => Some(Err(error)),
@@ -189,17 +189,16 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     /// before the recipe runs.
     #[cfg(not(target_os = "solana"))]
     pub fn input_mints(&self) -> Result<Vec<Address>, RenderError> {
-        let inputs = self.recipe.interface().inputs()?;
         let interface = self.recipe.interface();
-        let mints = inputs
-            .iter()
-            .filter_map(|input| match interface.amount_unit(input.amount_mint().ok()?) {
-                Ok(AmountUnit::Mint(mint)) => Some(mint),
-                Ok(AmountUnit::None | AmountUnit::Decimals(_)) | Err(_) => None,
-            })
-            .filter(|mint| mint.input().is_some());
+        let units = interface.inputs()?.iter().map(|input| interface.amount_unit(input.amount_mint()?));
 
-        mints.map(|mint| self.address(mint)).collect()
+        units
+            .filter_map(|unit| match unit {
+                Ok(AmountUnit::Mint(mint)) => mint.input().is_some().then(|| self.address(mint)),
+                Ok(AmountUnit::None | AmountUnit::Decimals(_)) => None,
+                Err(error) => Some(Err(error.into())),
+            })
+            .collect()
     }
 
     /// The organization that publishes the implementation.
