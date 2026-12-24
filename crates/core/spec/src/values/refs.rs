@@ -3,7 +3,7 @@ use bytemuck::{CheckedBitPattern, NoUninit};
 use crate::wire::code::wire_code;
 use crate::wire::{
     Accounts, Addresses, ImplementationAddresses, ImplementationInputs, ImplementationLiterals, Index, Inputs,
-    Literals, Outputs, Zero, Zero1,
+    Literals, Outputs, Zero1,
 };
 use crate::InputOrOutput;
 
@@ -59,9 +59,9 @@ pub enum InputTable {
 }
 
 impl ValueRef {
-    pub const NONE: Self = Self::None(Zero1(Zero::Zero));
-    pub const BUMPS: Self = Self::Bumps(Zero1(Zero::Zero));
-    pub const NESTED_CALL: Self = Self::NestedCall(Zero1(Zero::Zero));
+    pub const NONE: Self = Self::None(Zero1::ZERO);
+    pub const BUMPS: Self = Self::Bumps(Zero1::ZERO);
+    pub const NESTED_CALL: Self = Self::NestedCall(Zero1::ZERO);
 
     pub fn is_none(&self) -> bool {
         matches!(self, Self::None(_))

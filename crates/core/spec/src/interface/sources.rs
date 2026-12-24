@@ -6,7 +6,7 @@ use crate::Entry;
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use super::view::Interface;
-use crate::wire::{Checked, Zero, Zero1, Zero4, Zero6};
+use crate::wire::{Checked, Zero1, Zero4, Zero6};
 use crate::wire::{Index, Inputs, Range, ReadInputs, Reads};
 #[cfg(not(target_os = "solana"))]
 use crate::{
@@ -61,14 +61,14 @@ pub enum InputSource {
 const _: () = assert!(core::mem::size_of::<InputSource>() == 7);
 
 impl InputSource {
-    pub const NEW: Self = Self::New(Zero6(Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero));
+    pub const NEW: Self = Self::New(Zero6::ZERO);
 
     pub fn read(read: Index<Reads>, output: Text) -> Self {
-        Self::From { read, output, zero: Zero1(Zero::Zero) }
+        Self::From { read, output, zero: Zero1::ZERO }
     }
 
     pub fn default_value(value: ValueRef) -> Self {
-        Self::Default { value, zero: Zero4(Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero) }
+        Self::Default { value, zero: Zero4::ZERO }
     }
 }
 

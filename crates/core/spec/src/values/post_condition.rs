@@ -3,7 +3,7 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use crate::values::counts::Counts;
 use crate::wire::code::wire_code;
-use crate::wire::{Checked, ImplementationAddresses, Range, Zero, Zero2, Zero4, Zero6};
+use crate::wire::{Checked, ImplementationAddresses, Range, Zero2, Zero4, Zero6};
 use crate::{SpecError, ValueRef};
 
 wire_code! {
@@ -281,18 +281,14 @@ pub struct PostConditionV1 {
 
 impl PostConditionV1 {
     pub fn new(check: Check<ValueRef, ValueRef>) -> Self {
-        const Z2: Zero2 = Zero2(Zero::Zero, Zero::Zero);
-        const Z4: Zero4 = Zero4(Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero);
-        const Z6: Zero6 = Zero6(Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero);
-
         let condition = match check {
-            Check::Outflow { from, mint, max } => PostCondition::Outflow { from, mint, max, zero: Z2 },
-            Check::Inflow { to, mint, min } => PostCondition::Inflow { to, mint, min, zero: Z2 },
-            Check::NoOtherOutflows { from } => PostCondition::NoOtherOutflows { from, zero: Z6 },
-            Check::InvokesOnly { programs } => PostCondition::InvokesOnly { zero: Z6, programs },
+            Check::Outflow { from, mint, max } => PostCondition::Outflow { from, mint, max, zero: Zero2::ZERO },
+            Check::Inflow { to, mint, min } => PostCondition::Inflow { to, mint, min, zero: Zero2::ZERO },
+            Check::NoOtherOutflows { from } => PostCondition::NoOtherOutflows { from, zero: Zero6::ZERO },
+            Check::InvokesOnly { programs } => PostCondition::InvokesOnly { zero: Zero6::ZERO, programs },
             Check::Delegates { from, mint, to, max } => PostCondition::Delegates { from, mint, max, to },
-            Check::NoDelegate { from, mint } => PostCondition::NoDelegate { from, mint, zero: Z4 },
-            Check::Closes { from, mint } => PostCondition::Closes { from, mint, zero: Z4 },
+            Check::NoDelegate { from, mint } => PostCondition::NoDelegate { from, mint, zero: Zero4::ZERO },
+            Check::Closes { from, mint } => PostCondition::Closes { from, mint, zero: Zero4::ZERO },
         };
 
         Self { condition: Checked::new(condition) }

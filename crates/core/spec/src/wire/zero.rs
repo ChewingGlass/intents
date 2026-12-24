@@ -11,38 +11,29 @@ pub enum Zero {
     Zero = 0,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
-pub struct Zero1(pub Zero);
+/// Defines each `ZeroK` as `K` zero bytes, with `ZERO` as its one value.
+macro_rules! zero_padding {
+    ($($name:ident($($zero:ident),+);)+) => {
+        $(
+            #[repr(C)]
+            #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+            pub struct $name($(pub $zero),+);
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
-pub struct Zero2(pub Zero, pub Zero);
+            impl $name {
+                pub const ZERO: Self = Self($($zero::Zero),+);
+            }
+        )+
+    };
+}
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
-pub struct Zero3(pub Zero, pub Zero, pub Zero);
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
-pub struct Zero4(pub Zero, pub Zero, pub Zero, pub Zero);
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
-pub struct Zero5(pub Zero, pub Zero, pub Zero, pub Zero, pub Zero);
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
-pub struct Zero6(pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero);
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
-pub struct Zero7(pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero);
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
-pub struct Zero9(pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero);
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
-pub struct Zero10(pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero);
+zero_padding! {
+    Zero1(Zero);
+    Zero2(Zero, Zero);
+    Zero3(Zero, Zero, Zero);
+    Zero4(Zero, Zero, Zero, Zero);
+    Zero5(Zero, Zero, Zero, Zero, Zero);
+    Zero6(Zero, Zero, Zero, Zero, Zero, Zero);
+    Zero7(Zero, Zero, Zero, Zero, Zero, Zero, Zero);
+    Zero9(Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero);
+    Zero10(Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero);
+}

@@ -6,7 +6,7 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::values::counts::{check_index, Counts};
-use crate::wire::{Checked, Index, LandedOutputs, Zero, Zero1};
+use crate::wire::{Checked, Index, LandedOutputs, Zero1};
 use crate::{Place, SpecError, ValueRef};
 
 /// Where the value of a landed output comes from. A new source is a new variant.
@@ -31,11 +31,11 @@ pub struct LandedV1 {
 
 impl LandedSource {
     pub const fn increase(owner: ValueRef, mint: ValueRef) -> Self {
-        Self::Increase { owner, mint, zero: Zero1(Zero::Zero) }
+        Self::Increase { owner, mint, zero: Zero1::ZERO }
     }
 
     pub const fn decrease(owner: ValueRef, mint: ValueRef) -> Self {
-        Self::Decrease { owner, mint, zero: Zero1(Zero::Zero) }
+        Self::Decrease { owner, mint, zero: Zero1::ZERO }
     }
 }
 

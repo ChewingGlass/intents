@@ -3,7 +3,7 @@
 use crate::Entry;
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
-use crate::wire::{wire_flags, Checked, Index, Inputs, Outputs, Zero, Zero2};
+use crate::wire::{wire_flags, Checked, Index, Inputs, Outputs, Zero2};
 use crate::{SpecError, Text, ValueRef, ValueType};
 
 wire_flags! {
@@ -59,7 +59,7 @@ impl Default for Display {
 }
 
 impl Display {
-    pub const PLAIN: Self = Self::Plain(Zero2(Zero::Zero, Zero::Zero));
+    pub const PLAIN: Self = Self::Plain(Zero2::ZERO);
 
     /// The value that places the decimal point, or `ValueRef::None` for a plain display.
     pub fn amount_mint(&self) -> Result<ValueRef, SpecError> {
