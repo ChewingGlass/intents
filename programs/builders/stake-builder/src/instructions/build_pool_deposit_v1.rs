@@ -98,7 +98,7 @@ fn build_pool_deposit(
 fn update_due(build: &mut Build<'_>, head: &StakePoolHeadV1) -> core::result::Result<bool, Stop> {
     let due = Clock::get()?.epoch > head.last_update_epoch();
 
-    match build.stated([u8::from(due)])? {
+    match build.stated([u8::from(due)])?.checked_elsewhere() {
         [0] => Ok(false),
         [1] => Ok(true),
         _ => Err(BuildError::WrongBumps.into()),

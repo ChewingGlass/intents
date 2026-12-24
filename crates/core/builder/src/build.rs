@@ -161,21 +161,21 @@ impl<'a> Build<'a> {
 
     /// A choice that the build made from live state, such as which accounts of a range to name. A
     /// simulation records `chosen`. Under the registry it returns the stated bytes
-    /// instead, so the executed build makes the same choice. The planner states them, so the builder
-    /// checks them against live state, and uses them only for a choice that another program checks.
-    pub fn stated<const N: usize>(&mut self, chosen: [u8; N]) -> Result<[u8; N], BuildError> {
+    /// instead, so the executed build makes the same choice. The planner states them, and no
+    /// signature covers them, so [`Stated`] names the two uses that keep the text in control.
+    pub fn stated<const N: usize>(&mut self, chosen: [u8; N]) -> Result<Stated<N>, BuildError> {
         match &mut self.stated {
             StatedBytes::Found(found) => {
                 found.extend_from_slice(&chosen);
 
-                Ok(chosen)
+                Ok(Stated(chosen))
             }
             StatedBytes::Stated { bytes, used } => {
                 let end = used.checked_add(N).ok_or(BuildError::WrongBumps)?;
                 let stated = bytes.get(*used..end).and_then(|stated| stated.try_into().ok());
                 *used = end;
 
-                stated.ok_or(BuildError::WrongBumps)
+                stated.map(Stated).ok_or(BuildError::WrongBumps)
             }
         }
     }
@@ -305,4 +305,23 @@ fn write_pointed(
     set_return_data(bytes_of(&pointer));
 
     Ok(())
+}
+
+/// Bytes that the planner states and that no signature covers. Each accessor names a use that
+/// keeps the signed text in control of the transaction.
+#[must_use]
+pub struct Stated<const N: usize>([u8; N]);
+
+impl<const N: usize> Stated<N> {
+    /// For a choice that the builder checks against live state, or that another program checks,
+    /// such as an idempotent create.
+    pub fn checked_elsewhere(self) -> [u8; N] {
+        self.0
+    }
+
+    /// For a value that the builder returns as an output, which the signed text prints. The
+    /// instruction uses only the printed value, never these bytes.
+    pub fn to_print(self) -> [u8; N] {
+        self.0
+    }
 }

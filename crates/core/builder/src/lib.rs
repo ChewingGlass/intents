@@ -95,7 +95,7 @@ pub mod token;
 pub mod token2022;
 pub mod wrapped_sol;
 
-pub use build::Build;
+pub use build::{Build, Stated};
 pub use error::BuildError;
 pub use intents_accounts::{account, loader, ProgramHasher};
 pub use meta::{Meta, RENT_PAYER};

@@ -58,7 +58,7 @@ fn build_increase(
     check_holds(&held.b, held.account_b, &held.owner, held.owner_lamports, request.max.b)?;
 
     let quote = DepositPriceQuote::record(build, held.pool.sqrt_price(), held.a.decimals)?;
-    let price = quote.at_tick(held.pool.tick_current_index());
+    let price = quote.at_tick(held.pool.tick_current_index()).ok_or(ProgramError::ArithmeticOverflow)?;
 
     if liquidity_for_amounts(price, held.position.range(), request.max).unwrap_or(0) == 0 {
         return Err(Refusal::AmountsTooSmall.into());

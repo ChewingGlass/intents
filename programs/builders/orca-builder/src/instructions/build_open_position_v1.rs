@@ -113,7 +113,7 @@ fn build_open(
     check_holds(&b, account_b, owner, accounts.owner.sol_balance(), request.max.b)?;
 
     let quote = DepositPriceQuote::record(build, pool.sqrt_price(), a.decimals)?;
-    let price = quote.at_tick(pool.tick_current_index());
+    let price = quote.at_tick(pool.tick_current_index()).ok_or(ProgramError::ArithmeticOverflow)?;
 
     if liquidity_for_amounts(price, range, request.max).unwrap_or(0) == 0 {
         return Err(Refusal::AmountsTooSmall.into());
@@ -121,7 +121,7 @@ fn build_open(
 
     let bounds = quote.bounds(request.slippage_bps).ok_or(ProgramError::ArithmeticOverflow)?;
     let missing = [is_uninitialized(lower_array), is_uninitialized(upper_array) && upper_start != lower_start];
-    let [create_lower, create_upper] = build.stated(missing.map(u8::from))?;
+    let [create_lower, create_upper] = build.stated(missing.map(u8::from))?.checked_elsewhere();
 
     open_paying_side(build, &a, request.max.a)?;
     open_paying_side(build, &b, request.max.b)?;

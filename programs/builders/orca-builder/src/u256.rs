@@ -103,7 +103,7 @@ impl U256 {
         self == Self::ZERO
     }
 
-    fn bits(self) -> u32 {
+    pub fn bits(self) -> u32 {
         match self.hi {
             0 => 128_u32.saturating_sub(self.lo.leading_zeros()),
             hi => 256_u32.saturating_sub(hi.leading_zeros()),

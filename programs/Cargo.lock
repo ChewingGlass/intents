@@ -2573,6 +2573,7 @@ dependencies = [
  "intents-program-testing",
  "intents-spec",
  "pinocchio",
+ "proptest",
  "solana-account",
  "solana-address 2.7.0",
  "solana-clock 4.0.0",

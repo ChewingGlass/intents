@@ -62,32 +62,53 @@ const NEGATIVE_FACTORS: [(i32, u128); 18] = [
     (262_144, 37_481_735_321_082),
 ];
 
-/// The pool price that sets the deposit's execution bounds. The planner states it from the live
-/// pool, and nothing compares it with the price when the transaction runs. So the builder returns it
-/// as the `planPrice` output, which the signed text prints, rounded down.
-pub(crate) struct DepositPriceQuote(u128);
+/// The pool price that sets the deposit's execution bounds, as the signed text prints it. The
+/// planner states the pool's sqrt price, and nothing compares it with the price when the transaction
+/// runs. So the builder returns the price as the `planPrice` output, rounded down, and keeps only the
+/// printed price. Two stated prices that print one text then build one deposit.
+pub(crate) struct DepositPriceQuote(Price);
 
 impl DepositPriceQuote {
     pub(crate) fn record(build: &mut Build<'_>, live_sqrt_price: u128, decimals_a: u8) -> Result<Self, Stop> {
-        let sqrt_price = u128::from_le_bytes(build.stated(live_sqrt_price.to_le_bytes())?);
+        let stated = build.stated(live_sqrt_price.to_le_bytes())?;
+        let quote = Self::printing(u128::from_le_bytes(stated.to_print()), decimals_a)?;
+        build.output(&quote.0.b_per_whole_a.to_le_bytes());
+
+        Ok(quote)
+    }
+
+    /// The quote of the price that the text prints for `sqrt_price`.
+    fn printing(sqrt_price: u128, decimals_a: u8) -> Result<Self, Stop> {
         let printed = Price::at(sqrt_price, decimals_a);
 
         if printed == 0 || printed == u64::MAX {
             return Err(Refusal::UnprintablePrice.into());
         }
 
-        build.output(&printed.to_le_bytes());
-
-        Ok(Self(sqrt_price))
+        Ok(Self(Price { b_per_whole_a: printed, decimals_a }))
     }
 
-    pub(crate) fn at_tick(&self, tick_current: i32) -> PoolPrice {
-        PoolPrice { sqrt_price: self.0, tick_current }
+    pub(crate) fn at_tick(&self, tick_current: i32) -> Option<PoolPrice> {
+        Some(PoolPrice { sqrt_price: self.0.scaled_sqrt_price(BPS)?.floor, tick_current })
     }
 
+    /// The sqrt prices at which the deposit still lands: `slippage_bps` of the printed price either
+    /// side of it, rounded toward it, within the program's bounds.
     pub(crate) fn bounds(&self, slippage_bps: u16) -> Option<SqrtPriceBounds> {
-        sqrt_price_bounds(self.0, slippage_bps)
+        let bps = u128::from(slippage_bps);
+        let min = self.0.scaled_sqrt_price(BPS.checked_sub(bps)?)?.ceil;
+        let max = self.0.scaled_sqrt_price(BPS.checked_add(bps)?)?.floor;
+        let clamped = |sqrt_price: u128| sqrt_price.clamp(MIN_SQRT_PRICE_X64, MAX_SQRT_PRICE_X64);
+
+        Some(SqrtPriceBounds { min: clamped(min), max: clamped(max) })
     }
+}
+
+/// A sqrt price that is not an integer, between the integers below and above it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RoundedSqrtPrice {
+    floor: u128,
+    ceil: u128,
 }
 
 /// The sqrt price of `tick`, as Q64.64, or `None` outside the tick range.
@@ -143,6 +164,19 @@ impl Price {
             Some(scaled) => scaled.cmp(&typed),
             None => core::cmp::Ordering::Greater,
         }
+    }
+
+    /// The sqrt price, as Q64.64, of `factor_bps / 10_000` times this price. The root of the price as
+    /// Q128.128 is `floor` or `ceil` shifted left by the halvings that fit the price in a `u128`.
+    fn scaled_sqrt_price(self, factor_bps: u128) -> Option<RoundedSqrtPrice> {
+        let scale = 10_u128.checked_pow(u32::from(self.decimals_a))?.checked_mul(BPS)?;
+        let numerator = u128::from(self.b_per_whole_a).checked_mul(factor_bps)?;
+        let per_base_unit = U256::new(numerator, 0).div_rem(U256::from_u128(scale))?.quotient;
+
+        let halvings = per_base_unit.bits().saturating_sub(128).div_ceil(2);
+        let root = isqrt(per_base_unit.shr(halvings.checked_mul(2)?).to_u128()?);
+
+        Some(RoundedSqrtPrice { floor: root.checked_shl(halvings)?, ceil: root.checked_add(1)?.checked_shl(halvings)? })
     }
 
     /// The price of `sqrt_price` in base units of B for one whole A, rounded down. A price above
@@ -346,19 +380,6 @@ fn liquidity_from_b(amount: u64, lower: u128, upper: u128) -> Option<u128> {
     mul_div(u128::from(amount), 1_u128.wrapping_shl(64), upper.checked_sub(lower)?, false)
 }
 
-/// The sqrt prices at which a deposit still lands: `slippage_bps` of price either side of
-/// `sqrt_price`, within the program's bounds. A price factor `f` is a sqrt price factor `sqrt(f)`.
-pub fn sqrt_price_bounds(sqrt_price: u128, slippage_bps: u16) -> Option<SqrtPriceBounds> {
-    let bps = u128::from(slippage_bps);
-    let bounded = |factor_bps: u128| -> Option<u128> {
-        let factor = isqrt(mul_div(factor_bps, 1_u128.wrapping_shl(96), BPS, false)?);
-
-        Some(U256::product(sqrt_price, factor).shr(48).to_u128()?.clamp(MIN_SQRT_PRICE_X64, MAX_SQRT_PRICE_X64))
-    };
-
-    Some(SqrtPriceBounds { min: bounded(BPS.checked_sub(bps)?)?, max: bounded(BPS.checked_add(bps)?)? })
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SqrtPriceBounds {
     pub min: u128,
@@ -394,6 +415,10 @@ pub fn less_bps(amount: u64, bps: u16) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
+    use std::format;
+
     use super::*;
 
     fn spacing(value: u16) -> NonZeroU16 {
@@ -462,12 +487,59 @@ mod tests {
     #[test]
     fn slippage_bounds_hold_the_price() {
         let sqrt_price = 2_764_594_492_613_740_036_u128;
+        let quote = DepositPriceQuote::printing(sqrt_price, 9).unwrap();
 
-        let bounds = sqrt_price_bounds(sqrt_price, 100).unwrap();
+        let bounds = quote.bounds(100).unwrap();
 
         assert!(bounds.min < sqrt_price && sqrt_price < bounds.max);
-        assert_eq!(sqrt_price_bounds(sqrt_price, 0).unwrap().min, sqrt_price);
-        assert!(sqrt_price_bounds(sqrt_price, 10_001).is_none());
+        assert!(quote.bounds(10_001).is_none());
+    }
+
+    proptest::proptest! {
+        /// Whirlpool's bounds lie inside the band that the text prints: `slippage_bps` of the
+        /// printed price either side of it.
+        #[test]
+        fn the_bounds_lie_inside_the_printed_band(
+            sqrt_price in MIN_SQRT_PRICE_X64..MAX_SQRT_PRICE_X64,
+            decimals_a in 0u8..13,
+            slippage_bps in 0u16..10_000,
+        ) {
+            let Ok(quote) = DepositPriceQuote::printing(sqrt_price, decimals_a) else { return Ok(()) };
+            let bounds = quote.bounds(slippage_bps).unwrap();
+            let bps = u128::from(slippage_bps);
+
+            proptest::prop_assert!(share_bps(quote.0, bounds.min) >= BPS.checked_sub(bps).unwrap());
+            proptest::prop_assert!(
+                share_bps(quote.0, bounds.max) <= BPS.checked_add(bps).unwrap() || bounds.max == MAX_SQRT_PRICE_X64
+            );
+        }
+    }
+
+    /// The price at `sqrt_price` as a share of `printed`, in basis points, rounded down.
+    fn share_bps(printed: Price, sqrt_price: u128) -> u128 {
+        let scale = 10_u128.pow(u32::from(printed.decimals_a)).checked_mul(BPS).unwrap();
+        let squared = U256::product(sqrt_price, sqrt_price).checked_mul(scale).unwrap();
+
+        squared.div_rem(U256::new(u128::from(printed.b_per_whole_a), 0)).unwrap().quotient.to_u128().unwrap()
+    }
+
+    /// The sqrt price of `hundredths / 100` base units of B for one whole A, which has 6 decimals.
+    fn sqrt_of(hundredths: u128) -> u128 {
+        u128::MAX.div_euclid(100_000_000).saturating_mul(hundredths).isqrt()
+    }
+
+    fn quote(sqrt_price: u128) -> DepositPriceQuote {
+        DepositPriceQuote::printing(sqrt_price, 6).unwrap()
+    }
+
+    /// The text prints the plan price rounded down to one base unit of B. A stated price of 4.01
+    /// and one of 4.99 print the same text, so they must give the same deposit.
+    #[test]
+    fn two_stated_prices_with_one_text_give_the_same_bounds() {
+        let [low, high] = [sqrt_of(401), sqrt_of(499)];
+        assert_eq!([Price::at(low, 6), Price::at(high, 6)], [4, 4]);
+
+        assert_eq!(quote(low).bounds(100), quote(high).bounds(100));
     }
 
     #[test]
