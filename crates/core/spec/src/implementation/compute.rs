@@ -335,9 +335,9 @@ mod tests {
     #[test]
     fn a_node_names_only_earlier_nodes() {
         let counts = Counts {
-            inputs: None,
+            inputs: 0,
             implementation_inputs: 0,
-            outputs: None,
+            outputs: 0,
             accounts: 1,
             addresses: 1,
             literals: 0,

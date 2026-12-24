@@ -4,9 +4,9 @@ use bytemuck::Pod;
 use intents_builder::account::AddressOnly;
 use intents_spec::values::message_coverage::unprinted_inputs;
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
-use intents_spec::{check_minor_successor, template::unambiguous, Implementation, Interface};
+use intents_spec::{check_minor_successor, template::unambiguous, Fits, Interface};
 
-use crate::document::{Document, View};
+use crate::document::{Document, Unfitted, View};
 use crate::error::RegistryError;
 use crate::state::buffer::BufferAccount;
 use crate::state::index::{self, Index, IndexAccount, InterfaceIndex, VersionEntryV1, VersionIndexV1};
@@ -63,6 +63,13 @@ struct Approval {
     tier: u8,
 }
 
+/// A document after the checks of its kind. An implementation's checks return its witness.
+enum Checked<'a> {
+    Interface,
+    Implementation { fits: Fits<'a>, approval: Approval },
+    Circuit,
+}
+
 pub fn publish(ctx: &mut Context<Publish>, document_hash: [u8; 32]) -> Result<()> {
     let accounts = &ctx.accounts;
     let bytes = accounts.buffer.as_slice();
@@ -70,13 +77,13 @@ pub fn publish(ctx: &mut Context<Publish>, document_hash: [u8; 32]) -> Result<()
 
     let document = Document::parse(bytes)?;
     let target = accounts.target(&document)?;
-    let approval = match document.view {
+    let checked = match document.view {
         View::Interface(interface) => {
             accounts.check_neighbours(&target, &interface)?;
-            Approval::default()
+            Checked::Interface
         }
-        View::Implementation(implementation) => accounts.check_implementation(&implementation)?,
-        View::Circuit => Approval::default(),
+        View::Implementation(unfitted) => accounts.check_implementation(unfitted)?,
+        View::Circuit => Checked::Circuit,
     };
 
     match created(&accounts.index)? {
@@ -85,7 +92,12 @@ pub fn publish(ctx: &mut Context<Publish>, document_hash: [u8; 32]) -> Result<()
     }
 
     let publish_slot = PodU64::from(Clock::get()?.slot);
-    accounts.create_version(&target, publish_slot, bytes)?;
+    accounts.create_version(&target, publish_slot, bytes, &checked)?;
+
+    let approval = match checked {
+        Checked::Implementation { approval, .. } => approval,
+        Checked::Interface | Checked::Circuit => Approval::default(),
+    };
 
     let entry = VersionEntryV1 {
         version: target.version,
@@ -133,14 +145,16 @@ fn may_publish(
 }
 
 impl Publish {
-    fn check_implementation(&self, implementation: &Implementation<'_>) -> Result<Approval> {
+    fn check_implementation<'a>(&self, unfitted: Unfitted<'a>) -> Result<Checked<'a>> {
+        self.check_implements(unfitted.implements())?;
+        let fits = self.check_fits_interface(unfitted)?;
+        let implementation = fits.implementation();
         require!(*implementation.cluster() == crate::CLUSTER, RegistryError::WrongCluster);
-        self.check_implements(implementation)?;
-        self.check_fits_interface(implementation)?;
 
         let tier = implementation.tier().map_err(|_| RegistryError::BadDocument)?;
+        let approval = Approval { approved: self.policy_approves(tier)?, tier };
 
-        Ok(Approval { approved: self.policy_approves(tier)?, tier })
+        Ok(Checked::Implementation { fits, approval })
     }
 
     /// The index at the address that the document's kind and id derive.
@@ -214,19 +228,19 @@ impl Publish {
         Ok(Some(passed))
     }
 
-    /// Each landed binding names values that the interface has. The message prints each input that
-    /// can change the transaction, and no two intents print the same text. The interface is the
-    /// lowest version of the implementation's range. A later minor keeps the position of each value
-    /// of an earlier one, so these checks hold there too.
-    fn check_fits_interface(&self, implementation: &Implementation<'_>) -> Result<()> {
+    /// Each value that the implementation names is one that the interface has. The message prints
+    /// each input that can change the transaction, and no two intents print the same text. The
+    /// interface is the lowest version of the implementation's range. A later minor keeps the
+    /// position of each value of an earlier one, and verify refuses each input that it adds.
+    fn check_fits_interface<'a>(&self, unfitted: Unfitted<'a>) -> Result<Fits<'a>> {
         let passed = self.interface_version.as_ref().ok_or(RegistryError::WrongAccount)?;
         let version = created(passed)?.ok_or(RegistryError::WrongAccount)?;
-        check_interface_version(implementation.implements(), &version)?;
+        check_interface_version(unfitted.implements(), &version)?;
         let interface = published_interface(&version)?;
+        let fits = unfitted.fit(&interface)?;
+        let implementation = fits.implementation();
 
         let bad = |_| RegistryError::BadDocument;
-        implementation.check_landed(&interface).map_err(bad)?;
-
         let mut unprinted = unprinted_inputs(
             &interface,
             implementation.message().map_err(bad)?,
@@ -235,12 +249,14 @@ impl Publish {
         .map_err(bad)?;
         require!(unprinted.next().is_none(), RegistryError::UnprintedInput);
 
-        unambiguous::check_message(interface, *implementation).map_err(|_| RegistryError::AmbiguousMessage.into())
+        unambiguous::check_message(interface, implementation).map_err(|_| RegistryError::AmbiguousMessage)?;
+
+        Ok(fits)
     }
 
     /// The interface index must list the lowest version of the range that the implementation names.
     /// An implementation's index stays linked to the interface index that its first version named.
-    fn check_implements(&self, implementation: &Implementation<'_>) -> Result<()> {
+    fn check_implements(&self, implements: &DocumentIdV1) -> Result<()> {
         let interface_index = self.interface_index.as_ref().ok_or(RegistryError::WrongAccount)?;
 
         if let Some(index) = created(&self.index)? {
@@ -248,7 +264,6 @@ impl Publish {
         }
 
         let interface = Index::of(interface_index)?;
-        let implements = implementation.implements();
 
         require!(
             spec_address(&interface.header.organization) == implements.publisher
@@ -270,7 +285,13 @@ impl Publish {
         Ok(Index::of(interface_index)?.policy_approves(self.index.address(), &Index::of(&implementation)?, tier))
     }
 
-    fn create_version(&self, target: &Target, publish_slot: PodU64, document: &[u8]) -> Result<()> {
+    fn create_version(
+        &self,
+        target: &Target,
+        publish_slot: PodU64,
+        document: &[u8],
+        checked: &Checked<'_>,
+    ) -> Result<()> {
         let id = version_id(self.organization.address(), &target.name_hash, &target.version);
         let address_seeds = intents_spec::version_seeds(target.kind, &id).ok_or(RegistryError::WrongIndexKind)?;
 
@@ -280,24 +301,26 @@ impl Publish {
 
         let [kind_seed, organization_seed, name_seed, major, minor, patch] = address_seeds;
         let signer_seeds: [&[u8]; 7] = [kind_seed, organization_seed, name_seed, major, minor, patch, &[bump]];
-        let header = InterfaceV1 { version: target.version, publish_slot };
+        let version = target.version;
 
-        match target.kind {
-            DocumentKind::Interface => self.write_version::<InterfaceV1>(header, document, &signer_seeds),
-            DocumentKind::Implementation => self.write_version::<ImplementationV1>(header, document, &signer_seeds),
-            DocumentKind::Circuit => self.write_version::<CircuitV1>(header, document, &signer_seeds),
-            DocumentKind::Intent => Err(RegistryError::WrongIndexKind.into()),
+        match checked {
+            Checked::Interface => {
+                let header = InterfaceV1 { version, publish_slot, reserved: 0 };
+                self.write_version(header, document, &signer_seeds)
+            }
+            Checked::Implementation { fits, .. } => {
+                let header = ImplementationV1 { version, publish_slot, implements_inputs: fits.implements_inputs() };
+                self.write_version(header, document, &signer_seeds)
+            }
+            Checked::Circuit => {
+                self.write_version(CircuitV1 { version, publish_slot, reserved: 0 }, document, &signer_seeds)
+            }
         }
     }
 
-    /// Each kind has the fixed part of an interface under its own discriminator.
-    fn write_version<H: SlabInit + SlabSchema + Pod>(
-        &self,
-        header: InterfaceV1,
-        document: &[u8],
-        seeds: &[&[u8]],
-    ) -> Result<()> {
-        create_with_tail::<H>(self.version.account(), &self.payer, bytemuck::cast(header), document.len(), seeds)?
+    /// Each kind has its fixed part under its own discriminator.
+    fn write_version<H: SlabInit + SlabSchema + Pod>(&self, header: H, document: &[u8], seeds: &[&[u8]]) -> Result<()> {
+        create_with_tail::<H>(self.version.account(), &self.payer, header, document.len(), seeds)?
             .as_mut_slice()
             .copy_from_slice(document);
 

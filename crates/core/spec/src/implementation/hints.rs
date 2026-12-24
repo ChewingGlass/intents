@@ -4,19 +4,20 @@
 //! `Implementation::parse`. A document whose hints fail them still publishes, and no client can use
 //! it.
 
+use super::fits::Implemented;
 use super::view::Implementation;
 use crate::SpecError;
 
 impl Implementation<'_> {
-    /// Every check of `Implementation::parse`, the client hints included. A program calls
-    /// [`Self::parse_without_hints`].
+    /// Every check of `Implementation::parse`, the client hints included, without the interface.
+    /// A program calls [`Self::parse_for`].
     pub(super) fn validate(&self) -> Result<(), SpecError> {
-        self.validate_without_hints()?;
+        self.validate_without_hints(Implemented::UNREAD)?;
         self.check_client_hints()
     }
 
     fn check_client_hints(&self) -> Result<(), SpecError> {
-        let counts = self.counts()?;
+        let counts = self.counts(Implemented::UNREAD)?;
 
         self.validate_applies_messages()?;
         self.validate_read_bindings()?;

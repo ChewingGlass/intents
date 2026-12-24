@@ -80,6 +80,7 @@ impl<'v> ApprovedVersions<'v> {
         let implementation = self.implementation.as_slice();
         let recipe = Recipe::parse_unmeasured(interface, implementation, intent, payers, unmeasured.0);
         let mut recipe = Box::new(recipe.map_err(refused)?);
+        recipe.check_implemented(self.implementation.implements_inputs).map_err(refused)?;
         recipe.state_to_builder(builder_stated).map_err(refused)?;
 
         let [interface_index, implementation_index] = self.indexes;

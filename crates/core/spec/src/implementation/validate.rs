@@ -6,6 +6,7 @@
 use super::account::AddressSource;
 use super::applies::{Applies, AppliesV1};
 use super::entries::{AccountV1, InstructionV1, RecipeKind, SegmentV1};
+use super::fits::Implemented;
 use super::names::{NameAddress, NameV1};
 use super::segment::Segment;
 use super::shielded::ShieldedEntry;
@@ -15,21 +16,12 @@ use crate::values::counts::{check_index, Counts};
 use crate::values::post_condition::check_post_condition;
 use crate::{InputRef, PostConditionV1, SpecError, Stater, ValueRef};
 
-impl<'a> Implementation<'a> {
-    /// Reads an implementation with the checks of `publish`, which skip what the client hints hold.
-    /// A reader that shows or uses a hint calls `Implementation::parse`.
-    pub fn parse_without_hints(bytes: &'a [u8]) -> Result<Self, SpecError> {
-        let implementation = Self::parse_published(bytes)?;
-        implementation.validate_without_hints()?;
-
-        Ok(implementation)
-    }
-
-    pub(super) fn counts(&self) -> Result<Counts, SpecError> {
+impl Implementation<'_> {
+    pub(super) fn counts(&self, implemented: Implemented) -> Result<Counts, SpecError> {
         Ok(Counts {
-            inputs: None,
+            inputs: implemented.inputs,
             implementation_inputs: self.implementation_inputs()?.len(),
-            outputs: None,
+            outputs: implemented.outputs,
             accounts: self.accounts()?.len(),
             addresses: 0,
             literals: 0,
@@ -39,14 +31,14 @@ impl<'a> Implementation<'a> {
         })
     }
 
-    pub(super) fn validate_without_hints(&self) -> Result<(), SpecError> {
+    pub(super) fn validate_without_hints(&self, implemented: Implemented) -> Result<(), SpecError> {
         self.check_layout()?;
         crate::wire::name::check_id_part(self.name()?)?;
         self.validate_recipe()?;
         self.validate_recipe_parts()?;
         self.runs()?;
 
-        let counts = self.counts()?;
+        let counts = self.counts(implemented)?;
         let pool = self.pool()?;
 
         self.message()?.check(counts)?;
@@ -64,8 +56,11 @@ impl<'a> Implementation<'a> {
             .iter()
             .try_for_each(|condition| self.check_post_condition(counts, condition))?;
 
-        self.output_bindings()?.iter().try_for_each(|binding| check_index(binding.account, counts.accounts))?;
-        self.validate_landed(counts)?;
+        self.output_bindings()?.iter().try_for_each(|binding| {
+            check_index(binding.output, counts.outputs)?;
+            check_index(binding.account, counts.accounts)
+        })?;
+        self.validate_landed(counts, implemented.landed_outputs)?;
         self.implementation_literals()?.iter().try_for_each(|literal| pool.text(literal.bytes).map(|_| ()))?;
         self.validate_declarations(counts)?;
         self.validate_stated_signers(counts)?;
@@ -264,12 +259,8 @@ fn check_applies(counts: Counts, applies: &AppliesV1) -> Result<(), SpecError> {
     }
 }
 
-/// The interface checks its own inputs, so only an input of the implementation needs its count.
 fn check_input(counts: Counts, input: InputRef) -> Result<(), SpecError> {
-    match input {
-        InputRef::Interface(_) => Ok(()),
-        InputRef::Implementation(_) => counts.check_value(input.into()),
-    }
+    counts.check_value(input.into())
 }
 
 #[cfg(test)]
@@ -289,7 +280,7 @@ mod tests {
         let fixed: &mut ImplementationDoc = bytemuck::from_bytes_mut(&mut bytes[..size_of::<ImplementationDoc>()]);
         fixed.compute_nodes = crate::Table::new(end, 1);
 
-        assert!(Implementation::parse_without_hints(&bytes).is_err());
+        assert!(Implementation::parse(&bytes).is_err());
     }
 
     #[test]

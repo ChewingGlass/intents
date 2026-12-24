@@ -14,18 +14,23 @@ use crate::state::wire::{PodU64, SemverV1};
 pub struct InterfaceV1 {
     pub version: SemverV1,
     pub publish_slot: PodU64,
+    pub reserved: u8,
 }
 
 #[account]
 pub struct ImplementationV1 {
     pub version: SemverV1,
     pub publish_slot: PodU64,
+    /// The input count of the interface version that the implementation implements. A later minor
+    /// declares its added inputs after these.
+    pub implements_inputs: u8,
 }
 
 #[account]
 pub struct CircuitV1 {
     pub version: SemverV1,
     pub publish_slot: PodU64,
+    pub reserved: u8,
 }
 
 /// The bytes before the document, which every kind shares.
@@ -72,8 +77,9 @@ mod tests {
 
     #[test]
     fn layout_is_pinned() {
-        assert_eq!(core::mem::size_of::<InterfaceV1>(), 14);
-        assert_eq!(core::mem::size_of::<ImplementationV1>(), 14);
-        assert_eq!(FIXED_LEN, 26);
+        assert_eq!(core::mem::size_of::<InterfaceV1>(), 15);
+        assert_eq!(core::mem::size_of::<ImplementationV1>(), 15);
+        assert_eq!(core::mem::offset_of!(ImplementationV1, implements_inputs), 14);
+        assert_eq!(FIXED_LEN, 27);
     }
 }

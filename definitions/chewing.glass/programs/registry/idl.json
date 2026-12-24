@@ -2773,6 +2773,14 @@
                 "name": "PodU64"
               }
             }
+          },
+          {
+            "name": "implements_inputs",
+            "docs": [
+              "The input count of the interface version that the implementation implements. A later minor",
+              "declares its added inputs after these."
+            ],
+            "type": "u8"
           }
         ]
       }
@@ -2855,6 +2863,10 @@
                 "name": "PodU64"
               }
             }
+          },
+          {
+            "name": "reserved",
+            "type": "u8"
           }
         ]
       }

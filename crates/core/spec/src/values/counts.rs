@@ -2,15 +2,14 @@
 
 use crate::{SpecError, ValueRef};
 
-/// The table lengths that bound a `ValueRef`. An interface has no accounts. An implementation does
-/// not hold its interface, so its input and output counts are `None` and its inputs and outputs
-/// are checked later, against the interface.
+/// The table lengths that bound a `ValueRef`. An interface has no accounts. An implementation's
+/// input and output counts are those of the interface version that it implements.
 #[derive(Clone, Copy)]
 pub(crate) struct Counts {
-    pub(crate) inputs: Option<usize>,
+    pub(crate) inputs: usize,
     /// An implementation's own inputs. An interface has none.
     pub(crate) implementation_inputs: usize,
-    pub(crate) outputs: Option<usize>,
+    pub(crate) outputs: usize,
     pub(crate) accounts: usize,
     /// The interface's addresses. An implementation names only its own.
     pub(crate) addresses: usize,
@@ -24,13 +23,12 @@ pub(crate) struct Counts {
 impl Counts {
     pub(crate) fn check_value(self, value: ValueRef) -> Result<(), SpecError> {
         let below = |index: u8, count: usize| usize::from(index) < count;
-        let below_known = |index: u8, count: Option<usize>| count.is_none_or(|count| below(index, count));
 
         let exists = match value {
             ValueRef::None(_) | ValueRef::Payer(_) => true,
-            ValueRef::Input(input) => below_known(input.into(), self.inputs),
+            ValueRef::Input(input) => below(input.into(), self.inputs),
             ValueRef::ImplementationInput(input) => below(input.into(), self.implementation_inputs),
-            ValueRef::Output(output) => below_known(output.into(), self.outputs),
+            ValueRef::Output(output) => below(output.into(), self.outputs),
             ValueRef::Account(account) => below(account.into(), self.accounts),
             ValueRef::Address(address) => below(address.into(), self.addresses),
             ValueRef::Literal(literal) => below(literal.into(), self.literals),
@@ -62,9 +60,9 @@ mod tests {
 
     fn counts() -> Counts {
         Counts {
-            inputs: Some(2),
+            inputs: 2,
             implementation_inputs: 1,
-            outputs: None,
+            outputs: 1,
             accounts: 1,
             addresses: 0,
             literals: 0,
@@ -78,7 +76,8 @@ mod tests {
     fn checks_each_source_against_its_table() {
         assert_eq!(counts().check_value(ValueRef::Input(Index::new(1))), Ok(()));
         assert_eq!(counts().check_value(ValueRef::Input(Index::new(2))), Err(SpecError::BadIndex));
-        assert_eq!(counts().check_value(ValueRef::Output(Index::new(9))), Ok(()));
+        assert_eq!(counts().check_value(ValueRef::Output(Index::new(0))), Ok(()));
+        assert_eq!(counts().check_value(ValueRef::Output(Index::new(1))), Err(SpecError::BadIndex));
         assert_eq!(counts().check_value(ValueRef::Address(Index::new(0))), Err(SpecError::BadIndex));
         assert_eq!(counts().check_value(ValueRef::ImplementationInput(Index::new(0))), Ok(()));
         assert_eq!(counts().check_value(ValueRef::ImplementationInput(Index::new(1))), Err(SpecError::BadIndex));

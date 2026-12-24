@@ -235,19 +235,46 @@ impl<'a> Documents<'a> {
         Ok(())
     }
 
-    /// The inputs that an account source, a seed, a data segment, or a computed node of the recipe
-    /// reads.
-    fn used_inputs(&self) -> Result<InputSet, EngineError> {
-        let mut used = InputSet::default();
+    /// Refuses an interface input at or past `implements_inputs`, the input count of the version
+    /// that the implementation implements, when the intent states it or the recipe reads it. A later
+    /// minor adds such an input, and the message prints none of them. `publish` refuses a recipe that
+    /// reads one, and this check does not depend on it.
+    pub(crate) fn check_implemented(&self, implements_inputs: u8) -> Result<(), EngineError> {
+        let declared = self.interface.inputs()?.len();
+        let added = (implements_inputs..).take(declared.saturating_sub(usize::from(implements_inputs)));
+        let mut reads = None;
 
+        added.map(|position| ValueRef::Input(Index::new(position))).try_for_each(|value| {
+            let input = self.input(value)?;
+            let read = match reads {
+                Some(reads) => reads,
+                None => *reads.insert(self.recipe_reads()?),
+            };
+
+            match input.present().is_none() && !read.contains(value) {
+                true => Ok(()),
+                false => Err(EngineError::AddedInput { input: input.position }),
+            }
+        })
+    }
+
+    /// The inputs that the recipe reads. A remote endpoint receives every input.
+    fn used_inputs(&self) -> Result<InputSet, EngineError> {
         let remote = matches!(
             self.implementation.recipe()?,
             RecipeKind::Remote | RecipeKind::RemoteTransaction | RecipeKind::RemoteOutputs
         );
 
-        if remote {
-            return Ok(InputSet::ALL);
+        match remote {
+            true => Ok(InputSet::ALL),
+            false => self.recipe_reads(),
         }
+    }
+
+    /// The inputs that an account source, a seed, a data segment, or a computed node of the recipe
+    /// reads.
+    fn recipe_reads(&self) -> Result<InputSet, EngineError> {
+        let mut used = InputSet::default();
 
         for account in self.implementation.accounts()? {
             match account.address()? {
@@ -363,6 +390,23 @@ mod tests {
         let intent = edit(INTENT_TOKEN_2022_TRANSFER, r#""memo": null"#, r#""memo": "invoice 7""#);
 
         assert!(Compiled::compile(TOKEN_2022_TRANSFER, &intent).recipe().is_ok());
+    }
+
+    /// `memo` is input 4. Against a version with four inputs, an intent may not state it and a
+    /// recipe may not read it.
+    #[test]
+    fn refuses_an_input_that_the_implemented_version_does_not_declare() {
+        let added = Some(EngineError::AddedInput { input: intents_spec::Index::new(4) });
+        let spl = Compiled::compile(SPL_TOKEN_TRANSFER, INTENT_SPL_TRANSFER);
+        assert_eq!(spl.recipe().unwrap().check_implemented(4), Ok(()));
+
+        let unstated = Compiled::compile(TOKEN_2022_TRANSFER, INTENT_TOKEN_2022_TRANSFER);
+        assert_eq!(unstated.recipe().unwrap().check_implemented(4).err(), added);
+
+        let intent = edit(INTENT_TOKEN_2022_TRANSFER, r#""memo": null"#, r#""memo": "invoice 7""#);
+        let stated = Compiled::compile(TOKEN_2022_TRANSFER, &intent);
+        assert_eq!(stated.recipe().unwrap().check_implemented(4).err(), added);
+        assert_eq!(stated.recipe().unwrap().check_implemented(5), Ok(()));
     }
 
     #[test]

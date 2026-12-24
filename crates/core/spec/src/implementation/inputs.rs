@@ -202,7 +202,10 @@ mod tests {
     }
 
     fn publish(fixture: &Fixture) -> Result<(), SpecError> {
-        Implementation::parse_without_hints(&fixture.build()).map(|_| ())
+        let interface = crate::test_support::InterfaceFixture::token_transfer().build();
+        let interface = crate::Interface::parse(&interface).unwrap();
+
+        Implementation::parse_for(&fixture.build(), &interface).map(|_| ())
     }
 
     #[test]

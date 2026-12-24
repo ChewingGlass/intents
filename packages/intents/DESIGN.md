@@ -2084,7 +2084,8 @@ The registry and onchain readers use only the binary form.
 4. A view holds references only, allocates nothing, and fits the 4 KB SBF stack frame. `parse`
    checks every table, code, index, and range once. `parse_published` skips those checks for a
    document that the registry published. An accessor still fails on an index out of bounds.
-   `parse` builds only off chain. `publish` calls `parse_without_hints`, which reads each
+   `parse` builds only off chain. `publish` calls `parse_without_hints`, or
+   `Implementation::parse_for` with the implemented interface version. Both read each
    client-hint table as opaque bytes: the table lies inside the document, and its count is within
    its limit. The client hints are the input sources and reads, the output intent sources, the
    keywords, the rank rule, the suggestions and input kinds, the compute nodes, the read bindings,
@@ -3315,7 +3316,7 @@ refuses another address. The builder checks the same addresses, so the declarati
 
 **Implementation inputs.** An implementation declares inputs of its own, which only it reads, such
 as the pool of an Orca swap. Each one is optional, and the implementation's message prints it, so
-the signed text names the value. `Implementation::parse_without_hints` checks the message, so the
+the signed text names the value. `Implementation::parse_for` checks the message, so the
 registry refuses at `publish` an implementation that hides one. A read binding can be an object that binds
 inputs of the read implementation. `token.swap` declares a `route` read beside `quote`, with the
 same inputs, so each Orca swap binds `route` to its route implementation and fills its pool from

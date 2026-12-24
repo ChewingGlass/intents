@@ -30,6 +30,8 @@ pub enum SpecError {
     TooLarge,
     /// A table or the pool is not where the canonical layout puts it, or a reserved byte is not zero.
     NotCanonical,
+    /// An implementation is checked against an interface version that it does not implement.
+    WrongInterface,
 }
 
 #[cfg(not(target_os = "solana"))]
@@ -49,6 +51,7 @@ impl fmt::Display for SpecError {
             Self::NameMismatch => "the document's name does not match its id",
             Self::TooLarge => "a structure is over its limit",
             Self::NotCanonical => "a table, the pool or a reserved byte is not where the layout puts it",
+            Self::WrongInterface => "the interface is not the version that the implementation implements",
         };
 
         f.write_str(text)

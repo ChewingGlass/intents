@@ -20,9 +20,9 @@ impl<'a> Interface<'a> {
 
     pub(super) fn counts(&self) -> Result<Counts, SpecError> {
         Ok(Counts {
-            inputs: Some(self.inputs()?.len()),
+            inputs: self.inputs()?.len(),
             implementation_inputs: 0,
-            outputs: Some(self.outputs()?.len()),
+            outputs: self.outputs()?.len(),
             accounts: 0,
             addresses: self.addresses()?.len(),
             literals: self.literals()?.len(),

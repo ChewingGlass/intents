@@ -9,6 +9,7 @@ mod compute;
 mod declarations;
 mod document_ref;
 mod entries;
+mod fits;
 #[cfg(not(target_os = "solana"))]
 mod hints;
 mod inputs;
@@ -33,6 +34,7 @@ pub use declarations::{
 };
 pub use document_ref::DocumentRefV1;
 pub use entries::{AccountFlags, AccountV1, Encoding, InstructionV1, OutputBindingV1, RecipeKind, Runs, SegmentV1};
+pub use fits::Fits;
 pub use inputs::ImplementationInputKindV1;
 pub use landed::{LandedSource, LandedV1};
 pub use names::{NameAddress, NameV1};

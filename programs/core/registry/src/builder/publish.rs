@@ -12,7 +12,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::document::{Document, View};
+use crate::document::{Document, Unfitted, View};
 use crate::state::buffer::BufferAccount;
 use crate::state::index::{IndexAccount, InterfaceIndex};
 use crate::state::organization::OrganizationV1;
@@ -22,7 +22,7 @@ use crate::PublicationV1;
 use anchor_lang::prelude::*;
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
-use intents_spec::wire::{DocumentIdV1, DocumentKind};
+use intents_spec::wire::DocumentKind;
 use intents_spec::Interface;
 use pinocchio::account::AccountView;
 
@@ -52,7 +52,7 @@ pub fn publish(build: &mut Build<'_>, authority: &Address, change: &PublicationV
     );
     build.output_bytes(id.as_bytes())?;
     build.output_bytes(&document_hash)?;
-    build.output_bytes(target.effects(&document)?.as_bytes())?;
+    build.output_bytes(target.effects()?.as_bytes())?;
 
     let publication = [
         Meta::rent_payer(),
@@ -80,11 +80,12 @@ struct NeighbourVersions {
 }
 
 /// The interface that an implementation implements: its index, the version account that its range
-/// starts at, and its id as the message names it.
+/// starts at, and its id as the message names it. `tier` is the implementation's.
 struct InterfaceTarget {
     index: InterfaceIndex,
     version: Address,
     id: String,
+    tier: u8,
 }
 
 /// Where the document goes, and what is there already.
@@ -128,7 +129,7 @@ impl Target {
             (View::Implementation(implementation), [interface_index, version, other_organization @ ..]) => {
                 let organization = other_organization.first().unwrap_or(organization);
 
-                Some(InterfaceTarget::read(implementation.implements(), interface_index, version, organization)?)
+                Some(InterfaceTarget::read(implementation, interface_index, version, organization)?)
             }
             _ => None,
         };
@@ -171,7 +172,7 @@ impl Target {
     }
 
     /// What the publish does besides adding the version, in words.
-    fn effects(&self, document: &Document<'_>) -> core::result::Result<String, Stop> {
+    fn effects(&self) -> core::result::Result<String, Stop> {
         let mut effects = Vec::new();
 
         if let Some(interface) = &self.interface {
@@ -186,9 +187,8 @@ impl Target {
             }
         };
 
-        if let View::Implementation(implementation) = document.view {
-            let tier = implementation.tier().map_err(|_| Refusal::BadDocument)?;
-            effects.push(self.approval_text(tier)?.into());
+        if let Some(interface) = &self.interface {
+            effects.push(self.approval_text(interface.tier)?.into());
         }
 
         effects.push(match head {
@@ -217,21 +217,24 @@ impl Target {
 }
 
 impl InterfaceTarget {
-    /// The interface index must list the version that the implementation names, as `publish` requires.
+    /// The interface index must list the version that the implementation names, and the
+    /// implementation must fit it, as `publish` requires.
     fn read(
-        implements: &DocumentIdV1,
+        implementation: Unfitted<'_>,
         index: &AccountView,
         version: &AccountView,
         organization: &AccountView,
     ) -> core::result::Result<Self, Stop> {
         let index = read_index(index).ok_or(Refusal::NoInterfaceVersion)?;
-        let lowest = stored_version(&implements.version);
+        let lowest = stored_version(&implementation.implements().version);
         index_lists(&index)?.live_entry(&lowest).map_err(|_| Refusal::NoInterfaceVersion)?;
 
         let interface_version = InterfaceVersion::load(*version).map_err(|_| Refusal::NoInterfaceVersion)?;
-        let name = Interface::parse_without_hints(interface_version.as_slice())
-            .and_then(|interface| interface.bound_name::<ProgramHasher>());
-        let name = name.map_err(|_| Refusal::NoInterfaceVersion)?;
+        let interface =
+            Interface::parse_without_hints(interface_version.as_slice()).map_err(|_| Refusal::NoInterfaceVersion)?;
+        let name = interface.bound_name::<ProgramHasher>().map_err(|_| Refusal::NoInterfaceVersion)?;
+        let fits = implementation.fit(&interface).map_err(|_| Refusal::BadDocument)?;
+        let tier = fits.implementation().tier().map_err(|_| Refusal::BadDocument)?;
         let organization = read_organization(organization)?;
         let id = format!(
             "{}@^{}",
@@ -239,6 +242,6 @@ impl InterfaceTarget {
             version_text(&lowest)
         );
 
-        Ok(Self { index, version: *version.address(), id })
+        Ok(Self { index, version: *version.address(), id, tier })
     }
 }

@@ -31,6 +31,7 @@ pub fn explained(error: PlanError, implementation: &[u8]) -> PlanError {
         | EngineError::WrongInterface
         | EngineError::BadInput { .. }
         | EngineError::UnusedInput { .. }
+        | EngineError::AddedInput { .. }
         | EngineError::WrongRecipe { .. }
         | EngineError::TooManyAccounts
         | EngineError::PrivateInput { .. }

@@ -7,7 +7,7 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 use super::view::Implementation;
 use crate::values::counts::{check_index, Counts};
 use crate::wire::{Checked, Index, LandedOutputs, Zero, Zero1};
-use crate::{Interface, Place, SpecError, ValueRef};
+use crate::{Place, SpecError, ValueRef};
 
 /// Where the value of a landed output comes from. A new source is a new variant.
 #[repr(u8)]
@@ -50,31 +50,19 @@ impl LandedV1 {
 }
 
 impl Implementation<'_> {
-    /// Each binding reads values that `Place::Balance` allows, and each landed output has one
-    /// binding at most.
-    pub(super) fn validate_landed(&self, counts: Counts) -> Result<(), SpecError> {
+    /// Each binding names a landed output of the interface, and reads values that `Place::Balance`
+    /// allows. Each landed output has one binding at most.
+    pub(super) fn validate_landed(&self, counts: Counts, landed_outputs: usize) -> Result<(), SpecError> {
         let landed = self.landed()?;
-        landed.iter().try_for_each(|binding| check_binding(counts, binding))?;
+        landed.iter().try_for_each(|binding| {
+            check_index(binding.output, landed_outputs)?;
+            check_binding(counts, binding)
+        })?;
 
         match repeats_output(landed) {
             true => Err(SpecError::BadRecipe),
             false => Ok(()),
         }
-    }
-
-    /// Each binding names a landed output, an input and an output that `interface` has.
-    pub fn check_landed(&self, interface: &Interface<'_>) -> Result<(), SpecError> {
-        let outputs = interface.landed_outputs()?.len();
-        let counts = Counts {
-            inputs: Some(interface.inputs()?.len()),
-            outputs: Some(interface.outputs()?.len()),
-            ..self.counts()?
-        };
-
-        self.landed()?.iter().try_for_each(|binding| {
-            check_index(binding.output, outputs)?;
-            check_binding(counts, binding)
-        })
     }
 }
 

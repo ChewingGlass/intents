@@ -63,9 +63,6 @@ impl Interface<'_> {
     fn check_input_kinds(&self, counts: Counts) -> Result<(), SpecError> {
         core::str::from_utf8(self.suggestions_name()?).map_err(|_| SpecError::BadCode)?;
 
-        let inputs = counts.inputs.unwrap_or_default();
-        let outputs = counts.outputs.unwrap_or_default();
-
-        crate::values::input_checks::check_input_kinds(self, self.input_kinds()?, inputs, outputs)
+        crate::values::input_checks::check_input_kinds(self, self.input_kinds()?, counts.inputs, counts.outputs)
     }
 }

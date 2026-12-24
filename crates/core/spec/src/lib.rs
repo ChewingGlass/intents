@@ -4,8 +4,8 @@
 //! [`Intent::parse`] validate the bytes once, then each accessor returns entries in place. An entry
 //! decodes its variant on demand into a small `Copy` value, such as [`AddressSource`] or
 //! [`Segment`]. Nothing allocates, so a program can read a document inside its 4 KB stack frame.
-//! `parse` builds only off chain. A program calls `parse_without_hints`, which skips what the
-//! client-hint tables hold (`DESIGN.md`, 4.9).
+//! `parse` builds only off chain. A program calls `parse_without_hints`, or `parse_for` for an
+//! implementation, which skip what the client-hint tables hold (`DESIGN.md`, 4.9).
 //!
 //! ```
 //! use intents_spec::{AddressSource, Implementation, SpecError};
@@ -67,7 +67,7 @@ pub use circuit::{Circuit, ProofSystem};
 pub use error::SpecError;
 pub use implementation::{
     key_fits_after_tag, kind_name_fits, AccountPosition, AddressSource, Applies, AppliesKind, ComputeNode, Encoding,
-    Implementation, LandedSource, NameAddress, RecipeKind, Runs, Segment, ShieldedEntry, ShieldedProtocol,
+    Fits, Implementation, LandedSource, NameAddress, RecipeKind, Runs, Segment, ShieldedEntry, ShieldedProtocol,
     StatedSigners, KEY_BYTES, MAX_DISCRIMINATOR_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 #[cfg(not(target_os = "solana"))]

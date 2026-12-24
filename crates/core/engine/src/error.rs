@@ -24,6 +24,11 @@ pub enum EngineError {
     UnusedInput {
         input: Index<IntentInputs>,
     },
+    /// The interface input is one that a later minor adds after the version that the
+    /// implementation implements. The intent states it, or the recipe reads it.
+    AddedInput {
+        input: Index<IntentInputs>,
+    },
     /// The call needs another recipe kind, such as `builder_call` on a static recipe. A remote
     /// recipe has no instructions that the engine can build.
     WrongRecipe {
@@ -122,6 +127,9 @@ impl fmt::Display for EngineError {
             }
             Self::AppliesFailed { applies } => write!(f, "applies check {applies} does not hold"),
             Self::UnusedInput { input } => write!(f, "input {input} is present, and the recipe does not read it"),
+            Self::AddedInput { input } => {
+                write!(f, "input {input} comes after the inputs of the interface version that the recipe implements")
+            }
             Self::WrongRecipe { expected } => write!(f, "the call needs a {} recipe", expected.name()),
             Self::TooManyAccounts => f.write_str("the builder call holds more than 64 accounts"),
             Self::PayerAccount => f.write_str("a builder asked for a payer as an account"),

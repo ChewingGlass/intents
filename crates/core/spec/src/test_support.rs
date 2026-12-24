@@ -42,6 +42,7 @@ pub(crate) struct Fixture {
     pub(crate) literals: Vec<LiteralV1>,
     pub(crate) own_inputs: OwnInputs,
     pub(crate) runs: Runs,
+    pub(crate) implements: crate::wire::DocumentIdV1,
     pool: Pool,
 }
 
@@ -93,6 +94,7 @@ impl Fixture {
             literals: Vec::new(),
             own_inputs: OwnInputs::default(),
             runs: Runs::Execute,
+            implements: InterfaceFixture::token_transfer().id(),
             pool,
         }
     }
@@ -104,7 +106,7 @@ impl Fixture {
     pub(crate) fn build(&self) -> Vec<u8> {
         let builder = crate::wire::Builder::<ImplementationDoc> {
             id: crate::wire::DocumentIdV1::default(),
-            implements: crate::wire::DocumentIdV1::default(),
+            implements: self.implements,
             cluster: Address::default(),
             recipe_kind: self.recipe.into(),
             name: self.name,
@@ -200,9 +202,13 @@ impl InterfaceFixture {
         self.pool.text(bytes)
     }
 
+    pub(crate) fn id(&self) -> crate::wire::DocumentIdV1 {
+        crate::wire::DocumentIdV1 { version: self.version, ..crate::wire::DocumentIdV1::default() }
+    }
+
     pub(crate) fn build(&self) -> Vec<u8> {
         let builder = crate::wire::Builder::<crate::InterfaceDoc> {
-            id: crate::wire::DocumentIdV1 { version: self.version, ..crate::wire::DocumentIdV1::default() },
+            id: self.id(),
             name: self.name,
             display: self.display,
             flags: crate::InterfaceFlags::empty(),

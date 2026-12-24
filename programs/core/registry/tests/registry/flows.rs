@@ -674,6 +674,38 @@ fn publish_refuses_a_version_whose_message_leaves_out_an_input() {
     assert!(refused.is(RegistryError::UnprintedInput), "{refused}");
 }
 
+/// `token.transfer` at `version`, with an optional `referrer` address after its inputs.
+fn referrer_interface_document(organization: &Organization, version: &str) -> Result<Vec<u8>, Failure> {
+    let text =
+        definitions::TOKEN_TRANSFER.replace(r#""version": "1.1.0""#, &format!(r#""version": "{version}""#)).replace(
+            r#"{ "name": "memo", "type": "string", "optional": true }"#,
+            r#"{ "name": "memo", "type": "string", "optional": true },
+    { "name": "referrer", "type": "address", "optional": true }"#,
+        );
+
+    Ok(catalog(organization).compile_interface(&text).map_err(report)?.bytes.clone())
+}
+
+/// An implementation of `^1.0` whose recipient account reads input 5, which only `1.1` declares.
+/// The message prints every input of `1.0`. At `1.1` the relay would choose the recipient after
+/// the owner signs, so `publish` refuses an index past the inputs of the implemented version.
+#[test]
+fn publish_refuses_an_input_that_the_implemented_version_does_not_declare() {
+    let Implemented { mut svm, organization, interface_index, .. } = implemented().unwrap();
+    let minor = referrer_interface_document(&organization, "1.1.0").unwrap();
+    organization.publish(&mut svm, INTERFACE, &minor, None).unwrap();
+
+    let mut document = implementation_document(&organization, "1.0.1").unwrap();
+    let parsed = intents_spec::Implementation::parse(&document).unwrap();
+    let recipient = parsed.accounts().unwrap().get(1).unwrap();
+    let at = core::ptr::from_ref(&recipient.address).addr() - document.as_ptr().addr();
+    let referrer = intents_spec::AddressSource::value(intents_spec::ValueRef::Input(intents_spec::Index::new(5)));
+    document[at..at + 7].copy_from_slice(bytemuck::bytes_of(&referrer));
+
+    let refused = organization.publish(&mut svm, IMPLEMENTATION, &document, Some(interface_index)).unwrap_err();
+    assert!(refused.is(RegistryError::BadDocument), "{refused}");
+}
+
 /// `system.token.transfer` as an endpoint's instructions, at tier 2.
 fn remote_text(version: &str) -> String {
     format!(

@@ -325,9 +325,9 @@ mod tests {
         let literal = ValueRef::Literal(crate::Index::new(4));
         let input = ValueRef::Input(crate::Index::new(0));
         let counts = Counts {
-            inputs: Some(1),
+            inputs: 1,
             implementation_inputs: 0,
-            outputs: Some(0),
+            outputs: 0,
             accounts: 0,
             addresses: 0,
             literals: 5,

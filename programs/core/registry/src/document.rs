@@ -3,14 +3,15 @@
 use anchor_lang::prelude::*;
 use intents_spec::limits::check_implementation;
 use intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind, DocumentView, NamedPart};
-use intents_spec::{Circuit, DocumentName, Implementation, Interface};
+use intents_spec::{Circuit, DocumentName, Fits, Implementation, Interface};
 
 use crate::error::RegistryError;
 use crate::state::buffer::MAX_DOCUMENT_LEN;
 use crate::state::ProgramHasher;
 
-/// A document that passes its kind's checks and the limits of DESIGN.md 4.9. Every message prints
-/// the name, and every seed uses its hash, so the name hashes to the id's name hash.
+/// A document that passes its kind's checks and the limits of DESIGN.md 4.9. An implementation
+/// passes them at [`Unfitted::fit`]. Every message prints the name, and every seed uses its hash,
+/// so the name hashes to the id's name hash.
 pub(crate) struct Document<'a> {
     pub kind: DocumentKind,
     pub id: &'a DocumentIdV1,
@@ -22,8 +23,29 @@ pub(crate) struct Document<'a> {
 #[derive(Clone, Copy)]
 pub(crate) enum View<'a> {
     Interface(Interface<'a>),
-    Implementation(Implementation<'a>),
+    Implementation(Unfitted<'a>),
     Circuit,
+}
+
+/// An implementation before its checks, which need the interface version that it implements.
+#[derive(Clone, Copy)]
+pub(crate) struct Unfitted<'a> {
+    bytes: &'a [u8],
+    implements: &'a DocumentIdV1,
+}
+
+impl<'a> Unfitted<'a> {
+    pub fn implements(&self) -> &'a DocumentIdV1 {
+        self.implements
+    }
+
+    /// Runs the checks of the implementation against `interface`, the version that it implements.
+    pub fn fit(&self, interface: &Interface<'_>) -> Result<Fits<'a>> {
+        let fits = Implementation::parse_for(self.bytes, interface).map_err(|_| RegistryError::BadDocument)?;
+        check_implementation(&fits.implementation()).map_err(|_| RegistryError::BadDocument)?;
+
+        Ok(fits)
+    }
 }
 
 impl<'a> Document<'a> {
@@ -41,11 +63,10 @@ impl<'a> Document<'a> {
                 Self::named(interface, View::Interface(interface))
             }
             DocumentKind::Implementation => {
-                let implementation =
-                    Implementation::parse_without_hints(bytes).map_err(|_| RegistryError::BadDocument)?;
-                check_implementation(&implementation).map_err(|_| RegistryError::BadDocument)?;
+                let implementation = Implementation::parse_published(bytes).map_err(|_| RegistryError::BadDocument)?;
+                let unfitted = Unfitted { bytes, implements: implementation.implements() };
 
-                Self::named(implementation, View::Implementation(implementation))
+                Self::named(implementation, View::Implementation(unfitted))
             }
             DocumentKind::Circuit => {
                 let circuit = Circuit::parse(bytes).map_err(|_| RegistryError::BadDocument)?;
