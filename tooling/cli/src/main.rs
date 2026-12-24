@@ -8,7 +8,9 @@ mod commands;
 mod definitions;
 mod error;
 mod publishing;
-use commands::{compile, config, drift, lint, multisig, prepare, program, registry, scope_defaults, sign};
+use commands::{
+    compile, config, drift, lint, minimum_version_age, multisig, prepare, program, registry, scope_defaults, sign,
+};
 use definitions::{
     bounds, called_programs, indexes, labels, review, round_trip, settings, snapshots, sources, tree, ux_baseline,
 };
@@ -67,6 +69,8 @@ enum Command {
     SetRegistryAdmin(config::SetAdminArgs),
     /// Writes the scope defaults of a cluster, which the own scope of each new Vector wallet copies.
     SetScopeDefaults(scope_defaults::ScopeDefaultsArgs),
+    /// Sets how many slots a scope waits before its wallets use a new version or builder deploy.
+    SetMinimumVersionAge(minimum_version_age::MinimumVersionAgeArgs),
 }
 
 /// Exits 1 on a finding, and 2 when the command cannot run, as `clap` does for a bad argument.
@@ -88,6 +92,7 @@ fn main() -> ExitCode {
         Command::SetOrganizationsGated(args) => config::set_gate(&args),
         Command::SetRegistryAdmin(args) => config::set_admin(&args),
         Command::SetScopeDefaults(args) => scope_defaults::run(&args),
+        Command::SetMinimumVersionAge(args) => minimum_version_age::run(&args),
     };
 
     match outcome {

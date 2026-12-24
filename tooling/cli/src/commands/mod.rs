@@ -3,6 +3,7 @@ pub(crate) mod compile;
 pub(crate) mod config;
 pub(crate) mod drift;
 pub(crate) mod lint;
+pub(crate) mod minimum_version_age;
 pub(crate) mod multisig;
 pub(crate) mod prepare;
 pub(crate) mod program;
