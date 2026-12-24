@@ -523,60 +523,54 @@ mod tests {
         }
     }
 
-    /// An index of `versions` under `head`, and the version that `^1.0.0` resolves to under `cutoff`.
-    struct Resolution<'v> {
-        versions: &'v [VersionEntryV1],
-        head: Option<SemverV1>,
-        cutoff: ReleaseCutoff,
-        expected: Result<SemverV1>,
+    /// One case of `fixtures/registry/version_resolution.rs`, which the planner's tests also read.
+    struct Case {
+        versions: &'static [(u16, u16, u16, u64, bool)],
+        head: Option<(u16, u16, u16)>,
+        age: Option<(u64, u64)>,
+        expected: Expected,
     }
 
-    impl Resolution<'_> {
-        fn resolved(&self) -> Result<SemverV1> {
-            let mut bytes = index_bytes(self.versions, &[]);
+    enum Expected {
+        Resolves((u16, u16, u16)),
+        NotResolved,
+        TooNew,
+    }
+
+    use Expected::{NotResolved, Resolves, TooNew};
+
+    const CASES: &[Case] = &include!("../../../../../fixtures/registry/version_resolution.rs");
+
+    impl Case {
+        fn resolved(&self) -> Result<[u16; 3]> {
+            let versions: Vec<_> = self
+                .versions
+                .iter()
+                .map(|&(major, minor, patch, slot, removed)| released(semver(major, minor, patch), slot, removed))
+                .collect();
+            let mut bytes = index_bytes(&versions, &[]);
             let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
             header.has_head = PodBool::from(self.head.is_some());
-            header.head = self.head.unwrap_or_default();
+            header.head = self.head.map_or_else(SemverV1::default, |(major, minor, patch)| semver(major, minor, patch));
             let index = parse(&bytes)?;
+            let cutoff = self.age.map_or(ReleaseCutoff::NONE, |(minimum, now)| ReleaseCutoff::at(minimum, now));
+            let version = index.resolve_caret(&semver(1, 0, 0), cutoff)?.version;
 
-            index.resolve_caret(&semver(1, 0, 0), self.cutoff).map(|entry| entry.version)
+            Ok([version.major.get(), version.minor.get(), version.patch.get()])
         }
     }
 
-    /// `^1.0.0` resolves to the newest live version up to the head that the cutoff admits. A
-    /// minimum of 50 at slot 100 admits a release at slot 50 or before.
+    /// `^1.0.0` resolves to the newest live version up to the head that the cutoff admits.
     #[test]
     fn a_range_resolves_to_the_newest_version_that_is_old_enough() {
-        let [v100, v110, v120, v200] = [semver(1, 0, 0), semver(1, 1, 0), semver(1, 2, 0), semver(2, 0, 0)];
-        let at_100 = ReleaseCutoff::at(50, 100);
-        let two = [released(v100, 0, false), released(v110, 60, false)];
-        let three = [released(v100, 0, false), released(v110, 40, false), released(v120, 60, false)];
-        let young = [released(v100, 60, false), released(v110, 70, false)];
-        let removed = [released(v100, 0, false), released(v110, 0, true)];
-        let other_major = [released(v100, 60, false), released(v200, 0, false)];
-        let case = |versions, head, cutoff, expected| Resolution { versions, head, cutoff, expected };
-        let not_resolved = || Err(RegistryError::InterfaceNotResolved.into());
-        let too_new = || Err(RegistryError::VersionTooNew.into());
-        let cases = [
-            case(&two, Some(v110), ReleaseCutoff::NONE, Ok(v110)),
-            case(&two, Some(v110), at_100, Ok(v100)),
-            case(&two, Some(v110), ReleaseCutoff::at(40, 100), Ok(v110)),
-            case(&two, Some(v100), ReleaseCutoff::NONE, Ok(v100)),
-            case(&two, None, ReleaseCutoff::NONE, not_resolved()),
-            case(&two, Some(v110), ReleaseCutoff::at(50, 10), too_new()),
-            case(&three, Some(v120), at_100, Ok(v110)),
-            case(&young, Some(v110), at_100, too_new()),
-            case(&removed, Some(v110), ReleaseCutoff::NONE, Ok(v100)),
-            case(&removed[1..], Some(v110), ReleaseCutoff::NONE, not_resolved()),
-            case(&other_major, Some(v200), at_100, too_new()),
-        ];
+        for case in CASES {
+            let expected = match case.expected {
+                Resolves((major, minor, patch)) => Ok([major, minor, patch]),
+                NotResolved => Err(Error::from(RegistryError::InterfaceNotResolved).to_string()),
+                TooNew => Err(Error::from(RegistryError::VersionTooNew).to_string()),
+            };
 
-        // The IDL build's `SemverV1` has no `Debug`, so the versions compare as their parts.
-        let parts = |version: SemverV1| [version.major.get(), version.minor.get(), version.patch.get()];
-        for resolution in cases {
-            let expected = resolution.expected.as_ref().copied().map(parts).map_err(ToString::to_string);
-
-            assert_eq!(resolution.resolved().map(parts).map_err(|error| error.to_string()), expected);
+            assert_eq!(case.resolved().map_err(|error| error.to_string()), expected);
         }
     }
 

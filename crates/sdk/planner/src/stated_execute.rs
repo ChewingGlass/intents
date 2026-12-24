@@ -17,6 +17,7 @@ use crate::plan::Built;
 use crate::registry::{intent_versions, read_version};
 use crate::segment::Earlier;
 use crate::simulation::{BuilderRounds, StagedBuild, StagedCall};
+use crate::version_age::VersionAge;
 use crate::{Delivery, PlanError, Simulation, SimulationResult};
 
 pub(crate) enum StatedExecuteStep {
@@ -119,10 +120,12 @@ impl StatedExecutePlanner {
             return Ok(StatedExecuteStep::Fetch(missing.addresses().copied().collect()));
         }
 
-        let program_data = match builder_pins::for_segment(&recipe, earlier.chain, Delivery::Registry)? {
-            PinAccounts::Fetch(missing) => return Ok(StatedExecuteStep::Fetch(missing)),
-            PinAccounts::Ready(program_data) => program_data,
-        };
+        // The stored `execute` runs later, under the minimum version age of its own principal then.
+        let program_data =
+            match builder_pins::for_segment(&recipe, earlier.chain, Delivery::Registry, VersionAge::NONE)? {
+                PinAccounts::Fetch(missing) => return Ok(StatedExecuteStep::Fetch(missing)),
+                PinAccounts::Ready(program_data) => program_data,
+            };
 
         match (recipe.implementation().recipe()?, core::mem::replace(&mut self.build, Build::Resolving)) {
             (RecipeKind::Static, _) => {

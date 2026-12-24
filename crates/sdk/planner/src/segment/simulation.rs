@@ -7,6 +7,7 @@ use crate::labels::{book_names, planned_labels};
 use crate::nested::{NestedText, NestingStep, RenderedNested};
 use crate::plan::{message_part, signatures, signer_inputs, Built};
 use crate::remote::{self};
+use crate::version_age::check_principal;
 use crate::{Account, FixedMessage, PlanError, Simulation, Transaction};
 use intents_render::{Column, Name, Values};
 
@@ -49,14 +50,15 @@ impl<'a> SegmentPlanner<'a> {
             }
         };
 
-        let program_data = match builder_pins::for_segment(&self.recipe, earlier.chain, self.delivery)? {
-            PinAccounts::Fetch(addresses) => {
-                self.state = State::Built(Box::new(built));
+        let program_data =
+            match builder_pins::for_segment(&self.recipe, earlier.chain, self.delivery, earlier.terms.age)? {
+                PinAccounts::Fetch(addresses) => {
+                    self.state = State::Built(Box::new(built));
 
-                return Ok(SegmentStep::Fetch(addresses));
-            }
-            PinAccounts::Ready(program_data) => program_data,
-        };
+                    return Ok(SegmentStep::Fetch(addresses));
+                }
+                PinAccounts::Ready(program_data) => program_data,
+            };
 
         let rendered = MessageNames { book, names, nested: message, nested_display: display.text };
 
@@ -123,6 +125,13 @@ impl<'a> SegmentPlanner<'a> {
         if !missing.is_empty() {
             self.state = State::Built(Box::new(built));
             return Ok(SegmentStep::Fetch(missing));
+        }
+
+        if self.form == SegmentForm::Execute {
+            let undeclared = self.unpaid(&signer_addresses).filter(|signer| Some(**signer) != earlier.terms.principal);
+            undeclared
+                .into_iter()
+                .try_for_each(|signer| check_principal(earlier.chain.base, signer, earlier.terms.age))?;
         }
 
         let guarantees = values.guarantees()?;
@@ -207,11 +216,16 @@ impl<'a> SegmentPlanner<'a> {
             return Ok(Vec::new());
         }
 
-        let payers = self.recipe.payers();
-        let unpaid = signers.iter().filter(|signer| *signer != payers.fee && *signer != payers.rent);
-        let candidates: Vec<Address> = unpaid.copied().chain(earlier.terms.principal).collect();
+        let candidates: Vec<Address> = self.unpaid(signers).copied().chain(earlier.terms.principal).collect();
 
         scope_reads(earlier.chain.base, &candidates)
+    }
+
+    fn unpaid<'s>(&self, signers: &'s [Address]) -> impl Iterator<Item = &'s Address> {
+        let payers = self.recipe.payers();
+        let [fee, rent] = [*payers.fee, *payers.rent];
+
+        signers.iter().filter(move |signer| **signer != fee && **signer != rent)
     }
 }
 

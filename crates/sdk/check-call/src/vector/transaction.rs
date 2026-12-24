@@ -292,7 +292,7 @@ impl VectorTransaction {
             expires_at: call.args.expires_at,
             issued_at: call.args.issued_at,
             relay_fee: terms.relay_fee.map(NonZeroU64::get),
-            labels: labels.as_ref().map(PlannedLabels::view),
+            labels: labels.as_ref().map(PlannedLabels::view).or(call.args.labels),
         }
         .bytes()
         .map_err(crate::text)?;
@@ -503,13 +503,14 @@ fn bundle_labels<'l>(labels: impl Iterator<Item = &'l PlannedLabels>) -> Option<
     Some(PlannedLabels { book: first.book, hints: hints.into_iter().map(PodU16::new).collect(), owner_label })
 }
 
-/// `planned` with the labels that the registry renders its text with. `execute` itself reads no label.
+/// `planned` with the labels that the registry renders its text with. Without them, `planned` keeps
+/// the book that its `in label book` limits read.
 fn with_labels(
     planned: &Instruction,
     call: &ExecuteCall<'_>,
     labels: Option<&PlannedLabels>,
 ) -> Result<Instruction, CallError> {
-    let args = ExecuteArgsView { labels: labels.map(PlannedLabels::view), ..call.args.clone() };
+    let args = ExecuteArgsView { labels: labels.map(PlannedLabels::view).or(call.args.labels), ..call.args.clone() };
 
     Ok(Instruction { data: args.instruction_data().map_err(crate::text)?, ..planned.clone() })
 }

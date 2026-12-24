@@ -19,6 +19,11 @@ const fn named(base58: &str) -> Address {
     Address(solana_address::Address::from_str_const(base58).to_bytes())
 }
 
+/// The Clock sysvar's `slot`, its first field.
+pub fn clock_slot(data: &[u8]) -> Result<u64, PlanError> {
+    data.first_chunk::<8>().map(|slot| u64::from_le_bytes(*slot)).ok_or(PlanError::BadClock)
+}
+
 /// The Clock sysvar's `unix_timestamp`.
 pub fn clock_unix_seconds(data: &[u8]) -> Result<u64, PlanError> {
     let timestamp = data.get(CLOCK_UNIX_TIMESTAMP..).and_then(<[u8]>::first_chunk::<8>).ok_or(PlanError::BadClock)?;

@@ -65,6 +65,7 @@ mod stated_execute;
 mod transaction;
 mod unmet;
 mod verification;
+mod version_age;
 pub mod wire;
 use verification as verifier;
 mod verify;
@@ -100,7 +101,8 @@ pub use intents_spec::invocation::execute_args::ChainedInputV1;
 pub use plan::{ChainedAmount, Digests, KeptOutput, LandedOutputMint, Plan, PlannedIntent, SignerInput};
 pub use planner::{PlanRequest, Planner, Step};
 pub use programs::{
-    clock_unix_seconds, ASSOCIATED_TOKEN_PROGRAM, CLOCK_SYSVAR, SYSVAR_OWNER, TOKEN_2022_PROGRAM, TOKEN_PROGRAM,
+    clock_slot, clock_unix_seconds, ASSOCIATED_TOKEN_PROGRAM, CLOCK_SYSVAR, SYSVAR_OWNER, TOKEN_2022_PROGRAM,
+    TOKEN_PROGRAM,
 };
 pub use read::{Funder, ReadAmount, ReadRequest, ReadResult, ReadStep, Reader};
 pub use read_json::{outputs_json, outputs_with_amounts_json};
@@ -120,6 +122,7 @@ pub use verifier::{
     passed_steps, render_landed_call, render_review_call, supplied_instructions, verify_transaction, LandedCall,
     LandedCallStep, PassedStep, RenderedCall, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep,
 };
+pub use version_age::{governing_minimum, resolve_caret, HeldBack, Resolved, ScopeRead, Unresolved, VersionAge};
 
 /// The compiled documents of one intent.
 #[derive(Clone, Copy, Debug)]

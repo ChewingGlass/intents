@@ -14,16 +14,18 @@ use intents_render::MessagePart;
 
 use crate::execute::{BundleTerms, ExecuteStep};
 use crate::plan::{plan_message, MessageHeader, PlannedIntent};
-use crate::programs::{clock_unix_seconds, CLOCK_SYSVAR};
+use crate::programs::{clock_slot, clock_unix_seconds, CLOCK_SYSVAR};
 use crate::projection::{Projected, Projection};
 use crate::segment::{
     Delivered, Earlier, LandedEstimate, Segment, SegmentForm, SegmentPlace, SegmentPlanner, SegmentStep,
 };
 use crate::unmet::explained;
+use crate::version_age::{governing_minimum, ScopeRead, VersionAge};
 use crate::{
     AccountMap, Budget, Estimates, Instruction, IntentDocuments, Plan, PlanError, RequiredSignature, Simulation,
 };
 use intents_compiler::Delivery;
+use intents_registry_client::own_scope_address;
 
 /// What `prepare` plans: one or more intents, and the payers and priority fee of the transaction.
 #[derive(Clone, Debug)]
@@ -94,6 +96,8 @@ pub struct Planner<'a> {
     /// The terms of `execute`. Its expiry is set once the clock is read.
     terms: BundleTerms,
     clock_read: bool,
+    /// The declared principal's minimum version age is read once, after the clock.
+    age_read: bool,
 
     intents: Vec<PlannedIntent>,
     messages: Vec<MessagePart>,
@@ -167,6 +171,7 @@ impl<'a> Planner<'a> {
             issued_at: request.issued_at,
             principal: request.principal,
             relay_fee: request.relay_fee,
+            age: VersionAge::NONE,
         };
 
         Ok(Self {
@@ -177,6 +182,7 @@ impl<'a> Planner<'a> {
             fixed_expires_at: request.expires_at,
             terms,
             clock_read: false,
+            age_read: request.principal.is_none(),
             segments,
             intents: Vec::new(),
             messages: Vec::new(),
@@ -210,10 +216,14 @@ impl<'a> Planner<'a> {
     pub fn next<C: Chain>(&mut self, chain: &C) -> Result<Step, PlanError> {
         // Every step of the plan names one expiry, so the clock is read once, before any segment
         // plans, in the same call as the first segment's accounts. The payer rules read the
-        // cluster's rent, so the Rent sysvar comes in the same call.
+        // cluster's rent, and the minimum version age reads the principal's scope, so the Rent
+        // sysvar and the scope come in the same call.
         if !self.clock_read {
             let Some(clock) = chain.account(&CLOCK_SYSVAR) else {
-                return Ok(Step::Fetch(self.with_first_accounts(chain, &[CLOCK_SYSVAR, RENT_SYSVAR])?));
+                let own_scope = self.terms.principal.and_then(|principal| own_scope_address(&principal).ok());
+                let first: Vec<Address> = [CLOCK_SYSVAR, RENT_SYSVAR].into_iter().chain(own_scope).collect();
+
+                return Ok(Step::Fetch(self.with_first_accounts(chain, &first)?));
             };
             self.terms.expires_at = match self.fixed_expires_at {
                 Some(fixed) => fixed,
@@ -222,6 +232,17 @@ impl<'a> Planner<'a> {
                 }
             };
             self.clock_read = true;
+        }
+
+        if let (false, Some(principal)) = (self.age_read, self.terms.principal) {
+            match governing_minimum(chain, &principal)? {
+                ScopeRead::Fetch(addresses) => return Ok(Step::Fetch(addresses)),
+                ScopeRead::Minimum(minimum_slots) => {
+                    let clock = chain.account(&CLOCK_SYSVAR).ok_or(PlanError::BadClock)?;
+                    self.terms.age = VersionAge { minimum_slots, now_slot: clock_slot(clock.data)? };
+                }
+            }
+            self.age_read = true;
         }
 
         if let Some(projection) = self.projection.as_mut() {

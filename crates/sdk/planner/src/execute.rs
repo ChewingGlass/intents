@@ -11,7 +11,7 @@ use intents_engine::{blank_private_inputs, find_program_address, Chain, Payers, 
 use intents_guards::{guarded_addresses, span_signers, Guard, GuardedAccount, Meta};
 use intents_spec::builder::RESULT_ACCOUNT_LEN;
 use intents_spec::invocation::execute_args::{
-    AccountCount, AccountSlot, ChainedInputV1, ExecuteArgsView, GuardView, StepView,
+    AccountCount, AccountSlot, ChainedInputV1, ExecuteArgsView, GuardView, LabelHintsView, StepView,
 };
 use intents_spec::registry::guard_hook::executor_seeds;
 use intents_spec::registry::scope::{Enforcement, Scope, GUARD_COUNTER_SEED};
@@ -20,6 +20,7 @@ use intents_spec::{AccountRole, AccountV1, Address, Index, RecipeKind};
 use crate::nested::{self, NestedCall};
 use crate::plan::Built;
 use crate::registry::{fixed_accounts, REGISTRY_PROGRAM};
+use crate::version_age::{reads_label_book, VersionAge};
 use crate::{Account, AccountMeta, IndexedInstructionsWriter, Instruction, PlanError};
 
 /// The rent cap of the simulation, before it measures the rent. Any rent passes it.
@@ -200,6 +201,8 @@ pub(crate) struct BundleTerms {
     /// The account whose scope governs the bundle. Without one, the first principal of a step.
     pub(crate) principal: Option<Address>,
     pub(crate) relay_fee: Option<NonZeroU64>,
+    /// The minimum version age of the declared principal's scope, at the slot of the plan's clock.
+    pub(crate) age: VersionAge,
 }
 
 impl BundleTerms {
@@ -227,6 +230,8 @@ impl BundleTerms {
             Some(principal) => remaining.guards(&principal, chain)?,
             None => Vec::new(),
         };
+        let book = principal.map(|principal| label_book(chain, &principal)).transpose()?.flatten();
+        book.map(|book| remaining.position(readonly(book))).transpose()?;
 
         let args = ExecuteArgsView {
             steps: steps.iter().zip(&positions).map(|(step, positions)| step.view(positions)).collect(),
@@ -238,7 +243,7 @@ impl BundleTerms {
                 .into_iter()
                 .map(|counter| GuardView { counter: AccountSlot::new(counter), tail: &[] })
                 .collect(),
-            labels: None,
+            labels: book.map(|book| LabelHintsView { book, entries: &[] }),
         };
         let rent_role = match steps.iter().any(|step| step.tops_up) {
             true => AccountRole::WritableSigner,
@@ -361,6 +366,7 @@ pub fn fee_only_execute<C: Chain>(
         issued_at: window.issued_at,
         principal: Some(*principal),
         relay_fee: Some(relay_fee),
+        age: VersionAge::NONE,
     };
 
     terms.execute(Payers { fee: fee_payer, rent: principal }, &[], chain)
@@ -387,6 +393,17 @@ fn registry_scope<'c, C: Chain>(chain: &'c C, address: &Address) -> Option<Scope
     let account = chain.account(address).filter(|account| *account.owner == REGISTRY_PROGRAM)?;
 
     Scope::parse(account.data).ok()
+}
+
+/// The principal's own label book, when its governing scope limits an input to it. `execute` reads
+/// the book only for that limit, so the step passes no hint.
+fn label_book<C: Chain>(chain: &C, principal: &Address) -> Result<Option<Address>, PlanError> {
+    match reads_label_book(chain, principal)? {
+        true => {
+            intents_registry_client::labels_address(principal, "").map(Some).map_err(|_| PlanError::NoRegistryAddress)
+        }
+        false => Ok(None),
+    }
 }
 
 fn own_scope(principal: &Address) -> Result<Address, PlanError> {
