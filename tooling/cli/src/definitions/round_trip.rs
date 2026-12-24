@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value as Json};
 
 use intents_compiler::{Catalog, Field, IdRange};
 use intents_engine::{AccountData, Chain, Payers, Recipe};
-use intents_planner::json::from_base58;
+use intents_planner::json::{from_base58, from_hex, hex};
 use intents_render::parse::{decimal_digits, read_template, Printed};
 use intents_render::{base58, Column, Name, NameSource, Value, Values};
 use intents_spec::chain::token::TOKEN_PROGRAM;
@@ -306,7 +306,7 @@ fn decode_token(token: &str, base: BaseType, decimals: Option<u8>, book: &Book) 
         BaseType::Address | BaseType::Mint => {
             from_base58(token).filter(|_| token.len() >= 32).or_else(|| book.address(token)).map(Read::Address)
         }
-        BaseType::Bytes => decode_hex(token).map(Read::Bytes),
+        BaseType::Bytes => from_hex(token).map(Read::Bytes),
         BaseType::U8 | BaseType::U16 | BaseType::U32 | BaseType::U64 | BaseType::U128 => unsigned().map(Read::Unsigned),
         BaseType::I8 | BaseType::I16 | BaseType::I32 | BaseType::I64 | BaseType::I128 => {
             let (negative, digits) = token.strip_prefix('-').map_or((false, token), |digits| (true, digits));
@@ -319,16 +319,6 @@ fn decode_token(token: &str, base: BaseType, decimals: Option<u8>, book: &Book) 
         }
         BaseType::Intent | BaseType::StatedIntent => None,
     }
-}
-
-fn decode_hex(text: &str) -> Option<Vec<u8>> {
-    let pair = |pair: &[u8]| {
-        let digits = core::str::from_utf8(pair).ok().filter(|digits| digits.len() == 2)?;
-
-        u8::from_str_radix(digits, 16).ok()
-    };
-
-    text.as_bytes().chunks(2).map(pair).collect()
 }
 
 /// A stated intent input of the samples: a SOL transfer.
@@ -376,7 +366,7 @@ fn sample_base(base: BaseType, random: &mut Random, book: &mut Book) -> Json {
         BaseType::Bytes => {
             let bytes: Vec<u8> = (0..random.below(4)).map(|_| random.next_u8()).collect();
 
-            Json::String(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+            Json::String(hex(&bytes))
         }
         BaseType::Intent | BaseType::StatedIntent => Json::Null,
         BaseType::U8 | BaseType::U16 | BaseType::U32 | BaseType::U64 | BaseType::U128 => {
@@ -445,7 +435,7 @@ fn borsh_of(json: &Json, base: BaseType) -> Vec<u8> {
         BaseType::Bool => vec![u8::from(json.as_bool().unwrap_or(false))],
         BaseType::Address | BaseType::Mint => from_base58(text).map(|address| address.0.to_vec()).unwrap_or_default(),
         BaseType::String => prefixed(text.as_bytes()),
-        BaseType::Bytes => prefixed(&decode_hex(text).unwrap_or_default()),
+        BaseType::Bytes => prefixed(&from_hex(text).unwrap_or_default()),
         BaseType::Intent | BaseType::StatedIntent => Vec::new(),
         BaseType::U8 | BaseType::U16 | BaseType::U32 | BaseType::U64 | BaseType::U128 => {
             text.parse::<u128>().unwrap_or(0).to_le_bytes().get(..width).unwrap_or_default().to_vec()

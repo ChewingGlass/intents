@@ -99,13 +99,14 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The bytes that `text` names in hex, or `None` when it is not hex.
+/// The bytes that `text` names in hex, or `None` when it is not hex. Each byte is two hex digits, so
+/// one text names one byte string.
 pub fn from_hex(text: &str) -> Option<Vec<u8>> {
-    let pairs = text.as_bytes().chunks(2);
+    let (pairs, odd) = text.as_bytes().as_chunks::<2>();
+    let digit = |byte: u8| char::from(byte).to_digit(16);
+    let byte = |[high, low]: &[u8; 2]| u8::try_from(digit(*high)?.checked_mul(16)?.checked_add(digit(*low)?)?).ok();
 
-    pairs
-        .map(|pair| u8::from_str_radix(core::str::from_utf8(pair).ok()?, 16).ok().filter(|_| pair.len() == 2))
-        .collect()
+    odd.is_empty().then(|| pairs.iter().map(byte).collect()).flatten()
 }
 
 #[cfg(test)]
@@ -121,5 +122,13 @@ mod tests {
         assert_eq!(presigned_from_json(None), Ok(Vec::new()));
         assert!(presigned_from_json(Some(&json!([{ "address": "x" }]))).is_err());
         assert!(presigned_from_json(Some(&json!({}))).is_err());
+    }
+
+    #[test]
+    fn hex_reads_back_and_refuses_a_sign_or_an_odd_digit() {
+        assert_eq!(from_hex(&hex(&[0, 0xab, 0xff])), Some(vec![0, 0xab, 0xff]));
+        assert_eq!(from_hex("0F"), Some(vec![15]));
+        assert_eq!(from_hex("+f"), None);
+        assert_eq!(from_hex("abc"), None);
     }
 }

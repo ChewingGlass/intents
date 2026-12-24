@@ -43,18 +43,5 @@ fn amount<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
 fn hex<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
     let text = String::deserialize(deserializer)?;
 
-    let (pairs, remainder) = text.as_bytes().as_chunks::<2>();
-
-    if !remainder.is_empty() {
-        return Err(serde::de::Error::custom("expected hexadecimal bytes"));
-    }
-
-    pairs
-        .iter()
-        .map(|pair| {
-            let pair = core::str::from_utf8(pair).map_err(serde::de::Error::custom)?;
-
-            u8::from_str_radix(pair, 16).map_err(serde::de::Error::custom)
-        })
-        .collect()
+    intents_client::json::from_hex(&text).ok_or_else(|| serde::de::Error::custom("expected hexadecimal bytes"))
 }

@@ -144,7 +144,7 @@ fn instruction_json(instruction: &Instruction) -> Value {
             json!({ "address": base58(&meta.address), "writable": writable, "signer": signer })
         })
         .collect();
-    let data: String = instruction.data.iter().map(|byte| format!("{byte:02x}")).collect();
+    let data = intents_client::json::hex(&instruction.data);
 
     json!({ "program": base58(&instruction.program), "accounts": accounts, "data": data })
 }

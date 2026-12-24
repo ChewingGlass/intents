@@ -162,7 +162,7 @@ impl<'t> ProgramFile<'t> {
     }
 
     pub(crate) fn drift(&self, onchain: &[u8], catalog: &Catalog, snapshots: &HashMap<String, Value>) -> Drift {
-        let digest: String = Sha256::digest(onchain).iter().map(|byte| format!("{byte:02x}")).collect();
+        let digest = intents_client::json::hex(&Sha256::digest(onchain));
         if self.vendored_sha256.as_deref() == Some(digest.as_str()) {
             return Drift::Current;
         }

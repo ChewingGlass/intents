@@ -1,13 +1,9 @@
 use intents_spec::Address;
-use std::hash::{BuildHasher, RandomState};
+use solana_keypair::Keypair;
+use solana_signer::Signer as _;
+
 /// A scratch address that others cannot predict, so that no one can create an account there
-/// first. Each `RandomState` hashes with new random keys.
+/// first. The key of a new keypair comes from the operating system's random source.
 pub fn fresh_address() -> Address {
-    let mut bytes = [0u8; 32];
-
-    for (chunk, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(0u64..) {
-        *chunk = RandomState::new().hash_one(word).to_le_bytes();
-    }
-
-    Address(bytes)
+    Address(Keypair::new().pubkey().to_bytes())
 }

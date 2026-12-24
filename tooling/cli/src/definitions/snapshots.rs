@@ -81,7 +81,7 @@ impl Resolved<'_> {
 }
 
 fn hex_sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+    intents_client::json::hex(&Sha256::digest(bytes))
 }
 
 /// The lock of each organization for the resolved documents of `tree`.
