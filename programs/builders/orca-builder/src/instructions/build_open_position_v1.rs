@@ -23,6 +23,7 @@ use intents_builder::token::{Mint, MintOrSol};
 use intents_builder::{Build, BuildError, Meta};
 use pinocchio::error::ProgramError;
 
+use crate::bps::Bps;
 use crate::liquidity::{
     check_mints, increase_by_amounts_data, range_array_starts, side, tick_array_address, LiquidityAccounts,
     INITIALIZE_DYNAMIC_TICK_ARRAY, OPEN_POSITION_WITH_TOKEN_EXTENSIONS,
@@ -34,7 +35,6 @@ use crate::WHIRLPOOL_PROGRAM;
 
 /// The update authority of the metadata of Orca's position mints, which the program checks.
 const METADATA_UPDATE_AUTHORITY: Address = Address::from_str_const("3axbTs2z5GBy6usVbNVoqEgZMng3vZvMnAoX29BFfwhr");
-const MAX_BPS: u16 = 10_000;
 
 /// The accounts of `orca.whirlpools.liquidity.open`, in its order.
 #[derive(Accounts)]
@@ -85,9 +85,7 @@ fn build_open(
     let pool_address = accounts.pool.address();
     let position = accounts.position.address();
 
-    if request.slippage_bps > MAX_BPS {
-        return Err(Refusal::SlippageOutOfRange.into());
-    }
+    let slippage = Bps::slippage(request.slippage_bps)?;
 
     if request.max.a == 0 && request.max.b == 0 {
         return Err(Common::ZeroAmount.into());
@@ -120,7 +118,7 @@ fn build_open(
         return Err(Refusal::AmountsTooSmall.into());
     }
 
-    let bounds = quote.bounds(request.slippage_bps).ok_or(ProgramError::ArithmeticOverflow)?;
+    let bounds = quote.bounds(slippage).ok_or(ProgramError::ArithmeticOverflow)?;
     let missing = [is_uninitialized(lower_array), is_uninitialized(upper_array) && upper_start != lower_start];
     let creates = build.stated(missing)?.checked_elsewhere();
 

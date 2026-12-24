@@ -9,14 +9,14 @@ use core::num::NonZeroU16;
 
 use intents_builder::Build;
 
+use crate::bps::{Bps, WHOLE as BPS};
 use crate::refusal::{Refusal, Stop};
-use crate::u256::{mul_div, U256};
+use crate::u256::{mul_div, Quotient, U256};
 
 pub const MIN_TICK_INDEX: i32 = -443_636;
 pub const MAX_TICK_INDEX: i32 = 443_636;
 pub const MIN_SQRT_PRICE_X64: u128 = 4_295_048_016;
 pub const MAX_SQRT_PRICE_X64: u128 = 79_226_673_515_401_279_992_447_579_055;
-const BPS: u128 = 10_000;
 
 /// `get_sqrt_price_positive_tick`: the factor for each bit of the tick, as Q32.96.
 const POSITIVE_FACTORS: [(i32, u128); 18] = [
@@ -89,8 +89,8 @@ impl DepositPriceQuote {
 
     /// The sqrt prices at which the deposit still lands: `slippage_bps` of the printed price either
     /// side of it, rounded toward it, within the program's bounds.
-    pub(crate) fn bounds(&self, slippage_bps: u16) -> Option<SqrtPriceBounds> {
-        let bps = u128::from(slippage_bps);
+    pub(crate) fn bounds(&self, slippage: Bps) -> Option<SqrtPriceBounds> {
+        let bps = slippage.get();
         let min = self.0.scaled_sqrt_price(BPS.checked_sub(bps)?)?.ceil;
         let max = self.0.scaled_sqrt_price(BPS.checked_add(bps)?)?.floor;
         let clamped = |sqrt_price: u128| sqrt_price.clamp(MIN_SQRT_PRICE_X64, MAX_SQRT_PRICE_X64);
@@ -281,26 +281,14 @@ fn ceil_to(tick: i32, spacing: i32) -> Option<i32> {
 }
 
 /// The token amounts of `liquidity` between two sqrt prices, as `try_get_amount_delta_a` and `_b`.
-pub fn amount_a(lower: u128, upper: u128, liquidity: u128, round_up: bool) -> Option<u64> {
+pub fn amount_a(lower: u128, upper: u128, liquidity: u128) -> Option<Quotient> {
     let numerator = U256::product(liquidity, upper.checked_sub(lower)?).checked_shl(64)?;
-    let divided = numerator.div_rem(U256::product(lower, upper))?;
-    let quotient = divided.quotient.to_u64()?;
 
-    match round_up && !divided.remainder.is_zero() {
-        true => quotient.checked_add(1),
-        false => Some(quotient),
-    }
+    numerator.div_rem(U256::product(lower, upper))?.to_quotient()
 }
 
-pub fn amount_b(lower: u128, upper: u128, liquidity: u128, round_up: bool) -> Option<u64> {
-    let product = U256::product(liquidity, upper.checked_sub(lower)?);
-    let quotient = product.shr(64).to_u64()?;
-    let exact = product.shr(64).checked_shl(64) == Some(product);
-
-    match round_up && !exact {
-        true => quotient.checked_add(1),
-        false => Some(quotient),
-    }
+pub fn amount_b(lower: u128, upper: u128, liquidity: u128) -> Option<Quotient> {
+    U256::product(liquidity, upper.checked_sub(lower)?).shr_quotient(64)
 }
 
 /// What a position's liquidity holds at the pool's price.
@@ -339,13 +327,15 @@ pub fn amounts_for_liquidity(pool: PoolPrice, range: TickRange, liquidity: u128)
     let lower = sqrt_price_at_tick(range.lower)?;
     let upper = sqrt_price_at_tick(range.upper)?;
 
+    let floor = |amount: Option<Quotient>| u64::try_from(amount?.floor()).ok();
+
     match standing(pool.tick_current, range) {
-        Standing::Below => Some(Amounts { a: amount_a(lower, upper, liquidity, false)?, b: 0 }),
+        Standing::Below => Some(Amounts { a: floor(amount_a(lower, upper, liquidity))?, b: 0 }),
         Standing::Inside => Some(Amounts {
-            a: amount_a(pool.sqrt_price, upper, liquidity, false)?,
-            b: amount_b(lower, pool.sqrt_price, liquidity, false)?,
+            a: floor(amount_a(pool.sqrt_price, upper, liquidity))?,
+            b: floor(amount_b(lower, pool.sqrt_price, liquidity))?,
         }),
-        Standing::Above => Some(Amounts { a: 0, b: amount_b(lower, upper, liquidity, false)? }),
+        Standing::Above => Some(Amounts { a: 0, b: floor(amount_b(lower, upper, liquidity))? }),
     }
 }
 
@@ -372,7 +362,7 @@ fn liquidity_from_a(amount: u64, lower: u128, upper: u128) -> Option<u128> {
 }
 
 fn liquidity_from_b(amount: u64, lower: u128, upper: u128) -> Option<u128> {
-    mul_div(u128::from(amount), 1_u128.wrapping_shl(64), upper.checked_sub(lower)?, false)
+    Some(mul_div(u128::from(amount), 1_u128.wrapping_shl(64), upper.checked_sub(lower)?)?.floor())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -402,10 +392,10 @@ fn isqrt(value: u128) -> u128 {
 }
 
 /// `amount` less `bps` of it, rounded down.
-pub fn less_bps(amount: u64, bps: u16) -> Option<u64> {
-    let kept = BPS.checked_sub(u128::from(bps))?;
+pub fn less_bps(amount: u64, bps: Bps) -> Option<u64> {
+    let kept = BPS.checked_sub(bps.get())?;
 
-    u64::try_from(mul_div(u128::from(amount), kept, BPS, false)?).ok()
+    u64::try_from(mul_div(u128::from(amount), kept, BPS)?.floor()).ok()
 }
 
 #[cfg(test)]
@@ -484,10 +474,10 @@ mod tests {
         let sqrt_price = 2_764_594_492_613_740_036_u128;
         let quote = printing(sqrt_price, 9).unwrap();
 
-        let bounds = quote.bounds(100).unwrap();
+        let bounds = quote.bounds(slippage(100)).unwrap();
 
         assert!(bounds.min < sqrt_price && sqrt_price < bounds.max);
-        assert!(quote.bounds(10_001).is_none());
+        assert_eq!(Bps::slippage(10_001), Err(Refusal::SlippageOutOfRange));
     }
 
     proptest::proptest! {
@@ -500,7 +490,7 @@ mod tests {
             slippage_bps in 0u16..10_000,
         ) {
             let Ok(quote) = printing(sqrt_price, decimals_a) else { return Ok(()) };
-            let bounds = quote.bounds(slippage_bps).unwrap();
+            let bounds = quote.bounds(slippage(slippage_bps)).unwrap();
             let bps = u128::from(slippage_bps);
 
             proptest::prop_assert!(share_bps(quote.0, bounds.min) >= BPS.checked_sub(bps).unwrap());
@@ -508,6 +498,10 @@ mod tests {
                 share_bps(quote.0, bounds.max) <= BPS.checked_add(bps).unwrap() || bounds.max == MAX_SQRT_PRICE_X64
             );
         }
+    }
+
+    fn slippage(bps: u16) -> Bps {
+        Bps::slippage(bps).unwrap()
     }
 
     /// The quote of the price that the text prints for `sqrt_price`.
@@ -539,7 +533,7 @@ mod tests {
         let [low, high] = [sqrt_of(401), sqrt_of(499)];
         assert_eq!([Price::at(low, 6), Price::at(high, 6)], [4, 4]);
 
-        assert_eq!(quote(low).bounds(100), quote(high).bounds(100));
+        assert_eq!(quote(low).bounds(slippage(100)), quote(high).bounds(slippage(100)));
     }
 
     #[test]

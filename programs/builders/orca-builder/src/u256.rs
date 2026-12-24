@@ -167,15 +167,46 @@ pub struct DivRem {
     pub remainder: U256,
 }
 
-/// `a * b / divisor`, rounded down, or up when `round_up` holds.
-pub fn mul_div(a: u128, b: u128, divisor: u128, round_up: bool) -> Option<u128> {
-    let divided = U256::product(a, b).div_rem(U256::from_u128(divisor))?;
-    let quotient = divided.quotient.to_u128()?;
+impl U256 {
+    /// `self / 2^bits`, when the quotient fits a `u128`.
+    pub fn shr_quotient(self, bits: u32) -> Option<Quotient> {
+        let floor = self.shr(bits);
 
-    match round_up && !divided.remainder.is_zero() {
-        true => quotient.checked_add(1),
-        false => Some(quotient),
+        Some(Quotient { floor: floor.to_u128()?, exact: floor.checked_shl(bits) == Some(self) })
     }
+}
+
+impl DivRem {
+    /// The quotient, when it fits a `u128`. The caller names the direction to round it.
+    pub fn to_quotient(&self) -> Option<Quotient> {
+        Some(Quotient { floor: self.quotient.to_u128()?, exact: self.remainder.is_zero() })
+    }
+}
+
+/// A quotient that is not always an integer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Quotient {
+    floor: u128,
+    exact: bool,
+}
+
+impl Quotient {
+    pub fn floor(self) -> u128 {
+        self.floor
+    }
+
+    #[cfg_attr(not(test), allow(dead_code, reason = "every amount that a builder reads now rounds down"))]
+    pub fn ceil(self) -> Option<u128> {
+        match self.exact {
+            true => Some(self.floor),
+            false => self.floor.checked_add(1),
+        }
+    }
+}
+
+/// `a * b / divisor`, or `None` for a zero divisor or a quotient past `u128`.
+pub fn mul_div(a: u128, b: u128, divisor: u128) -> Option<Quotient> {
+    U256::product(a, b).div_rem(U256::from_u128(divisor))?.to_quotient()
 }
 
 #[cfg(test)]
@@ -226,9 +257,11 @@ mod tests {
 
     #[test]
     fn mul_div_rounds_in_the_named_direction() {
-        assert_eq!(mul_div(10, 10, 3, false), Some(33));
-        assert_eq!(mul_div(10, 10, 3, true), Some(34));
-        assert_eq!(mul_div(u128::MAX, 2, 4, false), Some(u128::MAX >> 1));
-        assert_eq!(mul_div(1, 1, 0, false), None);
+        assert_eq!(mul_div(10, 10, 3).map(Quotient::floor), Some(33));
+        assert_eq!(mul_div(10, 10, 3).and_then(Quotient::ceil), Some(34));
+        assert_eq!(mul_div(10, 10, 5).and_then(Quotient::ceil), Some(20));
+        assert_eq!(mul_div(u128::MAX, 2, 4).map(Quotient::floor), Some(u128::MAX >> 1));
+        assert_eq!(mul_div(u128::MAX, 3, 2).and_then(Quotient::ceil), None);
+        assert_eq!(mul_div(1, 1, 0), None);
     }
 }

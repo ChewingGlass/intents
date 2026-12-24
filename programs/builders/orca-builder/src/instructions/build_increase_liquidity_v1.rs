@@ -11,14 +11,13 @@ use intents_builder::refusal::Stop as BuildStop;
 use intents_builder::Build;
 use pinocchio::error::ProgramError;
 
+use crate::bps::Bps;
 use crate::held::held_position;
 use crate::instructions::ChangePositionV1;
 use crate::liquidity::increase_by_amounts_data;
 use crate::price::{liquidity_for_amounts, Amounts, DepositPriceQuote};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::WHIRLPOOL_PROGRAM;
-
-const MAX_BPS: u16 = 10_000;
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct BuildIncreaseLiquidityV1Args<'a> {
@@ -46,9 +45,7 @@ fn build_increase(
     accounts: &ChangePositionV1,
     request: &IncreaseRequest,
 ) -> core::result::Result<(), Stop> {
-    if request.slippage_bps > MAX_BPS {
-        return Err(Refusal::SlippageOutOfRange.into());
-    }
+    let slippage = Bps::slippage(request.slippage_bps)?;
 
     if request.max.a == 0 && request.max.b == 0 {
         return Err(Common::ZeroAmount.into());
@@ -66,7 +63,7 @@ fn build_increase(
         return Err(Refusal::AmountsTooSmall.into());
     }
 
-    let bounds = quote.bounds(request.slippage_bps).ok_or(ProgramError::ArithmeticOverflow)?;
+    let bounds = quote.bounds(slippage).ok_or(ProgramError::ArithmeticOverflow)?;
 
     build.open_paying(&held.a, request.max.a)?;
     build.open_paying(&held.b, request.max.b)?;

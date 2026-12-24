@@ -6,13 +6,11 @@ use anchor_lang::prelude::*;
 use intents_builder::Build;
 use pinocchio::error::ProgramError;
 
+use crate::bps::{liquidity_share, Bps};
 use crate::instructions::ReadPositionV1;
 use crate::observed::{observe, QuoteOutputs};
 use crate::price::{amounts_for_liquidity, less_bps};
 use crate::refusal::{finish, Refusal, Stop};
-use crate::share::liquidity_share;
-
-const MAX_BPS: u16 = 10_000;
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct QuoteDecreaseLiquidityV1Args<'a> {
@@ -34,13 +32,12 @@ fn quote(
     share_bps: u16,
     slippage_bps: u16,
 ) -> core::result::Result<(), Stop> {
-    if slippage_bps > MAX_BPS {
-        return Err(Refusal::SlippageOutOfRange.into());
-    }
+    let slippage = Bps::slippage(slippage_bps)?;
 
     let observed = observe(build, accounts)?;
 
-    let liquidity = liquidity_share(observed.position.liquidity(), share_bps)?;
+    let share = Bps::share(share_bps)?;
+    let liquidity = liquidity_share(observed.position.liquidity(), share).ok_or(ProgramError::ArithmeticOverflow)?;
 
     if liquidity == 0 {
         return Err(Refusal::NothingToRemove.into());
@@ -48,7 +45,7 @@ fn quote(
 
     let amounts = amounts_for_liquidity(observed.price(), observed.position.range(), liquidity)
         .ok_or(ProgramError::ArithmeticOverflow)?;
-    let least = |amount: u64| less_bps(amount, slippage_bps).ok_or(ProgramError::ArithmeticOverflow);
+    let least = |amount: u64| less_bps(amount, slippage).ok_or(ProgramError::ArithmeticOverflow);
     let [token_a, token_b] = observed.tokens();
 
     Ok(build.outputs(&QuoteOutputs { min_a: least(amounts.a)?, min_b: least(amounts.b)?, token_a, token_b })?)
