@@ -5,13 +5,13 @@ use serde::{Deserialize, Deserializer};
 
 #[derive(Deserialize)]
 pub(crate) struct SendRequest {
-    #[serde(deserialize_with = "message")]
+    #[serde(deserialize_with = "intents_planner::wire::base64::deserialize")]
     pub message: Vec<u8>,
     #[serde(default)]
     pub unverified: Vec<usize>,
     #[serde(default, deserialize_with = "intents")]
     pub intents: Vec<Vec<u8>>,
-    #[serde(default, deserialize_with = "presigned")]
+    #[serde(default)]
     pub presigned: Vec<ProviderSignature>,
     #[serde(default, rename = "allowedSigners", deserialize_with = "allowed_signers")]
     pub allowed_signers: Option<Vec<Address>>,
@@ -20,21 +20,10 @@ pub(crate) struct SendRequest {
 }
 
 #[derive(Deserialize)]
-struct Presigned {
-    #[serde(deserialize_with = "super::address")]
-    address: Address,
-    signature: String,
-}
-
-#[derive(Deserialize)]
 #[serde(untagged)]
 enum KnownIntent {
     Base64(String),
     Planned { intent: String },
-}
-
-fn message<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
-    decode(&String::deserialize(deserializer)?)
 }
 
 fn decode<E: serde::de::Error>(text: &str) -> Result<Vec<u8>, E> {
@@ -50,13 +39,6 @@ fn intents<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Vec<u8>>, D
         .collect()
 }
 
-fn presigned<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ProviderSignature>, D::Error> {
-    Vec::<Presigned>::deserialize(deserializer)?
-        .into_iter()
-        .map(|entry| Ok(ProviderSignature { signer: entry.address, signature: signature(&entry.signature)? }))
-        .collect()
-}
-
 fn allowed_signers<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Vec<Address>>, D::Error> {
     Option::<Vec<String>>::deserialize(deserializer)?
         .map(|addresses| {
@@ -69,16 +51,6 @@ fn allowed_signers<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<
                 .collect()
         })
         .transpose()
-}
-
-fn signature<E: serde::de::Error>(text: &str) -> Result<[u8; 64], E> {
-    let mut signature = [0; 64];
-    let written = bs58::decode(text).onto(&mut signature).map_err(E::custom)?;
-
-    match written == signature.len() {
-        true => Ok(signature),
-        false => Err(E::custom("expected a 64-byte signature")),
-    }
 }
 
 fn labels<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Address>, D::Error> {

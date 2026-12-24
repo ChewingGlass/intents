@@ -8,6 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+base64.workspace = true
 bs58.workspace = true
 intents-compiler.workspace = true
 intents-engine.workspace = true
@@ -15,6 +16,7 @@ intents-guards.workspace = true
 intents-registry-client.workspace = true
 intents-render.workspace = true
 intents-spec.workspace = true
+serde = { version = "=1.0.229", features = ["derive"] }
 serde_json.workspace = true
 solana-address = { workspace = true, features = ["decode"] }
 sha2.workspace = true

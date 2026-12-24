@@ -1,49 +1,17 @@
 //! The JSON shapes of planner values that more than one caller reads or writes: a shielded
 //! statement, a verified transaction, and a provider's signatures.
 
+use serde::Deserialize as _;
 use serde_json::{json, Map, Value};
 
-use intents_spec::{Address, ShieldedProtocol};
+use intents_spec::Address;
 
-use crate::{ProviderSignature, ShieldedLeg, ShieldedSpend, VerifiedIntent, VerifiedTransaction};
+use crate::wire::SpendJson;
+use crate::{ProviderSignature, ShieldedSpend, VerifiedIntent, VerifiedTransaction};
 
-/// A shielded statement (`DESIGN.md`, 4.17): the protocol, the circuit pin, the spender, the notes
-/// that the spend creates, and its public deposits and withdrawals.
+/// A shielded statement, as [`SpendJson`] writes it.
 pub fn spend_json(spend: &ShieldedSpend) -> Value {
-    let protocol = match spend.protocol {
-        ShieldedProtocol::PrivacyRings => "privacy-rings",
-    };
-    let notes: Vec<Value> = spend
-        .notes
-        .iter()
-        .map(|note| {
-            json!({
-                "owner": base58(&note.owner),
-                "asset": base58(&note.asset),
-                "amount": note.amount.to_string(),
-                "data": hex(&note.data),
-            })
-        })
-        .collect();
-    let legs = |legs: &[ShieldedLeg]| -> Vec<Value> {
-        legs.iter()
-            .map(|leg| json!({ "account": base58(&leg.account), "asset": base58(&leg.asset), "amount": leg.amount.to_string() }))
-            .collect()
-    };
-
-    json!({
-        "protocol": protocol,
-        "circuit": {
-            "publisher": base58(&spend.circuit.id.publisher),
-            "name": spend.circuit.name,
-            "version": spend.circuit.id.version.to_string(),
-            "provingKeys": hex(&spend.circuit.proving_keys),
-        },
-        "spender": base58(&spend.spender),
-        "notes": notes,
-        "deposits": legs(&spend.deposits),
-        "withdrawals": legs(&spend.withdrawals),
-    })
+    json!(SpendJson::from(spend))
 }
 
 /// What a transaction proves to its signer: its message, the position of each intent's
@@ -67,25 +35,9 @@ pub fn verified_json(verified: &VerifiedTransaction) -> Map<String, Value> {
 /// The `presigned` list of a plan of a provider's transaction: each entry's base58 address and
 /// signature. An absent list is empty.
 pub fn presigned_from_json(listed: Option<&Value>) -> Result<Vec<ProviderSignature>, &'static str> {
-    const WRONG: &str = "each `presigned` entry has a base58 address and signature";
+    let listed = listed.map(Vec::<ProviderSignature>::deserialize).transpose();
 
-    let Some(listed) = listed else {
-        return Ok(Vec::new());
-    };
-
-    listed
-        .as_array()
-        .ok_or("`presigned` is a list")?
-        .iter()
-        .map(|entry| {
-            let decode =
-                |key: &str| entry.get(key).and_then(Value::as_str).and_then(|text| bs58::decode(text).into_vec().ok());
-            let signer = decode("address").and_then(|bytes| <[u8; 32]>::try_from(bytes).ok()).ok_or(WRONG)?;
-            let signature = decode("signature").and_then(|bytes| <[u8; 64]>::try_from(bytes).ok()).ok_or(WRONG)?;
-
-            Ok(ProviderSignature { signer: Address(signer), signature })
-        })
-        .collect()
+    listed.map(Option::unwrap_or_default).map_err(|_| "each `presigned` entry has a base58 address and signature")
 }
 
 pub use intents_render::base58;

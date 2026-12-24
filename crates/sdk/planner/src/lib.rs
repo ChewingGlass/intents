@@ -65,6 +65,7 @@ mod stated_execute;
 mod transaction;
 mod unmet;
 mod verification;
+pub mod wire;
 use verification as verifier;
 mod verify;
 

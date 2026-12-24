@@ -1,0 +1,93 @@
+{
+  "spec": "intents@1",
+  "kind": "plan",
+  "request": {
+    "spec": "intents@1",
+    "kind": "plan"
+  },
+  "message": "Send 1 USDC",
+  "intents": [
+    {
+      "intent": "AQID",
+      "chained": [
+        {
+          "input": "amount",
+          "from": {
+            "intent": 0,
+            "output": "received"
+          },
+          "estimate": {
+            "amount": "42",
+            "mint": "LbUiWL3xVV8hTFYBVdbTNrpDo41NKS6o3LHHuDzjfcY"
+          }
+        }
+      ],
+      "display": "Send 1 USDC",
+      "guarantees": [
+        "receives at least 1 USDC"
+      ],
+      "digests": {
+        "interface": "sha256:abababababababababababababababababababababababababababababababab",
+        "implementation": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      },
+      "builder": {
+        "program": "QWmroo4YnnMqYW3cnxWkFdaTxGD3P7vMSzwMHGbUzwF"
+      },
+      "outputs": "BAU=",
+      "verify": 1,
+      "span": {
+        "start": 0,
+        "end": 2
+      },
+      "builderSimulations": 2,
+      "labels": {
+        "book": "US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx",
+        "hints": [
+          3
+        ]
+      },
+      "keptOutputs": [
+        {
+          "name": "multisig",
+          "kind": "multisig",
+          "value": "x"
+        }
+      ],
+      "landedMints": [
+        {
+          "output": "received",
+          "mint": "LbUiWL3xVV8hTFYBVdbTNrpDo41NKS6o3LHHuDzjfcY"
+        }
+      ]
+    }
+  ],
+  "signers": [
+    {
+      "address": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+      "role": "payer:fee"
+    },
+    {
+      "address": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+      "role": "input:owner"
+    }
+  ],
+  "priorityFeeLamports": "5000",
+  "transaction": {
+    "version": 1,
+    "messageBytes": "gQEAAh8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQECAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDiBMAAAAAAABADQMAAAABAACAAAACAgMAAAEJCAc=",
+    "lastValidBlockHeight": null,
+    "presigned": [
+      {
+        "address": "GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq",
+        "signature": "BUguQsv2ZuHus54HAFzjdJHzZBkygAjKhEeYwSG19tUfUyvvz3worsdQCdAXDNjakJHioSiyxhFiDJrm8XpSXRA"
+      }
+    ]
+  },
+  "simulation": {
+    "unitsConsumed": "1234",
+    "unitsByInstruction": [
+      "1000",
+      null
+    ]
+  }
+}

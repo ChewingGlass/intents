@@ -9,9 +9,9 @@ use base64::Engine as _;
 use serde_json::{json, Map, Value};
 
 use intents_planner::{
-    AccountMeta, FrozenTransaction, InputValue, Instruction, ProviderSignature, RemoteAnswer, RemoteCall, RemoteOutput,
+    FrozenTransaction, InputValue, Instruction, ProviderSignature, RemoteAnswer, RemoteCall, RemoteOutput,
 };
-use intents_spec::{AccountRole, Address};
+use intents_spec::Address;
 
 use crate::json::{base58, from_base58, hex};
 use crate::message::{read_transaction, LookupTable, SignedMessage, WireMessage};
@@ -223,30 +223,8 @@ fn input_json(value: &InputValue) -> Value {
 
 /// `{ "programAddress", "accounts": [{ "address", "role" }], "data": base64 }`, as a plan writes it.
 pub fn instruction(value: &Value) -> Result<Instruction, ClientError> {
-    let error = |message: &str| ClientError::Remote(format!("an instruction {message}"));
-    let program = parse_address(value.get("programAddress").ok_or_else(|| error("has no `programAddress`"))?)?;
-    let data = value.get("data").and_then(Value::as_str).ok_or_else(|| error("has no `data`")).and_then(|data| {
-        base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| error("has data that is not base64"))
-    })?;
-    let accounts = value
-        .get("accounts")
-        .and_then(Value::as_array)
-        .ok_or_else(|| error("has no `accounts`"))?
-        .iter()
-        .map(|meta| {
-            let address = parse_address(meta.get("address").ok_or_else(|| error("names an account with no address"))?)?;
-            let role = meta
-                .get("role")
-                .and_then(Value::as_u64)
-                .and_then(|role| u8::try_from(role).ok())
-                .and_then(|role| AccountRole::try_from(role).ok())
-                .ok_or_else(|| error("names an account with no valid role"))?;
-
-            Ok(AccountMeta { address, role })
-        })
-        .collect::<Result<Vec<_>, ClientError>>()?;
-
-    Ok(Instruction { program, accounts, data })
+    serde_json::from_value(value.clone())
+        .map_err(|error| ClientError::Remote(format!("an instruction is malformed: {error}")))
 }
 
 fn parse_address(value: &Value) -> Result<Address, ClientError> {
@@ -258,7 +236,8 @@ fn parse_address(value: &Value) -> Result<Address, ClientError> {
 
 #[cfg(test)]
 mod tests {
-    use intents_planner::RemoteBody;
+    use intents_planner::{AccountMeta, RemoteBody};
+    use intents_spec::AccountRole;
 
     use super::*;
 

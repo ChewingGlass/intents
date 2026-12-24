@@ -37,19 +37,26 @@ pub struct ShieldedCall {
 
 /// A note that the spend creates. The owner is a Solana address, which the registry maps to its
 /// shielded address.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ShieldedNote {
+    #[serde(with = "crate::wire::base58")]
     pub owner: Address,
+    #[serde(with = "crate::wire::base58")]
     pub asset: Address,
+    #[serde(with = "crate::wire::decimal")]
     pub amount: u64,
+    #[serde(default, with = "crate::wire::hex")]
     pub data: Vec<u8>,
 }
 
 /// A public amount that the spend deposits from `account` or withdraws to it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ShieldedLeg {
+    #[serde(with = "crate::wire::base58")]
     pub account: Address,
+    #[serde(with = "crate::wire::base58")]
     pub asset: Address,
+    #[serde(with = "crate::wire::decimal")]
     pub amount: u64,
 }
 

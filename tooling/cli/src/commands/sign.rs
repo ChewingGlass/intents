@@ -5,11 +5,10 @@
 
 use std::path::{Path, PathBuf};
 
-use base64::Engine as _;
 use serde_json::Value;
 
-use intents_client::{json, plan_request, remote, Client, Keypair, MessageVersion, Signer, WireMessage};
-use intents_planner::json::presigned_from_json;
+use intents_client::{json, plan_request, Client, Keypair, MessageVersion, Signer, WireMessage};
+use intents_planner::wire::PlanJson;
 use intents_planner::{Budget, Estimates, ProviderSignature, Transaction, VerifiedTransaction};
 use intents_spec::Address;
 
@@ -289,21 +288,19 @@ fn report(plan: &PlanFile, verified: &VerifiedTransaction) -> Outcome {
 /// command prints the message so that another verifier can read the same bytes.
 fn read_plan(path: &Path, client: &Client, compile: &CompileArgs) -> Result<PlanFile, CliError> {
     let text = std::fs::read_to_string(path).map_err(|error| format!("cannot read `{}`: {error}", path.display()))?;
-    let value: Value = serde_json::from_str(&text)?;
-    let message = value.get("message").and_then(Value::as_str).ok_or("the plan has no message")?;
-    let request = value.get("request").cloned();
-    let intents = intents_client::json::plan_known_intents(&value)?;
+    let plan: PlanJson = serde_json::from_str(&text)?;
+    let intents = plan.intents.iter().map(|intent| intent.intent.clone()).collect();
 
-    let Some(compiled) = value.pointer("/transaction/messageBytes").and_then(Value::as_str) else {
-        let transaction = planned_transaction(&value)?;
+    let Some(transaction) = plan.transaction else {
+        let transaction = planned_transaction(&plan)?;
         let compiled = client.compile(&transaction, compile.version, &compile.lookup_tables)?;
         println!("messageBytes {}", json::base64(compiled.bytes()));
 
         return Ok(PlanFile {
-            message: message.to_owned(),
+            message: plan.message,
             compiled: compiled.bytes().to_vec(),
             presigned: Vec::new(),
-            request,
+            request: Some(plan.request),
             intents,
         });
     };
@@ -312,36 +309,31 @@ fn read_plan(path: &Path, client: &Client, compile: &CompileArgs) -> Result<Plan
         return Err("the plan holds its transaction, so `--version` and `--lookup-table` do not apply".into());
     }
 
-    let compiled = base64::engine::general_purpose::STANDARD.decode(compiled)?;
-    let presigned = presigned_from_json(value.pointer("/transaction/presigned"))?;
-
-    Ok(PlanFile { message: message.to_owned(), compiled, presigned, request, intents })
+    Ok(PlanFile {
+        message: plan.message,
+        compiled: transaction.message_bytes,
+        presigned: transaction.presigned,
+        request: Some(plan.request),
+        intents,
+    })
 }
 
 /// The transaction of a plan of instructions alone: the request's fee payer, the plan's
 /// instructions, its compute budget, and its priority fee.
-fn planned_transaction(plan: &Value) -> Result<Transaction, CliError> {
-    let text =
-        |pointer: &str| plan.pointer(pointer).and_then(Value::as_str).ok_or(format!("the plan has no `{pointer}`"));
-    let number = |pointer: &str| text(pointer)?.parse::<u64>().map_err(|_| format!("`{pointer}` is not an integer"));
-    let limit = |pointer: &str| u32::try_from(number(pointer)?).map_err(|_| format!("`{pointer}` is too large"));
-    let instructions = plan
-        .get("instructions")
-        .and_then(Value::as_array)
-        .ok_or("the plan has no transaction and no instructions")?
-        .iter()
-        .map(remote::instruction)
-        .collect::<Result<Vec<_>, _>>()?;
+fn planned_transaction(plan: &PlanJson) -> Result<Transaction, CliError> {
+    let fee_payer = plan.request.pointer("/payers/fee").and_then(Value::as_str).ok_or("the plan has no fee payer")?;
+    let instructions = plan.instructions.clone().ok_or("the plan has no transaction and no instructions")?;
+    let budget = plan.compute_budget.as_ref().ok_or("the plan has no `computeBudget`")?;
 
     Ok(Transaction {
-        fee_payer: address(text("/request/payers/fee")?)?,
+        fee_payer: address(fee_payer)?,
         instructions,
         budget: Budget {
-            compute_unit_limit: limit("/computeBudget/unitLimit")?,
-            loaded_accounts_data_size_limit: limit("/computeBudget/loadedAccountsDataSizeLimit")?,
-            heap_size: limit("/computeBudget/heapSize")?,
+            compute_unit_limit: budget.unit_limit,
+            loaded_accounts_data_size_limit: budget.loaded_accounts_data_size_limit,
+            heap_size: budget.heap_size,
         },
-        priority_fee_lamports: number("/priorityFeeLamports")?,
+        priority_fee_lamports: plan.priority_fee_lamports,
     })
 }
 

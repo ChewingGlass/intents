@@ -40,6 +40,7 @@ tokio = { version = "=1.54.1", features = ["net"] }
 
 [dev-dependencies]
 intents-vector-text.workspace = true
+serde = "=1.0.229"
 tokio = { version = "=1.54.1", features = ["macros", "rt"] }
 wincode = "=0.6.3"
 

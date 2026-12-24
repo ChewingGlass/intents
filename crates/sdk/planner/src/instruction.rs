@@ -3,17 +3,22 @@ use intents_spec::{AccountRole, Address};
 
 use crate::PlanError;
 
-/// An instruction that the planner owns, for a simulation or a plan.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// An instruction that the planner owns, for a simulation or a plan. Its JSON is the
+/// `EarnVaultInstruction` shape: base58 addresses, numeric roles, and base64 data.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Instruction {
+    #[serde(rename = "programAddress", with = "crate::wire::base58")]
     pub program: Address,
     pub accounts: Vec<AccountMeta>,
+    #[serde(with = "crate::wire::base64")]
     pub data: Vec<u8>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AccountMeta {
+    #[serde(with = "crate::wire::base58")]
     pub address: Address,
+    #[serde(with = "crate::wire::role")]
     pub role: AccountRole,
 }
 

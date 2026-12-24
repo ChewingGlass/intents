@@ -117,9 +117,11 @@ impl VerifiedProvider {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ProviderSignature {
+    #[serde(rename = "address", with = "crate::wire::base58")]
     pub signer: Address,
+    #[serde(with = "crate::wire::signature")]
     pub signature: [u8; 64],
 }
 

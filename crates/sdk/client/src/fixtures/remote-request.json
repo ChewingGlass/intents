@@ -1,0 +1,22 @@
+{
+  "spec": "intents-remote@1",
+  "interface": {
+    "name": "vault.deposit",
+    "version": "1.0.0"
+  },
+  "implementation": "acme.xyz/acme.vault.deposit@1.0.0",
+  "inputs": {
+    "amount": "10",
+    "memo": null,
+    "to": "YMN9Qj5jPNp7j14VPcML1B6xGgcPWVZUGLFU3Mnyfaf",
+    "data": "01ff",
+    "flags": [
+      true
+    ]
+  },
+  "payers": {
+    "fee": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+    "rent": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
+  },
+  "priorityFeeLamports": "5000"
+}

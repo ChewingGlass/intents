@@ -2681,6 +2681,7 @@ dependencies = [
  "intents-spec",
  "intents-vector-text",
  "reqwest",
+ "serde",
  "serde_json",
  "sha2 0.11.1",
  "solana-account-decoder-client-types",
@@ -2793,6 +2794,7 @@ dependencies = [
 name = "intents-planner"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "bs58",
  "bytemuck",
  "intents-compiler",
@@ -2801,6 +2803,7 @@ dependencies = [
  "intents-registry-client",
  "intents-render",
  "intents-spec",
+ "serde",
  "serde_json",
  "sha2 0.11.1",
  "solana-address 2.7.0",

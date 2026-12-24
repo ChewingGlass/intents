@@ -72,9 +72,10 @@ pub struct PlannedIntent {
 
 /// A landed output that adds to a holding, and the mint of that holding. The mint of SOL is the
 /// System address.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LandedOutputMint {
     pub output: String,
+    #[serde(with = "crate::wire::base58")]
     pub mint: Address,
 }
 
@@ -97,7 +98,7 @@ impl ChainedAmount {
 }
 
 /// An output that the interface gives a label kind, such as a new multisig, and its value as text.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KeptOutput {
     pub name: String,
     pub kind: String,

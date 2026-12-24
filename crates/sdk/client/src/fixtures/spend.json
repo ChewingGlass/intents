@@ -1,0 +1,32 @@
+{
+  "protocol": "privacy-rings",
+  "circuit": {
+    "publisher": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+    "name": "privacyRings.confidential",
+    "version": "1.2.3",
+    "provingKeys": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  },
+  "spender": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+  "notes": [
+    {
+      "owner": "LbUiWL3xVV8hTFYBVdbTNrpDo41NKS6o3LHHuDzjfcY",
+      "asset": "GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq",
+      "amount": "9",
+      "data": "0f"
+    }
+  ],
+  "deposits": [
+    {
+      "account": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
+      "asset": "GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq",
+      "amount": "7"
+    }
+  ],
+  "withdrawals": [
+    {
+      "account": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
+      "asset": "GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq",
+      "amount": "7"
+    }
+  ]
+}

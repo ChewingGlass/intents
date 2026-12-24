@@ -30,6 +30,8 @@ mod send;
 mod tests;
 mod verify;
 mod verify_rpc;
+#[cfg(test)]
+mod wire_tests;
 
 pub use address::fresh_address;
 pub use client::Client;
