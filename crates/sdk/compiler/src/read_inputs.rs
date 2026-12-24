@@ -8,7 +8,6 @@ use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::{Node, Sink};
 use crate::reference::{parse_value, ValueText};
 use crate::scope::{Field, Names};
-use crate::spans::escape_pointer;
 use crate::writer::{LiteralTable, Pool};
 
 /// What a bound value can name, and the tables that it writes to. `stater` owns `literals`.
@@ -24,14 +23,11 @@ pub(crate) struct Binder<'b> {
 impl Binder<'_> {
     /// Each key names one of `fields`, and each value is a bound value of that field's type.
     pub(crate) fn read_inputs(&mut self, node: &Node<'_>, fields: &[Field]) -> Vec<ReadInputV1> {
-        let Some(map) = node.value.as_object() else {
-            self.sink.push(Diagnostic::new(Code::WrongType, &node.pointer, "expected an object"));
-            return Vec::new();
-        };
+        let Some(entries) = node.entries(self.sink) else { return Vec::new() };
 
-        map.iter()
-            .filter_map(|(key, value)| {
-                let entry = Node { value, pointer: format!("{}/{}", node.pointer, escape_pointer(key)) };
+        entries
+            .into_iter()
+            .filter_map(|(key, entry)| {
                 let Some(field) = fields.iter().find(|field| field.name == *key) else {
                     let finding = format!("the read has no input `{key}` that this binding can bind");
                     self.sink.push(Diagnostic::new(Code::UnknownReference, &entry.pointer, finding).at_key());

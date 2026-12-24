@@ -262,11 +262,7 @@ impl Build<'_, '_> {
             return None;
         }
 
-        let names = Names::new(
-            self.schema,
-            self.account_names.get(..visible).unwrap_or_default(),
-            Allowed { payers: true, accounts: true, builder: false },
-        );
+        let names = Names::new(self.schema, self.account_names.get(..visible).unwrap_or_default(), Allowed::RECIPE);
         let resolved = names.resolve(reference, &node.pointer, self.sink)?;
 
         if !matches!(resolved.shape.value_type.base, BaseType::Address | BaseType::Mint)
@@ -298,11 +294,7 @@ impl Build<'_, '_> {
             }
         };
 
-        let names = Names::new(
-            self.schema,
-            self.account_names.get(..visible).unwrap_or_default(),
-            Allowed { payers: false, accounts: true, builder: false },
-        );
+        let names = Names::new(self.schema, self.account_names.get(..visible).unwrap_or_default(), Allowed::ACCOUNTS);
 
         names.resolve(reference, &node.pointer, self.sink).and_then(|resolved| resolved.value.account())
     }

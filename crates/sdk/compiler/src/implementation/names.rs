@@ -30,7 +30,7 @@ impl Build<'_, '_> {
         let address_node = object.required("address", self.sink);
         let address = address_node.as_ref().and_then(|address| self.read_address(address, Table::Static));
         let label = object.required("label", self.sink).and_then(|label| {
-            let names = Names::new(self.schema, &[], Allowed { payers: false, accounts: false, builder: false });
+            let names = Names::new(self.schema, &[], Allowed::INPUTS_AND_OUTPUTS);
 
             compile_template(&label, &names, self.sink)
         });

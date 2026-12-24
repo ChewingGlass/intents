@@ -231,7 +231,7 @@ impl Build<'_, '_> {
                 let names = Names::new(
                     self.schema,
                     self.account_names.get(..self.accounts.len()).unwrap_or_default(),
-                    Allowed { payers: false, accounts: true, builder: false },
+                    Allowed::ACCOUNTS,
                 );
 
                 names.resolve(reference, &node.pointer, self.sink)?.value

@@ -44,6 +44,12 @@ pub struct Allowed {
     pub builder: bool,
 }
 
+impl Allowed {
+    pub const INPUTS_AND_OUTPUTS: Self = Self { payers: false, accounts: false, builder: false };
+    pub const ACCOUNTS: Self = Self { payers: false, accounts: true, builder: false };
+    pub const RECIPE: Self = Self { payers: true, accounts: true, builder: false };
+}
+
 /// The names that a reference at one place can see. `accounts` holds only the accounts that the
 /// place can name, such as the accounts before the one being read. `failed` holds names whose own
 /// definition already has a finding. A reference to one of them resolves to nothing, with no
@@ -237,7 +243,7 @@ mod tests {
     #[test]
     fn suggests_the_name_that_was_meant() {
         let schema = schema();
-        let names = Names::new(&schema, &[], Allowed { payers: false, accounts: false, builder: false });
+        let names = Names::new(&schema, &[], Allowed::INPUTS_AND_OUTPUTS);
         let mut sink = Sink::default();
 
         assert!(names.resolve(Reference { scope: Scope::Inputs, name: "amout" }, "/x", &mut sink).is_none());

@@ -111,7 +111,7 @@ fn read_sections(
     build.write_own_inputs(own_inputs);
 
     let message = object.required("message", build.sink).and_then(|message| {
-        let names = Names::new(build.schema, &[], Allowed { payers: false, accounts: false, builder: false });
+        let names = Names::new(build.schema, &[], Allowed::INPUTS_AND_OUTPUTS);
 
         compile_template(&message, &names, build.sink)
     });

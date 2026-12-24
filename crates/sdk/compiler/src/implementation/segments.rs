@@ -8,10 +8,10 @@ use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::{self, fits, literal_bytes, EncodingName, Shape};
 use crate::envelope::reported;
-use crate::reader::{list, Node};
+use crate::reader::Node;
 use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Names};
-use crate::suggest::closest;
+use crate::suggest::unknown;
 
 impl Build<'_, '_> {
     /// `visible` is how many accounts the segment can name: the accounts before a PDA, or every
@@ -88,10 +88,7 @@ impl Build<'_, '_> {
             let diagnostic =
                 Diagnostic::new(Code::UnknownEncoding, &node.pointer, format!("`{text}` is not an encoding"));
 
-            self.sink.push(match closest(text, names.iter().copied()) {
-                Some(known) => diagnostic.help(format!("did you mean `{known}`?")),
-                None => diagnostic.help(format!("the encodings are {}", list(&names))),
-            });
+            self.sink.push(diagnostic.help(unknown(text, &names, "encodings")));
 
             return None;
         };

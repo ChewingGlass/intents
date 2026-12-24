@@ -78,6 +78,19 @@ impl<'v> Node<'v> {
         Some(Object { map, pointer: self.pointer.clone(), asked: Vec::new() })
     }
 
+    /// Each key and value of an object that maps names to values, in the order of the JSON.
+    pub fn entries(&self, sink: &mut Sink) -> Option<Vec<(&'v str, Node<'v>)>> {
+        let Some(map) = self.value.as_object() else {
+            return self.wrong_type(sink, "an object");
+        };
+
+        let entry = |(key, value): (&'v String, &'v Value)| {
+            (key.as_str(), Node { value, pointer: format!("{}/{}", self.pointer, escape_pointer(key)) })
+        };
+
+        Some(map.iter().map(entry).collect())
+    }
+
     pub fn is_object(&self) -> bool {
         self.value.is_object()
     }

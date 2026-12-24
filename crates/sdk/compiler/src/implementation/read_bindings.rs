@@ -20,7 +20,6 @@ use crate::read_inputs::Binder;
 use crate::reader::Node;
 use crate::resolve::read_implementation;
 use crate::scope::{Allowed, Names};
-use crate::spans::escape_pointer;
 
 /// A read of the interface, with its name.
 struct InterfaceRead<'i> {
@@ -45,21 +44,18 @@ impl<'c> Build<'c, '_> {
     }
 
     fn read_bound(&mut self, node: &Node<'_>, reads: &[InterfaceRead<'_>]) -> Vec<String> {
-        let Some(map) = node.value.as_object() else {
-            self.sink.push(Diagnostic::new(Code::WrongType, &node.pointer, "expected an object"));
-            return Vec::new();
-        };
+        let Some(entries) = node.entries(self.sink) else { return Vec::new() };
 
-        if self.schema.read && !map.is_empty() {
+        if self.schema.read && !entries.is_empty() {
             let finding = "a read implementation binds no reads, so the reads stay one level deep";
             self.sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, finding));
             return Vec::new();
         }
 
-        map.iter()
-            .filter_map(|(name, value)| {
-                let entry = Node { value, pointer: format!("{}/{}", node.pointer, escape_pointer(name)) };
-                let Some(read) = reads.iter().find(|read| read.name == *name) else {
+        entries
+            .into_iter()
+            .filter_map(|(name, entry)| {
+                let Some(read) = reads.iter().find(|read| read.name == name) else {
                     let finding = format!("the interface declares no read `{name}`");
                     self.sink.push(Diagnostic::new(Code::UnknownReference, &entry.pointer, finding).at_key());
                     return None;
@@ -67,7 +63,7 @@ impl<'c> Build<'c, '_> {
 
                 self.binding(&entry, read);
 
-                Some(name.clone())
+                Some(name.to_owned())
             })
             .collect()
     }
@@ -94,7 +90,7 @@ impl<'c> Build<'c, '_> {
 
         let first = self.read_inputs.len();
         if let Some(inputs) = inputs_node {
-            let names = Names::new(self.schema, &[], Allowed { payers: false, accounts: false, builder: false });
+            let names = Names::new(self.schema, &[], Allowed::INPUTS_AND_OUTPUTS);
             let bound = self.binder(&names).read_inputs(&inputs, &implementation.own_inputs);
             self.read_inputs.extend(bound);
         }

@@ -43,7 +43,7 @@ fn read_circuit(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Com
     let proof_system =
         object.required("proofSystem", sink).and_then(|node| named(&node, &PROOF_SYSTEMS, "proof system", sink));
     let proving_keys = object.required("provingKeys", sink).and_then(|node| digest(&node, sink));
-    let module = object.field("module").map(|node| digest(&node, sink));
+    let module = object.field("module").map_or(Some([0; 32]), |node| digest(&node, sink));
     let sources = read_sources(&mut object, sink);
     object.finish(sink);
 
@@ -57,7 +57,7 @@ fn read_circuit(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Com
     let protocol = protocol?;
     let proof_system = proof_system?;
     let proving_keys = proving_keys?;
-    let module = module.unwrap_or(Some([0; 32]))?;
+    let module = module?;
     let built = pool.bytes().and_then(|pool| {
         let builder = Builder::<CircuitDoc> {
             id: envelope.document_id,

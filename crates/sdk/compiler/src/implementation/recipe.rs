@@ -12,7 +12,7 @@ use crate::circuit::PROTOCOLS;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::Shape;
 use crate::reader::{list, Node, Object};
-use crate::suggest::closest;
+use crate::suggest::unknown;
 
 const KINDS: [&str; 5] = ["static", "program", "remote", "shielded", "read"];
 
@@ -39,10 +39,7 @@ impl Build<'_, '_> {
                 let diagnostic =
                     Diagnostic::new(Code::InvalidValue, &kind_node.pointer, format!("`{kind}` is not a recipe kind"));
 
-                self.sink.push(match closest(kind, KINDS.into_iter()) {
-                    Some(known) => diagnostic.help(format!("did you mean `{known}`?")),
-                    None => diagnostic.help(format!("the kinds are {}", list(&KINDS))),
-                });
+                self.sink.push(diagnostic.help(unknown(kind, &KINDS, "kinds")));
                 None
             }
         };
@@ -335,12 +332,7 @@ impl Build<'_, '_> {
         if index.is_none() {
             let diagnostic =
                 Diagnostic::new(Code::UnknownReference, &node.pointer, format!("no account is named `{name}`"));
-            let help = match closest(name, self.account_names.iter().map(String::as_str)) {
-                Some(known) => format!("did you mean `{known}`?"),
-                None => format!("the accounts are {}", list(&self.account_names)),
-            };
-
-            self.sink.push(diagnostic.help(help));
+            self.sink.push(diagnostic.help(unknown(name, &self.account_names, "accounts")));
         }
 
         self.fit(index?, &node.pointer, "accounts").map(Index::new)
@@ -398,25 +390,18 @@ impl Build<'_, '_> {
 
     /// `{ "shareMint": "shareMint" }`: each output comes from an account of the table.
     fn read_output_bindings(&mut self, node: &Node<'_>) {
-        let Some(map) = node.value.as_object() else {
-            self.sink.push(Diagnostic::new(
-                Code::WrongType,
-                &node.pointer,
-                "expected an object of output names to account names",
-            ));
-            return;
-        };
+        let Some(entries) = node.entries(self.sink) else { return };
 
-        let bindings: Vec<OutputBindingV1> = map
-            .iter()
+        let bindings: Vec<OutputBindingV1> = entries
+            .into_iter()
             .filter_map(|(output, account)| {
-                let pointer = format!("{}/{}", node.pointer, crate::spans::escape_pointer(output));
-                let output_index = self.schema.outputs.iter().position(|field| field.name == *output);
+                let pointer = account.pointer;
+                let output_index = self.schema.outputs.iter().position(|field| field.name == output);
                 let one_address = output_index
                     .and_then(|index| self.schema.outputs.get(index))
                     .is_none_or(|field| is_one_address(field.shape));
                 let account_index =
-                    account.as_str().and_then(|name| self.account_names.iter().position(|known| known == name));
+                    account.value.as_str().and_then(|name| self.account_names.iter().position(|known| known == name));
 
                 if output_index.is_none() {
                     self.sink.push(

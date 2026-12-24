@@ -60,10 +60,7 @@ impl Build {
         let schema = Schema { inputs, own_inputs: Vec::new(), outputs, landed, read };
         let failed: Vec<String> =
             drafts.iter().filter(|draft| draft.failed).map(|draft| draft.field.name.clone()).collect();
-        let names = Names {
-            failed: &failed,
-            ..Names::new(&schema, &[], Allowed { payers: false, accounts: false, builder: false })
-        };
+        let names = Names { failed: &failed, ..Names::new(&schema, &[], Allowed::INPUTS_AND_OUTPUTS) };
 
         let display = object
             .required("display", &mut self.sink)

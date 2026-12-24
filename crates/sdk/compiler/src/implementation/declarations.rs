@@ -99,20 +99,17 @@ impl Build<'_, '_> {
         let Some(mut object) = node.object(self.sink) else { return };
 
         let program = object.required("program", self.sink).and_then(|program| self.read_declared_program(&program));
-        let data_prefix = object.field("dataPrefix").map(|prefix| self.read_match_bytes(&prefix, MAX_MATCH_BYTES));
+        let data_prefix = object
+            .field("dataPrefix")
+            .map_or(Some(Vec::new()), |prefix| self.read_match_bytes(&prefix, MAX_MATCH_BYTES));
         let account = object
             .required("account", self.sink)
             .and_then(|account| read_integer::<u8>(&account, self.sink).map(AccountPosition::new));
-        let prefund = object.field("prefund").map(|prefund| self.read_prefund(&prefund));
+        let prefund = object.field("prefund").map_or(Some(0), |prefund| self.read_prefund(&prefund));
         object.finish(self.sink);
 
-        let data_prefix = match data_prefix {
-            Some(prefix) => prefix,
-            None => Some(Vec::new()),
-        };
-
         if let (Some(program), Some(data_prefix), Some(account), Some(prefund_lamports)) =
-            (program, data_prefix, account, prefund.unwrap_or(Some(0)))
+            (program, data_prefix, account, prefund)
         {
             let data_prefix = self.pool.add(&data_prefix);
             let prefund_lamports = PodU64::new(prefund_lamports);
@@ -135,8 +132,10 @@ impl Build<'_, '_> {
 
         let name = object.required("name", self.sink).and_then(|name| self.read_kind_name(&name));
         let owner = object.required("owner", self.sink).and_then(|owner| self.read_declared_program(&owner));
-        let discriminator = object.field("discriminator").map(|bytes| self.read_match_bytes(&bytes, MAX_MATCH_BYTES));
-        let data_len = object.field("dataLength").map(|length| read_integer::<u16>(&length, self.sink));
+        let discriminator = object
+            .field("discriminator")
+            .map_or(Some(Vec::new()), |bytes| self.read_match_bytes(&bytes, MAX_MATCH_BYTES));
+        let data_len = object.field("dataLength").map_or(Some(0), |length| read_integer::<u16>(&length, self.sink));
         let first = self.authorities.len();
         object.required("authorities", self.sink).and_then(|nodes| nodes.array(self.sink)).inspect(|nodes| {
             nodes.iter().for_each(|authority| self.read_authority(authority));
@@ -144,8 +143,6 @@ impl Build<'_, '_> {
         let authorities_node = object.pointer().to_owned();
         object.finish(self.sink);
 
-        let discriminator = discriminator.unwrap_or(Some(Vec::new()));
-        let data_len = data_len.unwrap_or(Some(0));
         let authorities = self.range(first, self.authorities.len(), &authorities_node, "authorities");
 
         if authorities.is_some_and(|range| range.count() == 0) {
@@ -173,10 +170,9 @@ impl Build<'_, '_> {
         let Some(mut object) = node.object(self.sink) else { return };
 
         let offset = object.required("offset", self.sink).and_then(|offset| read_integer::<u16>(&offset, self.sink));
-        let tag = object.field("tag").map(|tag| self.read_match_bytes(&tag, MAX_TAG_BYTES));
+        let tag = object.field("tag").map_or(Some(Vec::new()), |tag| self.read_match_bytes(&tag, MAX_TAG_BYTES));
         object.finish(self.sink);
 
-        let tag = tag.unwrap_or(Some(Vec::new()));
         let (Some(offset), Some(tag)) = (offset, tag) else { return };
         if !key_fits_after_tag(offset, tag.len()) {
             self.sink.push(

@@ -33,7 +33,7 @@ impl Build<'_, '_> {
         // An implementation's postcondition can name its accounts, such as a provider's receiving wallet
         // that the implementation pins (`DESIGN.md`, 4.15).
         let account_names = self.account_names.clone();
-        let names = Names::new(self.schema, &account_names, Allowed { payers: false, accounts: true, builder: false });
+        let names = Names::new(self.schema, &account_names, Allowed::ACCOUNTS);
 
         let conditions: Vec<PostConditionV1> = nodes
             .iter()
