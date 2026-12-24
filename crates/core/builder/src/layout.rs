@@ -178,15 +178,13 @@ fn length(len: usize) -> Result<PodU16, BuildError> {
     u16::try_from(len).map(PodU16::new).map_err(|_| BuildError::TooLarge)
 }
 
-pub(crate) fn spec_address(address: &Address) -> intents_spec::Address {
-    intents_spec::Address(address.to_bytes())
-}
-
 #[cfg(test)]
 mod tests {
     extern crate std;
 
     use intents_spec::builder::{Built, BuiltAddress, StagedResult};
+
+    use crate::address::to_spec as spec_address;
 
     use super::*;
 

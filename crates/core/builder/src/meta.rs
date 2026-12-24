@@ -2,11 +2,13 @@ use intents_spec::builder::PAYER_RENT_PLACEHOLDER;
 use intents_spec::AccountRole;
 use pinocchio::address::Address;
 
+use crate::address::from_spec;
+
 /// The rent payer in a built instruction. In staged mode the result holds it, and the service puts
 /// the intent's rent payer in its place. In executed mode the library writes the rent payer that the
 /// caller passes. `Build::instruction` refuses it in a meta that [`Meta::rent_payer`] did not make,
 /// such as one copied from a stored message.
-pub const RENT_PAYER: Address = Address::new_from_array(PAYER_RENT_PLACEHOLDER.0);
+pub const RENT_PAYER: Address = from_spec(PAYER_RENT_PLACEHOLDER);
 
 /// An account of a built instruction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

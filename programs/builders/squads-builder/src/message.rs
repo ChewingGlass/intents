@@ -9,6 +9,7 @@
 use alloc::vec::Vec;
 
 use intents_builder::account::{self, AccountData, ProgramAccount};
+use intents_builder::address::from_spec;
 use intents_builder::{Build, Meta};
 use intents_message::{MessageKey, ResolvedKeys, TableLookup};
 use intents_spec::{AccountRole, Address};
@@ -118,7 +119,7 @@ impl<'d> StoredMessage<'d> {
 
     /// The tables that the message loads keys from, in order.
     pub fn lookup_tables(&self) -> impl Iterator<Item = ProgramAddress> + '_ {
-        self.lookups.iter().map(|lookup| ProgramAddress::new_from_array(lookup.table.0))
+        self.lookups.iter().map(|lookup| from_spec(lookup.table))
     }
 
     /// Loads each table's keys from its account in `tables`, and checks that every index names a
@@ -219,8 +220,7 @@ impl<'d> LoadedMessage<'d> {
             return Err(Refusal::ForeignSigner);
         }
 
-        let meta =
-            |address: &Address, role: AccountRole| Meta::with_role(&ProgramAddress::new_from_array(address.0), role);
+        let meta = |address: &Address, role: AccountRole| Meta::with_role(&from_spec(*address), role);
         let tables = self.tables.iter().map(|table| meta(table, AccountRole::Readonly));
         let keys = self.keys.table_order().map(|key| meta(&key.address, AccountRole::new(key.role.writable(), false)));
 

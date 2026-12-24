@@ -5,6 +5,7 @@
 use alloc::vec::Vec;
 
 use intents_builder::account::{AccountData, ProgramAccount};
+use intents_builder::address::to_spec;
 use intents_engine::program_address;
 use intents_spec::Address as SpecAddress;
 use pinocchio::address::Address;
@@ -291,7 +292,7 @@ impl SquadsSigners {
     }
 }
 
-const SQUADS_SPEC: SpecAddress = SpecAddress(SQUADS.to_bytes());
+const SQUADS_SPEC: SpecAddress = to_spec(&SQUADS);
 
 /// The seeds of Squads' program addresses (`Squads-Protocol/v4`, `programs/squads_multisig_program/src/state/seeds.rs`).
 pub const SEED_PREFIX: &[u8] = b"multisig";

@@ -8,6 +8,7 @@ use pinocchio::address::Address;
 use pinocchio::cpi::{set_return_data, MAX_RETURN_DATA};
 use solana_instruction::syscalls::get_stack_height;
 
+use crate::address::{from_spec, to_spec};
 use crate::layout::{self, Section};
 use crate::meta::RENT_PAYER;
 use crate::refusal::{Requested, Stop};
@@ -153,10 +154,10 @@ impl<'a> Build<'a> {
 
     /// The program address of `seeds` under `program`, with the canonical bump.
     pub fn program_address(&self, seeds: &[&[u8]], program: &Address) -> Result<Address, BuildError> {
-        let program = intents_spec::Address(program.to_bytes());
-        let address = intents_engine::find_program_address(seeds, &program).ok_or(BuildError::WrongAccounts)?;
+        let address =
+            intents_engine::find_program_address(seeds, &to_spec(program)).ok_or(BuildError::WrongAccounts)?;
 
-        Ok(Address::new_from_array(address.0))
+        Ok(from_spec(address))
     }
 
     /// A choice that the build made from live state, such as which accounts of a range to name. A

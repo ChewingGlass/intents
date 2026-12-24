@@ -79,6 +79,7 @@
 
 extern crate alloc;
 
+pub mod address;
 mod build;
 mod error;
 mod layout;

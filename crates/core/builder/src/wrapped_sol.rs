@@ -10,12 +10,13 @@
 use intents_engine::token::{self, TOKEN_ACCOUNT_LEN};
 use pinocchio::address::Address;
 
+use crate::address::from_spec;
 use crate::programs::TOKEN;
 use crate::system::{rent_exempt_minimum, CreateAccountWithSeed};
 use crate::{Build, BuildError, Meta};
 
 /// `So11111111111111111111111111111111111111112`, the native mint of SPL Token.
-pub const WRAPPED_SOL: Address = Address::new_from_array(token::WRAPPED_SOL.0);
+pub const WRAPPED_SOL: Address = from_spec(token::WRAPPED_SOL);
 
 const SEED: &str = "intents-wrapped-sol";
 const INITIALIZE_ACCOUNT_3: u8 = 18;

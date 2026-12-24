@@ -6,6 +6,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_builder::account;
+use intents_builder::address::to_spec;
 use intents_builder::Build;
 use intents_engine::MessageInstruction;
 use intents_message::MessageKey;
@@ -73,7 +74,7 @@ impl MessageInstruction for StoredInstruction<'_> {
 impl NewMessage<'_> {
     /// Outputs the bounds of the stored `execute`, and returns the message that holds it.
     pub fn build(&self, build: &mut Build<'_>) -> core::result::Result<CompactMessage, Stop> {
-        let vault = intents_spec::Address(self.vault.to_bytes());
+        let vault = to_spec(self.vault);
         let call = StoredInstruction::parse(self.nested_call).ok_or(Refusal::OtherExecute)?;
         let execute = self.stored_execute(&call, &vault)?;
         execute.check_unexpired()?;

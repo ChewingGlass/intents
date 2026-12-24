@@ -14,9 +14,9 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{self, Loaded};
+use intents_builder::address::{from_spec, to_spec};
 use intents_builder::Build;
 use intents_engine::find_program_address;
-use intents_spec::Address as SpecAddress;
 use pinocchio::account::AccountView;
 
 use crate::batch::Batch;
@@ -108,10 +108,8 @@ fn proposal_accounts(multisig: &Address, index: u64) -> core::result::Result<[Ad
     let index = index.to_le_bytes();
     let transaction: [&[u8]; 4] = [SEED_PREFIX, multisig.as_ref(), SEED_TRANSACTION, &index];
     let proposal: [&[u8]; 5] = [SEED_PREFIX, multisig.as_ref(), SEED_TRANSACTION, &index, SEED_PROPOSAL];
-    let squads = SpecAddress(SQUADS.to_bytes());
-    let derive = |seeds: &[&[u8]]| {
-        find_program_address(seeds, &squads).map(|found| Address::new_from_array(found.0)).ok_or(Refusal::BadAccount)
-    };
+    let derive =
+        |seeds: &[&[u8]]| find_program_address(seeds, &to_spec(&SQUADS)).map(from_spec).ok_or(Refusal::BadAccount);
 
     Ok([derive(&proposal)?, derive(&transaction)?])
 }
