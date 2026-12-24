@@ -225,7 +225,7 @@ async fn buffer_messages(
     recent: &intents_chain::RecentBlockhash,
 ) -> Result<BufferMessages, ServiceError> {
     let buffer = SignatureBuffer::new(pending.verifier, payer)?;
-    let held = service.chain.accounts(&[buffer.address], Freshness::Uncached).await?.into_iter().next().flatten();
+    let held = service.chain.account(&buffer.address, Freshness::Uncached).await?;
     let open = held.is_none().then(|| buffer.open());
     let instructions = open.into_iter().chain(buffer.write(signature)?).collect();
 

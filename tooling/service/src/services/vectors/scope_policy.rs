@@ -71,11 +71,8 @@ pub(super) async fn scope_account(
 ) -> Result<intents_planner::Account, ServiceError> {
     let account = service
         .chain
-        .accounts(&[*address], Freshness::Uncached)
+        .account(address, Freshness::Uncached)
         .await?
-        .into_iter()
-        .next()
-        .flatten()
         .ok_or_else(|| refused(format!("the scope {} does not exist", base58(address))))?;
     if account.owner != REGISTRY_PROGRAM || Scope::parse(&account.data).is_err() {
         return Err(refused("the account is not a scope"));

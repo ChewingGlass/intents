@@ -366,7 +366,7 @@ pub(crate) async fn submit_vector(
         _ => None,
     };
     let slot_account = match slot {
-        Some(address) => service.chain.accounts(&[address], Freshness::Uncached).await?.into_iter().next().flatten(),
+        Some(address) => service.chain.account(&address, Freshness::Uncached).await?,
         None => None,
     };
     let buffer = BufferCheck { quote: &quote, slot, slot_account: slot_account.as_ref(), writer: signature_writer };

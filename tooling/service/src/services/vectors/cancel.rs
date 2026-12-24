@@ -22,7 +22,7 @@ use intents_spec::Address;
 use crate::requests::wire::WireAddress;
 use crate::{ErrorCode, Service, ServiceError};
 
-use super::chain_reads::{account, chain_slot, chain_time, not_open, require_rent_funds};
+use super::chain_reads::{account, chain_clock, not_open, require_rent_funds};
 use super::create::own_scope;
 use super::refused;
 use super::relay::relay_quote;
@@ -188,7 +188,8 @@ async fn relayed_cancel(
     }
 
     let pause = account(service, &pause_address(&wallet.verifier).map_err(refused)?).await?;
-    if verifier_paused(&pause.data, chain_slot(service).await?) != Some(false) {
+    let clock = chain_clock(service).await?;
+    if verifier_paused(&pause.data, clock.slot) != Some(false) {
         return Err(unpaid("the verifier is paused"));
     }
 
@@ -200,7 +201,7 @@ async fn relayed_cancel(
     let scopes: Vec<Address> = [own].into_iter().chain((policy.governing != own).then_some(policy.governing)).collect();
     let mut chain = AccountMap::default();
     chain.insert_fetched(&scopes, service.chain.accounts(&scopes, Freshness::Uncached).await?);
-    let issued_at = chain_time(service).await?.saturating_sub(CLOCK_SKEW_SECONDS);
+    let issued_at = clock.unix_time.saturating_sub(CLOCK_SKEW_SECONDS);
     let expires_at = issued_at.saturating_add(u64::from(policy.maximum_age.seconds()));
     let window = FeeOnlyWindow { issued_at, expires_at };
     let execute = fee_only_execute(&quote.payer, &system, fee, window, &chain);

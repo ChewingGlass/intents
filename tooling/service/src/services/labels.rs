@@ -48,7 +48,7 @@ pub async fn book(service: &Service, owner: &Address) -> Result<LabelList, Servi
 
 /// The list's entries, or none when the registry holds no list there yet.
 async fn entries(service: &Service, address: &Address) -> Result<LabelList, ServiceError> {
-    let account = service.chain.accounts(&[*address], Freshness::Live).await?.into_iter().next().flatten();
+    let account = service.chain.account(address, Freshness::Live).await?;
     let Some(account) = account else { return Ok(LabelList { address: base58(address), entries: Vec::new() }) };
     if account.owner != REGISTRY_PROGRAM {
         return Err(refused("a labels list must belong to the registry"));

@@ -166,6 +166,11 @@ impl CachedRpc {
         });
     }
 
+    /// The account at `address`, or `None` when it does not exist.
+    pub async fn account(&self, address: &Address, freshness: Freshness) -> Result<Option<Account>, ChainError> {
+        Ok(self.accounts(core::slice::from_ref(address), freshness).await?.into_iter().next().flatten())
+    }
+
     /// Each account at `addresses`, in order. `None` is an account that does not exist.
     pub async fn accounts(
         &self,

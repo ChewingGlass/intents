@@ -27,8 +27,8 @@ pub(super) async fn require_rent_funds(
         .into_iter()
         .try_fold(0u64, u64::checked_add)
         .ok_or_else(|| refused("the rent cap is too large"))?;
-    let held = service.chain.accounts(&[*system], Freshness::Uncached).await?;
-    let balance = held.into_iter().next().flatten().map_or(0, |account| account.lamports);
+    let held = service.chain.account(system, Freshness::Uncached).await?;
+    let balance = held.map_or(0, |account| account.lamports);
 
     match balance < needed {
         true => Err(refused(format!(
@@ -40,31 +40,27 @@ pub(super) async fn require_rent_funds(
     }
 }
 
-/// The Unix time of the Clock sysvar, which the program that checks a text's window reads.
-pub(super) async fn chain_time(service: &Service) -> Result<u64, ServiceError> {
-    let bytes = clock_field(service, 32..40).await?;
+const CLOCK_SYSVAR: Address =
+    Address(solana_address::Address::from_str_const("SysvarC1ock11111111111111111111111111111111").to_bytes());
 
-    u64::try_from(i64::from_le_bytes(bytes)).map_err(|_| refused("the Clock sysvar time is invalid"))
+/// The slot and the Unix time of the live Clock sysvar, which the programs that check a text's
+/// window and a verifier's pause read. `solana_clock::Clock` lays out `slot` at byte 0 and
+/// `unix_timestamp` at byte 32.
+pub(super) struct ChainClock {
+    pub(super) slot: u64,
+    pub(super) unix_time: u64,
 }
 
-/// The chain's current slot, from the Clock sysvar.
-pub(super) async fn chain_slot(service: &Service) -> Result<u64, ServiceError> {
-    Ok(u64::from_le_bytes(clock_field(service, 0..8).await?))
-}
+pub(super) async fn chain_clock(service: &Service) -> Result<ChainClock, ServiceError> {
+    let clock = service.chain.account(&CLOCK_SYSVAR, Freshness::Live).await?;
+    let data = clock.map(|clock| clock.data).unwrap_or_default();
+    let field = |at: usize| data.get(at..).and_then(|bytes| bytes.first_chunk::<8>()).copied();
+    let (Some(slot), Some(time)) = (field(0), field(32)) else {
+        return Err(refused("the Clock sysvar is invalid"));
+    };
+    let unix_time = u64::try_from(i64::from_le_bytes(time)).map_err(|_| refused("the Clock sysvar time is invalid"))?;
 
-/// The eight bytes at `range` of the live Clock sysvar.
-async fn clock_field(service: &Service, range: core::ops::Range<usize>) -> Result<[u8; 8], ServiceError> {
-    let clock =
-        Address(solana_address::Address::from_str_const("SysvarC1ock11111111111111111111111111111111").to_bytes());
-    let accounts = service.chain.accounts(&[clock], Freshness::Live).await?;
-    let bytes = accounts
-        .first()
-        .and_then(Option::as_ref)
-        .and_then(|clock| clock.data.get(range))
-        .and_then(|bytes| bytes.first_chunk::<8>())
-        .ok_or_else(|| refused("the Clock sysvar is invalid"))?;
-
-    Ok(*bytes)
+    Ok(ChainClock { slot: u64::from_le_bytes(slot), unix_time })
 }
 
 pub(super) async fn account(service: &Service, address: &Address) -> Result<intents_planner::Account, ServiceError> {
@@ -75,7 +71,7 @@ pub(super) async fn find_account(
     service: &Service,
     address: &Address,
 ) -> Result<Option<intents_planner::Account>, ServiceError> {
-    Ok(service.chain.accounts(&[*address], Freshness::Uncached).await?.into_iter().next().flatten())
+    Ok(service.chain.account(address, Freshness::Uncached).await?)
 }
 
 /// The refusal of a Vector account that the chain does not hold. A closed account keeps its address
