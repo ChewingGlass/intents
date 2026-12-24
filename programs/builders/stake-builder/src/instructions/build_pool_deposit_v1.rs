@@ -9,11 +9,12 @@
 //! and its mint.
 
 use alloc::vec::Vec;
+use intents_builder::refusal::common::Common;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{AddressOnly, Loaded};
 use intents_builder::programs::{CLOCK_SYSVAR, SYSTEM};
-use intents_builder::{Build, BuildError, Meta};
+use intents_builder::{Build, Meta};
 use pinocchio::sysvars::clock::Clock;
 use pinocchio::sysvars::Sysvar;
 
@@ -73,7 +74,7 @@ fn build_pool_deposit(
     amount: u64,
 ) -> core::result::Result<(), Stop> {
     if amount == 0 {
-        return Err(Refusal::ZeroAmount.into());
+        return Err(Common::ZeroAmount.into());
     }
 
     let pool = &accounts.pool;
@@ -87,9 +88,13 @@ fn build_pool_deposit(
 
     stake_pool.deposit(build, accounts.owner.address(), amount)?;
 
-    build.output(head.pool_mint().as_ref());
+    Ok(build.outputs(&LiquidOutputs { liquid_mint: head.pool_mint() })?)
+}
 
-    Ok(())
+/// The outputs of `stake.liquid`.
+#[derive(AnchorSerialize)]
+struct LiquidOutputs {
+    liquid_mint: Address,
 }
 
 /// Whether the build runs the pool's epoch update. The build states its choice, so `execute`
@@ -98,11 +103,7 @@ fn build_pool_deposit(
 fn update_due(build: &mut Build<'_>, head: &StakePoolHeadV1) -> core::result::Result<bool, Stop> {
     let due = Clock::get()?.epoch > head.last_update_epoch();
 
-    match build.stated([u8::from(due)])?.checked_elsewhere() {
-        [0] => Ok(false),
-        [1] => Ok(true),
-        _ => Err(BuildError::WrongBumps.into()),
-    }
+    Ok(build.stated(due)?.checked_elsewhere())
 }
 
 struct StakePool<'a> {

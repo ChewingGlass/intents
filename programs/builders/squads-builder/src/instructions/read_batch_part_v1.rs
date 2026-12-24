@@ -10,12 +10,18 @@ use intents_builder::Build;
 
 use crate::batch::{Batch, BatchTransaction};
 use crate::refusal::{finish, Stop};
-use crate::squads::{NamedTransaction, Settings};
+use crate::squads::{Multisig, SEED_PREFIX, SEED_TRANSACTION, SQUADS};
 use crate::vault_execute::StoredForm;
 
 #[derive(Accounts)]
+#[instruction(_transaction_index: u64)]
 pub struct ReadBatchPartV1 {
-    pub multisig: Loaded<Settings<'static>>,
+    pub multisig: Loaded<Multisig>,
+    #[account(
+        seeds = [SEED_PREFIX, multisig.address().as_ref(), SEED_TRANSACTION, &_transaction_index.to_le_bytes()],
+        bump,
+        seeds::program = SQUADS,
+    )]
     pub batch: Loaded<Batch<'static>>,
 }
 
@@ -25,6 +31,12 @@ pub struct ReadBatchPartV1Args<'a> {
     pub first: u32,
     pub last: u32,
     pub bumps: &'a [u8],
+}
+
+/// The outputs of `multisig.batch.part`.
+#[derive(AnchorSerialize)]
+struct PartOutputs<'a> {
+    executes: Vec<&'a [u8]>,
 }
 
 pub(crate) fn handler(ctx: &mut Context<ReadBatchPartV1>, args: ReadBatchPartV1Args<'_>) -> Result<()> {
@@ -40,17 +52,11 @@ fn read_batch_part(
 ) -> core::result::Result<(), Stop> {
     let data = accounts.batch.data()?;
     let batch = Batch::read(&data)?;
-    let named = NamedTransaction { multisig: accounts.multisig.address(), index: args.transaction_index };
-    named.require(batch.multisig, batch.index)?;
 
     let transactions = batch.transactions(build, args.first..=args.last)?;
     let messages = transactions.iter().map(BatchTransaction::message).collect::<core::result::Result<Vec<_>, _>>()?;
     let forms = StoredForm::read_all(build, &messages, &batch.vault()?)?;
-    let executes: Vec<&[u8]> =
-        forms.iter().map(|form| form.execute.as_ref().map_or(&[][..], |execute| execute.data)).collect();
+    let executes = forms.iter().map(|form| form.execute.as_ref().map_or(&[][..], |execute| execute.data)).collect();
 
-    build.output_count(executes.len())?;
-    executes.iter().try_for_each(|execute| build.output_bytes(execute))?;
-
-    Ok(())
+    Ok(build.outputs(&PartOutputs { executes })?)
 }

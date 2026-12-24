@@ -10,17 +10,37 @@ use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 
 use crate::batch::Batch;
-use crate::new_message::{CompactMessage, NewMessage};
+use crate::new_message::{ChecksOutputs, CompactMessage, NewMessage};
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{NamedTransaction, Proposal, Settings, BATCH_ADD_TRANSACTION, DRAFT, INITIATE, SQUADS};
+use crate::squads::{
+    settings, Multisig, Proposal, BATCH_ADD_TRANSACTION, DRAFT, INITIATE, SEED_PREFIX, SEED_PROPOSAL, SEED_TRANSACTION,
+    SQUADS,
+};
 
 /// `vault` pays for the stated intent. The lookup tables, and then the batch's transactions when the
 /// intent makes new accounts, come in `MoreAccounts` rounds.
 #[derive(Accounts)]
+#[instruction(_transaction_index: u64)]
 pub struct BuildAddToBatchV1 {
-    pub multisig: Loaded<Settings<'static>>,
+    pub multisig: Loaded<Multisig>,
     pub member: AddressOnly,
+    #[account(
+        seeds = [SEED_PREFIX, multisig.address().as_ref(), SEED_TRANSACTION, &_transaction_index.to_le_bytes()],
+        bump,
+        seeds::program = SQUADS,
+    )]
     pub batch: Loaded<Batch<'static>>,
+    #[account(
+        seeds = [
+            SEED_PREFIX,
+            multisig.address().as_ref(),
+            SEED_TRANSACTION,
+            &_transaction_index.to_le_bytes(),
+            SEED_PROPOSAL,
+        ],
+        bump,
+        seeds::program = SQUADS,
+    )]
     pub proposal: Loaded<Proposal<'static>>,
     pub transaction: AddressOnly,
     pub vault: AddressOnly,
@@ -84,7 +104,9 @@ impl Addition<'_> {
             check_first_new_accounts(build, &batch)?;
         }
 
-        self.emit(build, &message)
+        self.emit(build, &message)?;
+
+        Ok(build.outputs(&ChecksOutputs { checks: &message.checks })?)
     }
 
     /// The batch and its proposal have the stated index, the proposal is a draft, and the member can
@@ -92,14 +114,11 @@ impl Addition<'_> {
     fn check_open(&self, batch: &Batch<'_>) -> core::result::Result<(), Stop> {
         let accounts = self.accounts;
         let member = accounts.member.address();
-        let settings = accounts.multisig.data()?;
+        let multisig = accounts.multisig.data()?;
         let proposal = accounts.proposal.data()?;
         let proposal = Proposal::read(&proposal)?;
-        let named = NamedTransaction { multisig: accounts.multisig.address(), index: self.args.transaction_index };
-        named.require(batch.multisig, batch.index)?;
-        named.require(proposal.multisig, proposal.transaction_index)?;
 
-        if Settings::read(&settings)?.permissions_of(member) & INITIATE == 0 {
+        if settings(&multisig)?.permissions_of(member.as_array()) & INITIATE == 0 {
             return Err(Refusal::NotAnInitiator.into());
         }
 

@@ -2,11 +2,13 @@ use intents_spec::builder::PAYER_RENT_PLACEHOLDER;
 use intents_spec::AccountRole;
 use pinocchio::address::Address;
 
+use crate::address::from_spec;
+
 /// The rent payer in a built instruction. In staged mode the result holds it, and the service puts
 /// the intent's rent payer in its place. In executed mode the library writes the rent payer that the
 /// caller passes. `Build::instruction` refuses it in a meta that [`Meta::rent_payer`] did not make,
 /// such as one copied from a stored message.
-pub const RENT_PAYER: Address = Address::new_from_array(PAYER_RENT_PLACEHOLDER.0);
+pub const RENT_PAYER: Address = from_spec(PAYER_RENT_PLACEHOLDER);
 
 /// An account of a built instruction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,24 +20,23 @@ pub struct Meta {
 
 impl Meta {
     pub fn readonly(address: &Address) -> Self {
-        Self::new(address, false, false)
+        Self::with_role(address, AccountRole::Readonly)
     }
 
     pub fn writable(address: &Address) -> Self {
-        Self::new(address, false, true)
+        Self::with_role(address, AccountRole::Writable)
     }
 
     pub fn signer(address: &Address) -> Self {
-        Self::new(address, true, false)
+        Self::with_role(address, AccountRole::ReadonlySigner)
     }
 
     pub fn writable_signer(address: &Address) -> Self {
-        Self::new(address, true, true)
+        Self::with_role(address, AccountRole::WritableSigner)
     }
 
-    /// An account meta from the flags that instruction crates use, such as those of `spl-token-2022`.
-    pub fn new(address: &Address, is_signer: bool, is_writable: bool) -> Self {
-        Self { address: *address, role: AccountRole::new(is_writable, is_signer), places_rent_payer: false }
+    pub fn with_role(address: &Address, role: AccountRole) -> Self {
+        Self { address: *address, role, places_rent_payer: false }
     }
 
     /// The rent payer, as a writable signer, in a slot where it funds an account that the

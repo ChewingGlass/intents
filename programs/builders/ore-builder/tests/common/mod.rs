@@ -5,10 +5,10 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use solana_address::Address;
 
-use intents_builder::refusal::Refusal as _;
+use intents_builder::refusal::Refuses as _;
 use intents_planner::PlanError;
 use intents_program_testing::{fixture_program, load_fixture_accounts};
-use ore_builder::refusals::Refusal;
+use ore_builder::refusal::Refusal;
 
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../../target/deploy/ore_builder.so");
 

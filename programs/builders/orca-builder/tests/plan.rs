@@ -9,7 +9,8 @@ use solana_address::Address;
 
 use anchor_v2_testing::Signer;
 use common::*;
-use intents_builder::refusal::Refusal as _;
+use intents_builder::refusal::common::Common;
+use intents_builder::refusal::Refuses as _;
 use orca_builder::Refusal;
 
 const UNIT: u64 = 1_000_000;
@@ -117,6 +118,22 @@ fn a_mint_outside_the_pool_is_refused() {
     let result = prepare(&svm, &swap_documents(&wallets, &swap).unwrap());
 
     assert_eq!(result.err(), refused(Refusal::MintsNotInPool));
+}
+
+/// The swap passes no transfer hook accounts, so a Token-2022 mint with a hook is refused before a
+/// simulation fails.
+#[test]
+fn a_token_2022_mint_with_a_transfer_hook_is_refused() {
+    let Setup { mut svm, wallets } = setup(Holdings { usdc: 10 * UNIT, usdt: 0 }).unwrap();
+    let mut usdt = svm.get_account(&USDT).unwrap();
+    let hook = [&[14, 0, 64, 0][..], &[0; 32], &[9; 32]].concat();
+    usdt.data = [&usdt.data[..82], &[0; 83], &[1], &hook].concat();
+    usdt.owner = Address::from_str_const("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+    svm.set_account(USDT, usdt).unwrap();
+
+    let result = prepare(&svm, &swap_documents(&wallets, &usdc_for_usdt(UNIT, 1)).unwrap());
+
+    assert_eq!(result.err(), refused(Common::UnsupportedMint.into()));
 }
 
 #[test]

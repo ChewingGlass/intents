@@ -11,6 +11,7 @@ use super::refusal::{Refusal, Stop};
 use super::token_data::{kind, AccountState, Extension, Mint, TokenAccount};
 use crate::account::{Loaded, ProgramAccount};
 use crate::programs::TOKEN_2022;
+use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 
 const TRANSFER_HOOK_PROGRAM_OFFSET: usize = 32;
@@ -98,6 +99,11 @@ impl MintRules {
         mint.extensions().try_fold(Self::default(), |rules, extension| rules.with(extension?))
     }
 
+    /// No transfer hook, and new accounts are not frozen.
+    pub fn is_plain(&self) -> bool {
+        self.hook_program.is_none() && !self.freezes_new_accounts
+    }
+
     pub fn with(self, extension: Extension<'_>) -> Result<Self, Refusal> {
         match extension.kind {
             kind::NON_TRANSFERABLE => Err(Refusal::NonTransferable),
@@ -127,6 +133,18 @@ impl MintRules {
             _ => Err(Refusal::UnsupportedExtension),
         }
     }
+}
+
+/// Whether a program other than Token-2022 can move `account`'s tokens with no extra accounts, such
+/// as a swap into a pool's vault. A Token-2022 mint with a transfer hook, a frozen default state, or
+/// an extension that [`MintRules`] refuses cannot. A mint of SPL Token can.
+pub fn moves_plainly(account: &AccountView) -> bool {
+    let Some(data) = crate::account::data::<Token2022State>(account) else {
+        return true;
+    };
+    let rules = Mint::new(&data).ok().and_then(|mint| MintRules::of(&mint).ok());
+
+    rules.is_some_and(|rules| rules.is_plain())
 }
 
 /// The program of a `TransferHook` extension. An all-zero program means no hook.
@@ -250,6 +268,16 @@ mod tests {
         );
         assert_eq!(rules.with(extension(kind::PERMANENT_DELEGATE, &[1; 32])), Ok(rules));
         assert_eq!(rules.with(extension(kind::TRANSFER_FEE_CONFIG, &[0; 108])), Ok(rules));
+    }
+
+    #[test]
+    fn a_mint_with_a_hook_or_frozen_new_accounts_is_not_plain() {
+        let hook = MintRules { hook_program: Some(Address::new_from_array([5; 32])), freezes_new_accounts: false };
+        let frozen = MintRules { hook_program: None, freezes_new_accounts: true };
+
+        assert!(MintRules::default().is_plain());
+        assert!(!hook.is_plain());
+        assert!(!frozen.is_plain());
     }
 
     #[test]

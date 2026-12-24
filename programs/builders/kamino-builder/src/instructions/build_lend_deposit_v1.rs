@@ -7,6 +7,7 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::programs::TOKEN;
+use intents_builder::refusal::common::Common;
 use intents_builder::token::token_account_amount;
 use intents_builder::wrapped_sol::Holding;
 use intents_builder::Build;
@@ -14,7 +15,7 @@ use klend_interface::state::Reserve;
 use pinocchio::error::ProgramError;
 
 use crate::instructions::BuildReserveV1;
-use crate::kamino::{self, address, pubkey};
+use crate::kamino::{self, address, pubkey, ShareMintOutputs};
 use crate::lend;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::reserve;
@@ -61,21 +62,15 @@ fn build_deposit(
         &TOKEN,
     )?;
 
-    if let Holding::Sol(wrapped) = &liquidity {
-        build.open_wrapped_sol(wrapped, deposit.amount)?;
-    }
+    build.open_paying_holding(&liquidity, deposit.amount)?;
 
     let source = liquidity.account(accounts.owner_asset_account.address());
     kamino::push(build, &lend::refresh(pubkey(accounts.reserve.address()), reserve))?;
     kamino::push(build, &lend::deposit(accounts, source, reserve, deposit.amount))?;
 
-    if let Holding::Sol(wrapped) = &liquidity {
-        build.close_wrapped_sol(wrapped)?;
-    }
+    build.close_wrapped([&liquidity])?;
 
-    build.output(share_mint.as_ref());
-
-    Ok(())
+    Ok(build.outputs(&ShareMintOutputs { share_mint })?)
 }
 
 /// The collateral is an estimate from the reserve as the account holds it. The refresh accrues
@@ -105,10 +100,10 @@ fn precondition(
         return Err(ProgramError::ArithmeticOverflow);
     };
     let checks = [
-        (deposit.amount == 0, Refusal::ZeroAmount),
+        (deposit.amount == 0, Refusal::Common(Common::ZeroAmount)),
         (!lend::flags(reserve).takes_deposits, Refusal::ReserveClosed),
         (balance < deposit.amount, Refusal::InsufficientBalance),
-        (balance < needed, Refusal::NoSolForWrappedRent),
+        (balance < needed, Refusal::Common(Common::NoSolForWrappedRent)),
         (total_after > u128::from(reserve.config.deposit_limit), Refusal::DepositCapReached),
         (collateral < u128::from(deposit.min_shares), Refusal::SharesBelowMinimum),
     ];

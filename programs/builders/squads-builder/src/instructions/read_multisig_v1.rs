@@ -2,16 +2,18 @@
 //! config authority, its next transaction index, and its first vault, for the `multisig.state` read
 //! interface. It builds no instructions.
 
+use alloc::vec::Vec;
+
 use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
 use intents_builder::Build;
 
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{Settings, SEED_PREFIX, SEED_VAULT, SQUADS};
+use crate::squads::{first_vault, settings, Multisig};
 
 #[derive(Accounts)]
 pub struct ReadMultisigV1 {
-    pub multisig: Loaded<Settings<'static>>,
+    pub multisig: Loaded<Multisig>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -25,25 +27,43 @@ pub(crate) fn handler(ctx: &mut Context<ReadMultisigV1>, args: ReadMultisigV1Arg
     finish(read_multisig(&mut build, &ctx.accounts.multisig), build)
 }
 
-/// The outputs in the interface's order: the members, their permissions, the threshold, the time
-/// lock, the config authority, the next transaction index, and vault 0.
-fn read_multisig(build: &mut Build<'_>, multisig: &Loaded<Settings<'_>>) -> core::result::Result<(), Stop> {
+/// The outputs of `multisig.state`. The vault is vault 0.
+#[derive(AnchorSerialize)]
+struct StateOutputs<'a> {
+    members: Vec<&'a [u8; 32]>,
+    permissions: Vec<u8>,
+    threshold: u16,
+    time_lock: u32,
+    config_authority: &'a [u8; 32],
+    next_transaction_index: u64,
+    vault: Address,
+}
+
+fn read_multisig(build: &mut Build<'_>, multisig: &Loaded<Multisig>) -> core::result::Result<(), Stop> {
     let data = multisig.data()?;
-    let settings = Settings::read(&data)?;
+    let settings = settings(&data)?;
     let next_index = settings.transaction_index.checked_add(1).ok_or(Refusal::BadAccount)?;
-    let vault_seeds: [&[u8]; 4] = [SEED_PREFIX, multisig.address().as_ref(), SEED_VAULT, &[0]];
-    let vault = build.program_address(&vault_seeds, &SQUADS)?;
+    let vault = first_vault(build, multisig.address())?;
 
-    build.output_count(settings.members.len())?;
-    settings.members.iter().for_each(|member| build.output(member.split_at(32).0));
-    build.output_count(settings.members.len())?;
-    settings.members.iter().for_each(|member| build.output(member.split_at(32).1));
+    let (members, permissions) = settings
+        .members
+        .iter()
+        .map(|member| {
+            let [key @ .., permissions] = member;
 
-    build.output(&settings.threshold.to_le_bytes());
-    build.output(&settings.time_lock.to_le_bytes());
-    build.output(settings.config_authority);
-    build.output(&next_index.to_le_bytes());
-    build.output(vault.as_ref());
+            (key, *permissions)
+        })
+        .unzip();
 
-    Ok(())
+    let outputs = StateOutputs {
+        members,
+        permissions,
+        threshold: settings.threshold,
+        time_lock: settings.time_lock,
+        config_authority: settings.config_authority,
+        next_transaction_index: next_index,
+        vault,
+    };
+
+    Ok(build.outputs(&outputs)?)
 }

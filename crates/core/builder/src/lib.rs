@@ -27,19 +27,23 @@
 //!
 //! fn transfer(build: &mut Build<'_>, owner: &Address, mint: &Address, token_program: &Address) -> Result<(), Stop<Common>> {
 //!     let owner_account = build.associated_token_address(owner, mint, token_program)?;
-//!     let hook_accounts = build.require_accounts(&[Address::new_from_array([7; 32])])?;
+//!     let [hook_account] = build.require(&[Address::new_from_array([7; 32])])?;
 //!
 //!     build.create_associated_token_account_idempotent_at(&owner_account, owner, mint, token_program)?;
-//!     let metas = [Meta::writable(&owner_account), Meta::writable(hook_accounts[0].address())];
+//!     let metas = [Meta::writable(&owner_account), Meta::writable(hook_account.address())];
 //!     build.instruction(token_program, &metas, &[12])?;
 //!
 //!     Ok(())
 //! }
 //! ```
 //!
+//! - A handler makes the build with [`Build::from_context`], builds in a function that returns
+//!   `Result<(), Stop<R>>` with the builder's refusals ([`refusals!`]), and ends with
+//!   [`refusal::finish`]. It writes its outputs once, from a struct of the interface's outputs, with
+//!   [`Build::outputs`].
 //! - The accounts after the implementation's are the implementation's accounts again, the accounts
-//!   of earlier rounds, the accounts that sign the intent, then one last account. The first byte of `{builder.bumps}` counts the
-//!   signing accounts. A builder reads the earlier accounts with [`Build::earlier_accounts`] or
+//!   of earlier rounds, the accounts that sign the intent, then one last account. The first byte of
+//!   `{builder.bumps}` counts the signing accounts. A builder reads the earlier accounts with [`Build::earlier_accounts`] or
 //!   [`Build::require_accounts`], and finds an account in the remaining accounts only by its
 //!   address. It never reads them by position, such as all accounts before the last one, because
 //!   the signing accounts sit between the earlier accounts and the last account.
@@ -74,11 +78,15 @@
 //!   search for the canonical bump.
 //! - [`Build::stated`] records a choice in staged mode, and the registry passes it back in
 //!   `{builder.bumps}`. A byte that is missing or left over fails the builder.
+//!   [`Build::output_stated`] records a value that the text prints.
+//! - [`wrapped_sol::Side`] is a token of an operation, or SOL through a temporary wrapped SOL
+//!   account.
 
 #![no_std]
 
 extern crate alloc;
 
+pub mod address;
 mod build;
 mod error;
 mod layout;
@@ -95,8 +103,9 @@ pub mod token;
 pub mod token2022;
 pub mod wrapped_sol;
 
-pub use build::{Build, Stated};
+pub use build::{Build, Stated, StatedValue};
 pub use error::BuildError;
 pub use intents_accounts::{account, loader, ProgramHasher};
+pub use intents_spec::AccountRole;
 pub use meta::{Meta, RENT_PAYER};
 pub use system::{CreateAccount, CreateAccountWithSeed};

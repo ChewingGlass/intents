@@ -34,8 +34,16 @@ pub(crate) fn handler(ctx: &mut Context<ReadPositionV1>, args: ReadPositionV1Arg
     finish(read_position(&mut build, &ctx.accounts), build)
 }
 
-/// The outputs are the shares and the assets, each a `u64`, then the share mint and the asset. An
-/// owner with no share account holds no shares.
+/// The outputs of `vault.position`.
+#[derive(AnchorSerialize)]
+struct PositionOutputs {
+    shares: u64,
+    assets: u64,
+    share_mint: Address,
+    asset: Address,
+}
+
+/// An owner with no share account holds no shares.
 fn read_position(build: &mut Build<'_>, accounts: &ReadPositionV1) -> core::result::Result<(), Stop> {
     let vault = accounts.vault.read()?;
     let state = &vault.state;
@@ -49,10 +57,8 @@ fn read_position(build: &mut Build<'_>, accounts: &ReadPositionV1) -> core::resu
     let assets = holdings.tokens_for(shares).and_then(|tokens| u64::try_from(tokens).ok());
     let assets = assets.ok_or(ProgramError::ArithmeticOverflow)?;
 
-    build.output(&shares.to_le_bytes());
-    build.output(&assets.to_le_bytes());
-    build.output(state.shares_mint.as_ref());
-    build.output(state.token_mint.as_ref());
+    let outputs =
+        PositionOutputs { shares, assets, share_mint: address(&state.shares_mint), asset: address(&state.token_mint) };
 
-    Ok(())
+    Ok(build.outputs(&outputs)?)
 }

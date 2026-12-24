@@ -35,7 +35,8 @@ const ENCODING: core::ops::Range<usize> = 83..86;
 const SET_DATA: u8 = 3;
 const DIRECT: u8 = 0;
 
-/// A buffer or a metadata account. The first byte says which.
+/// A buffer or a metadata account. The first byte says which. The handler checks the kind of a
+/// metadata account together with its program and its mutable flag.
 pub struct MetadataState;
 
 impl ProgramAccount for MetadataState {
@@ -43,11 +44,19 @@ impl ProgramAccount for MetadataState {
     const DISCRIMINATOR: &'static [u8] = &[];
 }
 
+/// A buffer of the program metadata program.
+pub struct PmpBuffer;
+
+impl ProgramAccount for PmpBuffer {
+    const OWNER: Address = PROGRAM_METADATA;
+    const DISCRIMINATOR: &'static [u8] = &[BUFFER];
+}
+
 #[derive(Accounts)]
 pub struct BuildSetIdlV1 {
     pub authority: AddressOnly,
     pub program: AddressOnly,
-    pub buffer: Loaded<MetadataState>,
+    pub buffer: Loaded<PmpBuffer>,
     /// A program can have no IDL yet.
     pub metadata: Loaded<Option<MetadataState>>,
     pub program_data: Loaded<Option<LoaderState>>,
@@ -72,7 +81,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildSetIdlV1>, bumps: &[u8]) -> Result<
 pub(crate) struct SetIdlAccounts<'a> {
     pub authority: &'a Address,
     pub program: &'a Address,
-    pub buffer: &'a Loaded<MetadataState>,
+    pub buffer: &'a Loaded<PmpBuffer>,
     pub metadata: &'a Loaded<Option<MetadataState>>,
     pub program_data: &'a Loaded<Option<LoaderState>>,
 }
@@ -99,15 +108,12 @@ pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> c
         return Err(Refusal::BufferAuthority.into());
     }
 
-    let idl = match buffer.first() {
-        Some(&BUFFER) => buffer.get(HEADER_LEN..).ok_or(Refusal::NotMetadata)?,
-        _ => return Err(Refusal::NotMetadata.into()),
-    };
+    let idl = buffer.get(HEADER_LEN..).ok_or(Refusal::NotMetadata)?;
     let [encoding, compression, format] =
         *metadata.get(ENCODING).and_then(|bytes| bytes.first_chunk::<3>()).ok_or(Refusal::NotMetadata)?;
 
-    build.output_bytes(&solana_sha256_hasher::hashv(&[idl]).to_bytes())?;
-    build.output_bytes(describe(encoding, compression, format).as_bytes())?;
+    let idl_hash = solana_sha256_hasher::hashv(&[idl]).to_bytes();
+    build.outputs(&SetIdlOutputs { idl_hash: &idl_hash, format: &describe(encoding, compression, format) })?;
 
     let metas = [
         Meta::writable(accounts.metadata.address()),
@@ -119,6 +125,13 @@ pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> c
     let data = [SET_DATA, encoding, compression, format, DIRECT];
 
     Ok(build.instruction(&PROGRAM_METADATA, &metas, &data)?)
+}
+
+/// The outputs of `program.setIdl`.
+#[derive(AnchorSerialize)]
+struct SetIdlOutputs<'a> {
+    idl_hash: &'a [u8],
+    format: &'a str,
 }
 
 fn upgrades(accounts: &SetIdlAccounts<'_>) -> bool {

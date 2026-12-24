@@ -1,7 +1,7 @@
 //! The refusals that more than one builder returns. A client reads a refusal by its code, so one
 //! precondition has the same code in every builder.
 
-use super::{refused, Refusal, RefusalText};
+use super::{refused, RefusalText, Refuses};
 
 /// A refusal with the same code and message in every builder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -10,9 +10,15 @@ pub enum Common {
     ZeroShares,
     InsufficientShares,
     NoSolForWrappedRent,
+    UnsupportedMint,
 }
 
-impl Refusal for Common {
+impl Common {
+    pub const ALL: [Self; 4] =
+        [Self::ZeroAmount, Self::ZeroShares, Self::InsufficientShares, Self::NoSolForWrappedRent];
+}
+
+impl Refuses for Common {
     fn text(self) -> RefusalText {
         match self {
             Self::ZeroAmount => refused("zeroAmount", "the amount is zero"),
@@ -23,6 +29,10 @@ impl Refusal for Common {
             Self::NoSolForWrappedRent => refused(
                 "noSolForWrappedRent",
                 "the owner holds too little SOL for the rent of a wrapped SOL account, which the transaction returns",
+            ),
+            Self::UnsupportedMint => refused(
+                "unsupportedMint",
+                "a Token-2022 mint has a transfer hook, freezes new accounts, or has an extension that the builder does not handle",
             ),
         }
     }
@@ -48,6 +58,7 @@ mod tests {
             (Common::ZeroShares, "zeroShares"),
             (Common::InsufficientShares, "insufficientShares"),
             (Common::NoSolForWrappedRent, "noSolForWrappedRent"),
+            (Common::UnsupportedMint, "unsupportedMint"),
         ];
 
         for (refusal, code) in pinned {

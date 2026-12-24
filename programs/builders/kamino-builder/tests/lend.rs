@@ -13,7 +13,7 @@ use intents_program_testing::{
 use solana_address::Address;
 
 use common::{balance, token_address, Wallets, DEPOSIT_INTERFACE, USDC, WITHDRAW_INTERFACE};
-use intents_builder::refusal::Refusal as _;
+use intents_builder::refusal::Refuses as _;
 use kamino_builder::Refusal;
 
 const RESERVE: Address = Address::from_str_const("D6q6wuQSrifJKZYpR1M8R4YawnLDtDsMmWM1NbBmgJ59");

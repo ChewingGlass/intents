@@ -9,6 +9,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::Range;
+use intents_builder::refusal::common::Common;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{is_uninitialized, AddressOnly};
@@ -44,6 +45,12 @@ pub struct BuildDelegateV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
+/// The outputs of `stake.delegate`.
+#[derive(AnchorSerialize)]
+struct DelegateOutputs {
+    stake_account: Address,
+}
+
 pub(crate) fn handler(ctx: &mut Context<BuildDelegateV1>, args: BuildDelegateV1Args<'_>) -> Result<()> {
     let mut build = Build::from_context(ctx, args.bumps)?;
 
@@ -52,7 +59,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildDelegateV1>, args: BuildDelegateV1A
 
 fn build_delegate(build: &mut Build<'_>, accounts: &BuildDelegateV1, amount: u64) -> core::result::Result<(), Stop> {
     if amount == 0 {
-        return Err(Refusal::ZeroAmount.into());
+        return Err(Common::ZeroAmount.into());
     }
 
     let owner = accounts.owner.address();
@@ -66,9 +73,7 @@ fn build_delegate(build: &mut Build<'_>, accounts: &BuildDelegateV1, amount: u64
     build.instruction(&STAKE_PROGRAM, &initialize, &initialize_data(owner))?;
     build.instruction(&STAKE_PROGRAM, &delegate, &STAKE_DELEGATE.to_le_bytes())?;
 
-    build.output(stake.as_ref());
-
-    Ok(())
+    Ok(build.outputs(&DelegateOutputs { stake_account: stake })?)
 }
 
 /// The first seed whose address holds no account. The build asks for the addresses of each round

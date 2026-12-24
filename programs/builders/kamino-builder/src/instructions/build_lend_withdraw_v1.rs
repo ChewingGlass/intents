@@ -7,6 +7,7 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::programs::TOKEN;
+use intents_builder::refusal::common::Common;
 use intents_builder::token::token_account_amount;
 use intents_builder::wrapped_sol::Holding;
 use intents_builder::Build;
@@ -14,7 +15,7 @@ use klend_interface::state::Reserve;
 use pinocchio::error::ProgramError;
 
 use crate::instructions::BuildReserveV1;
-use crate::kamino::{self, address, pubkey};
+use crate::kamino::{self, address, pubkey, ShareMintOutputs};
 use crate::lend;
 use crate::refusal::{finish, Refusal, Stop};
 
@@ -69,13 +70,9 @@ fn build_withdrawal(
     kamino::push(build, &lend::refresh(pubkey(accounts.reserve.address()), reserve))?;
     kamino::push(build, &lend::redeem(accounts, destination, reserve, withdrawal.shares))?;
 
-    if let Holding::Sol(wrapped) = &liquidity {
-        build.close_wrapped_sol(wrapped)?;
-    }
+    build.close_wrapped([&liquidity])?;
 
-    build.output(reserve.collateral.mint_pubkey.as_ref());
-
-    Ok(())
+    Ok(build.outputs(&ShareMintOutputs { share_mint: address(&reserve.collateral.mint_pubkey) })?)
 }
 
 /// The liquidity is an estimate from the reserve as the account holds it. The refresh accrues
@@ -101,10 +98,10 @@ fn precondition(
         Holding::Sol(wrapped) => wrapped.lamports_needed(0)?,
     };
     let checks = [
-        (withdrawal.shares == 0, Refusal::ZeroShares),
+        (withdrawal.shares == 0, Refusal::Common(Common::ZeroShares)),
         (!lend::flags(reserve).takes_redemptions, Refusal::ReserveClosed),
-        (balance < withdrawal.shares, Refusal::InsufficientShares),
-        (withdrawal.owner_lamports < rent_needed, Refusal::NoSolForWrappedRent),
+        (balance < withdrawal.shares, Refusal::Common(Common::InsufficientShares)),
+        (withdrawal.owner_lamports < rent_needed, Refusal::Common(Common::NoSolForWrappedRent)),
         (liquidity_out > u128::from(reserve.liquidity.total_available_amount), Refusal::InsufficientLiquidity),
         (liquidity_out < u128::from(withdrawal.min_amount), Refusal::AmountBelowMinimum),
     ];

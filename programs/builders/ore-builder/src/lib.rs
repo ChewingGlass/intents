@@ -15,7 +15,7 @@
 extern crate alloc;
 
 mod instructions;
-pub mod refusals;
+pub mod refusal;
 pub mod state;
 
 use anchor_lang::prelude::*;

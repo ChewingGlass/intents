@@ -9,14 +9,14 @@ use core::num::NonZeroU16;
 
 use intents_builder::Build;
 
+use crate::bps::{Bps, WHOLE as BPS};
 use crate::refusal::{Refusal, Stop};
-use crate::u256::{mul_div, U256};
+use crate::u256::{mul_div, Quotient, U256};
 
 pub const MIN_TICK_INDEX: i32 = -443_636;
 pub const MAX_TICK_INDEX: i32 = 443_636;
 pub const MIN_SQRT_PRICE_X64: u128 = 4_295_048_016;
 pub const MAX_SQRT_PRICE_X64: u128 = 79_226_673_515_401_279_992_447_579_055;
-const BPS: u128 = 10_000;
 
 /// `get_sqrt_price_positive_tick`: the factor for each bit of the tick, as Q32.96.
 const POSITIVE_FACTORS: [(i32, u128); 18] = [
@@ -63,29 +63,24 @@ const NEGATIVE_FACTORS: [(i32, u128); 18] = [
 ];
 
 /// The pool price that sets the deposit's execution bounds, as the signed text prints it. The
-/// planner states the pool's sqrt price, and nothing compares it with the price when the transaction
-/// runs. So the builder returns the price as the `planPrice` output, rounded down, and keeps only the
-/// printed price. Two stated prices that print one text then build one deposit.
+/// planner states the price, and nothing compares it with the price when the transaction runs. So
+/// the stated value is the `planPrice` output, the pool's price rounded down, and the bounds come
+/// only from it.
 pub(crate) struct DepositPriceQuote(Price);
 
 impl DepositPriceQuote {
     pub(crate) fn record(build: &mut Build<'_>, live_sqrt_price: u128, decimals_a: u8) -> Result<Self, Stop> {
-        let stated = build.stated(live_sqrt_price.to_le_bytes())?;
-        let quote = Self::printing(u128::from_le_bytes(stated.to_print()), decimals_a)?;
-        build.output(&quote.0.b_per_whole_a.to_le_bytes());
+        let printed = build.output_stated(Price::at(live_sqrt_price, decimals_a))?;
 
-        Ok(quote)
+        Self::printed(printed, decimals_a)
     }
 
-    /// The quote of the price that the text prints for `sqrt_price`.
-    fn printing(sqrt_price: u128, decimals_a: u8) -> Result<Self, Stop> {
-        let printed = Price::at(sqrt_price, decimals_a);
-
-        if printed == 0 || printed == u64::MAX {
+    fn printed(b_per_whole_a: u64, decimals_a: u8) -> Result<Self, Stop> {
+        if b_per_whole_a == 0 || b_per_whole_a == u64::MAX {
             return Err(Refusal::UnprintablePrice.into());
         }
 
-        Ok(Self(Price { b_per_whole_a: printed, decimals_a }))
+        Ok(Self(Price { b_per_whole_a, decimals_a }))
     }
 
     pub(crate) fn at_tick(&self, tick_current: i32) -> Option<PoolPrice> {
@@ -94,8 +89,8 @@ impl DepositPriceQuote {
 
     /// The sqrt prices at which the deposit still lands: `slippage_bps` of the printed price either
     /// side of it, rounded toward it, within the program's bounds.
-    pub(crate) fn bounds(&self, slippage_bps: u16) -> Option<SqrtPriceBounds> {
-        let bps = u128::from(slippage_bps);
+    pub(crate) fn bounds(&self, slippage: Bps) -> Option<SqrtPriceBounds> {
+        let bps = slippage.get();
         let min = self.0.scaled_sqrt_price(BPS.checked_sub(bps)?)?.ceil;
         let max = self.0.scaled_sqrt_price(BPS.checked_add(bps)?)?.floor;
         let clamped = |sqrt_price: u128| sqrt_price.clamp(MIN_SQRT_PRICE_X64, MAX_SQRT_PRICE_X64);
@@ -286,26 +281,14 @@ fn ceil_to(tick: i32, spacing: i32) -> Option<i32> {
 }
 
 /// The token amounts of `liquidity` between two sqrt prices, as `try_get_amount_delta_a` and `_b`.
-pub fn amount_a(lower: u128, upper: u128, liquidity: u128, round_up: bool) -> Option<u64> {
+pub fn amount_a(lower: u128, upper: u128, liquidity: u128) -> Option<Quotient> {
     let numerator = U256::product(liquidity, upper.checked_sub(lower)?).checked_shl(64)?;
-    let divided = numerator.div_rem(U256::product(lower, upper))?;
-    let quotient = divided.quotient.to_u64()?;
 
-    match round_up && !divided.remainder.is_zero() {
-        true => quotient.checked_add(1),
-        false => Some(quotient),
-    }
+    numerator.div_rem(U256::product(lower, upper))?.to_quotient()
 }
 
-pub fn amount_b(lower: u128, upper: u128, liquidity: u128, round_up: bool) -> Option<u64> {
-    let product = U256::product(liquidity, upper.checked_sub(lower)?);
-    let quotient = product.shr(64).to_u64()?;
-    let exact = product.shr(64).checked_shl(64) == Some(product);
-
-    match round_up && !exact {
-        true => quotient.checked_add(1),
-        false => Some(quotient),
-    }
+pub fn amount_b(lower: u128, upper: u128, liquidity: u128) -> Option<Quotient> {
+    U256::product(liquidity, upper.checked_sub(lower)?).shr_quotient(64)
 }
 
 /// What a position's liquidity holds at the pool's price.
@@ -344,13 +327,15 @@ pub fn amounts_for_liquidity(pool: PoolPrice, range: TickRange, liquidity: u128)
     let lower = sqrt_price_at_tick(range.lower)?;
     let upper = sqrt_price_at_tick(range.upper)?;
 
+    let floor = |amount: Option<Quotient>| u64::try_from(amount?.floor()).ok();
+
     match standing(pool.tick_current, range) {
-        Standing::Below => Some(Amounts { a: amount_a(lower, upper, liquidity, false)?, b: 0 }),
+        Standing::Below => Some(Amounts { a: floor(amount_a(lower, upper, liquidity))?, b: 0 }),
         Standing::Inside => Some(Amounts {
-            a: amount_a(pool.sqrt_price, upper, liquidity, false)?,
-            b: amount_b(lower, pool.sqrt_price, liquidity, false)?,
+            a: floor(amount_a(pool.sqrt_price, upper, liquidity))?,
+            b: floor(amount_b(lower, pool.sqrt_price, liquidity))?,
         }),
-        Standing::Above => Some(Amounts { a: 0, b: amount_b(lower, upper, liquidity, false)? }),
+        Standing::Above => Some(Amounts { a: 0, b: floor(amount_b(lower, upper, liquidity))? }),
     }
 }
 
@@ -377,7 +362,7 @@ fn liquidity_from_a(amount: u64, lower: u128, upper: u128) -> Option<u128> {
 }
 
 fn liquidity_from_b(amount: u64, lower: u128, upper: u128) -> Option<u128> {
-    mul_div(u128::from(amount), 1_u128.wrapping_shl(64), upper.checked_sub(lower)?, false)
+    Some(mul_div(u128::from(amount), 1_u128.wrapping_shl(64), upper.checked_sub(lower)?)?.floor())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -407,10 +392,10 @@ fn isqrt(value: u128) -> u128 {
 }
 
 /// `amount` less `bps` of it, rounded down.
-pub fn less_bps(amount: u64, bps: u16) -> Option<u64> {
-    let kept = BPS.checked_sub(u128::from(bps))?;
+pub fn less_bps(amount: u64, bps: Bps) -> Option<u64> {
+    let kept = BPS.checked_sub(bps.get())?;
 
-    u64::try_from(mul_div(u128::from(amount), kept, BPS, false)?).ok()
+    u64::try_from(mul_div(u128::from(amount), kept, BPS)?.floor()).ok()
 }
 
 #[cfg(test)]
@@ -487,12 +472,12 @@ mod tests {
     #[test]
     fn slippage_bounds_hold_the_price() {
         let sqrt_price = 2_764_594_492_613_740_036_u128;
-        let quote = DepositPriceQuote::printing(sqrt_price, 9).unwrap();
+        let quote = printing(sqrt_price, 9).unwrap();
 
-        let bounds = quote.bounds(100).unwrap();
+        let bounds = quote.bounds(slippage(100)).unwrap();
 
         assert!(bounds.min < sqrt_price && sqrt_price < bounds.max);
-        assert!(quote.bounds(10_001).is_none());
+        assert_eq!(Bps::slippage(10_001), Err(Refusal::SlippageOutOfRange));
     }
 
     proptest::proptest! {
@@ -504,8 +489,8 @@ mod tests {
             decimals_a in 0u8..13,
             slippage_bps in 0u16..10_000,
         ) {
-            let Ok(quote) = DepositPriceQuote::printing(sqrt_price, decimals_a) else { return Ok(()) };
-            let bounds = quote.bounds(slippage_bps).unwrap();
+            let Ok(quote) = printing(sqrt_price, decimals_a) else { return Ok(()) };
+            let bounds = quote.bounds(slippage(slippage_bps)).unwrap();
             let bps = u128::from(slippage_bps);
 
             proptest::prop_assert!(share_bps(quote.0, bounds.min) >= BPS.checked_sub(bps).unwrap());
@@ -513,6 +498,15 @@ mod tests {
                 share_bps(quote.0, bounds.max) <= BPS.checked_add(bps).unwrap() || bounds.max == MAX_SQRT_PRICE_X64
             );
         }
+    }
+
+    fn slippage(bps: u16) -> Bps {
+        Bps::slippage(bps).unwrap()
+    }
+
+    /// The quote of the price that the text prints for `sqrt_price`.
+    fn printing(sqrt_price: u128, decimals_a: u8) -> Result<DepositPriceQuote, Stop> {
+        DepositPriceQuote::printed(Price::at(sqrt_price, decimals_a), decimals_a)
     }
 
     /// The price at `sqrt_price` as a share of `printed`, in basis points, rounded down.
@@ -529,17 +523,17 @@ mod tests {
     }
 
     fn quote(sqrt_price: u128) -> DepositPriceQuote {
-        DepositPriceQuote::printing(sqrt_price, 6).unwrap()
+        printing(sqrt_price, 6).unwrap()
     }
 
-    /// The text prints the plan price rounded down to one base unit of B. A stated price of 4.01
-    /// and one of 4.99 print the same text, so they must give the same deposit.
+    /// The build states the plan price rounded down to one base unit of B. A pool price of 4.01 and
+    /// one of 4.99 state the same price, so they give the same deposit.
     #[test]
-    fn two_stated_prices_with_one_text_give_the_same_bounds() {
+    fn two_pool_prices_with_one_text_give_the_same_bounds() {
         let [low, high] = [sqrt_of(401), sqrt_of(499)];
         assert_eq!([Price::at(low, 6), Price::at(high, 6)], [4, 4]);
 
-        assert_eq!(quote(low).bounds(100), quote(high).bounds(100));
+        assert_eq!(quote(low).bounds(slippage(100)), quote(high).bounds(slippage(100)));
     }
 
     #[test]

@@ -8,7 +8,7 @@ use pinocchio::address::Address;
 use pinocchio::error::ProgramError;
 
 use crate::account::{is_uninitialized, AccountKind, Loaded, Slot};
-use crate::layout::spec_address;
+use crate::address::{from_spec, to_spec as spec_address};
 use crate::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN, TOKEN_2022};
 use crate::{Build, BuildError, Meta};
 
@@ -175,7 +175,7 @@ pub fn associated_token_amount(
     match token_slot(account)? {
         Slot::Uninitialized => Ok(None),
         Slot::Initialized(token) => {
-            let owner = Address::new_from_array(token.identity.authority.0);
+            let owner = from_spec(token.identity.authority);
             Address::try_find_program_address(&ata_seeds(&owner, mint, token_program), &ASSOCIATED_TOKEN)
                 .filter(|(address, _)| address == account.address())
                 .ok_or(BuildError::WrongAccounts)?;

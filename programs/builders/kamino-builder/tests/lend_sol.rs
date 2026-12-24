@@ -7,6 +7,7 @@
 mod common;
 
 use anchor_v2_testing::{Keypair, Signer};
+use intents_builder::refusal::common::Common;
 use intents_planner::{Plan, PlanError};
 use intents_program_testing::{
     built, fixture_program, load_fixture_accounts, prepare, send, spl_token_account, wrapped_sol_account, Documents,
@@ -15,7 +16,7 @@ use intents_program_testing::{
 use solana_address::Address;
 
 use common::{balance, token_address, Wallets, DEPOSIT_INTERFACE, WITHDRAW_INTERFACE};
-use intents_builder::refusal::Refusal as _;
+use intents_builder::refusal::Refuses as _;
 use kamino_builder::Refusal;
 
 const RESERVE: Address = Address::from_str_const("d4A2prbA2whesmvHaL88BH6Ewn5N4bTSU2Ze8P6Bc4Q");
@@ -254,7 +255,7 @@ fn a_sol_deposit_of_more_than_the_owner_holds_is_refused() {
     let no_rent = prepare(&svm, &documents(&wallets, &sol_deposit(SOL, 1)).unwrap());
 
     assert_eq!(too_much.err(), refused(Refusal::InsufficientBalance));
-    assert_eq!(no_rent.err(), refused(Refusal::NoSolForWrappedRent));
+    assert_eq!(no_rent.err(), refused(Refusal::Common(Common::NoSolForWrappedRent)));
 }
 
 #[test]

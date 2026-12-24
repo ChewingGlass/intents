@@ -3,7 +3,9 @@
 
 use alloc::vec::Vec;
 
-use intents_builder::{Build, BuildError, Meta};
+use anchor_lang::AnchorSerialize;
+
+use intents_builder::{AccountRole, Build, BuildError, Meta};
 use pinocchio::address::Address;
 use solana_instruction_2::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
@@ -13,6 +15,12 @@ pub(crate) const KLEND: Address = Address::new_from_array(kvault_interface::KLEN
 
 pub(crate) fn pubkey(address: &Address) -> Pubkey {
     Pubkey::new_from_array(address.to_bytes())
+}
+
+/// The outputs of a deposit and of a withdrawal.
+#[derive(AnchorSerialize)]
+pub(crate) struct ShareMintOutputs {
+    pub(crate) share_mint: Address,
 }
 
 pub(crate) fn address(pubkey: &Pubkey) -> Address {
@@ -27,7 +35,7 @@ pub(crate) fn push(build: &mut Build<'_>, instruction: &Instruction) -> Result<(
 }
 
 fn meta(account: &AccountMeta) -> Meta {
-    Meta::new(&address(&account.pubkey), account.is_signer, account.is_writable)
+    Meta::with_role(&address(&account.pubkey), AccountRole::new(account.is_writable, account.is_signer))
 }
 
 #[cfg(test)]

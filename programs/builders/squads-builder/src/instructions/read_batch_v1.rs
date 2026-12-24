@@ -8,12 +8,18 @@ use intents_builder::Build;
 use crate::batch::Batch;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::review::ReviewV1;
-use crate::squads::{NamedTransaction, Reader, Settings};
+use crate::squads::{fields, Multisig, SEED_PREFIX, SEED_TRANSACTION, SQUADS};
 
 #[derive(Accounts)]
+#[instruction(_transaction_index: u64)]
 pub struct ReadBatchV1 {
-    pub multisig: Loaded<Settings<'static>>,
+    pub multisig: Loaded<Multisig>,
     pub member: AddressOnly,
+    #[account(
+        seeds = [SEED_PREFIX, multisig.address().as_ref(), SEED_TRANSACTION, &_transaction_index.to_le_bytes()],
+        bump,
+        seeds::program = SQUADS,
+    )]
     pub batch: Loaded<Batch<'static>>,
     /// The implementation derives `review` from it.
     pub proposal: AddressOnly,
@@ -29,24 +35,29 @@ pub struct ReadBatchV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<ReadBatchV1>, args: ReadBatchV1Args<'_>) -> Result<()> {
     let mut build = Build::from_context(ctx, args.bumps)?;
 
-    finish(read_batch(&mut build, &ctx.accounts, args.transaction_index), build)
+    finish(read_batch(&mut build, &ctx.accounts), build)
 }
 
-/// The number that the next added transaction takes, the number of the transaction that executes
-/// next, which is 0 when nothing is left, then the number of the first transaction that the member
-/// did not review.
-fn read_batch(build: &mut Build<'_>, accounts: &ReadBatchV1, transaction_index: u64) -> core::result::Result<(), Stop> {
+/// The outputs of `multisig.batch`. The next execution is 0 when nothing is left.
+#[derive(AnchorSerialize)]
+struct BatchOutputs {
+    next_number: u32,
+    next_execution: u32,
+    next_review: u32,
+}
+
+fn read_batch(build: &mut Build<'_>, accounts: &ReadBatchV1) -> core::result::Result<(), Stop> {
     let data = accounts.batch.data()?;
     let batch = Batch::read(&data)?;
-    let named = NamedTransaction { multisig: accounts.multisig.address(), index: transaction_index };
-    named.require(batch.multisig, batch.index)?;
 
     let review = accounts.review.data_created();
-    let reviewed = review.map_or(Ok(0), |review| Reader::fields(&review).u32())?;
+    let reviewed = review.map_or(Ok(0), |review| fields(&review).u32()).map_err(Refusal::from)?;
 
-    build.output(&batch.next_to_add()?.to_le_bytes());
-    build.output(&batch.next_to_execute().unwrap_or_default().to_le_bytes());
-    build.output(&reviewed.checked_add(1).ok_or(Refusal::BadAccount)?.to_le_bytes());
+    let outputs = BatchOutputs {
+        next_number: batch.next_to_add()?,
+        next_execution: batch.next_to_execute().unwrap_or_default(),
+        next_review: reviewed.checked_add(1).ok_or(Refusal::BadAccount)?,
+    };
 
-    Ok(())
+    Ok(build.outputs(&outputs)?)
 }

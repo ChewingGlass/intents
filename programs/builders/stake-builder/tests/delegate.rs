@@ -7,9 +7,10 @@ mod support;
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::Signer;
+use intents_builder::refusal::common::Common;
 use solana_address::Address;
 
-use intents_builder::refusal::Refusal as _;
+use intents_builder::refusal::Refuses as _;
 use intents_planner::PlanError;
 use intents_program_testing::{prepare, send, Documents};
 use stake_builder::refusal::Refusal;
@@ -107,7 +108,7 @@ fn a_zero_amount_is_refused() {
         .unwrap();
     let result = prepare(&setup.svm, &documents);
 
-    let refusal = Refusal::ZeroAmount;
+    let refusal = Refusal::Common(Common::ZeroAmount);
     let expected = PlanError::Refused { code: refusal.text().code.into(), message: refusal.text().message.into() };
     assert_eq!(result.err(), Some(expected));
 }

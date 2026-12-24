@@ -22,7 +22,9 @@
 extern crate alloc;
 
 use anchor_lang::prelude::*;
+use intents_builder::address::from_spec;
 
+mod bps;
 mod held;
 mod instructions;
 mod liquidity;
@@ -31,7 +33,6 @@ mod position;
 mod price;
 mod refusal;
 mod rewards;
-mod share;
 mod u256;
 mod whirlpool;
 
@@ -41,7 +42,7 @@ pub use refusal::Refusal;
 
 declare_id!("WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U");
 
-pub const WHIRLPOOL_PROGRAM: Address = Address::new_from_array(intents_spec::chain::whirlpool::WHIRLPOOL_PROGRAM.0);
+pub const WHIRLPOOL_PROGRAM: Address = from_spec(intents_spec::chain::whirlpool::WHIRLPOOL_PROGRAM);
 
 #[program]
 pub mod orca_builder {

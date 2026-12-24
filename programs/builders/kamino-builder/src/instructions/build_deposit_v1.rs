@@ -6,6 +6,7 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::programs::TOKEN;
+use intents_builder::refusal::common::Common;
 use intents_builder::token::token_account_amount;
 use intents_builder::Build;
 use kvault_interface::discriminators::sha256_first8;
@@ -16,7 +17,7 @@ use pinocchio::error::ProgramError;
 use solana_instruction_2::Instruction;
 
 use crate::instructions::BuildVaultV1;
-use crate::kamino::{self, address, pubkey};
+use crate::kamino::{self, address, pubkey, ShareMintOutputs};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::vault::{self, Holdings};
 
@@ -63,9 +64,7 @@ fn build_deposit(
     )?;
 
     kamino::push(build, &instruction(state, accounts, reserves, amount, min_shares)?)?;
-    build.output(share_mint.as_ref());
-
-    Ok(())
+    Ok(build.outputs(&ShareMintOutputs { share_mint })?)
 }
 
 fn precondition(state: &VaultState, accounts: &BuildVaultV1, amount: u64) -> Result<Option<Refusal>> {
@@ -79,7 +78,7 @@ fn precondition(state: &VaultState, accounts: &BuildVaultV1, amount: u64) -> Res
     .raw();
     let checks = [
         (address(&state.token_mint) != *accounts.asset.address(), Refusal::AssetMismatch),
-        (amount == 0, Refusal::ZeroAmount),
+        (amount == 0, Refusal::Common(Common::ZeroAmount)),
         (amount < state.min_deposit_amount, Refusal::BelowMinimumDeposit),
         (balance < amount, Refusal::InsufficientBalance),
     ];

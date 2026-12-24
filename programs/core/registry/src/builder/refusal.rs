@@ -30,7 +30,7 @@ pub enum Refusal {
     NoMint,
 }
 
-impl intents_builder::refusal::Refusal for Refusal {
+impl intents_builder::refusal::Refuses for Refusal {
     fn text(self) -> RefusalText {
         match self {
             Self::BadId => refused("badId", "an id is organization/name or organization/name@major.minor.patch, in letters, digits, '.', '-', and '_'"),

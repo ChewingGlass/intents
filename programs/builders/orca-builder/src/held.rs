@@ -4,14 +4,16 @@
 //! the position token.
 
 use intents_builder::account::read;
-use intents_builder::{Build, BuildError};
+use intents_builder::refusal::Stop as BuildStop;
+use intents_builder::wrapped_sol::Side;
+use intents_builder::Build;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 
 use crate::instructions::ChangePositionV1;
 use crate::liquidity::{
-    check_holds_position, check_mints, open_receiving_side, position_of, position_token_program, range_array_starts,
-    side, tick_array_address, LiquidityAccounts, Side,
+    check_holds_position, check_mints, position_of, position_token_program, range_array_starts, side,
+    tick_array_address, LiquidityAccounts,
 };
 use crate::position::PositionV1;
 use crate::refusal::{Refusal, Stop};
@@ -44,11 +46,8 @@ pub fn held_position<'a>(build: &mut Build<'a>, accounts: &ChangePositionV1) -> 
     let position_token_account =
         build.associated_token_address(&owner, accounts.position.address(), &position_program)?;
 
-    let wanted = [position.whirlpool(), position_token_account, a.owner_account, b.owner_account];
-    let read_accounts = build.require_accounts(&wanted)?;
-    let [pool_view, position_token, account_a, account_b] = read_accounts else {
-        return Err(BuildError::WrongAccounts.into());
-    };
+    let wanted = [position.whirlpool(), position_token_account, *a.owner_account(), *b.owner_account()];
+    let [pool_view, position_token, account_a, account_b] = build.require(&wanted)?;
 
     let pool = *read::<WhirlpoolHeadV1>(pool_view).ok_or(Refusal::NotAWhirlpool)?;
     check_mints(&pool, &a, &b)?;
@@ -79,7 +78,8 @@ impl Held<'_> {
     pub fn open_receiving_sides(&self, build: &mut Build<'_>) -> Result<(), Stop> {
         [(&self.a, self.account_a), (&self.b, self.account_b)]
             .into_iter()
-            .try_for_each(|(side, account)| open_receiving_side(build, side, &self.owner, account, self.owner_lamports))
+            .try_for_each(|(side, account)| build.open_receiving(side, &self.owner, account, self.owner_lamports))
+            .map_err(BuildStop::widen)
     }
 
     pub fn accounts(&self) -> LiquidityAccounts<'_> {

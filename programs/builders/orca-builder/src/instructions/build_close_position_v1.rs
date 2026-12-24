@@ -6,7 +6,7 @@ use anchor_lang::prelude::*;
 use intents_builder::account::{AddressOnly, Loaded};
 use intents_builder::programs::TOKEN_2022;
 use intents_builder::token::Mint;
-use intents_builder::{Build, BuildError, Meta};
+use intents_builder::{Build, Meta};
 
 use crate::liquidity::{
     check_holds_position, position_of, position_token_program, CLOSE_POSITION, CLOSE_POSITION_WITH_TOKEN_EXTENSIONS,
@@ -45,10 +45,7 @@ fn build_close(build: &mut Build<'_>, accounts: &BuildClosePositionV1) -> core::
     let token_program = position_token_program(&accounts.position)?;
     let position_token_account = build.associated_token_address(owner, position, &token_program)?;
 
-    let read_accounts = build.require_accounts(&[position_token_account])?;
-    let [position_token] = read_accounts else {
-        return Err(BuildError::WrongAccounts.into());
-    };
+    let [position_token] = build.require(&[position_token_account])?;
 
     check_holds_position(position_token, owner, position, &token_program)?;
 

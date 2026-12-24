@@ -8,12 +8,18 @@ use intents_builder::account::Loaded;
 use intents_builder::Build;
 
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{NamedTransaction, Reader, Settings, VaultTransaction};
+use crate::squads::{fields, Multisig, VaultTransaction, SEED_PREFIX, SEED_TRANSACTION, SQUADS};
 use crate::vault_execute::StoredForm;
 
 #[derive(Accounts)]
+#[instruction(_transaction_index: u64)]
 pub struct ReadStoredIntentV3 {
-    pub multisig: Loaded<Settings<'static>>,
+    pub multisig: Loaded<Multisig>,
+    #[account(
+        seeds = [SEED_PREFIX, multisig.address().as_ref(), SEED_TRANSACTION, &_transaction_index.to_le_bytes()],
+        bump,
+        seeds::program = SQUADS,
+    )]
     pub transaction: Loaded<VaultTransaction<'static>>,
 }
 
@@ -26,25 +32,22 @@ pub struct ReadStoredIntentV3Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<ReadStoredIntentV3>, args: ReadStoredIntentV3Args<'_>) -> Result<()> {
     let mut build = Build::from_context(ctx, args.bumps)?;
 
-    finish(read_stored_intent(&mut build, &ctx.accounts, args.transaction_index), build)
+    finish(read_stored_intent(&mut build, &ctx.accounts), build)
 }
 
-/// The intent, then the data of the stored `execute`.
-fn read_stored_intent(
-    build: &mut Build<'_>,
-    accounts: &ReadStoredIntentV3,
-    transaction_index: u64,
-) -> core::result::Result<(), Stop> {
+/// The outputs of `multisig.storedIntent`.
+#[derive(AnchorSerialize)]
+struct StoredIntentOutputs<'a> {
+    intent: &'a [u8],
+    execute: &'a [u8],
+}
+
+fn read_stored_intent(build: &mut Build<'_>, accounts: &ReadStoredIntentV3) -> core::result::Result<(), Stop> {
     let data = accounts.transaction.data()?;
-    let stored = VaultTransaction::read(Reader::fields(&data))?;
-    let named = NamedTransaction { multisig: accounts.multisig.address(), index: transaction_index };
-    named.require(stored.multisig, stored.index)?;
+    let stored = VaultTransaction::read(fields(&data))?;
 
     let forms = StoredForm::read_all(build, &[stored.message], &stored.vault()?)?;
     let execute = forms.first().and_then(|form| form.execute.as_ref()).ok_or(Refusal::Unchecked)?;
 
-    build.output_bytes(execute.intent())?;
-    build.output_bytes(execute.data)?;
-
-    Ok(())
+    Ok(build.outputs(&StoredIntentOutputs { intent: execute.intent(), execute: execute.data })?)
 }

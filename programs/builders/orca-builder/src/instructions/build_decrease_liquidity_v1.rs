@@ -4,12 +4,13 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::Build;
+use pinocchio::error::ProgramError;
 
+use crate::bps::{liquidity_share, Bps};
 use crate::held::held_position;
 use crate::instructions::ChangePositionV1;
-use crate::liquidity::{close_sides, decrease_data};
+use crate::liquidity::decrease_data;
 use crate::refusal::{finish, Refusal, Stop};
-use crate::share::liquidity_share;
 use crate::WHIRLPOOL_PROGRAM;
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -33,7 +34,8 @@ fn build_decrease(
 ) -> core::result::Result<(), Stop> {
     let held = held_position(build, accounts)?;
 
-    let liquidity = liquidity_share(held.position.liquidity(), args.share_bps)?;
+    let share = Bps::share(args.share_bps)?;
+    let liquidity = liquidity_share(held.position.liquidity(), share).ok_or(ProgramError::ArithmeticOverflow)?;
 
     if liquidity == 0 {
         return Err(Refusal::NothingToRemove.into());
@@ -44,5 +46,5 @@ fn build_decrease(
     let data = decrease_data(liquidity, args.min_a, args.min_b);
     build.instruction(&WHIRLPOOL_PROGRAM, &held.accounts().change_metas(), &data)?;
 
-    Ok(close_sides(build, [&held.a, &held.b])?)
+    Ok(build.close_wrapped([held.a.holding(), held.b.holding()])?)
 }

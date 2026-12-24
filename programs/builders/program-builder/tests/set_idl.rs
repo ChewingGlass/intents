@@ -105,6 +105,19 @@ fn program_data_that_the_loader_does_not_own_is_refused() {
     );
 }
 
+/// The accounts struct types the buffer, so an account of another kind fails before the build.
+#[test]
+fn a_metadata_account_as_the_buffer_fails() {
+    let mut setup = setup(LOADER).unwrap();
+    let mut buffer = setup.svm.get_account(&setup.buffer).unwrap();
+    buffer.data[0] = 2;
+    setup.svm.set_account(setup.buffer, buffer).unwrap();
+
+    let failed = prepare(&setup.svm, &setup.documents);
+
+    assert!(matches!(&failed, Err(PlanError::Simulation { .. })), "{failed:?}");
+}
+
 /// A release takes the accounts of the upgrade first, then those of the IDL set.
 #[test]
 fn a_release_builds_the_upgrade_and_the_idl_set() {

@@ -9,15 +9,15 @@ use intents_builder::account::{AddressOnly, Loaded};
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 
-use crate::new_message::{CompactMessage, NewMessage};
+use crate::new_message::{ChecksOutputs, CompactMessage, NewMessage};
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{Settings, INITIATE, PROPOSAL_CREATE, SQUADS, VAULT_TRANSACTION_CREATE};
+use crate::squads::{first_vault, settings, Multisig, INITIATE, PROPOSAL_CREATE, SQUADS, VAULT_TRANSACTION_CREATE};
 
 /// The accounts of a vote, the vault, which pays for the stated intent, then the System program and
 /// the result account. The lookup tables come in a `MoreAccounts` round.
 #[derive(Accounts)]
 pub struct BuildProposeV1 {
-    pub multisig: Loaded<Settings<'static>>,
+    pub multisig: Loaded<Multisig>,
     pub member: AddressOnly,
     pub transaction: AddressOnly,
     pub proposal: AddressOnly,
@@ -57,10 +57,10 @@ struct Proposed<'p> {
 impl Proposed<'_> {
     fn build(&self, build: &mut Build<'_>) -> core::result::Result<(), Stop> {
         let accounts = self.accounts;
-        let settings = accounts.multisig.data()?;
-        let settings = Settings::read(&settings)?;
+        let multisig = accounts.multisig.data()?;
+        let settings = settings(&multisig)?;
 
-        if settings.permissions_of(accounts.member.address()) & INITIATE == 0 {
+        if settings.permissions_of(accounts.member.address().as_array()) & INITIATE == 0 {
             return Err(Refusal::NotAnInitiator.into());
         }
 
@@ -68,8 +68,7 @@ impl Proposed<'_> {
             return Err(Refusal::NotNextIndex.into());
         }
 
-        let vault_seeds: [&[u8]; 4] = [b"multisig", accounts.multisig.address().as_ref(), b"vault", &[0]];
-        let vault = build.program_address(&vault_seeds, &SQUADS)?;
+        let vault = first_vault(build, accounts.multisig.address())?;
 
         if vault != *accounts.vault.address() {
             return Err(Refusal::NotTheVault.into());
@@ -85,7 +84,9 @@ impl Proposed<'_> {
         };
         let message = message.build(build)?;
 
-        self.emit(build, &message)
+        self.emit(build, &message)?;
+
+        Ok(build.outputs(&ChecksOutputs { checks: &message.checks })?)
     }
 
     /// Vault 0, with an ephemeral signer for each new account.

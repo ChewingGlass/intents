@@ -13,6 +13,8 @@
 
 use alloc::vec::Vec;
 use core::num::NonZeroU16;
+use intents_builder::refusal::common::Common;
+use intents_builder::refusal::Stop as BuildStop;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{is_uninitialized, Loaded, SolPayer};
@@ -21,9 +23,10 @@ use intents_builder::token::{Mint, MintOrSol};
 use intents_builder::{Build, BuildError, Meta};
 use pinocchio::error::ProgramError;
 
+use crate::bps::Bps;
 use crate::liquidity::{
-    check_holds, check_mints, close_sides, increase_by_amounts_data, open_paying_side, range_array_starts, side,
-    tick_array_address, LiquidityAccounts, INITIALIZE_DYNAMIC_TICK_ARRAY, OPEN_POSITION_WITH_TOKEN_EXTENSIONS,
+    check_mints, increase_by_amounts_data, range_array_starts, side, tick_array_address, LiquidityAccounts,
+    INITIALIZE_DYNAMIC_TICK_ARRAY, OPEN_POSITION_WITH_TOKEN_EXTENSIONS,
 };
 use crate::price::{liquidity_for_amounts, range_for_prices, Amounts, DepositPriceQuote, Price, RangeError, TickRange};
 use crate::refusal::{finish, Refusal, Stop};
@@ -32,7 +35,6 @@ use crate::WHIRLPOOL_PROGRAM;
 
 /// The update authority of the metadata of Orca's position mints, which the program checks.
 const METADATA_UPDATE_AUTHORITY: Address = Address::from_str_const("3axbTs2z5GBy6usVbNVoqEgZMng3vZvMnAoX29BFfwhr");
-const MAX_BPS: u16 = 10_000;
 
 /// The accounts of `orca.whirlpools.liquidity.open`, in its order.
 #[derive(Accounts)]
@@ -83,12 +85,10 @@ fn build_open(
     let pool_address = accounts.pool.address();
     let position = accounts.position.address();
 
-    if request.slippage_bps > MAX_BPS {
-        return Err(Refusal::SlippageOutOfRange.into());
-    }
+    let slippage = Bps::slippage(request.slippage_bps)?;
 
     if request.max.a == 0 && request.max.b == 0 {
-        return Err(Refusal::ZeroAmount.into());
+        return Err(Common::ZeroAmount.into());
     }
 
     if !is_uninitialized(&accounts.position) {
@@ -99,34 +99,33 @@ fn build_open(
     let b = side(build, owner, &accounts.token_b)?;
     let pool = accounts.pool.read()?;
     check_mints(&pool, &a, &b)?;
-    let range = range_of(&pool, a.decimals, request)?;
+    let range = range_of(&pool, a.decimals(), request)?;
     let [lower_start, upper_start] = range_array_starts(range, pool.tick_spacing())?;
     let arrays =
         [tick_array_address(build, pool_address, lower_start)?, tick_array_address(build, pool_address, upper_start)?];
 
-    let read_accounts = build.require_accounts(&[a.owner_account, b.owner_account, arrays[0], arrays[1]])?;
-    let [account_a, account_b, lower_array, upper_array] = read_accounts else {
-        return Err(BuildError::WrongAccounts.into());
-    };
+    let [account_a, account_b, lower_array, upper_array] =
+        build.require(&[*a.owner_account(), *b.owner_account(), arrays[0], arrays[1]])?;
 
-    check_holds(&a, account_a, owner, accounts.owner.sol_balance(), request.max.a)?;
-    check_holds(&b, account_b, owner, accounts.owner.sol_balance(), request.max.b)?;
+    let owner_lamports = accounts.owner.sol_balance();
+    a.check_pays(account_a, owner, owner_lamports, request.max.a).map_err(BuildStop::widen)?;
+    b.check_pays(account_b, owner, owner_lamports, request.max.b).map_err(BuildStop::widen)?;
 
-    let quote = DepositPriceQuote::record(build, pool.sqrt_price(), a.decimals)?;
+    let quote = DepositPriceQuote::record(build, pool.sqrt_price(), a.decimals())?;
     let price = quote.at_tick(pool.tick_current_index()).ok_or(ProgramError::ArithmeticOverflow)?;
 
     if liquidity_for_amounts(price, range, request.max).unwrap_or(0) == 0 {
         return Err(Refusal::AmountsTooSmall.into());
     }
 
-    let bounds = quote.bounds(request.slippage_bps).ok_or(ProgramError::ArithmeticOverflow)?;
+    let bounds = quote.bounds(slippage).ok_or(ProgramError::ArithmeticOverflow)?;
     let missing = [is_uninitialized(lower_array), is_uninitialized(upper_array) && upper_start != lower_start];
-    let [create_lower, create_upper] = build.stated(missing.map(u8::from))?.checked_elsewhere();
+    let creates = build.stated(missing)?.checked_elsewhere();
 
-    open_paying_side(build, &a, request.max.a)?;
-    open_paying_side(build, &b, request.max.b)?;
+    build.open_paying(&a, request.max.a)?;
+    build.open_paying(&b, request.max.b)?;
 
-    open_tick_arrays(build, pool_address, [create_lower, create_upper], [lower_start, upper_start], &arrays)?;
+    open_tick_arrays(build, pool_address, creates, [lower_start, upper_start], &arrays)?;
 
     let position_address = build.program_address(&[b"position", position.as_ref()], &WHIRLPOOL_PROGRAM)?;
     let position_token_account = build.associated_token_address(owner, position, &TOKEN_2022)?;
@@ -155,18 +154,18 @@ fn build_open(
     let data = increase_by_amounts_data(request.max.a, request.max.b, bounds.min, bounds.max);
     build.instruction(&WHIRLPOOL_PROGRAM, &deposit.change_metas(), &data)?;
 
-    Ok(close_sides(build, [&a, &b])?)
+    Ok(build.close_wrapped([a.holding(), b.holding()])?)
 }
 
 fn open_tick_arrays(
     build: &mut Build<'_>,
     pool: &Address,
-    creates: [u8; 2],
+    creates: [bool; 2],
     starts: [i32; 2],
     arrays: &[Address; 2],
 ) -> core::result::Result<(), BuildError> {
     for ((create, start), array) in creates.into_iter().zip(starts).zip(arrays) {
-        if create == 1 {
+        if create {
             initialize_tick_array(build, pool, array, start)?;
         }
     }

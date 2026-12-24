@@ -8,6 +8,7 @@
 //! - ORE Stake deposits less than `amount` when the owner holds less. The builder refuses that.
 
 use alloc::vec::Vec;
+use intents_builder::refusal::common::Common;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{is_uninitialized, AddressOnly, Loaded};
@@ -16,7 +17,7 @@ use intents_builder::refusal::finish;
 use intents_builder::token::{token_account_amount, TokenAccount};
 use intents_builder::{Build, Meta};
 
-use crate::refusals::{Refusal, Stop};
+use crate::refusal::{Refusal, Stop};
 use crate::state::StakeHeadV1;
 use crate::{ORE_MINT, STAKE_PROGRAM, STAKE_TREASURY, STAKE_VESTING};
 
@@ -72,7 +73,7 @@ fn build_stake_deposit(
 /// stake account that does not exist yet has no fee.
 fn plan(accounts: &BuildStakeDepositV1, amount: u64) -> core::result::Result<DepositPlan, Stop> {
     if amount == 0 {
-        return Err(Refusal::ZeroAmount.into());
+        return Err(Common::ZeroAmount.into());
     }
 
     let held = token_account_amount(&accounts.owner_ore, accounts.owner.address(), &ORE_MINT, &TOKEN)?;

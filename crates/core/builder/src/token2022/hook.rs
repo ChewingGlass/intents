@@ -14,6 +14,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::AnchorAccount;
+use intents_spec::AccountRole;
 use pinocchio::account::{AccountView, Ref};
 use pinocchio::address::Address;
 
@@ -23,7 +24,7 @@ use super::extra_metas::{
 };
 use super::refusal::{Refusal, Stop};
 pub use crate::account::UncheckedDataAccount;
-use crate::{Build, BuildError, Meta};
+use crate::{Build, Meta};
 
 /// The source, the mint, the destination, the authority, and the meta list come before the extra
 /// accounts of `Execute`.
@@ -107,9 +108,7 @@ pub fn hook_accounts<'a: 'v, 'v>(
     let seeds: [&[u8]; 2] = [EXTRA_ACCOUNT_METAS_SEED, transfer.mint.address().as_ref()];
     let meta_list_address = build.program_address(&seeds, program)?;
 
-    let given = build.require_accounts(&[meta_list_address])?;
-
-    let meta_list = given.first().ok_or(BuildError::WrongAccounts)?;
+    let [meta_list] = build.require(&[meta_list_address])?;
 
     // allow-account-check: the mint names the owner at run time
     if !meta_list.owned_by(program) {
@@ -137,7 +136,11 @@ pub fn hook_accounts<'a: 'v, 'v>(
     let extras = resolver.accounts.get(EXECUTE_BASE_ACCOUNTS..).unwrap_or_default();
     let hook_accounts = [Meta::readonly(program), Meta::readonly(&meta_list_address)];
 
-    Ok(extras.iter().map(|account| Meta::new(&account.address, false, account.writable)).chain(hook_accounts).collect())
+    Ok(extras
+        .iter()
+        .map(|account| Meta::with_role(&account.address, AccountRole::new(account.writable, false)))
+        .chain(hook_accounts)
+        .collect())
 }
 
 impl<'v> Resolver<'_, 'v> {

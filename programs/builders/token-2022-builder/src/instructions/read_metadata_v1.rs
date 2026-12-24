@@ -4,7 +4,7 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
-use intents_builder::text::borsh_texts;
+use intents_builder::text::{borsh_texts, TokenMetadataOutputs};
 use intents_builder::token;
 use intents_builder::token2022::token_data::{kind, Mint};
 use intents_builder::token2022::Token2022State;
@@ -43,12 +43,9 @@ pub(crate) fn handler(ctx: &mut Context<ReadMetadataV1>, args: ReadMetadataV1Arg
         token::Mint::read(&ctx.accounts.mint).ok_or(ProgramError::InvalidAccountData)?;
     let collectible = decimals == 0 && supply == 1;
 
-    for text in texts {
-        let text = core::str::from_utf8(text).map_err(|_| ProgramError::InvalidAccountData)?;
-        build.output_bytes(text.as_bytes())?;
-    }
-
-    build.output(&[u8::from(collectible)]);
+    let [name, symbol, uri] = texts;
+    let text = |bytes| core::str::from_utf8(bytes).map_err(|_| ProgramError::InvalidAccountData);
+    build.outputs(&TokenMetadataOutputs { name: text(name)?, symbol: text(symbol)?, uri: text(uri)?, collectible })?;
 
     Ok(build.finish()?)
 }

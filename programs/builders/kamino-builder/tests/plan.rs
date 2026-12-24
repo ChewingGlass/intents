@@ -6,13 +6,14 @@
 mod common;
 
 use anchor_v2_testing::{Message, Signer, VersionedMessage, VersionedTransaction};
+use intents_builder::refusal::common::Common;
 use intents_planner::{landed_outputs, Landed, LandedIntent, LandedTransaction, Plan, PlanError};
 use intents_program_testing::{built, send, send_landed, Documents, SendError};
 use solana_address::Address;
 use solana_instruction::{AccountMeta, Instruction};
 
 use common::*;
-use intents_builder::refusal::Refusal as _;
+use intents_builder::refusal::Refuses as _;
 use kamino_builder::Refusal;
 
 const USDC_UNIT: u64 = 1_000_000;
@@ -240,7 +241,7 @@ fn a_withdrawal_of_more_shares_than_the_owner_holds_is_refused() {
 
     let result = prepare(&svm, &withdraw_documents(&wallets, 20 * SHARE_UNIT, 0).unwrap());
 
-    assert_eq!(result.err(), refused(Refusal::InsufficientShares));
+    assert_eq!(result.err(), refused(Refusal::Common(Common::InsufficientShares)));
 }
 
 /// The implementation's `applies` stops such a vault in the planner, so the test calls the builder

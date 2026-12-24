@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 use intents_builder::account::{is_uninitialized, AddressOnly};
 use intents_builder::refusal::common::Common;
 use intents_builder::refusal::{finish, Stop};
-use intents_builder::{Build, BuildError, CreateAccountWithSeed, Meta};
+use intents_builder::{Build, CreateAccountWithSeed, Meta};
 
 use crate::EXTRA_ACCOUNT;
 
@@ -55,9 +55,9 @@ fn paid_transfer(
 ) -> core::result::Result<(), Stop<Common>> {
     let from = accounts.from.address();
     let paid = CreateAccountWithSeed { base: from, seed: PAID_SEED, space: 0, owner: &crate::ID };
-    let views = build.require_accounts(&[paid.address()?])?;
+    let [paid_account] = build.require(&[paid.address()?])?;
 
-    if is_uninitialized(views.first().ok_or(BuildError::WrongAccounts)?) {
+    if is_uninitialized(paid_account) {
         build.allocate_with_seed_funded_by_payer(&paid)?;
     }
 

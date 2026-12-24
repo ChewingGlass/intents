@@ -1,12 +1,25 @@
 use intents_planner::{AccountMeta, Instruction};
-use intents_registry_client::instruction_discriminator;
 use intents_spec::{AccountRole, Address};
+use squads_builder_layout::program::{
+    create_multisig_data, Member as StoredMember, NO_MEMO, PROPOSAL_APPROVE, PROPOSAL_REJECT,
+};
 
 use crate::{multisig_address, program_config_address, proposal_address, SQUADS_PROGRAM, SYSTEM_PROGRAM};
 /// A member's key and permissions.
 pub struct Member {
     pub key: Address,
     pub permissions: u8,
+}
+
+impl Member {
+    /// The key, then the permissions, as the multisig stores them.
+    fn stored(&self) -> StoredMember {
+        let mut stored = [self.permissions; 33];
+        let [key @ .., _] = &mut stored;
+        *key = self.key.0;
+
+        stored
+    }
 }
 
 /// A multisig of `members` with no config authority and no time lock. `create_key` signs, and seeds
@@ -18,11 +31,8 @@ pub fn create_multisig(
     treasury: &Address,
 ) -> Result<Instruction, String> {
     let creator = members.first().ok_or("a multisig needs a member")?.key;
-    let count = u32::try_from(members.len()).map_err(|_| "too many members".to_owned())?;
-    let entries: Vec<u8> =
-        members.iter().flat_map(|member| [&member.key.0[..], &[member.permissions]].concat()).collect();
-    let args =
-        [&[0][..], &threshold.to_le_bytes(), &count.to_le_bytes(), &entries, &0u32.to_le_bytes(), &[0], &[0]].concat();
+    let entries: Vec<StoredMember> = members.iter().map(Member::stored).collect();
+    let data = create_multisig_data(&entries, threshold).ok_or("too many members")?;
     let accounts = vec![
         readonly(&program_config_address()?),
         writable(treasury),
@@ -32,7 +42,7 @@ pub fn create_multisig(
         readonly(&SYSTEM_PROGRAM),
     ];
 
-    Ok(instruction("multisig_create_v2", &args, accounts))
+    Ok(Instruction { program: SQUADS_PROGRAM, accounts, data })
 }
 
 /// A vote for the proposal of the multisig's transaction at `index`.
@@ -43,7 +53,7 @@ pub fn approve(multisig: &Address, index: u64, member: &Address) -> Result<Instr
         writable(&proposal_address(multisig, index)?),
     ];
 
-    Ok(instruction("proposal_approve", &[0], accounts))
+    Ok(instruction(&PROPOSAL_APPROVE, &[NO_MEMO], accounts))
 }
 
 /// A vote against the proposal of the multisig's transaction at `index`.
@@ -54,11 +64,11 @@ pub fn reject(multisig: &Address, index: u64, member: &Address) -> Result<Instru
         writable(&proposal_address(multisig, index)?),
     ];
 
-    Ok(instruction("proposal_reject", &[0], accounts))
+    Ok(instruction(&PROPOSAL_REJECT, &[NO_MEMO], accounts))
 }
 
-pub(crate) fn instruction(name: &str, args: &[u8], accounts: Vec<AccountMeta>) -> Instruction {
-    Instruction { program: SQUADS_PROGRAM, accounts, data: [&instruction_discriminator(name)[..], args].concat() }
+pub(crate) fn instruction(discriminator: &[u8; 8], args: &[u8], accounts: Vec<AccountMeta>) -> Instruction {
+    Instruction { program: SQUADS_PROGRAM, accounts, data: [&discriminator[..], args].concat() }
 }
 
 pub(crate) fn meta(address: &Address, role: AccountRole) -> AccountMeta {

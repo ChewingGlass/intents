@@ -12,7 +12,7 @@ use solana_address::Address;
 use common::{refused, Setup, Wallets, SOL};
 use intents_planner::Plan;
 use intents_program_testing::{built, prepare, send, Documents};
-use ore_builder::refusals::Refusal;
+use ore_builder::refusal::Refusal;
 use ore_builder::state::MINER_LEN;
 
 const ORE: Address = Address::from_str_const("oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv");

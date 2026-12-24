@@ -2,16 +2,18 @@
 
 use pinocchio::address::Address;
 
+use crate::address::from_spec;
+
 pub use intents_accounts::SYSTEM;
 
 /// `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`.
-pub const TOKEN: Address = Address::new_from_array(intents_engine::token::TOKEN_PROGRAM.0);
+pub const TOKEN: Address = from_spec(intents_engine::token::TOKEN_PROGRAM);
 
 /// `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`.
-pub const TOKEN_2022: Address = Address::new_from_array(intents_engine::token::TOKEN_2022_PROGRAM.0);
+pub const TOKEN_2022: Address = from_spec(intents_engine::token::TOKEN_2022_PROGRAM);
 
 /// `ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL`.
-pub const ASSOCIATED_TOKEN: Address = Address::new_from_array(intents_engine::ASSOCIATED_TOKEN_PROGRAM.0);
+pub const ASSOCIATED_TOKEN: Address = from_spec(intents_engine::ASSOCIATED_TOKEN_PROGRAM);
 
 /// `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`, the Memo program v2.
 pub const MEMO: Address = Address::new_from_array([

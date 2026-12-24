@@ -5,31 +5,24 @@
 use alloc::vec::Vec;
 
 use intents_builder::account::{AccountData, ProgramAccount};
+use intents_builder::address::from_spec;
+use intents_builder::{Build, BuildError};
 use intents_engine::program_address;
 use intents_spec::Address as SpecAddress;
 use pinocchio::address::Address;
 
 use crate::refusal::Refusal;
 
-pub const SQUADS: Address = Address::from_str_const("SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf");
+pub use squads_builder_layout::program::{
+    multisig_len, Malformed, Reader, Settings, ALL_PERMISSIONS, BATCH_ADD_TRANSACTION, BATCH_EXECUTE_TRANSACTION,
+    CONFIG_TRANSACTION_EXECUTE, EXECUTE, FIRST_VAULT, INITIATE, PROPOSAL_APPROVE_DATA, PROPOSAL_CREATE,
+    SEED_BATCH_TRANSACTION, SEED_EPHEMERAL_SIGNER, SEED_MULTISIG, SEED_PREFIX, SEED_PROPOSAL, SEED_TRANSACTION,
+    SEED_VAULT, VAULT_TRANSACTION_CREATE, VAULT_TRANSACTION_EXECUTE, VOTE,
+};
+use squads_builder_layout::program::{MULTISIG_DISCRIMINATOR, SQUADS_PROGRAM};
 
-/// `proposal_approve` with no memo.
-pub const PROPOSAL_APPROVE: [u8; 9] = [0x90, 0x25, 0xa4, 0x88, 0xbc, 0xd8, 0x2a, 0xf8, 0];
-pub const VAULT_TRANSACTION_EXECUTE: [u8; 8] = [0xc2, 0x08, 0xa1, 0x57, 0x99, 0xa4, 0x19, 0xab];
-pub const BATCH_EXECUTE_TRANSACTION: [u8; 8] = [0xac, 0x2c, 0xb3, 0x98, 0x15, 0x7f, 0xea, 0xb4];
-pub const BATCH_ADD_TRANSACTION: [u8; 8] = [0x59, 0x64, 0xe0, 0x12, 0x45, 0x46, 0x36, 0x4c];
-pub const VAULT_TRANSACTION_CREATE: [u8; 8] = [0x30, 0xfa, 0x4e, 0xa8, 0xd0, 0xe2, 0xda, 0xd3];
-pub const PROPOSAL_CREATE: [u8; 8] = [0xdc, 0x3c, 0x49, 0xe0, 0x1e, 0x6c, 0x4f, 0x9f];
-pub const CONFIG_TRANSACTION_EXECUTE: [u8; 8] = [0x72, 0x92, 0xf4, 0xbd, 0xfc, 0x8c, 0x24, 0x28];
+pub const SQUADS: Address = from_spec(SQUADS_PROGRAM);
 
-/// `Permission::Initiate` in a member's mask.
-pub const INITIATE: u8 = 1;
-/// `Permission::Vote` in a member's mask.
-pub const VOTE: u8 = 1 << 1;
-/// `Permission::Execute` in a member's mask.
-pub const EXECUTE: u8 = 1 << 2;
-/// The mask of an address that is no member.
-const NO_PERMISSIONS: u8 = 0;
 /// `ProposalStatus::Draft`, the only status in which a batch takes transactions.
 pub const DRAFT: u8 = 0;
 /// `ProposalStatus::Active`, the only status that takes an approval.
@@ -39,127 +32,22 @@ pub const APPROVED: u8 = 3;
 /// `ProposalStatus::Cancelled`, the last status that Squads defines.
 pub const CANCELLED: u8 = 6;
 
-/// Borsh read from the front of an account's data, past its discriminator.
-pub struct Reader<'d>(&'d [u8]);
-
-impl<'d> Reader<'d> {
-    pub fn fields<T: ProgramAccount>(data: &'d AccountData<'_, T>) -> Self {
-        Self(data.get(T::DISCRIMINATOR.len()..).unwrap_or_default())
-    }
-
-    pub fn new(fields: &'d [u8]) -> Self {
-        Self(fields)
-    }
-
-    pub fn take(&mut self, len: usize) -> Result<&'d [u8], Refusal> {
-        let (taken, rest) = self.0.split_at_checked(len).ok_or(Refusal::BadAccount)?;
-        self.0 = rest;
-
-        Ok(taken)
-    }
-
-    pub fn array<const N: usize>(&mut self) -> Result<&'d [u8; N], Refusal> {
-        self.take(N)?.first_chunk::<N>().ok_or(Refusal::BadAccount)
-    }
-
-    /// The bytes that are not read yet.
-    pub fn rest(self) -> &'d [u8] {
-        self.0
-    }
-
-    pub fn byte(&mut self) -> Result<u8, Refusal> {
-        let [byte] = *self.array()?;
-
-        Ok(byte)
-    }
-
-    pub fn address(&mut self) -> Result<&'d [u8; 32], Refusal> {
-        self.array()
-    }
-
-    pub fn u32(&mut self) -> Result<u32, Refusal> {
-        Ok(u32::from_le_bytes(*self.array()?))
-    }
-
-    pub fn u64(&mut self) -> Result<u64, Refusal> {
-        Ok(u64::from_le_bytes(*self.array()?))
-    }
-
-    /// A borsh length, then `item_len` bytes for each item.
-    pub fn list(&mut self, item_len: usize) -> Result<&'d [u8], Refusal> {
-        let count = usize::try_from(self.u32()?).map_err(|_| Refusal::BadAccount)?;
-
-        self.take(count.checked_mul(item_len).ok_or(Refusal::BadAccount)?)
-    }
+/// The fields of `data`, after its discriminator.
+pub fn fields<'d, T: ProgramAccount>(data: &'d AccountData<'_, T>) -> Reader<'d> {
+    Reader::new(data.get(T::DISCRIMINATOR.len()..).unwrap_or_default())
 }
 
-/// The data length of a multisig with `members` members: the fixed fields, the largest rent
-/// collector, then the members. Squads grows a multisig to fit its members before it adds one.
-pub fn multisig_len(members: usize) -> usize {
-    MULTISIG_FIXED_LEN.saturating_add(members.saturating_mul(MEMBER_LEN))
-}
+/// A Squads multisig.
+pub struct Multisig;
 
-/// The discriminator, the create key, the config authority, the threshold, the time lock, the
-/// two indexes, the rent collector, the bump, and the members' length.
-const MULTISIG_FIXED_LEN: usize = 8 + 32 + 32 + 2 + 4 + 8 + 8 + 33 + 1 + 4;
-const MEMBER_LEN: usize = 33;
-
-/// A multisig's settings and members, read in place.
-pub struct Settings<'d> {
-    pub config_authority: &'d [u8; 32],
-    pub threshold: u16,
-    pub time_lock: u32,
-    /// The index of the multisig's last transaction. The next one takes the index after it.
-    pub transaction_index: u64,
-    /// A proposal takes votes only when its index is after this one.
-    pub stale_transaction_index: u64,
-    pub members: &'d [Member],
-}
-
-/// A member's key, then its permissions mask.
-pub type Member = [u8; MEMBER_LEN];
-
-impl ProgramAccount for Settings<'_> {
+impl ProgramAccount for Multisig {
     const OWNER: Address = SQUADS;
-    const DISCRIMINATOR: &'static [u8] = &[0xe0, 0x74, 0x79, 0xba, 0x44, 0xa1, 0x4f, 0xec];
+    const DISCRIMINATOR: &'static [u8] = &MULTISIG_DISCRIMINATOR;
 }
 
-impl<'d> Settings<'d> {
-    /// The create key, the config authority, the threshold, the time lock, the transaction index,
-    /// the stale index, the optional rent collector, the bump, then the members.
-    pub fn read(data: &'d AccountData<'_, Settings<'_>>) -> Result<Self, Refusal> {
-        let mut reader = Reader::fields(data);
-        reader.address()?;
-        let config_authority = reader.address()?;
-        let threshold = u16::from_le_bytes(*reader.array()?);
-        let time_lock = reader.u32()?;
-        let transaction_index = reader.u64()?;
-        let stale_transaction_index = reader.u64()?;
-
-        if reader.byte()? == 1 {
-            reader.address()?;
-        }
-
-        reader.byte()?;
-        let members = reader.list(MEMBER_LEN)?.as_chunks::<MEMBER_LEN>().0;
-
-        Ok(Self { config_authority, threshold, time_lock, transaction_index, stale_transaction_index, members })
-    }
-
-    pub fn is_member(&self, key: &[u8; 32]) -> bool {
-        self.members.iter().any(|entry| entry.starts_with(key))
-    }
-
-    /// The permissions of `member`, which are none for an address that is no member.
-    pub fn permissions_of(&self, member: &Address) -> u8 {
-        let permissions = self.members.iter().find_map(|entry| {
-            let (key, mask) = entry.split_at(32);
-
-            (key == member.as_ref()).then(|| mask.first().copied()).flatten()
-        });
-
-        permissions.unwrap_or(NO_PERMISSIONS)
-    }
+/// The settings and the members of `data`.
+pub fn settings<'d>(data: &'d AccountData<'_, Multisig>) -> Result<Settings<'d>, Refusal> {
+    Ok(Settings::read(fields(data).rest())?)
 }
 
 /// A proposal's multisig, its transaction index, its status, and the members who approved,
@@ -181,7 +69,7 @@ impl ProgramAccount for Proposal<'_> {
 
 impl<'d> Proposal<'d> {
     pub fn read(data: &'d AccountData<'_, Proposal<'_>>) -> Result<Self, Refusal> {
-        let mut reader = Reader::fields(data);
+        let mut reader = fields(data);
         let multisig = reader.address()?;
         let transaction_index = reader.u64()?;
         let status = reader.byte()?;
@@ -200,23 +88,6 @@ impl<'d> Proposal<'d> {
 
 /// `ProposalStatus::Executing`, a status that Squads no longer sets, and the only one with no time.
 const EXECUTING: u8 = 4;
-
-/// The multisig that an instruction names, and the index of a transaction of it.
-#[derive(Clone, Copy)]
-pub struct NamedTransaction<'a> {
-    pub multisig: &'a Address,
-    pub index: u64,
-}
-
-impl NamedTransaction<'_> {
-    /// Refuses a stored account of another multisig or index.
-    pub fn require(self, stored_multisig: &[u8; 32], stored_index: u64) -> Result<(), Refusal> {
-        match self.multisig.as_array() == stored_multisig && self.index == stored_index {
-            true => Ok(()),
-            false => Err(Refusal::WrongTransaction),
-        }
-    }
-}
 
 /// A transaction of any kind that a proposal votes on, such as a vault, a config or a batch
 /// transaction. It matches every account of Squads.
@@ -262,11 +133,19 @@ impl<'d> VaultTransaction<'d> {
     }
 }
 
+/// The seeds of the multisig's vault with `vault_index`.
+pub fn vault_seeds<'s>(multisig: &'s [u8; 32], vault_index: &'s [u8; 1]) -> [&'s [u8]; 4] {
+    [SEED_PREFIX, multisig, SEED_VAULT, vault_index]
+}
+
+/// The multisig's first vault, with the canonical bump.
+pub fn first_vault(build: &Build<'_>, multisig: &Address) -> Result<Address, BuildError> {
+    build.program_address(&vault_seeds(multisig.as_array(), &FIRST_VAULT), &SQUADS)
+}
+
 /// The multisig's vault with `vault_index`, by the `bump` that Squads stored.
 pub fn vault_address(multisig: &[u8; 32], vault_index: u8, bump: u8) -> Result<SpecAddress, Refusal> {
-    let seeds: [&[u8]; 4] = [SEED_PREFIX, multisig, SEED_VAULT, &[vault_index]];
-
-    program_address(&seeds, bump, &SQUADS_SPEC).ok_or(Refusal::BadAccount)
+    program_address(&vault_seeds(multisig, &[vault_index]), bump, &SQUADS_SPEC).ok_or(Refusal::BadAccount)
 }
 
 /// The addresses that Squads signs a stored message for by their seeds: the vault and the ephemeral
@@ -291,20 +170,15 @@ impl SquadsSigners {
     }
 }
 
-const SQUADS_SPEC: SpecAddress = SpecAddress(SQUADS.to_bytes());
-
-/// The seeds of Squads' program addresses (`Squads-Protocol/v4`, `programs/squads_multisig_program/src/state/seeds.rs`).
-pub const SEED_PREFIX: &[u8] = b"multisig";
-pub const SEED_VAULT: &[u8] = b"vault";
-pub const SEED_TRANSACTION: &[u8] = b"transaction";
-pub const SEED_EPHEMERAL_SIGNER: &[u8] = b"ephemeral_signer";
+const SQUADS_SPEC: SpecAddress = SQUADS_PROGRAM;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// `config_transaction_create`, which only the static config proposals build.
-    const CONFIG_TRANSACTION_CREATE: [u8; 8] = [0x9b, 0xec, 0x57, 0xe4, 0x89, 0x4b, 0x51, 0x27];
+    use squads_builder_layout::program::{
+        CONFIG_TRANSACTION_CREATE, MULTISIG_CREATE_V2, PROGRAM_CONFIG_DISCRIMINATOR, PROPOSAL_APPROVE, PROPOSAL_REJECT,
+    };
 
     fn funder_slot(data_prefix: &[u8], account: u8) -> alloc::string::String {
         let hex: alloc::string::String = data_prefix.iter().map(|byte| alloc::format!("{byte:02x}")).collect();
@@ -337,22 +211,33 @@ mod tests {
         assert!(execute_config.contains(&funder_slot(&CONFIG_TRANSACTION_EXECUTE, 4)));
     }
 
-    /// Each vote's discriminator is the first 8 bytes of the SHA-256 of its Squads instruction name.
+    /// Each discriminator is the first 8 bytes of the SHA-256 of its Squads instruction or account name.
     #[test]
     fn the_discriminators_name_their_squads_instructions() {
         let discriminator = |name: &str| {
-            let digest = solana_sha256_hasher::hash(alloc::format!("global:{name}").as_bytes()).to_bytes();
+            let digest = solana_sha256_hasher::hash(name.as_bytes()).to_bytes();
             digest.get(..8).map(<[u8]>::to_vec).unwrap_or_default()
         };
+        let pinned: [(&[u8], &str); 13] = [
+            (&MULTISIG_CREATE_V2, "global:multisig_create_v2"),
+            (&PROPOSAL_APPROVE, "global:proposal_approve"),
+            (&PROPOSAL_REJECT, "global:proposal_reject"),
+            (&PROPOSAL_CREATE, "global:proposal_create"),
+            (&VAULT_TRANSACTION_CREATE, "global:vault_transaction_create"),
+            (&VAULT_TRANSACTION_EXECUTE, "global:vault_transaction_execute"),
+            (&BATCH_ADD_TRANSACTION, "global:batch_add_transaction"),
+            (&BATCH_EXECUTE_TRANSACTION, "global:batch_execute_transaction"),
+            (&CONFIG_TRANSACTION_CREATE, "global:config_transaction_create"),
+            (&CONFIG_TRANSACTION_EXECUTE, "global:config_transaction_execute"),
+            (&MULTISIG_DISCRIMINATOR, "account:Multisig"),
+            (&PROGRAM_CONFIG_DISCRIMINATOR, "account:ProgramConfig"),
+            (&PROPOSAL_APPROVE_DATA[..8], "global:proposal_approve"),
+        ];
 
-        assert_eq!(PROPOSAL_APPROVE.get(..8).map(<[u8]>::to_vec), Some(discriminator("proposal_approve")));
-        assert_eq!(BATCH_EXECUTE_TRANSACTION.to_vec(), discriminator("batch_execute_transaction"));
-        assert_eq!(BATCH_ADD_TRANSACTION.to_vec(), discriminator("batch_add_transaction"));
-        assert_eq!(PROPOSAL_APPROVE.last(), Some(&0));
-    }
+        for (bytes, name) in pinned {
+            assert_eq!(bytes.to_vec(), discriminator(name), "{name}");
+        }
 
-    #[test]
-    fn a_multisig_holds_its_fixed_fields_then_its_members() {
-        assert_eq!(multisig_len(2), 198);
+        assert_eq!(PROPOSAL_APPROVE_DATA.last(), Some(&0));
     }
 }

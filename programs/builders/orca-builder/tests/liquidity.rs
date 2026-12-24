@@ -12,7 +12,7 @@ use intents_program_testing::{fixture_program, load_fixture_accounts, read, send
 use solana_address::Address;
 
 use common::{balance, prepare, token_address, Holdings, Wallets, POOL as USDC_USDT_POOL, USDC, USDT, WHIRLPOOL};
-use intents_builder::refusal::Refusal as _;
+use intents_builder::refusal::Refuses as _;
 use orca_builder::Refusal;
 
 const SOL_USDC_POOL: Address = Address::from_str_const("Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE");

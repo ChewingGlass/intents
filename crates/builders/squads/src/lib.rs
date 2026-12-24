@@ -19,11 +19,7 @@ pub use instructions::{approve, create_multisig, reject, Member};
 pub use state::{transaction_index, treasury};
 pub use vault::{execute, DoesNotFit, VaultStep, VaultTransaction};
 
-/// `SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf`.
-pub const SQUADS_PROGRAM: Address = Address([
-    6, 129, 196, 206, 71, 226, 35, 104, 184, 177, 85, 94, 200, 135, 175, 9, 46, 252, 126, 251, 182, 108, 163, 245, 47,
-    191, 104, 212, 172, 156, 183, 168,
-]);
+pub use squads_builder_layout::program::{ALL_PERMISSIONS, EXECUTE, INITIATE, SQUADS_PROGRAM, VOTE};
 /// `Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr`, the builder of the Squads implementations, whose
 /// `execute` a proposal stores.
 pub const SQUADS_BUILDER_PROGRAM: Address = Address([
@@ -31,19 +27,6 @@ pub const SQUADS_BUILDER_PROGRAM: Address = Address([
     187, 65, 151, 149, 27, 124, 73,
 ]);
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
-/// A member who can initiate, vote, and execute.
-pub const ALL_PERMISSIONS: u8 = 0b111;
-/// A member who can only vote.
-pub const VOTE: u8 = 0b010;
-/// A member who can only execute.
-pub const EXECUTE: u8 = 0b100;
-/// A member who can only propose.
-pub const INITIATE: u8 = 0b001;
-/// The multisig account holds its last transaction index after the discriminator, the create key,
-/// the config authority, the threshold, and the time lock.
-const TRANSACTION_INDEX_OFFSET: usize = 8 + 32 + 32 + 2 + 4;
-/// The program config holds its treasury after the discriminator, the authority, and the fee.
-const TREASURY_OFFSET: usize = 8 + 32 + 8;
 
 #[cfg(test)]
 mod tests {
