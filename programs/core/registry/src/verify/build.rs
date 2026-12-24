@@ -115,7 +115,9 @@ impl Built<'_> {
 }
 
 /// Whether `data` calls an administration instruction or changes a labels list. Those can be an
-/// intent's instructions, such as an approval that the registry builder builds.
+/// intent's instructions, such as an approval that the registry builder builds. The list leaves out
+/// `initialize_config`, the buffer instructions, `set_scope_defaults`, `create_own_scope` and
+/// `set_builder_pin` on purpose, so no intent runs them.
 fn is_administration(data: &[u8]) -> bool {
     use crate::instruction as registry;
 
@@ -181,6 +183,56 @@ mod tests {
             registry::CheckDirectV1::DISCRIMINATOR,
         ] {
             assert!(refuses(data, registry_build));
+        }
+    }
+
+    /// Every handler of the program is in one of the two lists, so a new instruction fails here
+    /// until it has a place.
+    #[test]
+    fn each_instruction_is_an_administration_call_or_left_out() {
+        const ADMINISTRATION: [&str; 17] = [
+            "add_labels",
+            "remove_labels",
+            "approve",
+            "unapprove",
+            "update_index",
+            "update_approvals",
+            "remove",
+            "set_organization_authority",
+            "publish",
+            "create_organization",
+            "set_config",
+            "set_definition_paused",
+            "set_definition_pause_authority",
+            "set_definition_pause_admin",
+            "scope_create",
+            "update_scope",
+            "scope_cancel_change",
+        ];
+        const LEFT_OUT: [&str; 10] = [
+            "initialize_config",
+            "write_buffer",
+            "close_buffer",
+            "set_scope_defaults",
+            "create_own_scope",
+            "set_builder_pin",
+            "execute",
+            "check_render_v1",
+            "check_direct_v1",
+            "build_admin_v1",
+        ];
+
+        let handler = |line: &'static str| line.trim().strip_prefix("pub fn ")?.split('(').next();
+        let mut handlers: Vec<&str> = include_str!("../lib.rs").lines().filter_map(handler).collect();
+        let mut listed: Vec<&str> = ADMINISTRATION.iter().chain(&LEFT_OUT).copied().collect();
+        handlers.sort_unstable();
+        listed.sort_unstable();
+        assert_eq!(handlers, listed);
+
+        for name in handlers {
+            let discriminator = anchor_lang::sha256(alloc::format!("global:{name}").as_bytes());
+
+            assert_eq!(is_administration(&discriminator[..8]), ADMINISTRATION.contains(&name), "{name}");
         }
     }
 }
