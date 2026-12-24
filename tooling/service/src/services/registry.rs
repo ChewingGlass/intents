@@ -6,15 +6,20 @@ use crate::ErrorCode;
 use intents_chain::{CachedRpc, Freshness};
 use intents_compiler::diagnostic::Report;
 use intents_compiler::{Catalog, Id, IdRange};
-use intents_planner::Account;
+use intents_planner::{
+    clock_slot, governing_minimum, resolve_caret, Account, AccountMap, HeldBack, Resolved, ScopeRead, Unresolved,
+    VersionAge, CLOCK_SYSVAR,
+};
 use intents_registry_client::{
     index_address, name_hash, organization_address, version_address, IndexView, VersionEntry, CIRCUIT_DISCRIMINATOR,
     IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, REGISTRY_PROGRAM, VERSION_DOCUMENT_OFFSET,
 };
 use intents_spec::wire::{DocumentKind, SemverV1};
 use intents_spec::Address;
+use serde::Serialize;
+use serde_json::json;
 
-use crate::error::ServiceError;
+use crate::error::{seconds_at_slot_time, ServiceError};
 
 /// One interface or implementation, by its id.
 #[derive(Clone, Debug)]
@@ -54,10 +59,53 @@ pub struct IntentReference {
     pub allow_unapproved: bool,
 }
 
-/// The two documents of one intent.
+/// The two documents of one intent, and each newer version that the minimum version age holds back.
 pub struct IntentDocuments {
     pub interface: Document,
     pub implementation: Document,
+    pub held_back: Vec<HeldBackVersion>,
+}
+
+/// A newer version of a document that the wallet's minimum version age holds back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct HeldBackVersion {
+    /// The document's id, such as `chewing.glass/token.transfer`.
+    pub document: String,
+    /// The version that the plan uses, or `None` when no version is old enough.
+    pub used: Option<String>,
+    pub newer: String,
+    pub slots_left: u64,
+    /// The estimate of `slots_left` at 400 ms a slot.
+    pub seconds_left: u64,
+    pub minimum_slots: u64,
+}
+
+impl HeldBackVersion {
+    fn of(id: &Id, used: Option<&VersionEntry>, held: HeldBack, age: VersionAge) -> Self {
+        Self {
+            document: id.to_string(),
+            used: used.map(|entry| entry.version.to_string()),
+            newer: held.version.to_string(),
+            slots_left: held.slots_left,
+            seconds_left: seconds_at_slot_time(held.slots_left),
+            minimum_slots: age.minimum_slots,
+        }
+    }
+
+    /// The refusal of a plan that no version of the document is old enough for.
+    fn refusal(self) -> ServiceError {
+        let message = format!(
+            "{}@{} is too new for the wallet's minimum version age, and no older version is in the range. It is old enough in about {} seconds.",
+            self.document, self.newer, self.seconds_left
+        );
+
+        ServiceError {
+            details: json!({ "heldBack": self }),
+            ..ServiceError::refused(ErrorCode::VersionTooNew, message)
+        }
+    }
 }
 
 pub struct Registry<'s> {
@@ -171,6 +219,24 @@ impl Registry<'_> {
             .collect()
     }
 
+    /// The minimum version age of the scope that governs `principal`, at the slot of the chain's clock.
+    pub async fn version_age(&self, principal: &Address) -> Result<VersionAge, ServiceError> {
+        let mut accounts = AccountMap::default();
+        loop {
+            match governing_minimum(&accounts, principal)? {
+                ScopeRead::Fetch(addresses) => {
+                    accounts.insert_fetched(&addresses, self.chain.accounts(&addresses, Freshness::Live).await?)
+                }
+                ScopeRead::Minimum(0) => return Ok(VersionAge::NONE),
+                ScopeRead::Minimum(minimum_slots) => {
+                    let clock = self.chain.account(&CLOCK_SYSVAR, Freshness::Live).await?.unwrap_or_default();
+
+                    return Ok(VersionAge { minimum_slots, now_slot: clock_slot(&clock.data)? });
+                }
+            }
+        }
+    }
+
     /// The document of each version, in one call.
     pub async fn documents(&self, versions: &[VersionChoice]) -> Result<Vec<Vec<u8>>, ServiceError> {
         let addresses = versions.iter().map(VersionChoice::address).collect::<Result<Vec<_>, _>>()?;
@@ -179,8 +245,12 @@ impl Registry<'_> {
         versions.iter().zip(accounts).map(|(choice, account)| choice.document(account)).collect()
     }
 
-    /// The documents of each intent: one call for the indexes, then one for the versions.
-    pub async fn intent_documents(&self, references: &[IntentReference]) -> Result<Vec<IntentDocuments>, ServiceError> {
+    /// The documents of each intent under `age`: one call for the indexes, then one for the versions.
+    pub async fn intent_documents(
+        &self,
+        references: &[IntentReference],
+        age: VersionAge,
+    ) -> Result<Vec<IntentDocuments>, ServiceError> {
         let keys = references
             .iter()
             .flat_map(|reference| {
@@ -189,14 +259,12 @@ impl Registry<'_> {
             .collect();
         let indexes = self.indexes(keys).await?;
 
-        let choices = references
+        let chosen = references
             .iter()
             .zip(indexes.as_chunks::<2>().0)
-            .map(|(reference, [interface, implementation])| choose(reference, interface, implementation))
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>();
+            .map(|(reference, [interface, implementation])| choose(reference, interface, implementation, age))
+            .collect::<Result<Vec<_>, _>>()?;
+        let choices: Vec<VersionChoice> = chosen.iter().flat_map(|chosen| chosen.choices.clone()).collect();
 
         let documents = self.documents(&choices).await?;
         let document = |organization: &Id, kind, bytes: &Vec<u8>| Document {
@@ -208,24 +276,35 @@ impl Registry<'_> {
         Ok(references
             .iter()
             .zip(documents.as_chunks::<2>().0)
-            .map(|(reference, [interface, implementation])| IntentDocuments {
+            .zip(chosen)
+            .map(|((reference, [interface, implementation]), chosen)| IntentDocuments {
                 interface: document(&reference.interface.id, DocumentKind::Interface, interface),
                 implementation: document(&reference.implementation.id, DocumentKind::Implementation, implementation),
+                held_back: chosen.held_back,
             })
             .collect())
     }
 }
 
-/// The versions of one intent. The implementation must be approved, unless the intent allows it.
+/// The versions of one intent, and each newer version that the minimum version age holds back.
+pub struct ChosenVersions {
+    pub choices: [VersionChoice; 2],
+    pub held_back: Vec<HeldBackVersion>,
+}
+
+/// The versions of one intent under `age`. The implementation must be approved, unless the intent
+/// allows it.
 pub fn choose(
     reference: &IntentReference,
     interface: &IndexAccount,
     implementation: &IndexAccount,
-) -> Result<[VersionChoice; 2], ServiceError> {
+    age: VersionAge,
+) -> Result<ChosenVersions, ServiceError> {
     let interface_view = interface.view()?;
     let implementation_view = implementation.view()?;
-    let interface_entry = pick(&interface_view, &reference.interface)?;
-    let implementation_entry = pick(&implementation_view, &reference.implementation)?;
+    let interface_pick = pick(&interface_view, &reference.interface, age)?;
+    let implementation_pick = pick(&implementation_view, &reference.implementation, age)?;
+    let implementation_entry = implementation_pick.entry;
     let approved = interface_view.approves(&implementation.address) && implementation_entry.approved;
 
     if !approved && !reference.allow_unapproved {
@@ -238,16 +317,25 @@ pub fn choose(
         ));
     }
 
-    Ok([
-        VersionChoice::of(&interface_view, &interface_entry)?,
-        VersionChoice::of(&implementation_view, &implementation_entry)?,
-    ])
+    let held_back = [(&reference.interface.id, interface_pick), (&reference.implementation.id, implementation_pick)]
+        .into_iter()
+        .filter_map(|(id, picked)| Some(HeldBackVersion::of(id, Some(&picked.entry), picked.held_back?, age)))
+        .collect();
+
+    Ok(ChosenVersions {
+        choices: [
+            VersionChoice::of(&interface_view, &interface_pick.entry)?,
+            VersionChoice::of(&implementation_view, &implementation_entry)?,
+        ],
+        held_back,
+    })
 }
 
-/// The version that `range` resolves to: the highest that it covers, that is not removed, and
-/// that is not above the head. An exact version can be above the head, so that a publisher can test
-/// it before `set_head`. A paused document plans no version, because `execute` refuses it.
-pub fn pick(index: &IndexView<'_>, range: &IdRange) -> Result<VersionEntry, ServiceError> {
+/// The version that `range` resolves to under `age`. A caret range resolves as the registry resolves
+/// it ([`resolve_caret`]). An exact version can be above the head, so that a publisher can test it
+/// before `set_head`, and it must be old enough. A paused document plans no version, because
+/// `execute` refuses it.
+pub fn pick(index: &IndexView<'_>, range: &IdRange, age: VersionAge) -> Result<Resolved, ServiceError> {
     if index.paused() {
         return Err(ServiceError::refused(
             ErrorCode::Paused,
@@ -255,23 +343,27 @@ pub fn pick(index: &IndexView<'_>, range: &IdRange) -> Result<VersionEntry, Serv
         ));
     }
 
-    let head = index.head();
-    let released = |entry: &VersionEntry| range.exact || head.is_some_and(|head| entry.version <= head);
-    let highest = index
-        .versions()
-        .filter(|entry| range.covers(entry.version) && released(entry))
-        .filter(|entry| !entry.removed)
-        .last();
+    let no_version =
+        || ServiceError::refused(ErrorCode::NoVersion, format!("no released version of {} is in the range", range.id));
+    if !range.exact {
+        return resolve_caret(index, range.lowest, age).map_err(|unresolved| match unresolved {
+            Unresolved::NoVersion => no_version(),
+            Unresolved::TooNew(held) => HeldBackVersion::of(&range.id, None, held, age).refusal(),
+        });
+    }
 
-    match highest {
-        Some(entry) => Ok(entry),
-        None if range.exact && index.entry(&range.lowest).is_some_and(|entry| entry.removed) => {
-            Err(ServiceError::refused(ErrorCode::Removed, format!("{}@{} was removed", range.id, range.lowest)))
+    let entry = index.entry(&range.lowest).ok_or_else(no_version)?;
+    if entry.removed {
+        return Err(ServiceError::refused(ErrorCode::Removed, format!("{}@{} was removed", range.id, range.lowest)));
+    }
+
+    match age.slots_left(entry.released_slot) {
+        0 => Ok(Resolved { entry, held_back: None }),
+        slots_left => {
+            let held = HeldBack { version: entry.version, slots_left };
+
+            Err(HeldBackVersion::of(&range.id, None, held, age).refusal())
         }
-        None => Err(ServiceError::refused(
-            ErrorCode::NoVersion,
-            format!("no released version of {} is in the range", range.id),
-        )),
     }
 }
 
@@ -362,8 +454,8 @@ mod tests {
     fn resolve(data: &[u8], range: &str) -> Result<String, ErrorCode> {
         let range = IdRange::parse(&format!("chewing.glass/token.transfer@{range}")).unwrap();
 
-        pick(&IndexView::parse(data).unwrap(), &range)
-            .map(|entry| entry.version.to_string())
+        pick(&IndexView::parse(data).unwrap(), &range, VersionAge::NONE)
+            .map(|resolved| resolved.entry.version.to_string())
             .map_err(|error| error.code)
     }
 
@@ -397,6 +489,64 @@ mod tests {
         assert_eq!(resolve(&data, "^1"), Err(ErrorCode::NoVersion));
         assert_eq!(resolve(&data, "1.0.0"), Ok("1.0.0".to_owned()));
         assert!(released(&IndexView::parse(&data).unwrap()).is_none());
+    }
+
+    /// The release slot of the second entry: the entries start at 227, and an entry of 25 bytes holds
+    /// its release slot at 17.
+    const SECOND_RELEASED_SLOT: core::ops::Range<usize> = 269..277;
+
+    fn second_released_at(mut data: Vec<u8>, slot: u64) -> Vec<u8> {
+        data[SECOND_RELEASED_SLOT].copy_from_slice(&slot.to_le_bytes());
+
+        data
+    }
+
+    #[test]
+    fn a_range_holds_back_a_version_that_is_too_new() {
+        let versions = [(semver(1, 0, 0), false), (semver(1, 1, 0), false)];
+        let data = second_released_at(index(Some(semver(1, 1, 0)), &versions), 500);
+        let age = VersionAge { minimum_slots: 100, now_slot: 550 };
+        let range = |text: &str| IdRange::parse(&format!("chewing.glass/token.transfer@{text}")).unwrap();
+        let view = IndexView::parse(&data).unwrap();
+
+        let resolved = pick(&view, &range("^1"), age).unwrap();
+        assert_eq!(resolved.entry.version, semver(1, 0, 0));
+        assert_eq!(resolved.held_back, Some(HeldBack { version: semver(1, 1, 0), slots_left: 50 }));
+
+        let refused = pick(&view, &range("1.1.0"), age).err().unwrap();
+        assert_eq!(refused.code, ErrorCode::VersionTooNew);
+        assert_eq!(refused.details["heldBack"]["newer"], "1.1.0");
+        assert_eq!(refused.details["heldBack"]["secondsLeft"], 20);
+    }
+
+    #[test]
+    fn the_chosen_versions_name_each_document_that_waits() {
+        let account = |kind, data: Vec<u8>| {
+            let id = Id::parse("chewing.glass/token.transfer").unwrap();
+
+            IndexAccount { key: IndexKey { kind, id }, address: Address([3; 32]), data }
+        };
+        let versions = [(semver(1, 0, 0), false), (semver(1, 1, 0), false)];
+        let interface =
+            account(DocumentKind::Interface, second_released_at(index(Some(semver(1, 1, 0)), &versions), 500));
+        let reference = IntentReference {
+            interface: IdRange::parse("chewing.glass/token.transfer@^1").unwrap(),
+            implementation: IdRange::parse("chewing.glass/token.transfer@^1").unwrap(),
+            allow_unapproved: true,
+        };
+        let age = VersionAge { minimum_slots: 100, now_slot: 550 };
+
+        let chosen = choose(&reference, &interface, &interface, age).unwrap();
+        let waiting = HeldBackVersion {
+            document: "chewing.glass/token.transfer".to_owned(),
+            used: Some("1.0.0".to_owned()),
+            newer: "1.1.0".to_owned(),
+            slots_left: 50,
+            seconds_left: 20,
+            minimum_slots: 100,
+        };
+
+        assert_eq!(chosen.held_back, [waiting.clone(), waiting]);
     }
 
     /// The paused flag is the last byte of the header. A paused index plans no version.

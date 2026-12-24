@@ -12,6 +12,7 @@ use crate::program_errors::{guard_error, review_error, SCOPE_GUARD, SQUADS_BUILD
 use crate::registry_errors::registry_error;
 use crate::stake_errors::{stake_error, stake_runtime_reason, STAKE_PROGRAM};
 use crate::token_errors::token_error;
+use crate::ErrorCode;
 
 /// `None` when the logs do not prove which program failed.
 pub fn refusal_text(logs: &[String]) -> Option<String> {
@@ -21,12 +22,31 @@ pub fn refusal_text(logs: &[String]) -> Option<String> {
 /// The registry's error `OutOfScope`. It covers a missing scope entry and a limit of an entry.
 const OUT_OF_SCOPE: u32 = 6056;
 
+/// The registry's errors `VersionTooNew` and `BuilderTooNew`, which the minimum version age raises.
+const VERSION_TOO_NEW: u32 = 6084;
+const BUILDER_TOO_NEW: u32 = 6085;
+
 /// Whether the registry refused the plan because the scope of the wallet does not allow it.
 pub fn is_out_of_scope(logs: &[String]) -> bool {
-    failed_program(logs).is_some_and(|failed| {
-        from_base58(failed.program) == Some(REGISTRY_PROGRAM)
-            && matches!(failed.reason, FailureReason::Custom { code: OUT_OF_SCOPE, .. })
-    })
+    registry_code(logs) == Some(OUT_OF_SCOPE)
+}
+
+/// The service's code for a registry refusal that the minimum version age raised.
+pub fn too_new_code(logs: &[String]) -> Option<ErrorCode> {
+    match registry_code(logs)? {
+        VERSION_TOO_NEW => Some(ErrorCode::VersionTooNew),
+        BUILDER_TOO_NEW => Some(ErrorCode::BuilderTooNew),
+        _ => None,
+    }
+}
+
+fn registry_code(logs: &[String]) -> Option<u32> {
+    let failed = failed_program(logs).filter(|failed| from_base58(failed.program) == Some(REGISTRY_PROGRAM))?;
+
+    match failed.reason {
+        FailureReason::Custom { code, .. } => Some(code),
+        FailureReason::Runtime(_) => None,
+    }
 }
 
 /// The System program's log of a transfer from an account with too few lamports, such as a Squads

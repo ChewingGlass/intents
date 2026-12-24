@@ -3,6 +3,7 @@
 //! documents and the organizations in one call, then the accounts that each recipe resolves.
 
 use crate::ErrorCode;
+use intents_planner::VersionAge;
 use std::cmp::Ordering;
 
 use futures_util::future;
@@ -86,7 +87,8 @@ impl ImplementationSearch<'_> {
                 ServiceError::not_found(ErrorCode::UnknownInterface, "the registry holds no such interface")
             })?;
         let interface_view = interface.view()?;
-        let interface_choice = VersionChoice::of(&interface_view, &pick(&interface_view, &request.interface)?)?;
+        let interface_choice =
+            VersionChoice::of(&interface_view, &pick(&interface_view, &request.interface, VersionAge::NONE)?.entry)?;
 
         let candidates = candidates(self.chain, self.listing, &interface.address, &interface_view, request.all).await?;
         let addresses = [interface_choice.address()?]
@@ -130,7 +132,7 @@ impl ImplementationSearch<'_> {
     /// The documents of each intent that an input states, which the intent compiles with.
     async fn nested_documents(&self, inputs: &Value) -> Result<Vec<Document>, ServiceError> {
         let references = crate::nested::references(&json!({ "inputs": inputs }), 0)?;
-        let documents = Registry { chain: self.chain }.intent_documents(&references).await?;
+        let documents = Registry { chain: self.chain }.intent_documents(&references, VersionAge::NONE).await?;
 
         Ok(documents.into_iter().flat_map(|documents| [documents.interface, documents.implementation]).collect())
     }

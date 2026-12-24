@@ -1,7 +1,7 @@
 // Generated from the service's Rust types by `INTENTS_WRITE_TYPES=1 cargo test -p intents-service typescript`.
 // Do not edit.
 
-export type ErrorCode = "ambiguousImplementation" | "badDocument" | "busy" | "cancelUnpaid" | "confirmedRead" | "destinationCannotSpend" | "doesNotApply" | "doesNotFit" | "ensureFailed" | "invalidIntent" | "invalidRequest" | "kora" | "labels" | "landed" | "mintsNotInPool" | "missingSigner" | "needsBuild" | "needsStoredExecute" | "newAccount" | "noDocument" | "noImplementation" | "noPayers" | "noPrice" | "noProver" | "noRoute" | "noVersion" | "notAMint" | "notAWhirlpool" | "notApproved" | "outOfScope" | "paused" | "plan" | "previewExpired" | "privateNotSupported" | "proverBusy" | "proverRefused" | "proverUnavailable" | "read" | "registryLoading" | "relay" | "relayUnavailable" | "remote" | "removed" | "rentCap" | "rpc" | "rpcAccounting" | "rpcBudget" | "signatureMismatch" | "signatureNeeded" | "timeout" | "transaction" | "unknownCircuit" | "unknownImplementation" | "unknownInterface" | "unproven" | "unresolved" | "vectorWallet" | "verify" | "versionPin" | "wrongAccount" | "wrongDocument";
+export type ErrorCode = "ambiguousImplementation" | "badDocument" | "builderTooNew" | "busy" | "cancelUnpaid" | "confirmedRead" | "destinationCannotSpend" | "doesNotApply" | "doesNotFit" | "ensureFailed" | "invalidIntent" | "invalidRequest" | "kora" | "labels" | "landed" | "mintsNotInPool" | "missingSigner" | "needsBuild" | "needsStoredExecute" | "newAccount" | "noDocument" | "noImplementation" | "noPayers" | "noPrice" | "noProver" | "noRoute" | "noVersion" | "notAMint" | "notAWhirlpool" | "notApproved" | "outOfScope" | "paused" | "plan" | "previewExpired" | "privateNotSupported" | "proverBusy" | "proverRefused" | "proverUnavailable" | "read" | "registryLoading" | "relay" | "relayUnavailable" | "remote" | "removed" | "rentCap" | "rpc" | "rpcAccounting" | "rpcBudget" | "signatureMismatch" | "signatureNeeded" | "timeout" | "transaction" | "unknownCircuit" | "unknownImplementation" | "unknownInterface" | "unproven" | "unresolved" | "vectorWallet" | "verify" | "versionPin" | "versionTooNew" | "wrongAccount" | "wrongDocument";
 
 export type Refusal = { error: RefusalBody, };
 
@@ -28,7 +28,25 @@ signer: string, wallet: string, systemWallet: string,
  * What the transaction also runs without the owner's signature, such as the registration with
  * each guard of a followed scope.
  */
-alsoRuns: Array<string>, display: string, guarantees: Array<string>, keptOutputs: { name: string; kind: string; value: string }[], chained: { input: string; from: { intent: number; output: string }; estimate: { amount: string; mint: string } }[][], landedMints: { output: string; mint: string }[][], };
+alsoRuns: Array<string>, 
+/**
+ * Each newer version that the scope's minimum version age holds back.
+ */
+heldBack: Array<HeldBackVersion>, display: string, guarantees: Array<string>, keptOutputs: { name: string; kind: string; value: string }[], chained: { input: string; from: { intent: number; output: string }; estimate: { amount: string; mint: string } }[][], landedMints: { output: string; mint: string }[][], };
+
+export type HeldBackVersion = { 
+/**
+ * The document's id, such as `chewing.glass/token.transfer`.
+ */
+document: string, 
+/**
+ * The version that the plan uses, or `None` when no version is old enough.
+ */
+used: string | null, newer: string, slotsLeft: number, 
+/**
+ * The estimate of `slots_left` at 400 ms a slot.
+ */
+secondsLeft: number, minimumSlots: number, };
 
 export type SubmittedMessageBytes = { messageBytes: string, lastValidBlockHeight: number, 
 /**

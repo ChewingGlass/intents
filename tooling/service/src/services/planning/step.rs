@@ -4,14 +4,14 @@ use std::num::NonZeroU64;
 use super::execution::{plan, Answered};
 use super::inputs::{PlanTerms, PlannerInputs};
 use super::references::references;
-use crate::registry::{catalog, IntentReference, Registry};
+use crate::registry::{catalog, HeldBackVersion, IntentReference, Registry};
 use crate::requests::plan::PlanRequest as ApiPlanRequest;
 use crate::stored_executes::{add_stored_executes, take_stored_executes, FoundExecute};
 use crate::{ErrorCode, Service, ServiceError};
 use intents_client::{instructions_only, json as plan_json, prepared};
 use intents_compiler::{CompiledPlan, Id, PlanOutput};
 use intents_engine::{EngineError, Recipe, SignerKind};
-use intents_planner::{Estimates, Payers, Plan, PlanError, RemoteAnswer, ShieldedCall};
+use intents_planner::{Estimates, Payers, Plan, PlanError, RemoteAnswer, ShieldedCall, VersionAge};
 use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::{Address, EXECUTE};
 use serde_json::Value;
@@ -62,7 +62,8 @@ impl StepContext<'_> {
     pub(crate) async fn prepare(&self, input: StepInput<'_>) -> Result<Prepared, ServiceError> {
         let StepInput { request, built } = input;
         let service = self.service;
-        let Planned { mut plan, output, found_executes, .. } = match planned(service, request, built).await? {
+        let Planned { mut plan, output, found_executes, held_back, .. } = match planned(service, request, built).await?
+        {
             Planning::Planned(planned) => *planned,
             Planning::Build(call) => return Ok(Prepared::Build(call)),
         };
@@ -86,6 +87,9 @@ impl StepContext<'_> {
         let facts = StepFacts { last_valid_block_height: expiry };
         let mut json = plan_json::plan(&prepared, request.value()?);
         with_found_executes(&mut json, found_executes);
+        if let (Value::Object(fields), false) = (&mut json, held_back.is_empty()) {
+            fields.insert("heldBack".to_owned(), serde_json::json!(held_back));
+        }
 
         Ok(Prepared::Step(PreparedStep { json, facts }))
     }
@@ -110,6 +114,8 @@ pub(crate) struct Planned {
     pub relay_fee: Option<NonZeroU64>,
     /// The stored `execute`s that the service found for each intent, which the request did not hold.
     found_executes: Vec<Vec<FoundExecute>>,
+    /// Each newer version that the declared principal's minimum version age holds back.
+    pub held_back: Vec<HeldBackVersion>,
 }
 
 /// A plan, or the shielded spend that the planner waits for.
@@ -130,7 +136,7 @@ pub(super) fn needs_build() -> ServiceError {
 pub async fn check_request(service: &Service, request: &ApiPlanRequest) -> Result<(), ServiceError> {
     let request = request.value()?;
     let references = references(&request)?;
-    let documents = Registry { chain: &service.chain }.intent_documents(&references).await?;
+    let documents = Registry { chain: &service.chain }.intent_documents(&references, VersionAge::NONE).await?;
     let catalog = catalog(documents.iter().flat_map(|intent| [&intent.interface, &intent.implementation]))?;
     let mut request = request.clone();
     take_stored_executes(&mut request)?;
@@ -199,7 +205,12 @@ pub(crate) async fn planned_until(
     let found_executes = add_stored_executes(service, &mut request).await?;
     let registry = Registry { chain: &service.chain };
     let references = references(&request)?;
-    let documents = registry.intent_documents(&references).await?;
+    let age = match terms.principal {
+        Some(principal) => registry.version_age(&principal).await?,
+        None => VersionAge::NONE,
+    };
+    let documents = registry.intent_documents(&references, age).await?;
+    let held_back = documents.iter().flat_map(|intent| intent.held_back.iter().cloned()).collect();
     let stored = take_stored_executes(&mut request)?;
     let catalog = catalog(documents.iter().flat_map(|intent| [&intent.interface, &intent.implementation]))?;
     let mut request = crate::amounts::in_base_units(&service.chain, &catalog, &request, None).await?;
@@ -225,7 +236,9 @@ pub(crate) async fn planned_until(
 
     Ok(match answered {
         Answered::Plan(plan) => {
-            Planning::Planned(Box::new(Planned { plan: *plan, output: compiled.output, relay_fee, found_executes }))
+            let planned = Planned { plan: *plan, output: compiled.output, relay_fee, found_executes, held_back };
+
+            Planning::Planned(Box::new(planned))
         }
         Answered::Build(call) => Planning::Build(call),
     })

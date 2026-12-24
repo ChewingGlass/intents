@@ -15,6 +15,7 @@ use intents_spec::Address;
 
 use crate::kora::SignaturePrice;
 use crate::planning::{planned_until, rent_cap, PlanTerms, Planned, Planning};
+use crate::registry::HeldBackVersion;
 use crate::requests::plan::{JsonInteger, PlanOptions, PlanRequest};
 use crate::requests::wire::WireAddress;
 use crate::{ErrorCode, Service, ServiceError};
@@ -75,6 +76,8 @@ pub(crate) struct Prepared {
     /// What the transaction also runs without the owner's signature, such as the registration with
     /// each guard of a followed scope.
     also_runs: Vec<String>,
+    /// Each newer version that the scope's minimum version age holds back.
+    held_back: Vec<HeldBackVersion>,
 }
 
 /// The fields of the intents of the plan that a wallet shows beside the text.
@@ -137,7 +140,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
     let now = chain_clock(service).await?.unix_time;
     let issued_at = now.saturating_sub(CLOCK_SKEW_SECONDS);
     let plan_terms = PlanTerms { expires_at: None, principal: Some(wallet.addresses.system), issued_at, relay_price };
-    let Planned { plan: planned, relay_fee, .. } = planned_text(service, &plan, plan_terms, now).await?;
+    let Planned { plan: planned, relay_fee, held_back, .. } = planned_text(service, &plan, plan_terms, now).await?;
     if runs_direct(&planned) {
         settings.check_direct_relay(relay_fee)?;
     }
@@ -182,6 +185,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
             .then(|| "Registers the wallet with each guard of the followed scope.".to_owned())
             .into_iter()
             .collect(),
+        held_back,
     };
     let verifier = wallet.verifier;
     let saved = Instant::now();

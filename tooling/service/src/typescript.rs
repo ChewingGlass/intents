@@ -27,6 +27,7 @@ fn declarations() -> String {
         vectors::WalletCard::decl(&config),
         vectors::Discovered::decl(&config),
         vectors::Prepared::decl(&config),
+        crate::registry::HeldBackVersion::decl(&config),
         vectors::SubmittedMessageBytes::decl(&config),
         vectors::Submitted::decl(&config),
         vectors::ScopeSetupMessages::decl(&config),

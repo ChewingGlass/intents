@@ -2,6 +2,7 @@
 //! that name no implementation, then the versions and their organizations, three calls in all.
 
 use crate::ErrorCode;
+use intents_planner::VersionAge;
 use std::collections::HashMap;
 
 use futures_util::future;
@@ -152,7 +153,7 @@ impl IntentKeys {
 
         let (Some(range), Some(key)) = (&self.implementation, &self.implementation_key) else {
             let view = interface_index.view()?;
-            let interface = VersionChoice::of(&view, &pick(&view, &self.interface)?)?;
+            let interface = VersionChoice::of(&view, &pick(&view, &self.interface, VersionAge::NONE)?.entry)?;
 
             return Ok(Chosen::Selecting { interface, index: interface_index });
         };
@@ -162,7 +163,7 @@ impl IntentKeys {
             implementation: range.clone(),
             allow_unapproved: self.allow_unapproved,
         };
-        let [interface, implementation] = choose(&reference, &interface_index, &index(key)?)?;
+        let [interface, implementation] = choose(&reference, &interface_index, &index(key)?, VersionAge::NONE)?.choices;
 
         Ok(Chosen::Named { interface, implementation })
     }

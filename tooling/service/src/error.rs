@@ -16,7 +16,7 @@ use intents_compiler::diagnostic::Report;
 use intents_compiler::Id;
 use intents_planner::{PlanError, Simulation, VerifyError};
 
-use crate::refusal_text::{is_out_of_scope, refusal_text};
+use crate::refusal_text::{is_out_of_scope, refusal_text, too_new_code};
 
 /// The stable code of a refusal. A client branches on the code and shows the message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -25,6 +25,7 @@ use crate::refusal_text::{is_out_of_scope, refusal_text};
 pub enum ErrorCode {
     AmbiguousImplementation,
     BadDocument,
+    BuilderTooNew,
     Busy,
     CancelUnpaid,
     ConfirmedRead,
@@ -82,6 +83,7 @@ pub enum ErrorCode {
     VectorWallet,
     Verify,
     VersionPin,
+    VersionTooNew,
     WrongAccount,
     WrongDocument,
 }
@@ -156,6 +158,13 @@ impl ServiceError {
         refusal
     }
 
+    /// A refusal under the minimum version age, with the wait in slots and in seconds.
+    fn waiting(code: ErrorCode, slots_left: u64, error: &PlanError) -> Self {
+        let wait = json!({ "slotsLeft": slots_left, "secondsLeft": seconds_at_slot_time(slots_left) });
+
+        Self { details: json!({ "wait": wait }), ..Self::refused(code, error.to_string()) }
+    }
+
     pub(crate) fn out_of_scope(logs: &[String]) -> Self {
         Self {
             details: json!({ "logs": logs }),
@@ -210,7 +219,10 @@ impl From<ChainError> for ServiceError {
             ChainError::Preflight { logs, .. } if is_out_of_scope(logs) => Self::out_of_scope(logs),
             ChainError::Preflight { logs, .. } => Self {
                 details: json!({ "logs": logs }),
-                ..Self::refused(ErrorCode::Transaction, refusal_text(logs).unwrap_or_else(|| error.to_string()))
+                ..Self::refused(
+                    too_new_code(logs).unwrap_or(ErrorCode::Transaction),
+                    refusal_text(logs).unwrap_or_else(|| error.to_string()),
+                )
             },
             ChainError::BudgetExceeded { .. } => Self::refused(ErrorCode::RpcBudget, error.to_string()),
             ChainError::Rpc(_) | ChainError::Decode(_) => {
@@ -222,6 +234,11 @@ impl From<ChainError> for ServiceError {
 
 /// The runtime refuses a fee payer that has no account or too few lamports before any instruction
 /// runs. LiteSVM and the RPC both give the error's `Debug` form.
+/// The seconds that `slots` take at 400 ms a slot. Slots take about that long or longer.
+pub(crate) fn seconds_at_slot_time(slots: u64) -> u64 {
+    slots.saturating_mul(2) / 5
+}
+
 fn is_fee_payer_error(error: &str) -> bool {
     ["AccountNotFound", "InvalidAccountForFee", "InsufficientFundsForFee"].iter().any(|name| error.contains(name))
 }
@@ -239,8 +256,14 @@ impl From<PlanError> for ServiceError {
             PlanError::Simulation { logs, .. } if is_out_of_scope(logs) => Self::out_of_scope(logs),
             PlanError::Simulation { error, logs } => {
                 let message = refusal_text(logs).unwrap_or_else(|| unnamed_failure(error));
+                let code = too_new_code(logs).unwrap_or(ErrorCode::Plan);
 
-                Self { details: json!({ "logs": logs }), ..Self::refused(ErrorCode::Plan, message) }
+                Self { details: json!({ "logs": logs }), ..Self::refused(code, message) }
+            }
+            PlanError::VersionTooNew { slots_left, .. } => Self::waiting(ErrorCode::VersionTooNew, *slots_left, &error),
+            PlanError::BuilderTooNew { slots_left, .. } => Self::waiting(ErrorCode::BuilderTooNew, *slots_left, &error),
+            PlanError::InterfaceVersion { .. } | PlanError::MinimumNotDeclared(_) => {
+                Self::refused(ErrorCode::VersionTooNew, error.to_string())
             }
             PlanError::DoesNotFit { .. } => Self::refused(ErrorCode::DoesNotFit, error.to_string()),
             PlanError::Refused { code, message } => Self {
@@ -301,7 +324,8 @@ impl From<PlanError> for ServiceError {
             | PlanError::ReadBuilt
             | PlanError::ReadOutput(_)
             | PlanError::ReadTrailing
-            | PlanError::NoFunder => Self::refused(ErrorCode::Plan, error.to_string()),
+            | PlanError::NoFunder
+            | PlanError::BuilderDeployment(_) => Self::refused(ErrorCode::Plan, error.to_string()),
         }
     }
 }

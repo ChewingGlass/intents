@@ -8,6 +8,7 @@ use crate::{
     Service, ServiceError,
 };
 use intents_compiler::IdRange;
+use intents_planner::VersionAge;
 
 /// The exact version of each interface and implementation that the request names, so that a new
 /// version cannot change a request that has started.
@@ -100,7 +101,7 @@ impl ParsedRange {
 
     fn pin(&self, index: crate::registry::IndexAccount) -> Result<Pin, ServiceError> {
         let view = index.view()?;
-        let entry = pick(&view, &self.range)?;
+        let entry = pick(&view, &self.range, VersionAge::NONE)?.entry;
         let id = format!("{}@{}", self.range.id, entry.version);
 
         Ok(Pin { id, deprecation: view.deprecation() })
