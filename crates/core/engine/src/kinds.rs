@@ -57,49 +57,39 @@ impl<'a> DeclaredKind<'a> {
 }
 
 impl<'a> Recipe<'a> {
-    /// Each funder slot that the implementation declares. A table that does not decode yields its
-    /// error.
+    /// Each funder slot that the implementation declares. `Recipe::bind` refused a table that does
+    /// not decode.
     pub fn funder_slots(&self) -> impl Iterator<Item = Result<FunderSlot<'a>, EngineError>> + '_ {
         let implementation = *self.implementation();
-        let slots: Result<&'a [FunderSlotV1], _> = implementation.funder_slots();
-        let table_error = slots.err().map(|error| Err(error.into()));
+        let slots: &'a [FunderSlotV1] = implementation.funder_slots().unwrap_or_default();
 
-        slots
-            .unwrap_or_default()
-            .iter()
-            .map(move |slot| {
-                Ok(FunderSlot {
-                    program: self.declared_program(slot.program)?,
-                    data_prefix: implementation.text(slot.data_prefix)?,
-                    account: slot.account,
-                    prefund_lamports: slot.prefund_lamports.get(),
-                })
+        slots.iter().map(move |slot| {
+            Ok(FunderSlot {
+                program: self.declared_program(slot.program)?,
+                data_prefix: implementation.text(slot.data_prefix)?,
+                account: slot.account,
+                prefund_lamports: slot.prefund_lamports.get(),
             })
-            .chain(table_error)
+        })
     }
 
-    /// Each account kind that the implementation declares. A table that does not decode yields its
-    /// error, so no caller reads it as a table with no kind.
+    /// Each account kind that the implementation declares. `Recipe::bind` refused a table that does
+    /// not decode, so no caller reads it as a table with no kind.
     pub fn account_kinds(&self) -> impl Iterator<Item = Result<DeclaredKind<'a>, EngineError>> + '_ {
         let implementation = *self.implementation();
-        let kinds: Result<&'a [AccountKindV1], _> = implementation.account_kinds();
-        let table_error = kinds.err().map(|error| Err(error.into()));
+        let kinds: &'a [AccountKindV1] = implementation.account_kinds().unwrap_or_default();
 
-        kinds
-            .unwrap_or_default()
-            .iter()
-            .map(move |kind| {
-                Ok(DeclaredKind {
-                    name: implementation.text(kind.name)?,
-                    owner: self.declared_program(kind.owner)?,
-                    discriminator: implementation.text(kind.discriminator)?,
-                    data_len: kind.data_len.get(),
-                    authorities: implementation.kind_authorities(kind)?,
-                    literal_owner: matches!(kind.owner.get()?, ValueRef::ImplementationAddress(_)),
-                    implementation,
-                })
+        kinds.iter().map(move |kind| {
+            Ok(DeclaredKind {
+                name: implementation.text(kind.name)?,
+                owner: self.declared_program(kind.owner)?,
+                discriminator: implementation.text(kind.discriminator)?,
+                data_len: kind.data_len.get(),
+                authorities: implementation.kind_authorities(kind)?,
+                literal_owner: matches!(kind.owner.get()?, ValueRef::ImplementationAddress(_)),
+                implementation,
             })
-            .chain(table_error)
+        })
     }
 
     fn declared_program(&self, program: intents_spec::wire::Checked<ValueRef, 2>) -> Result<Address, EngineError> {
