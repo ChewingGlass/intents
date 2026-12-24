@@ -43,6 +43,7 @@ vi.mock("@/devnet/scope", async (original) => ({
   }),
 }));
 vi.mock("@/devnet/rpc", () => ({
+  readAccount: async () => ({ owner: "", data: new Uint8Array() }),
   lamports: async () => 0,
   rentExemption: async () => 3_000_000n,
   latestBlockhash: async () => "hash",
