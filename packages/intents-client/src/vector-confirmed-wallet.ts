@@ -2,10 +2,10 @@
 // the key itself or from the chain, so the service cannot name another key's wallet as the owner's.
 
 import { type VectorWalletIdentity, type Verifier, VerifyError } from "@intents/verifier";
+import { equal } from "#/bytes";
 import { fromBase64 } from "#/encoding";
 import type { ReadAccount } from "#/page-account";
 import type { WalletCard } from "#/service-types";
-import { equal } from "#/transaction-layout";
 import {
   type CreateOwner,
   deriveVectorWallet,

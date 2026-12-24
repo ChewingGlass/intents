@@ -2,15 +2,10 @@
 // registers, connects one account, and asks it to sign. The wallet sees the transaction bytes, not
 // the intent's message, so the page shows the message and the chain checks it.
 
+import { concat, equal } from "#/bytes";
 import { readWalletSignature, type WalletSignature } from "#/owner-signature";
 import { createStore } from "#/store";
-import {
-  concat,
-  equal,
-  type Presigned,
-  presignedFor,
-  transactionLayout,
-} from "#/transaction-layout";
+import { type Presigned, presignedFor, transactionLayout } from "#/transaction-layout";
 
 const CHAIN = "solana:mainnet";
 /// The chain of a transaction that the page sends to devnet itself, so the wallet reads it there.

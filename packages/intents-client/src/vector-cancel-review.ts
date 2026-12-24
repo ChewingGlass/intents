@@ -3,9 +3,9 @@
 // and, when the relay is paid, one registry `execute` with no step that pays the relay fee.
 
 import type { Verifier } from "@intents/verifier";
+import { concat, equal } from "#/bytes";
 import { fromBase58 } from "#/encoding";
 import { type FeeOnlyExecute, readFeeOnlyExecute } from "#/fee-only-execute";
-import { concat, equal } from "#/transaction-layout";
 import { type DecodedAccount, type DecodedInstruction, decodeV1Message } from "#/v1-message";
 import type { VectorPrograms } from "#/vector-create-review";
 

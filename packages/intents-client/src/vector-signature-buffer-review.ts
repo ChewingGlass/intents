@@ -2,8 +2,8 @@
 // service builds them and the page payer signs them, so the page builds the messages it expects from
 // the owner's signature and the payer's address, and it refuses any difference.
 
+import { concat, u16le, u32le } from "#/bytes";
 import { fromBase58, fromBase64 } from "#/encoding";
-import { concat } from "#/transaction-layout";
 import { decodeV1Message } from "#/v1-message";
 import {
   type AddressDeriver,
@@ -68,7 +68,7 @@ export function reviewSignatureBuffer(
   const writes = parts(signature).map((part, index) =>
     call(
       "write",
-      concat([Uint8Array.of(WRITE), u16(index * WRITE_PART_BYTES), u32(part.length), part])
+      concat([Uint8Array.of(WRITE), u16le(index * WRITE_PART_BYTES), u32le(part.length), part])
     )
   );
   const open = call("open", Uint8Array.of(OPEN), [readonly(SYSTEM_PROGRAM)]);
@@ -113,18 +113,4 @@ function refusing(review: () => void): void {
 
     throw error;
   }
-}
-
-function u16(value: number): Uint8Array {
-  const bytes = new Uint8Array(2);
-  new DataView(bytes.buffer).setUint16(0, value, true);
-
-  return bytes;
-}
-
-function u32(value: number): Uint8Array {
-  const bytes = new Uint8Array(4);
-  new DataView(bytes.buffer).setUint32(0, value, true);
-
-  return bytes;
 }

@@ -3,8 +3,8 @@
 // the message account of `Verify` from the service: that account hashes the wallet's nonce, which the
 // page does not read, and `Verify` fails when it is wrong.
 
+import { concat, u16le } from "#/bytes";
 import { base58, fromBase64 } from "#/encoding";
-import { concat } from "#/transaction-layout";
 import {
   type DecodedAccount,
   type DecodedInstruction,
@@ -128,12 +128,9 @@ function signedData(verify: DecodedInstruction, request: VectorSubmitRequest): U
   const buffered =
     request.signatureBuffer !== null &&
     verify.accounts.some((account) => account.address === request.signatureBuffer);
-  const length = new Uint8Array(2);
-  new DataView(length.buffer).setUint16(0, request.envelope.length, true);
-
   return concat([
     data.slice(0, ENVELOPE_LENGTH_START),
-    length,
+    u16le(request.envelope.length),
     data.slice(ENVELOPE_LENGTH_END, ENVELOPE_START),
     request.envelope,
     data.slice(ENVELOPE_START),
