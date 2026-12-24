@@ -137,6 +137,7 @@ async function main() {
   const host = {
     repo,
     dryRun: args["dry-run"] ?? false,
+    allowDirty: args.dirty ?? false,
     revision: revision(repo, phases),
     secrets,
     gcloud: gcloudBinary(),
