@@ -74,13 +74,15 @@ fn a_follower_runs_under_the_followed_scope_only() {
     assert_eq!(lamports(&setup.svm, &setup.to.pubkey()), SOL);
 }
 
+/// The followed scope governs by its own entries. The scope that it follows governs only its own
+/// principal, so a later follow of the followed scope does not stop the follower.
 #[test]
-fn a_scope_that_follows_a_follower_fails() {
+fn a_followed_scope_that_follows_another_still_governs_by_its_own_entries() {
     let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
     let leader = funded(&mut setup.svm, SOL).unwrap();
     own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
     own_scope::create(&mut setup.svm, &setup.fee_payer, &leader.pubkey()).unwrap();
-    let last = scope_with(&mut setup, &["org:chewing.glass"]);
+    let last = scope_with(&mut setup, &["org:solana.org"]);
     own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
     enforce(&mut setup.svm, &setup.from).unwrap();
     follow(&mut setup.svm, &leader.pubkey(), &last);
@@ -88,10 +90,10 @@ fn a_scope_that_follows_a_follower_fails() {
     follow(&mut setup.svm, &setup.from.pubkey(), &leader_scope);
 
     let step = setup.step("system.token.transfer", &system_program(), SOL).unwrap();
-    let bundle = setup.bundle_with(&[step], &naming(&[leader_scope, last])).unwrap();
-    let failed = setup.send(&bundle).unwrap_err();
+    let bundle = setup.bundle_with(&[step], &naming(&[leader_scope])).unwrap();
+    setup.send(&bundle).unwrap();
 
-    assert!(failed.is(RegistryError::FollowsChain), "{failed}");
+    assert_eq!(lamports(&setup.svm, &setup.to.pubkey()), SOL);
 }
 
 #[test]

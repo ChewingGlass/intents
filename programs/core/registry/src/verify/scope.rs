@@ -29,6 +29,14 @@ pub struct Governing {
 }
 
 impl Governing {
+    /// The scope at `view`, whose binding `enforced` the own scope sets.
+    fn of(view: AccountView, enforced: bool) -> Result<Self> {
+        let scope = ScopeAccount::load(view)?;
+        let guards = scope.guards().map_err(|_| RegistryError::InvalidScope)?.to_vec();
+
+        Ok(Self { view, enforced, guards, maximum_age: scope.maximum_age.get() })
+    }
+
     pub fn address(&self) -> SpecAddress {
         spec_address(self.view.address())
     }
@@ -49,32 +57,35 @@ impl Governing {
 }
 
 /// The scope that governs `principal`, or `None` when its own scope PDA is an empty System account.
-/// `find` looks an address up among the accounts of the call. A followed scope must follow none.
+/// `find` looks an address up among the accounts of the call. A followed scope governs by its own
+/// entries, guards and maximum age. The scope that it follows governs only its own principal, so a
+/// change of it never stops a follower.
 pub fn governing(
     principal: &SpecAddress,
     find: impl Fn(&SpecAddress) -> Option<AccountView>,
 ) -> Result<Option<Governing>> {
-    let own_address = intents_engine::find_program_address(&own_scope_seeds(principal), &spec_address(&crate::ID))
-        .ok_or(RegistryError::InvalidScope)?;
-    let own = find(&own_address).ok_or(RegistryError::ScopeMissing)?;
-
-    if is_uninitialized(&own) {
-        return Ok(None);
-    }
-
+    let Some(own) = own_scope(principal, &find)? else { return Ok(None) };
     let own_scope = ScopeAccount::load(own)?;
     let enforced = own_scope.enforcement().map_err(|_| RegistryError::InvalidScope)? == Enforcement::Enforced;
     let view = match own_scope.follows() {
         None => own,
         Some(followed) => find(&followed).ok_or(RegistryError::ScopeMissing)?,
     };
+    drop(own_scope);
 
-    let scope = ScopeAccount::load(view)?;
-    require!(view.address() == own.address() || scope.follows().is_none(), RegistryError::FollowsChain);
+    Governing::of(view, enforced).map(Some)
+}
 
-    let guards = scope.guards().map_err(|_| RegistryError::InvalidScope)?.to_vec();
+/// The own scope PDA of `principal`, or `None` when it is an empty System account.
+fn own_scope(
+    principal: &SpecAddress,
+    find: &impl Fn(&SpecAddress) -> Option<AccountView>,
+) -> Result<Option<AccountView>> {
+    let own_address = intents_engine::find_program_address(&own_scope_seeds(principal), &spec_address(&crate::ID))
+        .ok_or(RegistryError::InvalidScope)?;
+    let own = find(&own_address).ok_or(RegistryError::ScopeMissing)?;
 
-    Ok(Some(Governing { view, enforced, guards, maximum_age: scope.maximum_age.get() }))
+    Ok((!is_uninitialized(&own)).then_some(own))
 }
 
 /// Fails unless the scope allows the recipe. No limit holds on a private input, because the bundle

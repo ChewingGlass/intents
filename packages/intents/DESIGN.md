@@ -1837,7 +1837,10 @@ waits for a removed guard. A new scope has no delay.
 
 The delay of a scope covers only changes to that scope. A scope that follows another one takes the
 rules of the followed scope, and only the followed scope's delay and authority control their
-loosening.
+loosening. The followed scope governs by its own entries, guards and maximum age. The scope that it
+follows in turn governs only its own principal. The followed scope governs every intent of a
+follower, a `Withdraw` and a `Migrate` included. A follower trusts the authority of the scope that it
+follows: an authority that removes every entry stops the follower, and the follower has no exit.
 
 **Threat model.** This is a Critical change under SDLC §2. The full table and the tests are in the
 [plan](research/vector-text-verifiers.md#threats-specific-to-scopes).
@@ -1847,6 +1850,7 @@ loosening.
 | A request names a wider scope | The verifier reads the scope from the identity, never from the args |
 | A member widens a shared scope | Only the scope's authority changes it |
 | A member moves to a wider scope | A move is a `Migrate`, which runs only as an intent that the current scope permits |
+| The followed scope's authority locks its followers | Accepted. A follower trusts that authority. A wallet shows when the scope that it follows can still change |
 | A compromised authority widens every member | `narrowOnly` and `frozen` refuse a widening |
 | A missing own scope opens a wallet | The verifier refuses the span |
 | A third party creates a wallet's own scope first | `create_own_scope` fixes the content and is idempotent |
