@@ -3,8 +3,7 @@
 
 use alloc::vec::Vec;
 
-use anchor_lang::AnchorSerialize;
-
+use intents_builder::outputs;
 use intents_builder::{AccountRole, Build, BuildError, Meta};
 use pinocchio::address::Address;
 use solana_instruction_2::{AccountMeta, Instruction};
@@ -17,10 +16,11 @@ pub(crate) fn pubkey(address: &Address) -> Pubkey {
     Pubkey::new_from_array(address.to_bytes())
 }
 
-/// The outputs of a deposit and of a withdrawal.
-#[derive(AnchorSerialize)]
-pub(crate) struct ShareMintOutputs {
-    pub(crate) share_mint: Address,
+outputs! {
+    /// The outputs of a deposit and of a withdrawal.
+    pub(crate) struct ShareMintOutputs {
+        pub(crate) share_mint: Address,
+    }
 }
 
 pub(crate) fn address(pubkey: &Pubkey) -> Address {
@@ -46,5 +46,19 @@ mod tests {
     fn the_program_constants_are_their_addresses() {
         assert_eq!(KVAULT, Address::from_str_const("KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd"));
         assert_eq!(KLEND, Address::from_str_const("KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD"));
+    }
+}
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(ShareMintOutputs::FIELDS, "chewing.glass/vault.deposit");
+        assert_outputs(ShareMintOutputs::FIELDS, "chewing.glass/vault.withdraw");
     }
 }

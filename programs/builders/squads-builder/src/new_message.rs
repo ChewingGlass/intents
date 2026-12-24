@@ -7,6 +7,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_builder::account;
 use intents_builder::address::to_spec;
+use intents_builder::outputs;
 use intents_builder::Build;
 use intents_engine::MessageInstruction;
 use intents_message::MessageKey;
@@ -40,10 +41,11 @@ pub struct CompactMessage {
     pub checks: String,
 }
 
-/// The outputs of `multisig.propose` and `multisig.addToBatch`.
-#[derive(AnchorSerialize)]
-pub struct ChecksOutputs<'a> {
-    pub checks: &'a str,
+outputs! {
+    /// The outputs of `multisig.propose` and `multisig.addToBatch`.
+    pub struct ChecksOutputs<'a> {
+        pub checks: &'a str,
+    }
 }
 
 /// The nested call as the one instruction of the stored message.
@@ -184,4 +186,18 @@ fn bounds_text(execute: &VaultExecute<'_>) -> String {
     };
 
     alloc::format!("{rent}{expiry}")
+}
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(ChecksOutputs::FIELDS, "chewing.glass/multisig.propose");
+        assert_outputs(ChecksOutputs::FIELDS, "chewing.glass/multisig.addToBatch");
+    }
 }

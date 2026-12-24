@@ -6,7 +6,8 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
-use intents_builder::Build;
+use intents_builder::outputs;
+use intents_builder::{Build, Column};
 
 use crate::batch::{Batch, BatchTransaction};
 use crate::refusal::{finish, Stop};
@@ -33,10 +34,11 @@ pub struct ReadBatchPartV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
-/// The outputs of `multisig.batch.part`.
-#[derive(AnchorSerialize)]
-struct PartOutputs<'a> {
-    executes: Vec<&'a [u8]>,
+outputs! {
+    /// The outputs of `multisig.batch.part`.
+    struct PartOutputs<'a> {
+        executes: Column<'a, StoredForm<'a>, &'a [u8]>,
+    }
 }
 
 pub(crate) fn handler(ctx: &mut Context<ReadBatchPartV1>, args: ReadBatchPartV1Args<'_>) -> Result<()> {
@@ -56,7 +58,20 @@ fn read_batch_part(
     let transactions = batch.transactions(build, args.first..=args.last)?;
     let messages = transactions.iter().map(BatchTransaction::message).collect::<core::result::Result<Vec<_>, _>>()?;
     let forms = StoredForm::read_all(build, &messages, &batch.vault()?)?;
-    let executes = forms.iter().map(|form| form.execute.as_ref().map_or(&[][..], |execute| execute.data)).collect();
+    let executes = Column { rows: &forms, item: |form| form.execute.as_ref().map_or(&[][..], |execute| execute.data) };
 
     Ok(build.outputs(&PartOutputs { executes })?)
+}
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(PartOutputs::FIELDS, "chewing.glass/multisig.batch.part");
+    }
 }

@@ -6,6 +6,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{data, AddressOnly, ProgramAccount};
+use intents_builder::outputs;
 use intents_builder::Build;
 use pinocchio::account::AccountView;
 use pinocchio::sysvars::clock::Clock;
@@ -59,13 +60,14 @@ struct Delegated {
     status: &'static str,
 }
 
-/// The outputs of `stake.list`.
-#[derive(AnchorSerialize)]
-struct ListOutputs {
-    accounts: Vec<Address>,
-    validators: Vec<[u8; 32]>,
-    amounts: Vec<u64>,
-    statuses: Vec<&'static str>,
+outputs! {
+    /// The outputs of `stake.list`.
+    struct ListOutputs {
+        accounts: Vec<Address>,
+        validators: Vec<[u8; 32]>,
+        amounts: Vec<u64>,
+        statuses: Vec<&'static str>,
+    }
 }
 
 fn read_stakes(build: &mut Build<'_>, owner: &Address) -> core::result::Result<(), Stop> {
@@ -122,5 +124,18 @@ fn status(delegation: &Delegation, epoch: u64) -> &'static str {
         (true, _, _) => "activating",
         (false, _, 0) => "inactive",
         (false, _, _) => "deactivating",
+    }
+}
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(ListOutputs::FIELDS, "chewing.glass/stake.list");
     }
 }

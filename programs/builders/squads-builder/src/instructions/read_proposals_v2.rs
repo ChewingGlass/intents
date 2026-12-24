@@ -15,7 +15,8 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_builder::account::{self, Loaded};
 use intents_builder::address::{from_spec, to_spec};
-use intents_builder::Build;
+use intents_builder::outputs;
+use intents_builder::{Build, Column, Flattened};
 use intents_engine::find_program_address;
 use pinocchio::account::AccountView;
 
@@ -59,18 +60,10 @@ struct Open {
     approved: Vec<[u8; 32]>,
     rejected: Vec<[u8; 32]>,
     cancelled: Vec<[u8; 32]>,
-    approved_at: Option<i64>,
+    /// The proposal is approved and past the multisig's time lock.
+    executable: bool,
     transaction: Address,
     change: String,
-}
-
-impl Open {
-    /// The proposal is approved and past the multisig's time lock.
-    fn is_executable(&self, settings: &Settings<'_>, clock: &Clock) -> bool {
-        self.approved_at.is_some_and(|approved_at| {
-            clock.unix_timestamp.saturating_sub(approved_at) >= i64::from(settings.time_lock)
-        })
-    }
 }
 
 fn read_proposals(build: &mut Build<'_>, multisig: &Loaded<Multisig>, clock: &Clock) -> core::result::Result<(), Stop> {
@@ -87,67 +80,52 @@ fn read_proposals(build: &mut Build<'_>, multisig: &Loaded<Multisig>, clock: &Cl
 
     let accounts = build.require_accounts(&addresses)?;
 
-    let stale_index = settings.stale_transaction_index;
     let open = indexes
         .iter()
         .zip(accounts.as_chunks::<2>().0)
-        .filter_map(|(index, [proposal, transaction])| open_proposal(*index, proposal, transaction, stale_index))
+        .filter_map(|(index, [proposal, transaction])| open_proposal(*index, proposal, transaction, &settings, clock))
         .collect::<Vec<_>>();
-
-    let approvals = Votes::of(&open, |proposal| &proposal.approved)?;
-    let rejections = Votes::of(&open, |proposal| &proposal.rejected)?;
-    let cancellations = Votes::of(&open, |proposal| &proposal.cancelled)?;
 
     let outputs = ProposalsOutputs {
         first_index: first,
-        indexes: open.iter().map(|proposal| proposal.index).collect(),
-        statuses: open.iter().map(|proposal| proposal.status).collect(),
-        approval_counts: approvals.counts,
-        approvers: approvals.voters,
-        transactions: open.iter().map(|proposal| proposal.transaction).collect(),
-        changes: open.iter().map(|proposal| proposal.change.as_str()).collect(),
-        rejection_counts: rejections.counts,
-        rejecters: rejections.voters,
-        cancellation_counts: cancellations.counts,
-        cancellers: cancellations.voters,
-        executable: open.iter().map(|proposal| proposal.is_executable(&settings, clock)).collect(),
+        indexes: Column { rows: &open, item: |proposal| proposal.index },
+        statuses: Column { rows: &open, item: |proposal| proposal.status },
+        approval_counts: vote_counts(&open, |proposal| &proposal.approved)?,
+        approvers: Flattened { rows: &open, items: |proposal| &proposal.approved },
+        transactions: Column { rows: &open, item: |proposal| proposal.transaction },
+        changes: Column { rows: &open, item: |proposal| proposal.change.as_str() },
+        rejection_counts: vote_counts(&open, |proposal| &proposal.rejected)?,
+        rejecters: Flattened { rows: &open, items: |proposal| &proposal.rejected },
+        cancellation_counts: vote_counts(&open, |proposal| &proposal.cancelled)?,
+        cancellers: Flattened { rows: &open, items: |proposal| &proposal.cancelled },
+        executable: Column { rows: &open, item: |proposal| proposal.executable },
     };
 
     Ok(build.outputs(&outputs)?)
 }
 
-/// The outputs of `multisig.proposals`.
-#[derive(AnchorSerialize)]
-struct ProposalsOutputs<'a> {
-    first_index: u64,
-    indexes: Vec<u64>,
-    statuses: Vec<&'static str>,
-    approval_counts: Vec<u16>,
-    approvers: Vec<&'a [u8; 32]>,
-    transactions: Vec<Address>,
-    changes: Vec<&'a str>,
-    rejection_counts: Vec<u16>,
-    rejecters: Vec<&'a [u8; 32]>,
-    cancellation_counts: Vec<u16>,
-    cancellers: Vec<&'a [u8; 32]>,
-    executable: Vec<bool>,
-}
-
-/// One kind of vote: each proposal's count of voters, then the voters of every proposal in order.
-struct Votes<'a> {
-    counts: Vec<u16>,
-    voters: Vec<&'a [u8; 32]>,
-}
-
-impl<'a> Votes<'a> {
-    fn of(open: &'a [Open], voters: fn(&Open) -> &[[u8; 32]]) -> core::result::Result<Self, Refusal> {
-        let counts = open
-            .iter()
-            .map(|proposal| u16::try_from(voters(proposal).len()).map_err(|_| Refusal::BadAccount))
-            .collect::<core::result::Result<_, _>>()?;
-
-        Ok(Self { counts, voters: open.iter().flat_map(voters).collect() })
+outputs! {
+    /// The outputs of `multisig.proposals`.
+    struct ProposalsOutputs<'a> {
+        first_index: u64,
+        indexes: Column<'a, Open, u64>,
+        statuses: Column<'a, Open, &'static str>,
+        approval_counts: Vec<u16>,
+        approvers: Flattened<'a, Open, [u8; 32]>,
+        transactions: Column<'a, Open, Address>,
+        changes: Column<'a, Open, &'a str>,
+        rejection_counts: Vec<u16>,
+        rejecters: Flattened<'a, Open, [u8; 32]>,
+        cancellation_counts: Vec<u16>,
+        cancellers: Flattened<'a, Open, [u8; 32]>,
+        executable: Column<'a, Open, bool>,
     }
+}
+
+/// Each proposal's count of voters of one kind.
+#[inline(never)]
+fn vote_counts(open: &[Open], voters: fn(&Open) -> &[[u8; 32]]) -> core::result::Result<Vec<u16>, Refusal> {
+    open.iter().map(|proposal| u16::try_from(voters(proposal).len()).map_err(|_| Refusal::BadAccount)).collect()
 }
 
 /// The proposal and the transaction at `index`, in that order.
@@ -163,7 +141,13 @@ fn proposal_accounts(multisig: &Address, index: u64) -> core::result::Result<[Ad
 
 /// The proposal at `index` when it is open, or when the read cannot tell. An index whose proposal
 /// Squads does not hold, such as an executed transaction that was closed, has none.
-fn open_proposal(index: u64, proposal: &AccountView, transaction: &AccountView, stale_index: u64) -> Option<Open> {
+fn open_proposal(
+    index: u64,
+    proposal: &AccountView,
+    transaction: &AccountView,
+    settings: &Settings<'_>,
+    clock: &Clock,
+) -> Option<Open> {
     account::data::<StoredTransaction>(proposal)?;
 
     let data = account::data::<Proposal>(proposal);
@@ -171,8 +155,8 @@ fn open_proposal(index: u64, proposal: &AccountView, transaction: &AccountView, 
     let config = account::data::<ConfigTransaction>(transaction).is_some();
     let status = match read.as_ref().map(|read| read.status) {
         None => "unknown",
-        Some(ACTIVE) if index > stale_index => "active",
-        Some(APPROVED) if index > stale_index || !config => "approved",
+        Some(ACTIVE) if index > settings.stale_transaction_index => "active",
+        Some(APPROVED) if index > settings.stale_transaction_index || !config => "approved",
         Some(_) => return None,
     };
 
@@ -182,7 +166,13 @@ fn open_proposal(index: u64, proposal: &AccountView, transaction: &AccountView, 
         approved: read.as_ref().map_or_else(Vec::new, |read| read.approved.to_vec()),
         rejected: read.as_ref().map_or_else(Vec::new, |read| read.rejected.to_vec()),
         cancelled: read.as_ref().map_or_else(Vec::new, |read| read.cancelled.to_vec()),
-        approved_at: read.as_ref().filter(|read| read.status == APPROVED).and_then(|read| read.status_since),
+        executable: read
+            .as_ref()
+            .filter(|read| read.status == APPROVED)
+            .and_then(|read| read.status_since)
+            .is_some_and(|approved_at| {
+                clock.unix_timestamp.saturating_sub(approved_at) >= i64::from(settings.time_lock)
+            }),
         transaction: *transaction.address(),
         change: change_words(transaction),
     })
@@ -202,4 +192,17 @@ fn change_words(transaction: &AccountView) -> String {
         || UNREAD_TRANSACTION.into(),
         |config| ConfigTransaction::read(&config).map_or_else(|_| UNREAD_CHANGE.into(), |stored| stored.change),
     )
+}
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(ProposalsOutputs::FIELDS, "chewing.glass/multisig.proposals");
+    }
 }

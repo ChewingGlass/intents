@@ -5,6 +5,7 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{AddressOnly, Loaded};
+use intents_builder::outputs;
 use intents_builder::programs::TOKEN;
 use intents_builder::token::{associated_token_amount, TokenAccount};
 use intents_builder::Build;
@@ -34,13 +35,14 @@ pub(crate) fn handler(ctx: &mut Context<ReadPositionV1>, args: ReadPositionV1Arg
     finish(read_position(&mut build, &ctx.accounts), build)
 }
 
-/// The outputs of `vault.position`.
-#[derive(AnchorSerialize)]
-struct PositionOutputs {
-    shares: u64,
-    assets: u64,
-    share_mint: Address,
-    asset: Address,
+outputs! {
+    /// The outputs of `vault.position`.
+    struct PositionOutputs {
+        shares: u64,
+        assets: u64,
+        share_mint: Address,
+        asset: Address,
+    }
 }
 
 /// An owner with no share account holds no shares.
@@ -61,4 +63,17 @@ fn read_position(build: &mut Build<'_>, accounts: &ReadPositionV1) -> core::resu
         PositionOutputs { shares, assets, share_mint: address(&state.shares_mint), asset: address(&state.token_mint) };
 
     Ok(build.outputs(&outputs)?)
+}
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(PositionOutputs::FIELDS, "chewing.glass/vault.position");
+    }
 }

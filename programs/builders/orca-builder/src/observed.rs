@@ -2,8 +2,8 @@
 //! the pool, and a read that needs the ticks or the price asks for the tick arrays of the range and
 //! mint A, whose decimals price the range.
 
-use anchor_lang::AnchorSerialize;
 use intents_builder::account::read;
+use intents_builder::outputs;
 use intents_builder::token::Mint;
 use intents_builder::wrapped_sol::{requested_mint, WRAPPED_SOL};
 use intents_builder::Build;
@@ -18,13 +18,14 @@ use crate::price::PoolPrice;
 use crate::refusal::{Refusal, Stop};
 use crate::whirlpool::WhirlpoolHeadV1;
 
-/// The outputs of `liquidity.remove.quote` and `liquidity.collect.quote`.
-#[derive(AnchorSerialize)]
-pub struct QuoteOutputs {
-    pub min_a: u64,
-    pub min_b: u64,
-    pub token_a: Address,
-    pub token_b: Address,
+outputs! {
+    /// The outputs of `liquidity.remove.quote` and `liquidity.collect.quote`.
+    pub struct QuoteOutputs {
+        pub min_a: u64,
+        pub min_b: u64,
+        pub token_a: Address,
+        pub token_b: Address,
+    }
 }
 
 /// A position and its pool, as the read found them.
@@ -93,5 +94,19 @@ fn decimals(mint: &AccountView, address: &Address) -> Option<u8> {
     match *address == WRAPPED_SOL {
         true => Some(NATIVE_MINT_DECIMALS),
         false => Mint::read(mint).map(|mint| mint.decimals),
+    }
+}
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(QuoteOutputs::FIELDS, "chewing.glass/liquidity.collect.quote");
+        assert_outputs(QuoteOutputs::FIELDS, "chewing.glass/liquidity.remove.quote");
     }
 }

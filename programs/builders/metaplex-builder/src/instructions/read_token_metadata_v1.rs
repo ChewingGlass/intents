@@ -67,3 +67,16 @@ pub(crate) fn handler(ctx: &mut Context<ReadTokenMetadataV1>, args: ReadTokenMet
 
     Ok(build.finish()?)
 }
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(TokenMetadataOutputs::FIELDS, "chewing.glass/token.metadata");
+    }
+}

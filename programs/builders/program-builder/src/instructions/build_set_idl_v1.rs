@@ -16,6 +16,7 @@ use alloc::string::String;
 use anchor_lang::prelude::*;
 use intents_builder::account::{AddressOnly, Loaded, ProgramAccount};
 use intents_builder::loader::program_data_authority;
+use intents_builder::outputs;
 use intents_builder::{Build, Meta};
 
 use crate::build_upgrade_v1::LoaderState;
@@ -127,11 +128,12 @@ pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> c
     Ok(build.instruction(&PROGRAM_METADATA, &metas, &data)?)
 }
 
-/// The outputs of `program.setIdl`.
-#[derive(AnchorSerialize)]
-struct SetIdlOutputs<'a> {
-    idl_hash: &'a [u8],
-    format: &'a str,
+outputs! {
+    /// The outputs of `program.setIdl`.
+    pub(crate) struct SetIdlOutputs<'a> {
+        idl_hash: &'a [u8],
+        format: &'a str,
+    }
 }
 
 fn upgrades(accounts: &SetIdlAccounts<'_>) -> bool {
@@ -151,4 +153,17 @@ fn describe(encoding: u8, compression: u8, format: u8) -> String {
     let compression = word(&["uncompressed", "gzip", "zlib"], compression).unwrap_or("unknown compression");
 
     format!("{format}/{encoding}/{compression}")
+}
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(SetIdlOutputs::FIELDS, "chewing.glass/program.setIdl");
+    }
 }

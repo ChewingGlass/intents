@@ -5,6 +5,7 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{AddressOnly, Loaded};
+use intents_builder::outputs;
 use intents_builder::Build;
 use pinocchio::error::ProgramError;
 
@@ -32,21 +33,22 @@ pub(crate) fn handler(ctx: &mut Context<ReadPositionV1>, args: ReadPositionV1Arg
     finish(read_position(&mut build, &ctx.accounts), build)
 }
 
-/// The outputs of `liquidity.position`.
-#[derive(AnchorSerialize)]
-struct PositionOutputs {
-    amount_a: u64,
-    amount_b: u64,
-    lower_price: u64,
-    upper_price: u64,
-    in_range: bool,
-    token_a: Address,
-    token_b: Address,
-    token: Address,
-    pool: Address,
-    liquidity: u128,
-    fees_a: u64,
-    fees_b: u64,
+outputs! {
+    /// The outputs of `liquidity.position`.
+    struct PositionOutputs {
+        amount_a: u64,
+        amount_b: u64,
+        lower_price: u64,
+        upper_price: u64,
+        in_range: bool,
+        token_a: Address,
+        token_b: Address,
+        token: Address,
+        pool: Address,
+        liquidity: u128,
+        fees_a: u64,
+        fees_b: u64,
+    }
 }
 
 fn read_position(build: &mut Build<'_>, accounts: &ReadPositionV1) -> core::result::Result<(), Stop> {
@@ -77,4 +79,17 @@ fn read_position(build: &mut Build<'_>, accounts: &ReadPositionV1) -> core::resu
     };
 
     Ok(build.outputs(&outputs)?)
+}
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(PositionOutputs::FIELDS, "chewing.glass/liquidity.position");
+    }
 }

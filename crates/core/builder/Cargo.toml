@@ -12,6 +12,8 @@ rust-version.workspace = true
 # same bytes.
 [features]
 token2022 = []
+# The test helper that compares a builder's outputs with its interface document.
+pin = ["dep:serde_json"]
 
 [dependencies]
 anchor-lang.workspace = true
@@ -22,6 +24,7 @@ intents-engine = { path = "../engine" }
 intents-spec.workspace = true
 solana-instruction.workspace = true
 solana-sha256-hasher.workspace = true
+serde_json = { version = "=1.0.154", optional = true }
 
 # A program derives addresses through the syscalls. Elsewhere `curve25519` derives them in Rust.
 [target.'cfg(target_os = "solana")'.dependencies]

@@ -9,6 +9,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::Range;
+use intents_builder::outputs;
 use intents_builder::refusal::common::Common;
 
 use anchor_lang::prelude::*;
@@ -45,10 +46,11 @@ pub struct BuildDelegateV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
-/// The outputs of `stake.delegate`.
-#[derive(AnchorSerialize)]
-struct DelegateOutputs {
-    stake_account: Address,
+outputs! {
+    /// The outputs of `stake.delegate`.
+    struct DelegateOutputs {
+        stake_account: Address,
+    }
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildDelegateV1>, args: BuildDelegateV1Args<'_>) -> Result<()> {
@@ -145,5 +147,18 @@ mod tests {
         assert_eq!(ends.get(..2), Some(starts.as_slice()));
         assert_eq!(SEED_ROUNDS.first().map(|round| round.start), Some(0));
         assert_eq!(seed(0), "stake:0");
+    }
+}
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use super::*;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(DelegateOutputs::FIELDS, "chewing.glass/stake.delegate");
     }
 }

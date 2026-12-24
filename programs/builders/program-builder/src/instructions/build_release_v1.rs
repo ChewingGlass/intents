@@ -34,3 +34,17 @@ pub(crate) fn handler(ctx: &mut Context<BuildReleaseV1>, bumps: &[u8]) -> Result
 
     finish(built, build)
 }
+
+#[cfg(test)]
+mod output_pin {
+    use intents_builder::pin::assert_outputs;
+    use intents_builder::Outputs;
+
+    use crate::build_set_idl_v1::SetIdlOutputs;
+    use crate::build_upgrade_v1::UpgradeOutputs;
+
+    #[test]
+    fn the_outputs_are_the_interface_outputs() {
+        assert_outputs(UpgradeOutputs::FIELDS.iter().chain(SetIdlOutputs::FIELDS), "chewing.glass/program.release");
+    }
+}
