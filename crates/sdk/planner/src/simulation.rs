@@ -57,14 +57,14 @@ pub(crate) struct StagedCall {
 
 /// What a builder wrote in a staged simulation: its return data, which points into scratch, and
 /// the data of scratch.
-pub(crate) struct BuilderAnswer {
+struct BuilderAnswer {
     call: StagedCall,
     return_data: Vec<u8>,
     scratch: Vec<u8>,
 }
 
 /// A builder's staged result that is not a refusal.
-pub(crate) enum BuilderResult<'a> {
+enum BuilderResult<'a> {
     Built(StagedBuild),
     MoreAccounts(&'a [Address]),
 }
@@ -97,9 +97,58 @@ impl StagedBuild {
     }
 }
 
+/// A builder asks for accounts in at most 4 rounds. The census needs at most 3.
+const MAX_BUILDER_ROUNDS: usize = 4;
+
+/// The accounts that a builder asked for so far, and the count of its staged simulations.
+#[derive(Default)]
+pub(crate) struct BuilderRounds {
+    pub(crate) extra_accounts: Vec<Address>,
+    pub(crate) simulations: usize,
+}
+
+impl BuilderRounds {
+    /// The next staged simulation of the builder, after `earlier`, with its result in `scratch`.
+    pub(crate) fn stage<C: Chain>(
+        &mut self,
+        recipe: &mut Recipe<'_>,
+        chain: &C,
+        nested_call: &[u8],
+        earlier: &[Instruction],
+        funder: Address,
+        scratch: Address,
+    ) -> Result<Simulation, PlanError> {
+        if self.simulations == MAX_BUILDER_ROUNDS {
+            return Err(PlanError::TooManyRounds);
+        }
+
+        let signing = state_signing_accounts(recipe, chain, &self.extra_accounts, nested_call)?;
+        let call = recipe.nesting_builder_call(chain, &self.extra_accounts, nested_call)?;
+        let simulation = Simulation::staged(&call, &signing, earlier, funder, scratch)?;
+        self.simulations = self.simulations.saturating_add(1);
+
+        Ok(simulation)
+    }
+
+    /// The builder's build, or `None` when it asked for more accounts, which the next stage passes.
+    pub(crate) fn answer(
+        &mut self,
+        call: StagedCall,
+        result: SimulationResult,
+    ) -> Result<Option<StagedBuild>, PlanError> {
+        match BuilderAnswer::read(call, result)?.result()? {
+            BuilderResult::Built(built) => Ok(Some(built)),
+            BuilderResult::MoreAccounts(addresses) => {
+                self.extra_accounts.extend_from_slice(addresses);
+                Ok(None)
+            }
+        }
+    }
+}
+
 impl BuilderAnswer {
     /// The answer of `builder` in a staged simulation. A failed simulation is an error.
-    pub(crate) fn read(call: StagedCall, result: SimulationResult) -> Result<Self, PlanError> {
+    fn read(call: StagedCall, result: SimulationResult) -> Result<Self, PlanError> {
         if let Some(error) = result.error {
             return Err(PlanError::Simulation { error, logs: result.logs });
         }
@@ -112,7 +161,7 @@ impl BuilderAnswer {
     }
 
     /// The staged result. A refusal is an error.
-    pub(crate) fn result(&self) -> Result<BuilderResult<'_>, PlanError> {
+    fn result(&self) -> Result<BuilderResult<'_>, PlanError> {
         match StagedResult::parse(&self.return_data, &self.scratch)? {
             StagedResult::Built(built) => Ok(BuilderResult::Built(StagedBuild::of(&built, &self.call.accounts)?)),
             StagedResult::MoreAccounts(addresses) => Ok(BuilderResult::MoreAccounts(addresses)),
@@ -247,7 +296,7 @@ impl Simulation {
 /// States `{builder.bumps}` as the count of the builder call's accounts that sign the intent
 /// ([`Recipe::signs_intent`]), and returns those accounts once each. The registry passes the same
 /// accounts in its call, so the builder raises the same entries in both modes.
-pub(crate) fn state_signing_accounts<C: Chain>(
+fn state_signing_accounts<C: Chain>(
     recipe: &mut Recipe<'_>,
     chain: &C,
     extra_accounts: &[Address],

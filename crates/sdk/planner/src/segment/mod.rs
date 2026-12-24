@@ -19,15 +19,13 @@ use crate::nested::NestedCall;
 use crate::plan::{Built, ChainedAmount, PlannedIntent};
 use crate::remote::RemoteCall;
 use crate::shielded::{ShieldedCall, ShieldedSpend};
+use crate::simulation::BuilderRounds;
 use crate::simulation::StagedCall;
 use crate::stated_execute::StatedExecutePlanner;
 use crate::{
     Account, Digests, Estimates, FrozenTransaction, Instruction, IntentDocuments, RequiredSignature, Simulation,
 };
 use intents_render::MessagePart;
-
-/// A builder asks for accounts in at most 4 rounds. The census needs at most 3.
-pub(crate) const MAX_BUILDER_ROUNDS: usize = 4;
 
 /// The segments before this one: their instructions and steps, the fee of their simulation, and the
 /// chain after them.
@@ -120,8 +118,7 @@ pub(crate) struct SegmentPlanner<'a> {
     /// The labels that only the display prints, after the book's.
     display_names: &'a [intents_render::Name],
     delivery: crate::Delivery,
-    extra_accounts: Vec<Address>,
-    builder_simulations: usize,
+    rounds: BuilderRounds,
     /// The stored `execute` that the intent output names, or the one that the planner built for the
     /// stated intent.
     nested: Vec<NestedCall>,

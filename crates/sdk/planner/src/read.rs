@@ -10,8 +10,7 @@ use intents_spec::{Address, RecipeKind, ValueType};
 
 use crate::read_json::encode_outputs;
 use crate::remote::{self, RemoteCall};
-use crate::segment::MAX_BUILDER_ROUNDS;
-use crate::simulation::{state_signing_accounts, BuilderAnswer, BuilderResult, StagedCall};
+use crate::simulation::{BuilderRounds, StagedCall};
 use crate::{Account, PlanError, Simulation, SimulationResult};
 
 /// A read has no payer. The engine binds every recipe with payers, and no read recipe names one.
@@ -94,8 +93,7 @@ pub struct Reader<'a> {
     recipe: Recipe<'a>,
     funder: Option<Funder>,
     scratch: Address,
-    extra_accounts: Vec<Address>,
-    builder_simulations: usize,
+    rounds: BuilderRounds,
     state: ReadState,
 }
 
@@ -123,8 +121,7 @@ impl<'a> Reader<'a> {
             recipe,
             funder: request.funder,
             scratch,
-            extra_accounts: Vec::new(),
-            builder_simulations: 0,
+            rounds: BuilderRounds::default(),
             state: ReadState::Resolving,
         })
     }
@@ -147,15 +144,10 @@ impl<'a> Reader<'a> {
             return Err(PlanError::OutOfOrder);
         };
 
-        let answer = BuilderAnswer::read(call, result)?;
-
-        self.state = match answer.result()? {
-            BuilderResult::Built(built) if built.instructions.is_empty() => ReadState::Read(built.outputs),
-            BuilderResult::Built(_) => return Err(PlanError::ReadBuilt),
-            BuilderResult::MoreAccounts(addresses) => {
-                self.extra_accounts.extend_from_slice(addresses);
-                ReadState::Resolving
-            }
+        self.state = match self.rounds.answer(call, result)? {
+            Some(built) if built.instructions.is_empty() => ReadState::Read(built.outputs),
+            Some(_) => return Err(PlanError::ReadBuilt),
+            None => ReadState::Resolving,
         };
 
         Ok(())
@@ -220,17 +212,10 @@ impl<'a> Reader<'a> {
     }
 
     fn simulate_builder<C: Chain>(&mut self, chain: &C) -> Result<ReadStep, PlanError> {
-        if self.builder_simulations == MAX_BUILDER_ROUNDS {
-            return Err(PlanError::TooManyRounds);
-        }
-
         let funder = self.funder.ok_or(PlanError::NoFunder)?;
-        let signing = state_signing_accounts(&mut self.recipe, chain, &self.extra_accounts, &[])?;
-        let call = self.recipe.builder_call(chain, &self.extra_accounts)?;
-        let staged = Simulation::staged(&call, &signing, &[], funder.address(), self.scratch)?;
+        let staged = self.rounds.stage(&mut self.recipe, chain, &[], &[], funder.address(), self.scratch)?;
         let simulation = Simulation { state: funder.state(), ..staged };
 
-        self.builder_simulations = self.builder_simulations.saturating_add(1);
         self.state = ReadState::AwaitingBuilder(simulation.staged_call()?);
 
         Ok(ReadStep::Simulate(simulation))

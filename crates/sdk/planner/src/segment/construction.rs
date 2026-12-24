@@ -8,11 +8,11 @@ use crate::nested::{self, NestedCall};
 use crate::plan::{builder_program, Built};
 use crate::remote::{self, RemoteAnswer, RemoteBody};
 use crate::shielded::{self};
-use crate::simulation::{state_signing_accounts, BuilderAnswer, BuilderResult, StagedCall};
+use crate::simulation::{BuilderRounds, StagedCall};
 use crate::stated_execute::{StatedExecutePlanner, StatedExecuteStep};
 use crate::{Digests, IntentDocuments, PlanError, Simulation, SimulationResult};
 
-use super::{Earlier, SegmentForm, SegmentPlace, SegmentPlanner, SegmentStep, State, MAX_BUILDER_ROUNDS};
+use super::{Earlier, SegmentForm, SegmentPlace, SegmentPlanner, SegmentStep, State};
 
 /// What a segment would fetch now: whether its recipe resolves without more accounts, and the
 /// accounts that it names and the chain does not hold.
@@ -70,8 +70,7 @@ impl<'a> SegmentPlanner<'a> {
             labels: place.labels,
             display_names: place.display_names,
             delivery: place.delivery,
-            extra_accounts: Vec::new(),
-            builder_simulations: 0,
+            rounds: BuilderRounds::default(),
             nested: documents.nested.iter().map(|data| NestedCall::stored(data)).collect(),
             state: match chained.is_empty() {
                 true => State::Resolving,
@@ -236,19 +235,18 @@ impl<'a> SegmentPlanner<'a> {
     }
 
     pub(super) fn simulate_builder<C: Chain>(&mut self, earlier: &Earlier<'_, C>) -> Result<SegmentStep, PlanError> {
-        if self.builder_simulations == MAX_BUILDER_ROUNDS {
-            return Err(PlanError::TooManyRounds);
-        }
-
         let nested_call = nested::as_borsh(&self.nested)?;
-        let signing = state_signing_accounts(&mut self.recipe, earlier.chain, &self.extra_accounts, &nested_call)?;
-        let call = self.recipe.nesting_builder_call(earlier.chain, &self.extra_accounts, &nested_call)?;
-        let simulation = Simulation {
-            state: earlier.state.to_vec(),
-            ..Simulation::staged(&call, &signing, earlier.instructions, *self.recipe.payers().fee, self.scratch)?
-        };
+        let fee = *self.recipe.payers().fee;
+        let staged = self.rounds.stage(
+            &mut self.recipe,
+            earlier.chain,
+            &nested_call,
+            earlier.instructions,
+            fee,
+            self.scratch,
+        )?;
+        let simulation = Simulation { state: earlier.state.to_vec(), ..staged };
 
-        self.builder_simulations = self.builder_simulations.saturating_add(1);
         self.state = State::AwaitingBuilder(simulation.staged_call()?);
 
         Ok(SegmentStep::Simulate(simulation))
@@ -275,15 +273,10 @@ impl<'a> SegmentPlanner<'a> {
     }
 
     pub(super) fn builder_result(&mut self, call: StagedCall, result: SimulationResult) -> Result<(), PlanError> {
-        match BuilderAnswer::read(call, result)?.result()? {
-            BuilderResult::Built(built) => {
-                self.state = State::Built(Box::new(Built::from_staged(&self.recipe, built)?));
-            }
-            BuilderResult::MoreAccounts(addresses) => {
-                self.extra_accounts.extend_from_slice(addresses);
-                self.state = State::Building;
-            }
-        }
+        self.state = match self.rounds.answer(call, result)? {
+            Some(built) => State::Built(Box::new(Built::from_staged(&self.recipe, built)?)),
+            None => State::Building,
+        };
 
         Ok(())
     }

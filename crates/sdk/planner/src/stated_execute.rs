@@ -15,8 +15,8 @@ use crate::execute::{BundleTerms, ResultTopUp, StepInputs};
 use crate::nested::{absent, NestedCall};
 use crate::plan::Built;
 use crate::registry::{intent_versions, read_version};
-use crate::segment::{Earlier, MAX_BUILDER_ROUNDS};
-use crate::simulation::{state_signing_accounts, BuilderAnswer, BuilderResult, StagedBuild, StagedCall};
+use crate::segment::Earlier;
+use crate::simulation::{BuilderRounds, StagedBuild, StagedCall};
 use crate::{Delivery, PlanError, Simulation, SimulationResult};
 
 pub(crate) enum StatedExecuteStep {
@@ -33,8 +33,7 @@ pub(crate) struct StatedExecutePlanner {
     /// The program that signs for the stored `execute`, and so calls it.
     runner: Option<Address>,
     terms: StoredTerms,
-    extra_accounts: Vec<Address>,
-    builder_simulations: usize,
+    rounds: BuilderRounds,
     build: Build,
 }
 
@@ -89,8 +88,7 @@ impl StatedExecutePlanner {
             vault: *recipe.stated_payer()?.ok_or(PlanError::StatedRecipe)?,
             runner: recipe.stated_signer_program()?.copied(),
             terms: StoredTerms::of(recipe)?,
-            extra_accounts: Vec::new(),
-            builder_simulations: 0,
+            rounds: BuilderRounds::default(),
             build: Build::Resolving,
         }))
     }
@@ -156,9 +154,8 @@ impl StatedExecutePlanner {
             return Err(PlanError::OutOfOrder);
         };
 
-        match BuilderAnswer::read(call, result)?.result()? {
-            BuilderResult::Built(built) => self.build = Build::Staged(built),
-            BuilderResult::MoreAccounts(addresses) => self.extra_accounts.extend_from_slice(addresses),
+        if let Some(built) = self.rounds.answer(call, result)? {
+            self.build = Build::Staged(built);
         }
 
         Ok(())
@@ -171,18 +168,9 @@ impl StatedExecutePlanner {
         funder: Address,
         scratch: Address,
     ) -> Result<StatedExecuteStep, PlanError> {
-        if self.builder_simulations == MAX_BUILDER_ROUNDS {
-            return Err(PlanError::TooManyRounds);
-        }
+        let staged = self.rounds.stage(recipe, earlier.chain, &[], earlier.instructions, funder, scratch)?;
+        let simulation = Simulation { state: earlier.state.to_vec(), ..staged };
 
-        let signing = state_signing_accounts(recipe, earlier.chain, &self.extra_accounts, &[])?;
-        let call = recipe.builder_call(earlier.chain, &self.extra_accounts)?;
-        let simulation = Simulation {
-            state: earlier.state.to_vec(),
-            ..Simulation::staged(&call, &signing, earlier.instructions, funder, scratch)?
-        };
-
-        self.builder_simulations = self.builder_simulations.saturating_add(1);
         self.build = Build::AwaitingBuilder(simulation.staged_call()?);
 
         Ok(StatedExecuteStep::Simulate(simulation))
@@ -211,7 +199,7 @@ impl StatedExecutePlanner {
             intent: &self.intent,
             chained: &[],
             built,
-            extra_accounts: &self.extra_accounts,
+            extra_accounts: &self.rounds.extra_accounts,
             rent_cap: self.terms.rent_cap,
             nested: &[],
             program_data,
