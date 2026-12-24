@@ -1,4 +1,4 @@
-use super::token_data::InvalidTokenData;
+use intents_spec::chain::token::InvalidTokenData;
 
 crate::refusals! {
     /// A precondition of the transfer that does not hold. Each one is a transfer that Token-2022

@@ -8,13 +8,12 @@ use core::ops::Range;
 
 use alloc::vec::Vec;
 
-use intents_engine::token::{CLOSE_AUTHORITY_TAG, DELEGATE_TAG, OWNER};
+use intents_engine::token::{DelegationState, TokenAccount};
 use intents_engine::DeclaredKind;
 use intents_spec::Address;
 
 use crate::guards::GuardedAccount;
 use crate::kinds::{authorities, key_at, AccountState};
-use crate::lamports::IS_NATIVE_TAG;
 use crate::GuardError;
 
 /// The byte ranges of `account` that keep their value because an authority there names an owner in
@@ -63,17 +62,9 @@ pub(crate) fn movers(
 
     let keys = match state {
         AccountState::Token { .. } => {
-            let set = |tag: Range<usize>| data.get(tag).is_some_and(|tag| tag != [0; 4]);
-            let native = set(IS_NATIVE_TAG);
-            let keys = [
-                Some(OWNER.start),
-                (native && set(DELEGATE_TAG)).then_some(DELEGATE_TAG.end),
-                set(CLOSE_AUTHORITY_TAG).then_some(CLOSE_AUTHORITY_TAG.end),
-            ];
+            let token = account.token().ok_or(GuardError::Violated)?;
 
-            let key = |at: usize| key_at(data, offset(at)?).ok_or(GuardError::Violated);
-
-            keys.into_iter().flatten().map(key).collect::<Result<_, _>>()?
+            token_keys(token, token.is_native())?
         }
         AccountState::Declared => declared_keys(account, kinds)?.into_iter().map(|declared| declared.key).collect(),
         AccountState::Nonce
@@ -112,9 +103,9 @@ pub fn controlled_by(
 ) -> Result<bool, GuardError> {
     let declared = kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
     let state = AccountState::of(account, declared);
-    let token_keys = match matches!(state, AccountState::Token { .. }) {
-        true => token_authorities(account.data),
-        false => Vec::new(),
+    let token_keys = match account.token().filter(|_| matches!(state, AccountState::Token { .. })) {
+        Some(token) => token_keys(token, true)?,
+        None => Vec::new(),
     };
 
     Ok(token_keys.iter().any(|key| owners.contains(key))
@@ -122,16 +113,17 @@ pub fn controlled_by(
         || !declared_ranges(account, kinds, owners)?.is_empty())
 }
 
-/// A token account's owner, and its delegate and close authority when their tags are set.
-fn token_authorities(data: &[u8]) -> Vec<Address> {
-    let set = |tag: Range<usize>| data.get(tag).is_some_and(|tag| tag != [0; 4]);
-    let keys = [
-        Some(OWNER.start),
-        set(DELEGATE_TAG).then_some(DELEGATE_TAG.end),
-        set(CLOSE_AUTHORITY_TAG).then_some(CLOSE_AUTHORITY_TAG.end),
-    ];
+/// A token account's owner, its close authority when it has one, and its delegate when it has one
+/// and `with_delegate` holds.
+fn token_keys(token: TokenAccount<'_>, with_delegate: bool) -> Result<Vec<Address>, GuardError> {
+    let owner = token.identity().ok_or(GuardError::Violated)?.authority;
+    let delegate = match token.delegation().ok_or(GuardError::Violated)? {
+        DelegationState::Some(delegation) => with_delegate.then_some(delegation.delegate),
+        DelegationState::None => None,
+    };
+    let close_authority = token.close_authority().ok_or(GuardError::Violated)?;
 
-    keys.into_iter().flatten().filter_map(|at| u16::try_from(at).ok().and_then(|at| key_at(data, at))).collect()
+    Ok([Some(owner), delegate, close_authority].into_iter().flatten().collect())
 }
 
 /// A set key of a declared kind. `kept` is its tag and its bytes.
@@ -155,10 +147,6 @@ fn declared_keys(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Re
 
         Ok(keys)
     })
-}
-
-fn offset(at: usize) -> Result<u16, GuardError> {
-    u16::try_from(at).map_err(|_| GuardError::Overflow)
 }
 
 /// Whether each declared authority of `before` that names an owner in `owners` holds in `after`,

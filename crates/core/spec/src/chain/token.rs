@@ -44,6 +44,47 @@ pub const DELEGATED_AMOUNT: Range<usize> = 121..129;
 pub const CLOSE_AUTHORITY: Range<usize> = 129..165;
 /// The tag of the close authority's `COption`, which is zero for none.
 pub const CLOSE_AUTHORITY_TAG: Range<usize> = 129..133;
+pub const STATE: usize = 108;
+/// The tag of the `COption` of a native account's rent-exempt reserve.
+pub const IS_NATIVE_TAG: Range<usize> = 109..113;
+
+/// The mint authority's `COption`: a 4-byte tag, then the address.
+pub const MINT_AUTHORITY: Range<usize> = 0..36;
+pub const SUPPLY: Range<usize> = 36..44;
+pub const DECIMALS_OFFSET: usize = 44;
+pub const MINT_INITIALIZED: usize = 45;
+
+/// Token-2022's `ExtensionType` numbers.
+pub mod extension {
+    pub const TRANSFER_FEE_CONFIG: u16 = 1;
+    pub const TRANSFER_FEE_AMOUNT: u16 = 2;
+    pub const MINT_CLOSE_AUTHORITY: u16 = 3;
+    pub const CONFIDENTIAL_TRANSFER_MINT: u16 = 4;
+    pub const CONFIDENTIAL_TRANSFER_ACCOUNT: u16 = 5;
+    pub const DEFAULT_ACCOUNT_STATE: u16 = 6;
+    pub const IMMUTABLE_OWNER: u16 = 7;
+    pub const MEMO_TRANSFER: u16 = 8;
+    pub const NON_TRANSFERABLE: u16 = 9;
+    pub const INTEREST_BEARING_CONFIG: u16 = 10;
+    pub const CPI_GUARD: u16 = 11;
+    pub const PERMANENT_DELEGATE: u16 = 12;
+    pub const NON_TRANSFERABLE_ACCOUNT: u16 = 13;
+    pub const TRANSFER_HOOK: u16 = 14;
+    pub const TRANSFER_HOOK_ACCOUNT: u16 = 15;
+    pub const CONFIDENTIAL_TRANSFER_FEE_CONFIG: u16 = 16;
+    pub const CONFIDENTIAL_TRANSFER_FEE_AMOUNT: u16 = 17;
+    pub const METADATA_POINTER: u16 = 18;
+    pub const TOKEN_METADATA: u16 = 19;
+    pub const GROUP_POINTER: u16 = 20;
+    pub const TOKEN_GROUP: u16 = 21;
+    pub const GROUP_MEMBER_POINTER: u16 = 22;
+    pub const TOKEN_GROUP_MEMBER: u16 = 23;
+    pub const CONFIDENTIAL_MINT_BURN: u16 = 24;
+    pub const SCALED_UI_AMOUNT: u16 = 25;
+    pub const PAUSABLE: u16 = 26;
+    pub const PAUSABLE_ACCOUNT: u16 = 27;
+    pub const PERMISSIONED_BURN: u16 = 28;
+}
 
 /// The program that owns a token account.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +155,14 @@ impl DelegationState {
     }
 }
 
+/// The state byte of a token account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TokenAccountState {
+    Uninitialized,
+    Initialized,
+    Frozen,
+}
+
 /// The fields of a token account, read from its original data.
 #[derive(Clone, Copy)]
 pub struct TokenAccount<'a> {
@@ -139,7 +188,7 @@ impl<'a> TokenAccount<'a> {
     pub fn delegation(self) -> Option<DelegationState> {
         let allowance = self.integer(DELEGATED_AMOUNT)?;
 
-        match self.optional_key(DELEGATE)? {
+        match optional_key(self.data, DELEGATE)? {
             Some(delegate) => Some(DelegationState::Some(Delegation { delegate, allowance })),
             None if allowance == 0 => Some(DelegationState::None),
             None => None,
@@ -147,25 +196,78 @@ impl<'a> TokenAccount<'a> {
     }
 
     pub fn close_authority(self) -> Option<Option<Address>> {
-        self.optional_key(CLOSE_AUTHORITY)
+        optional_key(self.data, CLOSE_AUTHORITY)
+    }
+
+    pub fn state(self) -> Option<TokenAccountState> {
+        match self.data.get(STATE)? {
+            0 => Some(TokenAccountState::Uninitialized),
+            1 => Some(TokenAccountState::Initialized),
+            2 => Some(TokenAccountState::Frozen),
+            _ => None,
+        }
+    }
+
+    /// A wrapped SOL account, which holds a rent-exempt reserve.
+    pub fn is_native(self) -> bool {
+        self.data.get(IS_NATIVE_TAG).is_some_and(|tag| tag != [0; 4])
+    }
+
+    /// The extensions of a Token-2022 account. An account of the base length holds none.
+    pub fn extensions(self) -> Extensions<'a> {
+        Extensions::of(self.data).unwrap_or(Extensions::NONE)
     }
 
     fn key(self, field: Range<usize>) -> Option<Address> {
         self.data.get(field)?.try_into().ok().map(Address)
     }
 
-    fn optional_key(self, field: Range<usize>) -> Option<Option<Address>> {
-        let (tag, key) = self.data.get(field)?.split_first_chunk::<4>()?;
-
-        match tag {
-            [0, 0, 0, 0] => Some(None),
-            [1, 0, 0, 0] => Some(Some(Address(key.try_into().ok()?))),
-            _ => None,
-        }
-    }
-
     fn integer(self, field: Range<usize>) -> Option<u64> {
         self.data.get(field)?.try_into().ok().map(u64::from_le_bytes)
+    }
+}
+
+/// A mint of either token program, read in place.
+#[derive(Clone, Copy)]
+pub struct Mint<'a> {
+    data: &'a [u8],
+}
+
+impl<'a> Mint<'a> {
+    pub fn parse(owner: &Address, data: &'a [u8]) -> Option<Self> {
+        is_mint(owner, data).then_some(Self { data })
+    }
+
+    pub fn is_initialized(self) -> bool {
+        self.data.get(MINT_INITIALIZED) == Some(&1)
+    }
+
+    pub fn mint_authority(self) -> Option<Option<Address>> {
+        optional_key(self.data, MINT_AUTHORITY)
+    }
+
+    pub fn supply(self) -> Option<u64> {
+        self.data.get(SUPPLY)?.try_into().ok().map(u64::from_le_bytes)
+    }
+
+    pub fn decimals(self) -> Option<u8> {
+        self.data.get(DECIMALS_OFFSET).copied()
+    }
+
+    /// The extensions of a Token-2022 mint. A mint of the base length holds none.
+    pub fn extensions(self) -> Extensions<'a> {
+        Extensions::of(self.data).unwrap_or(Extensions::NONE)
+    }
+}
+
+/// A `COption` key: a 4-byte tag, then the address.
+fn optional_key(data: &[u8], field: Range<usize>) -> Option<Option<Address>> {
+    let (tag, key) = data.get(field)?.split_first_chunk::<4>()?;
+
+    match tag {
+        [0, 0, 0, 0] => Some(None),
+        [1, 0, 0, 0] => Some(Some(Address(key.try_into().ok()?))),
+        _ => None,
     }
 }
 
@@ -197,34 +299,34 @@ pub fn is_blank_token_account(owner: &Address, data: &[u8]) -> bool {
 /// Token-2022's `ExtensionType` numbers, by the camelCase name that a definition writes.
 #[cfg(not(target_os = "solana"))]
 pub const EXTENSION_TYPES: [(&str, u16); 28] = [
-    ("transferFeeConfig", 1),
-    ("transferFeeAmount", 2),
-    ("mintCloseAuthority", 3),
-    ("confidentialTransferMint", 4),
-    ("confidentialTransferAccount", 5),
-    ("defaultAccountState", 6),
-    ("immutableOwner", 7),
-    ("memoTransfer", 8),
-    ("nonTransferable", 9),
-    ("interestBearingConfig", 10),
-    ("cpiGuard", 11),
-    ("permanentDelegate", 12),
-    ("nonTransferableAccount", 13),
-    ("transferHook", 14),
-    ("transferHookAccount", 15),
-    ("confidentialTransferFeeConfig", 16),
-    ("confidentialTransferFeeAmount", 17),
-    ("metadataPointer", 18),
-    ("tokenMetadata", 19),
-    ("groupPointer", 20),
-    ("tokenGroup", 21),
-    ("groupMemberPointer", 22),
-    ("tokenGroupMember", 23),
-    ("confidentialMintBurn", 24),
-    ("scaledUiAmount", 25),
-    ("pausable", 26),
-    ("pausableAccount", 27),
-    ("permissionedBurn", 28),
+    ("transferFeeConfig", extension::TRANSFER_FEE_CONFIG),
+    ("transferFeeAmount", extension::TRANSFER_FEE_AMOUNT),
+    ("mintCloseAuthority", extension::MINT_CLOSE_AUTHORITY),
+    ("confidentialTransferMint", extension::CONFIDENTIAL_TRANSFER_MINT),
+    ("confidentialTransferAccount", extension::CONFIDENTIAL_TRANSFER_ACCOUNT),
+    ("defaultAccountState", extension::DEFAULT_ACCOUNT_STATE),
+    ("immutableOwner", extension::IMMUTABLE_OWNER),
+    ("memoTransfer", extension::MEMO_TRANSFER),
+    ("nonTransferable", extension::NON_TRANSFERABLE),
+    ("interestBearingConfig", extension::INTEREST_BEARING_CONFIG),
+    ("cpiGuard", extension::CPI_GUARD),
+    ("permanentDelegate", extension::PERMANENT_DELEGATE),
+    ("nonTransferableAccount", extension::NON_TRANSFERABLE_ACCOUNT),
+    ("transferHook", extension::TRANSFER_HOOK),
+    ("transferHookAccount", extension::TRANSFER_HOOK_ACCOUNT),
+    ("confidentialTransferFeeConfig", extension::CONFIDENTIAL_TRANSFER_FEE_CONFIG),
+    ("confidentialTransferFeeAmount", extension::CONFIDENTIAL_TRANSFER_FEE_AMOUNT),
+    ("metadataPointer", extension::METADATA_POINTER),
+    ("tokenMetadata", extension::TOKEN_METADATA),
+    ("groupPointer", extension::GROUP_POINTER),
+    ("tokenGroup", extension::TOKEN_GROUP),
+    ("groupMemberPointer", extension::GROUP_MEMBER_POINTER),
+    ("tokenGroupMember", extension::TOKEN_GROUP_MEMBER),
+    ("confidentialMintBurn", extension::CONFIDENTIAL_MINT_BURN),
+    ("scaledUiAmount", extension::SCALED_UI_AMOUNT),
+    ("pausable", extension::PAUSABLE),
+    ("pausableAccount", extension::PAUSABLE_ACCOUNT),
+    ("permissionedBurn", extension::PERMISSIONED_BURN),
 ];
 
 const TLV_OFFSET: usize = TOKEN_ACCOUNT_LEN + 1;
@@ -243,64 +345,86 @@ pub fn holds_extension(owner: &Address, data: &[u8], extension: u16) -> Option<b
 
     extension_account_type(owner, data)?;
 
-    for entry in Extensions::of(data)? {
-        if entry.ok()?.kind == extension {
-            return Some(true);
-        }
-    }
-
-    Some(false)
+    Extensions::of(data)?.find(extension).ok().map(|value| value.is_some())
 }
 
-/// One type-length-value entry of a Token-2022 account's extensions.
+/// One type-length-value entry of a Token-2022 account's extensions. `offset` is where `value`
+/// starts in the account data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Extension<'a> {
     pub kind: u16,
     pub value: &'a [u8],
+    pub offset: usize,
 }
 
-/// A TLV entry whose length runs past the end of the data.
+/// Token data that Token-2022 does not write: an entry with a type and no length, or a length that
+/// runs past the end of the data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Overrun;
+pub struct InvalidTokenData;
 
 /// The TLV entries of a Token-2022 mint or token account, after its account type byte. The walk
-/// ends at an entry of type zero, or where fewer bytes than a header remain. [`Extensions::rest`]
-/// then holds the bytes from that point. An entry that overruns the data ends the walk.
+/// ends at an entry of type zero, or where fewer bytes than a type remain, as Token-2022's own walk
+/// does. [`Extensions::rest`] then holds the bytes from that point. A malformed entry ends the walk
+/// with one error.
 #[derive(Clone, Copy, Debug)]
 pub struct Extensions<'a> {
     rest: &'a [u8],
+    at: usize,
 }
 
 impl<'a> Extensions<'a> {
+    const NONE: Self = Self { rest: &[], at: TLV_OFFSET };
+
     /// The entries of `data`, or `None` when it holds no account type byte.
     pub fn of(data: &'a [u8]) -> Option<Self> {
-        data.get(TLV_OFFSET..).map(|rest| Self { rest })
+        data.get(TLV_OFFSET..).map(|rest| Self { rest, at: TLV_OFFSET })
     }
 
     pub fn rest(&self) -> &'a [u8] {
         self.rest
     }
+
+    /// The value of the first entry of `kind`.
+    pub fn find(self, kind: u16) -> Result<Option<&'a [u8]>, InvalidTokenData> {
+        for entry in self {
+            let entry = entry?;
+            if entry.kind == kind {
+                return Ok(Some(entry.value));
+            }
+        }
+
+        Ok(None)
+    }
+
+    fn malformed(&mut self) -> Option<Result<Extension<'a>, InvalidTokenData>> {
+        self.rest = &[];
+
+        Some(Err(InvalidTokenData))
+    }
 }
 
 impl<'a> Iterator for Extensions<'a> {
-    type Item = Result<Extension<'a>, Overrun>;
+    type Item = Result<Extension<'a>, InvalidTokenData>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let ([kind_low, kind_high, len_low, len_high], after) = self.rest.split_first_chunk::<TLV_HEADER_LEN>()?;
-        let kind = u16::from_le_bytes([*kind_low, *kind_high]);
+        let (kind, after_kind) = self.rest.split_first_chunk::<2>()?;
+        let kind = u16::from_le_bytes(*kind);
 
         if kind == 0 {
             return None;
         }
 
-        let Some((value, rest)) = after.split_at_checked(usize::from(u16::from_le_bytes([*len_low, *len_high]))) else {
-            self.rest = &[];
-            return Some(Err(Overrun));
+        let Some((len, after)) = after_kind.split_first_chunk::<2>() else { return self.malformed() };
+        let Some((value, rest)) = after.split_at_checked(usize::from(u16::from_le_bytes(*len))) else {
+            return self.malformed();
         };
+        let Some(offset) = self.at.checked_add(TLV_HEADER_LEN) else { return self.malformed() };
+        let Some(next) = offset.checked_add(value.len()) else { return self.malformed() };
 
         self.rest = rest;
+        self.at = next;
 
-        Some(Ok(Extension { kind, value }))
+        Some(Ok(Extension { kind, value, offset }))
     }
 }
 
@@ -363,11 +487,12 @@ mod tests {
 
     #[test]
     fn the_extensions_end_at_a_zero_type_and_stop_at_an_overrun() {
+        let first = Extension { kind: 18, value: &[7; 2], offset: TLV_OFFSET + TLV_HEADER_LEN };
         let mut padded = mint_with(&[(18, &[7; 2])]);
         padded.extend([0, 0, 5]);
         let mut entries = Extensions::of(&padded).unwrap();
 
-        assert_eq!(entries.next(), Some(Ok(Extension { kind: 18, value: &[7; 2] })));
+        assert_eq!(entries.next(), Some(Ok(first)));
         assert_eq!(entries.next(), None);
         assert_eq!(entries.rest(), [0, 0, 5]);
 
@@ -375,7 +500,78 @@ mod tests {
         overrun.truncate(overrun.len() - 1);
         let walked: std::vec::Vec<_> = Extensions::of(&overrun).unwrap().collect();
 
-        assert_eq!(walked, [Ok(Extension { kind: 18, value: &[7; 2] }), Err(Overrun)]);
+        assert_eq!(walked, [Ok(first), Err(InvalidTokenData)]);
+    }
+
+    /// Token-2022 refuses a type with no length after it, and ends its walk where fewer bytes than
+    /// a type remain.
+    #[test]
+    fn a_type_without_a_length_is_malformed_as_token_2022_reads_it() {
+        let mut typed = mint_with(&[(18, &[7; 2])]);
+        typed.extend([3, 0, 1]);
+        let walked: std::vec::Vec<_> = Extensions::of(&typed).unwrap().collect();
+        assert_eq!(walked.last(), Some(&Err(InvalidTokenData)));
+
+        let mut one_byte = mint_with(&[(18, &[7; 2])]);
+        one_byte.push(3);
+        assert_eq!(Extensions::of(&one_byte).unwrap().count(), 1);
+        assert_eq!(Extensions::of(&one_byte).unwrap().find(3), Ok(None));
+    }
+
+    #[test]
+    fn reads_the_extensions_of_a_mint_in_order() {
+        let mint = mint_with(&[(extension::NON_TRANSFERABLE, &[]), (extension::PAUSABLE, &[7, 1])]);
+        let mint = Mint::parse(&TOKEN_2022_PROGRAM, &mint).unwrap();
+        let kinds: std::vec::Vec<u16> = mint.extensions().map(|entry| entry.unwrap().kind).collect();
+
+        assert_eq!(kinds, [extension::NON_TRANSFERABLE, extension::PAUSABLE]);
+        assert_eq!(mint.extensions().find(extension::PAUSABLE), Ok(Some(&[7, 1][..])));
+        assert_eq!(mint.extensions().find(extension::TRANSFER_HOOK), Ok(None));
+    }
+
+    #[test]
+    fn an_uninitialized_type_ends_the_entries_and_a_value_past_the_data_is_one_error() {
+        let mut ended = mint_with(&[]);
+        ended.extend([0, 0, 9, 9, 26, 0]);
+        assert_eq!(Extensions::of(&ended).unwrap().count(), 0);
+
+        let mut overrun = mint_with(&[]);
+        overrun.extend([26, 0, 9, 0, 1]);
+        let entries: std::vec::Vec<_> = Extensions::of(&overrun).unwrap().collect();
+        assert_eq!(entries, [Err(InvalidTokenData)]);
+    }
+
+    #[test]
+    fn a_mint_with_the_wrong_account_type_is_not_a_mint() {
+        let mut data = mint_with(&[(extension::PAUSABLE, &[0; 33])]);
+        data[TOKEN_ACCOUNT_LEN] = ACCOUNT_TYPE_ACCOUNT;
+
+        assert!(Mint::parse(&TOKEN_2022_PROGRAM, &data).is_none());
+        assert!(TokenAccount::parse(&TOKEN_2022_PROGRAM, &data).is_some());
+    }
+
+    #[test]
+    fn a_mint_and_a_token_account_read_their_fields() {
+        let mut mint = std::vec![0; MINT_LEN];
+        mint[MINT_AUTHORITY][..4].copy_from_slice(&[1, 0, 0, 0]);
+        mint[4..36].copy_from_slice(&[5; 32]);
+        mint[SUPPLY].copy_from_slice(&7u64.to_le_bytes());
+        mint[DECIMALS_OFFSET] = 6;
+        mint[MINT_INITIALIZED] = 1;
+        let mint = Mint::parse(&TOKEN_PROGRAM, &mint).unwrap();
+
+        assert_eq!(mint.mint_authority(), Some(Some(Address([5; 32]))));
+        assert_eq!((mint.supply(), mint.decimals(), mint.is_initialized()), (Some(7), Some(6), true));
+        assert_eq!(mint.extensions().count(), 0);
+
+        let mut account = [0; TOKEN_ACCOUNT_LEN];
+        account[STATE] = 2;
+        account[IS_NATIVE_TAG].copy_from_slice(&[1, 0, 0, 0]);
+        let account = TokenAccount::parse(&TOKEN_2022_PROGRAM, &account).unwrap();
+
+        assert_eq!(account.state(), Some(TokenAccountState::Frozen));
+        assert!(account.is_native());
+        assert_eq!(account.extensions().count(), 0);
     }
 
     #[test]

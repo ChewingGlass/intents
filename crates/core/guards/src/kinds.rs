@@ -12,7 +12,9 @@ use core::ops::Range;
 
 use alloc::vec::Vec;
 
-use intents_engine::token::{is_blank_token_account, is_mint, is_token_account, ACCOUNT_TYPE_MINT};
+use intents_engine::token::{
+    is_blank_token_account, is_mint, is_token_account, Extensions, ACCOUNT_TYPE_MINT, TOKEN_ACCOUNT_LEN,
+};
 use intents_spec::Address;
 
 use crate::guards::GuardedAccount;
@@ -52,9 +54,6 @@ const VOTE_VERSIONS: [[u8; 4]; 3] = [[1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0]];
 /// The tag of a set `COption` key in an SPL mint, and of a set `Option` key.
 const COPTION_SOME: [u8; 4] = [1, 0, 0, 0];
 const OPTION_SOME: [u8; 1] = [1];
-/// A Token-2022 account type byte follows the base account, and the extension entries follow it.
-const ACCOUNT_TYPE_AT: usize = 165;
-const EXTENSIONS_AT: usize = 166;
 
 /// What an account is before the span. Every guarded account has exactly one state, so a new state
 /// breaks every site that must decide what it means.
@@ -204,35 +203,26 @@ fn extension_keys(extension: u16) -> &'static [(u16, u16, bool)] {
     }
 }
 
-/// The authorities of each extension of a Token-2022 mint.
+/// The authorities of each extension of a Token-2022 mint. Token-2022 writes no malformed entry,
+/// so one fails the guard.
 fn extension_authorities(data: &[u8]) -> Result<Vec<Authority>, GuardError> {
-    if data.get(ACCOUNT_TYPE_AT) != Some(&ACCOUNT_TYPE_MINT) {
+    if data.get(TOKEN_ACCOUNT_LEN) != Some(&ACCOUNT_TYPE_MINT) {
         return Ok(Vec::new());
     }
 
-    let mut authorities = Vec::new();
-    let mut at = EXTENSIONS_AT;
+    let entries = Extensions::of(data).ok_or(GuardError::Violated)?;
 
-    while let Some(&[type_low, type_high, len_low, len_high]) = data.get(at..).and_then(|rest| rest.first_chunk::<4>())
-    {
-        let value = at.checked_add(4).ok_or(GuardError::Overflow)?;
-        let extension = u16::from_le_bytes([type_low, type_high]);
-
-        if extension == 0 {
-            break;
-        }
-
-        for (key, kept, withdraws) in extension_keys(extension) {
-            let start = offset(value)?;
+    entries.map(|entry| entry.map_err(|_| GuardError::Violated)).try_fold(Vec::new(), |mut authorities, entry| {
+        let entry = entry?;
+        for (key, kept, withdraws) in extension_keys(entry.kind) {
+            let start = offset(entry.offset)?;
             let key = start.checked_add(*key).ok_or(GuardError::Overflow)?;
             let end = start.checked_add(*kept).ok_or(GuardError::Overflow)?;
             authorities.push(Authority { key, kept: start..end, set_tag: None, withdraws: *withdraws });
         }
 
-        at = value.checked_add(usize::from(u16::from_le_bytes([len_low, len_high]))).ok_or(GuardError::Overflow)?;
-    }
-
-    Ok(authorities)
+        Ok(authorities)
+    })
 }
 
 fn offset(at: usize) -> Result<u16, GuardError> {

@@ -20,6 +20,7 @@ no-log-ix-name = []
 [dependencies]
 anchor-lang.workspace = true
 intents-builder = { path = "../../../crates/core/builder", features = ["token2022"] }
+intents-spec.workspace = true
 
 # The tests create mints with the instructions of the interface crate. The Solana crates are the
 # versions that LiteSVM 0.18 uses.

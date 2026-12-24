@@ -7,7 +7,6 @@
 //!   what the mint's extensions require of any transfer.
 //! - [`hook_accounts`] resolves the extra accounts of a transfer hook over `MoreAccounts` rounds, for
 //!   a transfer that another program makes, such as a swap into a pool's vault.
-//! - [`token_data`] reads mints and token accounts with extensions in place.
 //!
 //! The module needs the `token2022` feature.
 
@@ -15,7 +14,6 @@ pub mod extra_metas;
 pub mod hook;
 pub mod preconditions;
 mod refusal;
-pub mod token_data;
 mod transfer;
 
 pub use hook::{hook_accounts, AccountBytes, HookTransfer, UncheckedDataAccount};

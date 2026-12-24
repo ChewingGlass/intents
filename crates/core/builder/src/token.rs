@@ -1,8 +1,7 @@
 //! The token instructions that builders add most, for SPL Token and Token-2022. Both programs use
 //! the same layout for these instructions and for the base of a mint and a token account.
 
-use intents_engine::token::{TokenAccount as TokenState, TokenIdentity, AMOUNT, MINT, OWNER};
-use intents_spec::values::mint::{mint_decimals, MintAccount};
+use intents_engine::token::{Mint as MintState, TokenAccount as TokenState, TokenIdentity, AMOUNT};
 use pinocchio::account::{AccountView, Ref};
 use pinocchio::address::Address;
 use pinocchio::error::ProgramError;
@@ -27,9 +26,6 @@ pub struct Mint {
     pub supply: u64,
 }
 
-/// The offset of the supply in a mint of either token program.
-const SUPPLY: usize = 36;
-
 impl Mint {
     /// `None` for an account that is not a mint of SPL Token or Token-2022.
     #[allow(clippy::disallowed_methods, reason = "this is the loader of a mint of either token program")]
@@ -37,12 +33,9 @@ impl Mint {
         // allow-account-check: either token program can own a mint
         let token_program = [TOKEN, TOKEN_2022].into_iter().find(|program| account.owned_by(program))?;
         let data = account.try_borrow().ok()?;
-        let owner = &spec_address(&token_program);
-        let decimals = mint_decimals(&spec_address(account.address()), Some(MintAccount { owner, data: &data }))?;
+        let mint = MintState::parse(&spec_address(&token_program), &data)?;
 
-        let supply = u64::from_le_bytes(*data.get(SUPPLY..)?.first_chunk::<8>()?);
-
-        Some(Self { token_program, decimals, supply })
+        Some(Self { token_program, decimals: mint.decimals()?, supply: mint.supply()? })
     }
 
     pub fn loaded(account: &Loaded<Self>) -> Result<Self, ProgramError> {
@@ -87,14 +80,6 @@ pub struct TokenAccount<'a> {
 }
 
 impl TokenAccount<'_> {
-    pub fn mint(&self) -> Option<&[u8]> {
-        self.data.get(MINT)
-    }
-
-    pub fn owner(&self) -> Option<&[u8]> {
-        self.data.get(OWNER)
-    }
-
     /// A token account of `token_program` that holds `mint` for `owner`.
     pub fn holds(&self, owner: &Address, mint: &Address, token_program: &Address) -> bool {
         self.identity.program.address() == spec_address(token_program)
