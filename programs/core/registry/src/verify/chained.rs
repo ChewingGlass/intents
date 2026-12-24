@@ -18,12 +18,13 @@ use intents_engine::Recipe;
 use intents_guards::{GuardedAccount, HoldingBefore};
 use intents_render::{printable, ChainedText};
 use intents_spec::wire::{IndexSet, Inputs, LandedOutputs};
-use intents_spec::{Address as SpecAddress, BaseType, Holding, Index, Intent, RecipeKind, ValueType};
+use intents_spec::{Address as SpecAddress, BaseType, Holding, Index, Intent, ValueType};
 
 use crate::error::RegistryError;
 use crate::instructions::StepArgs;
 use crate::intent_args::ChainedInput;
-use crate::verify::{recipe_kind, refused};
+use crate::verify::build::StepBuild;
+use crate::verify::refused;
 
 /// A landed output of a step of the bundle.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -202,8 +203,7 @@ impl<A> ChainedInputs<A> {
             return Ok(());
         }
 
-        let built = matches!(recipe_kind(recipe)?, RecipeKind::Static | RecipeKind::Program);
-        require!(built, RegistryError::ChainNotAllowed);
+        require!(StepBuild::of(recipe)?.rebuilt(), RegistryError::ChainNotAllowed);
 
         self.inputs.iter().try_for_each(|read| read.check_sink(recipe, outputs))
     }

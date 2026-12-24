@@ -13,16 +13,17 @@ use anchor_lang::prelude::*;
 use intents_engine::{Payers, Recipe, StoredCall};
 use intents_render::{intent_outputs, nested_intent_text, Name, NestedIntent};
 use intents_spec::invocation::nested_call::{NestedCalls, StoredExecute, NESTED_DOCUMENT_ACCOUNTS};
-use intents_spec::{Address as SpecAddress, RecipeKind, Runs};
+use intents_spec::{Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
 use crate::instructions::StepArgs;
 use crate::state::scope::ScopeAccount;
+use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
 use crate::verify::registry::StepVersions;
 use crate::verify::text::{not_rendered, publisher};
-use crate::verify::{recipe_kind, refused, scope};
+use crate::verify::{refused, scope};
 
 /// The accounts of a step after its own documents, split by what reads them.
 pub struct StepAccounts<'a> {
@@ -81,7 +82,7 @@ impl<'a> NestedCall<'a> {
         let recipe = approved.recipe();
 
         let runs = self.versions.runs()? == Runs::Execute && !recipe.interface().is_read();
-        let built = matches!(recipe_kind(recipe)?, RecipeKind::Static | RecipeKind::Program);
+        let built = StepBuild::of(recipe)?.rebuilt();
         require!(runs && built, RegistryError::WrongRecipeKind);
         refuse_nested(recipe, step.outputs)?;
 

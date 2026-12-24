@@ -9,6 +9,7 @@
 //! Each check loads a step's documents in [`registry`] through [`step`], checks the built
 //! instructions in [`span`], and checks a stored `execute` in [`nested`].
 
+mod build;
 mod chain;
 mod chained;
 mod check_direct;

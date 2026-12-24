@@ -90,7 +90,7 @@ fn check_pin(
 
 /// What the builder returned in executed mode: its instructions, the interface's outputs in borsh,
 /// and the builder's program.
-pub struct Built {
+pub struct BuilderResult {
     pub instructions: Vec<SpanInstruction<'static>>,
     pub outputs: Vec<u8>,
     pub builder: intents_spec::Address,
@@ -105,7 +105,7 @@ pub fn call<'a>(
     rent_payer: RentPayer<'a>,
     nested_calls: &[u8],
     program_data: &[AccountView],
-) -> Result<Built> {
+) -> Result<BuilderResult> {
     let recipe = resolved.recipe();
     let table_len = recipe.implementation().accounts().map_err(|error| refused(error.into()))?.len();
     let extra_accounts: Vec<intents_spec::Address> =
@@ -139,7 +139,7 @@ fn guarded_payers(resolved: &ResolvedRecipe<'_>) -> Vec<intents_spec::Address> {
 
 /// Each index of the build is a position in the builder call's `accounts`, or an inline address. A
 /// build names a guarded payer as a signer only through the rent payer's slot, the last account.
-fn listed(built: &BuiltV1<'_>, call: &BuilderCall<'_>, guarded: &[intents_spec::Address]) -> Result<Built> {
+fn listed(built: &BuiltV1<'_>, call: &BuilderCall<'_>, guarded: &[intents_spec::Address]) -> Result<BuilderResult> {
     let accounts = &call.accounts;
     let builder = spec_address(&call.program);
     let rent_payer_slot = accounts.len().checked_sub(1);
@@ -170,7 +170,7 @@ fn listed(built: &BuiltV1<'_>, call: &BuilderCall<'_>, guarded: &[intents_spec::
     };
     let instructions = built.instructions.map(instruction).collect::<Result<_>>()?;
 
-    Ok(Built { instructions, outputs: built.outputs.to_vec(), builder })
+    Ok(BuilderResult { instructions, outputs: built.outputs.to_vec(), builder })
 }
 
 /// `nested_calls` as a borsh `Vec<u8>`, or empty for a step with none.
@@ -254,7 +254,7 @@ impl<'a> BuilderCall<'a> {
         account: &AccountView,
         pointer: &[u8],
         guarded: &[intents_spec::Address],
-    ) -> Result<Built> {
+    ) -> Result<BuilderResult> {
         let pointer: &ResultPointerV1 =
             bytemuck::try_from_bytes(pointer).map_err(|_| RegistryError::WrongResultAccount)?;
 
@@ -274,7 +274,7 @@ impl<'a> BuilderCall<'a> {
         self.read(bytes, guarded)
     }
 
-    fn read(&self, bytes: &[u8], guarded: &[intents_spec::Address]) -> Result<Built> {
+    fn read(&self, bytes: &[u8], guarded: &[intents_spec::Address]) -> Result<BuilderResult> {
         let built = BuiltV1::parse(bytes).map_err(|_| RegistryError::BadBuilderResult)?;
 
         listed(&built, self, guarded)

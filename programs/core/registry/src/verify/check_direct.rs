@@ -13,16 +13,16 @@ use intents_engine::payers::SYSTEM_PROGRAM;
 use intents_engine::Recipe;
 use intents_guards::{controlled_by, Meta};
 use intents_render::RelayLine;
-use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind, Runs};
+use intents_spec::{AccountRole, Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
 use crate::instructions::{CheckDirectArgs, StepArgs};
 use crate::intent_args::LabelHints;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
+use crate::verify::build::{BuildSource, StepBuild};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
-use crate::verify::execute::BuildSource;
 use crate::verify::guards::guarded;
 use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::RentPayer;
@@ -31,7 +31,7 @@ use crate::verify::scope::Binding;
 use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_signer_inputs, step_accounts, LoadedStep};
 use crate::verify::text::{self, RenderedStep, StepPart};
-use crate::verify::{recipe_kind, refused, scope, PayerAddresses};
+use crate::verify::{refused, scope, PayerAddresses};
 
 /// The System program's `Transfer` instruction index, which starts its data.
 const TRANSFER: [u8; 4] = [2, 0, 0, 0];
@@ -195,19 +195,15 @@ impl DirectOp<'_> {
         source: &BuildSource<'_, '_>,
         resolved: &ResolvedRecipe<'_>,
     ) -> Result<Vec<SpanInstruction<'static>>> {
-        let built = match recipe_kind(resolved.recipe())? {
-            RecipeKind::Static => source.build_static(resolved.recipe())?,
-            RecipeKind::Program => {
+        let built = match StepBuild::of(resolved.recipe())? {
+            StepBuild::Static => source.build_static(resolved.recipe())?,
+            StepBuild::Program => {
                 require!(resolved.pin().is_some(), RegistryError::UnpinnedDirectBuilder);
 
                 let view = find(self.passed, &self.rent_payer).ok_or(RegistryError::WrongRecipeAccount)?;
                 source.call_builder(resolved, RentPayer { view: &view, result_account: None })?
             }
-            RecipeKind::Remote
-            | RecipeKind::Shielded
-            | RecipeKind::RemoteTransaction
-            | RecipeKind::Read
-            | RecipeKind::RemoteOutputs => return Err(RegistryError::WrongRecipeKind.into()),
+            StepBuild::Supplied | StepBuild::Unbuildable => return Err(RegistryError::WrongRecipeKind.into()),
         };
 
         Ok(built.instructions)

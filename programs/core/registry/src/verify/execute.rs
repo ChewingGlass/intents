@@ -18,28 +18,29 @@ use alloc::vec::Vec;
 use core::num::NonZeroU64;
 
 use anchor_lang::prelude::*;
-use intents_engine::{PresentSigner, Recipe, SignerKind};
+use intents_engine::{PresentSigner, SignerKind};
 use intents_guards::{guarded_addresses, Meta, Snapshot};
-use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind, Runs};
+use intents_spec::{AccountRole, Address as SpecAddress, Runs};
 use pinocchio::cpi::invoke_with_slice;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 
 use crate::error::RegistryError;
 use crate::instructions::{Execute, ExecuteArgs, StepArgs};
 use crate::state::spec_address;
+use crate::verify::build::{BuildSource, Built, StepBuild};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{
     ChainedInputs, ChainedMask, IncreaseOutput, Landed, StepOutput, UnmeasuredOutput, UnspentOutputs,
 };
+use crate::verify::check_unexpired;
 use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
 use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
 use crate::verify::nested::{self, NestedRules};
-use crate::verify::program_recipe::{self, RentPayer, ResultAccount};
+use crate::verify::program_recipe::{RentPayer, ResultAccount};
 use crate::verify::registry::ResolvedRecipe;
 use crate::verify::scope::{self, Binding};
 use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_new_accounts, LoadedStep, Lookup};
-use crate::verify::{check_unexpired, recipe_kind, refused, static_recipe};
 
 pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs<'_>) -> Result<()> {
     check_unexpired(args.expires_at)?;
@@ -252,15 +253,11 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
     links.chained_inputs.check_sinks(recipe, step.outputs)?;
 
     let source = BuildSource { chain: &chain, step, program_data: loaded.accounts.program_data };
-    let built = match recipe_kind(recipe)? {
-        RecipeKind::Static => source.build_static(recipe)?,
-        RecipeKind::Program => {
-            source.call_builder(&resolved, RentPayer { view: &lookup.rent_payer, result_account })?
-        }
-        RecipeKind::Remote | RecipeKind::Shielded => supplied(step, recipe, loaded.accounts.own)?,
-        RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => {
-            return Err(RegistryError::WrongRecipeKind.into());
-        }
+    let built = match StepBuild::of(recipe)? {
+        StepBuild::Static => source.build_static(recipe)?,
+        StepBuild::Program => source.call_builder(&resolved, RentPayer { view: &lookup.rent_payer, result_account })?,
+        StepBuild::Supplied => source.supplied(recipe, loaded.accounts.own)?,
+        StepBuild::Unbuildable => return Err(RegistryError::WrongRecipeKind.into()),
     };
     nested::check(recipe, step.outputs, &loaded.accounts.nested, NestedRules::Executed)?;
 
@@ -273,57 +270,6 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
         CheckedStep { resolved: &resolved, lookup, rent_cap, reserved: &reserved, read_outputs: &links.read_outputs };
 
     checked.prepare(&built, step.outputs)
-}
-
-/// What a step's build reads besides the recipe. `program_data` approves a builder's pin.
-pub(super) struct BuildSource<'s, 'a> {
-    pub chain: &'s PassedAccounts<'a>,
-    pub step: &'s StepArgs<'s>,
-    pub program_data: &'a [AccountView],
-}
-
-/// The built instructions, and the program that built them. The registry builds a static recipe.
-/// Nothing builds supplied instructions.
-pub(super) struct Built<'d> {
-    pub instructions: Vec<SpanInstruction<'d>>,
-    builder: Option<SpecAddress>,
-}
-
-impl BuildSource<'_, '_> {
-    pub fn build_static(&self, recipe: &Recipe<'_>) -> Result<Built<'static>> {
-        require!(self.step.supplied.is_empty(), RegistryError::WrongRecipeKind);
-        require!(static_recipe::outputs(recipe)? == self.step.outputs, RegistryError::WrongOutputs);
-
-        Ok(Built { instructions: static_recipe::build(recipe, self.chain)?, builder: Some(spec_address(&crate::ID)) })
-    }
-
-    pub fn call_builder(&self, resolved: &ResolvedRecipe<'_>, rent_payer: RentPayer<'_>) -> Result<Built<'static>> {
-        require!(self.step.supplied.is_empty(), RegistryError::WrongRecipeKind);
-
-        let nested_calls = self.step.nested_calls;
-        let built = program_recipe::call(resolved, self.chain, rent_payer, nested_calls, self.program_data)?;
-        require!(built.outputs == self.step.outputs, RegistryError::WrongOutputs);
-
-        Ok(Built { instructions: built.instructions, builder: Some(built.builder) })
-    }
-}
-
-/// An output is one address of 32 bytes.
-const OUTPUT_LEN: usize = 32;
-
-/// The instructions that the step supplies, whose accounts are positions in `own`. The step states
-/// every output, and each output that the implementation binds is the implementation's.
-fn supplied<'s>(step: &StepArgs<'s>, recipe: &Recipe<'_>, own: &[AccountView]) -> Result<Built<'s>> {
-    let instructions = span::from_indexed(step.supplied, own)?;
-    require!(!instructions.is_empty(), RegistryError::WrongInstruction);
-
-    let count = recipe.interface().outputs().map_err(|error| refused(error.into()))?.len();
-    let (outputs, rest) = step.outputs.as_chunks::<OUTPUT_LEN>();
-    require!(outputs.len() == count && rest.is_empty(), RegistryError::WrongOutputs);
-
-    recipe.check_bound_outputs(step.outputs).map_err(refused)?;
-
-    Ok(Built { instructions, builder: None })
 }
 
 /// The rules over a step's built instructions, then the snapshot of its guards.
@@ -340,7 +286,7 @@ impl CheckedStep<'_, '_> {
     #[inline(never)]
     fn prepare(&self, built: &Built<'_>, outputs: &[u8]) -> Result<PreparedStep> {
         let instructions = &built.instructions;
-        refuse_registry_instructions(built)?;
+        built.refuse_registry_instructions()?;
         refuse_reserved(instructions, self.reserved)?;
 
         let named = span::check(self.resolved, &RunningCalls::executed(instructions), &self.allowed_signers())?;
@@ -393,94 +339,10 @@ impl CheckedStep<'_, '_> {
     }
 }
 
-/// Only an approved static recipe or the registry's own builder emits a registry instruction, and
-/// only an administration call. So no build runs `execute` again or any other intent check.
-fn refuse_registry_instructions(built: &Built<'_>) -> Result<()> {
-    let registry = spec_address(&crate::ID);
-    let trusted = built.builder == Some(registry);
-    let refused = |instruction: &SpanInstruction<'_>| {
-        instruction.program == registry && !(trusted && is_administration(&instruction.data))
-    };
-    require!(!built.instructions.iter().any(refused), RegistryError::RegistryInstructionInSpan);
-
-    Ok(())
-}
-
-/// Whether `data` calls an administration instruction or changes a labels list. Those can be an
-/// intent's instructions, such as an approval that the registry builder builds.
-fn is_administration(data: &[u8]) -> bool {
-    use crate::instruction as registry;
-
-    const ADMINISTRATION: [&[u8]; 17] = [
-        registry::AddLabels::DISCRIMINATOR,
-        registry::RemoveLabels::DISCRIMINATOR,
-        registry::Approve::DISCRIMINATOR,
-        registry::Unapprove::DISCRIMINATOR,
-        registry::UpdateIndex::DISCRIMINATOR,
-        registry::UpdateApprovals::DISCRIMINATOR,
-        registry::Remove::DISCRIMINATOR,
-        registry::SetOrganizationAuthority::DISCRIMINATOR,
-        registry::Publish::DISCRIMINATOR,
-        registry::CreateOrganization::DISCRIMINATOR,
-        registry::SetConfig::DISCRIMINATOR,
-        registry::SetDefinitionPaused::DISCRIMINATOR,
-        registry::SetDefinitionPauseAuthority::DISCRIMINATOR,
-        registry::SetDefinitionPauseAdmin::DISCRIMINATOR,
-        registry::ScopeCreate::DISCRIMINATOR,
-        registry::UpdateScope::DISCRIMINATOR,
-        registry::ScopeCancelChange::DISCRIMINATOR,
-    ];
-
-    ADMINISTRATION.iter().any(|discriminator| data.starts_with(discriminator))
-}
-
 /// No built instruction names an executor PDA of the bundle or the step's result account.
 fn refuse_reserved(built: &[SpanInstruction<'_>], reserved: &[SpecAddress]) -> Result<()> {
     let names_reserved = built.iter().any(|instruction| reserved.iter().any(|address| instruction.names(address)));
     require!(!names_reserved, RegistryError::ReservedAccountInSpan);
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn registry_call(data: &'static [u8]) -> SpanInstruction<'static> {
-        SpanInstruction {
-            program: spec_address(&crate::ID),
-            accounts: Vec::new(),
-            data: alloc::borrow::Cow::Borrowed(data),
-        }
-    }
-
-    fn refuses(data: &'static [u8], builder: Option<SpecAddress>) -> bool {
-        let built = Built { instructions: alloc::vec![registry_call(data)], builder };
-
-        refuse_registry_instructions(&built).is_err()
-    }
-
-    /// Only a static recipe or the registry's own builder emits a registry instruction, and only an
-    /// administration call. So no build runs `execute` again.
-    #[test]
-    fn only_a_trusted_build_emits_an_administration_call() {
-        use crate::instruction as registry;
-
-        let registry_build = Some(spec_address(&crate::ID));
-        let other_builder = Some(SpecAddress([7; 32]));
-
-        assert!(!refuses(registry::Approve::DISCRIMINATOR, registry_build));
-        assert!(!refuses(registry::AddLabels::DISCRIMINATOR, registry_build));
-        assert!(refuses(registry::Approve::DISCRIMINATOR, other_builder));
-        assert!(refuses(registry::Approve::DISCRIMINATOR, None));
-
-        for data in [
-            registry::Execute::DISCRIMINATOR,
-            registry::BuildAdminV1::DISCRIMINATOR,
-            registry::CheckRenderV1::DISCRIMINATOR,
-            registry::CheckDirectV1::DISCRIMINATOR,
-        ] {
-            assert!(refuses(data, registry_build));
-        }
-    }
 }

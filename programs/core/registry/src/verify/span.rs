@@ -10,12 +10,13 @@ use intents_engine::{Recipe, ASSOCIATED_TOKEN_PROGRAM};
 use intents_guards::Meta;
 use intents_spec::builder::{IndexedInstruction, IndexedInstructions, PassedAccountIndex};
 use intents_spec::chain::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
-use intents_spec::{Address as SpecAddress, RecipeKind, SpecError};
+use intents_spec::{Address as SpecAddress, SpecError};
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
+use crate::verify::build::StepBuild;
+use crate::verify::refused;
 use crate::verify::registry::ResolvedRecipe;
-use crate::verify::{recipe_kind, refused};
 
 /// The programs that a build with no `invokesOnly` may call besides the implementation's address
 /// table.
@@ -140,7 +141,7 @@ fn check_programs(recipe: &Recipe<'_>, span: &[SpanInstruction<'_>]) -> Result<(
     let lists = listed.collect::<core::result::Result<Vec<_>, _>>().map_err(spec)?;
 
     let table = implementation.implementation_addresses().map_err(spec)?;
-    let rebuilt = matches!(recipe_kind(recipe)?, RecipeKind::Static | RecipeKind::Program);
+    let rebuilt = StepBuild::of(recipe)?.rebuilt();
     let allowed = |program: &SpecAddress| match lists.as_slice() {
         [] => rebuilt && (table.contains(program) || ALWAYS_ALLOWED.contains(program)),
         lists => lists.iter().all(|list| list.contains(program)),
