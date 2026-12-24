@@ -1,18 +1,25 @@
 import { VerifyError } from "#/error";
 
+/// The module's entry points, by the name of the export without its underscores.
+const ENTRIES = [
+  "verify",
+  "landed",
+  "signingReview",
+  "registryInterface",
+  "intentAmounts",
+  "programAddress",
+  "vectorRelay",
+  "vectorSignedMessage",
+  "vectorWallet",
+] as const;
+
+type Entry = (typeof ENTRIES)[number];
+
 interface Exports {
   memory: WebAssembly.Memory;
   input(len: number): number;
-  verify(): number;
-  landed(): number;
-  signingReview(): number;
-  registryInterface(): number;
-  intentAmounts(): number;
-  programAddress(): number;
-  vectorRelay(): number;
-  vectorSignedMessage(): number;
-  vectorWallet(): number;
   output(): number;
+  entries: ReadonlyMap<Entry, () => number>;
 }
 
 async function fetchModule(url: URL | string): Promise<ArrayBuffer> {
@@ -26,64 +33,30 @@ async function fetchModule(url: URL | string): Promise<ArrayBuffer> {
 }
 
 function exportsOf(instance: WebAssembly.Instance): Exports {
-  const {
-    memory,
-    input,
-    verify,
-    landed,
-    signing_review,
-    registry_interface,
-    intent_amounts,
-    program_address,
-    vector_relay,
-    vector_signed_message,
-    vector_wallet,
-    output,
-  } = instance.exports;
+  const { memory, input, output } = instance.exports;
+  const notVerifier = () => new VerifyError("noModule", "the module is not the intents verifier");
+  const entry = (name: Entry): [Entry, () => number] => {
+    const run = instance.exports[name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)];
+    if (typeof run !== "function") throw notVerifier();
+
+    return [name, () => Number(run())];
+  };
 
   if (
     !(memory instanceof WebAssembly.Memory) ||
     typeof input !== "function" ||
-    typeof verify !== "function" ||
-    typeof landed !== "function" ||
-    typeof signing_review !== "function" ||
-    typeof registry_interface !== "function" ||
-    typeof intent_amounts !== "function" ||
-    typeof program_address !== "function" ||
-    typeof vector_relay !== "function" ||
-    typeof vector_signed_message !== "function" ||
-    typeof vector_wallet !== "function" ||
     typeof output !== "function"
   ) {
-    throw new VerifyError("noModule", "the module is not the intents verifier");
+    throw notVerifier();
   }
 
   return {
     memory,
     input: (len) => Number(input(len)),
-    verify: () => Number(verify()),
-    landed: () => Number(landed()),
-    signingReview: () => Number(signing_review()),
-    registryInterface: () => Number(registry_interface()),
-    intentAmounts: () => Number(intent_amounts()),
-    programAddress: () => Number(program_address()),
-    vectorRelay: () => Number(vector_relay()),
-    vectorSignedMessage: () => Number(vector_signed_message()),
-    vectorWallet: () => Number(vector_wallet()),
     output: () => Number(output()),
+    entries: new Map(ENTRIES.map(entry)),
   };
 }
-
-type Entry =
-  | "verify"
-  | "landed"
-  | "signingReview"
-  | "registryInterface"
-  | "intentAmounts"
-  | "programAddress"
-  | "vectorRelay"
-  | "vectorSignedMessage"
-  | "vectorWallet";
 
 export class WasmModule {
   readonly #exports: Exports;
@@ -101,7 +74,8 @@ export class WasmModule {
   }
 
   call(input: Uint8Array, entry: Entry): unknown {
-    const run = this.#exports[entry];
+    const run = this.#exports.entries.get(entry);
+    if (run === undefined) throw new VerifyError("noModule", `the module has no ${entry}`);
     const inputAt = this.#exports.input(input.length) >>> 0;
     // An input allocation can replace the memory buffer.
     new Uint8Array(this.#exports.memory.buffer, inputAt, input.length).set(input);

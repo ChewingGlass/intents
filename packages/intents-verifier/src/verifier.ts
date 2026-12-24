@@ -1,4 +1,4 @@
-import { encodeInput } from "#/codec";
+import { base64Of, encodeInput } from "#/codec";
 import { VerifyError } from "#/error";
 import { type ProvenTransaction, provenTransaction } from "#/proven";
 import { ApprovedRelayTransaction } from "#/relay";
@@ -11,6 +11,7 @@ import {
   parseStep,
   parseVectorWallet,
 } from "#/responses";
+import { fetchRounds } from "#/rounds";
 import { getMultipleAccounts } from "#/rpc";
 import { ReviewedTransaction, type SigningReviewRequest } from "#/signing-review";
 import { SigningAccounts, type SigningRpc } from "#/signing-rpc";
@@ -86,8 +87,9 @@ export class Verifier {
   /// text, or an off-chain message of the text that names the owner. Any other bytes throw
   /// `signedMessage`, whose message names what the wallet signed.
   vectorSignedMessage(owner: string, text: string, signedMessage: Uint8Array): SignedVectorText {
-    const signed = btoa(String.fromCharCode(...signedMessage));
-    const input = new TextEncoder().encode(JSON.stringify({ owner, text, signedMessage: signed }));
+    const input = new TextEncoder().encode(
+      JSON.stringify({ owner, text, signedMessage: base64Of(signedMessage) })
+    );
 
     return parseSignedVectorText(this.#module.call(input, "vectorSignedMessage"));
   }
@@ -109,22 +111,18 @@ export class Verifier {
     rpc: string
   ): Promise<IntentAmountsRequest["inputs"]> {
     const request = new TextEncoder().encode(JSON.stringify({ intent, payer }));
-    const accounts = new Map<string, Account | null>();
 
-    for (let round = 0; round < MAX_ROUNDS; round += 1) {
-      const step = parseIntentAmounts(
-        this.#module.call(encodeInput(request, accounts, []), "intentAmounts")
-      );
-      if ("inputs" in step) return step.inputs;
-      if (step.fetch.length === 0) break;
-
-      const fetched = await getMultipleAccounts(rpc, step.fetch);
-      for (const [index, address] of step.fetch.entries()) {
-        accounts.set(address, fetched[index] ?? null);
-      }
-    }
-
-    throw new VerifyError("intentAmounts", "the intent amounts need more account reads");
+    return fetchRounds(
+      (accounts) => {
+        const step = parseIntentAmounts(
+          this.#module.call(encodeInput(request, accounts, []), "intentAmounts")
+        );
+        return "inputs" in step ? { answer: step.inputs } : step;
+      },
+      (addresses) => getMultipleAccounts(rpc, addresses),
+      MAX_ROUNDS,
+      () => new VerifyError("intentAmounts", "the intent amounts need more account reads")
+    );
   }
 
   /// What a landed transaction reports for each intent: `transaction` is RPC's `getTransaction`
@@ -139,7 +137,7 @@ export class Verifier {
   /// The program address of `seeds` under `program`, derived here rather than read from a service,
   /// so a page reads the account that the program uses.
   programAddress(program: string, seeds: readonly Uint8Array[]): string {
-    const encoded = seeds.map((seed) => btoa(String.fromCharCode(...seed)));
+    const encoded = seeds.map(base64Of);
     const input = new TextEncoder().encode(JSON.stringify({ program, seeds: encoded }));
 
     return parseProgramAddress(this.#module.call(input, "programAddress"));
@@ -148,8 +146,7 @@ export class Verifier {
   /// The identity that a Vector account stores. An account that Vector does not own, or that holds
   /// no opened wallet, throws a `VerifyError` named `vectorWallet`.
   vectorWallet({ data, ...account }: VectorAccountInput): VectorWalletIdentity {
-    const encoded = btoa(Array.from(data, (byte) => String.fromCharCode(byte)).join(""));
-    const input = new TextEncoder().encode(JSON.stringify({ ...account, data: encoded }));
+    const input = new TextEncoder().encode(JSON.stringify({ ...account, data: base64Of(data) }));
 
     return parseVectorWallet(this.#module.call(input, "vectorWallet"));
   }
@@ -173,7 +170,7 @@ export class Verifier {
           : {
               address: addresses[index],
               owner: account.owner,
-              data: btoa(Array.from(account.data, (byte) => String.fromCharCode(byte)).join("")),
+              data: base64Of(account.data),
             };
       return parseRegistryInterface(
         this.#module.call(
@@ -224,25 +221,19 @@ export class Verifier {
     intents: readonly Uint8Array[],
     book?: string
   ): Promise<VerifiedTransaction> {
-    const accounts = new Map<string, Account | null>();
-
-    for (let round = 0; round < MAX_ROUNDS; round += 1) {
-      const step = this.step(message, accounts, intents, book);
-
-      if ("verified" in step) return step.verified;
-
-      const fetched =
-        typeof rpc === "string"
-          ? await getMultipleAccounts(rpc, step.fetch)
-          : await rpc.read(step.fetch);
-      for (const [index, address] of step.fetch.entries()) {
-        accounts.set(address, fetched[index] ?? null);
-      }
-    }
-
-    throw new VerifyError(
-      "tooManyRounds",
-      `the verifier asked for accounts in more than ${MAX_ROUNDS} rounds`
+    return fetchRounds(
+      (accounts) => {
+        const step = this.step(message, accounts, intents, book);
+        return "verified" in step ? { answer: step.verified } : step;
+      },
+      (addresses) =>
+        typeof rpc === "string" ? getMultipleAccounts(rpc, addresses) : rpc.read(addresses),
+      MAX_ROUNDS,
+      () =>
+        new VerifyError(
+          "tooManyRounds",
+          `the verifier asked for accounts in more than ${MAX_ROUNDS} rounds`
+        )
     );
   }
 }
