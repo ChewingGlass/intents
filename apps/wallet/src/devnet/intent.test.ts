@@ -335,7 +335,7 @@ describe("a plan whose relay the service refuses", () => {
     prepare.mockImplementationOnce(() => {
       throw new DevnetError({
         kind: "service",
-        code: "refused",
+        code: "relayUnavailable",
         message: reason,
         findings: [],
         logs: [],

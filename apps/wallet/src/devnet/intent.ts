@@ -19,8 +19,8 @@ import { chainOrWallNowMs, syncChainClock } from "@/devnet/chain-clock";
 import { CLUSTER } from "@/devnet/config";
 import {
   DevnetError,
-  type DevnetFailure,
   fail,
+  hasServiceCode,
   isBlockhashNotFound,
   sendingMessage,
 } from "@/devnet/errors";
@@ -117,9 +117,6 @@ export const MAX_RELAY_LAMPORTS = 100_000n;
 export const withinRelayCeiling = (lamports: string | null): boolean =>
   lamports === null || (/^\d+$/.test(lamports) && BigInt(lamports) <= MAX_RELAY_LAMPORTS);
 
-/// The phrase that the service's refusal of a relay ends with.
-export const WITHOUT_RELAY_HINT = "send it without the relay";
-
 /// The Vector account signs a `Migrate`, so the system wallet cannot pay its rent. The relayer never
 /// pays rent, so the owner's wallet pays for a `Migrate`.
 const MIGRATE_INTERFACE = "chewing.glass/vector.migrate@";
@@ -183,17 +180,16 @@ async function relayedOrUnrelayed(
   try {
     return await prepared(true);
   } catch (error) {
-    if (newKeys.length === 0 && error instanceof DevnetError && refusesRelay(error.failure))
+    if (
+      newKeys.length === 0 &&
+      error instanceof DevnetError &&
+      hasServiceCode(error.failure, "relayUnavailable")
+    )
       return prepared(false);
 
     throw error;
   }
 }
-
-/// Whether the service refused the relay but takes the text without it. An ML-DSA-44 signature can
-/// be too long to relay, and a guarded scope refuses the relay fee of a direct op.
-const refusesRelay = (failure: DevnetFailure): boolean =>
-  failure.kind === "service" && failure.message.includes(WITHOUT_RELAY_HINT);
 
 async function plannedWith(
   request: PrepareRequest,

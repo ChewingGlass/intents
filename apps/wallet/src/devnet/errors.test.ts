@@ -1,6 +1,6 @@
 import { expect, it, describe as suite } from "vitest";
 
-import { describe } from "@/devnet/errors";
+import { BRANCHING_SERVICE_CODES, DevnetError, describe, isPreviewExpired } from "@/devnet/errors";
 
 const refusedBy = (lines: string) =>
   describe({
@@ -20,5 +20,19 @@ suite("a refused transaction", () => {
     expect(refusedBy("Program failed")).toBe(
       "Devnet refused sendTransaction: Transaction simulation failed: custom program error: 0x1"
     );
+  });
+});
+
+suite("the service errors that the wallet branches on", () => {
+  const service = (code: string, message: string) =>
+    ({ kind: "service", code, message, findings: [], logs: [], refusal: null }) as const;
+
+  it("lists the codes that the service sets", () => {
+    expect(BRANCHING_SERVICE_CODES).toEqual(["previewExpired", "relayUnavailable", "cancelUnpaid"]);
+  });
+
+  it("reads an expired preview from the code, not from the message", () => {
+    expect(isPreviewExpired(new DevnetError(service("previewExpired", "reworded")))).toBe(true);
+    expect(isPreviewExpired(new DevnetError(service("plan", "the preview expired")))).toBe(false);
   });
 });
