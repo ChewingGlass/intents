@@ -25,12 +25,12 @@ mainnet = []
 anchor-lang.workspace = true
 pinocchio.workspace = true
 intents-owner-schemes = { path = "../../../crates/core/owner-schemes" }
-intents-spec.workspace = true
 intents-vector-text = { path = "../../../crates/core/vector-text" }
 text-verifier = { path = "../text-verifier" }
 
 [dev-dependencies]
 bytemuck.workspace = true
+intents-spec.workspace = true
 # Reads the signatures of the wallet signer in `packages/owner-keys`.
 serde_json = "=1.0.154"
 vector-interface = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", default-features = false }
