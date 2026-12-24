@@ -1,7 +1,8 @@
 use crate::http::middleware::Endpoint;
+use crate::requests::wire::WireAddress;
 use crate::{labels, ServiceError, Shared};
 use axum::{
-    extract::{Path, State},
+    extract::{rejection::PathRejection, Path, State},
     routing::get,
     Json,
 };
@@ -20,6 +21,8 @@ async fn labels_list(State(service): Shared, Path((organization, name)): Path<(S
     labels::list(&service, &organization, &name).await.map(Json)
 }
 
-async fn labels_book(State(service): Shared, Path(owner): Path<String>) -> Answer {
+async fn labels_book(State(service): Shared, owner: Result<Path<WireAddress>, PathRejection>) -> Answer {
+    let Path(WireAddress(owner)) = owner?;
+
     labels::book(&service, &owner).await.map(Json)
 }

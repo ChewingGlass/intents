@@ -26,7 +26,6 @@ use solana_signature::Signature;
 
 use intents_chain::SignedEntry;
 use intents_check_call::vector::VectorPrograms;
-use intents_client::json::from_base58;
 use intents_planner::{LandedCall, Name};
 use intents_registry_client::find_program_address;
 
@@ -110,8 +109,7 @@ impl TryFrom<PageQuery> for Page {
 }
 
 /// `{ transactions, next }`. `next` is the `before` of the following page, when this page is full.
-pub(crate) async fn history(service: &Service, address: &str, query: PageQuery) -> Result<Value, ServiceError> {
-    let wallet = from_base58(address).ok_or_else(|| ServiceError::invalid_request("the wallet is a base58 address"))?;
+pub(crate) async fn history(service: &Service, wallet: Address, query: PageQuery) -> Result<Value, ServiceError> {
     let page = Page::try_from(query)?;
     let signed = service.chain.recent_signatures(&wallet, page.before.as_ref(), page.limit).await?;
     let key = |entry: &SignedEntry| HistoryKey { wallet, signature: entry.signature, lists: page.lists.clone() };

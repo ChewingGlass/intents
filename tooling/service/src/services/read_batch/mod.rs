@@ -75,7 +75,7 @@ pub async fn reads(service: &Service, body: &ReadsRequest) -> Result<Value, Serv
         return Err(ServiceError::invalid_request(format!("a batch holds at most {MAX_BATCH_READS} reads")));
     }
 
-    let funder = funder(&service.chain, body.funder.as_deref())?;
+    let funder = funder(&service.chain, body.funder);
     let loaded = load(service, &body.reads).await?;
     let compiled =
         future::join_all(body.reads.iter().zip(&loaded).map(|(read, loaded)| compile(service, read, loaded))).await;

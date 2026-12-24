@@ -13,9 +13,10 @@ use intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 
 use crate::program_errors::SCOPE_GUARD;
+use crate::requests::wire::WireAddress;
 use crate::{Service, ServiceError};
 
-use super::{execution::address, known_guard::KnownGuard, refused};
+use super::{known_guard::KnownGuard, refused};
 
 /// The tags of the registry's `ScopeUpdate` that a setup sends.
 const UPDATE_ADD_GUARD: u8 = 3;
@@ -24,7 +25,7 @@ const UPDATE_SET_AUTHORITY: u8 = 7;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Setup {
-    owner: String,
+    owner: WireAddress,
     scope_index: u16,
     wallet_index: u16,
     rules: Vec<String>,
@@ -39,7 +40,7 @@ struct ScopeSetup {
 }
 
 pub(crate) async fn setup(service: &Service, request: Setup) -> Result<Value, ServiceError> {
-    let payer = address(&request.owner)?;
+    let WireAddress(payer) = request.owner;
     let scope = find_program_address(&[SCOPE_SEED, &payer.0, &request.scope_index.to_le_bytes()], &REGISTRY_PROGRAM)
         .map_err(|error| refused(error.to_string()))?;
     let tail = VectorIdentityTail { scope: VectorScope::Own, index: request.wallet_index };

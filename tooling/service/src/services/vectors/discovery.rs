@@ -9,6 +9,7 @@ use intents_client::json::{base58, from_base58};
 use intents_spec::Address;
 use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 
+use crate::requests::wire::WireAddress;
 use crate::{Service, ServiceError};
 
 use super::refused;
@@ -23,7 +24,7 @@ pub(crate) struct Discovery {
     scheme: Scheme,
     through: u16,
     #[serde(default)]
-    wallets: Vec<String>,
+    wallets: Vec<WireAddress>,
 }
 
 #[derive(Clone, Serialize)]
@@ -54,13 +55,7 @@ pub(crate) async fn discover(service: &Service, request: Discovery) -> Result<Va
     let programs = VectorPrograms::for_cluster(service.cluster);
     let verifier = request.scheme.verifier(&programs);
     let mut candidates = derive_known(programs, verifier, &owner, request.through)?;
-    candidates.extend(
-        request
-            .wallets
-            .iter()
-            .map(|text| from_base58(text).ok_or_else(|| refused("invalid wallet")))
-            .collect::<Result<Vec<_>, _>>()?,
-    );
+    candidates.extend(request.wallets.iter().map(|WireAddress(wallet)| *wallet));
 
     let mut seen = HashSet::new();
     candidates.retain(|address| seen.insert(*address));

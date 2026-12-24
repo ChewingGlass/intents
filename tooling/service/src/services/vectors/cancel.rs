@@ -20,10 +20,11 @@ use intents_client::message::{MessageVersion, WireMessage};
 use intents_planner::{fee_only_execute, Account, AccountMap, FeeOnlyWindow, Instruction};
 use intents_spec::Address;
 
+use crate::requests::wire::WireAddress;
 use crate::{ErrorCode, Service, ServiceError};
 
 use super::execution::{
-    account, address, chain_slot, chain_time, not_open, own_scope, relay_quote, require_rent_funds, scope_policy,
+    account, chain_slot, chain_time, not_open, own_scope, relay_quote, require_rent_funds, scope_policy,
 };
 use super::refused;
 use super::scheme::Scheme;
@@ -33,19 +34,20 @@ use super::state::Pending;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Cancel {
-    wallet: String,
+    wallet: WireAddress,
     /// A nonce account of the wallet. Without it, the cancel moves the main nonce.
-    lane: Option<String>,
+    lane: Option<WireAddress>,
     /// The fee payer of an unpaid cancel. A relayed cancel has the relay's payer.
-    payer: Option<String>,
+    payer: Option<WireAddress>,
     /// Pays the relay fee from the system wallet, so that the relay signs and pays the network fee.
     #[serde(default)]
     relay: bool,
 }
 
 pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, ServiceError> {
-    let vector = address(&request.wallet)?;
-    let lane = request.lane.as_deref().map(address).transpose()?;
+    let WireAddress(vector) = request.wallet;
+    let lane = request.lane.map(|WireAddress(lane)| lane);
+    let payer = request.payer.map(|WireAddress(payer)| payer);
     let programs = VectorPrograms::for_cluster(service.cluster);
     let accounts = wallet_and_lane(service, vector, lane).await?;
     let [Some(account), lane_account @ ..] = accounts.as_slice() else {
@@ -56,12 +58,12 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
         Scheme::of_verifier(&programs, &wallet.verifier).ok_or_else(|| refused("unsupported Vector verifier"))?;
     let lane = read_lane(programs, lane, lane_account, &vector)?;
     let relay = match request.relay {
-        true => Some(relayed_cancel(service, &wallet, request.payer.as_deref()).await?),
+        true => Some(relayed_cancel(service, &wallet, payer).await?),
         false => None,
     };
-    let fee_payer = match (&relay, request.payer.as_deref()) {
+    let fee_payer = match (&relay, payer) {
         (Some(relay), _) => relay.payer,
-        (None, Some(payer)) => address(payer)?,
+        (None, Some(payer)) => payer,
         (None, None) => return Err(refused("an unpaid cancel needs a fee payer")),
     };
     let payment = match &relay {
@@ -164,14 +166,12 @@ struct RelayedCancel {
 async fn relayed_cancel(
     service: &Service,
     wallet: &VectorWallet<'_>,
-    requested_payer: Option<&str>,
+    requested_payer: Option<Address>,
 ) -> Result<RelayedCancel, ServiceError> {
     let quote = relay_quote(service)?;
     let fee = quote.per_signature.fee(0)?;
-    if let Some(payer) = requested_payer {
-        if address(payer)? != quote.payer {
-            return Err(refused("a relayed cancel has the relay's fee payer"));
-        }
+    if requested_payer.is_some_and(|payer| payer != quote.payer) {
+        return Err(refused("a relayed cancel has the relay's fee payer"));
     }
 
     let unpaid =

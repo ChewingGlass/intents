@@ -5,6 +5,7 @@ use intents_check_call::vector::VectorPrograms;
 use intents_client::message::WireMessage;
 
 use crate::kora::{co_signature, from_base64, submit_vector};
+use crate::requests::wire::WireAddress;
 use crate::{Service, ServiceError};
 
 use super::refused;
@@ -16,7 +17,7 @@ pub(crate) struct Relay {
     signatures: Vec<CoSigned>,
     /// The key that wrote the signature buffer of an ML-DSA-44 `Verify` that reads one.
     #[serde(default)]
-    signature_writer: Option<String>,
+    signature_writer: Option<WireAddress>,
 }
 
 #[derive(Deserialize)]
@@ -38,7 +39,7 @@ pub(crate) async fn relay(service: &Service, request: Relay) -> Result<Value, Se
     let bytes = from_base64(&request.message_bytes).map_err(|error| refused(error.to_string()))?;
     let message = WireMessage::parse(&bytes)?;
     let programs = VectorPrograms::for_cluster(service.cluster);
-    let writer = request.signature_writer.as_deref().map(super::execution::address).transpose()?;
+    let writer = request.signature_writer.map(|WireAddress(writer)| writer);
     let signature = submit_vector(service, &message, programs, &co_signatures, writer).await?;
 
     Ok(json!({ "signature": signature }))

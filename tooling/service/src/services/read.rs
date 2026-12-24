@@ -8,7 +8,6 @@ use serde_json::{json, Map, Value};
 
 use intents_chain::{CachedRpc, Freshness};
 use intents_client::fresh_address;
-use intents_client::json::from_base58;
 use intents_client::remote::{self, RemoteTransport};
 use intents_compiler::{decompile_expression, IdRange};
 use intents_engine::{output_len, EngineError};
@@ -22,6 +21,7 @@ use intents_spec::{BaseType, Implementation, Interface};
 use crate::describe::recipe_name;
 use crate::error::ServiceError;
 use crate::registry::{catalog, Document, IntentReference, Registry};
+use crate::requests::wire::WireAddress;
 use crate::Service;
 
 /// A borsh `Vec<u8>` starts with its `u32` length.
@@ -69,7 +69,7 @@ async fn read_with(
     let text = crate::amounts::in_base_units(&service.chain, &catalog, &intent, None).await?.to_string();
     let compiled = catalog.compile_intent(&text).map_err(|report| ServiceError::compile(&report, &text))?;
 
-    let funder = funder(&service.chain, body.funder.as_deref())?;
+    let funder = funder(&service.chain, body.funder);
     let request = ReadRequest {
         interface: &documents.interface.bytes,
         implementation: &documents.implementation.bytes,
@@ -215,16 +215,11 @@ fn reference(
 
 /// The service's simulator gives a fresh address the lamports. A simulation over RPC needs a funded
 /// account that the caller names, and without one a program read fails.
-pub(crate) fn funder(chain: &CachedRpc, named: Option<&str>) -> Result<Option<Funder>, ServiceError> {
+pub(crate) fn funder(chain: &CachedRpc, named: Option<WireAddress>) -> Option<Funder> {
     match (named, chain.simulates_in_process()) {
-        (Some(text), _) => {
-            let address =
-                from_base58(text).ok_or_else(|| ServiceError::invalid_request("`funder` is a base58 address"))?;
-
-            Ok(Some(Funder::Account(address)))
-        }
-        (None, true) => Ok(Some(Funder::Simulated(fresh_address()))),
-        (None, false) => Ok(None),
+        (Some(WireAddress(address)), _) => Some(Funder::Account(address)),
+        (None, true) => Some(Funder::Simulated(fresh_address())),
+        (None, false) => None,
     }
 }
 

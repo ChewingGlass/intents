@@ -7,7 +7,7 @@
 //! The vault pays the rent. A vault can hold tokens and no SOL, so the relay's fee payer pays the
 //! simulation's fee when the service runs a relay.
 
-use intents_client::json::{base58, from_base58};
+use intents_client::json::base58;
 use intents_planner::Transaction;
 use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::{EXECUTE, REGISTRY_PROGRAM};
@@ -16,12 +16,12 @@ use serde_json::{json, Map, Value};
 use super::step::{planned, Planning};
 use crate::requests::plan::{Payers, PlanRequest};
 use crate::requests::planning::ProposalRentRequest;
+use crate::requests::wire::WireAddress;
 use crate::{ErrorCode, Service, ServiceError};
 
 /// The rent cap of a proposal of `transaction` to `multisig`, as `{ "rentCap": "<lamports>" }`.
 pub async fn proposal_rent(service: &Service, request: &ProposalRentRequest) -> Result<Value, ServiceError> {
-    let multisig = from_base58(&request.multisig)
-        .ok_or_else(|| ServiceError::invalid_request("`multisig` is not a base58 address"))?;
+    let WireAddress(multisig) = request.multisig;
     let vault = intents_squads::vault_address(&multisig).map_err(refused)?;
     let stated = request.transaction.clone();
 

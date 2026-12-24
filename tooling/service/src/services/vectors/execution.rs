@@ -23,6 +23,7 @@ use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 use crate::kora::SignaturePrice;
 use crate::planning::{lookup_tables, planned_until, rent_cap, PlanTerms, Planned, Planning};
 use crate::requests::plan::{JsonInteger, PlanOptions, PlanRequest};
+use crate::requests::wire::WireAddress;
 use crate::services::message_simulation::failed_run;
 use crate::{ErrorCode, Service, ServiceError};
 
@@ -52,10 +53,10 @@ pub(crate) struct Create {
     owner: String,
     #[serde(default)]
     scheme: Scheme,
-    payer: String,
+    payer: WireAddress,
     /// A shared scope that the wallet's first text follows. The create registers the wallet with
     /// each guard of that scope.
-    follows: Option<String>,
+    follows: Option<WireAddress>,
     index: u16,
     /// Lamports that the create sends from the payer to the system wallet. The wallet then pays the
     /// rent of its first signed text, such as the label book that opens the bunker.
@@ -66,15 +67,15 @@ pub(crate) struct Create {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Prepare {
-    wallet: String,
+    wallet: WireAddress,
     plan: PlanRequest,
     #[serde(default)]
     relay: bool,
     #[serde(default)]
-    lookup_tables: Vec<String>,
+    lookup_tables: Vec<WireAddress>,
     /// The page's Ed25519 payer. It writes and funds the signature buffer of a relayed ML-DSA-44 text.
     #[serde(default)]
-    signature_writer: Option<String>,
+    signature_writer: Option<WireAddress>,
 }
 
 #[derive(Deserialize)]
@@ -90,16 +91,15 @@ pub(crate) struct Submit {
 
 pub(crate) async fn create(service: &Service, request: Create) -> Result<Value, ServiceError> {
     let key = request.scheme.parse_key(&request.owner)?;
-    let payer = address(&request.payer)?;
+    let WireAddress(payer) = request.payer;
     let programs = VectorPrograms::for_cluster(service.cluster);
     let verifier = request.scheme.verifier(&programs);
     let tail = VectorIdentityTail { scope: VectorScope::Own, index: request.index };
     let wallet = derive_wallet(&programs.core, &verifier, &key, tail).map_err(refused)?;
     let scope_address = own_scope(&wallet.system)?;
     let steps = initialize_steps(programs, verifier, payer, &key, tail).map_err(refused)?;
-    let followed = request.follows.as_deref().map(address).transpose()?;
-    let guards = match followed {
-        Some(scope) => {
+    let guards = match request.follows {
+        Some(WireAddress(scope)) => {
             let policy = scope_policy(service, scope, wallet.system).await?;
 
             policy.registrations(&policy.known_guards()?, payer, wallet.system)
@@ -163,7 +163,7 @@ pub(super) fn compile(
 }
 
 pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value, ServiceError> {
-    let vector = address(&request.wallet)?;
+    let WireAddress(vector) = request.wallet;
     let programs = VectorPrograms::for_cluster(service.cluster);
     let account = find_account(service, &vector).await?.ok_or_else(not_open)?;
     let wallet = VectorWallet::read(programs, vector, account.owner, &account.data).map_err(refused)?;
@@ -196,7 +196,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         require_rent_funds(service, &system, rent_cap(&planned.transaction)?, relay_fee).await?;
     }
 
-    let signature_writer = request.signature_writer.as_deref().map(address).transpose()?;
+    let signature_writer = request.signature_writer.map(|WireAddress(writer)| writer);
     if signature_writer.is_some() && !(request.relay && scheme == Scheme::MlDsa44) {
         return Err(refused("signatureWriter applies to a relayed ML-DSA-44 owner only"));
     }
@@ -205,7 +205,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         return Err(refused("a transaction names at most 32 address lookup tables"));
     }
 
-    let tables = request.lookup_tables.iter().map(|text| address(text)).collect::<Result<Vec<_>, _>>()?;
+    let tables: Vec<Address> = request.lookup_tables.iter().map(|WireAddress(table)| *table).collect();
     if request.relay && !tables.is_empty() {
         return Err(refused("the Vector relay takes a transaction without address lookup tables"));
     }
@@ -699,10 +699,6 @@ async fn clock_field(service: &Service, range: core::ops::Range<usize>) -> Resul
     Ok(*bytes)
 }
 
-pub(super) fn address(text: &str) -> Result<Address, ServiceError> {
-    from_base58(text).ok_or_else(|| refused("invalid base58 address"))
-}
-
 pub(super) async fn account(service: &Service, address: &Address) -> Result<intents_planner::Account, ServiceError> {
     find_account(service, address).await?.ok_or_else(|| refused("the on-chain account does not exist"))
 }
@@ -811,7 +807,8 @@ async fn follow_setup(
         };
     };
 
-    let scope = address(follows.as_str().ok_or_else(|| refused("the followed scope is a base58 address"))?)?;
+    let scope =
+        follows.as_str().and_then(from_base58).ok_or_else(|| refused("the followed scope is a base58 address"))?;
     let system = wallet.addresses.system;
     let policy = scope_policy(service, scope, system).await?;
     let guards = policy.known_guards()?;
@@ -831,7 +828,9 @@ async fn follow_setup(
         )
     })?;
 
-    Ok(policy.registrations(&missing, address(payer)?, system))
+    let payer = from_base58(payer).ok_or_else(|| refused("the fee payer is a base58 address"))?;
+
+    Ok(policy.registrations(&missing, payer, system))
 }
 
 #[cfg(test)]

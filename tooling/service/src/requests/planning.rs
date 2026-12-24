@@ -1,4 +1,5 @@
 use super::plan::{Payers, PlanRequest};
+use super::wire::WireAddress;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -10,7 +11,7 @@ pub(crate) struct ReadRequest {
     pub inputs: Map<String, Value>,
     #[serde(default, rename = "allowUnapproved")]
     pub allow_unapproved: bool,
-    pub funder: Option<String>,
+    pub funder: Option<WireAddress>,
 }
 
 /// The body of `POST /v1/reads`. A read without an implementation takes the one approved
@@ -18,7 +19,7 @@ pub(crate) struct ReadRequest {
 #[derive(Deserialize)]
 pub(crate) struct ReadsRequest {
     pub reads: Vec<BatchedRead>,
-    pub funder: Option<String>,
+    pub funder: Option<WireAddress>,
 }
 
 #[derive(Deserialize)]
@@ -34,7 +35,7 @@ pub(crate) struct BatchedRead {
 /// The body of `POST /v1/proposals/rent`: the multisig, and the intent that its proposal states.
 #[derive(Deserialize)]
 pub(crate) struct ProposalRentRequest {
-    pub multisig: String,
+    pub multisig: WireAddress,
     pub transaction: super::plan::IntentRequest,
 }
 

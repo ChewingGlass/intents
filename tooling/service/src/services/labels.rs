@@ -6,7 +6,7 @@ use crate::ErrorCode;
 use serde_json::{json, Value};
 
 use intents_chain::Freshness;
-use intents_client::json::{base58, from_base58};
+use intents_client::json::base58;
 use intents_planner::{Name, NameSource};
 use intents_registry_client::{labels_address, organization_address};
 use intents_spec::registry::labels::Labels;
@@ -24,10 +24,8 @@ pub async fn list(service: &Service, organization: &str, name: &str) -> Result<V
 }
 
 /// `GET /v1/labels/book/{owner}`: the book of a user, or of a wallet's vault.
-pub async fn book(service: &Service, owner: &str) -> Result<Value, ServiceError> {
-    let owner = from_base58(owner).ok_or_else(|| ServiceError::invalid_request("the owner is a base58 address"))?;
-
-    entries(service, &labels_address(&owner, "").map_err(refused)?).await
+pub async fn book(service: &Service, owner: &Address) -> Result<Value, ServiceError> {
+    entries(service, &labels_address(owner, "").map_err(refused)?).await
 }
 
 /// The list's entries, or none when the registry holds no list there yet.
