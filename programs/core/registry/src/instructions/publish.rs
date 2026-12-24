@@ -180,6 +180,7 @@ pub fn publish(ctx: &mut Context<Publish>, args: PublishArgs) -> Result<()> {
         approved: PodBool::from(approval.approved),
         removed: PodBool::from(false),
         tier: approval.tier,
+        released_slot: publish_slot,
     };
 
     let Publish { index, payer, .. } = &mut ctx.accounts;

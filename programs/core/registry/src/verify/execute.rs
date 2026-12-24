@@ -26,6 +26,7 @@ use pinocchio::instruction::{InstructionAccount, InstructionView};
 
 use crate::error::RegistryError;
 use crate::instructions::{Execute, ExecuteArgs, StepArgs};
+use crate::state::index::ReleaseCutoff;
 use crate::state::spec_address;
 use crate::verify::build::{BuildSource, Built, StepBuild};
 use crate::verify::chain::PassedAccounts;
@@ -38,7 +39,7 @@ use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
 use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::{RentPayer, ResultAccount};
 use crate::verify::registry::ResolvedRecipe;
-use crate::verify::scope::{self, Binding};
+use crate::verify::scope::{self, Binding, LabelBook};
 use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_new_accounts, LoadedStep, Lookup};
 
@@ -67,9 +68,13 @@ pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs
 }
 
 /// The declared principal, once the bundle holds as `execute` requires. It is `None` when the fee
-/// payer signs the transaction itself: no scope or guard binds it, and it pays no relay fee.
-struct Bundle {
+/// payer signs the transaction itself: no scope or guard binds it, and it pays no relay fee. The
+/// minimum version age of its scope resolves the interface of each step.
+struct Bundle<'a> {
     principal: Option<Principal>,
+    cutoff: ReleaseCutoff,
+    /// The label book that the label hints name, which an `in label book` limit reads.
+    book: Option<&'a Address>,
 }
 
 /// The declared principal, which signs and is not the fee payer. `hooks` is set when its binding is
@@ -87,8 +92,8 @@ struct ScopedStep<'s, 'a> {
     chained: ChainedMask,
 }
 
-impl Bundle {
-    fn check(lookup: &Lookup<'_>, args: &ExecuteArgs<'_>) -> Result<Self> {
+impl<'a> Bundle<'a> {
+    fn check(lookup: &Lookup<'_>, args: &'a ExecuteArgs<'_>) -> Result<Self> {
         let relay_fee =
             args.relay_fee.map(|fee| NonZeroU64::new(fee).ok_or(RegistryError::RelayFeeInvalid)).transpose()?;
         require!(!args.steps.is_empty() || relay_fee.is_some(), RegistryError::NoSteps);
@@ -97,7 +102,7 @@ impl Bundle {
             require!(relay_fee.is_none(), RegistryError::RelayFeeInvalid);
             require!(args.guards.is_empty(), RegistryError::WrongGuardAccounts);
 
-            return Ok(Self { principal: None });
+            return Ok(Self { principal: None, cutoff: ReleaseCutoff::NONE, book: None });
         };
 
         let view = slot.of(lookup.remaining).copied().ok_or(RegistryError::WrongStepAccounts)?;
@@ -116,7 +121,11 @@ impl Bundle {
             }
         };
 
-        Ok(Self { principal: Some(Principal { signer, binding, hooks, relay_fee }) })
+        let cutoff = binding.enforced().map_or(ReleaseCutoff::NONE, |governing| governing.cutoff());
+
+        let book = args.labels.as_ref().map(|labels| &labels.book);
+
+        Ok(Self { principal: Some(Principal { signer, binding, hooks, relay_fee }), cutoff, book })
     }
 
     fn hooks(&self) -> Option<&GuardHooks> {
@@ -140,6 +149,8 @@ impl Bundle {
         self.principal.as_ref().filter(|principal| spec_address(principal.signer.address()) == *address)
     }
 
+    /// The step's versions passed the declared principal's minimum version age, so another
+    /// principal's scope must not ask for a longer one.
     fn check_scope(&self, scoped: &ScopedStep<'_, '_>, input: &SpecAddress, lookup: &Lookup<'_>) -> Result<()> {
         let enforced = match self.declared(input) {
             Some(principal) => principal.binding.enforced(),
@@ -150,7 +161,11 @@ impl Bundle {
             },
         };
 
-        enforced.map_or(Ok(()), |governing| governing.allows(scoped.resolved.recipe(), scoped.chained))
+        let Some(governing) = enforced else { return Ok(()) };
+        require!(self.cutoff.covers(governing.cutoff()), RegistryError::VersionTooNew);
+
+        let book = LabelBook { owner: input, hint: self.book, accounts: lookup.remaining };
+        governing.allows(scoped.resolved.recipe(), scoped.chained, &book)
     }
 
     fn pay_relay_fee(&self, fee_payer: &AccountView) -> Result<()> {
@@ -241,7 +256,7 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
     let passed = lookup.step_accounts(step.accounts)?;
     let loaded = LoadedStep::load(&passed, &core)?;
     let payers = lookup.payers();
-    let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, ChainedMask::NONE)?;
+    let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, ChainedMask::NONE, bundle.cutoff)?;
 
     let result_account = ResultAccount::top_up(approved.recipe(), loaded.chain, &lookup.rent_payer)?;
     let chain = PassedAccounts::borrow_except(loaded.chain, result_account.map(|account| account.position))?;
@@ -253,14 +268,15 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
     bundle.check_scopes(&ScopedStep { resolved: &resolved, chained: ChainedMask::of(step)? }, lookup)?;
     links.chained_inputs.check_sinks(recipe, step.outputs)?;
 
+    let program_data = loaded.accounts.program_data;
     let source =
-        BuildSource { chain: &chain, step: &core, supplied: step.supplied, program_data: loaded.accounts.program_data };
+        BuildSource { chain: &chain, step: &core, supplied: step.supplied, program_data, cutoff: bundle.cutoff };
     let built = match StepBuild::of(recipe)? {
         StepBuild::Static => source.build_static(recipe)?,
         StepBuild::Program => source.call_builder(&resolved, RentPayer { view: &lookup.rent_payer, result_account })?,
         StepBuild::Supplied => source.supplied(recipe, loaded.accounts.own)?,
     };
-    nested::check(recipe, step.outputs, &loaded.accounts.nested, NestedRules::Executed)?;
+    nested::check(recipe, step.outputs, &loaded.accounts.nested, NestedRules::Executed, bundle.cutoff)?;
 
     let topped_up = result_account.map_or(0, |account| account.topped_up);
     let rent_cap = step.rent_cap.checked_sub(topped_up).ok_or(RegistryError::RentCapExceeded)?;

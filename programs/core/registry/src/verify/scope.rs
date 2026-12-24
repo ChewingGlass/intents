@@ -8,15 +8,41 @@ use anchor_lang::prelude::*;
 use intents_builder::account::is_uninitialized;
 use intents_engine::Recipe;
 use intents_spec::invocation::cursor::ByteCursor;
+use intents_spec::registry::labels::OWN_BOOK_NAME_HASH;
 use intents_spec::registry::scope::{own_scope_seeds, Enforcement, GuardTarget, ScopeEntry, ScopeLimit, ScopeOp};
 use intents_spec::registry::scope_rule::candidate_keys;
 use intents_spec::wire::{Checked, IndexSet, Inputs};
 use intents_spec::{Address as SpecAddress, InputV1, MessageAge};
 
 use crate::error::RegistryError;
+use crate::state::index::ReleaseCutoff;
+use crate::state::labels::{self, LabelsAccount};
 use crate::state::scope::ScopeAccount;
-use crate::state::{spec_address, ProgramHasher};
+use crate::state::{spec_address, MaybeCreated, ProgramHasher};
 use crate::verify::chained::ChainedMask;
+
+/// The own label book of a step's principal, which an `in label book` limit reads. `hint` names the
+/// book among `accounts`, as the label hints of the call do.
+#[derive(Clone, Copy)]
+pub struct LabelBook<'a> {
+    pub owner: &'a SpecAddress,
+    pub hint: Option<&'a Address>,
+    pub accounts: &'a [AccountView],
+}
+
+impl LabelBook<'_> {
+    /// Whether the principal's own book holds `address`. No hint, no book, or a book of another owner
+    /// holds nothing. `add_labels` creates a book only at the PDA of its owner and name hash.
+    fn holds(&self, address: &SpecAddress) -> Result<bool> {
+        let Some(hint) = self.hint else { return Ok(false) };
+        let Some(view) = self.accounts.iter().find(|view| view.address() == hint) else { return Ok(false) };
+        let MaybeCreated::Existing(book) = MaybeCreated::<LabelsAccount>::load(*view)? else { return Ok(false) };
+        let list = labels::list(&book)?;
+        let own = list.header.owner == *self.owner && list.header.name_hash == OWN_BOOK_NAME_HASH;
+
+        Ok(own && list.entries.iter().any(|entry| entry.address == *address))
+    }
+}
 
 /// The scope that rules a principal: its own scope, or the scope that its own scope follows. It
 /// holds no borrow, so a CPI can pass the scope account.
@@ -24,6 +50,7 @@ use crate::verify::chained::ChainedMask;
 pub struct Governing {
     view: AccountView,
     maximum_age: u32,
+    cutoff: ReleaseCutoff,
 }
 
 /// How its scope binds a principal. An own scope binds from the first change that its authority
@@ -49,14 +76,18 @@ impl Governing {
         Ok(MessageAge::try_from(self.maximum_age).map_err(|_| RegistryError::InvalidScope)?)
     }
 
+    pub fn cutoff(&self) -> ReleaseCutoff {
+        self.cutoff
+    }
+
     /// The scope, which is borrowed until the result drops.
     pub fn load(&self) -> Result<ScopeAccount> {
         ScopeAccount::load(self.view)
     }
 
     /// Fails unless the scope allows the recipe with its limits.
-    pub fn allows(&self, recipe: &Recipe<'_>, chained: ChainedMask) -> Result<()> {
-        check(&self.load()?, recipe, chained)
+    pub fn allows(&self, recipe: &Recipe<'_>, chained: ChainedMask, book: &LabelBook<'_>) -> Result<()> {
+        check(&self.load()?, recipe, chained, book)
     }
 }
 
@@ -94,7 +125,8 @@ pub fn binding(principal: &SpecAddress, find: impl Fn(&SpecAddress) -> Option<Ac
 
     let scope = ScopeAccount::load(view)?;
     let guards = scope.guards().map_err(|_| RegistryError::InvalidScope)?.to_vec();
-    let governing = Governing { view, maximum_age: scope.maximum_age.get() };
+    let cutoff = ReleaseCutoff::of(scope.minimum_version_age_slots.get())?;
+    let governing = Governing { view, maximum_age: scope.maximum_age.get(), cutoff };
 
     match (enforcement, guards.is_empty()) {
         (Enforcement::Unenforced, true) => Ok(Binding::Unenforced(governing)),
@@ -118,7 +150,7 @@ fn own_scope(
 
 /// Fails unless the scope allows the recipe. No limit holds on a private input, because the bundle
 /// hides its value, or on a chained input, because the text is signed before its amount is known.
-pub fn check(scope: &ScopeAccount, recipe: &Recipe<'_>, chained: ChainedMask) -> Result<()> {
+pub fn check(scope: &ScopeAccount, recipe: &Recipe<'_>, chained: ChainedMask, book: &LabelBook<'_>) -> Result<()> {
     let implementation = recipe.implementation();
     let private = recipe.private_inputs().map_err(|_| RegistryError::OutOfScope)?;
     let unknown = private.union(chained.0);
@@ -127,7 +159,7 @@ pub fn check(scope: &ScopeAccount, recipe: &Recipe<'_>, chained: ChainedMask) ->
         let start = scope.as_slice().partition_point(|entry| entry.key < key);
         let entries = scope.as_slice().get(start..).ok_or(RegistryError::InvalidScope)?;
         for entry in entries.iter().take_while(|entry| entry.key == key) {
-            if matches(entry, recipe, unknown)? {
+            if matches(entry, recipe, unknown, book)? {
                 return Ok(());
             }
         }
@@ -138,7 +170,7 @@ pub fn check(scope: &ScopeAccount, recipe: &Recipe<'_>, chained: ChainedMask) ->
 
 /// Each input name is hashed once, and each limit is checked against the input that it names. A
 /// limit that names no input fails the entry.
-fn matches(entry: &ScopeEntry, recipe: &Recipe<'_>, unknown: IndexSet<Inputs>) -> Result<bool> {
+fn matches(entry: &ScopeEntry, recipe: &Recipe<'_>, unknown: IndexSet<Inputs>, book: &LabelBook<'_>) -> Result<bool> {
     let limits = entry.limits().map_err(|_| RegistryError::InvalidScope)?;
     if limits.is_empty() {
         return Ok(true);
@@ -155,7 +187,7 @@ fn matches(entry: &ScopeEntry, recipe: &Recipe<'_>, unknown: IndexSet<Inputs>) -
         for limit in limits.iter().filter(|limit| limit.input == key) {
             limits_found = limits_found.saturating_add(1);
 
-            if !holds_limit(recipe, FoundInput { index, input }, limit, limits, unknown)? {
+            if !holds_limit(recipe, FoundInput { index, input }, limit, limits, unknown, book)? {
                 return Ok(false);
             }
         }
@@ -174,6 +206,7 @@ fn holds_limit(
     limit: &ScopeLimit,
     limits: &[ScopeLimit],
     unknown: IndexSet<Inputs>,
+    book: &LabelBook<'_>,
 ) -> Result<bool> {
     let input = intents_spec::Index::<Inputs>::new(found.index);
     if unknown.contains(input) {
@@ -189,12 +222,18 @@ fn holds_limit(
 
     let actual = canonical_value(kind, held)?;
     let op = limit.op().map_err(|_| RegistryError::InvalidScopeLimit)?;
+    if op == ScopeOp::InLabelBook {
+        return book.holds(&SpecAddress(actual));
+    }
+
     if op != ScopeOp::Equal && require_mint_limit(recipe.interface(), found.input, limits).is_err() {
         return Ok(false);
     }
 
     Ok(holds(op, compare(kind, &actual, &limit.value)?))
 }
+
+const LABEL_BOOK_INPUT: ValueType = ValueType { base: BaseType::Address, array: false };
 
 pub fn validate_limits(interface: &Interface<'_>, limits: &[ScopeLimit]) -> Result<()> {
     for limit in limits {
@@ -207,9 +246,15 @@ pub fn validate_limits(interface: &Interface<'_>, limits: &[ScopeLimit]) -> Resu
             require!(canonical_value(kind, bytes)? == limit.value, RegistryError::InvalidScopeLimit);
         }
 
-        if op != ScopeOp::Equal {
-            require!(!kind.array && kind.base.integer_len().is_some(), RegistryError::InvalidScopeLimit);
-            require_mint_limit(interface, input, limits)?;
+        match op {
+            ScopeOp::Equal => (),
+            ScopeOp::InLabelBook => {
+                require!(kind == LABEL_BOOK_INPUT && limit.value == [0; 32], RegistryError::InvalidScopeLimit)
+            }
+            ScopeOp::Less | ScopeOp::AtMost | ScopeOp::Greater | ScopeOp::AtLeast => {
+                require!(!kind.array && kind.base.integer_len().is_some(), RegistryError::InvalidScopeLimit);
+                require_mint_limit(interface, input, limits)?;
+            }
         }
     }
 
@@ -282,6 +327,7 @@ fn canonical_value(kind: ValueType, bytes: &[u8]) -> Result<[u8; 32]> {
     Ok(anchor_lang::sha256(bytes))
 }
 
+/// An `in label book` limit compares no value, so no order holds it.
 fn holds(op: ScopeOp, order: Ordering) -> bool {
     match op {
         ScopeOp::Equal => order.is_eq(),
@@ -289,6 +335,7 @@ fn holds(op: ScopeOp, order: Ordering) -> bool {
         ScopeOp::AtMost => order.is_le(),
         ScopeOp::Greater => order.is_gt(),
         ScopeOp::AtLeast => order.is_ge(),
+        ScopeOp::InLabelBook => false,
     }
 }
 
@@ -334,9 +381,15 @@ fn implies(old: ScopeOp, new: Option<ScopeOp>, order: Ordering) -> bool {
         (ScopeOp::Less, ScopeOp::AtMost) => order.is_lt(),
         (ScopeOp::Greater, ScopeOp::Greater) | (ScopeOp::AtLeast, ScopeOp::AtLeast | ScopeOp::Greater) => order.is_ge(),
         (ScopeOp::Greater, ScopeOp::AtLeast) => order.is_gt(),
+        (ScopeOp::InLabelBook, ScopeOp::InLabelBook) => true,
         (ScopeOp::Equal, ScopeOp::Less | ScopeOp::AtMost | ScopeOp::Greater | ScopeOp::AtLeast)
         | (ScopeOp::Less | ScopeOp::AtMost, ScopeOp::Greater | ScopeOp::AtLeast)
-        | (ScopeOp::Greater | ScopeOp::AtLeast, ScopeOp::Less | ScopeOp::AtMost) => false,
+        | (ScopeOp::Greater | ScopeOp::AtLeast, ScopeOp::Less | ScopeOp::AtMost)
+        | (ScopeOp::InLabelBook, ScopeOp::Less | ScopeOp::AtMost | ScopeOp::Greater | ScopeOp::AtLeast)
+        | (
+            ScopeOp::Equal | ScopeOp::Less | ScopeOp::AtMost | ScopeOp::Greater | ScopeOp::AtLeast,
+            ScopeOp::InLabelBook,
+        ) => false,
     }
 }
 
@@ -451,6 +504,7 @@ mod tests {
                 ScopeOp::AtMost => order.is_le(),
                 ScopeOp::Greater => order.is_gt(),
                 ScopeOp::AtLeast => order.is_ge(),
+                ScopeOp::InLabelBook => false,
             };
             prop_assert_eq!(holds(op, compare(kind, &first, &second).unwrap()), expected);
         }
@@ -499,6 +553,20 @@ mod tests {
         assert!(tightens(&[limit(kind, ScopeOp::AtMost, five)], &[limit(kind, ScopeOp::Less, five)]).unwrap());
         assert!(!tightens(&[limit(kind, ScopeOp::Greater, five)], &[limit(kind, ScopeOp::AtLeast, five)]).unwrap());
         assert!(tightens(&[limit(kind, ScopeOp::AtLeast, five)], &[limit(kind, ScopeOp::Greater, five)]).unwrap());
+    }
+
+    /// An `==` limit can admit an address that the book does not hold, so only another `in label
+    /// book` limit tightens one.
+    #[test]
+    fn only_an_in_label_book_limit_tightens_another() {
+        let address = ValueType { base: BaseType::Address, array: false };
+        let book = limit(address, ScopeOp::InLabelBook, [0; 32]);
+        let equal = limit(address, ScopeOp::Equal, [3; 32]);
+
+        assert!(tightens(&[book], &[book]).unwrap());
+        assert!(!tightens(&[book], &[equal]).unwrap());
+        assert!(!tightens(&[equal], &[book]).unwrap());
+        assert!(tightens(&[], &[book]).unwrap());
     }
 
     #[test]

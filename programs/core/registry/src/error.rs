@@ -172,4 +172,8 @@ pub enum RegistryError {
     ChainSinkMismatch,
     #[msg("An input that the interface declares a new account names a wallet, a payer, or an account with data or another owner")]
     NotNewAccount,
+    #[msg("A version of the step is younger than the governing scope's minimum version age, and no older version is in its range")]
+    VersionTooNew,
+    #[msg("The builder's last deploy is younger than the governing scope's minimum version age")]
+    BuilderTooNew,
 }

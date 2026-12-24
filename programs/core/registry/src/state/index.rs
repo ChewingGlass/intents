@@ -96,6 +96,47 @@ pub struct VersionEntryV1 {
     pub removed: PodBool,
     /// The trust tier of an implementation's recipe (`RecipeKind::tier`), and zero for an interface.
     pub tier: u8,
+    /// The slot from which the version's age counts: its publish, its approval, or the head move
+    /// that released it, whichever came last.
+    pub released_slot: PodU64,
+}
+
+/// The governing scope's minimum version age at the current slot: a version or a deploy released
+/// at `young_from` or later is too young. A zero minimum admits every release, and reads no clock.
+#[derive(Clone, Copy)]
+pub struct ReleaseCutoff {
+    young_from: u64,
+}
+
+impl ReleaseCutoff {
+    pub const NONE: Self = Self { young_from: u64::MAX };
+
+    pub fn of(minimum_slots: u64) -> Result<Self> {
+        match minimum_slots {
+            0 => Ok(Self::NONE),
+            minimum => Ok(Self::at(minimum, Clock::get()?.slot)),
+        }
+    }
+
+    /// Before slot `minimum_slots`, no release is old enough.
+    fn at(minimum_slots: u64, now: u64) -> Self {
+        let young_from = now.checked_sub(minimum_slots).map_or(0, |old_enough| old_enough.saturating_add(1));
+
+        Self { young_from }
+    }
+
+    pub fn admits(self, released_slot: u64) -> bool {
+        self.is_none() || released_slot < self.young_from
+    }
+
+    /// Whether every release that `other` refuses, this cutoff refuses too.
+    pub fn covers(self, other: Self) -> bool {
+        self.young_from <= other.young_from
+    }
+
+    pub fn is_none(self) -> bool {
+        self.young_from == u64::MAX
+    }
 }
 
 /// The tail holds the versions, then an interface's approvals or an implementation's builder pins.
@@ -212,9 +253,10 @@ impl<'a> Index<'a> {
     }
 
     /// The version that the caret range `^lowest` resolves to: the highest live version that it
-    /// covers and that is not above the head. An index with no head releases nothing.
-    pub fn resolve_caret(&self, lowest: &SemverV1) -> Option<&'a VersionEntryV1> {
-        let head = self.header.head()?;
+    /// covers, that is not above the head, and that `cutoff` admits. An index with no head releases
+    /// nothing. A range whose versions are all too young fails with `VersionTooNew`.
+    pub fn resolve_caret(&self, lowest: &SemverV1, cutoff: ReleaseCutoff) -> Result<&'a VersionEntryV1> {
+        let head = self.header.head().ok_or(RegistryError::InterfaceNotResolved)?;
         let released = |entry: &&VersionEntryV1| {
             let version = &entry.version;
 
@@ -223,8 +265,10 @@ impl<'a> Index<'a> {
                 && compare_versions(version, lowest).is_ge()
                 && compare_versions(version, head).is_le()
         };
+        let mut in_range = self.versions.iter().rev().filter(released).peekable();
+        require!(in_range.peek().is_some(), RegistryError::InterfaceNotResolved);
 
-        self.versions.iter().rev().find(released)
+        in_range.find(|entry| cutoff.admits(entry.released_slot.get())).ok_or(RegistryError::VersionTooNew.into())
     }
 
     pub fn approves(&self, implementation_index: &Address) -> bool {
@@ -269,7 +313,7 @@ pub struct Neighbours<'a> {
     pub higher: Option<&'a VersionEntryV1>,
 }
 
-/// Adds `entry` in version order. `payer` funds the 17 bytes that the account grows by.
+/// Adds `entry` in version order. `payer` funds the 25 bytes that the account grows by.
 pub fn insert_version(account: &mut IndexAccount, payer: &Signer, entry: VersionEntryV1) -> Result<()> {
     let position = Index::of(account)?.find(&entry.version).err().ok_or(RegistryError::AlreadyPublished)?;
     let offset = position.checked_mul(ENTRY_LEN).ok_or(ProgramError::ArithmeticOverflow)?;
@@ -291,6 +335,20 @@ pub fn live_entry_mut<'a, H: IndexHeader>(
     let position = index.find(version).map_err(|_| RegistryError::VersionNotPublished)?;
 
     versions_mut(account)?.get_mut(position).ok_or(RegistryError::VersionNotPublished.into())
+}
+
+/// Writes `slot` as the release slot of each version that a move of the head to `head` releases:
+/// each version above the current head and at most `head`.
+pub fn release_up_to(account: &mut IndexAccount, head: &SemverV1, slot: u64) -> Result<()> {
+    let previous = account.head().copied();
+    let released = |version: &SemverV1| {
+        compare_versions(version, head).is_le()
+            && previous.is_none_or(|previous| compare_versions(version, &previous).is_gt())
+    };
+    let entries = versions_mut(account)?.iter_mut().filter(|entry| released(&entry.version));
+    entries.for_each(|entry| entry.released_slot = PodU64::from(slot));
+
+    Ok(())
 }
 
 /// Clears the approved bit of every version. `approve` calls it when it lists the implementation, so
@@ -348,8 +406,8 @@ fn versions_mut<H: IndexHeader>(account: &mut TailAccount<H>) -> Result<&mut [Ve
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::spec_address;
     use crate::state::tail::tail_offset;
+    use crate::state::{semver, spec_address};
 
     const HEADER_LEN: usize = core::mem::size_of::<VersionIndexV1>();
 
@@ -362,7 +420,8 @@ mod tests {
     #[test]
     fn layouts_are_pinned() {
         assert_eq!(core::mem::size_of::<VersionIndexV1>(), 215);
-        assert_eq!(ENTRY_LEN, 17);
+        assert_eq!(ENTRY_LEN, 25);
+        assert_eq!(core::mem::offset_of!(VersionEntryV1, released_slot), 17);
         assert_eq!(tail_offset::<VersionIndexV1>(), 227);
     }
 
@@ -373,6 +432,7 @@ mod tests {
             approved: PodBool::from(approved),
             removed: PodBool::from(false),
             tier: 1,
+            released_slot: PodU64::from(9),
         }
     }
 
@@ -452,6 +512,82 @@ mod tests {
         let interface = parse(&interface).unwrap();
         assert_eq!(implementation.builder_pin(&version.version), Some(pin));
         assert!(!interface.policy_approves(&listed, &implementation, 1));
+    }
+
+    fn released(version: SemverV1, slot: u64, removed: bool) -> VersionEntryV1 {
+        VersionEntryV1 {
+            version,
+            released_slot: PodU64::from(slot),
+            removed: PodBool::from(removed),
+            ..entry(0, false)
+        }
+    }
+
+    /// An index of `versions` under `head`, and the version that `^1.0.0` resolves to under `cutoff`.
+    struct Resolution<'v> {
+        versions: &'v [VersionEntryV1],
+        head: Option<SemverV1>,
+        cutoff: ReleaseCutoff,
+        expected: Result<SemverV1>,
+    }
+
+    impl Resolution<'_> {
+        fn resolved(&self) -> Result<SemverV1> {
+            let mut bytes = index_bytes(self.versions, &[]);
+            let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
+            header.has_head = PodBool::from(self.head.is_some());
+            header.head = self.head.unwrap_or_default();
+            let index = parse(&bytes)?;
+
+            index.resolve_caret(&semver(1, 0, 0), self.cutoff).map(|entry| entry.version)
+        }
+    }
+
+    /// `^1.0.0` resolves to the newest live version up to the head that the cutoff admits. A
+    /// minimum of 50 at slot 100 admits a release at slot 50 or before.
+    #[test]
+    fn a_range_resolves_to_the_newest_version_that_is_old_enough() {
+        let [v100, v110, v120, v200] = [semver(1, 0, 0), semver(1, 1, 0), semver(1, 2, 0), semver(2, 0, 0)];
+        let at_100 = ReleaseCutoff::at(50, 100);
+        let two = [released(v100, 0, false), released(v110, 60, false)];
+        let three = [released(v100, 0, false), released(v110, 40, false), released(v120, 60, false)];
+        let young = [released(v100, 60, false), released(v110, 70, false)];
+        let removed = [released(v100, 0, false), released(v110, 0, true)];
+        let other_major = [released(v100, 60, false), released(v200, 0, false)];
+        let case = |versions, head, cutoff, expected| Resolution { versions, head, cutoff, expected };
+        let not_resolved = || Err(RegistryError::InterfaceNotResolved.into());
+        let too_new = || Err(RegistryError::VersionTooNew.into());
+        let cases = [
+            case(&two, Some(v110), ReleaseCutoff::NONE, Ok(v110)),
+            case(&two, Some(v110), at_100, Ok(v100)),
+            case(&two, Some(v110), ReleaseCutoff::at(40, 100), Ok(v110)),
+            case(&two, Some(v100), ReleaseCutoff::NONE, Ok(v100)),
+            case(&two, None, ReleaseCutoff::NONE, not_resolved()),
+            case(&two, Some(v110), ReleaseCutoff::at(50, 10), too_new()),
+            case(&three, Some(v120), at_100, Ok(v110)),
+            case(&young, Some(v110), at_100, too_new()),
+            case(&removed, Some(v110), ReleaseCutoff::NONE, Ok(v100)),
+            case(&removed[1..], Some(v110), ReleaseCutoff::NONE, not_resolved()),
+            case(&other_major, Some(v200), at_100, too_new()),
+        ];
+
+        // The IDL build's `SemverV1` has no `Debug`, so the versions compare as their parts.
+        let parts = |version: SemverV1| [version.major.get(), version.minor.get(), version.patch.get()];
+        for resolution in cases {
+            let expected = resolution.expected.as_ref().copied().map(parts).map_err(ToString::to_string);
+
+            assert_eq!(resolution.resolved().map(parts).map_err(|error| error.to_string()), expected);
+        }
+    }
+
+    #[test]
+    fn a_cutoff_covers_a_shorter_minimum_at_the_same_slot() {
+        let [short, long] = [ReleaseCutoff::at(10, 100), ReleaseCutoff::at(50, 100)];
+
+        assert!(long.covers(short) && long.covers(long) && !short.covers(long));
+        assert!(long.covers(ReleaseCutoff::NONE) && !ReleaseCutoff::NONE.covers(short));
+        assert!(long.admits(50) && !long.admits(51) && short.admits(90) && !short.admits(91));
+        assert!(ReleaseCutoff::NONE.admits(u64::MAX) && !ReleaseCutoff::at(1, 0).admits(0));
     }
 
     #[test]

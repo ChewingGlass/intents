@@ -18,6 +18,7 @@ use intents_spec::{AccountRole, Address as SpecAddress, Runs};
 use crate::error::RegistryError;
 use crate::instructions::{CheckDirectArgs, StepCore};
 use crate::intent_args::LabelHints;
+use crate::state::index::ReleaseCutoff;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::build::{BuildSource, StepBuild};
@@ -27,7 +28,7 @@ use crate::verify::guards::guarded;
 use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::RentPayer;
 use crate::verify::registry::ResolvedRecipe;
-use crate::verify::scope::Binding;
+use crate::verify::scope::{Binding, LabelBook};
 use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_signer_inputs, step_accounts, LoadedStep};
 use crate::verify::text::{self, RenderedStep, StepPart};
@@ -53,6 +54,7 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
         passed,
         step: &direct.step,
         scope: &scope,
+        cutoff: governing.cutoff(),
         principal,
         authority,
         rent_payer: calls.rent_payer(&authority),
@@ -131,6 +133,7 @@ struct DirectOp<'o> {
     passed: &'o [AccountView],
     step: &'o StepCore<'o>,
     scope: &'o ScopeAccount,
+    cutoff: ReleaseCutoff,
     principal: SpecAddress,
     authority: SpecAddress,
     /// The authority, or the one other key that signs the calls.
@@ -147,22 +150,30 @@ impl DirectOp<'_> {
         let passed = step_accounts(self.passed, self.step.accounts)?;
         let loaded = LoadedStep::load(&passed, self.step)?;
         let payers = PayerAddresses { fee: self.authority, rent: self.rent_payer };
-        let approved = loaded.recipe(self.step, payers.borrow(), Runs::Direct, ChainedMask::NONE)?;
+        let approved = loaded.recipe(self.step, payers.borrow(), Runs::Direct, ChainedMask::NONE, self.cutoff)?;
         let chain = PassedAccounts::borrow(loaded.chain)?;
         let resolved = approved.resolve(&chain)?;
 
         let wallets = [self.principal, self.authority];
         check_signer_inputs(resolved.signers(), &wallets, |address| find(self.passed, address))?;
-        scope::check(self.scope, resolved.recipe(), ChainedMask::NONE)?;
+        let book =
+            LabelBook { owner: &self.principal, hint: self.labels.map(|labels| &labels.book), accounts: self.passed };
+        scope::check(self.scope, resolved.recipe(), ChainedMask::NONE, &book)?;
 
-        let source =
-            BuildSource { chain: &chain, step: self.step, supplied: &[], program_data: loaded.accounts.program_data };
+        let program_data = loaded.accounts.program_data;
+        let source = BuildSource { chain: &chain, step: self.step, supplied: &[], program_data, cutoff: self.cutoff };
         let built = self.build(&source, &resolved)?;
         self.check_built(&resolved, &built, supplied)?;
         drop(chain);
 
         let nested = &loaded.accounts.nested;
-        nested::check(resolved.recipe(), self.step.outputs, nested, NestedRules::Rendered(self.scope))?;
+        nested::check(
+            resolved.recipe(),
+            self.step.outputs,
+            nested,
+            NestedRules::Rendered(self.scope, book),
+            self.cutoff,
+        )?;
 
         let part = StepPart {
             resolved: &resolved,

@@ -27,6 +27,8 @@ pub struct TestStep {
     pub supplied: bool,
     /// Accounts that only the text reads, such as the publisher's organization.
     pub message_accounts: Vec<intents_spec::Address>,
+    /// The builder's program data, which ends the step's accounts.
+    pub program_data: Vec<intents_spec::Address>,
 }
 
 /// The step's own accounts: the implementation's table, the builder's last round, then every
@@ -36,6 +38,7 @@ struct OwnAccounts {
     supplied: Vec<u8>,
     builder_stated: Vec<u8>,
     positions: Vec<u8>,
+    program_data: u8,
 }
 
 impl TestStep {
@@ -48,7 +51,15 @@ impl TestStep {
         let unnamed = self.message_accounts.iter().filter(|address| !writer.addresses.contains(address));
         let addresses = writer.addresses.iter().chain(unnamed).copied().collect();
 
-        Ok(OwnAccounts { addresses, supplied, builder_stated: table.builder_stated, positions: Vec::new() })
+        let program_data = u8::try_from(self.program_data.len()).map_err(|error| failure(error.to_string()))?;
+
+        Ok(OwnAccounts {
+            addresses,
+            supplied,
+            builder_stated: table.builder_stated,
+            positions: Vec::new(),
+            program_data,
+        })
     }
 
     fn chain_len(&self, svm: &LiteSVM) -> Result<u8, Failure> {
@@ -83,7 +94,7 @@ impl PositionedStep {
             chain_len: registry::intent_args::AccountCount::new(self.chain_len),
             supplied: &self.own.supplied,
             nested_calls: &[],
-            builder_program_data: registry::intent_args::AccountCount::new(0),
+            builder_program_data: registry::intent_args::AccountCount::new(self.own.program_data),
             chained: None,
         }
     }
@@ -125,8 +136,12 @@ impl BundleAccounts {
     ) -> Result<registry::StepArgs<'s>, Failure> {
         let documents = step.fixed.iter().map(|address| (spec_address(address), AccountRole::Readonly));
         let named = own.addresses.iter().map(|address| (*address, built_role(&step.built, address)));
-        own.positions =
-            documents.chain(named).map(|(address, role)| self.position(address, role)).collect::<Result<_, _>>()?;
+        let program_data = step.program_data.iter().map(|address| (*address, AccountRole::Readonly));
+        own.positions = documents
+            .chain(named)
+            .chain(program_data)
+            .map(|(address, role)| self.position(address, role))
+            .collect::<Result<_, _>>()?;
 
         Ok(registry::StepArgs {
             intent: &step.documents.intent,
@@ -137,7 +152,7 @@ impl BundleAccounts {
             chain_len: registry::intent_args::AccountCount::new(step.chain_len(svm)?),
             supplied: &own.supplied,
             nested_calls: &[],
-            builder_program_data: registry::intent_args::AccountCount::new(0),
+            builder_program_data: registry::intent_args::AccountCount::new(own.program_data),
             chained: None,
         })
     }
@@ -155,6 +170,8 @@ pub struct BundleTerms {
     pub issued_at: u64,
     /// `u64::MAX` when none.
     pub expires_at: Option<u64>,
+    /// The label book that the label hints name, with no hinted entry.
+    pub book: Option<Address>,
 }
 
 /// One guard entry of a bundle: the counter, which the hooks write, and the tail.
@@ -194,6 +211,7 @@ pub fn execute_bundle(
     }
 
     terms.accounts.iter().try_for_each(|meta| accounts.position(meta.address, meta.role).map(drop))?;
+    terms.book.iter().try_for_each(|book| accounts.position(spec_address(book), AccountRole::Readonly).map(drop))?;
     let principal_role = match terms.relay_fee {
         Some(_) => AccountRole::WritableSigner,
         None => AccountRole::ReadonlySigner,
@@ -223,7 +241,7 @@ pub fn execute_bundle(
                 tail,
             })
             .collect(),
-        labels: None,
+        labels: terms.book.map(|book| registry::intent_args::LabelHints { book, entries: &[] }),
     };
     let data = anchor_lang::InstructionData::data(&registry::instruction::Execute { args });
     let fee_payer = spec_address(fee_payer);
@@ -324,6 +342,7 @@ impl Transfer {
             rent_cap: u64::MAX,
             supplied,
             message_accounts: Vec::new(),
+            program_data: Vec::new(),
         })
     }
 
@@ -464,26 +483,44 @@ fn a_static_step_refuses_supplied_instructions() {
 
 /// The narrow that the scope's authority signs with no change, which makes the scope bind.
 pub fn enforce(svm: &mut LiteSVM, authority: &Keypair) -> Result<(), Failure> {
-    let narrow = anchor_lang::solana_program::instruction::Instruction {
-        program_id: registry::ID,
-        accounts: vec![
-            anchor_lang::solana_program::instruction::AccountMeta::new(own_scope::address(&authority.pubkey()), false),
-            anchor_lang::solana_program::instruction::AccountMeta::new(authority.pubkey(), true),
-            anchor_lang::solana_program::instruction::AccountMeta::new_readonly(system_program(), false),
-            anchor_lang::solana_program::instruction::AccountMeta::new(
-                own_scope::pending(&own_scope::address(&authority.pubkey())),
-                false,
-            ),
-        ],
-        data: anchor_lang::InstructionData::data(&registry::instruction::UpdateScope {
-            update: registry::ScopeUpdate::Narrow(registry::NarrowScopeArgs {
-                remove: Vec::new(),
-                replace: Vec::new(),
-            }),
-        }),
-    };
+    let narrow = registry::ScopeUpdate::Narrow(registry::NarrowScopeArgs { remove: Vec::new(), replace: Vec::new() });
 
-    crate::svm::send(svm, &[narrow], &[authority]).map(drop)
+    change_own_scope(svm, authority, narrow, &[])
+}
+
+/// Sends `update` to the own scope of `authority`, with `remaining` as its readonly remaining accounts.
+pub fn change_own_scope(
+    svm: &mut LiteSVM,
+    authority: &Keypair,
+    update: registry::ScopeUpdate,
+    remaining: &[Address],
+) -> Result<(), Failure> {
+    let update = own_scope_update(&authority.pubkey(), update, remaining);
+
+    crate::svm::send(svm, &[update], &[authority]).map(drop)
+}
+
+pub fn own_scope_update(
+    authority: &Address,
+    update: registry::ScopeUpdate,
+    remaining: &[Address],
+) -> anchor_lang::solana_program::instruction::Instruction {
+    use anchor_lang::solana_program::instruction::AccountMeta as Meta;
+
+    let scope = own_scope::address(authority);
+    let accounts = [
+        Meta::new(scope, false),
+        Meta::new(*authority, true),
+        Meta::new_readonly(system_program(), false),
+        Meta::new(own_scope::pending(&scope), false),
+    ];
+    let remaining = remaining.iter().map(|address| Meta::new_readonly(*address, false));
+
+    anchor_lang::solana_program::instruction::Instruction {
+        program_id: registry::ID,
+        accounts: accounts.into_iter().chain(remaining).collect(),
+        data: anchor_lang::InstructionData::data(&registry::instruction::UpdateScope { update }),
+    }
 }
 
 /// A scope that a stranger creates binds nothing. Once its authority signs a change, it binds, and

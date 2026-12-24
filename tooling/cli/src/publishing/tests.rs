@@ -230,11 +230,11 @@ fn held_index(version: &SemverV1) -> Vec<u8> {
         &version,
         &1u32.to_le_bytes(),
         &[0; 1 + 32 + 8 + 1],
-        &17u32.to_le_bytes(),
+        &25u32.to_le_bytes(),
     ]
     .concat();
 
-    [fixed, version, 7u64.to_le_bytes().to_vec(), vec![0, 0, 1]].concat()
+    [fixed, version, 7u64.to_le_bytes().to_vec(), vec![0, 0, 1], 7u64.to_le_bytes().to_vec()].concat()
 }
 
 fn sync_of<'s>(catalog: &'s Catalog, accounts: &'s HashMap<Address, Account>) -> PublishPlan<'s> {
@@ -282,7 +282,7 @@ fn the_plan_refuses_an_interface_version_beside_a_removed_one() {
     let interface = tree.interfaces().next().unwrap();
     let at = place(DocumentKind::Interface, &interface.id, &interface.version).unwrap();
     let mut index = held_index(&SemverV1 { major: 1.into(), minor: 0.into(), patch: 0.into() });
-    let removed = index.len() - 2;
+    let removed = index.len() - 10;
     index[removed] = 1;
     let mut accounts = config(SIGNER, true);
     accounts.insert(at.index, registry_account(index));

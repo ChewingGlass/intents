@@ -1,0 +1,44 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/intents.scope.setMinimumVersionAge",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/scope.setMinimumVersionAge@^1",
+  "message": "set minimum version age of scope {inputs.scope} to {inputs.slots} slots as {inputs.authority}, in place of {outputs.previous} slots; under a loosening delay, a shorter age replaces any waiting change and needs a second signature after the delay",
+  "recipe": {
+    "kind": "program",
+    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+    "accounts": [
+      {
+        "name": "authority",
+        "address": "{inputs.authority}"
+      }
+    ],
+    "data": [
+      {
+        "value": "9b0feb4c966816b717",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.scope}",
+        "encoding": "address"
+      },
+      {
+        "value": "{inputs.slots}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
+  ]
+}

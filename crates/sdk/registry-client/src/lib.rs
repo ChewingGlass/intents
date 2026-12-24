@@ -20,7 +20,9 @@ pub use instructions::{
     set_organization_authority, write_buffer, Approval, ConfigChange, IndexChange, Publication,
 };
 pub use labels::{add_labels, labels_address, remove_labels, LabelEntry};
-pub use scope_defaults::{create_own_scope, own_scope_address, scope_defaults_address, set_scope_defaults};
+pub use scope_defaults::{
+    create_own_scope, own_scope_address, scope_defaults_address, set_minimum_version_age, set_scope_defaults,
+};
 pub use scopes::{
     configure_sol_cap, create_scope, guard_config_address, guard_counter_address, register_with_guard, scope_address,
     update_scope, ScopeUpdate, GUARD_CONFIG_LEN,

@@ -199,7 +199,7 @@ impl Published<'_> {
     fn accounts(&self) -> [(Address, Account); 2] {
         let version = self.id.version;
         let semver = [version.major.0, version.minor.0, version.patch.0].concat();
-        let entry = [&semver[..], &7u64.to_le_bytes(), &[1, 0, 1]].concat();
+        let entry = [&semver[..], &7u64.to_le_bytes(), &[1, 0, 1], &7u64.to_le_bytes()].concat();
         let approved: Vec<u8> = self.approved.iter().flat_map(|address| address.0).collect();
         let lists = [entry, approved].concat();
         let index = [

@@ -150,6 +150,7 @@ fn the_tags_of_a_scope_update_are_pinned() {
     let guard = ScopeUpdate::AddGuard(ScopeGuardArgs { program, config });
     assert_eq!(encoded(guard), [&[3][..], &[1; 32], &[2; 32]].concat());
     assert_eq!(encoded(ScopeUpdate::SetAuthority(program)), [&[7][..], &[1; 32]].concat());
+    assert_eq!(encoded(ScopeUpdate::SetMinimumVersionAge(5)), [&[9][..], &5u64.to_le_bytes()].concat());
 }
 
 #[test]
@@ -317,6 +318,9 @@ fn a_locked_scope_only_tightens_and_a_frozen_scope_can_only_change_authority() {
     scope.change(&mut setup, lock(ScopeLock::NarrowOnly), &scope.admin).unwrap();
 
     let rejected = scope.change(&mut setup, ScopeUpdate::SetMaximumAge(301), &scope.admin).unwrap_err();
+    assert!(rejected.is(RegistryError::ScopeLocked), "{rejected}");
+    scope.change(&mut setup, ScopeUpdate::SetMinimumVersionAge(1), &scope.admin).unwrap();
+    let rejected = scope.change(&mut setup, ScopeUpdate::SetMinimumVersionAge(0), &scope.admin).unwrap_err();
     assert!(rejected.is(RegistryError::ScopeLocked), "{rejected}");
 
     let change = ScopeUpdate::Widen(vec![entry("org:chewing.glass", vec![])]);

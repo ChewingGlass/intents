@@ -15,10 +15,12 @@ use registry::state::index::Index;
 use registry::state::semver;
 
 use crate::client::{self, version, IndexChange};
+use crate::execute::change_own_scope;
 use crate::fixture::{read_index, write_buffer, Named, Organization};
 use crate::intents::{catalog, intent_text, read, report};
 use crate::svm::{failure, funded, pause_admin, pause_authority, registry_admin, send, send_plan, svm, Failure, SOL};
 use crate::upgrade::publish_program_documents;
+use crate::vector::own_scope;
 
 pub(crate) const BPF_UPGRADE: &str = "bpf.program.upgrade";
 /// 2026-11-14T20:00:00Z.
@@ -186,6 +188,31 @@ struct Approvals {
 
 fn approvals(entries: &[SemverV1], listed: bool) -> Approvals {
     Approvals { entries: entries.to_vec(), listed }
+}
+
+/// The registry's own code checks a minimum version age, so a change that its builder builds needs
+/// no program data of the registry, also right after an upgrade.
+#[test]
+fn a_minimum_version_age_does_not_wait_for_an_upgrade_of_the_registry() {
+    let mut setup = setup().unwrap();
+    let authority = setup.organization.authority.insecure_clone();
+    own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+    own_scope::create(&mut setup.svm, &setup.payer, &authority.pubkey()).unwrap();
+    let now = setup.svm.get_sysvar::<solana_clock::Clock>().slot + 10_000;
+    setup.svm.warp_to_slot(now);
+    let minimum = registry::ScopeUpdate::SetMinimumVersionAge(crate::version_age::MINIMUM);
+    change_own_scope(&mut setup.svm, &authority, minimum, &[]).unwrap();
+    crate::version_age::redeploy(&mut setup.svm, &registry::ID, now);
+
+    let inputs = setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.2.0");
+    let documents =
+        administration_documents(&setup.organization, OPERATIONS[0], &inputs, &setup.payer.pubkey()).unwrap();
+    let principal = intents_spec::Address(authority.pubkey().to_bytes());
+    let request = intents_planner::PlanRequest { principal: Some(principal), ..documents.request() };
+    let plan = intents_program_testing::prepare_request(&setup.svm, &request, Vec::new()).unwrap();
+    setup.send(&plan).unwrap();
+
+    assert_eq!(setup.approvals(), approvals(&[version(2, 1, 0), version(2, 2, 0)], true));
 }
 
 #[test]

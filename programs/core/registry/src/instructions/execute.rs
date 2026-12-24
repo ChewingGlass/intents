@@ -27,7 +27,7 @@ pub struct ExecuteArgs<'a> {
     pub relay_fee: Option<u64>,
     /// One entry for each guard of the principal's governing scope, in scope order.
     pub guards: Vec<GuardArgs<'a>>,
-    /// Render-only. `execute` ignores it.
+    /// The text checks read its entries. `execute` reads only its book, for an `in label book` limit.
     pub labels: Option<LabelHints<'a>>,
 }
 

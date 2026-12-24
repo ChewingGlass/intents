@@ -5,8 +5,8 @@
 //!
 //! A limit value is an integer, a decimal amount, `true` or `false`, a Base58 address, a string,
 //! or the hex of bytes. A string cannot hold `;`, ` and ` or a control character, so the printed
-//! entries split one way. An array input has no limit here. The registry instruction checks every
-//! entry again.
+//! entries split one way. An array input has no limit here. `<input> in label book` limits an
+//! address to the principal's own book. The registry instruction checks every entry again.
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -26,7 +26,7 @@ use pinocchio::account::AccountView;
 use crate::builder::accounts::{index_address, index_lists, organization_address, read_index, version_address};
 use crate::builder::refusal::{Refusal, Stop};
 use crate::intent_args::AccountSlot;
-use crate::state::index::InterfaceIndex;
+use crate::state::index::{InterfaceIndex, ReleaseCutoff};
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::state::wire::SemverV1;
 use crate::state::{semver, stored_version};
@@ -133,6 +133,7 @@ fn parse_limit(text: &str) -> core::result::Result<LimitText<'_>, Refusal> {
         "<=" => ScopeOp::AtMost,
         ">" => ScopeOp::Greater,
         ">=" => ScopeOp::AtLeast,
+        "in" if value == "label book" => ScopeOp::InLabelBook,
         _ => return Err(Refusal::BadScopeLimit),
     };
     let printable = !value.is_empty() && !value.contains(';') && !value.chars().any(char::is_control);
@@ -224,7 +225,7 @@ fn implements(view: &AccountView) -> core::result::Result<intents_spec::wire::Do
 fn interface_version(build: &mut Build<'_>, limited: &LimitedEntry<'_>) -> core::result::Result<Address, Stop> {
     let index: InterfaceIndex = read_index(limited.interface_index).ok_or(Refusal::NoDocument)?;
     let index = index_lists(&index)?;
-    let released = index.resolve_caret(&limited.lowest).ok_or(Refusal::VersionNotLive)?;
+    let released = index.resolve_caret(&limited.lowest, ReleaseCutoff::NONE).map_err(|_| Refusal::VersionNotLive)?;
 
     version_address(
         build,
@@ -404,9 +405,16 @@ fn encode_limit(
         }
     };
 
+    let value = match limit.op {
+        ScopeOp::InLabelBook => [0; 32],
+        ScopeOp::Equal | ScopeOp::Less | ScopeOp::AtMost | ScopeOp::Greater | ScopeOp::AtLeast => {
+            encode_value(typed.kind, limit.value, places)?
+        }
+    };
+
     Ok(ScopeLimitArgs {
         input: anchor_lang::sha256(limit.input.as_bytes()),
-        value: encode_value(typed.kind, limit.value, places)?,
+        value,
         operator: u8::from(limit.op),
         value_type: Checked::new(typed.kind).to_bytes(),
     })
@@ -513,6 +521,16 @@ mod tests {
 
         assert_eq!(parsed("1.5", 0), None);
         assert_eq!(parsed("0.0000001", 6), None);
+    }
+
+    #[test]
+    fn a_label_book_limit_has_one_text() {
+        let parsed = parse_limit("to in label book").ok();
+        assert!(parsed.is_some_and(|limit| limit.input == "to" && limit.op == ScopeOp::InLabelBook));
+
+        for refused in ["to in book", "to in label book ", "to in", "to label book"] {
+            assert!(parse_limit(refused).is_err(), "{refused}");
+        }
     }
 
     #[test]

@@ -1930,6 +1930,16 @@
       "code": 6083,
       "name": "NotNewAccount",
       "msg": "An input that the interface declares a new account names a wallet, a payer, or an account with data or another owner"
+    },
+    {
+      "code": 6084,
+      "name": "VersionTooNew",
+      "msg": "A version of the step is younger than the governing scope's minimum version age, and no older version is in its range"
+    },
+    {
+      "code": 6085,
+      "name": "BuilderTooNew",
+      "msg": "The builder's last deploy is younger than the governing scope's minimum version age"
     }
   ],
   "types": [
@@ -2198,6 +2208,16 @@
               {
                 "defined": {
                   "name": "ScopeFollowsChangeV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "SetScopeMinimumVersionAge",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeVersionAgeChangeV1"
                 }
               }
             ]
@@ -2735,7 +2755,7 @@
           {
             "name": "labels",
             "docs": [
-              "Render-only. `execute` ignores it."
+              "The text checks read its entries. `execute` reads only its book, for an `in label book` limit."
             ],
             "type": {
               "option": {
@@ -3712,6 +3732,28 @@
             "fields": [
               "u16"
             ]
+          },
+          {
+            "name": "SetMinimumVersionAge",
+            "fields": [
+              "u64"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeVersionAgeChangeV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "scope",
+            "type": "pubkey"
+          },
+          {
+            "name": "slots",
+            "type": "u64"
           }
         ]
       }

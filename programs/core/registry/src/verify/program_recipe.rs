@@ -21,7 +21,8 @@ use pinocchio::cpi::{get_return_data, invoke_with_slice};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 
 use crate::error::RegistryError;
-use crate::state::builder_deployment::check_deployment;
+use crate::state::builder_deployment::{check_deployment, deployed_slot};
+use crate::state::index::ReleaseCutoff;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::registry::ResolvedRecipe;
@@ -74,18 +75,33 @@ impl<'a> ResultAccount<'a> {
     }
 }
 
-/// Fails unless the builder's deployment matches `pin`. An unpinned builder passes.
-fn check_pin(
+/// Fails unless the builder's deployment matches `pin` and is old enough for `cutoff`. An unpinned
+/// builder with no cutoff passes, and needs no program data. The registry's own code runs this check,
+/// so no cutoff applies to the registry as a builder.
+fn check_builder(
     pin: Option<BuilderPin>,
+    cutoff: ReleaseCutoff,
     builder: &Address,
     chain: &PassedAccounts<'_>,
     program_data: &[AccountView],
 ) -> Result<()> {
-    let Some(pin) = pin else { return Ok(()) };
+    let cutoff = match *builder == crate::ID {
+        true => ReleaseCutoff::NONE,
+        false => cutoff,
+    };
+    if pin.is_none() && cutoff.is_none() {
+        return Ok(());
+    }
+
     let view = chain.view(&spec_address(builder)).ok_or(RegistryError::BuilderDeployment)?;
     let program = Loaded::load(*view).map_err(|_| RegistryError::BuilderDeployment)?;
+    let deployed = match pin {
+        Some(pin) => check_deployment(pin, &program, program_data).map(|()| pin.deployment_slot)?,
+        None => deployed_slot(&program, program_data)?,
+    };
+    require!(cutoff.admits(deployed), RegistryError::BuilderTooNew);
 
-    check_deployment(pin, &program, program_data)
+    Ok(())
 }
 
 /// What the builder returned in executed mode: its instructions, the interface's outputs in borsh,
@@ -96,22 +112,24 @@ pub struct BuilderResult {
     pub builder: intents_spec::Address,
 }
 
-/// Calls the builder. `chain` holds the implementation's accounts, then the accounts of the
-/// builder's last round. The builder names the step's nested call as `{builder.nestedCall}`. Each
-/// output that the implementation binds must be the address of its account.
+/// Calls the builder once its deployment is old enough for `cutoff`. `chain` holds the
+/// implementation's accounts, then the accounts of the builder's last round. The builder names the
+/// step's nested call as `{builder.nestedCall}`. Each output that the implementation binds must be
+/// the address of its account.
 pub fn call<'a>(
     resolved: &ResolvedRecipe<'_>,
     chain: &PassedAccounts<'a>,
     rent_payer: RentPayer<'a>,
     nested_calls: &[u8],
     program_data: &[AccountView],
+    cutoff: ReleaseCutoff,
 ) -> Result<BuilderResult> {
     let recipe = resolved.recipe();
     let table_len = recipe.implementation().accounts().map_err(refused)?.len();
     let extra_accounts: Vec<intents_spec::Address> =
         chain.views.get(table_len..).unwrap_or_default().iter().map(|view| spec_address(view.address())).collect();
     let call = builder_call(resolved, chain, &extra_accounts, rent_payer, nested_calls)?;
-    check_pin(resolved.pin(), &call.program, chain, program_data)?;
+    check_builder(resolved.pin(), cutoff, &call.program, chain, program_data)?;
     call.invoke()?;
 
     let return_data = get_return_data().ok_or(RegistryError::BadBuilderResult)?;

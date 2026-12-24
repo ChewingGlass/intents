@@ -15,13 +15,14 @@ use intents_spec::{Address as SpecAddress, Runs};
 use crate::error::RegistryError;
 use crate::instructions::{BundleForm, CheckRenderArgs, ExecuteArgs, StepArgs};
 use crate::intent_args::LabelHints;
+use crate::state::index::ReleaseCutoff;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{ChainedMask, IncreaseOutput, Landed, UnspentOutputs};
 use crate::verify::nested::{self, NestedRules};
-use crate::verify::scope;
+use crate::verify::scope::{self, LabelBook};
 use crate::verify::span;
 use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
 use crate::verify::text::{self, RenderedStep, StepPart};
@@ -45,6 +46,7 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
         passed,
         lookup: &lookup,
         scope: &scope,
+        cutoff: governing.cutoff(),
         principal: &principal,
         labels: execute.labels.as_ref(),
     };
@@ -101,11 +103,16 @@ struct RenderedBundle<'b> {
     passed: &'b [AccountView],
     lookup: &'b Lookup<'b>,
     scope: &'b ScopeAccount,
+    cutoff: ReleaseCutoff,
     principal: &'b SpecAddress,
     labels: Option<&'b LabelHints<'b>>,
 }
 
 impl RenderedBundle<'_> {
+    fn book(&self) -> LabelBook<'_> {
+        LabelBook { owner: self.principal, hint: self.labels.map(|labels| &labels.book), accounts: self.passed }
+    }
+
     /// The step's text, once it is approved, unpaused and allowed by the scope, and each signer input
     /// is the principal or a new account. No amount of `landed` is known yet, so no check of
     /// `applies` reads a chained input here. `execute` runs each one at the measured amount.
@@ -119,13 +126,14 @@ impl RenderedBundle<'_> {
         let loaded = LoadedStep::load(&passed, &core)?;
         let payers = self.lookup.payers();
         let unmeasured = ChainedMask::of(step)?;
-        let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, unmeasured)?;
+        let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, unmeasured, self.cutoff)?;
         let resolved = approved.resolve(&PassedAccounts::borrow(loaded.chain)?)?;
         let recipe = resolved.recipe();
         StepBuild::of(recipe)?;
 
         check_signer_inputs(resolved.signers(), &[*self.principal], |address| self.lookup.view(address))?;
-        scope::check(self.scope, recipe, unmeasured)?;
+        let book = self.book();
+        scope::check(self.scope, recipe, unmeasured, &book)?;
         chained_inputs.check_sinks(recipe, step.outputs)?;
 
         let read_outputs = landed.read_outputs(position).into_iter();
@@ -133,7 +141,7 @@ impl RenderedBundle<'_> {
         landed.add(read_outputs.map(increase).collect::<Result<_>>()?);
 
         let nested = &loaded.accounts.nested;
-        nested::check(recipe, step.outputs, nested, NestedRules::Rendered(self.scope))?;
+        nested::check(recipe, step.outputs, nested, NestedRules::Rendered(self.scope, book), self.cutoff)?;
 
         let part = StepPart {
             resolved: &resolved,

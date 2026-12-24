@@ -1,6 +1,7 @@
-//! The scope defaults that the registry admin writes, and the own scope that anyone creates from them.
+//! The scope defaults that the registry admin writes, the own scope that anyone creates from them,
+//! and the minimum version age that a scope's authority sets.
 
-use intents_spec::registry::scope::{own_scope_seeds, SCOPE_DEFAULTS_SEED};
+use intents_spec::registry::scope::{own_scope_seeds, SCOPE_CHANGE_SEED, SCOPE_DEFAULTS_SEED};
 use intents_spec::Address;
 
 use crate::instructions::{instruction, readonly, writable, writable_signer, SYSTEM_PROGRAM};
@@ -41,6 +42,22 @@ pub(crate) fn rule_entries(rules: &[&str]) -> Result<Vec<u8>, RegistryError> {
         .collect::<Result<Vec<_>, RegistryError>>()?;
 
     Ok([count.to_le_bytes().to_vec(), entries.concat()].concat())
+}
+
+/// The borsh tag of `ScopeUpdate::SetMinimumVersionAge`.
+const SET_MINIMUM_VERSION_AGE: u8 = 9;
+
+/// Sets the minimum version age of `scope`, in slots. Its authority signs and pays. A lower minimum
+/// waits for the scope's loosening delay.
+pub fn set_minimum_version_age(
+    scope: &Address,
+    authority: &Address,
+    slots: u64,
+) -> Result<RegistryInstruction, RegistryError> {
+    let pending = find_program_address(&[SCOPE_CHANGE_SEED, &scope.0], &REGISTRY_PROGRAM)?;
+    let accounts = vec![writable(scope), writable_signer(authority), readonly(&SYSTEM_PROGRAM), writable(&pending)];
+
+    Ok(instruction("update_scope", &[&[SET_MINIMUM_VERSION_AGE], &slots.to_le_bytes()], accounts))
 }
 
 /// Creates the own scope of `owner` from the scope defaults. The owner does not sign.

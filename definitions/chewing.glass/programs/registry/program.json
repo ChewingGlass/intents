@@ -730,6 +730,26 @@
         }
       ]
     },
+    "scope.setMinimumVersionAge": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "slots": "data.args.change.slots"
+      },
+      "data": {
+        "args.change": "SetScopeMinimumVersionAge"
+      },
+      "implements": "chewing.glass/scope.setMinimumVersionAge@^1",
+      "message": "set minimum version age of scope {inputs.scope} to {inputs.slots} slots as {inputs.authority}, in place of {outputs.previous} slots; under a loosening delay, a shorter age replaces any waiting change and needs a second signature after the delay",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+          ]
+        }
+      ]
+    },
     "scope.widen": {
       "builder": "build_admin_v1",
       "inputs": {
