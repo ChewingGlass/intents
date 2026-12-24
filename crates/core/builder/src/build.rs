@@ -10,7 +10,7 @@ use solana_instruction::syscalls::get_stack_height;
 
 use crate::layout::{self, Section};
 use crate::meta::RENT_PAYER;
-use crate::refusal::Stop;
+use crate::refusal::{Requested, Stop};
 use crate::result_account::{self, PassedRole};
 use crate::{BuildError, Meta};
 
@@ -196,9 +196,16 @@ impl<'a> Build<'a> {
             None => {
                 self.requested.extend_from_slice(addresses);
 
-                Err(Stop::Pending)
+                Err(Stop::Pending(Requested(())))
             }
         }
+    }
+
+    /// [`Build::require_accounts`] for a fixed list, as an array that a caller destructures.
+    pub fn require<const N: usize, R>(&mut self, addresses: &[Address; N]) -> Result<&'a [AccountView; N], Stop<R>> {
+        let given = self.require_accounts(addresses)?;
+
+        Ok(given.try_into().map_err(|_| BuildError::WrongAccounts)?)
     }
 
     /// The accounts that earlier rounds asked for, which the caller passed in this round.

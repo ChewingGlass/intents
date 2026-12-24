@@ -5,7 +5,7 @@
 use intents_builder::account::read;
 use intents_builder::token::Mint;
 use intents_builder::wrapped_sol::WRAPPED_SOL;
-use intents_builder::{Build, BuildError};
+use intents_builder::Build;
 use intents_spec::values::mint::NATIVE_MINT_DECIMALS;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
@@ -38,10 +38,7 @@ impl Observed {
 pub fn observe(build: &mut Build<'_>, accounts: &ReadPositionV1) -> Result<Observed, Stop> {
     let state = *position_of(&accounts.position_account, &accounts.position)?;
 
-    let read_accounts = build.require_accounts(&[state.whirlpool()])?;
-    let [pool_view] = read_accounts else {
-        return Err(BuildError::WrongAccounts.into());
-    };
+    let [pool_view] = build.require(&[state.whirlpool()])?;
 
     let pool = *read::<WhirlpoolHeadV1>(pool_view).ok_or(Refusal::NotAWhirlpool)?;
 
@@ -62,10 +59,7 @@ pub fn tick(build: &mut Build<'_>, observed: &Observed) -> Result<Ticked, Stop> 
     let [lower, upper] = range_array_starts(observed.position.range(), spacing)?;
     let arrays = [tick_array_address(build, &pool_address, lower)?, tick_array_address(build, &pool_address, upper)?];
 
-    let read_accounts = build.require_accounts(&[arrays[0], arrays[1], observed.pool.mint_a()])?;
-    let [lower_array, upper_array, mint_a] = read_accounts else {
-        return Err(BuildError::WrongAccounts.into());
-    };
+    let [lower_array, upper_array, mint_a] = build.require(&[arrays[0], arrays[1], observed.pool.mint_a()])?;
 
     let range = observed.position.range();
     let growth = |array: &AccountView, tick: i32| {

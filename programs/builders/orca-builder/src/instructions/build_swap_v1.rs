@@ -82,10 +82,7 @@ struct SwapRequest {
 fn build_swap(build: &mut Build<'_>, accounts: &BuildSwapV1, request: &SwapRequest) -> core::result::Result<(), Stop> {
     let pool_address = request.pool.ok_or(Refusal::NoPool)?;
 
-    let pool_account = build.require_accounts(&[pool_address])?;
-    let [pool_view] = pool_account else {
-        return Err(BuildError::WrongAccounts.into());
-    };
+    let [pool_view] = build.require(&[pool_address])?;
 
     let pool = read::<WhirlpoolHeadV1>(pool_view).ok_or(Refusal::NotAWhirlpool)?;
     let owner = accounts.owner.address();
@@ -98,10 +95,7 @@ fn build_swap(build: &mut Build<'_>, accounts: &BuildSwapV1, request: &SwapReque
     let input = side(build, owner, &accounts.input_mint)?;
     let output = side(build, owner, &accounts.output_mint)?;
 
-    let owner_accounts = build.require_accounts(&[input.owner_account, output.owner_account])?;
-    let [owner_input, owner_output] = owner_accounts else {
-        return Err(BuildError::WrongAccounts.into());
-    };
+    let [owner_input, owner_output] = build.require(&[input.owner_account, output.owner_account])?;
 
     let input_holding = input_holding(owner_input, &input, owner, request)?;
     let output_holding = output_holding(&output, owner, request)?;

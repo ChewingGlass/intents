@@ -4,7 +4,7 @@
 //! the position token.
 
 use intents_builder::account::read;
-use intents_builder::{Build, BuildError};
+use intents_builder::Build;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 
@@ -45,10 +45,7 @@ pub fn held_position<'a>(build: &mut Build<'a>, accounts: &ChangePositionV1) -> 
         build.associated_token_address(&owner, accounts.position.address(), &position_program)?;
 
     let wanted = [position.whirlpool(), position_token_account, a.owner_account, b.owner_account];
-    let read_accounts = build.require_accounts(&wanted)?;
-    let [pool_view, position_token, account_a, account_b] = read_accounts else {
-        return Err(BuildError::WrongAccounts.into());
-    };
+    let [pool_view, position_token, account_a, account_b] = build.require(&wanted)?;
 
     let pool = *read::<WhirlpoolHeadV1>(pool_view).ok_or(Refusal::NotAWhirlpool)?;
     check_mints(&pool, &a, &b)?;

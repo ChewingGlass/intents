@@ -27,10 +27,10 @@
 //!
 //! fn transfer(build: &mut Build<'_>, owner: &Address, mint: &Address, token_program: &Address) -> Result<(), Stop<Common>> {
 //!     let owner_account = build.associated_token_address(owner, mint, token_program)?;
-//!     let hook_accounts = build.require_accounts(&[Address::new_from_array([7; 32])])?;
+//!     let [hook_account] = build.require(&[Address::new_from_array([7; 32])])?;
 //!
 //!     build.create_associated_token_account_idempotent_at(&owner_account, owner, mint, token_program)?;
-//!     let metas = [Meta::writable(&owner_account), Meta::writable(hook_accounts[0].address())];
+//!     let metas = [Meta::writable(&owner_account), Meta::writable(hook_account.address())];
 //!     build.instruction(token_program, &metas, &[12])?;
 //!
 //!     Ok(())

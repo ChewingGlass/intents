@@ -24,7 +24,7 @@ use super::extra_metas::{
 };
 use super::refusal::{Refusal, Stop};
 pub use crate::account::UncheckedDataAccount;
-use crate::{Build, BuildError, Meta};
+use crate::{Build, Meta};
 
 /// The source, the mint, the destination, the authority, and the meta list come before the extra
 /// accounts of `Execute`.
@@ -108,9 +108,7 @@ pub fn hook_accounts<'a: 'v, 'v>(
     let seeds: [&[u8]; 2] = [EXTRA_ACCOUNT_METAS_SEED, transfer.mint.address().as_ref()];
     let meta_list_address = build.program_address(&seeds, program)?;
 
-    let given = build.require_accounts(&[meta_list_address])?;
-
-    let meta_list = given.first().ok_or(BuildError::WrongAccounts)?;
+    let [meta_list] = build.require(&[meta_list_address])?;
 
     // allow-account-check: the mint names the owner at run time
     if !meta_list.owned_by(program) {

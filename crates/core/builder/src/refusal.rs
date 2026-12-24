@@ -30,15 +30,25 @@ pub const fn refused(code: &'static str, message: &'static str) -> RefusalText {
 pub enum Stop<R> {
     /// The build asked for accounts that the caller did not pass. `finish` asks for them with
     /// `MoreAccounts`.
-    Pending,
+    Pending(Requested),
     Refused(R),
     Failed(ProgramError),
 }
 
+/// The proof that [`Build::require_accounts`] recorded a request. Only that call makes one:
+///
+/// ```compile_fail
+/// use intents_builder::refusal::{common::Common, Requested, Stop};
+///
+/// let pending: Stop<Common> = Stop::Pending(Requested(()));
+/// ```
+#[derive(Debug, PartialEq, Eq)]
+pub struct Requested(pub(crate) ());
+
 /// Ends `build` with what it built, or with the refusal that stopped it.
 pub fn finish<R: Refusal>(built: Result<(), Stop<R>>, build: Build<'_>) -> Result<(), ProgramError> {
     match built {
-        Ok(()) | Err(Stop::Pending) => Ok(build.finish()?),
+        Ok(()) | Err(Stop::Pending(_)) => Ok(build.finish()?),
         Err(Stop::Refused(refusal)) => {
             let RefusalText { code, message } = refusal.text();
 
@@ -52,7 +62,7 @@ impl<R> Stop<R> {
     /// The same stop, with the refusal of a library module as the refusal of the builder.
     pub fn widen<S: From<R>>(self) -> Stop<S> {
         match self {
-            Self::Pending => Stop::Pending,
+            Self::Pending(requested) => Stop::Pending(requested),
             Self::Refused(refusal) => Stop::Refused(refusal.into()),
             Self::Failed(error) => Stop::Failed(error),
         }
