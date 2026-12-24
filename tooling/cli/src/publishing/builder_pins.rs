@@ -10,23 +10,24 @@ use intents_spec::chain::loader::program_data_slot;
 use intents_spec::wire::DocumentKind;
 use intents_spec::{Address, Implementation, RecipeKind, Runs};
 
+use crate::error::CliError;
 use crate::tree::Kind;
 
 use super::{index_of, place, sorted_implementations, Step, StepSigner, StepTransaction, Sync};
 
 impl Sync<'_> {
     /// The program data account of each builder that a direct implementation calls.
-    pub(super) fn builder_addresses(catalog: &Catalog) -> Result<Vec<Address>, String> {
+    pub(super) fn builder_addresses(catalog: &Catalog) -> Result<Vec<Address>, CliError> {
         sorted_implementations(catalog)
             .into_iter()
             .filter_map(|implementation| direct_builder(implementation).transpose())
-            .map(|builder| builder_program_data_address(&builder?).map_err(|error| error.to_string()))
+            .map(|builder| Ok(builder_program_data_address(&builder?)?))
             .collect()
     }
 
     /// A pin of the deployed builder for each approved version that needs one. A held pin never
     /// changes, so a builder that was deployed again needs a new version.
-    pub(super) fn builder_pin_steps(&self, interface: &Id) -> Result<Vec<Step>, String> {
+    pub(super) fn builder_pin_steps(&self, interface: &Id) -> Result<Vec<Step>, CliError> {
         let Some(settings) = self.index_settings(Kind::Interface, interface) else { return Ok(Vec::new()) };
         let interface_index = index_of(DocumentKind::Interface, interface)?;
         let approved = settings.approvals.iter().flat_map(|approved| {
@@ -47,7 +48,7 @@ impl Sync<'_> {
         interface: &Id,
         interface_index: &Address,
         implementation: &CompiledImplementation,
-    ) -> Result<Option<Step>, String> {
+    ) -> Result<Option<Step>, CliError> {
         let Some(program) = direct_builder(implementation)? else { return Ok(None) };
         let label = format!("{}@{}", implementation.id, implementation.version);
         let pin = BuilderPin { program, deployment_slot: self.deployment_slot(&program)? };
@@ -65,15 +66,14 @@ impl Sync<'_> {
                     held.deployment_slot,
                     pin.deployment_slot,
                     implementation.id
-                ))
+                )
+                .into())
             }
             None => {}
         }
 
         let version_account = place(DocumentKind::Implementation, &implementation.id, &implementation.version)?.version;
-        let instruction = approval
-            .set_builder_pin(&self.authority, &implementation.version, &version_account, pin)
-            .map_err(|error| error.to_string())?;
+        let instruction = approval.set_builder_pin(&self.authority, &implementation.version, &version_account, pin)?;
         let transaction =
             StepTransaction { signer: StepSigner::Authority, instructions: vec![instruction], intent: None };
 
@@ -83,17 +83,17 @@ impl Sync<'_> {
         }))
     }
 
-    fn deployment_slot(&self, program: &Address) -> Result<u64, String> {
-        let address = builder_program_data_address(program).map_err(|error| error.to_string())?;
+    fn deployment_slot(&self, program: &Address) -> Result<u64, CliError> {
+        let address = builder_program_data_address(program)?;
 
-        self.accounts.get(&address).and_then(|account| program_data_slot(&account.data)).ok_or_else(|| {
+        Ok(self.accounts.get(&address).and_then(|account| program_data_slot(&account.data)).ok_or_else(|| {
             format!("the cluster holds no deployment of the builder {}, so no pin can name it", base58(program))
-        })
+        })?)
     }
 }
 
 /// The builder that a direct implementation calls, or `None` for one that needs no pin.
-fn direct_builder(implementation: &CompiledImplementation) -> Result<Option<Address>, String> {
+fn direct_builder(implementation: &CompiledImplementation) -> Result<Option<Address>, CliError> {
     let failed = |error| format!("{}: {error}", implementation.id);
     let view = Implementation::parse(&implementation.bytes).map_err(failed)?;
 
@@ -101,5 +101,5 @@ fn direct_builder(implementation: &CompiledImplementation) -> Result<Option<Addr
         return Ok(None);
     }
 
-    view.builder().copied().map(Some).map_err(failed)
+    Ok(view.builder().copied().map(Some).map_err(failed)?)
 }

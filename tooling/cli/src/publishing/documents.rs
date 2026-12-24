@@ -10,10 +10,12 @@ use super::{
     implemented_index, implemented_version, place, Document, RegistryIntent, Side, Step, StepSigner, StepTransaction,
     Sync,
 };
+
+use crate::error::CliError;
 const BUFFER_PART: usize = 800;
 impl Sync<'_> {
     /// `publish` creates a missing index, with the organization authority as its authorities.
-    pub(super) fn interface_steps(&self, interface: &CompiledInterface) -> Result<Vec<Step>, String> {
+    pub(super) fn interface_steps(&self, interface: &CompiledInterface) -> Result<Vec<Step>, CliError> {
         let document = Document {
             id: &interface.id,
             version: &interface.version,
@@ -27,7 +29,7 @@ impl Sync<'_> {
         Ok(self.publish_step(&document)?.into_iter().collect())
     }
 
-    pub(super) fn circuit_steps(&self, circuit: &CompiledCircuit) -> Result<Vec<Step>, String> {
+    pub(super) fn circuit_steps(&self, circuit: &CompiledCircuit) -> Result<Vec<Step>, CliError> {
         let document = Document {
             id: &circuit.id,
             version: &circuit.version,
@@ -44,7 +46,7 @@ impl Sync<'_> {
     pub(super) fn implementation_version_step(
         &self,
         implementation: &CompiledImplementation,
-    ) -> Result<Option<Step>, String> {
+    ) -> Result<Option<Step>, CliError> {
         let document = Document {
             id: &implementation.id,
             version: &implementation.version,
@@ -60,32 +62,28 @@ impl Sync<'_> {
 
     /// Writes the document to a buffer in parts, then publishes it. A version that the registry
     /// holds must hold the same document, because a version never changes.
-    pub(super) fn publish_step(&self, document: &Document<'_>) -> Result<Option<Step>, String> {
+    pub(super) fn publish_step(&self, document: &Document<'_>) -> Result<Option<Step>, CliError> {
         let label = format!("{}@{}", document.id, *document.version);
         let at = &document.at;
 
         if let Some(account) = self.accounts.get(&at.version) {
             return match account.data.get(VERSION_DOCUMENT_OFFSET..) == Some(document.bytes) {
                 true => Ok(None),
-                false => Err(format!("the registry holds another document at {label}. Publish a new version.")),
+                false => Err(format!("the registry holds another document at {label}. Publish a new version.").into()),
             };
         }
 
         let bytes = document.bytes;
         let document_hash: [u8; 32] = Sha256::digest(bytes).into();
         let buffer_id = document_hash.first_chunk::<4>().map_or(0, |prefix| u32::from_le_bytes(*prefix));
-        let buffer = registry::buffer_address(&self.writer, buffer_id).map_err(|error| error.to_string())?;
+        let buffer = registry::buffer_address(&self.writer, buffer_id)?;
         let writes = bytes
             .chunks(BUFFER_PART)
             .zip((0..).step_by(BUFFER_PART))
             .map(|(part, offset)| {
-                registry::write_buffer(&self.writer, &buffer, buffer_id, bytes.len(), offset, part)
-                    .map(|instruction| StepTransaction {
-                        signer: StepSigner::Writer,
-                        instructions: vec![instruction],
-                        intent: None,
-                    })
-                    .map_err(|error| error.to_string())
+                registry::write_buffer(&self.writer, &buffer, buffer_id, bytes.len(), offset, part).map(|instruction| {
+                    StepTransaction { signer: StepSigner::Writer, instructions: vec![instruction], intent: None }
+                })
             })
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -106,9 +104,12 @@ impl Sync<'_> {
         let inputs = [("buffer", serde_json::Value::from(intents_client::json::base58(&buffer)))];
         let publish = StepTransaction {
             signer: StepSigner::Authority,
-            instructions: vec![publication
-                .instruction(&document_hash, document.kind, &document.id.name_hash(), document.version)
-                .map_err(|error| error.to_string())?],
+            instructions: vec![publication.instruction(
+                &document_hash,
+                document.kind,
+                &document.id.name_hash(),
+                document.version,
+            )?],
             intent: Some(RegistryIntent::by_authority("registry.publish", &inputs)),
         };
 
@@ -118,7 +119,7 @@ impl Sync<'_> {
     }
 
     /// The version account of the version beside an interface's new version in its major.
-    pub(super) fn neighbour(&self, document: &Document<'_>, side: Side) -> Result<Option<Address>, String> {
+    pub(super) fn neighbour(&self, document: &Document<'_>, side: Side) -> Result<Option<Address>, CliError> {
         if document.kind != DocumentKind::Interface {
             return Ok(None);
         }

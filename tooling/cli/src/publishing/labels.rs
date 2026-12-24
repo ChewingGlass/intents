@@ -3,6 +3,7 @@ use intents_registry_client::{self as registry, LabelEntry};
 use intents_spec::registry::labels::Labels;
 use intents_spec::Address;
 
+use crate::error::CliError;
 use crate::labels::LabelsList;
 use crate::lint::publisher;
 
@@ -13,7 +14,7 @@ use intents_client::json::base58;
 use super::{intent_step, RegistryIntent, Step, Sync};
 const LIST_BATCH: usize = 8;
 impl Sync<'_> {
-    pub(super) fn list_steps(&self, list: &LabelsList) -> Result<Vec<Step>, String> {
+    pub(super) fn list_steps(&self, list: &LabelsList) -> Result<Vec<Step>, CliError> {
         let owner = publisher(&list.organization);
         let held = match self.accounts.get(&list_address(list)?) {
             Some(account) => held_entries(&account.data)?,
@@ -26,8 +27,7 @@ impl Sync<'_> {
         let name = ("list", Value::from(list.name.as_str()));
 
         let removals = removed.chunks(LIST_BATCH).map(|chunk| {
-            let instruction = registry::remove_labels(&self.authority, &self.authority, &owner, &list.name, chunk)
-                .map_err(|error| error.to_string())?;
+            let instruction = registry::remove_labels(&self.authority, &self.authority, &owner, &list.name, chunk)?;
 
             let addresses: Vec<Value> = chunk.iter().map(|address| Value::from(base58(address))).collect();
             let inputs = [organization.clone(), name.clone(), ("addresses", Value::Array(addresses))];
@@ -36,8 +36,7 @@ impl Sync<'_> {
             Ok(intent_step(format!("remove {} labels from {id}", chunk.len()), vec![instruction], intent))
         });
         let additions = added.chunks(LIST_BATCH).map(|chunk| {
-            let instruction = registry::add_labels(&self.authority, &self.authority, &owner, &list.name, chunk)
-                .map_err(|error| error.to_string())?;
+            let instruction = registry::add_labels(&self.authority, &self.authority, &owner, &list.name, chunk)?;
 
             let column = |field: fn(&LabelEntry) -> Value| Value::Array(chunk.iter().map(field).collect());
             let inputs = [
@@ -72,20 +71,20 @@ pub(super) fn list_changes(held: &[LabelEntry], wanted: &[LabelEntry]) -> ListCh
     }
 }
 
-pub(super) fn list_address(list: &LabelsList) -> Result<Address, String> {
-    registry::labels_address(&publisher(&list.organization), &list.name).map_err(|error| error.to_string())
+pub(super) fn list_address(list: &LabelsList) -> Result<Address, CliError> {
+    registry::labels_address(&publisher(&list.organization), &list.name).map_err(CliError::from)
 }
 
 /// The entries that a list account holds, with their kinds as text.
-fn held_entries(data: &[u8]) -> Result<Vec<LabelEntry>, String> {
+fn held_entries(data: &[u8]) -> Result<Vec<LabelEntry>, CliError> {
     let labels = Labels::parse(data).map_err(|error| format!("a labels list does not parse: {error}"))?;
 
     labels
         .entries
         .iter()
         .map(|entry| {
-            let label = entry.label().map_err(|error| error.to_string())?.to_owned();
-            let kind = labels.kind(entry).map_err(|error| error.to_string())?.to_owned();
+            let label = entry.label()?.to_owned();
+            let kind = labels.kind(entry)?.to_owned();
 
             Ok(LabelEntry { address: entry.address, label, kind })
         })

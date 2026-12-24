@@ -17,6 +17,7 @@ use std::path::PathBuf;
 
 use serde_json::{json, Value};
 
+use crate::error::CliError;
 use crate::sources::{read_lock, Lock};
 
 /// A `versions.lock.json` of the deployed release, and the path that a refusal names.
@@ -34,17 +35,17 @@ pub struct DeployedRelease {
 
 impl DeployedRelease {
     /// Each lock holds the documents of exactly one organization.
-    pub fn read(locks: &[DeployedLock]) -> Result<Self, String> {
+    pub fn read(locks: &[DeployedLock]) -> Result<Self, CliError> {
         let read = locks.iter().map(|lock| {
             let heads = read_lock(&lock.path, &lock.text)?;
             let organizations: BTreeSet<String> = heads.keys().filter_map(|id| organization(id)).collect();
 
             match organizations.len() {
                 1 => Ok(heads),
-                count => Err(format!("{} names {count} organizations; a lock names one", lock.path.display())),
+                count => Err(format!("{} names {count} organizations; a lock names one", lock.path.display()).into()),
             }
         });
-        let heads: Lock = read.collect::<Result<Vec<Lock>, String>>()?.into_iter().flatten().collect();
+        let heads: Lock = read.collect::<Result<Vec<Lock>, CliError>>()?.into_iter().flatten().collect();
         let organizations = heads.keys().filter_map(|id| organization(id)).collect();
 
         Ok(Self { heads, organizations })

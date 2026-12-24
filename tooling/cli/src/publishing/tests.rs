@@ -6,6 +6,7 @@ use intents_spec::builder::pin::{BuilderPin, BuilderPinV1};
 use std::path::PathBuf;
 
 use super::*;
+use crate::error::CliError;
 use crate::lint::{compile_tree, publisher};
 use crate::settings::{read_settings, TreeSettings};
 use crate::tree::Tree;
@@ -58,7 +59,7 @@ fn descriptions(tree: &Tree, settings: &TreeSettings) -> Vec<String> {
     sync.steps().unwrap().into_iter().map(|step| step.description).collect()
 }
 
-fn creator(accounts: &HashMap<Address, Account>, authority: Address) -> Result<StepSigner, String> {
+fn creator(accounts: &HashMap<Address, Account>, authority: Address) -> Result<StepSigner, CliError> {
     let tree = definitions();
     let compiled = compile_tree(&tree);
     let settings = read_settings(&tree).unwrap();
@@ -80,9 +81,12 @@ fn creator(accounts: &HashMap<Address, Account>, authority: Address) -> Result<S
 fn the_admin_creates_each_organization_while_the_registry_gates_them() {
     assert_eq!(creator(&config(SIGNER, true), VAULT), Ok(StepSigner::Writer));
     assert_eq!(creator(&config(VAULT, true), VAULT), Ok(StepSigner::Authority));
-    assert!(creator(&config(Address([3; 32]), true), VAULT).unwrap_err().contains("only the registry admin"));
+    assert!(creator(&config(Address([3; 32]), true), VAULT)
+        .unwrap_err()
+        .to_string()
+        .contains("only the registry admin"));
     assert_eq!(creator(&config(Address([3; 32]), false), VAULT), Ok(StepSigner::Writer));
-    assert!(creator(&HashMap::new(), VAULT).unwrap_err().contains("no config"));
+    assert!(creator(&HashMap::new(), VAULT).unwrap_err().to_string().contains("no config"));
 }
 
 /// An empty registry needs the organizations first, then each interface, then each
@@ -119,7 +123,7 @@ fn plans_an_empty_registry_in_the_order_that_it_accepts() {
 
 /// The registry's rule, applied as a sync's steps apply it: each removal, then each add, which
 /// fails on a label that another address holds.
-fn apply_list(held: &[LabelEntry], changes: &ListChanges) -> Result<Vec<LabelEntry>, String> {
+fn apply_list(held: &[LabelEntry], changes: &ListChanges) -> Result<Vec<LabelEntry>, CliError> {
     let mut list: Vec<LabelEntry> =
         held.iter().filter(|entry| !changes.removed.contains(&entry.address)).cloned().collect();
 
@@ -127,7 +131,7 @@ fn apply_list(held: &[LabelEntry], changes: &ListChanges) -> Result<Vec<LabelEnt
         let holders = list.iter().map(|held| (held.address, held.label.as_str()));
 
         if intents_spec::registry::labels::label_taken(holders, &entry.address, &entry.label) {
-            return Err(format!("`{}` is taken", entry.label));
+            return Err(format!("`{}` is taken", entry.label).into());
         }
 
         list.retain(|held| held.address != entry.address);
@@ -263,7 +267,7 @@ fn the_plan_refuses_a_minor_version_that_adds_an_output() {
     accounts.insert(at.version, registry_account(version_account));
     let error = sync_of(&adds_an_output, &accounts).steps().err().unwrap();
 
-    assert!(error.contains("refused: publish chewing.glass/test.proposals@1.1.0: IncompatibleVersion: against 1.0.0, the outputs changed"), "{error}");
+    assert!(error.to_string().contains("refused: publish chewing.glass/test.proposals@1.1.0: IncompatibleVersion: against 1.0.0, the outputs changed"), "{error}");
 
     let same_outputs = proposals("1.1.0", 1);
     let steps = sync_of(&same_outputs, &accounts).steps().unwrap();
@@ -286,7 +290,10 @@ fn the_plan_refuses_an_interface_version_beside_a_removed_one() {
     let error = sync_of(&tree, &accounts).steps().err().unwrap();
 
     assert_eq!(Sync::neighbour_addresses(&tree, &accounts), Ok(vec![]));
-    assert!(error.contains("@1.1.0: VersionRemoved: the registry removed 1.0.0, the version beside it"), "{error}");
+    assert!(
+        error.to_string().contains("@1.1.0: VersionRemoved: the registry removed 1.0.0, the version beside it"),
+        "{error}"
+    );
 }
 
 /// The registry holds 1.2.0, which another checkout published, so a tree at 1.1.0 plans nothing.
@@ -301,8 +308,8 @@ fn the_plan_refuses_a_stale_version_lock() {
 
     let error = sync_of(&tree, &accounts).steps().err().unwrap();
 
-    assert!(error.starts_with("versions.lock.json is stale"), "{error}");
-    assert!(error.contains("chewing.glass/test.proposals: the registry holds 1.2.0"), "{error}");
+    assert!(error.to_string().starts_with("versions.lock.json is stale"), "{error}");
+    assert!(error.to_string().contains("chewing.glass/test.proposals: the registry holds 1.2.0"), "{error}");
 }
 
 /// An approval of a version that `intents compile` bumped approves the bumped version.
@@ -320,7 +327,7 @@ fn an_approval_names_the_computed_version() {
 
 /// `chewing.glass/multisig.execute` against a registry that holds the version of
 /// `squads.v4.execute` with a pin at `pinned`, or with none, and a builder deployed at slot 7.
-fn execute_pin_steps(pinned: Option<u64>) -> Result<Vec<String>, String> {
+fn execute_pin_steps(pinned: Option<u64>) -> Result<Vec<String>, CliError> {
     let tree = definitions();
     let compiled = compile_tree(&tree);
     let settings = read_settings(&tree).unwrap();
@@ -360,7 +367,7 @@ fn an_approved_direct_version_pins_its_deployed_builder_once() {
 fn a_builder_that_was_deployed_again_needs_a_new_version() {
     let error = execute_pin_steps(Some(DEPLOYMENT_SLOT - 1)).unwrap_err();
 
-    assert!(error.contains("at slot 6, and the cluster runs the deployment of slot 7"), "{error}");
+    assert!(error.to_string().contains("at slot 6, and the cluster runs the deployment of slot 7"), "{error}");
 }
 
 /// The registry refuses a direct call of a builder that no pin names.

@@ -3,6 +3,7 @@ use intents_registry_client::Approval;
 use intents_spec::wire::DocumentKind;
 use intents_spec::Address;
 
+use crate::error::CliError;
 use crate::lint::publisher;
 use crate::tree::Kind;
 
@@ -10,7 +11,7 @@ use serde_json::Value;
 
 use super::{index_of, intent_step, RegistryIntent, Step, Sync};
 impl Sync<'_> {
-    pub(super) fn policy_step(&self, interface: &Id) -> Result<Option<Step>, String> {
+    pub(super) fn policy_step(&self, interface: &Id) -> Result<Option<Step>, CliError> {
         let wanted =
             self.index_settings(Kind::Interface, interface).is_some_and(|settings| settings.approve_new_versions);
         let index = index_of(DocumentKind::Interface, interface)?;
@@ -32,7 +33,7 @@ impl Sync<'_> {
     /// policy approves only versions of a listed implementation. The first approval of an
     /// implementation that the interface does not list lists it and clears every other approved
     /// bit, so a version that is approved now needs its approval again.
-    pub(super) fn version_approval_steps(&self, interface: &Id) -> Result<Vec<Step>, String> {
+    pub(super) fn version_approval_steps(&self, interface: &Id) -> Result<Vec<Step>, CliError> {
         let Some(settings) = self.index_settings(Kind::Interface, interface) else { return Ok(Vec::new()) };
         let interface_index = index_of(DocumentKind::Interface, interface)?;
         let mut steps = Vec::new();
@@ -76,7 +77,7 @@ impl Sync<'_> {
         interface: &Id,
         interface_index: &Address,
         implementation: &Id,
-    ) -> Result<Approval, String> {
+    ) -> Result<Approval, CliError> {
         Ok(Approval {
             authority: self.authority,
             organization: publisher(&interface.organization),

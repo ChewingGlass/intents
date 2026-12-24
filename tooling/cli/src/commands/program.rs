@@ -7,6 +7,7 @@ use serde_json::{json, Map, Value};
 
 use intents_compiler::{idl_texts, resolve_program, stubs, Catalog, ProgramText, SpanIndex};
 
+use crate::error::CliError;
 use crate::lint::Outcome;
 
 #[derive(clap::Args)]
@@ -38,7 +39,7 @@ pub struct ExplainArgs {
     instruction: Option<String>,
 }
 
-pub fn init(args: &InitArgs) -> Result<Outcome, String> {
+pub fn init(args: &InitArgs) -> Result<Outcome, CliError> {
     let idl = read(&args.idl)?;
     let generated = stubs(&idl)?;
 
@@ -47,7 +48,7 @@ pub fn init(args: &InitArgs) -> Result<Outcome, String> {
         return write(&args.program, &text);
     };
 
-    let value: Value = serde_json::from_str(&existing).map_err(|error| error.to_string())?;
+    let value: Value = serde_json::from_str(&existing)?;
     let instructions = value.get("instructions").cloned().unwrap_or_else(|| json!({}));
     let directory = instructions.get("include").and_then(Value::as_str);
     let base = args.program.parent().unwrap_or(Path::new("."));
@@ -60,7 +61,7 @@ pub fn init(args: &InitArgs) -> Result<Outcome, String> {
     match directory {
         Some(folder) => added.iter().try_for_each(|stub| {
             write(&base.join(folder).join(format!("{}.json", stub.instruction)), &pretty(&stub.entry, ""))?;
-            Ok::<_, String>(())
+            Ok::<_, CliError>(())
         })?,
         None if !added.is_empty() => {
             let entries: Vec<(String, Value)> =
@@ -74,7 +75,7 @@ pub fn init(args: &InitArgs) -> Result<Outcome, String> {
     Ok(Outcome::Clean)
 }
 
-fn new_program_file(args: &InitArgs, generated: &intents_compiler::Stubs) -> Result<String, String> {
+fn new_program_file(args: &InitArgs, generated: &intents_compiler::Stubs) -> Result<String, CliError> {
     let (Some(organization), Some(program_name)) = (&args.organization, &args.program_name) else {
         return Err("a new program file needs --organization and --program-name".into());
     };
@@ -96,7 +97,7 @@ fn new_program_file(args: &InitArgs, generated: &intents_compiler::Stubs) -> Res
 
 /// The text with each entry added at the end of the `instructions` map. The rest of the text keeps
 /// its order, its indentation and its line breaks.
-fn append_entries(text: &str, entries: &[(String, Value)]) -> Result<String, String> {
+fn append_entries(text: &str, entries: &[(String, Value)]) -> Result<String, CliError> {
     let span = SpanIndex::build(text).value("/instructions").ok_or("the program file has no `instructions` object")?;
     let body = text.get(span.start..span.end).unwrap_or_default();
     let last = body.trim_end().strip_suffix('}').ok_or("`instructions` is not an object")?.trim_end();
@@ -119,7 +120,7 @@ fn append_entries(text: &str, entries: &[(String, Value)]) -> Result<String, Str
     Ok(format!("{before}{last}{added}{closing}{}", text.get(span.end..).unwrap_or_default()))
 }
 
-pub fn explain(args: &ExplainArgs) -> Result<Outcome, String> {
+pub fn explain(args: &ExplainArgs) -> Result<Outcome, CliError> {
     let text = read(&args.program)?;
     let program = ProgramText { text: &text, path: Some(&args.program) };
     let idls = idl_texts(program).map_err(|report| report.render(&args.program.display().to_string(), &text))?;
@@ -197,11 +198,11 @@ fn indented(value: &Value, pad: &str, unit: &str) -> String {
     format!("{}\n", lines.join(&format!("\n{pad}")))
 }
 
-fn read(path: &Path) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|error| format!("cannot read `{}`: {error}", path.display()))
+fn read(path: &Path) -> Result<String, CliError> {
+    Ok(std::fs::read_to_string(path).map_err(|error| format!("cannot read `{}`: {error}", path.display()))?)
 }
 
-fn write(path: &Path, text: &str) -> Result<Outcome, String> {
+fn write(path: &Path, text: &str) -> Result<Outcome, CliError> {
     std::fs::write(path, text).map_err(|error| format!("cannot write `{}`: {error}", path.display()))?;
 
     Ok(Outcome::Clean)

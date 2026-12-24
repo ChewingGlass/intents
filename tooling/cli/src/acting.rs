@@ -12,6 +12,7 @@ use intents_compiler::{decompile_implementation, decompile_interface, Catalog, I
 use intents_planner::{outputs_json, Estimates, Funder, ReadRequest};
 use intents_spec::{Address, Interface};
 
+use crate::error::CliError;
 use crate::lint::publisher;
 use crate::settings::TreeSettings;
 
@@ -36,7 +37,7 @@ impl Actor<'_> {
 
     /// The interface named `name`, such as `multisig.propose`, at its highest version, and the one
     /// implementation that its index approves.
-    pub fn action(&self, name: &str) -> Result<Action, String> {
+    pub fn action(&self, name: &str) -> Result<Action, CliError> {
         let interface = self.catalog.interfaces().filter(|interface| interface.id.name == name).last();
         let interface = interface.ok_or_else(|| format!("the definitions hold no interface `{name}`"))?;
         let settings = self.settings.indexes.iter().find(|index| index.id == interface.id);
@@ -46,7 +47,8 @@ impl Actor<'_> {
                 "`{}` approves {} implementations, and an action needs one",
                 interface.id,
                 approved.len()
-            ));
+            )
+            .into());
         };
         let versions = implementation.current_versions(self.catalog);
         let version = versions.iter().max().ok_or("the approval names no version")?;
@@ -58,7 +60,7 @@ impl Actor<'_> {
     }
 
     /// The intent of `action` with `inputs`, and each input that the interface fills from a read.
-    pub fn intent(&self, action: &Action, inputs: Map<String, Value>) -> Result<Value, String> {
+    pub fn intent(&self, action: &Action, inputs: Map<String, Value>) -> Result<Value, CliError> {
         let described = self.described(action)?;
         let mut intent =
             json!({ "interface": action.interface, "implementation": action.implementation, "inputs": inputs });
@@ -79,25 +81,25 @@ impl Actor<'_> {
     }
 
     /// The instruction data of the stored `execute` that an output of `action` reads.
-    pub fn stored_execute(&self, action: &Action, intent: &Value) -> Result<Vec<u8>, String> {
+    pub fn stored_execute(&self, action: &Action, intent: &Value) -> Result<Vec<u8>, CliError> {
         let described = self.described(action)?;
         let outputs = described.interface.get("outputs").and_then(Value::as_array).into_iter().flatten();
         let mut sources = outputs.filter_map(|output| output.get("from").and_then(Value::as_str));
         let source = sources.next().ok_or_else(|| format!("`{}` reads no stored `execute`", action.interface))?;
         let data = self.read_output(&described, intent, source)?;
 
-        data.as_str().and_then(from_hex).ok_or_else(|| "the read returned no hex data".to_owned())
+        Ok(data.as_str().and_then(from_hex).ok_or("the read returned no hex data")?)
     }
 
     /// The outputs of the read `name` with `inputs`, by name, through the implementation that the
     /// tree approves.
-    pub fn read(&self, name: &str, inputs: Map<String, Value>) -> Result<Map<String, Value>, String> {
+    pub fn read(&self, name: &str, inputs: Map<String, Value>) -> Result<Map<String, Value>, CliError> {
         let action = self.action(name)?;
 
         self.read_with(&action, inputs)
     }
 
-    fn read_with(&self, action: &Action, inputs: Map<String, Value>) -> Result<Map<String, Value>, String> {
+    fn read_with(&self, action: &Action, inputs: Map<String, Value>) -> Result<Map<String, Value>, CliError> {
         let intent = json!({ "spec": "intents@1", "kind": "intent", "interface": action.interface,
                              "implementation": action.implementation, "inputs": inputs })
         .to_string();
@@ -108,15 +110,15 @@ impl Actor<'_> {
             intent: &compiled.bytes,
             funder: Some(Funder::Account(self.address())),
         };
-        let result = self.client.read(request).map_err(|error| error.to_string())?;
-        let interface = Interface::parse(&compiled.interface.bytes).map_err(|error| error.to_string())?;
+        let result = self.client.read(request)?;
+        let interface = Interface::parse(&compiled.interface.bytes)?;
 
-        outputs_json(&interface, &result.outputs).map_err(|error| error.to_string())
+        outputs_json(&interface, &result.outputs).map_err(CliError::from)
     }
 
     /// Plans `intent` with the `stored` data of the `execute` that it states, then signs it with the
     /// keypair and `new_keys` and sends it.
-    pub fn send(&self, mut intent: Value, stored: &[Vec<u8>], new_keys: &[&Keypair]) -> Result<Sent, String> {
+    pub fn send(&self, mut intent: Value, stored: &[Vec<u8>], new_keys: &[&Keypair]) -> Result<Sent, CliError> {
         let payer = base58(&self.address());
         let mut request = json!({ "spec": "intents@1", "kind": "plan", "payers": { "fee": payer, "rent": payer }, "intents": [intent.take()] });
         set_stated_signers(self.catalog, &mut request)?;
@@ -129,21 +131,21 @@ impl Actor<'_> {
             first.nested = stored;
         }
 
-        let prepared = self.client.prepare(&planner_request).map_err(|error| error.to_string())?;
+        let prepared = self.client.prepare(&planner_request)?;
         let message = prepared.compiled.ok_or("the plan holds no transaction")?.message;
         let signers: Vec<&Keypair> = [self.keypair].into_iter().chain(new_keys.iter().copied()).collect();
-        let signature = self.client.send_message(message.bytes(), &signers).map_err(|error| error.to_string())?;
+        let signature = self.client.send_message(message.bytes(), &signers)?;
 
         let planned = prepared.plan.intents.first().ok_or("the plan holds no intent")?;
         let interface = plan.intents.first().map(|intent| intent.interface.bytes.as_slice()).unwrap_or_default();
-        let interface = Interface::parse(interface).map_err(|error| error.to_string())?;
-        let outputs = outputs_json(&interface, &planned.outputs).map_err(|error| error.to_string())?;
+        let interface = Interface::parse(interface)?;
+        let outputs = outputs_json(&interface, &planned.outputs)?;
 
         Ok(Sent { signature: signature.to_string(), message: planned.part.text(), outputs })
     }
 
     /// The action's interface and implementation as JSON, which name each read and its binding.
-    fn described(&self, action: &Action) -> Result<Described, String> {
+    fn described(&self, action: &Action) -> Result<Described, CliError> {
         let range = |text: &str| IdRange::parse(text);
         let interface = self.catalog.interface(&range(&action.interface)?).ok_or("the interface is not loaded")?;
         let implementation =
@@ -151,14 +153,13 @@ impl Actor<'_> {
         let organizations = self.organizations();
 
         Ok(Described {
-            interface: decompile_interface(&interface.bytes, &organizations).map_err(|error| error.to_string())?,
-            implementation: decompile_implementation(&implementation.bytes, &interface.bytes, &organizations)
-                .map_err(|error| error.to_string())?,
+            interface: decompile_interface(&interface.bytes, &organizations)?,
+            implementation: decompile_implementation(&implementation.bytes, &interface.bytes, &organizations)?,
         })
     }
 
     /// `{reads.next.outputs.transactionIndex}` of the described action, read with the bound inputs.
-    fn read_output(&self, described: &Described, intent: &Value, from: &str) -> Result<Value, String> {
+    fn read_output(&self, described: &Described, intent: &Value, from: &str) -> Result<Value, CliError> {
         let reference = from.strip_prefix("{reads.").and_then(|rest| rest.strip_suffix('}'));
         let (read_name, output) = reference.and_then(|rest| rest.split_once(".outputs.")).ok_or("not a read output")?;
         let reads = described.interface.get("reads").and_then(Value::as_array).into_iter().flatten();
@@ -186,7 +187,7 @@ impl Actor<'_> {
         let action = Action { interface: interface.to_owned(), implementation: bound.to_owned() };
         let outputs = self.read_with(&action, inputs)?;
 
-        outputs.get(output).cloned().ok_or_else(|| format!("the read returned no `{output}`"))
+        Ok(outputs.get(output).cloned().ok_or_else(|| format!("the read returned no `{output}`"))?)
     }
 
     /// The name of each organization that the tree holds.

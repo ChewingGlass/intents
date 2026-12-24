@@ -12,6 +12,7 @@ use intents_spec::registry::scope::ScopeDefaults;
 use intents_spec::Address;
 
 use crate::args::{keypair, rpc_url};
+use crate::error::CliError;
 use crate::lint::Outcome;
 use crate::registry::{instruction, send};
 
@@ -36,14 +37,14 @@ fn cluster(name: &str) -> Result<Cluster, String> {
 }
 
 /// Writes the defaults when the stored age or rules differ from the cluster's. A second run changes nothing.
-pub fn run(args: &ScopeDefaultsArgs) -> Result<Outcome, String> {
+pub fn run(args: &ScopeDefaultsArgs) -> Result<Outcome, CliError> {
     let client = Client::new(&args.rpc);
-    let defaults = registry::scope_defaults_address().map_err(|error| error.to_string())?;
-    let stored = client.accounts(&[defaults]).map_err(|error| error.to_string())?.into_iter().next().flatten();
+    let defaults = registry::scope_defaults_address()?;
+    let stored = client.accounts(&[defaults])?.into_iter().next().flatten();
 
     if let Some(account) = &stored {
         if account.owner != registry::REGISTRY_PROGRAM {
-            return Err(format!("the registry does not own {}", base58(&defaults)));
+            return Err(format!("the registry does not own {}", base58(&defaults)).into());
         }
 
         if matches_cluster(&account.data, args.cluster)? {
@@ -58,8 +59,7 @@ pub fn run(args: &ScopeDefaultsArgs) -> Result<Outcome, String> {
         &Address(admin.pubkey().to_bytes()),
         MAXIMUM_AGE,
         args.cluster.scope_default_rules(),
-    )
-    .map_err(|error| error.to_string())?;
+    )?;
 
     send(&client, &admin, vec![instruction(&written)])?;
     println!("Wrote the {} scope defaults {}.", args.cluster.name(), base58(&defaults));
@@ -68,14 +68,13 @@ pub fn run(args: &ScopeDefaultsArgs) -> Result<Outcome, String> {
 }
 
 /// Whether `data` holds the default age and exactly the cluster's rules.
-fn matches_cluster(data: &[u8], cluster: Cluster) -> Result<bool, String> {
-    let defaults = ScopeDefaults::parse(data).map_err(|error| error.to_string())?;
+fn matches_cluster(data: &[u8], cluster: Cluster) -> Result<bool, CliError> {
+    let defaults = ScopeDefaults::parse(data)?;
     let mut rules = defaults
         .entries
         .iter()
         .map(|entry| entry.rule().map(|rule| (rule, entry.limit_count)))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())?;
+        .collect::<Result<Vec<_>, _>>()?;
     rules.sort_unstable();
     let mut expected: Vec<_> = cluster.scope_default_rules().iter().map(|rule| (*rule, 0)).collect();
     expected.sort_unstable();

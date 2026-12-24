@@ -4,6 +4,7 @@ use intents_registry_client::{Deprecation, IndexChange, IndexView};
 
 use intents_spec::Address;
 
+use crate::error::CliError;
 use crate::lint::publisher;
 use crate::settings::IndexSettings;
 use crate::tree::Kind;
@@ -13,7 +14,7 @@ use serde_json::Value;
 use super::{document_kind, index_of, intent_step, RegistryIntent, Step, Sync};
 impl Sync<'_> {
     /// The head, then the authorities, that the index file states.
-    pub(super) fn index_tail(&self, kind: Kind, id: &Id) -> Result<Vec<Step>, String> {
+    pub(super) fn index_tail(&self, kind: Kind, id: &Id) -> Result<Vec<Step>, CliError> {
         let Some(settings) = self.index_settings(kind, id) else { return Ok(Vec::new()) };
         let index = index_of(document_kind(kind), id)?;
         let view = self.index(&index)?;
@@ -48,7 +49,7 @@ impl Sync<'_> {
 
     /// The deprecation that the index file states, when the index holds another. Every
     /// replacement exists by now, and no authority has moved yet.
-    pub(super) fn deprecation_step(&self, kind: Kind, id: &Id) -> Result<Option<Step>, String> {
+    pub(super) fn deprecation_step(&self, kind: Kind, id: &Id) -> Result<Option<Step>, CliError> {
         let Some(settings) = self.index_settings(kind, id) else { return Ok(None) };
         let index = index_of(document_kind(kind), id)?;
         let view = self.index(&index)?;
@@ -64,7 +65,7 @@ impl Sync<'_> {
                     .map(|replacement| index_of(document_kind(kind), replacement))
                     .transpose()?;
 
-                Ok::<_, String>(Deprecation { replaced_by, end_of_life: deprecated.end_of_life })
+                Ok::<_, CliError>(Deprecation { replaced_by, end_of_life: deprecated.end_of_life })
             })
             .transpose()?;
 
@@ -100,11 +101,8 @@ impl Sync<'_> {
     }
 
     /// The index at `address`, or `None` when the registry holds no index there.
-    pub(super) fn index(&self, address: &Address) -> Result<Option<IndexView<'_>>, String> {
-        self.accounts
-            .get(address)
-            .map(|account| IndexView::parse(&account.data).map_err(|error| error.to_string()))
-            .transpose()
+    pub(super) fn index(&self, address: &Address) -> Result<Option<IndexView<'_>>, CliError> {
+        self.accounts.get(address).map(|account| IndexView::parse(&account.data)).transpose().map_err(CliError::from)
     }
 
     pub(super) fn exists(&self, address: &Address) -> bool {

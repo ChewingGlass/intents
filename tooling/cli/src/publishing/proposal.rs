@@ -18,6 +18,7 @@ use intents_squads::{DoesNotFit, VaultStep, VaultTransaction};
 
 use super::landing::Change;
 use super::{implemented_index, implemented_version, index_of, place, Document, StepSigner, Sync};
+use crate::error::CliError;
 use crate::registry::instruction;
 
 const RENT_SYSVAR: &str = "SysvarRent111111111111111111111111111111111";
@@ -59,7 +60,7 @@ pub struct StoredFormat {
 impl StoredFormat {
     /// Reads the mutable Program Metadata account of `program`. The header holds the discriminator,
     /// the program at 1, the mutable flag at 65, and the encoding, compression and format at 83.
-    pub fn read(program: &Address, data: &[u8]) -> Result<Self, String> {
+    pub fn read(program: &Address, data: &[u8]) -> Result<Self, CliError> {
         let byte = |at: usize| data.get(at).copied().ok_or("the IDL account is shorter than its header");
 
         if byte(0)? != METADATA_ACCOUNT || data.get(1..33) != Some(program.0.as_slice()) {
@@ -151,25 +152,26 @@ fn instruction_json(instruction: &Instruction) -> Value {
 impl Sync<'_> {
     /// The buffer writes and the vault transactions of the landing of `changes`. The sync's authority
     /// is the vault. A landing with nothing to flip takes no flip transaction.
-    pub fn landing_proposals(&self, changes: &[Change], vault: &LandingVault) -> Result<LandingProposals, String> {
+    pub fn landing_proposals(&self, changes: &[Change], vault: &LandingVault) -> Result<LandingProposals, CliError> {
         let policies: BTreeSet<&str> = changes
             .iter()
             .filter(|change| change.approved_by_us())
             .filter_map(|change| change.interface.as_deref())
             .collect();
-        let policy = |on: bool| -> Result<Vec<Instruction>, String> {
+        let policy = |on: bool| -> Result<Vec<Instruction>, CliError> {
             policies.iter().map(|interface| Ok(instruction(&self.policy(interface, on)?))).collect()
         };
         let registry_only = |list: Vec<RegistryInstruction>| list.iter().map(instruction).collect::<Vec<_>>();
-        let each = |step: &dyn Fn(&Change) -> Result<Vec<RegistryInstruction>, String>| {
-            changes.iter().map(step).collect::<Result<Vec<_>, String>>().map(|lists| registry_only(lists.concat()))
+        let each = |step: &dyn Fn(&Change) -> Result<Vec<RegistryInstruction>, CliError>| {
+            changes.iter().map(step).collect::<Result<Vec<_>, CliError>>().map(|lists| registry_only(lists.concat()))
         };
 
         let interfaces_first = changes
             .iter()
             .filter(|change| change.interface.is_none())
             .chain(changes.iter().filter(|change| change.interface.is_some()));
-        let published = interfaces_first.map(|change| self.publication(change)).collect::<Result<Vec<_>, String>>()?;
+        let published =
+            interfaces_first.map(|change| self.publication(change)).collect::<Result<Vec<_>, CliError>>()?;
         let writes = published.iter().flat_map(|each| &each.writes).map(instruction).collect();
         let publishes = registry_only(published.into_iter().flat_map(|each| each.publish).collect());
         let stage = vault_transaction_parts(vault, &policy(false)?, publishes)?;
@@ -177,11 +179,11 @@ impl Sync<'_> {
         let upgrade = vault.upgrade.as_ref().map(|upgrade| self.upgrade(upgrade)).transpose()?.unwrap_or_default();
         let flip =
             [each(&|change| self.refuse(change))?, upgrade, each(&|change| self.open(change))?, policy(true)?].concat();
-        let flip_index = vault.first_index.checked_add(u64::try_from(stage.len()).map_err(|error| error.to_string())?);
+        let flip_index = vault.first_index.checked_add(u64::try_from(stage.len())?);
         let flip_index = flip_index.ok_or("the transaction index overflows")?;
 
         if let Some(over) = exceeded(vault, &flip)? {
-            return Err(format!("the flip must be one vault transaction, and {}", describe(&over)));
+            return Err(format!("the flip must be one vault transaction, and {}", describe(&over)).into());
         }
 
         let phases = stage
@@ -189,7 +191,7 @@ impl Sync<'_> {
             .zip(vault.first_index..)
             .map(|(inner, index)| self.phase(vault, PhaseName::Stage, index, inner))
             .chain((!flip.is_empty()).then(|| self.phase(vault, PhaseName::Flip, flip_index, flip)))
-            .collect::<Result<Vec<_>, String>>()?;
+            .collect::<Result<Vec<_>, CliError>>()?;
 
         Ok(LandingProposals { writes, phases })
     }
@@ -200,7 +202,7 @@ impl Sync<'_> {
         name: PhaseName,
         index: u64,
         inner: Vec<Instruction>,
-    ) -> Result<Phase, String> {
+    ) -> Result<Phase, CliError> {
         let transaction =
             VaultTransaction { multisig: &vault.multisig, index, proposer: &vault.member, instructions: &inner };
         let proposal = transaction.create()?;
@@ -208,16 +210,16 @@ impl Sync<'_> {
         Ok(Phase { name, index, inner, proposal })
     }
 
-    fn policy(&self, interface: &str, on: bool) -> Result<RegistryInstruction, String> {
+    fn policy(&self, interface: &str, on: bool) -> Result<RegistryInstruction, CliError> {
         let id = parse_id(interface)?;
 
         Ok(self.change(&id, index_of(DocumentKind::Interface, &id)?).set_approval_policy(on))
     }
 
     /// The buffer writes and the `publish` of the change's new version.
-    fn publication(&self, change: &Change) -> Result<Published, String> {
+    fn publication(&self, change: &Change) -> Result<Published, CliError> {
         let id = parse_id(&change.id)?;
-        let version = parse_version(&change.next).map_err(|error| error.to_string())?;
+        let version = parse_version(&change.next)?;
         let implementation =
             self.catalog.implementations().find(|compiled| compiled.id == id && compiled.version == version);
         let interface = self.catalog.interfaces().find(|compiled| compiled.id == id && compiled.version == version);
@@ -240,7 +242,7 @@ impl Sync<'_> {
                 interface_version: None,
                 kind: DocumentKind::Interface,
             },
-            (None, None) => return Err(format!("the tree has no {}@{}", change.id, change.next)),
+            (None, None) => return Err(format!("the tree has no {}@{}", change.id, change.next).into()),
         };
 
         let transactions = self.publish_step(&document)?.map(|step| step.transactions).unwrap_or_default();
@@ -253,12 +255,12 @@ impl Sync<'_> {
 
     /// Refuses the old head of a changed implementation. Where another organization approves, the
     /// head moves to the new version, and the old version is removed.
-    fn refuse(&self, change: &Change) -> Result<Vec<RegistryInstruction>, String> {
+    fn refuse(&self, change: &Change) -> Result<Vec<RegistryInstruction>, CliError> {
         let Some(interface) = change.interface.as_deref() else { return Ok(Vec::new()) };
 
         let id = parse_id(&change.id)?;
-        let head = change.head.as_deref().map(parse_version).transpose().map_err(|error| error.to_string())?;
-        let next = parse_version(&change.next).map_err(|error| error.to_string())?;
+        let head = change.head.as_deref().map(parse_version).transpose()?;
+        let next = parse_version(&change.next)?;
         let indexed = self.change(&id, index_of(DocumentKind::Implementation, &id)?);
 
         match (change.approved_by_us(), head) {
@@ -274,9 +276,9 @@ impl Sync<'_> {
 
     /// Moves the head of a changed interface, or of an implementation that we approve, and approves
     /// the implementation.
-    fn open(&self, change: &Change) -> Result<Vec<RegistryInstruction>, String> {
+    fn open(&self, change: &Change) -> Result<Vec<RegistryInstruction>, CliError> {
         let id = parse_id(&change.id)?;
-        let next = parse_version(&change.next).map_err(|error| error.to_string())?;
+        let next = parse_version(&change.next)?;
 
         match change.interface.as_deref() {
             None => Ok(vec![self.change(&id, index_of(DocumentKind::Interface, &id)?).set_head(&next)]),
@@ -288,16 +290,15 @@ impl Sync<'_> {
         }
     }
 
-    fn approval_of(&self, interface: &str, implementation: &Id) -> Result<registry::Approval, String> {
+    fn approval_of(&self, interface: &str, implementation: &Id) -> Result<registry::Approval, CliError> {
         let interface = parse_id(interface)?;
 
         self.approval(&interface, &index_of(DocumentKind::Interface, &interface)?, implementation)
     }
 
     /// `Upgrade` of the upgradeable loader, then `SetData` of the program's canonical IDL account.
-    fn upgrade(&self, upgrade: &ProgramUpgrade) -> Result<Vec<Instruction>, String> {
-        let program_data =
-            registry::builder_program_data_address(&upgrade.program).map_err(|error| error.to_string())?;
+    fn upgrade(&self, upgrade: &ProgramUpgrade) -> Result<Vec<Instruction>, CliError> {
+        let program_data = registry::builder_program_data_address(&upgrade.program)?;
         let decoded = |text: &str| intents_client::json::from_base58(text).ok_or("a fixed address does not decode");
         let meta = |address: Address, role: AccountRole| AccountMeta { address, role };
 
@@ -331,10 +332,10 @@ impl Sync<'_> {
     }
 }
 
-fn exceeded(vault: &LandingVault, instructions: &[Instruction]) -> Result<Option<DoesNotFit>, String> {
+fn exceeded(vault: &LandingVault, instructions: &[Instruction]) -> Result<Option<DoesNotFit>, CliError> {
     let transaction =
         VaultTransaction { multisig: &vault.multisig, index: vault.first_index, proposer: &vault.member, instructions };
-    transaction.exceeded_limit()
+    Ok(transaction.exceeded_limit()?)
 }
 
 /// `body` in order, in as few vault transactions as the v1 limits allow, each one after `prefix`.
@@ -342,7 +343,7 @@ fn vault_transaction_parts(
     vault: &LandingVault,
     prefix: &[Instruction],
     body: Vec<Instruction>,
-) -> Result<Vec<Vec<Instruction>>, String> {
+) -> Result<Vec<Vec<Instruction>>, CliError> {
     body.into_iter().try_fold(Vec::<Vec<Instruction>>::new(), |mut parts, next| {
         let extended = parts.last().map(|last| [last.as_slice(), std::slice::from_ref(&next)].concat());
 
@@ -351,7 +352,7 @@ fn vault_transaction_parts(
             _ => {
                 let alone = [prefix, std::slice::from_ref(&next)].concat();
                 if let Some(over) = exceeded(vault, &alone)? {
-                    return Err(format!("one instruction alone is over a v1 limit: {}", describe(&over)));
+                    return Err(format!("one instruction alone is over a v1 limit: {}", describe(&over)).into());
                 }
 
                 parts.push(alone);
@@ -376,7 +377,7 @@ struct Published {
     publish: Vec<RegistryInstruction>,
 }
 
-fn parse_id(text: &str) -> Result<Id, String> {
+fn parse_id(text: &str) -> Result<Id, CliError> {
     let (organization, name) = text.split_once('/').ok_or_else(|| format!("`{text}` is not <organization>/<name>"))?;
 
     Ok(Id { organization: organization.to_owned(), name: name.to_owned() })

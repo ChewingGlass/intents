@@ -17,6 +17,8 @@ use intents_spec::template::unambiguous::Slot;
 use intents_spec::values::mint::{DECIMALS_OFFSET, MINT_LEN, NATIVE_MINT};
 use intents_spec::{Address, BaseType, Interface, Placeholder, RecipeKind, ValueType};
 
+use crate::error::CliError;
+
 /// How many sample intents each implementation renders.
 const SAMPLES: u64 = 48;
 
@@ -59,15 +61,15 @@ const BOOK_OWNER: Address = Address([9; 32]);
 
 /// Renders sample intents of the implementation that `definition` holds, and reads each value back.
 /// `Ok` for an implementation of a read, which no person signs.
-pub fn check(catalog: &Catalog, definition: &str) -> Result<(), String> {
-    let source: Json = serde_json::from_str(definition).map_err(|error| error.to_string())?;
+pub fn check(catalog: &Catalog, definition: &str) -> Result<(), CliError> {
+    let source: Json = serde_json::from_str(definition)?;
     let field = |key: &str| source.get(key).and_then(Json::as_str).map(str::to_owned);
     let (Some(id), Some(version), Some(implements)) = (field("id"), field("version"), field("implements")) else {
         return Ok(());
     };
-    let range = IdRange::parse(&implements).map_err(|error| error.to_string())?;
+    let range = IdRange::parse(&implements)?;
     let Some(interface) = catalog.interface(&range) else { return Ok(()) };
-    let view = Interface::parse(&interface.bytes).map_err(|error| error.to_string())?;
+    let view = Interface::parse(&interface.bytes)?;
 
     if view.is_read() {
         return Ok(());
@@ -75,7 +77,7 @@ pub fn check(catalog: &Catalog, definition: &str) -> Result<(), String> {
 
     let applies = source.get("applies").and_then(Json::as_array).map(Vec::as_slice).unwrap_or_default();
     let implementation = format!("{id}@{version}");
-    let range = IdRange::parse(&implementation).map_err(|error| error.to_string())?;
+    let range = IdRange::parse(&implementation)?;
     let own_inputs = catalog.implementation(&range).map(|compiled| compiled.own_inputs.as_slice()).unwrap_or_default();
     let sample = Sample { implementation, interface: &implements, view: &view, applies, own_inputs };
 
@@ -94,7 +96,7 @@ struct Sample<'s> {
 }
 
 impl Sample<'_> {
-    fn check(&self, catalog: &Catalog, random: &mut Random) -> Result<(), String> {
+    fn check(&self, catalog: &Catalog, random: &mut Random) -> Result<(), CliError> {
         let mut book = Book::default();
         let intent = self.intent(random, &mut book)?;
         let compiled = catalog.compile_intent(&intent.to_string()).map_err(|report| format!("{report:?}"))?;
@@ -103,7 +105,7 @@ impl Sample<'_> {
         let recipe = Recipe::parse(&compiled.interface.bytes, &compiled.implementation.bytes, &compiled.bytes, payers)
             .map_err(|error| format!("{error:?}"))?;
 
-        if recipe.implementation().recipe().map_err(|error| error.to_string())? == RecipeKind::Read {
+        if recipe.implementation().recipe()? == RecipeKind::Read {
             return Ok(());
         }
 
@@ -116,13 +118,13 @@ impl Sample<'_> {
     }
 
     /// An intent of the implementation with a sample value for each input.
-    fn intent(&self, random: &mut Random, book: &mut Book) -> Result<Json, String> {
-        let inputs = self.view.inputs().map_err(|error| error.to_string())?;
+    fn intent(&self, random: &mut Random, book: &mut Book) -> Result<Json, CliError> {
+        let inputs = self.view.inputs()?;
         let inputs = inputs
             .iter()
             .map(|input| {
-                let name = self.view.text(input.name).map_err(|error| error.to_string())?;
-                let value_type = input.value_type().map_err(|error| error.to_string())?;
+                let name = self.view.text(input.name)?;
+                let value_type = input.value_type()?;
                 let stated = value_type.base == BaseType::StatedIntent;
                 let value = match (stated, input.optional() && random.below(3) == 0) {
                     (true, _) => stated_intent(),
@@ -132,7 +134,7 @@ impl Sample<'_> {
 
                 Ok((String::from_utf8_lossy(name).into_owned(), value))
             })
-            .collect::<Result<Map<String, Json>, String>>()?;
+            .collect::<Result<Map<String, Json>, CliError>>()?;
         let own = self.own_inputs.iter().map(|input| {
             let value = match random.below(3) {
                 0 => Json::Null,
@@ -154,13 +156,13 @@ impl Sample<'_> {
     }
 
     /// Each output of the interface in borsh, as a builder returns it.
-    fn outputs(&self, random: &mut Random, book: &mut Book) -> Result<Vec<u8>, String> {
-        let outputs = self.view.outputs().map_err(|error| error.to_string())?;
+    fn outputs(&self, random: &mut Random, book: &mut Book) -> Result<Vec<u8>, CliError> {
+        let outputs = self.view.outputs()?;
 
         outputs
             .iter()
             .map(|output| {
-                let value_type = output.value_type().map_err(|error| error.to_string())?;
+                let value_type = output.value_type()?;
                 let absent = output.optional() && random.below(3) == 0;
 
                 Ok(match (output.optional(), absent) {
@@ -169,7 +171,7 @@ impl Sample<'_> {
                     (false, _) => borsh(value_type, random, book),
                 })
             })
-            .collect::<Result<Vec<_>, String>>()
+            .collect::<Result<Vec<_>, CliError>>()
             .map(|outputs| outputs.concat())
     }
 }
@@ -202,15 +204,15 @@ fn kept(mut inputs: Map<String, Json>, check: &Json) -> Map<String, Json> {
 }
 
 /// Renders the implementation's message from `values`, reads it back, and compares each value.
-fn read_back<C: Chain>(values: &Values<'_, '_, C>, book: &Book) -> Result<(), String> {
-    let template = values.recipe.implementation().message().map_err(|error| error.to_string())?;
+fn read_back<C: Chain>(values: &Values<'_, '_, C>, book: &Book) -> Result<(), CliError> {
+    let template = values.recipe.implementation().message()?;
     let text = values.render(template, Column::Message).map_err(|error| format!("{error:?}"))?;
     let schema = values.recipe.schema();
     let slot = |placeholder: Placeholder| Slot::of(&schema, placeholder, |_| false);
     let read =
         read_template(template, slot, &text).map_err(|error| format!("`{text}` does not read back: {error:?}"))?;
 
-    read.into_iter().try_for_each(|(placeholder, printed)| {
+    Ok(read.into_iter().try_for_each(|(placeholder, printed)| {
         let typed = match placeholder {
             Placeholder::Input(index) => values.input(index),
             Placeholder::ImplementationInput(index) => values.implementation_input(index),
@@ -224,7 +226,7 @@ fn read_back<C: Chain>(values: &Values<'_, '_, C>, book: &Book) -> Result<(), St
             true => Ok(()),
             false => Err(format!("`{text}` reads {placeholder:?} as {found:?}, and the intent holds {held:?}")),
         }
-    })
+    })?)
 }
 
 /// A value that the reader decodes, which owns its text.

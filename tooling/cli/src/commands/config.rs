@@ -14,6 +14,7 @@ use intents_spec::Address;
 
 use crate::acting::Actor;
 use crate::args::{address, keypair, rpc_url};
+use crate::error::CliError;
 use crate::lint::Outcome;
 use crate::output::Format;
 use crate::proposing::{Multisig, Proposer};
@@ -88,13 +89,13 @@ pub struct SetAdminArgs {
 
 /// Creates the config once. When it exists, prints its admin and changes nothing, so a setup script
 /// can run again.
-pub fn init(args: &InitArgs) -> Result<Outcome, String> {
+pub fn init(args: &InitArgs) -> Result<Outcome, CliError> {
     let client = Client::new(&args.rpc);
-    let config_address = registry::config_address().map_err(|error| error.to_string())?;
-    let existing = client.accounts(&[config_address]).map_err(|error| error.to_string())?.into_iter().next().flatten();
+    let config_address = registry::config_address()?;
+    let existing = client.accounts(&[config_address])?.into_iter().next().flatten();
 
     if let Some(account) = existing {
-        let config = registry::ConfigView::parse(&account.data).map_err(|error| error.to_string())?;
+        let config = registry::ConfigView::parse(&account.data)?;
         let gate = if config.organizations_gated() { "gates" } else { "does not gate" };
         println!("The registry config exists. Its admin is {}, and it {gate} organizations.", base58(config.admin()));
 
@@ -109,8 +110,7 @@ pub fn init(args: &InitArgs) -> Result<Outcome, String> {
         &address(&args.admin)?,
         &address(&args.pause_authority)?,
         &address(&args.pause_admin)?,
-    )
-    .map_err(|error| error.to_string())?;
+    )?;
 
     send(&client, &keypair, vec![instruction(&created)])?;
     println!("The registry config admits organizations only through {}.", args.admin);
@@ -118,7 +118,7 @@ pub fn init(args: &InitArgs) -> Result<Outcome, String> {
     Ok(Outcome::Clean)
 }
 
-pub fn set_gate(args: &GateArgs) -> Result<Outcome, String> {
+pub fn set_gate(args: &GateArgs) -> Result<Outcome, CliError> {
     let gated = args.gate == "on";
     let admin = Admin::new(&args.admin)?;
     let change = ConfigChange {
@@ -127,14 +127,13 @@ pub fn set_gate(args: &GateArgs) -> Result<Outcome, String> {
         instruction: registry::set_config(
             &admin.address(),
             registry::ConfigChange { organizations_gated: Some(gated), admin: None },
-        )
-        .map_err(|error| error.to_string())?,
+        )?,
     };
 
     admin.submit(change, if gated { "Only the admin creates organizations." } else { "Anyone creates organizations." })
 }
 
-pub fn set_admin(args: &SetAdminArgs) -> Result<Outcome, String> {
+pub fn set_admin(args: &SetAdminArgs) -> Result<Outcome, CliError> {
     let new_admin = address(&args.new_admin)?;
     let admin = Admin::new(&args.admin)?;
     let change = ConfigChange {
@@ -143,8 +142,7 @@ pub fn set_admin(args: &SetAdminArgs) -> Result<Outcome, String> {
         instruction: registry::set_config(
             &admin.address(),
             registry::ConfigChange { admin: Some(new_admin), organizations_gated: None },
-        )
-        .map_err(|error| error.to_string())?,
+        )?,
     };
 
     admin.submit(change, &format!("The registry admin is {}.", args.new_admin))
@@ -166,7 +164,7 @@ struct Admin<'a> {
 }
 
 impl<'a> Admin<'a> {
-    fn new(args: &'a AdminArgs) -> Result<Self, String> {
+    fn new(args: &'a AdminArgs) -> Result<Self, CliError> {
         Ok(Self { args, keypair: keypair(&args.keypair)?, client: Client::new(&args.rpc) })
     }
 
@@ -174,7 +172,7 @@ impl<'a> Admin<'a> {
         Address(self.keypair.pubkey().to_bytes())
     }
 
-    fn submit(&self, change: ConfigChange, done: &str) -> Result<Outcome, String> {
+    fn submit(&self, change: ConfigChange, done: &str) -> Result<Outcome, CliError> {
         let Some(multisig) = self.args.multisig.as_deref() else {
             send(&self.client, &self.keypair, vec![instruction(&change.instruction)])?;
             println!("{done}");

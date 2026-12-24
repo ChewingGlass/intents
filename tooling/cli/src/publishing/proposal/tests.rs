@@ -139,7 +139,9 @@ fn the_landing_refuses_a_version_that_the_registry_holds_with_other_bytes() {
     let publishes = |accounts: &HashMap<Address, Account>| {
         let proposals = sync(&catalog, accounts).landing_proposals(&changes, &landing)?;
         let stage = proposals.phases.into_iter().filter(|phase| phase.name == PhaseName::Stage);
-        Ok::<_, String>(stage.flat_map(|phase| phase.inner).filter(|inner| idl_name(&idl, inner) == "publish").count())
+        Ok::<_, crate::error::CliError>(
+            stage.flat_map(|phase| phase.inner).filter(|inner| idl_name(&idl, inner) == "publish").count(),
+        )
     };
 
     assert_eq!(publishes(&HashMap::new()), Ok(2));
@@ -238,5 +240,5 @@ fn a_flip_over_the_v1_limits_is_refused() {
 
     let refused = sync(&catalog, &accounts).landing_proposals(&changes(&catalog, 40), &landing).err().unwrap();
 
-    assert!(refused.starts_with("the flip must be one vault transaction, and the "), "{refused}");
+    assert!(refused.to_string().starts_with("the flip must be one vault transaction, and the "), "{refused}");
 }

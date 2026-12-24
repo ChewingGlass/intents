@@ -17,6 +17,7 @@ use intents_spec::Address;
 
 use crate::acting::Actor;
 use crate::args::{address, keypair, rpc_url};
+use crate::error::CliError;
 use crate::lint::{CheckedTree, Outcome};
 use crate::output::Format;
 use crate::proposing::{Multisig, Proposer};
@@ -71,7 +72,7 @@ pub struct SyncArgs {
     pub(crate) steps_per_transaction: usize,
 }
 
-pub fn plan(args: &SyncArgs) -> Result<Outcome, String> {
+pub fn plan(args: &SyncArgs) -> Result<Outcome, CliError> {
     let client = Client::new(&args.rpc);
     let steps = planned(args, &client)?.steps;
 
@@ -87,7 +88,7 @@ pub fn plan(args: &SyncArgs) -> Result<Outcome, String> {
     Ok(Outcome::Clean)
 }
 
-pub fn apply(args: &SyncArgs) -> Result<Outcome, String> {
+pub fn apply(args: &SyncArgs) -> Result<Outcome, CliError> {
     let client = Client::new(&args.rpc);
     let Planned { keypair, checked, multisig, steps } = planned(args, &client)?;
     let actor = Actor { client: &client, catalog: checked.catalog(), settings: checked.settings(), keypair: &keypair };
@@ -147,7 +148,7 @@ pub fn apply(args: &SyncArgs) -> Result<Outcome, String> {
     Ok(Outcome::Clean)
 }
 
-pub(crate) fn send(client: &Client, keypair: &Keypair, instructions: Vec<Instruction>) -> Result<(), String> {
+pub(crate) fn send(client: &Client, keypair: &Keypair, instructions: Vec<Instruction>) -> Result<(), CliError> {
     let transaction = Transaction {
         fee_payer: Address(keypair.pubkey().to_bytes()),
         instructions,
@@ -155,7 +156,7 @@ pub(crate) fn send(client: &Client, keypair: &Keypair, instructions: Vec<Instruc
         priority_fee_lamports: 0,
     };
 
-    client.send(&transaction, &[keypair]).map(|_| ()).map_err(|error| error.to_string())
+    client.send(&transaction, &[keypair]).map(|_| ()).map_err(CliError::from)
 }
 
 /// The signer, the checked tree, the multisig, and the steps that the registry still needs.
@@ -166,14 +167,14 @@ struct Planned {
     steps: Vec<Step>,
 }
 
-fn planned(args: &SyncArgs, client: &Client) -> Result<Planned, String> {
+fn planned(args: &SyncArgs, client: &Client) -> Result<Planned, CliError> {
     let keypair = keypair(&args.keypair)?;
     let tree = Tree::read(&args.root)?;
     let checked = match crate::lint::check(&tree) {
         Ok(checked) => checked,
         Err(findings) => {
             print!("{}", findings.render(Format::Human));
-            return Err("the definitions have findings, so they cannot be published".to_owned());
+            return Err("the definitions have findings, so they cannot be published".into());
         }
     };
 
@@ -210,8 +211,8 @@ fn planned(args: &SyncArgs, client: &Client) -> Result<Planned, String> {
 }
 
 /// The accounts that exist, in one batched read. An empty list sends no request.
-pub(crate) fn read_accounts(client: &Client, addresses: Vec<Address>) -> Result<HashMap<Address, Account>, String> {
-    let fetched = client.accounts(&addresses).map_err(|error| error.to_string())?;
+pub(crate) fn read_accounts(client: &Client, addresses: Vec<Address>) -> Result<HashMap<Address, Account>, CliError> {
+    let fetched = client.accounts(&addresses)?;
 
     Ok(addresses
         .into_iter()

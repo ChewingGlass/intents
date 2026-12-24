@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use intents_compiler::diagnostic::Report;
 use intents_compiler::{idl_texts, resolve_interface_group, resolve_program, Catalog, ProgramText, ResolvedDocument};
 
+use crate::error::CliError;
 use crate::lint::publisher;
 use crate::tree::{Definition, Position};
 
@@ -42,12 +43,12 @@ pub type Lock = BTreeMap<String, LockedHead>;
 
 /// The lock that `text` holds. A lock that does not parse is an error, because a lock read as
 /// empty gives each changed document a version that the registry already holds.
-pub fn read_lock(path: &Path, text: &str) -> Result<Lock, String> {
-    serde_json::from_str(text).map_err(|error| format!("{}: {error}", path.display()))
+pub fn read_lock(path: &Path, text: &str) -> Result<Lock, CliError> {
+    serde_json::from_str(text).map_err(|error| format!("{}: {error}", path.display()).into())
 }
 
-pub fn lock_text(lock: &Lock) -> Result<String, String> {
-    let text = serde_json::to_string_pretty(lock).map_err(|error| error.to_string())?;
+pub fn lock_text(lock: &Lock) -> Result<String, CliError> {
+    let text = serde_json::to_string_pretty(lock)?;
 
     Ok(format!("{text}\n"))
 }
@@ -69,11 +70,11 @@ pub struct Resolved {
 
 /// Resolves every group, then every program file against a catalog of the interfaces so far, so an
 /// entry can bind an interface's optional inputs.
-pub fn resolve_sources(root: &Path, sources: &Sources, interfaces: &[&Definition]) -> Result<Resolved, String> {
+pub fn resolve_sources(root: &Path, sources: &Sources, interfaces: &[&Definition]) -> Result<Resolved, CliError> {
     let mut reports = Vec::new();
     let groups = sources.groups.iter().map(|path| resolved(path, &mut reports, resolve_interface_group));
     let group_documents: Vec<ResolvedDocument> =
-        groups.collect::<Result<Vec<_>, String>>()?.into_iter().flatten().flatten().collect();
+        groups.collect::<Result<Vec<_>, CliError>>()?.into_iter().flatten().flatten().collect();
 
     let mut catalog = Catalog::default();
     let texts: Vec<String> = interfaces
@@ -94,7 +95,7 @@ pub fn resolve_sources(root: &Path, sources: &Sources, interfaces: &[&Definition
         .programs
         .iter()
         .map(|path| resolved(path, &mut reports, |program| resolve_program(program, &idl_texts(program)?, &catalog)));
-    let programs = programs.collect::<Result<Vec<_>, String>>()?;
+    let programs = programs.collect::<Result<Vec<_>, CliError>>()?;
     let documents = group_documents.into_iter().chain(programs.into_iter().flatten().flatten());
 
     let definitions = documents.filter_map(|document| definition(root, document, &sources.locks)).collect();
@@ -106,7 +107,7 @@ fn resolved(
     path: &Path,
     reports: &mut Vec<SourceReport>,
     resolve: impl Fn(ProgramText<'_>) -> Result<Vec<ResolvedDocument>, Report>,
-) -> Result<Option<Vec<ResolvedDocument>>, String> {
+) -> Result<Option<Vec<ResolvedDocument>>, CliError> {
     let text = std::fs::read_to_string(path).map_err(|error| format!("cannot read `{}`: {error}", path.display()))?;
 
     Ok(resolve(ProgramText { text: &text, path: Some(path) })

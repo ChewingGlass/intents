@@ -11,6 +11,7 @@ use intents_client::{Client, Keypair, Signer as _};
 
 use crate::acting::Actor;
 use crate::args::{address, keypair, rpc_url};
+use crate::error::CliError;
 use crate::lint::Outcome;
 use crate::output::Format;
 use crate::tree::Tree;
@@ -37,7 +38,7 @@ pub struct MultisigCreateArgs {
     root: PathBuf,
 }
 
-pub fn run(args: &MultisigCreateArgs) -> Result<Outcome, String> {
+pub fn run(args: &MultisigCreateArgs) -> Result<Outcome, CliError> {
     let member = keypair(&args.keypair)?;
     let create_key = Keypair::new();
     let client = Client::new(&args.rpc);

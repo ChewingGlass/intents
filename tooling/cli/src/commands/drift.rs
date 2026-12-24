@@ -24,6 +24,7 @@ use intents_registry_client::find_program_address;
 use intents_spec::Address;
 
 use crate::args::rpc_url;
+use crate::error::CliError;
 use crate::lint::{compile_tree, Outcome};
 use crate::tree::Tree;
 
@@ -52,7 +53,7 @@ pub(crate) enum Drift {
     Changed(Vec<String>),
 }
 
-pub fn run(args: &DriftArgs) -> Result<Outcome, String> {
+pub fn run(args: &DriftArgs) -> Result<Outcome, CliError> {
     let tree = Tree::read(&args.root)?;
     let catalog = compile_tree(&tree).catalog;
     let snapshots = snapshot_values(&tree);
@@ -68,7 +69,7 @@ pub fn run(args: &DriftArgs) -> Result<Outcome, String> {
         }
 
         let addresses = [metadata_address(&file.program)?, anchor_idl_address(&file.program)?];
-        let accounts = client.accounts(&addresses).map_err(|error| error.to_string())?;
+        let accounts = client.accounts(&addresses)?;
         let [metadata, anchor] = [0, 1].map(|at| accounts.get(at).cloned().flatten().map(|account| account.data));
         let onchain = onchain_idl(metadata.as_deref(), anchor.as_deref())?;
         let drift = match onchain {
@@ -97,18 +98,18 @@ fn describe(drift: &Drift) -> String {
 
 /// Each `<organization>/programs/<program>/program.json` under `root`. An organization without a
 /// `programs` folder has none.
-fn program_files(root: &Path) -> Result<Vec<PathBuf>, String> {
-    let entries = |folder: &Path| -> Result<Vec<PathBuf>, String> {
+fn program_files(root: &Path) -> Result<Vec<PathBuf>, CliError> {
+    let entries = |folder: &Path| -> Result<Vec<PathBuf>, CliError> {
         let listed = std::fs::read_dir(folder).and_then(|entries| entries.map(|entry| Ok(entry?.path())).collect());
 
-        listed.map_err(|error| format!("cannot read `{}`: {error}", folder.display()))
+        listed.map_err(|error| format!("cannot read `{}`: {error}", folder.display()).into())
     };
     let programs = entries(root)?
         .into_iter()
         .map(|organization| organization.join("programs"))
         .filter(|programs| programs.is_dir())
         .map(|programs| entries(&programs))
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<Result<Vec<_>, CliError>>()?;
     let mut files: Vec<PathBuf> = programs
         .concat()
         .into_iter()
@@ -169,7 +170,7 @@ impl<'t> ProgramFile<'t> {
 
         let Ok(onchain) = std::str::from_utf8(onchain) else { return Drift::Unreadable("not UTF-8".into()) };
         if let Err(reason) = parses(onchain) {
-            return Drift::Unreadable(reason);
+            return Drift::Unreadable(reason.to_string());
         }
 
         let program = ProgramText { text: self.text, path: Some(self.path) };
@@ -202,8 +203,8 @@ fn unversioned(document: &Value) -> Value {
 }
 
 /// Whether the text is an Anchor IDL in the current format or a Codama tree.
-fn parses(text: &str) -> Result<(), String> {
-    let value: Value = serde_json::from_str(text).map_err(|error| error.to_string())?;
+fn parses(text: &str) -> Result<(), CliError> {
+    let value: Value = serde_json::from_str(text)?;
     let codama = value.get("kind").and_then(Value::as_str) == Some("rootNode");
     let anchor =
         value.get("address").is_some() && value.get("metadata").and_then(|metadata| metadata.get("spec")).is_some();
@@ -215,7 +216,7 @@ fn parses(text: &str) -> Result<(), String> {
 }
 
 /// The IDL bytes of the Program Metadata account, or else of the Anchor IDL account.
-pub(crate) fn onchain_idl(metadata: Option<&[u8]>, anchor: Option<&[u8]>) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn onchain_idl(metadata: Option<&[u8]>, anchor: Option<&[u8]>) -> Result<Option<Vec<u8>>, CliError> {
     match (metadata, anchor) {
         (Some(data), _) => metadata_idl(data).map(Some),
         (None, Some(data)) => anchor_idl(data).map(Some),
@@ -224,7 +225,7 @@ pub(crate) fn onchain_idl(metadata: Option<&[u8]>, anchor: Option<&[u8]>) -> Res
 }
 
 /// An 8-byte discriminator, a 32-byte authority and a `u32` length, then the zlib data.
-fn anchor_idl(data: &[u8]) -> Result<Vec<u8>, String> {
+fn anchor_idl(data: &[u8]) -> Result<Vec<u8>, CliError> {
     let length = data.get(40..44).and_then(|bytes| <[u8; 4]>::try_from(bytes).ok()).map(u32::from_le_bytes);
     let length = length.and_then(|length| usize::try_from(length).ok()).ok_or("a short Anchor IDL account")?;
     let stored = data.get(44..length.saturating_add(44)).ok_or("a short Anchor IDL account")?;
@@ -233,7 +234,7 @@ fn anchor_idl(data: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// The compression byte at 84, the `u32` length at 87, and the data at 96.
-fn metadata_idl(data: &[u8]) -> Result<Vec<u8>, String> {
+fn metadata_idl(data: &[u8]) -> Result<Vec<u8>, CliError> {
     let length = data.get(87..91).and_then(|bytes| <[u8; 4]>::try_from(bytes).ok()).map(u32::from_le_bytes);
     let length = length.and_then(|length| usize::try_from(length).ok()).ok_or("a short Program Metadata account")?;
     let stored = data.get(96..length.saturating_add(96)).ok_or("a short Program Metadata account")?;
@@ -246,25 +247,25 @@ fn metadata_idl(data: &[u8]) -> Result<Vec<u8>, String> {
     }
 }
 
-fn inflate(mut decoder: impl std::io::Read) -> Result<Vec<u8>, String> {
+fn inflate(mut decoder: impl std::io::Read) -> Result<Vec<u8>, CliError> {
     let mut bytes = Vec::new();
-    decoder.read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+    decoder.read_to_end(&mut bytes)?;
 
     Ok(bytes)
 }
 
 /// The canonical Program Metadata account of the program's `idl` seed.
-pub(crate) fn metadata_address(program: &Address) -> Result<Address, String> {
+pub(crate) fn metadata_address(program: &Address) -> Result<Address, CliError> {
     let mut seed = [0u8; 16];
     seed.iter_mut().zip(b"idl").for_each(|(slot, byte)| *slot = *byte);
     let metadata = from_base58(PROGRAM_METADATA).ok_or("the Program Metadata address does not decode")?;
 
-    find_program_address(&[&program.0, &seed], &metadata).map_err(|error| error.to_string())
+    find_program_address(&[&program.0, &seed], &metadata).map_err(CliError::from)
 }
 
 /// The account that Anchor derives with the seed `anchor:idl` from the program's signer address.
-pub(crate) fn anchor_idl_address(program: &Address) -> Result<Address, String> {
-    let base = find_program_address(&[], program).map_err(|error| error.to_string())?;
+pub(crate) fn anchor_idl_address(program: &Address) -> Result<Address, CliError> {
+    let base = find_program_address(&[], program)?;
     let digest = Sha256::new().chain_update(base.0).chain_update(b"anchor:idl").chain_update(program.0).finalize();
 
     Ok(Address(digest.into()))

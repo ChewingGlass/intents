@@ -14,9 +14,11 @@ use intents_spec::{check_minor_successor, Address, Interface};
 use super::documents::neighbour_version;
 use super::{implemented_index, place, sorted_circuits, sorted_implementations, sorted_interfaces, Place, Side, Sync};
 
+use crate::error::CliError;
+
 impl Sync<'_> {
     /// One line for each new version that `publish` refuses, with the registry's error.
-    pub(super) fn refusals(&self) -> Result<Vec<String>, String> {
+    pub(super) fn refusals(&self) -> Result<Vec<String>, CliError> {
         let ours = |organization: &str| self.publishes_organization(organization);
         let circuits = sorted_circuits(self.catalog)
             .into_iter()
@@ -31,12 +33,12 @@ impl Sync<'_> {
             .filter(|implementation| ours(&implementation.id.organization))
             .map(|implementation| self.implementation_refusal(implementation));
 
-        let refusals = circuits.chain(interfaces).chain(implementations).collect::<Result<Vec<_>, String>>()?;
+        let refusals = circuits.chain(interfaces).chain(implementations).collect::<Result<Vec<_>, CliError>>()?;
 
         Ok(refusals.into_iter().flatten().collect())
     }
 
-    fn circuit_refusal(&self, circuit: &CompiledCircuit) -> Result<Option<String>, String> {
+    fn circuit_refusal(&self, circuit: &CompiledCircuit) -> Result<Option<String>, CliError> {
         let at = place(DocumentKind::Circuit, &circuit.id, &circuit.version)?;
         if self.exists(&at.version) {
             return Ok(None);
@@ -45,7 +47,7 @@ impl Sync<'_> {
         Ok(self.index_refusal(&at, &circuit.version)?.map(|reason| refused(&circuit.id, &circuit.version, &reason)))
     }
 
-    fn interface_refusal(&self, interface: &CompiledInterface) -> Result<Option<String>, String> {
+    fn interface_refusal(&self, interface: &CompiledInterface) -> Result<Option<String>, CliError> {
         let at = place(DocumentKind::Interface, &interface.id, &interface.version)?;
         if self.exists(&at.version) {
             return Ok(None);
@@ -61,7 +63,7 @@ impl Sync<'_> {
 
     /// The interface index must list the lowest version that the implementation implements, live,
     /// or an earlier step must publish it.
-    fn implementation_refusal(&self, implementation: &CompiledImplementation) -> Result<Option<String>, String> {
+    fn implementation_refusal(&self, implementation: &CompiledImplementation) -> Result<Option<String>, CliError> {
         let at = place(DocumentKind::Implementation, &implementation.id, &implementation.version)?;
         if self.exists(&at.version) {
             return Ok(None);
@@ -89,7 +91,7 @@ impl Sync<'_> {
 
     /// The checks on the index that `publish` runs for every kind. A removed version keeps its
     /// entry and loses its account.
-    fn index_refusal(&self, at: &Place, version: &SemverV1) -> Result<Option<String>, String> {
+    fn index_refusal(&self, at: &Place, version: &SemverV1) -> Result<Option<String>, CliError> {
         let Some(index) = self.index(&at.index)? else { return Ok(None) };
 
         if index.entry(version).is_some_and(|entry| entry.removed) {
@@ -110,7 +112,7 @@ impl Sync<'_> {
 
     /// `check_minor_successor` against the versions on each side in the major, as `publish` runs it.
     /// A removed one has no document to check against.
-    fn layout_refusal(&self, interface: &CompiledInterface, at: &Place) -> Result<Option<String>, String> {
+    fn layout_refusal(&self, interface: &CompiledInterface, at: &Place) -> Result<Option<String>, CliError> {
         let new = Interface::parse(&interface.bytes).map_err(|error| format!("{}: {error}", interface.id))?;
         let index = self.index(&at.index)?;
         let neighbours = [Side::Lower, Side::Higher].into_iter().filter_map(|side| {
@@ -144,7 +146,7 @@ impl Sync<'_> {
         id: &Id,
         version: &SemverV1,
         index: Option<&IndexView<'_>>,
-    ) -> Result<Interface<'_>, String> {
+    ) -> Result<Interface<'_>, CliError> {
         let label = format!("{id}@{version}");
 
         if index.is_some_and(|index| index.entry(version).is_some()) {
@@ -152,13 +154,13 @@ impl Sync<'_> {
             let account = self.accounts.get(&at.version).ok_or_else(|| format!("the plan did not read {label}"))?;
             let document = account.data.get(VERSION_DOCUMENT_OFFSET..).ok_or_else(|| format!("{label} is short"))?;
 
-            return Interface::parse_published(document).map_err(|error| format!("{label}: {error}"));
+            return Interface::parse_published(document).map_err(|error| format!("{label}: {error}").into());
         }
 
         let planned = self.catalog.interface_versions(id).find(|interface| interface.version == *version);
         let planned = planned.ok_or_else(|| format!("the catalog lacks {label}"))?;
 
-        Interface::parse(&planned.bytes).map_err(|error| format!("{label}: {error}"))
+        Interface::parse(&planned.bytes).map_err(|error| format!("{label}: {error}").into())
     }
 }
 

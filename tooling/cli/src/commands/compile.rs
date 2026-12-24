@@ -10,6 +10,7 @@ use intents_spec::Address;
 
 use crate::args::{address, rpc_url};
 use crate::commands::drift::metadata_address;
+use crate::error::CliError;
 use crate::publishing::proposal::{LandingVault, ProgramUpgrade, StoredFormat};
 use crate::publishing::Sync;
 use crate::registry::read_accounts;
@@ -86,7 +87,7 @@ pub struct ProposalArgs {
 }
 
 /// Prints the staged landing of the documents that changed since the deployed release (design 4.4).
-pub fn print_landing(args: &LandingArgs) -> Result<Outcome, String> {
+pub fn print_landing(args: &LandingArgs) -> Result<Outcome, CliError> {
     let tree = Tree::read(&args.root)?;
     let catalog = compile_tree(&tree).catalog;
     let locks = args
@@ -96,7 +97,7 @@ pub fn print_landing(args: &LandingArgs) -> Result<Outcome, String> {
             let text = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
             Ok(DeployedLock { path: path.clone(), text })
         })
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<Result<Vec<_>, CliError>>()?;
     let changes = landing_changes(&tree, &catalog, &DeployedRelease::read(&locks)?);
 
     let staged = landing(&changes);
@@ -138,7 +139,7 @@ fn landing_changes(tree: &Tree, catalog: &Catalog, deployed: &DeployedRelease) -
 
 /// The proposals read the registry, so that each publish names the live versions beside it, and
 /// skips a version that the registry holds.
-fn proposals(args: &ProposalArgs, multisig: Address, catalog: &Catalog, changes: &[Change]) -> Result<Value, String> {
+fn proposals(args: &ProposalArgs, multisig: Address, catalog: &Catalog, changes: &[Change]) -> Result<Value, CliError> {
     let member = args.member.ok_or("--multisig needs --member")?;
     let rpc = args.rpc.as_deref().ok_or("--multisig reads the registry: pass --rpc or set RPC_URL")?;
     let client = intents_client::Client::new(rpc);
@@ -162,7 +163,7 @@ fn proposals(args: &ProposalArgs, multisig: Address, catalog: &Catalog, changes:
 }
 
 /// The upgrade of `--program`, which keeps the stored format of its canonical IDL account.
-fn program_upgrade(args: &ProposalArgs, client: &intents_client::Client) -> Result<Option<ProgramUpgrade>, String> {
+fn program_upgrade(args: &ProposalArgs, client: &intents_client::Client) -> Result<Option<ProgramUpgrade>, CliError> {
     let (Some(program), Some(buffer), Some(idl_buffer)) = (args.program, args.program_buffer, args.idl_buffer) else {
         return Ok(None);
     };
@@ -176,7 +177,7 @@ fn program_upgrade(args: &ProposalArgs, client: &intents_client::Client) -> Resu
     Ok(Some(ProgramUpgrade { program, buffer, idl_buffer, idl_format }))
 }
 
-pub fn run(args: &CompileArgs) -> Result<Outcome, String> {
+pub fn run(args: &CompileArgs) -> Result<Outcome, CliError> {
     let tree = Tree::read(&args.root)?;
     let compiled = compile_tree(&tree);
     let sources = tree.source_reports.iter().map(|source| FileReport {
@@ -222,7 +223,7 @@ pub fn run(args: &CompileArgs) -> Result<Outcome, String> {
     write_tree(&args.root, &tree, &compiled.catalog)
 }
 
-fn write_tree(root: &Path, tree: &Tree, catalog: &Catalog) -> Result<Outcome, String> {
+fn write_tree(root: &Path, tree: &Tree, catalog: &Catalog) -> Result<Outcome, CliError> {
     write_snapshots(tree)?;
     write_locks(root, &lock_of(tree, catalog))?;
     eprintln!("compiled {} documents", resolved(tree).len());
@@ -230,7 +231,7 @@ fn write_tree(root: &Path, tree: &Tree, catalog: &Catalog) -> Result<Outcome, St
     Ok(Outcome::Clean)
 }
 
-fn write_snapshots(tree: &Tree) -> Result<(), String> {
+fn write_snapshots(tree: &Tree) -> Result<(), CliError> {
     let documents = resolved(tree);
     let orphans = tree
         .snapshots
@@ -250,21 +251,22 @@ fn write_snapshots(tree: &Tree) -> Result<(), String> {
 
     documents.iter().filter(|document| !current(document)).try_for_each(|document| {
         let path = &document.definition.path;
-        path.parent().map(std::fs::create_dir_all).transpose().map_err(|error| error.to_string())?;
+        path.parent().map(std::fs::create_dir_all).transpose()?;
         std::fs::write(path, &document.definition.text)
-            .map_err(|error| format!("cannot write `{}`: {error}", path.display()))
+            .map_err(|error| format!("cannot write `{}`: {error}", path.display()).into())
     })
 }
 
-fn write_locks(root: &Path, locks: &std::collections::BTreeMap<String, crate::sources::Lock>) -> Result<(), String> {
+fn write_locks(root: &Path, locks: &std::collections::BTreeMap<String, crate::sources::Lock>) -> Result<(), CliError> {
     locks.iter().try_for_each(|(organization, lock)| {
         let path = root.join(organization).join(LOCK_FILE);
-        std::fs::write(&path, lock_text(lock)?).map_err(|error| format!("cannot write `{}`: {error}", path.display()))
+        std::fs::write(&path, lock_text(lock)?)
+            .map_err(|error| format!("cannot write `{}`: {error}", path.display()).into())
     })
 }
 
 /// A warning for each IDL instruction that its program file has no entry for.
-fn missing_entries(tree: &Tree) -> Result<Vec<String>, String> {
+fn missing_entries(tree: &Tree) -> Result<Vec<String>, CliError> {
     let entries = tree.sources.programs.iter().map(|path| {
         let text = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
         let value: Value = serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -288,7 +290,7 @@ fn missing_entries(tree: &Tree) -> Result<Vec<String>, String> {
         Ok(missing.collect::<Vec<_>>())
     });
 
-    Ok(entries.collect::<Result<Vec<_>, String>>()?.concat())
+    Ok(entries.collect::<Result<Vec<_>, CliError>>()?.concat())
 }
 
 #[cfg(test)]

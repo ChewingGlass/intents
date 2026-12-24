@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::error::CliError;
 use crate::indexes::{index_files, IndexProblem};
 use crate::sources::{read_lock, resolve_sources, SourceReport, Sources, LOCK_FILE};
 
@@ -170,7 +171,7 @@ pub struct SnapshotFile {
 }
 
 impl Tree {
-    pub fn read(root: &Path) -> Result<Self, String> {
+    pub fn read(root: &Path) -> Result<Self, CliError> {
         let mut definitions = Vec::new();
         let mut organizations = Vec::new();
         let mut labels = Vec::new();
@@ -322,7 +323,7 @@ impl Place {
 }
 
 /// The JSON files under `root`, in path order. Hidden entries, such as `.git`, are skipped.
-fn json_files(root: &Path) -> Result<Vec<PathBuf>, String> {
+fn json_files(root: &Path) -> Result<Vec<PathBuf>, CliError> {
     let mut folders = vec![root.to_path_buf()];
     let mut files = Vec::new();
 
@@ -341,7 +342,7 @@ fn json_files(root: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(files)
 }
 
-fn entries(folder: &Path) -> Result<Vec<PathBuf>, String> {
+fn entries(folder: &Path) -> Result<Vec<PathBuf>, CliError> {
     let unreadable = |error: std::io::Error| format!("cannot read `{}`: {error}", folder.display());
     let paths = std::fs::read_dir(folder)
         .map_err(unreadable)?
@@ -355,8 +356,8 @@ fn is_hidden(path: &Path) -> bool {
     path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.'))
 }
 
-fn read(path: &Path) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|error| format!("cannot read `{}`: {error}", path.display()))
+fn read(path: &Path) -> Result<String, CliError> {
+    Ok(std::fs::read_to_string(path).map_err(|error| format!("cannot read `{}`: {error}", path.display()))?)
 }
 
 #[cfg(test)]

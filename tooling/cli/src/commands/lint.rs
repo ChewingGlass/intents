@@ -13,6 +13,7 @@ use intents_spec::Address;
 
 use crate::bounds::TreeVersions;
 use crate::called_programs::unnamed_program_reports;
+use crate::error::CliError;
 use crate::labels::LabelsList;
 use crate::output::{self, Format};
 use crate::review::builder_warnings;
@@ -51,7 +52,7 @@ pub struct FileReport<'t> {
     pub report: Report,
 }
 
-pub fn run(args: &LintArgs) -> Result<Outcome, String> {
+pub fn run(args: &LintArgs) -> Result<Outcome, CliError> {
     let tree = Tree::read(&args.root)?;
     let scope = Scope::new(&args.root, &args.paths)?;
 
@@ -175,7 +176,7 @@ pub fn check(tree: &Tree) -> Result<CheckedTree, Findings<'_>> {
         return Err(Findings::Files { reports, strays });
     }
 
-    let settings = read_settings(tree).map_err(Findings::Unread)?;
+    let settings = read_settings(tree).map_err(|error| Findings::Unread(error.to_string()))?;
     let lists = tree
         .labels
         .iter()
@@ -253,7 +254,7 @@ pub fn compile_tree(tree: &Tree) -> CompiledTree<'_> {
 /// A finding when the implementation's message reads back another value than a sample intent holds.
 fn round_trip_report(catalog: &Catalog, definition: &Definition) -> Report {
     let Err(message) = crate::round_trip::check(catalog, &definition.text) else { return Report::default() };
-    let diagnostic = Diagnostic::new(Code::NotInjective, "/message", message)
+    let diagnostic = Diagnostic::new(Code::NotInjective, "/message", message.to_string())
         .help("make each value end where a reader can see it end, as `ambiguousTemplate` describes");
 
     Report { diagnostics: vec![diagnostic], syntax: None }
@@ -374,12 +375,12 @@ struct Scope {
 }
 
 impl Scope {
-    fn new(root: &Path, paths: &[PathBuf]) -> Result<Self, String> {
+    fn new(root: &Path, paths: &[PathBuf]) -> Result<Self, CliError> {
         let root = canonical(root)?;
         let paths = paths.iter().map(|path| canonical(path)).collect::<Result<Vec<_>, _>>()?;
 
         if let Some(outside) = paths.iter().find(|path| !path.starts_with(&root)) {
-            return Err(format!("`{}` is not under the root `{}`", outside.display(), root.display()));
+            return Err(format!("`{}` is not under the root `{}`", outside.display(), root.display()).into());
         }
 
         Ok(Self { paths })
@@ -391,8 +392,8 @@ impl Scope {
     }
 }
 
-fn canonical(path: &Path) -> Result<PathBuf, String> {
-    path.canonicalize().map_err(|error| format!("cannot find `{}`: {error}", path.display()))
+fn canonical(path: &Path) -> Result<PathBuf, CliError> {
+    Ok(path.canonicalize().map_err(|error| format!("cannot find `{}`: {error}", path.display()))?)
 }
 
 #[cfg(test)]

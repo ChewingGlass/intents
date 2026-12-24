@@ -10,6 +10,7 @@ use intents_planner::{Budget, Transaction};
 use intents_registry_client::instruction_discriminator;
 use intents_spec::Address;
 
+use crate::error::CliError;
 use crate::sync::{Step, StepSigner, StepTransaction};
 
 use super::registry::{instruction, SyncArgs, REGISTRY_BUDGET};
@@ -48,7 +49,7 @@ pub(super) fn buffers_are_distinct(steps: &[Step]) -> bool {
 }
 
 /// Sends `writes` on `args.parallel_writes` threads, each with its own client.
-pub(super) fn send_parallel(args: &SyncArgs, keypair: &Keypair, writes: &[&StepTransaction]) -> Result<(), String> {
+pub(super) fn send_parallel(args: &SyncArgs, keypair: &Keypair, writes: &[&StepTransaction]) -> Result<(), CliError> {
     let next = AtomicUsize::new(0);
     let worker = || {
         let client = Client::new(&args.rpc);
@@ -57,13 +58,13 @@ pub(super) fn send_parallel(args: &SyncArgs, keypair: &Keypair, writes: &[&StepT
             send(&client, keypair, &[write], REGISTRY_BUDGET).map_err(|error| format!("write a buffer: {error}"))?;
         }
 
-        Ok::<_, String>(())
+        Ok::<_, CliError>(())
     };
 
     std::thread::scope(|scope| {
         let workers: Vec<_> = (0..args.parallel_writes).map(|_| scope.spawn(worker)).collect();
 
-        workers.into_iter().try_for_each(|handle| handle.join().map_err(|_| "a buffer write panicked".to_owned())?)
+        workers.into_iter().try_for_each(|handle| handle.join().map_err(|_| "a buffer write panicked")?)
     })
 }
 
@@ -75,11 +76,11 @@ pub(super) fn send_packed(
     keypair: &Keypair,
     steps: &[Step],
     per_transaction: usize,
-) -> Result<(), String> {
+) -> Result<(), CliError> {
     for pack in packs(keypair, steps, per_transaction) {
         let transactions: Vec<_> = pack.iter().copied().flat_map(authority_transactions).collect();
         let together = match pack.len() {
-            1 => Err("one step".to_owned()),
+            1 => Err("one step".into()),
             _ => send(client, keypair, &transactions, PACKED_BUDGET),
         };
 
@@ -97,10 +98,10 @@ pub(super) fn send_packed(
     Ok(())
 }
 
-fn send_step(client: &Client, keypair: &Keypair, step: &Step) -> Result<(), String> {
-    authority_transactions(step).try_for_each(|transaction| {
+fn send_step(client: &Client, keypair: &Keypair, step: &Step) -> Result<(), CliError> {
+    Ok(authority_transactions(step).try_for_each(|transaction| {
         send(client, keypair, &[transaction], REGISTRY_BUDGET).map_err(|error| format!("{}: {error}", step.description))
-    })
+    })?)
 }
 
 /// Consecutive steps, at most `per_transaction` in each group, whose transactions fit one message.
@@ -135,8 +136,8 @@ fn fits_one_message(keypair: &Keypair, transactions: &[&StepTransaction]) -> boo
         .is_ok_and(|message| message.check_size().is_ok())
 }
 
-fn send(client: &Client, keypair: &Keypair, transactions: &[&StepTransaction], budget: Budget) -> Result<(), String> {
-    client.send(&packed(keypair, transactions, budget), &[keypair]).map(|_| ()).map_err(|error| error.to_string())
+fn send(client: &Client, keypair: &Keypair, transactions: &[&StepTransaction], budget: Budget) -> Result<(), CliError> {
+    client.send(&packed(keypair, transactions, budget), &[keypair]).map(|_| ()).map_err(CliError::from)
 }
 
 #[cfg(test)]

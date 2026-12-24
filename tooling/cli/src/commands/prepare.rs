@@ -15,6 +15,7 @@ use intents_compiler::diagnostic::Report;
 use intents_compiler::{Catalog, PlanOutput};
 
 use crate::args::rpc_url;
+use crate::error::CliError;
 use crate::lint::Outcome;
 use crate::output::Format;
 use crate::tree::Tree;
@@ -36,7 +37,7 @@ pub struct PrepareArgs {
 /// The request with each stated signer that it leaves out set to the address that the
 /// implementation declares. A request that is not JSON stays as it is, so the compile reports where
 /// it fails.
-fn with_stated_signers(catalog: &Catalog, text: String) -> Result<String, String> {
+fn with_stated_signers(catalog: &Catalog, text: String) -> Result<String, CliError> {
     let Ok(mut request) = serde_json::from_str::<Value>(&text) else { return Ok(text) };
     let before = request.clone();
     intents_client::set_stated_signers(catalog, &mut request)?;
@@ -44,13 +45,13 @@ fn with_stated_signers(catalog: &Catalog, text: String) -> Result<String, String
     Ok(if request == before { text } else { request.to_string() })
 }
 
-pub fn run(args: &PrepareArgs) -> Result<Outcome, String> {
+pub fn run(args: &PrepareArgs) -> Result<Outcome, CliError> {
     let tree = Tree::read(&args.root)?;
     let compiled = match crate::lint::check(&tree) {
         Ok(checked) => checked,
         Err(findings) => {
             print!("{}", findings.render(Format::Human));
-            return Err("the definitions have findings, so no intent can name them".to_owned());
+            return Err("the definitions have findings, so no intent can name them".into());
         }
     };
 
@@ -83,8 +84,8 @@ pub fn run(args: &PrepareArgs) -> Result<Outcome, String> {
     }
     .map_err(describe)?;
 
-    let request_json: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
-    let plan = serde_json::to_string_pretty(&json::plan(&prepared, request_json)).map_err(|error| error.to_string())?;
+    let request_json: Value = serde_json::from_str(&text)?;
+    let plan = serde_json::to_string_pretty(&json::plan(&prepared, request_json))?;
 
     println!("{plan}");
 
@@ -100,20 +101,20 @@ pub enum BaseUnitRequest {
 
 /// `text` with each `{ "decimal": … }` amount in the base units of its mint. `text` is a plan
 /// request. A mint that an implementation binds to an output resolves first.
-pub fn in_base_units(client: &Client, catalog: &Catalog, text: &str) -> Result<BaseUnitRequest, String> {
-    let request: Value = serde_json::from_str(text).map_err(|error| error.to_string())?;
+pub fn in_base_units(client: &Client, catalog: &Catalog, text: &str) -> Result<BaseUnitRequest, CliError> {
+    let request: Value = serde_json::from_str(text)?;
     let mut rewrite = BaseUnits::new(catalog, &request, None);
     let mut accounts = AccountMap::default();
 
     loop {
         match rewrite.next(&accounts) {
             Ok(BaseUnitStep::Fetch(addresses)) => {
-                let fetched = client.accounts(&addresses).map_err(|error| error.to_string())?;
+                let fetched = client.accounts(&addresses)?;
                 accounts.insert_fetched(&addresses, fetched);
             }
             Ok(BaseUnitStep::Done(rewritten)) => return Ok(BaseUnitRequest::Rewritten(rewritten.to_string())),
             Err(BaseUnitError::Findings { report, source }) => return Ok(BaseUnitRequest::Findings { report, source }),
-            Err(error) => return Err(error.render("the request")),
+            Err(error) => return Err(error.render("the request").into()),
         }
     }
 }

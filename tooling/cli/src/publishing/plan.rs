@@ -7,6 +7,7 @@ use intents_registry_client::{self as registry, IndexView};
 use intents_spec::wire::DocumentKind;
 use intents_spec::Address;
 
+use crate::error::CliError;
 use crate::labels::LabelsList;
 use crate::tree::Kind;
 
@@ -19,7 +20,7 @@ use super::{
 impl Sync<'_> {
     /// Every account that the steps read: each organization, index, and version account, and the
     /// program data of each builder that a version pins.
-    pub fn addresses(catalog: &Catalog) -> Result<Vec<Address>, String> {
+    pub fn addresses(catalog: &Catalog) -> Result<Vec<Address>, CliError> {
         let interfaces = sorted_interfaces(catalog)
             .into_iter()
             .map(|interface| place(DocumentKind::Interface, &interface.id, &interface.version));
@@ -31,7 +32,7 @@ impl Sync<'_> {
             .map(|circuit| place(DocumentKind::Circuit, &circuit.id, &circuit.version));
         let places = circuits.chain(interfaces).chain(implementations).collect::<Result<Vec<_>, _>>()?;
 
-        let config = registry::config_address().map_err(|error| error.to_string())?;
+        let config = registry::config_address()?;
 
         let builders = Self::builder_addresses(catalog)?;
         let places = places.iter().flat_map(|at| [at.organization, at.index, at.version]);
@@ -51,13 +52,13 @@ impl Sync<'_> {
     pub fn neighbour_addresses(
         catalog: &Catalog,
         accounts: &HashMap<Address, Account>,
-    ) -> Result<Vec<Address>, String> {
+    ) -> Result<Vec<Address>, CliError> {
         let neighbours = sorted_interfaces(catalog).into_iter().map(|interface| {
             let at = place(DocumentKind::Interface, &interface.id, &interface.version)?;
             let Some(account) = accounts.get(&at.index).filter(|_| !accounts.contains_key(&at.version)) else {
                 return Ok(Vec::new());
             };
-            let index = IndexView::parse(&account.data).map_err(|error| error.to_string())?;
+            let index = IndexView::parse(&account.data)?;
 
             [Side::Lower, Side::Higher]
                 .into_iter()
@@ -68,7 +69,7 @@ impl Sync<'_> {
         });
 
         let mut unread: Vec<Address> = neighbours
-            .collect::<Result<Vec<_>, String>>()?
+            .collect::<Result<Vec<_>, CliError>>()?
             .into_iter()
             .flatten()
             .filter(|address| !accounts.contains_key(address))
@@ -80,16 +81,16 @@ impl Sync<'_> {
     }
 
     /// The account of each labels list.
-    pub fn list_addresses(lists: &[LabelsList]) -> Result<Vec<Address>, String> {
+    pub fn list_addresses(lists: &[LabelsList]) -> Result<Vec<Address>, CliError> {
         lists.iter().map(list_address).collect()
     }
 
     /// Fails when the registry refuses any publish. The error names every refusal.
-    pub fn steps(&self) -> Result<Vec<Step>, String> {
+    pub fn steps(&self) -> Result<Vec<Step>, CliError> {
         let stale = self.stale_documents()?;
         if !stale.is_empty() {
             let lines: String = stale.iter().map(|line| format!("\n  {line}")).collect();
-            return Err(format!("versions.lock.json is stale, so the plan sends nothing:{lines}"));
+            return Err(format!("versions.lock.json is stale, so the plan sends nothing:{lines}").into());
         }
 
         let refusals = self.refusals()?;
@@ -99,7 +100,8 @@ impl Sync<'_> {
             return Err(format!(
                 "the registry refuses {} of the publishes, so the plan sends nothing:{lines}",
                 refusals.len()
-            ));
+            )
+            .into());
         }
 
         let ours = |organization: &str| self.publishes_organization(organization);

@@ -8,6 +8,7 @@ use intents_client::json::{base58, from_base58};
 use intents_spec::Address;
 
 use crate::acting::Actor;
+use crate::error::CliError;
 use crate::sync::RegistryIntent;
 
 /// A multisig, with the vault that its `multisig.state` read names.
@@ -17,7 +18,7 @@ pub struct Multisig {
 }
 
 impl Multisig {
-    pub fn read(actor: &Actor<'_>, address: Address) -> Result<Self, String> {
+    pub fn read(actor: &Actor<'_>, address: Address) -> Result<Self, CliError> {
         let inputs = [("multisig".to_owned(), Value::from(base58(&address)))].into_iter().collect();
         let state = actor.read("multisig.state", inputs)?;
         let vault = state.get("vault").and_then(Value::as_str).and_then(from_base58);
@@ -35,7 +36,7 @@ pub struct Proposer<'a> {
 impl Proposer<'_> {
     /// Proposes `intent` at the multisig's next index, with the vault as its signer. The
     /// approval and the execution state the stored `execute`.
-    pub fn propose(&self, intent: &RegistryIntent) -> Result<(), String> {
+    pub fn propose(&self, intent: &RegistryIntent) -> Result<(), CliError> {
         let registry = self.actor.action(intent.interface)?;
         let vault = Value::from(base58(&self.multisig.vault));
         let mut inputs = intent.inputs.clone();

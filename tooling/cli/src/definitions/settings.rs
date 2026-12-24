@@ -12,6 +12,7 @@ use intents_compiler::{parse_version, Catalog, Id};
 use intents_spec::wire::SemverV1;
 use intents_spec::Address;
 
+use crate::error::CliError;
 use crate::tree::{IndexFile, Kind, OrganizationFile, Tree};
 
 pub struct OrganizationSettings {
@@ -81,7 +82,7 @@ pub struct TreeSettings {
 }
 
 /// The settings of the tree, or the first file with a finding. `lint` reports every finding.
-pub fn read_settings(tree: &Tree) -> Result<TreeSettings, String> {
+pub fn read_settings(tree: &Tree) -> Result<TreeSettings, CliError> {
     let failed = |path: &std::path::Path| format!("`{}` has findings. Run `intents lint`.", path.display());
     let organizations = tree
         .organizations

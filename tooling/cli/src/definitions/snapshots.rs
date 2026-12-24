@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use intents_compiler::diagnostic::{Code, Diagnostic, Report};
 use intents_compiler::{parse_version, Catalog};
 
+use crate::error::CliError;
 use crate::lint::FileReport;
 use crate::sources::{Lock, LockedHead};
 use crate::tree::{same_value, Definition, Tree};
@@ -103,7 +104,7 @@ pub struct VersionChange {
 
 /// The next version of each resolved document that changed since its locked head. A written
 /// interface that changed with the same version is an `Err`, as it must state a new version.
-pub fn next_versions(tree: &Tree, catalog: &Catalog) -> Result<Vec<VersionChange>, String> {
+pub fn next_versions(tree: &Tree, catalog: &Catalog) -> Result<Vec<VersionChange>, CliError> {
     resolved(tree)
         .iter()
         .filter_map(|document| {
@@ -117,11 +118,11 @@ pub fn next_versions(tree: &Tree, catalog: &Catalog) -> Result<Vec<VersionChange
         .collect()
 }
 
-fn next_version(document: &Resolved<'_>, locked: &LockedHead, current: &LockedHead) -> Result<VersionChange, String> {
+fn next_version(document: &Resolved<'_>, locked: &LockedHead, current: &LockedHead) -> Result<VersionChange, CliError> {
     let generated = document.id.contains(".generated.");
     let facets_changed = current.facets != locked.facets;
     let level = match (document.is_interface(), generated, facets_changed) {
-        (true, false, _) => return Err(format!("`{}` changed; state a new version", document.id)),
+        (true, false, _) => return Err(format!("`{}` changed; state a new version", document.id).into()),
         (true, true, true) => Level::Major,
         (true, true, false) | (false, _, true) => Level::Minor,
         (false, _, false) => Level::Patch,
@@ -149,7 +150,7 @@ enum Level {
 }
 
 impl Level {
-    fn after(self, version: &str) -> Result<String, String> {
+    fn after(self, version: &str) -> Result<String, CliError> {
         let parsed = parse_version(version)?;
         let [major, minor, patch] = [parsed.major.get(), parsed.minor.get(), parsed.patch.get()];
         let bump = |part: u16| part.checked_add(1).ok_or("the version is at its limit".to_owned());

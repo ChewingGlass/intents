@@ -29,6 +29,7 @@ use intents_registry_client::{self as registry, RegistryInstruction};
 use intents_spec::wire::{DocumentKind, SemverV1};
 use intents_spec::Address;
 
+use crate::error::CliError;
 use crate::labels::LabelsList;
 use crate::lint::publisher;
 use crate::settings::{IndexSettings, OrganizationSettings};
@@ -129,7 +130,9 @@ mod stale;
 #[cfg(test)]
 mod tests;
 
-fn all<S: IntoIterator<Item = Step>>(results: impl Iterator<Item = Result<S, String>>) -> Result<Vec<Step>, String> {
+fn all<S: IntoIterator<Item = Step>>(
+    results: impl Iterator<Item = Result<S, CliError>>,
+) -> Result<Vec<Step>, CliError> {
     results.collect::<Result<Vec<_>, _>>().map(|steps| steps.into_iter().flatten().collect())
 }
 
@@ -165,7 +168,7 @@ fn document_kind(kind: Kind) -> DocumentKind {
     }
 }
 
-fn place(kind: DocumentKind, id: &Id, version: &SemverV1) -> Result<Place, String> {
+fn place(kind: DocumentKind, id: &Id, version: &SemverV1) -> Result<Place, CliError> {
     let organization = publisher(&id.organization);
     let name_hash = id.name_hash();
     let error = |error: registry::RegistryError| error.to_string();
@@ -177,21 +180,21 @@ fn place(kind: DocumentKind, id: &Id, version: &SemverV1) -> Result<Place, Strin
     })
 }
 
-fn index_of(kind: DocumentKind, id: &Id) -> Result<Address, String> {
-    registry::index_address(kind, &publisher(&id.organization), &id.name_hash()).map_err(|error| error.to_string())
+fn index_of(kind: DocumentKind, id: &Id) -> Result<Address, CliError> {
+    registry::index_address(kind, &publisher(&id.organization), &id.name_hash()).map_err(CliError::from)
 }
 
 /// The index of the interface that the implementation implements.
-fn implemented_index(implementation: &CompiledImplementation) -> Result<Address, String> {
+fn implemented_index(implementation: &CompiledImplementation) -> Result<Address, CliError> {
     let implements = &implementation.implements;
 
     registry::index_address(DocumentKind::Interface, &implements.publisher, &implements.name_hash)
-        .map_err(|error| error.to_string())
+        .map_err(CliError::from)
 }
 
 /// The interface version that the implementation's range starts at, which `publish` checks the
 /// message against.
-fn implemented_version(implementation: &CompiledImplementation) -> Result<Address, String> {
+fn implemented_version(implementation: &CompiledImplementation) -> Result<Address, CliError> {
     let implements = &implementation.implements;
 
     registry::version_address(
@@ -200,7 +203,7 @@ fn implemented_version(implementation: &CompiledImplementation) -> Result<Addres
         &implements.name_hash,
         &implements.version,
     )
-    .map_err(|error| error.to_string())
+    .map_err(CliError::from)
 }
 
 fn sorted_circuits(catalog: &Catalog) -> Vec<&CompiledCircuit> {

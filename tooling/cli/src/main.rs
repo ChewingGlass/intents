@@ -6,6 +6,7 @@ mod acting;
 mod args;
 mod commands;
 mod definitions;
+mod error;
 mod publishing;
 use commands::{compile, config, drift, lint, multisig, prepare, program, registry, scope_defaults, sign};
 use definitions::{

@@ -14,6 +14,7 @@ use intents_planner::{Budget, Estimates, ProviderSignature, Transaction, Verifie
 use intents_spec::Address;
 
 use crate::args::{address, keypair, rpc_url};
+use crate::error::CliError;
 use crate::lint::Outcome;
 use crate::tree::Tree;
 
@@ -127,7 +128,7 @@ impl Assurance {
         }
     }
 
-    fn permit(self, policy: &SigningPolicy) -> Result<(), String> {
+    fn permit(self, policy: &SigningPolicy) -> Result<(), CliError> {
         match self {
             Self::Simulation(_) if !policy.allow_simulation_only => {
                 return Err(
@@ -154,7 +155,7 @@ struct Reviewed {
     presigned: Vec<ProviderSignature>,
 }
 
-pub fn verify(args: &VerifyArgs) -> Result<Outcome, String> {
+pub fn verify(args: &VerifyArgs) -> Result<Outcome, CliError> {
     let client = client(&args.rpc, args.signing_rpc.as_deref());
     let plan = read_plan(&args.plan, &client, &args.compile)?;
 
@@ -163,7 +164,7 @@ pub fn verify(args: &VerifyArgs) -> Result<Outcome, String> {
     Ok(reviewed(plan, &client, &review)?.assurance.outcome())
 }
 
-pub fn send(args: &SendArgs) -> Result<Outcome, String> {
+pub fn send(args: &SendArgs) -> Result<Outcome, CliError> {
     let client = client(&args.rpc, args.signing_rpc.as_deref());
     let plan = read_plan(&args.plan, &client, &args.compile)?;
     let keypairs = args.keypairs.iter().map(|path| keypair(path)).collect::<Result<Vec<Keypair>, _>>()?;
@@ -173,8 +174,7 @@ pub fn send(args: &SendArgs) -> Result<Outcome, String> {
     reviewed.assurance.permit(&args.signing)?;
 
     let signers: Vec<&Keypair> = keypairs.iter().collect();
-    let signature =
-        client.send_presigned(&reviewed.message, &signers, &reviewed.presigned).map_err(|error| error.to_string())?;
+    let signature = client.send_presigned(&reviewed.message, &signers, &reviewed.presigned)?;
 
     println!("sent {signature}");
 
@@ -188,7 +188,7 @@ fn client(rpc: &str, signing_rpc: Option<&str>) -> Client {
     }
 }
 
-fn reviewing_signer(reviewer: Option<Address>, keypairs: &[Keypair]) -> Result<Option<Address>, String> {
+fn reviewing_signer(reviewer: Option<Address>, keypairs: &[Keypair]) -> Result<Option<Address>, CliError> {
     let signer = |keypair: &Keypair| Address(keypair.pubkey().to_bytes());
 
     match (reviewer, keypairs) {
@@ -212,12 +212,11 @@ struct ReviewPolicy<'a> {
 /// That replan fails unless the request's recipe consumes these exact bytes, so a plan file that
 /// claims provider signatures cannot pass off a request that plans without them. Any other
 /// transaction proves its message through its `execute`.
-fn reviewed(plan: PlanFile, client: &Client, policy: &ReviewPolicy<'_>) -> Result<Reviewed, String> {
+fn reviewed(plan: PlanFile, client: &Client, policy: &ReviewPolicy<'_>) -> Result<Reviewed, CliError> {
     if plan.presigned.is_empty() {
         let known: Vec<&[u8]> = plan.intents.iter().map(Vec::as_slice).collect();
         let book = reviewing_book(&plan, policy.reviewer)?;
-        let verified =
-            client.inspect_signing_message(&plan.compiled, &known, book.as_ref()).map_err(|error| error.to_string())?;
+        let verified = client.inspect_signing_message(&plan.compiled, &known, book.as_ref())?;
         let outcome = report(&plan, &verified);
 
         return Ok(Reviewed { assurance: Assurance::Registry(outcome), message: plan.compiled, presigned: Vec::new() });
@@ -230,17 +229,17 @@ fn reviewed(plan: PlanFile, client: &Client, policy: &ReviewPolicy<'_>) -> Resul
     let catalog = checked.catalog();
     let text = match crate::prepare::in_base_units(client, catalog, &text)? {
         crate::prepare::BaseUnitRequest::Rewritten(text) => text,
-        crate::prepare::BaseUnitRequest::Findings { report, source } => return Err(report.render("request", &source)),
+        crate::prepare::BaseUnitRequest::Findings { report, source } => {
+            return Err(report.render("request", &source).into())
+        }
     };
 
     let compiled_request = catalog.compile_plan(&text).map_err(|report| report.render("request", &text))?;
-    let verified = client
-        .verify_provider_transaction(
-            &plan_request(&compiled_request, &Estimates::default()),
-            &plan.compiled,
-            plan.presigned,
-        )
-        .map_err(|error| error.to_string())?;
+    let verified = client.verify_provider_transaction(
+        &plan_request(&compiled_request, &Estimates::default()),
+        &plan.compiled,
+        plan.presigned,
+    )?;
 
     let matches = verified.message() == plan.message;
 
@@ -254,16 +253,16 @@ fn reviewed(plan: PlanFile, client: &Client, policy: &ReviewPolicy<'_>) -> Resul
         presigned: verified.presigned().to_vec(),
     })
 }
-fn reviewing_book(plan: &PlanFile, reviewer: Option<Address>) -> Result<Option<Address>, String> {
+fn reviewing_book(plan: &PlanFile, reviewer: Option<Address>) -> Result<Option<Address>, CliError> {
     let book = json::book(plan.request.as_ref().and_then(|request| request.get("labels")))?;
     let Some(book) = book else { return Ok(None) };
     let reviewer = reviewer.ok_or("this plan uses labels. Select the local signer with --reviewer.")?;
-    let wire = WireMessage::parse(&plan.compiled).map_err(|error| error.to_string())?;
+    let wire = WireMessage::parse(&plan.compiled)?;
     if !wire.signers().contains(&reviewer) {
         return Err("--reviewer must identify a required signer in the transaction".into());
     }
 
-    let own = intents_registry_client::labels_address(&reviewer, "").map_err(|error| error.to_string())?;
+    let own = intents_registry_client::labels_address(&reviewer, "")?;
     if book != own {
         return Err("the plan uses another signer's address book".into());
     }
@@ -288,17 +287,16 @@ fn report(plan: &PlanFile, verified: &VerifiedTransaction) -> Outcome {
 
 /// The plan at `path`. A plan of instructions alone compiles here, as `compile` says, and the
 /// command prints the message so that another verifier can read the same bytes.
-fn read_plan(path: &Path, client: &Client, compile: &CompileArgs) -> Result<PlanFile, String> {
+fn read_plan(path: &Path, client: &Client, compile: &CompileArgs) -> Result<PlanFile, CliError> {
     let text = std::fs::read_to_string(path).map_err(|error| format!("cannot read `{}`: {error}", path.display()))?;
-    let value: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    let value: Value = serde_json::from_str(&text)?;
     let message = value.get("message").and_then(Value::as_str).ok_or("the plan has no message")?;
     let request = value.get("request").cloned();
     let intents = intents_client::json::plan_known_intents(&value)?;
 
     let Some(compiled) = value.pointer("/transaction/messageBytes").and_then(Value::as_str) else {
         let transaction = planned_transaction(&value)?;
-        let compiled =
-            client.compile(&transaction, compile.version, &compile.lookup_tables).map_err(|error| error.to_string())?;
+        let compiled = client.compile(&transaction, compile.version, &compile.lookup_tables)?;
         println!("messageBytes {}", json::base64(compiled.bytes()));
 
         return Ok(PlanFile {
@@ -314,7 +312,7 @@ fn read_plan(path: &Path, client: &Client, compile: &CompileArgs) -> Result<Plan
         return Err("the plan holds its transaction, so `--version` and `--lookup-table` do not apply".into());
     }
 
-    let compiled = base64::engine::general_purpose::STANDARD.decode(compiled).map_err(|error| error.to_string())?;
+    let compiled = base64::engine::general_purpose::STANDARD.decode(compiled)?;
     let presigned = presigned_from_json(value.pointer("/transaction/presigned"))?;
 
     Ok(PlanFile { message: message.to_owned(), compiled, presigned, request, intents })
@@ -322,7 +320,7 @@ fn read_plan(path: &Path, client: &Client, compile: &CompileArgs) -> Result<Plan
 
 /// The transaction of a plan of instructions alone: the request's fee payer, the plan's
 /// instructions, its compute budget, and its priority fee.
-fn planned_transaction(plan: &Value) -> Result<Transaction, String> {
+fn planned_transaction(plan: &Value) -> Result<Transaction, CliError> {
     let text =
         |pointer: &str| plan.pointer(pointer).and_then(Value::as_str).ok_or(format!("the plan has no `{pointer}`"));
     let number = |pointer: &str| text(pointer)?.parse::<u64>().map_err(|_| format!("`{pointer}` is not an integer"));
@@ -333,8 +331,7 @@ fn planned_transaction(plan: &Value) -> Result<Transaction, String> {
         .ok_or("the plan has no transaction and no instructions")?
         .iter()
         .map(remote::instruction)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())?;
+        .collect::<Result<Vec<_>, _>>()?;
 
     Ok(Transaction {
         fee_payer: address(text("/request/payers/fee")?)?,
