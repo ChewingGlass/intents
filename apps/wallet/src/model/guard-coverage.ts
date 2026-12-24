@@ -100,5 +100,5 @@ export function unguardedWarning(intents: readonly UnguardedIntent[], shown = 5)
   const names = intents.slice(0, shown).map((intent) => intent.implementation);
   const more = intents.length > shown ? `, and ${intents.length - shown} more` : "";
 
-  return `The guard does not limit ${names.join(", ")}${more}. These intents write accounts of programs that the guard cannot measure, so their value is not counted.`;
+  return `The guard does not limit ${names.join(", ")}${more}. These intents write accounts of programs that the guard cannot measure, so their value is not counted. Value that one of them moves into a counted account offsets a loss of that account in the same transaction.`;
 }

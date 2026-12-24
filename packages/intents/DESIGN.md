@@ -1977,6 +1977,7 @@ so a guarded wallet cannot migrate away from its guard.
 | The breaker reads a mint authority, an upgrade authority or a program position as zero. A guarded scope admits only interfaces whose value the breaker measures. | Medium |
 | Delay and cooldown bind the outer interface. Another interface that moves the same value skips them. | Medium |
 | The breaker does not measure Token-2022 mint-level powers. A permanent delegate moves a guarded balance without a span. | Medium |
+| The breaker charges the net change of each counted account over the span. A step that moves value from an account that the breaker does not measure into a counted account offsets a later loss of that account. Accepted: the wallet warns about each intent that the guard does not limit. | Medium |
 | A percent cap uses the starting balance of the span's accounts, not of the whole wallet | Low |
 | `CloseNonce` drains a nonce account without a counted loss | Low |
 
