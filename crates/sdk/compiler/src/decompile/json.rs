@@ -4,7 +4,7 @@ use intents_spec::{Encoding, ValueType};
 use serde_json::Value;
 
 use super::DecompileError;
-use crate::encoding;
+use crate::encoding::{self, to_hex};
 
 /// Where a literal segment sits. A seed is usually text, and instruction data is usually bytes.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -37,10 +37,6 @@ pub(super) fn utf8(bytes: &[u8]) -> Result<&str, DecompileError> {
     std::str::from_utf8(bytes).map_err(|_| DecompileError::NotUtf8)
 }
 
-pub(super) fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
 /// `"u64"`, or `{ "array": "u64" }`.
 pub(super) fn value_type(value_type: ValueType) -> Value {
     let base = Value::from(crate::value_type::name(value_type.base));
@@ -66,6 +62,6 @@ pub(super) fn literal(bytes: &[u8], place: LiteralPlace) -> Value {
             ("value", Value::from(text.replace('{', "{{").replace('}', "}}"))),
             ("encoding", Value::from("utf8")),
         ]),
-        None => object([("value", Value::from(hex(bytes))), ("encoding", Value::from("hex"))]),
+        None => object([("value", Value::from(to_hex(bytes))), ("encoding", Value::from("hex"))]),
     }
 }

@@ -101,15 +101,7 @@ fn read_sources(object: &mut Object<'_>, sink: &mut Sink) -> Option<Vec<String>>
 /// A SHA-256, as 64 hexadecimal digits.
 fn digest(node: &Node<'_>, sink: &mut Sink) -> Option<[u8; 32]> {
     let text = node.str(sink)?;
-    let bytes: Option<Vec<u8>> = (text.len() == 64)
-        .then(|| {
-            text.as_bytes()
-                .chunks(2)
-                .map(|pair| u8::from_str_radix(core::str::from_utf8(pair).ok()?, 16).ok())
-                .collect()
-        })
-        .flatten();
-    let digest = bytes.and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
+    let digest = crate::encoding::hex(text).ok().and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
 
     if digest.is_none() {
         sink.push(

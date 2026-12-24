@@ -12,10 +12,11 @@ use codama_nodes::{
 };
 
 use super::idl::{
-    hex, integer, Absent, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal,
-    RemainingAccounts, SeedValue,
+    integer, Absent, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, RemainingAccounts,
+    SeedValue,
 };
 use crate::diagnostic::Feature;
+use crate::encoding::hex;
 
 pub(crate) fn read(value: serde_json::Value) -> Result<Idl, String> {
     let root: RootNode = serde_json::from_value(value).map_err(|error| format!("not a Codama v2 tree: {error}"))?;
@@ -182,9 +183,9 @@ fn constant_seed(value: &ConstantPdaSeedValue, program: &ProgramNode, node: &str
         ConstantPdaSeedValue::StringValue(text) => SeedValue::Bytes(text.string.as_bytes().to_vec()),
         ConstantPdaSeedValue::PublicKeyValue(key) => key_seed(&key.public_key, node),
         ConstantPdaSeedValue::ProgramIdValue(_) => key_seed(&program.public_key, node),
-        ConstantPdaSeedValue::BytesValue(bytes) if bytes.encoding == BytesEncoding::Base16 => {
-            hex(&bytes.data).map_or_else(|| SeedValue::Unsupported(Refusal::builder(node, "bad hex")), SeedValue::Bytes)
-        }
+        ConstantPdaSeedValue::BytesValue(bytes) if bytes.encoding == BytesEncoding::Base16 => hex(&bytes.data)
+            .ok()
+            .map_or_else(|| SeedValue::Unsupported(Refusal::builder(node, "bad hex")), SeedValue::Bytes),
         other => SeedValue::Unsupported(Refusal::builder(node, format!("a constant seed {}", other.kind()))),
     }
 }
@@ -317,7 +318,7 @@ fn integer_bytes(decimal: &str, encoding: &str) -> Option<Vec<u8>> {
 
 fn constant_bytes(value: &ValueNode) -> Option<Vec<u8>> {
     match value {
-        ValueNode::Bytes(bytes) if bytes.encoding == BytesEncoding::Base16 => hex(&bytes.data),
+        ValueNode::Bytes(bytes) if bytes.encoding == BytesEncoding::Base16 => hex(&bytes.data).ok(),
         _ => None,
     }
 }

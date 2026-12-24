@@ -1,9 +1,10 @@
 use intents_spec::{Address, BaseType, Implementation, InputSchema, Intent, Interface, SpecError, ValueType};
 use serde_json::{Map, Value};
 
-use super::json::{hex, utf8};
+use super::json::utf8;
 use super::{document_name, DecompileError, Organizations};
 use crate::encoding::base58;
+use crate::encoding::to_hex;
 
 /// The documents that an intent names, as the registry holds them.
 #[derive(Clone, Copy)]
@@ -95,7 +96,7 @@ impl Reader<'_> {
             BaseType::Bytes => {
                 let len = self.length()?;
 
-                Ok(Value::from(hex(self.take(len)?)))
+                Ok(Value::from(to_hex(self.take(len)?)))
             }
             BaseType::Intent | BaseType::StatedIntent => Err(DecompileError::Unrepresentable("a nested intent input")),
             BaseType::U8 | BaseType::U16 | BaseType::U32 | BaseType::U64 | BaseType::U128 => {

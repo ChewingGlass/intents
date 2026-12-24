@@ -204,11 +204,3 @@ impl Idl {
         self.instructions.iter().find(|instruction| instruction.name == name)
     }
 }
-
-/// The bytes of an even-length hex text, or `None` for any other text.
-pub(crate) fn hex(text: &str) -> Option<Vec<u8>> {
-    (0..text.len())
-        .step_by(2)
-        .map(|at| text.get(at..at.checked_add(2)?).and_then(|pair| u8::from_str_radix(pair, 16).ok()))
-        .collect()
-}

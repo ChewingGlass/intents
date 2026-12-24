@@ -3,10 +3,11 @@ use intents_spec::AppliesV1;
 use intents_spec::{Applies, Implementation, Interface, Runs, SpecError};
 use serde_json::Value;
 
-use super::json::{hex, non_empty, object, sparse_object, utf8};
+use super::json::{non_empty, object, sparse_object, utf8};
 use super::names::{AddressTable, Names};
 use super::post_condition::post_condition;
 use super::{document_name, DecompileError, Organizations};
+use crate::encoding::to_hex;
 use crate::envelope::SPEC;
 use crate::implementation::{cluster_text, RUNS};
 use crate::reader::name_of;
@@ -172,7 +173,7 @@ fn applies_hint(applies: &AppliesV1, message: Option<&str>, names: &Names<'_>) -
             sparse_object([
                 ("account", Some(value)),
                 ("owner", Some(address(owner)?)),
-                ("discriminator", (!discriminator.is_empty()).then(|| Value::from(hex(discriminator)))),
+                ("discriminator", (!discriminator.is_empty()).then(|| Value::from(to_hex(discriminator)))),
             ])
         }
         Applies::InputPresent { .. } => object([("value", value), ("present", Value::Bool(true))]),

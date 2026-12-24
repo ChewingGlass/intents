@@ -504,7 +504,7 @@ fn join_constants(pieces: impl Iterator<Item = Piece>) -> Vec<Value> {
 }
 
 fn hex_segment(bytes: &[u8]) -> Value {
-    json!({ "value": bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>(), "encoding": "hex" })
+    json!({ "value": crate::encoding::to_hex(bytes), "encoding": "hex" })
 }
 
 /// A constant seed, as `utf8` when its bytes are printable text, and as an address when it is 32 bytes.
