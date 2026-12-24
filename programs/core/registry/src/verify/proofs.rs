@@ -7,8 +7,8 @@ use intents_guards::Meta;
 use intents_spec::{AccountRole, Address as SpecAddress};
 
 use super::chained::{disjoint, write_amount};
-use super::check_direct::{direct_role_matches, writes_an_owner};
-use super::span::signers_allowed;
+use super::check_direct::writes_an_owner;
+use super::span::{direct_role_matches, signers_allowed};
 
 /// An address whose first byte is symbolic. Two such addresses are equal exactly when that byte is,
 /// which keeps the compares small. The lists have fixed lengths, so each loop has a fixed bound. A

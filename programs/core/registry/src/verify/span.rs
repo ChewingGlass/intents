@@ -93,9 +93,11 @@ impl<'s, 'd> RunningCalls<'s, 'd> {
             built.program == supplied.program
                 && built.data == supplied.data
                 && built.accounts.len() == supplied.accounts.len()
-                && built.accounts.iter().zip(&supplied.accounts).all(|(built, supplied)| {
-                    crate::verify::check_direct::direct_role_matches(*built, *supplied, authority)
-                })
+                && built
+                    .accounts
+                    .iter()
+                    .zip(&supplied.accounts)
+                    .all(|(built, supplied)| direct_role_matches(*built, *supplied, authority))
         };
 
         (built.len() == supplied.len() && built.iter().zip(supplied).all(same_call)).then_some(Self(supplied))
@@ -108,6 +110,15 @@ impl<'s, 'd> RunningCalls<'s, 'd> {
     pub fn roles(&self) -> Vec<Meta> {
         roles(self.0)
     }
+}
+
+/// The supplied account is the built one with the built role, or with more flags at the authority.
+/// Vector `Passthrough` takes each flag from the whole transaction, where `Advance` or a relay
+/// transfer writes the authority. `proofs.rs` proves that no role drops.
+pub(super) fn direct_role_matches(built: Meta, supplied: Meta, authority: &SpecAddress) -> bool {
+    let raised = supplied.address == *authority && supplied.role.union(built.role) == supplied.role;
+
+    built.address == supplied.address && (supplied.role == built.role || raised)
 }
 
 /// The role of each account of the calls that run, once the rules that hold for the instructions of
@@ -225,6 +236,12 @@ mod tests {
 
     const PAYER: SpecAddress = SpecAddress([1; 32]);
     const VAULT: SpecAddress = SpecAddress([2; 32]);
+    const AUTHORITY: SpecAddress = SpecAddress([5; 32]);
+    const OTHER: SpecAddress = SpecAddress([6; 32]);
+
+    fn meta(address: SpecAddress, role: AccountRole) -> Meta {
+        Meta { address, role }
+    }
 
     fn instruction(program: SpecAddress, accounts: &[Meta], data: &'static [u8]) -> SpanInstruction<'static> {
         SpanInstruction { program, accounts: accounts.to_vec(), data: Cow::Borrowed(data) }
@@ -254,5 +271,28 @@ mod tests {
 
         assert!(payers.check_slots(&spends).is_err());
         assert!(payers.check_slots(&funds).is_ok());
+    }
+
+    #[test]
+    fn check_direct_refuses_a_writable_raise_at_another_address() {
+        let built = meta(OTHER, AccountRole::Readonly);
+
+        assert!(!direct_role_matches(built, meta(OTHER, AccountRole::Writable), &AUTHORITY));
+        assert!(!direct_role_matches(built, meta(OTHER, AccountRole::WritableSigner), &AUTHORITY));
+    }
+
+    /// The signer and writable flags may rise only at the authority, and no role may drop.
+    #[test]
+    fn only_the_authority_gains_a_flag() {
+        let readonly = |address| meta(address, AccountRole::Readonly);
+        let writable = |address| meta(address, AccountRole::Writable);
+        let signing = |address| meta(address, AccountRole::WritableSigner);
+
+        assert!(direct_role_matches(writable(AUTHORITY), signing(AUTHORITY), &AUTHORITY));
+        assert!(direct_role_matches(readonly(AUTHORITY), writable(AUTHORITY), &AUTHORITY));
+        assert!(direct_role_matches(meta(AUTHORITY, AccountRole::ReadonlySigner), signing(AUTHORITY), &AUTHORITY));
+        assert!(!direct_role_matches(writable(OTHER), signing(OTHER), &AUTHORITY));
+        assert!(!direct_role_matches(signing(AUTHORITY), writable(AUTHORITY), &AUTHORITY));
+        assert!(!direct_role_matches(writable(OTHER), writable(AUTHORITY), &AUTHORITY));
     }
 }

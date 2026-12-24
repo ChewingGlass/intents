@@ -259,15 +259,6 @@ pub(super) fn writes_an_owner(roles: &[Meta], owners: &[SpecAddress]) -> bool {
     roles.iter().any(|meta| meta.role.writable() && owners.contains(&meta.address))
 }
 
-/// The supplied account is the built one with the built role, or with more flags at the authority.
-/// Vector `Passthrough` takes each flag from the whole transaction, where `Advance` or a relay
-/// transfer writes the authority. `proofs.rs` proves that no role drops.
-pub(super) fn direct_role_matches(built: Meta, supplied: Meta, authority: &SpecAddress) -> bool {
-    let raised = supplied.address == *authority && supplied.role.union(built.role) == supplied.role;
-
-    built.address == supplied.address && (supplied.role == built.role || raised)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,14 +268,6 @@ mod tests {
 
     fn meta(address: SpecAddress, role: AccountRole) -> Meta {
         Meta { address, role }
-    }
-
-    #[test]
-    fn check_direct_refuses_a_writable_raise_at_another_address() {
-        let built = meta(OTHER, AccountRole::Readonly);
-
-        assert!(!direct_role_matches(built, meta(OTHER, AccountRole::Writable), &AUTHORITY));
-        assert!(!direct_role_matches(built, meta(OTHER, AccountRole::WritableSigner), &AUTHORITY));
     }
 
     /// A Vector Migrate's payer signs beside the authority, so it pays the rent. With no other
@@ -304,20 +287,5 @@ mod tests {
         assert_eq!(rent_payer(&[signing(payer), signing(AUTHORITY)]), payer);
         assert_eq!(rent_payer(&[signing(AUTHORITY), meta(OTHER, AccountRole::Writable)]), AUTHORITY);
         assert_eq!(rent_payer(&[signing(payer), signing(OTHER), signing(AUTHORITY)]), AUTHORITY);
-    }
-
-    /// The signer and writable flags may rise only at the authority, and no role may drop.
-    #[test]
-    fn only_the_authority_gains_a_flag() {
-        let readonly = |address| meta(address, AccountRole::Readonly);
-        let writable = |address| meta(address, AccountRole::Writable);
-        let signing = |address| meta(address, AccountRole::WritableSigner);
-
-        assert!(direct_role_matches(writable(AUTHORITY), signing(AUTHORITY), &AUTHORITY));
-        assert!(direct_role_matches(readonly(AUTHORITY), writable(AUTHORITY), &AUTHORITY));
-        assert!(direct_role_matches(meta(AUTHORITY, AccountRole::ReadonlySigner), signing(AUTHORITY), &AUTHORITY));
-        assert!(!direct_role_matches(writable(OTHER), signing(OTHER), &AUTHORITY));
-        assert!(!direct_role_matches(signing(AUTHORITY), writable(AUTHORITY), &AUTHORITY));
-        assert!(!direct_role_matches(writable(OTHER), writable(AUTHORITY), &AUTHORITY));
     }
 }
