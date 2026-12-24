@@ -1,9 +1,6 @@
-use intents_compiler::{
-    bound_outputs, decimal_mints, mint_decimals, with_base_units, with_zero_amounts, BoundMint, Catalog, IdRange,
-    MintAccount, MintDecimals,
-};
+use intents_compiler::{Catalog, IdRange};
 use intents_engine::Payers;
-use intents_planner::{json::base58, BoundOutputSearch, BoundOutputStep};
+use intents_planner::{json::base58, AccountMap, BaseUnitStep, BaseUnits};
 use intents_registry_client::organization_address;
 use intents_spec::{
     wire::{DocumentIdV1, DocumentKind},
@@ -84,56 +81,21 @@ pub(crate) enum AmountReview {
     Request(Value),
 }
 
-/// `plan` with each decimal amount in base units.
+/// `plan` with each decimal amount in base units, or the accounts that the rewrite needs next.
 pub(crate) fn base_unit_request(
     input: &Input,
     catalog: &Catalog,
     plan: &Value,
     payers: Payers<'_>,
 ) -> Result<AmountReview, String> {
-    let outputs = bound_outputs(plan, catalog);
-    let mut bound = Vec::new();
+    let mut accounts = AccountMap::default();
+    input.accounts.iter().for_each(|(address, account)| accounts.insert_fetched(&[*address], vec![account.clone()]));
 
-    if !outputs.is_empty() {
-        let source = with_zero_amounts(plan, catalog).to_string();
-        let zero = catalog.compile_plan(&source).map_err(|report| report.render("the requested command", &source))?;
-
-        for output in outputs {
-            let intent = zero.intents.get(output.intent).ok_or("the amount belongs to no intent of the request")?;
-            let documents =
-                [intent.interface.bytes.as_slice(), intent.implementation.bytes.as_slice(), intent.bytes.as_slice()];
-            let mut search = BoundOutputSearch::new(documents, payers, output.output).map_err(error)?;
-            for (address, account) in &input.accounts {
-                search.insert_fetched(&[*address], vec![account.clone()]);
-            }
-
-            match search.step().map_err(error)? {
-                BoundOutputStep::Found(mint) => bound.push(BoundMint { bound: output, mint }),
-                BoundOutputStep::Missing(addresses) => return Ok(AmountReview::Fetch(input.missing(addresses))),
-            }
-        }
+    match BaseUnits::new(catalog, plan, Some(payers)).next(&accounts) {
+        Ok(BaseUnitStep::Fetch(addresses)) => Ok(AmountReview::Fetch(addresses)),
+        Ok(BaseUnitStep::Done(request)) => Ok(AmountReview::Request(request)),
+        Err(error) => Err(error.render("the requested command")),
     }
-
-    let mints = decimal_mints(plan, catalog, &bound);
-    let missing = input.missing(mints.iter().copied());
-    if !missing.is_empty() {
-        return Ok(AmountReview::Fetch(missing));
-    }
-
-    let decimals = mints
-        .iter()
-        .map(|mint| {
-            let account =
-                input.account(mint).flatten().map(|account| MintAccount { owner: &account.owner, data: &account.data });
-            let decimals = mint_decimals(mint, account).ok_or("the command's amount refers to an invalid mint")?;
-
-            Ok(MintDecimals { mint: *mint, decimals })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-
-    with_base_units(plan, catalog, &bound, &decimals)
-        .map(AmountReview::Request)
-        .map_err(|report| report.render("the requested command", &plan.to_string()))
 }
 
 #[cfg(test)]

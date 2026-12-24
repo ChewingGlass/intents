@@ -38,6 +38,7 @@
 //! and no one pays its rent.
 
 mod accounts;
+mod base_units;
 mod bound_output;
 mod builder_pins;
 mod chained;
@@ -81,6 +82,7 @@ mod read_tests;
 mod test_support;
 
 pub use accounts::{Account, AccountMap};
+pub use base_units::{BaseUnitError, BaseUnitStep, BaseUnits, MAX_RESOLVE_ROUNDS};
 pub use bound_output::{BoundOutputSearch, BoundOutputStep};
 pub use chained::{unmeasured_inputs, Estimates};
 pub use error::{Limit, PlanError};

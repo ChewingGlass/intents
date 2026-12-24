@@ -1,15 +1,16 @@
 //! The address of an output that an implementation binds to an account, before anything builds. A
 //! decimal amount whose display names the output takes the decimals of that account's mint.
 
-use intents_engine::{Payers, Recipe, Resolution};
-use intents_spec::Address;
+use intents_engine::{Chain, Payers, Recipe, Resolution};
+use intents_spec::wire::Outputs;
+use intents_spec::{Address, Index};
 
 use crate::{Account, AccountMap, PlanError};
 
 /// The recipe of one intent, resolved until the account of `output` has an address.
 pub struct BoundOutputSearch<'d> {
     recipe: Recipe<'d>,
-    output: intents_spec::Index<intents_spec::wire::Outputs>,
+    output: Index<Outputs>,
     accounts: AccountMap,
 }
 
@@ -27,30 +28,52 @@ impl<'d> BoundOutputSearch<'d> {
         let [interface, implementation, intent] = documents;
         let recipe = Recipe::parse_unbounded(interface, implementation, intent, payers)?;
 
-        Ok(Self { recipe, output: intents_spec::Index::new(output), accounts: AccountMap::default() })
+        Ok(Self { recipe, output: Index::new(output), accounts: AccountMap::default() })
     }
 
-    /// The output's address as soon as its account resolves, which can be before the whole recipe
-    /// resolves.
     pub fn step(&mut self) -> Result<BoundOutputStep, PlanError> {
-        if let Ok(address) = self.recipe.output_address(self.output) {
-            return Ok(BoundOutputStep::Found(*address));
-        }
-
-        let missing: Vec<Address> = match self.recipe.resolve(&self.accounts)? {
-            Resolution::Complete => Vec::new(),
-            Resolution::Missing(missing) => missing.addresses().copied().collect(),
-        };
-
-        match (self.recipe.output_address(self.output), missing.is_empty()) {
-            (Ok(address), _) => Ok(BoundOutputStep::Found(*address)),
-            (Err(_), false) => Ok(BoundOutputStep::Missing(missing)),
-            (Err(error), true) => Err(error.into()),
-        }
+        output_step(&mut self.recipe, self.output, &self.accounts)
     }
 
     pub fn insert_fetched(&mut self, addresses: &[Address], accounts: Vec<Option<Account>>) {
         self.accounts.insert_fetched(addresses, accounts);
+    }
+}
+
+/// One step of a search over `chain`, which holds every account fetched so far. An account names
+/// only the accounts before it, so one resolve over them goes as far as they allow.
+pub(crate) fn bound_output_step(
+    documents: [&[u8]; 3],
+    payers: Payers<'_>,
+    output: u8,
+    chain: &impl Chain,
+) -> Result<BoundOutputStep, PlanError> {
+    let [interface, implementation, intent] = documents;
+    let mut recipe = Recipe::parse_unbounded(interface, implementation, intent, payers)?;
+
+    output_step(&mut recipe, Index::new(output), chain)
+}
+
+/// The output's address as soon as its account resolves, which can be before the whole recipe
+/// resolves.
+fn output_step(
+    recipe: &mut Recipe<'_>,
+    output: Index<Outputs>,
+    chain: &impl Chain,
+) -> Result<BoundOutputStep, PlanError> {
+    if let Ok(address) = recipe.output_address(output) {
+        return Ok(BoundOutputStep::Found(*address));
+    }
+
+    let missing: Vec<Address> = match recipe.resolve(chain)? {
+        Resolution::Complete => Vec::new(),
+        Resolution::Missing(missing) => missing.addresses().copied().collect(),
+    };
+
+    match (recipe.output_address(output), missing.is_empty()) {
+        (Ok(address), _) => Ok(BoundOutputStep::Found(*address)),
+        (Err(_), false) => Ok(BoundOutputStep::Missing(missing)),
+        (Err(error), true) => Err(error.into()),
     }
 }
 
