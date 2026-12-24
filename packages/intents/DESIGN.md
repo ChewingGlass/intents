@@ -2101,10 +2101,15 @@ the book does not hold.
 
 **Errors.** `VersionTooNew` (6084) and `BuilderTooNew` (6085) follow `NotNewAccount`.
 
-**Cost.** With a zero minimum and no `in label book` limit, a step costs a few compares more, and no
-extra account. A nonzero minimum costs one Clock read for each scope that holds it. A builder step
-also reads the builder's program data. An `in label book` limit costs a search of the passed
-accounts for the book, its load, and a search of its entries.
+**Cost.** Measured in the registry's LiteSVM tests. With a zero minimum and no `in label book`
+limit, a step needs no extra account and costs about 40 to 80 CU more: the registry reads the 8-byte
+minimum of each scope that it binds, compares two release slots, and passes the label book to the
+scope check. `publish` costs 97 CU more for its 8 more bytes. A minimum of 500 slots costs 159 CU
+for a static step, which reads the Clock once, and 365 CU for a builder step, which also reads the
+program data. An `in label book` limit on a transfer costs 774 CU: the registry hashes the input
+names, finds and loads the book, and searches its entries. The entries of a scope start at a
+multiple of 8 bytes. When they started 4 bytes past one, a check that reads one scope cost about 450
+CU more.
 
 **Threats.**
 
