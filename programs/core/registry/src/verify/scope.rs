@@ -156,7 +156,7 @@ fn holds_limit(
     let held = recipe.intent().input(input.into()).map_err(|_| RegistryError::InvalidScopeLimit)?;
     let Some(held) = found.input.present(held) else { return Ok(false) };
     let kind = found.input.value_type().map_err(|_| RegistryError::InvalidScopeLimit)?;
-    if u8::from(kind) != limit.value_type {
+    if limit.value_type() != Ok(kind) {
         return Ok(false);
     }
 
@@ -174,7 +174,7 @@ pub fn validate_limits(interface: &Interface<'_>, limits: &[ScopeLimit]) -> Resu
         let input = find_input(interface, &limit.input)?.input;
         let kind = input.value_type().map_err(|_| RegistryError::InvalidScopeLimit)?;
         let op = limit.op().map_err(|_| RegistryError::InvalidScopeLimit)?;
-        require!(u8::from(kind) == limit.value_type && limit.reserved.is_zero(), RegistryError::InvalidScopeLimit);
+        require!(limit.value_type() == Ok(kind), RegistryError::InvalidScopeLimit);
         if let Some(len) = kind.fixed_len() {
             let bytes = limit.value.get(..len).ok_or(RegistryError::InvalidScopeLimit)?;
             require!(canonical_value(kind, bytes)? == limit.value, RegistryError::InvalidScopeLimit);
@@ -385,7 +385,7 @@ mod tests {
             input: [7; 32],
             value,
             op: Checked::new(op),
-            value_type: u8::from(kind),
+            value_type: Checked::new(kind),
             reserved: intents_spec::wire::Reserved::ZERO,
         }
     }

@@ -18,6 +18,7 @@ use crate::error::RegistryError;
 use crate::state::compare_versions;
 use crate::state::organization::OrganizationV1;
 use crate::state::tail::{insert, shrink, TailAccount};
+use crate::state::version::version_id;
 use crate::state::wire::{PodBool, PodU32, PodU64, SemverV1};
 
 #[account]
@@ -47,6 +48,10 @@ pub struct VersionIndexV1 {
 }
 
 impl VersionIndexV1 {
+    pub fn head(&self) -> Option<&SemverV1> {
+        self.has_head.get().then_some(&self.head)
+    }
+
     /// A new index of `kind`. Every other field starts at zero.
     pub fn new(kind: DocumentKind, organization: Address, name_hash: [u8; 32], update_authority: Address) -> Self {
         Self { kind: kind.into(), organization, name_hash, update_authority, ..Self::zeroed() }
@@ -64,6 +69,14 @@ impl VersionIndexV1 {
     /// `organization` must be the index's own. It resolves a stored `Address::default()`.
     pub fn approve_authority(&self, organization: &OrganizationV1) -> Address {
         *organization.resolve(&self.approve_authority)
+    }
+
+    /// The address of the version account of `version` of this index's document.
+    pub fn version_address(&self, version: &SemverV1) -> Result<Address> {
+        let id = version_id(&self.organization, &self.name_hash, version);
+        let seeds = intents_spec::version_seeds(self.kind()?, &id).ok_or(RegistryError::WrongIndexKind)?;
+
+        Ok(anchor_lang::find_program_address(&seeds, &crate::ID).0)
     }
 
     fn versions_len(&self) -> Result<usize> {
@@ -201,7 +214,7 @@ impl<'a> Index<'a> {
     /// The version that the caret range `^lowest` resolves to: the highest live version that it
     /// covers and that is not above the head. An index with no head releases nothing.
     pub fn resolve_caret(&self, lowest: &SemverV1) -> Option<&'a VersionEntryV1> {
-        let head = self.header.has_head.get().then_some(&self.header.head)?;
+        let head = self.header.head()?;
         let released = |entry: &&VersionEntryV1| {
             let version = &entry.version;
 

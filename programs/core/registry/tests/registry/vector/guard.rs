@@ -1,4 +1,4 @@
-use bytemuck::{bytes_of, Zeroable};
+use bytemuck::Zeroable;
 use intents_spec::wire::{PodU32, PodU64};
 use intents_spec::Intent;
 use registry::ScopeUpdate;
@@ -58,7 +58,7 @@ impl Guarded {
                 AccountMeta::new(counter, false),
                 AccountMeta::new_readonly(Address::default(), false),
             ],
-            scope_guard::REGISTER,
+            &anchor_lang::InstructionData::data(&scope_guard::instruction::Register {}),
         );
         send(&mut self.setup.svm, &[register], &[&self.scope.admin])?;
 
@@ -84,7 +84,9 @@ impl Guarded {
                 AccountMeta::new(config_address(&self.scope.key), false),
                 AccountMeta::new_readonly(Address::default(), false),
             ],
-            &[scope_guard::CONFIGURE.as_slice(), bytes_of(&self.config)].concat(),
+            &anchor_lang::InstructionData::data(&scope_guard::instruction::Configure {
+                config: bytemuck::cast(self.config),
+            }),
         );
 
         send(&mut self.setup.svm, &[configure], &[&self.scope.admin])
@@ -162,7 +164,7 @@ fn a_loosening_delay_lets_the_guard_config_only_narrow() {
     guarded.scope.change(&mut guarded.setup, delay, &guarded.scope.admin).unwrap();
 
     let wider = guarded.configure(&[cap(Address::default(), 2 * SOL)], &[]).unwrap_err();
-    assert!(wider.error.contains("Immutable"), "{wider}");
+    assert!(wider.is(scope_guard::GuardError::ScopeLocked), "{wider}");
     guarded.configure(&[cap(Address::default(), 500_000_000)], &[]).unwrap();
 }
 

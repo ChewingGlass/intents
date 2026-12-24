@@ -168,7 +168,8 @@ fn a_label_that_changes_after_signing_fails_closed() {
     for other in other_layouts() {
         member.squads.svm.set_account(solana(&book), other).unwrap();
         let failed = member.send(&instructions).unwrap_err();
-        assert_eq!(failed.error, verify_error(ProgramError::InvalidAccountData), "{failed}");
+        let refusals = [ProgramError::InvalidAccountData, ProgramError::IllegalOwner].map(verify_error);
+        assert!(refusals.contains(&failed.error), "{failed}");
     }
 
     write_book(&mut member.squads, &voter, &[(multisig, "Our multisig")]).unwrap();

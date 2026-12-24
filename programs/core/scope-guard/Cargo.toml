@@ -10,7 +10,13 @@ rust-version.workspace = true
 [lib]
 crate-type = ["cdylib", "lib"]
 
+# `no-entrypoint` is always on: `entrypoint.rs` exports the entrypoint, because the hooks' claim is
+# not borsh.
 [features]
+default = ["no-entrypoint", "no-log-ix-name"]
+no-entrypoint = []
+cpi = ["no-entrypoint"]
+no-log-ix-name = []
 devnet = []
 mainnet = []
 

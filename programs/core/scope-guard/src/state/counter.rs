@@ -6,10 +6,10 @@ use bytemuck::{Pod, Zeroable};
 use intents_spec::wire::{Checked, PodU64};
 use intents_spec::Address as SpecAddress;
 
-use super::{ConfigV1, MAX_MINTS, MAX_SCHEDULED, MAX_TIMINGS, MAX_TRACKED, VERSION};
-use crate::code::{CloseAuthority, TokenKind};
+use super::{ConfigV1, Versioned, MAX_MINTS, MAX_SCHEDULED, MAX_TIMINGS, MAX_TRACKED, VERSION};
+use crate::code::{CallPhase, CloseAuthority, DebtSlot, TokenKind};
+use crate::error::GuardError;
 
-pub const COUNTER_TAG: &[u8; 8] = b"GrdUseV1";
 pub const COUNTER_LEN: usize = 8 + core::mem::size_of::<CounterV1>();
 
 #[repr(C)]
@@ -31,7 +31,7 @@ pub struct Debt {
     pub mint: SpecAddress,
     pub at: PodU64,
     pub amount: PodU64,
-    pub present: u8,
+    pub slot: Checked<DebtSlot, 1>,
     pub reserved: [u8; 7],
 }
 
@@ -56,11 +56,10 @@ impl Scheduled {
     }
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[account]
 pub struct CounterV1 {
     pub version: u8,
-    pub active: u8,
+    pub phase: Checked<CallPhase, 1>,
     pub step_count: u8,
     pub reserved: [u8; 5],
     pub scope: SpecAddress,
@@ -74,10 +73,22 @@ pub struct CounterV1 {
     pub scheduled: [Scheduled; MAX_SCHEDULED],
 }
 
+impl Versioned for CounterV1 {
+    fn is_valid(&self) -> bool {
+        self.version == VERSION && self.reserved == [0; 5]
+    }
+}
+
+impl Debt {
+    /// Whether the slot holds a debt of `mint`.
+    pub fn holds(&self, mint: &SpecAddress) -> bool {
+        self.slot.get() == Ok(DebtSlot::Held) && self.mint == *mint
+    }
+}
+
 impl CounterV1 {
-    /// Whether this version wrote the counter. `active` is 1 between the hooks of a call and 0 outside.
-    pub fn is_valid(&self) -> bool {
-        self.version == VERSION && self.active <= 1 && self.reserved == [0; 5]
+    pub fn phase(&self) -> core::result::Result<CallPhase, intents_spec::SpecError> {
+        self.phase.get()
     }
 
     pub fn scope_address(&self) -> Address {
@@ -90,7 +101,7 @@ impl CounterV1 {
 
     pub fn schedule(&mut self, key: [u8; 32], now: u64, window_seconds: u32) -> Result<()> {
         let live = self.scheduled.iter().any(|entry| entry.key == key && !entry.is_expired(now));
-        require!(!live, ProgramError::AccountAlreadyInitialized);
+        require!(!live, GuardError::AlreadyScheduled);
 
         let expires = now.checked_add(u64::from(window_seconds)).ok_or(ProgramError::ArithmeticOverflow)?;
         let index = self
@@ -98,27 +109,19 @@ impl CounterV1 {
             .iter()
             .position(|entry| entry.key == key)
             .or_else(|| self.scheduled.iter().position(|entry| entry.is_expired(now)))
-            .ok_or(ProgramError::AccountDataTooSmall)?;
-        let slot = self.scheduled.get_mut(index).ok_or(ProgramError::AccountDataTooSmall)?;
+            .ok_or(GuardError::ScheduleFull)?;
+        let slot = self.scheduled.get_mut(index).ok_or(GuardError::ScheduleFull)?;
         *slot = Scheduled { key, at: PodU64::new(now), expires: PodU64::new(expires) };
 
         Ok(())
     }
 
     pub fn cancel(&mut self, key: &[u8; 32]) -> Result<()> {
-        let slot = self.scheduled.iter_mut().find(|entry| &entry.key == key).ok_or(ProgramError::InvalidArgument)?;
+        let slot = self.scheduled.iter_mut().find(|entry| &entry.key == key).ok_or(GuardError::NotScheduled)?;
         *slot = Scheduled::zeroed();
 
         Ok(())
     }
-}
-
-impl Owner for CounterV1 {
-    const OWNER: Address = crate::ID;
-}
-
-impl Discriminator for CounterV1 {
-    const DISCRIMINATOR: &'static [u8] = COUNTER_TAG;
 }
 
 const _: () = {

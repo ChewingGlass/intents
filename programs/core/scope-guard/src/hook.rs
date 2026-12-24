@@ -7,6 +7,7 @@ use anchor_lang::prelude::*;
 use bytemuck::Zeroable;
 use intents_spec::registry::guard_hook::GuardClaimHeadV2;
 
+use crate::error::GuardError;
 use crate::holdings::HoldingReader;
 use crate::state::{address, Holding, MAX_TRACKED};
 
@@ -24,18 +25,18 @@ impl ClaimedAccounts<'_> {
     /// The tracked accounts of `remaining`, when the claim names these accounts and the tracked set.
     /// The scope guard reads none of the tail accounts after them.
     pub fn tracked<'r>(&self, head: &GuardClaimHeadV2, remaining: &'r [AccountView]) -> Result<&'r [AccountView]> {
-        require!(head.scope == address(self.scope), ProgramError::InvalidArgument);
-        require!(head.principal == address(self.principal), ProgramError::InvalidArgument);
+        require!(head.scope == address(self.scope), GuardError::WrongScope);
+        require!(head.principal == address(self.principal), GuardError::WrongWallet);
 
         let (tracked, tail) =
-            remaining.split_at_checked(usize::from(head.tracked_count)).ok_or(ProgramError::NotEnoughAccountKeys)?;
+            remaining.split_at_checked(usize::from(head.tracked_count)).ok_or(GuardError::WrongTrackedAccounts)?;
         require!(
             tail.len() == usize::from(head.tail_count) && tracked.len() < MAX_TRACKED,
-            ProgramError::InvalidArgument
+            GuardError::WrongTrackedAccounts
         );
 
         let keys: Vec<u8> = tracked.iter().flat_map(|view| view.address().to_bytes()).collect();
-        require!(anchor_lang::sha256(&keys) == head.tracked_hash, ProgramError::InvalidArgument);
+        require!(anchor_lang::sha256(&keys) == head.tracked_hash, GuardError::WrongTrackedAccounts);
 
         Ok(tracked)
     }

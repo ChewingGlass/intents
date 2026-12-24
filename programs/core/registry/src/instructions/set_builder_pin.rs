@@ -9,11 +9,12 @@ use crate::instructions::VersionArgs;
 use crate::state::builder_deployment::check_deployment;
 use crate::state::index::{self, ImplementationIndex, Index, InterfaceIndex};
 use crate::state::organization::OrganizationV1;
+use crate::state::spec_address;
 use crate::state::version::ImplementationVersion;
-use crate::state::{spec_address, stored_version};
 
 /// `check_pin` checks `builder` and `program_data` against the deployment that the pin names.
 #[derive(Accounts)]
+#[instruction(_args: SetBuilderPinArgs)]
 pub struct SetBuilderPin {
     #[account(mut)]
     pub payer: Signer,
@@ -25,6 +26,7 @@ pub struct SetBuilderPin {
     pub interface_index: InterfaceIndex,
     #[account(mut)]
     pub implementation_index: ImplementationIndex,
+    #[account(address = implementation_index.version_address(&_args.version.semver())? @ RegistryError::WrongAccount)]
     pub implementation_version: ImplementationVersion,
     pub builder: Loaded<UpgradeableProgram>,
     pub program_data: Loaded<ProgramData>,
@@ -39,19 +41,10 @@ pub struct SetBuilderPinArgs {
 
 impl SetBuilderPin {
     pub fn check_pin(&self, args: &SetBuilderPinArgs) -> Result<()> {
-        let version = args.version.semver();
-        let index = Index::of(&self.implementation_index)?;
-        index.live_entry(&version)?;
+        Index::of(&self.implementation_index)?.live_entry(&args.version.semver())?;
 
         let implementation = Implementation::parse_published(self.implementation_version.as_slice())
             .map_err(|_| RegistryError::BadDocument)?;
-        let id = implementation.id();
-        require!(
-            id.publisher == spec_address(&index.header.organization)
-                && id.name_hash == index.header.name_hash
-                && stored_version(&id.version) == version,
-            RegistryError::WrongAccount
-        );
         require!(implementation.recipe().ok() == Some(RecipeKind::Program), RegistryError::WrongRecipeKind);
         let builder = implementation.builder().map_err(|_| RegistryError::BadDocument)?;
         require!(*builder == spec_address(self.builder.address()), RegistryError::BuilderDeployment);

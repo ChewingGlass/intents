@@ -3,13 +3,11 @@ use intents_spec::registry::labels::{LabelsHeaderV1, HEADER_LEN, LABELS_SEED};
 
 use crate::error::RegistryError;
 use crate::state::labels::{self, LabelsAccount, LabelsOwner};
-use crate::state::{load_or_create, spec_address, MaybeCreated};
+use crate::state::{spec_address, MaybeCreated};
 
 /// The list is the PDA of `owner` and the name's hash. A user's book has the user as `owner` and the
 /// hash of the empty name. An organization's list has the organization account as `owner`.
 #[derive(Accounts)]
-// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
-// warning.
 #[instruction(_args: ChangeLabelsArgs)]
 pub struct AddLabels {
     #[account(mut)]
@@ -33,17 +31,23 @@ pub struct ChangeLabelsArgs {
     pub kinds: Vec<String>,
 }
 
-pub fn add_labels(ctx: &mut Context<AddLabels>, args: ChangeLabelsArgs) -> Result<()> {
-    let accounts = &ctx.accounts;
-    require!(
-        args.addresses.len() == args.labels.len() && args.addresses.len() == args.kinds.len(),
-        RegistryError::UnevenLabels
-    );
+impl ChangeLabelsArgs {
+    pub fn check_lengths(&self) -> Result<()> {
+        require!(
+            self.addresses.len() == self.labels.len() && self.addresses.len() == self.kinds.len(),
+            RegistryError::UnevenLabels
+        );
 
-    let owner = accounts.owner.address();
+        Ok(())
+    }
+}
+
+pub fn add_labels(ctx: &mut Context<AddLabels>, args: ChangeLabelsArgs) -> Result<()> {
+    let AddLabels { payer, owner, labels: list, .. } = &mut ctx.accounts;
+    let owner = owner.address();
     let seeds: [&[u8]; 4] = [LABELS_SEED, owner.as_ref(), &args.name_hash, &[ctx.bumps.labels]];
-    let mut list = load_or_create(&accounts.labels, &accounts.payer, HEADER_LEN, &seeds)?;
-    *list = LabelsHeaderV1 {
+    let list = list.get_or_create(payer, HEADER_LEN, &seeds)?;
+    **list = LabelsHeaderV1 {
         authority: spec_address(owner),
         owner: spec_address(owner),
         name_hash: args.name_hash,
@@ -52,7 +56,7 @@ pub fn add_labels(ctx: &mut Context<AddLabels>, args: ChangeLabelsArgs) -> Resul
     .into();
 
     for ((address, label), kind) in args.addresses.iter().zip(&args.labels).zip(&args.kinds) {
-        labels::add(&mut list, &accounts.payer, intents_spec::Address(*address), label, kind)?;
+        labels::add(list, payer, intents_spec::Address(*address), label, kind)?;
     }
 
     Ok(())

@@ -52,12 +52,16 @@
         ],
         "data": [
           {
-            "value": "53636f7065536368",
+            "value": "95cbe5d12f33ddce",
             "encoding": "hex"
           },
           {
             "value": "{inputs.digest}",
             "encoding": "address"
+          },
+          {
+            "value": "01",
+            "encoding": "hex"
           },
           {
             "value": "{inputs.windowSeconds}",
@@ -78,7 +82,7 @@
     {
       "name": "scope breaker",
       "owner": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
-      "discriminator": "4772645573655631",
+      "discriminator": "632f091b1104d290",
       "authorities": [
         {
           "offset": "48"

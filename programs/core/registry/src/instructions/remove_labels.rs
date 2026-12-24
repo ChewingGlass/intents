@@ -6,8 +6,6 @@ use crate::error::RegistryError;
 use crate::state::labels::{self, LabelsAccount, LabelsOwner};
 
 #[derive(Accounts)]
-// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
-// warning.
 #[instruction(_args: RemoveLabelsArgs)]
 pub struct RemoveLabels {
     /// Receives the rent of the entries that the list drops.

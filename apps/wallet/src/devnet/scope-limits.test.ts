@@ -33,8 +33,14 @@ describe("the limits of a scope entry", () => {
   it("reads each limit from the interface's input name and type", async () => {
     const sol = new Uint8Array(32);
     const limits: RawLimit[] = [
-      { input: await hashOf("mint"), value: sol, op: 0, valueType: 13 },
-      { input: await hashOf("amount"), value: word([0x80, 0x96, 0x98]), op: 2, valueType: 4 },
+      { input: await hashOf("mint"), value: sol, op: 0, baseType: 13, array: false },
+      {
+        input: await hashOf("amount"),
+        value: word([0x80, 0x96, 0x98]),
+        op: 2,
+        baseType: 4,
+        array: false,
+      },
     ];
 
     expect(describeLimits(limits, await inputsByHash(TRANSFER))).toEqual([
@@ -45,7 +51,7 @@ describe("the limits of a scope entry", () => {
 
   it("shows a limit on an input that the interface lacks by its hash", async () => {
     const limits: RawLimit[] = [
-      { input: await hashOf("gone"), value: word([1]), op: 1, valueType: 1 },
+      { input: await hashOf("gone"), value: word([1]), op: 1, baseType: 1, array: false },
     ];
 
     expect(describeLimits(limits, await inputsByHash(TRANSFER))[0]).toMatch(

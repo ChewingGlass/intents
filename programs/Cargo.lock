@@ -5517,6 +5517,7 @@ dependencies = [
  "intents-builder",
  "intents-planner",
  "intents-program-testing",
+ "intents-spec",
  "solana-account",
  "solana-address 2.7.0",
  "solana-instruction 3.5.1",

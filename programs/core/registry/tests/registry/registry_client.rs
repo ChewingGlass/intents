@@ -117,7 +117,11 @@ fn builds_the_instructions_that_anchor_builds() {
             lower_version: interface,
             higher_version: None,
         };
-        assert_same(ours.instruction(&[9; 32]), client::publish(&anchor, [9; 32]));
+        let name = "splToken.transfer";
+        let version = client::version(1, 2, 3);
+        let ours =
+            ours.instruction(&[9; 32], DocumentKind::Implementation, &client::name_hash(name), &version).unwrap();
+        assert_same(ours, client::publish(&anchor, [9; 32], registry::PublishedKind::Implementation, name, &version));
     }
 
     let ours = registry_client::Approval {

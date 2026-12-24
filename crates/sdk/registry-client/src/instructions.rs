@@ -4,7 +4,7 @@
 
 use sha2::{Digest as _, Sha256};
 
-use intents_spec::wire::SemverV1;
+use intents_spec::wire::{DocumentKind, SemverV1};
 use intents_spec::{AccountRole, Address};
 
 use crate::{
@@ -199,9 +199,22 @@ pub struct Publication {
 }
 
 impl Publication {
-    /// `publish` creates the version account from the buffer, which must hash to `document_hash`.
-    /// Anchor names an absent optional account by the program's own address.
-    pub fn instruction(&self, document_hash: &[u8; 32]) -> RegistryInstruction {
+    /// `publish` creates the version account from the buffer, which must hash to `document_hash` and
+    /// hold the document of `kind`, `name_hash` and `version`. Anchor names an absent optional
+    /// account by the program's own address.
+    pub fn instruction(
+        &self,
+        document_hash: &[u8; 32],
+        kind: DocumentKind,
+        name_hash: &[u8; 32],
+        version: &SemverV1,
+    ) -> Result<RegistryInstruction, RegistryError> {
+        let kind = match kind {
+            DocumentKind::Interface => 0u8,
+            DocumentKind::Implementation => 1,
+            DocumentKind::Circuit => 2,
+            DocumentKind::Intent => return Err(RegistryError::NotPublishable),
+        };
         let accounts = vec![
             writable_signer(&self.payer),
             signer(&self.authority),
@@ -217,7 +230,9 @@ impl Publication {
             readonly(&self.higher_version.unwrap_or(REGISTRY_PROGRAM)),
         ];
 
-        instruction("publish", &[document_hash], accounts)
+        let args = [&document_hash[..], &[kind], name_hash, &version.major.0, &version.minor.0, &version.patch.0];
+
+        Ok(instruction("publish", &args, accounts))
     }
 }
 

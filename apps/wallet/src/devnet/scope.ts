@@ -31,7 +31,8 @@ const LIMITS_OFFSET = 128;
 const LIMIT_LENGTH = 68;
 const LIMIT_VALUE_OFFSET = 32;
 const LIMIT_OP_OFFSET = 64;
-const LIMIT_TYPE_OFFSET = 65;
+const LIMIT_BASE_TYPE_OFFSET = 65;
+const LIMIT_ARRAY_OFFSET = 66;
 const WORD = 32;
 
 export type ScopeLock = "editable" | "narrowOnly" | "frozen";
@@ -46,11 +47,13 @@ export const SCOPE_LOCK_LABEL: Record<ScopeLock, string> = {
 
 /// A limit on one input of an intent, as the registry stores it. `input` is the SHA-256 of the
 /// input's name. `value` holds the value at its type's width, or the SHA-256 of a string or bytes.
+/// `baseType` is the code of the input's base type, and `array` marks an array of it.
 export interface RawLimit {
   input: Uint8Array;
   value: Uint8Array;
   op: number;
-  valueType: number;
+  baseType: number;
+  array: boolean;
 }
 
 export interface ScopeRule {
@@ -123,7 +126,8 @@ export function parseScope(address: string, { owner, data: bytes }: PageAccount)
             input: bytes.slice(at, at + WORD),
             value: bytes.slice(at + LIMIT_VALUE_OFFSET, at + LIMIT_VALUE_OFFSET + WORD),
             op: bytes[at + LIMIT_OP_OFFSET] ?? 0,
-            valueType: bytes[at + LIMIT_TYPE_OFFSET] ?? 0,
+            baseType: bytes[at + LIMIT_BASE_TYPE_OFFSET] ?? 0,
+            array: bytes[at + LIMIT_ARRAY_OFFSET] === 1,
           };
         }),
       };

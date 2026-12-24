@@ -6,10 +6,14 @@
 //! account extension can only stop a transfer, and the final simulation fails then, so the account
 //! checks read only the extensions that they need.
 
+use intents_spec::chain::token::{
+    extension as kind, Extension, InvalidTokenData, Mint, TokenAccount, TokenAccountState, TOKEN_2022_PROGRAM,
+};
+
 use super::hook::UncheckedDataAccount;
 use super::refusal::{Refusal, Stop};
-use super::token_data::{kind, AccountState, Extension, Mint, TokenAccount};
 use crate::account::{Loaded, ProgramAccount};
+use crate::address::to_spec;
 use crate::programs::TOKEN_2022;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
@@ -80,13 +84,13 @@ pub struct MintRules {
 
 pub fn check(accounts: &TransferAccounts<'_>, amount: u64, has_memo: bool) -> Result<Preconditions, Stop> {
     let mint_data = accounts.mint.data()?;
-    let mint = Mint::new(&mint_data)?;
+    let mint = initialized_mint(&mint_data)?;
     let rules = MintRules::of(&mint)?;
 
     check_source(accounts.source, accounts.mint.address(), amount)?;
 
     Ok(Preconditions {
-        decimals: mint.decimals()?,
+        decimals: mint.decimals().ok_or(InvalidTokenData)?,
         hook_program: rules.hook_program,
         destination: check_destination(accounts.destination, &rules, has_memo)?,
     })
@@ -142,9 +146,18 @@ pub fn moves_plainly(account: &AccountView) -> bool {
     let Some(data) = crate::account::data::<Token2022State>(account) else {
         return true;
     };
-    let rules = Mint::new(&data).ok().and_then(|mint| MintRules::of(&mint).ok());
+    let rules = initialized_mint(&data).ok().and_then(|mint| MintRules::of(&mint).ok());
 
     rules.is_some_and(|rules| rules.is_plain())
+}
+
+/// A Token-2022 mint that its program initialized.
+fn initialized_mint(data: &[u8]) -> Result<Mint<'_>, InvalidTokenData> {
+    Mint::parse(&TOKEN_2022_PROGRAM, data).filter(|mint| mint.is_initialized()).ok_or(InvalidTokenData)
+}
+
+fn token_account(data: &[u8]) -> Result<TokenAccount<'_>, InvalidTokenData> {
+    TokenAccount::parse(&TOKEN_2022_PROGRAM, data).ok_or(InvalidTokenData)
 }
 
 /// The program of a `TransferHook` extension. An all-zero program means no hook.
@@ -161,19 +174,19 @@ fn flag(value: &[u8], offset: usize) -> Result<bool, Refusal> {
 
 fn check_source(source: &Loaded<Option<Token2022State>>, mint: &Address, amount: u64) -> Result<(), Stop> {
     let data = source.data_created().ok_or(Refusal::NoSourceAccount)?;
-    let account = TokenAccount::new(&data)?;
+    let account = token_account(&data)?;
 
-    if account.mint()? != *mint {
+    if account.identity().ok_or(InvalidTokenData)?.mint != to_spec(mint) {
         return Err(Refusal::InvalidTokenData.into());
     }
 
-    match account.state()? {
-        AccountState::Uninitialized => return Err(Refusal::NoSourceAccount.into()),
-        AccountState::Frozen => return Err(Refusal::SourceFrozen.into()),
-        AccountState::Initialized => {}
+    match account.state().ok_or(InvalidTokenData)? {
+        TokenAccountState::Uninitialized => return Err(Refusal::NoSourceAccount.into()),
+        TokenAccountState::Frozen => return Err(Refusal::SourceFrozen.into()),
+        TokenAccountState::Initialized => {}
     }
 
-    if account.amount()? < amount {
+    if account.balance().ok_or(InvalidTokenData)? < amount {
         return Err(Refusal::InsufficientFunds.into());
     }
 
@@ -195,12 +208,12 @@ fn check_destination(
         return Ok(Destination::Create);
     };
 
-    let account = TokenAccount::new(&data)?;
+    let account = token_account(&data)?;
 
-    match account.state()? {
-        AccountState::Uninitialized => return Err(Refusal::InvalidTokenData.into()),
-        AccountState::Frozen => return Err(Refusal::DestinationFrozen.into()),
-        AccountState::Initialized => {}
+    match account.state().ok_or(InvalidTokenData)? {
+        TokenAccountState::Uninitialized => return Err(Refusal::InvalidTokenData.into()),
+        TokenAccountState::Frozen => return Err(Refusal::DestinationFrozen.into()),
+        TokenAccountState::Initialized => {}
     }
 
     if !has_memo && requires_memo(&account)? {
@@ -240,6 +253,61 @@ mod tests {
 
     fn extension(kind: u16, value: &[u8]) -> Extension<'_> {
         Extension { kind, value }
+    }
+
+    #[test]
+    fn the_extension_kinds_are_the_token_2022_numbers() {
+        use spl_token_2022_interface::extension::ExtensionType;
+
+        let kinds = [
+            (kind::TRANSFER_FEE_CONFIG, ExtensionType::TransferFeeConfig),
+            (kind::TRANSFER_FEE_AMOUNT, ExtensionType::TransferFeeAmount),
+            (kind::MINT_CLOSE_AUTHORITY, ExtensionType::MintCloseAuthority),
+            (kind::CONFIDENTIAL_TRANSFER_MINT, ExtensionType::ConfidentialTransferMint),
+            (kind::CONFIDENTIAL_TRANSFER_ACCOUNT, ExtensionType::ConfidentialTransferAccount),
+            (kind::DEFAULT_ACCOUNT_STATE, ExtensionType::DefaultAccountState),
+            (kind::IMMUTABLE_OWNER, ExtensionType::ImmutableOwner),
+            (kind::MEMO_TRANSFER, ExtensionType::MemoTransfer),
+            (kind::NON_TRANSFERABLE, ExtensionType::NonTransferable),
+            (kind::INTEREST_BEARING_CONFIG, ExtensionType::InterestBearingConfig),
+            (kind::CPI_GUARD, ExtensionType::CpiGuard),
+            (kind::PERMANENT_DELEGATE, ExtensionType::PermanentDelegate),
+            (kind::NON_TRANSFERABLE_ACCOUNT, ExtensionType::NonTransferableAccount),
+            (kind::TRANSFER_HOOK, ExtensionType::TransferHook),
+            (kind::TRANSFER_HOOK_ACCOUNT, ExtensionType::TransferHookAccount),
+            (kind::CONFIDENTIAL_TRANSFER_FEE_CONFIG, ExtensionType::ConfidentialTransferFeeConfig),
+            (kind::CONFIDENTIAL_TRANSFER_FEE_AMOUNT, ExtensionType::ConfidentialTransferFeeAmount),
+            (kind::METADATA_POINTER, ExtensionType::MetadataPointer),
+            (kind::TOKEN_METADATA, ExtensionType::TokenMetadata),
+            (kind::GROUP_POINTER, ExtensionType::GroupPointer),
+            (kind::TOKEN_GROUP, ExtensionType::TokenGroup),
+            (kind::GROUP_MEMBER_POINTER, ExtensionType::GroupMemberPointer),
+            (kind::TOKEN_GROUP_MEMBER, ExtensionType::TokenGroupMember),
+            (kind::CONFIDENTIAL_MINT_BURN, ExtensionType::ConfidentialMintBurn),
+            (kind::SCALED_UI_AMOUNT, ExtensionType::ScaledUiAmount),
+            (kind::PAUSABLE, ExtensionType::Pausable),
+            (kind::PAUSABLE_ACCOUNT, ExtensionType::PausableAccount),
+            (kind::PERMISSIONED_BURN, ExtensionType::PermissionedBurn),
+        ];
+
+        assert!(kinds.iter().all(|(number, extension)| *number == u16::from(*extension)));
+        assert!(ExtensionType::try_from(&(kind::PERMISSIONED_BURN + 1).to_le_bytes()[..]).is_err());
+    }
+
+    #[test]
+    fn the_base_offsets_are_those_of_the_interface() {
+        use intents_spec::chain::token::{AMOUNT, DECIMALS_OFFSET, MINT_INITIALIZED, MINT_LEN, STATE, SUPPLY};
+        use intents_spec::chain::token::{IS_NATIVE_TAG, TOKEN_ACCOUNT_LEN};
+        use spl_token_2022_interface::pod::{PodAccount, PodMint};
+
+        assert_eq!(size_of::<PodMint>(), MINT_LEN);
+        assert_eq!(size_of::<PodAccount>(), TOKEN_ACCOUNT_LEN);
+        assert_eq!(offset_of!(PodMint, supply), SUPPLY.start);
+        assert_eq!(offset_of!(PodMint, decimals), DECIMALS_OFFSET);
+        assert_eq!(offset_of!(PodMint, is_initialized), MINT_INITIALIZED);
+        assert_eq!(offset_of!(PodAccount, amount), AMOUNT.start);
+        assert_eq!(offset_of!(PodAccount, state), STATE);
+        assert_eq!(offset_of!(PodAccount, is_native), IS_NATIVE_TAG.start);
     }
 
     #[test]

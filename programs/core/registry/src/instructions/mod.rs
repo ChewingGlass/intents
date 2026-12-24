@@ -3,6 +3,9 @@
 //!
 //! The accounts struct holds every check that reads only the accounts and the arguments. A handler
 //! checks only what it computes, and what depends on an account that it creates.
+//!
+//! An `#[instruction(_args: ...)]` argument has an underscore, because Anchor's exit hook binds it
+//! and does not read it.
 
 pub mod add_labels;
 pub mod approve;

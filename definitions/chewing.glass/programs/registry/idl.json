@@ -526,7 +526,7 @@
         {
           "name": "version",
           "docs": [
-            "Created here, at the address that the document derives. A create refuses an existing account."
+            "Created here. A create refuses an existing account."
           ],
           "writable": true
         },
@@ -560,12 +560,11 @@
       ],
       "args": [
         {
-          "name": "document_hash",
+          "name": "args",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "defined": {
+              "name": "PublishArgs"
+            }
           }
         }
       ]
@@ -1833,76 +1832,71 @@
     },
     {
       "code": 6070,
-      "name": "FollowsChain",
-      "msg": "A scope follows a scope that follows another"
-    },
-    {
-      "code": 6071,
       "name": "RunsDirect",
       "msg": "The implementation runs as a direct op, which execute refuses"
     },
     {
-      "code": 6072,
+      "code": 6071,
       "name": "NotDirect",
       "msg": "check_direct accepts only an implementation that runs as a direct op"
     },
     {
-      "code": 6073,
+      "code": 6072,
       "name": "DirectDiffers",
       "msg": "The calls differ from what the implementation builds for the direct op"
     },
     {
-      "code": 6074,
+      "code": 6073,
       "name": "GuardedDirect",
       "msg": "A guarded scope refuses a direct op that writes an account of the principal"
     },
     {
-      "code": 6075,
+      "code": 6074,
       "name": "WrongBundleForm",
       "msg": "The bundle form does not match the steps of execute"
     },
     {
-      "code": 6076,
+      "code": 6075,
       "name": "TextDiffers",
       "msg": "The text differs from the text that the registry renders"
     },
     {
-      "code": 6077,
+      "code": 6076,
       "name": "ReservedAccountInSpan",
       "msg": "A built instruction names an executor PDA of the bundle or the step's result account"
     },
     {
-      "code": 6078,
+      "code": 6077,
       "name": "UnpinnedDirectBuilder",
       "msg": "A direct op that a builder builds needs a builder pin on its implementation version"
     },
     {
-      "code": 6079,
+      "code": 6078,
       "name": "ChainNotAllowed",
       "msg": "This step cannot read the output of an earlier step"
     },
     {
-      "code": 6080,
+      "code": 6079,
       "name": "ChainInputInvalid",
       "msg": "The inputs that read an earlier step are out of order, or one is not a u64 amount of its own that the intent states as zero"
     },
     {
-      "code": 6081,
+      "code": 6080,
       "name": "ChainSourceMissing",
       "msg": "No earlier step has the output, or another input reads the same amount"
     },
     {
-      "code": 6082,
+      "code": 6081,
       "name": "ChainSourceUnmeasured",
       "msg": "The earlier step adds no amount that the registry can measure for the output"
     },
     {
-      "code": 6083,
+      "code": 6082,
       "name": "ChainSinkMismatch",
       "msg": "The step does not limit the outflow of the amount to the owner and the mint of the output"
     },
     {
-      "code": 6084,
+      "code": 6083,
       "name": "NotNewAccount",
       "msg": "An input that the interface declares a new account names a wallet, a payer, or an account with data or another owner"
     }
@@ -3113,6 +3107,72 @@
       }
     },
     {
+      "name": "PublishArgs",
+      "docs": [
+        "The document in the buffer: its SHA-256, its kind, and the name and version of its id. The",
+        "organization account is the id's publisher."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "document_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "PublishedKind"
+              }
+            }
+          },
+          {
+            "name": "name_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "version",
+            "type": {
+              "defined": {
+                "name": "VersionArgs"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "PublishedKind",
+      "docs": [
+        "The kinds of document that the registry publishes."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Interface"
+          },
+          {
+            "name": "Implementation"
+          },
+          {
+            "name": "Circuit"
+          }
+        ]
+      }
+    },
+    {
       "name": "RegistryConfigV1",
       "docs": [
         "The registry's own settings, at the PDA of `\"config\"`. While `organizations_gated` holds, only",
@@ -3339,13 +3399,21 @@
           {
             "name": "interface",
             "type": {
-              "option": "u8"
+              "option": {
+                "defined": {
+                  "name": "AccountSlot"
+                }
+              }
             }
           },
           {
             "name": "implementation",
             "type": {
-              "option": "u8"
+              "option": {
+                "defined": {
+                  "name": "AccountSlot"
+                }
+              }
             }
           }
         ]
@@ -3453,7 +3521,15 @@
           },
           {
             "name": "value_type",
-            "type": "u8"
+            "docs": [
+              "The base type's code, then 1 for an array or 0."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                2
+              ]
+            }
           }
         ]
       }
@@ -3783,7 +3859,7 @@
             "name": "nested_calls",
             "docs": [
               "The `execute` that the step stores, or each one that it approves, in the order of the intent",
-              "outputs (`intents_spec::invocation::nested_call::NestedCallView::list`)."
+              "outputs (`intents_spec::invocation::nested_call::NestedCalls`)."
             ],
             "type": "bytes"
           },

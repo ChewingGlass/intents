@@ -155,7 +155,7 @@ mod tests {
     use crate::{DocumentRefV1, Index, Range, ReadBindingV1, ReadInputV1, ValueRef, ValueType};
     use proptest::prelude::*;
 
-    const ADDRESS: u8 = 12;
+    const ADDRESS: ValueType = ValueType { base: crate::BaseType::Address, array: false };
 
     /// A SOL transfer with an own input `pool`, which the bound `route` read fills and the message
     /// prints.
@@ -176,7 +176,7 @@ mod tests {
             }],
             inputs: vec![InputV1 {
                 name: pool,
-                value_type: crate::wire::Checked::new(ValueType::try_from(ADDRESS).unwrap()),
+                value_type: crate::wire::Checked::new(ADDRESS),
                 flags: InputFlags::OPTIONAL,
                 ..InputV1::default()
             }],
@@ -207,7 +207,7 @@ mod tests {
 
         let pool = implementation.implementation_inputs().unwrap().first().copied().unwrap();
         assert_eq!(implementation.text(pool.name).unwrap(), b"pool");
-        assert_eq!(pool.value_type(), ValueType::try_from(ADDRESS));
+        assert_eq!(pool.value_type(), Ok(ADDRESS));
         assert_eq!(implementation.implementation_input_kind(Index::new(0)), Ok(Some("pool")));
         assert!(
             matches!(implementation.implementation_input_source(Index::new(0)), Ok(Some(source)) if u8::from(source.read) == 0)
@@ -345,7 +345,7 @@ mod tests {
                 .map(|(name, value_type)| {
                     let name = fixture.text(name.as_bytes());
 
-                    InputV1 { name, value_type: crate::wire::Checked::new(ValueType::try_from(*value_type).unwrap()), flags: InputFlags::OPTIONAL, ..InputV1::default() }
+                    InputV1 { name, value_type: crate::wire::Checked::new(ValueType { base: crate::BaseType::try_from(*value_type).unwrap(), array: false }), flags: InputFlags::OPTIONAL, ..InputV1::default() }
                 })
                 .collect();
 
@@ -355,7 +355,7 @@ mod tests {
                 .implementation_inputs()
                 .unwrap()
                 .iter()
-                .map(|input| (String::from_utf8(implementation.text(input.name).unwrap().to_vec()).unwrap(), u8::from(input.value_type().unwrap())))
+                .map(|input| (String::from_utf8(implementation.text(input.name).unwrap().to_vec()).unwrap(), u8::from(input.value_type().unwrap().base)))
                 .collect();
 
             prop_assert_eq!(read, written);

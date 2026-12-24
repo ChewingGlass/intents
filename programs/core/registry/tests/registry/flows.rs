@@ -242,7 +242,12 @@ fn publish_refuses_a_wrong_hash_a_wrong_signer_and_another_name() {
         lower_version: None,
         higher_version: None,
     };
-    let wrong_hash = send(&mut svm, &[client::publish(&publication, [7; 32])], &[&organization.authority]).unwrap_err();
+    let wrong_hash = send(
+        &mut svm,
+        &[client::publish(&publication, [7; 32], registry::PublishedKind::Interface, INTERFACE, &version(1, 0, 0))],
+        &[&organization.authority],
+    )
+    .unwrap_err();
     assert!(wrong_hash.is(RegistryError::WrongDocumentHash), "{wrong_hash}");
 
     let stranger = funded(&mut svm, 10 * SOL).unwrap();
@@ -250,13 +255,23 @@ fn publish_refuses_a_wrong_hash_a_wrong_signer_and_another_name() {
     assert!(foreign.is(RegistryError::WrongAuthority), "{foreign}");
 
     let renamed = organization.publish(&mut svm, "vault.deposit", &document, None).unwrap_err();
-    assert!(renamed.is(RegistryError::WrongAccount), "the document's own name derives its index: {renamed}");
+    assert!(renamed.is(RegistryError::WrongDocumentId), "the document's own name derives its index: {renamed}");
 
     let buffer_rent = lamports(&svm, &buffer);
     let index_rent = lamports(&svm, &index);
     let before = lamports(&svm, &authority);
-    send(&mut svm, &[client::publish(&publication, anchor_lang::sha256(&document))], &[&organization.authority])
-        .unwrap();
+    send(
+        &mut svm,
+        &[client::publish(
+            &publication,
+            anchor_lang::sha256(&document),
+            registry::PublishedKind::Interface,
+            INTERFACE,
+            &version(1, 0, 0),
+        )],
+        &[&organization.authority],
+    )
+    .unwrap();
 
     let paid = lamports(&svm, &publication.version) + lamports(&svm, &index) - index_rent + 5_000;
     assert!(svm.get_account(&buffer).is_none_or(|account| account.lamports == 0));
@@ -311,7 +326,7 @@ fn remove_returns_the_version_rent_keeps_the_entry_and_refuses_the_head() {
 
     let again =
         send(&mut svm, &[client::remove(&removal(first), &version(1, 0, 0))], &[&organization.authority]).unwrap_err();
-    assert!(again.is(RegistryError::VersionRemoved), "{again}");
+    assert!(again.is(ProgramError::UninitializedAccount), "the closed version account does not load: {again}");
 
     let head = send(&mut svm, &[change.set_head(&version(1, 0, 0))], &[&organization.authority]).unwrap_err();
     assert!(head.is(RegistryError::VersionRemoved), "{head}");

@@ -9,6 +9,7 @@ use bytemuck::{Pod, Zeroable};
 use intents_spec::registry::scope::{Scope, ScopeEntry, ScopeHeader, SCOPE_DISCRIMINATOR};
 
 use super::REGISTRY;
+use crate::error::GuardError;
 
 pub type RegistryScope = Slab<RegistryScopeHeader, ScopeEntry>;
 
@@ -29,7 +30,7 @@ impl SlabSchema for RegistryScopeHeader {
     fn validate(view: &AccountView, data: &[u8]) -> Result<()> {
         AnchorHeader::validate(view, data)?;
 
-        Scope::parse(data).map(drop).map_err(|_| ProgramError::InvalidAccountData)
+        Scope::parse(data).map(drop).map_err(|_| GuardError::BadScope.into())
     }
 }
 

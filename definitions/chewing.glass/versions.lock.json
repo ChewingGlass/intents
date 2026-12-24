@@ -78,8 +78,8 @@
     "facets": "650ca04969abac72d955086c11672e2856834528906d4bb2035af6115fa4b510"
   },
   "chewing.glass/intents.guard.schedule": {
-    "version": "1.0.0",
-    "sha256": "d775a1a808b6ad5bf9c00460c383c36e80f431cf22fb69e1ed290dbb734174e6",
+    "version": "1.0.1",
+    "sha256": "f6ada93069448c8daae48b628dc297922c6426d65c037356a0a7231fa50a3444",
     "implements": "chewing.glass/guard.schedule@^1",
     "facets": "4a9f3de7cc116b03979fb412a824548f1a50f44f4636b986f12d459a5632b6bd"
   },

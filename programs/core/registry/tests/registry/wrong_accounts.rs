@@ -41,9 +41,12 @@ fn refuses_other_layouts(
     for other in other_layouts() {
         svm.set_account(address, other).map_err(|error| failure(format!("{error:?}")))?;
 
-        // A `Slab` refuses another owner with `IllegalOwner`.
+        // A `Slab` refuses another owner with `IllegalOwner`, and a tail longer than the data with
+        // `AccountDataTooSmall`.
+        let refusals =
+            [ProgramError::InvalidAccountData, ProgramError::IllegalOwner, ProgramError::AccountDataTooSmall];
         match send(svm, std::slice::from_ref(call), &[signer]) {
-            Err(refused) if refused.is(ProgramError::InvalidAccountData) || refused.is(ProgramError::IllegalOwner) => {}
+            Err(refused) if refusals.into_iter().any(|refusal| refused.is(refusal)) => {}
             Err(refused) => return Err(refused),
             Ok(_) => return Err(failure(format!("{address} holds another layout"))),
         }
@@ -116,6 +119,8 @@ fn publish_takes_only_its_index_and_the_versions_beside_the_new_one() {
     let document = interface_document(&organization, "1.1.0").unwrap();
     let hash = anchor_lang::sha256(&document);
     let new = (DocumentKind::Interface, INTERFACE, version(1, 1, 0));
+    let kind = registry::PublishedKind::Interface;
+    let publish = |publication: &Publication| client::publish(publication, hash, kind, new.1, &new.2);
     let between = Publication {
         lower_version: Some(lower),
         higher_version: Some(higher),
@@ -123,18 +128,18 @@ fn publish_takes_only_its_index_and_the_versions_beside_the_new_one() {
     };
 
     for address in [between.index, lower, higher] {
-        refuses_other_layouts(&mut svm, address, &client::publish(&between, hash), authority).unwrap();
+        refuses_other_layouts(&mut svm, address, &publish(&between), authority).unwrap();
     }
 
     let swapped = Publication { lower_version: Some(higher), higher_version: Some(lower), ..between.clone() };
+    let refused = send(&mut svm, &[publish(&swapped)], &[authority]).unwrap_err();
+    assert!(refused.is(RegistryError::WrongAccount), "{refused}");
+
     let taken = Publication { version: lower, ..between.clone() };
+    let refused = send(&mut svm, &[publish(&taken)], &[authority]).unwrap_err();
+    assert!(refused.is(anchor_lang::prelude::ErrorCode::ConstraintSeeds), "{refused}");
 
-    for wrong in [swapped, taken] {
-        let refused = send(&mut svm, &[client::publish(&wrong, hash)], &[authority]).unwrap_err();
-        assert!(refused.is(RegistryError::WrongAccount), "{refused}");
-    }
-
-    send(&mut svm, &[client::publish(&between, hash)], &[authority]).unwrap();
+    send(&mut svm, &[publish(&between)], &[authority]).unwrap();
 }
 
 #[test]
@@ -149,21 +154,23 @@ fn publish_takes_only_the_interface_version_that_the_implementation_names() {
     let document = implementation_document(&organization, "1.0.1").unwrap();
     let hash = anchor_lang::sha256(&document);
     let new = (DocumentKind::Implementation, IMPLEMENTATION, version(1, 0, 1));
+    let kind = registry::PublishedKind::Implementation;
+    let publish = |publication: &Publication| client::publish(publication, hash, kind, new.1, &new.2);
     let mut implementation = Publication {
         interface_index: Some(interface_index),
         interface_version: Some(first),
         ..publication(&mut svm, &organization, new, &document).unwrap()
     };
-    refuses_other_layouts(&mut svm, first, &client::publish(&implementation, hash), authority).unwrap();
+    refuses_other_layouts(&mut svm, first, &publish(&implementation), authority).unwrap();
 
     for wrong in [second, Address::new_unique()] {
         implementation.interface_version = Some(wrong);
-        let refused = send(&mut svm, &[client::publish(&implementation, hash)], &[authority]).unwrap_err();
+        let refused = send(&mut svm, &[publish(&implementation)], &[authority]).unwrap_err();
         assert!(refused.is(RegistryError::WrongAccount), "{refused}");
     }
 
     implementation.interface_version = Some(first);
-    send(&mut svm, &[client::publish(&implementation, hash)], &[authority]).unwrap();
+    send(&mut svm, &[publish(&implementation)], &[authority]).unwrap();
 }
 
 #[test]

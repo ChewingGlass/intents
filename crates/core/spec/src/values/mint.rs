@@ -1,17 +1,14 @@
 //! The mint that an `amount` display names, and where its decimals are. A program and an offchain
 //! reader use the same values, so the signer's text and a decimal amount agree on the decimals.
 
-use crate::chain::token::is_mint;
+use crate::chain::token::Mint;
 use crate::Address;
 
 /// The System program's address, which names SOL as a mint.
 pub const NATIVE_MINT: Address = Address([0; 32]);
 pub const NATIVE_MINT_DECIMALS: u8 = 9;
 
-/// The offset of `decimals` in an SPL Token or Token-2022 mint.
-pub const DECIMALS_OFFSET: usize = 44;
-
-pub use crate::chain::token::MINT_LEN;
+pub use crate::chain::token::{DECIMALS_OFFSET, MINT_LEN};
 
 /// A mint account as the caller read it.
 #[derive(Clone, Copy, Debug)]
@@ -29,7 +26,7 @@ pub fn mint_decimals(mint: &Address, account: Option<MintAccount<'_>>) -> Option
 
     let account = account?;
 
-    is_mint(account.owner, account.data).then(|| account.data.get(DECIMALS_OFFSET).copied()).flatten()
+    Mint::parse(account.owner, account.data)?.decimals()
 }
 
 #[cfg(test)]

@@ -106,7 +106,9 @@ impl Sync<'_> {
         let inputs = [("buffer", serde_json::Value::from(intents_client::json::base58(&buffer)))];
         let publish = StepTransaction {
             signer: StepSigner::Authority,
-            instructions: vec![publication.instruction(&document_hash)],
+            instructions: vec![publication
+                .instruction(&document_hash, document.kind, &document.id.name_hash(), document.version)
+                .map_err(|error| error.to_string())?],
             intent: Some(RegistryIntent::by_authority("registry.publish", &inputs)),
         };
 

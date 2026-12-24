@@ -9,7 +9,7 @@ const TOKEN = base58(new Uint8Array(32).fill(7));
 /// A config that caps SOL at 5 SOL in 60 seconds and `TOKEN` at 2.5% in an hour.
 function guardConfig(): Uint8Array {
   const bytes = new Uint8Array(752);
-  bytes.set(new TextEncoder().encode("GrdCfgV1"));
+  bytes.set([0x54, 0xec, 0x0b, 0xdd, 0x03, 0x17, 0x2f, 0x08]);
   bytes.set([1, 2, 1], 8);
   bytes.fill(7, 96, 128);
   const view = new DataView(bytes.buffer);

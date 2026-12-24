@@ -5,11 +5,11 @@ use anchor_lang::prelude::*;
 use anchor_lang::AccountRealloc;
 use bytemuck::{Pod, Zeroable};
 use intents_spec::registry::scope::{
-    Enforcement, Scope, ScopeDefaults, ScopeDefaultsHeader, ScopeEntry, ScopeHeader, ScopeLock,
-    SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DISCRIMINATOR,
+    Enforcement, Scope, ScopeDefaults, ScopeDefaultsHeader, ScopeEntry, ScopeGuardsV2, ScopeHeader, ScopeLock,
+    SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DISCRIMINATOR, SCOPE_VERSION,
 };
-use intents_spec::wire::Checked;
-use intents_spec::SpecError;
+use intents_spec::wire::{Checked, PodU16, PodU32, Reserved};
+use intents_spec::{Address as SpecAddress, SpecError};
 
 use crate::error::RegistryError;
 use crate::state::spec_header::{SpecHeader, SpecLayout};
@@ -48,6 +48,30 @@ impl SpecHeader<ScopeHeader> {
     /// from now on.
     pub fn enforced(&self) -> ScopeHeader {
         ScopeHeader { enforcement: Checked::new(Enforcement::Enforced), ..self.0 }
+    }
+}
+
+/// A scope that follows no scope, names no guard, and has no loosening delay.
+pub fn new_scope(
+    creator: SpecAddress,
+    index: u16,
+    authority: SpecAddress,
+    lock: ScopeLock,
+    maximum_age: PodU32,
+    enforcement: Enforcement,
+) -> ScopeHeader {
+    ScopeHeader {
+        version: SCOPE_VERSION,
+        lock: Checked::new(lock),
+        loosen_delay_hours: PodU16::new(0),
+        creator,
+        index: PodU16::new(index),
+        authority,
+        maximum_age,
+        enforcement: Checked::new(enforcement),
+        reserved: Reserved::ZERO,
+        follows: Default::default(),
+        guards: ScopeGuardsV2::NONE,
     }
 }
 

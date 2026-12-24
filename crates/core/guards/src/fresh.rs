@@ -11,7 +11,7 @@
 //! A mint whose mint authority is a kept key, before the span or, for a new mint, after it, grows its
 //! supply by at most the inflows of that mint that the postconditions state.
 
-use intents_engine::token::{is_mint, OWNER};
+use intents_engine::token::{Mint, OWNER, SUPPLY};
 use intents_engine::{associated_token_account, Condition};
 use intents_spec::Address;
 
@@ -19,12 +19,6 @@ use crate::guards::{field, GuardInputs, GuardedAccount, NewAccountGuard};
 use crate::kinds::{key_at, AccountState};
 use crate::snapshot::{Check, Snapshot};
 use crate::GuardError;
-
-/// A mint's authority `COption` tag and key, and its supply.
-const MINT_AUTHORITY_TAG: core::ops::Range<usize> = 0..4;
-const MINT_AUTHORITY: u16 = 4;
-pub(crate) const SUPPLY: core::ops::Range<usize> = 36..44;
-const NONE: [u8; 4] = [0; 4];
 
 impl GuardInputs<'_> {
     /// A mint whose authority is a kept key before the span ends with a supply of at most its supply
@@ -35,12 +29,16 @@ impl GuardInputs<'_> {
         states: &[AccountState],
     ) -> Result<(), GuardError> {
         let supply = field(SUPPLY)?;
-        let kept_mints = self.accounts.iter().zip(states).filter(|(account, state)| {
-            **state == AccountState::Mint && mint_authority(account.data).is_some_and(|key| self.owners.contains(&key))
-        });
+        let mints = self.accounts.iter().zip(states).filter(|(_, state)| **state == AccountState::Mint);
 
-        for (account, _) in kept_mints {
-            let before = u64_at(account.data, SUPPLY.start).ok_or(GuardError::Violated)?;
+        for (account, _) in mints {
+            let mint = Mint::parse(&account.owner, account.data).ok_or(GuardError::Violated)?;
+            let authority = mint.mint_authority().ok_or(GuardError::Violated)?;
+            if !authority.is_some_and(|key| self.owners.contains(&key)) {
+                continue;
+            }
+
+            let before = mint.supply().ok_or(GuardError::Violated)?;
             let max = before.saturating_add(self.minted(&account.address));
 
             snapshot.push(&account.address, Check::TokenAtMost { offset: supply.start, max })?;
@@ -111,10 +109,11 @@ pub(crate) fn fresh_holds(
         return true;
     }
 
-    if is_mint(&after.owner, after.data) {
-        let kept = mint_authority(after.data).is_some_and(|key| snapshot.owners().contains(&key));
+    if let Some(mint) = Mint::parse(&after.owner, after.data) {
+        let Some(authority) = mint.mint_authority() else { return false };
+        let kept = authority.is_some_and(|key| snapshot.owners().contains(&key));
 
-        return !kept || u64_at(after.data, SUPPLY.start).is_some_and(|minted| minted <= supply);
+        return !kept || mint.supply().is_some_and(|minted| minted <= supply);
     }
 
     let Some(token) = after.token() else {
@@ -137,13 +136,6 @@ pub(crate) fn fresh_holds(
     snapshot.owners().iter().all(|owner| {
         associated_token_account(owner, &identity.mint, &after.owner).is_some_and(|ata| ata != after.address)
     })
-}
-
-/// A mint's authority when it names one.
-fn mint_authority(data: &[u8]) -> Option<Address> {
-    let set = data.get(MINT_AUTHORITY_TAG).is_some_and(|tag| tag != NONE);
-
-    key_at(data, MINT_AUTHORITY).filter(|_| set)
 }
 
 pub(crate) fn u64_at(data: &[u8], offset: usize) -> Option<u64> {

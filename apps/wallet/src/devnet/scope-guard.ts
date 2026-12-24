@@ -12,7 +12,8 @@ import { readAccount } from "@/devnet/rpc";
 import { withDecimals } from "@/devnet/scope-limits";
 import { SOL_MINT } from "@/tokens";
 
-const CONFIG_TAG = new TextEncoder().encode("GrdCfgV1");
+/// The Anchor discriminator of `ConfigV1`.
+const CONFIG_TAG = Uint8Array.of(0x54, 0xec, 0x0b, 0xdd, 0x03, 0x17, 0x2f, 0x08);
 const CONFIG_VERSION = 1;
 const CONFIG_LENGTH = 752;
 const VERSION_OFFSET = 8;

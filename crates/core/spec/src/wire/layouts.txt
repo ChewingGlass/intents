@@ -53,8 +53,8 @@ ScopeLimit (68 bytes)
    0  32 input: [u8; 32]
   32  32 value: [u8; 32]
   64   1 op: Checked<ScopeOp, 1>
-  65   1 value_type: u8
-  66   2 reserved: Reserved<2>
+  65   2 value_type: Checked<ValueType, 2>
+  67   1 reserved: Reserved<1>
 
 ScopeDefaultsHeader (8 bytes)
    0   1 version: u8

@@ -14,6 +14,7 @@ mod document;
 mod error;
 pub mod instructions;
 pub mod intent_args;
+mod scope_entry;
 pub mod state;
 mod verify;
 
@@ -21,6 +22,7 @@ extern crate alloc;
 
 pub use error::RegistryError;
 pub use instructions::*;
+pub use scope_entry::{ScopeEntryArgs, ScopeLimitArgs};
 
 declare_id!("RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky");
 
@@ -40,6 +42,7 @@ pub mod registry {
         instructions::initialize_config(ctx, args)
     }
 
+    #[access_control(args.check_lengths())]
     pub fn add_labels(ctx: &mut Context<AddLabels>, args: ChangeLabelsArgs) -> Result<()> {
         instructions::add_labels(ctx, args)
     }
@@ -52,10 +55,12 @@ pub mod registry {
         instructions::set_config(ctx, change)
     }
 
+    #[access_control(args.check())]
     pub fn scope_create(ctx: &mut Context<CreateScope>, args: CreateScopeArgs) -> Result<()> {
         instructions::scope_create(ctx, args)
     }
 
+    #[access_control(update.check(ctx))]
     pub fn update_scope(ctx: &mut Context<UpdateScope>, update: ScopeUpdate) -> Result<()> {
         instructions::update_scope(ctx, update)
     }
@@ -108,11 +113,11 @@ pub mod registry {
         instructions::close_buffer(ctx)
     }
 
-    pub fn publish(ctx: &mut Context<Publish>, document_hash: [u8; 32]) -> Result<()> {
-        instructions::publish(ctx, document_hash)
+    pub fn publish(ctx: &mut Context<Publish>, args: PublishArgs) -> Result<()> {
+        instructions::publish(ctx, args)
     }
 
-    #[access_control(ctx.accounts.check_replacement(&update))]
+    #[access_control(ctx.accounts.check_update(&update))]
     pub fn update_index(ctx: &mut Context<UpdateIndex>, update: IndexUpdate) -> Result<()> {
         instructions::update_index(ctx, update)
     }

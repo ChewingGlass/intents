@@ -5,10 +5,9 @@
 use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
 use intents_builder::text::{borsh_texts, TokenMetadataOutputs};
-use intents_builder::token;
-use intents_builder::token2022::token_data::{kind, Mint};
 use intents_builder::token2022::Token2022State;
 use intents_builder::Build;
+use intents_spec::chain::token::{extension, Mint, TOKEN_2022_PROGRAM};
 
 /// The extension holds its update authority and its mint before the name.
 const NAME_OFFSET: usize = 64;
@@ -26,9 +25,10 @@ pub struct ReadMetadataV1Args<'a> {
 pub(crate) fn handler(ctx: &mut Context<ReadMetadataV1>, args: ReadMetadataV1Args<'_>) -> Result<()> {
     let mut build = Build::from_context(ctx, args.bumps)?;
     let data = ctx.accounts.mint.data()?;
-    let mint = Mint::new(&data).map_err(|_| ProgramError::InvalidAccountData)?;
-    let extension = mint.extensions().find(kind::TOKEN_METADATA).map_err(|_| ProgramError::InvalidAccountData)?;
-    let texts = match extension {
+    let mint = Mint::parse(&TOKEN_2022_PROGRAM, &data).filter(|mint| mint.is_initialized());
+    let mint = mint.ok_or(ProgramError::InvalidAccountData)?;
+    let metadata = mint.extensions().find(extension::TOKEN_METADATA).map_err(|_| ProgramError::InvalidAccountData)?;
+    let texts = match metadata {
         Some(value) => {
             require!(
                 value.get(32..NAME_OFFSET) == Some(ctx.accounts.mint.address().as_ref()),
@@ -39,8 +39,8 @@ pub(crate) fn handler(ctx: &mut Context<ReadMetadataV1>, args: ReadMetadataV1Arg
         None => [&[][..]; 3],
     };
 
-    let token::Mint { decimals, supply, .. } =
-        token::Mint::read(&ctx.accounts.mint).ok_or(ProgramError::InvalidAccountData)?;
+    let decimals = mint.decimals().ok_or(ProgramError::InvalidAccountData)?;
+    let supply = mint.supply().ok_or(ProgramError::InvalidAccountData)?;
     let collectible = decimals == 0 && supply == 1;
 
     let [name, symbol, uri] = texts;

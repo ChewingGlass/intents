@@ -171,7 +171,9 @@ impl Delayed {
                 SolanaMeta::new_readonly(self.guarded.scope, false),
                 SolanaMeta::new(self.guarded.counter, false),
             ],
-            data: [scope_guard::SCHEDULE.as_slice(), &digest].concat(),
+            data: anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule {
+                args: scope_guard::instructions::ScheduleArgs { digest, window_seconds: None },
+            }),
         };
         send(&mut setup.svm, &[schedule], &[&setup.fee_payer, &setup.from]).unwrap();
 

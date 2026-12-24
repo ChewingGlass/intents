@@ -1,7 +1,7 @@
 use bytemuck::{CheckedBitPattern, NoUninit};
 
 use crate::wire::code::wire_code;
-use crate::{Encoding, SpecError};
+use crate::Encoding;
 
 wire_code! {
     #[derive(CheckedBitPattern, NoUninit)]
@@ -31,9 +31,6 @@ wire_code! {
         StatedIntent = 17,
     }
 }
-
-/// The bit that marks an array in the one-byte code of a scope limit.
-const ARRAY_CODE: u8 = 0x80;
 
 impl BaseType {
     pub fn is_unsigned(self) -> bool {
@@ -136,39 +133,9 @@ pub struct ValueType {
 
 const _: () = assert!(core::mem::size_of::<ValueType>() == 2);
 
-/// The one-byte code that a scope limit stores.
-impl TryFrom<u8> for ValueType {
-    type Error = SpecError;
-
-    fn try_from(code: u8) -> Result<Self, Self::Error> {
-        Ok(Self { base: BaseType::try_from(code & !ARRAY_CODE)?, array: code & ARRAY_CODE != 0 })
-    }
-}
-
-impl From<ValueType> for u8 {
-    fn from(value_type: ValueType) -> Self {
-        let base = u8::from(value_type.base);
-
-        if value_type.array {
-            base | ARRAY_CODE
-        } else {
-            base
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn arrays_set_the_high_bit() {
-        let array = ValueType { base: BaseType::U64, array: true };
-
-        assert_eq!(u8::from(array), 0x84);
-        assert_eq!(ValueType::try_from(0x84), Ok(array));
-        assert_eq!(ValueType::try_from(0x92), Err(SpecError::BadCode));
-    }
 
     #[test]
     fn the_stored_form_is_the_base_then_the_array_byte() {

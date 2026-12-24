@@ -10,7 +10,7 @@
 
 use alloc::vec::Vec;
 
-use intents_engine::token::{is_token_account, AMOUNT};
+use intents_engine::token::{TokenAccount, AMOUNT};
 use intents_spec::{Address, Movement};
 
 use crate::controlled::movers;
@@ -18,9 +18,6 @@ use crate::guards::{add, holding, is_outflow, negate, signed, stricter, GuardInp
 use crate::kinds::AccountState;
 use crate::snapshot::{Check, Snapshot};
 use crate::GuardError;
-
-/// The `COption` tag of a native token account's reserve, and the reserve.
-pub(crate) const IS_NATIVE_TAG: core::ops::Range<usize> = 109..113;
 
 /// Which SOL postconditions a bound reads.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -36,8 +33,7 @@ enum Side {
 /// The SOL that an account holds outside a token amount: its lamports, less the amount of a native
 /// token account, whose wrapped SOL the token guards bound. An account with no lamports holds none.
 pub fn sol_held(account: &GuardedAccount<'_>) -> u64 {
-    let native = is_token_account(&account.owner, account.data)
-        && account.data.get(IS_NATIVE_TAG).is_some_and(|tag| tag != [0; 4]);
+    let native = account.token().is_some_and(TokenAccount::is_native);
     let amount = account.data.get(AMOUNT).and_then(|bytes| bytes.try_into().ok()).map(u64::from_le_bytes);
 
     match (native, amount) {

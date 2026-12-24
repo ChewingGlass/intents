@@ -249,7 +249,14 @@ pub struct Publication {
     pub higher_version: Option<Address>,
 }
 
-pub fn publish(publication: &Publication, document_hash: [u8; 32]) -> Instruction {
+/// `publish` of the document of `kind`, `name` and `version` that hashes to `document_hash`.
+pub fn publish(
+    publication: &Publication,
+    document_hash: [u8; 32],
+    kind: registry::PublishedKind,
+    name: &str,
+    version: &SemverV1,
+) -> Instruction {
     let accounts = accounts::Publish {
         payer: publication.payer,
         authority: publication.authority,
@@ -265,7 +272,10 @@ pub fn publish(publication: &Publication, document_hash: [u8; 32]) -> Instructio
         higher_version: publication.higher_version,
     };
 
-    registry_instruction(instruction::Publish { document_hash }.data(), accounts)
+    let id = DocumentIdV1 { publisher: Default::default(), name_hash: name_hash(name), version: *version };
+    let args = registry::PublishArgs::new(document_hash, kind, &id);
+
+    registry_instruction(instruction::Publish { args }.data(), accounts)
 }
 
 /// The accounts of `remove`: the version account goes, and its rent goes to `recipient`.

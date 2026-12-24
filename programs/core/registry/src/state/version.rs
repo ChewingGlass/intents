@@ -1,11 +1,11 @@
 //! The account of one published version: the fixed part, then the document in its binary form. The
 //! registry validated the document at `publish`, and a version account never changes.
 
+use anchor_lang::accounts::SlabSchema;
 use anchor_lang::prelude::*;
-use intents_spec::wire::{DocumentIdV1, DocumentKind, PodU16};
-use intents_spec::{Circuit, Implementation, Interface};
+use bytemuck::{Pod, Zeroable};
+use intents_spec::wire::{DocumentIdV1, PodU16};
 
-use crate::error::RegistryError;
 use crate::state::spec_address;
 use crate::state::tail::{tail_offset, TailAccount};
 use crate::state::wire::{PodU64, SemverV1};
@@ -44,20 +44,25 @@ pub type InterfaceVersion = TailAccount<InterfaceV1>;
 pub type ImplementationVersion = TailAccount<ImplementationV1>;
 pub type CircuitVersion = TailAccount<CircuitV1>;
 
-/// The id that the version account of `kind` at `view` holds. `publish` validated its document.
-pub fn held_id(view: &AccountView, kind: DocumentKind) -> Result<DocumentIdV1> {
-    let id = match kind {
-        DocumentKind::Interface => {
-            Interface::parse_published(InterfaceVersion::load(*view)?.as_slice()).map(|interface| *interface.id())
-        }
-        DocumentKind::Implementation => Implementation::parse_published(ImplementationVersion::load(*view)?.as_slice())
-            .map(|implementation| *implementation.id()),
-        DocumentKind::Circuit => Circuit::parse(CircuitVersion::load(*view)?.as_slice()).map(|circuit| *circuit.id()),
-        DocumentKind::Intent => return Err(RegistryError::WrongIndexKind.into()),
-    };
+/// The header of a version account of any kind. The three kinds share one layout.
+#[repr(transparent)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct AnyVersionHeader(InterfaceV1);
 
-    id.map_err(|_| RegistryError::BadDocument.into())
+impl SlabSchema for AnyVersionHeader {
+    const DATA_OFFSET: usize = InterfaceV1::DATA_OFFSET;
+    const MIN_DATA_LEN: usize = InterfaceV1::MIN_DATA_LEN;
+
+    fn validate(view: &AccountView, data: &[u8]) -> Result<()> {
+        InterfaceV1::validate(view, data)
+            .or_else(|_| ImplementationV1::validate(view, data))
+            .or_else(|_| CircuitV1::validate(view, data))
+    }
 }
+
+impl anchor_lang::IdlAccountType for AnyVersionHeader {}
+
+pub type AnyVersion = TailAccount<AnyVersionHeader>;
 
 /// The id of `version` of the document that `organization` holds under `name_hash`. The
 /// `intents_spec::version_seeds` of this id derive the version account.

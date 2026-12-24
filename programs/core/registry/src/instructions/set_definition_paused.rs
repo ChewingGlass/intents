@@ -10,8 +10,6 @@ use crate::state::CONFIG_SEED;
 /// authority only pauses, so a stolen hot key cannot end a pause. The instruction never calls
 /// `execute`, so it runs while any document is paused, the pause intents' own too.
 #[derive(Accounts)]
-// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
-// warning.
 #[instruction(_paused: bool)]
 pub struct SetDefinitionPaused {
     #[account(seeds = [CONFIG_SEED], bump)]
