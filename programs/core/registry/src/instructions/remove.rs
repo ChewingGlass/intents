@@ -41,5 +41,5 @@ pub fn remove(ctx: &mut Context<Remove>, args: VersionArgs) -> Result<()> {
 fn removable(index: &IndexAccount, version: &SemverV1) -> Result<bool> {
     Index::of(index)?.live_entry(version)?;
 
-    Ok(!(index.has_head.get() && index.head == *version))
+    Ok(index.head() != Some(version))
 }

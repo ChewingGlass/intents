@@ -183,7 +183,7 @@ impl Target {
         }
 
         let head = match &self.index {
-            Some(index) => index.has_head.get().then(|| version_text(&index.head)),
+            Some(index) => index.head().map(version_text),
             None => {
                 effects.push("it creates the index, whose authorities are the organization authority".into());
                 None

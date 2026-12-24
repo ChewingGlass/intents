@@ -48,6 +48,10 @@ pub struct VersionIndexV1 {
 }
 
 impl VersionIndexV1 {
+    pub fn head(&self) -> Option<&SemverV1> {
+        self.has_head.get().then_some(&self.head)
+    }
+
     /// A new index of `kind`. Every other field starts at zero.
     pub fn new(kind: DocumentKind, organization: Address, name_hash: [u8; 32], update_authority: Address) -> Self {
         Self { kind: kind.into(), organization, name_hash, update_authority, ..Self::zeroed() }
@@ -210,7 +214,7 @@ impl<'a> Index<'a> {
     /// The version that the caret range `^lowest` resolves to: the highest live version that it
     /// covers and that is not above the head. An index with no head releases nothing.
     pub fn resolve_caret(&self, lowest: &SemverV1) -> Option<&'a VersionEntryV1> {
-        let head = self.header.has_head.get().then_some(&self.header.head)?;
+        let head = self.header.head()?;
         let released = |entry: &&VersionEntryV1| {
             let version = &entry.version;
 
