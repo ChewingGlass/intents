@@ -97,7 +97,7 @@ impl GuardAccounts {
 /// The pause is the verifier's Anchor account `PauseV1`: an 8-byte discriminator, the version, the
 /// slot at which the last pause ends, two keys and 6 reserved bytes.
 const PAUSE_DISCRIMINATOR: [u8; 8] = [22, 85, 66, 63, 210, 12, 140, 102];
-const PAUSE_VERSION: u8 = 2;
+const PAUSE_VERSION: u8 = 1;
 const PAUSE_LEN: usize = 87;
 const PAUSE_KEYS_LEN: usize = 64;
 
@@ -306,16 +306,16 @@ mod tests {
 
     #[test]
     fn a_pause_reads_only_where_the_chain_reads_it() {
-        assert_eq!(verifier_paused(&pause(2, 0, 0), 10), Some(false));
-        assert_eq!(verifier_paused(&pause(2, 11, 0), 10), Some(true));
-        assert_eq!(verifier_paused(&pause(2, 10, 0), 10), Some(false));
-        assert_eq!(verifier_paused(&pause(1, 0, 0), 10), None);
-        assert_eq!(verifier_paused(&pause(2, 0, 1), 10), None);
+        assert_eq!(verifier_paused(&pause(1, 0, 0), 10), Some(false));
+        assert_eq!(verifier_paused(&pause(1, 11, 0), 10), Some(true));
+        assert_eq!(verifier_paused(&pause(1, 10, 0), 10), Some(false));
+        assert_eq!(verifier_paused(&pause(2, 0, 0), 10), None);
+        assert_eq!(verifier_paused(&pause(1, 0, 1), 10), None);
 
-        let other_account = [[0; 8].as_slice(), &pause(2, 0, 0)[8..]].concat();
+        let other_account = [[0; 8].as_slice(), &pause(1, 0, 0)[8..]].concat();
         assert_eq!(verifier_paused(&other_account, 10), None);
-        assert_eq!(verifier_paused(&[pause(2, 0, 0), vec![0]].concat(), 10), None);
-        assert_eq!(verifier_paused(&pause(2, 0, 0)[..PAUSE_LEN - 1], 10), None);
+        assert_eq!(verifier_paused(&[pause(1, 0, 0), vec![0]].concat(), 10), None);
+        assert_eq!(verifier_paused(&pause(1, 0, 0)[..PAUSE_LEN - 1], 10), None);
     }
 
     #[test]

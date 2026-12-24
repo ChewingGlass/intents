@@ -60,7 +60,7 @@ macro_rules! program {
             use anchor_lang::prelude::*;
             pub use $crate::state::{require_key, PausedUntil, PAUSE_SEED};
 
-            const VERSION: u8 = 2;
+            const VERSION: u8 = 1;
             const RESERVED_LEN: usize = 6;
 
             #[account]
