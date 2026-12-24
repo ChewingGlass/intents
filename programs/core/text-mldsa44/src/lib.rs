@@ -6,20 +6,19 @@
 
 use anchor_lang::prelude::*;
 
-pub mod instructions;
 mod scheme;
 
 extern crate alloc;
 
-pub use instructions::*;
 pub use intents_owner_schemes::ml_dsa_44::PREPARED_KEY_PADDING;
 pub use text_verifier::error;
 pub use text_verifier::instructions::InitializePauseArgs;
+pub use text_verifier::signature_buffer::WriteSignatureBufferArgs;
 
 // The address on every cluster, which `devnet/programs.json` names and ship checks.
 declare_id!("AQyBAuaRS9XeuedCB4Eqj7ZJVij3sM58RFwow5boKUTa");
 
-text_verifier::program!(scheme::MlDsa44Text);
+text_verifier::program!(scheme::MlDsa44Text, signature_buffer);
 
 /// Each discriminator is one byte. Vector calls `Verify` with the tag 0 and `Expand` with no data,
 /// which the entrypoint of `text_verifier::program!` takes before this dispatch.
@@ -59,7 +58,7 @@ pub mod text_mldsa44 {
 
     #[discrim = 0x85]
     pub fn open_signature_buffer(ctx: &mut Context<OpenSignatureBuffer>) -> Result<()> {
-        instructions::open_signature_buffer(ctx)
+        signature_buffer::open_signature_buffer(ctx)
     }
 
     #[discrim = 0x86]
@@ -67,12 +66,12 @@ pub mod text_mldsa44 {
         ctx: &mut Context<WriteSignatureBuffer>,
         args: WriteSignatureBufferArgs<'_>,
     ) -> Result<()> {
-        instructions::write_signature_buffer(ctx, args)
+        signature_buffer::write_signature_buffer(ctx, args)
     }
 
     #[discrim = 0x87]
     pub fn close_signature_buffer(ctx: &mut Context<CloseSignatureBuffer>) -> Result<()> {
-        instructions::close_signature_buffer(ctx)
+        signature_buffer::close_signature_buffer(ctx)
     }
 }
 

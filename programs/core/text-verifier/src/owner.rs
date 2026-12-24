@@ -5,7 +5,8 @@ use anchor_lang::prelude::*;
 use intents_owner_schemes::offchain::{Preamble, SignedForm};
 use intents_vector_text::wallet::Identity;
 
-use crate::account::{identity, SignatureBuffer, VectorAccount};
+use crate::account::{identity, VectorAccount};
+use crate::signature_buffer::SignatureBufferView;
 use crate::{SignatureScheme, VerifierProgram};
 
 /// The owner's signature and the form of the message that it signs.
@@ -20,7 +21,7 @@ pub enum HeldSignature<'a> {
     /// The end of the data of `Verify`.
     Inline(&'a [u8]),
     /// The signature buffer that the request names.
-    Buffer(SignatureBuffer<'a>),
+    Buffer(SignatureBufferView<'a>),
 }
 
 impl OwnerSignature<'_> {

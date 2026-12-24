@@ -4,8 +4,9 @@ use intents_vector_text::args::{Request, VerifyData};
 use intents_vector_text::transaction::Transaction;
 
 use super::own_data;
-use crate::account::{NonceOrVector, SignatureBuffer, VectorAccount};
+use crate::account::{NonceOrVector, VectorAccount};
 use crate::owner::{HeldSignature, OwnerSignature};
+use crate::signature_buffer::SignatureBufferView;
 use crate::{cancel, intent, SignatureScheme, VerifierProgram};
 
 /// The accounts of Vector's `Verify` that the handler reads, and the accounts after them.
@@ -30,7 +31,7 @@ pub fn verify<P: VerifierProgram>(accounts: &VerifyAccounts<'_, P>) -> Result<()
     let data = VerifyData::read(own_data(&transaction, &P::ID, 0)?)?;
 
     let buffer = P::Scheme::SIGNATURE.buffer_len().zip(accounts.remaining.first());
-    let buffer = buffer.and_then(|(len, account)| SignatureBuffer::load::<P>(account, len));
+    let buffer = buffer.and_then(|(len, account)| SignatureBufferView::load::<P>(account, len));
     let remaining = accounts.remaining.get(usize::from(buffer.is_some())..).unwrap_or_default();
     let accounts = VerifyAccounts { remaining, ..*accounts };
 

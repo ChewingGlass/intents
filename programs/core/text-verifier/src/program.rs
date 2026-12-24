@@ -3,11 +3,13 @@
 
 mod entrypoint;
 mod pause;
+mod signature_buffer;
 mod vector;
 
 /// Stamps the program's `Verifier` and cluster, the accounts structs that name the program or its
 /// cluster, the handlers of the pause, and the entrypoint. Call it once at the crate root, after
-/// `declare_id!`, with the program's `SignatureScheme`.
+/// `declare_id!`, with the program's `SignatureScheme`. A scheme that takes a signature buffer adds
+/// `signature_buffer`, which also stamps the buffer and the handlers that write it.
 #[macro_export]
 #[allow(clippy::crate_in_macro_def, reason = "the stamped items belong to the calling program")]
 macro_rules! program {
@@ -36,5 +38,9 @@ macro_rules! program {
         $crate::__stamp_vector!();
         $crate::__stamp_pause!();
         $crate::__stamp_entrypoint!();
+    };
+    ($scheme:ty, signature_buffer) => {
+        $crate::program!($scheme);
+        $crate::__stamp_signature_buffer!();
     };
 }

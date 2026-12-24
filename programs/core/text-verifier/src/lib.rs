@@ -2,8 +2,8 @@
 //! generic over a `VerifierProgram`, which gives the program's address, cluster and scheme.
 //!
 //! Anchor ties the owner of an `#[account]` type to `crate::ID`, and an accounts struct cannot be
-//! generic. So `program!` stamps into the program the pause, and each accounts struct that holds
-//! the pause or names the cluster's Vector program.
+//! generic. So `program!` stamps into the program the pause, the signature buffer of a scheme that
+//! takes one, and each accounts struct that holds them or names the cluster's Vector program.
 
 use anchor_lang::prelude::*;
 use intents_owner_schemes::SignatureLocation;
@@ -19,6 +19,7 @@ mod intent;
 mod owner;
 mod program;
 mod registry;
+pub mod signature_buffer;
 pub mod state;
 
 pub use owner::verify_owner;
@@ -65,5 +66,6 @@ pub trait SignatureScheme {
 #[doc(hidden)]
 pub mod __private {
     pub use intents_accounts::loader::LOADER;
+    pub use intents_owner_schemes::SignatureLocation;
     pub use intents_vector_text::Cluster;
 }
