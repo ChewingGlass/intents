@@ -1,5 +1,6 @@
 //! Views of the registry's accounts, read in place. Each struct repeats the layout of the
-//! registry's own, and the registry's tests pin their sizes against it.
+//! registry's own `#[account]` struct, because the WebAssembly verifier cannot build Anchor. The
+//! `const` assertions below hold the sizes and offsets that the registry also asserts.
 
 use bytemuck::{Pod, Zeroable};
 
@@ -119,6 +120,22 @@ impl<'a> OrganizationView<'a> {
         core::str::from_utf8(name).map_err(|_| RegistryError::WrongAccount)
     }
 }
+
+const _: () = {
+    assert!(size_of::<RegistryConfigV1>() == 97);
+    assert!(align_of::<RegistryConfigV1>() == 1);
+    assert!(core::mem::offset_of!(RegistryConfigV1, organizations_gated) == 32);
+    assert!(core::mem::offset_of!(RegistryConfigV1, pause_authority) == 33);
+    assert!(core::mem::offset_of!(RegistryConfigV1, pause_admin) == 65);
+    assert!(size_of::<OrganizationV1>() == 129);
+    assert!(core::mem::offset_of!(OrganizationV1, name_len) == 64);
+    assert!(size_of::<VersionIndexV1>() == 215);
+    assert!(core::mem::offset_of!(VersionIndexV1, head) == 163);
+    assert!(core::mem::offset_of!(VersionIndexV1, version_count) == 169);
+    assert!(core::mem::offset_of!(VersionIndexV1, paused) == 214);
+    assert!(size_of::<VersionEntryV1>() == 17);
+    assert!(core::mem::offset_of!(VersionEntryV1, tier) == 16);
+};
 
 /// An index: the fixed part, the entries in version order, the approvals, and any builder pins.
 pub struct IndexView<'a> {
@@ -265,18 +282,25 @@ fn fixed<'a, T: Pod>(data: &'a [u8], discriminator: &[u8; 8]) -> Result<&'a T, R
 
 #[cfg(test)]
 mod tests {
+    use sha2::{Digest as _, Sha256};
+
     use super::*;
 
     #[test]
-    fn layouts_are_pinned() {
-        assert_eq!(size_of::<RegistryConfigV1>(), 97);
-        assert_eq!(align_of::<RegistryConfigV1>(), 1);
-        assert_eq!(core::mem::offset_of!(RegistryConfigV1, admin), 0);
-        assert_eq!(core::mem::offset_of!(RegistryConfigV1, organizations_gated), 32);
-        assert_eq!(core::mem::offset_of!(RegistryConfigV1, pause_authority), 33);
-        assert_eq!(core::mem::offset_of!(RegistryConfigV1, pause_admin), 65);
-        assert_eq!(size_of::<OrganizationV1>(), 129);
-        assert_eq!(size_of::<VersionIndexV1>(), 215);
-        assert_eq!(size_of::<VersionEntryV1>(), 17);
+    fn each_discriminator_is_the_one_that_anchor_derives_from_the_account_name() {
+        let pins = [
+            ("RegistryConfigV1", CONFIG_DISCRIMINATOR),
+            ("OrganizationV1", ORGANIZATION_DISCRIMINATOR),
+            ("VersionIndexV1", INDEX_DISCRIMINATOR),
+            ("InterfaceV1", INTERFACE_DISCRIMINATOR),
+            ("ImplementationV1", IMPLEMENTATION_DISCRIMINATOR),
+            ("CircuitV1", CIRCUIT_DISCRIMINATOR),
+        ];
+
+        for (name, discriminator) in pins {
+            let digest = Sha256::digest(format!("account:{name}").as_bytes());
+
+            assert_eq!(digest.get(..8), Some(&discriminator[..]), "{name}");
+        }
     }
 }
