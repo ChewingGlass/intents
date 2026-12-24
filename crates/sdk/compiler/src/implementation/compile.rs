@@ -1,8 +1,9 @@
 use intents_spec::wire::DocumentIdV1;
+use intents_spec::{Implementation, Interface};
 use serde_json::Value;
 
 use crate::catalog::Catalog;
-use crate::diagnostic::Report;
+use crate::diagnostic::{Code, Diagnostic, Report};
 use crate::envelope::{parse_json, read_envelope, root};
 use crate::reader::Sink;
 use crate::resolve::read_implements;
@@ -33,17 +34,18 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
     let own_inputs = read_own_inputs(object.field("inputs"), interface_schema, sink);
     let own_fields: Vec<_> = own_inputs.iter().map(|draft| draft.field.clone()).collect();
     let schema = Schema { own_inputs: own_fields.clone(), ..interface_schema.clone() };
+    let interface = Interface::parse(&implements.interface.bytes)
+        .map_err(|error| sink.push(internal(format!("the interface does not parse: {error}"))))
+        .ok()?;
     let mut build = Build::new(&schema, catalog, sink);
-
-    let interface = &implements.interface.bytes;
     let ImplementationSections { message, recipe } = read_sections(&mut build, &mut object, &own_inputs, interface);
 
     let pointer = object.pointer().to_owned();
     build.check_read(recipe.as_ref(), &pointer);
 
     if let (Some(recipe), Some(message)) = (recipe.as_ref(), message.as_ref()) {
-        build.check_printed_inputs(recipe.kind, message, &implements.interface.bytes, &pointer);
-        build.check_message_coverage(message, &implements.interface.bytes, &pointer);
+        build.check_printed_inputs(recipe.kind, message, interface, &pointer);
+        build.check_message_coverage(message, interface, &pointer);
         build.check_own_inputs_printed(message, &pointer);
     }
 
@@ -64,8 +66,12 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
     }
 
     let bytes = build.write(&envelope, &implements, &message, recipe, cluster)?;
-    build.check_unambiguous_message(&bytes, &implements.interface.bytes, &pointer);
-    build.check_result_account(&bytes, &pointer);
+    let written = Implementation::parse(&bytes)
+        .map_err(|error| build.sink.push(internal(format!("the compiled implementation does not parse: {error}"))))
+        .ok()?;
+    crate::limits::check_spec(intents_spec::limits::check_implementation(&written), build.sink);
+    build.check_unambiguous_message(written, interface, &pointer);
+    build.check_result_account(written, &pointer);
 
     if !build.sink.is_empty() {
         return None;
@@ -81,6 +87,10 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
     })
 }
 
+fn internal(message: String) -> Diagnostic {
+    Diagnostic::new(Code::Internal, "", message)
+}
+
 struct ImplementationSections {
     message: Option<Vec<u8>>,
     recipe: Option<super::recipe::Recipe>,
@@ -90,7 +100,7 @@ fn read_sections(
     build: &mut Build<'_, '_>,
     object: &mut crate::reader::Object<'_>,
     own_inputs: &[OwnInputDraft<'_>],
-    interface: &[u8],
+    interface: Interface<'_>,
 ) -> ImplementationSections {
     if let Some(applies) = object.field("applies") {
         build.read_applies(&applies);

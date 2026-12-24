@@ -8,13 +8,8 @@ use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
 
 impl Build<'_, '_> {
-    /// Reads the compiled document, so it runs after `write`, which reports a document that does
-    /// not parse.
-    pub(super) fn check_result_account(&mut self, bytes: &[u8], pointer: &str) {
-        let Ok(view) = Implementation::parse(bytes) else {
-            return;
-        };
-
+    /// Reads the compiled document, so it runs after `write`.
+    pub(super) fn check_result_account(&mut self, view: Implementation<'_>, pointer: &str) {
         let result = view.accounts().ok().and_then(|accounts| accounts.iter().position(AccountV1::result));
         let Some(position) = result else {
             return;

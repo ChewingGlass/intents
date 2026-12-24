@@ -32,8 +32,7 @@ impl<'c> Build<'c, '_> {
     /// Each binding names a read of `interface` and an implementation of that read's interface. A read of the interface that the object leaves out
     /// needs no binding unless two implementations can both serve it. A binding with a finding still
     /// names its read, so the read gets one finding.
-    pub(super) fn read_bindings_of(&mut self, node: Option<&Node<'_>>, interface: &[u8], pointer: &str) {
-        let Ok(interface) = Interface::parse(interface) else { return };
+    pub(super) fn read_bindings_of(&mut self, node: Option<&Node<'_>>, interface: Interface<'_>, pointer: &str) {
         let reads = interface_reads(&interface);
         let bound: Vec<String> = match node {
             Some(node) => self.read_bound(node, &reads),

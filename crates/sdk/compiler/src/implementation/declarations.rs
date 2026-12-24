@@ -59,7 +59,7 @@ impl Build<'_, '_> {
 
     /// Reads the stated signers after the recipe, so that a seed can name any account. The interface
     /// states an intent input, and an account of the recipe pays for it.
-    pub(super) fn read_stated_signers(&mut self, node: &Node<'_>, interface: &[u8]) {
+    pub(super) fn read_stated_signers(&mut self, node: &Node<'_>, interface: Interface<'_>) {
         let Some(mut object) = node.object(self.sink) else { return };
         let pda = object.required("pda", self.sink);
         let first = object.required("first", self.sink).and_then(|first| read_integer::<u8>(&first, self.sink));
@@ -67,10 +67,8 @@ impl Build<'_, '_> {
 
         let visible = self.accounts.len();
         let source = pda.as_ref().and_then(|pda| self.read_pda(pda, visible, Table::Static));
-        let states = Interface::parse(interface).is_ok_and(|interface| {
-            interface.inputs().is_ok_and(|inputs| {
-                inputs.iter().any(|input| input.value_type().is_ok_and(|kind| kind.base == BaseType::StatedIntent))
-            })
+        let states = interface.inputs().is_ok_and(|inputs| {
+            inputs.iter().any(|input| input.value_type().is_ok_and(|kind| kind.base == BaseType::StatedIntent))
         });
 
         let finding = match (states, self.accounts.iter().any(AccountV1::stated_payer)) {

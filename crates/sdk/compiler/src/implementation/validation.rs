@@ -79,7 +79,13 @@ impl Build<'_, '_> {
     /// can be where value goes. So the signer must read it: the message prints it, an `applies`
     /// check pins it, or a postcondition of the interface or the implementation names it as a
     /// sender or a receiver.
-    pub(super) fn check_printed_inputs(&mut self, recipe: RecipeKind, message: &[u8], interface: &[u8], pointer: &str) {
+    pub(super) fn check_printed_inputs(
+        &mut self,
+        recipe: RecipeKind,
+        message: &[u8],
+        interface: Interface<'_>,
+        pointer: &str,
+    ) {
         let reaches_value = |account: &AccountV1| account.writable() || recipe == RecipeKind::Program;
         let account_inputs: Vec<u8> = self
             .accounts
@@ -90,8 +96,7 @@ impl Build<'_, '_> {
                 _ => None,
             })
             .collect();
-        let interface_conditions = Interface::parse(interface).and_then(|interface| interface.post_conditions());
-        let conditions = self.post_conditions.iter().chain(interface_conditions.unwrap_or_default());
+        let conditions = self.post_conditions.iter().chain(interface.post_conditions().unwrap_or_default());
         let subjects: Vec<u8> = conditions.filter_map(post_condition_subject).collect();
         let printed: Vec<u8> = Template::parse(message)
             .map(|template| {
@@ -132,8 +137,7 @@ impl Build<'_, '_> {
 
     /// Reports each input that the message leaves out (`intents_spec::values::message_coverage`).
     /// `publish` refuses the same implementation.
-    pub(super) fn check_message_coverage(&mut self, message: &[u8], interface: &[u8], pointer: &str) {
-        let Ok(interface) = Interface::parse(interface) else { return };
+    pub(super) fn check_message_coverage(&mut self, message: &[u8], interface: Interface<'_>, pointer: &str) {
         let Ok(template) = Template::parse(message) else { return };
         let Ok(unprinted) = unprinted_inputs(&interface, template, &self.applies) else { return };
         let unprinted: Vec<String> = unprinted
@@ -156,11 +160,12 @@ impl Build<'_, '_> {
 
     /// Each value of the message ends where a reader can see it end, so that no two intents print
     /// the same text (`intents_spec::template::unambiguous`). It reads the written `implementation`.
-    pub(super) fn check_unambiguous_message(&mut self, implementation: &[u8], interface: &[u8], pointer: &str) {
-        let (Ok(interface), Ok(implementation)) = (Interface::parse(interface), Implementation::parse(implementation))
-        else {
-            return;
-        };
+    pub(super) fn check_unambiguous_message(
+        &mut self,
+        implementation: Implementation<'_>,
+        interface: Interface<'_>,
+        pointer: &str,
+    ) {
         let Err(ambiguity) = unambiguous::check_message(interface, implementation) else {
             return;
         };
