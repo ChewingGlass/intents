@@ -149,3 +149,31 @@ fn check_render_admits_only_an_address_in_the_principals_book() {
     label(&mut rendered.setup, &from, &to, "Bob");
     rendered.check(&bundle, BundleForm::Steps, &text).unwrap();
 }
+
+/// The cost of an `in label book` limit against an entry with no limit, with the same keys.
+#[test]
+fn measure_an_in_label_book_limit() {
+    let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
+    own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+    own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
+    crate::execute::enforce(&mut setup.svm, &setup.from).unwrap();
+    let book = book_of(&setup.from.pubkey());
+    let from = setup.from.insecure_clone();
+    let to = setup.to.pubkey();
+    label(&mut setup, &from, &to, "Bob");
+    let without = units(&mut setup, book);
+
+    limit_to_known_recipients(&mut setup);
+    let with = units(&mut setup, book);
+
+    println!("MEASURE in label book limit: {} CU more, {without} CU without it", with - without);
+}
+
+fn units(setup: &mut Transfer, book: Address) -> u64 {
+    let step = setup.step("system.token.transfer", &system_program(), SOL).unwrap();
+    let terms = BundleTerms { principal: Some(setup.from.pubkey()), book: Some(book), ..BundleTerms::default() };
+    let bundle = setup.bundle_with(&[step], &terms).unwrap();
+    let sent = crate::svm::send_plan(&mut setup.svm, &bundle, &[&setup.fee_payer, &setup.from]).unwrap();
+
+    crate::svm::units_consumed(&sent.logs, &registry::ID).unwrap()
+}

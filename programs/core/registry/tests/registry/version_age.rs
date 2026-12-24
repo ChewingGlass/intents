@@ -24,7 +24,7 @@ use crate::execute::{change_own_scope, BundleTerms, TestStep, Transfer};
 use crate::flows::{interface_document, INTERFACE};
 use crate::follows::follow;
 use crate::intents::spec_address;
-use crate::svm::{funded, send, Failure, SOL};
+use crate::svm::{funded, send, send_plan, units_consumed, Failure, SOL};
 use crate::vector::own_scope;
 
 /// The minimum of the scopes in these tests, in slots.
@@ -299,4 +299,50 @@ fn a_builder_deployed_within_the_minimum_fails_the_step() {
 
     setup.svm.warp_to_slot(slots.old_enough);
     builder_transfer(&mut setup, &[program_data]).unwrap();
+}
+
+/// The units of `execute` for the plan of one step.
+fn units(setup: &mut Transfer, step: TestStep, terms: &BundleTerms) -> u64 {
+    let bundle = setup.bundle_with(&[step], terms).unwrap();
+    let sent = send_plan(&mut setup.svm, &bundle, &[&setup.fee_payer, &setup.from]).unwrap();
+
+    units_consumed(&sent.logs, &registry::ID).unwrap()
+}
+
+/// The cost of a minimum version age for a static step and for a builder step. Each pair runs with
+/// the same keys, so only the minimum differs.
+#[test]
+fn measure_a_step_under_a_minimum_version_age() {
+    for (implementation, name) in
+        [(definitions::SYSTEM_TRANSFER, "system.token.transfer"), (TEST_BUILDER_TRANSFER, "test-builder-transfer")]
+    {
+        let mut setup = Transfer::new(implementation).unwrap();
+        own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+        own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
+        crate::execute::enforce(&mut setup.svm, &setup.from).unwrap();
+        let terms = declared(&setup);
+        let step = |setup: &Transfer, program_data: Vec<intents_spec::Address>| {
+            let step = setup.step(name, &system_program(), SOL).unwrap();
+            let extra = if name == "test-builder-transfer" {
+                vec![spec_address(&test_builder::EXTRA_ACCOUNT)]
+            } else {
+                Vec::new()
+            };
+            TestStep { extra_accounts: extra, program_data, ..step }
+        };
+        let plain = step(&setup, Vec::new());
+        let without = units(&mut setup, plain, &terms);
+
+        let start = setup.svm.get_sysvar::<solana_clock::Clock>().slot + 10_000;
+        setup.svm.warp_to_slot(start);
+        change_own_scope(&mut setup.svm, &setup.from, ScopeUpdate::SetMinimumVersionAge(MINIMUM), &[]).unwrap();
+        let program_data = match name == "test-builder-transfer" {
+            true => vec![spec_address(&program_data_of(&test_builder::ID))],
+            false => Vec::new(),
+        };
+        let aged = step(&setup, program_data);
+        let with = units(&mut setup, aged, &terms);
+
+        println!("MEASURE minimum version age, {name}: {} CU more, {without} CU without it", with - without);
+    }
 }
