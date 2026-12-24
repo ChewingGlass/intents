@@ -36,7 +36,7 @@ use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
 use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::{self, BuilderApproval, CalledRecipe, RentPayer, ResultAccount};
 use crate::verify::registry::ApprovedRecipe;
-use crate::verify::scope::{self, Governing};
+use crate::verify::scope::{self, Binding};
 use crate::verify::span::{self, RunningCalls, SpanInstruction, SpanRules};
 use crate::verify::step::{check_new_accounts, LoadedStep, Lookup};
 use crate::verify::PayerAddresses;
@@ -51,7 +51,7 @@ pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs
     };
     let bundle = Bundle::check(&lookup, args)?;
 
-    bundle.hooks.iter().try_for_each(GuardHooks::before)?;
+    bundle.hooks().map_or(Ok(()), GuardHooks::before)?;
 
     let mut landed = UnspentOutputs::new(&args.steps);
     for (position, step) in args.steps.iter().enumerate() {
@@ -59,22 +59,24 @@ pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs
         landed.add(prepare(&lookup, step, &links, &bundle)?.run()?);
     }
 
-    bundle.hooks.iter().try_for_each(GuardHooks::after)?;
+    bundle.hooks().map_or(Ok(()), GuardHooks::after)?;
 
     bundle.pay_relay_fee(lookup.fee_payer())
 }
 
-/// The declared principal, the hooks of its guards and the relay fee, once the bundle holds them as
-/// `execute` requires.
+/// The declared principal, once the bundle holds as `execute` requires. It is `None` when the fee
+/// payer signs the transaction itself: no scope or guard binds it, and it pays no relay fee.
 struct Bundle {
     principal: Option<Principal>,
-    hooks: Option<GuardHooks>,
-    relay_fee: Option<NonZeroU64>,
 }
 
+/// The declared principal, which signs and is not the fee payer. `hooks` is set when its binding is
+/// `Guarded`.
 struct Principal {
     signer: Signer,
-    governing: Option<Governing>,
+    binding: Binding,
+    hooks: Option<GuardHooks>,
+    relay_fee: Option<NonZeroU64>,
 }
 
 /// What the scopes of a step's principals read.
@@ -85,9 +87,6 @@ struct ScopedStep<'s, 'a> {
 }
 
 impl Bundle {
-    /// A relay fee needs a principal, which signs and is not the fee payer. A user who pays the fee
-    /// declares no principal: the key signs the transaction itself, so no scope or guard can bind
-    /// it. A principal's guards apply once its own scope is `Enforced`.
     fn check(lookup: &Lookup<'_>, args: &ExecuteArgs<'_>) -> Result<Self> {
         let relay_fee =
             args.relay_fee.map(|fee| NonZeroU64::new(fee).ok_or(RegistryError::RelayFeeInvalid)).transpose()?;
@@ -97,34 +96,34 @@ impl Bundle {
             require!(relay_fee.is_none(), RegistryError::RelayFeeInvalid);
             require!(args.guards.is_empty(), RegistryError::WrongGuardAccounts);
 
-            return Ok(Self { principal: None, hooks: None, relay_fee });
+            return Ok(Self { principal: None });
         };
 
         let view = slot.of(lookup.remaining).copied().ok_or(RegistryError::WrongStepAccounts)?;
         let signer = Signer::load(view).map_err(|_| RegistryError::PrincipalNotSigner)?;
         require!(signer.address() != lookup.fee_payer().address(), RegistryError::RelayFeeInvalid);
 
-        let governing = scope::governing(&spec_address(signer.address()), |address| lookup.view(address))?;
-        let guarded = governing.as_ref().filter(|governing| governing.enforced && !governing.guards.is_empty());
-        let hooks = match guarded {
-            Some(governing) => Some(GuardHooks::check(HookedBundle { governing, principal: view, args, lookup })?),
-            None => {
+        let binding = scope::binding(&spec_address(signer.address()), &|address| lookup.view(address))?;
+        let hooks = match &binding {
+            Binding::Guarded(governing, guards) => {
+                Some(GuardHooks::check(HookedBundle { governing, guards, principal: view, args, lookup })?)
+            }
+            Binding::Unscoped | Binding::Unenforced(_) | Binding::Enforced(_) => {
                 require!(args.guards.is_empty(), RegistryError::WrongGuardAccounts);
 
                 None
             }
         };
 
-        Ok(Self { principal: Some(Principal { signer, governing }), hooks, relay_fee })
+        Ok(Self { principal: Some(Principal { signer, binding, hooks, relay_fee }) })
     }
 
-    fn executors(&self) -> impl Iterator<Item = SpecAddress> + '_ {
-        self.hooks.iter().flat_map(GuardHooks::executors)
+    fn hooks(&self) -> Option<&GuardHooks> {
+        self.principal.as_ref().and_then(|principal| principal.hooks.as_ref())
     }
 
-    /// Each step principal is the declared principal, or an authority input that is no payer. Its
-    /// governing scope binds once its own scope is `Enforced`. Only the declared principal's guards
-    /// run, so any other principal with a guarded scope fails.
+    /// Each step principal is the declared principal, or an authority input that is no payer. Only
+    /// the declared principal's guards run, so any other principal with a guarded scope fails.
     fn check_scopes(&self, scoped: &ScopedStep<'_, '_>, lookup: &Lookup<'_>) -> Result<()> {
         let payers = scoped.recipe.payers();
         let bound = |signer: &&PresentSigner| match signer.kind {
@@ -141,23 +140,21 @@ impl Bundle {
     }
 
     fn check_scope(&self, scoped: &ScopedStep<'_, '_>, input: &SpecAddress, lookup: &Lookup<'_>) -> Result<()> {
-        let declared = self.declared(input);
-        let found;
-        let governing = match declared {
-            Some(principal) => principal.governing.as_ref(),
-            None => {
-                found = scope::governing(input, |address| lookup.view(address))?;
-                found.as_ref()
-            }
+        let enforced = match self.declared(input) {
+            Some(principal) => principal.binding.enforced(),
+            None => match scope::binding(input, &|address| lookup.view(address))? {
+                Binding::Unscoped | Binding::Unenforced(_) => None,
+                Binding::Enforced(governing) => Some(governing),
+                Binding::Guarded(..) => return Err(RegistryError::ScopeGuardUnavailable.into()),
+            },
         };
-        let Some(governing) = governing.filter(|governing| governing.enforced) else { return Ok(()) };
-        require!(declared.is_some() || governing.guards.is_empty(), RegistryError::ScopeGuardUnavailable);
 
-        governing.allows(scoped.recipe, scoped.chained)
+        enforced.map_or(Ok(()), |governing| governing.allows(scoped.recipe, scoped.chained))
     }
 
     fn pay_relay_fee(&self, fee_payer: &AccountView) -> Result<()> {
-        let (Some(fee), Some(principal)) = (self.relay_fee, &self.principal) else { return Ok(()) };
+        let Some(principal) = &self.principal else { return Ok(()) };
+        let Some(fee) = principal.relay_fee else { return Ok(()) };
         let from = principal.signer.account();
         let transfer = pinocchio_system::instructions::Transfer { from, to: fee_payer, lamports: fee.get() };
 
@@ -249,8 +246,8 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
     let chain = PassedAccounts::borrow_except(loaded.chain, result_account.map(|account| account.position))?;
     resolve(&mut recipe, &chain)?;
     let signers = present_signers(&recipe)?;
-    let principal = bundle.principal.iter().map(|principal| spec_address(principal.signer.address()));
-    let wallets: Vec<SpecAddress> = principal.chain([payers.fee, payers.rent]).collect();
+    let principal = bundle.principal.as_ref().map(|principal| spec_address(principal.signer.address()));
+    let wallets: Vec<SpecAddress> = principal.into_iter().chain([payers.fee, payers.rent]).collect();
     check_new_accounts(&signers, &wallets, |address| lookup.view(address))?;
     let scoped = ScopedStep { recipe: &recipe, signers: &signers, chained: ChainedMask::of(step)? };
     bundle.check_scopes(&scoped, lookup)?;
@@ -276,7 +273,8 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
     let topped_up = result_account.map_or(0, |account| account.topped_up);
     let rent_cap = step.rent_cap.checked_sub(topped_up).ok_or(RegistryError::RentCapExceeded)?;
     let result_address = result_account.map(|account| spec_address(account.view.address()));
-    let reserved: Vec<SpecAddress> = bundle.executors().chain(result_address).collect();
+    let executors = bundle.hooks().into_iter().flat_map(GuardHooks::executors);
+    let reserved: Vec<SpecAddress> = executors.chain(result_address).collect();
     let checked = CheckedStep {
         recipe: &recipe,
         signer_inputs: &signer_inputs,

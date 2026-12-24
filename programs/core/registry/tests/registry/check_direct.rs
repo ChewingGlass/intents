@@ -157,8 +157,13 @@ impl Direct {
         send_plan(&mut self.setup.svm, &plan, &[&self.setup.fee_payer]).map(drop)
     }
 
-    /// Lists one guard in the principal's scope, as `ScopeUpdate::AddGuard` does.
+    /// Lists one guard in the principal's scope and binds it, as `ScopeUpdate::AddGuard` does.
     fn name_a_guard(&mut self) {
+        own_scope::bind(&mut self.setup.svm, &self.principal.pubkey()).unwrap();
+        self.list_a_guard();
+    }
+
+    fn list_a_guard(&mut self) {
         let address = own_scope::address(&self.principal.pubkey());
         let mut account = self.setup.svm.get_account(&address).unwrap();
         let mut guards = ScopeGuardsV2 { version: SCOPE_GUARDS_VERSION, count: 1, ..ScopeGuardsV2::NONE };
@@ -281,6 +286,19 @@ fn check_direct_refuses_a_guarded_scope() {
     let failed = direct.check(&call).unwrap_err();
 
     assert!(failed.is(RegistryError::GuardedDirect), "{failed}");
+}
+
+/// Only a change that the scope authority signs adds a guard, and that change binds the scope. So an
+/// unbound scope that names a guard is invalid.
+#[test]
+fn check_direct_refuses_an_unbound_scope_that_names_a_guard() {
+    let mut direct = Direct::for_another_principal(direct_transfer());
+    direct.list_a_guard();
+    let call = direct.call(None);
+
+    let failed = direct.check(&call).unwrap_err();
+
+    assert!(failed.is(RegistryError::InvalidScope), "{failed}");
 }
 
 /// The build names the authority as a readonly signer, and the caller marks it writable, as a

@@ -26,6 +26,7 @@ use crate::verify::execute::BuildSource;
 use crate::verify::guards::guarded;
 use crate::verify::program_recipe::{BuilderApproval, RentPayer};
 use crate::verify::registry::ApprovedRecipe;
+use crate::verify::scope::Binding;
 use crate::verify::span::{self, RunningCalls, SpanInstruction, SpanRules};
 use crate::verify::step::{check_signer_inputs, step_accounts, LoadedStep};
 use crate::verify::text::{self, RenderedStep, StepPart};
@@ -40,9 +41,12 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
     let calls = DirectCalls::parse(passed, args.calls, direct.relay_fee, &authority)?;
 
     let principal = spec_address(&args.principal);
-    let governing =
-        scope::governing(&principal, |address| find(passed, address))?.ok_or(RegistryError::ScopeMissing)?;
-    let guarded = !governing.guards.is_empty();
+    let binding = scope::binding(&principal, &|address| find(passed, address))?;
+    let governing = binding.governing()?;
+    let guarded = match binding {
+        Binding::Unscoped | Binding::Unenforced(_) | Binding::Enforced(_) => false,
+        Binding::Guarded(..) => true,
+    };
     require!(!guarded || calls.relay.is_none(), RegistryError::GuardedDirect);
 
     let window = text::window(direct.issued_at, direct.expires_at, governing.maximum_age()?)?;

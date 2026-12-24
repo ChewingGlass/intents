@@ -20,21 +20,25 @@ use crate::verify::chained::ChainedMask;
 
 /// The scope that rules a principal: its own scope, or the scope that its own scope follows. It
 /// holds no borrow, so a CPI can pass the scope account.
+#[derive(Clone, Copy)]
 pub struct Governing {
-    pub view: AccountView,
-    /// Read from the own scope, because the authority of the follower signed the link.
-    pub enforced: bool,
-    pub guards: Vec<GuardTarget>,
+    view: AccountView,
     maximum_age: u32,
 }
 
-impl Governing {
-    /// The scope at `view`, whose binding `enforced` the own scope sets.
-    fn of(view: AccountView, enforced: bool) -> Result<Self> {
-        let scope = ScopeAccount::load(view)?;
-        let guards = scope.guards().map_err(|_| RegistryError::InvalidScope)?.to_vec();
+/// How its scope binds a principal. An own scope binds from the first change that its authority
+/// signs. Before that change it follows no scope and names no guard.
+pub enum Binding {
+    /// The own scope PDA is an empty System account.
+    Unscoped,
+    Unenforced(Governing),
+    Enforced(Governing),
+    Guarded(Governing, Vec<GuardTarget>),
+}
 
-        Ok(Self { view, enforced, guards, maximum_age: scope.maximum_age.get() })
+impl Governing {
+    pub fn view(&self) -> AccountView {
+        self.view
     }
 
     pub fn address(&self) -> SpecAddress {
@@ -56,30 +60,54 @@ impl Governing {
     }
 }
 
-/// The scope that governs `principal`, or `None` when its own scope PDA is an empty System account.
-/// `find` looks an address up among the accounts of the call. A followed scope governs by its own
-/// entries, guards and maximum age. The scope that it follows governs only its own principal, so a
-/// change of it never stops a follower.
-pub fn governing(
-    principal: &SpecAddress,
-    find: impl Fn(&SpecAddress) -> Option<AccountView>,
-) -> Result<Option<Governing>> {
-    let Some(own) = own_scope(principal, &find)? else { return Ok(None) };
+impl Binding {
+    /// The scope that a signed text applies, whatever its enforcement.
+    pub fn governing(&self) -> Result<&Governing> {
+        match self {
+            Self::Unscoped => Err(RegistryError::ScopeMissing.into()),
+            Self::Unenforced(governing) | Self::Enforced(governing) | Self::Guarded(governing, _) => Ok(governing),
+        }
+    }
+
+    /// The scope that `execute` applies. An unenforced scope binds nothing yet.
+    pub fn enforced(&self) -> Option<Governing> {
+        match self {
+            Self::Unscoped | Self::Unenforced(_) => None,
+            Self::Enforced(governing) | Self::Guarded(governing, _) => Some(*governing),
+        }
+    }
+}
+
+/// How the scope of `principal` binds it. `find` looks an address up among the accounts of the call.
+/// A followed scope governs by its own entries, guards and maximum age. The scope that it follows
+/// governs only its own principal, so a change of it never stops a follower. The enforcement comes
+/// from the own scope, because the authority of the follower signed the link.
+pub fn binding(principal: &SpecAddress, find: &dyn Fn(&SpecAddress) -> Option<AccountView>) -> Result<Binding> {
+    let Some(own) = own_scope(principal, find)? else { return Ok(Binding::Unscoped) };
     let own_scope = ScopeAccount::load(own)?;
-    let enforced = own_scope.enforcement().map_err(|_| RegistryError::InvalidScope)? == Enforcement::Enforced;
+    let enforcement = own_scope.enforcement().map_err(|_| RegistryError::InvalidScope)?;
     let view = match own_scope.follows() {
         None => own,
         Some(followed) => find(&followed).ok_or(RegistryError::ScopeMissing)?,
     };
     drop(own_scope);
 
-    Governing::of(view, enforced).map(Some)
+    let scope = ScopeAccount::load(view)?;
+    let guards = scope.guards().map_err(|_| RegistryError::InvalidScope)?.to_vec();
+    let governing = Governing { view, maximum_age: scope.maximum_age.get() };
+
+    match (enforcement, guards.is_empty()) {
+        (Enforcement::Unenforced, true) => Ok(Binding::Unenforced(governing)),
+        (Enforcement::Unenforced, false) => Err(RegistryError::InvalidScope.into()),
+        (Enforcement::Enforced, true) => Ok(Binding::Enforced(governing)),
+        (Enforcement::Enforced, false) => Ok(Binding::Guarded(governing, guards)),
+    }
 }
 
 /// The own scope PDA of `principal`, or `None` when it is an empty System account.
 fn own_scope(
     principal: &SpecAddress,
-    find: &impl Fn(&SpecAddress) -> Option<AccountView>,
+    find: &dyn Fn(&SpecAddress) -> Option<AccountView>,
 ) -> Result<Option<AccountView>> {
     let own_address = intents_engine::find_program_address(&own_scope_seeds(principal), &spec_address(&crate::ID))
         .ok_or(RegistryError::InvalidScope)?;

@@ -38,6 +38,7 @@ const HEAD_ROLES: [AccountRole; 5] = [
 /// What the hooks read from the bundle.
 pub struct HookedBundle<'b> {
     pub governing: &'b Governing,
+    pub guards: &'b [GuardTarget],
     pub principal: AccountView,
     pub args: &'b ExecuteArgs<'b>,
     pub lookup: &'b Lookup<'b>,
@@ -73,11 +74,10 @@ impl GuardHooks {
     /// One entry of `args.guards` for each guard of the scope, in scope order. The step documents
     /// load once here for the claim, and each step loads them again when it runs.
     pub fn check(bundle: HookedBundle<'_>) -> Result<Self> {
-        let HookedBundle { governing, principal, args, lookup } = bundle;
-        require!(args.guards.len() == governing.guards.len(), RegistryError::WrongGuardAccounts);
+        let HookedBundle { governing, guards, principal, args, lookup } = bundle;
+        require!(args.guards.len() == guards.len(), RegistryError::WrongGuardAccounts);
 
-        let guards = governing
-            .guards
+        let guards = guards
             .iter()
             .zip(&args.guards)
             .map(|(target, entry)| HookedGuard::check(target, entry, lookup))
@@ -86,7 +86,7 @@ impl GuardHooks {
         let tracked = tracked(lookup.remaining, &principal, &counters);
         let claim = Claim::of(args, lookup, ClaimSubject { governing, principal: &principal, tracked: &tracked })?;
 
-        Ok(Self { guards, scope: governing.view, principal, tracked, claim })
+        Ok(Self { guards, scope: governing.view(), principal, tracked, claim })
     }
 
     /// The executor PDAs, which no built instruction may name.
