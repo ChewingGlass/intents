@@ -115,6 +115,12 @@ export function FollowedScope(props: { address: string }) {
       <Card.Description>
         The followed scope enforces these rules, limits and guards.
       </Card.Description>
+      {read.data.lock !== "frozen" && (
+        <Warning>
+          <Address value={read.data.authority} /> can change the followed scope. A change can stop
+          every action of this bunker, a withdrawal included.
+        </Warning>
+      )}
       <ScopeRules label="Followed scope rules" scope={read.data} />
       <ScopeGuards label="Followed scope guards" scope={read.data} />
     </>

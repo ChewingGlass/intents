@@ -429,6 +429,12 @@ function FollowFields(props: {
           onChange={(e) => change({ followedScope: e.target.value })}
         />
       )}
+      {draft.follows === "set" && (
+        <Warning>
+          The authority of a followed scope that is not frozen can change it. A change can stop
+          every action of this bunker, a withdrawal included.
+        </Warning>
+      )}
     </Field.Root>
   );
 }

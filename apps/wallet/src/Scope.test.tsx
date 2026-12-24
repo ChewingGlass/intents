@@ -105,4 +105,12 @@ describe("the scope page", () => {
     expect(await screen.findByText("org:followed.com")).toBeTruthy();
     expect(await screen.findByText("At most 5 SOL leaves in 60 seconds.")).toBeTruthy();
   });
+
+  it("warns that the authority of a followed scope can change it", async () => {
+    state.authority = VAULT;
+    state.follows = "Followed";
+    renderPage();
+
+    expect(await screen.findByText(/can change the followed scope/)).toBeTruthy();
+  });
 });

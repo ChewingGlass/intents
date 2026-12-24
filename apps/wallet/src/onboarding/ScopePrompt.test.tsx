@@ -68,4 +68,13 @@ describe("the scope prompt of a connected wallet", () => {
 
     expect(onChoose).toHaveBeenCalledWith({ kind: "existing", address: "ScopeAddress" });
   });
+
+  it("warns that the authority of an existing scope can change it", () => {
+    renderPrompt();
+    expect(screen.queryByText(/can stop every action/)).toBeNull();
+
+    pick("Existing scope");
+
+    expect(screen.getByText(/can stop every action/)).toBeTruthy();
+  });
 });

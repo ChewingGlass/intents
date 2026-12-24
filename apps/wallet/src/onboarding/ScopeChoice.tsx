@@ -8,6 +8,7 @@ import { useState } from "react";
 
 import type { NewWalletScope } from "@/devnet/scope-choice";
 import { DEFAULT_ENTRIES, entryRefusal } from "@/devnet/scope-entries";
+import { Warning } from "@/ScopeSettings";
 
 type Kind = NewWalletScope["kind"];
 
@@ -100,6 +101,12 @@ export function ScopeChoice(props: {
           placeholder="Scope address"
           onChange={(e) => props.onChange({ kind: "existing", address: e.target.value })}
         />
+      )}
+      {value.kind === "existing" && (
+        <Warning>
+          The authority of a scope that is not frozen can change it. A change can stop every action
+          of this bunker, a withdrawal included, and the bunker then has no way out.
+        </Warning>
       )}
     </Field.Root>
   );
