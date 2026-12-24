@@ -16,7 +16,7 @@ use anchor_lang::prelude::*;
 use intents_builder::account::{self, Loaded};
 use intents_builder::address::{from_spec, to_spec};
 use intents_builder::outputs;
-use intents_builder::{Build, Column, Flattened};
+use intents_builder::Build;
 use intents_engine::find_program_address;
 use pinocchio::account::AccountView;
 
@@ -88,17 +88,17 @@ fn read_proposals(build: &mut Build<'_>, multisig: &Loaded<Multisig>, clock: &Cl
 
     let outputs = ProposalsOutputs {
         first_index: first,
-        indexes: Column { rows: &open, item: |proposal| proposal.index },
-        statuses: Column { rows: &open, item: |proposal| proposal.status },
+        indexes: open.iter().map(|proposal| proposal.index).collect(),
+        statuses: open.iter().map(|proposal| proposal.status).collect(),
         approval_counts: vote_counts(&open, |proposal| &proposal.approved)?,
-        approvers: Flattened { rows: &open, items: |proposal| &proposal.approved },
-        transactions: Column { rows: &open, item: |proposal| proposal.transaction },
-        changes: Column { rows: &open, item: |proposal| proposal.change.as_str() },
+        approvers: open.iter().flat_map(|proposal| &proposal.approved).collect(),
+        transactions: open.iter().map(|proposal| proposal.transaction).collect(),
+        changes: open.iter().map(|proposal| proposal.change.as_str()).collect(),
         rejection_counts: vote_counts(&open, |proposal| &proposal.rejected)?,
-        rejecters: Flattened { rows: &open, items: |proposal| &proposal.rejected },
+        rejecters: open.iter().flat_map(|proposal| &proposal.rejected).collect(),
         cancellation_counts: vote_counts(&open, |proposal| &proposal.cancelled)?,
-        cancellers: Flattened { rows: &open, items: |proposal| &proposal.cancelled },
-        executable: Column { rows: &open, item: |proposal| proposal.executable },
+        cancellers: open.iter().flat_map(|proposal| &proposal.cancelled).collect(),
+        executable: open.iter().map(|proposal| proposal.executable).collect(),
     };
 
     Ok(build.outputs(&outputs)?)
@@ -108,22 +108,21 @@ outputs! {
     /// The outputs of `multisig.proposals`.
     struct ProposalsOutputs<'a> {
         first_index: u64,
-        indexes: Column<'a, Open, u64>,
-        statuses: Column<'a, Open, &'static str>,
+        indexes: Vec<u64>,
+        statuses: Vec<&'static str>,
         approval_counts: Vec<u16>,
-        approvers: Flattened<'a, Open, [u8; 32]>,
-        transactions: Column<'a, Open, Address>,
-        changes: Column<'a, Open, &'a str>,
+        approvers: Vec<&'a [u8; 32]>,
+        transactions: Vec<Address>,
+        changes: Vec<&'a str>,
         rejection_counts: Vec<u16>,
-        rejecters: Flattened<'a, Open, [u8; 32]>,
+        rejecters: Vec<&'a [u8; 32]>,
         cancellation_counts: Vec<u16>,
-        cancellers: Flattened<'a, Open, [u8; 32]>,
-        executable: Column<'a, Open, bool>,
+        cancellers: Vec<&'a [u8; 32]>,
+        executable: Vec<bool>,
     }
 }
 
 /// Each proposal's count of voters of one kind.
-#[inline(never)]
 fn vote_counts(open: &[Open], voters: fn(&Open) -> &[[u8; 32]]) -> core::result::Result<Vec<u16>, Refusal> {
     open.iter().map(|proposal| u16::try_from(voters(proposal).len()).map_err(|_| Refusal::BadAccount)).collect()
 }
