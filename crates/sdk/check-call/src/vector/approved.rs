@@ -18,8 +18,8 @@ use core::fmt;
 use intents_owner_schemes::SignatureLocation;
 use intents_planner::{Budget, Instruction, Transaction};
 use intents_spec::Address;
+use intents_vector_text::args::{ENVELOPE_LENGTH, ENVELOPE_START};
 
-use super::signed_text::{ENVELOPE_LENGTH, ENVELOPE_START};
 use super::VectorWallet;
 
 /// The message account of `Verify` before `bind_message` sets it.

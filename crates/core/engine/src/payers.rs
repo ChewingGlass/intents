@@ -12,7 +12,7 @@ use crate::ASSOCIATED_TOKEN_PROGRAM;
 
 pub const SYSTEM_PROGRAM: Address = Address([0; 32]);
 const CREATE_ACCOUNT: [u8; 4] = [0, 0, 0, 0];
-const TRANSFER: [u8; 4] = [2, 0, 0, 0];
+pub const TRANSFER: [u8; 4] = [2, 0, 0, 0];
 const CREATE_ACCOUNT_WITH_SEED: [u8; 4] = [3, 0, 0, 0];
 const ALLOCATE: [u8; 4] = [8, 0, 0, 0];
 const ALLOCATE_WITH_SEED: [u8; 4] = [9, 0, 0, 0];

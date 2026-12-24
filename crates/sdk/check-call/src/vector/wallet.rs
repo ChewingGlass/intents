@@ -8,19 +8,16 @@ use intents_spec::chain::cluster::Cluster;
 use intents_spec::registry::scope::{GuardTarget, GUARD_COUNTER_SEED};
 use intents_spec::{AccountRole, Address};
 use intents_vector_text::identity::{VectorIdentityTail, VECTOR_IDENTITY_TAIL_LEN};
-use intents_vector_text::vector::IDENTITY_OFFSET;
+use intents_vector_text::vector::{NonceAccount, StoredIdentity, VectorHeader, IDENTITY_OFFSET, VECTOR_SEED};
 
 pub const MAINNET_VECTOR: Address = Cluster::Mainnet.vector();
 const ED25519: Address =
     Address(SolanaAddress::from_str_const("3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM").to_bytes());
 const ML_DSA_44: Address =
     Address(SolanaAddress::from_str_const("AQyBAuaRS9XeuedCB4Eqj7ZJVij3sM58RFwow5boKUTa").to_bytes());
-const VECTOR_SEED: &[u8] = b"vector";
 /// What one `Initialize` appends at most, as the verifier returns it, and how far one instruction grows an account.
 const EXPAND_LEN: usize = 1_024;
 const MAX_ACCOUNT_GROWTH: usize = 10_240;
-/// A nonce account holds its nonce, its Vector account and the slot that created it.
-const NONCE_ACCOUNT_LEN: usize = 72;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct VectorPrograms {
@@ -194,28 +191,21 @@ impl<'a> VectorWallet<'a> {
             return Err("the account is not owned by Vector".into());
         }
 
-        let (header, identity) = data.split_first_chunk::<IDENTITY_OFFSET>().ok_or("short Vector account")?;
-        let nonce = read32(header, 0)?;
-        let seed = read32(header, 32)?;
-        let verifier = Address(read32(header, 64)?);
+        let unopened = "the Vector identity has not finished opening";
+        let header = VectorHeader::read_initialized(data).map_err(|_| unopened)?;
+        let verifier = Address(header.verifier.to_bytes());
         let scheme = programs.scheme(&verifier).ok_or("unsupported Vector verifier")?;
-        let key_len = scheme.key_len();
-        let bump = header.get(104).ok_or("missing Vector bump")?;
-        let system_bump = header.get(105).ok_or("missing system bump")?;
-        let stored_len = header.get(106..108).and_then(|bytes| bytes.try_into().ok()).map(u16::from_le_bytes);
-        let expected_len = key_len.checked_add(VECTOR_IDENTITY_TAIL_LEN).and_then(|n| u16::try_from(n).ok());
-        if nonce == [0; 32] || stored_len != expected_len {
-            return Err("the Vector identity has not finished opening".into());
-        }
+        let identity = StoredIdentity::read(data).ok_or("missing Vector identity")?;
+        let split = identity.key_and_tail.split_at_checked(scheme.key_len());
+        let (key, tail) = split.filter(|(_, tail)| tail.len() == VECTOR_IDENTITY_TAIL_LEN).ok_or(unopened)?;
+        let tail = VectorIdentityTail::parse(tail).map_err(crate::text)?;
 
-        if pda(&[VECTOR_SEED, &seed, &[*bump]], &programs.core)? != address {
+        if pda(&[VECTOR_SEED, &header.seed, &[header.bump]], &programs.core)? != address {
             return Err("the stored Vector seed does not derive this account".into());
         }
 
-        let system = pda(&[&address.0, &[*system_bump]], &programs.core)?;
-        let (key, tail) = identity.split_at_checked(key_len).ok_or("missing Vector identity")?;
-        let tail = tail.first_chunk::<VECTOR_IDENTITY_TAIL_LEN>().ok_or("missing wallet scope and index")?;
-        let tail = VectorIdentityTail::parse(tail).map_err(crate::text)?;
+        let system = pda(&[&address.0, &[header.system_bump]], &programs.core)?;
+        let nonce = header.nonce;
 
         Ok(Self { addresses: VectorAddresses { vector: address, system }, verifier, scheme, key, tail, nonce })
     }
@@ -253,20 +243,14 @@ impl VectorLane {
         data: &[u8],
         wallet: &Address,
     ) -> Result<Self, String> {
-        if owner != programs.core || data.len() != NONCE_ACCOUNT_LEN {
-            return Err("not a Vector nonce account".into());
-        }
-
-        if read32(data, 32)? != wallet.0 {
+        let account = NonceAccount::read(data).ok().filter(|_| owner == programs.core);
+        let account = account.ok_or("not a Vector nonce account")?;
+        if account.vector.to_bytes() != wallet.0 {
             return Err("the nonce account belongs to another Vector account".into());
         }
 
-        Ok(Self { address, nonce: read32(data, 0)? })
+        Ok(Self { address, nonce: account.nonce })
     }
-}
-
-fn read32(data: &[u8], at: usize) -> Result<[u8; 32], String> {
-    data.get(at..).and_then(|tail| tail.first_chunk().copied()).ok_or_else(|| "short Vector header".into())
 }
 
 fn pda(seeds: &[&[u8]], core: &Address) -> Result<Address, String> {

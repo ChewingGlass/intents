@@ -3,18 +3,18 @@
 
 use solana_address::Address as SolanaAddress;
 
+use intents_engine::payers::{SYSTEM_PROGRAM, TRANSFER};
 use intents_planner::{AccountMeta, Instruction};
 use intents_spec::wire::{PodU16, Zero2, Zero4};
 use intents_spec::{AccountRole, Address};
 use intents_vector_text::args::VerifyRequestV2;
+use intents_vector_text::passthrough::MAX_INNER_ACCOUNTS;
+use intents_vector_text::vector::{ADVANCE, PASSTHROUGH};
 
 use super::CallError;
 
 pub(crate) const SYSVAR: Address =
     Address(SolanaAddress::from_str_const("Sysvar1nstructions1111111111111111111111111").to_bytes());
-pub(crate) const TRANSFER: [u8; 4] = [2, 0, 0, 0];
-/// The most accounts that one call inside `Passthrough` takes (`MAX_INNER_ACCOUNTS` in Vector).
-const MAX_INNER_ACCOUNTS: u8 = 64;
 
 /// The bytes after the tag of `Verify`, up to the owner's signature, with an empty envelope.
 pub(crate) enum VerifyRequest<'a> {
@@ -53,7 +53,7 @@ pub(crate) fn advance(core: Address, vector: Address, lane: Option<Address>) -> 
     Instruction {
         program: core,
         accounts: [writable(vector)].into_iter().chain(lane.map(writable)).chain([read(SYSVAR)]).collect(),
-        data: [&[0][..], &u64::MAX.to_le_bytes()].concat(),
+        data: [&[ADVANCE][..], &u64::MAX.to_le_bytes()].concat(),
     }
 }
 
@@ -88,14 +88,14 @@ pub(crate) fn passthrough(
     Ok(Instruction {
         program: core,
         accounts: [read(SYSVAR), read(vector)].into_iter().chain(metas).collect(),
-        data: [&[1, 1, u8::from(vector != authority), count][..], &encoded.concat()].concat(),
+        data: [&[PASSTHROUGH, 1, u8::from(vector != authority), count][..], &encoded.concat()].concat(),
     })
 }
 
 /// A System transfer of `lamports` from `from`, which signs, to `to`.
 pub(crate) fn transfer(from: Address, to: AccountMeta, lamports: u64) -> Instruction {
     Instruction {
-        program: Address::default(),
+        program: SYSTEM_PROGRAM,
         accounts: vec![AccountMeta { address: from, role: AccountRole::WritableSigner }, to],
         data: [&TRANSFER[..], &lamports.to_le_bytes()].concat(),
     }

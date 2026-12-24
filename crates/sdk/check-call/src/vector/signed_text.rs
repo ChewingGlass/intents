@@ -12,20 +12,15 @@
 //! ```
 
 use core::fmt;
-use core::ops::Range;
 
 use intents_owner_schemes::offchain::{EnvelopeError, SignedForm};
 use intents_planner::json::base58;
 use intents_planner::Transaction;
 use intents_spec::Address;
+use intents_vector_text::args::{ENVELOPE_LENGTH, ENVELOPE_START};
 use serde_json::{json, Value};
 
 use super::{SignatureSlot, VectorTransaction};
-
-/// The `u16` envelope length in the head of `Verify` (`VerifyRequestV2`), and where the envelope
-/// starts, right after the head.
-pub(crate) const ENVELOPE_LENGTH: Range<usize> = 2..4;
-pub(crate) const ENVELOPE_START: usize = 8;
 
 /// Why the bytes that an owner signed cannot authorize a Vector text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

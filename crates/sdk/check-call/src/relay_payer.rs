@@ -2,14 +2,15 @@
 //! registry's tests read. A relayer's key pays the network fee and receives the relay fee. It never
 //! appears inside an intent's span.
 
+use intents_engine::payers::{SYSTEM_PROGRAM, TRANSFER};
 use intents_planner::{Budget, Instruction, Transaction};
 use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::{Address, EXECUTE, REGISTRY_PROGRAM};
 use intents_vector_text::args::VerifyRequestV2;
+use intents_vector_text::passthrough::{Passthrough, SigningMode};
+use intents_vector_text::vector::ADVANCE;
 
 use crate::vector::VectorPrograms;
-
-const SYSTEM_PROGRAM: Address = Address([0; 32]);
 
 /// The most compute units that a relayed Vector transaction may request. This is the runtime
 /// maximum. A relay pays no priority fee, so a high limit costs the relayer nothing.
@@ -66,7 +67,7 @@ pub fn vector_fee(transaction: &Transaction, programs: VectorPrograms, payer: &A
     if programs.scheme(&verify.program).is_none()
         || !verify.data.starts_with(&[0])
         || advance.program != programs.core
-        || !advance.data.starts_with(&[0])
+        || !advance.data.starts_with(&[ADVANCE])
         || passthrough.program != programs.core
     {
         return Err("wrong Vector relay programs");
@@ -103,7 +104,11 @@ impl Relayed<'_> {
         passthrough: &'p Instruction,
         vector: Address,
     ) -> Result<Vec<VectorRelayCall<'p>>, &'static str> {
-        let [1, 1, 1, count, bytes @ ..] = passthrough.data.as_slice() else { return Err("wrong Vector signing mode") };
+        let calls = Passthrough::try_from(passthrough.data.as_slice()).map_err(|_| "wrong Vector relay shape")?;
+        if calls.mode != SigningMode::System {
+            return Err("wrong Vector signing mode");
+        }
+
         let [_, signer, accounts @ ..] = passthrough.accounts.as_slice() else {
             return Err("missing Passthrough signer");
         };
@@ -111,10 +116,17 @@ impl Relayed<'_> {
             return Err("the Vector signer changed");
         }
 
-        let mut cursor = intents_spec::invocation::cursor::ByteCursor::new(bytes, "truncated Passthrough");
         let mut accounts = accounts;
-        let calls = (0..*count).map(|_| next_vector_call(&mut cursor, &mut accounts)).collect::<Result<Vec<_>, _>>()?;
-        if !cursor.rest().is_empty() || !accounts.is_empty() {
+        let calls = calls.calls().map(|call| {
+            let call = call.map_err(|_| "truncated Passthrough")?;
+            let (program, rest) = accounts.split_first().ok_or("missing Passthrough program")?;
+            let (called, rest) = rest.split_at_checked(call.accounts).ok_or("missing Passthrough accounts")?;
+            accounts = rest;
+
+            Ok(VectorRelayCall { program: program.address, accounts: called, data: call.data })
+        });
+        let calls = calls.collect::<Result<Vec<_>, &'static str>>()?;
+        if !accounts.is_empty() {
             return Err("wrong Vector relay shape");
         }
 
@@ -157,7 +169,7 @@ impl Relayed<'_> {
         }
 
         let [from, to] = fee.accounts else { return Err("wrong Vector relay fee accounts") };
-        let Some(remaining) = fee.data.strip_prefix(&crate::vector::TRANSFER) else {
+        let Some(remaining) = fee.data.strip_prefix(&TRANSFER) else {
             return Err("wrong Vector relay payment instruction");
         };
         if fee.program != SYSTEM_PROGRAM
@@ -177,20 +189,6 @@ struct VectorRelayCall<'a> {
     program: Address,
     accounts: &'a [intents_planner::AccountMeta],
     data: &'a [u8],
-}
-
-fn next_vector_call<'a>(
-    cursor: &mut intents_spec::invocation::cursor::ByteCursor<'a, &'static str>,
-    remaining: &mut &'a [intents_planner::AccountMeta],
-) -> Result<VectorRelayCall<'a>, &'static str> {
-    let count = usize::from(cursor.byte()?);
-    let len = usize::from(cursor.u16()?);
-    let data = cursor.take(len)?;
-    let (program, accounts) = remaining.split_first().ok_or("missing Passthrough program")?;
-    let (accounts, rest) = accounts.split_at_checked(count).ok_or("missing Passthrough accounts")?;
-    *remaining = rest;
-
-    Ok(VectorRelayCall { program: program.address, accounts, data })
 }
 
 #[cfg(test)]

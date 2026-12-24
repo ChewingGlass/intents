@@ -25,6 +25,13 @@ const _: () = assert!(core::mem::size_of::<VerifyRequestV2>() == 7);
 
 const HEAD_LEN: usize = size_of::<VerifyRequestV2>();
 
+/// The `u16` envelope length in the whole data of `Verify`, after Vector's tag, and where the
+/// envelope starts. A client writes the envelope there after the owner signs.
+#[cfg(not(target_os = "solana"))]
+pub const ENVELOPE_LENGTH: core::ops::Range<usize> = 2..4;
+#[cfg(not(target_os = "solana"))]
+pub const ENVELOPE_START: usize = 8;
+
 /// The lengths of the slices that follow the head, before the signature.
 struct SliceLengths {
     envelope: usize,
@@ -150,7 +157,9 @@ mod tests {
 
         assert_eq!(data.first(), Some(&0));
         assert_eq!(data.get(1..8).map(decode), Some(Ok(head)));
-        assert_eq!(data.get(8..11), Some(&[7; 3][..]));
+        assert_eq!(data.get(ENVELOPE_LENGTH), Some(&[3, 0][..]));
+        assert_eq!(data.get(ENVELOPE_START..11), Some(&[7; 3][..]));
+        assert_eq!(ENVELOPE_START, HEAD_LEN + 1);
     }
 
     #[test]

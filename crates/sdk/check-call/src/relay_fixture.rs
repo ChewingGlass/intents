@@ -1,15 +1,15 @@
 //! Relayed Vector transactions for unit tests, in the shapes that
 //! [`crate::relay_payer::vector_fee`] reads: an intent's `execute`, a direct op, and a relayed cancel.
 
+use intents_engine::payers::{SYSTEM_PROGRAM, TRANSFER};
 use intents_planner::{AccountMeta, Instruction, Transaction};
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::invocation::execute_args::{AccountSlot, ExecuteArgsView};
 use intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 
 use crate::relay_payer::RELAY_BUDGET;
-use crate::vector::{VectorPrograms, TRANSFER};
+use crate::vector::VectorPrograms;
 
-const SYSTEM_PROGRAM: Address = Address([0; 32]);
 const VECTOR: Address = Address([2; 32]);
 /// The tags of `Execute`, `Direct` and `RelayedCancel` in the head of `Verify` (`VerifyRequestV2`).
 const EXECUTE_HEAD: [u8; 7] = [1, 0, 0, 0, 0, 0, 0];
