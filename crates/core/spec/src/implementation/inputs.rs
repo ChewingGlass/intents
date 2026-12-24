@@ -12,7 +12,7 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::wire::region::Pool;
-use crate::wire::{ImplementationInputs, Index, ReadBindings};
+use crate::wire::{ImplementationInputs, Index, IndexSet, ReadBindings};
 #[cfg(not(target_os = "solana"))]
 use crate::{
     values::counts::{check_index, Counts},
@@ -94,15 +94,12 @@ impl<'a> Implementation<'a> {
             return Ok(());
         }
 
-        let printed = self.message()?.placeholders().fold(0u64, |printed, found| {
-            let Ok(Placeholder::ImplementationInput(input)) = found else { return printed };
-
-            printed | 1u64.checked_shl(u32::from(u8::from(input))).unwrap_or(0)
+        let printed = self.message()?.placeholders().filter_map(|found| match found {
+            Ok(Placeholder::ImplementationInput(input)) => Some(input),
+            Ok(Placeholder::Input(_) | Placeholder::Output(_)) | Err(_) => None,
         });
-        let count = u32::try_from(count).map_err(|_| SpecError::OutOfBounds)?;
-        let all = 1u64.checked_shl(count).map_or(u64::MAX, |bit| bit.saturating_sub(1));
 
-        match printed & all == all {
+        match IndexSet::of(printed)?.contains_all(IndexSet::all_below(count)?) {
             true => Ok(()),
             false => Err(SpecError::BadIndex),
         }

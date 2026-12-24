@@ -2,7 +2,7 @@
 //! holds every account that the recipe reads, and `instructions` builds.
 
 use intents_spec::builder::PAYER_RENT_PLACEHOLDER;
-use intents_spec::wire::{Accounts, Outputs as OutputTable};
+use intents_spec::wire::{Accounts, IndexSet, Inputs, Outputs as OutputTable};
 use intents_spec::{Address, Implementation, Index, InputSchema, Intent, Interface, RecipeKind};
 
 use crate::documents::{BoundDocuments, Checked, Documents};
@@ -107,17 +107,17 @@ impl<'a> Recipe<'a> {
         intent: &'a [u8],
         payers: Payers<'a>,
     ) -> Result<Self, EngineError> {
-        Self::parse_unmeasured(interface, implementation, intent, payers, 0)
+        Self::parse_unmeasured(interface, implementation, intent, payers, IndexSet::EMPTY)
     }
 
-    /// [`Recipe::parse_published`] before the earlier steps run. Each bit of `unmeasured` marks an
-    /// input that reads their outputs, and no check of `applies` reads its stated amount.
+    /// [`Recipe::parse_published`] before the earlier steps run. Each input in `unmeasured` reads
+    /// their outputs, and no check of `applies` reads its stated amount.
     pub fn parse_unmeasured(
         interface: &'a [u8],
         implementation: &'a [u8],
         intent: &'a [u8],
         payers: Payers<'a>,
-        unmeasured: u64,
+        unmeasured: IndexSet<Inputs>,
     ) -> Result<Self, EngineError> {
         Self::bind(
             Interface::parse_published(interface)?,

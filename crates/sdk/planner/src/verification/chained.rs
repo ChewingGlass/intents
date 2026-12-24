@@ -72,9 +72,10 @@ impl DecodedVerify<'_> {
         payers: Payers<'a>,
     ) -> Result<Recipe<'a>, VerifyError> {
         let references = self.chained_inputs();
+        let unmeasured = unmeasured_inputs(&references).map_err(PlanError::from)?;
         let recipe = match references.is_empty() {
             true => Recipe::parse(interface, implementation, whole, payers),
-            false => Recipe::parse_unmeasured(interface, implementation, whole, payers, unmeasured_inputs(&references)),
+            false => Recipe::parse_unmeasured(interface, implementation, whole, payers, unmeasured),
         };
         let mut recipe = recipe.map_err(PlanError::from)?;
         state_recipe_accounts(&mut recipe, self)?;

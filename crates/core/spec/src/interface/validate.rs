@@ -6,7 +6,8 @@ use super::entries::{Display, InputV1, LandedOutputV1, OutputV1};
 use super::view::{AmountUnit, Interface};
 use crate::values::counts::Counts;
 use crate::values::post_condition::check_post_condition;
-use crate::{BaseType, Placeholder, PostConditionV1, SpecError, Stater, ValueRef, ValueType};
+use crate::wire::IndexSet;
+use crate::{BaseType, Index, Placeholder, PostConditionV1, SpecError, Stater, ValueRef, ValueType};
 
 impl<'a> Interface<'a> {
     /// Reads an interface with the checks of `publish`, which skip what the client hints hold. A
@@ -125,15 +126,15 @@ impl<'a> Interface<'a> {
     /// A client can offer every input: the display names it, the client fills it, or it is an
     /// option.
     fn check_display_coverage(&self) -> Result<(), SpecError> {
-        let bit = |index: u8| 1u64.checked_shl(u32::from(index)).unwrap_or(0);
-        let shown = self.display()?.placeholders().fold(0, |shown, placeholder| match placeholder {
-            Ok(Placeholder::Input(index)) => shown | bit(u8::from(index)),
-            Ok(Placeholder::ImplementationInput(_) | Placeholder::Output(_)) | Err(_) => shown,
+        let shown = self.display()?.placeholders().filter_map(|placeholder| match placeholder {
+            Ok(Placeholder::Input(index)) => Some(index),
+            Ok(Placeholder::ImplementationInput(_) | Placeholder::Output(_)) | Err(_) => None,
         });
-        let sourced = self.input_sources()?.iter().fold(0, |sourced, entry| sourced | bit(entry.input.into()));
+        let sourced = self.input_sources()?.iter().map(|entry| entry.input);
+        let filled = IndexSet::of(shown.chain(sourced))?;
 
-        self.inputs()?.iter().zip(0u8..).try_for_each(|(input, index)| {
-            let covered = input.signer() || input.optional() || (shown | sourced) & bit(index) != 0;
+        self.inputs()?.iter().zip((0u8..).map(Index::new)).try_for_each(|(input, index)| {
+            let covered = input.signer() || input.optional() || filled.contains(index);
 
             match covered {
                 true => Ok(()),

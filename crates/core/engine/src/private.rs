@@ -4,19 +4,20 @@
 //! guarantee or a hint that reads one. The spender's wallet checks them against the spend it
 //! builds.
 
+use intents_spec::wire::{IndexSet, Inputs};
 use intents_spec::ValueRef;
 #[cfg(not(target_os = "solana"))]
-use intents_spec::{wire::Inputs, BaseType, Implementation, Index, Intent, Interface};
+use intents_spec::{BaseType, Implementation, Index, Intent, Interface};
 
 use crate::{EngineError, Recipe};
 
-pub(crate) fn is_private(value: ValueRef, private: u64) -> bool {
-    value.input().is_some_and(|input| private.checked_shr(u32::from(u8::from(input))).is_some_and(|bits| bits & 1 == 1))
+pub(crate) fn is_private(value: ValueRef, private: IndexSet<Inputs>) -> bool {
+    value.input().is_some_and(|input| private.contains(input))
 }
 
 impl Recipe<'_> {
-    /// One bit for each input that only the notes read.
-    pub fn private_inputs(&self) -> Result<u64, EngineError> {
+    /// The inputs that only the notes read.
+    pub fn private_inputs(&self) -> Result<IndexSet<Inputs>, EngineError> {
         Ok(self.implementation().private_inputs()?)
     }
 }
@@ -35,11 +36,10 @@ pub fn blank_private_inputs(
 /// input, so the document keeps its layout and still binds. A hidden input must be a fixed-size
 /// value or absent, because a length would stay onchain.
 #[cfg(not(target_os = "solana"))]
-fn blank_inputs(intent: &mut [u8], interface: &Interface<'_>, hidden: u64) -> Result<(), EngineError> {
+fn blank_inputs(intent: &mut [u8], interface: &Interface<'_>, hidden: IndexSet<Inputs>) -> Result<(), EngineError> {
     let inputs = interface.inputs()?;
-    let hidden_input = |index: Index<Inputs>| is_private(ValueRef::Input(index), hidden);
 
-    for (input, index) in inputs.iter().zip((0u8..).map(Index::new)).filter(|(_, index)| hidden_input(*index)) {
+    for (input, index) in inputs.iter().zip((0u8..).map(Index::new)).filter(|(_, index)| hidden.contains(*index)) {
         let range = Intent::parse(intent)?.input_range(index.into())?;
         let value = intent.get_mut(range).ok_or(EngineError::BadInput { input: index.into() })?;
         let absent = input.optional() && *value == [0];
@@ -91,7 +91,7 @@ mod tests {
 
         let interface = Interface::parse(&interface).unwrap();
         let implementation = Implementation::parse(&implementation).unwrap();
-        assert_eq!(implementation.private_inputs(), Ok(0b1100));
+        assert_eq!(implementation.private_inputs().map(|private| private.bits()), Ok(0b1100));
 
         let mut blanked = whole.clone();
         blank_private_inputs(&mut blanked, &interface, &implementation).unwrap();

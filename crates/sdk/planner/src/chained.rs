@@ -4,6 +4,8 @@
 use std::sync::OnceLock;
 
 use intents_spec::invocation::execute_args::ChainedInputV1;
+use intents_spec::wire::{IndexSet, Inputs};
+use intents_spec::SpecError;
 
 /// The intents of a request with each chained input at its estimate. A recipe borrows its intent,
 /// so the request owns the ones that the planner writes.
@@ -35,7 +37,7 @@ impl Estimates {
     }
 }
 
-/// Bit `i` marks input `i` as chained. An input past the last bit has none, as in the registry.
-pub fn unmeasured_inputs(chained: &[ChainedInputV1]) -> u64 {
-    chained.iter().fold(0, |mask, reference| mask | 1u64.checked_shl(u32::from(u8::from(reference.input))).unwrap_or(0))
+/// The chained inputs, as the registry finds them.
+pub fn unmeasured_inputs(chained: &[ChainedInputV1]) -> Result<IndexSet<Inputs>, SpecError> {
+    IndexSet::of(chained.iter().map(|reference| reference.input))
 }

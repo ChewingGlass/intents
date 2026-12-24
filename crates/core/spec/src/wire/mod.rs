@@ -10,6 +10,7 @@ mod descriptor;
 pub(crate) mod document;
 mod entry;
 mod flags;
+mod index_set;
 pub(crate) mod name;
 pub(crate) mod pod;
 #[cfg(kani)]
@@ -37,6 +38,7 @@ pub use descriptor::describe;
 pub use descriptor::{FieldLayout, Form};
 pub use entry::{Entry, EntryField};
 pub(crate) use flags::wire_flags;
+pub use index_set::IndexSet;
 pub use refs::{Index, Range, RangeV1, Reserved, Table, TableOf, TableRefV1, Text, TextRefV1};
 pub use tables::*;
 pub(crate) use writer::Writer;

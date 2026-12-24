@@ -144,7 +144,7 @@ pub(super) fn full_intent<C: Chain>(
 
     let private_inputs = implementation.private_inputs().map_err(PlanError::from)?;
 
-    if private_inputs == 0 {
+    if private_inputs.is_empty() {
         return Ok(Some(verify.intent.to_vec()));
     }
 

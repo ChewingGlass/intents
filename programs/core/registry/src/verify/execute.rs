@@ -252,7 +252,7 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
     let principal = bundle.principal.iter().map(|principal| spec_address(principal.signer.address()));
     let wallets: Vec<SpecAddress> = principal.chain([payers.fee, payers.rent]).collect();
     check_new_accounts(&signers, &wallets, |address| lookup.view(address))?;
-    let scoped = ScopedStep { recipe: &recipe, signers: &signers, chained: ChainedMask::of(step) };
+    let scoped = ScopedStep { recipe: &recipe, signers: &signers, chained: ChainedMask::of(step)? };
     bundle.check_scopes(&scoped, lookup)?;
     links.chained_inputs.check_sinks(&recipe, step.outputs)?;
 

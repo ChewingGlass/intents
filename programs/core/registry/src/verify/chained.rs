@@ -17,7 +17,7 @@ use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_guards::{GuardedAccount, HoldingBefore};
 use intents_render::{printable, ChainedText};
-use intents_spec::wire::{Inputs, LandedOutputs};
+use intents_spec::wire::{IndexSet, Inputs, LandedOutputs};
 use intents_spec::{Address as SpecAddress, BaseType, Holding, Index, Intent, RecipeKind, ValueType};
 
 use crate::error::RegistryError;
@@ -38,19 +38,17 @@ impl StepOutput {
     }
 }
 
-/// A bit for each input of a step that reads a landed output. An input past the last bit has
-/// none: a scope refuses a limit on it, and a check of `applies` reads its stated zero.
+/// The inputs of a step that read a landed output.
 #[derive(Clone, Copy)]
-pub struct ChainedMask(pub(super) u64);
+pub struct ChainedMask(pub(super) IndexSet<Inputs>);
 
 impl ChainedMask {
-    pub const NONE: Self = Self(0);
+    pub const NONE: Self = Self(IndexSet::EMPTY);
 
-    pub fn of(step: &StepArgs<'_>) -> Self {
-        let references = step.chained.into_iter().flatten();
-        let bits = references.map(|reference| 1u64.checked_shl(u32::from(u8::from(reference.input()))).unwrap_or(0));
+    pub fn of(step: &StepArgs<'_>) -> Result<Self> {
+        let inputs = step.chained.into_iter().flatten().map(|reference| reference.input());
 
-        Self(bits.fold(0, |mask, bit| mask | bit))
+        Ok(Self(IndexSet::of(inputs).map_err(|_| RegistryError::ChainInputInvalid)?))
     }
 }
 

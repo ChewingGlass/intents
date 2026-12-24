@@ -11,7 +11,7 @@ use super::entries::{RecipeKind, SegmentV1};
 use super::segment::Segment;
 use super::view::Implementation;
 use crate::wire::code::wire_code;
-use crate::wire::Checked;
+use crate::wire::{Checked, IndexSet, Inputs};
 use crate::{SpecError, ValueRef};
 
 wire_code! {
@@ -71,57 +71,57 @@ impl Implementation<'_> {
     }
 }
 
-/// The inputs of a shielded recipe that only its notes read, one bit for each input index. A
-/// note's asset and amount are hidden by the pool, so they never go onchain: `execute` gets
-/// the intent with them blanked. An input that a deposit, a withdrawal, or an account reads is
-/// public anyway, and stays.
+/// The inputs of a shielded recipe that only its notes read. A note's asset and amount are hidden by
+/// the pool, so they never go onchain: `execute` gets the intent with them blanked. An input that a
+/// deposit, a withdrawal, or an account reads is public anyway, and stays.
 impl Implementation<'_> {
-    pub fn private_inputs(&self) -> Result<u64, SpecError> {
+    pub fn private_inputs(&self) -> Result<IndexSet<Inputs>, SpecError> {
         if self.shielded()?.is_none() {
-            return Ok(0);
+            return Ok(IndexSet::EMPTY);
         }
 
-        let mut noted = 0u64;
-        let mut public = 0u64;
+        let mut noted = IndexSet::EMPTY;
+        let mut public = IndexSet::EMPTY;
 
         for (index, instruction) in self.instructions()?.iter().enumerate() {
             let read = inputs_of(self.instruction_segments(instruction)?)?;
 
             match self.shielded_entry(index)? {
-                Some(ShieldedEntry::Note) => noted |= read,
-                _ => public |= read,
+                Some(ShieldedEntry::Note) => noted = noted.union(read),
+                _ => public = public.union(read),
             }
         }
 
         for account in self.accounts()? {
-            public |= match account.address()? {
-                AddressSource::Value { value, .. } => bit(value)?,
-                AddressSource::Static { .. } | AddressSource::AccountBytes { .. } => 0,
-                AddressSource::Pda { program, seeds, .. } => bit(program)? | inputs_of(self.seeds_in(seeds)?)?,
-                AddressSource::Ata { owner, mint, token_program } => bit(owner)? | bit(mint)? | bit(token_program)?,
+            let read = match account.address()? {
+                AddressSource::Value { value, .. } => with(IndexSet::EMPTY, value)?,
+                AddressSource::Static { .. } | AddressSource::AccountBytes { .. } => IndexSet::EMPTY,
+                AddressSource::Pda { program, seeds, .. } => with(inputs_of(self.seeds_in(seeds)?)?, program)?,
+                AddressSource::Ata { owner, mint, token_program } => {
+                    [owner, mint, token_program].into_iter().try_fold(IndexSet::EMPTY, with)?
+                }
             };
+
+            public = public.union(read);
         }
 
-        Ok(noted & !public)
+        Ok(noted.difference(public))
     }
 }
 
-fn inputs_of(segments: &[SegmentV1]) -> Result<u64, SpecError> {
-    segments.iter().try_fold(0u64, |read, segment| {
-        Ok(read
-            | match segment.decode()? {
-                Segment::Reference { value, .. } => bit(value)?,
-                Segment::Literal { .. } | Segment::AccountBytes { .. } => 0,
-            })
+fn inputs_of(segments: &[SegmentV1]) -> Result<IndexSet<Inputs>, SpecError> {
+    segments.iter().try_fold(IndexSet::EMPTY, |read, segment| match segment.decode()? {
+        Segment::Reference { value, .. } => with(read, value),
+        Segment::Literal { .. } | Segment::AccountBytes { .. } => Ok(read),
     })
 }
 
-/// The input's bit. An interface with more than 64 inputs has no private input to track, so it
-/// fails rather than read as public.
-fn bit(value: ValueRef) -> Result<u64, SpecError> {
+/// `read` with the interface input that `value` names. An interface with more than 64 inputs has
+/// no private input to track, so it fails rather than read as public.
+fn with(read: IndexSet<Inputs>, value: ValueRef) -> Result<IndexSet<Inputs>, SpecError> {
     match value.input() {
-        Some(input) => 1u64.checked_shl(u32::from(u8::from(input))).ok_or(SpecError::BadIndex),
-        None => Ok(0),
+        Some(input) => read.with(input),
+        None => Ok(read),
     }
 }
 

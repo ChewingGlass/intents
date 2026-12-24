@@ -31,7 +31,7 @@ impl<'a> SegmentPlanner<'a> {
         let IntentDocuments { interface, implementation, intent, chained, .. } = documents;
         let recipe = match chained.is_empty() {
             true => Recipe::parse(interface, implementation, intent, payers)?,
-            false => Recipe::parse_unmeasured(interface, implementation, intent, payers, unmeasured_inputs(chained))?,
+            false => Recipe::parse_unmeasured(interface, implementation, intent, payers, unmeasured_inputs(chained)?)?,
         };
 
         if recipe.interface().is_read() {

@@ -114,7 +114,7 @@ impl RenderedBundle<'_> {
         let passed = self.lookup.step_accounts(step.accounts)?;
         let loaded = LoadedStep::load(&passed, step)?;
         let payers = PayerAddresses::of(self.lookup.fee_payer().address(), self.lookup.rent_payer().address());
-        let unmeasured = ChainedMask::of(step);
+        let unmeasured = ChainedMask::of(step)?;
         let ApprovedRecipe { mut recipe, .. } = loaded.recipe(step, payers.borrow(), Runs::Execute, unmeasured)?;
 
         resolve(&mut recipe, &PassedAccounts::borrow(loaded.chain)?)?;

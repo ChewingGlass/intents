@@ -10,7 +10,7 @@ use intents_engine::Recipe;
 use intents_spec::invocation::cursor::ByteCursor;
 use intents_spec::registry::scope::{own_scope_seeds, Enforcement, GuardTarget, ScopeEntry, ScopeLimit, ScopeOp};
 use intents_spec::registry::scope_rule::candidate_keys;
-use intents_spec::wire::Checked;
+use intents_spec::wire::{Checked, IndexSet, Inputs};
 use intents_spec::{Address as SpecAddress, InputV1, MessageAge};
 
 use crate::error::RegistryError;
@@ -94,7 +94,7 @@ pub fn check(scope: Option<&ScopeAccount>, recipe: &Recipe<'_>, chained: Chained
     let Some(scope) = scope else { return Ok(()) };
     let implementation = recipe.implementation();
     let private = recipe.private_inputs().map_err(|_| RegistryError::OutOfScope)?;
-    let unknown = private | chained.0;
+    let unknown = private.union(chained.0);
 
     for key in candidate_keys::<ProgramHasher>(implementation.id(), recipe.interface().id()) {
         let start = scope.as_slice().partition_point(|entry| entry.key < key);
@@ -111,7 +111,7 @@ pub fn check(scope: Option<&ScopeAccount>, recipe: &Recipe<'_>, chained: Chained
 
 /// Each input name is hashed once, and each limit is checked against the input that it names. A
 /// limit that names no input fails the entry.
-fn matches(entry: &ScopeEntry, recipe: &Recipe<'_>, unknown: u64) -> Result<bool> {
+fn matches(entry: &ScopeEntry, recipe: &Recipe<'_>, unknown: IndexSet<Inputs>) -> Result<bool> {
     let limits = entry.limits().map_err(|_| RegistryError::InvalidScope)?;
     if limits.is_empty() {
         return Ok(true);
@@ -146,14 +146,13 @@ fn holds_limit(
     found: FoundInput<'_>,
     limit: &ScopeLimit,
     limits: &[ScopeLimit],
-    unknown: u64,
+    unknown: IndexSet<Inputs>,
 ) -> Result<bool> {
-    let Some(bit) = 1u64.checked_shl(u32::from(found.index)) else { return Ok(false) };
-    if unknown & bit != 0 {
+    let input = intents_spec::Index::<Inputs>::new(found.index);
+    if unknown.contains(input) {
         return Ok(false);
     }
 
-    let input = intents_spec::Index::<intents_spec::wire::Inputs>::new(found.index);
     let held = recipe.intent().input(input.into()).map_err(|_| RegistryError::InvalidScopeLimit)?;
     let Some(held) = found.input.present(held) else { return Ok(false) };
     let kind = found.input.value_type().map_err(|_| RegistryError::InvalidScopeLimit)?;

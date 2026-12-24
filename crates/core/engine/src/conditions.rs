@@ -3,7 +3,7 @@
 //! authority of a signer input's accounts changes. The planner checks them in simulation, and the
 //! registry's guards check them onchain, so both read them from here.
 
-use intents_spec::wire::Inputs;
+use intents_spec::wire::{IndexSet, Inputs};
 use intents_spec::PostConditionV1;
 use intents_spec::{Address, Check, Index, InputSource, ValueRef};
 
@@ -210,8 +210,8 @@ fn to_address(bytes: &[u8]) -> Result<Address, EngineError> {
 }
 
 /// Whether a postcondition reads an input that `private` marks.
-fn reads_private(check: &PostConditionV1, private: u64) -> bool {
-    if private == 0 {
+fn reads_private(check: &PostConditionV1, private: IndexSet<Inputs>) -> bool {
+    if private.is_empty() {
         return false;
     }
 

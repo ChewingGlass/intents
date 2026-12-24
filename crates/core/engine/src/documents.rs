@@ -1,4 +1,6 @@
-use intents_spec::wire::{AppliesChecks, ImplementationAddresses, IntentInputs};
+use intents_spec::wire::{
+    AppliesChecks, ImplementationAddresses, ImplementationInputs, IndexSet, Inputs, IntentInputs,
+};
 use intents_spec::{
     AddressSource, Applies, Implementation, Index, InputRef, InputSchema, Intent, Interface, RecipeKind, Segment,
     ValueRef,
@@ -13,10 +15,10 @@ use crate::{EngineError, Payers};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Checked {
     All,
-    /// The registry's intent has its private inputs blanked, so no check of `applies` reads one. Each
-    /// bit of `unmeasured` marks an input whose amount an earlier step has yet to give.
+    /// The registry's intent has its private inputs blanked, so no check of `applies` reads one. An
+    /// earlier step has yet to give the amount of each input in `unmeasured`.
     Public {
-        unmeasured: u64,
+        unmeasured: IndexSet<Inputs>,
     },
     /// The amounts are placeholders, as when a client finds the mint of an amount before it knows
     /// its decimals, so no `atLeast` runs.
@@ -77,8 +79,8 @@ impl<'a> Documents<'a> {
         documents.check_inputs()?;
 
         let unknown = match checked {
-            Checked::Public { unmeasured } => implementation.private_inputs()? | unmeasured,
-            Checked::All | Checked::Unbounded => 0,
+            Checked::Public { unmeasured } => implementation.private_inputs()?.union(unmeasured),
+            Checked::All | Checked::Unbounded => IndexSet::EMPTY,
         };
         let skips = |applies: Applies| {
             reads_unknown(applies, unknown)
@@ -278,13 +280,13 @@ impl<'a> Documents<'a> {
 
         for account in self.implementation.accounts()? {
             match account.address()? {
-                AddressSource::Value { value, .. } => used.add(value),
+                AddressSource::Value { value, .. } => used.add(value)?,
                 AddressSource::Pda { program, seeds, .. } => {
-                    used.add(program);
+                    used.add(program)?;
                     self.implementation.seeds_in(seeds)?.iter().try_for_each(|seed| used.add_segment(seed))?;
                 }
                 AddressSource::Ata { owner, mint, token_program } => {
-                    [owner, mint, token_program].into_iter().for_each(|value| used.add(value))
+                    [owner, mint, token_program].into_iter().try_for_each(|value| used.add(value))?
                 }
                 AddressSource::Static { .. } | AddressSource::AccountBytes { .. } => {}
             }
@@ -301,7 +303,7 @@ impl<'a> Documents<'a> {
         #[cfg(not(target_os = "solana"))]
         for node in self.implementation.compute_nodes()? {
             if let intents_spec::ComputeNode::Value { value, .. } = node.node()? {
-                used.add(value);
+                used.add(value)?;
             }
         }
 
@@ -313,46 +315,43 @@ impl<'a> Documents<'a> {
 /// each table within 64 inputs.
 #[derive(Clone, Copy, Default)]
 struct InputSet {
-    interface: u64,
-    implementation: u64,
+    interface: IndexSet<Inputs>,
+    implementation: IndexSet<ImplementationInputs>,
 }
 
 impl InputSet {
     /// A remote endpoint receives every input.
-    const ALL: Self = Self { interface: u64::MAX, implementation: u64::MAX };
+    const ALL: Self = Self { interface: IndexSet::ALL, implementation: IndexSet::ALL };
 
-    fn bit(index: u8) -> u64 {
-        1u64.checked_shl(u32::from(index)).unwrap_or(0)
-    }
-
-    fn add(&mut self, value: ValueRef) {
+    fn add(&mut self, value: ValueRef) -> Result<(), EngineError> {
         match value.input_ref() {
-            Some(InputRef::Interface(input)) => self.interface |= Self::bit(input.into()),
-            Some(InputRef::Implementation(input)) => self.implementation |= Self::bit(input.into()),
+            Some(InputRef::Interface(input)) => self.interface = self.interface.with(input)?,
+            Some(InputRef::Implementation(input)) => self.implementation = self.implementation.with(input)?,
             None => {}
-        }
-    }
-
-    fn add_segment(&mut self, segment: &SegmentV1) -> Result<(), EngineError> {
-        if let Segment::Reference { value, .. } = segment.decode()? {
-            self.add(value);
         }
 
         Ok(())
     }
 
+    fn add_segment(&mut self, segment: &SegmentV1) -> Result<(), EngineError> {
+        match segment.decode()? {
+            Segment::Reference { value, .. } => self.add(value),
+            Segment::Literal { .. } | Segment::AccountBytes { .. } => Ok(()),
+        }
+    }
+
     fn contains(self, value: ValueRef) -> bool {
         match value.input_ref() {
-            Some(InputRef::Interface(input)) => self.interface & Self::bit(input.into()) != 0,
-            Some(InputRef::Implementation(input)) => self.implementation & Self::bit(input.into()) != 0,
+            Some(InputRef::Interface(input)) => self.interface.contains(input),
+            Some(InputRef::Implementation(input)) => self.implementation.contains(input),
             None => false,
         }
     }
 }
 
 /// Whether the check reads an input that `unknown` marks.
-fn reads_unknown(applies: Applies, unknown: u64) -> bool {
-    unknown != 0 && crate::private::is_private(applies.subject(), unknown)
+fn reads_unknown(applies: Applies, unknown: IndexSet<Inputs>) -> bool {
+    !unknown.is_empty() && crate::private::is_private(applies.subject(), unknown)
 }
 
 #[cfg(test)]

@@ -135,7 +135,7 @@ impl RequestedIntent {
     pub(crate) fn signer_inputs(&self, input: &Input, payers: Payers<'_>) -> Result<Vec<PresentSigner>, String> {
         let versions = VersionAddresses::for_intent(&Intent::parse(&self.bytes).map_err(error)?)?;
         let documents = versions.documents(input)?;
-        let unmeasured = unmeasured_inputs(&self.chained);
+        let unmeasured = unmeasured_inputs(&self.chained).map_err(error)?;
         let recipe =
             Recipe::parse_unmeasured(documents.interface, documents.implementation, &self.bytes, payers, unmeasured)
                 .map_err(error)?;
