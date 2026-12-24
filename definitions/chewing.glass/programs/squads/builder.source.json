@@ -4,5 +4,5 @@
   "fetch": {
     "build": "programs/builders/squads-builder"
   },
-  "sha256": "bd456da3869d47284a4916e501b20022ac24562662e34525d90be82680a04595"
+  "sha256": "33771b75931e64744ab2d4137e8788742ed3957af682d2afab5653f52033e3d3"
 }
