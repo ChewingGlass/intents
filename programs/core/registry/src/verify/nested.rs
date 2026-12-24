@@ -86,7 +86,7 @@ impl<'a> NestedCall<'a> {
 
         match rules {
             NestedRules::Executed => Ok(()),
-            NestedRules::Rendered(scope) => scope::check(Some(scope), &recipe, ChainedMask::NONE),
+            NestedRules::Rendered(scope) => scope::check(scope, &recipe, ChainedMask::NONE),
         }
     }
 

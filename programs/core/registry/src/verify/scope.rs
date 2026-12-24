@@ -52,7 +52,7 @@ impl Governing {
 
     /// Fails unless the scope allows the recipe with its limits.
     pub fn allows(&self, recipe: &Recipe<'_>, chained: ChainedMask) -> Result<()> {
-        check(Some(&self.load()?), recipe, chained)
+        check(&self.load()?, recipe, chained)
     }
 }
 
@@ -90,8 +90,7 @@ fn own_scope(
 
 /// Fails unless the scope allows the recipe. No limit holds on a private input, because the bundle
 /// hides its value, or on a chained input, because the text is signed before its amount is known.
-pub fn check(scope: Option<&ScopeAccount>, recipe: &Recipe<'_>, chained: ChainedMask) -> Result<()> {
-    let Some(scope) = scope else { return Ok(()) };
+pub fn check(scope: &ScopeAccount, recipe: &Recipe<'_>, chained: ChainedMask) -> Result<()> {
     let implementation = recipe.implementation();
     let private = recipe.private_inputs().map_err(|_| RegistryError::OutOfScope)?;
     let unknown = private.union(chained.0);

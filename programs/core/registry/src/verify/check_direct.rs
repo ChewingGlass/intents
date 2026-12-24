@@ -160,7 +160,7 @@ impl DirectOp<'_> {
 
         let signers = present_signers(&recipe)?;
         check_signer_inputs(&signers, &[self.principal, self.authority], |address| find(self.passed, address))?;
-        scope::check(Some(self.scope), &recipe, ChainedMask::NONE)?;
+        scope::check(self.scope, &recipe, ChainedMask::NONE)?;
 
         let signer_inputs = signer_addresses(&signers);
         let source = BuildSource {

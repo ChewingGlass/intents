@@ -119,7 +119,7 @@ impl RenderedBundle<'_> {
 
         resolve(&mut recipe, &PassedAccounts::borrow(loaded.chain)?)?;
         check_signer_inputs(&present_signers(&recipe)?, &[*self.principal], |address| self.lookup.view(address))?;
-        scope::check(Some(self.scope), &recipe, unmeasured)?;
+        scope::check(self.scope, &recipe, unmeasured)?;
         chained_inputs.check_sinks(&recipe, step.outputs)?;
 
         let read_outputs = landed.read_outputs(position).into_iter();
