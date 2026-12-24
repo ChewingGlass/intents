@@ -213,7 +213,7 @@ async function signCommand(page: Page, text: string): Promise<void> {
 interface CreatedWallet {
   wallet: string;
   systemWallet: string;
-  messageBytes: string;
+  messages: string[];
 }
 
 /// Lands the text that opens the bunker as `VAULT_LABEL`, through the relay. The wallet writes this
@@ -258,12 +258,12 @@ export async function seedTestKey(context: BrowserContext, env: SeedEnvironment)
   await page.getByRole("menuitem", { name: "Try it without a wallet" }).click();
   const owner = await testKeyAddress(page);
 
-  const created = await postJson<CreatedWallet>(`${env.service}/v1/vector-wallets`, {
+  const created = await postJson<CreatedWallet>(`${env.service}/v1/vector-wallets/create`, {
     owner,
     payer: payer.address,
     index: 0,
   });
-  await land(env.rpc, payer, fromBase64(created.messageBytes));
+  for (const message of created.messages) await land(env.rpc, payer, fromBase64(message));
 
   const funding = v1Message(
     payer.address,

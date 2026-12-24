@@ -8,6 +8,7 @@
   },
   "exports": {
     "./service": "./src/service.ts",
+    "./service-types": "./src/service-types.ts",
     "./vector-wallets": "./src/vector-wallets.ts",
     "./vector-routes": "./src/vector-routes.ts",
     "./browser-wallet": "./src/browser-wallet.ts",

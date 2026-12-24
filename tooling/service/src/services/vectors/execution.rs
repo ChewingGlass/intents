@@ -2,8 +2,8 @@ use std::num::NonZeroU64;
 use std::time::Instant;
 
 use base64::Engine as _;
-use serde::Deserialize;
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use intents_chain::{Freshness, RecentBlockhash};
 use intents_check_call::relay_payer::RELAY_BUDGET;
@@ -89,7 +89,22 @@ pub(crate) struct Submit {
     envelope: Option<String>,
 }
 
-pub(crate) async fn create(service: &Service, request: Create) -> Result<Value, ServiceError> {
+/// The messages that open the wallet, which the payer signs and sends in order, each after the one
+/// before lands. An Ed25519 create is one message.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Created {
+    wallet: String,
+    system_wallet: String,
+    last_valid_block_height: u64,
+    index: u16,
+    /// The wallet's own scope.
+    scope: String,
+    messages: Vec<String>,
+}
+
+pub(crate) async fn create(service: &Service, request: Create) -> Result<Created, ServiceError> {
     let key = request.scheme.parse_key(&request.owner)?;
     let WireAddress(payer) = request.payer;
     let programs = VectorPrograms::for_cluster(service.cluster);
@@ -127,17 +142,14 @@ pub(crate) async fn create(service: &Service, request: Create) -> Result<Value, 
             compile(payer, instructions, &recent, distinct)
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let answer = json!({
-        "wallet": base58(&wallet.vector),
-        "systemWallet": base58(&wallet.system),
-        "lastValidBlockHeight": recent.last_valid_block_height,
-        "index": tail.index,
-        "scope": base58(&scope_address),
-    });
 
-    Ok(match (request.scheme, messages.as_slice()) {
-        (Scheme::Ed25519, [only]) => with_field(answer, "messageBytes", json!(only)),
-        _ => with_field(answer, "messages", json!(messages)),
+    Ok(Created {
+        wallet: base58(&wallet.vector),
+        system_wallet: base58(&wallet.system),
+        last_valid_block_height: recent.last_valid_block_height,
+        index: tail.index,
+        scope: base58(&scope_address),
+        messages,
     })
 }
 
@@ -162,7 +174,39 @@ pub(super) fn compile(
     Ok(base64(message.bytes()))
 }
 
-pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value, ServiceError> {
+/// The text that the owner signs, and the unsigned v1 transaction in base64, with a zero blockhash,
+/// that the wallet reviews it against. `chained` and `landedMints` hold one list for each intent.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Prepared {
+    display: String,
+    guarantees: Vec<String>,
+    #[cfg_attr(test, ts(type = "{ name: string; kind: string; value: string }[]"))]
+    kept_outputs: Vec<Value>,
+    #[cfg_attr(
+        test,
+        ts(
+            type = "{ input: string; from: { intent: number; output: string }; estimate: { amount: string; mint: string } }[][]"
+        )
+    )]
+    chained: Vec<Value>,
+    #[cfg_attr(test, ts(type = "{ output: string; mint: string }[][]"))]
+    landed_mints: Vec<Value>,
+    preview: String,
+    text: String,
+    message: String,
+    scheme: Scheme,
+    /// The owner's public key in the encoding of its scheme.
+    signer: String,
+    wallet: String,
+    system_wallet: String,
+    /// What the transaction also runs without the owner's signature, such as the registration with
+    /// each guard of a followed scope.
+    also_runs: Vec<String>,
+}
+
+pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepared, ServiceError> {
     let WireAddress(vector) = request.wallet;
     let programs = VectorPrograms::for_cluster(service.cluster);
     let account = find_account(service, &vector).await?.ok_or_else(not_open)?;
@@ -236,35 +280,26 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     let unsigned =
         WireMessage::compile(&call.transaction, intents_client::Blockhash::default(), MessageVersion::V1, &[])?;
     let shown: Vec<Value> = planned.intents.iter().map(intents_client::json::intent_json).collect();
-    let list = |name: &str| {
-        Value::Array(
-            shown.iter().filter_map(|intent| intent.get(name)).filter_map(Value::as_array).flatten().cloned().collect(),
-        )
-    };
-    let display = shown
-        .iter()
-        .filter_map(|intent| intent.get("display"))
-        .filter_map(Value::as_str)
-        .collect::<Vec<_>>()
-        .join("; ");
-    let answer = json!({
-        "display": display,
-        "guarantees": list("guarantees"),
-        "keptOutputs": list("keptOutputs"),
-        "chained": shown.iter().filter_map(|intent| intent.get("chained")).collect::<Vec<_>>(),
-        "landedMints": shown.iter().filter_map(|intent| intent.get("landedMints")).collect::<Vec<_>>(),
-        "preview": preview,
-        "text": call.text.signed,
-        "message": base64(unsigned.bytes()),
-        "scheme": scheme,
-        "signer": scheme.key_text(&call.key),
-        "wallet": base58(&vector),
-        "systemWallet": base58(&wallet.addresses.system),
-        "alsoRuns": match preamble.is_empty() {
+    let field = |name: &str| shown.iter().filter_map(|intent| intent.get(name)).cloned().collect::<Vec<_>>();
+    let list = |name: &str| field(name).iter().filter_map(Value::as_array).flatten().cloned().collect::<Vec<_>>();
+    let answer = Prepared {
+        display: field("display").iter().filter_map(Value::as_str).collect::<Vec<_>>().join("; "),
+        guarantees: list("guarantees").iter().filter_map(Value::as_str).map(str::to_owned).collect(),
+        kept_outputs: list("keptOutputs"),
+        chained: field("chained"),
+        landed_mints: field("landedMints"),
+        preview: preview.clone(),
+        text: call.text.signed.clone(),
+        message: base64(unsigned.bytes()),
+        scheme,
+        signer: scheme.key_text(&call.key),
+        wallet: base58(&vector),
+        system_wallet: base58(&wallet.addresses.system),
+        also_runs: match preamble.is_empty() {
             true => Vec::new(),
-            false => vec!["Registers the wallet with each guard of the followed scope."],
+            false => vec!["Registers the wallet with each guard of the followed scope.".to_owned()],
         },
-    });
+    };
     let pending = Pending {
         call,
         relay: request.relay,
@@ -321,7 +356,45 @@ fn runs_direct(plan: &Plan) -> bool {
     plan.intents.iter().any(|intent| intent.direct.is_some())
 }
 
-pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, ServiceError> {
+/// What a submit answers. A relayed text with no new key and an inline signature lands at once. Any
+/// other text answers `messageBytes`, which the fee payer signs and sends.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum Submitted {
+    Landed {
+        signature: String,
+    },
+    Sign {
+        #[serde(flatten)]
+        message: SubmittedMessageBytes,
+    },
+    /// An ML-DSA-44 signature that does not fit inline goes in a buffer. The fill messages land
+    /// before `messageBytes`, and the close message lands after it.
+    #[serde(rename_all = "camelCase")]
+    #[cfg_attr(test, ts(optional_fields))]
+    Buffered {
+        #[serde(flatten)]
+        message: SubmittedMessageBytes,
+        signature_buffer_messages: Vec<String>,
+        close_message_bytes: String,
+        /// The writer of the buffer of a relayed text, which the relay request names again.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        signature_writer: Option<String>,
+    },
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SubmittedMessageBytes {
+    message_bytes: String,
+    last_valid_block_height: u64,
+    /// The keys of new accounts that sign beside the fee payer, after the page approves the message.
+    co_signers: Vec<String>,
+}
+
+pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Submitted, ServiceError> {
     let pending = service.vector_wallets.load(&request.preview)?;
     let programs = VectorPrograms::for_cluster(service.cluster);
     let scheme =
@@ -376,28 +449,25 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
     // A new key or a signature buffer needs the page's steps first, so that relay goes to
     // `POST /v1/vector-wallets/relay`.
     if pending.relay && pending.call.new_signers.is_empty() && pending.call.signature == SignatureSlot::Inline {
-        let signature = submitted.relay(service, &message, programs).await?;
-
-        return Ok(json!({ "signature": signature }));
+        return Ok(Submitted::Landed { signature: submitted.relay(service, &message, programs).await? });
     }
 
-    let co_signers: Vec<String> = pending.call.new_signers.iter().map(base58).collect();
-    let answer = json!({
-        "messageBytes": base64(message.bytes()),
-        "lastValidBlockHeight": recent.last_valid_block_height,
-        "coSigners": co_signers,
-    });
+    let message = SubmittedMessageBytes {
+        message_bytes: base64(message.bytes()),
+        last_valid_block_height: recent.last_valid_block_height,
+        co_signers: pending.call.new_signers.iter().map(base58).collect(),
+    };
     let SignatureSlot::Buffer { writer } = pending.call.signature else {
-        return Ok(answer);
+        return Ok(Submitted::Sign { message });
     };
 
     let buffer = buffer_messages(service, &pending, writer, &signature, &recent).await?;
-    let answer = with_field(answer, "signatureBufferMessages", json!(buffer.fill));
-    let answer = with_field(answer, "closeMessageBytes", json!(buffer.close));
 
-    Ok(match pending.relay {
-        true => with_field(answer, "signatureWriter", json!(base58(&writer))),
-        false => answer,
+    Ok(Submitted::Buffered {
+        message,
+        signature_buffer_messages: buffer.fill,
+        close_message_bytes: buffer.close,
+        signature_writer: pending.relay.then(|| base58(&writer)),
     })
 }
 
@@ -473,14 +543,6 @@ fn submitted_transaction(signed: &Transaction, relay: bool, preamble: &[Instruct
     transaction.instructions.splice(0..0, preamble.iter().cloned());
 
     transaction
-}
-
-fn with_field(mut answer: Value, name: &str, value: Value) -> Value {
-    if let Some(fields) = answer.as_object_mut() {
-        fields.insert(name.to_owned(), value);
-    }
-
-    answer
 }
 
 /// Checks the signature over the previewed text, raw or in its envelope, before the service builds a

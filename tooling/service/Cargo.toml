@@ -57,6 +57,9 @@ syn = { version = "=2.0.119", default-features = false, features = ["full", "par
 
 [dev-dependencies]
 bytemuck.workspace = true
+# Writes the TypeScript types of the service's answers, which `@intents/client` imports. A test
+# fails when the committed file differs.
+ts-rs = { version = "=12.0.1", default-features = false, features = ["serde-compat"] }
 intents-check-call = { path = "../../crates/sdk/check-call", features = ["test-support"] }
 solana-rpc-client = "=4.3.2"
 solana-rpc-client-api = "=4.3.2"

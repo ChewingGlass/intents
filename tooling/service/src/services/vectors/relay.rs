@@ -1,5 +1,4 @@
-use serde::Deserialize;
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
 
 use intents_check_call::vector::VectorPrograms;
 use intents_client::message::WireMessage;
@@ -30,7 +29,13 @@ struct CoSigned {
 /// Kora pays for a submitted Vector relay whose new accounts' keys signed it. The gateway admits
 /// the same shape as a relay that `submit` sends, and each signer beside Kora needs its signature.
 /// A `Verify` that reads a signature buffer reads the buffer of `signatureWriter`.
-pub(crate) async fn relay(service: &Service, request: Relay) -> Result<Value, ServiceError> {
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(crate) struct Relayed {
+    signature: String,
+}
+
+pub(crate) async fn relay(service: &Service, request: Relay) -> Result<Relayed, ServiceError> {
     let co_signatures = request
         .signatures
         .iter()
@@ -42,5 +47,5 @@ pub(crate) async fn relay(service: &Service, request: Relay) -> Result<Value, Se
     let writer = request.signature_writer.map(|WireAddress(writer)| writer);
     let signature = submit_vector(service, &message, programs, &co_signatures, writer).await?;
 
-    Ok(json!({ "signature": signature }))
+    Ok(Relayed { signature })
 }

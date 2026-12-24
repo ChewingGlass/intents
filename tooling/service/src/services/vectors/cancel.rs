@@ -6,8 +6,7 @@
 
 use std::time::Instant;
 
-use serde::Deserialize;
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
 
 use intents_chain::Freshness;
 use intents_check_call::relay_payer::RELAY_BUDGET;
@@ -44,7 +43,23 @@ pub(crate) struct Cancel {
     relay: bool,
 }
 
-pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, ServiceError> {
+/// The text is `cancel every unsent text`, with ` in lane <lane>` for a lane, then a relay line for a
+/// relayed cancel, then the network and nonce lines. `message` is the unsigned v1 transaction.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PreparedCancel {
+    preview: String,
+    text: String,
+    message: String,
+    scheme: Scheme,
+    signer: String,
+    wallet: String,
+    system_wallet: String,
+    lane: Option<String>,
+}
+
+pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<PreparedCancel, ServiceError> {
     let WireAddress(vector) = request.wallet;
     let lane = request.lane.map(|WireAddress(lane)| lane);
     let payer = request.payer.map(|WireAddress(payer)| payer);
@@ -102,16 +117,16 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
     let unsigned =
         WireMessage::compile(&call.transaction, intents_client::Blockhash::default(), MessageVersion::V1, &[])?;
     let preview = base58(&intents_client::fresh_address());
-    let answer = json!({
-        "preview": preview,
-        "text": call.text.signed,
-        "message": base64(unsigned.bytes()),
-        "scheme": scheme,
-        "signer": scheme.key_text(&call.key),
-        "wallet": base58(&vector),
-        "systemWallet": base58(&wallet.addresses.system),
-        "lane": call.lane.as_ref().map(base58),
-    });
+    let answer = PreparedCancel {
+        preview: preview.clone(),
+        text: call.text.signed.clone(),
+        message: base64(unsigned.bytes()),
+        scheme,
+        signer: scheme.key_text(&call.key),
+        wallet: base58(&vector),
+        system_wallet: base58(&wallet.addresses.system),
+        lane: call.lane.as_ref().map(base58),
+    };
     let pending = Pending {
         call,
         relay: relay.is_some(),

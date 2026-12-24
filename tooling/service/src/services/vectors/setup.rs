@@ -1,7 +1,6 @@
 use std::num::NonZeroU64;
 
-use serde::Deserialize;
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
 
 use intents_check_call::vector::{derive_wallet, initialize, GuardAccounts, VectorPrograms};
 use intents_client::json::{base58, base64};
@@ -39,7 +38,19 @@ struct ScopeSetup {
     config: Option<Address>,
 }
 
-pub(crate) async fn setup(service: &Service, request: Setup) -> Result<Value, ServiceError> {
+/// The messages that create the scope and open the wallet, which the owner signs and sends in order.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ScopeSetupMessages {
+    wallet: String,
+    system_wallet: String,
+    scope: String,
+    index: u16,
+    messages: Vec<String>,
+}
+
+pub(crate) async fn setup(service: &Service, request: Setup) -> Result<ScopeSetupMessages, ServiceError> {
     let WireAddress(payer) = request.owner;
     let scope = find_program_address(&[SCOPE_SEED, &payer.0, &request.scope_index.to_le_bytes()], &REGISTRY_PROGRAM)
         .map_err(|error| refused(error.to_string()))?;
@@ -73,13 +84,13 @@ pub(crate) async fn setup(service: &Service, request: Setup) -> Result<Value, Se
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    Ok(json!({
-        "wallet": base58(&wallet.vector),
-        "systemWallet": base58(&wallet.system),
-        "scope": base58(&scope),
-        "index": tail.index,
-        "messageBytes": messages,
-    }))
+    Ok(ScopeSetupMessages {
+        wallet: base58(&wallet.vector),
+        system_wallet: base58(&wallet.system),
+        scope: base58(&scope),
+        index: tail.index,
+        messages,
+    })
 }
 
 impl ScopeSetup {

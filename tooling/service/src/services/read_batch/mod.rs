@@ -383,5 +383,5 @@ pub(super) fn clone_error(error: &ServiceError) -> ServiceError {
 }
 
 fn error_json(error: &ServiceError) -> Value {
-    json!({ "error": { "code": error.code, "message": error.message, "details": error.details } })
+    serde_json::to_value(crate::error::Refusal::from(error)).unwrap_or(Value::Null)
 }

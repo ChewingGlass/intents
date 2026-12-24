@@ -125,6 +125,14 @@
     },
     {
       "includes": [
+        "**/packages/intents-client/src/service-types.ts"
+      ],
+      "formatter": {
+        "enabled": false
+      }
+    },
+    {
+      "includes": [
         "**/apps/*/src/**/*.ts",
         "**/apps/*/src/**/*.tsx",
         "**/packages/*/src/**/*.ts",

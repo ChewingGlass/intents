@@ -22,7 +22,7 @@
 //! | `/v1/intents/prover/*` | The Privacy Rings prover's API | The answer of the service's prover (`--prover`) |
 //! | `GET /v1/labels/{organization}/{name}` | | An organization's labels list, which suggests input values |
 //! | `GET /v1/labels/book/{owner}` | | A user's book, whose labels the user's messages print (`DESIGN.md`, 4.5) |
-//! | `POST /v1/vector-wallets/create` (also `/v1/vector-wallets`), `/setup`, `/discover`, `/prepare`, `/cancel`, `/submit`, `/relay` | See `vectors` | Vector accounts: the create transaction, the text to sign, the signed transaction, and a relay that new keys co-sign |
+//! | `POST /v1/vector-wallets/create`, `/setup`, `/discover`, `/prepare`, `/cancel`, `/submit`, `/relay` | See `vectors` | Vector accounts: the create transaction, the text to sign, the signed transaction, and a relay that new keys co-sign |
 //! | `GET /v1/wallets/{vault}/history?before=&limit=` | | The vault's landed transactions, newest first, each intent with the text that its owner signed |
 //! | `POST /v1/endpoints/orca/whirlpools/route` | A remote read's request with `inputs: { sell, buy, amount }` | The Whirlpool that pays the most for the amount, as `orca.whirlpools.swap.route` reads it |
 //! | `POST /v1/endpoints/orca/whirlpools/quote` | A remote read's request with `inputs: { sell, buy, amount, pool, slippageBps }` | The minimum that the pool pays for the amount, as `orca.whirlpools.swap.quote` reads it |
@@ -54,6 +54,8 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod token_errors;
+#[cfg(test)]
+mod typescript;
 
 pub use error::{ErrorCode, ServiceError};
 pub use history::LandedHistory;

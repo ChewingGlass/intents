@@ -212,13 +212,12 @@ const transferIntent = (from, to) => ({
 /// Lands the transactions of a submit: an ML-DSA-44 owner's signature buffer first, then the Verify,
 /// then the close of the buffer. It answers the signature of the Verify.
 async function landSubmitted(submitted, payer) {
-  for (const message of submitted.signatureBufferMessages ?? []) {
+  for (const message of submitted.kind === "buffered" ? submitted.signatureBufferMessages : []) {
     console.log(`fill the signature buffer: ${await land(message, payer)}`);
   }
 
   const landed = await land(submitted.messageBytes, payer);
-  if (submitted.closeMessageBytes)
-    console.log(`close the signature buffer: ${await land(submitted.closeMessageBytes, payer)}`);
+  if (buffered) console.log(`close the signature buffer: ${await land(submitted.closeMessageBytes, payer)}`);
 
   return landed;
 }
@@ -261,7 +260,7 @@ async function transfer({ owner, payer, wallet, relay, enveloped = false }) {
   });
   if (owner.scheme === "mlDsa44") {
     expect(
-      submitted.signatureBufferMessages === undefined && submitted.closeMessageBytes === undefined,
+      submitted.kind !== "buffered",
       "the ML-DSA-44 signature is inline, so the submit has no buffer messages"
     );
   }
@@ -396,7 +395,7 @@ async function cancelUnsent({ owner, payer, wallet, unsent = null, relay = false
   const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
   const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
   expect(
-    submitted.signatureBufferMessages === undefined,
+    submitted.kind !== "buffered",
     "the cancel signature is inline, so the submit has no buffer messages"
   );
   const landed = relay ? await confirmed(submitted.signature) : await landSubmitted(submitted, payer);
@@ -535,7 +534,7 @@ async function expectReviewedCreate(created, { owner, payer, index, followed, fu
     index,
     payer: payer.address,
     fundLamports: fundLamports === undefined ? null : BigInt(fundLamports),
-    messages: created.messages ?? [created.messageBytes],
+    messages: created.messages,
   });
   expect(
     reviewed.wallet === created.wallet && reviewed.systemWallet === created.systemWallet && reviewed.scope === created.scope,
@@ -557,7 +556,7 @@ async function expectReviewedSetup(setup, body) {
     walletIndex: body.walletIndex,
     rules: body.rules,
     guardLamports: body.guardLamports === null ? null : BigInt(body.guardLamports),
-    messages: setup.messageBytes,
+    messages: setup.messages,
   });
   expect(
     reviewed.wallet === setup.wallet && reviewed.systemWallet === setup.systemWallet && reviewed.scope === setup.scope,
@@ -580,7 +579,7 @@ async function createOwn(owner, payer, index, { entries, relay = false, name } =
   });
   expect(created.scope === (await ownScopeAddress(created.systemWallet)), "a create makes an own scope");
   await expectReviewedCreate(created, { owner, payer, index, fundLamports });
-  console.log(`create the wallet ${created.wallet} with its own scope ${created.scope}: ${await land(created.messageBytes, payer)}`);
+  console.log(`create the wallet ${created.wallet} with its own scope ${created.scope}: ${await land(created.messages[0], payer)}`);
 
   const label = name ?? bunkerName(index);
   const { payers, ...plan } = openBunkerPlan({
@@ -680,7 +679,7 @@ async function mlDsaWallet(payer) {
     fundLamports: await openFunding(0),
   });
   expect(
-    created.messageBytes === undefined && created.messages.length > 1,
+    created.messages.length > 1,
     "the ML-DSA-44 create is several messages"
   );
   await expectReviewedCreate(created, { owner, payer, index: 0, fundLamports: await openFunding(0) });
@@ -819,8 +818,8 @@ async function relayedMlDsaFlow({ verifier, owner, payer, wallet, plan, newKeys 
     preview: prepared.preview,
     signature: Buffer.from(signature).toString("base64"),
   });
-  const buffered = submitted.signatureBufferMessages !== undefined;
-  expect(submitted.signature === undefined, "the relay sends nothing before the page approves the message");
+  const buffered = submitted.kind === "buffered";
+  expect(submitted.kind !== "landed", "the relay sends nothing before the page approves the message");
   expect(!buffered || submitted.signatureWriter === payer.address, "the submit names the page's payer as the writer");
   expect(
     submitted.coSigners.join() === newKeys.map((key) => key.address).join(),
@@ -828,7 +827,7 @@ async function relayedMlDsaFlow({ verifier, owner, payer, wallet, plan, newKeys 
   );
   console.log(`the signature is ${buffered ? "in a buffer" : "inline in Verify"}`);
 
-  for (const message of submitted.signatureBufferMessages ?? []) {
+  for (const message of buffered ? submitted.signatureBufferMessages : []) {
     console.log(`fill the signature buffer: ${await land(message, payer)}`);
   }
 
@@ -874,7 +873,7 @@ async function relayedMlDsaFlow({ verifier, owner, payer, wallet, plan, newKeys 
   console.log(
     `relayed message ${message.length} bytes, ${await computeUnits(landed)} compute units, version ${await landedVersion(landed)}`
   );
-  if (submitted.closeMessageBytes)
+  if (submitted.kind === "buffered")
     console.log(`close the signature buffer: ${await land(submitted.closeMessageBytes, payer)}`);
 
   return landed;
@@ -1084,7 +1083,7 @@ async function sharedScopeWallets(owner, payer, shared) {
   });
   expect(created.scope === (await ownScopeAddress(created.systemWallet)), "a create that follows a scope makes an own scope");
   await expectReviewedCreate(created, { owner, payer, index: 4, followed: shared.scope });
-  console.log(`create the wallet ${created.wallet}: ${await land(created.messageBytes, payer)}`);
+  console.log(`create the wallet ${created.wallet}: ${await land(created.messages[0], payer)}`);
   await fund(created.systemWallet, WALLET_FUNDS);
   await followScope(owner, payer, created, shared.scope);
   await listed(owner, created);
@@ -1176,7 +1175,7 @@ async function scopedWallet(owner, payer) {
   const setup = await call(SERVICE, "/v1/vector-wallets/setup", body);
   await expectReviewedSetup(setup, body);
 
-  for (const message of setup.messageBytes) {
+  for (const message of setup.messages) {
     console.log(`setup the scoped wallet ${setup.wallet}: ${await land(message, owner)}`);
   }
 
@@ -1211,7 +1210,7 @@ async function createWithNewKey(owner, payer) {
     payer: payer.address,
     index: 1,
   });
-  console.log(`create the wallet ${created.wallet}: ${await land(created.messageBytes, payer)}`);
+  console.log(`create the wallet ${created.wallet}: ${await land(created.messages[0], payer)}`);
   await fund(created.systemWallet, WALLET_FUNDS);
 
   const { mint, plan } = await mintPlan(created.systemWallet);

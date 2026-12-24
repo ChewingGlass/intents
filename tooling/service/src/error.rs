@@ -20,6 +20,7 @@ use crate::refusal_text::{is_out_of_scope, refusal_text};
 
 /// The stable code of a refusal. A client branches on the code and shows the message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum ErrorCode {
     AmbiguousImplementation,
@@ -358,11 +359,31 @@ impl From<PathRejection> for ServiceError {
     }
 }
 
+/// The body of every refusal: `{ "error": { "code", "message", "details" } }`.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(crate) struct Refusal<'e> {
+    error: RefusalBody<'e>,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(crate) struct RefusalBody<'e> {
+    code: ErrorCode,
+    message: &'e str,
+    #[cfg_attr(test, ts(type = "unknown"))]
+    details: &'e Value,
+}
+
+impl<'e> From<&'e ServiceError> for Refusal<'e> {
+    fn from(error: &'e ServiceError) -> Self {
+        Self { error: RefusalBody { code: error.code, message: &error.message, details: &error.details } }
+    }
+}
+
 impl IntoResponse for ServiceError {
     fn into_response(self) -> Response {
-        let body = json!({ "error": { "code": self.code, "message": self.message, "details": self.details } });
-
-        let mut response = (self.status, Json(body)).into_response();
+        let mut response = (self.status, Json(Refusal::from(&self))).into_response();
         response.extensions_mut().insert(self.code);
 
         response

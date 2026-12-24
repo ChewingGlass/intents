@@ -15,12 +15,14 @@ mod setup;
 mod slot;
 mod state;
 
-pub(crate) use cancel::{cancel, Cancel};
-pub(crate) use discovery::{discover, Discovery};
-pub(crate) use execution::{create, prepare, submit, Create, Prepare, Submit};
-pub(crate) use relay::{relay, Relay};
-pub(crate) use setup::{setup, Setup};
+pub(crate) use cancel::{cancel, Cancel, PreparedCancel};
+pub(crate) use discovery::{discover, Discovered, Discovery};
+pub(crate) use execution::{create, prepare, submit, Create, Created, Prepare, Prepared, Submit, Submitted};
+pub(crate) use relay::{relay, Relay, Relayed};
+pub(crate) use setup::{setup, ScopeSetupMessages, Setup};
 pub use state::VectorStore;
+#[cfg(test)]
+pub(crate) use {discovery::WalletCard, execution::SubmittedMessageBytes, scheme::Scheme};
 
 fn refused(reason: impl Into<String>) -> crate::ServiceError {
     crate::ServiceError::refused(ErrorCode::VectorWallet, reason)

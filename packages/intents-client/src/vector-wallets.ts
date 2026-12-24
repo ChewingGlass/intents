@@ -12,6 +12,7 @@ import { fromBase64, toBase64 } from "#/encoding";
 import { vectorEnvelope } from "#/owner-signature";
 import type { ReadAccount } from "#/page-account";
 import { post } from "#/service";
+import type { Created, ScopeSetupMessages, Submitted } from "#/service-types";
 import {
   type ConfirmedWallet,
   discoverConfirmedWallets,
@@ -55,12 +56,7 @@ type Preview = {
 };
 /// A preview whose text the page reviewed, with the instructions that can run before its `Verify`.
 type ReviewedPreview = Preview & { setup: ExpectedInstruction[] };
-type Opened = {
-  wallet: string;
-  systemWallet: string;
-  scope: string;
-  messageBytes: string | string[];
-};
+type Opened = Created | ScopeSetupMessages;
 
 const SOL = "11111111111111111111111111111111";
 
@@ -240,9 +236,7 @@ class VectorPageController {
         }
       : { owner, payer: owner, index: walletIndex, follows: this.scope.value || null };
     const opened = await post<Opened>(this.page.service, route, body);
-    const messages = Array.isArray(opened.messageBytes)
-      ? opened.messageBytes
-      : [opened.messageBytes];
+    const { messages } = opened;
     if (scoped) await this.reviewSetup(owner, walletIndex, setup, opened, messages);
     else await this.reviewCreate(owner, walletIndex, opened, messages);
 
@@ -440,15 +434,14 @@ class VectorPageController {
       signature
     );
 
-    const result = await post<{ messageBytes: string }>(
-      this.page.service,
-      "/v1/vector-wallets/submit",
-      {
-        preview: preview.preview,
-        signature: toBase64(signature.signature),
-        ...(envelope === undefined ? {} : { envelope }),
-      }
-    );
+    const result = await post<Submitted>(this.page.service, "/v1/vector-wallets/submit", {
+      preview: preview.preview,
+      signature: toBase64(signature.signature),
+      ...(envelope === undefined ? {} : { envelope }),
+    });
+    if (result.kind !== "sign")
+      throw new Error("The page sends only a text with its signature inline.");
+
     reviewVectorSubmit({
       prepared: preview.message,
       submitted: result.messageBytes,
