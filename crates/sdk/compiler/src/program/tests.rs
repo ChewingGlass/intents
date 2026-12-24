@@ -218,6 +218,24 @@ fn an_include_that_leaves_the_program_directory_or_forms_a_cycle_is_refused() {
 }
 
 #[test]
+fn an_idl_path_that_leaves_the_definitions_root_is_refused() {
+    let path = Path::new(ROOT).join("definitions/chewing.glass/programs/marinade/program.json");
+    let idl_at = |relative: &str| {
+        let text = json!({ "idl": { "path": relative } }).to_string();
+        super::idl_texts(ProgramText { text: &text, path: Some(&path) }).map_err(|report| report.diagnostics)
+    };
+
+    assert!(idl_at("../../../ore.com/programs/oreStake/tree.json").is_ok_and(|texts| texts.main.is_some()));
+
+    let absolute = format!("{ROOT}/definitions/chewing.glass/programs/system/tree.json");
+    for outside in ["../../../../Cargo.toml", &absolute] {
+        let diagnostics = idl_at(outside).unwrap_err();
+        assert_eq!(diagnostics[0].pointer, "/idl/path");
+        assert_eq!(diagnostics[0].message, format!("`{outside}` leaves the definitions root"));
+    }
+}
+
+#[test]
 fn a_finding_of_the_compile_points_into_the_entry() {
     let program = shortcut("system", |value| {
         value["instructions"]["transferSol"]["message"] = json!("Transfer {inputs.nope}");
