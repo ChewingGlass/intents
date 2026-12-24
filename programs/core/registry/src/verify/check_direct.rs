@@ -193,7 +193,7 @@ impl DirectOp<'_> {
                 let view = find(self.passed, &self.rent_payer).ok_or(RegistryError::WrongRecipeAccount)?;
                 source.call_builder(resolved, RentPayer { view: &view, result_account: None })?
             }
-            StepBuild::Supplied | StepBuild::Unbuildable => return Err(RegistryError::WrongRecipeKind.into()),
+            StepBuild::Supplied => return Err(RegistryError::WrongRecipeKind.into()),
         };
 
         Ok(built.instructions)

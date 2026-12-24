@@ -11,8 +11,9 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction, Plan};
-use intents_program_testing::{definitions, prepare};
+use intents_planner::{AccountMeta, Budget, Delivery, FrozenTransaction, IndexedInstructionsWriter, Instruction, Plan};
+use intents_planner::{RemoteAnswer, Transaction};
+use intents_program_testing::{definitions, prepare, prepare_answering, Documents};
 use intents_render::{bundle_text, MessagePart, RelayLine, StepText};
 use intents_spec::registry::checks::{check_render_data, BundleForm};
 use intents_spec::{AccountRole, MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
@@ -24,6 +25,7 @@ use crate::follows::{follow, scope_with};
 use crate::intents::{spec_address, system_transfer};
 use crate::svm::{failure, funded, send_plan, Failure, SOL};
 use crate::vector::own_scope;
+use crate::verify_remote::FROZEN_IMPLEMENTATION;
 
 const NOW: i64 = 1_700_000_000;
 const RELAY_FEE: u64 = 5_000;
@@ -34,7 +36,11 @@ pub struct Rendered {
 
 impl Rendered {
     pub fn new() -> Self {
-        let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
+        Self::of(definitions::SYSTEM_TRANSFER)
+    }
+
+    pub fn of(implementation: &'static str) -> Self {
+        let mut setup = Transfer::new(implementation).unwrap();
         let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
         clock.unix_timestamp = NOW;
         setup.svm.set_sysvar(&clock);
@@ -254,4 +260,41 @@ fn check_render_refuses_a_call_that_is_not_execute() {
     let failed = rendered.check_calls([execute, execute].into_iter(), BundleForm::Steps, "text").unwrap_err();
 
     assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
+}
+
+/// A provider's whole transaction is a recipe that `execute` cannot build, so the text check refuses
+/// it before the owner signs a text that cannot run.
+#[test]
+fn check_render_refuses_a_step_that_execute_cannot_build() {
+    let mut rendered = Rendered::of(FROZEN_IMPLEMENTATION);
+    let terms = rendered.terms();
+    let setup = &rendered.setup;
+    let text = setup.intent("remote-transfer", &system_program(), SOL);
+    let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
+    let step = setup.supplied_step(&text, vec![transfer.clone()], false).unwrap();
+    let step = TestStep { message_accounts: vec![spec_address(&setup.published.organization.address)], ..step };
+    let bundle = setup.bundle_with(&[step], &terms).unwrap();
+
+    let documents = setup.published.compile(&text, &setup.fee_payer.pubkey()).unwrap();
+    let documents = Documents { delivery: Delivery::BuiltOnly, ..documents };
+    let transaction = Transaction {
+        fee_payer: spec_address(&setup.fee_payer.pubkey()),
+        instructions: vec![transfer],
+        budget: Budget::MAXIMUM,
+        priority_fee_lamports: 0,
+    };
+
+    let frozen = FrozenTransaction { message: vec![1], transaction, lookup_tables: Vec::new(), signatures: Vec::new() };
+    let answer = RemoteAnswer::transaction(frozen, Vec::new());
+    let plan = prepare_answering(&setup.svm, &[&documents], vec![answer]).unwrap();
+    let part = plan.intents[0].part.clone();
+    // A built-only plan states no onchain check, and the registry renders the checks of `execute`.
+    let details = part.details.replace("Checked: none (simulation only)", "Checked: guarantees, programs");
+    let owner_text = rendered.text(&[MessagePart { details, ..part }], &terms);
+
+    let failed = rendered.check(&bundle, BundleForm::Steps, &owner_text).unwrap_err();
+    assert!(failed.is(RegistryError::WrongRecipeKind), "{failed}");
+
+    let failed = rendered.setup.send(&bundle).unwrap_err();
+    assert!(failed.is(RegistryError::WrongRecipeKind), "{failed}");
 }

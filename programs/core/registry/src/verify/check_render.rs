@@ -17,6 +17,7 @@ use crate::instructions::{BundleForm, CheckRenderArgs, ExecuteArgs, StepArgs};
 use crate::intent_args::LabelHints;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
+use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{ChainedMask, IncreaseOutput, Landed, UnspentOutputs};
 use crate::verify::nested::{self, NestedRules};
@@ -121,6 +122,7 @@ impl RenderedBundle<'_> {
         let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, unmeasured)?;
         let resolved = approved.resolve(&PassedAccounts::borrow(loaded.chain)?)?;
         let recipe = resolved.recipe();
+        StepBuild::of(recipe)?;
 
         check_signer_inputs(resolved.signers(), &[*self.principal], |address| self.lookup.view(address))?;
         scope::check(self.scope, recipe, unmeasured)?;

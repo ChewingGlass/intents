@@ -259,7 +259,6 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
         StepBuild::Static => source.build_static(recipe)?,
         StepBuild::Program => source.call_builder(&resolved, RentPayer { view: &lookup.rent_payer, result_account })?,
         StepBuild::Supplied => source.supplied(recipe, loaded.accounts.own)?,
-        StepBuild::Unbuildable => return Err(RegistryError::WrongRecipeKind.into()),
     };
     nested::check(recipe, step.outputs, &loaded.accounts.nested, NestedRules::Executed)?;
 

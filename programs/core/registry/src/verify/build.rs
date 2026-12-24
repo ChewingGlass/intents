@@ -28,17 +28,18 @@ pub enum StepBuild {
     Program,
     /// The step supplies them, and nothing rebuilds them.
     Supplied,
-    /// No step runs a recipe of this kind.
-    Unbuildable,
 }
 
 impl StepBuild {
+    /// Fails for a recipe kind that `execute` does not run, so no check of a step accepts one.
     pub fn of(recipe: &Recipe<'_>) -> Result<Self> {
         Ok(match recipe_kind(recipe)? {
             RecipeKind::Static => Self::Static,
             RecipeKind::Program => Self::Program,
             RecipeKind::Remote | RecipeKind::Shielded => Self::Supplied,
-            RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => Self::Unbuildable,
+            RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => {
+                return Err(RegistryError::WrongRecipeKind.into())
+            }
         })
     }
 
@@ -46,7 +47,7 @@ impl StepBuild {
     pub fn rebuilt(self) -> bool {
         match self {
             Self::Static | Self::Program => true,
-            Self::Supplied | Self::Unbuildable => false,
+            Self::Supplied => false,
         }
     }
 }

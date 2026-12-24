@@ -194,7 +194,7 @@ fn refuses_an_answer_that_sends_elsewhere() {
 }
 
 /// The same transfer from a provider that returns a whole transaction, at tier 3.
-const FROZEN_IMPLEMENTATION: &str = r#"{
+pub(crate) const FROZEN_IMPLEMENTATION: &str = r#"{
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/remote-transfer",
