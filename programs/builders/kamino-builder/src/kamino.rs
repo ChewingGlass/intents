@@ -3,7 +3,7 @@
 
 use alloc::vec::Vec;
 
-use intents_builder::{Build, BuildError, Meta};
+use intents_builder::{AccountRole, Build, BuildError, Meta};
 use pinocchio::address::Address;
 use solana_instruction_2::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
@@ -27,7 +27,7 @@ pub(crate) fn push(build: &mut Build<'_>, instruction: &Instruction) -> Result<(
 }
 
 fn meta(account: &AccountMeta) -> Meta {
-    Meta::new(&address(&account.pubkey), account.is_signer, account.is_writable)
+    Meta::with_role(&address(&account.pubkey), AccountRole::new(account.is_writable, account.is_signer))
 }
 
 #[cfg(test)]

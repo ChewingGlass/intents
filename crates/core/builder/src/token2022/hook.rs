@@ -14,6 +14,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::AnchorAccount;
+use intents_spec::AccountRole;
 use pinocchio::account::{AccountView, Ref};
 use pinocchio::address::Address;
 
@@ -137,7 +138,11 @@ pub fn hook_accounts<'a: 'v, 'v>(
     let extras = resolver.accounts.get(EXECUTE_BASE_ACCOUNTS..).unwrap_or_default();
     let hook_accounts = [Meta::readonly(program), Meta::readonly(&meta_list_address)];
 
-    Ok(extras.iter().map(|account| Meta::new(&account.address, false, account.writable)).chain(hook_accounts).collect())
+    Ok(extras
+        .iter()
+        .map(|account| Meta::with_role(&account.address, AccountRole::new(account.writable, false)))
+        .chain(hook_accounts)
+        .collect())
 }
 
 impl<'v> Resolver<'_, 'v> {

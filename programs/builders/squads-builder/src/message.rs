@@ -220,9 +220,9 @@ impl<'d> LoadedMessage<'d> {
         }
 
         let meta =
-            |address: &Address, writable: bool| Meta::new(&ProgramAddress::new_from_array(address.0), false, writable);
-        let tables = self.tables.iter().map(|table| meta(table, false));
-        let keys = self.keys.table_order().map(|key| meta(&key.address, key.role.writable()));
+            |address: &Address, role: AccountRole| Meta::with_role(&ProgramAddress::new_from_array(address.0), role);
+        let tables = self.tables.iter().map(|table| meta(table, AccountRole::Readonly));
+        let keys = self.keys.table_order().map(|key| meta(&key.address, AccountRole::new(key.role.writable(), false)));
 
         Ok(tables.chain(keys).collect())
     }
