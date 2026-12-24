@@ -104,7 +104,7 @@ impl Bundle {
         let signer = Signer::load(view).map_err(|_| RegistryError::PrincipalNotSigner)?;
         require!(signer.address() != lookup.fee_payer.address(), RegistryError::RelayFeeInvalid);
 
-        let binding = scope::binding(&spec_address(signer.address()), &|address| lookup.view(address))?;
+        let binding = scope::binding(&spec_address(signer.address()), |address| lookup.view(address))?;
         let hooks = match &binding {
             Binding::Guarded(governing, guards) => {
                 Some(GuardHooks::check(HookedBundle { governing, guards, principal: view, args, lookup })?)
@@ -143,7 +143,7 @@ impl Bundle {
     fn check_scope(&self, scoped: &ScopedStep<'_, '_>, input: &SpecAddress, lookup: &Lookup<'_>) -> Result<()> {
         let enforced = match self.declared(input) {
             Some(principal) => principal.binding.enforced(),
-            None => match scope::binding(input, &|address| lookup.view(address))? {
+            None => match scope::binding(input, |address| lookup.view(address))? {
                 Binding::Unscoped | Binding::Unenforced(_) => None,
                 Binding::Enforced(governing) => Some(governing),
                 Binding::Guarded(..) => return Err(RegistryError::ScopeGuardUnavailable.into()),

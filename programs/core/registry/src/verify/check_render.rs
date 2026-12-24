@@ -36,7 +36,7 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
     require!((args.form == BundleForm::FeeOnly) == execute.steps.is_empty(), RegistryError::WrongBundleForm);
 
     let principal = spec_address(&args.principal);
-    let binding = scope::binding(&principal, &|address| lookup.view(address))?;
+    let binding = scope::binding(&principal, |address| lookup.view(address))?;
     let governing = binding.governing()?;
     let window = text::window(execute.issued_at, execute.expires_at, governing.maximum_age()?)?;
     let scope = governing.load()?;

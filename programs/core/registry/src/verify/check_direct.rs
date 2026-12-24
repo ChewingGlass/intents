@@ -42,7 +42,7 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
     let calls = DirectCalls::parse(passed, args.calls, direct.relay_fee, &authority)?;
 
     let principal = spec_address(&args.principal);
-    let binding = scope::binding(&principal, &|address| find(passed, address))?;
+    let binding = scope::binding(&principal, |address| find(passed, address))?;
     let governing = binding.governing()?;
     let guarded = match binding {
         Binding::Unscoped | Binding::Unenforced(_) | Binding::Enforced(_) => false,

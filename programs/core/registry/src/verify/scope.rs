@@ -82,8 +82,8 @@ impl Binding {
 /// A followed scope governs by its own entries, guards and maximum age. The scope that it follows
 /// governs only its own principal, so a change of it never stops a follower. The enforcement comes
 /// from the own scope, because the authority of the follower signed the link.
-pub fn binding(principal: &SpecAddress, find: &dyn Fn(&SpecAddress) -> Option<AccountView>) -> Result<Binding> {
-    let Some(own) = own_scope(principal, find)? else { return Ok(Binding::Unscoped) };
+pub fn binding(principal: &SpecAddress, find: impl Fn(&SpecAddress) -> Option<AccountView>) -> Result<Binding> {
+    let Some(own) = own_scope(principal, &find)? else { return Ok(Binding::Unscoped) };
     let own_scope = ScopeAccount::load(own)?;
     let enforcement = own_scope.enforcement().map_err(|_| RegistryError::InvalidScope)?;
     let view = match own_scope.follows() {
@@ -107,7 +107,7 @@ pub fn binding(principal: &SpecAddress, find: &dyn Fn(&SpecAddress) -> Option<Ac
 /// The own scope PDA of `principal`, or `None` when it is an empty System account.
 fn own_scope(
     principal: &SpecAddress,
-    find: &dyn Fn(&SpecAddress) -> Option<AccountView>,
+    find: &impl Fn(&SpecAddress) -> Option<AccountView>,
 ) -> Result<Option<AccountView>> {
     let own_address = intents_engine::find_program_address(&own_scope_seeds(principal), &spec_address(&crate::ID))
         .ok_or(RegistryError::InvalidScope)?;
