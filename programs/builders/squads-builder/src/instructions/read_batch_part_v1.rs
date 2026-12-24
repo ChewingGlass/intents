@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
 use intents_builder::outputs;
-use intents_builder::{Build, Column};
+use intents_builder::Build;
 
 use crate::batch::{Batch, BatchTransaction};
 use crate::refusal::{finish, Stop};
@@ -37,7 +37,7 @@ pub struct ReadBatchPartV1Args<'a> {
 outputs! {
     /// The outputs of `multisig.batch.part`.
     struct PartOutputs<'a> {
-        executes: Column<'a, StoredForm<'a>, &'a [u8]>,
+        executes: Vec<&'a [u8]>,
     }
 }
 
@@ -58,7 +58,7 @@ fn read_batch_part(
     let transactions = batch.transactions(build, args.first..=args.last)?;
     let messages = transactions.iter().map(BatchTransaction::message).collect::<core::result::Result<Vec<_>, _>>()?;
     let forms = StoredForm::read_all(build, &messages, &batch.vault()?)?;
-    let executes = Column { rows: &forms, item: |form| form.execute.as_ref().map_or(&[][..], |execute| execute.data) };
+    let executes = forms.iter().map(|form| form.execute.as_ref().map_or(&[][..], |execute| execute.data)).collect();
 
     Ok(build.outputs(&PartOutputs { executes })?)
 }

@@ -1,6 +1,7 @@
 use alloc::vec::Vec;
 
-use anchor_lang::{Context, TryAccounts};
+use anchor_lang::wincode::config::serialize_into;
+use anchor_lang::{AnchorSerialize, Context, TryAccounts, BORSH_CONFIG};
 use bytemuck::bytes_of;
 use intents_spec::builder::ResultKind;
 use pinocchio::account::AccountView;
@@ -11,10 +12,9 @@ use solana_instruction::syscalls::get_stack_height;
 use crate::address::{from_spec, to_spec};
 use crate::layout::{self, Section};
 use crate::meta::RENT_PAYER;
-use crate::outputs::write_len;
 use crate::refusal::{Requested, Stop};
 use crate::result_account::{self, PassedRole};
-use crate::{BuildError, Meta, OutputValue, Outputs};
+use crate::{BuildError, Meta, Outputs};
 
 /// The stack height of a top-level instruction. A builder runs there only in a simulation.
 const TRANSACTION_LEVEL_STACK_HEIGHT: usize = 1;
@@ -172,9 +172,9 @@ impl<'a> Build<'a> {
     /// A stated value that the build also writes as the next output, which the signed text prints.
     /// The instruction then uses only the printed value. The outputs that come before it are already
     /// written.
-    pub fn output_stated<T: StatedValue + OutputValue>(&mut self, live: T) -> Result<T, BuildError> {
+    pub fn output_stated<T: StatedValue + AnchorSerialize>(&mut self, live: T) -> Result<T, BuildError> {
         let value = self.stated_value(live)?;
-        OutputValue::write(&value, &mut self.outputs);
+        serialize_into(&mut self.outputs, &value, BORSH_CONFIG).map_err(|_| BuildError::TooLarge)?;
 
         Ok(value)
     }
@@ -239,9 +239,7 @@ impl<'a> Build<'a> {
 
     /// Writes `outputs` in borsh. The fields of the type are the interface's outputs, in its order.
     pub fn outputs<T: Outputs>(&mut self, outputs: &T) -> Result<(), BuildError> {
-        outputs.write(&mut self.outputs);
-
-        Ok(())
+        serialize_into(&mut self.outputs, outputs, BORSH_CONFIG).map_err(|_| BuildError::TooLarge)
     }
 
     /// Adds borsh bytes to the outputs. [`Build::outputs`] writes them from a type, which holds their
@@ -252,7 +250,9 @@ impl<'a> Build<'a> {
 
     /// Adds a `bytes` or a `string` output in borsh: a `u32` length, then the bytes.
     pub fn output_bytes(&mut self, bytes: &[u8]) -> Result<(), BuildError> {
-        bytes.write(&mut self.outputs);
+        let len = u32::try_from(bytes.len()).map_err(|_| BuildError::TooLarge)?;
+        self.outputs.extend_from_slice(&len.to_le_bytes());
+        self.outputs.extend_from_slice(bytes);
 
         Ok(())
     }
@@ -260,7 +260,8 @@ impl<'a> Build<'a> {
     /// Starts an array output in borsh with its `u32` count. Each item follows with `output`, or with
     /// `output_bytes` for a `string` or `bytes` item.
     pub fn output_count(&mut self, count: usize) -> Result<(), BuildError> {
-        write_len(count, &mut self.outputs);
+        let count = u32::try_from(count).map_err(|_| BuildError::TooLarge)?;
+        self.outputs.extend_from_slice(&count.to_le_bytes());
 
         Ok(())
     }

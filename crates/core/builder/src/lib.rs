@@ -109,12 +109,10 @@ pub mod token;
 pub mod token2022;
 pub mod wrapped_sol;
 
-#[doc(hidden)]
-pub use alloc::vec::Vec as __Vec;
 pub use build::{Build, Stated, StatedValue};
 pub use error::BuildError;
 pub use intents_accounts::{account, loader, ProgramHasher};
 pub use intents_spec::AccountRole;
 pub use meta::{Meta, RENT_PAYER};
-pub use outputs::{Column, Flattened, OutputField, OutputValue, Outputs, Wire};
+pub use outputs::{OutputField, OutputValue, Outputs, Wire};
 pub use system::{CreateAccount, CreateAccountWithSeed};

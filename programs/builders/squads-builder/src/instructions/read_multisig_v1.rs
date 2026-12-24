@@ -2,10 +2,12 @@
 //! config authority, its next transaction index, and its first vault, for the `multisig.state` read
 //! interface. It builds no instructions.
 
+use alloc::vec::Vec;
+
 use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
 use intents_builder::outputs;
-use intents_builder::{Build, Column};
+use intents_builder::Build;
 
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{first_vault, settings, Multisig};
@@ -29,8 +31,8 @@ pub(crate) fn handler(ctx: &mut Context<ReadMultisigV1>, args: ReadMultisigV1Arg
 outputs! {
     /// The outputs of `multisig.state`. The vault is vault 0.
     struct StateOutputs<'a> {
-        members: Column<'a, [u8; 33], &'a [u8; 32]>,
-        permissions: Column<'a, [u8; 33], u8>,
+        members: Vec<&'a [u8; 32]>,
+        permissions: Vec<u8>,
         threshold: u16,
         time_lock: u32,
         config_authority: &'a [u8; 32],
@@ -46,8 +48,8 @@ fn read_multisig(build: &mut Build<'_>, multisig: &Loaded<Multisig>) -> core::re
     let vault = first_vault(build, multisig.address())?;
 
     let outputs = StateOutputs {
-        members: Column { rows: settings.members, item: |[key @ .., _]| key },
-        permissions: Column { rows: settings.members, item: |[.., permissions]| *permissions },
+        members: settings.members.iter().map(|[key @ .., _]| key).collect(),
+        permissions: settings.members.iter().map(|[.., permissions]| *permissions).collect(),
         threshold: settings.threshold,
         time_lock: settings.time_lock,
         config_authority: settings.config_authority,
