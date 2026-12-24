@@ -9,6 +9,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::Range;
+use intents_builder::outputs;
 use intents_builder::refusal::common::Common;
 
 use anchor_lang::prelude::*;
@@ -45,10 +46,11 @@ pub struct BuildDelegateV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
-/// The outputs of `stake.delegate`.
-#[derive(AnchorSerialize)]
-struct DelegateOutputs {
-    stake_account: Address,
+outputs! {
+    /// The outputs of `stake.delegate`.
+    struct DelegateOutputs {
+        stake_account: Address,
+    }
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildDelegateV1>, args: BuildDelegateV1Args<'_>) -> Result<()> {

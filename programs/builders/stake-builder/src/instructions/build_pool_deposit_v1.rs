@@ -9,6 +9,7 @@
 //! and its mint.
 
 use alloc::vec::Vec;
+use intents_builder::outputs;
 use intents_builder::refusal::common::Common;
 
 use anchor_lang::prelude::*;
@@ -91,10 +92,11 @@ fn build_pool_deposit(
     Ok(build.outputs(&LiquidOutputs { liquid_mint: head.pool_mint() })?)
 }
 
-/// The outputs of `stake.liquid`.
-#[derive(AnchorSerialize)]
-struct LiquidOutputs {
-    liquid_mint: Address,
+outputs! {
+    /// The outputs of `stake.liquid`.
+    struct LiquidOutputs {
+        liquid_mint: Address,
+    }
 }
 
 /// Whether the build runs the pool's epoch update. The build states its choice, so `execute`

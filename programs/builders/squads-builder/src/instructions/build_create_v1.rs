@@ -9,6 +9,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{AddressOnly, Loaded, ProgramAccount};
+use intents_builder::outputs;
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 
@@ -40,10 +41,11 @@ pub struct BuildCreateV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
-/// The outputs of `multisig.create`.
-#[derive(AnchorSerialize)]
-struct CreateOutputs {
-    multisig: Address,
+outputs! {
+    /// The outputs of `multisig.create`.
+    struct CreateOutputs {
+        multisig: Address,
+    }
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildCreateV1>, args: BuildCreateV1Args<'_>) -> Result<()> {

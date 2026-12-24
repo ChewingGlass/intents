@@ -39,8 +39,8 @@
 //!
 //! - A handler makes the build with [`Build::from_context`], builds in a function that returns
 //!   `Result<(), Stop<R>>` with the builder's refusals ([`refusals!`]), and ends with
-//!   [`refusal::finish`]. It writes its outputs once, from a struct of the interface's outputs, with
-//!   [`Build::outputs`].
+//!   [`refusal::finish`]. It writes its outputs once with [`Build::outputs`], from a struct that
+//!   [`outputs!`] declares with the interface's outputs.
 //! - The accounts after the implementation's are the implementation's accounts again, the accounts
 //!   of earlier rounds, the accounts that sign the intent, then one last account. The first byte of
 //!   `{builder.bumps}` counts the signing accounts. A builder reads the earlier accounts with [`Build::earlier_accounts`] or
@@ -93,6 +93,7 @@ mod layout;
 mod meta;
 #[cfg(not(target_os = "solana"))]
 pub mod offchain;
+mod outputs;
 pub mod programs;
 pub mod refusal;
 mod result_account;
@@ -103,9 +104,12 @@ pub mod token;
 pub mod token2022;
 pub mod wrapped_sol;
 
+#[doc(hidden)]
+pub use alloc::vec::Vec as __Vec;
 pub use build::{Build, Stated, StatedValue};
 pub use error::BuildError;
 pub use intents_accounts::{account, loader, ProgramHasher};
 pub use intents_spec::AccountRole;
 pub use meta::{Meta, RENT_PAYER};
+pub use outputs::{Column, Flattened, OutputField, OutputValue, Outputs, Wire};
 pub use system::{CreateAccount, CreateAccountWithSeed};

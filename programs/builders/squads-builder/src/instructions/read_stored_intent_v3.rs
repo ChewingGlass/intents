@@ -5,6 +5,7 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
+use intents_builder::outputs;
 use intents_builder::Build;
 
 use crate::refusal::{finish, Refusal, Stop};
@@ -35,11 +36,12 @@ pub(crate) fn handler(ctx: &mut Context<ReadStoredIntentV3>, args: ReadStoredInt
     finish(read_stored_intent(&mut build, &ctx.accounts), build)
 }
 
-/// The outputs of `multisig.storedIntent`.
-#[derive(AnchorSerialize)]
-struct StoredIntentOutputs<'a> {
-    intent: &'a [u8],
-    execute: &'a [u8],
+outputs! {
+    /// The outputs of `multisig.storedIntent`.
+    struct StoredIntentOutputs<'a> {
+        intent: &'a [u8],
+        execute: &'a [u8],
+    }
 }
 
 fn read_stored_intent(build: &mut Build<'_>, accounts: &ReadStoredIntentV3) -> core::result::Result<(), Stop> {

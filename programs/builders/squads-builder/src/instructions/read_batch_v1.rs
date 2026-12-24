@@ -3,6 +3,7 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{AddressOnly, Loaded};
+use intents_builder::outputs;
 use intents_builder::Build;
 
 use crate::batch::Batch;
@@ -38,12 +39,13 @@ pub(crate) fn handler(ctx: &mut Context<ReadBatchV1>, args: ReadBatchV1Args<'_>)
     finish(read_batch(&mut build, &ctx.accounts), build)
 }
 
-/// The outputs of `multisig.batch`. The next execution is 0 when nothing is left.
-#[derive(AnchorSerialize)]
-struct BatchOutputs {
-    next_number: u32,
-    next_execution: u32,
-    next_review: u32,
+outputs! {
+    /// The outputs of `multisig.batch`. The next execution is 0 when nothing is left.
+    struct BatchOutputs {
+        next_number: u32,
+        next_execution: u32,
+        next_review: u32,
+    }
 }
 
 fn read_batch(build: &mut Build<'_>, accounts: &ReadBatchV1) -> core::result::Result<(), Stop> {

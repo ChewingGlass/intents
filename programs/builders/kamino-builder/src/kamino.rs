@@ -3,8 +3,7 @@
 
 use alloc::vec::Vec;
 
-use anchor_lang::AnchorSerialize;
-
+use intents_builder::outputs;
 use intents_builder::{AccountRole, Build, BuildError, Meta};
 use pinocchio::address::Address;
 use solana_instruction_2::{AccountMeta, Instruction};
@@ -17,10 +16,11 @@ pub(crate) fn pubkey(address: &Address) -> Pubkey {
     Pubkey::new_from_array(address.to_bytes())
 }
 
-/// The outputs of a deposit and of a withdrawal.
-#[derive(AnchorSerialize)]
-pub(crate) struct ShareMintOutputs {
-    pub(crate) share_mint: Address,
+outputs! {
+    /// The outputs of a deposit and of a withdrawal.
+    pub(crate) struct ShareMintOutputs {
+        pub(crate) share_mint: Address,
+    }
 }
 
 pub(crate) fn address(pubkey: &Pubkey) -> Address {

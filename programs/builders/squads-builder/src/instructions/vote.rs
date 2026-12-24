@@ -9,6 +9,7 @@ use core::ops::RangeInclusive;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{self, AddressOnly, Loaded};
+use intents_builder::outputs;
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 
@@ -352,35 +353,39 @@ fn executable(settings: &Settings<'_>, proposal: &Proposal<'_>, member: &Address
     Ok(())
 }
 
-/// The outputs of `multisig.approve` and `multisig.execute`.
-#[derive(AnchorSerialize)]
-struct TransactionOutputs {
-    transaction: [u8; 32],
-    expires_at: Option<u64>,
-    rent_cap: Option<u64>,
+outputs! {
+    /// The outputs of `multisig.approve` and `multisig.execute`.
+    struct TransactionOutputs {
+        transaction: [u8; 32],
+        expires_at: Option<u64>,
+        rent_cap: Option<u64>,
+    }
 }
 
-/// The outputs of `multisig.approveBatch`.
-#[derive(AnchorSerialize)]
-struct BatchApprovalOutputs {
-    size: u32,
-    transactions: Vec<[u8; 32]>,
-    expires_at: Option<u64>,
-    rent_cap: Option<u64>,
+outputs! {
+    /// The outputs of `multisig.approveBatch`.
+    struct BatchApprovalOutputs {
+        size: u32,
+        transactions: Vec<[u8; 32]>,
+        expires_at: Option<u64>,
+        rent_cap: Option<u64>,
+    }
 }
 
-/// The outputs of `multisig.executeBatch`.
-#[derive(AnchorSerialize)]
-struct BatchExecutionOutputs {
-    transactions: Vec<[u8; 32]>,
-    expires_at: Option<u64>,
-    rent_cap: Option<u64>,
+outputs! {
+    /// The outputs of `multisig.executeBatch`.
+    struct BatchExecutionOutputs {
+        transactions: Vec<[u8; 32]>,
+        expires_at: Option<u64>,
+        rent_cap: Option<u64>,
+    }
 }
 
-/// The outputs of `multisig.approveConfig` and `multisig.executeConfig`.
-#[derive(AnchorSerialize)]
-struct ConfigOutputs<'a> {
-    change: &'a str,
+outputs! {
+    /// The outputs of `multisig.approveConfig` and `multisig.executeConfig`.
+    struct ConfigOutputs<'a> {
+        change: &'a str,
+    }
 }
 
 /// The accounts that Squads needs to execute `forms`.

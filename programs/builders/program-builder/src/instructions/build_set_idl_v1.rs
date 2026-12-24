@@ -16,6 +16,7 @@ use alloc::string::String;
 use anchor_lang::prelude::*;
 use intents_builder::account::{AddressOnly, Loaded, ProgramAccount};
 use intents_builder::loader::program_data_authority;
+use intents_builder::outputs;
 use intents_builder::{Build, Meta};
 
 use crate::build_upgrade_v1::LoaderState;
@@ -127,11 +128,12 @@ pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> c
     Ok(build.instruction(&PROGRAM_METADATA, &metas, &data)?)
 }
 
-/// The outputs of `program.setIdl`.
-#[derive(AnchorSerialize)]
-struct SetIdlOutputs<'a> {
-    idl_hash: &'a [u8],
-    format: &'a str,
+outputs! {
+    /// The outputs of `program.setIdl`.
+    struct SetIdlOutputs<'a> {
+        idl_hash: &'a [u8],
+        format: &'a str,
+    }
 }
 
 fn upgrades(accounts: &SetIdlAccounts<'_>) -> bool {

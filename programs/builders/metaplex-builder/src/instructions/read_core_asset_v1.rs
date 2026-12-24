@@ -3,6 +3,7 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{Loaded, ProgramAccount};
+use intents_builder::outputs;
 use intents_builder::text::borsh_texts;
 use intents_builder::Build;
 
@@ -43,12 +44,13 @@ pub(crate) fn handler(ctx: &mut Context<ReadCoreAssetV1>, args: ReadCoreAssetV1A
     finish(read_asset(&mut build, &data), build)
 }
 
-/// The outputs of `collectible.metadata`.
-#[derive(AnchorSerialize)]
-struct AssetOutputs<'a> {
-    owner: [u8; 32],
-    name: &'a str,
-    uri: &'a str,
+outputs! {
+    /// The outputs of `collectible.metadata`.
+    struct AssetOutputs<'a> {
+        owner: [u8; 32],
+        name: &'a str,
+        uri: &'a str,
+    }
 }
 
 fn read_asset(build: &mut Build<'_>, data: &[u8]) -> core::result::Result<(), Stop> {

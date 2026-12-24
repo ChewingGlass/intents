@@ -2,11 +2,10 @@
 //! config authority, its next transaction index, and its first vault, for the `multisig.state` read
 //! interface. It builds no instructions.
 
-use alloc::vec::Vec;
-
 use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
-use intents_builder::Build;
+use intents_builder::outputs;
+use intents_builder::{Build, Column};
 
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{first_vault, settings, Multisig};
@@ -27,16 +26,17 @@ pub(crate) fn handler(ctx: &mut Context<ReadMultisigV1>, args: ReadMultisigV1Arg
     finish(read_multisig(&mut build, &ctx.accounts.multisig), build)
 }
 
-/// The outputs of `multisig.state`. The vault is vault 0.
-#[derive(AnchorSerialize)]
-struct StateOutputs<'a> {
-    members: Vec<&'a [u8; 32]>,
-    permissions: Vec<u8>,
-    threshold: u16,
-    time_lock: u32,
-    config_authority: &'a [u8; 32],
-    next_transaction_index: u64,
-    vault: Address,
+outputs! {
+    /// The outputs of `multisig.state`. The vault is vault 0.
+    struct StateOutputs<'a> {
+        members: Column<'a, [u8; 33], &'a [u8; 32]>,
+        permissions: Column<'a, [u8; 33], u8>,
+        threshold: u16,
+        time_lock: u32,
+        config_authority: &'a [u8; 32],
+        next_transaction_index: u64,
+        vault: Address,
+    }
 }
 
 fn read_multisig(build: &mut Build<'_>, multisig: &Loaded<Multisig>) -> core::result::Result<(), Stop> {
@@ -45,19 +45,9 @@ fn read_multisig(build: &mut Build<'_>, multisig: &Loaded<Multisig>) -> core::re
     let next_index = settings.transaction_index.checked_add(1).ok_or(Refusal::BadAccount)?;
     let vault = first_vault(build, multisig.address())?;
 
-    let (members, permissions) = settings
-        .members
-        .iter()
-        .map(|member| {
-            let [key @ .., permissions] = member;
-
-            (key, *permissions)
-        })
-        .unzip();
-
     let outputs = StateOutputs {
-        members,
-        permissions,
+        members: Column { rows: settings.members, item: |[key @ .., _]| key },
+        permissions: Column { rows: settings.members, item: |[.., permissions]| *permissions },
         threshold: settings.threshold,
         time_lock: settings.time_lock,
         config_authority: settings.config_authority,

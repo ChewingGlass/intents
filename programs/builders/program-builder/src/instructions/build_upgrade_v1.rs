@@ -14,6 +14,7 @@
 use anchor_lang::prelude::*;
 use intents_builder::account::{AddressOnly, Loaded, ProgramAccount};
 use intents_builder::loader::{buffer_authority, program_data_authority, state, BUFFER_HEADER, LOADER, PROGRAM};
+use intents_builder::outputs;
 use intents_builder::programs::{CLOCK_SYSVAR, RENT_SYSVAR};
 use intents_builder::{Build, Meta};
 
@@ -89,12 +90,13 @@ pub(crate) fn upgrade(build: &mut Build<'_>, accounts: &BuildUpgradeV1) -> core:
     Ok(build.instruction(&LOADER, &metas, &UPGRADE)?)
 }
 
-/// The outputs of `program.upgrade`.
-#[derive(AnchorSerialize)]
-struct UpgradeOutputs<'a> {
-    executable_hash: &'a [u8],
-    repository: &'a str,
-    commit: &'a str,
+outputs! {
+    /// The outputs of `program.upgrade`.
+    struct UpgradeOutputs<'a> {
+        executable_hash: &'a [u8],
+        repository: &'a str,
+        commit: &'a str,
+    }
 }
 
 /// `BuildParams` of the verify program.
