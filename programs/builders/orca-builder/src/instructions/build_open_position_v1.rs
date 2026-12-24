@@ -13,6 +13,7 @@
 
 use alloc::vec::Vec;
 use core::num::NonZeroU16;
+use intents_builder::refusal::common::Common;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{is_uninitialized, Loaded, SolPayer};
@@ -88,7 +89,7 @@ fn build_open(
     }
 
     if request.max.a == 0 && request.max.b == 0 {
-        return Err(Refusal::ZeroAmount.into());
+        return Err(Common::ZeroAmount.into());
     }
 
     if !is_uninitialized(&accounts.position) {

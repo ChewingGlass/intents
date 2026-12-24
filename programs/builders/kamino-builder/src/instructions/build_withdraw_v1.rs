@@ -5,6 +5,7 @@
 //! minimum, and the builder refuses a withdrawal that the estimate already puts below it.
 
 use alloc::vec::Vec;
+use intents_builder::refusal::common::Common;
 
 use anchor_lang::prelude::*;
 use intents_builder::programs::TOKEN;
@@ -92,8 +93,8 @@ fn precondition(state: &VaultState, accounts: &BuildVaultV1, shares: u64) -> Res
     .raw();
     let checks = [
         (address(&state.token_mint) != *accounts.asset.address(), Refusal::AssetMismatch),
-        (shares == 0, Refusal::ZeroShares),
-        (balance < shares, Refusal::InsufficientShares),
+        (shares == 0, Refusal::Common(Common::ZeroShares)),
+        (balance < shares, Refusal::Common(Common::InsufficientShares)),
         (vault::allocations(state).next().is_none(), Refusal::NoReserves),
     ];
 

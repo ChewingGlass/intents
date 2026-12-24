@@ -9,7 +9,7 @@ use solana_address::Address;
 
 use anchor_v2_testing::Signer;
 use common::*;
-use intents_builder::refusal::Refusal as _;
+use intents_builder::refusal::Refuses as _;
 use orca_builder::Refusal;
 
 const UNIT: u64 = 1_000_000;

@@ -4,10 +4,11 @@
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
+use intents_builder::refusal::common::Common;
 use solana_address::Address;
 use solana_clock::Clock;
 
-use intents_builder::refusal::Refusal as _;
+use intents_builder::refusal::Refuses as _;
 use intents_planner::{Plan, PlanError};
 use intents_program_testing::{
     built, fixture_program, load_fixture_accounts, prepare, send, send_instructions, v1_size, Documents,
@@ -227,7 +228,7 @@ fn a_zero_amount_is_refused() {
 
     let result = prepare(&setup.svm, &documents(&setup, 0, 0).unwrap());
 
-    let refusal = Refusal::ZeroAmount;
+    let refusal = Refusal::Common(Common::ZeroAmount);
     let expected = PlanError::Refused { code: refusal.text().code.into(), message: refusal.text().message.into() };
     assert_eq!(result.err(), Some(expected));
 }

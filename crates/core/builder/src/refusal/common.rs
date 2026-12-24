@@ -1,7 +1,7 @@
 //! The refusals that more than one builder returns. A client reads a refusal by its code, so one
 //! precondition has the same code in every builder.
 
-use super::{refused, Refusal, RefusalText};
+use super::{refused, RefusalText, Refuses};
 
 /// A refusal with the same code and message in every builder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,7 +12,12 @@ pub enum Common {
     NoSolForWrappedRent,
 }
 
-impl Refusal for Common {
+impl Common {
+    pub const ALL: [Self; 4] =
+        [Self::ZeroAmount, Self::ZeroShares, Self::InsufficientShares, Self::NoSolForWrappedRent];
+}
+
+impl Refuses for Common {
     fn text(self) -> RefusalText {
         match self {
             Self::ZeroAmount => refused("zeroAmount", "the amount is zero"),

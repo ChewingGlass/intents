@@ -9,6 +9,7 @@
 //! and its mint.
 
 use alloc::vec::Vec;
+use intents_builder::refusal::common::Common;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{AddressOnly, Loaded};
@@ -73,7 +74,7 @@ fn build_pool_deposit(
     amount: u64,
 ) -> core::result::Result<(), Stop> {
     if amount == 0 {
-        return Err(Refusal::ZeroAmount.into());
+        return Err(Common::ZeroAmount.into());
     }
 
     let pool = &accounts.pool;

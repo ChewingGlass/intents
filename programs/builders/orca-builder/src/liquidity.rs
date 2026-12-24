@@ -8,6 +8,7 @@
 
 use alloc::string::ToString;
 use alloc::vec::Vec;
+use intents_builder::refusal::common::Common;
 
 use intents_builder::account::{Loaded, Slot};
 use intents_builder::programs::{MEMO, SYSTEM, TOKEN};
@@ -247,7 +248,7 @@ pub fn check_holds(
 
             match owner_lamports >= wrapped.lamports_needed(amount)? {
                 true => Ok(()),
-                false => Err(Refusal::NoSolForWrappedRent.into()),
+                false => Err(Common::NoSolForWrappedRent.into()),
             }
         }
         None => match token_account_amount(account, owner, &side.mint, &side.token_program)?.unwrap_or_default().raw()
@@ -278,7 +279,7 @@ pub fn open_receiving_side(
     owner_lamports: u64,
 ) -> Result<(), Stop> {
     match &side.wrapped {
-        Some(wrapped) if owner_lamports < wrapped.lamports_needed(0)? => Err(Refusal::NoSolForWrappedRent.into()),
+        Some(wrapped) if owner_lamports < wrapped.lamports_needed(0)? => Err(Common::NoSolForWrappedRent.into()),
         Some(wrapped) => Ok(build.open_wrapped_sol(wrapped, 0)?),
         None => Ok(build.ensure_associated_token_account(account, owner, &side.mint, &side.token_program)?),
     }

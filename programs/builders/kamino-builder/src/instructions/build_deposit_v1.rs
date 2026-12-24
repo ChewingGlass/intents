@@ -6,6 +6,7 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::programs::TOKEN;
+use intents_builder::refusal::common::Common;
 use intents_builder::token::token_account_amount;
 use intents_builder::Build;
 use kvault_interface::discriminators::sha256_first8;
@@ -79,7 +80,7 @@ fn precondition(state: &VaultState, accounts: &BuildVaultV1, amount: u64) -> Res
     .raw();
     let checks = [
         (address(&state.token_mint) != *accounts.asset.address(), Refusal::AssetMismatch),
-        (amount == 0, Refusal::ZeroAmount),
+        (amount == 0, Refusal::Common(Common::ZeroAmount)),
         (amount < state.min_deposit_amount, Refusal::BelowMinimumDeposit),
         (balance < amount, Refusal::InsufficientBalance),
     ];

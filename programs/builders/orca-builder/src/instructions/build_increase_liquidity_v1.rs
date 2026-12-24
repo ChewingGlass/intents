@@ -6,6 +6,7 @@
 //! price is within `slippage_bps` of it.
 
 use anchor_lang::prelude::*;
+use intents_builder::refusal::common::Common;
 use intents_builder::Build;
 use pinocchio::error::ProgramError;
 
@@ -49,7 +50,7 @@ fn build_increase(
     }
 
     if request.max.a == 0 && request.max.b == 0 {
-        return Err(Refusal::ZeroAmount.into());
+        return Err(Common::ZeroAmount.into());
     }
 
     let held = held_position(build, accounts)?;

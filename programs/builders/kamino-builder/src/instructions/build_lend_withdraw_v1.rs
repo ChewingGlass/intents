@@ -7,6 +7,7 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::programs::TOKEN;
+use intents_builder::refusal::common::Common;
 use intents_builder::token::token_account_amount;
 use intents_builder::wrapped_sol::Holding;
 use intents_builder::Build;
@@ -101,10 +102,10 @@ fn precondition(
         Holding::Sol(wrapped) => wrapped.lamports_needed(0)?,
     };
     let checks = [
-        (withdrawal.shares == 0, Refusal::ZeroShares),
+        (withdrawal.shares == 0, Refusal::Common(Common::ZeroShares)),
         (!lend::flags(reserve).takes_redemptions, Refusal::ReserveClosed),
-        (balance < withdrawal.shares, Refusal::InsufficientShares),
-        (withdrawal.owner_lamports < rent_needed, Refusal::NoSolForWrappedRent),
+        (balance < withdrawal.shares, Refusal::Common(Common::InsufficientShares)),
+        (withdrawal.owner_lamports < rent_needed, Refusal::Common(Common::NoSolForWrappedRent)),
         (liquidity_out > u128::from(reserve.liquidity.total_available_amount), Refusal::InsufficientLiquidity),
         (liquidity_out < u128::from(withdrawal.min_amount), Refusal::AmountBelowMinimum),
     ];

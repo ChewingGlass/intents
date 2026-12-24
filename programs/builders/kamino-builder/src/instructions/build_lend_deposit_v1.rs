@@ -7,6 +7,7 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::programs::TOKEN;
+use intents_builder::refusal::common::Common;
 use intents_builder::token::token_account_amount;
 use intents_builder::wrapped_sol::Holding;
 use intents_builder::Build;
@@ -105,10 +106,10 @@ fn precondition(
         return Err(ProgramError::ArithmeticOverflow);
     };
     let checks = [
-        (deposit.amount == 0, Refusal::ZeroAmount),
+        (deposit.amount == 0, Refusal::Common(Common::ZeroAmount)),
         (!lend::flags(reserve).takes_deposits, Refusal::ReserveClosed),
         (balance < deposit.amount, Refusal::InsufficientBalance),
-        (balance < needed, Refusal::NoSolForWrappedRent),
+        (balance < needed, Refusal::Common(Common::NoSolForWrappedRent)),
         (total_after > u128::from(reserve.config.deposit_limit), Refusal::DepositCapReached),
         (collateral < u128::from(deposit.min_shares), Refusal::SharesBelowMinimum),
     ];

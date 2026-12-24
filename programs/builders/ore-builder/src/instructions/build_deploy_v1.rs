@@ -2,6 +2,7 @@
 //! current round. A checkpoint of the miner's last round comes first when ORE requires one.
 
 use alloc::vec::Vec;
+use intents_builder::refusal::common::Common;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{is_uninitialized, AddressOnly, Loaded, SolPayer};
@@ -13,7 +14,7 @@ use pinocchio::sysvars::clock::Clock;
 use pinocchio::sysvars::rent::Rent;
 use pinocchio::sysvars::Sysvar;
 
-use crate::refusals::{Refusal, Stop};
+use crate::refusal::{Refusal, Stop};
 use crate::state::{AutomationV1, BoardV1, MinerHeadV1, MINER_LEN, SQUARES};
 use crate::{CONFIG, ENTROPY_PROGRAM, ENTROPY_VAR, ORE_PROGRAM, TREASURY};
 
@@ -80,7 +81,7 @@ fn plan(
     miner_rent: u64,
 ) -> core::result::Result<DeployPlan, Stop> {
     if deploy.amount == 0 {
-        return Err(Refusal::ZeroAmount.into());
+        return Err(Common::ZeroAmount.into());
     }
 
     let mask = square_mask(deploy.squares).ok_or(Refusal::InvalidSquares)?;

@@ -7,6 +7,7 @@ mod common;
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
+use intents_builder::refusal::common::Common;
 use intents_planner::{Plan, PlanError};
 use intents_program_testing::{
     built, fixture_program, load_fixture_accounts, send, spl_token_account, wrapped_sol_account, Documents, WRAPPED_SOL,
@@ -17,7 +18,7 @@ use common::{
     balance, prepare, token_address, Wallets, POOL as USDC_USDT_POOL, SWAP_INTERFACE, SWAP_QUOTE_IMPLEMENTATION,
     SWAP_QUOTE_INTERFACE, USDC, WHIRLPOOL,
 };
-use intents_builder::refusal::Refusal as _;
+use intents_builder::refusal::Refuses as _;
 use orca_builder::Refusal;
 
 const SOL_USDC_POOL: Address = Address::from_str_const("Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE");
@@ -288,7 +289,7 @@ fn a_sol_swap_of_more_than_the_owner_holds_is_refused() {
     let no_rent = prepare(&svm, &documents(&wallets, &sol_for_usdc(SOL, 1)).unwrap());
 
     assert_eq!(too_much.err(), refused(Refusal::InsufficientBalance));
-    assert_eq!(no_rent.err(), refused(Refusal::NoSolForWrappedRent));
+    assert_eq!(no_rent.err(), refused(Refusal::Common(Common::NoSolForWrappedRent)));
 }
 
 #[test]

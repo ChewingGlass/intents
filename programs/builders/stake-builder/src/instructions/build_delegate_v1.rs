@@ -9,6 +9,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::Range;
+use intents_builder::refusal::common::Common;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{is_uninitialized, AddressOnly};
@@ -52,7 +53,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildDelegateV1>, args: BuildDelegateV1A
 
 fn build_delegate(build: &mut Build<'_>, accounts: &BuildDelegateV1, amount: u64) -> core::result::Result<(), Stop> {
     if amount == 0 {
-        return Err(Refusal::ZeroAmount.into());
+        return Err(Common::ZeroAmount.into());
     }
 
     let owner = accounts.owner.address();

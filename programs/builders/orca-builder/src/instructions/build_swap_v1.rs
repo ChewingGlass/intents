@@ -8,6 +8,7 @@
 use alloc::string::ToString;
 use alloc::vec::Vec;
 use core::num::NonZeroU16;
+use intents_builder::refusal::common::Common;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{read, Loaded, SolPayer};
@@ -89,7 +90,7 @@ fn build_swap(build: &mut Build<'_>, accounts: &BuildSwapV1, request: &SwapReque
     let direction = direction(&pool, accounts.input_mint.address(), accounts.output_mint.address())?;
 
     if request.amount == 0 {
-        return Err(Refusal::ZeroAmount.into());
+        return Err(Common::ZeroAmount.into());
     }
 
     let input = side(build, owner, &accounts.input_mint)?;
@@ -188,7 +189,7 @@ fn input_holding(
     }
 
     if request.owner_lamports < wrapped.lamports_needed(request.amount)? {
-        return Err(Refusal::NoSolForWrappedRent.into());
+        return Err(Common::NoSolForWrappedRent.into());
     }
 
     Ok(Holding::Sol(wrapped))
@@ -203,7 +204,7 @@ fn output_holding(output: &Side, owner: &Address, request: &SwapRequest) -> core
     let wrapped = WrappedSol::of(owner)?;
 
     if request.owner_lamports < wrapped.lamports_needed(0)? {
-        return Err(Refusal::NoSolForWrappedRent.into());
+        return Err(Common::NoSolForWrappedRent.into());
     }
 
     Ok(Holding::Sol(wrapped))
