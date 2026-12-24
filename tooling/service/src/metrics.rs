@@ -48,20 +48,8 @@ impl Metrics {
             let _ = writeln!(text, "intents_request_microseconds_total{{{labels}}} {}", totals.microseconds);
         }
 
-        let rpc = [
-            ("getMultipleAccounts", calls.get_multiple_accounts),
-            ("simulateTransaction", calls.simulate_transaction),
-            ("getLatestBlockhash", calls.get_latest_blockhash),
-            ("getProgramAccounts", calls.get_program_accounts),
-            ("sendTransaction", calls.send_transaction),
-            ("getBlockHeight", calls.get_block_height),
-            ("getSignatureStatuses", calls.get_signature_statuses),
-            ("getSignaturesForAddress", calls.get_signatures_for_address),
-            ("getTransaction", calls.get_transaction),
-            ("getGenesisHash", calls.get_genesis_hash),
-        ];
         text.push_str("# TYPE intents_rpc_calls_total counter\n");
-        rpc.iter().for_each(|(method, count)| {
+        calls.by_method().iter().for_each(|(method, count)| {
             let _ = writeln!(text, "intents_rpc_calls_total{{method=\"{method}\"}} {count}");
         });
 
