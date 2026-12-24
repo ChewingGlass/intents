@@ -252,7 +252,7 @@ mod tests {
     use super::*;
 
     fn extension(kind: u16, value: &[u8]) -> Extension<'_> {
-        Extension { kind, value, offset: 0 }
+        Extension { kind, value }
     }
 
     #[test]

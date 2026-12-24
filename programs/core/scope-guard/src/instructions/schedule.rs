@@ -40,3 +40,19 @@ impl ScheduleArgs {
 pub fn schedule(ctx: &mut Context<Schedule>, args: ScheduleArgs) -> Result<()> {
     ctx.accounts.counter.schedule(args.digest, now()?, args.window_seconds())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_schedule_without_a_window_gets_the_longest_and_a_zero_window_is_refused() {
+        let args = |window_seconds| ScheduleArgs { digest: [1; 32], window_seconds };
+
+        assert_eq!(args(None).window_seconds(), MAX_SCHEDULE_WINDOW_SECONDS);
+        assert!(args(None).check().is_ok());
+        assert!(args(Some(0)).check().is_err());
+        assert!(args(Some(MAX_SCHEDULE_WINDOW_SECONDS + 1)).check().is_err());
+        assert!(ScheduleArgs { digest: [0; 32], window_seconds: None }.check().is_err());
+    }
+}

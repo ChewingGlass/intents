@@ -8,7 +8,7 @@ use core::ops::Range;
 
 use alloc::vec::Vec;
 
-use intents_engine::token::{DelegationState, TokenAccount};
+use intents_engine::token::TokenAccount;
 use intents_engine::DeclaredKind;
 use intents_spec::Address;
 
@@ -117,10 +117,7 @@ pub fn controlled_by(
 /// and `with_delegate` holds.
 fn token_keys(token: TokenAccount<'_>, with_delegate: bool) -> Result<Vec<Address>, GuardError> {
     let owner = token.identity().ok_or(GuardError::Violated)?.authority;
-    let delegate = match token.delegation().ok_or(GuardError::Violated)? {
-        DelegationState::Some(delegation) => with_delegate.then_some(delegation.delegate),
-        DelegationState::None => None,
-    };
+    let delegate = token.delegate().ok_or(GuardError::Violated)?.filter(|_| with_delegate);
     let close_authority = token.close_authority().ok_or(GuardError::Violated)?;
 
     Ok([Some(owner), delegate, close_authority].into_iter().flatten().collect())
@@ -214,5 +211,19 @@ mod tests {
         data[OWNER].copy_from_slice(&KEY.0);
         assert!(controlled_by(&token(&data), &[], &[KEY]).unwrap());
         assert!(!controlled_by(&token(&data), &[], &[Address([2; 32])]).unwrap());
+    }
+
+    /// The delegate of a wrapped SOL account can transfer its lamports. Another delegate moves
+    /// only tokens.
+    #[test]
+    fn only_the_delegate_of_a_native_account_moves_its_lamports() {
+        let mut data = [0; 165];
+        data[OWNER].copy_from_slice(&KEY.0);
+        data[DELEGATE_TAG].copy_from_slice(&1u32.to_le_bytes());
+        data[DELEGATE_TAG.end..DELEGATE_TAG.end + 32].copy_from_slice(&OTHER.0);
+        assert_eq!(sol_controller(&token(&data), &[]), Ok(Some(KEY)));
+
+        data[109..113].copy_from_slice(&1u32.to_le_bytes());
+        assert_eq!(sol_controller(&token(&data), &[]), Ok(None));
     }
 }

@@ -185,10 +185,14 @@ impl<'a> TokenAccount<'a> {
         self.integer(AMOUNT)
     }
 
+    pub fn delegate(self) -> Option<Option<Address>> {
+        optional_key(self.data, DELEGATE)
+    }
+
     pub fn delegation(self) -> Option<DelegationState> {
         let allowance = self.integer(DELEGATED_AMOUNT)?;
 
-        match optional_key(self.data, DELEGATE)? {
+        match self.delegate()? {
             Some(delegate) => Some(DelegationState::Some(Delegation { delegate, allowance })),
             None if allowance == 0 => Some(DelegationState::None),
             None => None,
@@ -330,7 +334,6 @@ pub const EXTENSION_TYPES: [(&str, u16); 28] = [
 ];
 
 const TLV_OFFSET: usize = TOKEN_ACCOUNT_LEN + 1;
-const TLV_HEADER_LEN: usize = 4;
 
 /// Whether a Token-2022 mint or token account holds an extension of type `extension`. An account of
 /// the base length holds none. `None` is data of another layout, or a TLV entry that overruns it.
@@ -348,13 +351,11 @@ pub fn holds_extension(owner: &Address, data: &[u8], extension: u16) -> Option<b
     Extensions::of(data)?.find(extension).ok().map(|value| value.is_some())
 }
 
-/// One type-length-value entry of a Token-2022 account's extensions. `offset` is where `value`
-/// starts in the account data.
+/// One type-length-value entry of a Token-2022 account's extensions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Extension<'a> {
     pub kind: u16,
     pub value: &'a [u8],
-    pub offset: usize,
 }
 
 /// Token data that Token-2022 does not write: an entry with a type and no length, or a length that
@@ -369,15 +370,14 @@ pub struct InvalidTokenData;
 #[derive(Clone, Copy, Debug)]
 pub struct Extensions<'a> {
     rest: &'a [u8],
-    at: usize,
 }
 
 impl<'a> Extensions<'a> {
-    const NONE: Self = Self { rest: &[], at: TLV_OFFSET };
+    const NONE: Self = Self { rest: &[] };
 
     /// The entries of `data`, or `None` when it holds no account type byte.
     pub fn of(data: &'a [u8]) -> Option<Self> {
-        data.get(TLV_OFFSET..).map(|rest| Self { rest, at: TLV_OFFSET })
+        data.get(TLV_OFFSET..).map(|rest| Self { rest })
     }
 
     pub fn rest(&self) -> &'a [u8] {
@@ -418,13 +418,10 @@ impl<'a> Iterator for Extensions<'a> {
         let Some((value, rest)) = after.split_at_checked(usize::from(u16::from_le_bytes(*len))) else {
             return self.malformed();
         };
-        let Some(offset) = self.at.checked_add(TLV_HEADER_LEN) else { return self.malformed() };
-        let Some(next) = offset.checked_add(value.len()) else { return self.malformed() };
 
         self.rest = rest;
-        self.at = next;
 
-        Some(Ok(Extension { kind, value, offset }))
+        Some(Ok(Extension { kind, value }))
     }
 }
 
@@ -487,7 +484,7 @@ mod tests {
 
     #[test]
     fn the_extensions_end_at_a_zero_type_and_stop_at_an_overrun() {
-        let first = Extension { kind: 18, value: &[7; 2], offset: TLV_OFFSET + TLV_HEADER_LEN };
+        let first = Extension { kind: 18, value: &[7; 2] };
         let mut padded = mint_with(&[(18, &[7; 2])]);
         padded.extend([0, 0, 5]);
         let mut entries = Extensions::of(&padded).unwrap();

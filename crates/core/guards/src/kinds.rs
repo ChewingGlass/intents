@@ -210,19 +210,22 @@ fn extension_authorities(data: &[u8]) -> Result<Vec<Authority>, GuardError> {
         return Ok(Vec::new());
     }
 
-    let entries = Extensions::of(data).ok_or(GuardError::Violated)?;
+    let mut entries = Extensions::of(data).ok_or(GuardError::Violated)?;
+    let mut authorities = Vec::new();
 
-    entries.map(|entry| entry.map_err(|_| GuardError::Violated)).try_fold(Vec::new(), |mut authorities, entry| {
-        let entry = entry?;
+    while let Some(entry) = entries.next() {
+        let entry = entry.map_err(|_| GuardError::Violated)?;
+        let end = data.len().checked_sub(entries.rest().len()).ok_or(GuardError::Overflow)?;
+        let start = offset(end.checked_sub(entry.value.len()).ok_or(GuardError::Overflow)?)?;
+
         for (key, kept, withdraws) in extension_keys(entry.kind) {
-            let start = offset(entry.offset)?;
             let key = start.checked_add(*key).ok_or(GuardError::Overflow)?;
             let end = start.checked_add(*kept).ok_or(GuardError::Overflow)?;
             authorities.push(Authority { key, kept: start..end, set_tag: None, withdraws: *withdraws });
         }
+    }
 
-        Ok(authorities)
-    })
+    Ok(authorities)
 }
 
 fn offset(at: usize) -> Result<u16, GuardError> {
