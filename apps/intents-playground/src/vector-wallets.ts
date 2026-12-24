@@ -1,4 +1,3 @@
-import type { SigningRpc, Verifier } from "@intents/verifier";
 import {
   type Connected,
   connect,
@@ -6,34 +5,34 @@ import {
   signMessage,
   signTransaction,
   watchWallets,
-} from "#/browser-wallet";
-
-import { fromBase64, toBase64 } from "#/encoding";
-import { vectorEnvelope } from "#/owner-signature";
-import type { ReadAccount } from "#/page-account";
-import type { Created, Prepared, ScopeSetupMessages } from "#/service-types";
+} from "@intents/client/browser-wallet";
+import { fromBase64, toBase64 } from "@intents/client/encoding";
+import { vectorEnvelope } from "@intents/client/owner-signature";
+import type { ReadAccount } from "@intents/client/page-account";
+import type { Created, Prepared, ScopeSetupMessages } from "@intents/client/service-types";
 import {
   type ConfirmedWallet,
   discoverConfirmedWallets,
   MIGRATED_WALLET_WARNING,
   startsAutomatically,
-} from "#/vector-confirmed-wallet";
+} from "@intents/client/vector-confirmed-wallet";
 import {
   type ExpectedInstruction,
   type FollowedScope,
   reviewVectorCreate,
   scopeGuardsOf,
   vectorProgramsOf,
-} from "#/vector-create-review";
-import { followSetup } from "#/vector-follow-setup";
+} from "@intents/client/vector-create-review";
+import { followSetup } from "@intents/client/vector-follow-setup";
 import {
   createVectorWallet,
   prepareVectorIntent,
   setupVectorWallet,
   submitVectorIntent,
-} from "#/vector-routes";
-import { guardCapOf, reviewScopeSetup } from "#/vector-setup-review";
-import { reviewVectorSubmit } from "#/vector-submit-review";
+} from "@intents/client/vector-routes";
+import { guardCapOf, reviewScopeSetup } from "@intents/client/vector-setup-review";
+import { reviewVectorSubmit } from "@intents/client/vector-submit-review";
+import type { SigningRpc, Verifier } from "@intents/verifier";
 
 /// The verifier and the signer's own RPC that review each text before the owner signs it.
 export interface VectorTextReview {
