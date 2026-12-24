@@ -1,9 +1,10 @@
 use base64::Engine as _;
 use intents_check_call::vector::{
-    signature_buffer, SignatureSlot, VectorPrograms, VectorTerms, VectorTransaction, VectorWallet, ML_DSA_44_SIGNATURE,
+    signature_buffer, SignatureSlot, VectorPrograms, VectorTerms, VectorTransaction, VectorWallet,
 };
 use intents_compiler::Catalog;
 use intents_engine::Payers;
+use intents_owner_schemes::ml_dsa_44::SIGNATURE_LEN as ML_DSA_44_SIGNATURE;
 use intents_planner::{json::from_base58, AccountMeta, Digests, Plan, PlannedIntent};
 use intents_registry_client::{
     name_hash, organization_address, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR,

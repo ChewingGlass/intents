@@ -4,7 +4,6 @@ use std::time::Instant;
 use base64::Engine as _;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use solana_signature::Signature;
 
 use intents_chain::{Freshness, RecentBlockhash};
 use intents_check_call::relay_payer::RELAY_BUDGET;
@@ -15,7 +14,6 @@ use intents_check_call::vector::{
 use intents_client::json::{base58, base64, from_base58};
 use intents_client::message::{LookupTable, MessageVersion, WireMessage};
 use intents_engine::Rent;
-use intents_owner_schemes::ml_dsa_44::verify_public_key;
 use intents_planner::{with_decimals, Budget, Instruction, Plan, Transaction};
 use intents_registry_client::own_scope_address;
 use intents_spec::registry::scope::Scope;
@@ -485,16 +483,12 @@ fn with_field(mut answer: Value, name: &str, value: Value) -> Value {
 }
 
 /// Checks the signature over the previewed text, raw or in its envelope, before the service builds a
-/// transaction for it.
+/// transaction for it. The check is the one that the verifier of the scheme runs.
 fn check_signature(scheme: Scheme, pending: &Pending, message: &[u8], signature: &[u8]) -> Result<(), ServiceError> {
-    let valid = match scheme {
-        Scheme::Ed25519 => <[u8; 64]>::try_from(signature)
-            .map_err(|_| refused("an Ed25519 signature has 64 bytes"))
-            .map(|bytes| Signature::from(bytes).verify(&pending.call.key, message))?,
-        Scheme::MlDsa44 => verify_public_key(&pending.call.key, message, signature).is_ok(),
-    };
-
-    valid.then_some(()).ok_or_else(|| refused("the signature does not match the Vector preview"))
+    scheme
+        .owner()
+        .verify(&pending.call.key, message, signature)
+        .map_err(|_| refused("the signature does not match the Vector preview"))
 }
 
 struct BufferMessages {

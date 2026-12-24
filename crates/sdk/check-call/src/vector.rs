@@ -5,11 +5,10 @@ mod signed_text;
 mod transaction;
 mod wallet;
 
+pub use intents_owner_schemes::Scheme;
 pub use intents_vector_text::{MessageAge, CLOCK_SKEW_SECONDS};
 
-pub use approved::{
-    ApprovalError, HeldSignature, ReviewedVector, SignedVector, SlotAccount, MESSAGE_PLACEHOLDER, ML_DSA_44_SIGNATURE,
-};
+pub use approved::{ApprovalError, HeldSignature, ReviewedVector, SignedVector, SlotAccount, MESSAGE_PLACEHOLDER};
 pub(crate) use instructions::TRANSFER;
 pub use message::bind_message;
 pub use signed_text::{signed_form_json, SignedText, SignedTextError};

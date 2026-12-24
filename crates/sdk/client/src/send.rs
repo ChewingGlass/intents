@@ -194,6 +194,7 @@ mod tests {
         let wallet = intents_check_call::vector::VectorWallet {
             addresses: intents_check_call::vector::VectorAddresses { vector: VECTOR, system: Address([5; 32]) },
             verifier: PROGRAM,
+            scheme: intents_check_call::vector::Scheme::Ed25519,
             key: &[8; 32],
             tail: VectorIdentityTail { scope: VectorScope::Own, index: 0 },
             nonce: [3; 32],

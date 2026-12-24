@@ -11,9 +11,10 @@ use solana_signature::Signature;
 use solana_transaction::versioned::VersionedTransaction;
 
 use intents_chain::Freshness;
-use intents_check_call::vector::{signature_buffer, HeldSignature, ML_DSA_44_SIGNATURE};
+use intents_check_call::vector::{signature_buffer, HeldSignature};
 use intents_client::json::{base58, base64, from_base58};
 use intents_client::message::{read_transaction, WireMessage};
+use intents_owner_schemes::ml_dsa_44;
 use intents_planner::{Account, Transaction};
 use intents_spec::Address;
 
@@ -394,7 +395,7 @@ impl BufferCheck<'_> {
         let buffered = calls_mldsa44
             && self
                 .slot_account
-                .is_some_and(|account| account.owner == verifier && account.data.len() == ML_DSA_44_SIGNATURE);
+                .is_some_and(|account| account.owner == verifier && account.data.len() == ml_dsa_44::SIGNATURE_LEN);
         match (buffered, self.writer, self.slot) {
             (false, None, _) => Ok(()),
             (false, Some(_), _) => Err(refused("the Verify reads no signature buffer, so the relay names no writer")),
@@ -724,7 +725,7 @@ mod tests {
         let writer = Address([42; 32]);
         let buffer = signature_buffer(&mldsa44, &writer).unwrap();
         let held = |owner, len| Some(Account { owner, lamports: 1, data: vec![6; len] });
-        let written = || held(mldsa44, ML_DSA_44_SIGNATURE);
+        let written = || held(mldsa44, ml_dsa_44::SIGNATURE_LEN);
         let refused = |text: &str| Some(text.to_owned());
 
         assert_eq!(buffer_refusal(mldsa44, buffer, written(), Some(writer)), None);
@@ -753,12 +754,12 @@ mod tests {
         let held = |owner, len| Some(Account { owner, lamports: 1, data: vec![6; len] });
         let unwritten = "the Verify reads no signature buffer, so the relay names no writer".to_owned();
 
-        for account in [None, held(programs.core, ML_DSA_44_SIGNATURE), held(programs.mldsa44, 64)] {
+        for account in [None, held(programs.core, ml_dsa_44::SIGNATURE_LEN), held(programs.mldsa44, 64)] {
             assert_eq!(buffer_refusal(programs.mldsa44, buffer, account.clone(), None), None);
             assert_eq!(buffer_refusal(programs.mldsa44, buffer, account, Some(writer)), Some(unwritten.clone()));
         }
 
-        let written = held(programs.mldsa44, ML_DSA_44_SIGNATURE);
+        let written = held(programs.mldsa44, ml_dsa_44::SIGNATURE_LEN);
         assert_eq!(buffer_refusal(programs.ed25519, buffer, written, None), None);
     }
 }

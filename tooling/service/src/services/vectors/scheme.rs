@@ -3,13 +3,12 @@ use serde::{Deserialize, Serialize};
 
 use intents_check_call::vector::VectorPrograms;
 use intents_client::json::{base58, from_base58};
+use intents_owner_schemes::{ml_dsa_44, Scheme as OwnerScheme};
 use intents_spec::Address;
 
 use crate::ServiceError;
 
 use super::refused;
-
-const ML_DSA_44_KEY_LEN: usize = 1_312;
 
 /// The signature scheme of a wallet's owner. The request names the owner as the public key in the
 /// encoding of its scheme: Base58 for Ed25519 and Base64 for ML-DSA-44.
@@ -22,11 +21,16 @@ pub(crate) enum Scheme {
 }
 
 impl Scheme {
-    pub(super) fn verifier(self, programs: &VectorPrograms) -> Address {
+    /// The scheme's lengths and its check, as the verifier of the scheme reads them.
+    pub(super) fn owner(self) -> OwnerScheme {
         match self {
-            Self::Ed25519 => programs.ed25519,
-            Self::MlDsa44 => programs.mldsa44,
+            Self::Ed25519 => OwnerScheme::Ed25519,
+            Self::MlDsa44 => OwnerScheme::MlDsa44,
         }
+    }
+
+    pub(super) fn verifier(self, programs: &VectorPrograms) -> Address {
+        programs.verifier(self.owner())
     }
 
     pub(super) fn of_verifier(programs: &VectorPrograms, verifier: &Address) -> Option<Self> {
@@ -41,7 +45,7 @@ impl Scheme {
             Self::MlDsa44 => base64::engine::general_purpose::STANDARD
                 .decode(text)
                 .ok()
-                .filter(|key| key.len() == ML_DSA_44_KEY_LEN)
+                .filter(|key| key.len() == ml_dsa_44::KEY_LEN)
                 .ok_or_else(|| refused("an ML-DSA-44 owner is a base64 public key of 1,312 bytes")),
         }
     }
