@@ -41,6 +41,8 @@ macro_rules! program {
                 pub vector: VectorAccount<Verifier>,
                 /// The message that the transaction signs, an address with no account. `Advance` checks it.
                 pub message: AddressOnly,
+                /// `Verify` reads the transaction around it, so it refuses a CPI.
+                #[account(constraint = $crate::instructions::is_top_level() @ ProgramError::InvalidInstructionData)]
                 pub instructions: Sysvar<SysvarInstructions>,
                 /// The nonce that `Advance` moves.
                 pub nonce_or_vector: NonceOrVector<Verifier>,
@@ -58,7 +60,7 @@ macro_rules! program {
 
         pub mod state {
             use anchor_lang::prelude::*;
-            pub use $crate::state::{require_key, PausedUntil, PAUSE_SEED};
+            pub use $crate::state::{PausedUntil, PAUSE_SEED};
 
             const VERSION: u8 = 1;
             const RESERVED_LEN: usize = 6;
@@ -120,6 +122,8 @@ macro_rules! program {
             use $crate::error::VectorTextError;
             use $crate::instructions::{stored_upgrade_authority, InitializePauseArgs};
 
+            use $crate::state::is_role_key;
+
             use super::state::{PauseV1, PAUSE_SEED};
 
             /// The accounts that an intent and a relayed cancel need to call the registry.
@@ -132,11 +136,18 @@ macro_rules! program {
 
             /// Only the upgrade authority creates the pause, so no one can claim it after deployment.
             #[derive(Accounts)]
+            #[instruction(args: InitializePauseArgs)]
             pub struct InitializePause {
                 #[account(mut)]
                 pub payer: Signer,
                 pub upgrade: Nested<UpgradeAuthority>,
-                #[account(init, payer = payer, seeds = [PAUSE_SEED], bump)]
+                #[account(
+                    init,
+                    payer = payer,
+                    seeds = [PAUSE_SEED],
+                    bump,
+                    constraint = is_role_key(&args.authority) && is_role_key(&args.admin) @ ProgramError::InvalidArgument
+                )]
                 pub pause: Account<PauseV1>,
                 pub system_program: Program<System>,
             }
@@ -170,8 +181,9 @@ macro_rules! program {
 
             /// The admin names the pause authority.
             #[derive(Accounts)]
+            #[instruction(authority: Address)]
             pub struct SetPauseAuthority {
-                #[account(mut, seeds = [PAUSE_SEED], bump)]
+                #[account(mut, seeds = [PAUSE_SEED], bump, constraint = is_role_key(&authority) @ ProgramError::InvalidArgument)]
                 pub pause: Account<PauseV1>,
                 #[account(address = pause.admin @ ProgramError::MissingRequiredSignature)]
                 pub admin: Signer,
@@ -179,8 +191,9 @@ macro_rules! program {
 
             /// The upgrade authority names the admin, which recovers a lost admin key.
             #[derive(Accounts)]
+            #[instruction(admin: Address)]
             pub struct SetPauseAdmin {
-                #[account(mut, seeds = [PAUSE_SEED], bump)]
+                #[account(mut, seeds = [PAUSE_SEED], bump, constraint = is_role_key(&admin) @ ProgramError::InvalidArgument)]
                 pub pause: Account<PauseV1>,
                 pub upgrade: Nested<UpgradeAuthority>,
             }

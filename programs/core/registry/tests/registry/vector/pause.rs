@@ -116,6 +116,27 @@ fn only_the_upgrade_authority_creates_the_pause_once() {
 }
 
 #[test]
+fn no_pause_role_goes_to_the_zero_address() {
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let zero = Address::default();
+
+    let authority = send(&mut setup.svm, &[set_authority(setup.pause, &zero, &setup.payer)], &[&setup.payer]);
+    assert!(refused_with(&authority.unwrap_err(), "InvalidArgument"));
+    let admin = send(&mut setup.svm, &[set_admin(setup.pause, &zero, &setup.payer)], &[&setup.payer]);
+    assert!(refused_with(&admin.unwrap_err(), "InvalidArgument"));
+
+    setup.svm.set_account(setup.pause, solana_account::Account::default()).unwrap();
+    for [authority, admin] in [[zero, setup.payer.pubkey()], [setup.payer.pubkey(), zero]] {
+        let mut create = initialize(setup.pause, &setup.payer);
+        create.data = [&[0x80][..], authority.as_ref(), admin.as_ref()].concat();
+        let refused = send(&mut setup.svm, &[create], &[&setup.payer]).unwrap_err();
+        assert!(refused_with(&refused, "InvalidArgument"), "{refused}");
+    }
+
+    send(&mut setup.svm, &[initialize(setup.pause, &setup.payer)], &[&setup.payer]).unwrap();
+}
+
+#[test]
 fn a_pause_holds_until_the_admin_ends_it() {
     let Paused { mut setup, transaction } = paused_setup().unwrap();
     let stranger = funded(&mut setup);

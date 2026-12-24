@@ -60,12 +60,10 @@ impl PausedUntil {
     }
 }
 
-/// Refuses the zero address as a pause role, which no one could sign for.
+/// Whether `key` can hold a pause role. No one can sign for the zero address.
 #[inline]
-pub fn require_key(key: &Address) -> Result<()> {
-    require!(key != &Address::default(), ProgramError::InvalidArgument);
-
-    Ok(())
+pub fn is_role_key(key: &Address) -> bool {
+    key != &Address::default()
 }
 
 #[cfg(test)]

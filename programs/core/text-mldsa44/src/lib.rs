@@ -28,13 +28,11 @@ pub mod text_mldsa44 {
     use super::*;
 
     #[discrim = 0]
-    #[access_control(text_verifier::instructions::require_top_level())]
     pub fn verify(ctx: &mut Context<Verify>) -> Result<()> {
         vector::verify(ctx)
     }
 
     #[discrim = 0x80]
-    #[access_control(args.check())]
     pub fn initialize_pause(ctx: &mut Context<InitializePause>, args: InitializePauseArgs) -> Result<()> {
         pause::initialize_pause(ctx, args)
     }
@@ -50,13 +48,11 @@ pub mod text_mldsa44 {
     }
 
     #[discrim = 0x83]
-    #[access_control(state::require_key(&authority))]
     pub fn set_pause_authority(ctx: &mut Context<SetPauseAuthority>, authority: Address) -> Result<()> {
         pause::set_pause_authority(ctx, authority)
     }
 
     #[discrim = 0x84]
-    #[access_control(state::require_key(&admin))]
     pub fn set_pause_admin(ctx: &mut Context<SetPauseAdmin>, admin: Address) -> Result<()> {
         pause::set_pause_admin(ctx, admin)
     }
