@@ -1,0 +1,56 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "chewing.glass/scope.setMinimumVersionAge",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/intents.scope.setMinimumVersionAge": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "slots",
+      "type": "u64"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "previous",
+      "type": "string"
+    }
+  ],
+  "display": "Set the minimum version age of scope {inputs.scope} to {inputs.slots} slots",
+  "keywords": [
+    "release age",
+    "cooldown"
+  ],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "slots": "216000"
+      },
+      "sentence": "Set the minimum version age of scope 9WzD…AWWM to 216000 slots"
+    }
+  ]
+}

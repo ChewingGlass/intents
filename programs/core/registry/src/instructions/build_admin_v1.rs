@@ -135,6 +135,12 @@ pub struct ScopeAgeChangeV1 {
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeVersionAgeChangeV1 {
+    pub scope: Address,
+    pub slots: u64,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct ScopeGuardAdditionV1 {
     pub scope: Address,
     pub program: Address,
@@ -198,6 +204,7 @@ pub enum AdminChangeV1<'a> {
     CancelScopeChange(ScopeChangeCancelV1),
     RemoveScopeGuard(ScopeGuardRemovalV1),
     SetScopeFollows(ScopeFollowsChangeV1),
+    SetScopeMinimumVersionAge(ScopeVersionAgeChangeV1),
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -246,6 +253,9 @@ pub fn build_admin_v1(ctx: &mut Context<BuildAdminV1>, args: BuildAdminV1Args<'_
         AdminChangeV1::CancelScopeChange(change) => builder::update_scope::cancel_change(&mut build, authority, change),
         AdminChangeV1::RemoveScopeGuard(change) => builder::update_scope::remove_guard(&mut build, authority, change),
         AdminChangeV1::SetScopeFollows(change) => builder::update_scope::set_follows(&mut build, authority, change),
+        AdminChangeV1::SetScopeMinimumVersionAge(change) => {
+            builder::update_scope::set_minimum_version_age(&mut build, authority, change)
+        }
     };
 
     finish(built, build)

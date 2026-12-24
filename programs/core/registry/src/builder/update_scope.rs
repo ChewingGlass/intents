@@ -23,7 +23,7 @@ use crate::state::scope_change::SCOPE_CHANGE_SEED;
 use crate::{
     CreateScopeArgs, NarrowScopeArgs, ScopeAgeChangeV1, ScopeAuthorityChangeV1, ScopeChangeCancelV1, ScopeCreationV1,
     ScopeDelayChangeV1, ScopeFollowsChangeV1, ScopeGuardAdditionV1, ScopeGuardArgs, ScopeGuardRemovalV1,
-    ScopeLockChangeV1, ScopeNarrowingV1, ScopeReplacement, ScopeUpdate, ScopeWideningV1,
+    ScopeLockChangeV1, ScopeNarrowingV1, ScopeReplacement, ScopeUpdate, ScopeVersionAgeChangeV1, ScopeWideningV1,
 };
 
 type Built = core::result::Result<(), Stop>;
@@ -126,6 +126,15 @@ pub fn set_follows(build: &mut Build<'_>, authority: &Address, change: &ScopeFol
     let update = ScopeUpdate::SetFollows(change.follows);
 
     push_update(build, authority, &change.scope, &followed, update)
+}
+
+pub fn set_minimum_version_age(build: &mut Build<'_>, authority: &Address, change: &ScopeVersionAgeChangeV1) -> Built {
+    let stored = StoredScope::read(build, &change.scope)?;
+
+    build.output_bytes(format!("{}", stored.0.minimum_version_age_slots.get()).as_bytes())?;
+    let update = ScopeUpdate::SetMinimumVersionAge(change.slots);
+
+    push_update(build, authority, &change.scope, &[], update)
 }
 
 pub fn set_loosen_delay(build: &mut Build<'_>, authority: &Address, change: &ScopeDelayChangeV1) -> Built {

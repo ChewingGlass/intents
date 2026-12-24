@@ -4,7 +4,7 @@
 
 use anchor_lang::InstructionData;
 use intents_spec::registry::scope::{
-    GuardTarget, Scope, ScopeGuardsV2, ScopeHeader, ScopeLock, MAX_GUARDS, SCOPE_SEED,
+    GuardTarget, Scope, ScopeGuardsV2, ScopeHeader, ScopeLock, ScopeOp, MAX_GUARDS, SCOPE_SEED,
 };
 use registry::instruction as ix;
 use registry::{CreateScopeArgs, ScopeEntryArgs};
@@ -183,6 +183,24 @@ fn widen_adds_an_amount_limit_in_its_mints_decimals_and_refuses_another_spelling
     assert_eq!(stored.limit_values, vec![amount(1_500_000_000), [0; 32]]);
 }
 
+/// The registry stores an `in label book` limit with a zero value.
+#[test]
+fn widen_adds_a_limit_to_the_label_book() {
+    let mut changes = ScopeChanges::new(scope_definitions!("widen")).unwrap();
+    let scope = changes.payer_scope(vec![rule_entry("org:solana.foundation")]).unwrap();
+    let vault = changes.vault();
+    let known = "interface:chewing.glass/token.transfer@^1 where to in label book";
+    let text =
+        changes.run("widen", &format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{known}"]}}"#)).unwrap();
+
+    assert!(text.contains(&format!(r#"add rules to scope {scope} as {vault}: "{known}""#)), "{text}");
+    let data = changes.setup.svm.get_account(&scope).unwrap().data;
+    let stored = Scope::parse(&data).unwrap();
+    let limits: Vec<_> = stored.entries.iter().flat_map(|entry| entry.limits().unwrap().to_vec()).collect();
+    assert_eq!(limits.iter().map(|limit| limit.op()).collect::<Vec<_>>(), [Ok(ScopeOp::InLabelBook)]);
+    assert_eq!(changes.stored(&scope).unwrap().limit_values, vec![[0; 32]]);
+}
+
 #[test]
 fn narrow_removes_every_entry_of_a_rule_and_tightens_a_limit() {
     let mut changes = ScopeChanges::new(scope_definitions!("narrow")).unwrap();
@@ -243,6 +261,19 @@ fn set_max_message_age_names_the_age_that_it_replaces() {
     assert!(text.contains("to 120 seconds") && text.contains("in place of 300 seconds"), "{text}");
     assert!(text.contains("a longer age replaces any waiting change and needs a second signature"), "{text}");
     assert_eq!(changes.stored(&scope).unwrap().header.maximum_age.get(), 120);
+}
+
+#[test]
+fn set_minimum_version_age_names_the_minimum_that_it_replaces() {
+    let mut changes = ScopeChanges::new(scope_definitions!("setMinimumVersionAge")).unwrap();
+    let scope = changes.payer_scope(vec![]).unwrap();
+    let vault = changes.vault();
+    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","slots":"216000"}}"#);
+    let text = changes.run("setMinimumVersionAge", &inputs).unwrap();
+
+    assert!(text.contains("to 216000 slots") && text.contains("in place of 0 slots"), "{text}");
+    assert!(text.contains("a shorter age replaces any waiting change and needs a second signature"), "{text}");
+    assert_eq!(changes.stored(&scope).unwrap().header.minimum_version_age_slots.get(), 216_000);
 }
 
 #[test]

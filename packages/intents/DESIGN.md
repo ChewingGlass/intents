@@ -1879,6 +1879,7 @@ Every change to a bunker is an intent that the owner signs and that the current 
 | `scope.setLock` | `chewing.glass/intents.scope.setLock` | The authority | Moves the lock to a stricter value |
 | `scope.setAuthority` | `chewing.glass/intents.scope.setAuthority` | The authority | The authority |
 | `scope.setLoosenDelay` | `chewing.glass/intents.scope.setLoosenDelay` | The authority | The loosening delay |
+| `scope.setMinimumVersionAge` | `chewing.glass/intents.scope.setMinimumVersionAge` | The authority | The minimum version age in slots (4.7.7) |
 | `scope.cancelChange` | `chewing.glass/intents.scope.cancelChange` | The authority | Clears the pending loosening or new authority |
 | `guard.schedule` | `chewing.glass/intents.guard.schedule` | System wallet | Starts the delay of an intent digest (4.7.5) |
 | `vector.migrate` | `vector.account.migrate`, `vector.account.migrateOwn` | Vector account | A new key, scope, index or verifier. `migrateOwn` applies when `scope` is absent. |
@@ -2042,10 +2043,11 @@ about that long or longer today, so the wallet waits about the time that it aske
 
 **Setting it.** A new scope and an own scope start at zero. The scope defaults hold no minimum, so
 each wallet opts in itself. `update_scope` takes `SetMinimumVersionAge(u64)`, the last variant, tag
-9. A higher minimum tightens and applies at once. A lower minimum loosens: it waits for the
-loosening delay, and `narrowOnly` and `frozen` refuse it. Every update enforces its scope, so an
-unenforced scope holds zero, and `execute` and the text checks read the same minimum. The governing
-scope's minimum applies, so a follower uses the minimum of the scope that it follows.
+9. The intent `scope.setMinimumVersionAge` builds it (`AdminChangeV1` tag 23). A higher minimum
+tightens and applies at once. A lower minimum loosens: it waits for the loosening delay, and
+`narrowOnly` and `frozen` refuse it. Every update enforces its scope, so an unenforced scope holds
+zero, and `execute` and the text checks read the same minimum. The governing scope's minimum
+applies, so a follower uses the minimum of the scope that it follows.
 
 **Checks.** The governing scope of the bundle's principal gives a cutoff: the current slot minus the
 minimum. A zero minimum gives no cutoff, and the registry reads no clock for it.
