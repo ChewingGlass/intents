@@ -144,8 +144,6 @@ pub enum RegistryError {
     RelayFeeInvalid,
     #[msg("The guard entries are not the guards of the principal's scope, or a guard account is wrong or missing")]
     WrongGuardAccounts,
-    #[msg("A scope follows a scope that follows another")]
-    FollowsChain,
     #[msg("The implementation runs as a direct op, which execute refuses")]
     RunsDirect,
     #[msg("check_direct accepts only an implementation that runs as a direct op")]
