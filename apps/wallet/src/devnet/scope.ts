@@ -14,6 +14,8 @@ import { readAccount } from "@/devnet/rpc";
 import type { Session } from "@/devnet/session";
 
 const DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
+/// `SCOPE_VERSION` of the registry.
+const SCOPE_VERSION = 2;
 const ACCOUNT_PREFIX = 8;
 const HEADER_LENGTH = 384;
 const ENTRY_COUNT_OFFSET = 380;
@@ -91,6 +93,7 @@ export function parseScope(address: string, { owner, data: bytes }: PageAccount)
     owner !== REGISTRY ||
     lock === undefined ||
     guardCount > MAX_GUARDS ||
+    bytes[ACCOUNT_PREFIX] !== SCOPE_VERSION ||
     !DISCRIMINATOR.every((byte, index) => bytes[index] === byte) ||
     bytes.length !== HEADER_LENGTH + entryCount * ENTRY_LENGTH
   )
