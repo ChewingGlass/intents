@@ -526,7 +526,7 @@
         {
           "name": "version",
           "docs": [
-            "Created here, at the address that the document derives. A create refuses an existing account."
+            "Created here. A create refuses an existing account."
           ],
           "writable": true
         },
@@ -560,12 +560,11 @@
       ],
       "args": [
         {
-          "name": "document_hash",
+          "name": "args",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "defined": {
+              "name": "PublishArgs"
+            }
           }
         }
       ]
@@ -3113,6 +3112,72 @@
       }
     },
     {
+      "name": "PublishArgs",
+      "docs": [
+        "The document in the buffer: its SHA-256, its kind, and the name and version of its id. The",
+        "organization account is the id's publisher."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "document_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "PublishedKind"
+              }
+            }
+          },
+          {
+            "name": "name_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "version",
+            "type": {
+              "defined": {
+                "name": "VersionArgs"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "PublishedKind",
+      "docs": [
+        "The kinds of document that the registry publishes."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Interface"
+          },
+          {
+            "name": "Implementation"
+          },
+          {
+            "name": "Circuit"
+          }
+        ]
+      }
+    },
+    {
       "name": "RegistryConfigV1",
       "docs": [
         "The registry's own settings, at the PDA of `\"config\"`. While `organizations_gated` holds, only",
@@ -3453,7 +3518,15 @@
           },
           {
             "name": "value_type",
-            "type": "u8"
+            "docs": [
+              "The base type's code, then 1 for an array or 0."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                2
+              ]
+            }
           }
         ]
       }
@@ -3783,7 +3856,7 @@
             "name": "nested_calls",
             "docs": [
               "The `execute` that the step stores, or each one that it approves, in the order of the intent",
-              "outputs (`intents_spec::invocation::nested_call::NestedCallView::list`)."
+              "outputs (`intents_spec::invocation::nested_call::NestedCalls`)."
             ],
             "type": "bytes"
           },
