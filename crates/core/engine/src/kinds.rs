@@ -1,7 +1,7 @@
 //! The funder slots and the account kinds that an implementation declares, with each program
 //! resolved. A program that names an account needs [`Recipe::resolve`] first.
 
-use intents_spec::{AccountKindV1, AuthorityV1, FunderSlotV1};
+use intents_spec::AuthorityV1;
 use intents_spec::{Address, Implementation, ValueRef, KEY_BYTES};
 
 use crate::payers::FunderSlot;
@@ -57,29 +57,29 @@ impl<'a> DeclaredKind<'a> {
 }
 
 impl<'a> Recipe<'a> {
-    /// Each funder slot that the implementation declares. `Recipe::bind` refused a table that does
-    /// not decode.
-    pub fn funder_slots(&self) -> impl Iterator<Item = Result<FunderSlot<'a>, EngineError>> + '_ {
+    /// Each funder slot that the implementation declares.
+    pub fn funder_slots(&self) -> Result<impl Iterator<Item = Result<FunderSlot<'a>, EngineError>> + '_, EngineError> {
         let implementation = *self.implementation();
-        let slots: &'a [FunderSlotV1] = implementation.funder_slots().unwrap_or_default();
+        let slots = implementation.funder_slots()?;
 
-        slots.iter().map(move |slot| {
+        Ok(slots.iter().map(move |slot| {
             Ok(FunderSlot {
                 program: self.declared_program(slot.program)?,
                 data_prefix: implementation.text(slot.data_prefix)?,
                 account: slot.account,
                 prefund_lamports: slot.prefund_lamports.get(),
             })
-        })
+        }))
     }
 
-    /// Each account kind that the implementation declares. `Recipe::bind` refused a table that does
-    /// not decode, so no caller reads it as a table with no kind.
-    pub fn account_kinds(&self) -> impl Iterator<Item = Result<DeclaredKind<'a>, EngineError>> + '_ {
+    /// Each account kind that the implementation declares.
+    pub fn account_kinds(
+        &self,
+    ) -> Result<impl Iterator<Item = Result<DeclaredKind<'a>, EngineError>> + '_, EngineError> {
         let implementation = *self.implementation();
-        let kinds: &'a [AccountKindV1] = implementation.account_kinds().unwrap_or_default();
+        let kinds = implementation.account_kinds()?;
 
-        kinds.iter().map(move |kind| {
+        Ok(kinds.iter().map(move |kind| {
             Ok(DeclaredKind {
                 name: implementation.text(kind.name)?,
                 owner: self.declared_program(kind.owner)?,
@@ -89,7 +89,7 @@ impl<'a> Recipe<'a> {
                 literal_owner: matches!(kind.owner.get()?, ValueRef::ImplementationAddress(_)),
                 implementation,
             })
-        })
+        }))
     }
 
     fn declared_program(&self, program: intents_spec::wire::Checked<ValueRef, 2>) -> Result<Address, EngineError> {

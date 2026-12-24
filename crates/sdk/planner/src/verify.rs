@@ -121,8 +121,8 @@ impl<'v, 'a> Verification<'v, 'a> {
         rent: Rent,
     ) -> Result<Self, PlanError> {
         let values = Values { outputs, ..Values::new(recipe, &NoAccounts) };
-        let funder_slots = recipe.funder_slots().collect::<Result<_, _>>()?;
-        let account_kinds = recipe.account_kinds().collect::<Result<_, _>>()?;
+        let funder_slots = recipe.funder_slots()?.collect::<Result<_, _>>()?;
+        let account_kinds = recipe.account_kinds()?.collect::<Result<_, _>>()?;
 
         Ok(Self {
             values,

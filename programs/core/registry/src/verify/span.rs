@@ -179,7 +179,7 @@ impl<'d> SpanPayers<'d> {
     fn of(recipe: &Recipe<'d>, signer_inputs: &[SpecAddress]) -> Result<Self> {
         let payers = recipe.payers();
         let guarded = [*payers.fee, *payers.rent].into_iter().filter(|payer| !signer_inputs.contains(payer)).collect();
-        let slots = recipe.funder_slots().collect::<core::result::Result<_, _>>().map_err(refused)?;
+        let slots = recipe.funder_slots().and_then(Iterator::collect).map_err(refused)?;
 
         Ok(Self { guarded, slots })
     }

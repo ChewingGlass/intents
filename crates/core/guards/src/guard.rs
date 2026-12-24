@@ -68,7 +68,7 @@ impl Guard<'_, '_> {
             payers: self.recipe.payers(),
             rent_cap: self.rent_cap,
             framed: self.signers.iter().filter(|signer| !created(signer)).copied().collect(),
-            kinds: self.recipe.account_kinds().collect::<Result<Vec<_>, _>>()?,
+            kinds: self.recipe.account_kinds()?.collect::<Result<Vec<_>, _>>()?,
         })
     }
 }

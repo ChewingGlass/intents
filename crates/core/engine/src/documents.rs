@@ -77,8 +77,6 @@ impl<'a> Documents<'a> {
         documents.check_implements()?;
         documents.check_read()?;
         documents.check_inputs()?;
-        implementation.funder_slots()?;
-        implementation.account_kinds()?;
 
         let unknown = match checked {
             Checked::Public { unmeasured } => implementation.private_inputs()?.union(unmeasured),

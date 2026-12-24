@@ -82,9 +82,9 @@ pub struct UnmeasuredOutput {
 impl UnmeasuredOutput {
     /// `accounts` holds the state of each account that the calls can change, and the fee payer.
     pub fn of(recipe: &Recipe<'_>, output: IncreaseOutput, accounts: &[GuardedAccount<'_>]) -> Result<Self> {
-        let kinds = recipe.account_kinds().collect::<core::result::Result<Vec<_>, _>>();
+        let kinds: Vec<_> = recipe.account_kinds().and_then(Iterator::collect).map_err(refused)?;
         let Holding { owner, mint } = output.holding;
-        let before = HoldingBefore::of(owner, mint, accounts, &kinds.map_err(refused)?).map_err(not_measured)?;
+        let before = HoldingBefore::of(owner, mint, accounts, &kinds).map_err(not_measured)?;
 
         Ok(Self { output, before })
     }

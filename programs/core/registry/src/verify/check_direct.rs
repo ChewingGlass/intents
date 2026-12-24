@@ -225,7 +225,7 @@ impl DirectOp<'_> {
         let roles = running.roles();
         require!(!writes_an_owner(&roles, &owners), RegistryError::GuardedDirect);
 
-        let kinds = recipe.account_kinds().collect::<core::result::Result<Vec<_>, _>>().map_err(refused)?;
+        let kinds: Vec<_> = recipe.account_kinds().and_then(Iterator::collect).map_err(refused)?;
         let held = |meta: &Meta| -> Result<bool> {
             let view = find(self.passed, &meta.address).ok_or(RegistryError::WrongInstruction)?;
             #[allow(clippy::disallowed_methods, reason = "the instruction can write an account of any program")]

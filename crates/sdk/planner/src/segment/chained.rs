@@ -158,7 +158,7 @@ impl SegmentPlanner<'_> {
     ) -> Result<LandedEstimate, PlanError> {
         let increase = self.recipe.landed_increase(&checking.built.outputs, output)?;
         let increase = increase.ok_or(PlanError::NoLandedIncrease(output.into()))?;
-        let kinds = self.recipe.account_kinds().collect::<Result<Vec<_>, _>>()?;
+        let kinds = self.recipe.account_kinds()?.collect::<Result<Vec<_>, _>>()?;
         let held = HoldingBefore::of(increase.holding.owner, increase.holding.mint, before, &kinds);
         let amount = held.and_then(|held| held.received(after)).map_err(PlanError::Guard)?;
 
