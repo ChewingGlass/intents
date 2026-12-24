@@ -21,7 +21,7 @@ beforeAll(async () => {
 
 const request = (
   fixture: (typeof setups)["guarded"] | (typeof setups)["unguarded"],
-  messages: readonly string[] = fixture.answer.messageBytes
+  messages: readonly string[] = fixture.answer.messages
 ): ScopeSetupRequest => ({
   programs: DEVNET_VECTOR_PROGRAMS,
   owner: fixture.request.owner,
@@ -52,7 +52,7 @@ async function decoded(name: "guarded" | "unguarded"): Promise<DecodedInstructio
   const { decodeV1Message } = await import("#/v1-message");
   const { fromBase64 } = await import("#/encoding");
 
-  return setups[name].answer.messageBytes.map(
+  return setups[name].answer.messages.map(
     (message) => decodeV1Message(fromBase64(message)).instructions
   );
 }

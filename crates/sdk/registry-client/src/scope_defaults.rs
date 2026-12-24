@@ -22,12 +22,6 @@ pub fn set_scope_defaults(
     maximum_age: u32,
     rules: &[&str],
 ) -> Result<RegistryInstruction, RegistryError> {
-    let count = u32::try_from(rules.len()).map_err(|_| RegistryError::DocumentTooLarge)?;
-    let entries = rules
-        .iter()
-        .map(|rule| Ok([borsh_bytes(rule.as_bytes()).ok_or(RegistryError::DocumentTooLarge)?, vec![0; 6]].concat()))
-        .collect::<Result<Vec<_>, RegistryError>>()?
-        .concat();
     let accounts = vec![
         readonly(&config_address()?),
         writable_signer(admin),
@@ -35,7 +29,18 @@ pub fn set_scope_defaults(
         readonly(&SYSTEM_PROGRAM),
     ];
 
-    Ok(instruction("set_scope_defaults", &[&maximum_age.to_le_bytes(), &count.to_le_bytes(), &entries], accounts))
+    Ok(instruction("set_scope_defaults", &[&maximum_age.to_le_bytes(), &rule_entries(rules)?], accounts))
+}
+
+/// A borsh `Vec` of scope entries, one without limits and pins for each rule.
+pub(crate) fn rule_entries(rules: &[&str]) -> Result<Vec<u8>, RegistryError> {
+    let count = u32::try_from(rules.len()).map_err(|_| RegistryError::DocumentTooLarge)?;
+    let entries = rules
+        .iter()
+        .map(|rule| Ok([borsh_bytes(rule.as_bytes()).ok_or(RegistryError::DocumentTooLarge)?, vec![0; 6]].concat()))
+        .collect::<Result<Vec<_>, RegistryError>>()?;
+
+    Ok([count.to_le_bytes().to_vec(), entries.concat()].concat())
 }
 
 /// Creates the own scope of `owner` from the scope defaults. The owner does not sign.
