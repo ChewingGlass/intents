@@ -101,12 +101,6 @@ pub trait RecipePart: NamedPart {
     type Literals: TableOf<Self, Entry = LiteralV1>;
 }
 
-/// A document view whose pool holds the bytes that its tables name.
-#[cfg(not(target_os = "solana"))]
-pub(crate) trait Texts<'a> {
-    fn text(&self, text: Text) -> Result<&'a [u8], SpecError>;
-}
-
 /// A document borrowed from its bytes. It keeps the whole document and its fixed part, so that it
 /// stays small enough for a program's stack frame, and finds the body from the header. Each
 /// accessor finds its table from the fixed part, and returns entries in place.
@@ -175,13 +169,6 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
     #[inline]
     pub fn entry<M: TableOf<T>>(&self, index: crate::Index<M>) -> Result<&'a M::Entry, SpecError> {
         self.table(M::table(self.fixed))?.get(usize::from(index)).ok_or(SpecError::BadIndex)
-    }
-}
-
-#[cfg(not(target_os = "solana"))]
-impl<'a, T: FixedPart> Texts<'a> for DocumentView<'a, T> {
-    fn text(&self, text: Text) -> Result<&'a [u8], SpecError> {
-        DocumentView::text(self, text)
     }
 }
 

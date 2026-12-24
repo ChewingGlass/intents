@@ -62,7 +62,7 @@ pub fn add(account: &mut LabelsAccount, payer: &Signer, address: SpecAddress, la
         return Err(RegistryError::LabelTaken.into());
     }
 
-    let position = labels.find(&address).map(|(position, _)| usize::from(position));
+    let position = labels.position(&address).map(usize::from);
     let kind = match labels.kind_index(kind) {
         Some(kind) => kind,
         None => push_kind(account, payer, kind)?,
@@ -83,7 +83,7 @@ pub fn add(account: &mut LabelsAccount, payer: &Signer, address: SpecAddress, la
 /// Takes `address` out of the list. The last entry moves into its place, and the rent of 64 bytes
 /// goes to `recipient`.
 pub fn remove(account: &mut LabelsAccount, recipient: &AddressOnly, address: &SpecAddress) -> Result<()> {
-    let (position, _) = list(account)?.find(address).ok_or(RegistryError::UnknownLabel)?;
+    let position = list(account)?.position(address).ok_or(RegistryError::UnknownLabel)?;
     let entries = entries_mut(account)?;
     let last = *entries.last().ok_or(RegistryError::UnknownLabel)?;
     *entries.get_mut(usize::from(position)).ok_or(RegistryError::UnknownLabel)? = last;

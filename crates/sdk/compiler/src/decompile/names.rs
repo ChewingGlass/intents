@@ -67,7 +67,7 @@ impl<'d> Names<'d> {
             ValueRef::Output(output) => scoped("outputs", &self.outputs, output.into()),
             ValueRef::Account(account) => scoped("accounts", &self.accounts, account.into()),
             ValueRef::Payer(role) => PAYERS
-                .get(usize::from(role.index()))
+                .get(usize::from(role.code()))
                 .map(|payer| format!("{{payers.{payer}}}"))
                 .ok_or(DecompileError::Spec(SpecError::BadIndex)),
             ValueRef::Bumps(_) => Ok("{builder.bumps}".to_owned()),

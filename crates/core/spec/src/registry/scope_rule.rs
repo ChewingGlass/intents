@@ -8,7 +8,8 @@
 use alloc::string::ToString;
 use core::fmt;
 
-use crate::wire::DocumentIdV1;
+use crate::wire::code::wire_code;
+use crate::wire::{DocumentIdV1, PodU16, SemverV1};
 use crate::{is_id_part, Address, NameHasher};
 
 /// The domain of every scope key. A key hashes it, the kind, the organization's account, the
@@ -23,29 +24,12 @@ pub enum ScopeError {
     NotCanonical,
 }
 
-/// A version of an implementation, such as `1.0.4`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ExactVersion {
-    pub major: u16,
-    pub minor: u16,
-    pub patch: u16,
-}
-
-/// The kind byte of a rule, which also starts its key's hash input.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ScopeKind {
-    Organization,
-    Interface,
-    Implementation,
-}
-
-impl ScopeKind {
-    pub fn get(self) -> u8 {
-        match self {
-            Self::Organization => 1,
-            Self::Interface => 2,
-            Self::Implementation => 3,
-        }
+wire_code! {
+    /// The kind byte of a rule, which also starts its key's hash input.
+    pub enum ScopeKind {
+        Organization = 1,
+        Interface = 2,
+        Implementation = 3,
     }
 }
 
@@ -58,7 +42,7 @@ pub enum ScopeRule<'a> {
     /// major version.
     Interface { organization: &'a str, name: &'a str, major: u16 },
     /// `impl:<organization>/<name>@<major>.<minor>.<patch>`: one implementation version.
-    Implementation { organization: &'a str, name: &'a str, version: ExactVersion },
+    Implementation { organization: &'a str, name: &'a str, version: SemverV1 },
 }
 
 impl<'a> ScopeRule<'a> {
@@ -126,9 +110,7 @@ impl fmt::Display for ScopeRule<'_> {
         match self {
             Self::Organization { organization } => write!(f, "org:{organization}"),
             Self::Interface { organization, name, major } => write!(f, "interface:{organization}/{name}@^{major}"),
-            Self::Implementation { organization, name, version } => {
-                write!(f, "impl:{organization}/{name}@{}.{}.{}", version.major, version.minor, version.patch)
-            }
+            Self::Implementation { organization, name, version } => write!(f, "impl:{organization}/{name}@{version}"),
         }
     }
 }
@@ -141,7 +123,8 @@ fn implementation(text: &str) -> Result<ScopeRule<'_>, ScopeError> {
     let (Some(major), Some(minor), Some(patch), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
         return Err(ScopeError::BadName);
     };
-    let version = ExactVersion { major: number(major)?, minor: number(minor)?, patch: number(patch)? };
+    let [major, minor, patch] = [number(major)?, number(minor)?, number(patch)?].map(PodU16::new);
+    let version = SemverV1 { major, minor, patch };
 
     Ok(ScopeRule::Implementation { organization: id_part(organization)?, name: id_part(name)?, version })
 }
@@ -163,32 +146,28 @@ fn number(digits: &str) -> Result<u16, ScopeError> {
 }
 
 pub fn organization_key<H: NameHasher>(publisher: &Address) -> [u8; 32] {
-    H::sha256(&[SCOPE_KEY_TAG, &[ScopeKind::Organization.get()], &publisher.0].concat())
+    H::sha256(&[SCOPE_KEY_TAG, &[ScopeKind::Organization.code()], &publisher.0].concat())
 }
 
 pub fn interface_key<H: NameHasher>(publisher: &Address, name_hash: &[u8; 32], major: u16) -> [u8; 32] {
-    H::sha256(&[SCOPE_KEY_TAG, &[ScopeKind::Interface.get()], &publisher.0, name_hash, &major.to_le_bytes()].concat())
+    H::sha256(&[SCOPE_KEY_TAG, &[ScopeKind::Interface.code()], &publisher.0, name_hash, &major.to_le_bytes()].concat())
 }
 
-pub fn implementation_key<H: NameHasher>(publisher: &Address, name_hash: &[u8; 32], version: ExactVersion) -> [u8; 32] {
-    let ExactVersion { major, minor, patch } = version;
+pub fn implementation_key<H: NameHasher>(publisher: &Address, name_hash: &[u8; 32], version: SemverV1) -> [u8; 32] {
+    let SemverV1 { major, minor, patch } = version;
 
     H::sha256(
         &[
             SCOPE_KEY_TAG,
-            &[ScopeKind::Implementation.get()],
+            &[ScopeKind::Implementation.code()],
             &publisher.0,
             name_hash,
-            &major.to_le_bytes(),
-            &minor.to_le_bytes(),
-            &patch.to_le_bytes(),
+            &major.get().to_le_bytes(),
+            &minor.get().to_le_bytes(),
+            &patch.get().to_le_bytes(),
         ]
         .concat(),
     )
-}
-
-fn exact_version(id: &DocumentIdV1) -> ExactVersion {
-    ExactVersion { major: id.version.major.get(), minor: id.version.minor.get(), patch: id.version.patch.get() }
 }
 
 /// The keys that permit an implementation: its organization, the interface that it implements at
@@ -198,7 +177,7 @@ pub fn candidate_keys<H: NameHasher>(implementation: &DocumentIdV1, implements: 
     [
         organization_key::<H>(&implementation.publisher),
         interface_key::<H>(&implements.publisher, &implements.name_hash, implements.version.major.get()),
-        implementation_key::<H>(&implementation.publisher, &implementation.name_hash, exact_version(implementation)),
+        implementation_key::<H>(&implementation.publisher, &implementation.name_hash, implementation.version),
     ]
 }
 

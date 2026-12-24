@@ -177,10 +177,9 @@ impl<'a> Labels<'a> {
             .and_then(|entry| entry.label().ok())
     }
 
-    pub fn find(&self, address: &Address) -> Option<(u16, &'a LabelV1)> {
-        let position = self.entries.iter().position(|entry| entry.address == *address)?;
-
-        Some((u16::try_from(position).ok()?, self.entries.get(position)?))
+    /// The position of the entry of `address`, which [`Self::hinted`] reads.
+    pub fn position(&self, address: &Address) -> Option<u16> {
+        u16::try_from(self.entries.iter().position(|entry| entry.address == *address)?).ok()
     }
 
     pub fn kind(&self, entry: &LabelV1) -> Result<&'a str, SpecError> {

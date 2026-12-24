@@ -1,33 +1,18 @@
 use bytemuck::{CheckedBitPattern, NoUninit};
 
+use crate::wire::code::wire_code;
 use crate::wire::{
     Accounts, Addresses, ImplementationAddresses, ImplementationInputs, ImplementationLiterals, Index, Inputs,
     Literals, Outputs, Zero, Zero1,
 };
-use crate::{InputOrOutput, SpecError};
+use crate::InputOrOutput;
 
-/// The payer that a `ValueRef::Payer` names.
-#[repr(u8)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, CheckedBitPattern, NoUninit)]
-pub enum PayerRole {
-    Fee = 0,
-    Rent = 1,
-}
-
-impl PayerRole {
-    pub fn from_index(index: u8) -> Result<Self, SpecError> {
-        match index {
-            0 => Ok(Self::Fee),
-            1 => Ok(Self::Rent),
-            _ => Err(SpecError::BadIndex),
-        }
-    }
-
-    pub fn index(self) -> u8 {
-        match self {
-            Self::Fee => 0,
-            Self::Rent => 1,
-        }
+wire_code! {
+    /// The payer that a `ValueRef::Payer` names.
+    #[derive(CheckedBitPattern, NoUninit)]
+    pub enum PayerRole {
+        Fee = 0,
+        Rent = 1,
     }
 }
 

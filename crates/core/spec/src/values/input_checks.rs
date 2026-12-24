@@ -3,14 +3,14 @@
 
 use crate::values::counts::Counts;
 use crate::values::refs::InputTable;
-use crate::wire::document::Texts;
+use crate::wire::document::{DocumentView, FixedPart};
 use crate::wire::repeat::repeated_after;
 use crate::{ImplementationInputKindV1, InputKindV1, InputOrOutput, ReadInputV1, SourcedInputV1, SpecError, ValueRef};
 
 /// Each input of a read is named once by an id part, and each value is a literal or an input of
 /// one of `allowed`.
-pub(crate) fn check_read_inputs<'a>(
-    document: &impl Texts<'a>,
+pub(crate) fn check_read_inputs<'a, T: FixedPart>(
+    document: &DocumentView<'a, T>,
     counts: Counts,
     inputs: &[ReadInputV1],
     allowed: &[InputTable],
@@ -44,8 +44,8 @@ fn check_read_input(counts: Counts, name: &[u8], value: ValueRef, allowed: &[Inp
 
 /// Each of the `inputs` inputs and `outputs` outputs names one kind at most, as a kind of a labels
 /// list spells it.
-pub(crate) fn check_input_kinds<'a>(
-    document: &impl Texts<'a>,
+pub(crate) fn check_input_kinds<'a, T: FixedPart>(
+    document: &DocumentView<'a, T>,
     kinds: &[InputKindV1],
     inputs: usize,
     outputs: usize,
@@ -62,8 +62,8 @@ pub(crate) fn check_input_kinds<'a>(
 }
 
 /// Each of the `inputs` implementation inputs names one kind at most.
-pub(crate) fn check_implementation_input_kinds<'a>(
-    document: &impl Texts<'a>,
+pub(crate) fn check_implementation_input_kinds<'a, T: FixedPart>(
+    document: &DocumentView<'a, T>,
     kinds: &[ImplementationInputKindV1],
     inputs: usize,
 ) -> Result<(), SpecError> {
@@ -75,7 +75,11 @@ pub(crate) fn check_implementation_input_kinds<'a>(
 }
 
 /// The kind is spelled as a kind of a labels list, and `fits` holds.
-fn check_kind<'a>(document: &impl Texts<'a>, kind: crate::Text, fits: bool) -> Result<(), SpecError> {
+fn check_kind<'a, T: FixedPart>(
+    document: &DocumentView<'a, T>,
+    kind: crate::Text,
+    fits: bool,
+) -> Result<(), SpecError> {
     let text = core::str::from_utf8(document.text(kind)?).map_err(|_| SpecError::BadCode)?;
 
     match fits && crate::registry::labels::check_kind(text).is_ok() {

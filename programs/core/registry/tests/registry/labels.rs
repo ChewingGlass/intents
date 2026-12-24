@@ -106,7 +106,7 @@ fn a_user_writes_a_book_of_one_label_for_each_address() {
     let data = list(&svm, &user.pubkey(), "");
     let book = Labels::parse(&data).unwrap();
     assert_eq!(book.entries.len(), 1);
-    assert!(book.find(&spec_address(&vault)).is_some());
+    assert!(book.position(&spec_address(&vault)).is_some());
 }
 
 #[test]
@@ -241,7 +241,9 @@ fn my_vault_names_only_the_owner_of_the_book() {
     add(&mut svm, &user, &user.pubkey(), "", &[entry(&user.pubkey(), "my vault", "wallet")]).unwrap();
     let data = list(&svm, &user.pubkey(), "");
     let book = Labels::parse(&data).unwrap();
-    assert_eq!(book.find(&spec_address(&user.pubkey())).map(|(_, entry)| entry.label()), Some(Ok("my vault")));
+    let owner = spec_address(&user.pubkey());
+    let labelled = book.position(&owner).and_then(|position| book.hinted(position, &owner));
+    assert_eq!(labelled.map(|labelled| labelled.label()), Some(Ok("my vault")));
 
     let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
     let refused =

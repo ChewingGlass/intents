@@ -200,7 +200,7 @@ fn first_account(build: &mut Build<'_>, rule: Option<&ScopeRule<'_>>) -> core::r
         }
         Some(ScopeRule::Implementation { organization, name, version }) => {
             let organization = organization_address(build, organization.as_bytes())?;
-            let exact = semver(version.major, version.minor, version.patch);
+            let exact = stored_version(version);
             version_address(
                 build,
                 DocumentKind::Implementation,

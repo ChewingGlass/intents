@@ -117,7 +117,7 @@ impl<'s> Names<'s> {
             Scope::Payers => {
                 let role =
                     PAYERS.iter().position(|known| *known == reference.name).and_then(|index| u8::try_from(index).ok());
-                let role = role.and_then(|index| PayerRole::from_index(index).ok());
+                let role = role.and_then(|index| PayerRole::try_from(index).ok());
 
                 role.map(|role| Resolved { value: ValueRef::Payer(role), shape: ADDRESS })
             }

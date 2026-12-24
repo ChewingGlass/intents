@@ -37,7 +37,7 @@ fn the_key_inputs_are_pinned() {
     assert_eq!(SCOPE_KEY_TAG, b"intents-bunker/scope/v1");
     assert_eq!(organization_key::<Sha2>(&PUBLISHER), sha256(&organization));
     assert_eq!(interface_key::<Sha2>(&PUBLISHER, &name_hash, 1), sha256(&interface));
-    let version = ExactVersion { major: 1, minor: 2, patch: 259 };
+    let version = SemverV1 { major: PodU16::new(1), minor: PodU16::new(2), patch: PodU16::new(259) };
     assert_eq!(implementation_key::<Sha2>(&PUBLISHER, &name_hash, version), sha256(&implementation));
     assert_eq!(
         hex(&organization_key::<Sha2>(&PUBLISHER)),

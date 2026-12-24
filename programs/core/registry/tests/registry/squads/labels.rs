@@ -208,6 +208,7 @@ fn the_owner_labels_a_vault_vault_0() {
     let book = registry_client::labels_address(&spec_address(&vault), "").unwrap();
     let data = member.squads.svm.get_account(&solana(&book)).unwrap().data;
     let labels = intents_spec::registry::labels::Labels::parse(&data).unwrap();
-    let entry = labels.find(&spec_address(&vault)).map(|(_, entry)| entry.label());
+    let vault = spec_address(&vault);
+    let entry = labels.position(&vault).and_then(|position| labels.hinted(position, &vault)).map(|entry| entry.label());
     assert_eq!(entry, Some(Ok("Vault 0")));
 }
