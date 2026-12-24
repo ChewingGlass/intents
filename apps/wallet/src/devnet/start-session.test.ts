@@ -35,7 +35,7 @@ describe("the setup of an Ed25519 owner", () => {
     const { startSession } = await import("@/devnet/start-session");
     const chosen: NewWalletScope = { kind: "custom", entries: ["org:solana.org"] };
     const askScope = vi.fn().mockResolvedValue(chosen);
-    calls.openOrFindWallet.mockImplementation(async (_owner, _access, choose) => {
+    calls.openOrFindWallet.mockImplementation(async (_owner, choose) => {
       expect(await choose(null)).toBe(chosen);
 
       return session;
@@ -50,7 +50,7 @@ describe("the setup of an Ed25519 owner", () => {
   it("does not ask when the owner has an account", async () => {
     const { startSession } = await import("@/devnet/start-session");
     const askScope = vi.fn();
-    calls.openOrFindWallet.mockImplementation(async (_owner, _access, choose) => {
+    calls.openOrFindWallet.mockImplementation(async (_owner, choose) => {
       expect(await choose({ address: "wallet" })).toEqual({ kind: "default" });
 
       return session;

@@ -161,9 +161,7 @@ export function useListEntries(): Suggestion[] {
   );
 }
 
-const MintAccounts = (value: unknown) =>
-  (Reflect.get((value ?? {}) as object, "result") as { value?: unknown[] } | undefined)?.value ??
-  [];
+const MintAccounts = (result: unknown) => (result as { value?: unknown[] } | null)?.value ?? [];
 
 /// The decimals and the token program of each mint, from the chain. A mint never changes them.
 export function useMintFacts(mints: string[]): Map<string, MintFact> {

@@ -19,13 +19,13 @@ import { chainOrWallNowMs, syncChainClock } from "@/devnet/chain-clock";
 import { CLUSTER } from "@/devnet/config";
 import {
   DevnetError,
-  type DevnetFailure,
   fail,
+  hasServiceCode,
   isBlockhashNotFound,
   sendingMessage,
 } from "@/devnet/errors";
 import { type OwnerTextSignature, signOwnerText } from "@/devnet/owner";
-import { landAsPayer, type Payer, routeOf } from "@/devnet/payer";
+import { feePayerOf, landAsPayer, type Payer, payerOf, routeOf } from "@/devnet/payer";
 import { confirm, sendTransaction } from "@/devnet/rpc";
 import { checkScopeLockout } from "@/devnet/scope-lockout";
 import type { Session } from "@/devnet/session";
@@ -117,9 +117,6 @@ export const MAX_RELAY_LAMPORTS = 100_000n;
 export const withinRelayCeiling = (lamports: string | null): boolean =>
   lamports === null || (/^\d+$/.test(lamports) && BigInt(lamports) <= MAX_RELAY_LAMPORTS);
 
-/// The phrase that the service's refusal of a relay ends with.
-export const WITHOUT_RELAY_HINT = "send it without the relay";
-
 /// The Vector account signs a `Migrate`, so the system wallet cannot pay its rent. The relayer never
 /// pays rent, so the owner's wallet pays for a `Migrate`.
 const MIGRATE_INTERFACE = "chewing.glass/vector.migrate@";
@@ -142,7 +139,8 @@ export async function planIntents(
   session: Session,
   newKeys: readonly NewKey[]
 ): Promise<Planned> {
-  const { postQuantum } = session;
+  const { owner } = session;
+  const payer = payerOf(owner);
   const migrates = intents.some(({ interface: name }) => name.startsWith(MIGRATE_INTERFACE));
   if (migrates && newKeys.length > 0)
     fail({ kind: "wallet", reason: "A Migrate cannot create an account with a new key." });
@@ -150,20 +148,18 @@ export async function planIntents(
   await checkScopeLockout(intents, session);
   const registrations = await followSetupOf({
     plan: { intents },
-    payer: postQuantum?.payer.address ?? session.owner.address,
+    payer: feePayerOf(owner),
     systemWallet: session.wallet.vault,
   });
   const prepared = (relay: boolean) =>
     plannedWith(
       {
         wallet: session.wallet,
-        owner: routeOf(session.owner, postQuantum).owner,
-        feePayer: postQuantum?.payer.address,
+        owner: routeOf(owner).owner,
+        feePayer: payer?.address,
         intents,
         relay,
-        ...(relay && postQuantum !== undefined
-          ? { signatureWriter: postQuantum.payer.address }
-          : {}),
+        ...(relay && payer !== undefined ? { signatureWriter: payer.address } : {}),
       },
       intents,
       [registrations]
@@ -183,17 +179,16 @@ async function relayedOrUnrelayed(
   try {
     return await prepared(true);
   } catch (error) {
-    if (newKeys.length === 0 && error instanceof DevnetError && refusesRelay(error.failure))
+    if (
+      newKeys.length === 0 &&
+      error instanceof DevnetError &&
+      hasServiceCode(error.failure, "relayUnavailable")
+    )
       return prepared(false);
 
     throw error;
   }
 }
-
-/// Whether the service refused the relay but takes the text without it. An ML-DSA-44 signature can
-/// be too long to relay, and a guarded scope refuses the relay fee of a direct op.
-const refusesRelay = (failure: DevnetFailure): boolean =>
-  failure.kind === "service" && failure.message.includes(WITHOUT_RELAY_HINT);
 
 async function plannedWith(
   request: PrepareRequest,
@@ -265,7 +260,7 @@ export async function run(
       commitment: planned.commitment,
       signature: base58(signed.signature),
     };
-    const relayed = { newKeys, approval, signed, payer: session.postQuantum?.payer };
+    const relayed = { newKeys, approval, signed, payer: payerOf(session.owner) };
     const signature = await landRelayed(submitted, relayed).catch(async (error: unknown) => {
       if (!resubmits(error, submitted)) throw error;
 
@@ -412,7 +407,7 @@ export async function landUnrelayed(
   if (messageBytes === null)
     return fail({ kind: "wallet", reason: "The service returned no transaction to sign." });
 
-  const payer = session.postQuantum?.payer;
+  const payer = payerOf(session.owner);
   const { signed } = reviewed;
   try {
     reviewVectorSubmit({

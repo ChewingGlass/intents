@@ -8,6 +8,7 @@
 // mint run on it in one batch, and the service runs only the reads whose `applies` checks hold. This
 // browser keeps a token that no read applies to for a day, so a refresh probes only new holdings.
 
+import { persisted } from "@intents/client/persisted";
 import {
   amountMintOf,
   type InterfaceDefinition,
@@ -109,22 +110,11 @@ const Kept = z.object({ implementation: z.string(), shareMint: z.string() });
 const keyOf = (read: OfferedRead, place: string) =>
   `place:${read.definition.id}@${read.definition.version}:${place}`;
 
-function keptPlace(key: string): z.infer<typeof Kept> | null {
-  try {
-    const parsed = Kept.safeParse(JSON.parse(localStorage.getItem(key) ?? "null"));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
+const keptPlace = (key: string): z.infer<typeof Kept> | null => persisted(key, Kept).read();
 
 function keep(key: string, value: z.infer<typeof Kept> | null): void {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // The page reads the place again after a reload.
-  }
+  if (value === null) persisted(key, Kept).remove();
+  else persisted(key, Kept).write(value);
 }
 
 type PlaceShape = Omit<Place, "implementation" | "shareMint">;
@@ -235,22 +225,12 @@ const KeptProbe = z.union([
 const probeKey = (read: PositionRead, mint: string) =>
   `held-position:${read.definition.id}@${read.definition.version}:${mint}`;
 
-function keptProbe(key: string): z.infer<typeof KeptProbe> | null {
-  try {
-    const parsed = KeptProbe.safeParse(JSON.parse(localStorage.getItem(key) ?? "null"));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
+const keptProbe = (key: string): z.infer<typeof KeptProbe> | null =>
+  persisted(key, KeptProbe).read();
 
 function keepProbe(key: string, value: z.infer<typeof KeptProbe> | null): void {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // The page probes the token again after a reload.
-  }
+  if (value === null) persisted(key, KeptProbe).remove();
+  else persisted(key, KeptProbe).write(value);
 }
 
 /// The probe of one read and one held token, or none while this browser knows no read applies.

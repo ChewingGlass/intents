@@ -23,7 +23,13 @@ export async function openPostQuantumWallet(
   if (owner.kind !== OWNER_ML_DSA_44)
     return fail({ kind: "wallet", reason: "This owner does not hold an ML-DSA-44 key." });
 
-  const postQuantum = { publicKey: toBase64(publicKey), payer: await keptPayer() };
-
-  return openOrFindWallet(owner, postQuantum, async () => choice);
+  return openOrFindWallet(
+    {
+      ...owner,
+      kind: OWNER_ML_DSA_44,
+      publicKey: toBase64(publicKey),
+      payer: await keptPayer(),
+    },
+    async () => choice
+  );
 }

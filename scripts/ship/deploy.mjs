@@ -7,8 +7,8 @@
 
 import { join } from "node:path";
 
-// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the base58 helpers.
-import { base58 } from "../../e2e/surfnet.mjs";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the client by path.
+import { base58 } from "../../packages/intents-client/src/encoding.ts";
 import { cachedBuild, declaredPrograms, executableHash } from "./programs.mjs";
 import { solana } from "./rpc-door.mjs";
 import { runLogged } from "./tasks.mjs";

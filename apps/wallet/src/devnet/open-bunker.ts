@@ -6,9 +6,9 @@
 import { LABEL_BOOK_BYTES, openBunkerFunding, openBunkerPlan } from "@intents/client/open-bunker";
 import { scopeEntryChanges } from "@intents/client/own-scope";
 import { planIntents, run, signPlanned } from "@/devnet/intent";
-import type { OwnerSigner } from "@/devnet/owner";
-import type { PostQuantumAccess } from "@/devnet/payer";
-import { rentExemption, sleep } from "@/devnet/rpc";
+import type { Owner } from "@/devnet/owner";
+import { feePayerOf } from "@/devnet/payer";
+import { readAccount, rentExemption, sleep } from "@/devnet/rpc";
 import { ENTRY_LENGTH, readScope } from "@/devnet/scope";
 import { fundFromWallet, openWallet, type Session } from "@/devnet/session";
 import { nextOwnIndex, type VectorWallet } from "@/devnet/vector";
@@ -29,20 +29,11 @@ export interface BunkerOpening {
 
 /// Creates the wallet and opens the bunker. The own scope rules the open text, because the follow
 /// applies only when the text runs.
-export async function openBunker(
-  owner: OwnerSigner,
-  opening: BunkerOpening,
-  access?: PostQuantumAccess
-): Promise<VectorWallet> {
+export async function openBunker(owner: Owner, opening: BunkerOpening): Promise<VectorWallet> {
   const { follows, entries } = opening;
   const funding = await fundingOf(entries?.length ?? 0);
-  const wallet = await openWallet(owner, opening.index, follows ?? null, access, funding);
-  const session: Session = {
-    owner,
-    wallet,
-    wallets: [wallet],
-    ...(access === undefined ? {} : { postQuantum: access }),
-  };
+  const wallet = await openWallet(owner, opening.index, follows ?? null, funding);
+  const session: Session = { owner, wallet, wallets: [wallet] };
   const current = await landedRules(wallet.scope.address);
   const entryRent = await rentExemption(ENTRY_LENGTH);
   const added = entries === undefined ? 0 : scopeEntryChanges(current, entries).add.length;
@@ -50,7 +41,7 @@ export async function openBunker(
     systemWallet: wallet.vault,
     index: opening.index,
     ...(opening.name === undefined ? {} : { name: opening.name }),
-    payer: access?.payer.address ?? owner.address,
+    payer: feePayerOf(owner),
     ...(follows === undefined ? {} : { follow: { scope: wallet.scope.address, follows } }),
     ...(entries === undefined
       ? {}
@@ -82,23 +73,15 @@ export async function openAnotherBunker(
   name?: string
 ): Promise<Session> {
   const { owner } = session;
-  const wallet = await openBunker(
-    owner,
-    {
-      index: nextOwnIndex(session.wallets),
-      ...(follows === undefined ? {} : { follows }),
-      ...(name === undefined ? {} : { name }),
-    },
-    session.postQuantum
-  );
+  const wallet = await openBunker(owner, {
+    index: nextOwnIndex(session.wallets),
+    ...(follows === undefined ? {} : { follows }),
+    ...(name === undefined ? {} : { name }),
+  });
   await fundFromWallet(owner, wallet, { onNeedsFunds: () => undefined });
   rememberActiveWallet(owner.address, wallet.address);
 
   return { ...session, wallet, wallets: [...session.wallets, wallet] };
-}
-
-async function scopeRules(address: string): Promise<string[]> {
-  return (await readScope(address)).rules.map(({ rule }) => rule);
 }
 
 /// The lamports that the create sends: the label book, each entry that the open may add, and the fees.
@@ -110,16 +93,14 @@ async function fundingOf(addedEntries: number): Promise<bigint> {
   });
 }
 
-/// The rules of an own scope once its account is readable, which can take a few blocks after the
-/// wallet lands.
+/// The rules of an own scope once its account exists, which can take a few blocks after the wallet
+/// lands. An account that exists but is invalid fails at once.
 export async function landedRules(address: string): Promise<string[]> {
   for (let attempt = 1; attempt < SCOPE_READ_ATTEMPTS; attempt++) {
-    try {
-      return await scopeRules(address);
-    } catch {
-      await sleep(SCOPE_READ_MS);
-    }
+    if ((await readAccount(address)) !== null) break;
+
+    await sleep(SCOPE_READ_MS);
   }
 
-  return scopeRules(address);
+  return (await readScope(address)).rules.map(({ rule }) => rule);
 }

@@ -2,35 +2,20 @@
 // ranks them. Two organizations can publish the same verb, and the higher-ranked one's reading wins
 // when both fill a command equally. The choice lives in this browser, for each owner.
 
+import { persisted } from "@intents/client/persisted";
 import { z } from "zod";
 
 /// chewing.glass publishes the actions.
 export const DEFAULT_ORGANIZATIONS: readonly string[] = ["chewing.glass"];
 
-const keyOf = (owner: string) => `intents:organizations:${owner}`;
-const Saved = z.array(z.string());
-
-function read(key: string): readonly string[] | null {
-  const parsed = Saved.safeParse(JSON.parse(localStorage.getItem(key) ?? "null"));
-  return parsed.success ? parsed.data : null;
-}
+const saved = (owner: string) => persisted(`intents:organizations:${owner}`, z.array(z.string()));
 
 /// The owner's ranked organizations, or the defaults.
-export function savedOrganizations(owner: string): readonly string[] {
-  try {
-    return read(keyOf(owner)) ?? DEFAULT_ORGANIZATIONS;
-  } catch {
-    return DEFAULT_ORGANIZATIONS;
-  }
-}
+export const savedOrganizations = (owner: string): readonly string[] =>
+  saved(owner).read() ?? DEFAULT_ORGANIZATIONS;
 
-export function saveOrganizations(owner: string, organizations: readonly string[]): void {
-  try {
-    localStorage.setItem(keyOf(owner), JSON.stringify(organizations));
-  } catch {
-    // The choice then lasts for this page load only.
-  }
-}
+export const saveOrganizations = (owner: string, organizations: readonly string[]): void =>
+  saved(owner).write([...organizations]);
 
 /// The organization that publishes a document, from its id such as `chewing.glass/token.transfer`.
 export function organizationOf(id: string): string {

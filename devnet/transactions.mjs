@@ -4,8 +4,8 @@
 import { createPrivateKey, generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC client.
-import { base58, fromBase58 } from "../e2e/surfnet.mjs";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the client by path.
+import { base58, fromBase58 } from "../packages/intents-client/src/encoding.ts";
 
 const PKCS8_ED25519 = Buffer.from("302e020100300506032b657004220420", "hex");
 // biome-ignore lint/security/noSecrets: The value is the compute budget program's public address.

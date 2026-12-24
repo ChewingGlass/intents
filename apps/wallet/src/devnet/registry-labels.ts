@@ -18,7 +18,7 @@ function malformed(): never {
   return fail({ kind: "wallet", reason: "The registry label account is invalid." });
 }
 
-function parseLabels(bytes: Uint8Array, owner: string, nameHash: Uint8Array): LabelEntry[] {
+export function parseLabels(bytes: Uint8Array, owner: string, nameHash: Uint8Array): LabelEntry[] {
   const kinds = bytes[104];
   if (
     bytes.length < HEADER_BYTES ||

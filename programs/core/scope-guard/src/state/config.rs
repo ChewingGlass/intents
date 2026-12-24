@@ -153,3 +153,61 @@ const _: () = {
     assert!(core::mem::offset_of!(ConfigV1, mints) == 40);
     assert!(core::mem::offset_of!(ConfigV1, timings) == 424);
 };
+
+#[cfg(test)]
+mod tests {
+    use anchor_lang::Discriminator;
+    use bytemuck::bytes_of;
+
+    use super::*;
+    use crate::code::MintMode;
+
+    /// The wallet page reads the config account by offsets. A change of this layout fails here until
+    /// `fixtures/accounts/scope-guard-config.hex` is recorded again with
+    /// `RECORD_ACCOUNT_FIXTURES=1 cargo test -p scope-guard --lib`, and then fails in the wallet until
+    /// its offsets follow.
+    #[test]
+    fn the_config_account_matches_the_recorded_bytes() {
+        let mut config = ConfigV1::zeroed();
+        config.version = VERSION;
+        config.mint_count = 2;
+        config.timing_count = 1;
+        config.scope = SpecAddress([1; 32]);
+        config.mints = [
+            MintRule {
+                mint: SpecAddress([2; 32]),
+                window_seconds: PodU32::new(3600),
+                mode: Checked::new(MintMode::Amount),
+                reserved: [0; 3],
+                limit: PodU64::new(1_500_000_000),
+            },
+            MintRule {
+                mint: SpecAddress([3; 32]),
+                window_seconds: PodU32::new(86_400),
+                mode: Checked::new(MintMode::Percent),
+                reserved: [0; 3],
+                limit: PodU64::new(2_500),
+            },
+            MintRule::zeroed(),
+            MintRule::zeroed(),
+            MintRule::zeroed(),
+            MintRule::zeroed(),
+            MintRule::zeroed(),
+            MintRule::zeroed(),
+        ];
+        config.timings[0] = TimingRule { interface: [4; 32], delay: PodU32::new(60), cooldown: PodU32::new(30) };
+        assert!(config.validate().is_ok());
+
+        let bytes = [ConfigV1::DISCRIMINATOR, bytes_of(&config)].concat();
+        assert_eq!(bytes.len(), 752);
+        let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/accounts/scope-guard-config.hex");
+
+        if std::env::var_os("RECORD_ACCOUNT_FIXTURES").is_some() {
+            std::fs::write(&path, format!("{hex}\n")).unwrap();
+        }
+
+        assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), hex);
+    }
+}

@@ -14,6 +14,8 @@ import {
   type ConfirmedWallet,
   discoverConfirmedWallets,
   MIGRATED_WALLET_WARNING,
+  recordedWallets,
+  recordWallet,
   startsAutomatically,
 } from "@intents/client/vector-confirmed-wallet";
 import {
@@ -469,35 +471,6 @@ interface ScopeSetupChoice {
   scopeIndex: number;
   rules: string[];
   guardLamports: string | null;
-}
-
-const RECORDED_LIMIT = 50;
-
-function recordedKey(owner: string): string {
-  return `intents:vector-wallets:${owner}`;
-}
-
-function recordedWallets(owner: string): string[] {
-  try {
-    const stored: unknown = JSON.parse(window.localStorage.getItem(recordedKey(owner)) ?? "[]");
-    return Array.isArray(stored)
-      ? stored.filter((entry): entry is string => typeof entry === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-function recordWallet(owner: string, wallet: string): void {
-  try {
-    const next = [wallet, ...recordedWallets(owner).filter((entry) => entry !== wallet)].slice(
-      0,
-      RECORDED_LIMIT
-    );
-    window.localStorage.setItem(recordedKey(owner), JSON.stringify(next));
-  } catch {
-    // The page works without storage.
-  }
 }
 
 function button(text: string, click?: () => void): HTMLButtonElement {

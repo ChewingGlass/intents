@@ -1,9 +1,11 @@
 import { SignatureBufferRefused } from "@intents/client/vector-signature-buffer-review";
 import { VectorSubmitRefused } from "@intents/client/vector-submit-review";
+import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
 import { VerifyError } from "@intents/verifier";
 import { describe, expect, it, vi } from "vitest";
 
 import { DevnetError } from "@/devnet/errors";
+import { OWNER_ED25519 } from "@/devnet/owner";
 import type { Session } from "@/devnet/session";
 import type { VectorWallet } from "@/devnet/vector";
 
@@ -66,7 +68,18 @@ const wallet: VectorWallet = {
   index: 0,
   origin: "derived",
 };
-const session = { owner: { address: "owner" }, wallet, wallets: [wallet] } as unknown as Session;
+const session = {
+  owner: { address: "owner", kind: OWNER_ED25519 },
+  wallet,
+  wallets: [wallet],
+} as unknown as Session;
+
+/// The session of an ML-DSA-44 owner whose payer is `payer`.
+const postQuantumSession = (payer: { address: string }): Session =>
+  ({
+    ...session,
+    owner: { address: "owner", kind: OWNER_ML_DSA_44, publicKey: "key", payer },
+  }) as unknown as Session;
 const intent = { interface: "a/b@^1", implementation: "a/b.c@^1", inputs: {} };
 
 describe("plan", () => {
@@ -155,8 +168,7 @@ describe("a request with a new key", () => {
   it("plans an ML-DSA-44 owner's new key through the relay with the payer as signature writer", async () => {
     review.mockResolvedValue(REVIEWED);
     const { plan } = await import("@/devnet/intent");
-    const postQuantum = { payer: { address: "payer" } };
-    const owner = { ...session, postQuantum } as unknown as Session;
+    const owner = postQuantumSession({ address: "payer" });
 
     const planned = await plan(intent, owner, [newKey("mint")]);
 
@@ -184,7 +196,7 @@ describe("a request with a new key", () => {
     });
     const key = newKey("mint");
     const payer = { address: "payer" };
-    const owner = { ...session, postQuantum: { payer } } as unknown as Session;
+    const owner = postQuantumSession(payer);
     const { plan, run } = await import("@/devnet/intent");
     const planned = await plan(intent, owner, [key]);
     await run(planned, owner, { signature: new Uint8Array(64), envelope: undefined }, [key]);
@@ -209,10 +221,7 @@ describe("a request with a new key", () => {
     approve.mockResolvedValue({ coSigners: [], commitment: "c", feePayer: "kora" });
     relayed.mockRejectedValue(new Error("relay down"));
     landed.mockClear();
-    const owner = {
-      ...session,
-      postQuantum: { payer: { address: "payer" } },
-    } as unknown as Session;
+    const owner = postQuantumSession({ address: "payer" });
     const { plan, run } = await import("@/devnet/intent");
     const planned = await plan(intent, owner, []);
 
@@ -335,7 +344,7 @@ describe("a plan whose relay the service refuses", () => {
     prepare.mockImplementationOnce(() => {
       throw new DevnetError({
         kind: "service",
-        code: "refused",
+        code: "relayUnavailable",
         message: reason,
         findings: [],
         logs: [],
@@ -419,10 +428,7 @@ describe("a request that the relay does not send", () => {
 
       return messages.map((message) => `landed ${message}`);
     });
-    const owner = {
-      ...session,
-      postQuantum: { payer: { address: "payer" } },
-    } as unknown as Session;
+    const owner = postQuantumSession({ address: "payer" });
     const { plan, run } = await import("@/devnet/intent");
     const planned = await plan(migrate, owner, []);
 
@@ -447,10 +453,7 @@ describe("a request that the relay does not send", () => {
     submitReview.mockReset();
     reviewBuffer.mockRejectedValue(new SignatureBufferRefused("the close is not the expected one"));
     landed.mockReset();
-    const owner = {
-      ...session,
-      postQuantum: { payer: { address: "payer" } },
-    } as unknown as Session;
+    const owner = postQuantumSession({ address: "payer" });
     const { plan, run } = await import("@/devnet/intent");
     const planned = await plan(migrate, owner, []);
 
@@ -472,10 +475,7 @@ describe("a relayed request with a signature buffer", () => {
     reviewBuffer.mockRejectedValue(new SignatureBufferRefused("message 1 holds 5 instructions"));
     landed.mockReset();
     relayed.mockReset();
-    const owner = {
-      ...session,
-      postQuantum: { payer: { address: "payer" } },
-    } as unknown as Session;
+    const owner = postQuantumSession({ address: "payer" });
     const { plan, run } = await import("@/devnet/intent");
     const planned = await plan(intent, owner, []);
 

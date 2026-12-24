@@ -28,6 +28,8 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gunzipSync, inflateSync } from "node:zlib";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the client by path.
+import { rpcCall } from "../packages/intents-client/src/rpc.ts";
 
 const RAW_ORIGIN = "https://raw.githubusercontent.com";
 
@@ -88,18 +90,8 @@ function idlProgram(bytes) {
 }
 
 async function accountData(origins, address) {
-  const body = {
-    jsonrpc: "2.0",
-    id: 1,
-    method: "getAccountInfo",
-    params: [address, { encoding: "base64" }],
-  };
-  const response = await fetch(origins.rpc, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = (await response.json()).result?.value?.data?.[0];
+  const result = await rpcCall(origins.rpc, "getAccountInfo", [address, { encoding: "base64" }], (answer) => answer);
+  const data = result?.value?.data?.[0];
   if (!data) throw new Error(`${address}: no account`);
   return Buffer.from(data, "base64");
 }

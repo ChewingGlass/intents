@@ -5,6 +5,7 @@ import { type VectorWalletIdentity, type Verifier, VerifyError } from "@intents/
 import { equal } from "#/bytes";
 import { fromBase64 } from "#/encoding";
 import type { ReadAccount } from "#/page-account";
+import { persisted } from "#/persisted";
 import type { WalletCard } from "#/service-types";
 import {
   type CreateOwner,
@@ -94,6 +95,27 @@ export class ConfirmedWallet implements WalletFields {
 
 export const MIGRATED_WALLET_WARNING =
   "This wallet moved to your key from another key. Another key can control this wallet's limits.";
+
+const RECORDED_LIMIT = 50;
+
+const recordedList = (owner: string) =>
+  persisted(`intents:vector-wallets:${owner}`, {
+    parse: (value) => {
+      if (!Array.isArray(value)) throw new Error("expected a list");
+
+      return value.filter((entry): entry is string => typeof entry === "string");
+    },
+  });
+
+/// The Vector wallets that this browser created or used for `owner`, the latest first. Every page of
+/// this origin shares the list. A blocked storage leaves it empty.
+export const recordedWallets = (owner: string): string[] => recordedList(owner).read() ?? [];
+
+export function recordWallet(owner: string, wallet: string): void {
+  recordedList(owner).write(
+    [wallet, ...recordedWallets(owner).filter((entry) => entry !== wallet)].slice(0, RECORDED_LIMIT)
+  );
+}
 
 /// Whether a page may act as the wallet, or fund it, before the owner selects it. Anyone can migrate
 /// a wallet to a victim's key and keep its limits, so a migrated wallet must be in `recorded`.

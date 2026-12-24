@@ -281,6 +281,16 @@ export async function deployService(host) {
     throw new Error(`no ${imagesFile}. Run the images phase first.`);
   }
 
+  if (images.revision !== host.revision.commit)
+    throw new Error(
+      `the images are of ${images.revision} and HEAD is ${host.revision.commit}. Run the images phase first.`
+    );
+
+  if (images.dirty && !host.allowDirty)
+    throw new Error(
+      "the images were built from a working tree with changes. Run the images phase on a clean tree, or pass --dirty."
+    );
+
   const manifestFile = join(host.state, "cloud-run.yaml");
   writeFileSync(manifestFile, renderManifest(host, images));
   console.log(`  service ${images.service}\n  kora    ${images.kora}\n  from ${images.revision}`);

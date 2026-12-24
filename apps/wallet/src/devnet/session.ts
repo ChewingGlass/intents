@@ -2,10 +2,15 @@
 // The owner's text verifier checks each signed text, Kora pays each network fee, and the vault pays
 // the relay's fee and the rent of what a text creates, so setup puts a little SOL in the vault.
 
-import { startsAutomatically } from "@intents/client/vector-confirmed-wallet";
+import {
+  recordedWallets,
+  recordWallet,
+  startsAutomatically,
+} from "@intents/client/vector-confirmed-wallet";
+import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
 import { describeUnknown, fail } from "@/devnet/errors";
-import type { OwnerSigner } from "@/devnet/owner";
-import { landAsPayer, type PostQuantumAccess, requireFunds, routeOf } from "@/devnet/payer";
+import type { Owner, OwnerSigner } from "@/devnet/owner";
+import { feePayerOf, landAsPayer, payerOf, requireFunds, routeOf } from "@/devnet/payer";
 import { lamports, sleep } from "@/devnet/rpc";
 import type { NewWalletScope } from "@/devnet/scope-choice";
 import { sendCompiledFromWallet, sendFromWallet, transfer } from "@/devnet/transfer";
@@ -17,22 +22,14 @@ import {
   unusedScopeIndex,
   type VectorWallet,
 } from "@/devnet/vector";
-import {
-  lastActiveWallet,
-  recordedWallets,
-  recordWallet,
-  rememberActiveWallet,
-} from "@/devnet/wallet-records";
+import { lastActiveWallet, rememberActiveWallet } from "@/devnet/wallet-records";
 
 export interface Session {
-  owner: OwnerSigner;
+  owner: Owner;
   /// The Vector account that the pages act as. `wallet.vault` holds the funds.
   wallet: VectorWallet;
   /// Every account of the owner that discovery found, including `wallet`.
   wallets: readonly VectorWallet[];
-  /// Set for an ML-DSA-44 owner. The page's payer writes the signature buffer of a relayed text and
-  /// lands the messages that the relay does not send.
-  postQuantum?: PostQuantumAccess;
 }
 
 /// What the payer of an ML-DSA-44 owner holds before it lands the messages that open an account.
@@ -76,11 +73,8 @@ const SCOPED_WALLET_LAMPORTS = 70_000_000n;
 const FUNDS_POLL_MS = 3000;
 
 /// The accounts that the owner's key opens.
-export function findWallets(
-  owner: OwnerSigner,
-  access?: PostQuantumAccess
-): Promise<VectorWallet[]> {
-  return discoverWallets(routeOf(owner, access), recordedWallets(owner.address));
+export function findWallets(owner: Owner): Promise<VectorWallet[]> {
+  return discoverWallets(routeOf(owner), recordedWallets(owner.address));
 }
 
 /// Whether the page can act as `wallet` before the owner selects it.
@@ -101,38 +95,34 @@ export function accountToStart(
 
 /// Opens the account at index 0 with an own scope. The owner's wallet signs and pays the transaction,
 /// because the account does not exist yet to pay its own relay fee. An ML-DSA-44 owner's payer does.
-export async function openFirstWallet(
-  owner: OwnerSigner,
-  access?: PostQuantumAccess
-): Promise<VectorWallet> {
-  return openWallet(owner, 0, null, access);
+export async function openFirstWallet(owner: Owner): Promise<VectorWallet> {
+  return openWallet(owner, 0, null);
 }
 
 /// Opens the account at `index`, registered with each guard of `follows`, and records it so that
 /// discovery lists it. The create sends `fundLamports` to the vault, so that the vault pays the rent
 /// of its first text.
 export async function openWallet(
-  owner: OwnerSigner,
+  owner: Owner,
   index: number,
   follows: string | null,
-  access?: PostQuantumAccess,
   fundLamports?: bigint
 ): Promise<VectorWallet> {
-  const payer = access === undefined ? owner.address : access.payer.address;
   const { wallet, messages } = await createWallet(
-    routeOf(owner, access),
+    routeOf(owner),
     index,
     follows,
-    payer,
+    feePayerOf(owner),
     fundLamports
   );
+  const payer = payerOf(owner);
 
-  if (access === undefined) {
+  if (payer === undefined) {
     await requireOwnerFunds(owner, WALLET_RESERVE_LAMPORTS + (fundLamports ?? 0n));
     for (const message of messages) await sendCompiledFromWallet(owner, message);
   } else {
-    await requireFunds(access.payer, PAYER_MINIMUM_LAMPORTS);
-    await landAsPayer(access.payer, messages);
+    await requireFunds(payer, PAYER_MINIMUM_LAMPORTS);
+    await landAsPayer(payer, messages);
   }
 
   recordWallet(owner.address, wallet.address);
@@ -218,7 +208,7 @@ export async function openScopedWallet(
   guardLamports: string | null
 ): Promise<{ session: Session; follows: string }> {
   const { owner } = session;
-  if (session.postQuantum !== undefined)
+  if (owner.kind === OWNER_ML_DSA_44)
     return fail({ kind: "wallet", reason: "A scope of an ML-DSA-44 owner is not supported yet." });
 
   await requireOwnerFunds(owner, SCOPED_WALLET_LAMPORTS);

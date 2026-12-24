@@ -1,0 +1,14 @@
+# The programs whose accounts the guard reads by kind (`kind`), and the programs that hold none of a
+# wallet's value (`idle`). The wallet page lists an intent as unguarded when it writes an account of
+# any other program. `src/kinds.rs` pins the `kind` lines to the guard's constants, and
+# `apps/wallet/src/model/guard-coverage.test.ts` pins the wallet's list to all of these lines.
+kind 11111111111111111111111111111111
+kind Stake11111111111111111111111111111111111111
+kind Vote111111111111111111111111111111111111111
+kind AddressLookupTab1e1111111111111111111111111
+kind BPFLoaderUpgradeab1e11111111111111111111111
+kind TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA
+kind TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb
+idle ComputeBudget111111111111111111111111111111
+idle ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL
+idle MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr

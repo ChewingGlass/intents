@@ -32,8 +32,19 @@ export type DevnetFailure =
   | { kind: "blockhashNotFound" }
   | { kind: "notOnDevnet"; reason: string };
 
-/// The service refuses a submit whose preview left its cache with this message.
-const SERVICE_EXPIRED = /preview expired/i;
+/// The codes of the service errors that the wallet branches on. The service sets each one, and a
+/// test of the service asserts the same list.
+export const BRANCHING_SERVICE_CODES = [
+  "previewExpired",
+  "relayUnavailable",
+  "cancelUnpaid",
+] as const;
+
+type BranchingServiceCode = (typeof BRANCHING_SERVICE_CODES)[number];
+
+/// Whether `failure` is a service refusal with `code`.
+export const hasServiceCode = (failure: DevnetFailure, code: BranchingServiceCode): boolean =>
+  failure.kind === "service" && failure.code === code;
 
 export const PREVIEW_EXPIRED_COPY = {
   unsigned: "This preview expired. Refresh to get a new one.",
@@ -53,7 +64,7 @@ export function isPreviewExpired(error: unknown): boolean {
   return (
     failure.kind === "previewExpired" ||
     failure.kind === "blockhashNotFound" ||
-    (failure.kind === "service" && SERVICE_EXPIRED.test(failure.message))
+    hasServiceCode(failure, "previewExpired")
   );
 }
 
@@ -93,7 +104,7 @@ export function describe(failure: DevnetFailure): string {
     case "transaction":
       return `The transaction failed: ${failure.reason}`;
     case "service":
-      if (SERVICE_EXPIRED.test(failure.message)) return PREVIEW_EXPIRED_COPY.signed;
+      if (hasServiceCode(failure, "previewExpired")) return PREVIEW_EXPIRED_COPY.signed;
 
       return [
         failure.message,

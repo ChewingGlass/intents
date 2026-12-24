@@ -14,10 +14,10 @@ import {
 import { z } from "zod";
 
 import { CLUSTER } from "@/devnet/config";
-import { DevnetError, type DevnetFailure, fail } from "@/devnet/errors";
+import { DevnetError, fail, hasServiceCode } from "@/devnet/errors";
 import { landUnrelayed, MAX_RELAY_LAMPORTS } from "@/devnet/intent";
 import { signOwnerText } from "@/devnet/owner";
-import { routeOf } from "@/devnet/payer";
+import { feePayerOf, routeOf } from "@/devnet/payer";
 import { accountInfo, confirm } from "@/devnet/rpc";
 import { serviceCall } from "@/devnet/service-call";
 import { servicePost } from "@/devnet/service-http";
@@ -78,23 +78,17 @@ export async function cancelUnsentTexts(session: Session): Promise<string> {
   try {
     return await cancelWith(session, true);
   } catch (error) {
-    if (error instanceof DevnetError && refusesRelay(error.failure))
+    if (error instanceof DevnetError && hasServiceCode(error.failure, "cancelUnpaid"))
       return cancelWith(session, false);
 
     throw error;
   }
 }
 
-/// The phrase that the service's refusal of a relayed cancel ends with.
-export const UNPAID_CANCEL_HINT = "send an unpaid cancel";
-
-const refusesRelay = (failure: DevnetFailure): boolean =>
-  failure.kind === "service" && failure.message.includes(UNPAID_CANCEL_HINT);
-
 async function cancelWith(session: Session, relay: boolean): Promise<string> {
-  const { wallet, postQuantum } = session;
-  const route = routeOf(session.owner, postQuantum);
-  const payer = postQuantum?.payer.address ?? session.owner.address;
+  const { wallet, owner } = session;
+  const route = routeOf(owner);
+  const payer = feePayerOf(owner);
   const prepared = await serviceCall(() =>
     servicePost(
       "/v1/vector-wallets/cancel",
@@ -150,10 +144,7 @@ async function landedByRelay(signature: string | null): Promise<string> {
 async function reviewedCancel(session: Session, message: string, wallet: VectorWallet) {
   try {
     return await reviewVectorCancel({
-      verifier:
-        routeOf(session.owner, session.postQuantum).scheme === "ed25519"
-          ? ED25519_VERIFIER
-          : ML_DSA_44_VERIFIER,
+      verifier: routeOf(session.owner).scheme === "ed25519" ? ED25519_VERIFIER : ML_DSA_44_VERIFIER,
       wallet: wallet.address,
       systemWallet: wallet.vault,
       lane: null,

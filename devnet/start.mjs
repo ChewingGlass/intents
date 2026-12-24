@@ -9,21 +9,26 @@
 // and the script uses it. The logs in `target/devnet` hold `<redacted>` in place of the RPC.
 
 import { execFileSync, spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { setTimeout as sleep } from "node:timers/promises";
+import { createWriteStream, mkdirSync } from "node:fs";
 import { parseArgs } from "node:util";
-// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the surfnet helpers.
-import { base58, SYSTEM } from "../e2e/surfnet.mjs";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC resolver.
 import { pipeRedacted, redactor, resolveRpc, rpcEnv } from "../scripts/rpc.mjs";
 import { localConfig } from "./local-config.mjs";
+import {
+  httpStatus,
+  koraArguments,
+  koraFeePayer,
+  pollUntil,
+  relayKeys,
+  serviceArguments,
+  STACK,
+} from "./stack.mjs";
 
 const { values: args } = parseArgs({
   options: {
     doppler: { type: "boolean" },
-    "kora-port": { type: "string", default: "18093" },
-    listen: { type: "string", default: "127.0.0.1:8790" },
+    "kora-port": { type: "string", default: String(STACK.koraPort) },
+    listen: { type: "string", default: `127.0.0.1:${STACK.servicePort}` },
   },
 });
 
@@ -34,7 +39,6 @@ const KORA_DIR = LOCAL.koraDir;
 const KORA_BIN = LOCAL.koraBin;
 const KORA = `http://127.0.0.1:${args["kora-port"]}`;
 const SERVICE = `http://${args.listen}`;
-const RELAY_FEE = "5000";
 
 const rpc = await resolveRpc("devnet");
 const redact = redactor(rpc);
@@ -65,63 +69,22 @@ function start(name, binary, binaryArgs, env) {
   return child;
 }
 
-async function payerSigner(apiKey) {
-  try {
-    const response = await fetch(KORA, {
-      method: "POST",
-      signal: AbortSignal.timeout(2000),
-      headers: { "content-type": "application/json", "x-api-key": apiKey },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getPayerSigner", params: {} }),
-    });
-    return (await response.json()).result?.signer_address;
-  } catch {
-    return undefined;
-  }
-}
-
-async function answers(url) {
-  try {
-    await fetch(url, { signal: AbortSignal.timeout(2000) });
-    return true;
-  } catch {
-    return false;
-  }
-}
+const answers = async (url) => (await httpStatus(url)) !== null;
 
 async function waitFor(ready, name) {
-  for (let attempt = 0; attempt < 120; attempt++) {
-    if (await ready()) return;
-    if (children.size === 0 || process.exitCode !== undefined) break;
-
-    await sleep(1000);
-  }
+  const started = await pollUntil(ready, {
+    timeoutMs: 120_000,
+    intervalMs: 1000,
+    giveUp: () => children.size === 0 || process.exitCode !== undefined,
+  });
+  if (started) return;
 
   stop(1);
   throw new Error(`${name} did not start. See ${LOGS}/${name}.log`);
 }
 
-function relayKeys() {
-  const payerPath = `${KORA_DIR}/fee-payer.json`;
-  if (!existsSync(payerPath)) {
-    throw new Error(
-      `Make a devnet fee payer: solana-keygen new -o ${payerPath}, then fund it at faucet.solana.com`
-    );
-  }
-
-  const keyPath = `${KORA_DIR}/api-key`;
-  if (!existsSync(keyPath))
-    writeFileSync(keyPath, randomBytes(32).toString("hex"), { mode: 0o600 });
-
-  const payer = Uint8Array.from(JSON.parse(readFileSync(payerPath, "utf8")));
-  return {
-    apiKey: readFileSync(keyPath, "utf8").trim(),
-    payer: base58(payer.slice(32)),
-    privateKey: base58(payer),
-  };
-}
-
 async function startKora({ apiKey, payer, privateKey }) {
-  if ((await payerSigner(apiKey)) === payer) {
+  if ((await koraFeePayer(KORA, apiKey)) === payer) {
     console.error(`Kora: running on ${KORA} with fee payer ${payer}`);
     return;
   }
@@ -129,23 +92,13 @@ async function startKora({ apiKey, payer, privateKey }) {
   if (await answers(KORA))
     throw new Error(`${KORA} answers, but not as Kora with this API key and fee payer`);
 
-  const kora = [
-    "--config",
-    `${ROOT}devnet/kora.toml`,
-    "rpc",
-    "start",
-    "--port",
-    args["kora-port"],
-    "--signers-config",
-    `${ROOT}devnet/kora-signers.toml`,
-  ];
   start(
     "kora",
     KORA_BIN,
-    kora,
+    koraArguments(ROOT, args["kora-port"]),
     rpcEnv(rpc, { KORA_API_KEY: apiKey, INTENTS_KORA_PRIVATE_KEY: privateKey })
   );
-  await waitFor(async () => (await payerSigner(apiKey)) === payer, "kora");
+  await waitFor(async () => (await koraFeePayer(KORA, apiKey)) === payer, "kora");
   console.error(`Kora: started on ${KORA} with fee payer ${payer}`);
 }
 
@@ -157,24 +110,12 @@ async function startService(apiKey) {
     cwd: ROOT,
     stdio: "inherit",
   });
-  const service = [
-    "run",
-    "-q",
-    "-p",
-    "intents-service",
-    "--",
-    "--cluster",
-    "devnet",
-    "--listen",
-    args.listen,
-    "--kora",
-    KORA,
-    "--relay-fee",
-    RELAY_FEE,
-    "--relay-mint",
-    SYSTEM,
-  ];
-  start("service", "cargo", service, rpcEnv(rpc, { INTENTS_KORA_API_KEY: apiKey }));
+  start(
+    "service",
+    "cargo",
+    ["run", "-q", "-p", "intents-service", "--", ...serviceArguments(args.listen, KORA)],
+    rpcEnv(rpc, { INTENTS_KORA_API_KEY: apiKey })
+  );
   await waitFor(() => answers(`${SERVICE}/v1/registry`), "service");
   console.error(`Service: ${SERVICE}. Ctrl-C stops what this script started.`);
 }
@@ -182,7 +123,7 @@ async function startService(apiKey) {
 try {
   mkdirSync(LOGS, { recursive: true, mode: 0o700 });
   mkdirSync(KORA_DIR, { recursive: true, mode: 0o700 });
-  const keys = relayKeys();
+  const keys = relayKeys(KORA_DIR, { createApiKey: true });
   await startKora(keys);
   await startService(keys.apiKey);
 } catch (error) {

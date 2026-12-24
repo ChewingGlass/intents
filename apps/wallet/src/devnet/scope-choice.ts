@@ -2,6 +2,7 @@
 // can land while the text that applies the choice does not. The next connect then finds the bunker
 // and applies the choice, instead of leaving the bunker under the default entries.
 
+import { persisted } from "@intents/client/persisted";
 import { z } from "zod";
 
 const NewWalletScope = z.discriminatedUnion("kind", [
@@ -11,31 +12,12 @@ const NewWalletScope = z.discriminatedUnion("kind", [
 ]);
 export type NewWalletScope = z.infer<typeof NewWalletScope>;
 
-const choiceKey = (owner: string) => `intents:vector-scope-choice:${owner}`;
+const choice = (owner: string) => persisted(`intents:vector-scope-choice:${owner}`, NewWalletScope);
 
-export function rememberScopeChoice(owner: string, choice: NewWalletScope): void {
-  try {
-    localStorage.setItem(choiceKey(owner), JSON.stringify(choice));
-  } catch {
-    // Without storage a retry keeps the default entries.
-  }
-}
+export const rememberScopeChoice = (owner: string, chosen: NewWalletScope): void =>
+  choice(owner).write(chosen);
 
-export function forgetScopeChoice(owner: string): void {
-  try {
-    localStorage.removeItem(choiceKey(owner));
-  } catch {
-    // Without storage nothing was kept.
-  }
-}
+export const forgetScopeChoice = (owner: string): void => choice(owner).remove();
 
 /// The choice that has not applied yet, or `null`.
-export function pendingScopeChoice(owner: string): NewWalletScope | null {
-  try {
-    const kept = NewWalletScope.safeParse(JSON.parse(localStorage.getItem(choiceKey(owner)) ?? ""));
-
-    return kept.success ? kept.data : null;
-  } catch {
-    return null;
-  }
-}
+export const pendingScopeChoice = (owner: string): NewWalletScope | null => choice(owner).read();

@@ -40,7 +40,7 @@ describe("a frozen scope", () => {
     expect(scope.guards).toEqual([]);
     expect(scope.follows).toBeNull();
     expect(scope.rules.map(({ rule }) => rule)).toEqual(rules);
-    expect(lockPermits(scope.lock, { kind: "widen", add: ["org:ore.com"] })).toBe(false);
+    expect(lockPermits(scope.lock, "widen")).toBe(false);
   });
 
   it("reads every guard of the list and the scope that it follows", () => {

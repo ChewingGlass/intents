@@ -4,10 +4,11 @@ import {
   signTransaction,
 } from "@intents/client/browser-wallet";
 import { base58, fromBase58, fromBase64, toBase64 } from "@intents/client/encoding";
+import { sendTransaction } from "@intents/client/rpc";
 import type { SignStep } from "@intents/client/service";
 import type { ReviewedTransaction } from "@intents/verifier";
 import { api } from "@/api";
-import { pageRpc } from "@/rpc";
+import { PAGE_RPC, pageRpc } from "@/rpc";
 import { reviewTransaction, type Verified } from "@/verifier";
 
 type Transaction = NonNullable<SignStep["transaction"]>;
@@ -78,7 +79,7 @@ async function signAndSend(
   const signature = await signTransaction(connected, message, signatures);
   const all = [...signatures, { address: connected.account.address, signature }];
   const complete = signedTransaction(message, all);
-  if (complete !== null) return { signature: await sendRaw(complete) };
+  if (complete !== null) return { signature: await sendTransaction(PAGE_RPC, complete) };
 
   return api.send(
     signing,
@@ -89,11 +90,10 @@ async function signAndSend(
 const MAX_NETWORK_FEE_LAMPORTS = 100_000;
 
 async function checkNetworkFee(message: Uint8Array): Promise<void> {
-  const response = await pageRpc("getFeeForMessage", [
+  const result = await pageRpc("getFeeForMessage", [
     toBase64(message),
     { commitment: "confirmed" },
   ]);
-  const result = record(response) ? response.result : null;
   const fee = record(result) ? result.value : null;
 
   if (typeof fee !== "number" || !Number.isSafeInteger(fee) || fee <= 0) {
@@ -103,19 +103,6 @@ async function checkNetworkFee(message: Uint8Array): Promise<void> {
   if (fee > MAX_NETWORK_FEE_LAMPORTS) {
     throw new Error(`The network fee of ${fee} lamports exceeds the playground's limit.`);
   }
-}
-
-async function sendRaw(transaction: Uint8Array): Promise<string> {
-  const body = await pageRpc("sendTransaction", [
-    toBase64(transaction),
-    { encoding: "base64", preflightCommitment: "confirmed" },
-  ]);
-  const result = typeof body === "object" && body !== null ? Reflect.get(body, "result") : null;
-
-  if (typeof result !== "string")
-    throw new Error(`the surfnet refused the transaction: ${JSON.stringify(body)}`);
-
-  return result;
 }
 
 function record(value: unknown): value is Record<string, unknown> {

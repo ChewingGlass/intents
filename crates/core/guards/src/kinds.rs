@@ -246,6 +246,35 @@ mod tests {
         assert_eq!(LOOKUP_TABLE_PROGRAM, address("AddressLookupTab1e1111111111111111111111111"));
     }
 
+    /// The wallet page lists the programs that the guard reads by kind. This list is the file that the
+    /// page's test reads, so a kind of a new program fails here until the file names it.
+    #[test]
+    fn the_measured_programs_file_names_each_kind_of_program() {
+        use alloc::format;
+        use alloc::string::String;
+        use intents_engine::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+
+        let named = |program: &Address| format!("kind {}", bs58::encode(program.0).into_string());
+        let mut known: Vec<String> = [
+            SYSTEM_PROGRAM,
+            STAKE_PROGRAM,
+            VOTE_PROGRAM,
+            LOOKUP_TABLE_PROGRAM,
+            UPGRADEABLE_LOADER,
+            TOKEN_PROGRAM,
+            TOKEN_2022_PROGRAM,
+        ]
+        .iter()
+        .map(named)
+        .collect();
+        let mut listed: Vec<&str> =
+            include_str!("../measured-programs.txt").lines().filter(|line| line.starts_with("kind ")).collect();
+        known.sort();
+        listed.sort_unstable();
+
+        assert_eq!(listed, known);
+    }
+
     /// Each extension's authority sits at the start of its value, whatever extensions come before.
     #[test]
     fn reads_the_authorities_of_each_extension_in_order() {

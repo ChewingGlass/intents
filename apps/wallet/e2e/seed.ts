@@ -8,12 +8,15 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { base58, fromBase64, toBase64 } from "@intents/client/encoding";
 import { openBunkerPlan } from "@intents/client/open-bunker";
+import { confirmation, rpcCall, sendTransaction } from "@intents/client/rpc";
 import type { BrowserContext, Page } from "@playwright/test";
+import { z } from "zod";
 import { type Instruction, v1Message } from "@/devnet/message";
 
 const PKCS8_ED25519 = Buffer.from("302e020100300506032b657004220420", "hex");
 const VAULT_LAMPORTS = 60_000_000n;
 const CONFIRM_ATTEMPTS = 60;
+const CONFIRM_POLL_MS = 1000;
 
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 
@@ -62,32 +65,15 @@ function funder(): Funder {
   };
 }
 
-async function jsonRpc(rpc: string, method: string, params: unknown[]): Promise<unknown> {
-  const response = await fetch(rpc, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-  });
-  const body = (await response.json()) as { result?: unknown; error?: unknown };
-  if (body.error) throw new Error(`${method} failed: ${JSON.stringify(body.error)}`);
-
-  return body.result;
-}
-
 async function confirmed(rpc: string, signature: string): Promise<void> {
-  for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt++) {
-    const status = (await jsonRpc(rpc, "getSignatureStatuses", [[signature]])) as {
-      value: ({ err: unknown; confirmationStatus: string } | null)[];
-    };
-    const found = status.value[0];
-    if (found?.err) throw new Error(`${signature} failed: ${JSON.stringify(found.err)}`);
-    if (found?.confirmationStatus === "confirmed" || found?.confirmationStatus === "finalized")
-      return;
+  const outcome = await confirmation(rpc, signature, {
+    attempts: CONFIRM_ATTEMPTS,
+    pollMs: CONFIRM_POLL_MS,
+  });
+  if (outcome.kind === "failed")
+    throw new Error(`${signature} failed: ${JSON.stringify(outcome.error)}`);
 
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
-
-  throw new Error(`${signature} did not confirm in time`);
+  if (outcome.kind === "timeout") throw new Error(`${signature} did not confirm in time`);
 }
 
 /// Signs a v1 message that only the funder signs, sends it, and waits for it. A v1 transaction is
@@ -95,19 +81,18 @@ async function confirmed(rpc: string, signature: string): Promise<void> {
 async function land(rpc: string, who: Funder, message: Uint8Array): Promise<void> {
   const signature = who.sign(message);
   const wire = Uint8Array.from([...message, ...signature]);
-  const sent = await jsonRpc(rpc, "sendTransaction", [
-    toBase64(wire),
-    { encoding: "base64", preflightCommitment: "confirmed" },
-  ]);
-  await confirmed(rpc, String(sent));
+  await confirmed(rpc, await sendTransaction(rpc, wire));
 }
 
-async function blockhash(rpc: string): Promise<string> {
-  const latest = (await jsonRpc(rpc, "getLatestBlockhash", [{ commitment: "confirmed" }])) as {
-    value: { blockhash: string };
-  };
+const LatestBlockhash = z.object({ value: z.object({ blockhash: z.string() }) });
 
-  return latest.value.blockhash;
+async function blockhash(rpc: string): Promise<string> {
+  return rpcCall(
+    rpc,
+    "getLatestBlockhash",
+    [{ commitment: "confirmed" }],
+    (result) => LatestBlockhash.parse(result).value.blockhash
+  );
 }
 
 /// The raw public key of the test key that the page keeps in IndexedDB, once it exists.

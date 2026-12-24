@@ -6,12 +6,13 @@
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
 import { ownScopeEditPlan, scopeEntryChanges } from "@intents/client/own-scope";
+import { recordWallet } from "@intents/client/vector-confirmed-wallet";
 import { fail } from "@/devnet/errors";
 import { planIntents, run, signPlanned } from "@/devnet/intent";
 import { v1Message } from "@/devnet/message";
 import { landedRules, openBunker } from "@/devnet/open-bunker";
-import type { OwnerSigner } from "@/devnet/owner";
-import { landAsPayer, type PostQuantumAccess } from "@/devnet/payer";
+import type { Owner } from "@/devnet/owner";
+import { feePayerOf, landAsPayer, payerOf } from "@/devnet/payer";
 import { lamports, latestBlockhash, rentExemption } from "@/devnet/rpc";
 import { ENTRY_LENGTH, readScope } from "@/devnet/scope";
 import {
@@ -25,7 +26,7 @@ import { entryRefusal } from "@/devnet/scope-entries";
 import { accountToStart, findWallets, type Session } from "@/devnet/session";
 import { sendFromWallet, transfer } from "@/devnet/transfer";
 import type { VectorWallet } from "@/devnet/vector";
-import { recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
+import { rememberActiveWallet } from "@/devnet/wallet-records";
 
 export const DEFAULT_WALLET_SCOPE: NewWalletScope = { kind: "default" };
 
@@ -36,18 +37,17 @@ const PLAN_FEE_LAMPORTS = 5_000_000n;
 /// that fails after the wallet landed resumes on the next call: the text holds only what the scope
 /// still lacks.
 export async function openFirstWalletUnder(
-  owner: OwnerSigner,
+  owner: Owner,
   choice: NewWalletScope,
-  access?: PostQuantumAccess,
   existing: VectorWallet | null = null
 ): Promise<Session> {
   switch (choice.kind) {
     case "default":
-      return sessionOf(owner, existing ?? (await openBunker(owner, { index: 0 }, access)), access);
+      return sessionOf(owner, existing ?? (await openBunker(owner, { index: 0 })));
     case "existing":
-      return openShared(owner, choice.address, access, existing);
+      return openShared(owner, choice.address, existing);
     case "custom":
-      return openCustom(owner, choice.entries, access, existing);
+      return openCustom(owner, choice.entries, existing);
     default:
       return choice satisfies never;
   }
@@ -58,11 +58,10 @@ export async function openFirstWalletUnder(
 /// a failure can resume it. A choice that a failure left behind applies in place of the default. The session also lists the accounts that the owner must
 /// select. The vault stays unfunded.
 export async function openOrFindWallet(
-  owner: OwnerSigner,
-  access: PostQuantumAccess | undefined,
+  owner: Owner,
   choose: (existing: VectorWallet | null) => Promise<NewWalletScope>
 ): Promise<Session> {
-  const found = await findWallets(owner, access);
+  const found = await findWallets(owner);
   const existing = accountToStart(owner, found);
   const chosen = await choose(existing);
   const choice =
@@ -71,35 +70,29 @@ export async function openOrFindWallet(
       : chosen;
 
   rememberScopeChoice(owner.address, choice);
-  const opened = await openFirstWalletUnder(owner, choice, access, existing);
+  const opened = await openFirstWalletUnder(owner, choice, existing);
   forgetScopeChoice(owner.address);
   rememberActiveWallet(owner.address, opened.wallet.address);
 
   return { ...opened, wallets: existing === null ? [...opened.wallets, ...found] : found };
 }
 
-const sessionOf = (
-  owner: OwnerSigner,
-  wallet: VectorWallet,
-  access?: PostQuantumAccess
-): Session => ({
+const sessionOf = (owner: Owner, wallet: VectorWallet): Session => ({
   owner,
   wallet,
   wallets: [wallet],
-  ...(access === undefined ? {} : { postQuantum: access }),
 });
 
 async function openShared(
-  owner: OwnerSigner,
+  owner: Owner,
   address: string,
-  access: PostQuantumAccess | undefined,
   existing: VectorWallet | null
 ): Promise<Session> {
   if (fromBase58(address).length !== 32)
     return fail({ kind: "wallet", reason: "A scope address is 32 bytes in base58." });
 
-  const wallet = existing ?? (await openBunker(owner, { index: 0, follows: address }, access));
-  const session = sessionOf(owner, wallet, access);
+  const wallet = existing ?? (await openBunker(owner, { index: 0, follows: address }));
+  const session = sessionOf(owner, wallet);
   if (existing !== null && (await readScope(existing.scope.address)).follows !== address) {
     await fundEntries(session, 0n, 0n);
     await landScopeAction(
@@ -114,23 +107,22 @@ async function openShared(
 }
 
 async function openCustom(
-  owner: OwnerSigner,
+  owner: Owner,
   entries: readonly string[],
-  access: PostQuantumAccess | undefined,
   existing: VectorWallet | null
 ): Promise<Session> {
   const refusal = entryRefusal(entries);
   if (refusal !== null) return fail({ kind: "wallet", reason: refusal });
 
   if (existing === null) {
-    const created = await openBunker(owner, { index: 0, entries }, access);
+    const created = await openBunker(owner, { index: 0, entries });
 
-    return sessionOf(owner, created, access);
+    return sessionOf(owner, created);
   }
 
   const wallet = existing;
 
-  const session = sessionOf(owner, wallet, access);
+  const session = sessionOf(owner, wallet);
   const current = await landedRules(wallet.scope.address);
   const entryRent = await rentExemption(ENTRY_LENGTH);
   const { add } = scopeEntryChanges(current, entries);
@@ -139,7 +131,7 @@ async function openCustom(
     scope: wallet.scope.address,
     defaults: current,
     entries,
-    payer: access?.payer.address ?? owner.address,
+    payer: feePayerOf(owner),
     maxRent: String(BigInt(add.length) * entryRent),
   });
   const [first, ...rest] = plan?.intents ?? [];
@@ -156,13 +148,13 @@ async function openCustom(
 /// Tops the vault up to the rent of `added` entries and the fees of the plan. The owner's wallet
 /// pays, or the payer of an ML-DSA-44 owner.
 async function fundEntries(session: Session, added: bigint, entryRent: bigint): Promise<void> {
-  const { owner, wallet, postQuantum } = session;
+  const { owner, wallet } = session;
+  const payer = payerOf(owner);
   const needed = added * entryRent + PLAN_FEE_LAMPORTS;
   const missing = needed - BigInt(await lamports(wallet.vault));
   if (missing <= 0n) return;
 
-  if (postQuantum !== undefined) {
-    const { payer } = postQuantum;
+  if (payer !== undefined) {
     const message = v1Message(
       payer.address,
       [transfer(payer.address, wallet.vault, missing)],
