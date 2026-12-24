@@ -1,6 +1,6 @@
 //! Derivations by a search for the canonical bump, for offchain code such as tests. A program
 //! cannot use them: the module does not compile for Solana. A builder derives with
-//! [`crate::Build::associated_token_address`], which takes the bump that the registry states.
+//! [`crate::Build::associated_token_address`], which searches for the canonical bump too.
 
 use pinocchio::address::Address;
 
