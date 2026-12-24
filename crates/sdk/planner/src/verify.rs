@@ -14,7 +14,7 @@ use intents_engine::payers::{declared_prefund, is_funder_slot, system_funding, F
 use intents_engine::token::{TokenAccount, TokenIdentity};
 use intents_engine::{DeclaredKind, Rent};
 use intents_guards::{
-    declared_authorities_hold, sol_controllers, sol_held, span_signers, Guard, GuardError, GuardedAccount, Meta,
+    declared_authorities_hold, sol_controller, sol_held, span_signers, Guard, GuardError, GuardedAccount, Meta,
 };
 use intents_render::Values;
 
@@ -539,9 +539,9 @@ impl<'v, 'a> Verification<'v, 'a> {
             0i128,
             |change, snapshot| {
                 let before = guarded(snapshot.address, &snapshot.before);
-                let controls = sol_controllers(&before, &self.account_kinds).map_err(PlanError::Guard)?;
+                let controller = sol_controller(&before, &self.account_kinds).map_err(PlanError::Guard)?;
 
-                if !controls.contains(address) || named_by_closes(&snapshot.before) {
+                if controller != Some(*address) || named_by_closes(&snapshot.before) {
                     return Ok::<_, PlanError>(change);
                 }
 

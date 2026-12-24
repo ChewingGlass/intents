@@ -1,7 +1,6 @@
 //! The lamport guards. A key's SOL is its own lamports and the lamports of each guarded account that
-//! it can withdraw or close: a nonce or stake account, a token account, a program's data, a buffer,
-//! a lookup table, a vote account, a Token-2022 mint with a close authority, or an account of a kind
-//! that the implementation declares. An outflow bound, `noOtherOutflows` and a payer's bound limit
+//! only it can move: a nonce or stake account, a token account, a program's data, a buffer, a lookup
+//! table, a vote account, a mint, or an account of a kind that the implementation declares. An outflow bound, `noOtherOutflows` and a payer's bound limit
 //! the change of that sum, so the span cannot move a key's SOL out through an account that the key
 //! controls. An inflow bound limits the key's own lamports, because SOL that moves between the key's
 //! own accounts arrives nowhere.
@@ -14,14 +13,14 @@ use alloc::vec::Vec;
 use intents_engine::token::{is_token_account, AMOUNT};
 use intents_spec::{Address, Movement};
 
-use crate::controlled::withdrawers;
+use crate::controlled::movers;
 use crate::guards::{add, holding, is_outflow, negate, signed, stricter, GuardInputs, GuardedAccount, SOL};
 use crate::kinds::AccountState;
 use crate::snapshot::{Check, Snapshot};
 use crate::GuardError;
 
 /// The `COption` tag of a native token account's reserve, and the reserve.
-const IS_NATIVE_TAG: core::ops::Range<usize> = 109..113;
+pub(crate) const IS_NATIVE_TAG: core::ops::Range<usize> = 109..113;
 
 /// Which SOL postconditions a bound reads.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -154,15 +153,14 @@ impl GuardInputs<'_> {
         snapshot.push(first, Check::LamportSumAtLeast { floor, others })
     }
 
-    /// Each guarded account, other than one that a `closes` names, with each key of `subjects` that
-    /// can take its lamports.
+    /// Each guarded account, other than one that a `closes` names, with the key of `subjects` that
+    /// alone can move its lamports.
     fn controlled(&self, states: &[AccountState], subjects: &[Address]) -> Result<Vec<Controlled>, GuardError> {
         self.accounts.iter().zip(states).filter(|(account, _)| !self.closed_by_condition(account)).try_fold(
             Vec::new(),
             |mut pairs, (account, state)| {
-                let keys = withdrawers(*state, account, &self.kinds)?;
-                let bounded = keys.into_iter().filter(|key| subjects.contains(key));
-                pairs.extend(bounded.map(|controller| Controlled { controller, account: account.address }));
+                let sole = movers(*state, account, &self.kinds)?.sole().filter(|key| subjects.contains(key));
+                pairs.extend(sole.map(|controller| Controlled { controller, account: account.address }));
 
                 Ok(pairs)
             },

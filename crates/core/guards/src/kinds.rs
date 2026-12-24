@@ -1,7 +1,7 @@
 //! The kind of each account before the span, read from its owner and its data, and the
 //! authorities that each kind holds. Rule 3 keeps each authority that a signer input holds. A key
-//! that can withdraw or close an account also controls its lamports, so those lamports count as
-//! that key's SOL (`guards.rs`).
+//! that can withdraw or close an account can move its lamports. Those lamports count as that key's
+//! SOL only when no other key can move them (`controlled.rs`).
 //!
 //! The native kinds leave out what a normal use changes: a mint's supply, a stake account's state
 //! and delegation, a nonce, a lookup table's addresses, a vote account's votes, and a program's
@@ -122,7 +122,7 @@ impl AccountState {
 
 /// A 32-byte key at `key`, set only when `set_tag` starts `kept`. When the key names an owner whose
 /// authorities rule 3 keeps, the bytes of `kept` keep their value. `withdraws` marks a key that can
-/// take the account's lamports.
+/// take the account's lamports, or whose lockup can hold them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Authority {
     pub(crate) key: u16,
@@ -162,10 +162,11 @@ pub(crate) fn authorities(state: AccountState, data: &[u8]) -> Result<Vec<Author
         AccountState::Stake => alloc::vec![
             Authority::fixed(12, 12..124, None, false),
             Authority::fixed(44, 12..124, None, true),
-            Authority::fixed(92, 12..124, None, false),
+            Authority::fixed(92, 12..124, None, true),
         ],
+        // The mint authority takes the lamports above rent with `WithdrawExcessLamports`.
         AccountState::Mint => {
-            let base = [Authority::fixed(4, 0..36, some, false), Authority::fixed(50, 46..82, some, false)];
+            let base = [Authority::fixed(4, 0..36, some, true), Authority::fixed(50, 46..82, some, false)];
 
             base.into_iter().chain(extension_authorities(data)?).collect()
         }

@@ -764,7 +764,7 @@ input that the interface declares `new`, also when a builder creates it.
 
 1. Each postcondition of the interface and the implementation.
 2. `noOtherOutflows`: no balance of a signer input goes down except as a postcondition allows. A
-   key's SOL includes the SOL of each account that it can withdraw or close (rule 3).
+   key's SOL includes the SOL of each account whose lamports only that key can move (rule 3).
 3. No owner, delegate, or close authority of a signer input's token accounts changes, with no
    postcondition needed. `delegates` and `noDelegate` (4.15) are the only exceptions. No
    authority of a mint, a Token-2022 mint extension, a stake account, a nonce account, a
@@ -875,11 +875,14 @@ and the client's key cannot sign for it. A key that the client generated signs o
 that runs the owner's approved text, and nothing else. So the service cannot use the key to create
 the account for someone else.
 
-**Authority over SOL.** A key can take the lamports of an account that it can withdraw or close:
-a nonce account's authority, a stake account's withdrawer, a token account's close authority or,
-with none, its owner, a program's data account's or a buffer's upgrade authority, a lookup table's
-authority, a vote account's withdrawer, and a Token-2022 mint's close authority. A declared kind
-does not say which of its keys can, so each of its set keys counts. An outflow bound,
+**Authority over SOL.** A key can move the lamports of an account that it can withdraw, close or
+lock: a nonce account's authority, a stake account's withdrawer and its lockup custodian, a token
+account's owner, its close authority and the delegate of a wrapped SOL account, a program's data
+account's or a buffer's upgrade authority, a lookup table's authority, a vote account's withdrawer,
+and a mint's authority and its Token-2022 close authority. A declared kind does not say which of its
+keys can, so each of its set keys counts. An account is in a key's SOL only when that key is every
+key that can move its lamports. Otherwise another key could take SOL that the span moves there,
+after the span. An outflow bound,
 `noOtherOutflows` and a payer's bound limit the change of the key's lamports and the SOL of those
 guarded accounts together, less the amount of a native token account, which the token guards
 bound. So the span cannot move a signer's SOL out through a nonce withdrawal, a stake withdrawal,

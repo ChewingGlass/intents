@@ -18,7 +18,9 @@ use intents_engine::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use intents_engine::{associated_token_account, Payers, Recipe};
 use intents_spec::Address;
 
-use crate::kinds::{LOOKUP_TABLE_PROGRAM, STAKE_PROGRAM, SYSTEM_PROGRAM, UPGRADEABLE_LOADER, VOTE_PROGRAM};
+use crate::kinds::{
+    AccountState, LOOKUP_TABLE_PROGRAM, STAKE_PROGRAM, SYSTEM_PROGRAM, UPGRADEABLE_LOADER, VOTE_PROGRAM,
+};
 use crate::{Guard, GuardError, GuardedAccount};
 
 const FROM: Address = Address([1; 32]);
@@ -166,6 +168,17 @@ fn holds(at: Address, before: &State, after: &State) -> Result<(), GuardError> {
 }
 
 fn holds_built(build: Build, at: Address, before: &State, after: &State) -> Result<(), GuardError> {
+    holds_with(build, &[Change { at, before: before.clone(), after: after.clone() }])
+}
+
+/// One more account of the span, from its state before to its state after.
+struct Change {
+    at: Address,
+    before: State,
+    after: State,
+}
+
+fn holds_with(build: Build, changes: &[Change]) -> Result<(), GuardError> {
     let [interface, implementation, intent] = documents(build);
     let payers = Payers { fee: &PAYER, rent: &PAYER };
     let recipe = Recipe::parse(&interface, &implementation, &intent, payers).unwrap();
@@ -176,14 +189,13 @@ fn holds_built(build: Build, at: Address, before: &State, after: &State) -> Resu
     let (source, source_after) = (held(source), held(source_after));
     let (destination, destination_after) = (held(destination), held(destination_after));
     let payer = state(SYSTEM_PROGRAM, 10 * SOL, Vec::new());
-    let accounts_before =
-        [account(SOURCE, &source), account(DESTINATION, &destination), account(PAYER, &payer), account(at, before)];
-    let accounts_after = [
-        account(SOURCE, &source_after),
-        account(DESTINATION, &destination_after),
-        account(PAYER, &payer),
-        account(at, after),
-    ];
+    let fixed_before = [account(SOURCE, &source), account(DESTINATION, &destination), account(PAYER, &payer)];
+    let fixed_after =
+        [account(SOURCE, &source_after), account(DESTINATION, &destination_after), account(PAYER, &payer)];
+    let accounts_before: Vec<_> =
+        fixed_before.into_iter().chain(changes.iter().map(|change| account(change.at, &change.before))).collect();
+    let accounts_after: Vec<_> =
+        fixed_after.into_iter().chain(changes.iter().map(|change| account(change.at, &change.after))).collect();
     let guard = Guard { recipe: &recipe, outputs: &[], accounts: &accounts_before, rent_cap: 0, signers: &signers };
 
     guard.holds(&accounts_after)
@@ -281,7 +293,7 @@ fn rows() -> Vec<Row> {
             t22(extended_mint(FROM, 18, &[FROM.0, THIEF.0].concat())),
             false
         ),
-        row("a mint closes to another key", t22(extended_mint(THIEF, 3, &FROM.0)), absent(), false),
+        row("a mint closes to another key", t22(extended_mint(FROM, 3, &FROM.0)), absent(), false),
         row("a mint with another key's close authority closes", t22(extended_mint(THIEF, 3, &THIEF.0)), absent(), true),
         row(
             "a lookup table is extended",
@@ -359,6 +371,80 @@ fn no_signer_loses_value_or_authority_beyond_its_postconditions() {
             let expected = if row.holds { Ok(()) } else { Err(GuardError::Violated) };
 
             (result != expected).then(|| std::format!("{build:?} {}: {result:?}", row.name))
+        })
+        .collect();
+
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// An empty wrapped SOL account owned by `owner`, with `delegate` and `close` set.
+fn native(owner: Address, delegate: Option<Address>, close: Option<Address>) -> State {
+    let mut data = token_with(owner, delegate, close);
+    data[..32].copy_from_slice(&intents_spec::chain::token::WRAPPED_SOL.0);
+    data[109..121].copy_from_slice(&[&[1, 0, 0, 0][..], &RENT.to_le_bytes()].concat());
+
+    state(TOKEN_PROGRAM, RENT, data)
+}
+
+/// Accounts whose lamports `FROM` can move, but not alone. Another key can move them too, by the
+/// instruction that each name gives, so SOL that `FROM` sends there is an outflow. Each kind with
+/// authorities has a row, and a new kind fails to compile until it has one.
+fn shared_with_thief(kind: AccountState) -> Vec<(&'static str, State)> {
+    let t22 = |data: Vec<u8>| state(TOKEN_2022_PROGRAM, RENT, data);
+    let token_state = |data: Vec<u8>| state(TOKEN_PROGRAM, RENT, data);
+    let mut stake_under_lockup = stake(FROM);
+    stake_under_lockup[92..124].copy_from_slice(&THIEF.0);
+
+    match kind {
+        AccountState::Token { .. } => alloc::vec![
+            ("THIEF's wrapped SOL that FROM closes: Transfer", native(THIEF, None, Some(FROM))),
+            ("FROM's wrapped SOL with THIEF's delegate: Transfer", native(FROM, Some(THIEF), None)),
+            ("FROM's wrapped SOL that THIEF closes: CloseAccount", native(FROM, None, Some(THIEF))),
+            (
+                "THIEF's token account that FROM closes: WithdrawExcessLamports",
+                token_state(token_with(THIEF, None, Some(FROM)))
+            ),
+        ],
+        AccountState::Mint => {
+            alloc::vec![(
+                "a mint that FROM closes and THIEF mints: WithdrawExcessLamports",
+                t22(extended_mint(THIEF, 3, &FROM.0))
+            )]
+        }
+        AccountState::Stake => {
+            alloc::vec![("FROM's stake under THIEF's lockup: Withdraw", state(STAKE_PROGRAM, SOL, stake_under_lockup))]
+        }
+        AccountState::Nonce
+        | AccountState::ProgramData
+        | AccountState::Buffer
+        | AccountState::LookupTable
+        | AccountState::Vote
+        | AccountState::Declared
+        | AccountState::Absent
+        | AccountState::Wallet
+        | AccountState::Loader
+        | AccountState::Unknown => Vec::new(),
+    }
+}
+
+/// `FROM` sends 100 SOL into each account of `shared_with_thief`. Before, the guards summed that
+/// account with `FROM`, so the SOL stayed `FROM`'s, and its owner took it after the span.
+#[test]
+fn sol_in_an_account_that_another_key_can_also_move_is_not_the_senders() {
+    let kinds = [AccountState::Token { blank: false }, AccountState::Mint, AccountState::Stake];
+    let sender = |lamports| state(SYSTEM_PROGRAM, lamports, Vec::new());
+    let failures: Vec<String> = [Build::Static, Build::Remote]
+        .into_iter()
+        .flat_map(|build| kinds.into_iter().flat_map(shared_with_thief).map(move |row| (build, row)))
+        .filter_map(|(build, (name, before))| {
+            let after = State { lamports: before.lamports.checked_add(100 * SOL).unwrap(), ..before.clone() };
+            let changes = [
+                Change { at: FROM, before: sender(200 * SOL), after: sender(100 * SOL) },
+                Change { at: TARGET, before, after },
+            ];
+            let result = holds_with(build, &changes);
+
+            (result != Err(GuardError::Violated)).then(|| std::format!("{build:?} {name}: {result:?}"))
         })
         .collect();
 

@@ -2,7 +2,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use bytemuck::{CheckedBitPattern, NoUninit, Zeroable};
-use intents_guards::{sol_controllers, GuardedAccount};
+use intents_guards::{sol_controller, GuardedAccount};
 use intents_spec::chain::token::{DelegationState, TokenAccount, TokenProgram, TOKEN_2022_PROGRAM, WRAPPED_SOL};
 use intents_spec::wire::{Checked, PodU64};
 use intents_spec::Address as SpecAddress;
@@ -50,19 +50,18 @@ impl HoldingReader {
             return Ok(lamports_holding(if own { lamports } else { 0 }));
         }
 
-        let account = GuardedAccount { address: key, owner, lamports, data: &data };
-        let controls = sol_controllers(&account, &[]).map_err(|_| ProgramError::InvalidAccountData)?;
-        let holding = lamports_holding(if controls.contains(wallet) { lamports } else { 0 });
-
         let Some(token) = TokenAccount::parse(&owner, &data) else {
             // A Token-2022 mint or multisig can hold the wallet's tokens, so the guard refuses it. An
-            // account of a kind that the guard does not know counts only the lamports above.
+            // account of a kind that the guard does not know counts only its lamports, and only when
+            // no other key can move them.
             require!(owner != TOKEN_2022_PROGRAM, ProgramError::InvalidAccountData);
+            let account = GuardedAccount { address: key, owner, lamports, data: &data };
+            let controller = sol_controller(&account, &[]).map_err(|_| ProgramError::InvalidAccountData)?;
 
-            return Ok(holding);
+            return Ok(lamports_holding(if controller == Some(*wallet) { lamports } else { 0 }));
         };
 
-        with_tokens(holding, &token, wallet)
+        with_tokens(lamports, &token, wallet)
     }
 }
 
@@ -70,11 +69,13 @@ fn lamports_holding(lamports: u64) -> Holding {
     Holding { lamports: PodU64::new(lamports), ..Holding::zeroed() }
 }
 
-/// `holding` with the mint, the authorities and the balance of `token`, when `wallet` owns it.
-fn with_tokens(holding: Holding, token: &TokenAccount<'_>, wallet: &SpecAddress) -> Result<Holding> {
+/// What `wallet` holds in `token`, which has `lamports`. The owner of a token account can move its
+/// lamports, so only an account that `wallet` owns holds any of them. Its lamports count when no
+/// other key can close it. Its delegate moves at most the allowance, which counts as spent.
+fn with_tokens(lamports: u64, token: &TokenAccount<'_>, wallet: &SpecAddress) -> Result<Holding> {
     let identity = token.identity().ok_or(ProgramError::InvalidAccountData)?;
     if identity.authority != *wallet {
-        return Ok(holding);
+        return Ok(lamports_holding(0));
     }
 
     let close = token.close_authority().ok_or(ProgramError::InvalidAccountData)?;
@@ -82,6 +83,7 @@ fn with_tokens(holding: Holding, token: &TokenAccount<'_>, wallet: &SpecAddress)
         true => CloseAuthority::Wallet,
         false => CloseAuthority::Other,
     };
+    let holding = lamports_holding(if closes == CloseAuthority::Wallet { lamports } else { 0 });
     let token_kind = match identity.program {
         TokenProgram::Spl => TokenKind::Spl,
         TokenProgram::Token2022 => TokenKind::Token2022,

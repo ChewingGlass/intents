@@ -9,7 +9,7 @@ use alloc::vec::Vec;
 use intents_engine::DeclaredKind;
 use intents_spec::Address;
 
-use crate::controlled::sol_controllers;
+use crate::controlled::sol_controller;
 use crate::guards::{holding, GuardedAccount, SOL};
 use crate::lamports::sol_held;
 use crate::GuardError;
@@ -67,7 +67,7 @@ fn controlled_by_owner(
     kinds: &[DeclaredKind<'_>],
 ) -> Result<Vec<Address>, GuardError> {
     accounts.iter().filter(|account| account.address != *owner).try_fold(Vec::new(), |mut controlled, account| {
-        if sol_controllers(account, kinds)?.contains(owner) {
+        if sol_controller(account, kinds)? == Some(*owner) {
             controlled.push(account.address);
         }
 

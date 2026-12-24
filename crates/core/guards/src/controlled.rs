@@ -14,6 +14,7 @@ use intents_spec::Address;
 
 use crate::guards::GuardedAccount;
 use crate::kinds::{authorities, key_at, AccountState};
+use crate::lamports::IS_NATIVE_TAG;
 use crate::GuardError;
 
 /// The byte ranges of `account` that keep their value because an authority there names an owner in
@@ -36,49 +37,69 @@ pub(crate) fn kept_ranges(
     }))
 }
 
-/// The keys that can take the lamports of `account`: a token account's close authority, or its
-/// owner when it names none, and each set key of a native kind that can withdraw or close it. A
-/// declared kind does not say which of its keys can, so each of its set keys counts.
-pub(crate) fn withdrawers(
+/// Every key that can move the lamports of one account. [`Movers::sole`] is the only way into a
+/// key's SOL sum.
+pub(crate) struct Movers(Vec<Address>);
+
+impl Movers {
+    /// The key that can move the lamports, when no other key can.
+    pub(crate) fn sole(&self) -> Option<Address> {
+        let (first, others) = self.0.split_first()?;
+
+        others.iter().all(|other| other == first).then_some(*first)
+    }
+}
+
+/// The keys that can move the lamports of `account`. A token account's owner can, by a transfer of
+/// wrapped SOL, by `WithdrawExcessLamports` or by a close. Its close authority can close it, and the
+/// delegate of a wrapped SOL account can transfer it. Each set key of a native kind that can withdraw,
+/// close or lock it counts. A declared kind does not say which of its keys can, so each set key counts.
+pub(crate) fn movers(
     state: AccountState,
     account: &GuardedAccount<'_>,
     kinds: &[DeclaredKind<'_>],
-) -> Result<Vec<Address>, GuardError> {
+) -> Result<Movers, GuardError> {
     let data = account.data;
 
-    match state {
+    let keys = match state {
         AccountState::Token { .. } => {
-            let close_set = data.get(CLOSE_AUTHORITY_TAG).is_some_and(|tag| tag != [0; 4]);
-            let key = match close_set {
-                true => key_at(data, offset(CLOSE_AUTHORITY_TAG.end)?),
-                false => key_at(data, offset(OWNER.start)?),
-            };
+            let set = |tag: Range<usize>| data.get(tag).is_some_and(|tag| tag != [0; 4]);
+            let native = set(IS_NATIVE_TAG);
+            let keys = [
+                Some(OWNER.start),
+                (native && set(DELEGATE_TAG)).then_some(DELEGATE_TAG.end),
+                set(CLOSE_AUTHORITY_TAG).then_some(CLOSE_AUTHORITY_TAG.end),
+            ];
 
-            Ok(key.into_iter().collect())
+            let key = |at: usize| key_at(data, offset(at)?).ok_or(GuardError::Violated);
+
+            keys.into_iter().flatten().map(key).collect::<Result<_, _>>()?
         }
-        AccountState::Declared => Ok(declared_keys(account, kinds)?.into_iter().map(|declared| declared.key).collect()),
+        AccountState::Declared => declared_keys(account, kinds)?.into_iter().map(|declared| declared.key).collect(),
         AccountState::Nonce
         | AccountState::Stake
         | AccountState::Mint
         | AccountState::ProgramData
         | AccountState::Buffer
         | AccountState::LookupTable
-        | AccountState::Vote => Ok(authorities(state, data)?
+        | AccountState::Vote => authorities(state, data)?
             .into_iter()
             .filter(|authority| authority.withdraws)
             .filter_map(|authority| authority.set_key(data))
             .filter(|key| key.0 != [0; 32])
-            .collect()),
-        AccountState::Absent | AccountState::Wallet | AccountState::Loader | AccountState::Unknown => Ok(Vec::new()),
-    }
+            .collect(),
+        AccountState::Absent | AccountState::Wallet | AccountState::Loader | AccountState::Unknown => Vec::new(),
+    };
+
+    Ok(Movers(keys))
 }
 
-/// The keys that can take the lamports of `account`, as the lamport guards count them. The planner
-/// sums a key's SOL with it, as `execute` does.
-pub fn sol_controllers(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Result<Vec<Address>, GuardError> {
+/// The key whose SOL holds the lamports of `account`, when no other key can move them. The planner
+/// and the scope guard sum a key's SOL with it, as `execute` does.
+pub fn sol_controller(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Result<Option<Address>, GuardError> {
     let declared = kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
 
-    withdrawers(AccountState::of(account, declared), account, kinds)
+    Ok(movers(AccountState::of(account, declared), account, kinds)?.sole())
 }
 
 /// Whether a key in `owners` controls `account` through an authority, as rule 3 keeps it: a token
