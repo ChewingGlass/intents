@@ -1832,76 +1832,71 @@
     },
     {
       "code": 6070,
-      "name": "FollowsChain",
-      "msg": "A scope follows a scope that follows another"
-    },
-    {
-      "code": 6071,
       "name": "RunsDirect",
       "msg": "The implementation runs as a direct op, which execute refuses"
     },
     {
-      "code": 6072,
+      "code": 6071,
       "name": "NotDirect",
       "msg": "check_direct accepts only an implementation that runs as a direct op"
     },
     {
-      "code": 6073,
+      "code": 6072,
       "name": "DirectDiffers",
       "msg": "The calls differ from what the implementation builds for the direct op"
     },
     {
-      "code": 6074,
+      "code": 6073,
       "name": "GuardedDirect",
       "msg": "A guarded scope refuses a direct op that writes an account of the principal"
     },
     {
-      "code": 6075,
+      "code": 6074,
       "name": "WrongBundleForm",
       "msg": "The bundle form does not match the steps of execute"
     },
     {
-      "code": 6076,
+      "code": 6075,
       "name": "TextDiffers",
       "msg": "The text differs from the text that the registry renders"
     },
     {
-      "code": 6077,
+      "code": 6076,
       "name": "ReservedAccountInSpan",
       "msg": "A built instruction names an executor PDA of the bundle or the step's result account"
     },
     {
-      "code": 6078,
+      "code": 6077,
       "name": "UnpinnedDirectBuilder",
       "msg": "A direct op that a builder builds needs a builder pin on its implementation version"
     },
     {
-      "code": 6079,
+      "code": 6078,
       "name": "ChainNotAllowed",
       "msg": "This step cannot read the output of an earlier step"
     },
     {
-      "code": 6080,
+      "code": 6079,
       "name": "ChainInputInvalid",
       "msg": "The inputs that read an earlier step are out of order, or one is not a u64 amount of its own that the intent states as zero"
     },
     {
-      "code": 6081,
+      "code": 6080,
       "name": "ChainSourceMissing",
       "msg": "No earlier step has the output, or another input reads the same amount"
     },
     {
-      "code": 6082,
+      "code": 6081,
       "name": "ChainSourceUnmeasured",
       "msg": "The earlier step adds no amount that the registry can measure for the output"
     },
     {
-      "code": 6083,
+      "code": 6082,
       "name": "ChainSinkMismatch",
       "msg": "The step does not limit the outflow of the amount to the owner and the mint of the output"
     },
     {
-      "code": 6084,
+      "code": 6083,
       "name": "NotNewAccount",
       "msg": "An input that the interface declares a new account names a wallet, a payer, or an account with data or another owner"
     }
@@ -3404,13 +3399,21 @@
           {
             "name": "interface",
             "type": {
-              "option": "u8"
+              "option": {
+                "defined": {
+                  "name": "AccountSlot"
+                }
+              }
             }
           },
           {
             "name": "implementation",
             "type": {
-              "option": "u8"
+              "option": {
+                "defined": {
+                  "name": "AccountSlot"
+                }
+              }
             }
           }
         ]
