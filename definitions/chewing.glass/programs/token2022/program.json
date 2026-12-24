@@ -204,11 +204,29 @@
     "create": {
       "instructions": [
         {
-          "label": "createAccount",
+          "label": "fundMint",
           "idl": "system",
-          "name": "createAccount",
+          "name": "transferSol"
+        },
+        {
+          "label": "allocateMint",
+          "idl": "system",
+          "name": "allocate",
+          "accounts": {
+            "newAccount": "{inputs.mint}"
+          },
           "data": {
-            "space": 234,
+            "space": 234
+          }
+        },
+        {
+          "label": "assignMint",
+          "idl": "system",
+          "name": "assign",
+          "accounts": {
+            "account": "{inputs.mint}"
+          },
+          "data": {
             "programAddress": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
           }
         },
@@ -321,9 +339,9 @@
         }
       ],
       "inputs": {
-        "creator": "instructions.createAccount.accounts.payer",
-        "mint": "instructions.createAccount.accounts.newAccount",
-        "mintRent": "instructions.createAccount.data.lamports",
+        "creator": "instructions.fundMint.accounts.source",
+        "mint": "instructions.fundMint.accounts.destination",
+        "mintRent": "instructions.fundMint.data.amount",
         "decimals": "instructions.initializeMint2.data.decimals",
         "freezeAuthority": "instructions.initializeMint2.data.freezeAuthority",
         "name": "instructions.initializeTokenMetadata.data.name",

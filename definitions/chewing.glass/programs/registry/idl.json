@@ -1904,7 +1904,7 @@
     {
       "code": 6084,
       "name": "NotNewAccount",
-      "msg": "An input that the interface declares a new account names a wallet, a payer, or an account that exists"
+      "msg": "An input that the interface declares a new account names a wallet, a payer, or an account with data or another owner"
     }
   ],
   "types": [

@@ -243,8 +243,9 @@ fn create(setup: &mut Transfer, creation: &Creation<'_>) -> Result<(), Failure> 
     send_plan(&mut setup.svm, &bundle, signers).map(drop)
 }
 
-/// An input that the interface declares `new` takes a key that holds nothing. The wallet that the
-/// bundle declares, or that the step also names as an authority, is never a new account.
+/// An input that the interface declares `new` takes a System account with no data. The wallet that
+/// the bundle declares, or that the step also names as an authority, is never a new account. An
+/// address that holds lamports is one, because anyone can send lamports to an address.
 #[test]
 fn a_new_input_never_takes_the_address_of_a_wallet() {
     let mut setup = creation_setup().unwrap();
@@ -260,9 +261,10 @@ fn a_new_input_never_takes_the_address_of_a_wallet() {
     refuses(&mut setup, Creation { account: &account, payer: &payer, lamports: LAMPORTS, principal });
     refuses(&mut setup, Creation { account: &account, payer: &account, lamports: 0, principal: None });
 
-    let held = funded(&mut setup.svm, SOL).unwrap();
-    refuses(&mut setup, Creation { account: &held, payer: &payer, lamports: LAMPORTS, principal: None });
-
     create(&mut setup, &Creation { account: &account, payer: &payer, lamports: LAMPORTS, principal: None }).unwrap();
     assert_eq!(setup.svm.get_account(&account.pubkey()).map(|account| account.owner), Some(OWNER));
+
+    let held = funded(&mut setup.svm, SOL).unwrap();
+    create(&mut setup, &Creation { account: &held, payer: &payer, lamports: LAMPORTS, principal: None }).unwrap();
+    assert_eq!(setup.svm.get_account(&held.pubkey()).map(|account| account.owner), Some(OWNER));
 }

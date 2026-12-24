@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/splToken.create",
-  "version": "3.1.7",
+  "version": "3.1.8",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "release": "SPL Token InitializeMint2 and Metaplex Token Metadata CreateMetadataAccountV3, as mpl-token-metadata states it.",
@@ -86,15 +86,35 @@
         ],
         "data": [
           {
-            "value": "00000000",
+            "value": "02000000",
             "encoding": "hex"
           },
           {
             "value": "{inputs.mintRent}",
             "encoding": "u64le"
-          },
+          }
+        ]
+      },
+      {
+        "program": "11111111111111111111111111111111",
+        "accounts": [
+          "mint"
+        ],
+        "data": [
           {
-            "value": "520000000000000006ddf6e1d765a193d9cbe146ceeb79ac1cb485ed5f5b37913a8cf5857eff00a9",
+            "value": "080000005200000000000000",
+            "encoding": "hex"
+          }
+        ]
+      },
+      {
+        "program": "11111111111111111111111111111111",
+        "accounts": [
+          "mint"
+        ],
+        "data": [
+          {
+            "value": "0100000006ddf6e1d765a193d9cbe146ceeb79ac1cb485ed5f5b37913a8cf5857eff00a9",
             "encoding": "hex"
           }
         ]

@@ -103,18 +103,20 @@ pub fn check_signer_inputs(
     check_new_accounts(signers, wallets, find)
 }
 
-/// Each input that the interface declares a new account holds nothing yet, and is neither one of
-/// `wallets` nor another signer input. A wallet can hold nothing too, so its content proves nothing.
+/// Each input that the interface declares a new account is a System account with no data, and is
+/// neither one of `wallets` nor another signer input. A wallet can hold nothing too, so its content
+/// proves nothing. Anyone can send lamports to an address that a proposal publishes, so a new
+/// account may hold lamports, and each create of one accepts them.
 pub fn check_new_accounts(
     signers: &[PresentSigner],
     wallets: &[SpecAddress],
     find: impl Fn(&SpecAddress) -> Option<AccountView>,
 ) -> Result<()> {
-    // allow-account-check: no account type proves an empty balance
-    let empty = |view: AccountView| is_uninitialized(&view) && view.lamports() == 0;
     let named_once = |address| signers.iter().filter(|signer| signer.address == address).count() == 1;
     let mut created = signers.iter().filter(|signer| signer.kind == SignerKind::NewAccount).map(|new| new.address);
-    let valid = |new: SpecAddress| find(&new).is_some_and(empty) && named_once(new) && !wallets.contains(&new);
+    let valid = |new: SpecAddress| {
+        find(&new).is_some_and(|view| is_uninitialized(&view)) && named_once(new) && !wallets.contains(&new)
+    };
     require!(created.all(valid), RegistryError::NotNewAccount);
 
     Ok(())

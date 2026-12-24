@@ -261,7 +261,7 @@ impl fmt::Display for PlanError {
             Self::CheckFailed(check) => write!(f, "the simulation breaks a guarantee: {check}"),
             Self::UnknownSigner(address) => write!(f, "{} signs, and no role names it", base58(address)),
             Self::NotNewAccount(name) => {
-                write!(f, "the input `{name}` takes a new account, and it names an account that exists or a payer")
+                write!(f, "the input `{name}` takes a new account, and it names an account with data or a payer")
             }
             Self::PayerSigner(address) => {
                 write!(f, "a build names the fee payer {} as a signer, and it does not sign the intent", base58(address))

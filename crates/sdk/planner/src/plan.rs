@@ -295,7 +295,7 @@ fn with_checked_line(part: MessagePart, checked: &str) -> MessagePart {
 }
 
 /// Each present signer input of the interface, in order. `execute` refuses a declared new account
-/// that pays or that holds lamports or data before the segment, so the plan does too.
+/// that pays, or that holds data or has another owner before the segment, so the plan does too.
 pub(crate) fn signer_inputs<C: Chain>(values: &Values<'_, '_, C>) -> Result<Vec<SignerInput>, PlanError> {
     let interface = values.recipe.interface();
     let inputs = interface.inputs()?;
@@ -309,7 +309,7 @@ pub(crate) fn signer_inputs<C: Chain>(values: &Values<'_, '_, C>) -> Result<Vec<
             let input = inputs.get(usize::from(signer.index)).ok_or(PlanError::Unresolved)?;
             let name = String::from_utf8_lossy(interface.text(input.name)?).into_owned();
             let account = values.chain.account(&signer.address);
-            let exists = account.is_some_and(|account| account.holds_lamports_or_data());
+            let exists = account.is_some_and(|account| !account.can_be_new());
 
             if signer.kind == SignerKind::NewAccount && (exists || payers.pays(&signer.address)) {
                 return Err(PlanError::NotNewAccount(name));

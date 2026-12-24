@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/token2022.create",
-  "version": "3.1.7",
+  "version": "3.1.8",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "release": "Token-2022 with the metadata pointer and token metadata extensions, as spl-token-2022 and spl-token-metadata-interface state them.",
@@ -63,15 +63,35 @@
         ],
         "data": [
           {
-            "value": "00000000",
+            "value": "02000000",
             "encoding": "hex"
           },
           {
             "value": "{inputs.mintRent}",
             "encoding": "u64le"
-          },
+          }
+        ]
+      },
+      {
+        "program": "11111111111111111111111111111111",
+        "accounts": [
+          "mint"
+        ],
+        "data": [
           {
-            "value": "ea0000000000000006ddf6e1ee758fde18425dbce46ccddab61afc4d83b90d27febdf928d8a18bfc",
+            "value": "08000000ea00000000000000",
+            "encoding": "hex"
+          }
+        ]
+      },
+      {
+        "program": "11111111111111111111111111111111",
+        "accounts": [
+          "mint"
+        ],
+        "data": [
+          {
+            "value": "0100000006ddf6e1ee758fde18425dbce46ccddab61afc4d83b90d27febdf928d8a18bfc",
             "encoding": "hex"
           }
         ]

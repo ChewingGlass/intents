@@ -172,6 +172,6 @@ pub enum RegistryError {
     ChainSourceUnmeasured,
     #[msg("The step does not limit the outflow of the amount to the owner and the mint of the output")]
     ChainSinkMismatch,
-    #[msg("An input that the interface declares a new account names a wallet, a payer, or an account that exists")]
+    #[msg("An input that the interface declares a new account names a wallet, a payer, or an account with data or another owner")]
     NotNewAccount,
 }

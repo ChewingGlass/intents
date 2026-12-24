@@ -14,9 +14,7 @@ use intents_program_testing::send_v1_transaction;
 use intents_squads::{ephemeral_signer_address, transaction_address, ALL_PERMISSIONS};
 use intents_vector_text::Cluster;
 use intents_vector_text::MessageAge;
-use registry::RegistryError;
 
-use super::checked::failed_in;
 use super::*;
 use crate::svm::{send, send_plan};
 use crate::vector as fixture;
@@ -322,14 +320,15 @@ fn an_ml_dsa_44_wallet_creates_an_account_whose_key_its_caller_generated() {
     }
 }
 
-/// The new account holds lamports before the plan, so a key that the caller generated may not be its
-/// only key. The planner refuses it before the owner reads any text.
+/// The new account holds data before the plan, so the create cannot make it. The planner refuses it
+/// before the owner reads any text. Lamports alone do not refuse it, because anyone can send them.
 #[test]
 fn a_vector_call_refuses_a_new_signer_whose_account_exists() {
     let account = Keypair::new();
     let mut member = Member::new(Scoping::Open).unwrap();
     publish_account_create(&mut member.squads).unwrap();
-    member.squads.svm.airdrop(&account.pubkey(), SOL).unwrap();
+    let existing = solana_account::Account { lamports: SOL, data: vec![0; 8], ..Default::default() };
+    member.squads.svm.set_account(account.pubkey(), existing).unwrap();
     let fee_payer = member.payer().pubkey();
     let voter = member.squads.voter;
     let system = Address::default();
@@ -383,11 +382,11 @@ fn the_builder_refuses_a_new_account_that_is_no_ephemeral_signer() {
     assert!(refused.to_string().contains("notEphemeralSigner"), "{refused}");
 }
 
-/// Someone funds the ephemeral signer after the proposal. The step then creates an account that
-/// exists, so the execution fails and the vault keeps its SOL.
-/// A second proposal has another ephemeral signer, and it runs.
+/// Anyone can fund the ephemeral signer, whose address is public from the proposal on. A new
+/// account is a System account with no data, whatever it holds, so the funded proposal still runs.
+/// Before, the step failed with `NotNewAccount`, and each funded index blocked one proposal.
 #[test]
-fn a_new_account_that_someone_funded_is_created_by_a_second_proposal() {
+fn a_new_account_that_someone_funded_is_still_created() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
     publish_account_create(&mut setup).unwrap();
     let account = proposed_account(&setup).unwrap();
@@ -397,22 +396,9 @@ fn a_new_account_that_someone_funded_is_created_by_a_second_proposal() {
     send_plan(&mut setup.svm, &approve, &[&member]).unwrap();
     let execute = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey()).unwrap();
     setup.svm.airdrop(&account, SOL).unwrap();
-    let vault_before = setup.svm.get_balance(&setup.vault);
 
-    let failed = send_plan(&mut setup.svm, &execute, &[&member]).unwrap_err();
-    assert!(failed.is(RegistryError::NotNewAccount) && failed_in(&failed, &registry::ID), "{failed}");
-    assert_eq!(setup.svm.get_balance(&setup.vault), vault_before);
-
-    let index = NEXT_INDEX + 1;
-    let account = ephemeral_signer(&setup, index).unwrap();
-    let second = propose_create_at(&setup, &member.pubkey(), &account, index).unwrap();
-    send_plan(&mut setup.svm, &second, &[&member]).unwrap();
-
-    for vote in [Vote::Approve, Vote::Execute] {
-        let plan = vote_plan(&setup, vote, index, &member.pubkey()).unwrap();
-        send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
-    }
+    send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
 
     let created = setup.svm.get_account(&account).unwrap();
-    assert_eq!((created.lamports, created.owner), (LAMPORTS, OWNER));
+    assert_eq!((created.lamports, created.owner), (LAMPORTS + SOL, OWNER));
 }

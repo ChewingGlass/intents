@@ -848,8 +848,9 @@ earlier step emptied, also holds no lamports. Every other signer input is an aut
 whose PDA signs by seeds, the PDA is the only authority:
 
 1. The planner records each signer input of the interface, by name, with what the interface declares
-   it to be. It refuses a declared new account that holds lamports or data, or that is a payer, so the
-   key cannot be one that the caller controls some other way. `CheckCall` marks exactly the declared
+   it to be. It refuses a declared new account that holds data, that another program owns, or that
+   is a payer. Anyone can send lamports to an address that a proposal publishes, so lamports do not
+   count, and each create of a new account funds, allocates and assigns it. `CheckCall` marks exactly the declared
    new accounts as signers of the outer call, never the PDA, and never from the built instructions'
    flags. It refuses an authority other than the PDA.
 2. A bunker's caller generates the key, puts its address in the input, and co-signs the final
@@ -3789,7 +3790,7 @@ Production is a separate project with its own design document.
 | A stated release in Squads v4 | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and the Squads suite runs a Vector member (4.7.1) |
 | Registry scopes, own scopes and the scope guard (4.7.2, 4.7.5) | In LiteSVM, a scoped wallet sends, proposes and approves only in-scope intents. An out-of-scope send or stored intent fails with `OutOfScope`, a raw proposal with `UncheckedOutput`, a transfer over its limit fails, and every forbidden change fails with `ScopeLocked` (`vector/scope.rs`, `vector/own_scope.rs`, `squads/scope.rs`). The guard refuses a transfer over the breaker, a run before its delay and a run inside its cooldown (`scope-guard/tests/hooks.rs`). On devnet a wallet widens its own scope and adds and removes entries in one text. |
 | A bunker's private spends | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`experiments/private-bunker/spike/tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`experiments/private-bunker/programs/private-earn/tests`). |
-| New accounts that sign (4.5, 4.7.1) | In LiteSVM, a Vector wallet creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account that existed, and an address other than the ephemeral signer, fail (`squads/new_account.rs`). A wallet that holds no lamports keeps its owner, its tokens and its scope, and it never fills a `new` input (`empty_signer.rs`). |
+| New accounts that sign (4.5, 4.7.1) | In LiteSVM, a Vector wallet creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account with data, and an address other than the ephemeral signer, fail, and a funded ephemeral signer is still created (`squads/new_account.rs`). A wallet that holds no lamports keeps its owner, its tokens and its scope, and it never fills a `new` input (`empty_signer.rs`). |
 | Labels (4.5): books, lists, `labels.add`, hints, and suggestions | In LiteSVM, a transfer prints a label that `labels.add` set, and a bunker's Squads vote reads its stored transaction in the vault's labels and lands. Another book, or a label changed after signing, fails (`programs/core/registry/tests/registry/labels.rs`, `squads/labels.rs`). |
 | Landed outputs (4.1) | In LiteSVM with mainnet kvault, a Kamino deposit and a withdrawal across two reserves report their balance changes. |
 

@@ -10,10 +10,11 @@ pub struct AccountData<'a> {
 }
 
 impl AccountData<'_> {
-    /// Anyone can send lamports to an address, so an account with lamports and no data is not new.
+    /// Whether the account can be a new account: a System account with no data, as the registry's
+    /// `execute` reads it. Anyone can send lamports to an address, so lamports do not count.
     #[cfg(not(target_os = "solana"))]
-    pub fn holds_lamports_or_data(&self) -> bool {
-        self.lamports > 0 || !self.data.is_empty()
+    pub fn can_be_new(&self) -> bool {
+        *self.owner == crate::payers::SYSTEM_PROGRAM && self.data.is_empty()
     }
 }
 

@@ -1,6 +1,7 @@
 //! The System program's creates, funded by the rent payer with the rent-exempt minimum of the new
 //! account. They are the only System instructions that name the rent payer. A transfer moves an
-//! account's own lamports.
+//! account's own lamports. Each create funds, allocates and assigns the account, so an address
+//! that someone sent lamports to first still takes the create.
 
 use alloc::vec::Vec;
 
@@ -11,8 +12,9 @@ use pinocchio::sysvars::Sysvar;
 use crate::programs::SYSTEM;
 use crate::{Build, BuildError, Meta};
 
-const CREATE_ACCOUNT: u32 = 0;
+const ASSIGN: u32 = 1;
 const TRANSFER: u32 = 2;
+const ALLOCATE: u32 = 8;
 const ALLOCATE_WITH_SEED: u32 = 9;
 /// A seed of `CreateAccountWithSeed` is at most 32 bytes.
 const MAX_SEED_LEN: usize = 32;
@@ -46,17 +48,18 @@ impl CreateAccountWithSeed<'_> {
 }
 
 impl Build<'_> {
+    /// The account of `create`, funded with its rent by the rent payer, then allocated and assigned.
+    /// Unlike the System program's `CreateAccount`, it works when someone sent lamports to the address
+    /// first, so a funded address cannot block the build. The extra lamports stay in the account.
     pub fn create_account_funded_by_payer(&mut self, create: &CreateAccount<'_>) -> Result<(), BuildError> {
-        let lamports = rent_exempt_minimum(create.space)?;
-        let data = [
-            &CREATE_ACCOUNT.to_le_bytes()[..],
-            &lamports.to_le_bytes(),
-            &create.space.to_le_bytes(),
-            create.owner.as_ref(),
-        ]
-        .concat();
+        let rent = rent_exempt_minimum(create.space)?;
+        let fund = [&TRANSFER.to_le_bytes()[..], &rent.to_le_bytes()].concat();
+        let allocate = [&ALLOCATE.to_le_bytes()[..], &create.space.to_le_bytes()].concat();
+        let assign = [&ASSIGN.to_le_bytes()[..], create.owner.as_ref()].concat();
 
-        self.instruction(&SYSTEM, &[Meta::rent_payer(), Meta::writable_signer(create.account)], &data)
+        self.instruction(&SYSTEM, &[Meta::rent_payer(), Meta::writable(create.account)], &fund)?;
+        self.instruction(&SYSTEM, &[Meta::writable_signer(create.account)], &allocate)?;
+        self.instruction(&SYSTEM, &[Meta::writable_signer(create.account)], &assign)
     }
 
     /// The account of `create`, funded with its rent by the rent payer and then allocated and
