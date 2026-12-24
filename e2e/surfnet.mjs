@@ -7,6 +7,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the layout by path.
+import { rpcCall } from "../packages/intents-client/src/rpc.ts";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the client by path.
 import { signerAddresses, withBlockhash } from "../packages/intents-client/src/transaction-layout.ts";
 import { PROFILING, currentFlow, markCheck, timed, timedSync } from "./profile.mjs";
 
@@ -66,18 +68,7 @@ export async function setLookupTable(rpc, address, addresses) {
 /// A JSON-RPC client of `url`, which throws on an error answer.
 export function rpcClient(url) {
   return (method, params) =>
-    timed(`rpc ${method}`, async () => {
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      });
-      const { result, error } = await response.json();
-
-      if (error) throw new Error(`${method}: ${JSON.stringify(error)}`);
-
-      return result;
-    });
+    timed(`rpc ${method}`, () => rpcCall(url, method, params, (result) => result));
 }
 
 /// A JSON call to the service or the local wallet at `base`: a GET without `body`, else a POST. It

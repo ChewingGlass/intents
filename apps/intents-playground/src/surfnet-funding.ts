@@ -31,10 +31,10 @@ export async function fundWallet(owner: string, mints: FundedMint[]): Promise<vo
 }
 
 export async function fundOnSurfnet(address: string, mints: FundedMint[]): Promise<void> {
-  await cheat("surfnet_setAccount", [address, { lamports: FUNDED_LAMPORTS }]);
+  await pageRpc("surfnet_setAccount", [address, { lamports: FUNDED_LAMPORTS }]);
 
   for (const { mint, program } of mints) {
-    await cheat("surfnet_setTokenAccount", [
+    await pageRpc("surfnet_setTokenAccount", [
       address,
       mint,
       { amount: FUNDED_TOKEN_UNITS },
@@ -43,11 +43,4 @@ export async function fundOnSurfnet(address: string, mints: FundedMint[]): Promi
   }
 
   funded.set(new Set([...funded.get(), address]));
-}
-
-async function cheat(method: string, params: unknown[]) {
-  const body = await pageRpc(method, params);
-  const error = typeof body === "object" && body !== null ? Reflect.get(body, "error") : null;
-
-  if (error !== null && error !== undefined) throw new Error(`${method}: ${JSON.stringify(error)}`);
 }

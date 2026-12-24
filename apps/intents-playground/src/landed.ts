@@ -47,12 +47,12 @@ export async function balanceChanges(signature: string): Promise<BalanceChange[]
 }
 
 async function getTransaction(signature: string): Promise<LandedTransaction | null> {
-  const body = (await pageRpc("getTransaction", [
+  const landed = await pageRpc("getTransaction", [
     signature,
     { encoding: "json", maxSupportedTransactionVersion: 1, commitment: "confirmed" },
-  ])) as { result?: LandedTransaction | null };
+  ]);
 
-  return body.result ?? null;
+  return (landed ?? null) as LandedTransaction | null;
 }
 
 /// The fee payer's fee is not a change that the intent made, so its SOL change leaves the fee out.

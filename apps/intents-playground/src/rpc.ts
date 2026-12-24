@@ -3,6 +3,7 @@
 
 import { fromBase64 } from "@intents/client/encoding";
 import type { PageAccount } from "@intents/client/page-account";
+import { rpcCall } from "@intents/client/rpc";
 import type { SigningRpc } from "@intents/verifier";
 
 export const PAGE_RPC = import.meta.env.VITE_PLAYGROUND_PAGE_RPC ?? "/rpc";
@@ -18,24 +19,17 @@ const proxyToLoopback =
 export const SIGNING_RPC: SigningRpc =
   secondary === undefined ? (proxyToLoopback ? PAGE_RPC : primary) : { primary, secondary };
 
-/// The JSON answer of one call. The caller reads its `result` or its `error`.
-export async function pageRpc(method: string, params: unknown[]): Promise<unknown> {
-  const response = await fetch(PAGE_RPC, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-  });
-
-  return response.json();
-}
+/// The result of one call. An error answer throws an `RpcError`.
+export const pageRpc = (method: string, params: unknown[]): Promise<unknown> =>
+  rpcCall(PAGE_RPC, method, params, (result) => result);
 
 /// The account from the page's own RPC, or `null` when the account does not exist.
 export async function readAccount(address: string): Promise<PageAccount | null> {
-  const answer = await pageRpc("getAccountInfo", [
+  const result = await pageRpc("getAccountInfo", [
     address,
     { encoding: "base64", commitment: "confirmed" },
   ]);
-  const value = nested(answer, "result", "value");
+  const value = nested(result, "value");
   if (value === null) return null;
 
   const data = nested(value, "data");

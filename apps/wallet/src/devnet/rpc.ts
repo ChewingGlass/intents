@@ -1,22 +1,17 @@
 // Devnet's JSON-RPC. Each call decodes its answer with a schema, so a value of another shape fails
 // and never reaches the page as a guess. A rate-limited call retries with a growing delay.
 
-import { fromBase64, toBase64 } from "@intents/client/encoding";
+import { fromBase64 } from "@intents/client/encoding";
 import type { PageAccount } from "@intents/client/page-account";
+import { confirmation, RpcError, rpcCall, sendTransaction as sendRaw } from "@intents/client/rpc";
 import { z } from "zod";
 
 import { RPC_URL } from "@/devnet/config";
 import { DevnetError, fail, UNKNOWN_BLOCKHASH } from "@/devnet/errors";
 
 const RETRIES = 6;
-const BACKOFF_MS = 400;
 const CONFIRM_POLL_MS = 1500;
 const CONFIRM_ATTEMPTS = 40;
-
-const RpcAnswer = z.union([
-  z.object({ error: z.object({ code: z.number(), message: z.string() }) }),
-  z.object({ result: z.unknown() }),
-]);
 
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -28,42 +23,25 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-/// One request: `null` when devnet limited it, or the decoded result.
-async function once<T>(
-  method: string,
-  params: unknown[],
-  result: z.ZodType<T>
-): Promise<{ value: T } | null> {
-  const response = await fetch(RPC_URL, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-  });
-  if (response.status === 429) return null;
+const OPTIONS = { retries: RETRIES };
 
-  const answer = RpcAnswer.safeParse(await response.json());
-  if (!answer.success) return fail({ kind: "rpc", method, reason: `HTTP ${response.status}` });
-  if ("error" in answer.data) {
-    if (answer.data.error.code === 429) return null;
-    return fail({ kind: "rpc", method, reason: answer.data.error.message });
+/// Runs `call`, which fails with an `RpcError`, and turns that failure into a devnet failure.
+async function failing<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (!(error instanceof RpcError)) throw error;
+
+    return fail(
+      error.kind === "rateLimited"
+        ? { kind: "rateLimited", method: error.method }
+        : { kind: "rpc", method: error.method, reason: error.reason }
+    );
   }
-
-  const decoded = result.safeParse(answer.data.result);
-  if (!decoded.success)
-    return fail({ kind: "rpc", method, reason: `unexpected answer: ${decoded.error.message}` });
-
-  return { value: decoded.data };
 }
 
-export async function rpc<T>(method: string, params: unknown[], result: z.ZodType<T>): Promise<T> {
-  for (let attempt = 0; attempt <= RETRIES; attempt++) {
-    const answer = await once(method, params, result);
-    if (answer !== null) return answer.value;
-
-    await sleep(BACKOFF_MS * 2 ** attempt);
-  }
-
-  return fail({ kind: "rateLimited", method });
+export function rpc<T>(method: string, params: unknown[], result: z.ZodType<T>): Promise<T> {
+  return failing(() => rpcCall(RPC_URL, method, params, (value) => result.parse(value), OPTIONS));
 }
 
 export const LAMPORTS_PER_SOL = 1_000_000_000;
@@ -143,11 +121,7 @@ export async function currentEpoch(): Promise<bigint> {
 /// `blockhashNotFound`, so a caller can give the message a new blockhash.
 export async function sendTransaction(wire: Uint8Array): Promise<string> {
   try {
-    return await rpc(
-      "sendTransaction",
-      [toBase64(wire), { encoding: "base64", preflightCommitment: "confirmed" }],
-      z.string()
-    );
+    return await failing(() => sendRaw(RPC_URL, wire, OPTIONS));
   } catch (error) {
     const unknownBlockhash =
       error instanceof DevnetError &&
@@ -159,24 +133,23 @@ export async function sendTransaction(wire: Uint8Array): Promise<string> {
   }
 }
 
-const Status = z.object({
-  value: z.tuple([
-    z.nullable(z.object({ confirmationStatus: z.nullable(z.string()), err: z.unknown() })),
-  ]),
-});
-
 /// Waits until `signature` is confirmed. A transaction that landed with an error fails.
 export async function confirm(signature: string): Promise<void> {
-  for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt++) {
-    const [found] = (await rpc("getSignatureStatuses", [[signature]], Status)).value;
-    if (found?.err) fail({ kind: "transaction", signature, reason: JSON.stringify(found.err) });
-    if (found?.confirmationStatus === "confirmed" || found?.confirmationStatus === "finalized")
-      return;
+  const outcome = await failing(() =>
+    confirmation(RPC_URL, signature, {
+      attempts: CONFIRM_ATTEMPTS,
+      pollMs: CONFIRM_POLL_MS,
+      ...OPTIONS,
+    })
+  );
+  if (outcome.kind === "confirmed") return;
 
-    await sleep(CONFIRM_POLL_MS);
-  }
-
-  fail({ kind: "transaction", signature, reason: "it did not confirm in time" });
+  fail({
+    kind: "transaction",
+    signature,
+    reason:
+      outcome.kind === "failed" ? JSON.stringify(outcome.error) : "it did not confirm in time",
+  });
 }
 
 export async function landedTransaction<T>(

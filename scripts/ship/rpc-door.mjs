@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect } from "node:tls";
 
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the client by path.
+import { RpcError, rpcCall } from "../../packages/intents-client/src/rpc.ts";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC resolver.
 import { CLUSTERS, redactor, resolveRpc } from "../rpc.mjs";
 
@@ -108,18 +110,10 @@ export async function openRpcDoor() {
   const proxy = await startProxy(url, redact);
 
   /// One JSON-RPC call, in this process.
-  const call = async (method, params) => {
-    const response = await fetch(url, {
-      method: "POST",
-      signal: AbortSignal.timeout(30_000),
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  const call = (method, params) =>
+    rpcCall(url, method, params, (result) => result, { timeoutMs: 30_000 }).catch((error) => {
+      throw error instanceof RpcError ? new Error(redact(error.message)) : error;
     });
-    const body = await response.json();
-    if (body.error) throw new Error(`${method}: ${redact(JSON.stringify(body.error))}`);
-
-    return body.result;
-  };
 
   /// The environment of a child that reaches the RPC through the proxy. It holds no key.
   const proxyEnv = (extra = {}) => {

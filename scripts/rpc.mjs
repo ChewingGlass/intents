@@ -18,6 +18,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseEnv } from "node:util";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the client by path.
+import { rpcCall } from "../packages/intents-client/src/rpc.ts";
 
 const ENV_FILE = new URL("../.env.local", import.meta.url).pathname;
 const DOPPLER_PROJECT = "intents";
@@ -100,13 +102,7 @@ function withKey(url, key) {
 async function expectCluster(url, cluster, name = "RPC_URL") {
   let answer;
   try {
-    const response = await fetch(url, {
-      method: "POST",
-      signal: AbortSignal.timeout(10_000),
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getGenesisHash" }),
-    });
-    answer = (await response.json()).result;
+    answer = await rpcCall(url, "getGenesisHash", [], (result) => result, { timeoutMs: 10_000 });
   } catch (error) {
     throw new Error(
       `The RPC in ${name} did not answer getGenesisHash: ${redactor(url)(error.message)}`
