@@ -76,7 +76,6 @@ impl Governing {
         Ok(MessageAge::try_from(self.maximum_age).map_err(|_| RegistryError::InvalidScope)?)
     }
 
-    /// The scope's minimum version age at the current slot.
     pub fn cutoff(&self) -> ReleaseCutoff {
         self.cutoff
     }
@@ -148,9 +147,6 @@ fn own_scope(
 
     Ok((!is_uninitialized(&own)).then_some(own))
 }
-
-/// The value type of an `in label book` limit.
-const ADDRESS: ValueType = ValueType { base: BaseType::Address, array: false };
 
 /// Fails unless the scope allows the recipe. No limit holds on a private input, because the bundle
 /// hides its value, or on a chained input, because the text is signed before its amount is known.
@@ -237,6 +233,8 @@ fn holds_limit(
     Ok(holds(op, compare(kind, &actual, &limit.value)?))
 }
 
+const LABEL_BOOK_INPUT: ValueType = ValueType { base: BaseType::Address, array: false };
+
 pub fn validate_limits(interface: &Interface<'_>, limits: &[ScopeLimit]) -> Result<()> {
     for limit in limits {
         let input = find_input(interface, &limit.input)?.input;
@@ -251,7 +249,7 @@ pub fn validate_limits(interface: &Interface<'_>, limits: &[ScopeLimit]) -> Resu
         match op {
             ScopeOp::Equal => (),
             ScopeOp::InLabelBook => {
-                require!(kind == ADDRESS && limit.value == [0; 32], RegistryError::InvalidScopeLimit)
+                require!(kind == LABEL_BOOK_INPUT && limit.value == [0; 32], RegistryError::InvalidScopeLimit)
             }
             ScopeOp::Less | ScopeOp::AtMost | ScopeOp::Greater | ScopeOp::AtLeast => {
                 require!(!kind.array && kind.base.integer_len().is_some(), RegistryError::InvalidScopeLimit);
