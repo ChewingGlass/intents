@@ -13,7 +13,7 @@ use crate::instructions::StepArgs;
 use crate::state::spec_address;
 use crate::verify::chained::ChainedMask;
 use crate::verify::nested::StepAccounts;
-use crate::verify::registry::{ApprovedRecipe, ApprovedVersions};
+use crate::verify::registry::{ApprovedRecipe, StepVersions};
 use crate::verify::PayerAddresses;
 
 /// The accounts of an `execute` call: its three fixed accounts, then the remaining accounts, which a
@@ -50,7 +50,7 @@ pub fn step_accounts(accounts: &[AccountView], positions: &[u8]) -> Result<Vec<A
 
 /// A step's documents and accounts, borrowed in place.
 pub struct LoadedStep<'a> {
-    pub versions: ApprovedVersions<'a>,
+    pub versions: StepVersions<'a>,
     pub accounts: StepAccounts<'a>,
     /// The implementation's table and a builder's last round.
     pub chain: &'a [AccountView],
@@ -63,7 +63,7 @@ impl<'a> LoadedStep<'a> {
         let accounts = StepAccounts::split(rest, step)?;
         let chain = step.chain_len.first(accounts.own).ok_or(RegistryError::WrongRecipeAccount)?;
 
-        Ok(Self { versions: ApprovedVersions::load(fixed.each_ref())?, accounts, chain })
+        Ok(Self { versions: StepVersions::load(fixed.each_ref())?, accounts, chain })
     }
 
     /// The step's approved recipe. A read fails, and so does an implementation that does not run
@@ -82,7 +82,7 @@ impl<'a> LoadedStep<'a> {
         }?;
 
         let approved = self.versions.recipe(step.intent, payers, step.builder_stated, unmeasured)?;
-        require!(!approved.recipe.interface().is_read(), RegistryError::WrongRecipeKind);
+        require!(!approved.recipe().interface().is_read(), RegistryError::WrongRecipeKind);
 
         Ok(approved)
     }

@@ -18,11 +18,10 @@ use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{ChainedMask, IncreaseOutput, Landed, UnspentOutputs};
-use crate::verify::registry::ApprovedRecipe;
+use crate::verify::scope;
 use crate::verify::span;
 use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
 use crate::verify::text::{self, RenderedStep, StepPart};
-use crate::verify::{present_signers, resolve, scope};
 
 pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Result<()> {
     let call = ExecuteCall::parse(passed, args.calls)?;
@@ -116,19 +115,20 @@ impl RenderedBundle<'_> {
         let loaded = LoadedStep::load(&passed, step)?;
         let payers = self.lookup.payers();
         let unmeasured = ChainedMask::of(step)?;
-        let ApprovedRecipe { mut recipe, .. } = loaded.recipe(step, payers.borrow(), Runs::Execute, unmeasured)?;
+        let approved = loaded.recipe(step, payers.borrow(), Runs::Execute, unmeasured)?;
+        let resolved = approved.resolve(&PassedAccounts::borrow(loaded.chain)?)?;
+        let recipe = resolved.recipe();
 
-        resolve(&mut recipe, &PassedAccounts::borrow(loaded.chain)?)?;
-        check_signer_inputs(&present_signers(&recipe)?, &[*self.principal], |address| self.lookup.view(address))?;
-        scope::check(self.scope, &recipe, unmeasured)?;
-        chained_inputs.check_sinks(&recipe, step.outputs)?;
+        check_signer_inputs(resolved.signers(), &[*self.principal], |address| self.lookup.view(address))?;
+        scope::check(self.scope, recipe, unmeasured)?;
+        chained_inputs.check_sinks(recipe, step.outputs)?;
 
         let read_outputs = landed.read_outputs(position).into_iter();
-        let increase = |output| IncreaseOutput::of(&recipe, step.outputs, output).map(Landed::unmeasured);
+        let increase = |output| IncreaseOutput::of(recipe, step.outputs, output).map(Landed::unmeasured);
         landed.add(read_outputs.map(increase).collect::<Result<_>>()?);
 
         let part = StepPart {
-            recipe: &recipe,
+            resolved: &resolved,
             nested: &loaded.accounts.nested,
             scope: self.scope,
             outputs: step.outputs,

@@ -20,7 +20,7 @@ use crate::instructions::StepArgs;
 use crate::state::scope::ScopeAccount;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
-use crate::verify::registry::ApprovedVersions;
+use crate::verify::registry::StepVersions;
 use crate::verify::text::{not_rendered, publisher};
 use crate::verify::{recipe_kind, refused, scope};
 
@@ -60,14 +60,14 @@ pub enum NestedRules<'s> {
 pub struct NestedCall<'a> {
     data: &'a [u8],
     stored: StoredExecute<'a>,
-    versions: ApprovedVersions<'a>,
+    versions: StepVersions<'a>,
 }
 
 impl<'a> NestedCall<'a> {
     fn load(data: &'a [u8], documents: &'a [AccountView; NESTED_DOCUMENT_ACCOUNTS]) -> Result<Self> {
         let stored = StoredExecute::parse(data).map_err(|_| RegistryError::WrongNestedIntent)?;
 
-        Ok(Self { data, stored, versions: ApprovedVersions::load(documents.each_ref())? })
+        Ok(Self { data, stored, versions: StepVersions::load(documents.each_ref())? })
     }
 
     /// Fails unless the documents are approved and the intent is one that `execute` can run with
@@ -77,16 +77,17 @@ impl<'a> NestedCall<'a> {
         let nobody = SpecAddress::default();
         let step = self.stored.step();
         let payers = Payers { fee: &nobody, rent: &nobody };
-        let recipe = self.versions.recipe(step.intent, payers, step.builder_stated, ChainedMask::NONE)?.recipe;
+        let approved = self.versions.recipe(step.intent, payers, step.builder_stated, ChainedMask::NONE)?;
+        let recipe = approved.recipe();
 
         let runs = self.versions.runs()? == Runs::Execute && !recipe.interface().is_read();
-        let built = matches!(recipe_kind(&recipe)?, RecipeKind::Static | RecipeKind::Program);
+        let built = matches!(recipe_kind(recipe)?, RecipeKind::Static | RecipeKind::Program);
         require!(runs && built, RegistryError::WrongRecipeKind);
-        refuse_nested(&recipe, step.outputs)?;
+        refuse_nested(recipe, step.outputs)?;
 
         match rules {
             NestedRules::Executed => Ok(()),
-            NestedRules::Rendered(scope) => scope::check(scope, &recipe, ChainedMask::NONE),
+            NestedRules::Rendered(scope) => scope::check(scope, recipe, ChainedMask::NONE),
         }
     }
 

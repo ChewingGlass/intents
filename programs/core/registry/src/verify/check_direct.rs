@@ -24,13 +24,13 @@ use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
 use crate::verify::execute::BuildSource;
 use crate::verify::guards::guarded;
-use crate::verify::program_recipe::{BuilderApproval, RentPayer};
-use crate::verify::registry::ApprovedRecipe;
+use crate::verify::program_recipe::RentPayer;
+use crate::verify::registry::ResolvedRecipe;
 use crate::verify::scope::Binding;
-use crate::verify::span::{self, RunningCalls, SpanInstruction, SpanRules};
+use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_signer_inputs, step_accounts, LoadedStep};
 use crate::verify::text::{self, RenderedStep, StepPart};
-use crate::verify::{present_signers, recipe_kind, refused, resolve, scope, signer_addresses, PayerAddresses};
+use crate::verify::{recipe_kind, refused, scope, PayerAddresses};
 
 /// The System program's `Transfer` instruction index, which starts its data.
 const TRANSFER: [u8; 4] = [2, 0, 0, 0];
@@ -158,27 +158,20 @@ impl DirectOp<'_> {
         let loaded = LoadedStep::load(&passed, self.step)?;
         let payers = PayerAddresses { fee: self.authority, rent: self.rent_payer };
         let approved = loaded.recipe(self.step, payers.borrow(), Runs::Direct, ChainedMask::NONE)?;
-        let ApprovedRecipe { mut recipe, pin } = approved;
         let chain = PassedAccounts::borrow(loaded.chain)?;
-        resolve(&mut recipe, &chain)?;
+        let resolved = approved.resolve(&chain)?;
 
-        let signers = present_signers(&recipe)?;
-        check_signer_inputs(&signers, &[self.principal, self.authority], |address| find(self.passed, address))?;
-        scope::check(self.scope, &recipe, ChainedMask::NONE)?;
+        let wallets = [self.principal, self.authority];
+        check_signer_inputs(resolved.signers(), &wallets, |address| find(self.passed, address))?;
+        scope::check(self.scope, resolved.recipe(), ChainedMask::NONE)?;
 
-        let signer_inputs = signer_addresses(&signers);
-        let source = BuildSource {
-            chain: &chain,
-            step: self.step,
-            signer_inputs: &signer_inputs,
-            approval: BuilderApproval { pin, program_data: loaded.accounts.program_data },
-        };
-        let built = self.build(&source, &recipe)?;
-        self.check_built(&recipe, &signer_inputs, &built, supplied)?;
+        let source = BuildSource { chain: &chain, step: self.step, program_data: loaded.accounts.program_data };
+        let built = self.build(&source, &resolved)?;
+        self.check_built(&resolved, &built, supplied)?;
         drop(chain);
 
         let part = StepPart {
-            recipe: &recipe,
+            resolved: &resolved,
             nested: &loaded.accounts.nested,
             scope: self.scope,
             outputs: self.step.outputs,
@@ -194,14 +187,18 @@ impl DirectOp<'_> {
     /// A static recipe, or a builder call with every account readonly. A remote or a shielded
     /// recipe fails, because nothing rebuilds what it supplies. A direct op has no postconditions, so
     /// an unpinned builder could change what it does after publish.
-    fn build(&self, source: &BuildSource<'_, '_>, recipe: &Recipe<'_>) -> Result<Vec<SpanInstruction<'static>>> {
-        let built = match recipe_kind(recipe)? {
-            RecipeKind::Static => source.build_static(recipe)?,
+    fn build(
+        &self,
+        source: &BuildSource<'_, '_>,
+        resolved: &ResolvedRecipe<'_>,
+    ) -> Result<Vec<SpanInstruction<'static>>> {
+        let built = match recipe_kind(resolved.recipe())? {
+            RecipeKind::Static => source.build_static(resolved.recipe())?,
             RecipeKind::Program => {
-                require!(source.approval.pin.is_some(), RegistryError::UnpinnedDirectBuilder);
+                require!(resolved.pin().is_some(), RegistryError::UnpinnedDirectBuilder);
 
                 let view = find(self.passed, &self.rent_payer).ok_or(RegistryError::WrongRecipeAccount)?;
-                source.call_builder(recipe, RentPayer { view: &view, result_account: None })?
+                source.call_builder(resolved, RentPayer { view: &view, result_account: None })?
             }
             RecipeKind::Remote
             | RecipeKind::Shielded
@@ -215,19 +212,18 @@ impl DirectOp<'_> {
 
     fn check_built(
         &self,
-        recipe: &Recipe<'_>,
-        signer_inputs: &[SpecAddress],
+        resolved: &ResolvedRecipe<'_>,
         built: &[SpanInstruction<'_>],
         supplied: &[SpanInstruction<'_>],
     ) -> Result<()> {
         let running = RunningCalls::compared(built, supplied, &self.authority).ok_or(RegistryError::DirectDiffers)?;
 
-        let allowed: Vec<SpecAddress> =
-            signer_inputs.iter().copied().chain([self.authority, self.rent_payer]).collect();
-        SpanRules { recipe, signer_inputs }.check(&running, &allowed)?;
+        let signer_inputs = resolved.signer_inputs().iter().copied();
+        let allowed: Vec<SpecAddress> = signer_inputs.chain([self.authority, self.rent_payer]).collect();
+        span::check(resolved, &running, &allowed)?;
 
         match self.guarded {
-            true => self.refuse_controlled_writes(recipe, &running),
+            true => self.refuse_controlled_writes(resolved.recipe(), &running),
             false => Ok(()),
         }
     }

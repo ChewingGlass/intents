@@ -21,7 +21,7 @@ use pinocchio::instruction::{InstructionAccount, InstructionView};
 use crate::error::RegistryError;
 use crate::instructions::{ExecuteArgs, GuardArgs, StepArgs};
 use crate::state::spec_address;
-use crate::verify::registry::ApprovedVersions;
+use crate::verify::registry::StepVersions;
 use crate::verify::scope::Governing;
 use crate::verify::step::{step_accounts, Lookup};
 
@@ -223,7 +223,7 @@ fn step_claim(step: &StepArgs<'_>, earlier: &[GuardStepV2], lookup: &Lookup<'_>)
     let passed = lookup.step_accounts(step.accounts)?;
     let [interface_index, implementation_index, interface, implementation] =
         passed.first_chunk::<4>().ok_or(RegistryError::WrongStepAccounts)?;
-    let versions = ApprovedVersions::load([interface_index, implementation_index, interface, implementation])?;
+    let versions = StepVersions::load([interface_index, implementation_index, interface, implementation])?;
     let [interface, implementation] = versions.ids()?;
 
     Ok(GuardStepV2 { digest: step_digest(step, earlier)?, interface, implementation })

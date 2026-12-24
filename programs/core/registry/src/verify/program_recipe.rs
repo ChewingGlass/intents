@@ -25,6 +25,7 @@ use crate::state::builder_deployment::check_deployment;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::refused;
+use crate::verify::registry::ResolvedRecipe;
 use crate::verify::span::SpanInstruction;
 
 /// The call of the builder, in the form that a CPI takes.
@@ -73,20 +74,18 @@ impl<'a> ResultAccount<'a> {
     }
 }
 
-#[derive(Clone, Copy)]
-pub struct BuilderApproval<'a> {
-    pub pin: Option<BuilderPin>,
-    pub program_data: &'a [AccountView],
-}
+/// Fails unless the builder's deployment matches `pin`. An unpinned builder passes.
+fn check_pin(
+    pin: Option<BuilderPin>,
+    builder: &Address,
+    chain: &PassedAccounts<'_>,
+    program_data: &[AccountView],
+) -> Result<()> {
+    let Some(pin) = pin else { return Ok(()) };
+    let view = chain.view(&spec_address(builder)).ok_or(RegistryError::BuilderDeployment)?;
+    let program = Loaded::load(*view).map_err(|_| RegistryError::BuilderDeployment)?;
 
-impl BuilderApproval<'_> {
-    fn check(&self, builder: &Address, chain: &PassedAccounts<'_>) -> Result<()> {
-        let Some(pin) = self.pin else { return Ok(()) };
-        let view = chain.view(&spec_address(builder)).ok_or(RegistryError::BuilderDeployment)?;
-        let program = Loaded::load(*view).map_err(|_| RegistryError::BuilderDeployment)?;
-
-        check_deployment(pin, &program, self.program_data)
-    }
+    check_deployment(pin, &program, program_data)
 }
 
 /// What the builder returned in executed mode: its instructions, the interface's outputs in borsh,
@@ -97,36 +96,28 @@ pub struct Built {
     pub builder: intents_spec::Address,
 }
 
-/// A recipe whose builder the registry calls, and its present signer inputs, which the caller
-/// reads once.
-#[derive(Clone, Copy)]
-pub struct CalledRecipe<'r> {
-    pub recipe: &'r Recipe<'r>,
-    pub signer_inputs: &'r [intents_spec::Address],
-}
-
 /// Calls the builder. `chain` holds the implementation's accounts, then the accounts of the
 /// builder's last round. The builder names the step's nested call as `{builder.nestedCall}`. Each
 /// output that the implementation binds must be the address of its account.
 pub fn call<'a>(
-    called: CalledRecipe<'_>,
+    resolved: &ResolvedRecipe<'_>,
     chain: &PassedAccounts<'a>,
     rent_payer: RentPayer<'a>,
     nested_calls: &[u8],
-    approval: BuilderApproval<'_>,
+    program_data: &[AccountView],
 ) -> Result<Built> {
-    let recipe = called.recipe;
+    let recipe = resolved.recipe();
     let table_len = recipe.implementation().accounts().map_err(|error| refused(error.into()))?.len();
     let extra_accounts: Vec<intents_spec::Address> =
         chain.views.get(table_len..).unwrap_or_default().iter().map(|view| spec_address(view.address())).collect();
-    let call = builder_call(called, chain, &extra_accounts, rent_payer, nested_calls)?;
-    approval.check(&call.program, chain)?;
+    let call = builder_call(resolved, chain, &extra_accounts, rent_payer, nested_calls)?;
+    check_pin(resolved.pin(), &call.program, chain, program_data)?;
     call.invoke()?;
 
     let return_data = get_return_data().ok_or(RegistryError::BadBuilderResult)?;
     require!(*return_data.program_id() == call.program, RegistryError::BadBuilderResult);
 
-    let guarded = guarded_payers(called);
+    let guarded = guarded_payers(resolved);
     let built = match call.result_account {
         Some(account) => call.read_result_account(account, return_data.as_slice(), &guarded),
         None => call.read(return_data.as_slice(), &guarded),
@@ -138,9 +129,10 @@ pub fn call<'a>(
 
 /// The fee payer, unless it signs the intent as a signer input or as the rent payer
 /// ([`Recipe::signing_addresses`]).
-fn guarded_payers(CalledRecipe { recipe, signer_inputs }: CalledRecipe<'_>) -> Vec<intents_spec::Address> {
+fn guarded_payers(resolved: &ResolvedRecipe<'_>) -> Vec<intents_spec::Address> {
+    let recipe = resolved.recipe();
     let fee = *recipe.payers().fee;
-    let signs = recipe.signing_addresses(signer_inputs).any(|signer| *signer == fee);
+    let signs = recipe.signing_addresses(resolved.signer_inputs()).any(|signer| *signer == fee);
 
     [fee].into_iter().filter(|_| !signs).collect()
 }
@@ -193,12 +185,13 @@ fn as_borsh(nested_calls: &[u8]) -> Result<Vec<u8>> {
 }
 
 fn builder_call<'a>(
-    CalledRecipe { recipe, signer_inputs }: CalledRecipe<'_>,
+    resolved: &ResolvedRecipe<'_>,
     chain: &PassedAccounts<'a>,
     extra_accounts: &[intents_spec::Address],
     rent_payer: RentPayer<'a>,
     nested_calls: &[u8],
 ) -> Result<BuilderCall<'a>> {
+    let recipe = resolved.recipe();
     let nested_calls = as_borsh(nested_calls)?;
     let call = recipe.nesting_builder_call(chain, extra_accounts, &nested_calls).map_err(refused)?;
 
@@ -218,7 +211,7 @@ fn builder_call<'a>(
         .collect::<Result<Vec<_>>>()?;
 
     let signs = |view: &AccountView| {
-        recipe.signing_addresses(signer_inputs).any(|signer| signer.0 == view.address().to_bytes())
+        recipe.signing_addresses(resolved.signer_inputs()).any(|signer| signer.0 == view.address().to_bytes())
     };
     let signing = called.iter().fold(Vec::new(), |mut signing: Vec<&'a AccountView>, view| {
         let first = !signing.iter().any(|signer| signer.address() == view.address());

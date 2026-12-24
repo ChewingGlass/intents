@@ -14,6 +14,7 @@ use intents_spec::{Address as SpecAddress, RecipeKind, SpecError};
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
+use crate::verify::registry::ResolvedRecipe;
 use crate::verify::{recipe_kind, refused};
 
 /// The programs that a build with no `invokesOnly` may call besides the implementation's address
@@ -70,7 +71,7 @@ pub fn roles(span: &[SpanInstruction<'_>]) -> Vec<Meta> {
     span.iter().flat_map(|instruction| instruction.accounts.iter().copied()).collect()
 }
 
-/// The calls that run, with the roles that they run with. [`SpanRules`] and the guarded write rule
+/// The calls that run, with the roles that they run with. [`check`] and the guarded write rule
 /// of a direct op read only these, so no rule reads a built role that the call does not run with.
 pub struct RunningCalls<'s, 'd>(&'s [SpanInstruction<'d>]);
 
@@ -108,48 +109,45 @@ impl<'s, 'd> RunningCalls<'s, 'd> {
     }
 }
 
-/// The rules that hold for the instructions of every step and of every direct op.
-pub struct SpanRules<'s, 'd> {
-    pub recipe: &'s Recipe<'d>,
-    pub signer_inputs: &'s [SpecAddress],
+/// The role of each account of the calls that run, once the rules that hold for the instructions of
+/// every step and of every direct op hold: the programs, the signers and the payer slots. A CPI
+/// passes on each signature that the caller has. So a signer outside `allowed` fails, because no
+/// postcondition guards that key.
+pub fn check(
+    resolved: &ResolvedRecipe<'_>,
+    running: &RunningCalls<'_, '_>,
+    allowed: &[SpecAddress],
+) -> Result<Vec<Meta>> {
+    check_programs(resolved.recipe(), running.calls())?;
+
+    let named = running.roles();
+    require!(signers_allowed(&named, allowed), RegistryError::UnexpectedSigner);
+    SpanPayers::of(resolved.recipe(), resolved.signer_inputs())?.check_slots(running.calls())?;
+
+    Ok(named)
 }
 
-impl SpanRules<'_, '_> {
-    /// The role of each account of `span`, once its programs, signers and payer slots hold. A CPI
-    /// passes on each signature that the caller has. So a signer outside `allowed` fails, because
-    /// no postcondition guards that key.
-    pub fn check(&self, running: &RunningCalls<'_, '_>, allowed: &[SpecAddress]) -> Result<Vec<Meta>> {
-        self.check_programs(running.calls())?;
+/// Every `invokesOnly` of the implementation lists each program that the span calls. An
+/// implementation with no list calls only its address table and [`ALWAYS_ALLOWED`]. Supplied
+/// instructions need a list, because an endpoint chose them.
+fn check_programs(recipe: &Recipe<'_>, span: &[SpanInstruction<'_>]) -> Result<()> {
+    let implementation = recipe.implementation();
+    let spec = |error: SpecError| refused(error.into());
+    let conditions = implementation.implementation_post_conditions().map_err(spec)?;
+    let listed = conditions.iter().filter_map(|condition| {
+        condition.decode().map(|check| check.invokes_only()).transpose().map(|list| implementation.resolve(list?))
+    });
+    let lists = listed.collect::<core::result::Result<Vec<_>, _>>().map_err(spec)?;
 
-        let named = running.roles();
-        require!(signers_allowed(&named, allowed), RegistryError::UnexpectedSigner);
-        SpanPayers::of(self.recipe, self.signer_inputs)?.check_slots(running.calls())?;
+    let table = implementation.implementation_addresses().map_err(spec)?;
+    let rebuilt = matches!(recipe_kind(recipe)?, RecipeKind::Static | RecipeKind::Program);
+    let allowed = |program: &SpecAddress| match lists.as_slice() {
+        [] => rebuilt && (table.contains(program) || ALWAYS_ALLOWED.contains(program)),
+        lists => lists.iter().all(|list| list.contains(program)),
+    };
+    require!(span.iter().all(|instruction| allowed(&instruction.program)), RegistryError::ProgramNotListed);
 
-        Ok(named)
-    }
-
-    /// Every `invokesOnly` of the implementation lists each program that the span calls. An
-    /// implementation with no list calls only its address table and [`ALWAYS_ALLOWED`]. Supplied
-    /// instructions need a list, because an endpoint chose them.
-    fn check_programs(&self, span: &[SpanInstruction<'_>]) -> Result<()> {
-        let implementation = self.recipe.implementation();
-        let spec = |error: SpecError| refused(error.into());
-        let conditions = implementation.implementation_post_conditions().map_err(spec)?;
-        let listed = conditions.iter().filter_map(|condition| {
-            condition.decode().map(|check| check.invokes_only()).transpose().map(|list| implementation.resolve(list?))
-        });
-        let lists = listed.collect::<core::result::Result<Vec<_>, _>>().map_err(spec)?;
-
-        let table = implementation.implementation_addresses().map_err(spec)?;
-        let rebuilt = matches!(recipe_kind(self.recipe)?, RecipeKind::Static | RecipeKind::Program);
-        let allowed = |program: &SpecAddress| match lists.as_slice() {
-            [] => rebuilt && (table.contains(program) || ALWAYS_ALLOWED.contains(program)),
-            lists => lists.iter().all(|list| list.contains(program)),
-        };
-        require!(span.iter().all(|instruction| allowed(&instruction.program)), RegistryError::ProgramNotListed);
-
-        Ok(())
-    }
+    Ok(())
 }
 
 /// Whether every signer of `named` is in `allowed`. `proofs.rs` proves it.

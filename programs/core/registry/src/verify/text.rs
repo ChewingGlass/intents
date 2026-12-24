@@ -24,11 +24,12 @@ use crate::state::scope::ScopeAccount;
 use crate::state::{spec_address, MaybeCreated};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::nested::{self, NestedCall, NestedRules};
+use crate::verify::registry::ResolvedRecipe;
 
 /// What one step's part renders from. The principal's book labels the step's message and its nested
 /// text, as the planner renders them.
 pub(super) struct StepPart<'s, 'a> {
-    pub recipe: &'s Recipe<'a>,
+    pub resolved: &'s ResolvedRecipe<'a>,
     pub nested: &'s [NestedCall<'a>],
     pub scope: &'s ScopeAccount,
     pub outputs: &'s [u8],
@@ -56,18 +57,19 @@ impl StepPart<'_, '_> {
     /// not zero.
     #[inline(never)]
     pub fn render(&self, rent_payer: &SpecAddress, rent_cap: u64) -> Result<RenderedStep> {
+        let recipe = self.resolved.recipe();
         let chain = PassedAccounts::borrow(self.text_accounts)?;
 
         // The signer's labels come first, so that they win over a derived name.
         let book = book_names(&chain, self.labels, self.principal)?;
         let principal_label =
             book.iter().find(|name| name.address == *self.principal).map(|name| printed_text(&name.label));
-        let labeled: Vec<Name> = book.into_iter().chain(names(self.recipe, &chain)?).collect();
-        nested::check(self.recipe, self.outputs, self.nested, NestedRules::Rendered(self.scope))?;
+        let labeled: Vec<Name> = book.into_iter().chain(names(recipe, &chain)?).collect();
+        nested::check(recipe, self.outputs, self.nested, NestedRules::Rendered(self.scope))?;
         let nested = nested::text(self.nested, &labeled, self.text_accounts)?;
-        let organization = organization_name(self.text_accounts, &self.recipe.implementation().id().publisher)?;
+        let organization = organization_name(self.text_accounts, &recipe.implementation().id().publisher)?;
         let values = Values {
-            recipe: self.recipe,
+            recipe,
             chain: &chain,
             outputs: self.outputs,
             nested: nested.as_deref(),

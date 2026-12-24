@@ -9,35 +9,48 @@
 //! it only at the address of that id. So no address needs to be derived here.
 
 use alloc::boxed::Box;
+use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use anchor_lang::AnchorAccount;
-use intents_engine::{Payers, Recipe};
+use intents_engine::{Payers, PresentSigner, Recipe, Resolution};
 use intents_spec::builder::pin::BuilderPin;
 use intents_spec::wire::DocumentIdV1;
-use intents_spec::{Implementation, Interface, Runs};
+use intents_spec::{Address as SpecAddress, Implementation, Interface, RecipeKind, Runs};
 
 use crate::error::RegistryError;
 use crate::state::index::{ImplementationIndex, Index, InterfaceIndex};
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::state::{compare_versions, spec_address, stored_version};
+use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
-use crate::verify::refused;
+use crate::verify::{recipe_kind, refused};
 
-/// The two version accounts of an intent, borrowed in place, and its two indexes.
-pub struct ApprovedVersions<'v> {
+/// The two version accounts of an intent, borrowed in place, and its two indexes. Nothing is approved
+/// until [`StepVersions::recipe`] checks the indexes.
+pub struct StepVersions<'v> {
     indexes: [&'v AccountView; 2],
     pub interface: InterfaceVersion,
     pub implementation: ImplementationVersion,
 }
 
-/// The recipe is on the heap, because a caller's stack frame cannot hold the copies that a move makes.
-pub struct ApprovedRecipe<'a> {
-    pub recipe: Box<Recipe<'a>>,
-    pub pin: Option<BuilderPin>,
+/// A recipe that the indexes approve. The recipe is on the heap, because a caller's stack frame
+/// cannot hold the copies that a move makes.
+pub struct ApprovedRecipe<'d> {
+    recipe: Box<Recipe<'d>>,
+    pin: Option<BuilderPin>,
 }
 
-impl<'v> ApprovedVersions<'v> {
+/// An approved recipe whose accounts resolved to the accounts at their places in the
+/// implementation's table, with each signer input that the intent holds.
+pub struct ResolvedRecipe<'d> {
+    recipe: Box<Recipe<'d>>,
+    pin: Option<BuilderPin>,
+    signers: Vec<PresentSigner>,
+    signer_inputs: Vec<SpecAddress>,
+}
+
+impl<'v> StepVersions<'v> {
     /// `fixed` is the interface index, the implementation index, the interface version, then the
     /// implementation version.
     pub fn load(fixed: [&'v AccountView; 4]) -> Result<Self> {
@@ -87,6 +100,57 @@ impl<'v> ApprovedVersions<'v> {
         let pin = check_passed_indexes(interface_index, implementation_index, DocumentIds::of(&recipe))?;
 
         Ok(ApprovedRecipe { recipe, pin })
+    }
+}
+
+impl<'d> ApprovedRecipe<'d> {
+    pub fn recipe(&self) -> &Recipe<'d> {
+        &self.recipe
+    }
+
+    /// One `resolve` completes, because every account is in the instruction. Each resolved address
+    /// must be the account at its place in the implementation's table.
+    pub fn resolve(self, chain: &PassedAccounts<'_>) -> Result<ResolvedRecipe<'d>> {
+        let Self { mut recipe, pin } = self;
+        if let Resolution::Missing(_) = recipe.resolve(chain).map_err(refused)? {
+            return Err(RegistryError::WrongRecipeAccount.into());
+        }
+
+        let table_len = recipe.implementation().accounts().map_err(|error| refused(error.into()))?.len();
+        let program_recipe = recipe_kind(&recipe)? == RecipeKind::Program;
+        let passed = chain.views.len();
+        require!(passed == table_len || (program_recipe && passed > table_len), RegistryError::WrongRecipeAccount);
+
+        let matches = (0u8..)
+            .map(intents_spec::Index::new)
+            .zip(chain.views.iter().take(table_len))
+            .all(|(account, view)| recipe.address(account).is_some_and(|address| view.address().as_ref() == address.0));
+        require!(matches, RegistryError::WrongRecipeAccount);
+
+        let signers = recipe.present_signers().map_err(refused)?.map(|signer| signer.map_err(refused));
+        let signers = signers.collect::<Result<Vec<_>>>()?;
+        let signer_inputs = signers.iter().map(|signer| signer.address).collect();
+
+        Ok(ResolvedRecipe { recipe, pin, signers, signer_inputs })
+    }
+}
+
+impl<'d> ResolvedRecipe<'d> {
+    pub fn recipe(&self) -> &Recipe<'d> {
+        &self.recipe
+    }
+
+    pub fn pin(&self) -> Option<BuilderPin> {
+        self.pin
+    }
+
+    pub fn signers(&self) -> &[PresentSigner] {
+        &self.signers
+    }
+
+    /// The address of each signer input that the intent holds.
+    pub fn signer_inputs(&self) -> &[SpecAddress] {
+        &self.signer_inputs
     }
 }
 

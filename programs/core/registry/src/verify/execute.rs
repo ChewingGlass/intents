@@ -34,12 +34,12 @@ use crate::verify::chained::{
 use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
 use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
 use crate::verify::nested::{self, NestedRules};
-use crate::verify::program_recipe::{self, BuilderApproval, CalledRecipe, RentPayer, ResultAccount};
-use crate::verify::registry::ApprovedRecipe;
+use crate::verify::program_recipe::{self, RentPayer, ResultAccount};
+use crate::verify::registry::ResolvedRecipe;
 use crate::verify::scope::{self, Binding};
-use crate::verify::span::{self, RunningCalls, SpanInstruction, SpanRules};
+use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_new_accounts, LoadedStep, Lookup};
-use crate::verify::{check_unexpired, present_signers, recipe_kind, refused, resolve, signer_addresses, static_recipe};
+use crate::verify::{check_unexpired, recipe_kind, refused, static_recipe};
 
 pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs<'_>) -> Result<()> {
     check_unexpired(args.expires_at)?;
@@ -82,8 +82,7 @@ struct Principal {
 
 /// What the scopes of a step's principals read.
 struct ScopedStep<'s, 'a> {
-    recipe: &'s Recipe<'a>,
-    signers: &'s [PresentSigner],
+    resolved: &'s ResolvedRecipe<'a>,
     chained: ChainedMask,
 }
 
@@ -126,13 +125,13 @@ impl Bundle {
     /// Each step principal is the declared principal, or an authority input that is no payer. Only
     /// the declared principal's guards run, so any other principal with a guarded scope fails.
     fn check_scopes(&self, scoped: &ScopedStep<'_, '_>, lookup: &Lookup<'_>) -> Result<()> {
-        let payers = scoped.recipe.payers();
+        let payers = scoped.resolved.recipe().payers();
         let bound = |signer: &&PresentSigner| match signer.kind {
             SignerKind::Authority => self.declared(&signer.address).is_some() || !payers.pays(&signer.address),
             SignerKind::NewAccount => false,
         };
 
-        let mut principals = scoped.signers.iter().filter(bound);
+        let mut principals = scoped.resolved.signers().iter().filter(bound);
         principals.try_for_each(|signer| self.check_scope(scoped, &signer.address, lookup))
     }
 
@@ -150,7 +149,7 @@ impl Bundle {
             },
         };
 
-        enforced.map_or(Ok(()), |governing| governing.allows(scoped.recipe, scoped.chained))
+        enforced.map_or(Ok(()), |governing| governing.allows(scoped.resolved.recipe(), scoped.chained))
     }
 
     fn pay_relay_fee(&self, fee_payer: &AccountView) -> Result<()> {
@@ -241,59 +240,46 @@ fn prepare(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundle: 
     let loaded = LoadedStep::load(&passed, step)?;
     let payers = lookup.payers();
     let approved = loaded.recipe(step, payers.borrow(), Runs::Execute, ChainedMask::NONE)?;
-    let ApprovedRecipe { mut recipe, pin } = approved;
 
-    let result_account = ResultAccount::top_up(&recipe, loaded.chain, &lookup.rent_payer)?;
+    let result_account = ResultAccount::top_up(approved.recipe(), loaded.chain, &lookup.rent_payer)?;
     let chain = PassedAccounts::borrow_except(loaded.chain, result_account.map(|account| account.position))?;
-    resolve(&mut recipe, &chain)?;
-    let signers = present_signers(&recipe)?;
+    let resolved = approved.resolve(&chain)?;
+    let recipe = resolved.recipe();
     let principal = bundle.principal.as_ref().map(|principal| spec_address(principal.signer.address()));
     let wallets: Vec<SpecAddress> = principal.into_iter().chain([payers.fee, payers.rent]).collect();
-    check_new_accounts(&signers, &wallets, |address| lookup.view(address))?;
-    let scoped = ScopedStep { recipe: &recipe, signers: &signers, chained: ChainedMask::of(step)? };
-    bundle.check_scopes(&scoped, lookup)?;
-    links.chained_inputs.check_sinks(&recipe, step.outputs)?;
+    check_new_accounts(resolved.signers(), &wallets, |address| lookup.view(address))?;
+    bundle.check_scopes(&ScopedStep { resolved: &resolved, chained: ChainedMask::of(step)? }, lookup)?;
+    links.chained_inputs.check_sinks(recipe, step.outputs)?;
 
-    let signer_inputs = signer_addresses(&signers);
-    let source = BuildSource {
-        chain: &chain,
-        step,
-        signer_inputs: &signer_inputs,
-        approval: BuilderApproval { pin, program_data: loaded.accounts.program_data },
-    };
-    let built = match recipe_kind(&recipe)? {
-        RecipeKind::Static => source.build_static(&recipe)?,
-        RecipeKind::Program => source.call_builder(&recipe, RentPayer { view: &lookup.rent_payer, result_account })?,
-        RecipeKind::Remote | RecipeKind::Shielded => supplied(step, &recipe, loaded.accounts.own)?,
+    let source = BuildSource { chain: &chain, step, program_data: loaded.accounts.program_data };
+    let built = match recipe_kind(recipe)? {
+        RecipeKind::Static => source.build_static(recipe)?,
+        RecipeKind::Program => {
+            source.call_builder(&resolved, RentPayer { view: &lookup.rent_payer, result_account })?
+        }
+        RecipeKind::Remote | RecipeKind::Shielded => supplied(step, recipe, loaded.accounts.own)?,
         RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => {
             return Err(RegistryError::WrongRecipeKind.into());
         }
     };
-    nested::check(&recipe, step.outputs, &loaded.accounts.nested, NestedRules::Executed)?;
+    nested::check(recipe, step.outputs, &loaded.accounts.nested, NestedRules::Executed)?;
 
     let topped_up = result_account.map_or(0, |account| account.topped_up);
     let rent_cap = step.rent_cap.checked_sub(topped_up).ok_or(RegistryError::RentCapExceeded)?;
     let result_address = result_account.map(|account| spec_address(account.view.address()));
     let executors = bundle.hooks().into_iter().flat_map(GuardHooks::executors);
     let reserved: Vec<SpecAddress> = executors.chain(result_address).collect();
-    let checked = CheckedStep {
-        recipe: &recipe,
-        signer_inputs: &signer_inputs,
-        lookup,
-        rent_cap,
-        reserved: &reserved,
-        read_outputs: &links.read_outputs,
-    };
+    let checked =
+        CheckedStep { resolved: &resolved, lookup, rent_cap, reserved: &reserved, read_outputs: &links.read_outputs };
 
     checked.prepare(&built, step.outputs)
 }
 
-/// What a step's build reads besides the recipe.
+/// What a step's build reads besides the recipe. `program_data` approves a builder's pin.
 pub(super) struct BuildSource<'s, 'a> {
     pub chain: &'s PassedAccounts<'a>,
     pub step: &'s StepArgs<'s>,
-    pub signer_inputs: &'s [SpecAddress],
-    pub approval: BuilderApproval<'a>,
+    pub program_data: &'a [AccountView],
 }
 
 /// The built instructions, and the program that built them. The registry builds a static recipe.
@@ -311,11 +297,11 @@ impl BuildSource<'_, '_> {
         Ok(Built { instructions: static_recipe::build(recipe, self.chain)?, builder: Some(spec_address(&crate::ID)) })
     }
 
-    pub fn call_builder(&self, recipe: &Recipe<'_>, rent_payer: RentPayer<'_>) -> Result<Built<'static>> {
+    pub fn call_builder(&self, resolved: &ResolvedRecipe<'_>, rent_payer: RentPayer<'_>) -> Result<Built<'static>> {
         require!(self.step.supplied.is_empty(), RegistryError::WrongRecipeKind);
 
-        let called = CalledRecipe { recipe, signer_inputs: self.signer_inputs };
-        let built = program_recipe::call(called, self.chain, rent_payer, self.step.nested_calls, self.approval)?;
+        let nested_calls = self.step.nested_calls;
+        let built = program_recipe::call(resolved, self.chain, rent_payer, nested_calls, self.program_data)?;
         require!(built.outputs == self.step.outputs, RegistryError::WrongOutputs);
 
         Ok(Built { instructions: built.instructions, builder: Some(built.builder) })
@@ -342,8 +328,7 @@ fn supplied<'s>(step: &StepArgs<'s>, recipe: &Recipe<'_>, own: &[AccountView]) -
 
 /// The rules over a step's built instructions, then the snapshot of its guards.
 struct CheckedStep<'c, 'r> {
-    recipe: &'c Recipe<'r>,
-    signer_inputs: &'c [SpecAddress],
+    resolved: &'c ResolvedRecipe<'r>,
     lookup: &'c Lookup<'c>,
     rent_cap: u64,
     /// The executor PDAs of the bundle and the step's result account.
@@ -358,12 +343,11 @@ impl CheckedStep<'_, '_> {
         refuse_registry_instructions(built)?;
         refuse_reserved(instructions, self.reserved)?;
 
-        let rules = SpanRules { recipe: self.recipe, signer_inputs: self.signer_inputs };
-        let named = rules.check(&RunningCalls::executed(instructions), &self.allowed_signers())?;
+        let named = span::check(self.resolved, &RunningCalls::executed(instructions), &self.allowed_signers())?;
 
         let fee_payer = self.lookup.fee_payer;
         let guarded = self.guarded(&named)?;
-        let snapshot = snapshot(self.recipe, outputs, &named, &guarded, self.rent_cap)?;
+        let snapshot = snapshot(self.resolved.recipe(), outputs, &named, &guarded, self.rent_cap)?;
 
         let fee = spec_address(fee_payer.address());
         let evaluated: Vec<AccountView> = core::iter::once(fee_payer)
@@ -382,8 +366,9 @@ impl CheckedStep<'_, '_> {
 
         let borrowed = BorrowedAccounts::of(evaluated)?;
         let accounts = borrowed.guarded();
+        let recipe = self.resolved.recipe();
         let unmeasured = |output: &StepOutput| {
-            UnmeasuredOutput::of(self.recipe, IncreaseOutput::of(self.recipe, outputs, *output)?, &accounts)
+            UnmeasuredOutput::of(recipe, IncreaseOutput::of(recipe, outputs, *output)?, &accounts)
         };
 
         self.read_outputs.iter().map(unmeasured).collect()
@@ -393,7 +378,7 @@ impl CheckedStep<'_, '_> {
     /// signer of the transaction signs a built instruction, because no guard keeps its accounts.
     fn allowed_signers(&self) -> Vec<SpecAddress> {
         let signs = |input: &SpecAddress| self.lookup.view(input).is_some_and(|view| Signer::load(view).is_ok());
-        let signing_inputs = self.signer_inputs.iter().copied().filter(signs);
+        let signing_inputs = self.resolved.signer_inputs().iter().copied().filter(signs);
         let payers = self.lookup.payers();
 
         signing_inputs.chain([payers.fee, payers.rent]).collect()
