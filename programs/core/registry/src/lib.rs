@@ -14,6 +14,7 @@ mod document;
 mod error;
 pub mod instructions;
 pub mod intent_args;
+mod scope_entry;
 pub mod state;
 mod verify;
 
@@ -21,6 +22,7 @@ extern crate alloc;
 
 pub use error::RegistryError;
 pub use instructions::*;
+pub use scope_entry::{ScopeEntryArgs, ScopeLimitArgs};
 
 declare_id!("RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky");
 

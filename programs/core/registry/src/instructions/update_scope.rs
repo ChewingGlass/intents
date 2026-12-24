@@ -14,7 +14,7 @@ use intents_spec::registry::scope::{GuardTarget, ScopeEntry, ScopeHeader, ScopeL
 use intents_spec::wire::{Checked, PodU16};
 
 use crate::error::RegistryError;
-use crate::instructions::create_scope::{compile_entries, compile_entry, limits, maximum_age, ScopeEntryArgs};
+use crate::scope_entry::{compile_entries, compile_entry, limits, maximum_age, ScopeEntryArgs};
 use crate::state::scope::{set_entries, sort_unique, ScopeAccount};
 use crate::state::scope_change::{Readiness, ScopeChangeV1, SCOPE_CHANGE_SEED};
 use crate::state::{spec_address, MaybeCreated};
