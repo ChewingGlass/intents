@@ -45,6 +45,7 @@ pub fn verify<P: VerifierProgram>(
 
     let relay_line =
         relay_text.map(core::str::from_utf8).transpose().map_err(|_| ProgramError::InvalidInstructionData)?;
+
     let lane = has_lane.then_some(nonce_or_vector);
     let nonce = effective_nonce(&wallet, lane)?;
     let lane_address = lane.map(|view| SpecAddress(view.address().to_bytes()));

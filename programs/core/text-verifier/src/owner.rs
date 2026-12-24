@@ -57,6 +57,7 @@ pub fn verify_owner<S: SignatureScheme>(
             return Err(ProgramError::InvalidInstructionData);
         }
     };
+
     let [domain, wire, length] = preamble.pieces();
     let [text, suffix] = parts;
 

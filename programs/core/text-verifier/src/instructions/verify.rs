@@ -39,6 +39,7 @@ pub fn verify<P: VerifierProgram>(accounts: &VerifyAccounts<'_, P>) -> Result<()
         Some(_) => 0,
         None => P::Scheme::SIGNATURE.signature_len(),
     };
+
     let args = data.args(inline_len)?;
     let form = SignedForm::parse(args.envelope).map_err(|_| ProgramError::InvalidInstructionData)?;
     let signature = buffer.map_or(HeldSignature::Inline(args.signature), HeldSignature::Buffer);
