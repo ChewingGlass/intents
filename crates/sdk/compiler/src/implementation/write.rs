@@ -72,7 +72,7 @@ impl Build<'_, '_> {
             instruction_accounts: &self.instruction_accounts,
             segments: &self.segments,
             output_bindings: &self.output_bindings,
-            implementation_literals: &self.literals,
+            implementation_literals: self.literals.entries(),
             names: &self.names,
             landed: &self.landed,
             compute_nodes: &self.compute_nodes,

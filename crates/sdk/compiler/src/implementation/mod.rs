@@ -26,8 +26,8 @@ pub(crate) use compile::compile_implementation;
 use intents_spec::wire::{Accounts, ComputeNodes};
 use intents_spec::wire::{DocumentIdV1, SemverV1, Text};
 use intents_spec::{
-    AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, FunderSlotV1, InstructionV1, LandedV1, LiteralV1,
-    NameV1, OutputBindingV1, PostConditionV1, ReadBindingV1, SegmentV1, StatedSignersV1,
+    AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, FunderSlotV1, InstructionV1, LandedV1, NameV1,
+    OutputBindingV1, PostConditionV1, ReadBindingV1, SegmentV1, StatedSignersV1,
 };
 use intents_spec::{ImplementationInputKindV1, ImplementationSourcedInputV1, InputV1, ReadInputV1};
 use intents_spec::{Index, Runs, SpecError};
@@ -37,7 +37,7 @@ use crate::id::Id;
 use crate::limits;
 use crate::reader::Sink;
 use crate::scope::{Field, Schema};
-use crate::writer::{AddressTable, Pool};
+use crate::writer::{AddressTable, LiteralTable, Pool};
 use applies::AccountHint;
 
 /// An implementation in binary form, with the parts of it that an intent names.
@@ -92,9 +92,7 @@ struct Build<'c, 's> {
     compute_nodes: Vec<ComputeNodeV1>,
     /// The node of each computed output, in order.
     computed_outputs: Vec<Index<ComputeNodes>>,
-    literals: Vec<LiteralV1>,
-    /// The value of each `u128` literal, which a compute node reuses, by the literal's index.
-    literal_values: Vec<Option<u128>>,
+    literals: LiteralTable,
     landed: Vec<LandedV1>,
     funder_slots: Vec<FunderSlotV1>,
     account_kinds: Vec<AccountKindV1>,
@@ -132,8 +130,7 @@ impl<'c, 's> Build<'c, 's> {
             read_bindings: Vec::new(),
             compute_nodes: Vec::new(),
             computed_outputs: Vec::new(),
-            literals: Vec::new(),
-            literal_values: Vec::new(),
+            literals: LiteralTable::default(),
             landed: Vec::new(),
             funder_slots: Vec::new(),
             account_kinds: Vec::new(),
@@ -149,16 +146,16 @@ impl<'c, 's> Build<'c, 's> {
     }
 
     /// `value` as a `u8`, or a finding. Every index that the build narrows goes through it.
-    fn fit(&mut self, value: usize, what: &str) -> Option<u8> {
-        limits::fit_u8(value, "", what, self.sink)
+    fn fit(&mut self, value: usize, pointer: &str, what: &str) -> Option<u8> {
+        limits::fit_u8(value, pointer, what, self.sink)
     }
 
     /// The entries `first..end` of a table, or a finding.
-    fn range<M>(&mut self, first: usize, end: usize, what: &str) -> Option<intents_spec::Range<M>> {
+    fn range<M>(&mut self, first: usize, end: usize, pointer: &str, what: &str) -> Option<intents_spec::Range<M>> {
         match intents_spec::Range::try_new(first, end) {
             Ok(range) => Some(range),
             Err(_) => {
-                limits::check(self.sink, "", what, end, usize::from(u8::MAX));
+                limits::check(self.sink, pointer, what, end, usize::from(u8::MAX));
                 None
             }
         }

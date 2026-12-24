@@ -16,7 +16,7 @@ use crate::diagnostic::{Code, Diagnostic};
 use crate::envelope::reported;
 use crate::id::IdRange;
 use crate::interface::CompiledInterface;
-use crate::read_inputs::{Binder, LiteralSink};
+use crate::read_inputs::Binder;
 use crate::reader::Node;
 use crate::resolve::read_implementation;
 use crate::scope::{Allowed, Names};
@@ -91,7 +91,7 @@ impl<'c> Build<'c, '_> {
         let lowest = reported(IdRange::parse(range_node.str(self.sink)?), &range_node, self.sink)?.lowest;
         let implementation = read_implementation(&range_node, self.catalog, self.sink)?;
         let read_interface = self.served_interface(&range_node, implementation, read)?;
-        self.fit(self.read_bindings.len(), "read bindings")?;
+        self.fit(self.read_bindings.len(), &node.pointer, "read bindings")?;
 
         let first = self.read_inputs.len();
         if let Some(inputs) = inputs_node {
@@ -100,7 +100,7 @@ impl<'c> Build<'c, '_> {
             self.read_inputs.extend(bound);
         }
 
-        let inputs = self.range(first, self.read_inputs.len(), "read inputs")?;
+        let inputs = self.range(first, self.read_inputs.len(), &node.pointer, "read inputs")?;
         self.read_bindings.push(ReadBindingV1 {
             read: self.pool.add(read.name.as_bytes()),
             implementation: DocumentRefV1 {
@@ -146,11 +146,8 @@ impl<'c> Build<'c, '_> {
             names,
             allowed: &[InputTable::Interface, InputTable::Implementation],
             pool: &mut self.pool,
-            literals: LiteralSink {
-                stater: intents_spec::Stater::Implementation,
-                table: &mut self.literals,
-                values: Some(&mut self.literal_values),
-            },
+            stater: intents_spec::Stater::Implementation,
+            literals: &mut self.literals,
             sink: &mut *self.sink,
         }
     }

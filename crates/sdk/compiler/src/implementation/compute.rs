@@ -23,10 +23,10 @@
 //! A literal of 32 to 44 characters is an address, also when every character is a digit, such as
 //! the System program. A shorter literal is a decimal integer.
 
-use intents_spec::{ComputeNodeV1, LiteralV1};
+use intents_spec::ComputeNodeV1;
 
 use intents_spec::wire::ComputeNodes;
-use intents_spec::{BaseType, BinaryNode, BinaryOp, ComputeNode, Index, ValueRef, ValueType};
+use intents_spec::{BinaryNode, BinaryOp, ComputeNode, Index, ValueRef, ValueType};
 
 use super::accounts::read_integer;
 use super::Build;
@@ -35,8 +35,6 @@ use crate::encoding::{address, ADDRESS_TEXT_LENGTHS};
 use crate::reader::Node;
 use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Names};
-
-const U128: ValueType = ValueType { base: BaseType::U128, array: false };
 
 /// What a literal in an expression is. An integer keeps its text, which `integer_literal` reads.
 enum ExpressionLiteral {
@@ -269,17 +267,8 @@ impl Build<'_, '_> {
             return None;
         };
 
-        let bytes = value.to_le_bytes();
-        let held = self.literal_values.iter().position(|literal| *literal == Some(value));
-        let index = match held {
-            Some(index) => index,
-            None => {
-                self.literals.push(LiteralV1 { value_type: U128.into(), bytes: self.pool.add(&bytes) });
-                self.literal_values.push(Some(value));
-                self.literals.len().saturating_sub(1)
-            }
-        };
-        let index = self.fit(index, "literals")?;
+        let index = self.literals.amount(&mut self.pool, value);
+        let index = self.fit(index, &node.pointer, "literals")?;
 
         self.node(ComputeNode::value(ValueRef::ImplementationLiteral(Index::new(index))), &node.pointer)
     }
@@ -295,12 +284,6 @@ impl Build<'_, '_> {
             }
         };
 
-        let fitted = self.fit(index, "compute nodes").map(Index::new);
-
-        if fitted.is_none() {
-            self.sink.push(Diagnostic::new(Code::LimitExceeded, pointer, "the expressions hold more than 255 nodes"));
-        }
-
-        fitted
+        self.fit(index, pointer, "compute nodes").map(Index::new)
     }
 }

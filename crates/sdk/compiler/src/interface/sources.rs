@@ -4,16 +4,17 @@
 
 use intents_spec::wire::DocumentIdV1;
 use intents_spec::{BaseType, Index, InputSource, InputTable, ValueRef, ValueType};
-use intents_spec::{DocumentRefV1, InterfaceReadV1, LiteralV1, OutputIntentSourceV1, ReadInputV1, SourcedInputV1};
+use intents_spec::{DocumentRefV1, InterfaceReadV1, OutputIntentSourceV1, ReadInputV1, SourcedInputV1};
 
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::interface::CompiledInterface;
-use crate::read_inputs::{Binder, LiteralSink};
+use crate::read_inputs::Binder;
 use crate::reader::{Node, Sink};
 use crate::reference::{is_name, read_output_reference, NamedRead};
 use crate::resolve::{read_interface, InterfaceMatch};
 use crate::scope::Names;
+use crate::writer::LiteralTable;
 
 use super::{Build, InputDraft, OutputDraft};
 
@@ -41,7 +42,7 @@ pub(super) struct SourceTables {
     pub(super) reads: Vec<InterfaceReadV1>,
     pub(super) read_inputs: Vec<ReadInputV1>,
     pub(super) input_sources: Vec<SourcedInputV1>,
-    pub(super) literals: Vec<LiteralV1>,
+    pub(super) literals: LiteralTable,
     pub(super) output_intent_sources: Vec<OutputIntentSourceV1>,
 }
 
@@ -211,12 +212,13 @@ impl Build {
 
     /// A read input or a default: an input of this interface, or a literal. A read input that the
     /// object leaves out is an option of the action, which takes the read interface's default.
-    fn binder<'b>(&'b mut self, names: &'b Names<'_>, literals: &'b mut Vec<LiteralV1>) -> Binder<'b> {
+    fn binder<'b>(&'b mut self, names: &'b Names<'_>, literals: &'b mut LiteralTable) -> Binder<'b> {
         Binder {
             names,
             allowed: &[InputTable::Interface],
             pool: &mut self.pool,
-            literals: LiteralSink { stater: intents_spec::Stater::Interface, table: literals, values: None },
+            stater: intents_spec::Stater::Interface,
+            literals,
             sink: &mut self.sink,
         }
     }

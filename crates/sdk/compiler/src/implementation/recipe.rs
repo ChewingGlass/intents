@@ -127,7 +127,7 @@ impl Build<'_, '_> {
             );
         }
 
-        let pool = self.program_account(pool?, "pool")?;
+        let pool = self.program_account(pool?, "pool", object.pointer())?;
         let entries = [ShieldedList::NOTES, ShieldedList::DEPOSITS, ShieldedList::WITHDRAWALS]
             .map(|list| self.read_shielded_list(object, list, pool));
 
@@ -143,8 +143,8 @@ impl Build<'_, '_> {
         let [_, deposits, withdrawals] = entries;
         let doc = ShieldedV1 {
             protocol: protocol.into(),
-            deposits: self.fit(deposits, "deposits")?,
-            withdrawals: self.fit(withdrawals, "withdrawals")?,
+            deposits: self.fit(deposits, object.pointer(), "deposits")?,
+            withdrawals: self.fit(withdrawals, object.pointer(), "withdrawals")?,
             circuit: circuit?,
         };
 
@@ -246,9 +246,9 @@ impl Build<'_, '_> {
         let first_account = self.instruction_accounts.len();
         self.instruction_accounts.push(account);
 
-        let accounts = self.range(first_account, self.instruction_accounts.len(), "instruction accounts");
+        let accounts = self.range(first_account, self.instruction_accounts.len(), &pointer, "instruction accounts");
 
-        if let (Some(accounts), Some(segments)) = (accounts, self.push_segments(segments)) {
+        if let (Some(accounts), Some(segments)) = (accounts, self.push_segments(segments, &pointer)) {
             self.instructions.push(InstructionV1 { program: pool, accounts, segments });
         }
     }
@@ -272,16 +272,18 @@ impl Build<'_, '_> {
         let segments: Vec<SegmentV1> =
             data?.iter().filter_map(|segment| self.read_segment(segment, account_count, true)).collect();
 
+        let pointer = object.pointer().to_owned();
         let first_account = self.instruction_accounts.len();
-        let indexes: Vec<Index<Accounts>> =
-            (0..account_count).map(|index| self.fit(index, "accounts").map(Index::new)).collect::<Option<_>>()?;
+        let indexes: Vec<Index<Accounts>> = (0..account_count)
+            .map(|index| self.fit(index, &pointer, "accounts").map(Index::new))
+            .collect::<Option<_>>()?;
         self.instruction_accounts.extend(indexes);
 
-        let program = self.program_account(program?, "program")?;
+        let program = self.program_account(program?, "program", &pointer)?;
         let instruction = InstructionV1 {
             program,
-            accounts: self.range(first_account, self.instruction_accounts.len(), "instruction accounts")?,
-            segments: self.push_segments(segments)?,
+            accounts: self.range(first_account, self.instruction_accounts.len(), &pointer, "instruction accounts")?,
+            segments: self.push_segments(segments, &pointer)?,
         };
         self.instructions.push(instruction);
 
@@ -296,7 +298,8 @@ impl Build<'_, '_> {
         let program = object.required("program", self.sink).and_then(|program| {
             let text = program.str(self.sink)?.to_owned();
 
-            self.read_literal_address(&program).and_then(|address| self.program_account(address, &text))
+            self.read_literal_address(&program)
+                .and_then(|address| self.program_account(address, &text, &program.pointer))
         });
         let accounts = object.required("accounts", self.sink).and_then(|accounts| accounts.array(self.sink));
         let data = object.required("data", self.sink).and_then(|data| data.array(self.sink));
@@ -317,9 +320,10 @@ impl Build<'_, '_> {
 
         let first_account = self.instruction_accounts.len();
         self.instruction_accounts.extend(indexes);
-        let accounts = self.range(first_account, self.instruction_accounts.len(), "instruction accounts");
+        let accounts =
+            self.range(first_account, self.instruction_accounts.len(), &node.pointer, "instruction accounts");
 
-        if let (Some(accounts), Some(segments)) = (accounts, self.push_segments(segments)) {
+        if let (Some(accounts), Some(segments)) = (accounts, self.push_segments(segments, &node.pointer)) {
             self.instructions.push(InstructionV1 { program, accounts, segments });
         }
     }
@@ -339,11 +343,16 @@ impl Build<'_, '_> {
             self.sink.push(diagnostic.help(help));
         }
 
-        self.fit(index?, "accounts").map(Index::new)
+        self.fit(index?, &node.pointer, "accounts").map(Index::new)
     }
 
     /// The account of a program. A static account with the same address is used when there is one.
-    fn program_account(&mut self, address: Index<ImplementationAddresses>, name: &str) -> Option<Index<Accounts>> {
+    fn program_account(
+        &mut self,
+        address: Index<ImplementationAddresses>,
+        name: &str,
+        pointer: &str,
+    ) -> Option<Index<Accounts>> {
         let source = AddressSource::static_address(address);
         let existing = self.accounts.iter().position(|account| account.address() == Ok(source));
 
@@ -354,14 +363,14 @@ impl Build<'_, '_> {
             self.accounts.len().saturating_sub(1)
         });
 
-        self.fit(index, "accounts").map(Index::new)
+        self.fit(index, pointer, "accounts").map(Index::new)
     }
 
-    fn push_segments(&mut self, segments: Vec<SegmentV1>) -> Option<Range<Segments>> {
+    fn push_segments(&mut self, segments: Vec<SegmentV1>, pointer: &str) -> Option<Range<Segments>> {
         let first = self.segments.len();
         self.segments.extend(segments);
 
-        self.range(first, self.segments.len(), "segments")
+        self.range(first, self.segments.len(), pointer, "segments")
     }
 
     /// A static recipe has no other source for an output, so a plan of the implementation fails

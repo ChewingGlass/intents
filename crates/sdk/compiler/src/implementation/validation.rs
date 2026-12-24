@@ -7,7 +7,7 @@ use intents_spec::{
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::limits;
-use crate::post_condition::{read_post_condition, Literals};
+use crate::post_condition::{read_post_condition, ArgScope};
 use crate::reader::Object;
 use crate::scope::{Allowed, Names};
 
@@ -38,15 +38,19 @@ impl Build<'_, '_> {
         let conditions: Vec<PostConditionV1> = nodes
             .iter()
             .filter_map(|condition| {
-                let literals = Literals { literals: &mut self.literals, pool: &mut self.pool };
+                let scope = ArgScope {
+                    names: &names,
+                    stater: Stater::Implementation,
+                    addresses: &mut self.addresses,
+                    literals: &mut self.literals,
+                    pool: &mut self.pool,
+                };
 
-                read_post_condition(condition, &names, Stater::Implementation, &mut self.addresses, literals, self.sink)
+                read_post_condition(condition, scope, self.sink)
             })
             .collect();
 
         self.post_conditions.extend(conditions);
-        // `literal_values` holds one entry for each literal, so that a compute literal finds its index.
-        self.literal_values.resize(self.literals.len(), None);
     }
 
     /// A read interface takes a static read, a builder, or an endpoint that returns outputs, and only

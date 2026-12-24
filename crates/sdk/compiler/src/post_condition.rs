@@ -4,15 +4,15 @@
 //! place of a reference, and an amount can be a decimal, such as `"max": "0"`.
 
 use intents_spec::wire::ImplementationAddresses;
+use intents_spec::PostConditionV1;
 use intents_spec::{Address, BaseType, CheckKind, Index, Range, Stater, ValueRef, ValueType};
-use intents_spec::{LiteralV1, PostConditionV1};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::address;
 use crate::reader::{list, Node, Object, Sink};
 use crate::reference::{parse_value, ValueText};
 use crate::scope::Names;
-use crate::writer::{AddressTable, Pool};
+use crate::writer::{AddressTable, LiteralTable, Pool};
 
 /// A check as the spec decodes it. `Check` in this module is the JSON form of a check.
 type SpecCheck = intents_spec::Check<ValueRef, ValueRef>;
@@ -103,27 +103,13 @@ fn check_of(kind: CheckKind, values: &[ValueRef]) -> Option<SpecCheck> {
     }
 }
 
-/// Where a literal amount goes: the document's literals table and its pool. An amount is a `u128`
-/// literal, as an expression's integer is.
-pub struct Literals<'t> {
-    pub literals: &'t mut Vec<LiteralV1>,
-    pub pool: &'t mut Pool,
-}
-
-pub fn read_post_condition(
-    node: &Node<'_>,
-    names: &Names<'_>,
-    stater: Stater,
-    addresses: &mut AddressTable,
-    literals: Literals<'_>,
-    sink: &mut Sink,
-) -> Option<PostConditionV1> {
+pub fn read_post_condition(node: &Node<'_>, scope: ArgScope<'_, '_>, sink: &mut Sink) -> Option<PostConditionV1> {
     let mut object = node.object(sink)?;
     let check = find_check(&object, sink)?;
     let body = object.required(check.key, sink)?;
     object.finish(sink);
 
-    if !check.kind.stated_by(stater) {
+    if !check.kind.stated_by(scope.stater) {
         sink.push(
             Diagnostic::new(Code::InvalidValue, &body.pointer, format!("an interface cannot state `{}`", check.key))
                 .at_key()
@@ -134,15 +120,13 @@ pub fn read_post_condition(
     }
 
     let spec_check = match check.kind {
-        CheckKind::InvokesOnly => SpecCheck::InvokesOnly { programs: read_programs(&body, addresses, sink)? },
+        CheckKind::InvokesOnly => SpecCheck::InvokesOnly { programs: read_programs(&body, scope.addresses, sink)? },
         kind @ (CheckKind::Outflow
         | CheckKind::Inflow
         | CheckKind::NoOtherOutflows
         | CheckKind::Delegates
         | CheckKind::NoDelegate
-        | CheckKind::Closes) => {
-            check_of(kind, &read_args(&body, check, ArgScope { names, stater, addresses, literals }, sink)?)?
-        }
+        | CheckKind::Closes) => check_of(kind, &read_args(&body, check, scope, sink)?)?,
     };
 
     Some(PostConditionV1::new(spec_check))
@@ -163,12 +147,13 @@ fn find_check(object: &Object<'_>, sink: &mut Sink) -> Option<&'static Check> {
 }
 
 /// What an argument resolves against: the document's names, its addresses for a literal mint, and
-/// its literals for a literal amount.
-struct ArgScope<'s, 'n> {
-    names: &'s Names<'n>,
-    stater: Stater,
-    addresses: &'s mut AddressTable,
-    literals: Literals<'s>,
+/// its literals and pool for a literal amount. `stater` owns the tables.
+pub struct ArgScope<'s, 'n> {
+    pub names: &'s Names<'n>,
+    pub stater: Stater,
+    pub addresses: &'s mut AddressTable,
+    pub literals: &'s mut LiteralTable,
+    pub pool: &'s mut Pool,
 }
 
 fn read_args(body: &Node<'_>, check: &Check, mut scope: ArgScope<'_, '_>, sink: &mut Sink) -> Option<Vec<ValueRef>> {
@@ -261,7 +246,6 @@ pub(crate) fn literal_value(stater: Stater, index: u8) -> ValueRef {
 
 /// An amount that the check states as a decimal, such as the `"0"` of an outflow that sends nothing.
 fn literal_amount(node: &Node<'_>, text: &str, scope: &mut ArgScope<'_, '_>, sink: &mut Sink) -> Option<ValueRef> {
-    let literals = &mut scope.literals;
     let Ok(amount) = text.parse::<u128>() else {
         sink.push(
             Diagnostic::new(Code::InvalidValue, &node.pointer, format!("`{text}` is not an unsigned amount"))
@@ -271,8 +255,8 @@ fn literal_amount(node: &Node<'_>, text: &str, scope: &mut ArgScope<'_, '_>, sin
         return None;
     };
 
-    let index = crate::limits::fit_u8(literals.literals.len(), &node.pointer, "literals", sink)?;
-    literals.literals.push(LiteralV1 { value_type: U128.into(), bytes: literals.pool.add(&amount.to_le_bytes()) });
+    let index = scope.literals.push(scope.pool, U128, &amount.to_le_bytes());
+    let index = crate::limits::fit_u8(index, &node.pointer, "literals", sink)?;
 
     Some(literal_value(scope.stater, index))
 }

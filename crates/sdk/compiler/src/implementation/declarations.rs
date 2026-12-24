@@ -148,7 +148,7 @@ impl Build<'_, '_> {
 
         let discriminator = discriminator.unwrap_or(Some(Vec::new()));
         let data_len = data_len.unwrap_or(Some(0));
-        let authorities = self.range(first, self.authorities.len(), "authorities");
+        let authorities = self.range(first, self.authorities.len(), &authorities_node, "authorities");
 
         if authorities.is_some_and(|range| range.count() == 0) {
             self.sink.push(

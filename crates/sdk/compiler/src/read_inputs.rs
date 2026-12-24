@@ -1,30 +1,23 @@
 //! The inputs that a read binds, as an interface's read and an implementation's read binding state
 //! them: `{ "amount": "{inputs.amount}", "slippageBps": "50" }`.
 
+use intents_spec::ReadInputV1;
 use intents_spec::{InputTable, Stater, ValueRef, ValueType};
-use intents_spec::{LiteralV1, ReadInputV1};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::{Node, Sink};
 use crate::reference::{parse_value, ValueText};
 use crate::scope::{Field, Names};
 use crate::spans::escape_pointer;
-use crate::writer::Pool;
+use crate::writer::{LiteralTable, Pool};
 
-/// The literals table that a bound literal joins. An implementation also keeps the value of each
-/// literal, which a compute node reuses, so it passes `values`.
-pub(crate) struct LiteralSink<'t> {
-    pub(crate) stater: Stater,
-    pub(crate) table: &'t mut Vec<LiteralV1>,
-    pub(crate) values: Option<&'t mut Vec<Option<u128>>>,
-}
-
-/// What a bound value can name, and the tables that it writes to.
+/// What a bound value can name, and the tables that it writes to. `stater` owns `literals`.
 pub(crate) struct Binder<'b> {
     pub(crate) names: &'b Names<'b>,
     pub(crate) allowed: &'b [InputTable],
     pub(crate) pool: &'b mut Pool,
-    pub(crate) literals: LiteralSink<'b>,
+    pub(crate) stater: Stater,
+    pub(crate) literals: &'b mut LiteralTable,
     pub(crate) sink: &'b mut Sink,
 }
 
@@ -86,13 +79,9 @@ impl Binder<'_> {
 
     fn literal(&mut self, node: &Node<'_>, value_type: ValueType) -> Option<ValueRef> {
         let bytes = crate::borsh::encode(node, value_type, self.sink)?;
-        let index = crate::limits::fit_u8(self.literals.table.len(), &node.pointer, "literals", self.sink)?;
-        self.literals.table.push(LiteralV1 { value_type: value_type.into(), bytes: self.pool.add(&bytes) });
+        let index = self.literals.push(self.pool, value_type, &bytes);
+        let index = crate::limits::fit_u8(index, &node.pointer, "literals", self.sink)?;
 
-        if let Some(values) = self.literals.values.as_mut() {
-            values.push(None);
-        }
-
-        Some(crate::post_condition::literal_value(self.literals.stater, index))
+        Some(crate::post_condition::literal_value(self.stater, index))
     }
 }

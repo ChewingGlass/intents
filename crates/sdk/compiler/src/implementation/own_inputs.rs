@@ -115,7 +115,7 @@ impl Build<'_, '_> {
         let reads: Vec<NamedRead<'_>> =
             self.bound_reads.iter().map(|read| NamedRead { name: &read.name, outputs: &read.outputs }).collect();
         let found = read_output_reference(node, value_type, &reads, self.sink)?;
-        let read = self.fit(found.read, "read bindings")?;
+        let read = self.fit(found.read, &node.pointer, "read bindings")?;
 
         Some((Index::new(read), self.pool.add(found.output.as_bytes())))
     }

@@ -1,7 +1,7 @@
 use intents_spec::{
     bound_rank, rank_faults, Address, BaseType, Rank, RankFault, RankFinding, RankedInput, Stater, ValueType,
 };
-use intents_spec::{Display, InputMode, InputOrOutput, InputV1, InterfaceFlags, LiteralV1, PostConditionV1};
+use intents_spec::{Display, InputMode, InputOrOutput, InputV1, InterfaceFlags, PostConditionV1};
 use intents_spec::{Index, Placeholder, ValueRef};
 use serde_json::Value;
 
@@ -11,12 +11,13 @@ use crate::encoding::Shape;
 use crate::envelope::{read_envelope, reported, root};
 use crate::id::Id;
 use crate::limits;
-use crate::post_condition::{read_post_condition, Literals};
+use crate::post_condition::{read_post_condition, ArgScope};
 use crate::reader::{Node, Object, Sink};
 use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Field, Names, Resolved, Schema};
 use crate::template::compile_template;
 use crate::value_type::read_value_type;
+use crate::writer::LiteralTable;
 
 use super::{
     check_unique, AmountDisplay, Build, CompiledInterface, Document, InputDraft, OutputDraft, Suggestion, UnitKind,
@@ -263,7 +264,7 @@ impl Build {
         &mut self,
         object: &mut Object<'_>,
         names: &Names<'_>,
-        literals: &mut Vec<LiteralV1>,
+        literals: &mut LiteralTable,
     ) -> Vec<PostConditionV1> {
         let nodes =
             object.field("postConditions").and_then(|conditions| conditions.array(&mut self.sink)).unwrap_or_default();
@@ -271,9 +272,15 @@ impl Build {
         nodes
             .iter()
             .filter_map(|condition| {
-                let literals = Literals { literals: &mut *literals, pool: &mut self.pool };
+                let scope = ArgScope {
+                    names,
+                    stater: Stater::Interface,
+                    addresses: &mut self.addresses,
+                    literals: &mut *literals,
+                    pool: &mut self.pool,
+                };
 
-                read_post_condition(condition, names, Stater::Interface, &mut self.addresses, literals, &mut self.sink)
+                read_post_condition(condition, scope, &mut self.sink)
             })
             .collect()
     }

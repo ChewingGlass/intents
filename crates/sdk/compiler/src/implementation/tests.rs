@@ -51,7 +51,8 @@ fn an_instruction_that_does_not_fit_fails_the_compile() {
     let report = compile_implementation(&text, &catalog()).unwrap_err();
 
     assert!(report.codes().iter().all(|code| *code == Code::LimitExceeded), "{:?}", report.codes());
-    assert!(!report.codes().is_empty());
+    let pointers: Vec<&str> = report.diagnostics.iter().map(|finding| finding.pointer.as_str()).collect();
+    assert_eq!(pointers, ["/recipe/instructions/1", "/recipe/instructions/2", "/recipe/instructions/3", ""]);
 }
 
 /// A writable account that an input names can receive value, so the signer reads the input in

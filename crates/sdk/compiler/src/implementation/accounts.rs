@@ -204,7 +204,7 @@ impl Build<'_, '_> {
         let seeds: Vec<_> = seeds?.iter().filter_map(|seed| self.read_segment(seed, visible, false)).collect();
         self.seeds.extend(seeds);
 
-        let range = self.range(first, self.seeds.len(), "seeds")?;
+        let range = self.range(first, self.seeds.len(), &node.pointer, "seeds")?;
 
         Some(AddressSource::pda(program?, range))
     }
