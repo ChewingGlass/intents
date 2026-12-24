@@ -10,7 +10,7 @@ use solana_signature::Signature;
 use solana_transaction::versioned::VersionedTransaction;
 
 use intents_client::rpc;
-use intents_planner::{Simulation, SimulationResult};
+use intents_planner::{Simulation, SimulationResult, SlotTime};
 use intents_spec::Address;
 
 use crate::cache::State;
@@ -19,9 +19,13 @@ use crate::subscriptions::Commands;
 
 use crate::simulator;
 use crate::{
-    BytesAt, CacheLimits, CachedBlockhash, CachedRpc, ChainConfig, ChainError, FollowedRpc, Follower, Inner,
-    RecentBlockhash, RpcCalls, SimulateIn, BLOCKHASH_MAX_AGE,
+    BytesAt, CacheLimits, CachedBlockhash, CachedRpc, CachedSlotTime, ChainConfig, ChainError, FollowedRpc, Follower,
+    Inner, RecentBlockhash, RpcCalls, SimulateIn, BLOCKHASH_MAX_AGE,
 };
+
+/// A performance sample covers about one minute.
+const SLOT_TIME_SAMPLES: usize = 10;
+const SLOT_TIME_MAX_AGE: Duration = Duration::from_secs(600);
 
 impl CachedRpc {
     /// Reads at `processed`. `ws_url` serves the subscriptions. The cache has no follower.
@@ -55,6 +59,7 @@ impl CachedRpc {
                 .then(|| simulator::Simulator::new(config.limits.simulator_bytes)),
             confirmed_blockhash: tokio::sync::Mutex::new(None),
             finalized_blockhash: tokio::sync::Mutex::new(None),
+            slot_time: tokio::sync::Mutex::new(None),
         };
 
         let inner = Arc::new(inner);
@@ -127,6 +132,25 @@ impl CachedRpc {
         let client = self.inner.rpc.client(self.inner.rpc.spend(RpcMethod::GetBlockHeight, 1)?);
 
         Ok(client.get_block_height_with_commitment(CommitmentConfig::confirmed()).await?)
+    }
+
+    /// The cluster's slot time over its last [`SLOT_TIME_SAMPLES`] minutes, read again after
+    /// [`SLOT_TIME_MAX_AGE`].
+    pub async fn slot_time(&self) -> Result<SlotTime, ChainError> {
+        let mut cached = self.inner.slot_time.lock().await;
+        if let Some(fresh) = cached.filter(|cached| cached.read_at.elapsed() < SLOT_TIME_MAX_AGE) {
+            return Ok(fresh.slot_time);
+        }
+
+        let client = self.inner.rpc.client(self.inner.rpc.spend(RpcMethod::GetRecentPerformanceSamples, 1)?);
+        let samples = client.get_recent_performance_samples(Some(SLOT_TIME_SAMPLES)).await?;
+        let slots = samples.iter().map(|sample| sample.num_slots).fold(0u64, u64::saturating_add);
+        let seconds = samples.iter().map(|sample| u64::from(sample.sample_period_secs)).fold(0u64, u64::saturating_add);
+        let slot_time = SlotTime::measured(slots, seconds)
+            .ok_or_else(|| ChainError::Decode("the cluster gave no performance sample".to_owned()))?;
+        *cached = Some(CachedSlotTime { read_at: Instant::now(), slot_time });
+
+        Ok(slot_time)
     }
 
     /// The genesis hash, which names the cluster that the RPC serves.

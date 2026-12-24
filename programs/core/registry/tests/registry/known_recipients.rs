@@ -9,7 +9,8 @@
 
 use anchor_lang::Address;
 use anchor_v2_testing::{Keypair, Signer};
-use intents_program_testing::definitions;
+use intents_planner::PlanRequest;
+use intents_program_testing::{definitions, prepare_request};
 use intents_registry_client as registry_client;
 use intents_spec::registry::checks::BundleForm;
 use intents_spec::registry::scope::{Scope, ScopeOp};
@@ -22,7 +23,7 @@ use crate::client::system_program;
 use crate::execute::{change_own_scope, BundleTerms, Transfer};
 use crate::intents::spec_address;
 use crate::labels::{entry, solana};
-use crate::svm::{funded, send, Failure, SOL};
+use crate::svm::{funded, send, send_plan, Failure, SOL};
 use crate::vector::own_scope;
 
 /// The transfer interface, with `to` in the principal's book.
@@ -112,6 +113,22 @@ fn an_in_label_book_limit_admits_only_an_address_in_the_principals_book() {
     label(&mut setup, &stranger, &to, "Bob");
     let other_book = transfer(&mut setup, Some(book_of(&stranger.pubkey()))).unwrap_err();
     assert!(other_book.is(RegistryError::OutOfScope), "{other_book}");
+}
+
+/// The planner passes the principal's own book in `execute` when the scope limits an input to it.
+#[test]
+fn the_planner_passes_the_book_that_the_limit_reads() {
+    let mut setup = limited_transfer();
+    let from = setup.from.insecure_clone();
+    let to = setup.to.pubkey();
+    label(&mut setup, &from, &to, "Bob");
+    let text = setup.intent("system.token.transfer", &system_program(), SOL);
+    let documents = setup.published.compile(&text, &setup.fee_payer.pubkey()).unwrap();
+    let request = PlanRequest { principal: Some(spec_address(&from.pubkey())), ..documents.request() };
+
+    let plan = prepare_request(&setup.svm, &request, Vec::new()).unwrap();
+
+    send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &from]).unwrap();
 }
 
 /// The limit names an address input that is not an array, and its value is zero.

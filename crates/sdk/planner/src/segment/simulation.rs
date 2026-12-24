@@ -2,13 +2,16 @@ use intents_engine::{Chain, Rent, RENT_SYSVAR};
 use intents_spec::Address;
 
 use crate::builder_pins::{self, PinAccounts};
+use crate::execute::ExecuteStep;
 use crate::execute::{scope_reads, BundleTerms, GuardInputs, ResultTopUp, PLACEHOLDER_RENT_CAP};
 use crate::labels::{book_names, planned_labels};
 use crate::nested::{NestedText, NestingStep, RenderedNested};
 use crate::plan::{message_part, signatures, signer_inputs, Built};
 use crate::remote::{self};
 use crate::version_age::check_principal;
+use crate::SignerInput;
 use crate::{Account, FixedMessage, PlanError, Simulation, Transaction};
+use intents_engine::SignerKind;
 use intents_render::{Column, Name, Values};
 
 use super::result::snapshot_of;
@@ -127,13 +130,6 @@ impl<'a> SegmentPlanner<'a> {
             return Ok(SegmentStep::Fetch(missing));
         }
 
-        if self.form == SegmentForm::Execute {
-            let undeclared = self.unpaid(&signer_addresses).filter(|signer| Some(**signer) != earlier.terms.principal);
-            undeclared
-                .into_iter()
-                .try_for_each(|signer| check_principal(earlier.chain.base, signer, earlier.terms.age))?;
-        }
-
         let guarantees = values.guarantees()?;
         let message = message_part(&values, self.delivery)?;
         let display_names: Vec<Name> = book.iter().chain(self.display_names).chain(&names).cloned().collect();
@@ -145,6 +141,10 @@ impl<'a> SegmentPlanner<'a> {
 
         if self.form == SegmentForm::Execute {
             GuardInputs { recipe: &self.recipe, built: &built, observed: &observe, before: &before }.check()?;
+        }
+
+        if self.form == SegmentForm::Execute {
+            self.check_principals(earlier, &signer_inputs)?;
         }
 
         let step = StepPart { built: &built, program_data: &program_data, signer_inputs: &signer_inputs, result };
@@ -219,6 +219,25 @@ impl<'a> SegmentPlanner<'a> {
         let candidates: Vec<Address> = self.unpaid(signers).copied().chain(earlier.terms.principal).collect();
 
         scope_reads(earlier.chain.base, &candidates)
+    }
+
+    /// Each principal of the step but the declared one must not wait longer than the declared one.
+    /// Without a declared principal, `execute` declares the first principal of its steps.
+    fn check_principals<C: Chain>(&self, earlier: &Earlier<'_, C>, inputs: &[SignerInput]) -> Result<(), PlanError> {
+        let payers = self.recipe.payers();
+        let authorities = inputs.iter().filter(|input| input.kind == SignerKind::Authority);
+        let principals: Vec<Address> =
+            authorities.filter(|input| !payers.pays(&input.address)).map(|input| input.address).collect();
+        let declared = earlier
+            .terms
+            .principal
+            .or_else(|| earlier.steps.iter().find_map(ExecuteStep::first_principal))
+            .or(principals.first().copied());
+        let undeclared = principals.iter().filter(|principal| Some(**principal) != declared);
+
+        undeclared
+            .into_iter()
+            .try_for_each(|principal| check_principal(earlier.chain.base, principal, earlier.terms.age))
     }
 
     fn unpaid<'s>(&self, signers: &'s [Address]) -> impl Iterator<Item = &'s Address> {

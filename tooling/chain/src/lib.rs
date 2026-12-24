@@ -69,6 +69,12 @@ struct CachedBlockhash {
     recent: RecentBlockhash,
 }
 
+#[derive(Clone, Copy)]
+struct CachedSlotTime {
+    read_at: Instant,
+    slot_time: intents_planner::SlotTime,
+}
+
 /// The cache that every request reads. It cannot follow, pin, or list accounts.
 #[derive(Clone)]
 pub struct CachedRpc {
@@ -105,6 +111,7 @@ pub(crate) struct Inner {
     /// Held while a fetch runs, so that requests at once share one call.
     confirmed_blockhash: tokio::sync::Mutex<Option<CachedBlockhash>>,
     finalized_blockhash: tokio::sync::Mutex<Option<CachedBlockhash>>,
+    slot_time: tokio::sync::Mutex<Option<CachedSlotTime>>,
 }
 
 /// Where a simulation runs.

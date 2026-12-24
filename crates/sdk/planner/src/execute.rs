@@ -264,6 +264,10 @@ impl BundleTerms {
 }
 
 impl ExecuteStep {
+    pub(crate) fn first_principal(&self) -> Option<Address> {
+        self.principals.first().copied()
+    }
+
     fn view<'s>(&'s self, positions: &'s [u8]) -> StepView<'s> {
         StepView {
             intent: &self.intent,

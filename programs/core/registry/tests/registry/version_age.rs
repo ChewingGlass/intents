@@ -11,8 +11,8 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::Signer;
-use intents_planner::AccountMeta;
-use intents_program_testing::definitions;
+use intents_planner::{AccountMeta, PlanError, PlanRequest};
+use intents_program_testing::{definitions, prepare_request};
 use intents_spec::registry::checks::BundleForm;
 use intents_spec::wire::{DocumentKind, SemverV1};
 use intents_spec::{AccountRole, Implementation, VERSION_HEADER_LEN};
@@ -299,6 +299,44 @@ fn a_builder_deployed_within_the_minimum_fails_the_step() {
 
     setup.svm.warp_to_slot(slots.old_enough);
     builder_transfer(&mut setup, &[program_data]).unwrap();
+}
+
+/// The planner's plan of the transfer of `name`, with `from` as the declared principal.
+fn planned(setup: &Transfer, name: &str) -> Result<intents_planner::Plan, PlanError> {
+    let text = setup.intent(name, &system_program(), SOL);
+    let documents = setup.published.compile(&text, &setup.fee_payer.pubkey()).unwrap();
+    let request = PlanRequest { principal: Some(spec_address(&setup.from.pubkey())), ..documents.request() };
+
+    prepare_request(&setup.svm, &request, Vec::new())
+}
+
+/// The planner refuses a version that the minimum holds back, before the registry would.
+#[test]
+fn the_planner_refuses_a_version_that_the_minimum_holds_back() {
+    let AgedTransfer { mut setup, slots } = aged_transfer(definitions::SYSTEM_TRANSFER);
+    approve_again(&mut setup);
+
+    let young = planned(&setup, "system.token.transfer").unwrap_err();
+    assert!(matches!(young, PlanError::VersionTooNew { kind: DocumentKind::Implementation, .. }), "{young}");
+
+    setup.svm.warp_to_slot(slots.old_enough);
+    planned(&setup, "system.token.transfer").unwrap();
+}
+
+/// Under a minimum, the planner passes the builder's program data and refuses a young deploy.
+#[test]
+fn the_planner_passes_the_builder_program_data_under_a_minimum() {
+    let AgedTransfer { mut setup, slots } = aged_transfer(TEST_BUILDER_TRANSFER);
+    redeploy(&mut setup.svm, &test_builder::ID, slots.start);
+
+    let young = planned(&setup, "test-builder-transfer").unwrap_err();
+    assert!(matches!(young, PlanError::BuilderTooNew { .. }), "{young}");
+
+    setup.svm.warp_to_slot(slots.old_enough);
+    let plan = planned(&setup, "test-builder-transfer").unwrap();
+    let program_data = spec_address(&program_data_of(&test_builder::ID));
+    let named = plan.transaction.instructions.iter().flat_map(|instruction| &instruction.accounts);
+    assert!(named.into_iter().any(|meta| meta.address == program_data));
 }
 
 /// The units of `execute` for the plan of one step.

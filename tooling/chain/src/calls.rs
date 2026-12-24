@@ -72,6 +72,7 @@ pub struct RpcCalls {
     pub get_signatures_for_address: u64,
     pub get_transaction: u64,
     pub get_genesis_hash: u64,
+    pub get_recent_performance_samples: u64,
     /// Accounts that the cache served.
     pub cache_hits: u64,
     /// Accounts that a request fetched, or waited for while another request fetched them.
@@ -84,7 +85,7 @@ pub struct RpcCalls {
 
 impl RpcCalls {
     /// The calls of each RPC method, by the method's JSON-RPC name.
-    pub fn by_method(&self) -> [(&'static str, u64); 10] {
+    pub fn by_method(&self) -> [(&'static str, u64); 11] {
         [
             ("getMultipleAccounts", self.get_multiple_accounts),
             ("simulateTransaction", self.simulate_transaction),
@@ -96,6 +97,7 @@ impl RpcCalls {
             ("getSignaturesForAddress", self.get_signatures_for_address),
             ("getTransaction", self.get_transaction),
             ("getGenesisHash", self.get_genesis_hash),
+            ("getRecentPerformanceSamples", self.get_recent_performance_samples),
         ]
     }
 }
@@ -113,6 +115,7 @@ pub(crate) enum RpcMethod {
     GetSignaturesForAddress,
     GetTransaction,
     GetGenesisHash,
+    GetRecentPerformanceSamples,
 }
 
 /// What the cache did, which costs no call.
@@ -189,6 +192,7 @@ struct Calls {
     get_signatures_for_address: AtomicU64,
     get_transaction: AtomicU64,
     get_genesis_hash: AtomicU64,
+    get_recent_performance_samples: AtomicU64,
     cache_hits: AtomicU64,
     cache_misses: AtomicU64,
     subscription_restarts: AtomicU64,
@@ -210,6 +214,7 @@ impl Calls {
             get_signatures_for_address: read(&self.get_signatures_for_address),
             get_transaction: read(&self.get_transaction),
             get_genesis_hash: read(&self.get_genesis_hash),
+            get_recent_performance_samples: read(&self.get_recent_performance_samples),
             cache_hits: read(&self.cache_hits),
             cache_misses: read(&self.cache_misses),
             subscription_restarts: read(&self.subscription_restarts),
@@ -229,6 +234,7 @@ impl Calls {
             RpcMethod::GetSignaturesForAddress => &self.get_signatures_for_address,
             RpcMethod::GetTransaction => &self.get_transaction,
             RpcMethod::GetGenesisHash => &self.get_genesis_hash,
+            RpcMethod::GetRecentPerformanceSamples => &self.get_recent_performance_samples,
         }
     }
 

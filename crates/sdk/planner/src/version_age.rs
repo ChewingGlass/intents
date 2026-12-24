@@ -4,6 +4,8 @@
 //! registry refuses as too young. `fixtures/registry/version_resolution.rs` holds the cases that
 //! this module and the registry both pass.
 
+use core::num::NonZeroU64;
+
 use intents_engine::{Chain, Recipe};
 use intents_registry_client::{IndexView, VersionEntry};
 use intents_spec::chain::loader::program_data_slot;
@@ -38,6 +40,26 @@ impl VersionAge {
 
     pub fn admits(self, released_slot: u64) -> bool {
         self.slots_left(released_slot) == 0
+    }
+}
+
+/// The cluster's measured time of one slot. Slot times change, so each time that it gives is an
+/// estimate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlotTime {
+    micros_per_slot: NonZeroU64,
+}
+
+impl SlotTime {
+    /// The mean of performance samples that saw `slots` slots in `seconds` seconds.
+    pub fn measured(slots: u64, seconds: u64) -> Option<Self> {
+        let micros = seconds.checked_mul(1_000_000)?.checked_div(slots)?;
+
+        NonZeroU64::new(micros).map(|micros_per_slot| Self { micros_per_slot })
+    }
+
+    pub fn estimated_seconds(self, slots: u64) -> u64 {
+        slots.saturating_mul(self.micros_per_slot.get()) / 1_000_000
     }
 }
 
@@ -290,6 +312,15 @@ mod tests {
         let resolved = resolve_caret(&index, semver((1, 0, 0)), VersionAge { minimum_slots: 50, now_slot: 100 });
 
         assert_eq!(resolved.unwrap().held_back, Some(HeldBack { version: semver((1, 1, 0)), slots_left: 10 }));
+    }
+
+    #[test]
+    fn a_slot_time_is_the_mean_of_its_samples() {
+        let measured = SlotTime::measured(3000, 600).unwrap();
+
+        assert_eq!(measured.estimated_seconds(216_000), 43_200);
+        assert_eq!(SlotTime::measured(0, 600), None);
+        assert_eq!(SlotTime::measured(3000, 0), None);
     }
 
     #[test]

@@ -122,7 +122,9 @@ pub use verifier::{
     passed_steps, render_landed_call, render_review_call, supplied_instructions, verify_transaction, LandedCall,
     LandedCallStep, PassedStep, RenderedCall, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep,
 };
-pub use version_age::{governing_minimum, resolve_caret, HeldBack, Resolved, ScopeRead, Unresolved, VersionAge};
+pub use version_age::{
+    governing_minimum, resolve_caret, HeldBack, Resolved, ScopeRead, SlotTime, Unresolved, VersionAge,
+};
 
 /// The compiled documents of one intent.
 #[derive(Clone, Copy, Debug)]
