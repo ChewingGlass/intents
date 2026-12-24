@@ -1734,7 +1734,7 @@ a multisig can name one scope whose authority is the multisig's vault, so no mem
 limits.
 
 **Account.** `ScopeV1` holds the authority, the lock, the maximum message age, up to four guards,
-the scope that it follows, and the entries. The authority pays the rent of the entries and receives the refund. A scope account
+the scope that it follows, the minimum version age (4.7.7), and the entries. The authority pays the rent of the entries and receives the refund. A scope account
 never closes, because a missing scope would open or strand every account that names it.
 
 | Scope | Address | Authority | Content at creation |
@@ -1770,8 +1770,8 @@ SHA-256, so a stale edit cannot select another entry.
 **Limits.** An `interface:` or `impl:` entry holds up to four limits on the intent's inputs, such as
 `amount <= 1.5 and mint == <mint>`. An `org:` entry holds none.
 
-1. The operator is `<`, `<=`, `>`, `>=` or `==`. An ordered operator applies only to an integer or an
-   amount. A string or bytes input compares by its SHA-256.
+1. The operator is `<`, `<=`, `>`, `>=`, `==` or `in label book` (4.7.7). An ordered operator
+   applies only to an integer or an amount. A string or bytes input compares by its SHA-256.
 2. An ordered limit on an amount requires an `==` limit on its mint in the same entry.
 3. A limit fails when the input has no value at the check, such as a private input or an input that
    a step output fills.
@@ -1814,7 +1814,7 @@ against it, and to cancel it.
 | Lock | Refuses |
 | :-- | :-- |
 | `editable` | Nothing |
-| `narrowOnly` | `scope.widen`, a longer maximum message age, a shorter loosening delay, `scope.removeGuard` and `scope.follow`. It permits `scope.addGuard`. |
+| `narrowOnly` | `scope.widen`, a longer maximum message age, a shorter loosening delay, a lower minimum version age, `scope.removeGuard` and `scope.follow`. It permits `scope.addGuard`. |
 | `frozen` | Every change except `scope.setAuthority` and `scope.cancelChange` |
 
 Under each lock, a new authority waits for the loosening delay. The owner of a frozen scope can thus
@@ -1826,7 +1826,7 @@ unsent texts.
 **Loosening delay.** The scope header holds a loosening delay in hours, which only the scope's
 authority sets with `scope.setLoosenDelay`. A longer delay applies at once. While the delay is above
 zero, a loosening of an editable scope waits: a widening, a longer maximum message age, a removed
-guard, a change of the followed scope, and a shorter delay. A new authority waits under every lock,
+guard, a change of the followed scope, a lower minimum version age, and a shorter delay. A new authority waits under every lock,
 because it could cancel the owner's pending changes. The first run of the change records its digest
 and ready time in the scope's pending account, `["scope_change", scope]`. A second run of the same
 change at or after the ready time applies it, and an earlier run refuses. `scope.cancelChange`
@@ -2005,6 +2005,118 @@ No hardware wallet signs ML-DSA-44, so the ML-DSA-44 signer is software. Its rul
 On devnet, a passkey signs in the wallet's origin. That route is a demo. A mainnet build of the
 wallet refuses it: `SignerOriginOf<"mainnet">` does not accept the wallet's origin as the passkey's
 relying party, so a mainnet build that keeps it fails `tsc`.
+
+#### 4.7.7 Minimum version age and known recipients
+
+A scope can make its wallet wait before it uses a new definition version or a new builder deploy. A
+package manager's minimum release age works the same way. A scope can also limit an address input,
+such as a recipient, to the addresses in the principal's label book. Both are off until the scope's
+authority sets them. This is a Critical change under SDLC §2.
+
+**Fields.**
+
+| Field | Place | Meaning |
+| :-- | :-- | :-- |
+| `released_slot: PodU64` | `VersionEntryV1`, after `tier`. An entry is 25 bytes. | The slot from which the version's age counts |
+| `minimum_version_age_slots: PodU32` | `ScopeHeader`, after `guards`. The header is 376 bytes, and `SCOPE_VERSION` is 3. | The minimum age in slots. Zero is no minimum. |
+| `ScopeOp::InLabelBook` | Limit operator 5 | The input's address is in the principal's own label book |
+
+Three instructions write `released_slot`, each with the current slot:
+
+1. `publish` writes it for the new version. A version that `approve_new_versions` approves is
+   approved in the slot of its publish.
+2. `approve` writes it for the version that it approves. So a version that a stolen approve key
+   approves is young, however old its publish is.
+3. A head move writes it for each version above the old head and at most the new head, of any kind.
+   These are the versions that the move releases. With no old head, every version up to the new head
+   is released.
+
+So `released_slot` is the later of the publish and the release. A version is old enough when its
+`released_slot` is at most the current slot minus the minimum.
+
+**Slots.** Each value that the check compares is a slot: the release slot, and the deploy slot in a
+builder's program data. The Clock sysvar gives the current slot, so the check converts nothing. The
+maximum message age and the loosening delay use seconds, because they compare Unix times that a text
+states or that the registry records. A client converts a wait to slots at 400 ms a slot. Slots take
+about that long or longer today, so the wallet waits about the time that it asked for, or longer.
+
+**Setting it.** A new scope and an own scope start at zero. The scope defaults hold no minimum, so
+each wallet opts in itself. `update_scope` takes `SetMinimumVersionAge(u32)`, the last variant, tag
+9. A higher minimum tightens and applies at once. A lower minimum loosens: it waits for the
+loosening delay, and `narrowOnly` and `frozen` refuse it. Every update enforces its scope, so an
+unenforced scope holds zero, and `execute` and the text checks read the same minimum. The governing
+scope's minimum applies, so a follower uses the minimum of the scope that it follows.
+
+**Checks.** The governing scope of the bundle's principal gives a cutoff: the current slot minus the
+minimum. A zero minimum gives no cutoff, and the registry reads no clock for it.
+
+1. Every step and every nested call checks its two indexes in `check_passed_indexes`, in `execute`,
+   `check_render_v1` and `check_direct_v1`. The implementation version must be released at or before
+   the cutoff, or the step fails with `VersionTooNew`.
+2. The interface version must be the one that the caret range resolves to under the cutoff.
+3. In `execute`, the enforced scope of each other principal of a step checks the step too. The later
+   release slot of the step's two versions must be at or before that scope's cutoff.
+4. A step that calls a builder reads the slot of the builder's last deploy from its program data.
+   The step fails with `BuilderTooNew` when that slot is after the strictest cutoff of the step. A
+   pinned builder's deploy is the pin's slot. The registry is exempt as the builder of its own
+   administration, because its own code runs the check.
+5. No step names a circuit, so no check reads a circuit's release slot.
+
+**Resolution.** `resolve_caret` takes the cutoff. The range holds the live versions of its major
+from its lowest version up to the head. `resolve_caret` picks the newest of them that was released
+at or before the cutoff. When the range holds no such version at all, the step fails with
+`InterfaceNotResolved`. When it holds versions but none is old enough, the step fails with
+`VersionTooNew`. So a wallet keeps working on the older version until the newer one is old enough.
+The choice moves when the newer version becomes old enough. A text made before that slot and sent
+after it then fails with `InterfaceNotResolved`, as a text does after a head move. A stored Squads
+`execute` resolves again when it runs, under the minimum of its own principal.
+
+**The builder's program data.** With a nonzero minimum, a step that calls a builder passes the
+builder's program data account. It is one of the step's `builder_program_data` accounts, as for a
+step with a pin. The registry reads the address of the program data from the builder's program
+account. The program comes from the approved implementation's table. So the step chooses neither
+account. A missing program data account fails with `BuilderDeployment`, and so does a builder that
+the upgradeable loader does not own. With a zero minimum, a step without a pin passes no extra
+account.
+
+**Known recipients.** A limit `<input> in label book` holds when the own label book of the step's
+principal holds the address of the input. That book is `["labels", principal, SHA-256 of ""]`. It
+takes an address input that is not an array, and its value is zero. Only another `in label book`
+limit on the same input tightens it. An `==` limit does not, because it can admit an address that
+the book does not hold.
+
+1. The step names the book in its label hints (`LabelHints.book`). `check_render_v1` and
+   `check_direct_v1` read the hints for the text already, and `execute` reads the book for this
+   limit only.
+2. The registry accepts a labels account that it owns. Its header must name the principal as the
+   owner, and the hash of the empty name. `add_labels` creates a labels account only at the PDA of
+   those seeds, so the check derives no address.
+3. The limit does not hold when the hint is missing, when the book is missing or has another owner,
+   or when the book does not hold the address. The entry then does not match. The step fails with
+   `OutOfScope` unless another entry matches.
+4. Under a followed scope, each follower checks its own book.
+
+**Errors.** `VersionTooNew` (6084) and `BuilderTooNew` (6085) follow `NotNewAccount`.
+
+**Cost.** With a zero minimum and no `in label book` limit, a step costs a few compares more, and no
+extra account. A nonzero minimum costs one Clock read for each scope that holds it. A builder step
+also reads the builder's program data. An `in label book` limit costs a search of the passed
+accounts for the book, its load, and a search of its entries.
+
+**Threats.**
+
+| Threat | Control |
+| :-- | :-- |
+| A stolen update authority publishes a bad version | The version is young from its publish, and from the head move that releases it. A wallet with a minimum does not run it until it is old enough. Meanwhile the approve authority can unapprove it, and the pause authority can pause it. A wallet with no minimum runs it once it is approved, as before. |
+| A stolen approve authority approves an old publish | `approve` writes its own slot as the release slot, so the version is young. A head move writes its slot for each version that it releases. |
+| A stolen owner key lowers the minimum | A lower minimum is a loosening. It waits for the loosening delay, the authority can cancel it, and `narrowOnly` and `frozen` refuse it. |
+| The authority of a followed scope lowers the minimum | Accepted. The delay and the lock of the followed scope apply. A follower trusts that authority (4.7.2). |
+| Clock or slot manipulation | The registry writes each release slot from the Clock sysvar, and reads the current slot from it. No argument or account of a step states a slot. Longer slots make the wait longer. |
+| A fix must ship fast | The pause authority pauses a bad version at once, and the approve authority can unapprove it. The fix waits for the minimum, and the wallet stays on the older version meanwhile. An owner who needs the fix sooner lowers the minimum, which waits for the loosening delay. Accepted. |
+| A builder was upgraded minutes ago | Its deploy slot is young, so a step that calls it fails with `BuilderTooNew` until the deploy is old enough. Builders stay unpinned, and a minimum of zero changes nothing. |
+| A step omits the account that a check needs | The release slots are in the indexes that every step passes. A missing program data account fails with `BuilderDeployment`. A missing book makes the `in label book` limit fail. |
+| A step names another account than the program data or the book | The registry takes the program data's address from the builder's program account, and accepts only the principal's own book, by its owner and its name hash. |
+| A label added in the same transaction as the send | The text checks read the book before any step runs, so a label that the bundle adds does not count there. `execute` alone reads the book at each step, so a label from an earlier step counts there. Only the book's authority adds a label, and that authority signs the bundle. So it gains nothing that a transaction before the send would not give. Accepted. |
 
 ### 4.8 Versions and compatibility
 
@@ -2302,7 +2414,7 @@ refuses until the config exists.
 | `LabelsV1` | `"labels"`, owner, SHA-256 of the name | The kinds, then the entries `LabelV1 { address, kind: u8, label_len, label: [u8; 30] }` (4.5) |
 
 ```rust
-#[repr(C)] pub struct VersionEntryV1 { pub version: SemverV1, pub publish_slot: PodU64, pub approved: PodBool, pub removed: PodBool, pub tier: u8 }
+#[repr(C)] pub struct VersionEntryV1 { pub version: SemverV1, pub publish_slot: PodU64, pub approved: PodBool, pub removed: PodBool, pub tier: u8, pub released_slot: PodU64 }
 
 #[repr(C)]
 pub struct VersionIndexV1 {
@@ -2338,7 +2450,8 @@ pub struct VersionIndexV1 {
    review. This is an accepted authority.
 5. A range resolves to the highest version that is not above the head. A version above the head is
    reachable only by its exact version, so a publisher can test before it moves the head. A range
-   skips a removed version.
+   skips a removed version. Under a minimum version age, a range also skips a version that is too
+   young (4.7.7).
 6. `remove` closes a version account and keeps its entry, and `publish` refuses a version that
    exists. So an id names one document forever. `publish` also refuses an interface version when
    the version below or above it in its major is removed, because no document is left to compare it
