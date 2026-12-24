@@ -313,7 +313,9 @@ fn timing(interface: u8, delay: u32, cooldown: u32) -> TimingRule {
 }
 
 fn refused_by(failed: &Result<Logs, String>, error: GuardError) -> bool {
-    failed.as_ref().is_err_and(|error_text| error_text.contains(&format!("Custom({})", error.code())))
+    let code = format!("{:?}", anchor_lang::prelude::ProgramError::from(error));
+
+    failed.as_ref().is_err_and(|error_text| error_text.contains(&code))
 }
 
 fn refused_with(failed: &Result<Logs, String>, error: &str) -> bool {
@@ -358,11 +360,12 @@ fn a_claim_of_another_scope_or_principal_fails() {
     let head = harness.head(1, &[], 0).unwrap();
 
     for claimed in [
-        GuardClaimHeadV2 { principal: SpecAddress([9; 32]), ..head },
-        GuardClaimHeadV2 { scope: SpecAddress([9; 32]), ..head },
+        (GuardClaimHeadV2 { principal: SpecAddress([9; 32]), ..head }, GuardError::WrongWallet),
+        (GuardClaimHeadV2 { scope: SpecAddress([9; 32]), ..head }, GuardError::WrongScope),
     ] {
+        let (claimed, refusal) = claimed;
         let before = harness.before(&claimed, &[step(1, 1)], &[]);
-        assert!(refused_with(&harness.send(&[before]), "InvalidArgument"));
+        assert!(refused_by(&harness.send(&[before]), refusal));
     }
 }
 
@@ -373,14 +376,14 @@ fn an_account_of_another_scope_or_wallet_is_refused() {
     let before = harness.before(&head, &[step(1, 1)], &[]);
     let after = harness.after(&head, &[]);
 
-    for field in [1, 4] {
+    for (field, refusal) in [(1, GuardError::WrongScope), (4, GuardError::WrongWallet)] {
         let mut wrong_before = before.clone();
         wrong_before.accounts[field].pubkey = Address::new_unique();
-        assert!(refused_with(&harness.send(&[wrong_before]), "InvalidArgument"));
+        assert!(refused_by(&harness.send(&[wrong_before]), refusal));
 
         let mut wrong_after = after.clone();
         wrong_after.accounts[field].pubkey = Address::new_unique();
-        assert!(refused_with(&harness.send(&[before.clone(), wrong_after]), "InvalidArgument"));
+        assert!(refused_by(&harness.send(&[before.clone(), wrong_after]), refusal));
     }
 
     harness.send(&[before, after]).unwrap();
@@ -393,7 +396,7 @@ fn an_account_of_another_scope_or_wallet_is_refused() {
     ];
     let data = [scope_guard::SCHEDULE.as_slice(), &[1; 32], &60_u32.to_le_bytes()].concat();
     let schedule = Instruction { program_id: scope_guard::ID, accounts, data };
-    assert!(refused_with(&harness.send(&[schedule]), "InvalidArgument"));
+    assert!(refused_by(&harness.send(&[schedule]), GuardError::WrongScope));
 }
 
 #[test]
@@ -401,7 +404,7 @@ fn the_after_hook_needs_an_open_before_hook() {
     let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
     let after = harness.after(&harness.head(1, &[], 0).unwrap(), &[]);
 
-    assert!(refused_with(&harness.send(&[after]), "UninitializedAccount"));
+    assert!(refused_by(&harness.send(&[after]), GuardError::NoCallOpen));
 }
 
 #[test]
@@ -411,9 +414,9 @@ fn the_after_hook_needs_the_tracked_set_and_the_step_count_of_the_before_hook() 
     let before = harness.before(&harness.head(1, &tracked, 0).unwrap(), &[step(1, 1)], &tracked);
 
     let untracked = harness.after(&harness.head(1, &[], 0).unwrap(), &[]);
-    assert!(refused_with(&harness.send(&[before.clone(), untracked]), "InvalidAccountData"));
+    assert!(refused_by(&harness.send(&[before.clone(), untracked]), GuardError::CallDiffers));
     let recounted = harness.after(&harness.head(2, &tracked, 0).unwrap(), &tracked);
-    assert!(refused_with(&harness.send(&[before, recounted]), "InvalidAccountData"));
+    assert!(refused_by(&harness.send(&[before, recounted]), GuardError::CallDiffers));
 }
 
 #[test]
@@ -423,9 +426,9 @@ fn the_tracked_accounts_must_match_the_claimed_hash_and_counts() {
     let head = harness.head(1, &tracked, 0).unwrap();
 
     let swapped = harness.before(&head, &[step(1, 1)], &[Address::new_unique()]);
-    assert!(refused_with(&harness.send(&[swapped]), "InvalidArgument"));
+    assert!(refused_by(&harness.send(&[swapped]), GuardError::WrongTrackedAccounts));
     let tailed = harness.before(&GuardClaimHeadV2 { tail_count: 1, ..head }, &[step(1, 1)], &tracked);
-    assert!(refused_with(&harness.send(&[tailed]), "InvalidArgument"));
+    assert!(refused_by(&harness.send(&[tailed]), GuardError::WrongTrackedAccounts));
 }
 
 #[test]
@@ -619,7 +622,7 @@ fn only_the_scope_authority_cancels_a_schedule_and_a_cancelled_schedule_cannot_r
     harness.advance_seconds(10);
 
     let principal = harness.principal.pubkey();
-    assert!(refused_with(&harness.cancel(principal, [1; 32]), "MissingRequiredSignature"));
+    assert!(refused_by(&harness.cancel(principal, [1; 32]), GuardError::NotScopeAuthority));
     harness.cancel(harness.authority.pubkey(), [1; 32]).unwrap();
     assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
 }
@@ -637,9 +640,9 @@ fn a_malformed_scope_is_refused() {
     for malformed in [unknown_version, trailing] {
         harness.svm.set_account(harness.scope, malformed).unwrap();
 
-        assert!(refused_with(&harness.configure(&[], &[]), "InvalidAccountData"));
-        assert!(refused_with(&harness.register(), "InvalidAccountData"));
-        assert!(refused_with(&harness.cancel(harness.authority.pubkey(), [1; 32]), "InvalidAccountData"));
+        assert!(refused_by(&harness.configure(&[], &[]), GuardError::BadScope));
+        assert!(refused_by(&harness.register(), GuardError::BadScope));
+        assert!(refused_by(&harness.cancel(harness.authority.pubkey(), [1; 32]), GuardError::BadScope));
     }
 }
 
@@ -650,7 +653,7 @@ fn an_expired_schedule_frees_its_slot_for_a_ninth_digest() {
         harness.schedule([digest; 32], 5).unwrap();
     }
 
-    assert!(refused_with(&harness.schedule([9; 32], 5), "AccountDataTooSmall"));
+    assert!(refused_by(&harness.schedule([9; 32], 5), GuardError::ScheduleFull));
     harness.advance_seconds(5);
     harness.schedule([9; 32], 5).unwrap();
 }

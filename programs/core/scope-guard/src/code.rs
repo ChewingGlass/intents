@@ -28,6 +28,23 @@ wire_code! {
     }
 }
 
+wire_code! {
+    /// Whether an `execute` call is open on a counter: between its two hooks.
+    #[derive(CheckedBitPattern, NoUninit)]
+    pub enum CallPhase {
+        Idle = 0,
+        InCall = 1,
+    }
+}
+
+wire_code! {
+    #[derive(CheckedBitPattern, NoUninit)]
+    pub enum DebtSlot {
+        Free = 0,
+        Held = 1,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use bytemuck::Zeroable;
@@ -40,6 +57,8 @@ mod tests {
         assert_eq!([MintMode::Amount.code(), MintMode::Percent.code()], [1, 2]);
         assert_eq!([TokenKind::Spl.code(), TokenKind::Token2022.code()], [1, 2]);
         assert_eq!(CloseAuthority::Wallet.code(), 1);
+        assert_eq!([CallPhase::Idle.code(), CallPhase::InCall.code()], [0, 1]);
+        assert_eq!([DebtSlot::Free.code(), DebtSlot::Held.code()], [0, 1]);
     }
 
     #[test]

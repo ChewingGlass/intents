@@ -3,9 +3,10 @@ use bytemuck::Zeroable;
 use intents_accounts::ProgramHasher;
 use intents_spec::registry::guard_hook::GuardStepV2;
 use intents_spec::registry::scope_rule;
-use intents_spec::wire::{DocumentIdV1, PodU64};
+use intents_spec::wire::{Checked, DocumentIdV1, PodU64};
 use intents_spec::Address as SpecAddress;
 
+use crate::code::DebtSlot;
 use crate::error::GuardError;
 use crate::holdings::Losses;
 use crate::state::{ConfigV1, CounterV1, Debt, MintRule, Scheduled, Stamp};
@@ -71,7 +72,7 @@ pub fn charge(config: &ConfigV1, debts: &mut [Debt], losses: &Losses, now: u64) 
 
         let rule = config.mint_rule(&loss.mint)?.ok_or(GuardError::SpendLimit)?;
         let debt = debt_slot(debts, config, loss.mint)?;
-        let consumed = match debt.present == 1 && debt.mint == loss.mint {
+        let consumed = match debt.holds(&loss.mint) {
             true => remaining_debt_ceil(debt, rule, now)?,
             false => 0,
         };
@@ -84,7 +85,7 @@ pub fn charge(config: &ConfigV1, debts: &mut [Debt], losses: &Losses, now: u64) 
             mint: loss.mint,
             at: PodU64::new(now),
             amount: PodU64::new(u64::try_from(next).map_err(|_| ProgramError::ArithmeticOverflow)?),
-            present: 1,
+            slot: Checked::new(DebtSlot::Held),
             reserved: [0; 7],
         };
     }
@@ -93,11 +94,11 @@ pub fn charge(config: &ConfigV1, debts: &mut [Debt], losses: &Losses, now: u64) 
 }
 
 fn debt_slot<'a>(debts: &'a mut [Debt], config: &ConfigV1, mint: SpecAddress) -> Result<&'a mut Debt> {
-    let live = debts.iter().position(|debt| debt.present == 1 && debt.mint == mint);
+    let live = debts.iter().position(|debt| debt.holds(&mint));
     let free = || {
-        debts
-            .iter()
-            .position(|debt| debt.present == 0 || config.mint_rule(&debt.mint).is_ok_and(|found| found.is_none()))
+        debts.iter().position(|debt| {
+            debt.slot.get() == Ok(DebtSlot::Free) || config.mint_rule(&debt.mint).is_ok_and(|found| found.is_none())
+        })
     };
     let index = live.or_else(free).ok_or(GuardError::SpendLimit)?;
 

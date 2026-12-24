@@ -14,12 +14,28 @@ const fn program(text: &'static str) -> Address {
 pub const SCOPE_GUARD: Address = program("3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm");
 pub const SQUADS_BUILDER: Address = program("Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr");
 
-/// `GuardError` numbers its variants from 1.
+/// Anchor numbers `GuardError` in order from 1.
 const FIRST_GUARD_CODE: u32 = 1;
-const GUARD_ERRORS: [ErrorText; 3] = [
+const GUARD_ERRORS: [ErrorText; 19] = [
     text("Delay", "this action needs a schedule, and its waiting period must end first"),
     text("Cooldown", "this action needs a free cooldown slot, and its earlier cooldown must end first"),
     text("SpendLimit", "the transaction spends more than the limit of a token, or a token that has no limit"),
+    text("NotScopeAuthority", "only the scope authority can make this change"),
+    text("WrongScope", "an account belongs to another scope"),
+    text("WrongWallet", "an account belongs to another wallet"),
+    text("WrongTrackedAccounts", "the tracked accounts are not the accounts that the plan names"),
+    text("WrongVersion", "the guard's config or counter is from another version of the guard"),
+    text("BadConfig", "the guard config is not valid"),
+    text("BadScope", "the scope account is not valid"),
+    text("CallOpen", "an earlier guarded call is still open"),
+    text("NoCallOpen", "no guarded call is open"),
+    text("CallDiffers", "the guarded call changed between its two checks"),
+    text("ScopeLocked", "the scope's lock refuses this guard config"),
+    text("BadSchedule", "the schedule needs a digest and a window of one second to 30 days"),
+    text("AlreadyScheduled", "this action is already scheduled"),
+    text("ScheduleFull", "the guard holds no free schedule slot"),
+    text("NotScheduled", "this action has no schedule"),
+    text("BadHolding", "the guard cannot read a tracked account"),
 ];
 
 /// Anchor's first custom error code.
@@ -65,9 +81,7 @@ mod tests {
         let source = include_str!("../../../programs/core/scope-guard/src/error.rs");
 
         assert_eq!(names(&GUARD_ERRORS), variants(source, "GuardError"));
-        for (code, error) in (FIRST_GUARD_CODE..).zip(&GUARD_ERRORS) {
-            assert!(source.contains(&format!("Self::{} => {code},", error.name)), "{}", error.name);
-        }
+        assert!(source.contains(&format!("#[error_code(offset = {FIRST_GUARD_CODE})]")));
     }
 
     /// Anchor numbers `ReviewError` in order, so its names pin the codes.

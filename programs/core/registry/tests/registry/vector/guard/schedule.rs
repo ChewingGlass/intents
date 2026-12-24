@@ -91,7 +91,7 @@ fn an_expired_schedule_cannot_run_and_the_same_digest_schedules_again() {
     let digest = delayed_send_digest(&mut guarded, DELAY).unwrap();
     schedule_for(&mut guarded, digest).unwrap();
     let live = schedule_for(&mut guarded, digest).unwrap_err();
-    assert!(live.error.contains("AccountAlreadyInitialized"), "{live}");
+    assert!(live.is(scope_guard::GuardError::AlreadyScheduled), "{live}");
 
     guarded.advance_seconds(i64::from(WINDOW));
     let expired = guarded.send_sol(SOL, None).unwrap_err();
@@ -110,7 +110,7 @@ fn an_expired_schedule_frees_its_slot_for_a_ninth_digest() {
         schedule_for(&mut guarded, digest_of(seed)).unwrap();
     });
     let full = schedule_for(&mut guarded, digest).unwrap_err();
-    assert!(full.error.contains("AccountDataTooSmall"), "{full}");
+    assert!(full.is(scope_guard::GuardError::ScheduleFull), "{full}");
 
     guarded.advance_seconds(i64::from(WINDOW));
     schedule_for(&mut guarded, digest).unwrap();
@@ -130,7 +130,7 @@ fn a_cancelled_schedule_cannot_run_the_delayed_interface() {
     let refused = guarded.send_sol(SOL, None).unwrap_err();
     assert!(refused.is(scope_guard::GuardError::Delay), "{refused}");
     let missing = cancel(&mut guarded, &admin, digest).unwrap_err();
-    assert!(missing.error.contains("InvalidArgument"), "{missing}");
+    assert!(missing.is(scope_guard::GuardError::NotScheduled), "{missing}");
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn only_the_scope_authority_cancels_a_schedule() {
     let other = Keypair::new_from_array([0x61; 32]);
     guarded.setup.svm.airdrop(&other.pubkey(), SOL).unwrap();
     let refused = cancel(&mut guarded, &other, digest).unwrap_err();
-    assert!(refused.error.contains("MissingRequiredSignature"), "{refused}");
+    assert!(refused.is(scope_guard::GuardError::NotScopeAuthority), "{refused}");
 
     guarded.advance_seconds(i64::from(DELAY));
     guarded.send_sol(SOL, None).unwrap();

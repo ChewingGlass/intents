@@ -2,22 +2,23 @@ use anchor_lang::prelude::*;
 use intents_spec::registry::scope::{GuardTarget, ScopeLock, GUARD_CONFIG_SEED};
 use intents_spec::Address as SpecAddress;
 
-use crate::state::{address, ConfigV1, RegistryScope};
+use crate::error::GuardError;
+use crate::state::{address, Config, ConfigV1, RegistryScope};
 
 /// The scope authority creates or replaces the guard's config of the scope.
 #[derive(Accounts)]
 pub struct Configure {
-    #[account(mut, address = scope.authority() @ ProgramError::MissingRequiredSignature)]
+    #[account(mut, address = scope.authority() @ GuardError::NotScopeAuthority)]
     pub authority: Signer,
     pub scope: RegistryScope,
     #[account(init_if_needed, payer = authority, seeds = [GUARD_CONFIG_SEED, scope.address().as_ref()], bump)]
-    pub config: Account<ConfigV1>,
+    pub config: Config,
     pub system_program: Program<System>,
 }
 
 impl Configure {
     fn require_scope(&self, next: &ConfigV1) -> Result<()> {
-        require!(next.scope == address(self.scope.account()), ProgramError::InvalidArgument);
+        require!(next.scope == address(self.scope.account()), GuardError::WrongScope);
 
         Ok(())
     }
@@ -27,25 +28,22 @@ impl Configure {
 #[access_control(next.validate(), ctx.accounts.require_scope(next))]
 pub fn configure(ctx: &mut Context<Configure>, next: &ConfigV1) -> Result<()> {
     let header = &ctx.accounts.scope;
-    let guards = header.guards().map_err(|_| ProgramError::InvalidAccountData)?;
+    let guards = header.guards().map_err(|_| GuardError::BadScope)?;
     let guard = guards.iter().find(|target| target.program == SpecAddress(crate::ID.to_bytes())).copied();
     let config = &mut ctx.accounts.config;
     let in_force = guard.is_some_and(|target| target.config == address(config.account()));
-    let lock = effective_lock(
-        header.lock().map_err(|_| ProgramError::InvalidAccountData)?,
-        header.loosen_delay_hours.get(),
-        in_force,
-    );
-    require!(lock != ScopeLock::Frozen, ProgramError::Immutable);
+    let lock =
+        effective_lock(header.lock().map_err(|_| GuardError::BadScope)?, header.loosen_delay_hours.get(), in_force);
+    require!(lock != ScopeLock::Frozen, GuardError::ScopeLocked);
 
     // `init_if_needed` leaves a new config zeroed, and a stored config always has a version.
     if config.version == 0 {
-        require!(may_create_config(lock, guard, &address(config.account())), ProgramError::Immutable);
+        require!(may_create_config(lock, guard, &address(config.account())), GuardError::ScopeLocked);
     } else {
-        require!(lock == ScopeLock::Editable || next.no_wider_than(config)?, ProgramError::Immutable);
+        require!(lock == ScopeLock::Editable || next.no_wider_than(config)?, GuardError::ScopeLocked);
     }
 
-    **config = *next;
+    ***config = *next;
 
     Ok(())
 }

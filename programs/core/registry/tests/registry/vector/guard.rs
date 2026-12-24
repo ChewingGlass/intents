@@ -162,7 +162,7 @@ fn a_loosening_delay_lets_the_guard_config_only_narrow() {
     guarded.scope.change(&mut guarded.setup, delay, &guarded.scope.admin).unwrap();
 
     let wider = guarded.configure(&[cap(Address::default(), 2 * SOL)], &[]).unwrap_err();
-    assert!(wider.error.contains("Immutable"), "{wider}");
+    assert!(wider.is(scope_guard::GuardError::ScopeLocked), "{wider}");
     guarded.configure(&[cap(Address::default(), 500_000_000)], &[]).unwrap();
 }
 

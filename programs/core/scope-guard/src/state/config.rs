@@ -6,8 +6,9 @@ use bytemuck::{Pod, Zeroable};
 use intents_spec::wire::{Checked, PodU32, PodU64};
 use intents_spec::Address as SpecAddress;
 
-use super::{MAX_MINTS, MAX_TIMINGS, VERSION};
+use super::{Versioned, MAX_MINTS, MAX_TIMINGS, VERSION};
 use crate::code::MintMode;
+use crate::error::GuardError;
 
 pub const CONFIG_TAG: &[u8; 8] = b"GrdCfgV1";
 
@@ -34,7 +35,7 @@ impl MintRule {
 
     pub fn maximum(&self, before: u128) -> Result<u128> {
         let limit = u128::from(self.limit.get());
-        match self.mode.get().map_err(|_| ProgramError::InvalidAccountData)? {
+        match self.mode.get().map_err(|_| GuardError::BadConfig)? {
             MintMode::Amount => Ok(limit),
             MintMode::Percent => before
                 .checked_mul(limit)
@@ -85,23 +86,18 @@ impl ConfigV1 {
     }
 
     pub fn parse(bytes: &[u8]) -> Result<&Self> {
-        let config: &Self = bytemuck::try_from_bytes(bytes).map_err(|_| ProgramError::InvalidAccountData)?;
-        require!(config.is_valid(), ProgramError::InvalidAccountData);
+        let config: &Self = bytemuck::try_from_bytes(bytes).map_err(|_| GuardError::BadConfig)?;
+        require!(config.is_valid(), GuardError::BadConfig);
 
         Ok(config)
     }
 
-    /// Whether this version wrote the config.
-    pub fn is_valid(&self) -> bool {
-        self.version == VERSION && self.reserved == [0; 5]
-    }
-
     pub fn mints(&self) -> Result<&[MintRule]> {
-        self.mints.get(..usize::from(self.mint_count)).ok_or(ProgramError::InvalidAccountData)
+        self.mints.get(..usize::from(self.mint_count)).ok_or(GuardError::BadConfig.into())
     }
 
     pub fn timings(&self) -> Result<&[TimingRule]> {
-        self.timings.get(..usize::from(self.timing_count)).ok_or(ProgramError::InvalidAccountData)
+        self.timings.get(..usize::from(self.timing_count)).ok_or(GuardError::BadConfig.into())
     }
 
     pub fn timing(&self, key: &[u8; 32]) -> Result<Option<&TimingRule>> {
@@ -113,22 +109,21 @@ impl ConfigV1 {
     }
 
     pub fn validate(&self) -> Result<()> {
-        let (mints, vacant) =
-            self.mints.split_at_checked(usize::from(self.mint_count)).ok_or(ProgramError::InvalidAccountData)?;
+        let (mints, vacant) = self.mints.split_at_checked(usize::from(self.mint_count)).ok_or(GuardError::BadConfig)?;
         require!(
             vacant.iter().all(|rule| *rule == MintRule::zeroed())
                 && mints.iter().all(MintRule::validates)
                 && mints.windows(2).all(|pair| matches!(pair, [left, right] if left.mint.0 < right.mint.0)),
-            ProgramError::InvalidAccountData
+            GuardError::BadConfig
         );
 
         let (timings, vacant) =
-            self.timings.split_at_checked(usize::from(self.timing_count)).ok_or(ProgramError::InvalidAccountData)?;
+            self.timings.split_at_checked(usize::from(self.timing_count)).ok_or(GuardError::BadConfig)?;
         require!(
             vacant.iter().all(|rule| *rule == TimingRule::zeroed())
                 && timings.iter().all(|rule| rule.interface != [0; 32])
                 && timings.windows(2).all(|pair| matches!(pair, [left, right] if left.interface < right.interface)),
-            ProgramError::InvalidAccountData
+            GuardError::BadConfig
         );
 
         Ok(())
@@ -141,6 +136,12 @@ impl ConfigV1 {
             .iter()
             .all(|new| old.mint_rule(&new.mint).is_ok_and(|prior| prior.is_some_and(|prior| new.no_wider_than(prior))))
             && old.timings()?.iter().all(|prior| timing.iter().any(|new| new.no_wider_than(prior))))
+    }
+}
+
+impl Versioned for ConfigV1 {
+    fn is_valid(&self) -> bool {
+        self.version == VERSION && self.reserved == [0; 5]
     }
 }
 

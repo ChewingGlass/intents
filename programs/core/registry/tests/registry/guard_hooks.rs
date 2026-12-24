@@ -156,7 +156,7 @@ impl Guarded {
 }
 
 pub fn refused_by(failed: &crate::svm::Failure, error: GuardError) -> bool {
-    failed.custom_code() == Some(error.code())
+    matches!(anchor_lang::prelude::ProgramError::from(error), anchor_lang::prelude::ProgramError::Custom(code) if failed.custom_code() == Some(code))
 }
 
 #[test]
@@ -168,7 +168,7 @@ fn execute_runs_each_guard_before_and_after_the_steps() {
 
     let counter = guarded.counter();
     let slot = guarded.setup.svm.get_sysvar::<solana_clock::Clock>().slot;
-    assert_eq!((counter.active, counter.step_count, counter.slot.get()), (0, 1, slot));
+    assert_eq!((counter.phase(), counter.step_count, counter.slot.get()), (Ok(scope_guard::CallPhase::Idle), 1, slot));
     assert_eq!(lamports(&guarded.setup.svm, &guarded.setup.to.pubkey()), AMOUNT);
 }
 

@@ -20,7 +20,7 @@ pub mod instructions;
 pub mod state;
 
 pub use breaker::interface_key;
-pub use code::{CloseAuthority, MintMode, TokenKind};
+pub use code::{CallPhase, CloseAuthority, MintMode, TokenKind};
 pub use error::GuardError;
 use instructions::*;
 use state::ConfigV1;

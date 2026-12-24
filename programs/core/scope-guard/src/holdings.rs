@@ -9,6 +9,7 @@ use intents_spec::Address as SpecAddress;
 use vector_signer::VectorAccount;
 
 use crate::code::{CloseAuthority, TokenKind};
+use crate::error::GuardError;
 use crate::state::{address, Holding};
 
 pub const SOL: SpecAddress = SpecAddress([0; 32]);
@@ -19,7 +20,7 @@ fn system_wallet(vector: &AccountView, data: &[u8]) -> Result<Address> {
     let header = VectorAccount::load(data)?;
     let seeds = [vector.address().as_ref(), core::slice::from_ref(&header.system_bump)];
 
-    Address::create_program_address(&seeds, &VECTOR).map_err(|_| ProgramError::InvalidAccountData)
+    Address::create_program_address(&seeds, &VECTOR).map_err(|_| GuardError::BadHolding.into())
 }
 
 pub struct HoldingReader;
@@ -54,9 +55,9 @@ impl HoldingReader {
             // A Token-2022 mint or multisig can hold the wallet's tokens, so the guard refuses it. An
             // account of a kind that the guard does not know counts only its lamports, and only when
             // no other key can move them.
-            require!(owner != TOKEN_2022_PROGRAM, ProgramError::InvalidAccountData);
+            require!(owner != TOKEN_2022_PROGRAM, GuardError::BadHolding);
             let account = GuardedAccount { address: key, owner, lamports, data: &data };
-            let controller = sol_controller(&account, &[]).map_err(|_| ProgramError::InvalidAccountData)?;
+            let controller = sol_controller(&account, &[]).map_err(|_| GuardError::BadHolding)?;
 
             return Ok(lamports_holding(if controller == Some(*wallet) { lamports } else { 0 }));
         };
@@ -73,12 +74,12 @@ fn lamports_holding(lamports: u64) -> Holding {
 /// lamports, so only an account that `wallet` owns holds any of them. Its lamports count when no
 /// other key can close it. Its delegate moves at most the allowance, which counts as spent.
 fn with_tokens(lamports: u64, token: &TokenAccount<'_>, wallet: &SpecAddress) -> Result<Holding> {
-    let identity = token.identity().ok_or(ProgramError::InvalidAccountData)?;
+    let identity = token.identity().ok_or(GuardError::BadHolding)?;
     if identity.authority != *wallet {
         return Ok(lamports_holding(0));
     }
 
-    let close = token.close_authority().ok_or(ProgramError::InvalidAccountData)?;
+    let close = token.close_authority().ok_or(GuardError::BadHolding)?;
     let closes = match close.unwrap_or(*wallet) == *wallet {
         true => CloseAuthority::Wallet,
         false => CloseAuthority::Other,
@@ -88,7 +89,7 @@ fn with_tokens(lamports: u64, token: &TokenAccount<'_>, wallet: &SpecAddress) ->
         TokenProgram::Spl => TokenKind::Spl,
         TokenProgram::Token2022 => TokenKind::Token2022,
     };
-    let delegation = token.delegation().ok_or(ProgramError::InvalidAccountData)?;
+    let delegation = token.delegation().ok_or(GuardError::BadHolding)?;
     let (delegate, allowance) = match delegation {
         DelegationState::None => (SOL, 0),
         DelegationState::Some(delegation) => (delegation.delegate, delegation.allowance),
@@ -97,7 +98,7 @@ fn with_tokens(lamports: u64, token: &TokenAccount<'_>, wallet: &SpecAddress) ->
     // The lamports of an account that the wallet can close already hold its wrapped SOL.
     let tokens = match wrapped && closes == CloseAuthority::Wallet {
         true => 0,
-        false => token.balance().ok_or(ProgramError::InvalidAccountData)?,
+        false => token.balance().ok_or(GuardError::BadHolding)?,
     };
 
     Ok(Holding {
@@ -147,12 +148,12 @@ impl Losses {
 
     fn of(&mut self, mint: SpecAddress) -> Result<&mut Loss> {
         if let Some(index) = self.0.iter().position(|loss| loss.mint == mint) {
-            return self.0.get_mut(index).ok_or(ProgramError::InvalidAccountData);
+            return self.0.get_mut(index).ok_or(GuardError::BadHolding.into());
         }
 
         self.0.push(Loss::of(mint));
 
-        self.0.last_mut().ok_or(ProgramError::InvalidAccountData)
+        self.0.last_mut().ok_or(GuardError::BadHolding.into())
     }
 
     pub fn track(&mut self, before: &Holding, after: &Holding) -> Result<()> {
@@ -190,7 +191,7 @@ impl Losses {
 }
 
 fn decode<E: CheckedBitPattern + NoUninit>(code: Checked<E, 1>) -> Result<E> {
-    code.get().map_err(|_| ProgramError::InvalidAccountData)
+    code.get().map_err(|_| GuardError::BadHolding.into())
 }
 
 fn add(total: u128, amount: u64) -> Result<u128> {
