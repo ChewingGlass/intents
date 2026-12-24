@@ -228,10 +228,10 @@ impl VectorTransaction {
             .map(|(intent, step)| {
                 let payer = rent_payer.as_deref().filter(|_| step.rent_cap > 0);
 
-                StepText { part: &intent.text, rent: payer.map(|payer| RentLine { lamports: step.rent_cap, payer }) }
+                StepText { part: &intent.part, rent: payer.map(|payer| RentLine { lamports: step.rent_cap, payer }) }
             })
             .collect::<Vec<_>>();
-        let registry = build.registry_text(&steps, call.args.expires_at, plan.transaction.fee_payer, system)?;
+        let registry = build.registry_text(&steps, call.args.expires_at, plan.transaction.fee_payer)?;
 
         let execute = with_labels(planned, &call, labels.as_ref())?;
         let tail = tail(&execute.accounts, &[], &plan.intents, labels.as_ref());
@@ -267,12 +267,8 @@ impl VectorTransaction {
         let calls: Vec<Instruction> = built.iter().cloned().chain(fee).collect();
 
         let labels = bundle_labels(plan.intents.iter().filter_map(|intent| intent.labels.as_ref()));
-        let registry = build.registry_text(
-            &[StepText { part: &intent.text, rent: None }],
-            call.args.expires_at,
-            fee_payer,
-            authority,
-        )?;
+        let registry =
+            build.registry_text(&[StepText { part: &intent.part, rent: None }], call.args.expires_at, fee_payer)?;
         let called = calls
             .iter()
             .flat_map(|call| core::iter::once(call.program).chain(call.accounts.iter().map(|meta| meta.address)));
@@ -401,13 +397,7 @@ impl<'b> Build<'b> {
     }
 
     /// The registry part of the text: each step's part and rent line, the relay line and the window.
-    fn registry_text(
-        &self,
-        steps: &[StepText<'_>],
-        expires_at: u64,
-        fee_payer: Address,
-        authority: Address,
-    ) -> Result<String, CallError> {
+    fn registry_text(&self, steps: &[StepText<'_>], expires_at: u64, fee_payer: Address) -> Result<String, CallError> {
         let terms = self.terms;
         let window = MessageWindow::new(
             StatedTimes { issued_at: UnixSeconds(terms.issued_at), expires_at: UnixSeconds(expires_at) },
@@ -417,7 +407,7 @@ impl<'b> Build<'b> {
         .map_err(|_| "the validity window is outside the wallet's message lifetime")?;
         let relay = terms.relay_fee.map(|fee| RelayLine { lamports: fee.get(), recipient: &fee_payer });
 
-        bundle_text(&authority, steps, relay, &window.text()).map_err(|error| crate::text(error).into())
+        bundle_text(steps, relay, &window.text()).map_err(|error| crate::text(error).into())
     }
 
     /// The signature buffer that `Verify` names after its nonce slot, if the terms use one.

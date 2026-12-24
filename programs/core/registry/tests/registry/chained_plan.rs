@@ -11,7 +11,7 @@ use intents_planner::{
     render_landed_call, AccountMap, AccountMeta, Instruction, LandedCall, LandedCallStep, Plan, PlanRequest,
 };
 use intents_program_testing::{fetch, prepare_request, Documents};
-use intents_render::{bundle_text, StepText};
+use intents_render::{bundle_text, MessagePart, StepText};
 use intents_spec::registry::checks::BundleForm;
 use intents_spec::{AccountRole, Index, Intent, MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
 use solana_clock::Clock;
@@ -91,7 +91,7 @@ fn execute_with_message_accounts(plan: &Plan) -> Instruction {
 }
 
 /// The parts of the text that a reader of the landed `execute` renders from its bytes.
-fn landed_parts(wallets: &Wallets, execute: &Instruction) -> Vec<String> {
+fn landed_parts(wallets: &Wallets, execute: &Instruction) -> Vec<MessagePart> {
     let addresses: Vec<_> = execute.accounts.iter().map(|meta| meta.address).collect();
     let calls = LandedCall::parse(&execute.data, &addresses).unwrap();
     let mut chain = AccountMap::default();
@@ -100,7 +100,7 @@ fn landed_parts(wallets: &Wallets, execute: &Instruction) -> Vec<String> {
         .iter()
         .map(|call| loop {
             match render_landed_call(&call.without_rent(), &chain, &[]).unwrap() {
-                LandedCallStep::Done(rendered) => break rendered.text,
+                LandedCallStep::Done(rendered) => break rendered.part,
                 LandedCallStep::Fetch(missing) => {
                     let fetched = missing.iter().map(|address| fetch(&wallets.svm, address)).collect();
                     chain.insert_fetched(&missing, fetched);
@@ -141,14 +141,15 @@ fn a_chain_goes_from_json_to_bytes_to_text_without_its_estimate() {
 
     let amount = received.to_string();
     let digits = amount.trim_end_matches('0');
-    let printed = [&plan.message, &stake.text, &stake.display].into_iter().chain(&stake.guarantees);
+    let stake_text = stake.part.text();
+    let printed = [&plan.message, &stake_text, &stake.display].into_iter().chain(&stake.guarantees);
     for text in printed {
         let text_digits: String = text.chars().filter(|character| character.is_ascii_digit()).collect();
         assert!(!text_digits.contains(digits), "{text}");
     }
-    assert!(stake.text.contains("{step 1 received}"), "{}", stake.text);
+    assert!(stake_text.contains("{step 1 received}"), "{stake_text}");
 
-    let parts = [swap, stake].map(|intent| intent.text.clone());
+    let parts = [swap, stake].map(|intent| intent.part.clone());
     assert_eq!(landed_parts(&wallets, &execute), parts);
     let steps = parts.each_ref().map(|part| StepText { part, rent: None });
     let now = now(&wallets);
@@ -159,7 +160,7 @@ fn a_chain_goes_from_json_to_bytes_to_text_without_its_estimate() {
     )
     .unwrap();
     let owner = wallets.owner.pubkey();
-    let text = bundle_text(&spec_address(&owner), &steps, None, &window.text()).unwrap();
+    let text = bundle_text(&steps, None, &window.text()).unwrap();
     let calls = [&execute].into_iter();
     check_calls(&mut wallets.svm, &wallets.fee_payer, &owner, calls, BundleForm::Steps, &text).unwrap();
 

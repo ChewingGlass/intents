@@ -61,7 +61,7 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
 
     let relay = calls.relay.as_ref().map(|relay| RelayLine { lamports: relay.lamports, recipient: &relay.recipient });
 
-    text::compare(&principal, &[rendered], relay, window, args.text)
+    text::compare(&[rendered], relay, window, args.text)
 }
 
 fn find(passed: &[AccountView], address: &SpecAddress) -> Option<AccountView> {

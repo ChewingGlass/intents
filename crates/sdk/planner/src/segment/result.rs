@@ -92,7 +92,7 @@ impl<'a> SegmentPlanner<'a> {
             intent: PlannedIntent {
                 intent: self.documents.intent.to_vec(),
                 chained: self.chained.clone(),
-                text: checking.message.text(),
+                part: checking.message,
                 message_accounts: checking.message_accounts,
                 input_accounts: crate::input_accounts::input_accounts(&self.recipe)?,
                 display: checking.display,

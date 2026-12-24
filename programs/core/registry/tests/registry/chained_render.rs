@@ -91,8 +91,9 @@ fn check_render_accepts_a_chained_input_that_names_its_source() {
     let steps = format!(
         "{}
 chewing.glass/system.token.transfer@1.0.3
-  2. transfer {{step 1 received}} SOL to {}",
+  2. > transfer {{step 1 received}} SOL from {} to {}",
         flow.source_text("0.01"),
+        flow.rendered.setup.from.pubkey(),
         flow.rendered.setup.to.pubkey(),
     );
     let text = flow.text(&steps);

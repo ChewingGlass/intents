@@ -14,7 +14,7 @@ use intents_planner::{
     render_review_call, AccountMap, LandedCall, LandedCallStep, Transaction,
 };
 use intents_registry_client::labels_address;
-use intents_render::{bundle_text, printed_text, RelayLine, RentLine, StepText};
+use intents_render::{bundle_text, printed_text, MessagePart, RelayLine, RentLine, StepText};
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::{registry::scope::Scope, Address, Now, StatedTimes, UnixSeconds, REGISTRY_PROGRAM};
 use intents_vector_text::{vector_message_suffix, MessageAge, MessageWindow};
@@ -146,7 +146,7 @@ struct VectorReview<'a> {
 /// A step of the transaction as the review renders it.
 struct ReviewedStep {
     /// The intent's part, before its rent line and the window.
-    part: String,
+    part: MessagePart,
     rent_cap: u64,
     display: String,
     guarantees: Vec<String>,
@@ -282,7 +282,7 @@ impl VectorReview<'_> {
         };
 
         Ok(Bound::Known(ReviewedStep {
-            part: rendered.text,
+            part: rendered.part,
             rent_cap: call.rent_cap(),
             display: rendered.display,
             guarantees: rendered.guarantees,
@@ -325,7 +325,7 @@ impl VectorReview<'_> {
             .collect();
         let fee_payer = self.transaction.fee_payer;
         let relay = operation.relay_lamports.map(|fee| RelayLine { lamports: fee.get(), recipient: &fee_payer });
-        let registry = bundle_text(&operation.authority, &texts, relay, &window.text()).map_err(error)?;
+        let registry = bundle_text(&texts, relay, &window.text()).map_err(error)?;
         if registry != operation.text {
             return Err("the Verify holds another text than the review renders".to_owned());
         }

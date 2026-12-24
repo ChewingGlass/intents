@@ -9,8 +9,8 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_render::{
-    base58, bundle_text, printable, printed_text, ChainedText, Name, NameSource, Publisher, RelayLine, RenderError,
-    RentLine, StepText, Values,
+    base58, bundle_text, printable, printed_text, ChainedText, MessagePart, Name, NameSource, Publisher, RelayLine,
+    RenderError, RentLine, StepText, Values,
 };
 use intents_spec::registry::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
 use intents_spec::Address as SpecAddress;
@@ -42,7 +42,7 @@ pub(super) struct StepPart<'s, 'a> {
 
 /// One step's text as owned strings. `rent` is set when the principal pays the step's rent.
 pub(super) struct RenderedStep {
-    part: String,
+    part: MessagePart,
     rent: Option<RentPayment>,
 }
 
@@ -74,7 +74,7 @@ impl StepPart<'_, '_> {
             names: &labeled,
             chained: self.chained,
         };
-        let part = values.message(&organization).map_err(not_rendered)?.text();
+        let part = values.message(&organization).map_err(not_rendered)?;
 
         let pays_rent = rent_payer == self.principal && rent_cap != 0;
         let payer = principal_label.unwrap_or_else(|| base58(self.principal));
@@ -103,14 +103,13 @@ pub(super) fn window(issued_at: u64, expires_at: u64, maximum: MessageAge) -> Re
 
 /// Fails unless `signed` is the bundle text of `steps`, byte for byte.
 pub(super) fn compare(
-    principal: &SpecAddress,
     steps: &[RenderedStep],
     relay: Option<RelayLine<'_>>,
     window: MessageWindow,
     signed: &[u8],
 ) -> Result<()> {
     let steps: Vec<StepText<'_>> = steps.iter().map(RenderedStep::text).collect();
-    let rendered = bundle_text(principal, &steps, relay, &window.text()).map_err(not_rendered)?;
+    let rendered = bundle_text(&steps, relay, &window.text()).map_err(not_rendered)?;
     require!(rendered.as_bytes() == signed, RegistryError::TextDiffers);
 
     Ok(())

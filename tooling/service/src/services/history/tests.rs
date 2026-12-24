@@ -156,7 +156,7 @@ fn the_verifiers_check_marks_a_call_as_signed_and_a_call_without_one_is_not() {
 
     assert_eq!(signed(&approve.call, true), Value::Bool(true));
     assert_eq!(signed(&approve.call, false), Value::Null);
-    assert!(rendered.text.contains("approve tx 2 of"), "{}", rendered.text);
+    assert!(rendered.part.text().contains("approve tx 2 of"), "{}", rendered.part.text());
 }
 
 /// The verifier checked a text that the chain no longer holds, so no label of today's book is
@@ -171,13 +171,17 @@ fn a_verified_call_renders_with_no_hinted_label() {
     let render = |covered| as_signed(&approve.call, rendered.clone(), &accounts, &[], covered).unwrap();
 
     assert_eq!(covered, Some(false));
-    assert!(rendered.text.contains("\"Ops multisig\""), "{}", rendered.text);
-    assert!(rendered.text.contains("\"my vault\""), "{}", rendered.text);
+    assert!(rendered.part.text().contains("\"Ops multisig\""), "{}", rendered.part.text());
+    assert!(rendered.part.text().contains("\"my vault\""), "{}", rendered.part.text());
 
     let unlabeled = render(covered);
 
-    assert!(!unlabeled.text.contains("Ops multisig") && !unlabeled.text.contains("my vault"), "{}", unlabeled.text);
-    assert!(unlabeled.text.contains(VOTER), "{}", unlabeled.text);
+    assert!(
+        !unlabeled.part.text().contains("Ops multisig") && !unlabeled.part.text().contains("my vault"),
+        "{}",
+        unlabeled.part.text()
+    );
+    assert!(unlabeled.part.text().contains(VOTER), "{}", unlabeled.part.text());
 }
 
 /// A call that no verifier ran has no signature to check. Its labels print as before.
@@ -217,13 +221,21 @@ fn a_nested_intent_prints_the_labels_of_its_parents_text_only_when_they_are_prov
     let labeled = "transfer 1 SOL from treasury to Bob";
     let render = |covered| as_signed(&approve.call, rendered.clone(), &accounts, &[], covered).unwrap();
 
-    assert!(rendered.text.contains(labeled), "{}", rendered.text);
+    assert!(rendered.part.text().contains(labeled), "{}", rendered.part.text());
     assert_eq!(render(Some(true)), rendered);
 
     let unlabeled = render(Some(false));
 
-    assert!(!unlabeled.text.contains("Bob") && !unlabeled.text.contains("treasury"), "{}", unlabeled.text);
-    assert!(unlabeled.text.contains(MULTISIG_VAULT) && unlabeled.text.contains(RECIPIENT), "{}", unlabeled.text);
+    assert!(
+        !unlabeled.part.text().contains("Bob") && !unlabeled.part.text().contains("treasury"),
+        "{}",
+        unlabeled.part.text()
+    );
+    assert!(
+        unlabeled.part.text().contains(MULTISIG_VAULT) && unlabeled.part.text().contains(RECIPIENT),
+        "{}",
+        unlabeled.part.text()
+    );
 }
 
 /// The step of a direct op is in the `check_direct_v1` of its `Verify`, and its text names the
@@ -235,7 +247,7 @@ fn a_direct_op_renders_from_the_check_of_its_verify() {
     let calls = vector_calls(&read);
     let by_verifier: Vec<bool> = calls.iter().map(|call| call.as_ref().unwrap().by_verifier).collect();
     let [execute, stored] = page_calls(std::slice::from_ref(&calls)).try_into().ok().unwrap();
-    let text = |call: &IntentCall<'_>| recorded_from(&call.call, VECTOR_SQUADS_EXECUTE_ACCOUNTS).rendered.text;
+    let text = |call: &IntentCall<'_>| recorded_from(&call.call, VECTOR_SQUADS_EXECUTE_ACCOUNTS).rendered.part.text();
 
     assert_eq!(by_verifier, [true, false]);
     assert!(text(&execute).ends_with("execute tx 2 of \"Ops multisig\" as \"my vault\""), "{}", text(&execute));

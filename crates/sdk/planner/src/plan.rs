@@ -34,8 +34,8 @@ pub struct PlannedIntent {
     pub intent: Vec<u8>,
     /// The inputs that `intent` states as zero, because each one takes what an earlier intent adds.
     pub chained: Vec<ChainedAmount>,
-    /// The intent's canonical text without rent, as the registry renders it.
-    pub text: String,
+    /// The intent's part of the text without rent, as the registry renders it.
+    pub part: MessagePart,
     /// The amount mints and document publishers that the renderer reads.
     pub message_accounts: Vec<Address>,
     pub input_accounts: Vec<Address>,

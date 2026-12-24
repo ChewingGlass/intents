@@ -52,7 +52,7 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
     let fee_payer = spec_address(lookup.fee_payer().address());
     let relay = execute.relay_fee.map(|lamports| RelayLine { lamports, recipient: &fee_payer });
 
-    text::compare(&principal, &steps, relay, window, args.text)
+    text::compare(&steps, relay, window, args.text)
 }
 
 /// The one call of `calls`, which must be the registry's `execute`, with each account looked up.

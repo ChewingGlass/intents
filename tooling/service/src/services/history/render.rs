@@ -156,7 +156,7 @@ pub(super) fn intent_json(
 
     match rendered {
         Ok(rendered) => {
-            fields.insert("message".to_owned(), Value::from(rendered.text));
+            fields.insert("message".to_owned(), Value::from(rendered.part.text()));
             fields.insert("display".to_owned(), Value::from(rendered.display));
             fields.insert("signed".to_owned(), by_verifier.then_some(true).map_or(Value::Null, Value::from));
         }

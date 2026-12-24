@@ -13,7 +13,7 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction, Plan};
 use intents_program_testing::{definitions, prepare};
-use intents_render::{bundle_text, RelayLine, StepText};
+use intents_render::{bundle_text, MessagePart, RelayLine, StepText};
 use intents_spec::registry::checks::{check_render_data, BundleForm};
 use intents_spec::{AccountRole, MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
 use registry::RegistryError;
@@ -62,16 +62,16 @@ impl Rendered {
     }
 
     /// The intent's part as the planner renders it.
-    pub fn part(&self, amount: u64) -> String {
+    pub fn part(&self, amount: u64) -> MessagePart {
         let text = self.setup.intent("system.token.transfer", &system_program(), amount);
         let documents = self.setup.published.compile(&text, &self.setup.fee_payer.pubkey()).unwrap();
         let plan = prepare(&self.setup.svm, &documents).unwrap();
 
-        plan.intents[0].text.clone()
+        plan.intents[0].part.clone()
     }
 
     /// The bundle text of `parts` under `terms`, with no rent line: the fee payer pays the rent.
-    pub fn text(&self, parts: &[String], terms: &BundleTerms) -> String {
+    pub fn text(&self, parts: &[MessagePart], terms: &BundleTerms) -> String {
         let steps: Vec<StepText<'_>> = parts.iter().map(|part| StepText { part, rent: None }).collect();
         let fee_payer = spec_address(&self.setup.fee_payer.pubkey());
         let relay = terms.relay_fee.map(|lamports| RelayLine { lamports, recipient: &fee_payer });
@@ -81,7 +81,7 @@ impl Rendered {
             MessageAge::DEFAULT,
         );
 
-        bundle_text(&spec_address(&self.setup.from.pubkey()), &steps, relay, &window.unwrap().text()).unwrap()
+        bundle_text(&steps, relay, &window.unwrap().text()).unwrap()
     }
 
     pub fn check(&mut self, bundle: &Plan, form: BundleForm, text: &str) -> Result<(), Failure> {

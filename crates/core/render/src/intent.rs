@@ -53,13 +53,26 @@ impl MessagePart {
         }
     }
 
-    /// The canonical text that the registry checks against the owner's signature. A part with no
-    /// details ends at its outcome.
+    /// The canonical text that the registry checks against the owner's signature.
     pub fn text(&self) -> String {
+        [self.implementation.as_str(), "\n\n", &self.body()].concat()
+    }
+
+    /// The outcome, then the details after a blank line. A part with no details ends at its outcome.
+    pub(crate) fn body(&self) -> String {
         match self.details.is_empty() {
-            true => [self.implementation.as_str(), "\n\n", &self.outcome].concat(),
-            false => [self.implementation.as_str(), "\n\n", &self.outcome, "\n\n", &self.details].concat(),
+            true => self.outcome.clone(),
+            false => [self.outcome.as_str(), "\n\n", &self.details].concat(),
         }
+    }
+}
+
+#[cfg(test)]
+impl MessagePart {
+    pub(crate) fn of(implementation: &str, outcome: &str, details: &str) -> Self {
+        let [implementation, outcome, details] = [implementation, outcome, details].map(String::from);
+
+        Self { implementation, outcome, details, payers: PayerNames::default() }
     }
 }
 

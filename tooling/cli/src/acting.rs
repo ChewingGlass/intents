@@ -139,7 +139,7 @@ impl Actor<'_> {
         let interface = Interface::parse(interface).map_err(|error| error.to_string())?;
         let outputs = outputs_json(&interface, &planned.outputs).map_err(|error| error.to_string())?;
 
-        Ok(Sent { signature: signature.to_string(), message: planned.text.clone(), outputs })
+        Ok(Sent { signature: signature.to_string(), message: planned.part.text(), outputs })
     }
 
     /// The action's interface and implementation as JSON, which name each read and its binding.

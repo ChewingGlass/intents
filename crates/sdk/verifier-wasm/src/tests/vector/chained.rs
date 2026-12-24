@@ -95,7 +95,7 @@ fn a_chained_request_reviews_as_the_text_that_names_its_source() {
     let text = answer["reviewed"]["text"].as_str().unwrap_or_else(|| panic!("{answer}"));
 
     assert_eq!(text, fixture.request["text"]);
-    assert!(text.contains("transfer {step 1 received} SOL to "), "{text}");
+    assert!(text.contains("> transfer {step 1 received} SOL from "), "{text}");
 }
 
 #[test]

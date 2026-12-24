@@ -10,6 +10,7 @@ use intents_registry_client::{
     name_hash, organization_address, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR,
     REGISTRY_PROGRAM, VERSION_DOCUMENT_OFFSET,
 };
+use intents_render::{MessagePart, PayerNames};
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::invocation::execute_args::{AccountCount, AccountSlot, ChainedInputV1, ExecuteArgsView, StepView};
 use intents_spec::{AccountRole, Intent};
@@ -199,6 +200,15 @@ struct Stated {
     text: String,
 }
 
+/// The part whose text is `text`: the implementation line, the outcome, and the details.
+fn message_part(text: &str) -> MessagePart {
+    let (implementation, rest) = text.split_once("\n\n").unwrap();
+    let (outcome, details) = rest.split_once("\n\n").unwrap_or((rest, ""));
+    let [implementation, outcome, details] = [implementation, outcome, details].map(String::from);
+
+    MessagePart { implementation, outcome, details, payers: PayerNames::default() }
+}
+
 struct Bundle {
     steps: Vec<Stated>,
     relay: Option<NonZeroU64>,
@@ -251,7 +261,7 @@ fn plan(bundle: &Bundle, system: Address) -> Plan {
     let planned = |stated: &Stated| PlannedIntent {
         intent: stated.intent.clone(),
         chained: Vec::new(),
-        text: stated.text.clone(),
+        part: message_part(&stated.text),
         message_accounts: vec![organization_address(ORGANIZATION).unwrap()],
         input_accounts: Vec::new(),
         display: String::new(),

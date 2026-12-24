@@ -108,7 +108,7 @@ impl Direct {
     fn text(&self, relay_fee: Option<u64>) -> String {
         let request = self.setup.intent("system.token.transfer", &system_program(), self.amount);
         let documents = self.setup.published.compile(&request, &self.setup.fee_payer.pubkey()).unwrap();
-        let part = prepare(&self.setup.svm, &documents).unwrap().intents[0].text.clone();
+        let part = prepare(&self.setup.svm, &documents).unwrap().intents[0].part.clone();
         let fee_payer = spec_address(&self.setup.fee_payer.pubkey());
         let relay = relay_fee.map(|lamports| RelayLine { lamports, recipient: &fee_payer });
         let window = MessageWindow::new(
@@ -120,7 +120,7 @@ impl Direct {
         .text();
         let steps = [StepText { part: &part, rent: None }];
 
-        bundle_text(&spec_address(&self.principal.pubkey()), &steps, relay, &window).unwrap()
+        bundle_text(&steps, relay, &window).unwrap()
     }
 
     /// Calls `check_direct_v1` with the accounts of the step, the principal's scope, then the calls.

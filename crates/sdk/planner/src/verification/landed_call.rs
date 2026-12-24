@@ -6,7 +6,7 @@
 //! has not run. The data that the text reads is the chain's data now.
 
 use intents_engine::{Chain, Payers, Resolution};
-use intents_render::{ChainedText, Column, Name, Values};
+use intents_render::{ChainedText, Column, MessagePart, Name, Values};
 use intents_spec::invocation::execute_args::{ChainedInputV1, ExecuteArgsView, LabelHintsView, StepView};
 use intents_spec::wire::DocumentKind;
 use intents_spec::{AccountRole, Address, Intent, EXECUTE};
@@ -32,7 +32,7 @@ pub struct LandedCall<'d> {
 /// The intent's part of the message, as the registry renders it, and the interface's display.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenderedCall {
-    pub text: String,
+    pub part: MessagePart,
     pub display: String,
     pub guarantees: Vec<String>,
     pub kept_outputs: Vec<crate::KeptOutput>,
@@ -188,7 +188,7 @@ fn render_call<C: Chain>(
         (Part::Rendered(rendered), Some(whole)) => {
             let display = display(verify, whole, payers, chain, Shown { labeled, presentation })?;
             let details = RenderedCall {
-                text: rendered.part.text(),
+                part: rendered.part,
                 display: display.text,
                 guarantees: display.guarantees,
                 kept_outputs: display.kept_outputs,
