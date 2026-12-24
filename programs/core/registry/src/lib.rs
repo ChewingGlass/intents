@@ -139,9 +139,12 @@ pub mod registry {
         instructions::set_builder_pin(ctx, args)
     }
 
-    #[access_control(ctx.accounts.check_implementation(version.as_ref()))]
-    pub fn unapprove(ctx: &mut Context<Unapprove>, version: Option<VersionArgs>) -> Result<()> {
-        instructions::unapprove(ctx, version)
+    pub fn unlist(ctx: &mut Context<Unlist>) -> Result<()> {
+        instructions::unlist(ctx)
+    }
+
+    pub fn unapprove_version(ctx: &mut Context<UnapproveVersion>, args: VersionArgs) -> Result<()> {
+        instructions::unapprove_version(ctx, args)
     }
 
     /// Builds each step and runs its instructions by CPI, under the step's postconditions.

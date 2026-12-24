@@ -2373,7 +2373,7 @@ pub struct VersionIndexV1 {
 | `update_index` | Update authority | Moves the head, moves the update authority, or sets the deprecation |
 | `remove` | Update authority | Removes a version that is not the head |
 | `update_approvals` | Interface's approve authority | Moves the approve authority, or sets the approval policy |
-| `approve`, `unapprove` | Interface's approve authority | Approves a version, lists the implementation, or takes it off the list |
+| `approve`, `unapprove_version`, `unlist` | Interface's approve authority | Approves or unapproves a version, lists the implementation, or takes it off the list |
 | `execute` | The signers of the intents | Builds the instructions of each step, runs them, and checks the postconditions (4.6) |
 | `check_render_v1` | None | Checks one `execute` call and compares its text. A verifier calls it by CPI (4.7) |
 | `check_direct_v1` | None | Checks the calls of a direct op and compares their text. A verifier calls it by CPI (4.7) |

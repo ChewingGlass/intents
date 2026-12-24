@@ -262,7 +262,7 @@ impl Sync<'_> {
         let indexed = self.change(&id, index_of(DocumentKind::Implementation, &id)?);
 
         match (change.approved_by_us(), head) {
-            (true, Some(head)) => Ok(vec![self.approval_of(interface, &id)?.unapprove(&self.authority, Some(&head))]),
+            (true, Some(head)) => Ok(vec![self.approval_of(interface, &id)?.unapprove_version(&head)]),
             (true, None) => Ok(Vec::new()),
             (false, None) => Ok(vec![indexed.set_head(&next)]),
             (false, Some(head)) => {

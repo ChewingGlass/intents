@@ -25,18 +25,17 @@ pub fn unapprove(
 
     let implementation = index_lists(&approval.implementation)?;
 
-    let accounts = [
-        Meta::signer(authority),
-        Meta::readonly(&approval.organization),
-        Meta::writable(approval.interface.address()),
-        Meta::writable(approval.implementation.address()),
-        Meta::writable(authority),
-    ];
-
     let Some(version) = implementation_id.version else {
         build.output_bytes(approved_text(&implementation, false, |_, approved| approved).as_bytes())?;
+        let accounts = [
+            Meta::signer(authority),
+            Meta::readonly(&approval.organization),
+            Meta::writable(approval.interface.address()),
+            Meta::readonly(approval.implementation.address()),
+            Meta::writable(authority),
+        ];
 
-        return push_instruction(build, &accounts, &crate::instruction::Unapprove { version: None });
+        return push_instruction(build, &accounts, &crate::instruction::Unlist {});
     };
 
     let entry = implementation.live_entry(&version).map_err(|_| Refusal::VersionNotLive)?;
@@ -50,7 +49,14 @@ pub fn unapprove(
     let approved =
         approved_text(&implementation, true, |entry_version, approved| approved && *entry_version != version);
     build.output_bytes(approved.as_bytes())?;
-    let instruction = crate::instruction::Unapprove { version: Some(version_args(&version)) };
+    let accounts = [
+        Meta::signer(authority),
+        Meta::readonly(&approval.organization),
+        Meta::readonly(approval.interface.address()),
+        Meta::writable(approval.implementation.address()),
+    ];
+
+    let instruction = crate::instruction::UnapproveVersion { args: version_args(&version) };
 
     push_instruction(build, &accounts, &instruction)
 }

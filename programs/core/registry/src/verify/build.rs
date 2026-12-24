@@ -123,11 +123,12 @@ impl Built<'_> {
 fn is_administration(data: &[u8]) -> bool {
     use crate::instruction as registry;
 
-    const ADMINISTRATION: [&[u8]; 17] = [
+    const ADMINISTRATION: [&[u8]; 18] = [
         registry::AddLabels::DISCRIMINATOR,
         registry::RemoveLabels::DISCRIMINATOR,
         registry::Approve::DISCRIMINATOR,
-        registry::Unapprove::DISCRIMINATOR,
+        registry::Unlist::DISCRIMINATOR,
+        registry::UnapproveVersion::DISCRIMINATOR,
         registry::UpdateIndex::DISCRIMINATOR,
         registry::UpdateApprovals::DISCRIMINATOR,
         registry::Remove::DISCRIMINATOR,
@@ -192,11 +193,12 @@ mod tests {
     /// until it has a place.
     #[test]
     fn each_instruction_is_an_administration_call_or_left_out() {
-        const ADMINISTRATION: [&str; 17] = [
+        const ADMINISTRATION: [&str; 18] = [
             "add_labels",
             "remove_labels",
             "approve",
-            "unapprove",
+            "unlist",
+            "unapprove_version",
             "update_index",
             "update_approvals",
             "remove",

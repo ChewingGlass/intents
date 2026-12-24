@@ -113,13 +113,17 @@ fn the_landing_proposes_the_stage_and_the_flip_as_vault_transactions() {
     );
     assert_eq!(
         (flip.name, flip.index, names(flip)),
-        (PhaseName::Flip, 8, ["unapprove", "update_index", "approve", "update_approvals"].map(str::to_owned).to_vec())
+        (
+            PhaseName::Flip,
+            8,
+            ["unapprove_version", "update_index", "approve", "update_approvals"].map(str::to_owned).to_vec()
+        )
     );
     assert!(proposals
         .phases
         .iter()
         .all(|phase| phase.proposal.iter().all(|outer| outer.program == intents_squads::SQUADS_PROGRAM)));
-    assert!(flip.inner.first().unwrap().data.ends_with(&[1, 1, 0, 0, 0, 0, 0]));
+    assert_eq!(flip.inner.first().unwrap().data.get(8..), Some(&[1, 0, 0, 0, 0, 0][..]));
 }
 
 /// The recorded account is a devnet document, whose cluster differs from the tree's.
@@ -159,13 +163,13 @@ fn the_flip_upgrades_and_writes_the_idl_in_the_stored_format_after_the_refusals(
 
     let proposals = sync(&catalog, &accounts).landing_proposals(&[change], &landing).unwrap();
     let flip = proposals.phases.iter().find(|phase| phase.name == PhaseName::Flip).unwrap();
-    let [unapprove, loader_upgrade, set_data, set_head, approve, policy] = flip.inner.as_slice() else {
+    let [unapprove_version, loader_upgrade, set_data, set_head, approve, policy] = flip.inner.as_slice() else {
         panic!("six instructions")
     };
     let metadata = crate::commands::drift::metadata_address(&program).unwrap();
 
     let idl = registry_idl();
-    assert_eq!(idl_name(&idl, unapprove), "unapprove");
+    assert_eq!(idl_name(&idl, unapprove_version), "unapprove_version");
     assert_eq!(
         [set_head, approve, policy].map(|instruction| idl_name(&idl, instruction)),
         ["update_index", "approve", "update_approvals"]
@@ -220,7 +224,7 @@ fn a_stage_over_the_v1_limits_splits_and_each_part_turns_the_policies_off_first(
     assert!(policies > 0);
     assert!(stages.iter().all(|stage| names(stage)[..policies].iter().all(|name| name == "update_approvals")));
     assert_eq!(flips.len(), 1);
-    assert_eq!((count("unapprove"), count("update_index"), count("approve")), (12, 12, 12));
+    assert_eq!((count("unapprove_version"), count("update_index"), count("approve")), (12, 12, 12));
     let indexes: Vec<u64> = proposals.phases.iter().map(|phase| phase.index).collect();
     assert_eq!(indexes, (3..).take(proposals.phases.len()).collect::<Vec<_>>());
     assert!(proposals.phases.iter().all(fits));

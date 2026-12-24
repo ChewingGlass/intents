@@ -28,7 +28,8 @@ pub mod set_definition_pause_authority;
 pub mod set_definition_paused;
 pub mod set_organization_authority;
 pub mod set_scope_defaults;
-pub mod unapprove;
+pub mod unapprove_version;
+pub mod unlist;
 pub mod update_approvals;
 pub mod update_index;
 pub mod update_scope;
@@ -55,7 +56,8 @@ pub use set_definition_pause_authority::*;
 pub use set_definition_paused::*;
 pub use set_organization_authority::*;
 pub use set_scope_defaults::*;
-pub use unapprove::*;
+pub use unapprove_version::*;
+pub use unlist::*;
 pub use update_approvals::*;
 pub use update_index::*;
 pub use update_scope::*;
@@ -66,7 +68,7 @@ use anchor_lang::prelude::*;
 use crate::state::semver;
 use crate::state::wire::SemverV1;
 
-/// The version that `update_index`, `remove`, `approve` and `unapprove` name.
+/// The version that `update_index`, `remove`, `approve` and `unapprove_version` name.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct VersionArgs {
     pub major: u16,

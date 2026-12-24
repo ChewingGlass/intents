@@ -347,9 +347,8 @@ impl Approval {
         registry_instruction(instruction::SetBuilderPin { args }.data(), accounts)
     }
 
-    /// Without a version, takes the implementation off the list. With one, clears that version.
-    pub fn unapprove(&self, recipient: &Address, version: Option<&SemverV1>) -> Instruction {
-        let accounts = accounts::Unapprove {
+    pub fn unlist(&self, recipient: &Address) -> Instruction {
+        let accounts = accounts::Unlist {
             authority: self.authority,
             organization: self.organization,
             interface_index: self.interface_index,
@@ -357,6 +356,17 @@ impl Approval {
             recipient: *recipient,
         };
 
-        registry_instruction(instruction::Unapprove { version: version.map(version_args) }.data(), accounts)
+        registry_instruction(instruction::Unlist {}.data(), accounts)
+    }
+
+    pub fn unapprove_version(&self, version: &SemverV1) -> Instruction {
+        let accounts = accounts::UnapproveVersion {
+            authority: self.authority,
+            organization: self.organization,
+            interface_index: self.interface_index,
+            implementation_index: self.implementation_index,
+        };
+
+        registry_instruction(instruction::UnapproveVersion { args: version_args(version) }.data(), accounts)
     }
 }

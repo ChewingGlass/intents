@@ -493,16 +493,16 @@ fn approves_implementations_and_versions_only_with_the_approve_authority() {
     };
     send(&mut svm, &[change.set_approve_authority(&approver.pubkey())], &[&organization.authority]).unwrap();
     let recipient = funded(&mut svm, SOL).unwrap().pubkey();
-    let old = send(&mut svm, &[approval.unapprove(&recipient, Some(&version(1, 0, 0)))], &[&organization.authority]);
+    let old = send(&mut svm, &[approval.unapprove_version(&version(1, 0, 0))], &[&organization.authority]);
     assert!(old.unwrap_err().is(RegistryError::WrongAuthority));
 
     approval.authority = approver.pubkey();
-    send(&mut svm, &[approval.unapprove(&recipient, Some(&version(1, 0, 0)))], &[&approver]).unwrap();
+    send(&mut svm, &[approval.unapprove_version(&version(1, 0, 0))], &[&approver]).unwrap();
     let implementation = index_data(&svm, &implementation_index).unwrap();
     assert!(!read_index(&implementation).unwrap().entry(&semver(1, 0, 0)).unwrap().approved.get());
 
     let before = lamports(&svm, &interface_index);
-    send(&mut svm, &[approval.unapprove(&recipient, None)], &[&approver]).unwrap();
+    send(&mut svm, &[approval.unlist(&recipient)], &[&approver]).unwrap();
     let interface = index_data(&svm, &interface_index).unwrap();
     assert!(read_index(&interface).unwrap().approved.is_empty());
     assert_eq!(lamports(&svm, &recipient), SOL + before - lamports(&svm, &interface_index));
@@ -527,7 +527,7 @@ fn approvals_and_pins_refuse_an_index_of_another_kind() {
 
         let calls = [
             approval.approve(&authority, &version(1, 0, 0)),
-            approval.unapprove(&authority, Some(&version(1, 0, 0))),
+            approval.unapprove_version(&version(1, 0, 0)),
             approval.set_builder_pin(&document, &version(1, 0, 0), &pin),
         ];
 
@@ -537,6 +537,22 @@ fn approvals_and_pins_refuse_an_index_of_another_kind() {
         }
 
         svm.set_account(index, stored).unwrap();
+    }
+}
+
+/// A version's approval changes only on the index of an implementation of the interface. A copy of
+/// the interface index has the same organization and approve authority at another address.
+#[test]
+fn approvals_refuse_an_implementation_of_another_interface() {
+    let Implemented { mut svm, organization, interface_index, implementation_index } = implemented().unwrap();
+    let copy = Address::new_unique();
+    svm.set_account(copy, svm.get_account(&interface_index).unwrap()).unwrap();
+    let approval = organization.approval(&copy, &implementation_index);
+    let authority = organization.authority.pubkey();
+
+    for call in [approval.approve(&authority, &version(1, 0, 0)), approval.unapprove_version(&version(1, 0, 0))] {
+        let refused = send(&mut svm, &[call], &[&organization.authority]).unwrap_err();
+        assert!(refused.is(RegistryError::WrongAccount), "{refused}");
     }
 }
 
@@ -559,7 +575,7 @@ fn relisting_an_implementation_approves_only_the_version_that_it_names() {
     assert_eq!(approved(&svm), [true, true]);
 
     let recipient = organization.authority.pubkey();
-    send(&mut svm, &[approval.unapprove(&recipient, None)], &[&organization.authority]).unwrap();
+    send(&mut svm, &[approval.unlist(&recipient)], &[&organization.authority]).unwrap();
     assert_eq!(approved(&svm), [true, true], "an unlisting keeps the bits, and the list decides");
 
     organization.approve(&mut svm, &approval, &version(1, 0, 1)).unwrap();
@@ -579,10 +595,9 @@ fn the_approve_authority_unlists_an_implementation_whose_index_does_not_parse() 
     svm.set_account(implementation_index, broken).unwrap();
 
     let recipient = organization.authority.pubkey();
-    let version_change =
-        send(&mut svm, &[approval.unapprove(&recipient, Some(&version(1, 0, 0)))], &[&organization.authority]);
+    let version_change = send(&mut svm, &[approval.unapprove_version(&version(1, 0, 0))], &[&organization.authority]);
     assert!(version_change.is_err(), "a version change reads the implementation index");
-    send(&mut svm, &[approval.unapprove(&recipient, None)], &[&organization.authority]).unwrap();
+    send(&mut svm, &[approval.unlist(&recipient)], &[&organization.authority]).unwrap();
     let interface = index_data(&svm, &interface_index).unwrap();
     assert!(read_index(&interface).unwrap().approved.is_empty());
 }

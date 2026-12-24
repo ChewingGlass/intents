@@ -260,22 +260,29 @@ impl Approval {
         instruction("approve", &[&version.major.0, &version.minor.0, &version.patch.0], accounts)
     }
 
-    /// Withdraws the approval of `version`, or of the implementation from the interface's list
-    /// when `version` is `None`. Freed rent goes to `recipient`.
-    pub fn unapprove(&self, recipient: &Address, version: Option<&SemverV1>) -> RegistryInstruction {
+    /// Takes the implementation off the interface's list. Freed rent goes to `recipient`.
+    pub fn unlist(&self, recipient: &Address) -> RegistryInstruction {
         let accounts = vec![
             signer(&self.authority),
             readonly(&self.organization),
             writable(&self.interface_index),
-            writable(&self.implementation_index),
+            readonly(&self.implementation_index),
             writable(recipient),
         ];
-        let args: Vec<u8> = match version {
-            Some(version) => [&[1u8][..], &version.major.0, &version.minor.0, &version.patch.0].concat(),
-            None => vec![0],
-        };
 
-        instruction("unapprove", &[&args], accounts)
+        instruction("unlist", &[], accounts)
+    }
+
+    /// Withdraws the approval of `version`.
+    pub fn unapprove_version(&self, version: &SemverV1) -> RegistryInstruction {
+        let accounts = vec![
+            signer(&self.authority),
+            readonly(&self.organization),
+            readonly(&self.interface_index),
+            writable(&self.implementation_index),
+        ];
+
+        instruction("unapprove_version", &[&version.major.0, &version.minor.0, &version.patch.0], accounts)
     }
 
     /// Pins a published version to a loader-v3 program at the reviewed deployment slot.

@@ -1124,16 +1124,59 @@
       ]
     },
     {
-      "name": "unapprove",
+      "name": "unapprove_version",
       "discriminator": [
-        5,
-        92,
-        229,
-        161,
-        250,
-        166,
-        122,
-        171
+        136,
+        211,
+        171,
+        222,
+        53,
+        1,
+        239,
+        253
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "organization",
+          "relations": [
+            "interface_index"
+          ]
+        },
+        {
+          "name": "interface_index",
+          "address": "implementation_index.interface"
+        },
+        {
+          "name": "implementation_index",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "VersionArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "unlist",
+      "discriminator": [
+        185,
+        125,
+        20,
+        193,
+        209,
+        44,
+        13,
+        224
       ],
       "accounts": [
         {
@@ -1151,26 +1194,14 @@
           "writable": true
         },
         {
-          "name": "implementation_index",
-          "writable": true
+          "name": "implementation_index"
         },
         {
           "name": "recipient",
           "writable": true
         }
       ],
-      "args": [
-        {
-          "name": "version",
-          "type": {
-            "option": {
-              "defined": {
-                "name": "VersionArgs"
-              }
-            }
-          }
-        }
-      ]
+      "args": []
     },
     {
       "name": "update_approvals",
@@ -3943,7 +3974,7 @@
     {
       "name": "VersionArgs",
       "docs": [
-        "The version that `update_index`, `remove`, `approve` and `unapprove` name."
+        "The version that `update_index`, `remove`, `approve` and `unapprove_version` name."
       ],
       "type": {
         "kind": "struct",
