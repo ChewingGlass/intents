@@ -13,11 +13,11 @@ use intents_vector_text::vector::VectorHeader;
 use intents_vector_text::wallet::Wallet;
 use intents_vector_text::{vector_message_suffix, VectorTextError};
 
-use crate::account::{NonceOrVector, VectorAccount};
+use crate::account::{wallet, NonceOrVector, VectorAccount};
 use crate::instructions::VerifyAccounts;
 use crate::owner::OwnerSignature;
 use crate::registry::{registry_tail, RegistryCheck};
-use crate::{SignatureScheme, VerifierProgram};
+use crate::VerifierProgram;
 
 pub fn verify<P: VerifierProgram>(
     verify: &VerifyAccounts<'_, P>,
@@ -28,7 +28,7 @@ pub fn verify<P: VerifierProgram>(
     let VerifyAccounts { vector, nonce_or_vector, remaining, .. } = *verify;
     let tail = registry_tail::<P>(remaining)?;
 
-    let wallet = Wallet::read(vector.address(), &vector.data()?, &P::DEPLOYMENT, P::Scheme::KEY_LEN)?;
+    let wallet = wallet(vector)?;
     let shape = Shape::check(transaction, &P::DEPLOYMENT, vector.address(), nonce_or_vector.address())?;
     let nonce = effective_nonce(&wallet, shape.has_lane.then_some(nonce_or_vector))?;
     let calls = passed_calls(&shape, &wallet, tail)?;

@@ -6,10 +6,11 @@ use anchor_lang::prelude::*;
 use intents_accounts::account::ProgramAccount;
 pub use intents_accounts::account::{AddressOnly, Loaded};
 pub use intents_accounts::loader::ProgramData;
+use intents_vector_text::wallet::{Identity, Wallet};
 use intents_vector_text::REGISTRY;
 use pinocchio::account::Ref;
 
-use crate::VerifierProgram;
+use crate::{SignatureScheme, VerifierProgram};
 
 pub struct Registry;
 
@@ -33,6 +34,15 @@ pub type VectorAccount<P> = Loaded<VectorOwned<P>>;
 /// The Vector account itself, or the nonce account of a lane, as `Advance` lists it. It is a lane
 /// when its address is not the address of the Vector account.
 pub type NonceOrVector<P> = Loaded<VectorOwned<P>>;
+
+pub fn wallet<P: VerifierProgram>(vector: &VectorAccount<P>) -> Result<Wallet> {
+    Wallet::read(vector.address(), &vector.data()?, &P::DEPLOYMENT, P::Scheme::KEY_LEN)
+}
+
+/// The identity in `data`, the data of a Vector account of this verifier.
+pub fn identity<P: VerifierProgram>(data: &[u8]) -> Result<Identity<'_>> {
+    Identity::of_verifier(data, &P::DEPLOYMENT, P::Scheme::KEY_LEN)
+}
 
 /// A signature buffer of the verifier, which holds a signature and nothing else.
 #[derive(Clone, Copy)]

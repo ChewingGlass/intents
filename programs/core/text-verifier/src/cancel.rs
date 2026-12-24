@@ -16,12 +16,12 @@ use intents_vector_text::transaction::Transaction;
 use intents_vector_text::wallet::Wallet;
 use intents_vector_text::{vector_cancel_message, VectorTextError};
 
-use crate::account::NonceOrVector;
+use crate::account::{wallet, NonceOrVector};
 use crate::instructions::VerifyAccounts;
 use crate::intent::{effective_nonce, passed_calls};
 use crate::owner::OwnerSignature;
 use crate::registry::{registry_tail, RegistryCheck};
-use crate::{SignatureScheme, VerifierProgram};
+use crate::VerifierProgram;
 
 pub fn verify<P: VerifierProgram>(
     verify: &VerifyAccounts<'_, P>,
@@ -30,7 +30,7 @@ pub fn verify<P: VerifierProgram>(
     owner: OwnerSignature<'_>,
 ) -> Result<()> {
     let VerifyAccounts { vector, nonce_or_vector, remaining, .. } = *verify;
-    let wallet = Wallet::read(vector.address(), &vector.data()?, &P::DEPLOYMENT, P::Scheme::KEY_LEN)?;
+    let wallet = wallet(vector)?;
 
     let relay_line = match relay_text {
         Some(text) => {

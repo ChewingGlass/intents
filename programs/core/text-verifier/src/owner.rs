@@ -5,7 +5,7 @@ use anchor_lang::prelude::*;
 use intents_owner_schemes::offchain::{Preamble, SignedForm};
 use intents_vector_text::wallet::Identity;
 
-use crate::account::{SignatureBuffer, VectorAccount};
+use crate::account::{identity, SignatureBuffer, VectorAccount};
 use crate::{SignatureScheme, VerifierProgram};
 
 /// The owner's signature and the form of the message that it signs.
@@ -27,7 +27,7 @@ impl OwnerSignature<'_> {
     /// Reads the key from `vector` only now, so that no borrow of the wallet spans the registry CPI.
     pub fn check<P: VerifierProgram>(&self, vector: &VectorAccount<P>, parts: [&[u8]; 2]) -> Result<()> {
         let data = vector.data()?;
-        let identity = Identity::of_verifier(&data, &P::DEPLOYMENT, P::Scheme::KEY_LEN)?;
+        let identity = identity::<P>(&data)?;
         let buffered;
         let signature = match self.signature {
             HeldSignature::Inline(signature) => signature,
