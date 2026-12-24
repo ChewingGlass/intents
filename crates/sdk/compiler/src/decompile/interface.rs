@@ -14,23 +14,6 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
     let interface = Interface::parse(bytes)?;
     let names = Names::new(&interface, Vec::new(), AddressTable::Interface(interface.addresses()?))?;
 
-    let inputs: Vec<Value> = interface
-        .inputs()?
-        .iter()
-        .zip(&names.inputs)
-        .zip(0u8..)
-        .map(|((input, name), index)| {
-            let unit = interface.amount_unit(input.amount_mint()?)?;
-            let source = super::sources::input_source(&interface, index, &names)?;
-
-            input_entry(
-                input,
-                name,
-                Described { kind: interface.input_kind(intents_spec::Index::new(index))?, unit, source },
-                &names,
-            )
-        })
-        .collect::<Result<_, _>>()?;
     let suggestions = Some(*interface.suggestions_owner())
         .filter(|owner| *owner != intents_spec::Address::default())
         .map(|owner| {
@@ -40,20 +23,6 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         })
         .transpose()?;
 
-    let outputs: Vec<Value> = interface
-        .outputs()?
-        .iter()
-        .zip(&names.outputs)
-        .zip(0u8..)
-        .map(|((output, name), index)| {
-            let unit = interface.amount_unit(interface.output_amount_mint(intents_spec::Index::new(index))?)?;
-            let described =
-                Described { kind: interface.output_kind(intents_spec::Index::new(index))?, unit, source: None };
-            let output_intent = super::sources::output_intent_source(&interface, index)?;
-
-            output_entry(output, name, described, output_intent, &names)
-        })
-        .collect::<Result<_, _>>()?;
     let landed: Vec<Value> = interface
         .landed_outputs()?
         .iter()
@@ -85,13 +54,45 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         ("read", interface.is_read().then_some(Value::Bool(true))),
         ("suggestions", suggestions),
         ("reads", reads),
-        ("inputs", Some(Value::Array(inputs))),
-        ("outputs", Some(Value::Array(outputs))),
+        ("inputs", Some(Value::Array(inputs(&interface, &names)?))),
+        ("outputs", Some(Value::Array(outputs(&interface, &names)?))),
         ("landedOutputs", super::json::non_empty(landed)),
         ("display", Some(Value::from(names.template(interface.display()?)?))),
         ("keywords", super::json::non_empty(keywords)),
         ("postConditions", Some(Value::Array(post_conditions))),
     ]))
+}
+
+fn inputs(interface: &Interface<'_>, names: &Names<'_>) -> Result<Vec<Value>, DecompileError> {
+    interface
+        .inputs()?
+        .iter()
+        .zip(&names.inputs)
+        .zip(0u8..)
+        .map(|((input, name), index)| {
+            let unit = interface.amount_unit(input.amount_mint()?)?;
+            let source = super::sources::input_source(interface, index, names)?;
+            let kind = interface.input_kind(intents_spec::Index::new(index))?;
+
+            input_entry(input, name, Described { kind, unit, source }, names)
+        })
+        .collect()
+}
+
+fn outputs(interface: &Interface<'_>, names: &Names<'_>) -> Result<Vec<Value>, DecompileError> {
+    interface
+        .outputs()?
+        .iter()
+        .zip(&names.outputs)
+        .zip(0u8..)
+        .map(|((output, name), index)| {
+            let unit = interface.amount_unit(interface.output_amount_mint(intents_spec::Index::new(index))?)?;
+            let kind = interface.output_kind(intents_spec::Index::new(index))?;
+            let output_intent = super::sources::output_intent_source(interface, index)?;
+
+            output_entry(output, name, Described { kind, unit, source: None }, output_intent, names)
+        })
+        .collect()
 }
 
 /// What an input states beside its name and type.
