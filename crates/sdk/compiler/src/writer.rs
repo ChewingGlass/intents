@@ -83,10 +83,6 @@ impl AddressTable {
         Range::new(first, self.overflowed.u8(addresses.len(), "a run of addresses"))
     }
 
-    pub fn as_slice(&self) -> &[Address] {
-        &self.addresses
-    }
-
     /// The table, or the first index that did not fit.
     pub fn entries(&self) -> Result<&[Address], Overflow> {
         self.overflowed.0.map_or(Ok(&self.addresses), Err)

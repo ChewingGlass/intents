@@ -52,7 +52,21 @@ fn an_instruction_that_does_not_fit_fails_the_compile() {
 
     assert!(report.codes().iter().all(|code| *code == Code::LimitExceeded), "{:?}", report.codes());
     let pointers: Vec<&str> = report.diagnostics.iter().map(|finding| finding.pointer.as_str()).collect();
-    assert_eq!(pointers, ["/recipe/instructions/1", "/recipe/instructions/2", "/recipe/instructions/3", ""]);
+    assert_eq!(pointers, ["/recipe/instructions/1", "/recipe/instructions/2", "/recipe/instructions/3"]);
+}
+
+/// The spec's check of the written document reports a table over its limit, such as 13 instructions.
+#[test]
+fn a_table_over_its_limit_fails_the_compile() {
+    let start = SYSTEM_TRANSFER.find(r#""instructions": ["#).unwrap();
+    let end = SYSTEM_TRANSFER.find("]\n  },").unwrap();
+    let instruction = SYSTEM_TRANSFER.get(start + r#""instructions": ["#.len()..end).unwrap();
+    let text = SYSTEM_TRANSFER.replacen(instruction, &vec![instruction; 13].join(", "), 1);
+
+    let report = compile_implementation(&text, &catalog()).unwrap_err();
+
+    assert_eq!(report.codes(), [Code::LimitExceeded]);
+    assert_eq!(report.diagnostics[0].message, "13 instructions, and the limit is 12");
 }
 
 /// A writable account that an input names can receive value, so the signer reads the input in

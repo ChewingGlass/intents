@@ -52,7 +52,6 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
     build.check_invocations(recipe.as_ref(), &pointer);
 
     object.finish(build.sink);
-    build.check_limits(&pointer);
 
     let envelope = envelope?;
     let message = message?;

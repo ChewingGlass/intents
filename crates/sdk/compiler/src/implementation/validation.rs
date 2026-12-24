@@ -6,7 +6,6 @@ use intents_spec::{
 };
 
 use crate::diagnostic::{Code, Diagnostic};
-use crate::limits;
 use crate::post_condition::{read_post_condition, ArgScope};
 use crate::reader::Object;
 use crate::scope::{Allowed, Names};
@@ -196,22 +195,6 @@ impl Build<'_, '_> {
                 .help("list every program that the endpoint's or the spend's instructions can call"),
             );
         }
-    }
-
-    pub(super) fn check_limits(&mut self, pointer: &str) {
-        let counts = [
-            ("applies checks", self.applies.len(), limits::APPLIES),
-            ("post conditions", self.post_conditions.len(), limits::POST_CONDITIONS),
-            ("addresses", self.addresses.as_slice().len(), limits::ADDRESSES),
-            ("accounts", self.accounts.len(), limits::ACCOUNTS),
-            ("seeds", self.seeds.len(), limits::SEEDS),
-            ("instructions", self.instructions.len(), limits::INSTRUCTIONS),
-            ("instruction accounts", self.instruction_accounts.len(), limits::INSTRUCTION_ACCOUNTS),
-            ("segments", self.segments.len(), limits::SEGMENTS),
-            ("names", self.names.len(), limits::NAMES),
-        ];
-
-        counts.into_iter().for_each(|(what, count, limit)| limits::check(self.sink, pointer, what, count, limit));
     }
 }
 
