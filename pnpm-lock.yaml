@@ -147,6 +147,12 @@ importers:
       '@intents/verifier':
         specifier: workspace:*
         version: link:../intents-verifier
+      '@wallet-standard/app':
+        specifier: 1.1.1
+        version: 1.1.1
+      '@wallet-standard/base':
+        specifier: 1.1.1
+        version: 1.1.1
       zod:
         specifier: 4.6.7
         version: 4.6.7
