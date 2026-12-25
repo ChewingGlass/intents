@@ -349,10 +349,9 @@ impl StepSpan<'_, '_> {
 
     /// The accounts that the built instructions can change, as `guarded_addresses` orders them.
     fn guarded(&self, named: &[Meta]) -> Result<Vec<AccountView>> {
-        let fee = spec_address(self.lookup.fee_payer.address());
         let view = |address: SpecAddress| self.lookup.view(&address).ok_or(RegistryError::WrongGuardedAccounts.into());
 
-        guarded_addresses(named.iter().copied(), &fee).into_iter().map(view).collect()
+        guarded_addresses(named.iter().copied()).into_iter().map(view).collect()
     }
 }
 

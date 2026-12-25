@@ -119,18 +119,13 @@ pub fn span_signers(named: impl IntoIterator<Item = Meta>, fee_payer: &Address) 
     )
 }
 
-/// The accounts that the span can change, each once, in the order that the instructions name them:
-/// every account that an instruction names writable, and the fee payer, which the runtime makes
-/// writable everywhere.
-pub fn guarded_addresses(named: impl IntoIterator<Item = Meta>, fee_payer: &Address) -> Vec<Address> {
-    let named: Vec<Meta> = named.into_iter().collect();
-    let changeable = |address: &Address| {
-        address == fee_payer || named.iter().any(|meta| meta.address == *address && meta.role.writable())
-    };
-
-    named.iter().map(|meta| meta.address).fold(Vec::new(), |mut addresses, address| {
-        if changeable(&address) && !addresses.contains(&address) {
-            addresses.push(address);
+/// The accounts that the span can change, each once, in the order that the instructions name them
+/// writable. A call runs with the roles of its build, and the runtime refuses a change to an account
+/// that the call names readonly or does not name, also in a nested call. The fee payer is no exception.
+pub fn guarded_addresses(named: impl IntoIterator<Item = Meta>) -> Vec<Address> {
+    named.into_iter().filter(|meta| meta.role.writable()).fold(Vec::new(), |mut addresses, meta| {
+        if !addresses.contains(&meta.address) {
+            addresses.push(meta.address);
         }
 
         addresses

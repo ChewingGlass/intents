@@ -366,6 +366,43 @@ fn transfer_and_memo(
     vec![transfer, memo]
 }
 
+/// The sender pays the fee, and the span names it only readonly, so no guard holds it. A call runs
+/// with the roles of its build, so the runtime refuses a debit, an assign and an allocate of it.
+#[test]
+fn a_call_cannot_change_a_fee_payer_that_it_names_readonly() {
+    const ASSIGN: u32 = 1;
+    const TRANSFER: u32 = 2;
+    const ALLOCATE: u32 = 8;
+    let changes = [
+        ([&TRANSFER.to_le_bytes()[..], &SOL.to_le_bytes()].concat(), "ReadonlyLamportChange"),
+        ([&ASSIGN.to_le_bytes()[..], MEMO.as_ref()].concat(), "ModifiedProgramId"),
+        ([&ALLOCATE.to_le_bytes()[..], &8u64.to_le_bytes()].concat(), "ReadonlyDataModified"),
+    ];
+
+    for (data, refusal) in changes {
+        let mut setup = crate::execute::Transfer::new(IMPLEMENTATION).unwrap();
+        setup.fee_payer = setup.from.insecure_clone();
+        let meta = |address: anchor_lang::Address, role| intents_planner::AccountMeta {
+            address: spec_address(&address),
+            role,
+        };
+        let call = intents_planner::Instruction {
+            program: spec_address(&crate::client::system_program()),
+            accounts: vec![
+                meta(setup.from.pubkey(), intents_spec::AccountRole::ReadonlySigner),
+                meta(setup.to.pubkey(), intents_spec::AccountRole::Writable),
+            ],
+            data,
+        };
+        let text = setup.intent("remote-transfer", &crate::client::system_program(), SOL);
+        let bundle = setup.bundle(&[setup.supplied_step(&text, vec![call], true).unwrap()]).unwrap();
+
+        let failed = send_plan(&mut setup.svm, &bundle, &[&setup.from]).unwrap_err();
+
+        assert!(failed.error.contains(refusal), "{failed}");
+    }
+}
+
 /// The payer stands in a slot that the implementation declares, so `execute` runs the span.
 #[test]
 fn a_declared_funder_slot_admits_the_payer() {

@@ -914,8 +914,10 @@ input controls in the span and passes to another key before the span ends has no
 **Assertions.** The registry checks the postconditions onchain. `intents-guards` builds the
 guards and evaluates them, so the planner and `execute` share one evaluator.
 
-1. The guarded accounts are those that a built instruction names writable, and the fee payer.
-   `execute` gives each call the roles of its build, so a step writes no other account.
+1. The guarded accounts are those that a built instruction names writable. `execute` gives each
+   call the roles of its build. The runtime refuses a change to an account that a call names
+   readonly or does not name, also in a nested call. So a step writes no other account, and the fee
+   payer is guarded only where an instruction names it writable.
 2. `execute` builds the guards of a step before the step's calls and keeps them in memory. Each
    guard holds its value before the span:
    a lamport floor of one account or of a key's SOL, a token amount floor, a supply ceiling, the

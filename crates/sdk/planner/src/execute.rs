@@ -172,7 +172,7 @@ impl GuardInputs<'_, '_> {
             .flat_map(|instruction| &instruction.accounts)
             .map(|meta| Meta { address: meta.address, role: meta.role })
             .collect();
-        let accounts = guarded_addresses(named.iter().copied(), fee_payer)
+        let accounts = guarded_addresses(named.iter().copied())
             .into_iter()
             .map(|address| {
                 let position = self.observed.iter().position(|observed| *observed == address);

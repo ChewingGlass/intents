@@ -1,12 +1,12 @@
 //! Which values the guards bound, and the least change that each may show. A value is guarded
 //! when a postcondition bounds it and the span can change it.
 //!
-//! The span can change an account only when a built instruction names it writable, or when it is
-//! the fee payer, which the runtime makes a writable signer everywhere. Those are the guarded
-//! accounts. The rent payer may also spend up to the rent cap on new accounts, so its lamport bound
-//! allows the cap. A payer that no postcondition bounds still has a lamport bound: the rent payer
-//! loses at most the rent cap, and another fee payer loses nothing, because the runtime takes the fee
-//! before the span.
+//! The span can change an account only when a built instruction names it writable
+//! ([`crate::guarded_addresses`]). Those are the guarded accounts. The fee payer is one only where an
+//! instruction names it writable. The rent payer may also spend up to the rent cap on new accounts,
+//! so its lamport bound allows the cap. A guarded payer that no postcondition bounds still has a
+//! lamport bound: the rent payer loses at most the rent cap, and another fee payer loses nothing,
+//! because the runtime takes the fee before the span.
 //!
 //! A frame guard needs no postcondition. A System account that signs in the span keeps the System
 //! program as its owner and keeps its data length, at any balance. So the span cannot use the key's
