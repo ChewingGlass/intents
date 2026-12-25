@@ -51,8 +51,6 @@ impl Guard<'_, '_> {
     }
 
     fn inputs(&self, conditions: Vec<Condition>) -> Result<GuardInputs<'_>, GuardError> {
-        let named_atas: Vec<_> = self.recipe.associated_token_accounts().collect();
-
         let remote = RemoteBuild::of(self.recipe.implementation().recipe().map_err(EngineError::from)?);
         let inputs = self.recipe.present_signers()?.collect::<Result<Vec<PresentSigner>, _>>()?;
         let created = |signer: &Address| {
@@ -64,7 +62,7 @@ impl Guard<'_, '_> {
             owners: inputs.iter().map(|input| input.address).collect(),
             remote,
             accounts: self.accounts,
-            named_atas,
+            recipe: Some(self.recipe),
             payers: self.recipe.payers(),
             rent_cap: self.rent_cap,
             framed: self.signers.iter().filter(|signer| !created(signer)).copied().collect(),

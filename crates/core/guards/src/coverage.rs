@@ -252,7 +252,7 @@ mod tests {
             owners: Vec::new(),
             remote: Some(remote()),
             accounts: before,
-            named_atas: Vec::new(),
+            recipe: None,
             payers: Payers { fee: &PAYER, rent: &PAYER },
             rent_cap: 0,
             framed: Vec::new(),

@@ -19,7 +19,7 @@ use alloc::vec::Vec;
 use core::ops::Range;
 
 use intents_engine::token::{is_blank_token_account, TokenAccount, TokenIdentity, TokenProgram, CLOSE_AUTHORITY};
-use intents_engine::{associated_token_account, Condition, DeclaredKind, NamedAta, Payers};
+use intents_engine::{associated_token_account, Condition, DeclaredKind, Payers, Recipe};
 use intents_spec::{Address, Movement};
 
 use crate::controlled::{declared_ranges, kept_ranges};
@@ -74,8 +74,8 @@ pub(crate) struct GuardInputs<'g> {
     pub(crate) owners: Vec<Address>,
     pub(crate) remote: Option<RemoteBuild>,
     pub(crate) accounts: &'g [GuardedAccount<'g>],
-    /// The associated token accounts that the implementation names, which need no derivation.
-    pub(crate) named_atas: Vec<NamedAta>,
+    /// The recipe, whose named associated token accounts need no derivation.
+    pub(crate) recipe: Option<&'g Recipe<'g>>,
     pub(crate) payers: Payers<'g>,
     pub(crate) rent_cap: u64,
     /// The accounts that sign in the span, without the declared new accounts.
@@ -336,7 +336,8 @@ impl GuardInputs<'_> {
                     && (account.data.is_empty() || is_blank_token_account(&account.owner, account.data))
             })
         };
-        let named = self.named_atas.iter().find(|ata| ata.owner == *owner && ata.mint == *mint);
+        let mut named = self.recipe.into_iter().flat_map(Recipe::associated_token_accounts);
+        let named = named.find(|ata| ata.owner == *owner && ata.mint == *mint);
         let guard = |address, program| NewAccountGuard {
             address,
             identity: TokenIdentity { program, mint: *mint, authority: *owner },
