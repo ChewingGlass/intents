@@ -304,8 +304,7 @@ impl<'g> GuardInputs<'g> {
                     && (account.data.is_empty() || is_blank_token_account(&account.owner, account.data))
             })
         };
-        let mut named = self.recipe.into_iter().flat_map(Recipe::associated_token_accounts);
-        let named = named.find(|ata| ata.owner == *owner && ata.mint == *mint);
+        let named = self.recipe.and_then(|recipe| recipe.associated_token_account(owner, mint));
         let guard = |address, program| NewAccountGuard {
             address,
             identity: TokenIdentity { program, mint: *mint, authority: *owner },

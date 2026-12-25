@@ -219,22 +219,26 @@ impl<'a> Recipe<'a> {
         Ok(())
     }
 
-    /// Each associated token account that the implementation names and resolved, with its owner and mint.
-    pub fn associated_token_accounts(&self) -> impl Iterator<Item = NamedAta> + '_ {
+    /// The first associated token account of `owner` for `mint` that the implementation names and
+    /// resolved. It reads the mint and the token program of an account only when its owner matches.
+    pub fn associated_token_account(&self, owner: &Address, mint: &Address) -> Option<NamedAta> {
         let context = self.address_context();
         let accounts = self.documents.implementation.accounts().unwrap_or_default();
 
-        accounts.iter().zip((0u8..).map(Index::new)).filter_map(move |(account, index)| {
-            let intents_spec::AddressSource::Ata { owner, mint, token_program } = account.address().ok()? else {
+        accounts.iter().zip((0u8..).map(Index::new)).find_map(|(account, index)| {
+            let intents_spec::AddressSource::Ata { owner: named, mint: of, token_program } = account.address().ok()?
+            else {
                 return None;
             };
 
-            Some(NamedAta {
-                owner: *context.address(owner).ok()?,
-                mint: *context.address(mint).ok()?,
+            let ata = NamedAta {
+                owner: *context.address(named).ok().filter(|named| *named == owner)?,
+                mint: *context.address(of).ok().filter(|of| *of == mint)?,
                 token_program: *context.address(token_program).ok()?,
                 address: *self.addresses.get(index)?,
-            })
+            };
+
+            Some(ata)
         })
     }
 
