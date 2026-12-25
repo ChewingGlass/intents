@@ -5,8 +5,8 @@
 //! One LiteSVM serves every request, so simulations run one at a time. A simulation commits
 //! nothing, and each one writes every account that it reads, so no state passes between requests.
 //! That also lets the simulator start a new LiteSVM between two simulations: it does so once the
-//! bytes that it wrote pass its capacity. The feature set is LiteSVM's, with every feature on, and
-//! can differ from the cluster's.
+//! bytes that it wrote pass its capacity. The feature set is LiteSVM's copy of mainnet's, and can
+//! differ from the cluster's.
 
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
@@ -219,8 +219,16 @@ impl Programs {
     }
 }
 
+/// SIMD-0512, which adds `sol_sha512`. LiteSVM 0.18.2 copied its mainnet features before the
+/// activation at slot 476,496,000.
+const SHA512_SYSCALL: solana_address::Address =
+    solana_address::Address::from_str_const("s512oDwgx8hjMnaQjXfqqrZroVj4HvC6TkN3iSSWXCh");
+
 fn new_svm() -> LiteSVM {
-    LiteSVM::new().with_sigverify(false).with_blockhash_check(false)
+    let mut features = LiteSVM::mainnet_feature_set();
+    features.activate(&SHA512_SYSCALL, 0);
+
+    LiteSVM::new().with_feature_set(features).with_builtins().with_sigverify(false).with_blockhash_check(false)
 }
 
 impl SimulatorState {

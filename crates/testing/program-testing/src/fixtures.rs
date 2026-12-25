@@ -14,9 +14,17 @@ pub fn fixture_program(crate_dir: &str, file: &str) -> Result<Vec<u8>, String> {
     std::fs::read(&path).map_err(|error| format!("cannot read {}: {error}. Run `just fetch-programs`.", path.display()))
 }
 
+/// SIMD-0512, which adds `sol_sha512`. LiteSVM 0.18.2 copied its mainnet features before the
+/// activation at slot 476,496,000.
+const SHA512_SYSCALL: solana_address::Address =
+    solana_address::Address::from_str_const("s512oDwgx8hjMnaQjXfqqrZroVj4HvC6TkN3iSSWXCh");
+
 /// A LiteSVM that checks no signatures, as a simulation over RPC with `sigVerify` off.
 pub fn svm() -> Result<LiteSVM, String> {
-    Ok(LiteSVM::new().with_sigverify(false))
+    let mut features = LiteSVM::mainnet_feature_set();
+    features.activate(&SHA512_SYSCALL, 0);
+
+    Ok(LiteSVM::new().with_feature_set(features).with_builtins().with_sigverify(false))
 }
 
 /// The account at `address` in `svm`. A chain that holds no registry answers for `chewing.glass`

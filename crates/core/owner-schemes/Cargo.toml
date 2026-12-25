@@ -8,9 +8,8 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-# `fast-sha512` hashes in the program: mainnet has no `sol_sha512` syscall yet. A host build always
-# hashes in software.
-brine-ed25519 = { version = "=0.10.0", default-features = false, features = ["fast-sha512"] }
+# Hashes with the `sol_sha512` syscall of SIMD-0512. A host build hashes in software.
+brine-ed25519 = "=1.0.0"
 # Verifies ML-DSA-44 with a prepared key. Not audited yet. `text-mldsa44` uses this declaration
 # through the re-exports of `ml_dsa_44`, so the program and the host code prepare the same key.
 # crates.io has only 0.1.0, which keeps the prepared key in another layout. The commit is 0.2.0.
