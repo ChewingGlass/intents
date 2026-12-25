@@ -75,7 +75,7 @@ impl<C: Chain> Values<'_, '_, C> {
                 TemplatePart::OptionalStart | TemplatePart::OptionalEnd => {}
                 TemplatePart::Literal(text) => {
                     line_break_after_block(&mut after_block, out);
-                    out.extend_from_slice(text.as_bytes());
+                    out.extend_from_slice(text);
                 }
                 TemplatePart::Placeholder(placeholder) => {
                     let typed = self.typed(placeholder)?;

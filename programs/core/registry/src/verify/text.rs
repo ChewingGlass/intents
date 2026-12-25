@@ -59,7 +59,7 @@ impl StepPart<'_, '_> {
             names: &labeled,
             chained: self.chained,
         };
-        let body = bundle.start_step(values.implementation_line().map_err(not_rendered)?.as_bytes(), text);
+        let body = bundle.start_step(values.implementation_line().map_err(not_rendered)?, text);
         values.body_into(text).map_err(not_rendered)?;
 
         let payer = rent.map(|_| principal_label.unwrap_or_else(|| base58(self.principal)));

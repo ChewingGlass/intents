@@ -100,7 +100,7 @@ pub enum Ambiguity {
 /// What the text after a point of a template can start with. `rest` holds the parts after `text`.
 #[derive(Clone)]
 enum Next<'t> {
-    Text { text: &'t str, rest: Parts<'t> },
+    Text { text: &'t [u8], rest: Parts<'t> },
     Slot(Slot),
     End,
 }
@@ -178,8 +178,8 @@ fn check_value_boundary(
         after_value(value, &next)?;
 
         match next {
-            Next::Text { text: " ", rest } if value.address => after(rest, slot, &mut |following| match following {
-                Next::Text { text, .. } if text.starts_with('(') => Err(Ambiguity::NameAfterAddress),
+            Next::Text { text: b" ", rest } if value.address => after(rest, slot, &mut |following| match following {
+                Next::Text { text, .. } if text.starts_with(b"(") => Err(Ambiguity::NameAfterAddress),
                 Next::Text { .. } | Next::Slot(_) | Next::End => Ok(()),
             }),
             Next::Text { .. } | Next::Slot(_) | Next::End => Ok(()),
@@ -194,7 +194,7 @@ fn after_value(value: ValueSlot, next: &Next<'_>) -> Result<(), Ambiguity> {
         Next::Text { text, .. } => *text,
     };
 
-    match text.as_bytes() {
+    match text {
         [first, ..] if is_token_byte(*first) => Err(Ambiguity::TokenAfterValue),
         [b',', ..] if value.list => Err(Ambiguity::CommaAfterList),
         [b' ', b'(', ..] if value.address => Err(Ambiguity::NameAfterAddress),
@@ -204,9 +204,8 @@ fn after_value(value: ValueSlot, next: &Next<'_>) -> Result<(), Ambiguity> {
 
 /// A present segment starts with `start`, so the text after an absent one must differ from it
 /// before either ends.
-fn after_segment(start: &str, next: Next<'_>) -> Result<(), Ambiguity> {
-    let starts_like_a_value =
-        start.as_bytes().first().is_none_or(|first| is_token_byte(*first) || matches!(first, b'"' | b'('));
+fn after_segment(start: &[u8], next: Next<'_>) -> Result<(), Ambiguity> {
+    let starts_like_a_value = start.first().is_none_or(|first| is_token_byte(*first) || matches!(first, b'"' | b'('));
 
     match next {
         Next::Slot(Slot::Block) | Next::End => Ok(()),

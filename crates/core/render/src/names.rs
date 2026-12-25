@@ -75,9 +75,19 @@ impl<C: Chain> Values<'_, '_, C> {
         })
     }
 
+    /// The registry reads a book that only it writes, and `add_labels` checked each label with
+    /// `check_label_for_address` for the book's owner. So onchain a book label needs no second check.
+    /// Offchain a book comes from an RPC or from a sample, and a derived label comes from a template.
     fn name_of(&self, address: &Address) -> Option<&Name> {
         self.names.iter().find(|name| {
-            name.address == *address && check_label_for_address(address, &name.label, name.source.book_owner()).is_ok()
+            let checked = match name.source {
+                NameSource::SignersBook { .. } if cfg!(target_os = "solana") => true,
+                NameSource::SignersBook { .. } | NameSource::Implementation | NameSource::OrganizationList => {
+                    check_label_for_address(address, &name.label, name.source.book_owner()).is_ok()
+                }
+            };
+
+            name.address == *address && checked
         })
     }
 }

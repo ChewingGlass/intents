@@ -56,10 +56,13 @@ pub fn read_template<'t>(
 
     while let Some(part) = parts.get(position) {
         match *part {
-            TemplatePart::Literal(literal) => rest = rest.strip_prefix(literal).ok_or_else(|| mismatch(rest))?,
+            TemplatePart::Literal(literal) => {
+                let literal = core::str::from_utf8(literal).map_err(|_| ReadError::Template(SpecError::BadText))?;
+                rest = rest.strip_prefix(literal).ok_or_else(|| mismatch(rest))?
+            }
             TemplatePart::OptionalStart => {
                 let present = match parts.get(position.saturating_add(1)) {
-                    Some(TemplatePart::Literal(start)) => rest.starts_with(start),
+                    Some(TemplatePart::Literal(start)) => rest.as_bytes().starts_with(start),
                     _ => return Err(ReadError::Template(SpecError::BadText)),
                 };
 

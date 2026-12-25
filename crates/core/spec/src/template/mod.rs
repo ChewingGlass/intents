@@ -32,7 +32,8 @@ pub enum Placeholder {
 /// A piece of a template, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TemplatePart<'t> {
-    Literal(&'t str),
+    /// Printable ASCII, which [`crate::template::text::is_literal_byte`] checked byte by byte.
+    Literal(&'t [u8]),
     Placeholder(Placeholder),
     OptionalStart,
     OptionalEnd,
@@ -173,8 +174,6 @@ fn literal(text: &[u8]) -> Result<(TemplatePart<'_>, &[u8]), SpecError> {
         return Err(SpecError::BadText);
     }
 
-    let run = core::str::from_utf8(run).map_err(|_| SpecError::BadText)?;
-
     Ok((TemplatePart::Literal(run), rest))
 }
 
@@ -276,9 +275,9 @@ mod tests {
         assert_eq!(
             parts,
             [
-                TemplatePart::Literal("Send "),
+                TemplatePart::Literal(b"Send "),
                 TemplatePart::Placeholder(Placeholder::Input(Index::new(3))),
-                TemplatePart::Literal(" to "),
+                TemplatePart::Literal(b" to "),
                 TemplatePart::Placeholder(Placeholder::Output(Index::new(0))),
             ]
         );
@@ -291,12 +290,12 @@ mod tests {
         assert_eq!(
             parts,
             [
-                TemplatePart::Literal("memo"),
+                TemplatePart::Literal(b"memo"),
                 TemplatePart::OptionalStart,
-                TemplatePart::Literal("; memo "),
+                TemplatePart::Literal(b"; memo "),
                 TemplatePart::Placeholder(Placeholder::Input(Index::new(4))),
                 TemplatePart::OptionalEnd,
-                TemplatePart::Literal(" x"),
+                TemplatePart::Literal(b" x"),
             ]
         );
     }
@@ -376,7 +375,7 @@ mod tests {
             parts
                 .iter()
                 .map(|part| match part {
-                    TemplatePart::Literal(text) => (*text).to_string(),
+                    TemplatePart::Literal(text) => core::str::from_utf8(text).unwrap().to_string(),
                     TemplatePart::Placeholder(placeholder) => placeholder.to_string(),
                     TemplatePart::OptionalStart => "[".to_string(),
                     TemplatePart::OptionalEnd => "]".to_string(),

@@ -140,7 +140,9 @@ impl<'d> Names<'d> {
     pub(super) fn template(&self, template: Template<'_>) -> Result<String, DecompileError> {
         template.parts().try_fold(String::with_capacity(template.as_bytes().len()), |mut text, part| {
             match part.map_err(|_| DecompileError::BadTemplate)? {
-                TemplatePart::Literal(literal) => text.push_str(literal),
+                TemplatePart::Literal(literal) => {
+                    text.push_str(core::str::from_utf8(literal).map_err(|_| DecompileError::BadTemplate)?)
+                }
                 TemplatePart::Placeholder(placeholder) => text.push_str(&self.placeholder(placeholder)?),
                 TemplatePart::OptionalStart => text.push('['),
                 TemplatePart::OptionalEnd => text.push(']'),

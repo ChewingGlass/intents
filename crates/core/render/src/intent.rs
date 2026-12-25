@@ -177,9 +177,10 @@ impl<C: Chain> Values<'_, '_, C> {
         self.part(Place::Nested)
     }
 
-    /// The implementation line of [`Self::message`].
-    pub fn implementation_line(&self) -> Result<&str, RenderError> {
-        printable(self.recipe.implementation().id_text()?)
+    /// The implementation line of [`Self::message`]: the id text as `publish` checked it. A version
+    /// account has one writer, `publish`, which writes it once after the document parses.
+    pub fn implementation_line(&self) -> Result<&[u8], RenderError> {
+        Ok(self.recipe.implementation().id_text()?)
     }
 
     /// [`MessagePart::body`] of [`Self::message`], at the end of `out`.
@@ -199,7 +200,7 @@ impl<C: Chain> Values<'_, '_, C> {
         let implementation = self.recipe.implementation();
         let message = implementation.message()?;
         self.check_chained_printed(message)?;
-        out.extend_from_slice(self.implementation_line()?.as_bytes());
+        out.extend_from_slice(self.implementation_line()?);
 
         let outcome = out.len();
         out.push(b'\n');
@@ -227,7 +228,7 @@ impl<C: Chain> Values<'_, '_, C> {
         let checks = checked_text(*implementation, place)?;
 
         Ok(MessagePart {
-            implementation: self.implementation_line()?.to_owned(),
+            implementation: printable(self.implementation_line()?)?.to_owned(),
             outcome,
             details: checks,
             #[cfg(not(target_os = "solana"))]
