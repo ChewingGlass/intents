@@ -132,7 +132,7 @@ impl Documents<'_> {
                 continue;
             }
 
-            let derived = Context::new(*self, addresses, chain).derive(account, index);
+            let derived = Context::new(self, addresses, chain).derive(account, index);
 
             match derived {
                 Ok(address) => addresses.set(index, address),

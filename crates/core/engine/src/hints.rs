@@ -71,7 +71,7 @@ impl Documents<'_> {
         addresses: &Addresses,
         chain: &C,
     ) -> Result<HintAccounts, EngineError> {
-        let context = Context::new(*self, addresses, chain);
+        let context = Context::new(self, addresses, chain);
         let mut missing = HintAccounts::default();
 
         for index in account_checks.iter() {

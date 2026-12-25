@@ -51,7 +51,7 @@ impl<'r> Bytes<'r> {
 /// What a read needs: the documents, the addresses resolved so far, the chain, and for a builder
 /// call the step's nested call.
 pub(crate) struct Context<'r, C> {
-    pub(crate) documents: Documents<'r>,
+    pub(crate) documents: &'r Documents<'r>,
     pub(crate) addresses: &'r Addresses,
     pub(crate) chain: &'r C,
     pub(crate) nested_call: &'r [u8],
@@ -111,7 +111,7 @@ impl<C> Copy for Context<'_, C> {}
 
 impl<'r, C: Chain> Context<'r, C> {
     /// A context that reads the implementation's table and the bound outputs.
-    pub(crate) fn new(documents: Documents<'r>, addresses: &'r Addresses, chain: &'r C) -> Self {
+    pub(crate) fn new(documents: &'r Documents<'r>, addresses: &'r Addresses, chain: &'r C) -> Self {
         Self { documents, addresses, chain, nested_call: &[], outputs: Outputs::Bound }
     }
 
@@ -238,6 +238,7 @@ impl<'r, C: Chain> Context<'r, C> {
     /// encoding reads a value that is not an array. An optional input that the intent states reads
     /// as its value, and an absent one has no form, so an implementation that reads it in another
     /// encoding states an `applies` hint that it is present.
+    #[inline(always)]
     fn input(&self, value: ValueRef, encoding: Encoding) -> Result<Bytes<'r>, EngineError> {
         let held = self.documents.input(value)?;
         let value_type = held.declaration.value_type()?;

@@ -44,6 +44,7 @@ impl<'a> InputSchema<'a> {
     }
 
     /// The input that `value` names. Any source other than an input is `BadIndex`.
+    #[inline]
     pub fn field(&self, value: ValueRef) -> Result<InputField<'a>, SpecError> {
         match value {
             ValueRef::Input(input) => {

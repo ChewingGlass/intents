@@ -36,6 +36,7 @@ pub(crate) struct HeldInput<'a> {
 
 impl<'a> HeldInput<'a> {
     /// The value without its option tag, or `None` when an optional input is absent.
+    #[inline]
     pub(crate) fn present(&self) -> Option<&'a [u8]> {
         self.declaration.present(self.bytes)
     }
@@ -105,6 +106,7 @@ impl<'a> Documents<'a> {
     }
 
     /// The input of the interface or of the implementation that `value` names.
+    #[inline]
     pub(crate) fn input(&self, value: ValueRef) -> Result<HeldInput<'a>, EngineError> {
         let field = self.schema().field(value)?;
         let bytes = self.intent.input(field.position)?;

@@ -406,12 +406,12 @@ impl<'a> Recipe<'a> {
             return Err(EngineError::WrongRecipe { expected: kind });
         }
 
-        Ok(Context::new(self.documents, &self.addresses, chain))
+        Ok(Context::new(&self.documents, &self.addresses, chain))
     }
 
     /// A context with no account data, for reads that need only addresses.
     pub(crate) fn address_context(&self) -> Context<'_, NoAccounts> {
-        Context::new(self.documents, &self.addresses, &NoAccounts)
+        Context::new(&self.documents, &self.addresses, &NoAccounts)
     }
 }
 

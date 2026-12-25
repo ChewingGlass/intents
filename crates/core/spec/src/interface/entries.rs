@@ -169,6 +169,7 @@ impl InputV1 {
     }
 
     /// The borsh value `held` without its option tag, or `None` when an optional input is absent.
+    #[inline]
     pub fn present<'b>(&self, held: &'b [u8]) -> Option<&'b [u8]> {
         match self.optional() {
             true => held.strip_prefix(&[1]),
@@ -176,6 +177,7 @@ impl InputV1 {
         }
     }
 
+    #[inline]
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
         self.value_type.get()
     }

@@ -31,6 +31,7 @@ impl<'a> Intent<'a> {
     }
 
     /// The borsh bytes of input `index`.
+    #[inline]
     pub fn input(&self, index: Index<IntentInputs>) -> Result<&'a [u8], SpecError> {
         let range = self.intent_inputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
 
