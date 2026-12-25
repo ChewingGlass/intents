@@ -6,7 +6,7 @@ use anchor_lang::Address;
 use anchor_v2_testing::Signer;
 use intents_planner::{IntentDocuments, Plan, PlanRequest};
 use intents_registry_client as registry_client;
-use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
+use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR, OWN_BOOK_NAME_HASH};
 use intents_spec::wire::PodU16;
 use intents_squads::{INITIATE, VOTE};
 use registry::RegistryError;
@@ -27,6 +27,7 @@ pub(super) fn write_book(
     let header = LabelsHeaderV1 {
         authority: spec_address(owner),
         owner: spec_address(owner),
+        name_hash: OWN_BOOK_NAME_HASH,
         kind_count: 1,
         ..LabelsHeaderV1::default()
     };

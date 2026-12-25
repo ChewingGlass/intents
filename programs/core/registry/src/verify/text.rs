@@ -124,17 +124,18 @@ fn names(recipe: &Recipe<'_>, chain: &PassedAccounts<'_>) -> Result<Vec<Name>> {
 /// The hinted entries of the principal's own book.
 fn book_names(chain: &PassedAccounts<'_>, labels: Option<&LabelHints<'_>>, owner: &SpecAddress) -> Result<Vec<Name>> {
     let Some(LabelHints { book, entries: hints }) = labels else { return Ok(Vec::new()) };
-    let book = SpecAddress(*book.as_array());
-    require!(own_book(owner) == Some(book), RegistryError::WrongLabelHint);
-
-    let book = MaybeCreated::<LabelsAccount>::load(*chain.view(&book).ok_or(RegistryError::WrongLabelHint)?)?;
-    let MaybeCreated::Existing(account) = book else {
-        require!(hints.is_empty(), RegistryError::WrongLabelHint);
+    let address = SpecAddress(*book.as_array());
+    let view = *chain.view(&address).ok_or(RegistryError::WrongLabelHint)?;
+    let MaybeCreated::Existing(account) = MaybeCreated::<LabelsAccount>::load(view)? else {
+        require!(hints.is_empty() && own_book(owner) == Some(address), RegistryError::WrongLabelHint);
 
         return Ok(Vec::new());
     };
+
+    // `add_labels` creates a book only at the PDA of its owner and name hash, so these fields name it.
     let list = labels::list(&account)?;
-    require!(list.header.owner == *owner, RegistryError::WrongLabelHint);
+    let own = list.header.owner == *owner && list.header.name_hash == OWN_BOOK_NAME_HASH;
+    require!(own, RegistryError::WrongLabelHint);
 
     let hinted = hints
         .iter()
