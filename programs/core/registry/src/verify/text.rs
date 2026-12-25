@@ -63,7 +63,7 @@ impl StepPart<'_, '_> {
         let principal_label =
             book.iter().find(|name| name.address == *self.principal).map(|name| printed_text(&name.label));
         let labeled: Vec<Name> = book.into_iter().chain(names(recipe, &chain)?).collect();
-        let nested = nested::text(self.nested, &labeled, self.text_accounts)?;
+        let nested = nested::text(self.nested, &labeled, &chain)?;
         let organization = organization_name(self.text_accounts, &recipe.implementation().id().publisher)?;
         let values = Values {
             recipe,
