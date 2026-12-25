@@ -10,11 +10,12 @@ use crate::wire::{Table, Text};
 use crate::SpecError;
 
 /// The first `len` bytes of a field that a length byte bounds, such as a label. A byte past `len` must
-/// be zero, so one value has one encoding. Otherwise the read fails with `BadCode`.
-pub(crate) fn length_prefixed(stored: &[u8], len: u8) -> Result<&[u8], SpecError> {
+/// be zero, so one value has one encoding. Otherwise the read fails with `BadCode`. The compare with
+/// a zero array is one `memcmp`, and a loop over the bytes costs about 6 instructions for each byte.
+pub(crate) fn length_prefixed<const N: usize>(stored: &[u8; N], len: u8) -> Result<&[u8], SpecError> {
     let (value, rest) = stored.split_at_checked(usize::from(len)).ok_or(SpecError::BadCode)?;
 
-    match rest.iter().all(|byte| *byte == 0) {
+    match [0; N].get(..rest.len()) == Some(rest) {
         true => Ok(value),
         false => Err(SpecError::BadCode),
     }
