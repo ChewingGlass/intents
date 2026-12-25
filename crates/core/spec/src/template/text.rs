@@ -11,7 +11,12 @@ pub fn signable_value(bytes: &[u8]) -> bool {
 /// no `|`, `{`, or `}`. Braces enclose the reference of an amount that an earlier step outputs, so
 /// only the renderer writes them.
 pub fn signable_literal(bytes: &[u8]) -> bool {
-    signable_value(bytes) && !bytes.iter().any(|byte| matches!(byte, b'|' | b'{' | b'}'))
+    bytes.iter().copied().all(is_literal_byte)
+}
+
+/// Whether [`signable_literal`] accepts `byte`.
+pub fn is_literal_byte(byte: u8) -> bool {
+    (b' '..=b'~').contains(&byte) && !matches!(byte, b'|' | b'{' | b'}')
 }
 
 /// Whether a message can print `byte` in a plain token: a letter, a digit, `.`, `_`, `/`, `@`, or

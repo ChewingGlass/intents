@@ -16,7 +16,7 @@ pub mod unambiguous;
 #[cfg(not(target_os = "solana"))]
 use core::fmt;
 
-use crate::template::text::signable_literal;
+use crate::template::text::is_literal_byte;
 use crate::wire::{ImplementationInputs, Inputs, Outputs};
 use crate::{Index, SpecError, ValueRef};
 
@@ -164,12 +164,12 @@ impl<'t> Parts<'t> {
     }
 }
 
-/// The run of text before the next brace or bracket.
+/// The run of text before the next brace or bracket. Each of its bytes passes `is_literal_byte`.
 fn literal(text: &[u8]) -> Result<(TemplatePart<'_>, &[u8]), SpecError> {
-    let end = text.iter().position(|byte| matches!(byte, b'{' | b'}' | b'[' | b']')).unwrap_or(text.len());
-    let (run, rest) = text.split_at(end);
+    let ends = |byte: &u8| !is_literal_byte(*byte) || matches!(byte, b'[' | b']');
+    let (run, rest) = text.split_at(text.iter().position(ends).unwrap_or(text.len()));
 
-    if !signable_literal(run) {
+    if !matches!(rest, [] | [b'{' | b'}' | b'[' | b']', ..]) {
         return Err(SpecError::BadText);
     }
 
