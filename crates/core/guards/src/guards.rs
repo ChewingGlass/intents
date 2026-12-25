@@ -74,6 +74,8 @@ pub(crate) struct GuardInputs<'g> {
     pub(crate) owners: Vec<Address>,
     pub(crate) remote: Option<RemoteBuild>,
     pub(crate) accounts: &'g [GuardedAccount<'g>],
+    /// The mint and owner of each account of `accounts` that is a token account, in the same order.
+    pub(crate) held: Vec<Option<TokenIdentity>>,
     /// The recipe, whose named associated token accounts need no derivation.
     pub(crate) recipe: Option<&'g Recipe<'g>>,
     pub(crate) payers: Payers<'g>,
@@ -119,7 +121,7 @@ impl GuardInputs<'_> {
     /// The guards that only [`Scope::Every`] holds: a closed account's lamports, an inflow's new
     /// account, a signing System account's frame, and each declared authority of a kept key.
     fn write_value_guards(&self, snapshot: &mut Snapshot, new_accounts: &[NewAccountGuard]) -> Result<(), GuardError> {
-        for account in self.accounts.iter().filter(|account| self.closed_by_condition(account)) {
+        for (account, _) in self.accounts.iter().zip(&self.held).filter(|(_, held)| self.closed_by_condition(**held)) {
             snapshot.push(&account.address, Check::NoLamports)?;
         }
 
@@ -168,9 +170,9 @@ impl GuardInputs<'_> {
             .collect()
     }
 
-    /// Whether `account` is a token account that a `closes` postcondition closes.
-    pub(crate) fn closed_by_condition(&self, account: &GuardedAccount<'_>) -> bool {
-        self.closes_any() && holding(account).is_some_and(|held| self.closes(&held))
+    /// Whether `held` names a token account that a `closes` postcondition closes.
+    pub(crate) fn closed_by_condition(&self, held: Option<TokenIdentity>) -> bool {
+        self.closes_any() && held.is_some_and(|held| self.closes(&held))
     }
 
     /// Whether any `closes` postcondition holds, which spares a scan of the accounts when none does.
@@ -205,8 +207,7 @@ impl GuardInputs<'_> {
     /// A closed account's lamports must return to its owner, which only a lamport guard on the owner
     /// checks. An owner that the span cannot change cannot receive them, so the plan fails.
     fn check_refunds_guarded(&self) -> Result<(), GuardError> {
-        let unguarded =
-            self.accounts.iter().filter_map(holding).any(|held| self.closes(&held) && !self.guarded(&held.authority));
+        let unguarded = self.held.iter().flatten().any(|held| self.closes(held) && !self.guarded(&held.authority));
 
         match unguarded {
             true => Err(GuardError::NoInflowAccount),
@@ -237,8 +238,8 @@ impl GuardInputs<'_> {
         delegations: &[DelegationRule],
         scope: Scope,
     ) -> Result<(), GuardError> {
-        for account in self.accounts {
-            if let Some(identity) = holding(account).filter(|identity| !self.closes(identity)) {
+        for (account, held) in self.accounts.iter().zip(&self.held) {
+            if let Some(identity) = held.filter(|identity| !self.closes(identity)) {
                 self.write_token_guard(snapshot, account, identity, delegations, scope)?;
             }
         }
@@ -380,7 +381,7 @@ impl GuardInputs<'_> {
     }
 
     fn holdings(&self, owner: &Address, mint: &Address) -> usize {
-        self.accounts.iter().filter_map(holding).filter(|held| held.authority == *owner && held.mint == *mint).count()
+        self.held.iter().flatten().filter(|held| held.authority == *owner && held.mint == *mint).count()
     }
 
     pub(crate) fn guarded(&self, address: &Address) -> bool {

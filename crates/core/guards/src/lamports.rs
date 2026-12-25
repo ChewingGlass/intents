@@ -14,7 +14,7 @@ use intents_engine::token::{TokenAccount, AMOUNT};
 use intents_spec::{Address, Movement};
 
 use crate::controlled::movers;
-use crate::guards::{add, holding, is_outflow, negate, signed, stricter, GuardInputs, GuardedAccount, SOL};
+use crate::guards::{add, is_outflow, negate, signed, stricter, GuardInputs, GuardedAccount, SOL};
 use crate::kinds::AccountState;
 use crate::snapshot::{Check, Snapshot};
 use crate::GuardError;
@@ -152,15 +152,15 @@ impl GuardInputs<'_> {
     /// Each guarded account, other than one that a `closes` names, with the key of `subjects` that
     /// alone can move its lamports.
     fn controlled(&self, states: &[AccountState], subjects: &[Address]) -> Result<Vec<Controlled>, GuardError> {
-        self.accounts.iter().zip(states).filter(|(account, _)| !self.closed_by_condition(account)).try_fold(
-            Vec::new(),
-            |mut pairs, (account, state)| {
-                let sole = movers(*state, account, &self.kinds)?.sole().filter(|key| subjects.contains(key));
-                pairs.extend(sole.map(|controller| Controlled { controller, account: account.address }));
+        let mut open =
+            self.accounts.iter().zip(states).zip(&self.held).filter(|(_, held)| !self.closed_by_condition(**held));
 
-                Ok(pairs)
-            },
-        )
+        open.try_fold(Vec::new(), |mut pairs, ((account, state), _)| {
+            let sole = movers(*state, account, &self.kinds)?.sole().filter(|key| subjects.contains(key));
+            pairs.extend(sole.map(|controller| Controlled { controller, account: account.address }));
+
+            Ok(pairs)
+        })
     }
 
     /// The least lamport change on `side` of `address`: the strictest bound of the SOL
@@ -202,8 +202,9 @@ impl GuardInputs<'_> {
 
         self.accounts
             .iter()
-            .filter(|account| holding(account).is_some_and(|held| held.authority == *owner && self.closes(&held)))
-            .try_fold(0u64, |sum, account| sum.checked_add(account.lamports).ok_or(GuardError::Overflow))
+            .zip(&self.held)
+            .filter(|(_, held)| held.is_some_and(|held| held.authority == *owner && self.closes(&held)))
+            .try_fold(0u64, |sum, (account, _)| sum.checked_add(account.lamports).ok_or(GuardError::Overflow))
     }
 
     fn postcondition_lamport_bound(&self, address: &Address, side: Side) -> Result<Option<i128>, GuardError> {

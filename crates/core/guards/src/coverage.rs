@@ -252,6 +252,7 @@ mod tests {
             owners: Vec::new(),
             remote: Some(remote()),
             accounts: before,
+            held: before.iter().map(crate::guards::holding).collect(),
             recipe: None,
             payers: Payers { fee: &PAYER, rent: &PAYER },
             rent_cap: 0,

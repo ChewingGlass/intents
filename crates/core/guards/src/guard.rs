@@ -62,6 +62,7 @@ impl Guard<'_, '_> {
             owners: inputs.iter().map(|input| input.address).collect(),
             remote,
             accounts: self.accounts,
+            held: self.accounts.iter().map(crate::guards::holding).collect(),
             recipe: Some(self.recipe),
             payers: self.recipe.payers(),
             rent_cap: self.rent_cap,
