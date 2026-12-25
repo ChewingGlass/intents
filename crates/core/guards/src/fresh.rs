@@ -63,7 +63,7 @@ impl GuardInputs<'_> {
             let kept_owner = match *state {
                 AccountState::Absent | AccountState::Wallet => None,
                 AccountState::Token { blank: true } => {
-                    key_at(account.data, offset(OWNER.start)).filter(|owner| self.owners.contains(owner))
+                    key_at(account.data, field(OWNER)?.start).filter(|owner| self.owners.contains(owner))
                 }
                 AccountState::Token { blank: false }
                 | AccountState::Nonce
@@ -140,9 +140,4 @@ pub(crate) fn fresh_holds(
 
 pub(crate) fn u64_at(data: &[u8], offset: usize) -> Option<u64> {
     data.get(offset..)?.first_chunk::<8>().map(|bytes| u64::from_le_bytes(*bytes))
-}
-
-/// A token account field's offset, which `intents_spec::chain::token` keeps below 165.
-fn offset(at: usize) -> u16 {
-    u16::try_from(at).unwrap_or(u16::MAX)
 }
