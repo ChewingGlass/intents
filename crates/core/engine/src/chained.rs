@@ -53,8 +53,10 @@ impl<'a> Recipe<'a> {
             Ok::<_, EngineError>(limit.is_some_and(|limit| limit.amount == ValueRef::Input(input)))
         };
 
+        let mut read = crate::conditions::ReadOnce::default();
+
         Ok(interface.chain(implementation).filter_map(move |stated| match limited(stated) {
-            Ok(true) => Some(context.condition(stated)),
+            Ok(true) => Some(context.condition(stated, &mut read)),
             Ok(false) => None,
             Err(error) => Some(Err(error)),
         }))

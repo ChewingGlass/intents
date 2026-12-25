@@ -24,8 +24,9 @@ impl<'a> Recipe<'a> {
         let interface = self.interface().post_conditions()?.iter();
         let implementation = self.implementation().implementation_post_conditions()?.iter();
         let context = self.condition_context(outputs);
+        let mut read = ReadOnce::default();
 
-        Ok(interface.chain(implementation).map(move |check| context.condition(check)))
+        Ok(interface.chain(implementation).map(move |check| context.condition(check, &mut read)))
     }
 
     /// The conditions that a check onchain enforces: each one that reads no private input, because
@@ -39,11 +40,12 @@ impl<'a> Recipe<'a> {
         let interface = self.interface().post_conditions()?.iter();
         let implementation = self.implementation().implementation_post_conditions()?.iter();
         let context = self.condition_context(outputs);
+        let mut read = ReadOnce::default();
 
         Ok(interface
             .chain(implementation)
             .filter(move |check| !reads_private(check, private))
-            .map(move |check| context.condition(check)))
+            .map(move |check| context.condition(check, &mut read)))
     }
 
     /// A context that reads `outputs`, the interface's outputs as a builder returned them.
@@ -131,10 +133,18 @@ pub enum SignerKind {
     NewAccount,
 }
 
-impl<C: Chain> Context<'_, C> {
-    pub(crate) fn condition(&self, check: &PostConditionV1) -> Result<Condition, EngineError> {
-        let address = |value| self.condition_address(value);
-        let bound = |value| self.bound(value);
+impl<'r, C: Chain> Context<'r, C> {
+    /// `read` holds the values that the conditions before this one read.
+    pub(crate) fn condition(&self, check: &PostConditionV1, read: &mut ReadOnce<'r>) -> Result<Condition, EngineError> {
+        let mut address = |value: ValueRef| {
+            let named = once(&mut read.addresses, value, || {
+                value.address_ref().ok_or(EngineError::BadCondition)?;
+                self.address(value)
+            });
+
+            named.copied()
+        };
+        let mut bound = |value| once(&mut read.bounds, value, || self.bound(value));
 
         Ok(match check.decode()? {
             Check::Outflow { from, mint, max } => {
@@ -185,6 +195,38 @@ impl<C: Chain> Context<'_, C> {
 
         unsigned(typed.value_type.base, typed.bytes).ok_or(EngineError::BadCondition)
     }
+}
+
+/// The values that the conditions of one recipe read, each read once. The conditions name few
+/// values, so a short table holds them, and a value past the table is read again.
+#[derive(Default)]
+pub(crate) struct ReadOnce<'r> {
+    addresses: [Option<Read<&'r Address>>; 4],
+    bounds: [Option<Read<u128>>; 2],
+}
+
+#[derive(Clone, Copy)]
+struct Read<T> {
+    value: ValueRef,
+    read: T,
+}
+
+fn once<T: Copy>(
+    table: &mut [Option<Read<T>>],
+    value: ValueRef,
+    read: impl FnOnce() -> Result<T, EngineError>,
+) -> Result<T, EngineError> {
+    if let Some(known) = table.iter().flatten().find(|known| known.value == value) {
+        return Ok(known.read);
+    }
+
+    let fresh = read()?;
+
+    if let Some(slot) = table.iter_mut().find(|slot| slot.is_none()) {
+        *slot = Some(Read { value, read: fresh });
+    }
+
+    Ok(fresh)
 }
 
 fn to_address(bytes: &[u8]) -> Result<Address, EngineError> {
