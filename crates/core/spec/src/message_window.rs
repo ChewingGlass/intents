@@ -1,8 +1,7 @@
-use alloc::borrow::ToOwned;
 use alloc::string::String;
 use core::num::NonZeroU32;
 
-use crate::time::utc_time;
+use crate::time::{utc_clock, utc_time};
 use crate::SpecError;
 
 /// How far before the Clock that it reads a text's `Valid from` starts. A load-balanced RPC's nodes
@@ -85,27 +84,14 @@ impl MessageWindow {
     /// text omits the start, because the start is `CLOCK_SKEW_SECONDS` before the Clock. The
     /// verifier still refuses a text before its start.
     pub fn text(self) -> String {
-        let (from, to) = (DateTime::of(self.issued_at.0), DateTime::of(self.expires_at.0));
+        let [from, to] = [self.issued_at.0, self.expires_at.0].map(|seconds| seconds.div_euclid(86_400));
+        let clock = utc_clock(self.expires_at.0);
 
-        match from.date == to.date {
-            true => ["Valid: until ", &to.time, " UTC"].concat(),
-            false => ["Valid: until ", &to.date, " ", &to.time, " UTC"].concat(),
+        match from == to {
+            true => ["Valid: until ", &clock, " UTC"].concat(),
+            false => ["Valid: until ", utc_time(self.expires_at.0).get(0..10).unwrap_or_default(), " ", &clock, " UTC"]
+                .concat(),
         }
-    }
-}
-
-/// A UTC time as its date and its time of day, such as `2026-12-04` and `05:26:33`.
-struct DateTime {
-    date: String,
-    time: String,
-}
-
-impl DateTime {
-    fn of(unix_seconds: u64) -> Self {
-        let text = utc_time(unix_seconds);
-        let part = |range: core::ops::Range<usize>| text.get(range).unwrap_or_default().to_owned();
-
-        Self { date: part(0..10), time: part(11..19) }
     }
 }
 

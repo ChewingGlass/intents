@@ -46,6 +46,19 @@ pub fn utc_time(unix_seconds: u64) -> String {
     })
 }
 
+/// `11:42:10`, the time of day of [`utc_time`].
+pub fn utc_clock(unix_seconds: u64) -> String {
+    let rest = unix_seconds % 86_400;
+    let mut text = String::with_capacity(8);
+    push_integer(&mut text, rest.div_euclid(3_600), 2);
+    text.push(':');
+    push_integer(&mut text, (rest % 3_600).div_euclid(60), 2);
+    text.push(':');
+    push_integer(&mut text, rest % 60, 2);
+
+    text
+}
+
 /// Howard Hinnant's `civil_from_days`, for days since 1970-01-01.
 fn civil_date(days: u64) -> CivilDate {
     let shifted = days.saturating_add(719_468);
