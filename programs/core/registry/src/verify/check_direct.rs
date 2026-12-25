@@ -12,7 +12,7 @@ use anchor_lang::prelude::*;
 use intents_engine::payers::{SYSTEM_PROGRAM, TRANSFER};
 use intents_engine::Recipe;
 use intents_guards::{controlled_by, Meta};
-use intents_render::RelayLine;
+use intents_render::{BundleText, RelayLine};
 use intents_spec::{AccountRole, Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
@@ -31,7 +31,7 @@ use crate::verify::registry::ResolvedRecipe;
 use crate::verify::scope::{Binding, LabelBook};
 use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_signer_inputs, step_accounts, LoadedStep};
-use crate::verify::text::{self, RenderedStep, StepPart};
+use crate::verify::text::{self, StepPart};
 use crate::verify::{refused, scope, PayerAddresses};
 
 pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Result<()> {
@@ -60,11 +60,13 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
         guarded,
         labels: direct.labels.as_ref(),
     };
-    let rendered = op.check(&calls.span)?;
+    let mut text = Vec::with_capacity(args.text.len());
+    let mut written = BundleText::start(1, &mut text);
+    op.check(&calls.span, &mut written, &mut text)?;
 
     let relay = calls.relay.as_ref().map(|relay| RelayLine { lamports: relay.lamports, recipient: &relay.recipient });
 
-    text::compare(&[rendered], relay, window, args.text)
+    text::compare(written, text, relay, window, args.text)
 }
 
 fn find(passed: &[AccountView], address: &SpecAddress) -> Option<AccountView> {
@@ -145,7 +147,7 @@ struct DirectOp<'o> {
 impl DirectOp<'_> {
     /// The step's text, once its build equals `supplied`. The authority is the fee payer.
     #[inline(never)]
-    fn check(&self, supplied: &[SpanInstruction<'_>]) -> Result<RenderedStep> {
+    fn check(&self, supplied: &[SpanInstruction<'_>], written: &mut BundleText, text: &mut Vec<u8>) -> Result<()> {
         let passed = step_accounts(self.passed, self.step.accounts)?;
         let loaded = LoadedStep::load(&passed, self.step)?;
         let payers = PayerAddresses { fee: self.authority, rent: self.rent_payer };
@@ -184,7 +186,7 @@ impl DirectOp<'_> {
             text_accounts: self.passed,
         };
 
-        part.render(None)
+        part.write(written, text, None)
     }
 
     /// A static recipe, or a builder call with every account readonly. A remote or a shielded

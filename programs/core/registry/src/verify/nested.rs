@@ -107,14 +107,14 @@ impl<'a> NestedCall<'a> {
 }
 
 impl CheckedCall<'_> {
-    /// The nested text, with the outer message's `names`. The text accounts hold the accounts that
-    /// only the text reads, such as the mints of its amounts.
+    /// Writes the nested text, with the outer message's `names`. The text accounts hold the
+    /// accounts that only the text reads, such as the mints of its amounts.
     #[inline(never)]
-    fn text(&self, names: &[Name], text_accounts: &PassedAccounts<'_>) -> Result<String> {
+    fn write(&self, names: &[Name], text_accounts: &PassedAccounts<'_>, text: &mut Vec<u8>) -> Result<()> {
         let recipe = self.approved.recipe();
         let values = Values { outputs: self.outputs, names, ..Values::new(recipe, text_accounts) };
 
-        Ok(values.nested_part().map_err(not_rendered)?.nested_text())
+        values.nested_into(text).map_err(not_rendered)
     }
 }
 
@@ -153,11 +153,21 @@ pub fn check<'c>(
     nested.iter().map(|call| call.check(rules, cutoff)).collect()
 }
 
-/// The nested texts of `nested`, joined, or `None` for a step with no nested call.
+/// The nested texts of `nested`, one a line, or `None` for a step with no nested call.
 pub fn text(nested: &[CheckedCall<'_>], names: &[Name], text_accounts: &PassedAccounts<'_>) -> Result<Option<String>> {
-    let texts = nested.iter().map(|call| call.text(names, text_accounts)).collect::<Result<Vec<_>>>()?;
+    let mut text = Vec::new();
+    for (at, call) in nested.iter().enumerate() {
+        if at > 0 {
+            text.push(b'\n');
+        }
 
-    Ok((!texts.is_empty()).then(|| texts.join("\n")))
+        call.write(names, text_accounts, &mut text)?;
+    }
+
+    match nested.is_empty() {
+        true => Ok(None),
+        false => Ok(Some(String::from_utf8(text).map_err(|_| RegistryError::BadMessage)?)),
+    }
 }
 
 /// Fails when the recipe names a nested call.

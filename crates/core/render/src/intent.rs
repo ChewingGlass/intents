@@ -56,15 +56,17 @@ impl MessagePart {
 
     /// The canonical text that the registry checks against the owner's signature.
     pub fn text(&self) -> String {
-        [self.implementation.as_str(), "\n\n", &self.body()].concat()
+        let body = String::from_utf8(self.body()).unwrap_or_default();
+
+        [self.implementation.as_str(), "\n\n", &body].concat()
     }
 
     /// The outcome, then the details after a blank line. A part with no details ends at its outcome.
-    pub(crate) fn body(&self) -> String {
-        match self.details.is_empty() {
-            true => self.outcome.clone(),
-            false => [self.outcome.as_str(), "\n\n", &self.details].concat(),
-        }
+    pub(crate) fn body(&self) -> Vec<u8> {
+        let mut body = self.outcome.as_bytes().to_vec();
+        push_details(self.details.as_bytes(), &mut body);
+
+        body
     }
 }
 
@@ -74,6 +76,14 @@ impl MessagePart {
         let [implementation, outcome, details] = [implementation, outcome, details].map(String::from);
 
         Self { implementation, outcome, details, payers: PayerNames::default() }
+    }
+}
+
+/// The details after the outcome, after a blank line.
+fn push_details(details: &[u8], out: &mut Vec<u8>) {
+    if !details.is_empty() {
+        out.extend_from_slice(b"\n\n");
+        out.extend_from_slice(details);
     }
 }
 
@@ -94,12 +104,6 @@ impl MessagePart {
             .collect::<Vec<_>>()
             .join("\n")
     }
-}
-
-/// Each line of `text` two spaces in. A value holds no line break, so only the renderer starts a
-/// line, and an indented line comes only from a nested block.
-pub(crate) fn indented(text: &str) -> String {
-    text.split('\n').map(|line| format!("  {line}")).collect::<Vec<_>>().join("\n")
 }
 
 /// The `Rent:` line of a signed Vector text. `payer` is the printed name of the rent payer.
@@ -173,6 +177,46 @@ impl<C: Chain> Values<'_, '_, C> {
         self.part(Place::Nested)
     }
 
+    /// The implementation line of [`Self::message`].
+    pub fn implementation_line(&self) -> Result<&str, RenderError> {
+        printable(self.recipe.implementation().id_text()?)
+    }
+
+    /// [`MessagePart::body`] of [`Self::message`], at the end of `out`.
+    pub fn body_into(&self, out: &mut Vec<u8>) -> Result<(), RenderError> {
+        let implementation = self.recipe.implementation();
+        let message = implementation.message()?;
+        self.check_chained_printed(message)?;
+        self.render_into(message, Column::Message, out)?;
+        push_details(checked_text(*implementation, Place::Top)?.as_bytes(), out);
+
+        Ok(())
+    }
+
+    /// [`MessagePart::nested_text`] of [`Self::nested_part`], at the end of `out`. Each section starts
+    /// a line, and an empty one has no line.
+    pub fn nested_into(&self, out: &mut Vec<u8>) -> Result<(), RenderError> {
+        let implementation = self.recipe.implementation();
+        let message = implementation.message()?;
+        self.check_chained_printed(message)?;
+        out.extend_from_slice(self.implementation_line()?.as_bytes());
+
+        let outcome = out.len();
+        out.push(b'\n');
+        self.render_into(message, Column::Message, out)?;
+        if out.len() == outcome.saturating_add(1) {
+            out.truncate(outcome);
+        }
+
+        let details = checked_text(*implementation, Place::Nested)?;
+        if !details.is_empty() {
+            out.push(b'\n');
+            out.extend_from_slice(details.as_bytes());
+        }
+
+        Ok(())
+    }
+
     /// The id line is the implementation's id text, which `publish` checked against the organization.
     fn part(&self, place: Place) -> Result<MessagePart, RenderError> {
         let implementation = self.recipe.implementation();
@@ -183,7 +227,7 @@ impl<C: Chain> Values<'_, '_, C> {
         let checks = checked_text(*implementation, place)?;
 
         Ok(MessagePart {
-            implementation: printable(implementation.id_text()?)?.to_owned(),
+            implementation: self.implementation_line()?.to_owned(),
             outcome,
             details: checks,
             #[cfg(not(target_os = "solana"))]

@@ -8,7 +8,7 @@ use core::num::NonZeroU64;
 
 use anchor_lang::prelude::*;
 use anchor_lang::{wincode, BORSH_CONFIG};
-use intents_render::RelayLine;
+use intents_render::{BundleText, RelayLine};
 use intents_spec::registry::EXECUTE;
 use intents_spec::{Address as SpecAddress, Runs};
 
@@ -25,7 +25,7 @@ use crate::verify::nested::{self, NestedRules};
 use crate::verify::scope::{self, LabelBook};
 use crate::verify::span;
 use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
-use crate::verify::text::{self, RenderedStep, StepPart};
+use crate::verify::text::{self, StepPart};
 
 pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Result<()> {
     let call = ExecuteCall::parse(passed, args.calls)?;
@@ -50,13 +50,16 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
         labels: execute.labels.as_ref(),
     };
     let mut landed = UnspentOutputs::new(&execute.steps);
-    let steps = execute.steps.iter().enumerate();
-    let steps = steps.map(|(position, step)| bundle.step(position, step, &mut landed)).collect::<Result<Vec<_>>>()?;
+    let mut text = Vec::with_capacity(args.text.len());
+    let mut written = BundleText::start(execute.steps.len(), &mut text);
+    for (position, step) in execute.steps.iter().enumerate() {
+        bundle.step(position, step, &mut landed, &mut written, &mut text)?;
+    }
 
     let fee_payer = spec_address(lookup.fee_payer.address());
     let relay = execute.relay_fee.map(|lamports| RelayLine { lamports, recipient: &fee_payer });
 
-    text::compare(&steps, relay, window, args.text)
+    text::compare(written, text, relay, window, args.text)
 }
 
 /// The one call of `calls`, which must be the registry's `execute`, with each account looked up.
@@ -116,7 +119,14 @@ impl RenderedBundle<'_> {
     /// is the principal or a new account. No amount of `landed` is known yet, so no check of
     /// `applies` reads a chained input here. `execute` runs each one at the measured amount.
     #[inline(never)]
-    fn step(&self, position: usize, step: &StepArgs<'_>, landed: &mut UnspentOutputs<'_, ()>) -> Result<RenderedStep> {
+    fn step(
+        &self,
+        position: usize,
+        step: &StepArgs<'_>,
+        landed: &mut UnspentOutputs<'_, ()>,
+        written: &mut BundleText,
+        text: &mut Vec<u8>,
+    ) -> Result<()> {
         let chained_inputs = landed.take(step)?;
         chained_inputs.check_stated(step.intent)?;
 
@@ -155,6 +165,6 @@ impl RenderedBundle<'_> {
 
         let principal_pays = spec_address(self.lookup.rent_payer.address()) == *self.principal;
 
-        part.render(NonZeroU64::new(step.rent_cap).filter(|_| principal_pays))
+        part.write(written, text, NonZeroU64::new(step.rent_cap).filter(|_| principal_pays))
     }
 }

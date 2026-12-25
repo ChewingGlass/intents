@@ -1,11 +1,13 @@
 //! The text of one `execute` bundle: the part of each step, the rent and relay lines, and the
 //! validity window. The registry renders it on chain, and each client renders it off chain.
 
-use alloc::string::String;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+use core::ops::Range;
 
 use intents_spec::Address;
 
-use crate::{base58, flow_text, rent_line, sol, MessagePart, RenderError};
+use crate::{base58, rent_line, sol, MessagePart, RenderError};
 
 /// The text of one step of a bundle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,22 +40,121 @@ pub fn relay_line(lamports: u64, recipient: &Address) -> String {
 /// A bundle with no step is a relayed cancel, so its text is only the relay line. The verifier
 /// writes the cancel words around it. A bundle with no step and no relay fee fails.
 pub fn bundle_text(steps: &[StepText<'_>], relay: Option<RelayLine<'_>>, window: &str) -> Result<String, RenderError> {
-    let relay = relay.map(|relay| relay_line(relay.lamports, relay.recipient));
+    let mut out = Vec::new();
+    let mut bundle = BundleText::start(steps.len(), &mut out);
 
-    match (steps, relay) {
-        ([], relay) => relay.ok_or(RenderError::BadTemplate),
-        ([step], relay) => {
-            let rent = step.rent.map(|rent| rent_line(rent.lamports, rent.payer));
+    for step in steps {
+        let body = bundle.start_step(step.part.implementation.as_bytes(), &mut out);
+        out.extend_from_slice(&step.part.body());
+        bundle.end_step(body, step.rent, &mut out);
+    }
 
-            Ok([&step.part.text(), "\n\n", &line_block(rent), &line_block(relay), window].concat())
+    bundle.finish(relay, window, &mut out)?;
+
+    String::from_utf8(out).map_err(|_| RenderError::UnsafeText)
+}
+
+/// Writes a bundle's text one step at a time, so a caller renders each step's body straight into
+/// the text. One step prints as its part. Two or more print as a flow, each step with its number
+/// from 1, which a chained input names its source by. Consecutive steps share an implementation
+/// line only when their exact IDs agree.
+pub struct BundleText {
+    flow: bool,
+    steps: usize,
+    /// Where the text holds the implementation line that the flow printed last.
+    implementation: Option<Range<usize>>,
+}
+
+impl BundleText {
+    pub fn start(steps: usize, out: &mut Vec<u8>) -> Self {
+        let flow = steps > 1;
+        if flow {
+            out.extend_from_slice(b"Flow");
         }
-        (steps, relay) => Ok(flow_text(steps, &line_block(relay), window)),
+
+        Self { flow, steps: 0, implementation: None }
+    }
+
+    /// Writes the step's implementation line where its form needs one, and returns where its body
+    /// starts.
+    pub fn start_step(&mut self, implementation: &[u8], out: &mut Vec<u8>) -> usize {
+        self.steps = self.steps.saturating_add(1);
+
+        if !self.flow {
+            out.extend_from_slice(implementation);
+            out.extend_from_slice(b"\n\n");
+
+            return out.len();
+        }
+
+        let printed = self.implementation.clone().and_then(|range| out.get(range));
+        if printed != Some(implementation) {
+            out.push(b'\n');
+            let start = out.len();
+            out.extend_from_slice(implementation);
+            self.implementation = Some(start..out.len());
+        }
+
+        out.extend_from_slice(b"\n  ");
+        out.extend_from_slice(self.steps.to_string().as_bytes());
+        out.extend_from_slice(b". > ");
+
+        out.len()
+    }
+
+    /// Ends the step whose body starts at `body`. A flow indents the later lines of the body under
+    /// its number. Then the rent line, when the principal pays the step's rent.
+    pub fn end_step(&self, body: usize, rent: Option<RentLine<'_>>, out: &mut Vec<u8>) {
+        let rent = rent.map(|rent| rent_line(rent.lamports, rent.payer));
+
+        if !self.flow {
+            out.extend_from_slice(b"\n\n");
+            push_line(rent, out);
+
+            return;
+        }
+
+        let written = out.split_off(body);
+        for (at, line) in written.split(|byte| *byte == b'\n').enumerate() {
+            if at > 0 {
+                out.extend_from_slice(b"\n    ");
+            }
+
+            out.extend_from_slice(line);
+        }
+
+        if let Some(rent) = rent {
+            out.extend_from_slice(b"\n    ");
+            out.extend_from_slice(rent.as_bytes());
+        }
+    }
+
+    /// The relay line and the window after the last step.
+    pub fn finish(self, relay: Option<RelayLine<'_>>, window: &str, out: &mut Vec<u8>) -> Result<(), RenderError> {
+        let relay = relay.map(|relay| relay_line(relay.lamports, relay.recipient));
+
+        match (self.steps, relay) {
+            (0, relay) => out.extend_from_slice(relay.ok_or(RenderError::BadTemplate)?.as_bytes()),
+            (_, relay) => {
+                if self.flow {
+                    out.extend_from_slice(b"\n\n");
+                }
+
+                push_line(relay, out);
+                out.extend_from_slice(window.as_bytes());
+            }
+        }
+
+        Ok(())
     }
 }
 
 /// The line and its line break, or nothing.
-fn line_block(line: Option<String>) -> String {
-    line.map(|line| [line.as_str(), "\n"].concat()).unwrap_or_default()
+fn push_line(line: Option<String>, out: &mut Vec<u8>) {
+    if let Some(line) = line {
+        out.extend_from_slice(line.as_bytes());
+        out.push(b'\n');
+    }
 }
 
 #[cfg(test)]
@@ -77,6 +178,58 @@ mod tests {
 
     fn step(part: &MessagePart) -> StepText<'_> {
         StepText { part, rent: None }
+    }
+
+    fn transfer(outcome: String) -> MessagePart {
+        MessagePart::of("org/transfer@1.0.0", &outcome, "")
+    }
+
+    #[test]
+    fn a_flow_prints_the_source_of_each_transfer() {
+        let signer = base58(&Address([1; 32]));
+        let rent = Some(RentLine { lamports: 100_000_000, payer: "Bob" });
+        let parts = [format!("transfer 1 SOL from {signer} to Bob"), "transfer 3 SOL from Alice to Bob".into()];
+        let parts = parts.map(transfer);
+        let steps = [StepText { part: &parts[0], rent: None }, StepText { part: &parts[1], rent }];
+
+        assert_eq!(
+            bundle_text(&steps, None, WINDOW),
+            Ok(format!("Flow\norg/transfer@1.0.0\n  1. > transfer 1 SOL from {signer} to Bob\n  2. > transfer 3 SOL from Alice to Bob\n    Rent: up to 0.1 SOL from Bob\n\n{WINDOW}"))
+        );
+    }
+
+    #[test]
+    fn a_flow_keeps_the_reference_of_a_chained_input() {
+        let parts = ["transfer 1 SOL from Alice to Bob", "transfer {step 1 received} SOL from Alice to Bob"];
+        let parts = parts.map(|outcome| transfer(outcome.into()));
+
+        assert_eq!(
+            bundle_text(&parts.each_ref().map(step), None, WINDOW),
+            Ok(format!("Flow\norg/transfer@1.0.0\n  1. > transfer 1 SOL from Alice to Bob\n  2. > transfer {{step 1 received}} SOL from Alice to Bob\n\n{WINDOW}"))
+        );
+    }
+
+    #[test]
+    fn a_flow_indents_the_details_under_their_outcome() {
+        let earn = MessagePart::of("org/earn@1.0.0", "earn 1 SOL", "Checked: guarantees, programs\nBuilder: x");
+        let second = MessagePart::of("org/b@1.0.0", "second", "");
+
+        assert_eq!(
+            bundle_text(&[step(&earn), step(&second)], None, WINDOW),
+            Ok(format!("Flow\norg/earn@1.0.0\n  1. > earn 1 SOL\n    \n    Checked: guarantees, programs\n    Builder: x\norg/b@1.0.0\n  2. > second\n\n{WINDOW}"))
+        );
+    }
+
+    #[test]
+    fn steps_of_one_implementation_share_its_line() {
+        let parts = ["first", "second"].map(|outcome| MessagePart::of("org/a@1.0.0", outcome, ""));
+        let other = MessagePart::of("org/b@1.0.0", "third", "");
+        let steps = [&parts[0], &parts[1], &other].map(|part| StepText { part, rent: None });
+
+        assert_eq!(
+            bundle_text(&steps, None, WINDOW),
+            Ok(format!("Flow\norg/a@1.0.0\n  1. > first\n  2. > second\norg/b@1.0.0\n  3. > third\n\n{WINDOW}"))
+        );
     }
 
     #[test]

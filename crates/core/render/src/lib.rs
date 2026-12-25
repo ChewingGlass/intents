@@ -15,7 +15,6 @@ extern crate alloc;
 mod bundle;
 mod chained;
 mod error;
-mod flow;
 #[cfg(not(target_os = "solana"))]
 mod guarantee;
 mod intent;
@@ -29,10 +28,9 @@ mod proofs;
 mod template;
 mod values;
 
-pub use bundle::{bundle_text, relay_line, RelayLine, RentLine, StepText};
+pub use bundle::{bundle_text, relay_line, BundleText, RelayLine, RentLine, StepText};
 pub use chained::ChainedText;
 pub use error::RenderError;
-use flow::flow_text;
 #[cfg(not(target_os = "solana"))]
 pub use guarantee::REMOTE_BUILD;
 #[cfg(not(target_os = "solana"))]

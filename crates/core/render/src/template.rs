@@ -9,6 +9,7 @@ use alloc::vec::Vec;
 
 use intents_engine::Chain;
 use intents_spec::template::text::signable_value;
+use intents_spec::template::Parts;
 use intents_spec::values::mint::NATIVE_MINT;
 use intents_spec::{Address, BaseType, Placeholder, Template, TemplatePart};
 
@@ -53,43 +54,67 @@ impl<C: Chain> Values<'_, '_, C> {
     /// segment prints only when a value that it names is present. In a message, a nested intent is
     /// a block on its own lines, indented, and the text after it starts a new line.
     pub fn render(&self, template: Template<'_>, column: Column) -> Result<String, RenderError> {
-        let capacity = template.as_bytes().len().saturating_add(RENDER_SLACK);
-        let mut rendered = Rendered { out: String::with_capacity(capacity), ..Rendered::default() };
+        let mut out = Vec::with_capacity(template.as_bytes().len().saturating_add(RENDER_SLACK));
+        self.render_into(template, column, &mut out)?;
 
-        for part in template.parts() {
+        String::from_utf8(out).map_err(|_| RenderError::UnsafeText)
+    }
+
+    /// [`Self::render`] at the end of `out`. A scan of an optional segment finds whether it names a
+    /// present value before the segment prints, so no segment waits in a buffer of its own.
+    pub fn render_into(&self, template: Template<'_>, column: Column, out: &mut Vec<u8>) -> Result<(), RenderError> {
+        let mut parts = template.parts();
+        let mut after_block = false;
+        let mut value = String::with_capacity(RENDER_SLACK);
+
+        while let Some(part) = parts.next() {
             match part.map_err(|_| RenderError::BadTemplate)? {
-                TemplatePart::Literal(text) => rendered.text().push_str(text),
-                TemplatePart::Placeholder(placeholder) => self.push_placeholder(&mut rendered, placeholder, column)?,
-                TemplatePart::OptionalStart => rendered.segment = Some(Segment::default()),
-                TemplatePart::OptionalEnd => rendered.close_segment(),
+                TemplatePart::OptionalStart if !self.names_a_present_value(parts.clone())? => {
+                    parts.by_ref().find(|part| matches!(part, Ok(TemplatePart::OptionalEnd)));
+                }
+                TemplatePart::OptionalStart | TemplatePart::OptionalEnd => {}
+                TemplatePart::Literal(text) => {
+                    line_break_after_block(&mut after_block, out);
+                    out.extend_from_slice(text.as_bytes());
+                }
+                TemplatePart::Placeholder(placeholder) => {
+                    let typed = self.typed(placeholder)?;
+
+                    if let Some(block) = nested_block(&typed, column) {
+                        push_block(block, out);
+                        after_block = true;
+                        continue;
+                    }
+
+                    line_break_after_block(&mut after_block, out);
+                    value.clear();
+
+                    match self.chained_placeholder(placeholder) {
+                        Some(chained) => value.push_str(&chained.amount()?),
+                        None => self.write_placeholder(&typed, column, &mut value)?,
+                    }
+
+                    out.extend_from_slice(value.as_bytes());
+                }
             }
         }
 
-        Ok(rendered.out)
+        Ok(())
     }
 
-    fn push_placeholder(
-        &self,
-        rendered: &mut Rendered,
-        placeholder: Placeholder,
-        column: Column,
-    ) -> Result<(), RenderError> {
-        let typed = self.typed(placeholder)?;
-
-        if let Some(block) = nested_block(&typed, column) {
-            rendered.push_block(&block);
-
-            return Ok(());
+    /// Whether a placeholder of the segment that `parts` is in names a present value.
+    fn names_a_present_value(&self, parts: Parts<'_>) -> Result<bool, RenderError> {
+        for part in parts {
+            match part.map_err(|_| RenderError::BadTemplate)? {
+                TemplatePart::OptionalEnd => return Ok(false),
+                TemplatePart::Placeholder(placeholder) if !matches!(self.typed(placeholder)?.value, Value::Absent) => {
+                    return Ok(true);
+                }
+                TemplatePart::Placeholder(_) | TemplatePart::Literal(_) | TemplatePart::OptionalStart => {}
+            }
         }
 
-        let out = rendered.value(!matches!(typed.value, Value::Absent));
-
-        match self.chained_placeholder(placeholder) {
-            Some(chained) => out.push_str(&chained.amount()?),
-            None => self.write_placeholder(&typed, column, out)?,
-        }
-
-        Ok(())
+        Ok(false)
     }
 
     fn typed(&self, placeholder: Placeholder) -> Result<Typed<'_>, RenderError> {
@@ -117,14 +142,14 @@ impl<C: Chain> Values<'_, '_, C> {
     }
 }
 
-/// A nested intent's block in a message: its text on the next line, indented. A display names it
+/// A nested intent's text in a message, which prints as a block on its own lines. A display names it
 /// inline.
-fn nested_block(typed: &Typed<'_>, column: Column) -> Option<String> {
+fn nested_block<'t>(typed: &Typed<'t>, column: Column) -> Option<&'t str> {
     let nested = matches!(typed.base, BaseType::Intent | BaseType::StatedIntent);
     let message = column == Column::Message;
 
-    match &typed.value {
-        Value::Text(text) if nested && message => Some(format!("\n{}", crate::intent::indented(text))),
+    match typed.value {
+        Value::Text(text) if nested && message => Some(text),
         Value::Absent
         | Value::Unsigned(_)
         | Value::Signed(_)
@@ -136,62 +161,19 @@ fn nested_block(typed: &Typed<'_>, column: Column) -> Option<String> {
     }
 }
 
-/// The text so far, the optional segment that the walk is in, and whether the next text starts a
-/// new line because a nested block ends the text so far.
-#[derive(Default)]
-struct Rendered {
-    out: String,
-    segment: Option<Segment>,
-    after_block: bool,
+/// The block on the next line, each line two spaces in. A value holds no line break, so an indented
+/// line comes only from a nested block.
+fn push_block(block: &str, out: &mut Vec<u8>) {
+    for line in block.split('\n') {
+        out.extend_from_slice(b"\n  ");
+        out.extend_from_slice(line.as_bytes());
+    }
 }
 
-#[derive(Default)]
-struct Segment {
-    text: String,
-    names_a_present_value: bool,
-    took_line_break: bool,
-}
-
-impl Rendered {
-    fn text(&mut self) -> &mut String {
-        let line_break = core::mem::take(&mut self.after_block);
-        let text = match &mut self.segment {
-            Some(segment) => {
-                segment.took_line_break |= line_break;
-                &mut segment.text
-            }
-            None => &mut self.out,
-        };
-
-        if line_break {
-            text.push('\n');
-        }
-
-        text
-    }
-
-    /// The text that a value goes into, which marks the segment when the value is present.
-    fn value(&mut self, present: bool) -> &mut String {
-        if let Some(segment) = &mut self.segment {
-            segment.names_a_present_value |= present;
-        }
-
-        self.text()
-    }
-
-    fn push_block(&mut self, block: &str) {
-        self.after_block = false;
-        self.value(true).push_str(block);
-        self.after_block = true;
-    }
-
-    /// A segment that the walk leaves out gives back the line break that it took.
-    fn close_segment(&mut self) {
-        match self.segment.take() {
-            Some(segment) if segment.names_a_present_value => self.out.push_str(&segment.text),
-            Some(segment) => self.after_block |= segment.took_line_break,
-            None => {}
-        }
+/// After a nested block, the next text starts a new line.
+fn line_break_after_block(after_block: &mut bool, out: &mut Vec<u8>) {
+    if core::mem::take(after_block) {
+        out.push(b'\n');
     }
 }
 

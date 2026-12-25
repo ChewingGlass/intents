@@ -3,15 +3,13 @@
 //! with the text that the verifier passes.
 
 use alloc::borrow::ToOwned;
-use alloc::string::String;
 use alloc::vec::Vec;
 use core::num::NonZeroU64;
 
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_render::{
-    base58, bundle_text, printed_text, ChainedText, MessagePart, Name, NameSource, RelayLine, RenderError, RentLine,
-    StepText, Values,
+    base58, printed_text, BundleText, ChainedText, Name, NameSource, RelayLine, RenderError, RentLine, Values,
 };
 use intents_spec::registry::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
 use intents_spec::Address as SpecAddress;
@@ -39,21 +37,11 @@ pub(super) struct StepPart<'s, 'a> {
     pub text_accounts: &'s [AccountView],
 }
 
-/// One step's text as owned strings. `rent` is set when the principal pays the step's rent.
-pub(super) struct RenderedStep {
-    part: MessagePart,
-    rent: Option<RentPayment>,
-}
-
-struct RentPayment {
-    lamports: u64,
-    payer: String,
-}
-
 impl StepPart<'_, '_> {
-    /// The step's part, with the `Rent:` line when the principal pays at most `rent` for it.
+    /// Writes the step's part into the bundle's text, with the `Rent:` line when the principal pays
+    /// at most `rent` for it.
     #[inline(never)]
-    pub fn render(&self, rent: Option<NonZeroU64>) -> Result<RenderedStep> {
+    pub fn write(&self, bundle: &mut BundleText, text: &mut Vec<u8>, rent: Option<NonZeroU64>) -> Result<()> {
         let recipe = self.resolved.recipe();
         let chain = PassedAccounts::borrow(self.text_accounts)?;
 
@@ -71,20 +59,14 @@ impl StepPart<'_, '_> {
             names: &labeled,
             chained: self.chained,
         };
-        let part = values.message().map_err(not_rendered)?;
+        let body = bundle.start_step(values.implementation_line().map_err(not_rendered)?.as_bytes(), text);
+        values.body_into(text).map_err(not_rendered)?;
 
-        let payer = || principal_label.unwrap_or_else(|| base58(self.principal));
-        let rent = rent.map(|lamports| RentPayment { lamports: lamports.get(), payer: payer() });
+        let payer = rent.map(|_| principal_label.unwrap_or_else(|| base58(self.principal)));
+        let rent = rent.zip(payer.as_deref()).map(|(lamports, payer)| RentLine { lamports: lamports.get(), payer });
+        bundle.end_step(body, rent, text);
 
-        Ok(RenderedStep { part, rent })
-    }
-}
-
-impl RenderedStep {
-    fn text(&self) -> StepText<'_> {
-        let rent = self.rent.as_ref().map(|rent| RentLine { lamports: rent.lamports, payer: &rent.payer });
-
-        StepText { part: &self.part, rent }
+        Ok(())
     }
 }
 
@@ -97,16 +79,17 @@ pub(super) fn window(issued_at: u64, expires_at: u64, maximum: MessageAge) -> Re
     Ok(MessageWindow::new(stated, Now(UnixSeconds(now)), maximum).map_err(|_| RegistryError::IntentExpired)?)
 }
 
-/// Fails unless `signed` is the bundle text of `steps`, byte for byte.
+/// Ends the bundle's text with the relay line and the window, then fails unless `signed` is the
+/// text, byte for byte.
 pub(super) fn compare(
-    steps: &[RenderedStep],
+    bundle: BundleText,
+    mut text: Vec<u8>,
     relay: Option<RelayLine<'_>>,
     window: MessageWindow,
     signed: &[u8],
 ) -> Result<()> {
-    let steps: Vec<StepText<'_>> = steps.iter().map(RenderedStep::text).collect();
-    let rendered = bundle_text(&steps, relay, &window.text()).map_err(not_rendered)?;
-    require!(rendered.as_bytes() == signed, RegistryError::TextDiffers);
+    bundle.finish(relay, &window.text(), &mut text).map_err(not_rendered)?;
+    require!(text == signed, RegistryError::TextDiffers);
 
     Ok(())
 }
