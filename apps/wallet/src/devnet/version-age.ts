@@ -1,7 +1,7 @@
-// The minimum version age of a scope: how long a new version or a builder update waits before the
-// bunker uses it. The registry stores it in slots. The time of a slot changes, so the page converts
-// at the cluster's measured slot time, and every time that it shows is an estimate. A change of the
-// stored unit changes only `estimatedSeconds` and `storedAge`.
+// The minimum ages of a scope: how long a new version waits, in seconds, and how long a builder
+// update waits, in slots, before the bunker uses it. The program data records a deploy only as a
+// slot. The time of a slot changes, so the page converts the builder wait at the cluster's measured
+// slot time, and each builder wait that it shows is an estimate.
 
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
@@ -33,12 +33,12 @@ export async function readSlotTime(): Promise<SlotTime> {
 export const useSlotTime = (): SlotTime | undefined =>
   useQuery({ queryKey: ["slot-time"], queryFn: readSlotTime, staleTime: 600_000 }).data;
 
-/// The estimated seconds of a minimum that the registry stores as `stored`.
-export const estimatedSeconds = (stored: number | bigint, slotTime: SlotTime): number =>
-  Number(stored) * slotTime.secondsPerSlot;
+/// The estimated seconds of `slots`.
+export const estimatedSeconds = (slots: number | bigint, slotTime: SlotTime): number =>
+  Number(slots) * slotTime.secondsPerSlot;
 
-/// The value that the registry stores for a minimum of `seconds`.
-export const storedAge = (seconds: number, slotTime: SlotTime): number =>
+/// The slots of `seconds`, which a minimum builder age stores.
+export const slotsOf = (seconds: number, slotTime: SlotTime): number =>
   Math.round(seconds / slotTime.secondsPerSlot);
 
 export const secondsOf = (days: number, hours: number): number =>
@@ -58,6 +58,6 @@ export function durationText(seconds: number): string {
     : `${counted(days, "day")} and ${counted(hours, "hour")}`;
 }
 
-/// A stored minimum as an estimated time, such as `about 2 days`.
-export const estimatedText = (stored: number | bigint, slotTime: SlotTime): string =>
-  `about ${durationText(estimatedSeconds(stored, slotTime))}`;
+/// `slots` as an estimated time, such as `about 2 days`.
+export const estimatedText = (slots: number | bigint, slotTime: SlotTime): string =>
+  `about ${durationText(estimatedSeconds(slots, slotTime))}`;

@@ -17,7 +17,8 @@ const FOLLOWED: ScopeView = {
   authority: OTHER,
   maximumAge: 300,
   loosenDelayHours: 0,
-  minimumVersionAgeSlots: 0n,
+  minimumVersionAgeSeconds: 0n,
+  minimumBuilderAgeSlots: 0n,
   follows: null,
   guards: [{ program: "Guard", config: "Config" }],
   rules: [{ rule: "org:followed.com", limits: [] }],
@@ -26,7 +27,8 @@ const FOLLOWED: ScopeView = {
 const state = vi.hoisted(() => ({
   authority: "",
   follows: null as string | null,
-  minimum: 0n,
+  minimumSeconds: 0n,
+  minimumSlots: 0n,
   delayHours: 0,
 }));
 
@@ -50,7 +52,8 @@ vi.mock("@/devnet/scope", async (original) => ({
     authority: state.authority,
     maximumAge: 300,
     loosenDelayHours: state.delayHours,
-    minimumVersionAgeSlots: state.minimum,
+    minimumVersionAgeSeconds: state.minimumSeconds,
+    minimumBuilderAgeSlots: state.minimumSlots,
     follows: state.follows,
     guards: [],
     rules: [{ rule: "org:solana.org", limits: [] }],
@@ -73,12 +76,19 @@ vi.mock("@/Shell", () => ({
 afterEach(() => {
   cleanup();
   state.follows = null;
-  state.minimum = 0n;
+  state.minimumSeconds = 0n;
+  state.minimumSlots = 0n;
   state.delayHours = 0;
 });
 
-/// One day at the 200 ms a slot that the test's cluster measured.
-const ONE_DAY = 432_000n;
+/// One day, and one day at the 200 ms a slot that the test's cluster measured.
+const ONE_DAY = 86_400n;
+const ONE_DAY_OF_SLOTS = 432_000n;
+
+function waitOneDay() {
+  state.minimumSeconds = ONE_DAY;
+  state.minimumSlots = ONE_DAY_OF_SLOTS;
+}
 
 function renderPage() {
   installDomStubs();
@@ -130,18 +140,19 @@ describe("the scope page", () => {
     expect(await screen.findByText(/can change the followed scope/)).toBeTruthy();
   });
 
-  it("shows the minimum version age as an estimate", () => {
+  it("shows the wait of a version exactly and the wait of a builder update as an estimate", () => {
     state.authority = VAULT;
-    state.minimum = ONE_DAY;
+    waitOneDay();
     renderPage();
 
-    expect(screen.getByText(/waits about 1 day before the bunker uses it/)).toBeTruthy();
-    expect(screen.getByText(/Empty keeps about 1 day/)).toBeTruthy();
+    expect(screen.getByText(/A new version waits 1 day before the bunker uses it/)).toBeTruthy();
+    expect(screen.getByText(/A builder update waits 432000 slots, about 1 day/)).toBeTruthy();
+    expect(screen.getByText(/Empty keeps 1 day/)).toBeTruthy();
   });
 
   it("sets a longer minimum at once, and holds a shorter one for the delay", () => {
     state.authority = VAULT;
-    state.minimum = ONE_DAY;
+    waitOneDay();
     state.delayHours = 24;
     renderPage();
     const review = () =>
@@ -159,7 +170,11 @@ describe("the scope page", () => {
     fireEvent.change(screen.getByLabelText("Minimum version age, hours"), {
       target: { value: "6" },
     });
-    expect(screen.getByText(/only records this change: Wait about 6 hours/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /only records this change: Wait 6 hours \(108000 slots for a builder update\)/
+      )
+    ).toBeTruthy();
   });
 
   it("limits the added rules to known recipients", () => {

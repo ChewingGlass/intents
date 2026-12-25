@@ -25,15 +25,9 @@ function named(implementation: string): { document: string; version: string } | 
     : { document: implementation.slice(0, at), version: implementation.slice(at + 1) };
 }
 
-/// The service estimates the wait at the cluster's measured slot time. Without an estimate, the
-/// notice names the slots.
-const waitOf = (held: HeldBackVersion): string =>
-  held.estimatedMinimumSeconds === null
-    ? `${held.minimumSlots} slots`
-    : `about ${durationText(held.estimatedMinimumSeconds)}`;
-
+/// The registry counts a version's wait in seconds, so the notice states it exactly.
 export const heldBackNotice = (held: HeldBackVersion): string =>
-  `A newer version of ${held.document} exists. This bunker waits ${waitOf(held)} before it uses a new version.`;
+  `A newer version of ${held.document} exists. This bunker waits ${durationText(held.minimumSeconds)} before it uses a new version.`;
 
 /// The notice of each implementation whose version differs from the one that the owner last signed.
 /// An implementation that the owner never signed has no notice.

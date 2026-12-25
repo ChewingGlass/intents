@@ -32,7 +32,7 @@ import {
 } from "@/devnet/scope-edit";
 import { openScopedWallet, type Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
-import { estimatedText, type SlotTime, useSlotTime } from "@/devnet/version-age";
+import { durationText, estimatedText, type SlotTime, useSlotTime } from "@/devnet/version-age";
 import { lamportsOf } from "@/model/sol-amount";
 import { Panel } from "@/Panel";
 import type { Landed } from "./data";
@@ -95,9 +95,11 @@ function CurrentScope(props: { scope: ScopeView }) {
         . A signed text stays valid for {scope.maximumAge} seconds at most.
         {scope.loosenDelayHours > 0 &&
           ` A change that lets the bunker do more waits ${hours(scope.loosenDelayHours)}.`}
-        {scope.minimumVersionAgeSlots > 0n &&
+        {scope.minimumVersionAgeSeconds > 0n &&
+          ` A new version waits ${durationText(Number(scope.minimumVersionAgeSeconds))} before the bunker uses it.`}
+        {scope.minimumBuilderAgeSlots > 0n &&
           slotTime !== undefined &&
-          ` A new version or a builder update waits ${estimatedText(scope.minimumVersionAgeSlots, slotTime)} before the bunker uses it.`}
+          ` A builder update waits ${scope.minimumBuilderAgeSlots} slots, ${estimatedText(scope.minimumBuilderAgeSlots, slotTime)}.`}
       </Card.Description>
       <ScopeRules label="Scope rules" scope={scope} />
       {scope.follows !== null && (
@@ -393,8 +395,8 @@ function KnownRecipientsField(props: {
   );
 }
 
-/// The minimum version age in days and hours. The cluster's measured slot time converts it, so
-/// each time is an estimate.
+/// The minimum version age in days and hours. A builder update waits the same time in slots, at the
+/// cluster's measured slot time.
 function MinimumAgeField(props: {
   draft: ScopeDraft;
   scope: ScopeView;
@@ -403,8 +405,11 @@ function MinimumAgeField(props: {
   change: (next: Partial<ScopeDraft>) => void;
 }) {
   const { draft, scope, slotTime, change } = props;
-  const current =
-    slotTime === undefined ? null : estimatedText(scope.minimumVersionAgeSlots, slotTime);
+  const current = durationText(Number(scope.minimumVersionAgeSeconds));
+  const builder =
+    slotTime === undefined
+      ? null
+      : `${scope.minimumBuilderAgeSlots} slots, ${estimatedText(scope.minimumBuilderAgeSlots, slotTime)}`;
   const set = (part: Partial<ScopeDraft["minimumAge"]>) =>
     change({ minimumAge: { ...draft.minimumAge, ...part } });
 
@@ -430,10 +435,11 @@ function MinimumAgeField(props: {
         />
       </div>
       <Field.Description>
-        A new version or a builder update waits this long before the bunker uses it.{" "}
-        {current === null ? "Reading the cluster's slot time…" : `Empty keeps ${current}.`} The
-        registry counts slots, so each time here is an estimate at the cluster's current slot time.
-        A shorter wait lets the bunker do more, so it waits for the delay.
+        A new version waits this long before the bunker uses it. Empty keeps {current}. A builder
+        update waits the same time in slots, at the cluster's current slot time, so its wait is an
+        estimate.{" "}
+        {builder === null ? "Reading the cluster's slot time…" : `It waits ${builder} now.`} A
+        shorter wait lets the bunker do more, so it waits for the delay.
       </Field.Description>
     </Field.Root>
   );

@@ -9,7 +9,7 @@ import { SCOPE_LOCK_LABEL, SCOPE_LOCKS, type ScopeLock, type ScopeView } from "@
 import type { DelayedEdit } from "@/devnet/scope-change";
 import { narrowProblem } from "@/devnet/scope-lockout";
 import type { Session } from "@/devnet/session";
-import { durationText, type SlotTime, secondsOf, storedAge } from "@/devnet/version-age";
+import { durationText, type SlotTime, secondsOf, slotsOf } from "@/devnet/version-age";
 
 /// A change of the scope, each one a registry intent that the scope's authority signs.
 export type ScopeEdit =
@@ -43,7 +43,7 @@ interface EditRow<K extends EditKind> {
   /// The edit when it waits for the scope's delay, or `null`.
   delayed(
     edit: EditOf<K>,
-    scope: Pick<CurrentScope, "maximumAge" | "minimumVersionAgeSlots">
+    scope: Pick<CurrentScope, "maximumAge" | MinimumFields>
   ): DelayedEdit | null;
   /// What the owner must know before the edit, because no later text can undo it, or `null`.
   warning(edit: EditOf<K>): string | null;
@@ -79,14 +79,13 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     compose: lastOnly,
   },
   setMinimumVersionAge: {
-    inputs: (edit) => ({ slots: String(edit.stored) }),
+    inputs: (edit) => ({ seconds: String(edit.seconds), builderSlots: String(edit.builderSlots) }),
     describe: (edit) =>
-      edit.stored === 0
-        ? "Use a new version as soon as it is approved."
+      edit.seconds === 0
+        ? "Use a new version and a builder update as soon as they are approved."
         : `Wait ${edit.shown} before the bunker uses a new version or a builder update.`,
     loosestLock: "narrowOnly",
-    delayed: (edit, { minimumVersionAgeSlots }) =>
-      edit.stored < Number(minimumVersionAgeSlots) ? edit : null,
+    delayed: (edit, scope) => (shortensMinimum(edit, scope) ? edit : null),
     warning: () => null,
     compose: lastOnly,
   },
@@ -181,7 +180,7 @@ export const lockPermits = (lock: ScopeLock, kind: EditKind): boolean =>
 /// higher, and a new minimum version age only when it is lower.
 export function delayedEdit(
   edit: ScopeEdit,
-  scope: Pick<CurrentScope, "maximumAge" | "minimumVersionAgeSlots" | "loosenDelayHours">
+  scope: Pick<CurrentScope, "maximumAge" | MinimumFields | "loosenDelayHours">
 ): DelayedEdit | null {
   return scope.loosenDelayHours === 0 ? null : rowOf(edit).delayed(edit, scope);
 }
@@ -244,11 +243,24 @@ export function rulesOf(text: string): string[] {
   return text.split(/[\s,]+/).filter((rule) => rule !== "");
 }
 
+type MinimumFields = "minimumVersionAgeSeconds" | "minimumBuilderAgeSlots";
+
 /// The values of the scope that a draft changes.
 export type CurrentScope = Pick<
   ScopeView,
-  "lock" | "maximumAge" | "minimumVersionAgeSlots" | "loosenDelayHours" | "follows" | "rules"
+  "lock" | "maximumAge" | MinimumFields | "loosenDelayHours" | "follows" | "rules"
 > & { guards: readonly { program: string }[] };
+
+/// A lower minimum of either age lets the bunker do more, so it waits for the delay.
+function shortensMinimum(
+  edit: EditOf<"setMinimumVersionAge">,
+  scope: Pick<CurrentScope, MinimumFields>
+): boolean {
+  return (
+    edit.seconds < Number(scope.minimumVersionAgeSeconds) ||
+    edit.builderSlots < Number(scope.minimumBuilderAgeSlots)
+  );
+}
 
 interface DraftedEdits {
   edits: ScopeEdit[];
@@ -286,7 +298,7 @@ export function rulesProblem(rules: readonly string[]): string | null {
 function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope): string | null {
   const loosens = (edit: ScopeEdit) =>
     (edit.kind === "setMaxMessageAge" && edit.seconds > current.maximumAge) ||
-    (edit.kind === "setMinimumVersionAge" && edit.stored < Number(current.minimumVersionAgeSlots));
+    (edit.kind === "setMinimumVersionAge" && shortensMinimum(edit, current));
   const forbidden = edits.find(
     (edit) =>
       !lockPermits(current.lock, edit.kind) || (current.lock === "narrowOnly" && loosens(edit))
@@ -374,7 +386,8 @@ function knownRecipientsProblem(rules: readonly string[], input: string | null):
 
 const WHOLE = /^\d{1,4}$/;
 
-/// The new minimum version age that the draft states, if it differs from the current one.
+/// The new minimum ages that the draft states, if they differ from the current ones. A builder
+/// deploy waits the same time, in slots at the cluster's measured slot time.
 function minimumEdits(
   age: ScopeDraft["minimumAge"],
   current: CurrentScope,
@@ -387,12 +400,16 @@ function minimumEdits(
   if (slotTime === undefined) return refused("Reading the cluster's slot time…");
 
   const seconds = secondsOf(Number(days || "0"), Number(hours || "0"));
-  const stored = storedAge(seconds, slotTime);
-  if (stored === Number(current.minimumVersionAgeSlots)) return NO_EDITS;
+  const builderSlots = slotsOf(seconds, slotTime);
+  if (
+    seconds === Number(current.minimumVersionAgeSeconds) &&
+    builderSlots === Number(current.minimumBuilderAgeSlots)
+  )
+    return NO_EDITS;
 
-  const shown = `about ${durationText(seconds)}`;
+  const shown = `${durationText(seconds)} (${builderSlots} slots for a builder update)`;
 
-  return { edits: [{ kind: "setMinimumVersionAge", stored, shown }], problem: null };
+  return { edits: [{ kind: "setMinimumVersionAge", seconds, builderSlots, shown }], problem: null };
 }
 
 /// The change of the followed scope that the draft states, if it differs from `follows`.

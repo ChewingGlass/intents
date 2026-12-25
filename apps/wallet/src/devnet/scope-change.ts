@@ -28,8 +28,13 @@ const DelayedEdit = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("removeGuard"), program: z.string() }),
   z.object({ kind: z.literal("follow"), follows: z.string().nullable() }),
   z.object({ kind: z.literal("setAuthority"), authority: z.string() }),
-  /** `stored` is the value in the registry's unit, and `shown` the time that the owner entered. */
-  z.object({ kind: z.literal("setMinimumVersionAge"), stored: z.number(), shown: z.string() }),
+  /** `builderSlots` is `seconds` at the cluster's measured slot time, and `shown` names both. */
+  z.object({
+    kind: z.literal("setMinimumVersionAge"),
+    seconds: z.number(),
+    builderSlots: z.number(),
+    shown: z.string(),
+  }),
 ]);
 export type DelayedEdit = z.infer<typeof DelayedEdit>;
 

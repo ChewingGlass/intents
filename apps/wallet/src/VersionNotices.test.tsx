@@ -36,7 +36,8 @@ vi.mock("@/devnet/scope", async (original) => ({
     authority: "Vau1t11111111111111111111111111111111111111",
     maximumAge: 300,
     loosenDelayHours: 0,
-    minimumVersionAgeSlots: 0n,
+    minimumVersionAgeSeconds: 0n,
+    minimumBuilderAgeSlots: 0n,
     follows: null,
     guards: [],
     rules: [{ rule: "org:solana.org", limits: [] }],
@@ -62,10 +63,8 @@ const HELD_BACK: HeldBackVersion = {
   document: "chewing.glass/scope.widen",
   used: "1.0.0",
   newer: "1.1.0",
-  slotsLeft: 1000,
-  minimumSlots: 864_000,
-  estimatedSecondsLeft: 200,
-  estimatedMinimumSeconds: 172_800,
+  secondsLeft: 200,
+  minimumSeconds: 172_800,
 };
 
 function planned(heldBack: HeldBackVersion[], version: string): Planned {
@@ -96,7 +95,7 @@ function openReview() {
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
 const HELD_BACK_TEXT =
-  "A newer version of chewing.glass/scope.widen exists. This bunker waits about 2 days before it uses a new version.";
+  "A newer version of chewing.glass/scope.widen exists. This bunker waits 2 days before it uses a new version.";
 
 beforeEach(() => {
   localStorage.clear();

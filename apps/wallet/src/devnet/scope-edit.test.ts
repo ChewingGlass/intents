@@ -33,7 +33,8 @@ const session = {
 const current: CurrentScope = {
   lock: "editable",
   maximumAge: 300,
-  minimumVersionAgeSlots: 0n,
+  minimumVersionAgeSeconds: 0n,
+  minimumBuilderAgeSlots: 0n,
   follows: null,
   loosenDelayHours: 0,
   guards: [{ program: "Old" }],
@@ -184,7 +185,12 @@ describe("a form of scope edits", () => {
 
 describe("the delay of a scope", () => {
   it("holds back what lets the bunker do more", () => {
-    const delayed = { maximumAge: 300, minimumVersionAgeSlots: 1000n, loosenDelayHours: 1 };
+    const delayed = {
+      maximumAge: 300,
+      minimumVersionAgeSeconds: 200n,
+      minimumBuilderAgeSlots: 1000n,
+      loosenDelayHours: 1,
+    };
     const widen: ScopeEdit = { kind: "widen", add: ["org:x"] };
 
     expect(delayedEdit(widen, delayed)).toEqual(widen);
@@ -282,16 +288,29 @@ describe("each kind of edit", () => {
 
 describe("the minimum version age and known recipients of a draft", () => {
   const slotTime = { secondsPerSlot: 0.2 };
-  const day = { ...current, minimumVersionAgeSlots: 432_000n };
+  const day = { ...current, minimumVersionAgeSeconds: 86_400n, minimumBuilderAgeSlots: 432_000n };
   const age = (days: string, hours = "") => ({ ...EMPTY_DRAFT, minimumAge: { days, hours } });
 
-  it("stores the days and hours at the measured slot time", () => {
+  it("stores the seconds, and the builder slots at the measured slot time", () => {
     expect(draftEdits(age("2"), day, slotTime).edits).toEqual([
-      { kind: "setMinimumVersionAge", stored: 864_000, shown: "about 2 days" },
+      {
+        kind: "setMinimumVersionAge",
+        seconds: 172_800,
+        builderSlots: 864_000,
+        shown: "2 days (864000 slots for a builder update)",
+      },
     ]);
     expect(draftEdits(age("1"), day, slotTime).edits).toEqual([]);
     expect(draftEdits(age("1"), day).problem).toMatch(/slot time/);
     expect(draftEdits(age("one"), day, slotTime).problem).toMatch(/whole number/);
+  });
+
+  it("holds the same age for the delay when the slot time gives fewer builder slots", () => {
+    const fewer = draftEdits(age("1"), day, { secondsPerSlot: 0.4 }).edits[0];
+    if (fewer === undefined) throw new Error("no edit");
+
+    expect(fewer).toMatchObject({ seconds: 86_400, builderSlots: 216_000 });
+    expect(delayedEdit(fewer, { ...day, loosenDelayHours: 1 })).toEqual(fewer);
   });
 
   it("holds a shorter minimum for the delay, and a narrow-only lock refuses it", () => {
