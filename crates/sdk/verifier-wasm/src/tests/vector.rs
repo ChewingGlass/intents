@@ -104,7 +104,7 @@ fn organization() -> Account {
 
     account(
         REGISTRY_PROGRAM,
-        [ORGANIZATION_DISCRIMINATOR.as_slice(), &[0; 32], &name_hash(ORGANIZATION), &length, &name].concat(),
+        [ORGANIZATION_DISCRIMINATOR.as_slice(), &[0; 32], &name_hash(ORGANIZATION), &name, &length].concat(),
     )
 }
 

@@ -108,9 +108,9 @@ pub(crate) fn organization(address: &Address) -> Option<Account> {
             &intents_registry_client::ORGANIZATION_DISCRIMINATOR[..],
             &[0; 32],
             &intents_registry_client::name_hash(organization),
-            &[length],
             name,
             &vec![0; padding],
+            &[length],
         ]
         .concat(),
     })

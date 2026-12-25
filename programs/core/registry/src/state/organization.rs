@@ -1,18 +1,22 @@
 use anchor_lang::prelude::*;
+use intents_spec::wire::text_offset;
 
 use crate::error::RegistryError;
 
 pub const MAX_ORGANIZATION_NAME: usize = 64;
 
 /// An organization, such as `chewing.glass`. Its address is the PDA of `"org"` and the SHA-256 of the
-/// name, so each name has one organization. Documents name it as their `publisher`.
+/// name, so each name has one organization. Documents name it as their `publisher`. Each step's text
+/// validates the name, so it starts at a multiple of 8 bytes.
 #[account]
 pub struct OrganizationV1 {
     pub authority: Address,
     pub name_hash: [u8; 32],
-    pub name_len: u8,
     pub name: [u8; MAX_ORGANIZATION_NAME],
+    pub name_len: u8,
 }
+
+const _: usize = text_offset(8 + core::mem::offset_of!(OrganizationV1, name));
 
 impl OrganizationV1 {
     /// The authority that `stored` names. `Address::default()` names the organization authority,
@@ -53,6 +57,7 @@ mod tests {
     #[test]
     fn layout_is_pinned() {
         assert_eq!(core::mem::size_of::<OrganizationV1>(), 129);
+        assert_eq!(core::mem::offset_of!(OrganizationV1, name_len), 128);
     }
 
     #[test]

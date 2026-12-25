@@ -39,8 +39,8 @@ struct RegistryConfigV1 {
 struct OrganizationV1 {
     authority: Address,
     name_hash: [u8; 32],
-    name_len: u8,
     name: [u8; MAX_ORGANIZATION_NAME],
+    name_len: u8,
 }
 
 #[repr(C)]
@@ -129,7 +129,7 @@ const _: () = {
     assert!(core::mem::offset_of!(RegistryConfigV1, pause_authority) == 33);
     assert!(core::mem::offset_of!(RegistryConfigV1, pause_admin) == 65);
     assert!(size_of::<OrganizationV1>() == 129);
-    assert!(core::mem::offset_of!(OrganizationV1, name_len) == 64);
+    assert!(core::mem::offset_of!(OrganizationV1, name_len) == 128);
     assert!(size_of::<VersionIndexV1>() == 215);
     assert!(core::mem::offset_of!(VersionIndexV1, head) == 163);
     assert!(core::mem::offset_of!(VersionIndexV1, version_count) == 169);
