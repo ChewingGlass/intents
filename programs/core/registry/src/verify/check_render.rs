@@ -41,11 +41,10 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
     let binding = scope::binding(&principal, |address| lookup.view(address))?;
     let governing = binding.governing()?;
     let window = text::window(execute.issued_at, execute.expires_at, governing.maximum_age()?)?;
-    let scope = governing.load()?;
     let bundle = RenderedBundle {
         passed,
         lookup: &lookup,
-        scope: &scope,
+        scope: governing.scope(),
         cutoff: governing.cutoff(),
         principal: &principal,
         labels: execute.labels.as_ref(),

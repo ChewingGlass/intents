@@ -27,6 +27,7 @@ use pinocchio::instruction::{InstructionAccount, InstructionView};
 use crate::error::RegistryError;
 use crate::instructions::{Execute, ExecuteArgs, StepArgs};
 use crate::state::index::ReleaseCutoff;
+use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::build::{BuildSource, Built, StepBuild};
 use crate::verify::chain::PassedAccounts;
@@ -39,7 +40,7 @@ use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
 use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::{RentPayer, ResultAccount};
 use crate::verify::registry::ResolvedRecipe;
-use crate::verify::scope::{self, Binding, LabelBook};
+use crate::verify::scope::{self, Binding, Governing, LabelBook};
 use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_new_accounts, LoadedStep, Lookup};
 
@@ -81,7 +82,7 @@ struct Bundle<'a> {
 /// `Guarded`.
 struct Principal {
     signer: Signer,
-    binding: Binding,
+    enforced_scope: Option<AccountView>,
     hooks: Option<GuardHooks>,
     relay_fee: Option<NonZeroU64>,
 }
@@ -121,11 +122,12 @@ impl<'a> Bundle<'a> {
             }
         };
 
-        let cutoff = binding.enforced().map_or(ReleaseCutoff::NONE, |governing| governing.cutoff());
+        let cutoff = binding.enforced().map_or(ReleaseCutoff::NONE, Governing::cutoff);
+        let enforced_scope = binding.enforced().map(Governing::view);
 
         let book = args.labels.as_ref().map(|labels| &labels.book);
 
-        Ok(Self { principal: Some(Principal { signer, binding, hooks, relay_fee }), cutoff, book })
+        Ok(Self { principal: Some(Principal { signer, enforced_scope, hooks, relay_fee }), cutoff, book })
     }
 
     fn hooks(&self) -> Option<&GuardHooks> {
@@ -153,19 +155,17 @@ impl<'a> Bundle<'a> {
     /// principal's scope must not ask for a longer one.
     fn check_scope(&self, scoped: &ScopedStep<'_, '_>, input: &SpecAddress, lookup: &Lookup<'_>) -> Result<()> {
         let enforced = match self.declared(input) {
-            Some(principal) => principal.binding.enforced(),
+            Some(principal) => principal.enforced_scope.map(ScopeAccount::load).transpose()?,
             None => match scope::binding(input, |address| lookup.view(address))? {
                 Binding::Unscoped | Binding::Unenforced(_) => None,
-                Binding::Enforced(governing) => Some(governing),
+                Binding::Enforced(governing) => Some(governing.within(self.cutoff)?),
                 Binding::Guarded(..) => return Err(RegistryError::ScopeGuardUnavailable.into()),
             },
         };
 
-        let Some(governing) = enforced else { return Ok(()) };
-        require!(self.cutoff.covers(governing.cutoff()), RegistryError::VersionTooNew);
-
+        let Some(scope) = enforced else { return Ok(()) };
         let book = LabelBook { owner: input, hint: self.book, accounts: lookup.remaining };
-        governing.allows(scoped.resolved.recipe(), scoped.chained, &book)
+        scope::check(&scope, scoped.resolved.recipe(), scoped.chained, &book)
     }
 
     fn pay_relay_fee(&self, fee_payer: &AccountView) -> Result<()> {

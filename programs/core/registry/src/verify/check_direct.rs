@@ -49,11 +49,10 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
     require!(!guarded || calls.relay.is_none(), RegistryError::GuardedDirect);
 
     let window = text::window(direct.issued_at, direct.expires_at, governing.maximum_age()?)?;
-    let scope = governing.load()?;
     let op = DirectOp {
         passed,
         step: &direct.step,
-        scope: &scope,
+        scope: governing.scope(),
         cutoff: governing.cutoff(),
         principal,
         authority,

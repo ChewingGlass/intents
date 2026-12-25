@@ -44,12 +44,10 @@ impl LabelBook<'_> {
     }
 }
 
-/// The scope that rules a principal: its own scope, or the scope that its own scope follows. It
-/// holds no borrow, so a CPI can pass the scope account.
-#[derive(Clone, Copy)]
+/// The scope that rules a principal: its own scope, or the scope that its own scope follows. It is
+/// parsed once, and it borrows the scope account until it drops.
 pub struct Governing {
-    view: AccountView,
-    maximum_age: u32,
+    scope: ScopeAccount,
     cutoff: ReleaseCutoff,
 }
 
@@ -65,29 +63,30 @@ pub enum Binding {
 
 impl Governing {
     pub fn view(&self) -> AccountView {
-        self.view
+        *self.scope.account()
     }
 
     pub fn address(&self) -> SpecAddress {
-        spec_address(self.view.address())
+        spec_address(self.scope.address())
     }
 
     pub fn maximum_age(&self) -> Result<MessageAge> {
-        Ok(MessageAge::try_from(self.maximum_age).map_err(|_| RegistryError::InvalidScope)?)
+        Ok(MessageAge::try_from(self.scope.maximum_age.get()).map_err(|_| RegistryError::InvalidScope)?)
     }
 
     pub fn cutoff(&self) -> ReleaseCutoff {
         self.cutoff
     }
 
-    /// The scope, which is borrowed until the result drops.
-    pub fn load(&self) -> Result<ScopeAccount> {
-        ScopeAccount::load(self.view)
+    pub fn scope(&self) -> &ScopeAccount {
+        &self.scope
     }
 
-    /// Fails unless the scope allows the recipe with its limits.
-    pub fn allows(&self, recipe: &Recipe<'_>, chained: ChainedMask, book: &LabelBook<'_>) -> Result<()> {
-        check(&self.load()?, recipe, chained, book)
+    /// The scope, once `cutoff` refuses each release that the scope's minimum ages refuse.
+    pub fn within(self, cutoff: ReleaseCutoff) -> Result<ScopeAccount> {
+        require!(cutoff.covers(self.cutoff), RegistryError::VersionTooNew);
+
+        Ok(self.scope)
     }
 }
 
@@ -101,10 +100,10 @@ impl Binding {
     }
 
     /// The scope that `execute` applies. An unenforced scope binds nothing yet.
-    pub fn enforced(&self) -> Option<Governing> {
+    pub fn enforced(&self) -> Option<&Governing> {
         match self {
             Self::Unscoped | Self::Unenforced(_) => None,
-            Self::Enforced(governing) | Self::Guarded(governing, _) => Some(*governing),
+            Self::Enforced(governing) | Self::Guarded(governing, _) => Some(governing),
         }
     }
 }
@@ -115,18 +114,16 @@ impl Binding {
 /// from the own scope, because the authority of the follower signed the link.
 pub fn binding(principal: &SpecAddress, find: impl Fn(&SpecAddress) -> Option<AccountView>) -> Result<Binding> {
     let Some(own) = own_scope(principal, &find)? else { return Ok(Binding::Unscoped) };
-    let own_scope = ScopeAccount::load(own)?;
-    let enforcement = own_scope.enforcement().map_err(|_| RegistryError::InvalidScope)?;
-    let view = match own_scope.follows() {
+    let own = ScopeAccount::load(own)?;
+    let enforcement = own.enforcement().map_err(|_| RegistryError::InvalidScope)?;
+    let scope = match own.follows() {
         None => own,
-        Some(followed) => find(&followed).ok_or(RegistryError::ScopeMissing)?,
+        Some(followed) => ScopeAccount::load(find(&followed).ok_or(RegistryError::ScopeMissing)?)?,
     };
-    drop(own_scope);
 
-    let scope = ScopeAccount::load(view)?;
     let guards = scope.guards().map_err(|_| RegistryError::InvalidScope)?.to_vec();
     let cutoff = ReleaseCutoff::of(scope.minimum_version_age_seconds.get(), scope.minimum_builder_age_slots.get())?;
-    let governing = Governing { view, maximum_age: scope.maximum_age.get(), cutoff };
+    let governing = Governing { scope, cutoff };
 
     match (enforcement, guards.is_empty()) {
         (Enforcement::Unenforced, true) => Ok(Binding::Unenforced(governing)),
