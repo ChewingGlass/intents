@@ -138,6 +138,25 @@ pub fn send(
     sent.map_err(|failed| Failure { error: format!("{:?}", failed.err), logs: failed.meta.logs })
 }
 
+/// The program that last set return data in a simulation of `instructions`, and the data, also when
+/// the transaction fails.
+pub fn simulated_return_data(
+    svm: &LiteSVM,
+    instructions: &[Instruction],
+    signers: &[&Keypair],
+) -> Result<(Address, Vec<u8>), Failure> {
+    let fee_payer = signers.first().ok_or_else(|| failure("a transaction needs a fee payer".into()))?.pubkey();
+    let message = Message::new_with_blockhash(instructions, Some(&fee_payer), &svm.latest_blockhash());
+    let transaction = VersionedTransaction::try_new(VersionedMessage::Legacy(message), signers)
+        .map_err(|error| failure(error.to_string()))?;
+    let returned = match svm.simulate_transaction(transaction) {
+        Ok(simulated) => simulated.meta.return_data,
+        Err(failed) => failed.meta.return_data,
+    };
+
+    Ok((returned.program_id, returned.data))
+}
+
 pub fn failure(error: String) -> Failure {
     Failure { error, logs: Vec::new() }
 }

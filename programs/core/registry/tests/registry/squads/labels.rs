@@ -152,7 +152,9 @@ fn swap_book(instructions: &mut [Instruction], from: &intents_spec::Address, to:
 }
 
 /// A label that changes after the owner signs renders other text, so the owner's signature does not
-/// cover it. The registry also refuses an account at the book's address that is not a book.
+/// cover it. A failed simulation still holds the text that the registry rendered, so a service can
+/// tell the changed text from a bad signature. The registry also refuses an account at the book's
+/// address that is not a book.
 #[test]
 fn a_label_that_changes_after_signing_fails_closed() {
     let mut member = voting_member().unwrap();
@@ -174,6 +176,13 @@ fn a_label_that_changes_after_signing_fails_closed() {
     }
 
     write_book(&mut member.squads, &voter, &[(multisig, "Our multisig")]).unwrap();
+
+    let payer = member.payer();
+    let (program, rendered) = simulated_return_data(&member.squads.svm, &instructions, &[&payer]).unwrap();
+    let rendered = String::from_utf8(rendered).unwrap();
+    assert_eq!(program, registry::ID);
+    assert!(rendered.contains("\"Our multisig\"") && !rendered.contains("Ops multisig"), "{rendered}");
+    assert!(member.text(&plan).unwrap().contains("\"Ops multisig\""));
 
     let failed = member.send(&instructions).unwrap_err();
     assert_eq!(failed.error, verify_error(intents_vector_text::VectorTextError::WrongSignature), "{failed}");

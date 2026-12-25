@@ -237,6 +237,7 @@ fn failed_in_simulation(refusal: &ServiceError) -> bool {
 /// message for the logs. The refusal of Kora stays when that simulation does not fail.
 async fn explained(service: &crate::Service, message: &WireMessage, refusal: ServiceError) -> ServiceError {
     match failed_run(service, message, &[]).await {
+        Some(failed) if failed.text_changed() => failed.into(),
         Some(failed) => with_logs(refusal, &failed.logs),
         None => refusal,
     }

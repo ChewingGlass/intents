@@ -38,7 +38,7 @@ use intents_squads::{self as squads, VaultTransaction, ALL_PERMISSIONS};
 
 use crate::fixture::{DocumentTarget, Named, Organization};
 use crate::intents::{catalog, read, report, spec_address, system_transfer};
-use crate::svm::{failure, funded, lamports, svm, Failure, SOL};
+use crate::svm::{failure, funded, lamports, simulated_return_data, svm, Failure, SOL};
 use crate::vector::PlanTerms;
 use checked::stored_execute;
 use intents_spec::wire::DocumentKind;
