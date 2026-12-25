@@ -239,13 +239,14 @@ fn list_text(items: Vec<String>, column: Column) -> String {
     }
 }
 
-/// The address in base58, as Solana writes it.
+/// The address in base58, as Solana writes it. `from_utf8` checks the ASCII a word at a time, and
+/// `from_utf8_lossy` costs about 400 CU more.
 #[allow(clippy::indexing_slicing, reason = "encode_32 returns the number of ASCII bytes written into its fixed buffer")]
 pub fn base58(address: &Address) -> String {
     let mut encoded = [0; five8::BASE58_ENCODED_32_MAX_LEN];
     let len = usize::from(five8::encode_32(&address.0, &mut encoded));
 
-    String::from_utf8_lossy(&encoded[..len]).into_owned()
+    core::str::from_utf8(&encoded[..len]).unwrap_or_default().to_owned()
 }
 
 #[cfg(test)]
