@@ -431,11 +431,12 @@ fn the_update_authority_publishes_a_buffer_that_the_message_names() {
 
 /// The writer changes the buffer after the plan. The builder reads other bytes under
 /// `execute`, so the publish fails and the version stays unpublished. The new version has
-/// another version address, which the plan does not pass. The builder then refuses before
-/// `execute` compares the outputs.
+/// another version address, which the plan does not pass, and its id text still names the old
+/// version. The builder then refuses before `execute` compares the outputs.
 #[test]
 fn execute_refuses_a_publish_after_the_buffer_changed() {
     const MISSING_ACCOUNTS: u32 = 0x5d1b_0003;
+    const REFUSED: u32 = 0x5d1b_0005;
     let mut setup = setup().unwrap();
     let document = bpf_upgrade_document(&setup.organization, BPF_UPGRADE, "2.3.0").unwrap();
     let payer = setup.payer.insecure_clone();
@@ -449,7 +450,7 @@ fn execute_refuses_a_publish_after_the_buffer_changed() {
     send(&mut setup.svm, &[rewrite], &[&payer]).unwrap();
 
     let failed = setup.send(&plan).unwrap_err();
-    let builder_refused = failed.custom_code() == Some(MISSING_ACCOUNTS);
+    let builder_refused = matches!(failed.custom_code(), Some(MISSING_ACCOUNTS | REFUSED));
     assert!(failed.is(registry::RegistryError::WrongOutputs) || builder_refused, "{failed}");
     let data = setup.index_data(&setup.implementation_index);
     assert!(read_index(&data).unwrap().entry(&semver(2, 3, 0)).is_none());

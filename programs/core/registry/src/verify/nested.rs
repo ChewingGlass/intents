@@ -24,7 +24,7 @@ use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
 use crate::verify::registry::{ApprovedRecipe, StepVersions};
 use crate::verify::scope::LabelBook;
-use crate::verify::text::{not_rendered, publisher};
+use crate::verify::text::not_rendered;
 use crate::verify::{refused, scope};
 
 /// The accounts of a step after its own documents, split by what reads them.
@@ -108,14 +108,13 @@ impl<'a> NestedCall<'a> {
 
 impl CheckedCall<'_> {
     /// The nested text, with the outer message's `names`. The text accounts hold the accounts that
-    /// only the text reads, such as the publisher's organization.
+    /// only the text reads, such as the mints of its amounts.
     #[inline(never)]
     fn text(&self, names: &[Name], text_accounts: &PassedAccounts<'_>) -> Result<String> {
         let recipe = self.approved.recipe();
-        let publishers = [publisher(text_accounts.views, *recipe.implementation())?];
         let values = Values { outputs: self.outputs, names, ..Values::new(recipe, text_accounts) };
 
-        Ok(values.nested_part(&publishers).map_err(not_rendered)?.nested_text())
+        Ok(values.nested_part().map_err(not_rendered)?.nested_text())
     }
 }
 

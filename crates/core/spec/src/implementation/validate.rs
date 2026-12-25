@@ -34,6 +34,7 @@ impl Implementation<'_> {
     pub(super) fn validate_without_hints(&self, implemented: Implemented) -> Result<(), SpecError> {
         self.check_layout()?;
         crate::wire::name::check_id_part(self.name()?)?;
+        self.id_text_organization()?;
         self.validate_recipe()?;
         self.validate_shielded()?;
         self.runs()?;
@@ -266,6 +267,24 @@ mod tests {
         fixed.compute_nodes = crate::Table::new(end, 1);
 
         assert!(Implementation::parse(&bytes).is_err());
+    }
+
+    /// The id text is the organization, the name and the version, so a reader can print it alone.
+    #[test]
+    fn the_id_text_names_the_document() {
+        let mut fixture = Fixture::system_transfer();
+        let parsed = fixture.build();
+        assert_eq!(Implementation::parse(&parsed).unwrap().id_text_organization(), Ok("chewing.glass"));
+
+        for refused in [
+            &b"chewing.glass/system.token.transfer@0.0.1"[..],
+            b"/system.token.transfer@0.0.0",
+            b"x y/system.token.transfer@0.0.0",
+        ] {
+            fixture.id_text = fixture.text(refused);
+
+            assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::NameMismatch), "{refused:?}");
+        }
     }
 
     #[test]

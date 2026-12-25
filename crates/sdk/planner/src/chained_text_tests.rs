@@ -88,7 +88,7 @@ fn render(
     assert!(matches!(recipe.resolve(&NoAccounts).unwrap(), Resolution::Complete));
     let values = Values { chained, ..Values::new(&recipe, &NoAccounts) };
 
-    Ok(Text { message: values.message("org")?.outcome, guarantees: values.guarantees()? })
+    Ok(Text { message: values.message()?.outcome, guarantees: values.guarantees()? })
 }
 
 fn text(sol: u64, chained: &[ChainedText<'_>]) -> Text {

@@ -306,7 +306,6 @@ impl From<PlanError> for ServiceError {
             | PlanError::OutOfOrder
             | PlanError::CheckFailed(_)
             | PlanError::ClustersDiffer
-            | PlanError::NotAnOrganization(_)
             | PlanError::NotABook(_)
             | PlanError::NotTheSignersBook(_)
             | PlanError::UnknownSigner(_)

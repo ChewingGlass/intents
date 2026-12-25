@@ -245,33 +245,13 @@ impl Built {
     }
 }
 
-/// The name of the organization at `publisher`. The registry owns the account, and the account's
-/// address derives from the name, so the name cannot belong to another organization.
-pub(crate) fn organization<C: Chain>(chain: &C, publisher: &Address) -> Result<String, PlanError> {
-    let account = chain.account(publisher).ok_or(PlanError::Unresolved)?;
-    let not_organization = || PlanError::NotAnOrganization(*publisher);
-
-    if *account.owner != intents_registry_client::REGISTRY_PROGRAM {
-        return Err(not_organization());
-    }
-
-    let view = intents_registry_client::OrganizationView::parse(account.data).map_err(|_| not_organization())?;
-    let name = view.name().map_err(|_| not_organization())?;
-
-    match intents_registry_client::organization_address(name) {
-        Ok(address) if address == *publisher => Ok(name.to_owned()),
-        _ => Err(not_organization()),
-    }
-}
-
-/// The intent's part of the plan message, with the publisher's name read from its account. A
-/// built-only plan runs no onchain check, so its part says so in place of the registry's checks.
+/// The intent's part of the plan message. A built-only plan runs no onchain check, so its part says
+/// so in place of the registry's checks.
 pub(crate) fn message_part<C: Chain>(
     values: &Values<'_, '_, C>,
     delivery: crate::Delivery,
 ) -> Result<MessagePart, PlanError> {
-    let publisher = values.recipe.implementation().id().publisher;
-    let part = values.transaction_part(&organization(values.chain, &publisher)?)?;
+    let part = values.transaction_part()?;
 
     Ok(match delivery {
         crate::Delivery::Registry => part,

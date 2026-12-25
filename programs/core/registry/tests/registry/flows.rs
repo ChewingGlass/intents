@@ -414,14 +414,35 @@ pub(crate) fn implemented() -> Result<Implemented, Failure> {
 fn publish_refuses_a_name_that_is_not_its_ids() {
     let Implemented { mut svm, organization, interface_index, .. } = implemented().unwrap();
     let document = implementation_document(&organization, "1.0.1").unwrap();
-    let name = intents_spec::Implementation::parse(&document).unwrap().name().unwrap();
-    let last = name.as_ptr().addr() - document.as_ptr().addr() + name.len() - 1;
+    let parsed = intents_spec::Implementation::parse(&document).unwrap();
+    let last_of = |text: &[u8], len: usize| text.as_ptr().addr() - document.as_ptr().addr() + len - 1;
+    let name = parsed.name().unwrap();
+    let id_text = parsed.id_text().unwrap();
+    let in_id_text = id_text.len() - "@1.0.1".len();
     let mut renamed = document.clone();
-    renamed[last] = b'x';
+    renamed[last_of(name, name.len())] = b'x';
+    renamed[last_of(id_text, in_id_text)] = b'x';
     assert!(intents_spec::Implementation::parse(&renamed).is_ok());
 
     let failed = organization.publish(&mut svm, IMPLEMENTATION, &renamed, Some(interface_index)).unwrap_err();
     assert!(failed.is(RegistryError::WrongNameHash), "{failed}");
+    organization.publish(&mut svm, IMPLEMENTATION, &document, Some(interface_index)).unwrap();
+}
+
+/// A text prints the id text with no organization account, so `publish` refuses an id text that
+/// names another organization.
+#[test]
+fn publish_refuses_an_id_text_of_another_organization() {
+    let Implemented { mut svm, organization, interface_index, .. } = implemented().unwrap();
+    let document = implementation_document(&organization, "1.0.1").unwrap();
+    let id_text = intents_spec::Implementation::parse(&document).unwrap().id_text().unwrap();
+    let start = id_text.as_ptr().addr() - document.as_ptr().addr();
+    let mut other = document.clone();
+    other[start..start + "chewing.grass".len()].copy_from_slice(b"chewing.grass");
+    assert!(intents_spec::Implementation::parse(&other).is_ok());
+
+    let failed = organization.publish(&mut svm, IMPLEMENTATION, &other, Some(interface_index)).unwrap_err();
+    assert!(failed.is(RegistryError::WrongDocumentId), "{failed}");
     organization.publish(&mut svm, IMPLEMENTATION, &document, Some(interface_index)).unwrap();
 }
 

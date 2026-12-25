@@ -10,8 +10,8 @@ use core::num::NonZeroU64;
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_render::{
-    base58, bundle_text, printable, printed_text, ChainedText, MessagePart, Name, NameSource, Publisher, RelayLine,
-    RenderError, RentLine, StepText, Values,
+    base58, bundle_text, printed_text, ChainedText, MessagePart, Name, NameSource, RelayLine, RenderError, RentLine,
+    StepText, Values,
 };
 use intents_spec::registry::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
 use intents_spec::Address as SpecAddress;
@@ -20,7 +20,6 @@ use intents_spec::{MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
 use crate::error::RegistryError;
 use crate::intent_args::LabelHints;
 use crate::state::labels::{self, LabelsAccount};
-use crate::state::organization::OrganizationV1;
 use crate::state::{spec_address, MaybeCreated};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::nested::{self, CheckedCall};
@@ -36,7 +35,7 @@ pub(super) struct StepPart<'s, 'a> {
     pub labels: Option<&'s LabelHints<'s>>,
     pub principal: &'s SpecAddress,
     /// Every account that the verifier passes. The accounts that only the text reads, such as the
-    /// publisher's organization and the label book, follow the accounts of the calls.
+    /// label book, follow the accounts of the calls.
     pub text_accounts: &'s [AccountView],
 }
 
@@ -64,7 +63,6 @@ impl StepPart<'_, '_> {
             book.iter().find(|name| name.address == *self.principal).map(|name| printed_text(&name.label));
         let labeled: Vec<Name> = book.into_iter().chain(names(recipe, &chain)?).collect();
         let nested = nested::text(self.nested, &labeled, &chain)?;
-        let organization = organization_name(self.text_accounts, &recipe.implementation().id().publisher)?;
         let values = Values {
             recipe,
             chain: &chain,
@@ -73,7 +71,7 @@ impl StepPart<'_, '_> {
             names: &labeled,
             chained: self.chained,
         };
-        let part = values.message(&organization).map_err(not_rendered)?;
+        let part = values.message().map_err(not_rendered)?;
 
         let payer = || principal_label.unwrap_or_else(|| base58(self.principal));
         let rent = rent.map(|lamports| RentPayment { lamports: lamports.get(), payer: payer() });
@@ -159,24 +157,6 @@ fn book_names(chain: &PassedAccounts<'_>, labels: Option<&LabelHints<'_>>, owner
 
 fn own_book(owner: &SpecAddress) -> Option<SpecAddress> {
     intents_engine::find_program_address(&[LABELS_SEED, &owner.0, &OWN_BOOK_NAME_HASH], &spec_address(&crate::ID))
-}
-
-/// The publisher of a nested intent's implementation, with the name that its organization account
-/// among `passed` holds. The address comes from the document, so the id names the real publisher.
-pub(super) fn publisher(passed: &[AccountView], implementation: intents_spec::Implementation<'_>) -> Result<Publisher> {
-    let address = implementation.id().publisher;
-
-    Ok(Publisher { address, name: organization_name(passed, &address)? })
-}
-
-/// The name of the organization at `publisher`, from its account among `passed`. The registry
-/// creates each organization at the address that its name derives, so the name is its own.
-fn organization_name(passed: &[AccountView], publisher: &SpecAddress) -> Result<String> {
-    let view = passed.iter().find(|view| view.address().as_ref() == publisher.0).ok_or(RegistryError::BadMessage)?;
-    let organization = Account::<OrganizationV1>::load(*view)?;
-    let name = organization.name().ok_or(RegistryError::BadMessage)?;
-
-    Ok(printable(name).map_err(not_rendered)?.to_owned())
 }
 
 pub(super) fn not_rendered(error: RenderError) -> anchor_lang::Error {

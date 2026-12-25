@@ -43,6 +43,7 @@ pub(crate) struct Fixture {
     pub(crate) own_inputs: OwnInputs,
     pub(crate) runs: Runs,
     pub(crate) implements: crate::wire::DocumentIdV1,
+    pub(crate) id_text: Text,
     pool: Pool,
 }
 
@@ -61,6 +62,7 @@ impl Fixture {
     pub(crate) fn system_transfer() -> Self {
         let mut pool = Pool::default();
         let name = pool.text(b"system.token.transfer");
+        let id_text = pool.text(b"chewing.glass/system.token.transfer@0.0.0");
         let message = pool.text(b"transfer {i3} lamports from {i0} to {i1}");
         let accounts = vec![
             AccountV1::new(pool.text(b"from"), AccountRole::WritableSigner, AddressSource::value(input_ref(0))),
@@ -99,6 +101,7 @@ impl Fixture {
             own_inputs: OwnInputs::default(),
             runs: Runs::Execute,
             implements: InterfaceFixture::token_transfer().id(),
+            id_text,
             pool,
         }
     }
@@ -142,6 +145,7 @@ impl Fixture {
             implementation_read_inputs: &self.own_inputs.read_inputs,
             shielded: crate::ShieldedV1::default(),
             runs: self.runs.into(),
+            id_text: self.id_text,
             pool: &self.pool.bytes,
         };
 

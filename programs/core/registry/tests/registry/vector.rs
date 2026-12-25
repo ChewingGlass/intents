@@ -725,7 +725,7 @@ fn system_passthrough(setup: &Setup, call: &intents_planner::Instruction) -> Res
 
 /// `Verify` names every account readonly, and the verifier passes its tail to the registry check
 /// readonly. The tail holds the writable accounts of `execute` and the accounts that only the text
-/// reads, and the transfer lands.
+/// reads, and the transfer lands. The id line comes from the document, so no organization is passed.
 #[test]
 fn the_verifier_forwards_its_tail_readonly() {
     let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
@@ -737,9 +737,11 @@ fn the_verifier_forwards_its_tail_readonly() {
 
     assert!(verify.accounts.iter().all(|meta| !meta.is_writable && !meta.is_signer));
     let tail: Vec<Address> = verify.accounts.iter().map(|meta| meta.pubkey).collect();
-    for address in [setup.payer.pubkey(), source, setup.recipient, setup.published.organization.address] {
+    for address in [setup.payer.pubkey(), source, setup.recipient] {
         assert!(tail.contains(&address), "{address}");
     }
+
+    assert!(!tail.contains(&setup.published.organization.address));
 
     send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
     assert_eq!(lamports(&setup.svm, &source), 2 * SOL);

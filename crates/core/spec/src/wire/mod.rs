@@ -41,6 +41,7 @@ pub use descriptor::{FieldLayout, Form};
 pub use entry::{text_offset, Entry, EntryField, TEXT_ALIGN};
 pub(crate) use flags::wire_flags;
 pub use index_set::IndexSet;
+pub use name::id_text;
 pub use refs::{Index, Range, RangeV1, Reserved, Table, TableOf, TableRefV1, Text, TextRefV1};
 pub use tables::*;
 pub(crate) use writer::Writer;

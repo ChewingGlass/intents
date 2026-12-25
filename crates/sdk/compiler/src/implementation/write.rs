@@ -19,6 +19,7 @@ struct Header {
     name: Text,
     message: Text,
     url: Text,
+    id_text: Text,
 }
 
 impl Build<'_, '_> {
@@ -33,6 +34,9 @@ impl Build<'_, '_> {
         let name = self.pool.add(envelope.id.name.as_bytes());
         let message = self.pool.add(message);
         let url = self.pool.add(&recipe.url);
+        let id_text = intents_spec::wire::id_text(&envelope.id.organization, &envelope.id.name, &envelope.version);
+        limits::check(self.sink, "", "bytes in the id text", id_text.len(), limits::TEMPLATE_BYTES);
+        let id_text = self.pool.add(id_text.as_bytes());
         limits::check(self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
 
         let interface = implements.interface.document_id;
@@ -43,6 +47,7 @@ impl Build<'_, '_> {
             name,
             message,
             url,
+            id_text,
         };
         let bytes = crate::limits::written(self.build(&header, &recipe), self.sink)?;
         limits::check(self.sink, "", "bytes in the document", bytes.len(), limits::DOCUMENT_BYTES);
@@ -85,6 +90,7 @@ impl Build<'_, '_> {
             implementation_read_inputs: &self.read_inputs,
             shielded: recipe.shielded.unwrap_or_default(),
             runs: self.runs.into(),
+            id_text: header.id_text,
             pool: self.pool.bytes()?,
         };
 

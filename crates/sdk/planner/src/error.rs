@@ -87,8 +87,6 @@ pub enum PlanError {
     CheckFailed(String),
     /// The implementations of a plan are for different clusters.
     ClustersDiffer,
-    /// A document's publisher is not an organization of the registry.
-    NotAnOrganization(intents_spec::Address),
     /// The signer's book is not a labels list of the registry.
     NotABook(intents_spec::Address),
     /// The book is not the list of the empty name of an account that signs, so its labels could be
@@ -289,9 +287,6 @@ impl fmt::Display for PlanError {
                 write!(f, "a build names the fee payer {} as a signer, and it does not sign the intent", base58(address))
             }
             Self::ClustersDiffer => f.write_str("the implementations of the plan are for different clusters"),
-            Self::NotAnOrganization(address) => {
-                write!(f, "{} is not an organization of the registry", base58(address))
-            }
             Self::NotABook(address) => {
                 write!(f, "{} is not a labels list of the registry", base58(address))
             }

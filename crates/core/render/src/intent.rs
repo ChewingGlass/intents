@@ -7,9 +7,10 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use intents_engine::Chain;
-use intents_spec::time::push_integer;
 use intents_spec::values::mint::NATIVE_MINT_DECIMALS;
-use intents_spec::{Address, Implementation, RecipeKind};
+#[cfg(not(target_os = "solana"))]
+use intents_spec::Address;
+use intents_spec::{Implementation, RecipeKind};
 
 use crate::template::{with_decimals, Column};
 use crate::values::Values;
@@ -162,21 +163,18 @@ pub fn printable(bytes: &[u8]) -> Result<&str, RenderError> {
 }
 
 impl<C: Chain> Values<'_, '_, C> {
-    /// The organization name comes from its registry account. The implementation fixes the interface.
-    pub fn message(&self, organization: &str) -> Result<MessagePart, RenderError> {
-        self.part(organization, Place::Top)
+    /// The part of the intent at the top of a message. The implementation fixes the interface.
+    pub fn message(&self) -> Result<MessagePart, RenderError> {
+        self.part(Place::Top)
     }
 
-    /// The part of a nested intent, whose [`MessagePart::nested_text`] an outer message prints. Its
-    /// id is the publisher's name in `publishers`, and the name and version of the implementation.
-    pub fn nested_part(&self, publishers: &[Publisher]) -> Result<MessagePart, RenderError> {
-        let implementation = self.recipe.implementation();
-        let organization = Publisher::name_of(publishers, &implementation.id().publisher)?;
-
-        self.part(organization, Place::Nested)
+    /// The part of a nested intent, whose [`MessagePart::nested_text`] an outer message prints.
+    pub fn nested_part(&self) -> Result<MessagePart, RenderError> {
+        self.part(Place::Nested)
     }
 
-    fn part(&self, organization: &str, place: Place) -> Result<MessagePart, RenderError> {
+    /// The id line is the implementation's id text, which `publish` checked against the organization.
+    fn part(&self, place: Place) -> Result<MessagePart, RenderError> {
         let implementation = self.recipe.implementation();
         let message = implementation.message()?;
         self.check_chained_printed(message)?;
@@ -185,7 +183,7 @@ impl<C: Chain> Values<'_, '_, C> {
         let checks = checked_text(*implementation, place)?;
 
         Ok(MessagePart {
-            implementation: implementation_id(organization, *implementation)?,
+            implementation: printable(implementation.id_text()?)?.to_owned(),
             outcome,
             details: checks,
             #[cfg(not(target_os = "solana"))]
@@ -195,11 +193,11 @@ impl<C: Chain> Values<'_, '_, C> {
 
     /// The part of a transaction's text, with the payers that its `Rent:` and `Fee:` lines name.
     #[cfg(not(target_os = "solana"))]
-    pub fn transaction_part(&self, organization: &str) -> Result<MessagePart, RenderError> {
+    pub fn transaction_part(&self) -> Result<MessagePart, RenderError> {
         let payers = self.recipe.payers();
         let payers = PayerNames { fee: self.payer_name(payers.fee)?, rent: self.payer_name(payers.rent)? };
 
-        Ok(MessagePart { payers, ..self.message(organization)? })
+        Ok(MessagePart { payers, ..self.message()? })
     }
 
     /// `payer` as the text names it, or `None` when it is the intent's one signer input.
@@ -213,38 +211,5 @@ impl<C: Chain> Values<'_, '_, C> {
         }
 
         Ok(Some(self.named(payer, Column::Message).unwrap_or_else(|| crate::base58(payer))))
-    }
-}
-
-/// `organization/name@version`, the line that names one implementation document. The longest
-/// version, `65535.65535.65535`, has 17 bytes.
-fn implementation_id(organization: &str, implementation: Implementation<'_>) -> Result<String, RenderError> {
-    let name = printable(implementation.name()?)?;
-    let version = implementation.id().version;
-    let mut id = String::with_capacity(organization.len().saturating_add(name.len()).saturating_add(19));
-
-    id.extend([organization, "/", name, "@"]);
-    push_integer(&mut id, version.major.get().into(), 1);
-    id.push('.');
-    push_integer(&mut id, version.minor.get().into(), 1);
-    id.push('.');
-    push_integer(&mut id, version.patch.get().into(), 1);
-
-    Ok(id)
-}
-
-/// An organization's name, as its registry account at `address` holds it. A caller reads each from
-/// the account, and a nested intent's id takes the one at its implementation's publisher.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Publisher {
-    pub address: Address,
-    pub name: String,
-}
-
-impl Publisher {
-    fn name_of<'p>(publishers: &'p [Publisher], address: &Address) -> Result<&'p str, RenderError> {
-        let publisher = publishers.iter().find(|publisher| publisher.address == *address);
-
-        publisher.map(|publisher| publisher.name.as_str()).ok_or(RenderError::Unresolved)
     }
 }

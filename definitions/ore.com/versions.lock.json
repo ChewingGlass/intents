@@ -13,37 +13,37 @@
   },
   "ore.com/ore.miner.claim.ore": {
     "version": "1.2.0",
-    "sha256": "f43423943800952013915ec5cffc93e2f19b713e3a3d7337ee9a323de0b2ed11",
+    "sha256": "77e17ce4dab971622e44a8c492804d2bc4df8cd8e32627b08d9eedb73ae9afcf",
     "implements": "ore.com/miner.claim@^1.1",
     "facets": "c00c1795659cd3ae536c7b082180668a3a56de40be152ae5b0ca10ad100add3c"
   },
   "ore.com/ore.miner.claim.sol": {
     "version": "1.2.0",
-    "sha256": "64cbe56d1d6bccafecd3b2b679c22d2d4912f4850f5680d07a7264ca91ff521d",
+    "sha256": "6b9b5a059935967e1a64fc8c0bbb679b3eb1b38c8030199ab818d5a5af342e07",
     "implements": "ore.com/miner.claim@^1.1",
     "facets": "e4e30ae665e99bca1f4fd3f04eb109c83617814c0562a65a9bf699a469d06e5c"
   },
   "ore.com/ore.miner.deploy": {
     "version": "1.1.0",
-    "sha256": "72cea477ed03ea39c190e61d8999e3ee1141aef36d5b361d44cc48b5e80bac3a",
+    "sha256": "715e10c9f1a3b1bcae7a7d04ce0ce4408fbf9bd1d52137334935c07bb34a4100",
     "implements": "ore.com/miner.deploy@^1.2",
     "facets": "4aec6d21c7aed21326be3574ba8687153364b9a818b47795139b7d2fa082b8a6"
   },
   "ore.com/ore.stake.claim": {
     "version": "1.2.0",
-    "sha256": "56ae701ab35082d9358d4a4b5d263e7a9e12018104b4e7a871d08b7482cb2477",
+    "sha256": "136216f17ddcd13b56dbb75268f3cd5cd70dce84deab727a1ecb58cc32857030",
     "implements": "ore.com/stake.claim@^1.1",
     "facets": "0ab088c9b7774f63327b9e26719dde9dfa68588925cb493ebb7f2cc9ca8b713f"
   },
   "ore.com/ore.stake.deposit": {
     "version": "1.1.1",
-    "sha256": "f3accbb2d5a32c59ea76c889b7c4702686aff6daa3b059a32c8d2a4a85ba5a1f",
+    "sha256": "6221f3b79450115d43793735784b7aace0500a012e5e678830ffed5d36a73e17",
     "implements": "ore.com/stake.deposit@^1.1",
     "facets": "091fea7d7ebcc85c3176dbf66420e226e6f170f556cb91c45e96c603fea9e90c"
   },
   "ore.com/ore.stake.withdraw": {
     "version": "1.2.0",
-    "sha256": "6ff232ed934ef06838f80387f3c7daf20fbb76062e145bdac7c6b815216c98dd",
+    "sha256": "11ce96c849aa7e3253ea6080a94f5f28753312bb03dc6e8e6a4d6314502f54ae",
     "implements": "ore.com/stake.withdraw@^1.1",
     "facets": "d43cc6175fa0174523395a1cbdd48e75bb164dfcb085f9d891e5db0587d12576"
   },

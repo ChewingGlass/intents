@@ -235,6 +235,9 @@ impl Publish {
         let implementation = fits.implementation();
         require!(*implementation.cluster() == crate::CLUSTER, RegistryError::WrongCluster);
 
+        let named = implementation.id_text_organization().map_err(|_| RegistryError::BadDocument)?;
+        require!(self.organization.name() == Some(named.as_bytes()), RegistryError::WrongDocumentId);
+
         let tier = implementation.tier().map_err(|_| RegistryError::BadDocument)?.code();
         let approval = Approval { approved: self.policy_approves(tier)?, tier };
 

@@ -466,7 +466,9 @@ content a plan.
    Each implementation belongs to one interface, so the text omits the interface.
    The registry takes only the interface version that the implementation's range resolves to
    under the head, so the implementation line also fixes the interface version.
-   The organization name comes from its registry account. The outcome follows the implementation line.
+   The line is the implementation's id text. `publish` checks that it is the publishing organization's
+   name, the document's name and its version, so a text reads no organization account. The outcome
+   follows the implementation line.
    Each intent retains its own implementation line when a transaction contains several intents.
    `Checked:` lists guarantees before instructions. An external builder permits program checks instead of instruction reconstruction.
    `Builder:` names an external builder. `Rent:` states a nonzero rent cap.
@@ -2311,6 +2313,9 @@ pub struct ImplementationDocV1 {
     pub own_input_sources: TableRefV1,
     pub read_inputs: TableRefV1,
     pub shielded: ShieldedV1,
+    pub runs: u8,
+    pub id_text: PoolRefV1,
+    pub reserved: [u8; 10],
     pub pool: PoolRefV1,
 }
 
@@ -3697,7 +3702,8 @@ verifiers serve local tests only.
 
 **Canonical message layout.** This Critical change modifies the bytes that authorize a bunker text.
 The implementation ID starts the message. Its immutable definition binds its interface.
-The registry-owned organization account supplies the publisher name. The text does not need the interface publisher account.
+The implementation's id text supplies the publisher name. `publish` checks it against the registry-owned
+organization account, so the text reads no organization account.
 The registry, planner, and verifier use the same renderer. Only the renderer inserts line breaks.
 Templates, labels, and input values retain their single-line restrictions. They cannot inject another field.
 A signature for the old layout does not authorize the new layout. Clients and programs must update together.
@@ -3713,9 +3719,9 @@ The implementation line alone does not provide an interface or organization allo
 **Nested implementation ids.** This Critical change modifies the bytes that authorize a multisig
 proposal, approval or execution. Two approved implementations can render one sentence, so a text that
 names only the outer implementation lets one signature cover either inner one. Each nested block now
-starts with its implementation id. The registry takes the name and version from the version account
-that the intent's ids derive, and the organization name from the registry account at that
-document's publisher. A caller cannot supply either. The `Checked:` line of a stored
+starts with its implementation id. The registry takes the id text from the version account that the
+intent's ids derive, and `publish` checked it against the organization at the document's publisher. A
+caller cannot supply it. The `Checked:` line of a stored
 `execute` comes from the intent output that the registry compares, not from a builder's text. A signature
 for the old layout does not authorize the new one. The change adds no dependency.
 

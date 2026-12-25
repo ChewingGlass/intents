@@ -130,7 +130,11 @@ pub struct ImplementationDoc {
     pub implementation_read_inputs: Table<ReadInputV1>,
     pub shielded: ShieldedV1,
     pub runs: Checked<Runs, 1>,
-    pub reserved: Reserved<14>,
+    /// The id as a signer reads it, `organization/name@major.minor.patch`. `publish` checks that it
+    /// names the publishing organization, so a text prints it with no organization account.
+    #[text(max = TEMPLATE_BYTES)]
+    pub id_text: Text,
+    pub reserved: Reserved<10>,
 }
 
 #[cfg(test)]

@@ -6,13 +6,12 @@
 use intents_engine::{Chain, Payers, Recipe, StoredCall};
 use intents_render::{
     intent_outputs, nested_intent_display, nested_intent_text, unchecked_message_text, Column, Name, NestedIntent,
-    Publisher, Values,
+    Values,
 };
 use intents_spec::builder::AccountMetaV1;
 use intents_spec::invocation::nested_call::{NestedCallView, StoredExecute};
-use intents_spec::{Address, Implementation, Intent};
+use intents_spec::{Address, Intent};
 
-use crate::plan::organization;
 use crate::registry::{document_accounts, intent_versions, read_version};
 use crate::{AccountMeta, PlanError};
 
@@ -195,8 +194,7 @@ fn stored_text<C: Chain>(
         intent: step.intent,
         outputs: step.outputs,
     };
-    let publisher = Implementation::parse_published(nested.implementation)?.id().publisher;
-    let accounts: Vec<Address> = amount_mints(&nested, chain)?.into_iter().chain([publisher]).collect();
+    let accounts = amount_mints(&nested, chain)?;
     let missing = absent(chain, accounts.iter().copied());
 
     if !missing.is_empty() {
@@ -205,11 +203,7 @@ fn stored_text<C: Chain>(
 
     let text = match column {
         Column::Display => nested_intent_display(&nested, chain, names)?,
-        Column::Message => {
-            let publishers = [Publisher { address: publisher, name: organization(chain, &publisher)? }];
-
-            nested_intent_text(&nested, chain, names, &publishers)?
-        }
+        Column::Message => nested_intent_text(&nested, chain, names)?,
     };
 
     Ok(NestedText::Rendered(RenderedNested { text: Some(text), accounts }))

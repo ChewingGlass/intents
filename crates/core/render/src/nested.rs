@@ -7,7 +7,7 @@ use alloc::string::String;
 use intents_engine::{Chain, Recipe};
 use intents_spec::Address;
 
-use crate::{intent_outputs, Name, Publisher, RenderError, Values};
+use crate::{intent_outputs, Name, RenderError, Values};
 
 /// A nested intent: its documents, its intent, and its outputs.
 #[derive(Clone, Copy)]
@@ -18,13 +18,11 @@ pub struct NestedIntent<'a> {
     pub outputs: &'a [u8],
 }
 
-/// The nested text ([`crate::MessagePart::nested_text`]), with the outer message's `names`. Its id
-/// takes the name in `publishers` of its implementation's publisher.
+/// The nested text ([`crate::MessagePart::nested_text`]), with the outer message's `names`.
 pub fn nested_intent_text<C: Chain>(
     nested: &NestedIntent<'_>,
     chain: &C,
     names: &[Name],
-    publishers: &[Publisher],
 ) -> Result<String, RenderError> {
     let nobody = Address::default();
     let payers = intents_engine::Payers { fee: &nobody, rent: &nobody };
@@ -36,7 +34,7 @@ pub fn nested_intent_text<C: Chain>(
 
     let values = Values { outputs: nested.outputs, names, ..Values::new(&recipe, chain) };
 
-    Ok(values.nested_part(publishers)?.nested_text())
+    Ok(values.nested_part()?.nested_text())
 }
 
 /// The nested intent's interface display, for a title that people read.

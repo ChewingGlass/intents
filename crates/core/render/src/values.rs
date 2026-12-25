@@ -201,14 +201,10 @@ impl<'r, C: Chain> Values<'r, '_, C> {
             .collect()
     }
 
-    /// The organization that publishes the implementation.
-    pub fn publishers(&self) -> [Address; 1] {
-        [self.recipe.implementation().id().publisher]
-    }
-
-    /// The accounts that the message reads: the amount mints and the document publishers.
+    /// The accounts that the message reads: the amount mints. The id line comes from the
+    /// implementation document, so no organization account is read.
     pub fn message_accounts(&self) -> Result<Vec<Address>, RenderError> {
-        Ok(self.amount_mints()?.into_iter().chain(self.publishers()).collect())
+        self.amount_mints()
     }
 
     pub fn decimals(&self, mint: &Address) -> Result<u8, RenderError> {

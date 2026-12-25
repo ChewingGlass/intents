@@ -1,7 +1,9 @@
 use super::entries::{AccountV1, RecipeKind, Runs, SegmentV1, Tier};
 use super::{AddressSource, ImplementationDoc};
+use crate::registry::is_id_part;
 use crate::template::Template;
 use crate::wire::document::{DocumentView, NamedPart, RecipePart};
+use crate::wire::id_text;
 use crate::wire::{Accounts, DocumentIdV1, ImplementationAddresses, Index, Range, Seeds};
 use crate::{Address, SpecError, Text};
 
@@ -50,6 +52,22 @@ impl<'a> Implementation<'a> {
     /// The recipe's trust tier, which the recipe kind fixes.
     pub fn tier(&self) -> Result<Tier, SpecError> {
         Ok(self.recipe()?.tier())
+    }
+
+    /// The id as a signer reads it, which [`Self::id_text_organization`] checks.
+    pub fn id_text(&self) -> Result<&'a [u8], SpecError> {
+        self.text(self.fixed().id_text)
+    }
+
+    /// The organization that the id text names, when the text is [`crate::wire::id_text`] of that
+    /// organization, the name and the version. `publish` compares it with the publisher's name.
+    pub fn id_text_organization(&self) -> Result<&'a str, SpecError> {
+        let text = core::str::from_utf8(self.id_text()?).map_err(|_| SpecError::NameMismatch)?;
+        let (organization, _) = text.split_once('/').ok_or(SpecError::NameMismatch)?;
+        let name = crate::wire::name::check_id_part(self.name()?)?;
+        let named = is_id_part(organization.as_bytes()) && text == id_text(organization, name, &self.id().version);
+
+        named.then_some(organization).ok_or(SpecError::NameMismatch)
     }
 
     pub fn message(&self) -> Result<Template<'a>, SpecError> {

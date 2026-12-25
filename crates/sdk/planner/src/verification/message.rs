@@ -5,7 +5,6 @@ use intents_spec::{Address, Intent, RecipeKind};
 
 use crate::labels::book_names;
 use crate::nested::{NestedText, NestingStep};
-use crate::plan::organization;
 use crate::shielded::{self};
 use crate::PlanError;
 use intents_render::{Column, MessagePart, Name, Values};
@@ -112,8 +111,7 @@ pub(super) fn part<C: Chain>(
         return Ok(Part::Missing(missing));
     }
 
-    let publisher = recipe.implementation().id().publisher;
-    let message = values.transaction_part(&organization(chain, &publisher)?).map_err(PlanError::from)?;
+    let message = values.transaction_part().map_err(PlanError::from)?;
     recipe_part(&recipe, chain, message, verify.rent_cap)
 }
 

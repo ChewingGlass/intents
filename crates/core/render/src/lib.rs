@@ -37,7 +37,7 @@ use flow::flow_text;
 pub use guarantee::REMOTE_BUILD;
 #[cfg(not(target_os = "solana"))]
 pub use intent::PayerNames;
-pub use intent::{network_name, printable, rent_line, sol, MessagePart, Publisher};
+pub use intent::{network_name, printable, rent_line, sol, MessagePart};
 pub use intents_spec::time::utc_time;
 pub use names::{Name, NameSource};
 #[cfg(not(target_os = "solana"))]
