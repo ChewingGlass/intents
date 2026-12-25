@@ -83,7 +83,12 @@ mod tests {
     }
 
     #[test]
-    fn the_view_is_two_references() {
-        assert_eq!(core::mem::size_of::<Intent>(), 3 * core::mem::size_of::<usize>());
+    fn a_read_refuses_a_held_table_outside_the_document() {
+        let mut bytes = IntentFixture::token_transfer().build();
+        let end = u16::try_from(bytes.len()).unwrap();
+        let fixed: &mut IntentDoc = bytemuck::from_bytes_mut(&mut bytes[..core::mem::size_of::<IntentDoc>()]);
+        fixed.intent_inputs = crate::Table::new(end, 1);
+
+        assert_eq!(Intent::read(&bytes).err(), Some(SpecError::OutOfBounds));
     }
 }

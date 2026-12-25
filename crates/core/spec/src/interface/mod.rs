@@ -52,7 +52,7 @@ pub struct InterfaceDoc {
     #[text(max = TEMPLATE_BYTES)]
     pub display: Text,
     pub flags: InterfaceFlags,
-    #[table(max = INPUTS)]
+    #[table(max = INPUTS, held)]
     pub inputs: Table<InputV1>,
     #[table(max = OUTPUTS)]
     pub outputs: Table<OutputV1>,

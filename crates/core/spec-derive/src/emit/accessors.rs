@@ -11,7 +11,7 @@ use crate::model::{Document, Field, Owner, Table, TableField};
 pub fn accessors(document: &Document) -> TokenStream {
     let fixed = &document.fixed;
     let accessors = document.tables().flat_map(|TableField { field, table }| match table.owners.is_empty() {
-        true => vec![whole_table(field, table)],
+        true => vec![whole_table(fixed, field, table)],
         false => table.owners.iter().map(|owner| owned_run(field, table, owner)).collect(),
     });
 
@@ -22,14 +22,14 @@ pub fn accessors(document: &Document) -> TokenStream {
     }
 }
 
-fn whole_table(field: &Field, table: &Table) -> TokenStream {
-    let (ident, entry, docs) = (&field.ident, &table.entry, &field.docs);
+fn whole_table(fixed: &syn::Ident, field: &Field, table: &Table) -> TokenStream {
+    let (ident, entry, docs, marker) = (&field.ident, &table.entry, &field.docs, marker(&field.ident));
 
     quote! {
         #(#docs)*
         #[inline]
         pub fn #ident(&self) -> Result<&'a [#entry], crate::SpecError> {
-            self.table(self.fixed().#ident)
+            <#marker as crate::TableOf<#fixed>>::entries(self)
         }
     }
 }

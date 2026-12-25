@@ -31,7 +31,7 @@ pub struct CircuitDoc {
     /// The SHA-256 of the WebAssembly prover, or zeros while the protocol has none.
     pub module: [u8; 32],
     /// URLs that serve the keys and the module, as pool ranges.
-    #[table(max = SOURCES)]
+    #[table(max = SOURCES, held)]
     pub sources: Table<Text>,
     pub reserved: Reserved<8>,
 }

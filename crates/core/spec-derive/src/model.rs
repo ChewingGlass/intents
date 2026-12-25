@@ -39,6 +39,8 @@ pub struct Table {
     pub max: Expr,
     /// Each parent field that names a run of this table, with the accessor that returns the run.
     pub owners: Vec<Owner>,
+    /// `held`: the view finds the table when it reads the document.
+    pub held: bool,
 }
 
 /// A field that holds a table, with the table's attributes.
@@ -59,6 +61,7 @@ pub struct Owner {
 struct FieldAttributes {
     max: Option<Expr>,
     hint: bool,
+    held: bool,
     owners: Vec<Owner>,
     /// `text` or `table`, whichever the field carries.
     form: Option<Ident>,
@@ -175,6 +178,7 @@ impl FieldAttributes {
         match meta.path.get_ident().map(Ident::to_string).as_deref() {
             Some("max") => self.max = Some(meta.value()?.parse()?),
             Some("hint") => self.hint = true,
+            Some("held") => self.held = true,
             Some("owned_by") if meta.input.peek(syn::Token![=]) => {
                 self.owners.push(Owner::parse(meta.value()?.parse()?, None)?);
             }
@@ -184,7 +188,7 @@ impl FieldAttributes {
 
                 Ok(())
             })?,
-            _ => return Err(meta.error("expected `max`, `hint` or `owned_by`")),
+            _ => return Err(meta.error("expected `max`, `hint`, `held` or `owned_by`")),
         }
 
         Ok(())
@@ -202,6 +206,7 @@ impl FieldAttributes {
                 entry: entry_type(ty)?,
                 max: max(self.max)?,
                 owners: self.owners,
+                held: self.held,
             }))),
             _ => Err(syn::Error::new(ty.span(), "`#[text]` goes on a `Text`, and `#[table]` on a `Table<Entry>`")),
         }

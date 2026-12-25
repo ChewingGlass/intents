@@ -2,7 +2,7 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::wire::code::wire_code;
 use crate::wire::name::{DocumentName, NameHasher};
-use crate::wire::region::{bounded_slice, Pool, Region};
+use crate::wire::region::{Pool, Region};
 use crate::wire::{Checked, PodU16, Range, Table, TableOf, Text};
 use crate::{Address, Entry, LiteralV1, SpecError};
 
@@ -72,8 +72,13 @@ impl DocumentHeaderV1 {
 pub trait FixedPart: Pod {
     const KIND: DocumentKind;
 
+    /// The entry of the table that the declaration marks `held`.
+    type Held: crate::wire::Entry;
+
     /// Where the pool starts: the end of the last table, or the end of the fixed part.
     fn pool_start(&self) -> usize;
+
+    fn held_table(&self) -> Table<Self::Held>;
 }
 
 /// The fixed part of a kind that [`DocumentView::parse`] reads. An interface and an implementation
@@ -97,13 +102,16 @@ pub trait RecipePart: NamedPart {
     type Literals: TableOf<Self, Entry = LiteralV1>;
 }
 
-/// A document borrowed from its bytes. It keeps the whole document and its fixed part, so that it
-/// stays small enough for a program's stack frame, and finds the body from the header. Each
-/// accessor finds its table from the fixed part, and returns entries in place.
+/// A document borrowed from its bytes. It finds the pool and the table marked `held` when it reads
+/// the document, and any other table when an accessor is called. A kind holds one table, the one that
+/// a step reads most, because the frame of a `Recipe` holds three views. Every accessor returns
+/// entries in place.
 #[derive(Clone, Copy)]
-pub struct DocumentView<'a, T> {
+pub struct DocumentView<'a, T: FixedPart> {
     bytes: &'a [u8],
     fixed: &'a T,
+    pool: Pool<'a>,
+    held: &'a [T::Held],
 }
 
 impl<'a, T: CheckedPart> DocumentView<'a, T> {
@@ -117,16 +125,22 @@ impl<'a, T: CheckedPart> DocumentView<'a, T> {
 }
 
 impl<'a, T: FixedPart> DocumentView<'a, T> {
-    /// Checks the header and reads the fixed part.
+    /// Checks the header, and reads the fixed part, the pool and the held table.
     pub(crate) fn read(bytes: &'a [u8]) -> Result<Self, SpecError> {
-        let header: &DocumentHeaderV1 = Region::new(bytes).fixed(0)?;
+        let region = Region::new(bytes);
+        let header: &DocumentHeaderV1 = region.fixed(0)?;
         header.check(T::KIND, bytes.len())?;
+        let fixed: &'a T = region.fixed(0)?;
 
-        Ok(Self { bytes, fixed: Region::new(bytes).fixed(0)? })
+        Ok(Self { bytes, fixed, pool: region.pool(fixed.pool_start())?, held: region.table(fixed.held_table())? })
     }
 
     pub(crate) fn fixed(&self) -> &'a T {
         self.fixed
+    }
+
+    pub(crate) fn held(&self) -> &'a [T::Held] {
+        self.held
     }
 
     /// The length of the whole document, header included.
@@ -134,18 +148,15 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
         self.bytes.len()
     }
 
-    /// Bytes of the pool, such as a name, a template, or a literal. The pool fills the document
-    /// from `pool_start`, so the text is the bytes at its offset from there.
+    /// Bytes of the pool, such as a name, a template, or a literal.
     #[inline]
     pub fn text(&self, text: Text) -> Result<&'a [u8], SpecError> {
-        let offset = self.fixed.pool_start().checked_add(usize::from(text.offset())).ok_or(SpecError::OutOfBounds)?;
-
-        bounded_slice(self.bytes, offset, usize::from(text.len()))
+        self.pool.text(text)
     }
 
     #[inline]
     pub fn pool(&self) -> Result<Pool<'a>, SpecError> {
-        Region::new(self.bytes).pool(self.fixed.pool_start())
+        Ok(self.pool)
     }
 
     #[inline]
@@ -156,7 +167,7 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
     /// The entries of `range` in the table that its marker names.
     #[inline]
     pub fn resolve<M: TableOf<T>>(&self, range: Range<M>) -> Result<&'a [M::Entry], SpecError> {
-        let entries = self.table(M::table(self.fixed))?;
+        let entries = M::entries(self)?;
 
         entries.get(range.within(entries.len())?).ok_or(SpecError::OutOfBounds)
     }
@@ -164,7 +175,7 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
     /// The entry at `index` in the table that its marker names.
     #[inline]
     pub fn entry<M: TableOf<T>>(&self, index: crate::Index<M>) -> Result<&'a M::Entry, SpecError> {
-        self.table(M::table(self.fixed))?.get(usize::from(index)).ok_or(SpecError::BadIndex)
+        M::entries(self)?.get(usize::from(index)).ok_or(SpecError::BadIndex)
     }
 }
 

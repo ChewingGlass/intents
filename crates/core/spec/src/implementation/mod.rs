@@ -86,7 +86,7 @@ pub struct ImplementationDoc {
     pub implementation_post_conditions: Table<PostConditionV1>,
     #[table(max = ADDRESSES)]
     pub implementation_addresses: Table<Address>,
-    #[table(max = ACCOUNTS)]
+    #[table(max = ACCOUNTS, held)]
     pub accounts: Table<AccountV1>,
     /// The seeds of every PDA, as each `AddressSource::Pda` and the stated signers name a run.
     #[table(max = SEEDS)]

@@ -7,6 +7,7 @@ use core::marker::PhantomData;
 
 use bytemuck::{Pod, Zeroable};
 
+use crate::wire::document::{DocumentView, FixedPart};
 use crate::wire::PodU16;
 use crate::SpecError;
 
@@ -34,12 +35,12 @@ pub struct RangeV1 {
     pub count: u8,
 }
 
-/// The table that marker `Self` names in the fixed part `Fixed`. A marker can name a table in
+/// The table that marker `Self` names in documents of kind `Fixed`. A marker can name a table in
 /// several kinds, such as the addresses of an interface and of an implementation.
-pub trait TableOf<Fixed> {
+pub trait TableOf<Fixed: FixedPart> {
     type Entry: super::Entry;
 
-    fn table(fixed: &Fixed) -> Table<Self::Entry>;
+    fn entries<'a>(view: &DocumentView<'a, Fixed>) -> Result<&'a [Self::Entry], SpecError>;
 }
 
 /// A table of `count` entries of `T`, from the start of the document. `T` can be an entry that only

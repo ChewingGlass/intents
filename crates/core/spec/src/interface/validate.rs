@@ -335,7 +335,7 @@ mod tests {
         let end = u16::try_from(InterfaceFixture::token_transfer().build().len()).unwrap();
         let bytes = changed(|fixed| fixed.output_intent_sources = crate::Table::new(end, 1));
 
-        assert_eq!(Interface::parse_without_hints(&bytes).err(), Some(SpecError::NotCanonical));
+        assert_eq!(Interface::parse_without_hints(&bytes).err(), Some(SpecError::OutOfBounds));
     }
 
     /// Two tables that hold the same bytes pass the bounds checks, so only the layout check

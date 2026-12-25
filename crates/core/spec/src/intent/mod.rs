@@ -22,7 +22,7 @@ pub struct IntentDoc {
     pub flags: Reserved<1>,
     /// One `Text` for each input of the interface and then of the implementation. Each range holds
     /// the input in borsh, so an optional input starts with its tag.
-    #[table(max = INTENT_INPUTS)]
+    #[table(max = INTENT_INPUTS, held)]
     pub intent_inputs: Table<Text>,
     pub reserved: Reserved<8>,
 }
