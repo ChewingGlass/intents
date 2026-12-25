@@ -28,6 +28,8 @@ mod controlled;
 mod coverage;
 mod delegation;
 mod fresh;
+#[cfg(test)]
+mod generated;
 mod guard;
 mod guards;
 mod kinds;

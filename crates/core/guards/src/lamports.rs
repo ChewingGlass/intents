@@ -11,10 +11,11 @@
 use alloc::vec::Vec;
 
 use intents_engine::token::{TokenAccount, AMOUNT};
-use intents_spec::{Address, Movement};
+use intents_engine::Condition;
+use intents_spec::Address;
 
 use crate::controlled::movers;
-use crate::guards::{add, is_outflow, negate, signed, stricter, GuardInputs, GuardedAccount, SOL};
+use crate::guards::{add, negate, signed, stricter, Classified, GuardInputs, GuardedAccount, SOL};
 use crate::kinds::AccountState;
 use crate::snapshot::{Check, Snapshot};
 use crate::GuardError;
@@ -46,86 +47,85 @@ pub fn sol_held(account: &GuardedAccount<'_>) -> u64 {
 }
 
 impl GuardInputs<'_> {
+    /// The floors of each key's SOL. A key with no other account under its control has one floor on
+    /// its own lamports when it is guarded. Otherwise the spend bound applies to the sum, and the
+    /// receive bound to its own lamports.
     pub(crate) fn write_lamport_guards(
         &self,
         snapshot: &mut Snapshot,
-        states: &[AccountState],
+        classified: &[Classified<'_>],
     ) -> Result<(), GuardError> {
         let subjects = self.sol_subjects();
-        let controlled = self.controlled(states, &subjects)?;
+        let mut controlled = Vec::with_capacity(classified.len());
 
-        subjects.iter().try_for_each(|subject| self.write_guards_of(snapshot, subject, &controlled))
+        for account in classified.iter().filter(|account| !account.closed_by_condition) {
+            if let Some(controller) = self.sole_mover(account)?.filter(|key| subjects.contains(key)) {
+                controlled.push(Controlled { controller, account: account.account.address });
+            }
+        }
+
+        for subject in &subjects {
+            let own = self.guarded(subject);
+            let controls = |pair: &&Controlled| pair.controller == *subject && pair.account != *subject;
+
+            if !controlled.iter().any(|pair| controls(&pair)) {
+                if own {
+                    self.write_bound(snapshot, classified, subject, Side::Both, &[*subject])?;
+                }
+
+                continue;
+            }
+
+            let mut members = Vec::with_capacity(controlled.len().saturating_add(1));
+            members.extend(own.then_some(*subject));
+
+            for pair in controlled.iter().filter(controls) {
+                if !members.contains(&pair.account) {
+                    members.push(pair.account);
+                }
+            }
+
+            self.write_bound(snapshot, classified, subject, Side::Spend, &members)?;
+
+            if own {
+                self.write_bound(snapshot, classified, subject, Side::Receive, &[*subject])?;
+            }
+        }
+
+        Ok(())
     }
 
     /// The addresses that a lamport bound can name, each once: the payers, and the subject of each
     /// SOL outflow, SOL inflow, `noOtherOutflows`, and `closes`. Any other address has no bound.
     fn sol_subjects(&self) -> Vec<Address> {
-        let named = self.conditions.iter().filter_map(|condition| {
-            let sol = condition.outflow().or(condition.inflow()).filter(|movement| movement.mint == SOL);
-
-            sol.map(|movement| movement.owner)
-                .or(condition.no_other_outflows())
-                .or(condition.closes().map(|closed| closed.owner))
-        });
-
-        let subjects = Vec::with_capacity(USUAL_SOL_SUBJECTS);
-
-        [*self.payers.fee, *self.payers.rent].into_iter().chain(named).fold(subjects, |mut subjects, address| {
-            if !subjects.contains(&address) {
-                subjects.push(address);
+        let named = self.conditions.iter().filter_map(|condition| match condition {
+            Condition::Outflow { from: owner, mint, .. } | Condition::Inflow { to: owner, mint, .. } => {
+                (*mint == SOL).then_some(owner)
             }
+            Condition::NoOtherOutflows { from } | Condition::Closes { from, .. } => Some(from),
+            Condition::InvokesOnly { .. } | Condition::Delegates { .. } | Condition::NoDelegate { .. } => None,
+        });
+        let mut subjects = Vec::with_capacity(USUAL_SOL_SUBJECTS);
 
-            subjects
-        })
-    }
-
-    /// The guards of `address`'s SOL. With no other account under its control, one floor bounds its
-    /// own lamports when it is guarded. Otherwise the spend bound applies to the sum, and the receive
-    /// bound to its own lamports.
-    fn write_guards_of(
-        &self,
-        snapshot: &mut Snapshot,
-        address: &Address,
-        controlled: &[Controlled],
-    ) -> Result<(), GuardError> {
-        let own = self.guarded(address);
-        let others = controlled
-            .iter()
-            .filter(|pair| pair.controller == *address && pair.account != *address)
-            .map(|pair| pair.account)
-            .fold(Vec::new(), |mut others: Vec<Address>, account| {
-                if !others.contains(&account) {
-                    others.push(account);
-                }
-
-                others
-            });
-
-        if others.is_empty() {
-            return match own {
-                true => self.write_bound(snapshot, address, Side::Both, &[*address]),
-                false => Ok(()),
-            };
+        for address in [self.payers.fee, self.payers.rent].into_iter().chain(named) {
+            if !subjects.contains(address) {
+                subjects.push(*address);
+            }
         }
 
-        let members: Vec<Address> = own.then_some(*address).into_iter().chain(others).collect();
-        self.write_bound(snapshot, address, Side::Spend, &members)?;
-
-        match own {
-            true => self.write_bound(snapshot, address, Side::Receive, &[*address]),
-            false => Ok(()),
-        }
+        subjects
     }
 
     /// The floor of `members` from the bound on `side` of `address`, when one exists.
     fn write_bound(
         &self,
         snapshot: &mut Snapshot,
+        classified: &[Classified<'_>],
         address: &Address,
         side: Side,
         members: &[Address],
     ) -> Result<(), GuardError> {
-        match self.lamport_bound(address, side)? {
+        match self.lamport_bound(address, side, classified)? {
             Some(min_change) => self.write_floor(snapshot, members, min_change),
             None => Ok(()),
         }
@@ -154,30 +154,40 @@ impl GuardInputs<'_> {
         snapshot.push(first, Check::LamportSumAtLeast { floor, others })
     }
 
-    /// Each guarded account, other than one that a `closes` names, with the key of `subjects` that
-    /// alone can move its lamports.
-    fn controlled(&self, states: &[AccountState], subjects: &[Address]) -> Result<Vec<Controlled>, GuardError> {
-        let mut open =
-            self.accounts.iter().zip(states).zip(&self.held).filter(|(_, held)| !self.closed_by_condition(**held));
+    /// The key that alone can move the lamports of `account`, as `movers(..).sole()` reads it. A token
+    /// account's owner, its close authority and the delegate of wrapped SOL need no list.
+    fn sole_mover(&self, account: &Classified<'_>) -> Result<Option<Address>, GuardError> {
+        let AccountState::Token { .. } = account.state else {
+            return Ok(movers(account.state, account.account, &self.kinds)?.sole());
+        };
 
-        open.try_fold(Vec::new(), |mut pairs, ((account, state), _)| {
-            let sole = movers(*state, account, &self.kinds)?.sole().filter(|key| subjects.contains(key));
-            pairs.extend(sole.map(|controller| Controlled { controller, account: account.address }));
+        let token = account.account.token().ok_or(GuardError::Violated)?;
+        let owner = token.identity().ok_or(GuardError::Violated)?.authority;
+        let delegate = token.delegate().ok_or(GuardError::Violated)?.filter(|_| token.is_native());
+        let close = token.close_authority().ok_or(GuardError::Violated)?;
 
-            Ok(pairs)
-        })
+        Ok([delegate, close].into_iter().flatten().all(|key| key == owner).then_some(owner))
     }
 
     /// The least lamport change on `side` of `address`: the strictest bound of the SOL
     /// postconditions on it, raised by what a `closes` returns to it, or the payer's own bound when
     /// no postcondition bounds a payer.
-    fn lamport_bound(&self, address: &Address, side: Side) -> Result<Option<i128>, GuardError> {
-        let reclaimed = self.reclaimed_lamports(address)?;
-        let stated = self.postcondition_lamport_bound(address, side)?;
-        let raised = match (stated, reclaimed, side) {
+    fn lamport_bound(
+        &self,
+        address: &Address,
+        side: Side,
+        classified: &[Classified<'_>],
+    ) -> Result<Option<i128>, GuardError> {
+        let allowance = self.rent_allowance(address);
+        let reclaimed = classified
+            .iter()
+            .filter(|account| account.closed_by_condition)
+            .filter(|account| account.holding.is_some_and(|held| held.authority == *address))
+            .try_fold(0u64, |sum, account| sum.checked_add(account.account.lamports).ok_or(GuardError::Overflow))?;
+        let raised = match (self.postcondition_lamport_bound(address, side)?, reclaimed, side) {
             (stated, 0, _) | (stated @ None, _, Side::Receive) => stated,
             (stated, reclaimed, Side::Both | Side::Spend | Side::Receive) => {
-                let base = stated.unwrap_or(negate(u128::from(self.rent_allowance(address)))?);
+                let base = stated.unwrap_or(negate(u128::from(allowance))?);
 
                 Some(base.checked_add(i128::from(reclaimed)).ok_or(GuardError::Overflow)?)
             }
@@ -185,8 +195,46 @@ impl GuardInputs<'_> {
         let payer = (address == self.payers.rent || address == self.payers.fee) && side != Side::Receive;
 
         match (raised, payer) {
-            (None, true) => Ok(Some(negate(u128::from(self.rent_allowance(address)))?)),
+            (None, true) => Ok(Some(negate(u128::from(allowance))?)),
             (raised, _) => Ok(raised),
+        }
+    }
+
+    /// The strictest bound of the SOL postconditions on `side` of `address`, in one scan.
+    fn postcondition_lamport_bound(&self, address: &Address, side: Side) -> Result<Option<i128>, GuardError> {
+        let allowance = self.rent_allowance(address);
+        let (spends, receives) = (side != Side::Receive, side != Side::Spend);
+        let mut bound = None;
+        let mut sent = false;
+        let mut kept = false;
+
+        for condition in &self.conditions {
+            match condition {
+                Condition::Outflow { from, mint, max } if from == address && *mint == SOL => {
+                    sent = true;
+
+                    if spends {
+                        bound = stricter(bound, Some(negate(add(*max, allowance)?)?));
+                    }
+                }
+                Condition::Inflow { to, mint, min } if receives && to == address && *mint == SOL => {
+                    let floor = signed(*min)?.checked_sub(i128::from(allowance)).ok_or(GuardError::Overflow)?;
+                    bound = stricter(bound, Some(floor));
+                }
+                Condition::NoOtherOutflows { from } if spends && from == address => kept = true,
+                Condition::Outflow { .. }
+                | Condition::Inflow { .. }
+                | Condition::NoOtherOutflows { .. }
+                | Condition::InvokesOnly { .. }
+                | Condition::Delegates { .. }
+                | Condition::NoDelegate { .. }
+                | Condition::Closes { .. } => {}
+            }
+        }
+
+        match kept && !sent {
+            true => Ok(stricter(bound, Some(negate(u128::from(allowance))?))),
+            false => Ok(bound),
         }
     }
 
@@ -196,42 +244,6 @@ impl GuardInputs<'_> {
         } else {
             0
         }
-    }
-
-    /// The lamports before the span of the token accounts of `owner` that a `closes` postcondition
-    /// closes.
-    fn reclaimed_lamports(&self, owner: &Address) -> Result<u64, GuardError> {
-        if !self.closes_any() {
-            return Ok(0);
-        }
-
-        self.accounts
-            .iter()
-            .zip(&self.held)
-            .filter(|(_, held)| held.is_some_and(|held| held.authority == *owner && self.closes(&held)))
-            .try_fold(0u64, |sum, (account, _)| sum.checked_add(account.lamports).ok_or(GuardError::Overflow))
-    }
-
-    fn postcondition_lamport_bound(&self, address: &Address, side: Side) -> Result<Option<i128>, GuardError> {
-        let allowance = self.rent_allowance(address);
-        let sol_outflow = self.conditions.iter().any(|condition| is_outflow(condition, address, &SOL));
-        let (spends, receives) = (side != Side::Receive, side != Side::Spend);
-
-        let bounds = |movement: &Movement<Address, u128>| movement.owner == *address && movement.mint == SOL;
-
-        self.conditions.iter().try_fold(None, |bound, condition| {
-            let spend = condition.outflow().filter(|outflow| spends && bounds(outflow));
-            let kept = condition.no_other_outflows().filter(|from| spends && !sol_outflow && from == address);
-            let receive = condition.inflow().filter(|inflow| receives && bounds(inflow));
-
-            let spend = spend.map(|outflow| negate(add(outflow.amount, allowance)?)).transpose()?;
-            let kept = kept.map(|_| negate(u128::from(allowance))).transpose()?;
-            let receive = receive
-                .map(|inflow| signed(inflow.amount)?.checked_sub(i128::from(allowance)).ok_or(GuardError::Overflow))
-                .transpose()?;
-
-            Ok(stricter(bound, spend.or(kept).or(receive)))
-        })
     }
 }
 

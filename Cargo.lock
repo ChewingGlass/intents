@@ -2734,6 +2734,7 @@ dependencies = [
  "intents-compiler",
  "intents-engine",
  "intents-spec",
+ "proptest",
  "solana-address 2.7.0",
 ]
 
