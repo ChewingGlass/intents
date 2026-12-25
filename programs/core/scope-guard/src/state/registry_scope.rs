@@ -6,12 +6,14 @@ use anchor_lang::accounts::{Slab, SlabSchema};
 use anchor_lang::prelude::*;
 use anchor_lang::Owner;
 use bytemuck::{Pod, Zeroable};
-use intents_spec::registry::scope::{Scope, ScopeEntry, ScopeHeader, SCOPE_DISCRIMINATOR};
+use intents_spec::registry::scope::{Scope, ScopeEntry, ScopeHeader, SCOPE_DISCRIMINATOR, SCOPE_HEADER_LEN};
 
 use super::REGISTRY;
 use crate::error::GuardError;
 
 pub type RegistryScope = Slab<RegistryScopeHeader, ScopeEntry>;
+
+const _: () = assert!(RegistryScope::space_for(0) == SCOPE_HEADER_LEN);
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Pod, Zeroable)]

@@ -38,7 +38,7 @@ pub use checked::Checked;
 #[cfg(not(target_os = "solana"))]
 pub use descriptor::describe;
 pub use descriptor::{FieldLayout, Form};
-pub use entry::{Entry, EntryField};
+pub use entry::{text_offset, Entry, EntryField, TEXT_ALIGN};
 pub(crate) use flags::wire_flags;
 pub use index_set::IndexSet;
 pub use refs::{Index, Range, RangeV1, Reserved, Table, TableOf, TableRefV1, Text, TextRefV1};

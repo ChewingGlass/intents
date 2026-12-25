@@ -1,6 +1,13 @@
 //! How the entries of a table are read from its bytes: a plain cast with no loop. An entry that holds
 //! an enum holds it as `Checked`, which checks the field when it is read. `#[derive(Entry)]` lists
 //! the fields of an entry, which the layout snapshot prints.
+//!
+//! `core::str::from_utf8` reads 16 bytes in one step only from an address that is a multiple of 8.
+//! Before that address, it reads each byte in a step of about 15 instructions. Account data starts
+//! at a multiple of 8, so a stored text that a program validates starts at a data offset that is a
+//! multiple of [`TEXT_ALIGN`]. A 17-byte scope rule 4 bytes past such an offset cost 143 CU more for
+//! each read. `#[text]` on a field of an entry asserts it inside the entry, and [`text_offset`]
+//! asserts it for the start of a table or of an account field.
 
 use bytemuck::Pod;
 
@@ -13,6 +20,16 @@ pub trait Entry: Pod {
     fn entries(bytes: &[u8]) -> Result<&[Self], SpecError> {
         bytemuck::try_cast_slice(bytes).map_err(|_| SpecError::OutOfBounds)
     }
+}
+
+pub const TEXT_ALIGN: usize = 8;
+
+/// `offset`, the data offset of a stored text or of a table whose entries hold one. A `const` that
+/// calls it does not compile when `offset` is not a multiple of [`TEXT_ALIGN`].
+pub const fn text_offset(offset: usize) -> usize {
+    assert!(offset.is_multiple_of(TEXT_ALIGN), "a stored text starts at a multiple of 8 bytes");
+
+    offset
 }
 
 /// One field of an entry.

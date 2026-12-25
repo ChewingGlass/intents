@@ -4,7 +4,7 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 use crate::wire::code::wire_code;
 use crate::wire::pod::{PodU16, PodU32, PodU64};
 use crate::wire::region::{length_prefixed, Region};
-use crate::wire::{Checked, Reserved};
+use crate::wire::{text_offset, Checked, Reserved};
 use crate::{Address, SpecError, ValueType};
 
 pub const SCOPE_SEED: &[u8] = b"scope";
@@ -229,6 +229,7 @@ impl ScopeLimit {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable, Entry)]
 pub struct ScopeEntry {
     pub key: [u8; 32],
+    #[text]
     pub rule: [u8; RULE_LEN],
     pub rule_len: u8,
     pub limit_count: u8,
@@ -271,7 +272,7 @@ impl ScopeEntry {
 }
 
 /// Where the entries start, after the discriminator, the header and the `u32` entry count.
-pub const SCOPE_HEADER_LEN: usize = 8 + core::mem::size_of::<ScopeHeader>() + 4;
+pub const SCOPE_HEADER_LEN: usize = text_offset(8 + core::mem::size_of::<ScopeHeader>() + 4);
 pub const SCOPE_ENTRY_LEN: usize = 400;
 
 const _: () = {

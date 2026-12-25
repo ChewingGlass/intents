@@ -6,7 +6,7 @@ use anchor_lang::AccountRealloc;
 use bytemuck::{Pod, Zeroable};
 use intents_spec::registry::scope::{
     Enforcement, Scope, ScopeDefaults, ScopeDefaultsHeader, ScopeEntry, ScopeGuardsV2, ScopeHeader, ScopeLock,
-    SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DISCRIMINATOR, SCOPE_VERSION,
+    SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_HEADER_LEN, SCOPE_DISCRIMINATOR, SCOPE_HEADER_LEN, SCOPE_VERSION,
 };
 use intents_spec::wire::{Checked, PodU16, PodU32, PodU64, Reserved};
 use intents_spec::{Address as SpecAddress, SpecError};
@@ -16,6 +16,9 @@ use crate::state::spec_header::{SpecHeader, SpecLayout};
 
 pub type ScopeAccount = Slab<SpecHeader<ScopeHeader>, ScopeEntry>;
 pub type ScopeDefaultsAccount = Slab<SpecHeader<ScopeDefaultsHeader>, ScopeEntry>;
+
+const _: () = assert!(ScopeAccount::space_for(0) == SCOPE_HEADER_LEN);
+const _: () = assert!(ScopeDefaultsAccount::space_for(0) == SCOPE_DEFAULTS_HEADER_LEN);
 
 impl SpecLayout for ScopeHeader {
     const DISCRIMINATOR: &'static [u8] = &SCOPE_DISCRIMINATOR;

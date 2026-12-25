@@ -28,7 +28,7 @@ pub fn document(arguments: TokenStream, item: TokenStream) -> TokenStream {
     }
 }
 
-#[proc_macro_derive(Entry)]
+#[proc_macro_derive(Entry, attributes(text))]
 pub fn derive_entry(item: TokenStream) -> TokenStream {
     let item = parse_macro_input!(item as DeriveInput);
 
