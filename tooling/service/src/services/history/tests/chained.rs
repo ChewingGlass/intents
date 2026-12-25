@@ -3,7 +3,7 @@
 use intents_compiler::{Catalog, CompiledIntent};
 use intents_planner::REGISTRY_PROGRAM;
 use intents_registry_client::{
-    name_hash, organization_address, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR,
+    organization_address, organization_data, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR,
     VERSION_DOCUMENT_OFFSET,
 };
 use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsView, StepView};
@@ -78,18 +78,8 @@ fn step<'i>(intent: &'i CompiledIntent<'_>, accounts: &'i [u8]) -> StepView<'i> 
     }
 }
 
-/// The account of `chewing.glass`: the discriminator, the authority, the name's hash, the name's
-/// length, and the name in 64 bytes.
 fn organization_account() -> Account {
-    let mut data = ORGANIZATION_DISCRIMINATOR.to_vec();
-    data.extend_from_slice(&[0; 32]);
-    data.extend_from_slice(&name_hash(ORGANIZATION));
-    data.push(u8::try_from(ORGANIZATION.len()).unwrap());
-    let mut name = [0; 64];
-    name[..ORGANIZATION.len()].copy_from_slice(ORGANIZATION.as_bytes());
-    data.extend_from_slice(&name);
-
-    Account { owner: REGISTRY_PROGRAM, data, lamports: 1 }
+    Account { owner: REGISTRY_PROGRAM, data: organization_data(ORGANIZATION).unwrap(), lamports: 1 }
 }
 
 /// The version account of the interface, then of the implementation.

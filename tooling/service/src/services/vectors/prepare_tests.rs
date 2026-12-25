@@ -20,9 +20,8 @@ use intents_client::json::{base58, base64, from_base58};
 use intents_compiler::Catalog;
 use intents_planner::Account;
 use intents_registry_client::{
-    index_address, labels_address, name_hash, organization_address, own_scope_address, version_address,
-    IMPLEMENTATION_DISCRIMINATOR, INDEX_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR,
-    VERSION_DOCUMENT_OFFSET,
+    index_address, labels_address, organization_address, organization_data, own_scope_address, version_address,
+    IMPLEMENTATION_DISCRIMINATOR, INDEX_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
 };
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
@@ -171,12 +170,7 @@ fn sysvars() -> [(Address, Account); 2] {
 }
 
 fn organization() -> (Address, Account) {
-    let mut name = [0; 64];
-    name[..ORGANIZATION.len()].copy_from_slice(ORGANIZATION.as_bytes());
-    let length = [u8::try_from(ORGANIZATION.len()).unwrap()];
-    let data = [&ORGANIZATION_DISCRIMINATOR[..], &[0; 32], &name_hash(ORGANIZATION), &length, &name].concat();
-
-    (organization_address(ORGANIZATION).unwrap(), account(REGISTRY_PROGRAM, data))
+    (organization_address(ORGANIZATION).unwrap(), account(REGISTRY_PROGRAM, organization_data(ORGANIZATION).unwrap()))
 }
 
 /// A document that the registry holds as the one approved version of its index.

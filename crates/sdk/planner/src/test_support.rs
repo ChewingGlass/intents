@@ -29,19 +29,9 @@ pub(crate) fn chain() -> AccountMap {
     chain_of(ORGANIZATION)
 }
 
-/// A chain that holds the clock and the account of `organization`, as the registry lays it out:
-/// the discriminator, the authority, the name's hash, the name's length, and the name in 64 bytes.
+/// A chain that holds the clock and the account of `organization`, as the registry writes it.
 pub(crate) fn chain_of(organization: &str) -> AccountMap {
-    let name = organization.as_bytes();
-    let data = [
-        &intents_registry_client::ORGANIZATION_DISCRIMINATOR[..],
-        &[0; 32],
-        &intents_registry_client::name_hash(organization),
-        &[u8::try_from(name.len()).unwrap()],
-        name,
-        &vec![0; 64usize.saturating_sub(name.len())],
-    ]
-    .concat();
+    let data = intents_registry_client::organization_data(organization).unwrap();
     let account = Account { owner: intents_registry_client::REGISTRY_PROGRAM, lamports: 1, data };
     let address = intents_registry_client::organization_address(organization).unwrap();
     let mut chain = AccountMap::default();

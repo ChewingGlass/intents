@@ -122,6 +122,16 @@ impl<'a> OrganizationView<'a> {
     }
 }
 
+/// The data of the organization account of `name`, as the registry writes it, with a zero authority.
+/// A test that holds a registry account at hand builds it here, so it follows the layout.
+pub fn organization_data(name: &str) -> Option<Vec<u8>> {
+    let name_len = u8::try_from(name.len()).ok()?;
+    let mut fixed = OrganizationV1 { name_hash: crate::name_hash(name), name_len, ..OrganizationV1::zeroed() };
+    fixed.name.get_mut(..name.len())?.copy_from_slice(name.as_bytes());
+
+    Some([&ORGANIZATION_DISCRIMINATOR[..], bytemuck::bytes_of(&fixed)].concat())
+}
+
 const _: () = {
     assert!(size_of::<RegistryConfigV1>() == 97);
     assert!(align_of::<RegistryConfigV1>() == 1);

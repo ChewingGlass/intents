@@ -90,28 +90,12 @@ pub fn wrapped_sol_account(svm: &LiteSVM, owner: &solana_address::Address, amoun
     account
 }
 
-/// The account of an organization of `ORGANIZATIONS` as the registry lays it out: the
-/// discriminator, the authority, the name's hash, the name's length, and the name in 64 bytes.
+/// The account of an organization of `ORGANIZATIONS`, as the registry writes it.
 pub(crate) fn organization(address: &Address) -> Option<Account> {
     let organization = ORGANIZATIONS
         .into_iter()
         .find(|name| intents_registry_client::organization_address(name).is_ok_and(|found| found == *address))?;
+    let data = intents_registry_client::organization_data(organization)?;
 
-    let name = organization.as_bytes();
-    let length = u8::try_from(name.len()).ok()?;
-    let padding = 64usize.checked_sub(name.len())?;
-
-    Some(Account {
-        owner: intents_registry_client::REGISTRY_PROGRAM,
-        lamports: 1,
-        data: [
-            &intents_registry_client::ORGANIZATION_DISCRIMINATOR[..],
-            &[0; 32],
-            &intents_registry_client::name_hash(organization),
-            name,
-            &vec![0; padding],
-            &[length],
-        ]
-        .concat(),
-    })
+    Some(Account { owner: intents_registry_client::REGISTRY_PROGRAM, lamports: 1, data })
 }

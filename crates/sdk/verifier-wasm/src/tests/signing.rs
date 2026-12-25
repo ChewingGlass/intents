@@ -2,7 +2,7 @@ use base64::Engine as _;
 use intents_compiler::Catalog;
 use intents_planner::{AccountMeta, REGISTRY_PROGRAM};
 use intents_registry_client::{
-    name_hash, organization_address, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR,
+    organization_address, organization_data, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR,
     VERSION_DOCUMENT_OFFSET,
 };
 use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsView, StepView};
@@ -35,14 +35,7 @@ fn version(discriminator: [u8; 8], document: &[u8]) -> Account {
 }
 
 fn organization() -> Account {
-    let mut name = [0; 64];
-    name.get_mut(..ORGANIZATION.len()).unwrap().copy_from_slice(ORGANIZATION.as_bytes());
-    let length = [u8::try_from(ORGANIZATION.len()).unwrap()];
-
-    account(
-        REGISTRY_PROGRAM,
-        [ORGANIZATION_DISCRIMINATOR.as_slice(), &[0; 32], &name_hash(ORGANIZATION), &name, &length].concat(),
-    )
+    account(REGISTRY_PROGRAM, organization_data(ORGANIZATION).unwrap())
 }
 
 fn requested_intent() -> Value {

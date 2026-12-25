@@ -7,8 +7,8 @@ use intents_engine::Payers;
 use intents_owner_schemes::ml_dsa_44::SIGNATURE_LEN as ML_DSA_44_SIGNATURE;
 use intents_planner::{json::from_base58, AccountMeta, Digests, Plan, PlannedIntent};
 use intents_registry_client::{
-    name_hash, organization_address, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR,
-    REGISTRY_PROGRAM, VERSION_DOCUMENT_OFFSET,
+    organization_address, organization_data, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, REGISTRY_PROGRAM,
+    VERSION_DOCUMENT_OFFSET,
 };
 use intents_render::{MessagePart, PayerNames};
 use intents_spec::chain::cluster::Cluster;
@@ -98,14 +98,7 @@ fn version(discriminator: [u8; 8], document: &[u8]) -> Account {
 }
 
 fn organization() -> Account {
-    let mut name = [0; 64];
-    name.get_mut(..ORGANIZATION.len()).unwrap().copy_from_slice(ORGANIZATION.as_bytes());
-    let length = [u8::try_from(ORGANIZATION.len()).unwrap()];
-
-    account(
-        REGISTRY_PROGRAM,
-        [ORGANIZATION_DISCRIMINATOR.as_slice(), &[0; 32], &name_hash(ORGANIZATION), &name, &length].concat(),
-    )
+    account(REGISTRY_PROGRAM, organization_data(ORGANIZATION).unwrap())
 }
 
 /// The own scope of `system`, without entries, as the registry stores it.
