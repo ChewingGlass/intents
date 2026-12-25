@@ -4,7 +4,7 @@
 
 use alloc::borrow::ToOwned;
 use alloc::format;
-use alloc::string::{String, ToString};
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use intents_engine::Chain;
@@ -15,6 +15,13 @@ use intents_spec::{Address, BaseType, Placeholder, Template, TemplatePart};
 use crate::chained::ChainedText;
 use crate::values::{Typed, Value, Values};
 use crate::RenderError;
+
+/// Room for the values of a template beyond its own bytes, so that most renders allocate once.
+const RENDER_SLACK: usize = 160;
+/// The digits of `u128::MAX`.
+const U128_DIGITS: usize = 39;
+/// The longest amount text: a leading zero, the point, and 255 decimals.
+const AMOUNT_TEXT: usize = 257;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Column {
@@ -46,33 +53,43 @@ impl<C: Chain> Values<'_, '_, C> {
     /// segment prints only when a value that it names is present. In a message, a nested intent is
     /// a block on its own lines, indented, and the text after it starts a new line.
     pub fn render(&self, template: Template<'_>, column: Column) -> Result<String, RenderError> {
-        let rendered = template.parts().try_fold(Rendered::default(), |mut rendered, part| {
+        let capacity = template.as_bytes().len().saturating_add(RENDER_SLACK);
+        let mut rendered = Rendered { out: String::with_capacity(capacity), ..Rendered::default() };
+
+        for part in template.parts() {
             match part.map_err(|_| RenderError::BadTemplate)? {
                 TemplatePart::Literal(text) => rendered.text().push_str(text),
-                TemplatePart::Placeholder(placeholder) => {
-                    let typed = self.typed(placeholder)?;
-                    let present = !matches!(typed.value, Value::Absent);
-
-                    match nested_block(&typed, column) {
-                        Some(block) => rendered.push_block(&block),
-                        None => {
-                            let text = match self.chained_placeholder(placeholder) {
-                                Some(chained) => chained.amount()?,
-                                None => self.placeholder_text(&typed, column)?,
-                            };
-
-                            rendered.push_value(&text, present);
-                        }
-                    }
-                }
+                TemplatePart::Placeholder(placeholder) => self.push_placeholder(&mut rendered, placeholder, column)?,
                 TemplatePart::OptionalStart => rendered.segment = Some(Segment::default()),
                 TemplatePart::OptionalEnd => rendered.close_segment(),
             }
-
-            Ok::<_, RenderError>(rendered)
-        })?;
+        }
 
         Ok(rendered.out)
+    }
+
+    fn push_placeholder(
+        &self,
+        rendered: &mut Rendered,
+        placeholder: Placeholder,
+        column: Column,
+    ) -> Result<(), RenderError> {
+        let typed = self.typed(placeholder)?;
+
+        if let Some(block) = nested_block(&typed, column) {
+            rendered.push_block(&block);
+
+            return Ok(());
+        }
+
+        let out = rendered.value(!matches!(typed.value, Value::Absent));
+
+        match self.chained_placeholder(placeholder) {
+            Some(chained) => out.push_str(&chained.amount()?),
+            None => self.write_placeholder(&typed, column, out)?,
+        }
+
+        Ok(())
     }
 
     fn typed(&self, placeholder: Placeholder) -> Result<Typed<'_>, RenderError> {
@@ -90,15 +107,12 @@ impl<C: Chain> Values<'_, '_, C> {
         }
     }
 
-    fn placeholder_text(&self, typed: &Typed<'_>, column: Column) -> Result<String, RenderError> {
+    fn write_placeholder(&self, typed: &Typed<'_>, column: Column, out: &mut String) -> Result<(), RenderError> {
         match (&typed.value, typed.base) {
             (Value::List(items), BaseType::Address | BaseType::Mint) => {
-                let items =
-                    items.iter().map(|item| self.named_value(item, typed, column)).collect::<Result<Vec<_>, _>>()?;
-
-                Ok(list_text(items, column))
+                write_list(items, column, out, |item, out| self.write_named_value(item, typed, column, out))
             }
-            (value, _) => self.named_value(value, typed, column),
+            (value, _) => self.write_named_value(value, typed, column, out),
         }
     }
 }
@@ -156,17 +170,18 @@ impl Rendered {
         text
     }
 
-    fn push_value(&mut self, text: &str, present: bool) {
+    /// The text that a value goes into, which marks the segment when the value is present.
+    fn value(&mut self, present: bool) -> &mut String {
         if let Some(segment) = &mut self.segment {
             segment.names_a_present_value |= present;
         }
 
-        self.text().push_str(text);
+        self.text()
     }
 
     fn push_block(&mut self, block: &str) {
         self.after_block = false;
-        self.push_value(block, true);
+        self.value(true).push_str(block);
         self.after_block = true;
     }
 
@@ -181,72 +196,146 @@ impl Rendered {
 }
 
 impl<C: Chain> Values<'_, '_, C> {
-    fn named_value(&self, value: &Value<'_>, typed: &Typed<'_>, column: Column) -> Result<String, RenderError> {
+    fn write_named_value(
+        &self,
+        value: &Value<'_>,
+        typed: &Typed<'_>,
+        column: Column,
+        out: &mut String,
+    ) -> Result<(), RenderError> {
         if let (Value::Address(address), BaseType::Address | BaseType::Mint) = (value, typed.base) {
             if let Some(named) = self.named(address, column) {
-                return Ok(named);
+                out.push_str(&named);
+
+                return Ok(());
             }
         }
 
-        render_value(value, typed.base, typed.decimals, column)
+        write_value(value, typed.base, typed.decimals, column, out)
     }
 }
 
+#[cfg(test)]
 fn render_value(
     value: &Value<'_>,
     base: BaseType,
     decimals: Option<u8>,
     column: Column,
 ) -> Result<String, RenderError> {
-    let rendered = match value {
-        Value::Absent if column == Column::Message => "none".to_owned(),
-        Value::Absent => String::new(),
-        Value::Unsigned(integer) => with_decimals(integer.to_string(), decimals),
-        Value::Signed(integer) if *integer < 0 => {
-            format!("-{}", with_decimals(integer.unsigned_abs().to_string(), decimals))
+    let mut out = String::new();
+    write_value(value, base, decimals, column, &mut out)?;
+
+    Ok(out)
+}
+
+fn write_value(
+    value: &Value<'_>,
+    base: BaseType,
+    decimals: Option<u8>,
+    column: Column,
+    out: &mut String,
+) -> Result<(), RenderError> {
+    match value {
+        Value::Absent if column == Column::Message => out.push_str("none"),
+        Value::Absent => {}
+        Value::Unsigned(integer) => push_amount(out, *integer, decimals),
+        Value::Signed(integer) => {
+            if *integer < 0 {
+                out.push('-');
+            }
+
+            push_amount(out, integer.unsigned_abs(), decimals);
         }
-        Value::Signed(integer) => with_decimals(integer.to_string(), decimals),
-        Value::Bool(value) => value.to_string(),
-        Value::Address(address) if base == BaseType::Mint && *address == NATIVE_MINT => "SOL".to_owned(),
+        Value::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
+        Value::Address(address) if base == BaseType::Mint && *address == NATIVE_MINT => out.push_str("SOL"),
         Value::Address(address) if column == Column::Display && base == BaseType::Address => {
-            shortened(&base58(address))
+            out.push_str(&shortened(&base58(address)))
         }
-        Value::Address(address) => base58(address),
+        Value::Address(address) => push_base58(out, address),
         Value::Text(text) if column == Column::Message && !signable_value(text.as_bytes()) => {
             return Err(RenderError::UnsafeText);
         }
-        Value::Text(text) if column == Column::Message => printed_text(text),
-        Value::Text(text) => (*text).to_owned(),
-        Value::Bytes([]) if column == Column::Message => printed_text(""),
-        Value::Bytes(bytes) => hex_text(bytes),
+        Value::Text(text) if column == Column::Message => out.push_str(&printed_text(text)),
+        Value::Text(text) => out.push_str(text),
+        Value::Bytes([]) if column == Column::Message => out.push_str(&printed_text("")),
+        Value::Bytes(bytes) => out.push_str(&hex_text(bytes)),
         Value::List(items) => {
-            let items = items
-                .iter()
-                .map(|item| render_value(item, base, decimals, column))
-                .collect::<Result<Vec<_>, RenderError>>()?;
-            list_text(items, column)
+            write_list(items, column, out, |item, out| write_value(item, base, decimals, column, out))?
         }
-    };
+    }
 
-    Ok(rendered)
+    Ok(())
 }
 
 /// One item as itself, and several joined with commas. An empty list reads as `none` in a message.
-fn list_text(items: Vec<String>, column: Column) -> String {
-    match items.is_empty() && column == Column::Message {
-        true => "none".to_owned(),
-        false => items.join(", "),
+fn write_list(
+    items: &[Value<'_>],
+    column: Column,
+    out: &mut String,
+    mut write: impl FnMut(&Value<'_>, &mut String) -> Result<(), RenderError>,
+) -> Result<(), RenderError> {
+    if items.is_empty() && column == Column::Message {
+        out.push_str("none");
     }
+
+    items.iter().enumerate().try_for_each(|(at, item)| {
+        if at > 0 {
+            out.push_str(", ");
+        }
+
+        write(item, out)
+    })
+}
+
+/// `integer` with the decimal point `decimals` places from the right, as [`with_decimals`] prints it.
+fn push_amount(out: &mut String, integer: u128, decimals: Option<u8>) {
+    let mut digits = [b'0'; U128_DIGITS];
+    let len = decimal_ascii(integer, &mut digits);
+    let digits = digits.get(U128_DIGITS.saturating_sub(len)..).unwrap_or_default();
+    let mut buffer = [0u8; AMOUNT_TEXT];
+    let printed = match decimals.map(usize::from).filter(|decimals| *decimals > 0) {
+        Some(decimals) => {
+            crate::printed::write_decimal(digits, decimals, &mut buffer).and_then(|len| buffer.get(..len))
+        }
+        None => Some(digits),
+    };
+
+    out.push_str(core::str::from_utf8(printed.unwrap_or_default()).unwrap_or_default());
+}
+
+/// Writes the decimal digits of `integer` at the end of `digits`, and returns how many it wrote. A
+/// `u64` takes its digits from `u64` division, because a digit of `u128` division costs about 110 CU
+/// on SBF.
+fn decimal_ascii(integer: u128, digits: &mut [u8; U128_DIGITS]) -> usize {
+    let Ok(small) = u64::try_from(integer) else {
+        let text = alloc::string::ToString::to_string(&integer);
+        let start = U128_DIGITS.saturating_sub(text.len());
+        digits.get_mut(start..).unwrap_or_default().copy_from_slice(text.as_bytes());
+
+        return text.len();
+    };
+
+    let low_first = core::iter::successors(Some(small), |rest| (*rest >= 10).then(|| rest.div_euclid(10)));
+    let ascii = |rest: u64| u8::try_from(rest.rem_euclid(10)).map_or(b'0', |digit| b'0'.saturating_add(digit));
+
+    digits.iter_mut().rev().zip(low_first).map(|(digit, rest)| *digit = ascii(rest)).count()
 }
 
 /// The address in base58, as Solana writes it. `from_utf8` checks the ASCII a word at a time, and
 /// `from_utf8_lossy` costs about 400 CU more.
-#[allow(clippy::indexing_slicing, reason = "encode_32 returns the number of ASCII bytes written into its fixed buffer")]
 pub fn base58(address: &Address) -> String {
+    let mut out = String::new();
+    push_base58(&mut out, address);
+
+    out
+}
+
+#[allow(clippy::indexing_slicing, reason = "encode_32 returns the number of ASCII bytes written into its fixed buffer")]
+fn push_base58(out: &mut String, address: &Address) {
     let mut encoded = [0; five8::BASE58_ENCODED_32_MAX_LEN];
     let len = usize::from(five8::encode_32(&address.0, &mut encoded));
 
-    core::str::from_utf8(&encoded[..len]).unwrap_or_default().to_owned()
+    out.push_str(core::str::from_utf8(&encoded[..len]).unwrap_or_default());
 }
 
 #[cfg(test)]
@@ -375,6 +464,16 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn an_amount_value_prints_as_with_decimals(integer in any::<u128>(), small in any::<u64>(), decimals in any::<u8>()) {
+            for integer in [integer, u128::from(small)] {
+                let expected = with_decimals(alloc::string::ToString::to_string(&integer), Some(decimals));
+                let printed = render_value(&Value::Unsigned(integer), BaseType::U128, Some(decimals), Column::Message);
+
+                prop_assert_eq!(printed, Ok(expected));
+            }
+        }
+
         #[test]
         fn base58_matches_the_previous_encoder_on_random_addresses(bytes in any::<[u8; 32]>(), zeros in 0..=32usize) {
             let mut address = Address(bytes);
