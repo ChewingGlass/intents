@@ -32,7 +32,7 @@ impl SlabSchema for RegistryScopeHeader {
     fn validate(view: &AccountView, data: &[u8]) -> Result<()> {
         AnchorHeader::validate(view, data)?;
 
-        Scope::parse(data).map(drop).map_err(|_| GuardError::BadScope.into())
+        Scope::read(data).map(drop).map_err(|_| GuardError::BadScope.into())
     }
 }
 
