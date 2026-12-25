@@ -13,6 +13,7 @@ anchor-lang.workspace = true
 bytemuck.workspace = true
 pinocchio.workspace = true
 intents-spec.workspace = true
+solana-sha256-hasher.workspace = true
 
 [dev-dependencies]
 solana-address = { version = "=2.7.0", features = ["decode"] }

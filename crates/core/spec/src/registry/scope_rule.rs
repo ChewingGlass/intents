@@ -97,9 +97,11 @@ impl<'a> ScopeRule<'a> {
     pub fn key<H: NameHasher>(&self, publisher: &Address) -> [u8; 32] {
         match self {
             Self::Organization { .. } => organization_key::<H>(publisher),
-            Self::Interface { name, major, .. } => interface_key::<H>(publisher, &H::sha256(name.as_bytes()), *major),
+            Self::Interface { name, major, .. } => {
+                interface_key::<H>(publisher, &H::sha256(&[name.as_bytes()]), *major)
+            }
             Self::Implementation { name, version, .. } => {
-                implementation_key::<H>(publisher, &H::sha256(name.as_bytes()), *version)
+                implementation_key::<H>(publisher, &H::sha256(&[name.as_bytes()]), *version)
             }
         }
     }
@@ -147,28 +149,25 @@ fn number(digits: &str) -> Result<u16, ScopeError> {
 }
 
 pub fn organization_key<H: NameHasher>(publisher: &Address) -> [u8; 32] {
-    H::sha256(&[SCOPE_KEY_TAG, &[ScopeKind::Organization.code()], &publisher.0].concat())
+    H::sha256(&[SCOPE_KEY_TAG, &[ScopeKind::Organization.code()], &publisher.0])
 }
 
 pub fn interface_key<H: NameHasher>(publisher: &Address, name_hash: &[u8; 32], major: u16) -> [u8; 32] {
-    H::sha256(&[SCOPE_KEY_TAG, &[ScopeKind::Interface.code()], &publisher.0, name_hash, &major.to_le_bytes()].concat())
+    H::sha256(&[SCOPE_KEY_TAG, &[ScopeKind::Interface.code()], &publisher.0, name_hash, &major.to_le_bytes()])
 }
 
 pub fn implementation_key<H: NameHasher>(publisher: &Address, name_hash: &[u8; 32], version: SemverV1) -> [u8; 32] {
     let SemverV1 { major, minor, patch } = version;
 
-    H::sha256(
-        &[
-            SCOPE_KEY_TAG,
-            &[ScopeKind::Implementation.code()],
-            &publisher.0,
-            name_hash,
-            &major.get().to_le_bytes(),
-            &minor.get().to_le_bytes(),
-            &patch.get().to_le_bytes(),
-        ]
-        .concat(),
-    )
+    H::sha256(&[
+        SCOPE_KEY_TAG,
+        &[ScopeKind::Implementation.code()],
+        &publisher.0,
+        name_hash,
+        &major.get().to_le_bytes(),
+        &minor.get().to_le_bytes(),
+        &patch.get().to_le_bytes(),
+    ])
 }
 
 /// The keys that permit an implementation: its organization, the interface that it implements at

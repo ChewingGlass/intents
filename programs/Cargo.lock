@@ -1877,6 +1877,7 @@ dependencies = [
  "intents-spec",
  "pinocchio",
  "solana-address 2.7.0",
+ "solana-sha256-hasher 3.1.0",
 ]
 
 [[package]]

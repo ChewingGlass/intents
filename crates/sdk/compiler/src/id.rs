@@ -9,8 +9,8 @@ use intents_spec::{Address, NameHasher};
 pub struct Sha256Hasher;
 
 impl NameHasher for Sha256Hasher {
-    fn sha256(bytes: &[u8]) -> [u8; 32] {
-        Sha256::digest(bytes).into()
+    fn sha256(parts: &[&[u8]]) -> [u8; 32] {
+        parts.iter().fold(Sha256::new(), |hasher, part| hasher.chain_update(part)).finalize().into()
     }
 }
 
@@ -40,7 +40,7 @@ impl Id {
     }
 
     pub fn name_hash(&self) -> [u8; 32] {
-        <Sha256Hasher as NameHasher>::sha256(self.name.as_bytes())
+        <Sha256Hasher as NameHasher>::sha256(&[self.name.as_bytes()])
     }
 
     pub fn document_id(&self, publisher: Address, version: SemverV1) -> DocumentIdV1 {

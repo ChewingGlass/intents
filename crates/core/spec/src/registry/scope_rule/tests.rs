@@ -12,13 +12,13 @@ const PUBLISHER: Address = Address([7; 32]);
 struct Sha2;
 
 impl NameHasher for Sha2 {
-    fn sha256(bytes: &[u8]) -> [u8; 32] {
-        Sha256::digest(bytes).into()
+    fn sha256(parts: &[&[u8]]) -> [u8; 32] {
+        parts.iter().fold(Sha256::new(), |hasher, part| hasher.chain_update(part)).finalize().into()
     }
 }
 
 fn sha256(bytes: &[u8]) -> [u8; 32] {
-    Sha2::sha256(bytes)
+    Sha2::sha256(&[bytes])
 }
 
 fn hex(bytes: &[u8; 32]) -> String {

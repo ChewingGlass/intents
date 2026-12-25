@@ -8,10 +8,10 @@ use crate::registry::is_id_part;
 use crate::wire::DocumentIdV1;
 use crate::SpecError;
 
-/// SHA-256. The spec has no hash of its own, so that it stays free of dependencies: a program
-/// passes the syscall, and offchain code passes `sha2`.
+/// SHA-256 of the parts in order. The spec has no hash of its own, so that it stays free of
+/// dependencies: a program passes the syscall, and offchain code passes `sha2`.
 pub trait NameHasher {
-    fn sha256(bytes: &[u8]) -> [u8; 32];
+    fn sha256(parts: &[&[u8]]) -> [u8; 32];
 }
 
 /// A name that is an id part and hashes to its document's `name_hash`.
@@ -22,7 +22,7 @@ impl<'a> DocumentName<'a> {
     pub fn bind<H: NameHasher>(name: &'a [u8], id: &DocumentIdV1) -> Result<Self, SpecError> {
         let name = check_id_part(name)?;
 
-        match H::sha256(name.as_bytes()) == id.name_hash {
+        match H::sha256(&[name.as_bytes()]) == id.name_hash {
             true => Ok(Self(name)),
             false => Err(SpecError::NameMismatch),
         }

@@ -15,7 +15,7 @@ pub const SYSTEM: Address = Address::new_from_array([0; 32]);
 pub struct ProgramHasher;
 
 impl intents_spec::NameHasher for ProgramHasher {
-    fn sha256(bytes: &[u8]) -> [u8; 32] {
-        anchor_lang::sha256(bytes)
+    fn sha256(parts: &[&[u8]]) -> [u8; 32] {
+        solana_sha256_hasher::hashv(parts).to_bytes()
     }
 }
