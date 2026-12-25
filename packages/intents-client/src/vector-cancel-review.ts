@@ -11,7 +11,7 @@ import type { VectorPrograms } from "#/vector-create-review";
 
 const INSTRUCTIONS_SYSVAR = "Sysvar1nstructions1111111111111111111111111";
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
-/// Vector's `Verify` tag and the `Cancel` head of `VerifyRequestV2`, with an empty envelope.
+/// Vector's `Verify` tag and the `Cancel` head of `VerifyRequestV3`, with an empty envelope.
 const UNPAID_VERIFY_DATA = Uint8Array.from([0, 3, 0, 0, 0, 0, 0, 0]);
 const ADVANCE_DATA = Uint8Array.from([0, ...Array(8).fill(0xff)]);
 /// A `Passthrough` that signs as the system wallet and holds one call.

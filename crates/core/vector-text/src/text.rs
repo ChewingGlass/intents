@@ -34,6 +34,16 @@ pub fn vector_cancel_message(
 mod tests {
     use super::*;
 
+    /// A Ledger signs at most 1,212 bytes of an off-chain message. The registry returns at most
+    /// `MAX_CHECKED_TEXT_LEN` bytes, and the longest network and nonce lines fit after them.
+    #[test]
+    fn the_longest_checked_text_with_its_suffix_fits_a_ledger() {
+        let suffix = vector_message_suffix(Cluster::Localnet, &[u8::MAX; 32]);
+
+        assert_eq!(suffix.len(), 70);
+        assert!(intents_spec::registry::checks::MAX_CHECKED_TEXT_LEN + suffix.len() <= 1_212);
+    }
+
     /// `apps/wallet/src/devnet/cancel.test.ts` pins the same texts.
     #[test]
     fn the_cancel_text_names_the_lane_and_has_no_window() {

@@ -1,14 +1,15 @@
 //! The registry checks that render the text of an intent: `check_render_v1` and `check_direct_v1`.
-//! Each one takes the tail of `Verify` as its accounts, in order, readonly and unsigned. Neither
-//! check writes an account, so the verifier acts only on whether the call succeeds.
+//! Each one takes the tail of `Verify` as its accounts, in order, readonly and unsigned, and returns
+//! the registry part of the text as its return data. Neither check writes an account.
 
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_spec::registry::checks::{check_direct_data, check_render_data, BundleForm};
 use intents_spec::Address as SpecAddress;
+use intents_vector_text::VectorTextError;
 use intents_vector_text::REGISTRY;
-use pinocchio::cpi::invoke_signed_with_slice;
+use pinocchio::cpi::{get_return_data, invoke_signed_with_slice};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 
 use crate::VerifierProgram;
@@ -28,31 +29,38 @@ pub struct RegistryCheck<'a> {
     pub principal: &'a Address,
     /// `IndexedInstructions` of the `Passthrough` calls over the tail.
     pub calls: &'a [u8],
-    pub text: &'a [u8],
 }
 
 impl RegistryCheck<'_> {
-    pub fn render(&self, form: BundleForm) -> Result<()> {
-        let data = check_render_data(&spec(self.principal), form, self.calls, self.text)
+    /// The registry part of the text of the `execute` that the calls hold.
+    pub fn render(&self, form: BundleForm) -> Result<Vec<u8>> {
+        let data = check_render_data(&spec(self.principal), form, self.calls)
             .map_err(|_| ProgramError::InvalidInstructionData)?;
 
         self.invoke(&data)
     }
 
-    /// `direct` is the borsh `DirectArgs` from the data of `Verify`, unread.
-    pub fn direct(&self, authority: &Address, direct: &[u8]) -> Result<()> {
-        let data = check_direct_data(&spec(self.principal), &spec(authority), self.calls, self.text, direct)
+    /// The registry part of the text of a direct op. `direct` is the borsh `DirectArgs` from the data
+    /// of `Verify`, unread.
+    pub fn direct(&self, authority: &Address, direct: &[u8]) -> Result<Vec<u8>> {
+        let data = check_direct_data(&spec(self.principal), &spec(authority), self.calls, direct)
             .map_err(|_| ProgramError::InvalidInstructionData)?;
 
         self.invoke(&data)
     }
 
-    fn invoke(&self, data: &[u8]) -> Result<()> {
+    /// Calls the check and reads the text that it returns. The runtime clears the return data when
+    /// the registry starts, so data that names the registry is the text of this call.
+    fn invoke(&self, data: &[u8]) -> Result<Vec<u8>> {
         let metas: Vec<InstructionAccount<'_>> =
             self.tail.iter().map(|view| InstructionAccount::readonly(view.address())).collect();
         let instruction = InstructionView { program_id: &REGISTRY, accounts: &metas, data };
+        invoke_signed_with_slice(&instruction, self.tail, &[])?;
 
-        invoke_signed_with_slice(&instruction, self.tail, &[])
+        let returned = get_return_data().ok_or(VectorTextError::NoRegistryText)?;
+        require!(*returned.program_id() == REGISTRY, VectorTextError::NoRegistryText);
+
+        Ok(returned.as_slice().to_vec())
     }
 }
 

@@ -100,7 +100,7 @@ fn approve_for_the_relay_fees(member: &mut Member, sends: &[TokenSend], parts: &
 
 fn approve_and_execute_five_token_sends(scoping: Scoping) {
     let (mut member, sends) = open_token_batch(scoping, 5).unwrap();
-    approve_for_the_relay_fees(&mut member, &sends, &[1..=2, 3..=5]);
+    approve_for_the_relay_fees(&mut member, &sends, &[1..=2, 3..=4, 5..=5]);
 
     for send in &sends {
         let execute = Action::execute_next(&member.squads).unwrap();
@@ -126,9 +126,11 @@ fn an_ml_dsa_44_member_approves_five_token_sends_in_parts() {
     approve_and_execute_five_token_sends(Scoping::MlDsa44);
 }
 
+/// A part of three token sends renders 1,091 bytes, more than the registry returns, so an only part
+/// holds at most two.
 #[test]
 fn an_only_part_votes_and_leaves_no_review() {
-    for count in [1, 3] {
+    for count in [1, 2] {
         let (mut member, sends) = open_token_batch(Scoping::Open, count).unwrap();
         approve_for_the_relay_fees(&mut member, &sends, from_ref(&(1..=count)));
     }

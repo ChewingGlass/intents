@@ -659,7 +659,7 @@ fn a_passthrough_with_another_execute_than_the_text_fails() {
     transaction[position] = passthrough_of(&other).unwrap().clone();
     let failed = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap_err();
 
-    assert_eq!(failed.error, verify_error(registry::RegistryError::TextDiffers), "{failed}");
+    assert_eq!(failed.error, verify_error(VectorTextError::WrongSignature), "{failed}");
     assert_eq!(lamports(&setup.svm, &source), 3 * SOL);
 }
 

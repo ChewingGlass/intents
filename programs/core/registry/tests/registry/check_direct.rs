@@ -19,6 +19,7 @@ use intents_spec::registry::scope::{GuardTarget, ScopeGuardsV2, ScopeHeader, SCO
 use intents_spec::{AccountRole, MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
 use registry::RegistryError;
 
+use crate::check_render::TEXT_DIFFERS;
 use crate::client::system_program;
 use crate::execute::{single_plan, BundleAccounts, TestStep, Transfer};
 use crate::intents::{spec_address, system_transfer};
@@ -141,9 +142,8 @@ impl Direct {
         let direct =
             wincode::config::serialize(&direct, BORSH_CONFIG).map_err(|error| failure(format!("{error:?}")))?;
         let principal = spec_address(&self.principal.pubkey());
-        let data =
-            check_direct_data(&principal, &spec_address(&self.authority), &writer.bytes, call.text.as_bytes(), &direct)
-                .map_err(|error| failure(format!("{error:?}")))?;
+        let data = check_direct_data(&principal, &spec_address(&self.authority), &writer.bytes, &direct)
+            .map_err(|error| failure(format!("{error:?}")))?;
         let readonly = |address: &intents_spec::Address| AccountMeta { address: *address, role: AccountRole::Readonly };
         let check = Instruction {
             program: spec_address(&registry::ID),
@@ -151,8 +151,12 @@ impl Direct {
             data,
         };
         let plan = single_plan(spec_address(&self.setup.fee_payer.pubkey()), check);
+        let returned = send_plan(&mut self.setup.svm, &plan, &[&self.setup.fee_payer])?.return_data.data;
 
-        send_plan(&mut self.setup.svm, &plan, &[&self.setup.fee_payer]).map(drop)
+        match returned == call.text.as_bytes() {
+            true => Ok(()),
+            false => Err(failure(format!("{TEXT_DIFFERS}: {:?}", String::from_utf8_lossy(&returned)))),
+        }
     }
 
     /// Lists one guard in the principal's scope and binds it, as `ScopeUpdate::AddGuard` does.

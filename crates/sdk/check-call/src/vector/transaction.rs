@@ -20,6 +20,7 @@ use intents_render::{base58, bundle_text, printed_text, relay_line, RelayLine, R
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::invocation::direct_args::{DirectArgsView, DirectStepView};
 use intents_spec::invocation::execute_args::ExecuteArgsView;
+use intents_spec::registry::checks::MAX_CHECKED_TEXT_LEN;
 use intents_spec::wire::PodU16;
 use intents_spec::{AccountRole, Address, Now, StatedTimes, UnixSeconds, EXECUTE, REGISTRY_PROGRAM};
 use intents_vector_text::{vector_cancel_message, vector_message_suffix, MessageAge, MessageWindow};
@@ -63,7 +64,8 @@ pub enum CancelPayment<'a> {
     Relayed(&'a Instruction),
 }
 
-/// The registry part of the text, which `Verify` holds, and the whole text that the owner signs.
+/// The registry part of the text, which the registry check returns to the verifier, and the whole
+/// text that the owner signs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignedTextParts {
     pub registry: String,
@@ -71,12 +73,11 @@ pub struct SignedTextParts {
 }
 
 impl SignedTextParts {
-    /// The longest off-chain message that a Ledger signs: one packet less the message header.
-    pub const MAX_SIGNED_LEN: usize = 1_212;
-
+    /// Refuses a registry text that does not fit the registry check's return data. The rest of the
+    /// signed text then fits a Ledger (`vector-text`'s `text.rs`).
     fn new(registry: String, signed: String) -> Result<Self, CallError> {
-        match signed.len() {
-            used if used > Self::MAX_SIGNED_LEN => Err(CallError::TextTooLong { used }),
+        match registry.len() {
+            used if used > MAX_CHECKED_TEXT_LEN => Err(CallError::TextTooLong { used }),
             _ => Ok(Self { registry, signed }),
         }
     }
@@ -112,7 +113,7 @@ pub enum CallError {
     OtherSigner {
         address: Address,
     },
-    /// The owner's text is longer than a Ledger signs.
+    /// The registry part of the owner's text is longer than the registry check returns.
     TextTooLong {
         used: usize,
     },
@@ -136,8 +137,7 @@ impl core::fmt::Display for CallError {
             }
             Self::TextTooLong { used } => write!(
                 formatter,
-                "the text is {used} bytes, and a hardware wallet signs at most {}. Plan fewer intents.",
-                SignedTextParts::MAX_SIGNED_LEN
+                "the text is {used} bytes, and the registry returns at most {MAX_CHECKED_TEXT_LEN}. Plan fewer intents.",
             ),
             Self::AdministrationRelayFee => {
                 formatter.write_str("a Vector administration op cannot pay a relay fee; send it without the relay")
@@ -240,7 +240,7 @@ impl VectorTransaction {
 
         let execute = with_labels(planned, &call, labels.as_ref())?;
         let tail = tail(&execute.accounts, &[], &plan.intents, labels.as_ref());
-        let verify = build.verify(&VerifyRequest::Execute { text: &registry }, &tail)?;
+        let verify = build.verify(&VerifyRequest::Execute, &tail)?;
         let inputs: Vec<&SignerInput> = plan.intents.iter().flat_map(|intent| &intent.signer_inputs).collect();
         let new_signers = new_signers(&inputs, system)?;
 
@@ -296,7 +296,7 @@ impl VectorTransaction {
         }
         .bytes()
         .map_err(crate::text)?;
-        let verify = build.verify(&VerifyRequest::Direct { text: &registry, direct: &direct }, &tail)?;
+        let verify = build.verify(&VerifyRequest::Direct { direct: &direct }, &tail)?;
         let new_signers = new_signers(&intent.signer_inputs.iter().collect::<Vec<_>>(), authority)?;
 
         build.finish(
@@ -353,7 +353,7 @@ impl VectorTransaction {
                     std::slice::from_ref(execute),
                 )?;
 
-                (build.instruction(&accounts, &VerifyRequest::RelayedCancel { text: &registry })?, Some(passthrough))
+                (build.instruction(&accounts, &VerifyRequest::RelayedCancel)?, Some(passthrough))
             }
         };
 
@@ -695,11 +695,12 @@ mod tests {
         assert_eq!(bundle_labels([].iter()), None);
     }
 
+    /// The registry part ends at what the registry check returns. The suffix does not count.
     #[test]
-    fn a_signed_text_ends_at_the_ledger_limit() {
-        let text = |len: usize| SignedTextParts::new(String::new(), "a".repeat(len)).map(|text| text.signed.len());
+    fn a_registry_text_ends_at_the_return_data_limit() {
+        let text = |len: usize| SignedTextParts::new("a".repeat(len), String::new()).map(|text| text.registry.len());
 
-        assert_eq!(text(1_212), Ok(1_212));
-        assert_eq!(text(1_213), Err(CallError::TextTooLong { used: 1_213 }));
+        assert_eq!(text(1_024), Ok(1_024));
+        assert_eq!(text(1_025), Err(CallError::TextTooLong { used: 1_025 }));
     }
 }

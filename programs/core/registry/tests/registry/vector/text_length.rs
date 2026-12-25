@@ -86,12 +86,11 @@ fn rejects_an_unsigned_or_changed_relay_payment() {
     fee_payer.is_signer = false;
 
     let wrong_signature = verify_error(VectorTextError::WrongSignature);
-    let text_differs = verify_error(registry::RegistryError::TextDiffers);
     let cases = [
         (without_line, &wrong_signature),
         (without_fee, &wrong_signature),
-        (changed_amount, &text_differs),
-        (changed_recipient, &text_differs),
+        (changed_amount, &wrong_signature),
+        (changed_recipient, &wrong_signature),
     ];
     for (transaction, expected) in cases {
         let error = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap_err();

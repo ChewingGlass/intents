@@ -154,8 +154,8 @@ pub enum RegistryError {
     GuardedDirect,
     #[msg("The bundle form does not match the steps of execute")]
     WrongBundleForm,
-    #[msg("The text differs from the text that the registry renders")]
-    TextDiffers,
+    #[msg("The rendered text is longer than return data holds")]
+    TextTooLong,
     #[msg("A built instruction names an executor PDA of the bundle or the step's result account")]
     ReservedAccountInSpan,
     #[msg("A direct op that a builder builds needs a builder pin on its implementation version")]

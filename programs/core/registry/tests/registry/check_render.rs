@@ -90,6 +90,8 @@ impl Rendered {
         bundle_text(&steps, relay, &window.unwrap().text()).unwrap()
     }
 
+    /// Fails unless `check_render_v1` returns `text`, which the owner signed. A verifier then checks
+    /// the owner's signature over the returned text, so another text fails it.
     pub fn check(&mut self, bundle: &Plan, form: BundleForm, text: &str) -> Result<(), Failure> {
         let calls = bundle.transaction.instructions.iter().take(1);
         self.check_calls(calls, form, text)
@@ -105,8 +107,11 @@ impl Rendered {
     }
 }
 
+/// What a check failure says when the registry returns another text than the owner signed.
+pub const TEXT_DIFFERS: &str = "the registry returns another text";
+
 /// Calls `check_render_v1` for `principal`, with `calls` over the accounts that they name, each
-/// readonly.
+/// readonly, and fails unless it returns `text`.
 pub fn check_calls<'i>(
     svm: &mut LiteSVM,
     fee_payer: &Keypair,
@@ -115,9 +120,25 @@ pub fn check_calls<'i>(
     form: BundleForm,
     text: &str,
 ) -> Result<(), Failure> {
+    let returned = rendered_text(svm, fee_payer, principal, calls, form)?;
+
+    match returned == text.as_bytes() {
+        true => Ok(()),
+        false => Err(failure(format!("{TEXT_DIFFERS}: {:?}", String::from_utf8_lossy(&returned)))),
+    }
+}
+
+/// The text that `check_render_v1` returns for `principal` and `calls`.
+pub fn rendered_text<'i>(
+    svm: &mut LiteSVM,
+    fee_payer: &Keypair,
+    principal: &Address,
+    calls: impl ExactSizeIterator<Item = &'i Instruction>,
+    form: BundleForm,
+) -> Result<Vec<u8>, Failure> {
     let writer = IndexedInstructionsWriter::new(Vec::new(), calls).map_err(|error| failure(error.to_string()))?;
     let readonly = |address: &intents_spec::Address| AccountMeta { address: *address, role: AccountRole::Readonly };
-    let data = check_render_data(&spec_address(principal), form, &writer.bytes, text.as_bytes())
+    let data = check_render_data(&spec_address(principal), form, &writer.bytes)
         .map_err(|error| failure(format!("{error:?}")))?;
     let check = Instruction {
         program: spec_address(&registry::ID),
@@ -125,8 +146,9 @@ pub fn check_calls<'i>(
         data,
     };
     let plan = single_plan(spec_address(&fee_payer.pubkey()), check);
+    let sent = send_plan(svm, &plan, &[fee_payer])?;
 
-    send_plan(svm, &plan, &[fee_payer]).map(drop)
+    Ok(sent.return_data.data)
 }
 
 fn now() -> u64 {
@@ -147,18 +169,20 @@ fn check_render_accepts_the_text_of_one_step_and_of_a_flow() {
     rendered.check(&flow, BundleForm::Steps, &text).unwrap();
 }
 
+/// The registry returns the text in return data, which holds 1,024 bytes, so it refuses a longer
+/// text by name. Ten transfers render about 1,100 bytes.
 #[test]
-fn check_render_refuses_a_text_that_differs_by_one_byte() {
+fn check_render_refuses_a_text_longer_than_return_data() {
     let mut rendered = Rendered::new();
     let terms = rendered.terms();
-    let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
-    let mut text = rendered.text(&[rendered.part(SOL)], &terms).into_bytes();
-    let last = text.last_mut().unwrap();
-    *last = last.wrapping_add(1);
+    let steps: Vec<TestStep> = (1..=10).map(|amount| rendered.step(amount * SOL)).collect();
+    let bundle = rendered.setup.bundle_with(&steps, &terms).unwrap();
+    let parts: Vec<MessagePart> = (1..=10).map(|amount| rendered.part(amount * SOL)).collect();
+    assert!(rendered.text(&parts, &terms).len() > 1_024);
 
-    let failed = rendered.check(&bundle, BundleForm::Steps, &String::from_utf8(text).unwrap()).unwrap_err();
+    let failed = rendered.check(&bundle, BundleForm::Steps, "").unwrap_err();
 
-    assert!(failed.is(RegistryError::TextDiffers), "{failed}");
+    assert!(failed.is(RegistryError::TextTooLong), "{failed}");
 }
 
 /// A principal with no scope fails closed, even though `execute` would run its bundle.

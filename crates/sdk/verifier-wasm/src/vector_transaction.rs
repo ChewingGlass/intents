@@ -10,13 +10,13 @@ use intents_planner::{AccountMeta, Instruction, LandedCall, Transaction};
 use intents_spec::invocation::direct_args::DirectArgsView;
 use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::{Address, EXECUTE, REGISTRY_PROGRAM};
-use intents_vector_text::args::VerifyRequestV2;
+use intents_vector_text::args::VerifyRequestV3;
 
 use crate::request_documents::error;
 
 const INSTRUCTIONS_SYSVAR: Address = Address(intents_vector_text::transaction::INSTRUCTIONS_SYSVAR.to_bytes());
 const SYSTEM_TRANSFER: [u8; 4] = [2, 0, 0, 0];
-/// The `VerifyRequestV2` head, after the tag of `Verify`.
+/// The `VerifyRequestV3` head, after the tag of `Verify`.
 const VERIFY_HEAD: core::ops::Range<usize> = 1..8;
 
 /// What the review knows before it reads the transaction: the wallet from the chain.
@@ -30,8 +30,6 @@ pub(crate) struct VectorLayout<'a> {
 /// What the transaction does: the steps that the text states, and the terms around them.
 pub(crate) struct VectorOperation<'t> {
     pub(crate) steps: Vec<LandedCall<'t>>,
-    /// The registry part of the text, as `Verify` holds it.
-    pub(crate) text: &'t str,
     pub(crate) issued_at: u64,
     pub(crate) expires_at: u64,
     /// The address that signs the calls: the Vector account or its system wallet.
@@ -43,8 +41,7 @@ pub(crate) struct VectorOperation<'t> {
 
 /// The parts of `Verify` after its fixed accounts.
 struct VerifyCall<'t> {
-    request: VerifyRequestV2,
-    text: &'t str,
+    request: VerifyRequestV3,
     direct: &'t [u8],
     tail: Vec<Address>,
 }
@@ -74,23 +71,18 @@ impl VectorLayout<'_> {
         let inner = self.passthrough_calls(passthrough)?;
 
         match verified.request {
-            VerifyRequestV2::Execute { .. } if inner.system_mode => self.execute(&verified, &inner.calls, transaction),
-            VerifyRequestV2::Direct { .. } => self.direct(&verified, &inner, transaction),
-            VerifyRequestV2::Execute { .. }
-            | VerifyRequestV2::Cancel { .. }
-            | VerifyRequestV2::RelayedCancel { .. } => {
+            VerifyRequestV3::Execute { .. } if inner.system_mode => self.execute(&inner.calls, transaction),
+            VerifyRequestV3::Direct { .. } => self.direct(&verified, &inner, transaction),
+            VerifyRequestV3::Execute { .. }
+            | VerifyRequestV3::Cancel { .. }
+            | VerifyRequestV3::RelayedCancel { .. } => {
                 Err("the Verify is neither an intent of execute nor a direct op".to_owned())
             }
         }
     }
 
     /// The steps of the one `execute`, which signs as the system wallet.
-    fn execute<'t>(
-        &self,
-        verified: &VerifyCall<'t>,
-        inner: &[InnerCall<'t>],
-        transaction: &Transaction,
-    ) -> Result<VectorOperation<'t>, String> {
+    fn execute<'t>(&self, inner: &[InnerCall<'t>], transaction: &Transaction) -> Result<VectorOperation<'t>, String> {
         let [call] = inner else { return Err("the Passthrough holds another call than one execute".to_owned()) };
         let args = call.data.strip_prefix(&EXECUTE[..]).filter(|_| call.program == REGISTRY_PROGRAM);
         let args = ExecuteArgsView::parse(args.ok_or("the Passthrough holds another call than execute")?);
@@ -114,7 +106,6 @@ impl VectorLayout<'_> {
 
         Ok(VectorOperation {
             steps: LandedCall::parse(call.data, &accounts).map_err(error)?,
-            text: verified.text,
             issued_at: args.issued_at,
             expires_at: args.expires_at,
             authority: system,
@@ -150,7 +141,6 @@ impl VectorLayout<'_> {
 
         Ok(VectorOperation {
             steps: vec![step.map_err(error)?],
-            text: verified.text,
             issued_at: args.issued_at,
             expires_at: args.expires_at,
             authority,
@@ -191,28 +181,24 @@ impl VectorLayout<'_> {
 
         let head = verify.data.get(VERIFY_HEAD).and_then(|head| bytemuck::checked::try_from_bytes(head).ok());
         let head = head.filter(|_| verify.data.first() == Some(&0));
-        let request: VerifyRequestV2 = *head.ok_or("the Verify has no request head")?;
-        let (text_len, direct_len) = match request {
-            VerifyRequestV2::Execute { envelope_len, text_len, .. } if envelope_len.get() == 0 => (text_len.get(), 0),
-            VerifyRequestV2::Direct { envelope_len, text_len, direct_len } if envelope_len.get() == 0 => {
-                (text_len.get(), direct_len.get())
-            }
-            VerifyRequestV2::Execute { .. }
-            | VerifyRequestV2::Direct { .. }
-            | VerifyRequestV2::Cancel { .. }
-            | VerifyRequestV2::RelayedCancel { .. } => {
+        let request: VerifyRequestV3 = *head.ok_or("the Verify has no request head")?;
+        let direct_len = match request {
+            VerifyRequestV3::Execute { envelope_len, .. } if envelope_len.get() == 0 => 0,
+            VerifyRequestV3::Direct { envelope_len, direct_len, .. } if envelope_len.get() == 0 => direct_len.get(),
+            VerifyRequestV3::Execute { .. }
+            | VerifyRequestV3::Direct { .. }
+            | VerifyRequestV3::Cancel { .. }
+            | VerifyRequestV3::RelayedCancel { .. } => {
                 return Err("the Verify is not an unsigned text verification".to_owned())
             }
         };
-        let after_head = verify.data.get(VERIFY_HEAD.end..).unwrap_or_default();
-        let (text, direct) = after_head.split_at_checked(usize::from(text_len)).ok_or("the Verify text is short")?;
+        let direct = verify.data.get(VERIFY_HEAD.end..).unwrap_or_default();
         if direct.len() != usize::from(direct_len) {
             return Err("the unsigned Verify holds bytes after its arguments".to_owned());
         }
 
         Ok(VerifyCall {
             request,
-            text: core::str::from_utf8(text).map_err(error)?,
             direct,
             tail: signature_location(wallet, self.signature_writer.as_ref(), rest)?.to_vec(),
         })

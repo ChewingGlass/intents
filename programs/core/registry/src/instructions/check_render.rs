@@ -13,8 +13,6 @@ pub struct CheckRenderArgs<'a> {
     pub form: BundleForm,
     /// `IndexedInstructions` over the remaining accounts: the span's calls with their CPI roles.
     pub calls: &'a [u8],
-    /// The registry part of the text that the owner signed.
-    pub text: &'a [u8],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -51,8 +49,8 @@ mod tests {
     #[test]
     fn the_check_writers_match_anchor() {
         let principal = Address::new_from_array([1; 32]);
-        let render = check_render_data(&SpecAddress([1; 32]), checks::BundleForm::FeeOnly, &[2], &[3, 4]).unwrap();
-        let args = CheckRenderArgs { principal, form: BundleForm::FeeOnly, calls: &[2], text: &[3, 4] };
+        let render = check_render_data(&SpecAddress([1; 32]), checks::BundleForm::FeeOnly, &[2]).unwrap();
+        let args = CheckRenderArgs { principal, form: BundleForm::FeeOnly, calls: &[2] };
         assert_eq!(crate::instruction::CheckRenderV1 { args }.data(), render);
 
         let step = StepCore {
@@ -66,9 +64,9 @@ mod tests {
         };
         let direct = DirectArgs { step, expires_at: 7, issued_at: 8, relay_fee: Some(9), labels: None };
         let direct_bytes = wincode::config::serialize(&direct, BORSH_CONFIG).unwrap();
-        let data = check_direct_data(&SpecAddress([1; 32]), &SpecAddress([4; 32]), &[2], &[3], &direct_bytes).unwrap();
+        let data = check_direct_data(&SpecAddress([1; 32]), &SpecAddress([4; 32]), &[2], &direct_bytes).unwrap();
         let authority = Address::new_from_array([4; 32]);
-        let args = CheckDirectArgs { principal, authority, calls: &[2], text: &[3], direct };
+        let args = CheckDirectArgs { principal, authority, calls: &[2], direct };
 
         assert_eq!(crate::instruction::CheckDirectV1 { args }.data(), data);
     }

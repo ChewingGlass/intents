@@ -11,7 +11,7 @@ use crate::relay_payer::RELAY_BUDGET;
 use crate::vector::VectorPrograms;
 
 const VECTOR: Address = Address([2; 32]);
-/// The tags of `Execute`, `Direct` and `RelayedCancel` in the head of `Verify` (`VerifyRequestV2`).
+/// The tags of `Execute`, `Direct` and `RelayedCancel` in the head of `Verify` (`VerifyRequestV3`).
 const EXECUTE_HEAD: [u8; 7] = [1, 0, 0, 0, 0, 0, 0];
 const DIRECT_HEAD: [u8; 7] = [2, 0, 0, 0, 0, 0, 0];
 const RELAYED_CANCEL_HEAD: [u8; 7] = [4, 0, 0, 0, 0, 0, 0];

@@ -26,25 +26,32 @@ use crate::VerifierProgram;
 pub fn verify<P: VerifierProgram>(
     verify: &VerifyAccounts<'_, P>,
     transaction: &Transaction<'_>,
-    relay_text: Option<&[u8]>,
+    relayed: bool,
     owner: OwnerSignature<'_>,
 ) -> Result<()> {
     let VerifyAccounts { vector, nonce_or_vector, remaining, .. } = *verify;
     let wallet = wallet(vector)?;
 
-    let has_lane = match relay_text {
-        Some(text) => relay(transaction, &wallet, nonce_or_vector, remaining, text)?.has_lane(),
-        None => {
+    let (has_lane, relay_text) = match relayed {
+        true => {
+            let (shape, text) = relay(transaction, &wallet, nonce_or_vector, remaining)?;
+
+            (shape.has_lane(), Some(text))
+        }
+        false => {
             let shape = Shape::check_cancel(transaction, &P::DEPLOYMENT, vector.address(), nonce_or_vector.address())
                 .map_err(|_| VectorTextError::CancelNotAlone)?;
             require!(remaining.is_empty(), VectorTextError::CancelArguments);
 
-            shape.has_lane()
+            (shape.has_lane(), None)
         }
     };
 
-    let relay_line =
-        relay_text.map(core::str::from_utf8).transpose().map_err(|_| ProgramError::InvalidInstructionData)?;
+    let relay_line = relay_text
+        .as_deref()
+        .map(core::str::from_utf8)
+        .transpose()
+        .map_err(|_| ProgramError::InvalidInstructionData)?;
 
     let lane = has_lane.then_some(nonce_or_vector);
     let nonce = effective_nonce(&wallet, lane)?;
@@ -62,23 +69,21 @@ fn cancel_signature(error: ProgramError) -> ProgramError {
     }
 }
 
-/// Checks the `execute` with no steps that pays the relay fee, and the registry's relay line. Answers
-/// the shape of the transaction.
+/// Checks the `execute` with no steps that pays the relay fee. Answers the shape of the transaction
+/// and the registry's relay line.
 fn relay<'a, P: VerifierProgram>(
     transaction: &Transaction<'a>,
     wallet: &Wallet,
     nonce_or_vector: &NonceOrVector<P>,
     accounts: &[AccountView],
-    relay_text: &[u8],
-) -> Result<Shape<'a>> {
+) -> Result<(Shape<'a>, Vec<u8>)> {
     let tail = registry_tail::<P>(accounts)?;
     let shape = Shape::check(transaction, &P::DEPLOYMENT, wallet.address(), nonce_or_vector.address())
         .map_err(|_| VectorTextError::CancelNotAlone)?;
     let calls = passed_calls(&shape, wallet, tail)?;
     require!(calls.kind == CallsKind::Execute, VectorTextError::CancelNotAlone);
 
-    RegistryCheck { tail, principal: wallet.system(), calls: &calls.indexed, text: relay_text }
-        .render(BundleForm::FeeOnly)?;
+    let text = RegistryCheck { tail, principal: wallet.system(), calls: &calls.indexed }.render(BundleForm::FeeOnly)?;
 
-    Ok(shape)
+    Ok((shape, text))
 }

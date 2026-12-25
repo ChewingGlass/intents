@@ -9,6 +9,7 @@ use core::num::NonZeroU64;
 use anchor_lang::prelude::*;
 use anchor_lang::{wincode, BORSH_CONFIG};
 use intents_render::{BundleText, RelayLine};
+use intents_spec::registry::checks::MAX_CHECKED_TEXT_LEN;
 use intents_spec::registry::EXECUTE;
 use intents_spec::{Address as SpecAddress, Runs};
 
@@ -50,7 +51,7 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
         labels: execute.labels.as_ref(),
     };
     let mut landed = UnspentOutputs::new(&execute.steps);
-    let mut text = Vec::with_capacity(args.text.len());
+    let mut text = Vec::with_capacity(MAX_CHECKED_TEXT_LEN);
     let mut written = BundleText::start(execute.steps.len(), &mut text);
     for (position, step) in execute.steps.iter().enumerate() {
         bundle.step(position, step, &mut landed, &mut written, &mut text)?;
@@ -59,7 +60,7 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
     let fee_payer = spec_address(lookup.fee_payer.address());
     let relay = execute.relay_fee.map(|lamports| RelayLine { lamports, recipient: &fee_payer });
 
-    text::compare(written, text, relay, window, args.text)
+    text::hand_back(written, text, relay, window)
 }
 
 /// The one call of `calls`, which must be the registry's `execute`, with each account looked up.

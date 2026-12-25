@@ -497,9 +497,12 @@ content a plan.
    address, or the label of its own book when the book has one.
 3. An id, `organization/name@version`, names one document (4.10, rule 6), so the message holds no
    digest and no guarantees.
-4. A Ledger signs an offchain message of at most 1,212 bytes, so a Vector `prepare` refuses a
-   longer text. The check counts the whole text that the owner signs, with its network and nonce
-   lines. Long implementation IDs and outcome text count toward the limit. A keypair signs the
+4. A registry check returns the registry part of a Vector text as its return data, which holds 1,024
+   bytes (`MAX_CHECKED_TEXT_LEN`). So `prepare` refuses a longer registry part, and the registry
+   refuses one with `TextTooLong`. The network and nonce lines add at most 70 bytes, so the whole
+   text stays under the 1,212 bytes of an off-chain message that a Ledger signs. A v0 message of
+   format 0 or 1 holds at most 1,232 bytes with its preamble, so the longest text fits with one or
+   two signers. Long implementation IDs and outcome text count toward the limit. A keypair signs the
    transaction, not the text, so its message has no limit.
 5. `instructions` is the `EarnVaultInstruction` shape: base58 addresses, numeric `AccountRole`
    values, and base64 data. `transaction.messageBytes` is Solana's wire form.
@@ -1116,8 +1119,9 @@ execution changes what runs, within the postconditions. The wallet must not enab
 because a PDA signs only by CPI.
 
 **Checks for a verifier.** A program that authorizes text calls one of two registry instructions by CPI.
-Each one renders the text, compares it with the text that the caller states, and checks the scope and
-the age of the text. Neither one writes an account or checks a signature.
+Each one renders the text, returns it as its return data, and checks the scope and the age of the
+text. Neither one writes an account or checks a signature. The verifier reads the return data of the
+registry and checks the owner's signature over that text, so the transaction holds no text.
 
 | Instruction | The calls that the text covers | Checks |
 | :-- | :-- | :-- |
@@ -1167,14 +1171,14 @@ one that mixes the two fails. A flow is one `execute` with several steps.
 [vector.Passthrough: one registry.execute, or the calls of a direct op]
 ```
 
-1. `Verify` holds the optional off-chain envelope, the text, the arguments of a direct op, and the
+1. `Verify` holds the optional off-chain envelope, the arguments of a direct op, and the
    signature. It requires one `Advance` immediately after it, which lists only this Vector account
    and its optional nonce account. It refuses any other `Passthrough` that names the wallet.
 2. The verifier reads the calls of the `Passthrough` from the instructions sysvar. It passes an
    `execute` to `check_render_v1` and any other calls to `check_direct_v1`.
 3. The registry finds the wallet's governing scope from the principal, and fails when the scope
-   account is missing. It renders the intents, `Rent:`, `Relay:` and `Valid:`, and compares them with
-   the text of `Verify`. The verifier adds `Network:` and `Nonce:`, and checks the owner's signature
+   account is missing. It renders the intents, `Rent:`, `Relay:` and `Valid:`, and returns them as its
+   return data. The verifier adds `Network:` and `Nonce:`, and checks the owner's signature
    over the whole text.
 4. Vector hashes the transaction and the current nonce into the next nonce, so a text runs once.
    `Advance` sets `valid_until` to `u64::MAX`, and the registry enforces the text's UTC window.
@@ -1690,10 +1694,11 @@ rent cap that covers it, or its execution fails.
 
 A proposal carries the stated intent twice, once as its input and once in the stored `execute`.
 
-A Vector member's execution carries the text, the stated intent and every account of the stored
-`execute`. For a relayed Ed25519 member that pays a relay fee:
+A Vector member's execution carries the stated intent and every account of the stored `execute`.
+The registry returns the text, so the transaction does not carry it. For a relayed Ed25519 member
+that pays a relay fee, measured when `Verify` still held the text:
 
-| Stored intent executed | Compute units | Bytes of 4,096 | Addresses of 64 | Text bytes of 1,212 |
+| Stored intent executed | Compute units | Bytes of 4,096 | Addresses of 64 | Signed text bytes |
 | :-- | --: | --: | --: | --: |
 | A SOL send | 220,811 | 2,444 | 29 | 572 |
 | A token send | 270,445 | 2,665 | 34 | 612 |
@@ -2525,8 +2530,8 @@ pub struct VersionIndexV1 {
 | `update_approvals` | Interface's approve authority | Moves the approve authority, or sets the approval policy |
 | `approve`, `unapprove_version`, `unlist` | Interface's approve authority | Approves or unapproves a version, lists the implementation, or takes it off the list |
 | `execute` | The signers of the intents | Builds the instructions of each step, runs them, and checks the postconditions (4.6) |
-| `check_render_v1` | None | Checks one `execute` call and compares its text. A verifier calls it by CPI (4.7) |
-| `check_direct_v1` | None | Checks the calls of a direct op and compares their text. A verifier calls it by CPI (4.7) |
+| `check_render_v1` | None | Checks one `execute` call and returns its text. A verifier calls it by CPI (4.7) |
+| `check_direct_v1` | None | Checks the calls of a direct op and returns their text. A verifier calls it by CPI (4.7) |
 | `build_admin_v1` | None | Builds the registry's administration instructions as a builder (4.10) |
 | `set_definition_paused` | Definition pause authority to pause, definition pause admin to pause or unpause | Pauses or unpauses one interface or implementation |
 | `set_definition_pause_authority` | Definition pause admin | Replaces the definition pause authority |
@@ -3649,8 +3654,10 @@ An ambiguous Kora response consumes the reservation. Restarting the process relo
 data of `Verify` and the calls of the `Passthrough` are untrusted. The verifier checks their format and
 bounds before the registry check. Document IDs come only from registry version accounts. The owner's
 signature covers the rendered text, and that text names exactly one registry check, the relay fee,
-the network and the nonce. The registry compares the stated text
-with the text that it renders, and `Passthrough` signs as the vault only after the signature check. A
+the network and the nonce. The registry returns the text that it renders, the verifier takes the
+return data only from the registry, and `Passthrough` signs as the vault only after the signature
+check. A service that checked the owner's signature over the previewed text reads a refused signature
+over the returned text as a text that changed, and shows the returned text. A
 verification defect can compromise every wallet of that verifier. Internal review and external audit
 sign-off are open ([plan](research/vector-text-verifiers.md#internal-review)).
 

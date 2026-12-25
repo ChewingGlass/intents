@@ -473,22 +473,19 @@ fn a_bundle_reviews_with_one_relay_line_before_the_window() {
     assert_eq!(fixture.review(&unpaid)["error"]["code"], "signingReview");
 }
 
-/// The registry compares the text in `Verify` with the text that it renders, so the review renders
-/// it from the `execute` and refuses a `Verify` that holds another text, even one that the service
-/// also states.
+/// The registry returns the text that it renders from the `execute`, and the verifier checks the
+/// owner's signature over it. `Verify` holds no text, so the review renders it from the `execute`
+/// and refuses a text from the service that differs.
 #[test]
-fn a_verify_text_that_differs_from_the_rendered_text_fails() {
-    let mut fixture = Fixture::new();
-    let verify = &mut fixture.call.transaction.instructions[0];
-    let at = verify.data.windows(3).position(|window| window == b"1.5").unwrap();
-    verify.data[at + 2] = b'6';
-    fixture.message =
-        WireMessage::compile(&fixture.call.transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
+fn a_service_text_that_differs_from_the_rendered_text_fails() {
+    let fixture = Fixture::new();
+    let verify = &fixture.call.transaction.instructions[0];
+    assert!(!verify.data.windows(3).any(|window| window == b"1.5"));
     let mut request = fixture.request.clone();
     request["text"] = json!(request["text"].as_str().unwrap().replace("1.5 SOL", "1.6 SOL"));
 
     let answer = fixture.review(&request);
-    assert!(answer["error"]["message"].as_str().unwrap().contains("another text"), "{answer}");
+    assert!(answer["error"]["message"].as_str().unwrap().contains("differs"), "{answer}");
 }
 
 #[test]

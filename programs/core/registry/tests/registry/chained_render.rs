@@ -12,7 +12,7 @@ use crate::chained::{
     failed_applies, input, landed, reads, with_chain, with_stated_chain, AMOUNT_OF_FIRST, SPEND, SPEND_SOL,
 };
 use crate::chained_policy::{publish_beside, publish_source, source_step, supplied_step};
-use crate::check_render::Rendered;
+use crate::check_render::{Rendered, TEXT_DIFFERS};
 use crate::client::system_program;
 use crate::execute::TestStep;
 use crate::intents::system_transfer;
@@ -108,7 +108,7 @@ chewing.glass/system.token.transfer@1.0.3
         let text = text.replace("{step 1 received}", amount);
         let failed = rendered.check(&bundle, BundleForm::Steps, &text).unwrap_err();
 
-        assert!(failed.is(RegistryError::TextDiffers), "{failed}");
+        assert!(failed.error.starts_with(TEXT_DIFFERS), "{failed}");
     }
 }
 

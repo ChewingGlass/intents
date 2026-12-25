@@ -1132,25 +1132,37 @@ async function followScope(owner, payer, wallet, follows) {
   expect((await readScope(scope)).follows === follows, `the own scope follows ${follows ?? "no scope"}`);
 }
 
-/// Scope action: edit. A widen, a new maximum message age and a narrow are one flow with one text,
-/// first with the external fee payer, then through Kora.
+/// Scope action: edit. A widen and a new maximum message age are one flow with one text, first with
+/// the external fee payer, then through Kora. A narrow follows in its own text. The registry returns
+/// at most 1,024 bytes of text, and the relayed flow of all three changes is longer.
 async function editScope(owner, payer, wallet) {
   const authority = wallet.systemWallet;
   const scope = await ownScopeAddress(authority);
-  const intents = (rule, remove, seconds) => [
+  const widenAndAge = (rule, seconds) => [
     { interface: "chewing.glass/scope.widen@^1", implementation: "chewing.glass/intents.scope.widen@^1", inputs: { authority, scope, entries: [rule], maxRent: SCOPE_RENT_CAP } },
     { interface: "chewing.glass/scope.setMaxMessageAge@^1", implementation: "chewing.glass/intents.scope.setMaxMessageAge@^1", inputs: { authority, scope, seconds } },
-    { interface: "chewing.glass/scope.narrow@^1", implementation: "chewing.glass/intents.scope.narrow@^1", inputs: { authority, scope, remove: [remove] } },
   ];
+  const narrow = (remove) => ({
+    spec: "intents@1",
+    kind: "plan",
+    intents: [{ interface: "chewing.glass/scope.narrow@^1", implementation: "chewing.glass/intents.scope.narrow@^1", inputs: { authority, scope, remove: [remove] } }],
+    payers: { fee: payer.address },
+  });
   const maximumAge = async () => (await readScope(scope)).maximumAge;
 
-  const direct = { spec: "intents@1", kind: "plan", intents: intents("org:ore.com", "org:solana.org", "200"), payers: { fee: payer.address } };
-  await signedEdit({ owner, payer, wallet, plan: direct, label: "edit the own scope: widen, set the age, narrow" });
+  const direct = { spec: "intents@1", kind: "plan", intents: widenAndAge("org:ore.com", "200"), payers: { fee: payer.address } };
+  await signedEdit({ owner, payer, wallet, plan: direct, label: "edit the own scope: widen, set the age" });
+  await signedEdit({ owner, payer, wallet, plan: narrow("org:solana.org"), label: "narrow the own scope" });
   const edited = await readScope(scope);
   expect(edited.rules.join() === "org:chewing.glass,org:ore.com", `the scope holds the edited rules: ${edited.rules.join(", ")}`);
   expect((await maximumAge()) === 200, "the scope holds the new maximum message age");
 
-  const relayed = { spec: "intents@1", kind: "plan", intents: intents("org:solana.org", "org:ore.com", "250") };
+  const allThree = { spec: "intents@1", kind: "plan", intents: [...widenAndAge("org:solana.org", "250"), ...narrow("org:ore.com").intents] };
+  const tooLong = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan: allThree, relay: true })
+    .then(() => null, (error) => error.message);
+  expect(tooLong?.includes("the registry returns at most 1024") === true, `the relayed flow of three changes is too long (${tooLong})`);
+
+  const relayed = { spec: "intents@1", kind: "plan", intents: widenAndAge("org:solana.org", "250") };
   const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan: relayed, relay: true });
   console.log(prepared.text);
   expect(prepared.text.match(/^Relay: /gm)?.length === 1, "the flow text states the relay fee once");
@@ -1158,6 +1170,7 @@ async function editScope(owner, payer, wallet) {
   const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
   const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
   console.log(`edit the own scope through Kora: ${await confirmed(submitted.signature)}`);
+  await signedEdit({ owner, payer, wallet, plan: narrow("org:ore.com"), label: "narrow the own scope" });
   expect((await readScope(scope)).rules.join() === "org:chewing.glass,org:solana.org", "the relayed edit changed the rules");
   expect((await maximumAge()) === 250, "the relayed edit changed the maximum message age");
 }

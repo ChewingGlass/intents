@@ -7,7 +7,7 @@ use intents_engine::payers::{SYSTEM_PROGRAM, TRANSFER};
 use intents_planner::{AccountMeta, Instruction};
 use intents_spec::wire::{PodU16, Zero2, Zero4};
 use intents_spec::{AccountRole, Address};
-use intents_vector_text::args::VerifyRequestV2;
+use intents_vector_text::args::VerifyRequestV3;
 use intents_vector_text::passthrough::MAX_INNER_ACCOUNTS;
 use intents_vector_text::vector::{ADVANCE, PASSTHROUGH};
 
@@ -16,35 +16,35 @@ use super::CallError;
 pub(crate) const SYSVAR: Address =
     Address(SolanaAddress::from_str_const("Sysvar1nstructions1111111111111111111111111").to_bytes());
 
-/// The bytes after the tag of `Verify`, up to the owner's signature, with an empty envelope.
+/// The bytes after the tag of `Verify`, up to the owner's signature, with an empty envelope. `Verify`
+/// holds no text: the registry check returns it to the verifier.
 pub(crate) enum VerifyRequest<'a> {
-    Execute { text: &'a str },
-    Direct { text: &'a str, direct: &'a [u8] },
+    Execute,
+    Direct { direct: &'a [u8] },
     Cancel,
-    RelayedCancel { text: &'a str },
+    RelayedCancel,
 }
 
 impl VerifyRequest<'_> {
     pub(crate) fn data(&self) -> Result<Vec<u8>, CallError> {
-        let len = |bytes: &[u8]| u16::try_from(bytes.len()).map(PodU16::new).map_err(|_| "a Verify field is too long");
         let envelope_len = PodU16::new(0);
-        let (head, text, direct) = match *self {
-            Self::Execute { text } => {
-                let text_len = len(text.as_bytes())?;
-                (VerifyRequestV2::Execute { envelope_len, text_len, zero: Zero2::default() }, text, &[][..])
+        let (head, direct) = match *self {
+            Self::Execute => (VerifyRequestV3::Execute { envelope_len, zero: Zero4::default() }, &[][..]),
+            Self::Direct { direct } => {
+                let direct_len = u16::try_from(direct.len()).map_err(|_| "the direct arguments are too long")?;
+                let head = VerifyRequestV3::Direct {
+                    envelope_len,
+                    direct_len: PodU16::new(direct_len),
+                    zero: Zero2::default(),
+                };
+
+                (head, direct)
             }
-            Self::Direct { text, direct } => {
-                let (text_len, direct_len) = (len(text.as_bytes())?, len(direct)?);
-                (VerifyRequestV2::Direct { envelope_len, text_len, direct_len }, text, direct)
-            }
-            Self::Cancel => (VerifyRequestV2::Cancel { envelope_len, zero: Zero4::default() }, "", &[][..]),
-            Self::RelayedCancel { text } => {
-                let text_len = len(text.as_bytes())?;
-                (VerifyRequestV2::RelayedCancel { envelope_len, text_len, zero: Zero2::default() }, text, &[][..])
-            }
+            Self::Cancel => (VerifyRequestV3::Cancel { envelope_len, zero: Zero4::default() }, &[][..]),
+            Self::RelayedCancel => (VerifyRequestV3::RelayedCancel { envelope_len, zero: Zero4::default() }, &[][..]),
         };
 
-        Ok([&[0][..], bytemuck::bytes_of(&head), text.as_bytes(), direct].concat())
+        Ok([&[0][..], bytemuck::bytes_of(&head), direct].concat())
     }
 }
 
@@ -113,12 +113,12 @@ pub(crate) fn writable(address: Address) -> AccountMeta {
 mod tests {
     use super::*;
 
-    /// `args.rs` in `vector-text` pins the same offsets: the head at 1..8 and the text after the
-    /// empty envelope.
+    /// `args.rs` in `vector-text` pins the same offsets: the head at 1..8 and the direct arguments
+    /// after the empty envelope.
     #[test]
-    fn a_request_writes_its_head_then_its_text_and_direct_arguments() {
-        let direct = VerifyRequest::Direct { text: "ab", direct: &[7] }.data().unwrap();
-        assert_eq!(direct, [0, 2, 0, 0, 2, 0, 1, 0, b'a', b'b', 7]);
+    fn a_request_writes_its_head_then_its_direct_arguments() {
+        let direct = VerifyRequest::Direct { direct: &[7] }.data().unwrap();
+        assert_eq!(direct, [0, 2, 0, 0, 1, 0, 0, 0, 7]);
 
         let cancel = VerifyRequest::Cancel.data().unwrap();
         assert_eq!(cancel, [0, 3, 0, 0, 0, 0, 0, 0]);

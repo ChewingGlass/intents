@@ -380,7 +380,7 @@ fn a_relayed_cancel_needs_the_relay_line_and_its_amount() {
         assert_eq!(data.get(FEE_AMOUNT), Some(&RELAY_FEE.to_le_bytes()[..]));
         data.splice(FEE_AMOUNT, (RELAY_FEE + 1).to_le_bytes());
     });
-    assert_cancel_refused(&mut setup, &changed, RegistryError::TextDiffers);
+    assert_cancel_refused(&mut setup, &changed, VectorTextError::CancelSignature);
 }
 
 /// The fee goes only to the fee payer that the text names, and the `Passthrough` holds nothing
@@ -396,7 +396,7 @@ fn a_relayed_cancel_refuses_another_recipient_or_an_extra_call() {
         let verify = transaction.instructions.first_mut().unwrap();
         verify.accounts.iter_mut().filter(|meta| meta.address == payer).for_each(|meta| meta.address = other);
     });
-    assert_cancel_refused(&mut setup, &elsewhere, RegistryError::TextDiffers);
+    assert_cancel_refused(&mut setup, &elsewhere, VectorTextError::CancelSignature);
 
     let system = spec_address(&setup.wallet.system_address());
     let other = payer;

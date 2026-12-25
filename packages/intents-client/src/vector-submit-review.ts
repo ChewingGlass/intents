@@ -21,7 +21,7 @@ import {
 /// The message account of `Verify` before `submit` binds it (`MESSAGE_PLACEHOLDER` in `check-call`).
 const MESSAGE_PLACEHOLDER = base58(new Uint8Array(32).fill(255));
 const MESSAGE_ACCOUNT = 1;
-/// The `VerifyRequestV2` head: the envelope length at bytes 2..4, and the envelope at byte 8.
+/// The `VerifyRequestV3` head: the envelope length at bytes 2..4, and the envelope at byte 8.
 const ENVELOPE_LENGTH_START = 2;
 const ENVELOPE_LENGTH_END = 4;
 const ENVELOPE_START = 8;

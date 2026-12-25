@@ -21,6 +21,8 @@ pub enum VectorTextError {
     MigratedClose,
     /// A pause starts before the verifier ran for `MIN_RUNNING_SECONDS` after the last pause.
     PauseTooSoon,
+    /// The registry check returned no text of its own.
+    NoRegistryText,
 }
 
 impl VectorTextError {
@@ -34,6 +36,7 @@ impl VectorTextError {
             Self::CancelSignature => 10,
             Self::MigratedClose => 12,
             Self::PauseTooSoon => 13,
+            Self::NoRegistryText => 14,
         }
     }
 }
@@ -59,6 +62,7 @@ mod tests {
             (VectorTextError::CancelSignature, 10),
             (VectorTextError::MigratedClose, 12),
             (VectorTextError::PauseTooSoon, 13),
+            (VectorTextError::NoRegistryText, 14),
         ];
 
         assert!(codes.iter().all(|(error, code)| error.code() == *code));

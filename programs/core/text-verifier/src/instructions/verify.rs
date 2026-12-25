@@ -47,6 +47,6 @@ pub fn verify<P: VerifierProgram>(accounts: &VerifyAccounts<'_, P>) -> Result<()
 
     match args.request {
         Request::Intent(request) => intent::verify(&accounts, &transaction, request, owner),
-        Request::Cancel { relay_text } => cancel::verify(&accounts, &transaction, relay_text, owner),
+        Request::Cancel { relayed } => cancel::verify(&accounts, &transaction, relayed, owner),
     }
 }

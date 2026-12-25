@@ -1,5 +1,5 @@
 //! The borsh `DirectArgs` of the registry's `check_direct_v1`, which a direct op's `Verify` holds
-//! after its text. The registry decodes them with Anchor. The step's positions index the tail of
+//! after its envelope. The registry decodes them with Anchor. The step's positions index the tail of
 //! `Verify`. The step holds no supplied instructions, no chained input and no rent cap.
 
 use alloc::vec::Vec;
@@ -131,7 +131,6 @@ impl<'a> CheckDirectView<'a> {
         let _principal = cursor.array::<32>()?;
         let authority = Address(*cursor.array::<32>()?);
         let _calls = cursor.u32_vec()?;
-        let _text = cursor.u32_vec()?;
 
         Ok(Self { authority, args: DirectArgsView::parse(cursor.rest())? })
     }
@@ -162,7 +161,7 @@ mod tests {
         assert_eq!(DirectArgsView::parse(&[bytes.as_slice(), &[0]].concat()), Err(SpecError::LengthMismatch));
 
         let (principal, authority) = (Address([1; 32]), Address([2; 32]));
-        let check = crate::registry::checks::check_direct_data(&principal, &authority, &[3], b"text", &bytes);
+        let check = crate::registry::checks::check_direct_data(&principal, &authority, &[3], &bytes);
         let landed = check.as_deref().ok().and_then(CheckDirectView::parse).and_then(Result::ok);
 
         assert_eq!(landed.map(|landed| (landed.authority, landed.args)), Some((authority, args)));

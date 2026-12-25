@@ -13,6 +13,7 @@ use intents_engine::payers::{SYSTEM_PROGRAM, TRANSFER};
 use intents_engine::Recipe;
 use intents_guards::{controlled_by, Meta};
 use intents_render::{BundleText, RelayLine};
+use intents_spec::registry::checks::MAX_CHECKED_TEXT_LEN;
 use intents_spec::{AccountRole, Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
@@ -60,13 +61,13 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
         guarded,
         labels: direct.labels.as_ref(),
     };
-    let mut text = Vec::with_capacity(args.text.len());
+    let mut text = Vec::with_capacity(MAX_CHECKED_TEXT_LEN);
     let mut written = BundleText::start(1, &mut text);
     op.check(&calls.span, &mut written, &mut text)?;
 
     let relay = calls.relay.as_ref().map(|relay| RelayLine { lamports: relay.lamports, recipient: &relay.recipient });
 
-    text::compare(written, text, relay, window, args.text)
+    text::hand_back(written, text, relay, window)
 }
 
 fn find(passed: &[AccountView], address: &SpecAddress) -> Option<AccountView> {

@@ -323,9 +323,6 @@ impl VectorReview<'_> {
         let fee_payer = self.transaction.fee_payer;
         let relay = operation.relay_lamports.map(|fee| RelayLine { lamports: fee.get(), recipient: &fee_payer });
         let registry = bundle_text(&texts, relay, &window.text()).map_err(error)?;
-        if registry != operation.text {
-            return Err("the Verify holds another text than the review renders".to_owned());
-        }
 
         let text = [registry.as_str(), &vector_message_suffix(self.expected.cluster, &self.wallet.nonce)].concat();
         if text != self.expected.service_text {

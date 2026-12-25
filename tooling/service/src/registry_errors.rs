@@ -103,7 +103,7 @@ mod tests {
         "DirectDiffers",
         "GuardedDirect",
         "WrongBundleForm",
-        "TextDiffers",
+        "TextTooLong",
         "ReservedAccountInSpan",
         "UnpinnedDirectBuilder",
         "ChainNotAllowed",

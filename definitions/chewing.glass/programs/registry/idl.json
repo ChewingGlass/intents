@@ -1888,8 +1888,8 @@
     },
     {
       "code": 6075,
-      "name": "TextDiffers",
-      "msg": "The text differs from the text that the registry renders"
+      "name": "TextTooLong",
+      "msg": "The rendered text is longer than return data holds"
     },
     {
       "code": 6076,
@@ -2455,10 +2455,6 @@
             "type": "bytes"
           },
           {
-            "name": "text",
-            "type": "bytes"
-          },
-          {
             "name": "direct",
             "docs": [
               "Last, so that a caller appends the bytes that it received without decoding them."
@@ -2496,13 +2492,6 @@
             "name": "calls",
             "docs": [
               "`IndexedInstructions` over the remaining accounts: the span's calls with their CPI roles."
-            ],
-            "type": "bytes"
-          },
-          {
-            "name": "text",
-            "docs": [
-              "The registry part of the text that the owner signed."
             ],
             "type": "bytes"
           }

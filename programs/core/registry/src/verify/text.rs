@@ -1,6 +1,5 @@
 //! The text that the owner signs for a bundle: the part of each step, the rent and relay lines, and
-//! the validity window. `check_render` and `check_direct` render it and compare it byte for byte
-//! with the text that the verifier passes.
+//! the validity window. `check_render` and `check_direct` render it and return it to the verifier.
 
 use alloc::borrow::ToOwned;
 use alloc::vec::Vec;
@@ -11,9 +10,11 @@ use intents_engine::Recipe;
 use intents_render::{
     base58, printed_text, BundleText, ChainedText, Name, NameSource, RelayLine, RenderError, RentLine, Values,
 };
+use intents_spec::registry::checks::MAX_CHECKED_TEXT_LEN;
 use intents_spec::registry::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
 use intents_spec::Address as SpecAddress;
 use intents_spec::{MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
+use pinocchio::cpi::{set_return_data, MAX_RETURN_DATA};
 
 use crate::error::RegistryError;
 use crate::intent_args::LabelHints;
@@ -22,6 +23,8 @@ use crate::state::{spec_address, MaybeCreated};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::nested::{self, CheckedCall};
 use crate::verify::registry::ResolvedRecipe;
+
+const _: () = assert!(MAX_CHECKED_TEXT_LEN == MAX_RETURN_DATA);
 
 /// What one step's part renders from. The principal's book labels the step's message and its nested
 /// text, as the planner renders them.
@@ -79,17 +82,17 @@ pub(super) fn window(issued_at: u64, expires_at: u64, maximum: MessageAge) -> Re
     Ok(MessageWindow::new(stated, Now(UnixSeconds(now)), maximum).map_err(|_| RegistryError::IntentExpired)?)
 }
 
-/// Ends the bundle's text with the relay line and the window, then fails unless `signed` is the
-/// text, byte for byte.
-pub(super) fn compare(
+/// Ends the bundle's text with the relay line and the window, and returns it to the verifier as
+/// return data. The verifier checks the owner's signature over it.
+pub(super) fn hand_back(
     bundle: BundleText,
     mut text: Vec<u8>,
     relay: Option<RelayLine<'_>>,
     window: MessageWindow,
-    signed: &[u8],
 ) -> Result<()> {
     bundle.finish(relay, &window.text(), &mut text).map_err(not_rendered)?;
-    require!(text == signed, RegistryError::TextDiffers);
+    require!(text.len() <= MAX_CHECKED_TEXT_LEN, RegistryError::TextTooLong);
+    set_return_data(&text);
 
     Ok(())
 }

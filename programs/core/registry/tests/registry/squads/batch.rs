@@ -250,60 +250,43 @@ pub(super) fn open_token_batch(scoping: Scoping, count: u32) -> Result<(Member, 
     Ok((member, sends))
 }
 
-/// Votes on three token sends, then executes each one.
-fn vote_on_three_token_sends(scoping: Scoping) -> Result<(), Failure> {
-    let (mut member, sends) = open_token_batch(scoping, 3)?;
+/// A vote on `count` token sends whose text is longer than the registry returns. The planner
+/// refuses it before the owner signs, and names the length.
+fn assert_vote_refused(scoping: Scoping, count: u32) -> Result<(), Failure> {
+    let (mut member, _) = open_token_batch(scoping, count)?;
 
     let approve = Action::approve(&member.squads)?;
-    let text = member.land_batch(&approve)?;
-    assert!(Setup::fits_a_ledger(&text), "{} bytes: {text}", text.len());
-    assert!(sends.iter().all(|send| text.contains(&send.to.to_string())), "{text}");
-    assert_eq!(proposal_status(&member.squads, BATCH), Some(APPROVED));
-
-    for (number, send) in (1..).zip(&sends) {
-        assert_eq!(send.received(&member.squads), None);
-        let execute = Action::execute_next(&member.squads)?;
-        let text = member.land_batch(&execute)?;
-        let (multisig, voter) = (member.squads.multisig, member.squads.voter);
-        let read = format!("\n\nexecute tx {number} of batch {BATCH} of {multisig} as {voter}, expiry ");
-        assert!(text.contains(&read) && Setup::fits_a_ledger(&text), "{} bytes: {text}", text.len());
-
-        for (other, stated) in (1..).zip(&sends) {
-            assert_eq!(text.contains(&stated.to.to_string()), other == number, "{text}");
-        }
-
-        assert_eq!(send.received(&member.squads), Some(AMOUNT));
-    }
-
-    assert_eq!(BatchRead::of(&member.squads)?.next_execution, 0);
-    assert_eq!(proposal_status(&member.squads, BATCH), Some(EXECUTED));
+    let plan = member.plan_batch(&approve)?;
+    let Err(refused) = member.text(&plan) else { return Err(failure("the plan was not refused".into())) };
+    let used = refused.error.split("the text is ").nth(1).and_then(|rest| rest.split(' ').next());
+    let used: usize = used.and_then(|used| used.parse().ok()).unwrap_or_default();
+    assert!(refused.error.contains("bytes, and the registry returns at most 1024"), "{refused}");
+    assert!(used > 1_024, "{refused}");
 
     Ok(())
 }
 
+/// Three token sends render about 1,091 bytes, so one vote on them does not fit. `approve_part`
+/// reviews them in parts.
 #[test]
-fn a_vector_member_votes_once_on_three_token_sends_and_executes_each() {
-    vote_on_three_token_sends(Scoping::Open).unwrap();
+fn a_vector_member_vote_on_three_token_sends_is_refused_before_the_owner_signs() {
+    assert_vote_refused(Scoping::Open, 3).unwrap();
 }
 
 #[test]
-fn a_scoped_vector_member_votes_once_on_three_token_sends() {
-    vote_on_three_token_sends(Scoping::Scope(vec![entry("org:chewing.glass", vec![])])).unwrap();
+fn a_scoped_vector_member_vote_on_three_token_sends_is_refused_before_the_owner_signs() {
+    assert_vote_refused(Scoping::Scope(vec![entry("org:chewing.glass", vec![])]), 3).unwrap();
 }
 
 #[test]
-fn an_ml_dsa_44_member_votes_once_on_three_token_sends() {
-    vote_on_three_token_sends(Scoping::MlDsa44).unwrap();
+fn an_ml_dsa_44_member_vote_on_three_token_sends_is_refused_before_the_owner_signs() {
+    assert_vote_refused(Scoping::MlDsa44, 3).unwrap();
 }
 
+/// Four token sends render about 1,350 bytes.
 #[test]
 fn a_vote_on_four_token_sends_is_refused_before_the_owner_signs() {
-    let (mut member, _) = open_token_batch(Scoping::Open, 4).unwrap();
-
-    let approve = Action::approve(&member.squads).unwrap();
-    let plan = member.plan_batch(&approve).unwrap();
-    let refused = member.text(&plan).unwrap_err();
-    assert!(refused.error.contains("a hardware wallet signs at most 1212"), "{refused}");
+    assert_vote_refused(Scoping::Open, 4).unwrap();
 }
 
 /// Squads derives the new accounts of every transaction from the batch, so the second transaction

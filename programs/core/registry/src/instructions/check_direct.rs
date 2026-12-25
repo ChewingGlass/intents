@@ -15,7 +15,6 @@ pub struct CheckDirectArgs<'a> {
     pub authority: Address,
     /// `IndexedInstructions` over the remaining accounts, with the roles that the caller runs.
     pub calls: &'a [u8],
-    pub text: &'a [u8],
     /// Last, so that a caller appends the bytes that it received without decoding them.
     pub direct: DirectArgs<'a>,
 }

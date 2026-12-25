@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_spec::registry::checks::BundleForm;
-use intents_vector_text::args::{IntentCheck, IntentRequest};
+use intents_vector_text::args::IntentCheck;
 use intents_vector_text::calls::{CallsKind, PassedCalls};
 use intents_vector_text::shape::Shape;
 use intents_vector_text::transaction::Transaction;
@@ -22,7 +22,7 @@ use crate::VerifierProgram;
 pub fn verify<P: VerifierProgram>(
     verify: &VerifyAccounts<'_, P>,
     transaction: &Transaction<'_>,
-    request: IntentRequest<'_>,
+    request: IntentCheck<'_>,
     owner: OwnerSignature<'_>,
 ) -> Result<()> {
     let VerifyAccounts { vector, nonce_or_vector, remaining, .. } = *verify;
@@ -33,25 +33,25 @@ pub fn verify<P: VerifierProgram>(
     let nonce = effective_nonce(&wallet, shape.has_lane().then_some(nonce_or_vector))?;
     let calls = passed_calls(&shape, &wallet, tail)?;
 
-    let check = RegistryCheck { tail, principal: wallet.system(), calls: &calls.indexed, text: request.text };
+    let check = RegistryCheck { tail, principal: wallet.system(), calls: &calls.indexed };
 
-    match (request.check, calls.kind) {
+    let text = match (request, calls.kind) {
         (IntentCheck::Render, CallsKind::Execute) => check.render(BundleForm::Steps)?,
         (IntentCheck::Direct(direct), CallsKind::Direct { authority, closes_vector }) => {
             if closes_vector {
                 require_unmigrated(vector)?;
             }
 
-            check.direct(&authority, direct)?;
+            check.direct(&authority, direct)?
         }
         (IntentCheck::Render, CallsKind::Direct { .. }) | (IntentCheck::Direct(_), CallsKind::Execute) => {
             return Err(ProgramError::InvalidInstructionData);
         }
-    }
+    };
 
     let suffix = vector_message_suffix(P::CLUSTER, &nonce);
 
-    owner.check(vector, [request.text, suffix.as_bytes()])
+    owner.check(vector, [&text, suffix.as_bytes()])
 }
 
 /// The calls of the `Passthrough` over the tail, which the registry check reads by index.
@@ -76,4 +76,33 @@ pub fn effective_nonce<P: VerifierProgram>(wallet: &Wallet, lane: Option<&NonceO
     let Some(lane) = lane else { return Ok(wallet.main_nonce()) };
 
     wallet.lane_nonce(lane.address(), &lane.data()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec;
+
+    use intents_owner_schemes::offchain::{v0_wire, EnvelopeError, MessageFormat, SignedForm};
+    use intents_spec::registry::checks::MAX_CHECKED_TEXT_LEN;
+    use intents_vector_text::Cluster;
+
+    use super::*;
+
+    /// A v0 off-chain message of format 0 holds at most 1,232 bytes with its preamble. The longest
+    /// text fits with one or two signers, and each signer adds 32 bytes.
+    #[test]
+    fn the_longest_text_fits_an_offchain_message_of_two_signers() {
+        let text = vec![b'a'; MAX_CHECKED_TEXT_LEN];
+        let suffix = vector_message_suffix(Cluster::Localnet, &[u8::MAX; 32]);
+        let owner = [1; 32];
+        let fits = |signers: &[[u8; 32]]| -> core::result::Result<(), EnvelopeError> {
+            let wire = v0_wire(&[0; 32], MessageFormat::RestrictedAscii, signers);
+
+            SignedForm::parse(&wire)?.preamble(&owner, &[&text, suffix.as_bytes()]).map(|_| ())
+        };
+
+        assert_eq!(fits(&[owner]), Ok(()));
+        assert_eq!(fits(&[owner, [2; 32]]), Ok(()));
+        assert_eq!(fits(&[owner, [2; 32], [3; 32]]), Err(EnvelopeError::NotInFormat(MessageFormat::RestrictedAscii)));
+    }
 }

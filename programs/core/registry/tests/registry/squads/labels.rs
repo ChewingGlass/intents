@@ -151,8 +151,8 @@ fn swap_book(instructions: &mut [Instruction], from: &intents_spec::Address, to:
         .sum()
 }
 
-/// A label that changes after the owner signs renders other text, so the registry refuses it. It
-/// also refuses an account at the book's address that is not a book.
+/// A label that changes after the owner signs renders other text, so the owner's signature does not
+/// cover it. The registry also refuses an account at the book's address that is not a book.
 #[test]
 fn a_label_that_changes_after_signing_fails_closed() {
     let mut member = voting_member().unwrap();
@@ -176,7 +176,7 @@ fn a_label_that_changes_after_signing_fails_closed() {
     write_book(&mut member.squads, &voter, &[(multisig, "Our multisig")]).unwrap();
 
     let failed = member.send(&instructions).unwrap_err();
-    assert_eq!(failed.error, verify_error(RegistryError::TextDiffers), "{failed}");
+    assert_eq!(failed.error, verify_error(intents_vector_text::VectorTextError::WrongSignature), "{failed}");
     assert_ne!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 }
 
