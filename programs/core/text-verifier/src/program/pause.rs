@@ -7,7 +7,7 @@ macro_rules! __stamp_pause {
     () => {
         pub mod state {
             use anchor_lang::prelude::*;
-            pub use $crate::state::{PausedUntil, PAUSE_SEED};
+            pub use $crate::state::{unix_now, PausedUntil, MAX_PAUSE_SECONDS, MIN_RUNNING_SECONDS, PAUSE_SEED};
 
             const VERSION: u8 = 1;
             const RESERVED_LEN: usize = 6;
@@ -15,7 +15,7 @@ macro_rules! __stamp_pause {
             #[account]
             pub struct PauseV1 {
                 pub version: u8,
-                /// The slot at which the last pause ends, or zero before the first pause.
+                /// The unix time at which the last pause ends, or zero before the first pause.
                 pub paused_until: PodU64,
                 pub authority: Address,
                 pub admin: Address,
@@ -33,7 +33,7 @@ macro_rules! __stamp_pause {
                 pub fn new(authority: Address, admin: Address) -> Self {
                     Self {
                         version: VERSION,
-                        paused_until: PodU64::from(PausedUntil::NEVER.slot()),
+                        paused_until: PodU64::from(PausedUntil::NEVER.unix_time()),
                         authority,
                         admin,
                         reserved: [0; RESERVED_LEN],
@@ -51,9 +51,9 @@ macro_rules! __stamp_pause {
                     Ok(PausedUntil::of(self.paused_until.get()))
                 }
 
-                /// Whether the verifier runs at the current slot.
+                /// Whether the verifier runs at the Clock's unix time.
                 pub fn running(&self) -> Result<bool> {
-                    Ok(self.paused_until()?.running(Clock::get()?.slot))
+                    Ok(self.paused_until()?.running(unix_now()?))
                 }
 
                 pub fn may_pause(&self, key: &Address) -> bool {
@@ -71,7 +71,7 @@ macro_rules! __stamp_pause {
 
             use $crate::state::is_role_key;
 
-            use super::state::{PauseV1, PAUSE_SEED};
+            use super::state::{unix_now, PauseV1, PAUSE_SEED};
 
             /// The accounts that an intent and a relayed cancel need to call the registry.
             #[derive(Accounts)]
@@ -152,15 +152,15 @@ macro_rules! __stamp_pause {
             }
 
             pub fn pause(ctx: &mut Context<Pause>) -> Result<()> {
-                let paused = ctx.accounts.pause.paused_until()?.start(Clock::get()?.slot)?;
-                ctx.accounts.pause.paused_until = PodU64::from(paused.slot());
+                let paused = ctx.accounts.pause.paused_until()?.start(unix_now()?)?;
+                ctx.accounts.pause.paused_until = PodU64::from(paused.unix_time());
 
                 Ok(())
             }
 
             pub fn unpause(ctx: &mut Context<Unpause>) -> Result<()> {
-                let ended = ctx.accounts.pause.paused_until()?.end(Clock::get()?.slot);
-                ctx.accounts.pause.paused_until = PodU64::from(ended.slot());
+                let ended = ctx.accounts.pause.paused_until()?.end(unix_now()?);
+                ctx.accounts.pause.paused_until = PodU64::from(ended.unix_time());
 
                 Ok(())
             }

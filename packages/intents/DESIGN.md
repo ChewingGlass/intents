@@ -1399,6 +1399,12 @@ once.
 
 After the pause ends, an unexpired text can run. The maximum message age bounds that time.
 
+A pause ends by itself 14 days after it starts, and a new pause starts only 3 days after the last one
+ended. So a lost or stolen admin key holds the wallets of an immutable verifier for 14 days at most.
+The verifier counts both bounds in the Clock's unix seconds (`MAX_PAUSE_SECONDS`,
+`MIN_RUNNING_SECONDS`), and `PauseV1::paused_until` is a unix time. A change of the slot time does
+not change the bounds.
+
 **Costs.** LiteSVM, signed v1 transactions:
 
 | Path | CU | Bytes |

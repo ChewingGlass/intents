@@ -1,6 +1,8 @@
 //! The program upgrade authority creates the pause and names its admin. The pause authority starts
 //! a pause. The admin starts and ends a pause, and names the pause authority. A pause ends by itself
-//! after `MAX_PAUSE_SLOTS`, and the next one starts only `MIN_RUNNING_SLOTS` after it ends.
+//! after `MAX_PAUSE_SECONDS`, and the next one starts only `MIN_RUNNING_SECONDS` after it ends.
+//! A test that waits out a bound starts its pauses that long before `NOW`, so the text that it signed
+//! for `NOW` is in its window when it lands.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -11,6 +13,7 @@
 
 use intents_check_call::vector::verifier_paused;
 use intents_vector_text::VectorTextError;
+use text_ed25519::state::{MAX_PAUSE_SECONDS, MIN_RUNNING_SECONDS};
 
 use super::*;
 
@@ -82,11 +85,22 @@ fn paused_setup() -> Result<Paused, Failure> {
     Ok(Paused { setup, transaction })
 }
 
-/// The pause as the service reads it at the current slot.
+/// The pause as the service reads it at the Clock's unix time.
 fn paused(setup: &Setup) -> Option<bool> {
-    let slot = setup.svm.get_sysvar::<solana_clock::Clock>().slot;
+    let now = setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp;
 
-    verifier_paused(&setup.svm.get_account(&setup.pause).unwrap().data, slot)
+    verifier_paused(&setup.svm.get_account(&setup.pause).unwrap().data, u64::try_from(now).unwrap())
+}
+
+fn set_time(setup: &mut Setup, unix_time: u64) {
+    let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
+    clock.unix_timestamp = i64::try_from(unix_time).unwrap();
+    setup.svm.set_sysvar(&clock);
+}
+
+fn advance_time(setup: &mut Setup, seconds: u64) {
+    let now = setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp;
+    set_time(setup, u64::try_from(now).unwrap() + seconds);
 }
 
 /// The verifier refuses the text, and the service reads the pause as the verifier does.
@@ -146,9 +160,7 @@ fn a_pause_holds_until_the_admin_ends_it() {
     assert!(refused_with(&refused, UNAUTHORIZED), "{refused}");
 
     send(&mut setup.svm, &[set_paused(setup.pause, true, &setup.payer)], &[&setup.payer]).unwrap();
-    let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
-    clock.unix_timestamp = clock.unix_timestamp.saturating_add(30);
-    setup.svm.set_sysvar(&clock);
+    advance_time(&mut setup, 30);
     assert!(is_paused(&mut setup, &transaction));
 
     let refused = send(&mut setup.svm, &[set_paused(setup.pause, false, &stranger)], &[&stranger]).unwrap_err();
@@ -197,44 +209,38 @@ fn the_pause_authority_only_pauses_and_the_admin_pauses_and_unpauses() {
     send(&mut setup.svm, &[set_paused(setup.pause, false, &admin)], &[&admin]).unwrap();
     assert_eq!(paused(&setup), Some(false));
 
-    advance_slots(&mut setup, MIN_RUNNING_SLOTS);
+    advance_time(&mut setup, MIN_RUNNING_SECONDS - 1);
+    let early = send(&mut setup.svm, &[set_paused(setup.pause, true, &admin)], &[&admin]).unwrap_err();
+    assert!(refused_with(&early, "Custom(13)"), "{early}");
+
+    advance_time(&mut setup, 1);
     send(&mut setup.svm, &[set_paused(setup.pause, true, &admin)], &[&admin]).unwrap();
     assert_eq!(paused(&setup), Some(true));
 }
 
-/// Fourteen days of 400 ms slots, the longest pause, and three days, the shortest run between two.
-const MAX_PAUSE_SLOTS: u64 = 3_024_000;
-const MIN_RUNNING_SLOTS: u64 = 648_000;
-
-fn advance_slots(setup: &mut Setup, slots: u64) {
-    let slot = setup.svm.get_sysvar::<solana_clock::Clock>().slot;
-    setup.svm.warp_to_slot(slot + slots);
-}
-
 /// A pause ends by itself, so a stolen or lost admin key cannot hold the wallets of the verifier
-/// for ever. The verifier runs again once the pause's slot passes, with no unpause.
+/// for ever. The verifier runs again once the pause's end passes, with no unpause.
 #[test]
 fn a_pause_ends_by_itself() {
     let Paused { mut setup, transaction } = paused_setup().unwrap();
     let source = setup.wallet.system_address();
-    advance_slots(&mut setup, 1_000);
+    set_time(&mut setup, NOW - MAX_PAUSE_SECONDS);
     send(&mut setup.svm, &[set_paused(setup.pause, true, &setup.payer)], &[&setup.payer]).unwrap();
+
+    set_time(&mut setup, NOW - 1);
     assert!(is_paused(&mut setup, &transaction));
 
-    advance_slots(&mut setup, MAX_PAUSE_SLOTS - 1);
-    assert!(is_paused(&mut setup, &transaction));
-
-    advance_slots(&mut setup, 1);
+    set_time(&mut setup, NOW);
     send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
     assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
 }
 
 /// A stolen admin key cannot chain pauses: a new pause starts only after the verifier ran for
-/// `MIN_RUNNING_SLOTS`, so the owners have that long to migrate.
+/// `MIN_RUNNING_SECONDS`, so the owners have that long to migrate.
 #[test]
 fn a_new_pause_waits_for_the_verifier_to_run() {
     let Paused { mut setup, transaction } = paused_setup().unwrap();
-    advance_slots(&mut setup, 1_000);
+    set_time(&mut setup, NOW - MAX_PAUSE_SECONDS - MIN_RUNNING_SECONDS);
     let pause =
         |setup: &mut Setup| send(&mut setup.svm, &[set_paused(setup.pause, true, &setup.payer)], &[&setup.payer]);
     pause(&mut setup).unwrap();
@@ -242,12 +248,12 @@ fn a_new_pause_waits_for_the_verifier_to_run() {
     let extended = pause(&mut setup).unwrap_err();
     assert!(refused_with(&extended, "Custom(13)"), "{extended}");
 
-    advance_slots(&mut setup, MAX_PAUSE_SLOTS);
+    advance_time(&mut setup, MAX_PAUSE_SECONDS);
     let chained = pause(&mut setup).unwrap_err();
     assert!(refused_with(&chained, "Custom(13)"), "{chained}");
     assert_eq!(paused(&setup), Some(false));
 
-    advance_slots(&mut setup, MIN_RUNNING_SLOTS);
+    advance_time(&mut setup, MIN_RUNNING_SECONDS);
     pause(&mut setup).unwrap();
     assert!(is_paused(&mut setup, &transaction));
 }

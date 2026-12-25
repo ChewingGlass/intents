@@ -19,7 +19,7 @@ pub enum VectorTextError {
     /// A direct op closes a Vector account that `Migrate` moved. The first key could create its address
     /// again and control its system wallet.
     MigratedClose,
-    /// A pause starts before the verifier ran for `MIN_RUNNING_SLOTS` after the last pause.
+    /// A pause starts before the verifier ran for `MIN_RUNNING_SECONDS` after the last pause.
     PauseTooSoon,
 }
 

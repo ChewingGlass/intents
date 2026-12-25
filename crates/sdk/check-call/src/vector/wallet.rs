@@ -91,16 +91,16 @@ impl GuardAccounts {
 }
 
 /// The pause is the verifier's Anchor account `PauseV1`: an 8-byte discriminator, the version, the
-/// slot at which the last pause ends, two keys and 6 reserved bytes.
+/// unix time at which the last pause ends, two keys and 6 reserved bytes.
 const PAUSE_DISCRIMINATOR: [u8; 8] = [22, 85, 66, 63, 210, 12, 140, 102];
 const PAUSE_VERSION: u8 = 1;
 const PAUSE_LEN: usize = 87;
 const PAUSE_KEYS_LEN: usize = 64;
 
-/// Whether the pause account `data` of a verifier holds a pause at `slot`, or `None` for another
-/// account. It refuses what the chain's `PauseV1::paused_until` refuses: another version, or
-/// reserved bytes that are not zero.
-pub fn verifier_paused(data: &[u8], slot: u64) -> Option<bool> {
+/// Whether the pause account `data` of a verifier holds a pause at the Clock's `unix_time`, or `None`
+/// for another account. It refuses what the chain's `PauseV1::paused_until` refuses: another version,
+/// or reserved bytes that are not zero.
+pub fn verifier_paused(data: &[u8], unix_time: u64) -> Option<bool> {
     let (discriminator, fields) = data.split_first_chunk::<8>()?;
     let (&[version], fields) = fields.split_first_chunk::<1>()?;
     let (paused_until, rest) = fields.split_first_chunk::<8>()?;
@@ -110,7 +110,7 @@ pub fn verifier_paused(data: &[u8], slot: u64) -> Option<bool> {
         && version == PAUSE_VERSION
         && reserved.iter().all(|byte| *byte == 0);
 
-    is_pause.then(|| slot < u64::from_le_bytes(*paused_until))
+    is_pause.then(|| unix_time < u64::from_le_bytes(*paused_until))
 }
 
 pub fn initialize(

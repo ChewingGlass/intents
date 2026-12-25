@@ -20,7 +20,7 @@ use crate::requests::plan::{JsonInteger, PlanOptions, PlanRequest};
 use crate::requests::wire::WireAddress;
 use crate::{ErrorCode, Service, ServiceError};
 
-use super::chain_reads::{chain_clock, find_account, not_open, require_rent_funds};
+use super::chain_reads::{chain_unix_time, find_account, not_open, require_rent_funds};
 use super::create::own_scope;
 use super::known_guard::KnownGuard;
 use super::refused;
@@ -140,7 +140,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
         plan.labels = None;
     }
     let preamble = follow_setup(service, &wallet, &plan, request.relay).await?;
-    let now = chain_clock(service).await?.unix_time;
+    let now = chain_unix_time(service).await?;
     let issued_at = now.saturating_sub(CLOCK_SKEW_SECONDS);
     let plan_terms = PlanTerms { expires_at: None, principal: Some(wallet.addresses.system), issued_at, relay_price };
     let Planned { plan: planned, relay_fee, held_back, .. } = planned_text(service, &plan, plan_terms, now).await?;

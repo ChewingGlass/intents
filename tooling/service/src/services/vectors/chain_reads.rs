@@ -43,24 +43,16 @@ pub(super) async fn require_rent_funds(
 const CLOCK_SYSVAR: Address =
     Address(solana_address::Address::from_str_const("SysvarC1ock11111111111111111111111111111111").to_bytes());
 
-/// The slot and the Unix time of the live Clock sysvar, which the programs that check a text's
-/// window and a verifier's pause read. `solana_clock::Clock` lays out `slot` at byte 0 and
-/// `unix_timestamp` at byte 32.
-pub(super) struct ChainClock {
-    pub(super) slot: u64,
-    pub(super) unix_time: u64,
-}
-
-pub(super) async fn chain_clock(service: &Service) -> Result<ChainClock, ServiceError> {
+/// The Unix time of the live Clock sysvar, which the programs that check a text's window and a
+/// verifier's pause read. `solana_clock::Clock` lays out `unix_timestamp` at byte 32.
+pub(super) async fn chain_unix_time(service: &Service) -> Result<u64, ServiceError> {
     let clock = service.chain.account(&CLOCK_SYSVAR, Freshness::Live).await?;
     let data = clock.map(|clock| clock.data).unwrap_or_default();
-    let field = |at: usize| data.get(at..).and_then(|bytes| bytes.first_chunk::<8>()).copied();
-    let (Some(slot), Some(time)) = (field(0), field(32)) else {
+    let Some(time) = data.get(32..).and_then(|bytes| bytes.first_chunk::<8>()) else {
         return Err(refused("the Clock sysvar is invalid"));
     };
-    let unix_time = u64::try_from(i64::from_le_bytes(time)).map_err(|_| refused("the Clock sysvar time is invalid"))?;
 
-    Ok(ChainClock { slot: u64::from_le_bytes(slot), unix_time })
+    u64::try_from(i64::from_le_bytes(*time)).map_err(|_| refused("the Clock sysvar time is invalid"))
 }
 
 pub(super) async fn account(service: &Service, address: &Address) -> Result<intents_planner::Account, ServiceError> {
