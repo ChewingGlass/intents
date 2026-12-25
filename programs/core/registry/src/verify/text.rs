@@ -75,8 +75,8 @@ impl StepPart<'_, '_> {
         };
         let part = values.message(&organization).map_err(not_rendered)?;
 
-        let payer = principal_label.unwrap_or_else(|| base58(self.principal));
-        let rent = rent.map(|lamports| RentPayment { lamports: lamports.get(), payer });
+        let payer = || principal_label.unwrap_or_else(|| base58(self.principal));
+        let rent = rent.map(|lamports| RentPayment { lamports: lamports.get(), payer: payer() });
 
         Ok(RenderedStep { part, rent })
     }
