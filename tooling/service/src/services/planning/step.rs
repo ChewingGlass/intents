@@ -232,7 +232,7 @@ pub(crate) async fn planned_until(
 
     let answered = plan(service, &plan_request, answer)
         .await
-        .map_err(|refusal| refusal.naming_scope_of(&interfaces(&references)))?;
+        .map_err(|refusal| refusal.naming_scope_of(&interfaces(&references)).with_slot_time(age.slot_time))?;
 
     Ok(match answered {
         Answered::Plan(plan) => {

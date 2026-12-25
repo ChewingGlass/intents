@@ -88,7 +88,7 @@ impl<'v> StepVersions<'v> {
         payers: Payers<'d>,
         builder_stated: &[u8],
         unmeasured: ChainedMask,
-        cutoff: ReleaseCutoff,
+        cutoff: &ReleaseCutoff,
     ) -> Result<ApprovedRecipe<'d>> {
         let interface = self.interface.as_slice();
         let implementation = self.implementation.as_slice();
@@ -183,7 +183,7 @@ fn check_passed_indexes(
     interface_index: &AccountView,
     implementation_index: &AccountView,
     ids: DocumentIds<'_>,
-    cutoff: ReleaseCutoff,
+    cutoff: &ReleaseCutoff,
 ) -> Result<Option<BuilderPin>> {
     let interface_index = InterfaceIndex::load(*interface_index)?;
     let implementation_index = ImplementationIndex::load(*implementation_index)?;
@@ -200,7 +200,7 @@ fn check_passed_indexes(
     let entry = implementation.entry(&stored_version(&implementation_id.version));
     let approved = entry.filter(|entry| entry.approved.get() && interface.approves(implementation_index.address()));
     let approved = approved.ok_or(RegistryError::NotApproved)?;
-    require!(cutoff.admits(approved.released_slot.get()), RegistryError::VersionTooNew);
+    require!(cutoff.admits_version(approved.released_at.get()), RegistryError::VersionTooNew);
 
     // The text names the implementation version but not the interface version. So the interface
     // version must follow from the implementation and the index, or one text could name either.

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.setMinimumVersionAge@^1",
-  "message": "set minimum version age of scope {inputs.scope} to {inputs.slots} slots as {inputs.authority}, in place of {outputs.previous} slots; under a loosening delay, a shorter age replaces any waiting change and needs a second signature after the delay",
+  "message": "set minimum age of scope {inputs.scope} for a version to {inputs.seconds} seconds and a builder deploy to {inputs.builderSlots} slots as {inputs.authority}, in place of {outputs.previous}; under a loosening delay, a shorter age replaces any waiting change and needs a second signature after the delay",
   "recipe": {
     "kind": "program",
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
@@ -25,7 +25,11 @@
         "encoding": "address"
       },
       {
-        "value": "{inputs.slots}",
+        "value": "{inputs.seconds}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.builderSlots}",
         "encoding": "u64le"
       },
       {

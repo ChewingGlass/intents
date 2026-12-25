@@ -41,7 +41,7 @@ const setup = (plan: object, accounts: Record<string, PageAccount>) =>
   });
 
 function scopeAccount(guardPrograms: string[], owner = REGISTRY): PageAccount {
-  const data = new Uint8Array(392);
+  const data = new Uint8Array(400);
   data.set([212, 27, 141, 63, 221, 164, 102, 214]);
   data[8 + 109] = guardPrograms.length;
   guardPrograms.forEach((program, slot) => {

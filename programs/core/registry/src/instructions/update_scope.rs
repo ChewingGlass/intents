@@ -59,8 +59,15 @@ pub enum ScopeUpdate {
     SetAuthority(Address),
     /// In hours.
     SetLoosenDelay(u16),
-    /// In slots.
-    SetMinimumVersionAge(u64),
+    SetMinimumVersionAge(MinimumAgeArgs),
+}
+
+/// A version waits `version_seconds` after its release, and a builder deploy waits `builder_slots`,
+/// because the program data records a deploy only as a slot.
+#[derive(Clone, Copy, AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct MinimumAgeArgs {
+    pub version_seconds: u64,
+    pub builder_slots: u64,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -196,10 +203,16 @@ impl ScopeUpdate {
 
                 keep_entries(ScopeHeader { loosen_delay_hours: PodU16::new(*hours), ..header }, effect)
             }
-            Self::SetMinimumVersionAge(slots) => {
-                let effect = Effect::loosens_if(*slots < header.minimum_version_age_slots.get());
+            Self::SetMinimumVersionAge(minimum) => {
+                let loosens = minimum.version_seconds < header.minimum_version_age_seconds.get()
+                    || minimum.builder_slots < header.minimum_builder_age_slots.get();
+                let header = ScopeHeader {
+                    minimum_version_age_seconds: PodU64::new(minimum.version_seconds),
+                    minimum_builder_age_slots: PodU64::new(minimum.builder_slots),
+                    ..header
+                };
 
-                keep_entries(ScopeHeader { minimum_version_age_slots: PodU64::new(*slots), ..header }, effect)
+                keep_entries(header, Effect::loosens_if(loosens))
             }
         })
     }

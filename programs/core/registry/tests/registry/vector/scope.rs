@@ -6,8 +6,8 @@ use intents_spec::BaseType;
 use registry::instruction as ix;
 use registry::intent_args::AccountSlot;
 use registry::{
-    CreateScopeArgs, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeGuardArgs, ScopeLimitArgs, ScopeReplacement,
-    ScopeUpdate,
+    CreateScopeArgs, MinimumAgeArgs, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeGuardArgs, ScopeLimitArgs,
+    ScopeReplacement, ScopeUpdate,
 };
 
 use crate::client::version;
@@ -150,7 +150,8 @@ fn the_tags_of_a_scope_update_are_pinned() {
     let guard = ScopeUpdate::AddGuard(ScopeGuardArgs { program, config });
     assert_eq!(encoded(guard), [&[3][..], &[1; 32], &[2; 32]].concat());
     assert_eq!(encoded(ScopeUpdate::SetAuthority(program)), [&[7][..], &[1; 32]].concat());
-    assert_eq!(encoded(ScopeUpdate::SetMinimumVersionAge(5)), [&[9][..], &5u64.to_le_bytes()].concat());
+    let minimum = ScopeUpdate::SetMinimumVersionAge(MinimumAgeArgs { version_seconds: 5, builder_slots: 6 });
+    assert_eq!(encoded(minimum), [&[9][..], &5u64.to_le_bytes(), &6u64.to_le_bytes()].concat());
 }
 
 #[test]
@@ -319,9 +320,14 @@ fn a_locked_scope_only_tightens_and_a_frozen_scope_can_only_change_authority() {
 
     let rejected = scope.change(&mut setup, ScopeUpdate::SetMaximumAge(301), &scope.admin).unwrap_err();
     assert!(rejected.is(RegistryError::ScopeLocked), "{rejected}");
-    scope.change(&mut setup, ScopeUpdate::SetMinimumVersionAge(1), &scope.admin).unwrap();
-    let rejected = scope.change(&mut setup, ScopeUpdate::SetMinimumVersionAge(0), &scope.admin).unwrap_err();
-    assert!(rejected.is(RegistryError::ScopeLocked), "{rejected}");
+    let minimum = |version_seconds, builder_slots| {
+        ScopeUpdate::SetMinimumVersionAge(MinimumAgeArgs { version_seconds, builder_slots })
+    };
+    scope.change(&mut setup, minimum(1, 1), &scope.admin).unwrap();
+    for lower in [minimum(0, 1), minimum(1, 0)] {
+        let rejected = scope.change(&mut setup, lower, &scope.admin).unwrap_err();
+        assert!(rejected.is(RegistryError::ScopeLocked), "{rejected}");
+    }
 
     let change = ScopeUpdate::Widen(vec![entry("org:chewing.glass", vec![])]);
     let rejected = scope.change(&mut setup, change, &scope.admin).unwrap_err();

@@ -154,11 +154,11 @@ pub enum PlanError {
     ReadTrailing,
     /// A program read runs its builder in a simulation, and no funder pays for it.
     NoFunder,
-    /// The version is younger than the declared principal's minimum version age by `slots_left`.
+    /// The version is younger than the declared principal's minimum version age by `seconds_left`.
     VersionTooNew {
         kind: intents_spec::wire::DocumentKind,
         version: intents_spec::wire::SemverV1,
-        slots_left: u64,
+        seconds_left: u64,
     },
     /// The interface range of the implementation resolves to another version than the intent names.
     /// A zero `resolved` is no version.
@@ -166,7 +166,7 @@ pub enum PlanError {
         named: intents_spec::wire::SemverV1,
         resolved: intents_spec::wire::SemverV1,
     },
-    /// The builder's last deploy is younger than the minimum version age by `slots_left`.
+    /// The builder's last deploy is younger than the minimum builder age by `slots_left`.
     BuilderTooNew {
         program_data: intents_spec::Address,
         slots_left: u64,
@@ -335,9 +335,9 @@ impl fmt::Display for PlanError {
             Self::ReadOutput(output) => write!(f, "output {output} of the read is missing, or is not a value of its type"),
             Self::ReadTrailing => f.write_str("the read's outputs hold bytes after the last output"),
             Self::NoFunder => f.write_str("a program read needs a funded `funder` to simulate its builder over RPC"),
-            Self::VersionTooNew { kind, version, slots_left } => write!(
+            Self::VersionTooNew { kind, version, seconds_left } => write!(
                 f,
-                "{} version {version} is too new for the wallet's minimum version age. It is old enough in {slots_left} slots",
+                "{} version {version} is too new for the wallet's minimum version age. It is old enough in {seconds_left} seconds",
                 document_text(*kind)
             ),
             Self::InterfaceVersion { named, resolved } => write!(
@@ -346,7 +346,7 @@ impl fmt::Display for PlanError {
             ),
             Self::BuilderTooNew { program_data, slots_left } => write!(
                 f,
-                "the builder with the program data {} was deployed too recently for the wallet's minimum version age. It is old enough in {slots_left} slots",
+                "the builder with the program data {} was deployed too recently for the wallet's minimum builder age. It is old enough in {slots_left} slots",
                 base58(program_data)
             ),
             Self::BuilderDeployment(address) => write!(f, "{} is not the program data of a builder", base58(address)),

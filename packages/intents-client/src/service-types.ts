@@ -47,15 +47,7 @@ document: string,
 /**
  * The version that the plan uses, or `None` when no version is old enough.
  */
-used: string | null, newer: string, slotsLeft: number, minimumSlots: number, 
-/**
- * `slots_left` at the cluster's measured slot time. Slot times change, so it is an estimate.
- */
-estimatedSecondsLeft: number | null, 
-/**
- * `minimum_slots` at the cluster's measured slot time.
- */
-estimatedMinimumSeconds: number | null, };
+used: string | null, newer: string, secondsLeft: number, minimumSeconds: number, };
 
 export type SubmittedMessageBytes = { messageBytes: string, lastValidBlockHeight: number, 
 /**

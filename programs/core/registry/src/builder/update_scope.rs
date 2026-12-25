@@ -131,8 +131,14 @@ pub fn set_follows(build: &mut Build<'_>, authority: &Address, change: &ScopeFol
 pub fn set_minimum_version_age(build: &mut Build<'_>, authority: &Address, change: &ScopeVersionAgeChangeV1) -> Built {
     let stored = StoredScope::read(build, &change.scope)?;
 
-    build.output_bytes(format!("{}", stored.0.minimum_version_age_slots.get()).as_bytes())?;
-    let update = ScopeUpdate::SetMinimumVersionAge(change.slots);
+    let header = &stored.0;
+    let previous = format!(
+        "{} seconds and {} builder slots",
+        header.minimum_version_age_seconds.get(),
+        header.minimum_builder_age_slots.get()
+    );
+    build.output_bytes(previous.as_bytes())?;
+    let update = ScopeUpdate::SetMinimumVersionAge(change.minimum);
 
     push_update(build, authority, &change.scope, &[], update)
 }

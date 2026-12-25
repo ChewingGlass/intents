@@ -256,7 +256,7 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
     let passed = lookup.step_accounts(step.accounts)?;
     let loaded = LoadedStep::load(&passed, &core)?;
     let payers = lookup.payers();
-    let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, ChainedMask::NONE, bundle.cutoff)?;
+    let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, ChainedMask::NONE, &bundle.cutoff)?;
 
     let result_account = ResultAccount::top_up(approved.recipe(), loaded.chain, &lookup.rent_payer)?;
     let chain = PassedAccounts::borrow_except(loaded.chain, result_account.map(|account| account.position))?;
@@ -270,13 +270,13 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
 
     let program_data = loaded.accounts.program_data;
     let source =
-        BuildSource { chain: &chain, step: &core, supplied: step.supplied, program_data, cutoff: bundle.cutoff };
+        BuildSource { chain: &chain, step: &core, supplied: step.supplied, program_data, cutoff: &bundle.cutoff };
     let built = match StepBuild::of(recipe)? {
         StepBuild::Static => source.build_static(recipe)?,
         StepBuild::Program => source.call_builder(&resolved, RentPayer { view: &lookup.rent_payer, result_account })?,
         StepBuild::Supplied => source.supplied(recipe, loaded.accounts.own)?,
     };
-    nested::check(recipe, step.outputs, &loaded.accounts.nested, NestedRules::Executed, bundle.cutoff)?;
+    nested::check(recipe, step.outputs, &loaded.accounts.nested, NestedRules::Executed, &bundle.cutoff)?;
 
     let topped_up = result_account.map_or(0, |account| account.topped_up);
     let rent_cap = step.rent_cap.checked_sub(topped_up).ok_or(RegistryError::RentCapExceeded)?;

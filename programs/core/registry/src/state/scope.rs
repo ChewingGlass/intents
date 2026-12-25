@@ -75,7 +75,8 @@ pub fn new_scope(
         reserved: Reserved::ZERO,
         follows: Default::default(),
         guards: ScopeGuardsV2::NONE,
-        minimum_version_age_slots: PodU64::new(0),
+        minimum_version_age_seconds: PodU64::new(0),
+        minimum_builder_age_slots: PodU64::new(0),
     }
 }
 

@@ -14,7 +14,7 @@ use intents_render::MessagePart;
 
 use crate::execute::{BundleTerms, ExecuteStep};
 use crate::plan::{plan_message, MessageHeader, PlannedIntent};
-use crate::programs::{clock_slot, clock_unix_seconds, CLOCK_SYSVAR};
+use crate::programs::{clock_unix_seconds, CLOCK_SYSVAR};
 use crate::projection::{Projected, Projection};
 use crate::segment::{
     Delivered, Earlier, LandedEstimate, Segment, SegmentForm, SegmentPlace, SegmentPlanner, SegmentStep,
@@ -237,9 +237,9 @@ impl<'a> Planner<'a> {
         if let (false, Some(principal)) = (self.age_read, self.terms.principal) {
             match governing_minimum(chain, &principal)? {
                 ScopeRead::Fetch(addresses) => return Ok(Step::Fetch(addresses)),
-                ScopeRead::Minimum(minimum_slots) => {
+                ScopeRead::Minimum(minimum) => {
                     let clock = chain.account(&CLOCK_SYSVAR).ok_or(PlanError::BadClock)?;
-                    self.terms.age = VersionAge { minimum_slots, now_slot: clock_slot(clock.data)? };
+                    self.terms.age = VersionAge::at(minimum, clock.data)?;
                 }
             }
             self.age_read = true;

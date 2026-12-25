@@ -19,7 +19,7 @@ StatedSignersV1 (5 bytes)
    2   2 seeds: Range<Seeds>
    4   1 first_signer_seed: u8
 
-ScopeHeader (380 bytes)
+ScopeHeader (388 bytes)
    0   1 version: u8
    1   1 lock: Checked<ScopeLock, 1>
    2   2 loosen_delay_hours: PodU16
@@ -31,7 +31,8 @@ ScopeHeader (380 bytes)
   75   1 reserved: Reserved<1>
   76  32 follows: Address
  108 264 guards: ScopeGuardsV2
- 372   8 minimum_version_age_slots: PodU64
+ 372   8 minimum_version_age_seconds: PodU64
+ 380   8 minimum_builder_age_slots: PodU64
 
 ScopeGuardsV2 (264 bytes)
    0   1 version: u8

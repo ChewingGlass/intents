@@ -225,7 +225,7 @@ fn implements(view: &AccountView) -> core::result::Result<intents_spec::wire::Do
 fn interface_version(build: &mut Build<'_>, limited: &LimitedEntry<'_>) -> core::result::Result<Address, Stop> {
     let index: InterfaceIndex = read_index(limited.interface_index).ok_or(Refusal::NoDocument)?;
     let index = index_lists(&index)?;
-    let released = index.resolve_caret(&limited.lowest, ReleaseCutoff::NONE).map_err(|_| Refusal::VersionNotLive)?;
+    let released = index.resolve_caret(&limited.lowest, &ReleaseCutoff::NONE).map_err(|_| Refusal::VersionNotLive)?;
 
     version_address(
         build,

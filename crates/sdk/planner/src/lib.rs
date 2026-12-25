@@ -123,7 +123,7 @@ pub use verifier::{
     LandedCallStep, PassedStep, RenderedCall, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep,
 };
 pub use version_age::{
-    governing_minimum, resolve_caret, HeldBack, Resolved, ScopeRead, SlotTime, Unresolved, VersionAge,
+    governing_minimum, resolve_caret, HeldBack, MinimumAge, Resolved, ScopeRead, SlotTime, Unresolved, VersionAge,
 };
 
 /// The compiled documents of one intent.

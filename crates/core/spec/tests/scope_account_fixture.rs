@@ -31,7 +31,8 @@ fn entry(rule: &str, limit: Option<ScopeLimit>) -> ScopeEntry {
 }
 
 /// A narrow-only scope with a delay of 24 hours, a maximum age of 300 seconds, a followed scope, two
-/// guards, a minimum version age of one day and two rules. The second rule has one limit.
+/// guards, a minimum version age of one day, a minimum builder age of 216,000 slots and two rules. The
+/// second rule has one limit.
 fn account() -> Vec<u8> {
     let mut guards = ScopeGuardsV2 { version: SCOPE_GUARDS_VERSION, count: 2, ..ScopeGuardsV2::zeroed() };
     guards.guards = [
@@ -52,7 +53,8 @@ fn account() -> Vec<u8> {
         reserved: Reserved::ZERO,
         follows: address(7),
         guards,
-        minimum_version_age_slots: PodU64::new(216_000),
+        minimum_version_age_seconds: PodU64::new(86_400),
+        minimum_builder_age_slots: PodU64::new(216_000),
     };
     let limit = ScopeLimit {
         input: [8; 32],

@@ -144,10 +144,8 @@ export const HeldBackSchema = z.object({
   document: z.string(),
   used: z.string().nullable(),
   newer: z.string(),
-  slotsLeft: z.number(),
-  minimumSlots: z.number(),
-  estimatedSecondsLeft: z.number().nullable(),
-  estimatedMinimumSeconds: z.number().nullable(),
+  secondsLeft: z.number(),
+  minimumSeconds: z.number(),
 }) satisfies z.ZodType<HeldBackVersion>;
 
 const PreparedSchema = z.object({

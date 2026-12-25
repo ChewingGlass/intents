@@ -14,7 +14,7 @@ use intents_client::json::base58;
 use intents_client::{ClientError, MessageError};
 use intents_compiler::diagnostic::Report;
 use intents_compiler::Id;
-use intents_planner::{PlanError, Simulation, VerifyError};
+use intents_planner::{PlanError, Simulation, SlotTime, VerifyError};
 
 use crate::refusal_text::{is_out_of_scope, refusal_text, too_new_code};
 
@@ -158,9 +158,21 @@ impl ServiceError {
         refusal
     }
 
-    /// A refusal under the minimum version age, with the wait in slots.
-    fn waiting(code: ErrorCode, slots_left: u64, error: &PlanError) -> Self {
-        Self { details: json!({ "wait": { "slotsLeft": slots_left } }), ..Self::refused(code, error.to_string()) }
+    /// A refusal under a minimum age, with the wait in seconds for a version or in slots for a
+    /// builder deploy.
+    fn waiting(code: ErrorCode, wait: Value, error: &PlanError) -> Self {
+        Self { details: json!({ "wait": wait }), ..Self::refused(code, error.to_string()) }
+    }
+
+    /// The refusal, with the wait of a builder deploy also at the cluster's measured slot time.
+    /// Slot times change, so the seconds are an estimate.
+    pub(crate) fn with_slot_time(mut self, slot_time: Option<SlotTime>) -> Self {
+        let slots_left = self.details.pointer("/wait/slotsLeft").and_then(Value::as_u64);
+        if let (Some(slots_left), Some(slot_time), Some(wait)) = (slots_left, slot_time, self.details.get_mut("wait")) {
+            wait["estimatedSecondsLeft"] = slot_time.estimated_seconds(slots_left).into();
+        }
+
+        self
     }
 
     pub(crate) fn out_of_scope(logs: &[String]) -> Self {
@@ -253,8 +265,12 @@ impl From<PlanError> for ServiceError {
 
                 Self { details: json!({ "logs": logs }), ..Self::refused(code, message) }
             }
-            PlanError::VersionTooNew { slots_left, .. } => Self::waiting(ErrorCode::VersionTooNew, *slots_left, &error),
-            PlanError::BuilderTooNew { slots_left, .. } => Self::waiting(ErrorCode::BuilderTooNew, *slots_left, &error),
+            PlanError::VersionTooNew { seconds_left, .. } => {
+                Self::waiting(ErrorCode::VersionTooNew, json!({ "secondsLeft": seconds_left }), &error)
+            }
+            PlanError::BuilderTooNew { slots_left, .. } => {
+                Self::waiting(ErrorCode::BuilderTooNew, json!({ "slotsLeft": slots_left }), &error)
+            }
             PlanError::InterfaceVersion { .. } | PlanError::MinimumNotDeclared(_) => {
                 Self::refused(ErrorCode::VersionTooNew, error.to_string())
             }

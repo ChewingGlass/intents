@@ -77,7 +77,7 @@ impl<'a> NestedCall<'a> {
     /// Fails unless the documents are approved under `cutoff` and the intent is one that `execute`
     /// can run with no supplied instructions.
     #[inline(never)]
-    fn check(&self, rules: NestedRules<'_>, cutoff: ReleaseCutoff) -> Result<()> {
+    fn check(&self, rules: NestedRules<'_>, cutoff: &ReleaseCutoff) -> Result<()> {
         let nobody = SpecAddress::default();
         let step = self.stored.step();
         let payers = Payers { fee: &nobody, rent: &nobody };
@@ -121,7 +121,7 @@ pub fn check(
     outputs: &[u8],
     nested: &[NestedCall<'_>],
     rules: NestedRules<'_>,
-    cutoff: ReleaseCutoff,
+    cutoff: &ReleaseCutoff,
 ) -> Result<()> {
     let stated = recipe.stated_intent().map_err(refused)?;
     let hashes = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;

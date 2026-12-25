@@ -125,7 +125,7 @@ pub fn binding(principal: &SpecAddress, find: impl Fn(&SpecAddress) -> Option<Ac
 
     let scope = ScopeAccount::load(view)?;
     let guards = scope.guards().map_err(|_| RegistryError::InvalidScope)?.to_vec();
-    let cutoff = ReleaseCutoff::of(scope.minimum_version_age_slots.get())?;
+    let cutoff = ReleaseCutoff::of(scope.minimum_version_age_seconds.get(), scope.minimum_builder_age_slots.get())?;
     let governing = Governing { view, maximum_age: scope.maximum_age.get(), cutoff };
 
     match (enforcement, guards.is_empty()) {

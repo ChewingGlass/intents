@@ -4,7 +4,7 @@
 
 use intents_spec::registry::scope::{Scope, ScopeHeader, ScopeLock};
 use registry::instruction as ix;
-use registry::{RegistryError, ScopeUpdate};
+use registry::{MinimumAgeArgs, RegistryError, ScopeUpdate};
 
 use super::scope::{capped, entry, Scopes};
 use super::*;
@@ -112,20 +112,26 @@ fn a_widening_applies_only_when_it_runs_again_after_the_delay() {
 }
 
 #[test]
-fn a_lower_minimum_version_age_waits_and_a_higher_one_applies_at_once() {
+fn a_lower_minimum_age_waits_and_a_higher_one_applies_at_once() {
     let mut delayed = Delayed::new().unwrap();
-    let minimum = |delayed: &Delayed| delayed.header().unwrap().minimum_version_age_slots.get();
-    delayed.change(ScopeUpdate::SetMinimumVersionAge(500)).unwrap();
-    assert_eq!(minimum(&delayed), 500);
+    let stored = |delayed: &Delayed| {
+        let header = delayed.header().unwrap();
+        [header.minimum_version_age_seconds.get(), header.minimum_builder_age_slots.get()]
+    };
+    let minimum = |version_seconds, builder_slots| {
+        ScopeUpdate::SetMinimumVersionAge(MinimumAgeArgs { version_seconds, builder_slots })
+    };
+    delayed.change(minimum(500, 500)).unwrap();
+    assert_eq!(stored(&delayed), [500, 500]);
     assert!(!delayed.pending());
 
-    delayed.change(ScopeUpdate::SetMinimumVersionAge(100)).unwrap();
+    delayed.change(minimum(600, 100)).unwrap();
     assert!(delayed.pending());
-    assert_eq!(minimum(&delayed), 500);
+    assert_eq!(stored(&delayed), [500, 500]);
 
     delayed.advance(DELAY_SECONDS);
-    delayed.change(ScopeUpdate::SetMinimumVersionAge(100)).unwrap();
-    assert_eq!(minimum(&delayed), 100);
+    delayed.change(minimum(600, 100)).unwrap();
+    assert_eq!(stored(&delayed), [600, 100]);
 }
 
 #[test]

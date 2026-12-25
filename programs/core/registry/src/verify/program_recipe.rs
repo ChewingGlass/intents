@@ -80,16 +80,16 @@ impl<'a> ResultAccount<'a> {
 /// so no cutoff applies to the registry as a builder.
 fn check_builder(
     pin: Option<BuilderPin>,
-    cutoff: ReleaseCutoff,
+    cutoff: &ReleaseCutoff,
     builder: &Address,
     chain: &PassedAccounts<'_>,
     program_data: &[AccountView],
 ) -> Result<()> {
     let cutoff = match *builder == crate::ID {
-        true => ReleaseCutoff::NONE,
+        true => &ReleaseCutoff::NONE,
         false => cutoff,
     };
-    if pin.is_none() && cutoff.is_none() {
+    if pin.is_none() && !cutoff.checks_deploys() {
         return Ok(());
     }
 
@@ -99,7 +99,7 @@ fn check_builder(
         Some(pin) => check_deployment(pin, &program, program_data).map(|()| pin.deployment_slot)?,
         None => deployed_slot(&program, program_data)?,
     };
-    require!(cutoff.admits(deployed), RegistryError::BuilderTooNew);
+    require!(cutoff.admits_deploy(deployed), RegistryError::BuilderTooNew);
 
     Ok(())
 }
@@ -122,7 +122,7 @@ pub fn call<'a>(
     rent_payer: RentPayer<'a>,
     nested_calls: &[u8],
     program_data: &[AccountView],
-    cutoff: ReleaseCutoff,
+    cutoff: &ReleaseCutoff,
 ) -> Result<BuilderResult> {
     let recipe = resolved.recipe();
     let table_len = recipe.implementation().accounts().map_err(refused)?.len();

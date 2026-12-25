@@ -56,8 +56,12 @@ pub enum ScopeUpdate {
         config: Address,
     },
     SetAuthority(Address),
-    /// In slots. A lower minimum waits for the scope's loosening delay.
-    SetMinimumVersionAge(u64),
+    /// A version waits `version_seconds` after its release, and a builder deploy waits
+    /// `builder_slots`. A lower minimum of either waits for the scope's loosening delay.
+    SetMinimumVersionAge {
+        version_seconds: u64,
+        builder_slots: u64,
+    },
 }
 
 /// Changes `scope`. Its authority signs and pays the rent of a pending loosening.
@@ -71,7 +75,9 @@ pub fn update_scope(
     let args = match update {
         ScopeUpdate::AddGuard { program, config } => [&[ADD_GUARD][..], &program.0, &config.0].concat(),
         ScopeUpdate::SetAuthority(next) => [&[SET_AUTHORITY][..], &next.0].concat(),
-        ScopeUpdate::SetMinimumVersionAge(slots) => [&[SET_MINIMUM_VERSION_AGE][..], &slots.to_le_bytes()].concat(),
+        ScopeUpdate::SetMinimumVersionAge { version_seconds, builder_slots } => {
+            [&[SET_MINIMUM_VERSION_AGE][..], &version_seconds.to_le_bytes(), &builder_slots.to_le_bytes()].concat()
+        }
     };
 
     Ok(instruction("update_scope", &[&args], accounts))

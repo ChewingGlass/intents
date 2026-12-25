@@ -7,7 +7,7 @@ use intents_chain::{CachedRpc, Freshness};
 use intents_compiler::diagnostic::Report;
 use intents_compiler::{Catalog, Id, IdRange};
 use intents_planner::{
-    clock_slot, governing_minimum, resolve_caret, Account, AccountMap, HeldBack, Resolved, ScopeRead, SlotTime,
+    governing_minimum, resolve_caret, Account, AccountMap, HeldBack, MinimumAge, Resolved, ScopeRead, SlotTime,
     Unresolved, VersionAge, CLOCK_SYSVAR,
 };
 use intents_registry_client::{
@@ -76,16 +76,12 @@ pub struct HeldBackVersion {
     /// The version that the plan uses, or `None` when no version is old enough.
     pub used: Option<String>,
     pub newer: String,
-    pub slots_left: u64,
-    pub minimum_slots: u64,
-    /// `slots_left` at the cluster's measured slot time. Slot times change, so it is an estimate.
-    pub estimated_seconds_left: Option<u64>,
-    /// `minimum_slots` at the cluster's measured slot time.
-    pub estimated_minimum_seconds: Option<u64>,
+    pub seconds_left: u64,
+    pub minimum_seconds: u64,
 }
 
-/// The minimum version age of the wallet's scope, and the cluster's slot time that estimates each
-/// wait in seconds.
+/// The minimum ages of the wallet's scope, and the cluster's slot time that estimates the wait of a
+/// builder deploy in seconds. A version waits in exact seconds.
 #[derive(Clone, Copy, Debug)]
 pub struct WalletAge {
     pub age: VersionAge,
@@ -94,10 +90,6 @@ pub struct WalletAge {
 
 impl WalletAge {
     pub const NONE: Self = Self { age: VersionAge::NONE, slot_time: None };
-
-    fn estimated_seconds(self, slots: u64) -> Option<u64> {
-        self.slot_time.map(|slot_time| slot_time.estimated_seconds(slots))
-    }
 }
 
 impl HeldBackVersion {
@@ -106,18 +98,16 @@ impl HeldBackVersion {
             document: id.to_string(),
             used: used.map(|entry| entry.version.to_string()),
             newer: held.version.to_string(),
-            slots_left: held.slots_left,
-            minimum_slots: wallet.age.minimum_slots,
-            estimated_seconds_left: wallet.estimated_seconds(held.slots_left),
-            estimated_minimum_seconds: wallet.estimated_seconds(wallet.age.minimum_slots),
+            seconds_left: held.seconds_left,
+            minimum_seconds: wallet.age.minimum.version_seconds,
         }
     }
 
     /// The refusal of a plan that no version of the document is old enough for.
     fn refusal(self) -> ServiceError {
         let message = format!(
-            "{}@{} is too new for the wallet's minimum version age, and no older version is in the range. It is old enough in {} slots.",
-            self.document, self.newer, self.slots_left
+            "{}@{} is too new for the wallet's minimum version age, and no older version is in the range. It is old enough in {} seconds.",
+            self.document, self.newer, self.seconds_left
         );
 
         ServiceError {
@@ -238,8 +228,8 @@ impl Registry<'_> {
             .collect()
     }
 
-    /// The minimum version age of the scope that governs `principal`, at the slot of the chain's
-    /// clock, with the cluster's slot time.
+    /// The minimum ages of the scope that governs `principal`, at the chain's clock. A minimum
+    /// builder age also reads the cluster's slot time.
     pub async fn version_age(&self, principal: &Address) -> Result<WalletAge, ServiceError> {
         let mut accounts = AccountMap::default();
         loop {
@@ -247,12 +237,16 @@ impl Registry<'_> {
                 ScopeRead::Fetch(addresses) => {
                     accounts.insert_fetched(&addresses, self.chain.accounts(&addresses, Freshness::Live).await?)
                 }
-                ScopeRead::Minimum(0) => return Ok(WalletAge::NONE),
-                ScopeRead::Minimum(minimum_slots) => {
+                ScopeRead::Minimum(MinimumAge::NONE) => return Ok(WalletAge::NONE),
+                ScopeRead::Minimum(minimum) => {
                     let clock = self.chain.account(&CLOCK_SYSVAR, Freshness::Live).await?.unwrap_or_default();
-                    let age = VersionAge { minimum_slots, now_slot: clock_slot(&clock.data)? };
+                    let age = VersionAge::at(minimum, &clock.data)?;
+                    let slot_time = match minimum.builder_slots {
+                        0 => None,
+                        _ => Some(self.chain.slot_time().await?),
+                    };
 
-                    return Ok(WalletAge { age, slot_time: Some(self.chain.slot_time().await?) });
+                    return Ok(WalletAge { age, slot_time });
                 }
             }
         }
@@ -379,10 +373,10 @@ pub fn pick(index: &IndexView<'_>, range: &IdRange, wallet: WalletAge) -> Result
         return Err(ServiceError::refused(ErrorCode::Removed, format!("{}@{} was removed", range.id, range.lowest)));
     }
 
-    match age.slots_left(entry.released_slot) {
+    match age.seconds_left(entry.released_at) {
         0 => Ok(Resolved { entry, held_back: None }),
-        slots_left => {
-            let held = HeldBack { version: entry.version, slots_left };
+        seconds_left => {
+            let held = HeldBack { version: entry.version, seconds_left };
 
             Err(HeldBackVersion::of(&range.id, None, held, wallet).refusal())
         }
@@ -513,21 +507,21 @@ mod tests {
         assert!(released(&IndexView::parse(&data).unwrap()).is_none());
     }
 
-    /// The release slot of the second entry: the entries start at 227, and an entry of 25 bytes holds
-    /// its release slot at 17.
-    const SECOND_RELEASED_SLOT: core::ops::Range<usize> = 269..277;
+    /// The release time of the second entry: the entries start at 227, and an entry of 25 bytes holds
+    /// its release time at 17.
+    const SECOND_RELEASED_AT: core::ops::Range<usize> = 269..277;
 
-    fn second_released_at(mut data: Vec<u8>, slot: u64) -> Vec<u8> {
-        data[SECOND_RELEASED_SLOT].copy_from_slice(&slot.to_le_bytes());
+    fn second_released_at(mut data: Vec<u8>, unix_time: u64) -> Vec<u8> {
+        data[SECOND_RELEASED_AT].copy_from_slice(&unix_time.to_le_bytes());
 
         data
     }
 
-    /// A minimum of 100 slots at slot 550, on a cluster that measured 200 ms a slot.
+    /// A minimum of 100 seconds at the unix time 550.
     fn waiting_wallet() -> WalletAge {
-        let age = VersionAge { minimum_slots: 100, now_slot: 550 };
+        let minimum = MinimumAge { version_seconds: 100, builder_slots: 0 };
 
-        WalletAge { age, slot_time: SlotTime::measured(3000, 600) }
+        WalletAge { age: VersionAge { minimum, now: 550, now_slot: 0 }, slot_time: None }
     }
 
     #[test]
@@ -540,12 +534,12 @@ mod tests {
 
         let resolved = pick(&view, &range("^1"), age).unwrap();
         assert_eq!(resolved.entry.version, semver(1, 0, 0));
-        assert_eq!(resolved.held_back, Some(HeldBack { version: semver(1, 1, 0), slots_left: 50 }));
+        assert_eq!(resolved.held_back, Some(HeldBack { version: semver(1, 1, 0), seconds_left: 50 }));
 
         let refused = pick(&view, &range("1.1.0"), age).err().unwrap();
         assert_eq!(refused.code, ErrorCode::VersionTooNew);
         assert_eq!(refused.details["heldBack"]["newer"], "1.1.0");
-        assert_eq!(refused.details["heldBack"]["estimatedSecondsLeft"], 10);
+        assert_eq!(refused.details["heldBack"]["secondsLeft"], 50);
     }
 
     #[test]
@@ -570,10 +564,8 @@ mod tests {
             document: "chewing.glass/token.transfer".to_owned(),
             used: Some("1.0.0".to_owned()),
             newer: "1.1.0".to_owned(),
-            slots_left: 50,
-            minimum_slots: 100,
-            estimated_seconds_left: Some(10),
-            estimated_minimum_seconds: Some(20),
+            seconds_left: 50,
+            minimum_seconds: 100,
         };
 
         assert_eq!(chosen.held_back, [waiting.clone(), waiting]);

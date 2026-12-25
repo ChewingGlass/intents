@@ -198,11 +198,11 @@ fn a_minimum_version_age_does_not_wait_for_an_upgrade_of_the_registry() {
     let authority = setup.organization.authority.insecure_clone();
     own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
     own_scope::create(&mut setup.svm, &setup.payer, &authority.pubkey()).unwrap();
-    let now = setup.svm.get_sysvar::<solana_clock::Clock>().slot + 10_000;
-    setup.svm.warp_to_slot(now);
+    let now = crate::version_age::Moment::now(&setup.svm).later(crate::version_age::MINIMUM.version_seconds, 10_000);
+    now.set(&mut setup.svm);
     let minimum = registry::ScopeUpdate::SetMinimumVersionAge(crate::version_age::MINIMUM);
     change_own_scope(&mut setup.svm, &authority, minimum, &[]).unwrap();
-    crate::version_age::redeploy(&mut setup.svm, &registry::ID, now);
+    crate::version_age::redeploy(&mut setup.svm, &registry::ID, now.slot);
 
     let inputs = setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.2.0");
     let documents =

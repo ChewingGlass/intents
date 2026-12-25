@@ -22,7 +22,7 @@ pub const SCOPE_DEFAULTS_VERSION: u8 = 1;
 /// Where the entries start, after the discriminator, the header and the `u32` entry count.
 pub const SCOPE_DEFAULTS_HEADER_LEN: usize = text_offset(8 + core::mem::size_of::<ScopeDefaultsHeader>() + 4);
 pub const SCOPE_DISCRIMINATOR: [u8; 8] = [212, 27, 141, 63, 221, 164, 102, 214];
-pub const SCOPE_VERSION: u8 = 3;
+pub const SCOPE_VERSION: u8 = 4;
 pub const MAX_LIMITS: usize = 4;
 pub const RULE_LEN: usize = 94;
 pub const GUARD_CONFIG_SEED: &[u8] = b"guard";
@@ -157,9 +157,11 @@ pub struct ScopeHeader {
     /// A nonzero address makes the registry enforce that scope instead of this one.
     pub follows: Address,
     pub guards: ScopeGuardsV2,
-    /// The slots that a version or a builder deploy waits after its release before a step uses it.
-    /// Zero is no wait.
-    pub minimum_version_age_slots: PodU64,
+    /// The seconds that a version waits after its release before a step uses it. Zero is no wait.
+    pub minimum_version_age_seconds: PodU64,
+    /// The slots that a builder deploy waits before a step calls the builder, because the program
+    /// data records a deploy only as a slot. Zero is no wait.
+    pub minimum_builder_age_slots: PodU64,
 }
 
 impl ScopeHeader {
@@ -276,8 +278,9 @@ pub const SCOPE_HEADER_LEN: usize = text_offset(8 + core::mem::size_of::<ScopeHe
 pub const SCOPE_ENTRY_LEN: usize = 400;
 
 const _: () = {
-    assert!(SCOPE_HEADER_LEN == 392);
-    assert!(core::mem::offset_of!(ScopeHeader, minimum_version_age_slots) == 372);
+    assert!(SCOPE_HEADER_LEN == 400);
+    assert!(core::mem::offset_of!(ScopeHeader, minimum_version_age_seconds) == 372);
+    assert!(core::mem::offset_of!(ScopeHeader, minimum_builder_age_slots) == 380);
     assert!(core::mem::size_of::<ScopeEntry>() == SCOPE_ENTRY_LEN);
     assert!(core::mem::size_of::<ScopeLimit>() == 68);
 };
@@ -473,6 +476,7 @@ mod tests {
             delay in any::<u16>(),
             enforced in any::<bool>(),
             minimum in any::<u64>(),
+            builder_minimum in any::<u64>(),
         ) {
             let enforcement = if enforced { Enforcement::Enforced } else { Enforcement::Unenforced };
             let header = ScopeHeader {
@@ -484,7 +488,8 @@ mod tests {
                 enforcement: Checked::new(enforcement),
                 follows: Address(authority),
                 guards: ScopeGuardsV2::NONE,
-                minimum_version_age_slots: PodU64::new(minimum),
+                minimum_version_age_seconds: PodU64::new(minimum),
+                minimum_builder_age_slots: PodU64::new(builder_minimum),
                 ..ScopeHeader::zeroed()
             };
             let bytes = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header), &[0; 4]].concat();

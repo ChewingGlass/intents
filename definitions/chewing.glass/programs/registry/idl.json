@@ -3028,6 +3028,26 @@
       }
     },
     {
+      "name": "MinimumAgeArgs",
+      "docs": [
+        "A version waits `version_seconds` after its release, and a builder deploy waits `builder_slots`,",
+        "because the program data records a deploy only as a slot."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "version_seconds",
+            "type": "u64"
+          },
+          {
+            "name": "builder_slots",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
       "name": "NarrowScopeArgs",
       "type": {
         "kind": "struct",
@@ -3076,7 +3096,8 @@
       "name": "OrganizationV1",
       "docs": [
         "An organization, such as `chewing.glass`. Its address is the PDA of `\"org\"` and the SHA-256 of the",
-        "name, so each name has one organization. Documents name it as their `publisher`."
+        "name, so each name has one organization. Documents name it as their `publisher`. Each step's text",
+        "validates the name, so it starts at a multiple of 8 bytes."
       ],
       "serialization": "bytemuck",
       "repr": {
@@ -3099,10 +3120,6 @@
             }
           },
           {
-            "name": "name_len",
-            "type": "u8"
-          },
-          {
             "name": "name",
             "type": {
               "array": [
@@ -3110,6 +3127,10 @@
                 64
               ]
             }
+          },
+          {
+            "name": "name_len",
+            "type": "u8"
           }
         ]
       }
@@ -3736,7 +3757,11 @@
           {
             "name": "SetMinimumVersionAge",
             "fields": [
-              "u64"
+              {
+                "defined": {
+                  "name": "MinimumAgeArgs"
+                }
+              }
             ]
           }
         ]
@@ -3752,8 +3777,12 @@
             "type": "pubkey"
           },
           {
-            "name": "slots",
-            "type": "u64"
+            "name": "minimum",
+            "type": {
+              "defined": {
+                "name": "MinimumAgeArgs"
+              }
+            }
           }
         ]
       }

@@ -9,37 +9,76 @@ use core::num::NonZeroU64;
 use intents_engine::{Chain, Recipe};
 use intents_registry_client::{IndexView, VersionEntry};
 use intents_spec::chain::loader::program_data_slot;
-use intents_spec::registry::scope::{Enforcement, Scope, ScopeOp};
+use intents_spec::registry::scope::{Enforcement, Scope, ScopeHeader, ScopeOp};
 use intents_spec::wire::{DocumentKind, SemverV1};
 use intents_spec::Address;
 
+use crate::programs::{clock_slot, clock_unix_seconds};
 use crate::{PlanError, REGISTRY_PROGRAM};
 
-/// The minimum of a governing scope, in slots, at the slot `now_slot`. A zero minimum admits every
-/// release.
+/// The minimums of a governing scope: a version's age in seconds, and a builder deploy's age in
+/// slots, because the program data records a deploy only as a slot. Zero is no minimum.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MinimumAge {
+    pub version_seconds: u64,
+    pub builder_slots: u64,
+}
+
+impl MinimumAge {
+    pub const NONE: Self = Self { version_seconds: 0, builder_slots: 0 };
+
+    fn of(header: &ScopeHeader) -> Self {
+        Self {
+            version_seconds: header.minimum_version_age_seconds.get(),
+            builder_slots: header.minimum_builder_age_slots.get(),
+        }
+    }
+
+    /// Whether `self` waits longer than `other` for a version or for a deploy.
+    fn exceeds(self, other: Self) -> bool {
+        self.version_seconds > other.version_seconds || self.builder_slots > other.builder_slots
+    }
+}
+
+/// The minimums of a governing scope at the Clock's unix time `now` and slot `now_slot`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct VersionAge {
-    pub minimum_slots: u64,
+    pub minimum: MinimumAge,
+    pub now: u64,
     pub now_slot: u64,
 }
 
 impl VersionAge {
-    pub const NONE: Self = Self { minimum_slots: 0, now_slot: 0 };
+    pub const NONE: Self = Self { minimum: MinimumAge::NONE, now: 0, now_slot: 0 };
+
+    /// `minimum` at the Clock sysvar whose account data is `clock`.
+    pub fn at(minimum: MinimumAge, clock: &[u8]) -> Result<Self, PlanError> {
+        Ok(Self { minimum, now: clock_unix_seconds(clock)?, now_slot: clock_slot(clock)? })
+    }
 
     pub fn is_none(self) -> bool {
-        self.minimum_slots == 0
+        self.minimum == MinimumAge::NONE
     }
 
-    /// The slots until a release at `released_slot` is old enough, or zero when it is.
-    pub fn slots_left(self, released_slot: u64) -> u64 {
-        match self.minimum_slots {
-            0 => 0,
-            minimum => released_slot.saturating_add(minimum).saturating_sub(self.now_slot),
-        }
+    /// The seconds until a version released at `released_at` is old enough, or zero when it is.
+    pub fn seconds_left(self, released_at: u64) -> u64 {
+        wait(self.minimum.version_seconds, released_at, self.now)
     }
 
-    pub fn admits(self, released_slot: u64) -> bool {
-        self.slots_left(released_slot) == 0
+    pub fn admits(self, released_at: u64) -> bool {
+        self.seconds_left(released_at) == 0
+    }
+
+    /// The slots until a builder deployed at `deployed_slot` is old enough, or zero when it is.
+    pub fn builder_slots_left(self, deployed_slot: u64) -> u64 {
+        wait(self.minimum.builder_slots, deployed_slot, self.now_slot)
+    }
+}
+
+fn wait(minimum: u64, released: u64, now: u64) -> u64 {
+    match minimum {
+        0 => 0,
+        minimum => released.saturating_add(minimum).saturating_sub(now),
     }
 }
 
@@ -63,11 +102,11 @@ impl SlotTime {
     }
 }
 
-/// A version that the minimum holds back, and the slots until it is old enough.
+/// A version that the minimum holds back, and the seconds until it is old enough.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HeldBack {
     pub version: SemverV1,
-    pub slots_left: u64,
+    pub seconds_left: u64,
 }
 
 /// The version that a range resolves to, and the newest version of the range when it is too young.
@@ -95,8 +134,8 @@ pub fn resolve_caret(index: &IndexView<'_>, lowest: SemverV1, age: VersionAge) -
         .collect();
     let newest = in_range.last().ok_or(Unresolved::NoVersion)?;
     let held_back =
-        |entry: &VersionEntry| HeldBack { version: entry.version, slots_left: age.slots_left(entry.released_slot) };
-    let resolved = in_range.iter().rev().find(|entry| age.admits(entry.released_slot));
+        |entry: &VersionEntry| HeldBack { version: entry.version, seconds_left: age.seconds_left(entry.released_at) };
+    let resolved = in_range.iter().rev().find(|entry| age.admits(entry.released_at));
 
     match resolved {
         Some(entry) => Ok(Resolved { entry: *entry, held_back: (entry != newest).then(|| held_back(newest)) }),
@@ -104,10 +143,10 @@ pub fn resolve_caret(index: &IndexView<'_>, lowest: SemverV1, age: VersionAge) -
     }
 }
 
-/// What reading a governing scope needs: more accounts, or the minimum.
+/// What reading a governing scope needs: more accounts, or the minimums.
 pub enum ScopeRead {
     Fetch(Vec<Address>),
-    Minimum(u64),
+    Minimum(MinimumAge),
 }
 
 /// The minimum of the scope that governs `principal` in `execute`: its own scope's, or the followed
@@ -116,9 +155,9 @@ pub fn governing_minimum<C: Chain>(chain: &C, principal: &Address) -> Result<Sco
     let own_address =
         intents_registry_client::own_scope_address(principal).map_err(|_| PlanError::NoRegistryAddress)?;
     let Some(own) = scope(chain, &own_address)? else { return Ok(ScopeRead::Fetch(vec![own_address])) };
-    let Some(own) = own else { return Ok(ScopeRead::Minimum(0)) };
+    let Some(own) = own else { return Ok(ScopeRead::Minimum(MinimumAge::NONE)) };
     if own.header.enforcement()? == Enforcement::Unenforced {
-        return Ok(ScopeRead::Minimum(0));
+        return Ok(ScopeRead::Minimum(MinimumAge::NONE));
     }
 
     let governing = match own.header.follows() {
@@ -129,7 +168,7 @@ pub fn governing_minimum<C: Chain>(chain: &C, principal: &Address) -> Result<Sco
         },
     };
 
-    Ok(ScopeRead::Minimum(governing.header.minimum_version_age_slots.get()))
+    Ok(ScopeRead::Minimum(MinimumAge::of(governing.header)))
 }
 
 /// Whether the scope that governs `principal` limits an input to the principal's label book, so that
@@ -184,7 +223,7 @@ pub(crate) fn check_step<C: Chain>(
 
     let implementation = index(&indexes.implementation)?;
     let entry = implementation.entry(&implementation_id.version).ok_or(PlanError::Unresolved)?;
-    too_new(DocumentKind::Implementation, entry.version, age.slots_left(entry.released_slot))?;
+    too_new(DocumentKind::Implementation, entry.version, age.seconds_left(entry.released_at))?;
 
     let named = recipe.interface().id().version;
     let lowest = recipe.implementation().implements().version;
@@ -192,23 +231,23 @@ pub(crate) fn check_step<C: Chain>(
         Ok(resolved) if resolved.entry.version == named => Ok(()),
         Ok(resolved) => Err(PlanError::InterfaceVersion { named, resolved: resolved.entry.version }),
         Err(Unresolved::NoVersion) => Err(PlanError::InterfaceVersion { named, resolved: SemverV1::default() }),
-        Err(Unresolved::TooNew(held)) => too_new(DocumentKind::Interface, held.version, held.slots_left),
+        Err(Unresolved::TooNew(held)) => too_new(DocumentKind::Interface, held.version, held.seconds_left),
     }?;
 
     let Some(data) = indexes.builder_data else { return Ok(()) };
     let account = chain.account(&data).ok_or(PlanError::Unresolved)?;
     let deployed = program_data_slot(account.data).ok_or(PlanError::BuilderDeployment(data))?;
 
-    match age.slots_left(deployed) {
+    match age.builder_slots_left(deployed) {
         0 => Ok(()),
         slots_left => Err(PlanError::BuilderTooNew { program_data: data, slots_left }),
     }
 }
 
-fn too_new(kind: DocumentKind, version: SemverV1, slots_left: u64) -> Result<(), PlanError> {
-    match slots_left {
+fn too_new(kind: DocumentKind, version: SemverV1, seconds_left: u64) -> Result<(), PlanError> {
+    match seconds_left {
         0 => Ok(()),
-        slots_left => Err(PlanError::VersionTooNew { kind, version, slots_left }),
+        seconds_left => Err(PlanError::VersionTooNew { kind, version, seconds_left }),
     }
 }
 
@@ -217,7 +256,7 @@ fn too_new(kind: DocumentKind, version: SemverV1, slots_left: u64) -> Result<(),
 /// only. `chain` holds the accounts of [`governing_minimum`].
 pub(crate) fn check_principal<C: Chain>(chain: &C, principal: &Address, declared: VersionAge) -> Result<(), PlanError> {
     match governing_minimum(chain, principal)? {
-        ScopeRead::Minimum(minimum) if minimum > declared.minimum_slots => {
+        ScopeRead::Minimum(minimum) if minimum.exceeds(declared.minimum) => {
             Err(PlanError::MinimumNotDeclared(*principal))
         }
         ScopeRead::Minimum(_) => Ok(()),
@@ -231,8 +270,8 @@ mod tests {
     use intents_registry_client::INDEX_DISCRIMINATOR;
     use intents_spec::wire::PodU16;
 
-    /// One case of `fixtures/registry/version_resolution.rs`: an index, the minimum and the slot, and
-    /// the version that `^1.0.0` resolves to. The registry's index tests read the same file.
+    /// One case of `fixtures/registry/version_resolution.rs`: an index, the minimum and the unix time,
+    /// and the version that `^1.0.0` resolves to. The registry's index tests read the same file.
     struct Case {
         versions: &'static [(u16, u16, u16, u64, bool)],
         head: Option<(u16, u16, u16)>,
@@ -287,8 +326,7 @@ mod tests {
         for case in CASES {
             let bytes = index_bytes(case);
             let index = IndexView::parse(&bytes).unwrap();
-            let age =
-                case.age.map_or(VersionAge::NONE, |(minimum_slots, now_slot)| VersionAge { minimum_slots, now_slot });
+            let age = case.age.map_or(VersionAge::NONE, |(version_seconds, now)| seconds_age(version_seconds, now));
             let resolved = resolve_caret(&index, semver((1, 0, 0)), age);
 
             match (&case.expected, resolved) {
@@ -309,9 +347,9 @@ mod tests {
         };
         let bytes = index_bytes(&case);
         let index = IndexView::parse(&bytes).unwrap();
-        let resolved = resolve_caret(&index, semver((1, 0, 0)), VersionAge { minimum_slots: 50, now_slot: 100 });
+        let resolved = resolve_caret(&index, semver((1, 0, 0)), seconds_age(50, 100));
 
-        assert_eq!(resolved.unwrap().held_back, Some(HeldBack { version: semver((1, 1, 0)), slots_left: 10 }));
+        assert_eq!(resolved.unwrap().held_back, Some(HeldBack { version: semver((1, 1, 0)), seconds_left: 10 }));
     }
 
     #[test]
@@ -323,12 +361,26 @@ mod tests {
         assert_eq!(SlotTime::measured(3000, 0), None);
     }
 
+    fn seconds_age(version_seconds: u64, now: u64) -> VersionAge {
+        VersionAge { minimum: MinimumAge { version_seconds, builder_slots: 0 }, now, now_slot: 0 }
+    }
+
     #[test]
     fn a_release_is_old_enough_once_the_minimum_passed() {
-        let age = VersionAge { minimum_slots: 50, now_slot: 100 };
+        let age = VersionAge { minimum: MinimumAge { version_seconds: 50, builder_slots: 20 }, now: 100, now_slot: 30 };
 
-        assert!(age.admits(50) && !age.admits(51) && age.slots_left(51) == 1);
-        assert!(VersionAge::NONE.admits(u64::MAX) && !VersionAge { minimum_slots: 1, now_slot: 0 }.admits(0));
-        assert_eq!(VersionAge { minimum_slots: u64::MAX, now_slot: 5 }.slots_left(u64::MAX), u64::MAX - 5);
+        assert!(age.admits(50) && !age.admits(51) && age.seconds_left(51) == 1);
+        assert!(age.builder_slots_left(10) == 0 && age.builder_slots_left(11) == 1);
+        assert!(VersionAge::NONE.admits(u64::MAX) && !seconds_age(1, 0).admits(0));
+        assert_eq!(seconds_age(u64::MAX, 5).seconds_left(u64::MAX), u64::MAX - 5);
+    }
+
+    #[test]
+    fn a_longer_wait_for_either_release_exceeds_a_minimum() {
+        let declared = MinimumAge { version_seconds: 60, builder_slots: 150 };
+
+        assert!(MinimumAge { version_seconds: 61, ..declared }.exceeds(declared));
+        assert!(MinimumAge { builder_slots: 151, ..declared }.exceeds(declared));
+        assert!(!declared.exceeds(declared) && !MinimumAge::NONE.exceeds(declared));
     }
 }

@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 
 use super::VersionArgs;
 use crate::error::RegistryError;
-use crate::state::index::{release_up_to, Index, IndexAccount};
+use crate::state::index::{release_up_to, unix_time, Index, IndexAccount};
 use crate::state::organization::OrganizationV1;
 use crate::state::wire::{PodBool, PodU64};
 
@@ -61,7 +61,7 @@ pub fn update_index(ctx: &mut Context<UpdateIndex>, update: IndexUpdate) -> Resu
 
     match update {
         IndexUpdate::SetHead(args) => {
-            release_up_to(index, &args.semver(), Clock::get()?.slot)?;
+            release_up_to(index, &args.semver(), unix_time(&Clock::get()?)?)?;
             index.has_head = PodBool::from(true);
             index.head = args.semver();
         }

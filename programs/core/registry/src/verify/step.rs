@@ -75,7 +75,7 @@ impl<'a> LoadedStep<'a> {
         payers: Payers<'d>,
         runs: Runs,
         unmeasured: ChainedMask,
-        cutoff: ReleaseCutoff,
+        cutoff: &ReleaseCutoff,
     ) -> Result<ApprovedRecipe<'d>> {
         match (runs, self.versions.runs()?) {
             (Runs::Execute, Runs::Execute) | (Runs::Direct, Runs::Direct) => Ok(()),

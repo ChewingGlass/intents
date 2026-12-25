@@ -10,7 +10,7 @@ use super::VersionArgs;
 use crate::document::{Document, Unfitted, View};
 use crate::error::RegistryError;
 use crate::state::buffer::BufferAccount;
-use crate::state::index::{self, Index, IndexAccount, InterfaceIndex, VersionEntryV1, VersionIndexV1};
+use crate::state::index::{self, unix_time, Index, IndexAccount, InterfaceIndex, VersionEntryV1, VersionIndexV1};
 use crate::state::organization::OrganizationV1;
 use crate::state::tail::create_with_tail;
 use crate::state::version::{version_id, CircuitV1, ImplementationV1, InterfaceV1, InterfaceVersion};
@@ -166,7 +166,8 @@ pub fn publish(ctx: &mut Context<Publish>, args: PublishArgs) -> Result<()> {
         None => Some(accounts.create_index(&target)?),
     };
 
-    let publish_slot = PodU64::from(Clock::get()?.slot);
+    let clock = Clock::get()?;
+    let publish_slot = PodU64::from(clock.slot);
     accounts.create_version(&target, publish_slot, bytes, &checked)?;
 
     let approval = match checked {
@@ -180,7 +181,7 @@ pub fn publish(ctx: &mut Context<Publish>, args: PublishArgs) -> Result<()> {
         approved: PodBool::from(approval.approved),
         removed: PodBool::from(false),
         tier: approval.tier,
-        released_slot: publish_slot,
+        released_at: PodU64::from(unix_time(&clock)?),
     };
 
     let Publish { index, payer, .. } = &mut ctx.accounts;

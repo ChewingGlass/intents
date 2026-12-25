@@ -735,13 +735,14 @@
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
-        "slots": "data.args.change.slots"
+        "seconds": "data.args.change.minimum.version_seconds",
+        "builderSlots": "data.args.change.minimum.builder_slots"
       },
       "data": {
         "args.change": "SetScopeMinimumVersionAge"
       },
       "implements": "chewing.glass/scope.setMinimumVersionAge@^1",
-      "message": "set minimum version age of scope {inputs.scope} to {inputs.slots} slots as {inputs.authority}, in place of {outputs.previous} slots; under a loosening delay, a shorter age replaces any waiting change and needs a second signature after the delay",
+      "message": "set minimum age of scope {inputs.scope} for a version to {inputs.seconds} seconds and a builder deploy to {inputs.builderSlots} slots as {inputs.authority}, in place of {outputs.previous}; under a loosening delay, a shorter age replaces any waiting change and needs a second signature after the delay",
       "postConditions": [
         {
           "invokesOnly": [

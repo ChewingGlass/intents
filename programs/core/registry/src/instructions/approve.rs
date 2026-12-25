@@ -5,7 +5,7 @@ use anchor_lang::prelude::*;
 
 use super::VersionArgs;
 use crate::error::RegistryError;
-use crate::state::index::{self, ImplementationIndex, Index, InterfaceIndex};
+use crate::state::index::{self, unix_time, ImplementationIndex, Index, InterfaceIndex};
 use crate::state::organization::OrganizationV1;
 use crate::state::wire::{PodBool, PodU64};
 
@@ -39,7 +39,7 @@ pub fn approve(ctx: &mut Context<Approve>, args: VersionArgs) -> Result<()> {
     let entry = index::live_entry_mut(implementation_index, &args.semver())?;
     require!(!entry.approved.get(), RegistryError::AlreadyApproved);
     entry.approved = PodBool::from(true);
-    entry.released_slot = PodU64::from(Clock::get()?.slot);
+    entry.released_at = PodU64::from(unix_time(&Clock::get()?)?);
 
     Ok(())
 }

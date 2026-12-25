@@ -15,6 +15,7 @@ use intents_builder::Build;
 
 use crate::builder;
 use crate::builder::refusal::finish;
+use crate::instructions::update_scope::MinimumAgeArgs;
 
 /// The account of every change: the key that the registry checks.
 #[derive(Accounts)]
@@ -137,7 +138,7 @@ pub struct ScopeAgeChangeV1 {
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct ScopeVersionAgeChangeV1 {
     pub scope: Address,
-    pub slots: u64,
+    pub minimum: MinimumAgeArgs,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]

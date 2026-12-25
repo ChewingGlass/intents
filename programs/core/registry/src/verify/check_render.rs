@@ -126,7 +126,7 @@ impl RenderedBundle<'_> {
         let loaded = LoadedStep::load(&passed, &core)?;
         let payers = self.lookup.payers();
         let unmeasured = ChainedMask::of(step)?;
-        let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, unmeasured, self.cutoff)?;
+        let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, unmeasured, &self.cutoff)?;
         let resolved = approved.resolve(&PassedAccounts::borrow(loaded.chain)?)?;
         let recipe = resolved.recipe();
         StepBuild::of(recipe)?;
@@ -141,7 +141,7 @@ impl RenderedBundle<'_> {
         landed.add(read_outputs.map(increase).collect::<Result<_>>()?);
 
         let nested = &loaded.accounts.nested;
-        nested::check(recipe, step.outputs, nested, NestedRules::Rendered(self.scope, book), self.cutoff)?;
+        nested::check(recipe, step.outputs, nested, NestedRules::Rendered(self.scope, book), &self.cutoff)?;
 
         let part = StepPart {
             resolved: &resolved,

@@ -61,7 +61,7 @@ pub struct BuildSource<'s, 'a> {
     pub step: &'s StepCore<'s>,
     pub supplied: &'s [u8],
     pub program_data: &'a [AccountView],
-    pub cutoff: ReleaseCutoff,
+    pub cutoff: &'s ReleaseCutoff,
 }
 
 /// The built instructions, and the program that built them. The registry builds a static recipe.

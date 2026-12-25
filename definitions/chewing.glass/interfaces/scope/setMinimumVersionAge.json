@@ -22,7 +22,11 @@
       "type": "address"
     },
     {
-      "name": "slots",
+      "name": "seconds",
+      "type": "u64"
+    },
+    {
+      "name": "builderSlots",
       "type": "u64"
     }
   ],
@@ -32,7 +36,7 @@
       "type": "string"
     }
   ],
-  "display": "Set the minimum version age of scope {inputs.scope} to {inputs.slots} slots",
+  "display": "Set the minimum age of scope {inputs.scope} to {inputs.seconds} seconds for a version and {inputs.builderSlots} slots for a builder deploy",
   "keywords": [
     "release age",
     "cooldown"
@@ -48,9 +52,10 @@
     {
       "inputs": {
         "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
-        "slots": "216000"
+        "seconds": "86400",
+        "builderSlots": "216000"
       },
-      "sentence": "Set the minimum version age of scope 9WzD…AWWM to 216000 slots"
+      "sentence": "Set the minimum age of scope 9WzD…AWWM to 86400 seconds for a version and 216000 slots for a builder deploy"
     }
   ]
 }

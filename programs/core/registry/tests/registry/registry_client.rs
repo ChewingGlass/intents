@@ -160,7 +160,13 @@ fn builds_the_instructions_that_anchor_builds() {
             registry::ScopeUpdate::AddGuard(registry::ScopeGuardArgs { program, config }),
         ),
         (registry_client::ScopeUpdate::SetAuthority(spec_address(&payer)), registry::ScopeUpdate::SetAuthority(payer)),
-        (registry_client::ScopeUpdate::SetMinimumVersionAge(500), registry::ScopeUpdate::SetMinimumVersionAge(500)),
+        (
+            registry_client::ScopeUpdate::SetMinimumVersionAge { version_seconds: 500, builder_slots: 7 },
+            registry::ScopeUpdate::SetMinimumVersionAge(registry::MinimumAgeArgs {
+                version_seconds: 500,
+                builder_slots: 7,
+            }),
+        ),
     ];
     for (update, anchor_update) in updates {
         let built = registry_client::update_scope(&scope, &spec_address(&authority), update).unwrap();
@@ -208,7 +214,8 @@ fn reads_the_accounts_that_the_registry_writes() {
     let version = SemverV1 { major: PodU16::new(1), minor: PodU16::new(0), patch: PodU16::new(3) };
     let entry = IndexView::parse(&implementation).unwrap().entry(&version).unwrap();
     assert!(entry.approved && !entry.removed);
-    assert!(entry.released_slot >= entry.publish_slot);
+    let clock = svm.get_sysvar::<solana_clock::Clock>();
+    assert_eq!(entry.released_at, u64::try_from(clock.unix_timestamp).unwrap());
 
     let version_account = read(&accounts.implementation_version);
     assert_eq!(version_account.get(..8), Some(&registry_client::IMPLEMENTATION_DISCRIMINATOR[..]));

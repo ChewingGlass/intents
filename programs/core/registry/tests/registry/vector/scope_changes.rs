@@ -268,12 +268,14 @@ fn set_minimum_version_age_names_the_minimum_that_it_replaces() {
     let mut changes = ScopeChanges::new(scope_definitions!("setMinimumVersionAge")).unwrap();
     let scope = changes.payer_scope(vec![]).unwrap();
     let vault = changes.vault();
-    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","slots":"216000"}}"#);
+    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","seconds":"86400","builderSlots":"216000"}}"#);
     let text = changes.run("setMinimumVersionAge", &inputs).unwrap();
 
-    assert!(text.contains("to 216000 slots") && text.contains("in place of 0 slots"), "{text}");
+    assert!(text.contains("to 86400 seconds and a builder deploy to 216000 slots"), "{text}");
+    assert!(text.contains(r#"in place of "0 seconds and 0 builder slots""#), "{text}");
     assert!(text.contains("a shorter age replaces any waiting change and needs a second signature"), "{text}");
-    assert_eq!(changes.stored(&scope).unwrap().header.minimum_version_age_slots.get(), 216_000);
+    let header = changes.stored(&scope).unwrap().header;
+    assert_eq!([header.minimum_version_age_seconds.get(), header.minimum_builder_age_slots.get()], [86_400, 216_000]);
 }
 
 #[test]

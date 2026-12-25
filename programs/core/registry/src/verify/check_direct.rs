@@ -150,7 +150,7 @@ impl DirectOp<'_> {
         let passed = step_accounts(self.passed, self.step.accounts)?;
         let loaded = LoadedStep::load(&passed, self.step)?;
         let payers = PayerAddresses { fee: self.authority, rent: self.rent_payer };
-        let approved = loaded.recipe(self.step, payers.borrow(), Runs::Direct, ChainedMask::NONE, self.cutoff)?;
+        let approved = loaded.recipe(self.step, payers.borrow(), Runs::Direct, ChainedMask::NONE, &self.cutoff)?;
         let chain = PassedAccounts::borrow(loaded.chain)?;
         let resolved = approved.resolve(&chain)?;
 
@@ -161,7 +161,7 @@ impl DirectOp<'_> {
         scope::check(self.scope, resolved.recipe(), ChainedMask::NONE, &book)?;
 
         let program_data = loaded.accounts.program_data;
-        let source = BuildSource { chain: &chain, step: self.step, supplied: &[], program_data, cutoff: self.cutoff };
+        let source = BuildSource { chain: &chain, step: self.step, supplied: &[], program_data, cutoff: &self.cutoff };
         let built = self.build(&source, &resolved)?;
         self.check_built(&resolved, &built, supplied)?;
         drop(chain);
@@ -172,7 +172,7 @@ impl DirectOp<'_> {
             self.step.outputs,
             nested,
             NestedRules::Rendered(self.scope, book),
-            self.cutoff,
+            &self.cutoff,
         )?;
 
         let part = StepPart {
