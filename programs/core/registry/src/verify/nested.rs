@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::{Payers, Recipe, StoredCall};
-use intents_render::{intent_outputs, nested_intent_text, Name, NestedIntent};
+use intents_render::{intent_outputs, Name, Values};
 use intents_spec::invocation::nested_call::{NestedCalls, StoredExecute, NESTED_DOCUMENT_ACCOUNTS};
 use intents_spec::{Address as SpecAddress, Runs};
 
@@ -22,7 +22,7 @@ use crate::state::scope::ScopeAccount;
 use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
-use crate::verify::registry::StepVersions;
+use crate::verify::registry::{ApprovedRecipe, StepVersions};
 use crate::verify::scope::LabelBook;
 use crate::verify::text::{not_rendered, publisher};
 use crate::verify::{refused, scope};
@@ -67,6 +67,15 @@ pub struct NestedCall<'a> {
     versions: StepVersions<'a>,
 }
 
+/// The payer of a nested intent, which is not known until the intent runs.
+const NOBODY: SpecAddress = SpecAddress([0; 32]);
+
+/// A nested call that passed [`check`], with the recipe that its text renders from.
+pub struct CheckedCall<'c> {
+    outputs: &'c [u8],
+    approved: ApprovedRecipe<'c>,
+}
+
 impl<'a> NestedCall<'a> {
     fn load(data: &'a [u8], documents: &'a [AccountView; NESTED_DOCUMENT_ACCOUNTS]) -> Result<Self> {
         let stored = StoredExecute::parse(data).map_err(|_| RegistryError::WrongNestedIntent)?;
@@ -77,10 +86,9 @@ impl<'a> NestedCall<'a> {
     /// Fails unless the documents are approved under `cutoff` and the intent is one that `execute`
     /// can run with no supplied instructions.
     #[inline(never)]
-    fn check(&self, rules: NestedRules<'_>, cutoff: &ReleaseCutoff) -> Result<()> {
-        let nobody = SpecAddress::default();
+    fn check(&self, rules: NestedRules<'_>, cutoff: &ReleaseCutoff) -> Result<CheckedCall<'_>> {
         let step = self.stored.step();
-        let payers = Payers { fee: &nobody, rent: &nobody };
+        let payers = Payers { fee: &NOBODY, rent: &NOBODY };
         let approved = self.versions.recipe(step.intent, payers, step.builder_stated, ChainedMask::NONE, cutoff)?;
         let recipe = approved.recipe();
 
@@ -92,37 +100,36 @@ impl<'a> NestedCall<'a> {
         match rules {
             NestedRules::Executed => Ok(()),
             NestedRules::Rendered(scope, book) => scope::check(scope, recipe, ChainedMask::NONE, &book),
-        }
-    }
+        }?;
 
+        Ok(CheckedCall { outputs: step.outputs, approved })
+    }
+}
+
+impl CheckedCall<'_> {
     /// The nested text, with the outer message's `names`. `text_accounts` hold the accounts that
     /// only the text reads, such as the publisher's organization.
     #[inline(never)]
     fn text(&self, names: &[Name], text_accounts: &[AccountView]) -> Result<String> {
-        let step = self.stored.step();
-        let nested = NestedIntent {
-            interface: self.versions.interface.as_slice(),
-            implementation: self.versions.implementation.as_slice(),
-            intent: step.intent,
-            outputs: step.outputs,
-        };
-        let implementation = intents_spec::Implementation::parse_published(nested.implementation).map_err(refused)?;
-        let publishers = [publisher(text_accounts, implementation)?];
+        let recipe = self.approved.recipe();
+        let publishers = [publisher(text_accounts, *recipe.implementation())?];
+        let chain = PassedAccounts::borrow(text_accounts)?;
+        let values = Values { outputs: self.outputs, names, ..Values::new(recipe, &chain) };
 
-        nested_intent_text(&nested, &PassedAccounts::borrow(text_accounts)?, names, &publishers).map_err(not_rendered)
+        Ok(values.nested_part(&publishers).map_err(not_rendered)?.nested_text())
     }
 }
 
 /// Fails unless `nested` holds the calls that the recipe names. The recipe names one call by its
 /// stated intent, or each call by its hash in the intent outputs. The calls keep the order of the
 /// hashes. Only `execute` runs with a hash that no call has. `cutoff` is the outer step's.
-pub fn check(
+pub fn check<'c>(
     recipe: &Recipe<'_>,
     outputs: &[u8],
-    nested: &[NestedCall<'_>],
+    nested: &'c [NestedCall<'_>],
     rules: NestedRules<'_>,
     cutoff: &ReleaseCutoff,
-) -> Result<()> {
+) -> Result<Vec<CheckedCall<'c>>> {
     let stated = recipe.stated_intent().map_err(refused)?;
     let hashes = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;
 
@@ -145,11 +152,11 @@ pub fn check(
     let may_skip = stated.is_none() && matches!(rules, NestedRules::Executed);
     require!(may_skip || hashes.is_empty() || hashes.len() == nested.len(), RegistryError::UncheckedOutput);
 
-    nested.iter().try_for_each(|call| call.check(rules, cutoff))
+    nested.iter().map(|call| call.check(rules, cutoff)).collect()
 }
 
 /// The nested texts of `nested`, joined, or `None` for a step with no nested call.
-pub fn text(nested: &[NestedCall<'_>], names: &[Name], text_accounts: &[AccountView]) -> Result<Option<String>> {
+pub fn text(nested: &[CheckedCall<'_>], names: &[Name], text_accounts: &[AccountView]) -> Result<Option<String>> {
     let texts = nested.iter().map(|call| call.text(names, text_accounts)).collect::<Result<Vec<_>>>()?;
 
     Ok((!texts.is_empty()).then(|| texts.join("\n")))

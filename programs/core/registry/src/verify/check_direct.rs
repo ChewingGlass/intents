@@ -166,7 +166,7 @@ impl DirectOp<'_> {
         drop(chain);
 
         let nested = &loaded.accounts.nested;
-        nested::check(
+        let nested = nested::check(
             resolved.recipe(),
             self.step.outputs,
             nested,
@@ -176,7 +176,7 @@ impl DirectOp<'_> {
 
         let part = StepPart {
             resolved: &resolved,
-            nested,
+            nested: &nested,
             outputs: self.step.outputs,
             chained: &[],
             labels: self.labels,

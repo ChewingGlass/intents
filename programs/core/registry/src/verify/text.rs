@@ -23,14 +23,14 @@ use crate::state::labels::{self, LabelsAccount};
 use crate::state::organization::OrganizationV1;
 use crate::state::{spec_address, MaybeCreated};
 use crate::verify::chain::PassedAccounts;
-use crate::verify::nested::{self, NestedCall};
+use crate::verify::nested::{self, CheckedCall};
 use crate::verify::registry::ResolvedRecipe;
 
 /// What one step's part renders from. The principal's book labels the step's message and its nested
 /// text, as the planner renders them.
 pub(super) struct StepPart<'s, 'a> {
     pub resolved: &'s ResolvedRecipe<'a>,
-    pub nested: &'s [NestedCall<'a>],
+    pub nested: &'s [CheckedCall<'s>],
     pub outputs: &'s [u8],
     pub chained: &'s [ChainedText<'s>],
     pub labels: Option<&'s LabelHints<'s>>,

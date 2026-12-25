@@ -140,11 +140,12 @@ impl RenderedBundle<'_> {
         landed.add(read_outputs.map(increase).collect::<Result<_>>()?);
 
         let nested = &loaded.accounts.nested;
-        nested::check(recipe, step.outputs, nested, NestedRules::Rendered(self.scope, book), &self.cutoff)?;
+        let nested =
+            nested::check(recipe, step.outputs, nested, NestedRules::Rendered(self.scope, book), &self.cutoff)?;
 
         let part = StepPart {
             resolved: &resolved,
-            nested,
+            nested: &nested,
             outputs: step.outputs,
             chained: &chained_inputs.texts(),
             labels: self.labels,
