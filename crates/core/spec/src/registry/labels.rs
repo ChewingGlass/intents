@@ -12,7 +12,7 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::wire::pod::PodU32;
 use crate::wire::region::{length_prefixed, Region};
-use crate::wire::{Index, LabelKinds};
+use crate::wire::{text_offset, Index, LabelKinds, Reserved};
 use crate::{Address, SpecError};
 
 pub const LABELS_SEED: &[u8] = b"labels";
@@ -50,32 +50,35 @@ pub struct LabelsHeaderV1 {
     pub owner: Address,
     pub name_hash: [u8; 32],
     pub kind_count: u8,
+    pub reserved: Reserved<3>,
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct KindV1 {
-    pub len: u8,
+    #[text]
     pub text: [u8; MAX_KIND_LEN],
+    pub len: u8,
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct LabelV1 {
     pub address: Address,
+    #[text]
+    pub label: [u8; MAX_LABEL_LEN],
     pub kind: Index<LabelKinds>,
     pub label_len: u8,
-    pub label: [u8; MAX_LABEL_LEN],
 }
 
 /// The discriminator, the fixed part, and the `u32` length of the kinds and entries, as in an Anchor `Slab`.
-pub const HEADER_LEN: usize = 8 + core::mem::size_of::<LabelsHeaderV1>() + core::mem::size_of::<PodU32>();
+pub const HEADER_LEN: usize = text_offset(8 + core::mem::size_of::<LabelsHeaderV1>() + core::mem::size_of::<PodU32>());
 pub const KIND_LEN: usize = core::mem::size_of::<KindV1>();
 pub const ENTRY_LEN: usize = core::mem::size_of::<LabelV1>();
 
 const _: () = {
-    assert!(core::mem::size_of::<LabelsHeaderV1>() == 97);
-    assert!(HEADER_LEN == 109);
+    assert!(core::mem::size_of::<LabelsHeaderV1>() == 100);
+    assert!(HEADER_LEN == 112);
     assert!(KIND_LEN == 32);
     assert!(ENTRY_LEN == 64);
 };
@@ -135,6 +138,10 @@ impl<'a> Labels<'a> {
 
     /// `tail` holds the kinds, then the entries.
     pub fn new(header: &'a LabelsHeaderV1, tail: &'a [u8]) -> Result<Self, SpecError> {
+        if header.reserved != Reserved::ZERO {
+            return Err(SpecError::NotCanonical);
+        }
+
         let kinds_len = KIND_LEN.checked_mul(usize::from(header.kind_count)).ok_or(SpecError::OutOfBounds)?;
         let (kinds, entries) = tail.split_at_checked(kinds_len).ok_or(SpecError::LengthMismatch)?;
 
@@ -283,7 +290,7 @@ mod tests {
 
     #[test]
     fn layout_is_pinned() {
-        assert_eq!(core::mem::size_of::<LabelsHeaderV1>(), 97);
+        assert_eq!(core::mem::size_of::<LabelsHeaderV1>(), 100);
         assert_eq!(KIND_LEN, 32);
         assert_eq!(ENTRY_LEN, 64);
     }

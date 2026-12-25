@@ -9,7 +9,7 @@ import { programAddress } from "@/devnet/verifier";
 
 export const REGISTRY = DEVNET_VECTOR_PROGRAMS.registry;
 const LABELS_V1 = [87, 209, 80, 56, 189, 153, 126, 248];
-const HEADER_BYTES = 109;
+const HEADER_BYTES = 112;
 const KIND_BYTES = 32;
 const ENTRY_BYTES = 64;
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -26,11 +26,12 @@ export function parseLabels(bytes: Uint8Array, owner: string, nameHash: Uint8Arr
     !LABELS_V1.every((byte, index) => byte === bytes[index]) ||
     base58(bytes.subarray(8, 40)) !== owner ||
     base58(bytes.subarray(40, 72)) !== owner ||
-    !nameHash.every((byte, index) => byte === bytes[72 + index])
+    !nameHash.every((byte, index) => byte === bytes[72 + index]) ||
+    bytes.subarray(105, 108).some((byte) => byte !== 0)
   )
     return malformed();
 
-  const tailBytes = dataView(bytes).getUint32(105, true);
+  const tailBytes = dataView(bytes).getUint32(108, true);
   const entries = HEADER_BYTES + kinds * KIND_BYTES;
   const count = (bytes.length - entries) / ENTRY_BYTES;
   if (bytes.length !== HEADER_BYTES + tailBytes || !Number.isInteger(count) || count < 0)
@@ -38,21 +39,21 @@ export function parseLabels(bytes: Uint8Array, owner: string, nameHash: Uint8Arr
 
   const kindNames = Array.from({ length: kinds }, (_, index) => {
     const start = HEADER_BYTES + index * KIND_BYTES;
-    const length = bytes[start];
+    const length = bytes[start + KIND_BYTES - 1];
     if (length === undefined || length === 0 || length >= KIND_BYTES) return malformed();
 
-    const kind = decoder.decode(bytes.subarray(start + 1, start + 1 + length));
+    const kind = decoder.decode(bytes.subarray(start, start + length));
     return /^[a-z0-9.]+$/.test(kind) ? kind : malformed();
   });
 
   return Array.from({ length: count }, (_, index) => {
     const start = entries + index * ENTRY_BYTES;
-    const kind = kindNames[bytes[start + 32] ?? -1];
-    const length = bytes[start + 33];
+    const kind = kindNames[bytes[start + 62] ?? -1];
+    const length = bytes[start + 63];
     if (kind === undefined || length === undefined || length === 0 || length > 30)
       return malformed();
 
-    const label = decoder.decode(bytes.subarray(start + 34, start + 34 + length));
+    const label = decoder.decode(bytes.subarray(start + 32, start + 32 + length));
     if (label.trim() !== label || !/^[ -~]+$/.test(label) || /[|{}]/.test(label))
       return malformed();
 

@@ -2421,7 +2421,14 @@ refuses until the config exists.
 | `VersionIndexV1` | `"index"`, kind, organization, name hash | Authorities, head, versions, and approved implementations |
 | `InterfaceV1`, `ImplementationV1` | Kind seed, organization, name hash, version | Publish slot and the document |
 | `BufferV1` | `"buffer"`, writer, a `u32` | A document while it uploads |
-| `LabelsV1` | `"labels"`, owner, SHA-256 of the name | The kinds, then the entries `LabelV1 { address, kind: u8, label_len, label: [u8; 30] }` (4.5) |
+| `LabelsV1` | `"labels"`, owner, SHA-256 of the name | The kinds `KindV1 { text: [u8; 31], len }`, then the entries `LabelV1 { address, label: [u8; 30], kind: u8, label_len }` (4.5) |
+
+A stored text that a program validates, such as an organization name, a scope rule, a label or a
+kind, starts at a data offset that is a multiple of 8. `core::str::from_utf8` reads 16 bytes in one
+step only from such an address, and the runtime places account data at one. So the labels header
+holds 3 reserved bytes, the scope defaults header 7, and the organization name comes before its
+length. A field marked `#[text]` in a `#[derive(Entry)]` struct, and a table start that
+`text_offset` computes, fail the build when they leave a multiple of 8.
 
 ```rust
 #[repr(C)] pub struct VersionEntryV1 { pub version: SemverV1, pub publish_slot: PodU64, pub approved: PodBool, pub removed: PodBool, pub tier: u8, pub released_slot: PodU64 }

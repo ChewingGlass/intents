@@ -20,7 +20,7 @@ pub const SCOPE_DEFAULTS_SEED: &[u8] = b"scope defaults";
 pub const SCOPE_DEFAULTS_DISCRIMINATOR: [u8; 8] = [188, 13, 147, 34, 65, 207, 102, 206];
 pub const SCOPE_DEFAULTS_VERSION: u8 = 1;
 /// Where the entries start, after the discriminator, the header and the `u32` entry count.
-pub const SCOPE_DEFAULTS_HEADER_LEN: usize = 8 + core::mem::size_of::<ScopeDefaultsHeader>() + 4;
+pub const SCOPE_DEFAULTS_HEADER_LEN: usize = text_offset(8 + core::mem::size_of::<ScopeDefaultsHeader>() + 4);
 pub const SCOPE_DISCRIMINATOR: [u8; 8] = [212, 27, 141, 63, 221, 164, 102, 214];
 pub const SCOPE_VERSION: u8 = 3;
 pub const MAX_LIMITS: usize = 4;
@@ -287,12 +287,12 @@ const _: () = {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable, Entry)]
 pub struct ScopeDefaultsHeader {
     pub version: u8,
-    pub reserved: Reserved<3>,
+    pub reserved: Reserved<7>,
     pub maximum_age: PodU32,
 }
 
 const _: () = {
-    assert!(SCOPE_DEFAULTS_HEADER_LEN == 20);
+    assert!(SCOPE_DEFAULTS_HEADER_LEN == 24);
 };
 
 pub struct ScopeDefaults<'a> {

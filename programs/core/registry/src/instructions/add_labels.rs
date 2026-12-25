@@ -1,5 +1,6 @@
 use anchor_lang::prelude::*;
 use intents_spec::registry::labels::{LabelsHeaderV1, HEADER_LEN, LABELS_SEED};
+use intents_spec::wire::Reserved;
 
 use crate::error::RegistryError;
 use crate::state::labels::{self, LabelsAccount, LabelsOwner};
@@ -52,6 +53,7 @@ pub fn add_labels(ctx: &mut Context<AddLabels>, args: ChangeLabelsArgs) -> Resul
         owner: spec_address(owner),
         name_hash: args.name_hash,
         kind_count: list.kind_count,
+        reserved: Reserved::ZERO,
     }
     .into();
 
