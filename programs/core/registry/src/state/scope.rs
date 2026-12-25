@@ -25,7 +25,7 @@ impl SpecLayout for ScopeHeader {
     const REFUSAL: RegistryError = RegistryError::InvalidScope;
 
     fn check(data: &[u8]) -> core::result::Result<(), SpecError> {
-        Scope::parse(data).map(drop)
+        Scope::read(data).map(drop)
     }
 }
 
@@ -94,12 +94,15 @@ pub fn sort_unique(entries: &mut [ScopeEntry]) -> Result<()> {
     Ok(())
 }
 
-/// Replaces the entries of `account`. `payer` pays for a larger account and takes the rent of a smaller one.
+/// Replaces the entries of `account` once each entry passes `ScopeEntry::check`. A load of a scope
+/// checks only its header, so this is the one check of a stored entry. `payer` pays for a larger
+/// account and takes the rent of a smaller one.
 pub fn set_entries<H: SlabSchema + Pod + Zeroable>(
     account: &mut Slab<H, ScopeEntry>,
     entries: &mut [ScopeEntry],
     payer: &Signer,
 ) -> Result<()> {
+    entries.iter().try_for_each(ScopeEntry::check).map_err(|_| RegistryError::InvalidScope)?;
     sort_unique(entries)?;
     account.realloc_account(space::<H>(entries.len())?, *payer.account(), false)?;
     account.clear();

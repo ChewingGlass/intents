@@ -329,6 +329,15 @@ pub struct Scope<'a> {
 
 impl<'a> Scope<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
+        let scope = Self::read(bytes)?;
+        scope.entries.iter().try_for_each(ScopeEntry::check)?;
+
+        Ok(scope)
+    }
+
+    /// [`Self::parse`] without the check of each entry. The registry checks each entry when it writes
+    /// the entry, so it reads its own accounts with this.
+    pub fn read(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let region = Region::new(bytes);
         if region.slice(0, 8)? != SCOPE_DISCRIMINATOR {
             return Err(SpecError::WrongKind);
@@ -336,10 +345,8 @@ impl<'a> Scope<'a> {
 
         let header: &ScopeHeader = region.fixed(8)?;
         header.check()?;
-        let entries: &[ScopeEntry] = region.counted_tail(SCOPE_HEADER_LEN)?;
-        entries.iter().try_for_each(ScopeEntry::check)?;
 
-        Ok(Self { header, entries })
+        Ok(Self { header, entries: region.counted_tail(SCOPE_HEADER_LEN)? })
     }
 }
 
