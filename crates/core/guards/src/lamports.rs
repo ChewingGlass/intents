@@ -19,6 +19,9 @@ use crate::kinds::AccountState;
 use crate::snapshot::{Check, Snapshot};
 use crate::GuardError;
 
+/// The two payers and the two parties of a transfer.
+const USUAL_SOL_SUBJECTS: usize = 4;
+
 /// Which SOL postconditions a bound reads.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Side {
@@ -65,7 +68,9 @@ impl GuardInputs<'_> {
                 .or(condition.closes().map(|closed| closed.owner))
         });
 
-        [*self.payers.fee, *self.payers.rent].into_iter().chain(named).fold(Vec::new(), |mut subjects, address| {
+        let subjects = Vec::with_capacity(USUAL_SOL_SUBJECTS);
+
+        [*self.payers.fee, *self.payers.rent].into_iter().chain(named).fold(subjects, |mut subjects, address| {
             if !subjects.contains(&address) {
                 subjects.push(address);
             }

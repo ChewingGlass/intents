@@ -153,6 +153,9 @@ pub struct Snapshot {
     checks: Vec<AccountCheck>,
 }
 
+/// The checks that a step usually writes for each guarded account. A step with more grows the list.
+const CHECKS_PER_ACCOUNT: usize = 3;
+
 #[derive(Debug, PartialEq, Eq)]
 struct AccountCheck {
     account: u8,
@@ -167,7 +170,8 @@ impl Snapshot {
         delegations: Vec<DelegationRule>,
         before: &[GuardedAccount<'_>],
     ) -> Result<Self, GuardError> {
-        let mut snapshot = Self { owners, delegations, addresses: Vec::new(), checks: Vec::new() };
+        let checks = Vec::with_capacity(before.len().saturating_mul(CHECKS_PER_ACCOUNT));
+        let mut snapshot = Self { owners, delegations, addresses: Vec::with_capacity(before.len()), checks };
 
         if !snapshot.delegations.is_empty() {
             before.iter().try_for_each(|account| snapshot.index(&account.address).map(|_| ()))?;
