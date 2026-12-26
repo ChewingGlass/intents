@@ -161,7 +161,7 @@ impl GuardInputs<'_> {
             return Ok(movers(account.state, account.account, &self.kinds)?.sole());
         };
 
-        let token = account.account.token().ok_or(GuardError::Violated)?;
+        let token = account.token.ok_or(GuardError::Violated)?;
         let owner = token.identity().ok_or(GuardError::Violated)?.authority;
         let delegate = token.delegate().ok_or(GuardError::Violated)?.filter(|_| token.is_native());
         let close = token.close_authority().ok_or(GuardError::Violated)?;

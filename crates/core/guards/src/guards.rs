@@ -84,6 +84,7 @@ pub(crate) struct Classified<'g> {
     pub(crate) at: usize,
     pub(crate) account: &'g GuardedAccount<'g>,
     pub(crate) state: AccountState,
+    pub(crate) token: Option<TokenAccount<'g>>,
     pub(crate) holding: Option<TokenIdentity>,
     pub(crate) closed_by_condition: bool,
 }
@@ -119,12 +120,15 @@ impl<'g> GuardInputs<'g> {
 
     fn classify(&self, at: usize, account: &'g GuardedAccount<'g>) -> Classified<'g> {
         let declared = self.kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
-        let holding = holding(account);
+        let state = AccountState::of(account, declared);
+        let token = account.token();
+        let holding = token.filter(|_| state == AccountState::Token { blank: false }).and_then(TokenAccount::identity);
 
         Classified {
             at,
             account,
-            state: AccountState::of(account, declared),
+            state,
+            token,
             holding,
             closed_by_condition: holding.is_some_and(|held| self.closes(&held.authority, &held.mint)),
         }
@@ -243,7 +247,7 @@ impl<'g> GuardInputs<'g> {
         }
 
         let (at, account) = (classified.at, classified.account);
-        let token = account.token().ok_or(GuardError::Violated)?;
+        let token = classified.token.ok_or(GuardError::Violated)?;
         let floor = match (scope, min_change) {
             (Scope::Every, Some(change)) => {
                 let amount = token.balance().ok_or(GuardError::Violated)?;
