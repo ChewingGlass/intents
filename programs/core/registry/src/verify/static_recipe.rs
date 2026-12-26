@@ -29,18 +29,16 @@ pub fn build<C: Chain>(recipe: &Recipe<'_>, chain: &C) -> Result<Vec<SpanInstruc
         .map_err(refused)?
         .map(|built| {
             let built = built.map_err(refused)?;
-            let account = |account: core::result::Result<_, _>| -> Result<Meta> {
-                let account: intents_engine::BuiltAccount<'_> = account.map_err(refused)?;
-
-                Ok(Meta { address: *account.address, role: account.role })
-            };
             let data = concat(built.data())?;
+            let metas = Vec::with_capacity(built.accounts_len());
+            let accounts = built.accounts().try_fold(metas, |mut metas, account| {
+                let account = account.map_err(refused)?;
+                metas.push(Meta { address: *account.address, role: account.role });
 
-            Ok(SpanInstruction {
-                program: *built.program,
-                accounts: built.accounts().map(account).collect::<Result<_>>()?,
-                data: Cow::Owned(data),
-            })
+                Ok::<_, Error>(metas)
+            })?;
+
+            Ok(SpanInstruction { program: *built.program, accounts, data: Cow::Owned(data) })
         })
         .collect()
 }
