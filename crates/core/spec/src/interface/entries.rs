@@ -183,6 +183,7 @@ impl InputV1 {
     }
 
     /// The unit of an amount display, or `ValueRef::None` for a plain one.
+    #[inline]
     pub fn amount_mint(&self) -> Result<ValueRef, SpecError> {
         self.display.get()?.amount_mint()
     }
@@ -196,6 +197,7 @@ impl OutputV1 {
         Self { name, value_type: Checked::new(value_type), flags, display: Checked::new(display) }
     }
 
+    #[inline]
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
         self.value_type.get()
     }
@@ -205,6 +207,7 @@ impl OutputV1 {
     }
 
     /// The unit of an amount display, or `ValueRef::None` for a plain one.
+    #[inline]
     pub fn amount_mint(&self) -> Result<ValueRef, SpecError> {
         self.display.get()?.amount_mint()
     }

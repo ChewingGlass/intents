@@ -36,6 +36,10 @@
 //!
 //! An item that no program calls builds only off chain, under `cfg(not(target_os = "solana"))`.
 //! A program that calls one does not compile.
+//!
+//! The programs build without link-time optimization. A program can inline a function of this
+//! crate only when the function is `#[inline]`, so the functions that the programs call most have
+//! the attribute.
 
 #![cfg_attr(not(test), no_std)]
 #![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]

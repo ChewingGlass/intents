@@ -54,6 +54,7 @@ impl SegmentV1 {
         Self { segment: Checked::new(segment) }
     }
 
+    #[inline]
     pub fn decode(&self) -> Result<Segment, SpecError> {
         let segment = self.segment.get()?;
 

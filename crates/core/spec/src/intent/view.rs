@@ -8,6 +8,7 @@ use crate::{Index, SpecError};
 pub type Intent<'a> = DocumentView<'a, IntentDoc>;
 
 impl CheckedPart for IntentDoc {
+    #[inline]
     fn validate(intent: &Intent<'_>) -> Result<(), SpecError> {
         intent.check_layout()?;
 

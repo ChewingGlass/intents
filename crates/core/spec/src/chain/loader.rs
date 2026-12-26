@@ -31,6 +31,7 @@ pub fn buffer_authority(bytes: &[u8]) -> Option<&[u8; 32]> {
 
 /// The upgrade authority that a program data names, or `None` for another account or a program
 /// that is no longer upgradeable.
+#[inline]
 pub fn program_data_authority(bytes: &[u8]) -> Option<&[u8; 32]> {
     authority_of(state(bytes, PROGRAM_DATA)?.get(SLOT_LEN..)?)
 }

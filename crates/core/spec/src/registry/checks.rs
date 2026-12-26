@@ -39,6 +39,7 @@ wire_code! {
 
 /// `CheckRenderArgs` with its discriminator. `calls` is `IndexedInstructions` over the remaining
 /// accounts.
+#[inline]
 pub fn check_render_data(
     principal: &Address,
     form: BundleForm,

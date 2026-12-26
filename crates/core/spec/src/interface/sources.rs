@@ -84,6 +84,7 @@ impl SourcedInputV1 {
 
 impl<'a> Interface<'a> {
     /// The source of input `input`, or `None` when the person states it.
+    #[inline]
     pub fn input_source(&self, input: Index<Inputs>) -> Result<Option<InputSource>, SpecError> {
         self.input_sources()?.iter().find(|entry| entry.input == input).map(|entry| entry.source.get()).transpose()
     }

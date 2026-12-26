@@ -58,6 +58,7 @@ pub fn id_text(organization: &str, name: &str, version: &SemverV1) -> String {
 
 /// A name that can be part of an id. `parse` checks it for every document, and
 /// [`DocumentName::bind`] also checks its hash.
+#[inline]
 pub(crate) fn check_id_part(name: &[u8]) -> Result<&str, SpecError> {
     if !is_id_part(name) {
         return Err(SpecError::NameMismatch);

@@ -25,6 +25,7 @@ impl Discriminator {
     }
 
     /// The prefix, or `BadCode` when `len` is past 8 or a byte past `len` is not zero.
+    #[inline]
     pub fn prefix(&self) -> Result<&[u8], SpecError> {
         length_prefixed(&self.bytes, self.len)
     }
@@ -174,6 +175,7 @@ impl AppliesV1 {
         Self { applies: Checked::new(applies) }
     }
 
+    #[inline]
     pub fn applies(&self) -> Result<Applies, SpecError> {
         self.applies.get()
     }

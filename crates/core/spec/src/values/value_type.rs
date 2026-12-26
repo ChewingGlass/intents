@@ -73,6 +73,7 @@ impl BaseType {
 
 impl Encoding {
     /// The integer type that this encoding writes at its own width, or `None` for another encoding.
+    #[inline]
     pub fn integer_type(self) -> Option<BaseType> {
         INTEGER_ENCODINGS.into_iter().find(|(_, encoding)| *encoding == self).map(|(base, _)| base)
     }

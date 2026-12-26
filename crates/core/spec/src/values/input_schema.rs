@@ -84,6 +84,7 @@ impl<'a> InputSchema<'a> {
     }
 
     /// The borsh bytes that `intent` holds for the input that `value` names.
+    #[inline]
     pub fn value(&self, intent: &Intent<'a>, value: ValueRef) -> Result<&'a [u8], SpecError> {
         intent.input(self.field(value)?.position)
     }
@@ -99,6 +100,7 @@ impl<'a> InputSchema<'a> {
     }
 
     /// An implementation input does not take the name of an interface input (rule 1).
+    #[inline]
     pub fn check_names(&self) -> Result<(), SpecError> {
         let implementation_pool = self.implementation.pool()?;
         let interface_pool = self.interface.pool()?;

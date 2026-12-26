@@ -19,6 +19,7 @@ pub struct MintAccount<'a> {
 
 /// SOL's decimals for the System program, and an SPL mint's from its data. `None` when the
 /// account is not a mint of Token or Token-2022.
+#[inline]
 pub fn mint_decimals(mint: &Address, account: Option<MintAccount<'_>>) -> Option<u8> {
     if mint == &NATIVE_MINT {
         return Some(NATIVE_MINT_DECIMALS);

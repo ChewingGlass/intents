@@ -33,6 +33,7 @@ impl BuilderPinV1 {
         }
     }
 
+    #[inline]
     pub fn parse_slice(bytes: &[u8]) -> Option<&[Self]> {
         let pins = bytemuck::try_cast_slice::<_, Self>(bytes).ok()?;
 

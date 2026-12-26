@@ -31,6 +31,7 @@ pub const LONGEST_MAXIMUM_SECONDS: u32 = 30 * 24 * 60 * 60;
 impl TryFrom<u32> for MessageAge {
     type Error = SpecError;
 
+    #[inline]
     fn try_from(value: u32) -> Result<Self, Self::Error> {
         let bounded = (SHORTEST_MAXIMUM_SECONDS..=LONGEST_MAXIMUM_SECONDS).contains(&value);
 
@@ -83,6 +84,7 @@ impl MessageWindow {
     /// `Valid: until <time> UTC`, with the date of the end only when the window crosses a day. The
     /// text omits the start, because the start is `CLOCK_SKEW_SECONDS` before the Clock. The
     /// verifier still refuses a text before its start.
+    #[inline]
     pub fn write_text(self, out: &mut Vec<u8>) {
         let [from, to] = [self.issued_at.0, self.expires_at.0].map(|seconds| seconds.div_euclid(86_400));
         out.extend_from_slice(b"Valid: until ");

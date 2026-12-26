@@ -213,10 +213,12 @@ impl ScopeHeader {
         self.lock.get()
     }
 
+    #[inline]
     pub fn enforcement(&self) -> Result<Enforcement, SpecError> {
         self.enforcement.get()
     }
 
+    #[inline]
     pub fn kind(&self) -> Result<ScopeKind, SpecError> {
         self.kind.get()
     }
@@ -226,6 +228,7 @@ impl ScopeHeader {
     }
 
     /// The scope that this one follows, or `None` for a zero address.
+    #[inline]
     pub fn follows(&self) -> Option<Address> {
         (self.follows != Address::default()).then_some(self.follows)
     }
@@ -273,6 +276,7 @@ pub struct ScopeEntry {
 }
 
 impl ScopeEntry {
+    #[inline]
     pub fn rule(&self) -> Result<&str, SpecError> {
         let rule = length_prefixed(&self.rule, self.rule_len)?;
         if rule.is_empty() {
@@ -299,6 +303,7 @@ impl ScopeEntry {
         }
     }
 
+    #[inline]
     pub fn compare(&self, other: &Self) -> core::cmp::Ordering {
         self.key
             .cmp(&other.key)
@@ -339,6 +344,7 @@ pub struct ScopeDefaults<'a> {
 }
 
 impl<'a> ScopeDefaults<'a> {
+    #[inline]
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let region = Region::new(bytes);
         if region.slice(0, 8)? != SCOPE_DEFAULTS_DISCRIMINATOR {
@@ -372,6 +378,7 @@ impl<'a> Scope<'a> {
 
     /// [`Self::parse`] without the check of each entry. The registry checks each entry when it writes
     /// the entry, so it reads its own accounts with this.
+    #[inline]
     pub fn read(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let region = Region::new(bytes);
         if region.slice(0, 8)? != SCOPE_DISCRIMINATOR {

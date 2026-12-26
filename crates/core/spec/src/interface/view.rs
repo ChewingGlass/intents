@@ -80,6 +80,7 @@ impl<'a> Interface<'a> {
         core::str::from_utf8(self.text(entry.kind)?).map(Some).map_err(|_| SpecError::BadCode)
     }
 
+    #[inline]
     pub fn declared(&self, of: InputOrOutput) -> Result<Declared, SpecError> {
         match of {
             InputOrOutput::Input(input) => {
@@ -110,6 +111,7 @@ impl<'a> Interface<'a> {
 
     /// The unit of an `amount` display, by the type of the input or output that it names. A display
     /// can name a mint by its address, such as SOL's.
+    #[inline]
     pub fn amount_unit(&self, display: ValueRef) -> Result<AmountUnit, SpecError> {
         if display.is_none() {
             return Ok(AmountUnit::None);

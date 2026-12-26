@@ -46,6 +46,7 @@ impl DocumentHeaderV1 {
     }
 
     /// Checks the header against the document that holds it.
+    #[inline]
     pub fn check(&self, kind: DocumentKind, document_len: usize) -> Result<(), SpecError> {
         if self.magic != MAGIC {
             return Err(SpecError::BadMagic);
@@ -236,6 +237,7 @@ impl core::fmt::Display for SemverV1 {
 
 /// Orders by the numbers. A derived order would compare the little-endian bytes.
 impl Ord for SemverV1 {
+    #[inline]
     fn cmp(&self, other: &Self) -> core::cmp::Ordering {
         let parts = |version: &Self| (version.major.get(), version.minor.get(), version.patch.get());
 

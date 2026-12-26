@@ -47,15 +47,18 @@ impl<'a> Implementation<'a> {
         &self.fixed().cluster
     }
 
+    #[inline]
     pub fn recipe(&self) -> Result<RecipeKind, SpecError> {
         self.fixed().recipe_kind.get()
     }
 
+    #[inline]
     pub fn runs(&self) -> Result<Runs, SpecError> {
         self.fixed().runs.get()
     }
 
     /// The recipe's trust tier, which the recipe kind fixes.
+    #[inline]
     pub fn tier(&self) -> Result<Tier, SpecError> {
         Ok(self.recipe()?.tier())
     }
@@ -103,6 +106,7 @@ impl<'a> Implementation<'a> {
     }
 
     /// The seeds of a PDA, from the range in its `AddressSource::Pda`.
+    #[inline]
     pub fn seeds_in(&self, seeds: Range<Seeds>) -> Result<&'a [SegmentV1], SpecError> {
         self.resolve(seeds)
     }

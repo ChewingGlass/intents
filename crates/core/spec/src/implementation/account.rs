@@ -88,6 +88,7 @@ impl AccountV1 {
         Self { flags: self.flags | AccountFlags::RESULT, ..self }
     }
 
+    #[inline]
     pub fn address(&self) -> Result<AddressSource, SpecError> {
         self.address.get()
     }

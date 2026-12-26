@@ -46,6 +46,7 @@ pub fn version_seeds(kind: DocumentKind, id: &DocumentIdV1) -> Option<[&[u8]; 6]
 
 /// Whether `part` can be the organization or the name of an id: not empty, and only letters,
 /// digits, `.`, `-`, and `_`.
+#[inline]
 pub fn is_id_part(part: &[u8]) -> bool {
     !part.is_empty() && part.iter().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
 }

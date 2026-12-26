@@ -69,6 +69,7 @@ pub struct NestedCalls<'a> {
 
 impl<'a> NestedCalls<'a> {
     /// The calls must be the whole of `bytes`. A step with none has no bytes.
+    #[inline]
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let cursor = ByteCursor::new(bytes, SpecError::Truncated);
         let mut walk = cursor;
@@ -90,6 +91,7 @@ impl<'a> NestedCalls<'a> {
 impl<'a> Iterator for NestedCalls<'a> {
     type Item = Result<NestedCallView<'a>, SpecError>;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.remaining = self.remaining.checked_sub(1)?;
         let call = NestedCallView::read(&mut self.cursor);

@@ -50,6 +50,7 @@ pub struct IndexedMetaV1 {
 }
 
 impl IndexedMetaV1 {
+    #[inline]
     pub fn role(&self) -> Result<AccountRole, SpecError> {
         self.role.get()
     }
@@ -70,6 +71,7 @@ pub struct IndexedInstructions<'a> {
 }
 
 impl<'a> IndexedInstructions<'a> {
+    #[inline]
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let mut cursor = ByteCursor::new(bytes, SpecError::Truncated);
         let [count] = *cursor.fixed::<[u8; 1]>()?;
@@ -90,6 +92,7 @@ impl<'a> IndexedInstructions<'a> {
         self.remaining == 0
     }
 
+    #[inline]
     fn read(&mut self) -> Result<IndexedInstruction<'a>, SpecError> {
         let header: &IndexedHeaderV1 = self.cursor.fixed()?;
         let accounts = self.cursor.entries(usize::from(header.num_accounts))?;
@@ -102,6 +105,7 @@ impl<'a> IndexedInstructions<'a> {
 impl<'a> Iterator for IndexedInstructions<'a> {
     type Item = Result<IndexedInstruction<'a>, SpecError>;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.remaining = self.remaining.checked_sub(1)?;
         let instruction = self.read();

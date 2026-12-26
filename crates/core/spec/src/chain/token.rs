@@ -94,6 +94,7 @@ pub enum TokenProgram {
 }
 
 impl TokenProgram {
+    #[inline]
     pub fn from_address(address: &Address) -> Option<Self> {
         [Self::Spl, Self::Token2022].into_iter().find(|program| program.address() == *address)
     }
@@ -167,24 +168,29 @@ pub struct TokenAccount<'a> {
 }
 
 impl<'a> TokenAccount<'a> {
+    #[inline]
     pub fn parse(owner: &Address, data: &'a [u8]) -> Option<Self> {
         let program = TokenProgram::from_address(owner)?;
 
         is_token_account(owner, data).then_some(Self { program, data })
     }
 
+    #[inline]
     pub fn identity(self) -> Option<TokenIdentity> {
         Some(TokenIdentity { program: self.program, mint: self.key(MINT)?, authority: self.key(OWNER)? })
     }
 
+    #[inline]
     pub fn balance(self) -> Option<u64> {
         self.integer(AMOUNT)
     }
 
+    #[inline]
     pub fn delegate(self) -> Option<Option<Address>> {
         optional_key(self.data, DELEGATE)
     }
 
+    #[inline]
     pub fn delegation(self) -> Option<DelegationState> {
         let allowance = self.integer(DELEGATED_AMOUNT)?;
 
@@ -195,6 +201,7 @@ impl<'a> TokenAccount<'a> {
         }
     }
 
+    #[inline]
     pub fn close_authority(self) -> Option<Option<Address>> {
         optional_key(self.data, CLOSE_AUTHORITY)
     }
@@ -244,6 +251,7 @@ pub struct Mint<'a> {
 }
 
 impl<'a> Mint<'a> {
+    #[inline]
     pub fn parse(owner: &Address, data: &'a [u8]) -> Option<Self> {
         is_mint(owner, data).then_some(Self { data })
     }
@@ -299,6 +307,7 @@ pub fn is_token_account(owner: &Address, data: &[u8]) -> bool {
 
 /// Whether `data`, owned by `owner`, is a token account that [`TokenAccount::is_blank`] holds for.
 /// The guards treat it as one that does not exist.
+#[inline]
 pub fn is_blank_token_account(owner: &Address, data: &[u8]) -> bool {
     TokenAccount::parse(owner, data).is_some_and(TokenAccount::is_blank)
 }

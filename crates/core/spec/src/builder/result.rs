@@ -69,6 +69,7 @@ impl<'a> Refused<'a> {
 }
 
 impl AccountMetaV1 {
+    #[inline]
     pub fn role(&self) -> Result<AccountRole, SpecError> {
         self.role.get()
     }
@@ -95,6 +96,7 @@ pub enum BuiltAddress<'v, 'a, T> {
 }
 
 impl<'a> Built<'a> {
+    #[inline]
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let mut cursor = ByteCursor::new(bytes, SpecError::Truncated);
         let header: &BuiltHeaderV1 = cursor.fixed()?;

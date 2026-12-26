@@ -106,6 +106,7 @@ enum Segment {
 impl<'t> Iterator for Parts<'t> {
     type Item = Result<TemplatePart<'t>, SpecError>;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         let part = match self.rest {
             [] if self.segment == Segment::Outside => return None,
