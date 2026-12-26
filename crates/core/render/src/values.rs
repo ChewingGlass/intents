@@ -272,6 +272,7 @@ impl<'v> Reader<'v> {
         Self(BorshReader::new(bytes))
     }
 
+    #[inline]
     pub fn read(&mut self, value_type: ValueType, optional: bool) -> Result<Value<'v>, RenderError> {
         if optional && !self.0.tag().ok_or(SpecError::BadCode)? {
             return Ok(Value::Absent);

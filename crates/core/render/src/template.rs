@@ -167,6 +167,7 @@ fn push_block(block: &str, out: &mut Vec<u8>) {
 }
 
 /// After a nested block, the next text starts a new line.
+#[inline]
 fn line_break_after_block(after_block: &mut bool, out: &mut Vec<u8>) {
     if core::mem::take(after_block) {
         out.push(b'\n');
@@ -301,6 +302,7 @@ fn decimal_ascii(integer: u128, digits: &mut [u8; U128_DIGITS]) -> usize {
 
 /// The address in base58, as Solana writes it. The text is ASCII, so the lossy form replaces no
 /// byte. `from_utf8` comes first because the lossy form costs about 370 CU more.
+#[inline]
 pub fn base58(address: &Address) -> String {
     let text = intents_base58::encode_32(&address.0).as_bytes().to_vec();
 

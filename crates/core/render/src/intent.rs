@@ -127,6 +127,7 @@ pub fn sol(lamports: u64) -> String {
 /// the line shows only when a check is weaker. A nested intent states its checks even when they are
 /// full. They run in a later transaction, and a stored message of another form has none
 /// ([`crate::unchecked_message_text`]), so the text says which one it is.
+#[inline]
 fn checked_text(implementation: Implementation<'_>, place: Place) -> Result<String, RenderError> {
     let url = || printable(implementation.url()?);
     let (builder, rebuilt) = match implementation.recipe()? {
