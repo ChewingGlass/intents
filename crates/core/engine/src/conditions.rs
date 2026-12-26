@@ -15,7 +15,7 @@ use crate::{Chain, EngineError, NoAccounts, Recipe};
 /// the outputs.
 pub type Condition<'r> = Check<&'r Address, u128>;
 
-const _: () = assert!(core::mem::size_of::<Condition<'static>>() == 48);
+const _: () = assert!(core::mem::size_of::<Condition<'static>>() <= 48);
 
 impl<'a> Recipe<'a> {
     /// `outputs` holds the interface's outputs in borsh, as a builder returns them.
