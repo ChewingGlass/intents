@@ -45,9 +45,12 @@ pub fn build<C: Chain>(recipe: &Recipe<'_>, chain: &C) -> Result<Vec<SpanInstruc
         .collect()
 }
 
+/// The data of most instructions fits, so it is allocated once.
+const USUAL_DATA_LEN: usize = 64;
+
 /// The bytes of `segments`, one after another.
 pub fn concat<'r>(mut segments: impl Iterator<Item = core::result::Result<Bytes<'r>, EngineError>>) -> Result<Vec<u8>> {
-    segments.try_fold(Vec::new(), |mut data, segment| {
+    segments.try_fold(Vec::with_capacity(USUAL_DATA_LEN), |mut data, segment| {
         data.extend_from_slice(segment.map_err(refused)?.as_slice());
 
         Ok(data)
