@@ -209,6 +209,47 @@ fn every_definition_compiles_back_to_its_bytes() {
 }
 
 /// The keys that the compiler drops, removed from a source file.
+/// The source in the form that the compiler stores: a static recipe's derived accounts last, and an
+/// earlier account named in place of each argument of a derived address that it holds.
+fn in_resolve_order(mut source: Value) -> Value {
+    let derives = |account: &Value| {
+        let names_account = |text: &str| text.starts_with("{accounts.") || text.starts_with("{outputs.");
+
+        account["address"].is_object() || account["address"].as_str().is_some_and(names_account)
+    };
+    let held = |accounts: &[Value], value: &mut Value| {
+        if let Some(account) = accounts.iter().find(|account| value.is_string() && account["address"] == *value) {
+            *value = Value::from(format!("{{accounts.{}}}", account["name"].as_str().unwrap()));
+        }
+    };
+
+    let is_static = source.pointer("/recipe/kind") == Some(&Value::from("static"));
+    let Some(accounts) = source.pointer_mut("/recipe/accounts").and_then(Value::as_array_mut) else { return source };
+
+    if is_static {
+        let (derived, constant): (Vec<Value>, Vec<Value>) = accounts.drain(..).partition(derives);
+        accounts.extend(constant.into_iter().chain(derived));
+    }
+
+    for position in 0..accounts.len() {
+        let (earlier, rest) = accounts.split_at_mut(position);
+        let address = &mut rest[0]["address"];
+
+        for argument in ["/ata/owner", "/ata/mint", "/ata/tokenProgram", "/pda/program"] {
+            address.pointer_mut(argument).into_iter().for_each(|value| held(earlier, value));
+        }
+
+        let seeds = address.pointer_mut("/pda/seeds").and_then(Value::as_array_mut).into_iter().flatten();
+        // A literal seed is bytes, not a reference to an address.
+        let reference = |seed: &&mut Value| {
+            seed["encoding"] == "address" && seed["value"].as_str().is_some_and(|value| value.starts_with('{'))
+        };
+        seeds.filter(reference).for_each(|seed| held(earlier, &mut seed["value"]));
+    }
+
+    source
+}
+
 fn without_dropped_keys(value: &Value, top: bool) -> Value {
     match value {
         Value::Object(map) => Value::Object(
@@ -267,7 +308,7 @@ fn decompiled_json_differs_from_the_source_only_in_canonical_spellings() {
         .decompiled()
         .into_iter()
         .flat_map(|Decompiled { definition, json }| {
-            let source = without_dropped_keys(&serde_json::from_str(&definition.text).unwrap(), true);
+            let source = in_resolve_order(without_dropped_keys(&serde_json::from_str(&definition.text).unwrap(), true));
 
             differences("", &source, &json).into_iter().map(|difference| format!("{} {difference}", definition.path))
         })
@@ -373,7 +414,8 @@ fn decompile_keeps_the_count_of_every_element() {
     let tree = compile_tree();
 
     for Decompiled { definition, json } in tree.decompiled() {
-        let source = without_dropped_keys(&serde_json::from_str::<Value>(&definition.text).unwrap(), true);
+        let source =
+            in_resolve_order(without_dropped_keys(&serde_json::from_str::<Value>(&definition.text).unwrap(), true));
         let (mut source_counts, mut decompiled_counts) = (Vec::new(), Vec::new());
         element_counts("", &source, &mut source_counts);
         element_counts("", &json, &mut decompiled_counts);

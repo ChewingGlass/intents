@@ -117,6 +117,7 @@ fn read_sections(
 
     let recipe = object.required("recipe", build.sink).and_then(|recipe| build.read_recipe(&recipe));
     build.resolve_account_hints();
+    build.prefer_account_refs();
 
     if let Some(landed) = object.field("landed") {
         build.read_landed(&landed);

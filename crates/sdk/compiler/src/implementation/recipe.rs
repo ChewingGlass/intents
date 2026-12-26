@@ -57,7 +57,7 @@ impl Build<'_, '_> {
 
     fn read_static(&mut self, object: &mut Object<'_>) -> Option<Recipe> {
         if let Some(accounts) = object.required("accounts", self.sink) {
-            self.read_accounts(&accounts, Table::Static);
+            self.read_accounts_derived_last(&accounts);
         }
 
         let instructions =

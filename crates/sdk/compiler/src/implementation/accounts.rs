@@ -1,7 +1,7 @@
 //! The account table, and the address sources that its entries use.
 
 use intents_spec::wire::{Accounts, ImplementationAddresses};
-use intents_spec::{AccountRole, AccountV1};
+use intents_spec::{AccountRole, AccountV1, Encoding, Segment, SegmentV1};
 use intents_spec::{AddressSource, BaseType, Index, ValueRef};
 
 use super::Build;
@@ -40,6 +40,58 @@ impl Build<'_, '_> {
         };
 
         nodes.iter().for_each(|account| self.read_account(account, table));
+    }
+
+    /// The accounts of a static recipe, the derived ones last. A derived address can then read
+    /// each argument from an earlier account, which [`Self::prefer_account_refs`] arranges. The
+    /// accounts keep their order within each group, so an account that names an earlier account
+    /// still finds it earlier.
+    pub(super) fn read_accounts_derived_last(&mut self, node: &Node<'_>) {
+        let Some(nodes) = node.array(self.sink) else {
+            return;
+        };
+
+        let (derived, constant): (Vec<_>, Vec<_>) = nodes.iter().partition(|account| derives(account));
+        constant.into_iter().chain(derived).for_each(|account| self.read_account(account, Table::Static));
+    }
+
+    /// Names an earlier account in place of each argument of a derived address that the earlier
+    /// account holds. A resolve then reads the argument from its table of addresses, with no
+    /// lookup of an input or a constant.
+    pub(super) fn prefer_account_refs(&mut self) {
+        for position in 0..self.accounts.len() {
+            let earlier = self.accounts.get(..position).unwrap_or_default();
+            let held = |value| held_by(earlier, value);
+
+            let address = match self.accounts.get(position).map(AccountV1::address) {
+                Some(Ok(AddressSource::Ata { owner, mint, token_program })) => {
+                    AddressSource::Ata { owner: held(owner), mint: held(mint), token_program: held(token_program) }
+                }
+                Some(Ok(AddressSource::Pda { program, seeds, .. })) => {
+                    let first = usize::from(seeds.first());
+                    let run = first..first.saturating_add(usize::from(seeds.count()));
+                    let rewritten: Vec<_> = self
+                        .seeds
+                        .get(run.clone())
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|seed| held_seed(earlier, seed))
+                        .collect();
+                    self.seeds.splice(run, rewritten);
+
+                    AddressSource::pda(held(program), seeds)
+                }
+                Some(
+                    Ok(AddressSource::Value { .. } | AddressSource::Static { .. } | AddressSource::AccountBytes { .. })
+                    | Err(_),
+                )
+                | None => continue,
+            };
+
+            if let Some(account) = self.accounts.get_mut(position) {
+                account.address = address.into();
+            }
+        }
     }
 
     /// A failed entry still takes its place in the table, so that later indexes stay right.
@@ -329,4 +381,34 @@ pub(super) fn read_integer<T: TryFrom<u64>>(node: &Node<'_>, sink: &mut Sink) ->
     }
 
     value
+}
+
+/// Whether an account's address derives from other accounts, so that it reads them first.
+fn derives(account: &Node<'_>) -> bool {
+    let address = account.value.get("address");
+    let names_account = |text: &str| ["{accounts.", "{outputs."].iter().any(|scope| text.starts_with(scope));
+
+    address.is_some_and(|address| address.is_object() || address.as_str().is_some_and(names_account))
+}
+
+/// `value`, or the first of `accounts` whose address is `value`.
+fn held_by(accounts: &[AccountV1], value: ValueRef) -> ValueRef {
+    let holds = |account: &AccountV1| match (account.address(), value) {
+        (Ok(AddressSource::Value { value: held, .. }), _) => held == value,
+        (Ok(AddressSource::Static { address, .. }), ValueRef::ImplementationAddress(constant)) => address == constant,
+        _ => false,
+    };
+    let position = accounts.iter().position(holds).and_then(|position| u8::try_from(position).ok());
+
+    position.map_or(value, |position| ValueRef::Account(Index::new(position)))
+}
+
+/// A seed that reads an address, from an earlier account that holds it.
+fn held_seed(accounts: &[AccountV1], seed: &SegmentV1) -> SegmentV1 {
+    match seed.decode() {
+        Ok(Segment::Reference { value, encoding: Encoding::Address, .. }) => {
+            SegmentV1::new(Segment::reference(held_by(accounts, value), Encoding::Address))
+        }
+        _ => *seed,
+    }
 }

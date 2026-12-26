@@ -65,17 +65,18 @@ fn checks_held(checks: &[AppliesV1], failed: Index<AppliesChecks>, check: &Appli
 }
 
 /// The input that `subject` is, or the input that an account's address derives from: the mint of a
-/// token account, or the first input in the seeds of a PDA.
+/// token account, or the first input in the seeds of a PDA. An argument that names an earlier
+/// account derives from that account's input.
 fn subject_input(implementation: &Implementation<'_>, subject: ValueRef) -> Option<ValueRef> {
-    let is_input = |value: &ValueRef| value.input_ref().is_some();
-    let Some(account) = subject.account() else { return Some(subject).filter(is_input) };
+    let Some(account) = subject.account() else { return subject.input_ref().map(|_| subject) };
+    let input = |value| subject_input(implementation, value);
 
     match implementation.accounts().ok()?.get(usize::from(account))?.address().ok()? {
-        AddressSource::Value { value, .. } => Some(value).filter(is_input),
-        AddressSource::Ata { mint, owner, .. } => [mint, owner].into_iter().find(is_input),
+        AddressSource::Value { value, .. } => input(value),
+        AddressSource::Ata { mint, owner, .. } => [mint, owner].into_iter().find_map(input),
         AddressSource::Pda { seeds, .. } => {
             implementation.seeds_in(seeds).ok()?.iter().find_map(|seed| match seed.segment.get().ok()? {
-                Segment::Reference { value, .. } => Some(value).filter(is_input),
+                Segment::Reference { value, .. } => input(value),
                 Segment::Literal { .. } | Segment::AccountBytes { .. } => None,
             })
         }

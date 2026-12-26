@@ -158,8 +158,28 @@ fn compiles_the_spl_token_transfer() {
     let transfer_data = implementation.instruction_segments(&instructions[1]).unwrap();
 
     assert_eq!(instructions.len(), 2);
-    assert!(matches!(implementation.accounts().unwrap().get(6).unwrap().address(), Ok(AddressSource::Ata { .. })));
-    assert_eq!(transfer_data[2].decode(), Ok(Segment::account_bytes(Index::new(3), Index::new(0), 44, 1)));
+    let account = |position: u8| ValueRef::Account(Index::new(position));
+    let destination = AddressSource::Ata { owner: account(1), mint: account(2), token_program: account(4) };
+
+    assert_eq!(implementation.accounts().unwrap().get(6).unwrap().address(), Ok(destination));
+    assert_eq!(transfer_data[2].decode(), Ok(Segment::account_bytes(Index::new(2), Index::new(0), 44, 1)));
+}
+
+/// The derived accounts go last, so moving one among the others changes no address.
+#[test]
+fn a_derived_account_comes_last_and_reads_earlier_accounts() {
+    let addresses = |source: &str| {
+        let compiled = compile_implementation(source, &catalog()).unwrap();
+        let accounts = Implementation::parse(&compiled.bytes).unwrap().accounts().unwrap().to_vec();
+
+        accounts.iter().map(|account| account.address().unwrap()).collect::<Vec<_>>()
+    };
+    let mut source: serde_json::Value = serde_json::from_str(SPL_TOKEN_TRANSFER).unwrap();
+    let accounts = source["recipe"]["accounts"].as_array_mut().unwrap();
+    let destination = accounts.remove(1);
+    accounts.insert(2, destination);
+
+    assert_eq!(addresses(&source.to_string()), addresses(SPL_TOKEN_TRANSFER));
 }
 
 #[test]
