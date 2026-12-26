@@ -66,15 +66,25 @@ pub fn find_program_address_and_bump(seeds: &[&[u8]], program: &Address) -> Opti
 }
 
 /// The SHA-256 of the seeds, the bump, the program, and the marker, as the runtime derives an
-/// address.
+/// address. One to three seeds hash from an array of their own length, which costs less than the
+/// array of the longest form.
 fn candidate<S: AsRef<[u8]>>(seeds: &[S], bump: u8, program: &Address) -> Address {
-    let mut storage: [&[u8]; MAX_SEEDS + 3] = [&[]; MAX_SEEDS + 3];
     let bump = [bump];
-    let tail: [&[u8]; 3] = [&bump, &program.0, PDA_MARKER];
-    let parts = seeds.iter().map(AsRef::as_ref).chain(tail);
-    let used = storage.iter_mut().zip(parts).map(|(part, seed)| *part = seed).count();
+    let hash = |parts: &[&[u8]]| Address(solana_sha256_hasher::hashv(parts).to_bytes());
 
-    Address(solana_sha256_hasher::hashv(storage.get(..used).unwrap_or_default()).to_bytes())
+    match seeds {
+        [a] => hash(&[a.as_ref(), &bump, &program.0, PDA_MARKER]),
+        [a, b] => hash(&[a.as_ref(), b.as_ref(), &bump, &program.0, PDA_MARKER]),
+        [a, b, c] => hash(&[a.as_ref(), b.as_ref(), c.as_ref(), &bump, &program.0, PDA_MARKER]),
+        _ => {
+            let tail: [&[u8]; 3] = [&bump, &program.0, PDA_MARKER];
+            let mut parts: [&[u8]; MAX_SEEDS + 3] = [&[]; MAX_SEEDS + 3];
+            parts.iter_mut().zip(seeds).for_each(|(part, seed)| *part = seed.as_ref());
+            parts.iter_mut().skip(seeds.len()).zip(tail).for_each(|(part, seed)| *part = seed);
+
+            hash(parts.get(..seeds.len().saturating_add(tail.len())).unwrap_or_default())
+        }
+    }
 }
 
 /// The seeds of the associated token account of `owner` for `mint`.
@@ -112,8 +122,17 @@ mod tests {
         let program = solana_address::Address::new_from_array([7; 32]);
         let long = [9; 33];
         let empty: &[u8] = &[];
-        let seed_sets: [&[&[u8]]; 6] =
-            [&[], &[b"vector"], &[b"intent_scratch", &[3; 32]], &[&[0; 32], &[255; 32]], &[&long], &[empty; 16]];
+        let seed_sets: [&[&[u8]]; 9] = [
+            &[],
+            &[b"vector"],
+            &[b"intent_scratch", &[3; 32]],
+            &[&[0; 32], &[255; 32]],
+            &[&[1; 32], &[2; 32], &[3; 32]],
+            &[b"a", b"bc", empty, &[4; 32]],
+            &[&long],
+            &[empty; 15],
+            &[empty; 16],
+        ];
 
         for seeds in seed_sets {
             let runtime_find = solana_address::Address::try_find_program_address(seeds, &program);
