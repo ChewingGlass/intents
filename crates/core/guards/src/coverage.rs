@@ -255,7 +255,8 @@ mod tests {
             recipe: None,
             payers: Payers { fee: &PAYER, rent: &PAYER },
             rent_cap: 0,
-            framed: Vec::new(),
+            signers: &[],
+            created: Vec::new(),
             kinds: Vec::new(),
         };
         inputs.snapshot(Scope::Every)?.holds(after)

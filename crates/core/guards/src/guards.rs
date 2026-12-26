@@ -73,8 +73,10 @@ pub(crate) struct GuardInputs<'g> {
     pub(crate) recipe: Option<&'g Recipe<'g>>,
     pub(crate) payers: Payers<'g>,
     pub(crate) rent_cap: u64,
-    /// The accounts that sign in the span, without the declared new accounts.
-    pub(crate) framed: Vec<Address>,
+    /// The accounts that sign in the span.
+    pub(crate) signers: &'g [Address],
+    /// The signer inputs that the interface declares new accounts.
+    pub(crate) created: Vec<Address>,
     pub(crate) kinds: Vec<DeclaredKind<'g>>,
 }
 
@@ -198,7 +200,8 @@ impl<'g> GuardInputs<'g> {
                 snapshot.push(at, Check::NewTokenAccount { min: guard.min, identity: guard.identity });
             }
 
-            if account.owner == SYSTEM_PROGRAM && self.framed.contains(address) {
+            let framed = self.signers.contains(address) && !self.created.contains(address);
+            if account.owner == SYSTEM_PROGRAM && framed {
                 let data_len = u64::try_from(account.data.len()).map_err(|_| GuardError::Overflow)?;
                 snapshot.push(at, Check::SystemFrame { data_len });
             }

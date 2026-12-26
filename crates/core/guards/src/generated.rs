@@ -364,7 +364,8 @@ fn snapshot(case: &Case, scope: Scope) -> Result<Snapshot, GuardError> {
         recipe: None,
         payers: Payers { fee: &case.fee, rent: &case.rent },
         rent_cap: case.rent_cap,
-        framed: case.framed.clone(),
+        signers: &case.framed,
+        created: Vec::new(),
         kinds: if case.declared { kinds().to_vec() } else { Vec::new() },
     };
 

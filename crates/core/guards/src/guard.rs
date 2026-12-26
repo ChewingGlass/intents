@@ -60,9 +60,6 @@ impl Guard<'_, '_> {
     fn inputs(&self, conditions: Vec<Condition>) -> Result<GuardInputs<'_>, GuardError> {
         let remote = RemoteBuild::of(self.recipe.implementation().recipe().map_err(EngineError::from)?);
         let inputs = self.signer_inputs;
-        let created = |signer: &Address| {
-            inputs.iter().any(|input| input.kind == SignerKind::NewAccount && input.address == *signer)
-        };
 
         Ok(GuardInputs {
             conditions,
@@ -72,7 +69,12 @@ impl Guard<'_, '_> {
             recipe: Some(self.recipe),
             payers: self.recipe.payers(),
             rent_cap: self.rent_cap,
-            framed: self.signers.iter().filter(|signer| !created(signer)).copied().collect(),
+            signers: self.signers,
+            created: inputs
+                .iter()
+                .filter(|input| input.kind == SignerKind::NewAccount)
+                .map(|input| input.address)
+                .collect(),
             kinds: self.recipe.account_kinds()?.collect::<Result<Vec<_>, _>>()?,
         })
     }
