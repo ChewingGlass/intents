@@ -4,7 +4,7 @@
 
 use anchor_lang::InstructionData;
 use intents_spec::registry::scope::{
-    Enforcement, Scope, ScopeDefaults, ScopeLock, SCOPE_CHANGE_SEED, SCOPE_DEFAULTS_DISCRIMINATOR,
+    Enforcement, Scope, ScopeDefaults, ScopeKind, ScopeLock, SCOPE_CHANGE_SEED, SCOPE_DEFAULTS_DISCRIMINATOR,
     SCOPE_DEFAULTS_HEADER_LEN, SCOPE_DEFAULTS_SEED, SCOPE_SEED,
 };
 use registry::instruction as ix;
@@ -398,6 +398,7 @@ fn a_third_party_creates_only_the_default_entries_with_the_owner_as_authority() 
     assert_eq!(account.owner, registry::ID);
     assert_eq!(stored.header.authority, spec_address(&system));
     assert_eq!(stored.header.creator, spec_address(&system));
+    assert_eq!(stored.header.kind(), Ok(ScopeKind::Own));
     assert_eq!(stored.header.lock(), Ok(ScopeLock::Editable));
     assert_eq!(stored.header.maximum_age.get(), MAXIMUM_AGE);
     assert_eq!(stored.header.enforcement(), Ok(Enforcement::Unenforced));

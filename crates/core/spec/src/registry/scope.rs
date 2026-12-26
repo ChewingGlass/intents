@@ -22,7 +22,7 @@ pub const SCOPE_DEFAULTS_VERSION: u8 = 1;
 /// Where the entries start, after the discriminator, the header and the `u32` entry count.
 pub const SCOPE_DEFAULTS_HEADER_LEN: usize = text_offset(8 + core::mem::size_of::<ScopeDefaultsHeader>() + 4);
 pub const SCOPE_DISCRIMINATOR: [u8; 8] = [212, 27, 141, 63, 221, 164, 102, 214];
-pub const SCOPE_VERSION: u8 = 4;
+pub const SCOPE_VERSION: u8 = 5;
 pub const MAX_LIMITS: usize = 4;
 pub const RULE_LEN: usize = 94;
 pub const GUARD_CONFIG_SEED: &[u8] = b"guard";
@@ -44,6 +44,17 @@ wire_code! {
     pub enum Enforcement {
         Unenforced = 0,
         Enforced = 1,
+    }
+}
+
+wire_code! {
+    /// Whose scope an account is. Only `create_own_scope` writes `Own`, and only in the account at the
+    /// own scope PDA of `creator`.
+    #[derive(CheckedBitPattern, NoUninit)]
+    pub enum ScopeKind {
+        /// A scope at the PDA of its creator and its index.
+        Indexed = 0,
+        Own = 1,
     }
 }
 
@@ -174,7 +185,7 @@ pub struct ScopeHeader {
     pub authority: Address,
     pub maximum_age: PodU32,
     pub enforcement: Checked<Enforcement, 1>,
-    pub reserved: Reserved<1>,
+    pub kind: Checked<ScopeKind, 1>,
     /// A nonzero address makes the registry enforce that scope instead of this one.
     pub follows: Address,
     pub guards: ScopeGuardsV3,
@@ -193,9 +204,7 @@ impl ScopeHeader {
 
         self.lock()?;
         self.enforcement()?;
-        if !self.reserved.is_zero() {
-            return Err(SpecError::NotCanonical);
-        }
+        self.kind()?;
 
         ScopeGuardsV3::parse(bytemuck::bytes_of(&self.guards)).map(drop)
     }
@@ -206,6 +215,10 @@ impl ScopeHeader {
 
     pub fn enforcement(&self) -> Result<Enforcement, SpecError> {
         self.enforcement.get()
+    }
+
+    pub fn kind(&self) -> Result<ScopeKind, SpecError> {
+        self.kind.get()
     }
 
     pub fn guards(&self) -> Result<&[GuardTarget], SpecError> {
@@ -300,6 +313,7 @@ pub const SCOPE_ENTRY_LEN: usize = 400;
 
 const _: () = {
     assert!(SCOPE_HEADER_LEN == 536);
+    assert!(core::mem::offset_of!(ScopeHeader, kind) == 75);
     assert!(core::mem::offset_of!(ScopeHeader, minimum_version_age_seconds) == 508);
     assert!(core::mem::offset_of!(ScopeHeader, minimum_builder_age_slots) == 516);
     assert!(core::mem::size_of::<ScopeEntry>() == SCOPE_ENTRY_LEN);
@@ -389,6 +403,14 @@ mod tests {
         {
             assert_eq!(Sha256::digest(name).get(..8), Some(discriminator.as_slice()));
         }
+    }
+
+    /// `create_own_scope` writes `Own`, and every scope that existed before the field reads as
+    /// `Indexed`. A third value fails the header check.
+    #[test]
+    fn the_scope_kinds_are_pinned_and_another_byte_is_refused() {
+        assert_eq!([ScopeKind::Indexed.code(), ScopeKind::Own.code()], [0, 1]);
+        assert!(ScopeKind::try_from(2).is_err());
     }
 
     #[test]
@@ -556,15 +578,18 @@ mod tests {
     }
 
     #[test]
-    fn a_scope_header_refuses_a_reserved_byte_and_a_bad_guard_list() {
+    fn a_scope_header_refuses_an_unknown_kind_and_a_bad_guard_list() {
         let header = ScopeHeader { version: SCOPE_VERSION, guards: ScopeGuardsV3::NONE, ..ScopeHeader::zeroed() };
         let bytes = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header), &[0; 4]].concat();
-        let mut reserved = bytes.clone();
-        reserved[8 + 75] = 1;
+        let mut own = bytes.clone();
+        own[8 + 75] = 1;
+        let mut unknown = bytes.clone();
+        unknown[8 + 75] = 2;
         let mut guards = bytes.clone();
         guards[8 + 108] = 1;
 
-        assert_eq!(Scope::parse(&reserved).err(), Some(SpecError::NotCanonical));
+        assert_eq!(Scope::parse(&own).map(|scope| scope.header.kind()).ok(), Some(Ok(ScopeKind::Own)));
+        assert_eq!(Scope::parse(&unknown).err(), Some(SpecError::BadCode));
         assert_eq!(Scope::parse(&guards).err(), Some(SpecError::UnsupportedVersion));
         assert_eq!(header.follows(), None);
     }

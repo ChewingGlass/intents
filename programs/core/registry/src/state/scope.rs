@@ -5,10 +5,11 @@ use anchor_lang::prelude::*;
 use anchor_lang::AccountRealloc;
 use bytemuck::{Pod, Zeroable};
 use intents_spec::registry::scope::{
-    Enforcement, Scope, ScopeDefaults, ScopeDefaultsHeader, ScopeEntry, ScopeGuardsV3, ScopeHeader, ScopeLock,
-    SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_HEADER_LEN, SCOPE_DISCRIMINATOR, SCOPE_HEADER_LEN, SCOPE_VERSION,
+    Enforcement, Scope, ScopeDefaults, ScopeDefaultsHeader, ScopeEntry, ScopeGuardsV3, ScopeHeader, ScopeKind,
+    ScopeLock, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_HEADER_LEN, SCOPE_DISCRIMINATOR, SCOPE_HEADER_LEN,
+    SCOPE_VERSION,
 };
-use intents_spec::wire::{Checked, PodU16, PodU32, PodU64, Reserved};
+use intents_spec::wire::{Checked, PodU16, PodU32, PodU64};
 use intents_spec::{Address as SpecAddress, SpecError};
 
 use crate::error::RegistryError;
@@ -54,15 +55,30 @@ impl SpecHeader<ScopeHeader> {
     }
 }
 
+/// The PDA that a new scope is created at, which its header records.
+#[derive(Clone, Copy)]
+pub enum ScopePlace {
+    /// The own scope PDA of the owner. Only `create_own_scope` creates one.
+    Own(SpecAddress),
+    Indexed {
+        creator: SpecAddress,
+        index: u16,
+    },
+}
+
 /// A scope that follows no scope, names no guard, and has no loosening delay or minimum version age.
 pub fn new_scope(
-    creator: SpecAddress,
-    index: u16,
+    place: ScopePlace,
     authority: SpecAddress,
     lock: ScopeLock,
     maximum_age: PodU32,
     enforcement: Enforcement,
 ) -> ScopeHeader {
+    let (kind, creator, index) = match place {
+        ScopePlace::Own(owner) => (ScopeKind::Own, owner, 0),
+        ScopePlace::Indexed { creator, index } => (ScopeKind::Indexed, creator, index),
+    };
+
     ScopeHeader {
         version: SCOPE_VERSION,
         lock: Checked::new(lock),
@@ -72,7 +88,7 @@ pub fn new_scope(
         authority,
         maximum_age,
         enforcement: Checked::new(enforcement),
-        reserved: Reserved::ZERO,
+        kind: Checked::new(kind),
         follows: Default::default(),
         guards: ScopeGuardsV3::NONE,
         minimum_version_age_seconds: PodU64::new(0),

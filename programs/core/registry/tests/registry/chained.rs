@@ -4,8 +4,8 @@ use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_compiler::Catalog;
-use intents_planner::{AccountMeta, Instruction, Plan, PlanError, RemoteAnswer};
-use intents_program_testing::{definitions, prepare_answering, Documents};
+use intents_planner::{AccountMeta, Instruction, Plan, PlanError, PlanRequest, RemoteAnswer};
+use intents_program_testing::{definitions, prepare_answering, prepare_request, Documents};
 use intents_spec::invocation::execute_args::{AccountSlot, ChainedInputV1, ExecuteArgsView, StepView};
 use intents_spec::wire::DocumentKind;
 use intents_spec::{AccountRole, Index, Intent};
@@ -68,7 +68,7 @@ fn with_step(plan: &Plan, step: usize, replacement: StepView<'_>) -> Result<Plan
     Ok(chained)
 }
 
-/// `plan` with a relay fee that `principal`, a signer of its `execute`, pays.
+/// `plan` with a relay fee that `principal`, the declared principal of its `execute`, pays.
 fn with_relay_fee(plan: &Plan, principal: &Address, lamports: u64) -> Result<Plan, Failure> {
     let (mut relayed, position) = (plan.clone(), execute_position(plan)?);
     let execute = relayed.transaction.instructions.get_mut(position).ok_or_else(no_execute)?;
@@ -343,6 +343,19 @@ impl Wallets {
         prepare_answering(&self.svm, intents, answers).map_err(|error| failure(error.to_string()))
     }
 
+    /// `plan` with the owner as the declared principal, so its own scope leads the remaining accounts.
+    fn plan_as_owner(&self, intents: &[&Documents], answers: Vec<Vec<Instruction>>) -> Result<Plan, Failure> {
+        let answers = answers.into_iter().map(|calls| RemoteAnswer::instructions(calls, Vec::new())).collect();
+        let first = intents.first().ok_or_else(|| failure("no intent".into()))?;
+        let request = PlanRequest {
+            intents: intents.iter().map(|documents| documents.as_intent()).collect(),
+            principal: Some(spec_address(&self.owner.pubkey())),
+            ..first.request()
+        };
+
+        prepare_request(&self.svm, &request, answers).map_err(|error| failure(error.to_string()))
+    }
+
     fn pays(&self, lamports: u64) -> Instruction {
         system_transfer(&self.payer.pubkey(), &self.owner.pubkey(), lamports)
     }
@@ -464,13 +477,13 @@ fn the_relay_fee_comes_from_sol_that_no_input_spends() {
     let (earn, sink) = (wallets.earn(&NATIVE, 50).unwrap(), wallets.transfer_sol(50).unwrap());
     let to = lamports(&wallets.svm, &wallets.to);
 
-    let plan = wallets.plan(&[&earn, &sink], vec![vec![wallets.pays(SOL)]]).unwrap();
+    let plan = wallets.plan_as_owner(&[&earn, &sink], vec![vec![wallets.pays(SOL)]]).unwrap();
     let relayed = with_relay_fee(&with_chain(&plan, 1, &[AMOUNT_OF_FIRST]).unwrap(), &owner, 5_000).unwrap();
     let failed = wallets.send(&relayed).unwrap_err();
     assert!(failed.error.contains("InsufficientFundsForRent"), "{failed}");
 
     let answers = vec![vec![wallets.pays(SOL)], vec![wallets.pays(5_000)]];
-    let plan = wallets.plan(&[&earn, &earn, &sink], answers).unwrap();
+    let plan = wallets.plan_as_owner(&[&earn, &earn, &sink], answers).unwrap();
     let relayed = with_relay_fee(&with_chain(&plan, 2, &[AMOUNT_OF_FIRST]).unwrap(), &owner, 5_000).unwrap();
     wallets.send(&relayed).unwrap();
     assert_eq!(lamports(&wallets.svm, &wallets.to), to + SOL);

@@ -25,7 +25,7 @@ use pinocchio::cpi::invoke_with_slice;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 
 use crate::error::RegistryError;
-use crate::instructions::{Execute, ExecuteArgs, StepArgs};
+use crate::instructions::{Execute, ExecuteArgs, StepArgs, OWN_SCOPE};
 use crate::state::index::ReleaseCutoff;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
@@ -40,7 +40,7 @@ use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
 use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::{RentPayer, ResultAccount};
 use crate::verify::registry::ResolvedRecipe;
-use crate::verify::scope::{self, Binding, Governing, LabelBook};
+use crate::verify::scope::{self, Binding, Governing, LabelBook, OwnScope};
 use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_new_accounts, LoadedStep, Lookup};
 
@@ -110,7 +110,9 @@ impl<'a> Bundle<'a> {
         let signer = Signer::load(view).map_err(|_| RegistryError::PrincipalNotSigner)?;
         require!(signer.address() != lookup.fee_payer.address(), RegistryError::RelayFeeInvalid);
 
-        let binding = scope::binding(&spec_address(signer.address()), |address| lookup.view(address))?;
+        let own_scope = *OWN_SCOPE.of(lookup.remaining).ok_or(RegistryError::ScopeMissing)?;
+        let own_scope = OwnScope::stated(&spec_address(signer.address()), own_scope)?;
+        let binding = scope::binding(own_scope, |address| lookup.view(address))?;
         let hooks = match &binding {
             Binding::Guarded(governing, guards) => {
                 Some(GuardHooks::check(HookedBundle { governing, guards, principal: view, args, lookup })?)
@@ -156,11 +158,15 @@ impl<'a> Bundle<'a> {
     fn check_scope(&self, scoped: &ScopedStep<'_, '_>, input: &SpecAddress, lookup: &Lookup<'_>) -> Result<()> {
         let enforced = match self.declared(input) {
             Some(principal) => principal.enforced_scope.map(ScopeAccount::load).transpose()?,
-            None => match scope::binding(input, |address| lookup.view(address))? {
-                Binding::Unscoped | Binding::Unenforced(_) => None,
-                Binding::Enforced(governing) => Some(governing.within(self.cutoff)?),
-                Binding::Guarded(..) => return Err(RegistryError::ScopeGuardUnavailable.into()),
-            },
+            None => {
+                let find = |address: &SpecAddress| lookup.view(address);
+
+                match scope::binding(OwnScope::at_its_address(input, find)?, find)? {
+                    Binding::Unscoped | Binding::Unenforced(_) => None,
+                    Binding::Enforced(governing) => Some(governing.within(self.cutoff)?),
+                    Binding::Guarded(..) => return Err(RegistryError::ScopeGuardUnavailable.into()),
+                }
+            }
         };
 
         let Some(scope) = enforced else { return Ok(()) };

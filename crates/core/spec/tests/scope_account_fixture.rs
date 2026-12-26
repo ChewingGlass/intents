@@ -5,7 +5,7 @@
 
 use bytemuck::{bytes_of, Zeroable};
 use intents_spec::registry::scope::{
-    Enforcement, GuardTarget, Scope, ScopeEntry, ScopeGuardsV3, ScopeHeader, ScopeLimit, ScopeLock, ScopeOp,
+    Enforcement, GuardTarget, Scope, ScopeEntry, ScopeGuardsV3, ScopeHeader, ScopeKind, ScopeLimit, ScopeLock, ScopeOp,
     SCOPE_DISCRIMINATOR, SCOPE_GUARDS_VERSION, SCOPE_VERSION,
 };
 use intents_spec::wire::{Checked, PodU16, PodU32, PodU64, Reserved};
@@ -40,7 +40,7 @@ fn entry(rule: &str, limit: Option<ScopeLimit>) -> ScopeEntry {
     entry
 }
 
-/// A narrow-only scope with a delay of 24 hours, a maximum age of 300 seconds, a followed scope, two
+/// An own scope, narrow-only, with a delay of 24 hours, a maximum age of 300 seconds, a followed scope, two
 /// guards, a minimum version age of one day, a minimum builder age of 216,000 slots and two rules. The
 /// second rule has one limit.
 fn account() -> Vec<u8> {
@@ -55,7 +55,7 @@ fn account() -> Vec<u8> {
         authority: address(2),
         maximum_age: PodU32::new(300),
         enforcement: Checked::new(Enforcement::Enforced),
-        reserved: Reserved::ZERO,
+        kind: Checked::new(ScopeKind::Own),
         follows: address(7),
         guards,
         minimum_version_age_seconds: PodU64::new(86_400),

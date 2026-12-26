@@ -29,7 +29,7 @@ use crate::verify::guards::guarded;
 use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::RentPayer;
 use crate::verify::registry::ResolvedRecipe;
-use crate::verify::scope::{Binding, LabelBook};
+use crate::verify::scope::{Binding, LabelBook, OwnScope};
 use crate::verify::span::{self, Addressed, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_signer_inputs, step_accounts, InstructionAccounts, LoadedStep};
 use crate::verify::text::{self, StepPart};
@@ -41,7 +41,8 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
     let calls = DirectCalls::parse(passed, args.calls, direct.relay_fee, &authority)?;
 
     let principal = spec_address(&args.principal);
-    let binding = scope::binding(&principal, |address| find(passed, address))?;
+    let own_scope = OwnScope::at_its_address(&principal, |address| find(passed, address))?;
+    let binding = scope::binding(own_scope, |address| find(passed, address))?;
     let governing = binding.governing()?;
     let guarded = match binding {
         Binding::Unscoped | Binding::Unenforced(_) | Binding::Enforced(_) => false,

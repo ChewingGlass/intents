@@ -14,7 +14,7 @@ use intents_spec::registry::EXECUTE;
 use intents_spec::{Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
-use crate::instructions::{BundleForm, CheckRenderArgs, ExecuteArgs, StepArgs};
+use crate::instructions::{BundleForm, CheckRenderArgs, ExecuteArgs, StepArgs, OWN_SCOPE};
 use crate::intent_args::LabelHints;
 use crate::state::index::ReleaseCutoff;
 use crate::state::scope::ScopeAccount;
@@ -23,7 +23,7 @@ use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{ChainedMask, IncreaseOutput, Landed, UnspentOutputs};
 use crate::verify::nested::{self, NestedRules};
-use crate::verify::scope::{self, LabelBook};
+use crate::verify::scope::{self, LabelBook, OwnScope};
 use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
 use crate::verify::text::{self, StepPart};
 use crate::verify::{collect_sized, span};
@@ -39,7 +39,8 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
     require!((args.form == BundleForm::FeeOnly) == execute.steps.is_empty(), RegistryError::WrongBundleForm);
 
     let principal = spec_address(&args.principal);
-    let binding = scope::binding(&principal, |address| lookup.view(address))?;
+    let own_scope = *OWN_SCOPE.of(lookup.remaining).ok_or(RegistryError::ScopeMissing)?;
+    let binding = scope::binding(OwnScope::stated(&principal, own_scope)?, |address| lookup.view(address))?;
     let governing = binding.governing()?;
     let window = text::window(execute.issued_at, execute.expires_at, governing.maximum_age()?)?;
     let bundle = RenderedBundle {

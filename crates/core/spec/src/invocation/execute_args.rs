@@ -10,6 +10,8 @@
 //! `expires_at: u64`, `issued_at: u64`, `principal: Option<u8>`, `relay_fee: Option<u64>`, the guards
 //! (a `u32` count, then per guard a `u8` counter position and `tail` as `Vec<u8>`), and
 //! `labels: Option<LabelHints>`.
+//!
+//! With a principal, the remaining account at [`OWN_SCOPE_POSITION`] is the principal's own scope.
 
 #[cfg(not(target_os = "solana"))]
 use alloc::vec::Vec;
@@ -21,6 +23,10 @@ use super::cursor::ByteCursor;
 use super::{count, write_vec};
 use crate::wire::{Index, Inputs, LandedOutputs, PodU16, Steps};
 use crate::{Address, Entry, SpecError};
+
+/// The position in the remaining accounts of `execute` of the principal's own scope, when the call
+/// has a principal. The registry reads the scope there and does not derive its address.
+pub const OWN_SCOPE_POSITION: u8 = 0;
 
 /// One step of `execute`, borrowed from its data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

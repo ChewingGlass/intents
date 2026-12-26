@@ -64,7 +64,7 @@ describe("the registry scope account", () => {
 
   it("refuses a layout of another version", () => {
     const next = Uint8Array.from(bytes);
-    next[8] = 5;
+    next[8] = 6;
 
     expect(() => parseScope("scope", { owner: REGISTRY, data: next })).toThrow(/scope account/);
   });

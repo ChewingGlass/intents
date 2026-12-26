@@ -9,7 +9,9 @@ use intents_builder::account::is_uninitialized;
 use intents_engine::Recipe;
 use intents_spec::invocation::cursor::ByteCursor;
 use intents_spec::registry::labels::OWN_BOOK_NAME_HASH;
-use intents_spec::registry::scope::{own_scope_seeds, Enforcement, GuardTarget, ScopeEntry, ScopeLimit, ScopeOp};
+use intents_spec::registry::scope::{
+    own_scope_seeds, Enforcement, GuardTarget, ScopeEntry, ScopeKind, ScopeLimit, ScopeOp,
+};
 use intents_spec::registry::scope_rule::candidate_keys;
 use intents_spec::wire::{Checked, IndexSet, Inputs};
 use intents_spec::{Address as SpecAddress, InputV1, MessageAge};
@@ -108,13 +110,13 @@ impl Binding {
     }
 }
 
-/// How the scope of `principal` binds it. `find` looks an address up among the accounts of the call.
+/// How its own scope binds a principal. `None` is a principal whose own scope PDA is an empty System
+/// account, and `find` looks an address up among the accounts of the call.
 /// A followed scope governs by its own entries, guards and maximum age. The scope that it follows
 /// governs only its own principal, so a change of it never stops a follower. The enforcement comes
 /// from the own scope, because the authority of the follower signed the link.
-pub fn binding(principal: &SpecAddress, find: impl Fn(&SpecAddress) -> Option<AccountView>) -> Result<Binding> {
-    let Some(own) = own_scope(principal, &find)? else { return Ok(Binding::Unscoped) };
-    let own = ScopeAccount::load(own)?;
+pub fn binding(own: Option<OwnScope>, find: impl Fn(&SpecAddress) -> Option<AccountView>) -> Result<Binding> {
+    let Some(OwnScope(own)) = own else { return Ok(Binding::Unscoped) };
     let enforcement = own.enforcement().map_err(|_| RegistryError::InvalidScope)?;
     let scope = match own.follows() {
         None => own,
@@ -133,16 +135,52 @@ pub fn binding(principal: &SpecAddress, find: impl Fn(&SpecAddress) -> Option<Ac
     }
 }
 
-/// The own scope PDA of `principal`, or `None` when it is an empty System account.
-fn own_scope(
-    principal: &SpecAddress,
-    find: &impl Fn(&SpecAddress) -> Option<AccountView>,
-) -> Result<Option<AccountView>> {
-    let own_address = intents_engine::find_program_address(&own_scope_seeds(principal), &spec_address(&crate::ID))
-        .ok_or(RegistryError::InvalidScope)?;
-    let own = find(&own_address).ok_or(RegistryError::ScopeMissing)?;
+/// A principal's own scope, known by what the registry wrote in it. The registry creates a scope
+/// account only at its PDA, and only `create_own_scope` writes `ScopeKind::Own`, with the owner as
+/// `creator`, at the owner's own scope PDA. No instruction changes `kind` or `creator` later. So a
+/// registry scope of kind `Own` whose creator is the principal is the account at the principal's own
+/// scope PDA, and its address needs no derivation.
+pub struct OwnScope(ScopeAccount);
 
-    Ok((!is_uninitialized(&own)).then_some(own))
+impl OwnScope {
+    /// The own scope of `principal` in `account`, which the call passes in the place of that scope.
+    /// `None` when `account` is the empty System account at the own scope PDA.
+    pub fn stated(principal: &SpecAddress, account: AccountView) -> Result<Option<Self>> {
+        if is_uninitialized(&account) {
+            require!(spec_address(account.address()) == own_scope_address(principal)?, RegistryError::ScopeMissing);
+
+            return Ok(None);
+        }
+
+        Self::check(principal, account).map(Some)
+    }
+
+    /// The own scope of `principal` at its PDA, for a call that does not state where it passes it.
+    pub fn at_its_address(
+        principal: &SpecAddress,
+        find: impl Fn(&SpecAddress) -> Option<AccountView>,
+    ) -> Result<Option<Self>> {
+        let account = find(&own_scope_address(principal)?).ok_or(RegistryError::ScopeMissing)?;
+
+        match is_uninitialized(&account) {
+            true => Ok(None),
+            false => Self::check(principal, account).map(Some),
+        }
+    }
+
+    fn check(principal: &SpecAddress, account: AccountView) -> Result<Self> {
+        let scope = ScopeAccount::load(account)?;
+        let own = scope.kind() == Ok(ScopeKind::Own) && scope.creator == *principal;
+        require!(own, RegistryError::ScopeMissing);
+
+        Ok(Self(scope))
+    }
+}
+
+fn own_scope_address(principal: &SpecAddress) -> Result<SpecAddress> {
+    let address = intents_engine::find_program_address(&own_scope_seeds(principal), &spec_address(&crate::ID));
+
+    Ok(address.ok_or(RegistryError::InvalidScope)?)
 }
 
 /// Fails unless the scope allows the recipe. No limit holds on a private input, because the bundle

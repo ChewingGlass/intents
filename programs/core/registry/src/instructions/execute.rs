@@ -1,5 +1,6 @@
 use anchor_lang::prelude::*;
 use intents_builder::account::SolPayer;
+use intents_spec::invocation::execute_args::OWN_SCOPE_POSITION;
 
 use crate::intent_args::{AccountCount, AccountSlot, ChainedInput, LabelHints};
 use crate::verify;
@@ -14,6 +15,9 @@ pub struct Execute {
     pub system_program: Program<System>,
 }
 
+/// Where a call with a principal passes the principal's own scope.
+pub const OWN_SCOPE: AccountSlot = AccountSlot::new(OWN_SCOPE_POSITION);
+
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct ExecuteArgs<'a> {
     pub steps: Vec<StepArgs<'a>>,
@@ -21,7 +25,8 @@ pub struct ExecuteArgs<'a> {
     pub expires_at: u64,
     /// The start of the validity window. Only `check_render` and `check_direct` read it.
     pub issued_at: u64,
-    /// The account whose governing scope supplies the guards and that pays the relay fee.
+    /// The account whose governing scope supplies the guards and that pays the relay fee. Its own
+    /// scope is the remaining account at [`OWN_SCOPE`].
     pub principal: Option<AccountSlot>,
     /// Lamports from the principal to the fee payer, paid after the after hooks.
     pub relay_fee: Option<u64>,

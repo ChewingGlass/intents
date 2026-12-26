@@ -200,14 +200,20 @@ pub fn execute_bundle(
     terms: &BundleTerms,
 ) -> Result<Plan, Failure> {
     let mut accounts = BundleAccounts::default();
+    let own_scope = |principal: &Address| {
+        intents_registry_client::own_scope_address(&spec_address(principal)).map_err(|error| failure(error.to_string()))
+    };
+    terms
+        .principal
+        .iter()
+        .try_for_each(|principal| accounts.position(own_scope(principal)?, AccountRole::Readonly).map(drop))?;
+
     let mut owns = steps.iter().map(|step| step.own(svm)).collect::<Result<Vec<_>, _>>()?;
     let step_args =
         steps.iter().zip(&mut owns).map(|(step, own)| accounts.step(svm, step, own)).collect::<Result<_, _>>()?;
 
     for principal in principals {
-        let scope = intents_registry_client::own_scope_address(&spec_address(principal))
-            .map_err(|error| failure(error.to_string()))?;
-        accounts.position(scope, AccountRole::Readonly)?;
+        accounts.position(own_scope(principal)?, AccountRole::Readonly)?;
     }
 
     terms.accounts.iter().try_for_each(|meta| accounts.position(meta.address, meta.role).map(drop))?;
@@ -451,6 +457,85 @@ fn a_step_without_its_principals_scope_account_fails() {
     let failed = setup.send(&bundle).unwrap_err();
 
     assert!(failed.is(RegistryError::ScopeMissing), "{failed}");
+}
+
+/// A transfer from `setup.from` as the declared principal, with `own_scope` in the place of its own
+/// scope. The plan names the own scope only there.
+fn with_own_scope(setup: &Transfer, own_scope: &Address) -> Result<Plan, Failure> {
+    let step = setup.step("system.token.transfer", &system_program(), SOL)?;
+    let terms = BundleTerms { principal: Some(setup.from.pubkey()), ..BundleTerms::default() };
+    let mut plan = setup.bundle_with(&[step], &terms)?;
+    let calls = plan.transaction.instructions.iter_mut();
+    let execute = calls.into_iter().find(|call| call.data.starts_with(&intents_spec::EXECUTE));
+    let first_remaining = execute.and_then(|execute| execute.accounts.get_mut(3));
+    let first_remaining = first_remaining.ok_or_else(|| failure("no remaining account".into()))?;
+    assert_eq!(first_remaining.address, spec_address(&own_scope::address(&setup.from.pubkey())));
+    first_remaining.address = spec_address(own_scope);
+
+    Ok(plan)
+}
+
+/// The scope of kind `Own` at the principal's own scope PDA binds it, and no other account stands
+/// in for it: another wallet's own scope, the principal's indexed scope 0, a followed scope, the
+/// same bytes in an account of another program, or an empty account off the PDA.
+#[test]
+fn only_the_principals_own_scope_binds_it() {
+    let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
+    own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+    let empty = Keypair::new().pubkey();
+    let missing = setup.send(&with_own_scope(&setup, &empty).unwrap()).unwrap_err();
+    assert!(missing.is(RegistryError::ScopeMissing), "{missing}");
+
+    let other = funded(&mut setup.svm, SOL).unwrap().pubkey();
+    own_scope::create(&mut setup.svm, &setup.fee_payer, &other).unwrap();
+    own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
+    crate::follows::follow(&mut setup.svm, &setup.from.pubkey(), &own_scope::address(&other));
+    let indexed = create_indexed_scope(&mut setup.svm, &setup.from).unwrap();
+
+    for stand_in in [own_scope::address(&other), indexed, empty] {
+        let failed = setup.send(&with_own_scope(&setup, &stand_in).unwrap()).unwrap_err();
+        assert!(failed.is(RegistryError::ScopeMissing), "{stand_in}: {failed}");
+    }
+
+    let mut copied = setup.svm.get_account(&own_scope::address(&setup.from.pubkey())).unwrap();
+    copied.owner = Keypair::new().pubkey();
+    let copy = Keypair::new().pubkey();
+    setup.svm.set_account(copy, copied).unwrap();
+    let foreign = setup.send(&with_own_scope(&setup, &copy).unwrap()).unwrap_err();
+    assert!(foreign.error.contains("IllegalOwner"), "{foreign}");
+
+    let step = setup.step("system.token.transfer", &system_program(), SOL).unwrap();
+    let followed = AccountMeta { address: spec_address(&own_scope::address(&other)), role: AccountRole::Readonly };
+    let terms =
+        BundleTerms { principal: Some(setup.from.pubkey()), accounts: vec![followed], ..BundleTerms::default() };
+    setup.send(&setup.bundle_with(&[step], &terms).unwrap()).unwrap();
+}
+
+/// Creates the indexed scope 0 of `creator`, with `creator` as its authority.
+fn create_indexed_scope(svm: &mut LiteSVM, creator: &Keypair) -> Result<Address, Failure> {
+    use anchor_lang::solana_program::instruction::{AccountMeta as Meta, Instruction as Call};
+    use intents_spec::registry::scope::{ScopeLock, SCOPE_SEED};
+
+    let creator_address = creator.pubkey();
+    let seeds = [SCOPE_SEED, creator_address.as_ref(), &[0, 0]];
+    let scope = Address::find_program_address(&seeds, &registry::ID).0;
+    let args = registry::CreateScopeArgs {
+        index: 0,
+        authority: creator.pubkey(),
+        lock: u8::from(ScopeLock::Editable),
+        maximum_age: 300,
+        entries: Vec::new(),
+    };
+    let accounts =
+        vec![Meta::new(creator.pubkey(), true), Meta::new(scope, false), Meta::new_readonly(system_program(), false)];
+    let data = anchor_lang::InstructionData::data(&registry::instruction::ScopeCreate { args });
+    crate::svm::send(svm, &[Call { program_id: registry::ID, accounts, data }], &[creator])?;
+
+    let stored = svm.get_account(&scope).ok_or_else(|| failure("no indexed scope".into()))?;
+    let kind = intents_spec::registry::scope::Scope::parse(&stored.data).map(|scope| scope.header.kind());
+    assert_eq!(kind, Ok(Ok(intents_spec::registry::scope::ScopeKind::Indexed)));
+
+    Ok(scope)
 }
 
 #[test]

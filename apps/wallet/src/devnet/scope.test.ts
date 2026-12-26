@@ -10,7 +10,7 @@ import { lockPermits } from "./scope-edit";
 function frozenScopeAccount(rules: readonly string[]): Uint8Array {
   const bytes = new Uint8Array(536 + rules.length * 400);
   bytes.set([212, 27, 141, 63, 221, 164, 102, 214]);
-  bytes[8] = 4;
+  bytes[8] = 5;
   bytes[9] = 2;
   bytes[8 + 108] = 3;
   const view = new DataView(bytes.buffer);

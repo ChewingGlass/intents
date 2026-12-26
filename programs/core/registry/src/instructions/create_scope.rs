@@ -5,7 +5,7 @@ use intents_spec::registry::scope::{Enforcement, ScopeHeader, ScopeLock, SCOPE_S
 
 use crate::error::RegistryError;
 use crate::scope_entry::{compile_entries, maximum_age, ScopeEntryArgs};
-use crate::state::scope::{self as stored, new_scope, set_entries, ScopeAccount};
+use crate::state::scope::{self as stored, new_scope, set_entries, ScopeAccount, ScopePlace};
 use crate::state::spec_address;
 use crate::state::spec_header::SpecHeader;
 
@@ -54,10 +54,9 @@ pub fn scope_create(ctx: &mut Context<CreateScope>, args: CreateScopeArgs) -> Re
     let creator = &ctx.accounts.creator;
     let scope = &mut ctx.accounts.scope;
 
-    let creator_address = spec_address(creator.address());
+    let place = ScopePlace::Indexed { creator: spec_address(creator.address()), index: args.index };
     let maximum_age = maximum_age(args.maximum_age)?;
-    let header =
-        new_scope(creator_address, args.index, spec_address(&args.authority), lock, maximum_age, Enforcement::Enforced);
+    let header = new_scope(place, spec_address(&args.authority), lock, maximum_age, Enforcement::Enforced);
     **scope = header.into();
 
     set_entries(scope, &mut entries, creator)

@@ -125,7 +125,7 @@ fn refuses_documents_outside_the_registry() {
     let setup = setup().unwrap();
     let mut plan = plan(&setup, &[SOL]).unwrap();
     let verify_position = plan.intents[0].verify.unwrap();
-    plan.transaction.instructions[verify_position].accounts[5].address = spec_address(&setup.from.pubkey());
+    plan.transaction.instructions[verify_position].accounts[6].address = spec_address(&setup.from.pubkey());
 
     let refused = verify(&setup.svm, &plan.transaction);
 

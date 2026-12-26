@@ -209,8 +209,9 @@ pub(crate) struct BundleTerms {
 }
 
 impl BundleTerms {
-    /// `execute` of `steps`. The remaining accounts are each step's accounts, then each principal's
-    /// own scope, then the declared principal's followed scope and its guards' accounts.
+    /// `execute` of `steps`. The remaining accounts are the declared principal's own scope at
+    /// `OWN_SCOPE_POSITION`, each step's accounts, each other principal's own scope, then the
+    /// declared principal's followed scope and its guards' accounts.
     pub(crate) fn execute<C: Chain>(
         &self,
         payers: Payers<'_>,
@@ -218,12 +219,14 @@ impl BundleTerms {
         chain: &C,
     ) -> Result<Instruction, PlanError> {
         let mut remaining = RemainingAccounts::default();
+        let principal = self.principal.or_else(|| steps.iter().find_map(|step| step.principals.first().copied()));
+        principal.map(|principal| remaining.position(readonly(own_scope(&principal)?))).transpose()?;
+
         let positions = steps
             .iter()
             .map(|step| step.accounts.iter().map(|meta| remaining.position(*meta)).collect::<Result<Vec<_>, _>>())
             .collect::<Result<Vec<_>, _>>()?;
 
-        let principal = self.principal.or_else(|| steps.iter().find_map(|step| step.principals.first().copied()));
         let principals = steps.iter().flat_map(|step| step.principals.iter()).chain(principal.as_ref());
         principals.map(own_scope).try_for_each(|scope| remaining.position(readonly(scope?)).map(drop))?;
         let principal_role = AccountRole::new(self.relay_fee.is_some(), true);
