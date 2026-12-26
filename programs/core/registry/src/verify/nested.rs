@@ -92,7 +92,7 @@ impl<'a> NestedCall<'a> {
         let approved = self.versions.recipe(step.intent, payers, step.builder_stated, ChainedMask::NONE, cutoff)?;
         let recipe = approved.recipe();
 
-        let runs = self.versions.runs()? == Runs::Execute && !recipe.interface().is_read();
+        let runs = recipe.implementation().runs().map_err(refused)? == Runs::Execute && !recipe.interface().is_read();
         let built = StepBuild::of(recipe)?.rebuilt();
         require!(runs && built, RegistryError::WrongRecipeKind);
         refuse_nested(recipe, step.outputs)?;

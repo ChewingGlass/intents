@@ -17,7 +17,7 @@ use anchor_lang::AnchorAccount;
 use intents_engine::{Payers, PresentSigner, Recipe, Resolution};
 use intents_spec::builder::pin::BuilderPin;
 use intents_spec::wire::DocumentIdV1;
-use intents_spec::{Address as SpecAddress, Implementation, Interface, RecipeKind, Runs};
+use intents_spec::{Address as SpecAddress, Implementation, Interface, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::state::index::{ImplementationIndex, Index, InterfaceIndex, ReleaseCutoff};
@@ -71,13 +71,6 @@ impl<'v> StepVersions<'v> {
         let implementation = Implementation::parse_published(self.implementation.as_slice());
 
         Ok([*interface.map_err(refused)?.id(), *implementation.map_err(refused)?.id()])
-    }
-
-    /// Where the implementation runs: in `execute`, or as a direct op.
-    pub fn runs(&self) -> Result<Runs> {
-        let implementation = Implementation::parse_published(self.implementation.as_slice());
-
-        implementation.and_then(|implementation| implementation.runs()).map_err(refused)
     }
 
     /// The recipe of `intent`, once the indexes approve it under `cutoff`. It states `builder_stated`

@@ -15,7 +15,7 @@ use crate::state::spec_address;
 use crate::verify::chained::ChainedMask;
 use crate::verify::nested::StepAccounts;
 use crate::verify::registry::{ApprovedRecipe, StepVersions};
-use crate::verify::{collect_sized, PayerAddresses};
+use crate::verify::{collect_sized, refused, PayerAddresses};
 
 /// The accounts of an `execute` call: its three fixed accounts, then the remaining accounts, which a
 /// step's positions index.
@@ -77,14 +77,16 @@ impl<'a> LoadedStep<'a> {
         unmeasured: ChainedMask,
         cutoff: &ReleaseCutoff,
     ) -> Result<ApprovedRecipe<'d>> {
-        match (runs, self.versions.runs()?) {
+        let approved = self.versions.recipe(step.intent, payers, step.builder_stated, unmeasured, cutoff)?;
+        let recipe = approved.recipe();
+
+        match (runs, recipe.implementation().runs().map_err(refused)?) {
             (Runs::Execute, Runs::Execute) | (Runs::Direct, Runs::Direct) => Ok(()),
             (Runs::Execute, Runs::Direct) => Err(RegistryError::RunsDirect),
             (Runs::Direct, Runs::Execute) => Err(RegistryError::NotDirect),
         }?;
 
-        let approved = self.versions.recipe(step.intent, payers, step.builder_stated, unmeasured, cutoff)?;
-        require!(!approved.recipe().interface().is_read(), RegistryError::WrongRecipeKind);
+        require!(!recipe.interface().is_read(), RegistryError::WrongRecipeKind);
 
         Ok(approved)
     }
