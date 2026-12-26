@@ -41,7 +41,7 @@ pub fn explained(error: PlanError, implementation: &[u8]) -> PlanError {
         | EngineError::BadName
         | EngineError::BadStatedSigner
         | EngineError::LongBuilderStated
-        | EngineError::ShortLandedAccounts
+        | EngineError::ShortTable
         | EngineError::NotResolved
         | EngineError::Unresolved { .. }
         | EngineError::UnboundOutput { .. }

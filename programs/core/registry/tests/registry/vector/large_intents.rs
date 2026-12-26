@@ -94,6 +94,7 @@ fn send_measured(
 ) -> Result<(), Failure> {
     let plan = setup.planned(&[documents], None)?;
     let statement = setup.prepare(&plan, None)?;
+    same_text_under_both_checks(setup, &plan, &statement)?;
     let text_bytes = statement.text.len();
     let signature = setup.owner.sign_message(statement.text.as_bytes());
     let instructions = statement.instructions(signature.as_ref(), None)?;

@@ -2489,6 +2489,14 @@
             }
           },
           {
+            "name": "checks",
+            "type": {
+              "defined": {
+                "name": "TextChecks"
+              }
+            }
+          },
+          {
             "name": "calls",
             "docs": [
               "`IndexedInstructions` over the remaining accounts: the span's calls with their CPI roles."
@@ -2709,7 +2717,8 @@
           {
             "name": "principal",
             "docs": [
-              "The account whose governing scope supplies the guards and that pays the relay fee."
+              "The account whose governing scope supplies the guards and that pays the relay fee. Its own",
+              "scope is the remaining account at [`OWN_SCOPE`]."
             ],
             "type": {
               "option": {
@@ -4027,6 +4036,26 @@
                 "name": "AccountCount"
               }
             }
+          }
+        ]
+      }
+    },
+    {
+      "name": "TextChecks",
+      "docs": [
+        "Which checks the text pass runs. Under `WithItsExecute` the caller runs the registry's `execute` of",
+        "exactly this call later in the same transaction. The text then prints each passed account, and",
+        "skips the checks that `execute` repeats: the derivation of each account and the build of each",
+        "step. Such a text is only trustworthy when that `execute` runs."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Everything"
+          },
+          {
+            "name": "WithItsExecute"
           }
         ]
       }

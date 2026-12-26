@@ -222,7 +222,7 @@ mod tests {
         assert!(documents.recipe().unwrap().resolve(&chain).is_err());
 
         let mut read_back = documents.recipe().unwrap();
-        read_back.state_landed_accounts(&landed).unwrap();
+        read_back.state_table_accounts(landed.iter().copied()).unwrap();
         assert!(matches!(read_back.resolve(&chain), Ok(Resolution::Complete)));
     }
 

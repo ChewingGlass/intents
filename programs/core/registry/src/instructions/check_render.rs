@@ -11,6 +11,7 @@ pub struct CheckRenderArgs<'a> {
     /// The address whose governing scope rules the bundle.
     pub principal: Address,
     pub form: BundleForm,
+    pub checks: TextChecks,
     /// `IndexedInstructions` over the remaining accounts: the span's calls with their CPI roles.
     pub calls: &'a [u8],
 }
@@ -21,6 +22,17 @@ pub enum BundleForm {
     Steps,
     /// No step: the call pays only the relay fee.
     FeeOnly,
+}
+
+/// Which checks the text pass runs. Under `WithItsExecute` the caller runs the registry's `execute` of
+/// exactly this call later in the same transaction. The text then prints each passed account, and
+/// skips the checks that `execute` repeats: the derivation of each account and the build of each
+/// step. Such a text is only trustworthy when that `execute` runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
+pub enum TextChecks {
+    /// Every check, so the text alone shows that `execute` can run the call.
+    Everything,
+    WithItsExecute,
 }
 
 pub fn check_render_v1(ctx: &mut Context<CheckRender>, args: CheckRenderArgs<'_>) -> Result<()> {
@@ -49,9 +61,14 @@ mod tests {
     #[test]
     fn the_check_writers_match_anchor() {
         let principal = Address::new_from_array([1; 32]);
-        let render = check_render_data(&SpecAddress([1; 32]), checks::BundleForm::FeeOnly, &[2]).unwrap();
-        let args = CheckRenderArgs { principal, form: BundleForm::FeeOnly, calls: &[2] };
-        assert_eq!(crate::instruction::CheckRenderV1 { args }.data(), render);
+        let render = |written| check_render_data(&SpecAddress([1; 32]), checks::BundleForm::FeeOnly, written, &[2]);
+        for (value, written) in [
+            (TextChecks::Everything, checks::TextChecks::Everything),
+            (TextChecks::WithItsExecute, checks::TextChecks::WithItsExecute),
+        ] {
+            let args = CheckRenderArgs { principal, form: BundleForm::FeeOnly, checks: value, calls: &[2] };
+            assert_eq!(crate::instruction::CheckRenderV1 { args }.data(), render(written).unwrap());
+        }
 
         let step = StepCore {
             intent: b"intent",

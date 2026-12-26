@@ -5,7 +5,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_spec::registry::checks::{check_direct_data, check_render_data, BundleForm};
+use intents_spec::registry::checks::{check_direct_data, check_render_data, BundleForm, TextChecks};
 use intents_spec::Address as SpecAddress;
 use intents_vector_text::VectorTextError;
 use intents_vector_text::REGISTRY;
@@ -33,8 +33,8 @@ impl RegistryCheck<'_> {
     /// The registry part of the text of the `execute` that `calls` hold. `calls` is the
     /// `IndexedInstructions` of the `Passthrough` over the tail.
     pub fn render(&self, calls: &[u8], form: BundleForm) -> Result<Vec<u8>> {
-        let data =
-            check_render_data(&spec(self.principal), form, calls).map_err(|_| ProgramError::InvalidInstructionData)?;
+        let data = check_render_data(&spec(self.principal), form, TextChecks::Everything, calls)
+            .map_err(|_| ProgramError::InvalidInstructionData)?;
 
         self.invoke(&data)
     }

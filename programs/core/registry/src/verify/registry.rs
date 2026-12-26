@@ -123,17 +123,37 @@ impl<'d> ApprovedRecipe<'d> {
             .all(|(account, view)| recipe.address(account).is_some_and(|address| view.address().as_ref() == address.0));
         require!(matches, RegistryError::WrongRecipeAccount);
 
-        let signers = recipe.present_signers().map_err(refused)?.map(|signer| signer.map_err(refused));
-        let signers = signers.collect::<Result<Vec<_>>>()?;
+        let signers = present_signers(&recipe)?;
         let signer_inputs = signers.iter().map(|signer| signer.address).collect();
 
         Ok(ResolvedRecipe { recipe, pin, table, signers, signer_inputs })
     }
+
+    /// The recipe with each account of the implementation's table taken from `chain`. Nothing is
+    /// derived or compared, so only a text pass whose `execute` resolves the same table later in
+    /// the transaction uses it.
+    pub fn take_passed_accounts(self, chain: &[AccountView]) -> Result<Box<Recipe<'d>>> {
+        let mut recipe = self.recipe;
+        recipe.state_table_accounts(chain.iter().map(|view| spec_address(view.address()))).map_err(refused)?;
+
+        Ok(recipe)
+    }
+}
+
+/// Each signer input that the intent holds.
+pub fn present_signers(recipe: &Recipe<'_>) -> Result<Vec<PresentSigner>> {
+    let signers = recipe.present_signers().map_err(refused)?.map(|signer| signer.map_err(refused));
+
+    signers.collect()
 }
 
 impl<'d> ResolvedRecipe<'d> {
     pub fn recipe(&self) -> &Recipe<'d> {
         &self.recipe
+    }
+
+    pub fn into_recipe(self) -> Box<Recipe<'d>> {
+        self.recipe
     }
 
     pub fn pin(&self) -> Option<BuilderPin> {

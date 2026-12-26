@@ -25,10 +25,27 @@ wire_code! {
     }
 }
 
+wire_code! {
+    /// Which checks `check_render_v1` runs. Anchor writes the variant index.
+    pub enum TextChecks {
+        /// Every check, as if no `execute` followed the text.
+        Everything = 0,
+        /// The caller runs the registry's `execute` of exactly this call later in the transaction.
+        /// The text pass skips what that `execute` checks again: the derivation of each account
+        /// and the build of each step.
+        WithItsExecute = 1,
+    }
+}
+
 /// `CheckRenderArgs` with its discriminator. `calls` is `IndexedInstructions` over the remaining
 /// accounts.
-pub fn check_render_data(principal: &Address, form: BundleForm, calls: &[u8]) -> Result<Vec<u8>, SpecError> {
-    Ok([&CHECK_RENDER_V1[..], &principal.0, &[form.code()], &count(calls.len())?, calls].concat())
+pub fn check_render_data(
+    principal: &Address,
+    form: BundleForm,
+    checks: TextChecks,
+    calls: &[u8],
+) -> Result<Vec<u8>, SpecError> {
+    Ok([&CHECK_RENDER_V1[..], &principal.0, &[form.code(), checks.code()], &count(calls.len())?, calls].concat())
 }
 
 /// `CheckDirectArgs` with its discriminator. `direct` is the borsh `DirectArgs`, which ends the data,
@@ -48,9 +65,9 @@ mod tests {
 
     #[test]
     fn each_check_writes_its_fields_in_order() {
-        let render = check_render_data(&Address([1; 32]), BundleForm::FeeOnly, &[2]).unwrap();
-        let expected = [&CHECK_RENDER_V1[..], &[1; 32], &[1], &[1, 0, 0, 0, 2]].concat();
-        assert_eq!(render, expected);
+        let render = check_render_data(&Address([1; 32]), BundleForm::FeeOnly, TextChecks::WithItsExecute, &[2]);
+        let expected = [&CHECK_RENDER_V1[..], &[1; 32], &[1, 1], &[1, 0, 0, 0, 2]].concat();
+        assert_eq!(render.unwrap(), expected);
 
         let direct = check_direct_data(&Address([1; 32]), &Address([5; 32]), &[], &[7, 8]).unwrap();
         let expected = [&CHECK_DIRECT_V1[..], &[1; 32], &[5; 32], &[0, 0, 0, 0], &[7, 8]].concat();
@@ -66,5 +83,10 @@ mod tests {
     #[test]
     fn each_bundle_form_keeps_its_code() {
         assert_eq!([BundleForm::Steps.code(), BundleForm::FeeOnly.code()], [0, 1]);
+    }
+
+    #[test]
+    fn each_text_checks_value_keeps_its_code() {
+        assert_eq!([TextChecks::Everything.code(), TextChecks::WithItsExecute.code()], [0, 1]);
     }
 }

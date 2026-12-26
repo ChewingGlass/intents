@@ -133,6 +133,16 @@ impl Member {
         })
     }
 
+    /// Fails unless the registry renders the same text of `plan` under each value of `TextChecks`.
+    pub(super) fn same_text_under_both_checks(&mut self, plan: &Plan) -> Result<(), Failure> {
+        self.with_wallet(|wallet| {
+            let setup = wallet.setup();
+            let statement = setup.prepare(plan, None)?;
+
+            crate::vector::same_text_under_both_checks(setup, plan, &statement)
+        })
+    }
+
     /// The text that the owner signs for `plan`.
     pub(super) fn text(&mut self, plan: &Plan) -> Result<String, Failure> {
         self.with_wallet(|wallet| wallet.setup().prepare(plan, None).map(|statement| statement.text))
@@ -296,7 +306,9 @@ fn an_open_vector_member_proposes_approves_and_executes_a_stored_transfer() {
 
     member.propose(NEXT_INDEX).unwrap();
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
-    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    let approve = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
+    member.same_text_under_both_checks(&approve).unwrap();
+    member.land(&approve).unwrap();
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
     assert_eq!(member.transferred(), 0);
 
@@ -310,7 +322,9 @@ fn an_ml_dsa_44_member_proposes_approves_and_executes_a_stored_transfer() {
 
     member.propose(NEXT_INDEX).unwrap();
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
-    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    let approve = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
+    member.same_text_under_both_checks(&approve).unwrap();
+    member.land(&approve).unwrap();
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 
     member.vote(Vote::Execute, NEXT_INDEX).unwrap();

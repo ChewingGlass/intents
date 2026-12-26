@@ -15,7 +15,7 @@ use intents_planner::{AccountMeta, Budget, Delivery, FrozenTransaction, IndexedI
 use intents_planner::{RemoteAnswer, Transaction};
 use intents_program_testing::{definitions, prepare, prepare_answering, Documents};
 use intents_render::{bundle_text, MessagePart, RelayLine, StepText};
-use intents_spec::registry::checks::{check_render_data, BundleForm};
+use intents_spec::registry::checks::{check_render_data, BundleForm, TextChecks};
 use intents_spec::{AccountRole, MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
 use registry::RegistryError;
 
@@ -26,6 +26,7 @@ use crate::intents::{spec_address, system_transfer};
 use crate::svm::{failure, funded, send_plan, Failure, SOL};
 use crate::vector::own_scope;
 use crate::verify_remote::FROZEN_IMPLEMENTATION;
+use crate::version_age::unapprove;
 
 const NOW: i64 = 1_700_000_000;
 const RELAY_FEE: u64 = 5_000;
@@ -97,6 +98,16 @@ impl Rendered {
         self.check_calls(calls, form, text)
     }
 
+    /// [`Self::check`] under `WithItsExecute`, which leaves to `execute` the checks that it repeats.
+    pub fn check_with_its_execute(&mut self, bundle: &Plan, form: BundleForm, text: &str) -> Result<(), Failure> {
+        let calls = bundle.transaction.instructions.iter().take(1).collect();
+        let call = RenderCall { principal: self.setup.from.pubkey(), accounts: Vec::new(), calls, form };
+        let setup = &mut self.setup;
+        let returned = rendered_text_under(&mut setup.svm, &setup.fee_payer, &call, TextChecks::WithItsExecute)?;
+
+        compared(&returned, text)
+    }
+
     pub fn check_calls<'i>(
         &mut self,
         calls: impl ExactSizeIterator<Item = &'i Instruction>,
@@ -120,25 +131,51 @@ pub fn check_calls<'i>(
     form: BundleForm,
     text: &str,
 ) -> Result<(), Failure> {
-    let returned = rendered_text(svm, fee_payer, principal, calls, form)?;
+    let call = RenderCall { principal: *principal, accounts: Vec::new(), calls: calls.collect(), form };
+    let returned = rendered_text(svm, fee_payer, &call)?;
 
+    compared(&returned, text)
+}
+
+/// Fails unless the registry returned `text`.
+fn compared(returned: &[u8], text: &str) -> Result<(), Failure> {
     match returned == text.as_bytes() {
         true => Ok(()),
-        false => Err(failure(format!("{TEXT_DIFFERS}: {:?}", String::from_utf8_lossy(&returned)))),
+        false => Err(failure(format!("{TEXT_DIFFERS}: {:?}", String::from_utf8_lossy(returned)))),
     }
 }
 
-/// The text that `check_render_v1` returns for `principal` and `calls`.
-pub fn rendered_text<'i>(
+/// A call of `check_render_v1` for `principal`: `calls` over `accounts`, which grow by each account
+/// that the calls name.
+pub struct RenderCall<'c> {
+    pub principal: Address,
+    pub accounts: Vec<intents_spec::Address>,
+    pub calls: Vec<&'c Instruction>,
+    pub form: BundleForm,
+}
+
+/// The text that `call` returns under every check. The same call under `WithItsExecute` must return
+/// the same text.
+pub fn rendered_text(svm: &mut LiteSVM, fee_payer: &Keypair, call: &RenderCall<'_>) -> Result<Vec<u8>, Failure> {
+    let full = rendered_text_under(svm, fee_payer, call, TextChecks::Everything)?;
+    let with_its_execute = rendered_text_under(svm, fee_payer, call, TextChecks::WithItsExecute);
+    assert_eq!(with_its_execute.as_ref().ok(), Some(&full), "the text differs under WithItsExecute");
+
+    Ok(full)
+}
+
+/// The text that `call` returns under `checks`.
+pub fn rendered_text_under(
     svm: &mut LiteSVM,
     fee_payer: &Keypair,
-    principal: &Address,
-    calls: impl ExactSizeIterator<Item = &'i Instruction>,
-    form: BundleForm,
+    call: &RenderCall<'_>,
+    checks: TextChecks,
 ) -> Result<Vec<u8>, Failure> {
-    let writer = IndexedInstructionsWriter::new(Vec::new(), calls).map_err(|error| failure(error.to_string()))?;
+    let calls = call.calls.iter().copied();
+    let writer =
+        IndexedInstructionsWriter::new(call.accounts.clone(), calls).map_err(|error| failure(error.to_string()))?;
     let readonly = |address: &intents_spec::Address| AccountMeta { address: *address, role: AccountRole::Readonly };
-    let data = check_render_data(&spec_address(principal), form, &writer.bytes)
+    let data = check_render_data(&spec_address(&call.principal), call.form, checks, &writer.bytes)
         .map_err(|error| failure(format!("{error:?}")))?;
     let check = Instruction {
         program: spec_address(&registry::ID),
@@ -193,7 +230,9 @@ fn check_render_refuses_a_principal_without_a_scope() {
     let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
 
     let failed = rendered.check(&bundle, BundleForm::Steps, "text").unwrap_err();
+    assert!(failed.is(RegistryError::ScopeMissing), "{failed}");
 
+    let failed = rendered.check_with_its_execute(&bundle, BundleForm::Steps, "text").unwrap_err();
     assert!(failed.is(RegistryError::ScopeMissing), "{failed}");
 }
 
@@ -210,7 +249,9 @@ fn check_render_refuses_a_signer_input_that_is_another_key() {
     rendered.setup.from = other;
 
     let failed = rendered.check(&bundle, BundleForm::Steps, "text").unwrap_err();
+    assert!(failed.is(RegistryError::UnexpectedSigner), "{failed}");
 
+    let failed = rendered.check_with_its_execute(&bundle, BundleForm::Steps, "text").unwrap_err();
     assert!(failed.is(RegistryError::UnexpectedSigner), "{failed}");
 }
 
@@ -222,7 +263,9 @@ fn check_render_refuses_a_window_longer_than_the_scope_allows() {
     let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
 
     let failed = rendered.check(&bundle, BundleForm::Steps, "text").unwrap_err();
+    assert!(failed.is(RegistryError::IntentExpired), "{failed}");
 
+    let failed = rendered.check_with_its_execute(&bundle, BundleForm::Steps, "text").unwrap_err();
     assert!(failed.is(RegistryError::IntentExpired), "{failed}");
 }
 
@@ -267,7 +310,9 @@ fn check_render_checks_the_followed_scope_and_ignores_enforcement() {
     let text = rendered.text(&[rendered.part(SOL)], &terms);
 
     let failed = rendered.check(&bundle, BundleForm::Steps, &text).unwrap_err();
+    assert!(failed.is(RegistryError::OutOfScope), "{failed}");
 
+    let failed = rendered.check_with_its_execute(&bundle, BundleForm::Steps, &text).unwrap_err();
     assert!(failed.is(RegistryError::OutOfScope), "{failed}");
 }
 
@@ -321,4 +366,54 @@ fn check_render_refuses_a_step_that_execute_cannot_build() {
 
     let failed = rendered.setup.send(&bundle).unwrap_err();
     assert!(failed.is(RegistryError::WrongRecipeKind), "{failed}");
+
+    // The build is a check that `execute` repeats, so the text pass leaves it to `execute`.
+    rendered.check_with_its_execute(&bundle, BundleForm::Steps, &owner_text).unwrap();
+}
+
+/// No text check waives the approval. `execute` checks it under the enforced scope's cutoff, so the
+/// text pass keeps it under both values.
+#[test]
+fn check_render_refuses_an_unapproved_version_under_both_values() {
+    let mut rendered = Rendered::new();
+    let terms = rendered.terms();
+    let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+    let text = rendered.text(&[rendered.part(SOL)], &terms);
+    unapprove(&mut rendered.setup);
+
+    let failed = rendered.check(&bundle, BundleForm::Steps, &text).unwrap_err();
+    assert!(failed.is(RegistryError::NotApproved), "{failed}");
+
+    let failed = rendered.check_with_its_execute(&bundle, BundleForm::Steps, &text).unwrap_err();
+    assert!(failed.is(RegistryError::NotApproved), "{failed}");
+}
+
+/// `bundle` with `account` in place of the step's recipient, which the step's table derives from the
+/// intent.
+fn with_recipient(bundle: &Plan, recipient: &Address, account: &Address) -> Plan {
+    let mut swapped = bundle.clone();
+    let execute = &mut swapped.transaction.instructions[0];
+    let metas = execute.accounts.iter_mut().filter(|meta| meta.address == spec_address(recipient));
+    metas.for_each(|meta| meta.address = spec_address(account));
+
+    swapped
+}
+
+/// No message or name can print an account of the table, so the text prints the recipient from the
+/// intent. Under `WithItsExecute` a passed account that is not the derived one renders the owner's
+/// text, and `execute` refuses it.
+#[test]
+fn check_render_with_its_execute_leaves_a_swapped_account_to_execute() {
+    let mut rendered = Rendered::new();
+    let terms = rendered.terms();
+    let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+    let text = rendered.text(&[rendered.part(SOL)], &terms);
+    let swapped = with_recipient(&bundle, &rendered.setup.to.pubkey(), &Keypair::new().pubkey());
+
+    let failed = rendered.check(&swapped, BundleForm::Steps, &text).unwrap_err();
+    assert!(failed.is(RegistryError::WrongRecipeAccount), "{failed}");
+
+    rendered.check_with_its_execute(&swapped, BundleForm::Steps, &text).unwrap();
+    let failed = rendered.setup.send(&swapped).unwrap_err();
+    assert!(failed.is(RegistryError::WrongRecipeAccount), "{failed}");
 }

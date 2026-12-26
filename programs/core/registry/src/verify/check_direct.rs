@@ -192,7 +192,7 @@ impl DirectOp<'_> {
         )?;
 
         let part = StepPart {
-            resolved: &resolved,
+            recipe: resolved.recipe(),
             nested: &nested,
             outputs: self.step.outputs,
             chained: &[],

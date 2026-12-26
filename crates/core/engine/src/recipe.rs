@@ -203,18 +203,19 @@ impl<'a> Recipe<'a> {
         self.addresses.state_to_builder(bytes).ok_or(EngineError::LongBuilderStated)
     }
 
-    /// Takes the address of each account of the implementation from `landed`, the accounts that a
-    /// landed call holds from the start of the implementation's table. History
-    /// renders a landed call so, because the state that a seed or an address reads can change after
-    /// the call ran. The registry checked these accounts and their hints when the call ran, so
-    /// `resolve` checks no hint again. A call can close an account that its own hint names.
-    #[cfg(not(target_os = "solana"))]
-    pub fn state_landed_accounts(&mut self, landed: &[Address]) -> Result<(), EngineError> {
+    /// Takes each account of the implementation's table from the start of `table`, and checks no hint.
+    /// History renders a landed call so, because its state can change after it ran. The registry's
+    /// text pass renders so a call whose `execute` checks these accounts later in the transaction.
+    pub fn state_table_accounts(&mut self, table: impl ExactSizeIterator<Item = Address>) -> Result<(), EngineError> {
         let table_len = self.documents.implementation.accounts()?.len();
-        let table = landed.get(..table_len).ok_or(EngineError::ShortLandedAccounts)?;
+        if table.len() < table_len {
+            return Err(EngineError::ShortTable);
+        }
 
-        table.iter().zip((0u8..).map(Index::new)).for_each(|(address, account)| self.addresses.set(account, *address));
+        let accounts = (0u8..).map(Index::new);
+        table.zip(accounts).take(table_len).for_each(|(address, account)| self.addresses.set(account, address));
         self.account_checks = AccountChecks::default();
+        self.complete = true;
 
         Ok(())
     }

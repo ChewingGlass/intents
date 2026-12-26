@@ -42,9 +42,9 @@ pub(super) fn state_recipe_accounts(recipe: &mut Recipe<'_>, verify: &DecodedVer
     match verify.recipe_accounts {
         RecipeAccounts::Derived => Ok(()),
         RecipeAccounts::Landed => {
-            let landed: Vec<Address> = verify.accounts.iter().skip(RECIPE_ACCOUNTS).map(|meta| meta.address).collect();
+            let landed = verify.accounts.iter().skip(RECIPE_ACCOUNTS).map(|meta| meta.address);
 
-            recipe.state_landed_accounts(&landed).map_err(|error| PlanError::from(error).into())
+            recipe.state_table_accounts(landed).map_err(|error| PlanError::from(error).into())
         }
     }
 }

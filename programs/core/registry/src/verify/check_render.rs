@@ -2,27 +2,35 @@
 //! registry renders the text of that call and compares it. It calls no builder of a step, writes no
 //! account, sets no return data and checks no signature. `execute` checks the builds, the signer
 //! flags and the postconditions when the call runs.
+//!
+//! Under [`TextChecks::WithItsExecute`] the caller runs that `execute` later in the transaction. The
+//! text then prints each account of a step's table from the passed account, and the step skips the
+//! checks that `execute` runs again on the same bytes. The approval and every rule that only the
+//! text checks hold under both values. The text is the same under both values for each request
+//! that [`TextChecks::Everything`] accepts.
 
 use alloc::vec::Vec;
 use core::num::NonZeroU64;
 
 use anchor_lang::prelude::*;
 use anchor_lang::{wincode, BORSH_CONFIG};
+use intents_engine::Recipe;
 use intents_render::{BundleText, RelayLine};
 use intents_spec::registry::checks::MAX_CHECKED_TEXT_LEN;
 use intents_spec::registry::EXECUTE;
 use intents_spec::{Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
-use crate::instructions::{BundleForm, CheckRenderArgs, ExecuteArgs, StepArgs, OWN_SCOPE};
+use crate::instructions::{BundleForm, CheckRenderArgs, ExecuteArgs, StepArgs, TextChecks, OWN_SCOPE};
 use crate::intent_args::LabelHints;
 use crate::state::index::ReleaseCutoff;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
-use crate::verify::chained::{ChainedMask, IncreaseOutput, Landed, UnspentOutputs};
+use crate::verify::chained::{ChainedInputs, ChainedMask, IncreaseOutput, Landed, UnspentOutputs};
 use crate::verify::nested::{self, NestedRules};
+use crate::verify::registry::{present_signers, ApprovedRecipe};
 use crate::verify::scope::{self, LabelBook, OwnScope};
 use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
 use crate::verify::text::{self, StepPart};
@@ -50,6 +58,7 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
         cutoff: governing.cutoff(),
         principal: &principal,
         labels: execute.labels.as_ref(),
+        checks: args.checks,
     };
     let mut landed = UnspentOutputs::new(&execute.steps);
     let mut text = Vec::with_capacity(MAX_CHECKED_TEXT_LEN);
@@ -111,6 +120,7 @@ struct RenderedBundle<'b> {
     cutoff: ReleaseCutoff,
     principal: &'b SpecAddress,
     labels: Option<&'b LabelHints<'b>>,
+    checks: TextChecks,
 }
 
 impl RenderedBundle<'_> {
@@ -139,14 +149,12 @@ impl RenderedBundle<'_> {
         let payers = self.lookup.payers();
         let unmeasured = ChainedMask::of(step)?;
         let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, unmeasured, &self.cutoff)?;
-        let resolved = approved.resolve(&PassedAccounts::borrow(loaded.chain)?)?;
-        let recipe = resolved.recipe();
-        StepBuild::of(recipe)?;
+        let recipe = &*self.with_table(approved, loaded.chain, &chained_inputs, step.outputs)?;
 
-        check_signer_inputs(resolved.signers(), &[*self.principal], |address| self.lookup.view(address))?;
+        let signers = present_signers(recipe)?;
+        check_signer_inputs(&signers, &[*self.principal], |address| self.lookup.view(address))?;
         let book = self.book();
         scope::check(self.scope, recipe, unmeasured, &book)?;
-        chained_inputs.check_sinks(recipe, step.outputs)?;
 
         let read_outputs = landed.read_outputs(position).into_iter();
         let increase = |output| IncreaseOutput::of(recipe, step.outputs, output).map(Landed::unmeasured);
@@ -157,7 +165,7 @@ impl RenderedBundle<'_> {
             nested::check(recipe, step.outputs, nested, NestedRules::Rendered(self.scope, book), &self.cutoff)?;
 
         let part = StepPart {
-            resolved: &resolved,
+            recipe,
             nested: &nested,
             outputs: step.outputs,
             chained: &chained_inputs.texts(),
@@ -169,5 +177,27 @@ impl RenderedBundle<'_> {
         let principal_pays = spec_address(self.lookup.rent_payer.address()) == *self.principal;
 
         part.write(written, text, NonZeroU64::new(step.rent_cap).filter(|_| principal_pays))
+    }
+
+    /// The step's recipe with each account of its table. `Everything` derives each account, compares
+    /// it with the passed account, and checks the step's build and sinks. `WithItsExecute` takes the
+    /// passed accounts, because its `execute` runs those checks.
+    fn with_table<'d>(
+        &self,
+        approved: ApprovedRecipe<'d>,
+        chain: &'d [AccountView],
+        chained_inputs: &ChainedInputs<()>,
+        outputs: &[u8],
+    ) -> Result<Box<Recipe<'d>>> {
+        match self.checks {
+            TextChecks::Everything => {
+                let recipe = approved.resolve(&PassedAccounts::borrow(chain)?)?.into_recipe();
+                StepBuild::of(&recipe)?;
+                chained_inputs.check_sinks(&recipe, outputs)?;
+
+                Ok(recipe)
+            }
+            TextChecks::WithItsExecute => approved.take_passed_accounts(chain),
+        }
     }
 }

@@ -1125,7 +1125,7 @@ registry and checks the owner's signature over that text, so the transaction hol
 
 | Instruction | The calls that the text covers | Checks |
 | :-- | :-- | :-- |
-| `check_render_v1` | One `execute` | The documents, the accounts, the signer inputs and the text. `execute` checks the builds and the postconditions when it runs. |
+| `check_render_v1` | One `execute` | The documents, the signer inputs, the scope and the text. Under `TextChecks::Everything` it also checks the accounts and the builds. Under `WithItsExecute` the caller runs that `execute` in the same transaction, and the `execute` checks them. `execute` checks the postconditions when it runs. |
 | `check_direct_v1` | The calls of a direct op, which run outside `execute` | Builds the instructions and compares each one with the call at its place: program, data, accounts and roles |
 
 The calls of a direct op enter a program that an `execute` would have on the stack, such as Vector or

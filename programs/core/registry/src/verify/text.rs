@@ -22,14 +22,13 @@ use crate::state::labels::{self, LabelsAccount};
 use crate::state::{spec_address, MaybeCreated};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::nested::{self, CheckedCall};
-use crate::verify::registry::ResolvedRecipe;
 
 const _: () = assert!(MAX_CHECKED_TEXT_LEN == MAX_RETURN_DATA);
 
 /// What one step's part renders from. The principal's book labels the step's message and its nested
 /// text, as the planner renders them.
 pub(super) struct StepPart<'s, 'a> {
-    pub resolved: &'s ResolvedRecipe<'a>,
+    pub recipe: &'s Recipe<'a>,
     pub nested: &'s [CheckedCall<'s>],
     pub outputs: &'s [u8],
     pub chained: &'s [ChainedText<'s>],
@@ -45,17 +44,16 @@ impl StepPart<'_, '_> {
     /// at most `rent` for it.
     #[inline(never)]
     pub fn write(&self, bundle: &mut BundleText, text: &mut Vec<u8>, rent: Option<NonZeroU64>) -> Result<()> {
-        let recipe = self.resolved.recipe();
         let chain = PassedAccounts::borrow(self.text_accounts)?;
 
         // The signer's labels come first, so that they win over a derived name.
         let book = book_names(&chain, self.labels, self.principal)?;
         let principal_label =
             book.iter().find(|name| name.address == *self.principal).map(|name| printed_text(&name.label));
-        let labeled: Vec<Name> = book.into_iter().chain(names(recipe, &chain)?).collect();
+        let labeled: Vec<Name> = book.into_iter().chain(names(self.recipe, &chain)?).collect();
         let nested = nested::text(self.nested, &labeled, &chain)?;
         let values = Values {
-            recipe,
+            recipe: self.recipe,
             chain: &chain,
             outputs: self.outputs,
             nested: nested.as_deref(),

@@ -13,6 +13,7 @@ use intents_check_call::vector::{
 use intents_planner::{Plan, PlanRequest, Transaction};
 use intents_program_testing::{budget_instructions, definitions, fixture_program, prepare_request, Documents};
 use intents_spec::chain::loader::LOADER;
+use intents_spec::registry::checks::BundleForm;
 use intents_spec::AccountRole;
 use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 use intents_vector_text::passthrough::{ADVANCE, PASSTHROUGH};
@@ -21,6 +22,7 @@ use intents_vector_text::{Cluster, MessageAge, VectorTextError, VECTOR_ID};
 use pinocchio::error::ProgramError;
 use vector_signer::{VectorAccount, VectorSigner};
 
+use crate::check_render::{rendered_text, RenderCall};
 use crate::intents::{publish_intent, spec_address, Published};
 use crate::svm::{failure, lamports, send, send_failure, svm, Failure, SOL};
 use crate::token::{associated_token_account, set_mint, set_token_account, token_amount};
@@ -272,6 +274,30 @@ impl Setup {
         self.scope = None;
         own_scope::create(&mut self.svm, &self.payer, &self.wallet.system_address())
     }
+}
+
+/// The registry part of the owner's text is the text of `plan` under each value of `TextChecks`, with
+/// the accounts of its `Verify`.
+pub(crate) fn same_text_under_both_checks(
+    setup: &mut Setup,
+    plan: &Plan,
+    statement: &TextTransaction,
+) -> Result<(), Failure> {
+    let verifier = spec_address(&statement.verifier);
+    let instructions = &statement.inline.transaction.instructions;
+    let verify = instructions.iter().find(|instruction| instruction.program == verifier);
+    let execute = plan.transaction.instructions.first().ok_or_else(|| failure("no execute".into()))?;
+    let call = RenderCall {
+        principal: setup.wallet.system_address(),
+        accounts: verify.ok_or_else(|| failure("no Verify".into()))?.accounts.iter().map(|meta| meta.address).collect(),
+        calls: vec![execute],
+        form: BundleForm::Steps,
+    };
+
+    let rendered = rendered_text(&mut setup.svm, &setup.payer, &call)?;
+    assert_eq!(String::from_utf8_lossy(&rendered), statement.inline.text.registry);
+
+    Ok(())
 }
 
 /// What a Vector plan states besides its intents.
@@ -527,6 +553,8 @@ fn sends_sol_and_refuses_a_replay() {
     let source = setup.wallet.system_address();
     setup.svm.airdrop(&source, 3 * SOL).unwrap();
     let plan = setup.plan("system.token.transfer", source, Address::default(), SOL).unwrap();
+    let statement = setup.prepare(&plan, None).unwrap();
+    same_text_under_both_checks(&mut setup, &plan, &statement).unwrap();
     let transaction = setup.signed(&plan, None).unwrap();
 
     let sent = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
@@ -550,6 +578,8 @@ fn sends_usdc_with_the_system_wallet_as_the_authority() {
     set_token_account(&mut setup.svm, &source, &mint, &owner, 5_000_000).unwrap();
     set_token_account(&mut setup.svm, &destination, &mint, &recipient, 0).unwrap();
     let plan = setup.plan("splToken.transfer", owner, mint, 1_000_000).unwrap();
+    let statement = setup.prepare(&plan, None).unwrap();
+    same_text_under_both_checks(&mut setup, &plan, &statement).unwrap();
     let transaction = setup.signed(&plan, None).unwrap();
 
     let sent = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();

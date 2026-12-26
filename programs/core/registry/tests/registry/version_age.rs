@@ -20,7 +20,7 @@ use intents_spec::{AccountRole, Implementation, VERSION_HEADER_LEN};
 use registry::{MinimumAgeArgs, RegistryError, ScopeUpdate};
 
 use crate::check_render::Rendered;
-use crate::client::{system_program, version, IndexChange};
+use crate::client::{system_program, version, Approval, IndexChange};
 use crate::execute::{change_own_scope, BundleTerms, TestStep, Transfer};
 use crate::flows::{interface_document, INTERFACE};
 use crate::follows::follow;
@@ -110,17 +110,36 @@ fn declared(setup: &Transfer) -> BundleTerms {
     BundleTerms { principal: Some(setup.from.pubkey()), ..BundleTerms::default() }
 }
 
+/// The approval of the published implementation, and the version that it approves.
+struct ImplementationApproval {
+    approval: Approval,
+    version: SemverV1,
+}
+
+fn implementation_approval(setup: &Transfer) -> ImplementationApproval {
+    let accounts = &setup.published.accounts;
+    let account = setup.svm.get_account(&accounts.implementation_version).unwrap();
+    let version = Implementation::parse_published(&account.data[VERSION_HEADER_LEN..]).unwrap().id().version;
+    let approval = setup.published.organization.approval(&accounts.interface_index, &accounts.implementation_index);
+
+    ImplementationApproval { approval, version }
+}
+
 /// Unapproves and approves the implementation version again, at the current Clock.
 pub fn approve_again(setup: &mut Transfer) {
-    let published = &setup.published;
-    let accounts = &published.accounts;
-    let account = setup.svm.get_account(&accounts.implementation_version).unwrap();
-    let implemented = Implementation::parse_published(&account.data[VERSION_HEADER_LEN..]).unwrap().id().version;
-    let approval = published.organization.approval(&accounts.interface_index, &accounts.implementation_index);
-    let authority = &published.organization.authority;
-    let instructions = [approval.unapprove_version(&implemented), approval.approve(&authority.pubkey(), &implemented)];
+    let ImplementationApproval { approval, version } = implementation_approval(setup);
+    let authority = &setup.published.organization.authority;
+    let instructions = [approval.unapprove_version(&version), approval.approve(&authority.pubkey(), &version)];
 
     send(&mut setup.svm, &instructions, &[authority]).unwrap();
+}
+
+/// Unapproves the implementation version.
+pub fn unapprove(setup: &mut Transfer) {
+    let ImplementationApproval { approval, version } = implementation_approval(setup);
+    let authority = &setup.published.organization.authority;
+
+    send(&mut setup.svm, &[approval.unapprove_version(&version)], &[authority]).unwrap();
 }
 
 /// An interface version as a step names it: the document's text and its version account.
@@ -282,6 +301,24 @@ fn check_render_refuses_a_version_younger_than_the_minimum() {
 
     moments.old_enough.set(&mut rendered.setup.svm);
     rendered.check(&bundle, BundleForm::Steps, &text).unwrap();
+}
+
+/// `execute` checks the version age under the enforced scope, and an own scope is not enforced. So
+/// the text pass keeps the check under the governing scope when `execute` follows.
+#[test]
+fn check_render_with_its_execute_refuses_a_version_younger_than_the_minimum() {
+    let mut rendered = Rendered::new();
+    let moments = aged(&mut rendered.setup);
+    let terms = rendered.terms();
+    let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+    let text = rendered.text(&[rendered.part(SOL)], &terms);
+    approve_again(&mut rendered.setup);
+
+    let young = rendered.check_with_its_execute(&bundle, BundleForm::Steps, &text).unwrap_err();
+    assert!(young.is(RegistryError::VersionTooNew), "{young}");
+
+    moments.old_enough.set(&mut rendered.setup.svm);
+    rendered.check_with_its_execute(&bundle, BundleForm::Steps, &text).unwrap();
 }
 
 const TEST_BUILDER_TRANSFER: &str =

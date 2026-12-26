@@ -66,8 +66,8 @@ pub enum EngineError {
     BadStatedSigner,
     /// The caller stated more bytes to the builder than a builder call holds.
     LongBuilderStated,
-    /// A landed call holds fewer accounts than the implementation's table.
-    ShortLandedAccounts,
+    /// A call holds fewer accounts than the implementation's table.
+    ShortTable,
     /// `instructions` runs only after `resolve` returns `Complete`.
     NotResolved,
     /// The address of the account is not resolved yet.
@@ -138,7 +138,7 @@ impl fmt::Display for EngineError {
             Self::MissingData { account } => write!(f, "the data of account {account} is not loaded"),
             Self::BadSeeds { account } => write!(f, "the seeds of account {account} give no address"),
             Self::LongBuilderStated => f.write_str("the bytes stated to the builder are over 32"),
-            Self::ShortLandedAccounts => f.write_str("the landed call holds fewer accounts than the implementation"),
+            Self::ShortTable => f.write_str("the call holds fewer accounts than the implementation's table"),
             Self::NotResolved => f.write_str("the recipe is not resolved"),
             Self::BadName => f.write_str("a name's address does not derive"),
             Self::BadStatedSigner => f.write_str("the stated intent's signer has no declared address"),
