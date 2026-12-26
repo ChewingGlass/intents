@@ -7,6 +7,8 @@ use anchor_lang::prelude::*;
 use intents_engine::{AccountData, Chain};
 use pinocchio::account::Ref;
 
+use crate::verify::collect_sized;
+
 /// The accounts after the fixed ones, with a shared borrow of the data of each. A check
 /// writes no account, and a readonly CPI accepts a shared borrow.
 pub struct PassedAccounts<'a> {
@@ -28,7 +30,7 @@ impl<'a> PassedAccounts<'a> {
             false => view.try_borrow().map(Some),
         };
 
-        let data = views.iter().enumerate().map(borrow).collect::<core::result::Result<Vec<_>, _>>()?;
+        let data = collect_sized(views.iter().enumerate().map(borrow))?;
 
         Ok(Self { views, data })
     }

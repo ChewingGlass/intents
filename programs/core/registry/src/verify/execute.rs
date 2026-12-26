@@ -34,7 +34,6 @@ use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{
     ChainedInputs, ChainedMask, IncreaseOutput, Landed, StepOutput, UnmeasuredOutput, UnspentOutputs,
 };
-use crate::verify::check_unexpired;
 use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
 use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
 use crate::verify::nested::{self, NestedRules};
@@ -43,6 +42,7 @@ use crate::verify::registry::ResolvedRecipe;
 use crate::verify::scope::{self, Binding, Governing, LabelBook};
 use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_new_accounts, LoadedStep, Lookup};
+use crate::verify::{check_unexpired, collect_sized};
 
 pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs<'_>) -> Result<()> {
     check_unexpired(args.expires_at)?;
@@ -221,11 +221,12 @@ struct CallAccount {
 impl Call {
     fn of(lookup: &Lookup<'_>, instruction: &SpanInstruction<'_>) -> Result<Self> {
         let find = |address: &SpecAddress| lookup.view(address).ok_or(RegistryError::WrongInstruction);
-        let account = |meta: &Meta| Ok(CallAccount { view: find(&meta.address)?, role: meta.role });
+        let account =
+            |meta: &Meta| -> Result<CallAccount> { Ok(CallAccount { view: find(&meta.address)?, role: meta.role }) };
 
         Ok(Self {
             program: find(&instruction.program)?,
-            accounts: instruction.accounts.iter().map(account).collect::<Result<_>>()?,
+            accounts: collect_sized(instruction.accounts.iter().map(account))?,
             data: instruction.data.to_vec(),
         })
     }
@@ -315,7 +316,7 @@ impl StepSpan<'_, '_> {
         let fee_guarded = guarded.iter().any(|view| view.address() == fee_payer.address());
         let evaluated: Vec<AccountView> = guarded.into_iter().chain((!fee_guarded).then_some(fee_payer)).collect();
         let read_outputs = self.unmeasured_outputs(outputs, &evaluated)?;
-        let calls = instructions.iter().map(|instruction| Call::of(self.lookup, instruction)).collect::<Result<_>>()?;
+        let calls = collect_sized(instructions.iter().map(|instruction| Call::of(self.lookup, instruction)))?;
 
         Ok(PreparedStep { calls, snapshot, read_outputs, evaluated })
     }

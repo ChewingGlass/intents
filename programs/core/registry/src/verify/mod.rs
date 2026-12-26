@@ -28,6 +28,8 @@ mod static_recipe;
 mod step;
 mod text;
 
+use alloc::vec::Vec;
+
 use anchor_lang::prelude::*;
 use intents_engine::{EngineError, Payers, Recipe};
 use intents_spec::{Address as SpecAddress, RecipeKind};
@@ -60,6 +62,17 @@ fn check_unexpired(expires_at: u64) -> Result<()> {
     require!(now <= expires_at, RegistryError::IntentExpired);
 
     Ok(())
+}
+
+/// `items` in a list with room for each one. A collect into a `Result` loses the length, so its list
+/// grows. Each growth costs about 100 compute units.
+fn collect_sized<T, E>(
+    mut items: impl ExactSizeIterator<Item = core::result::Result<T, E>>,
+) -> core::result::Result<Vec<T>, E> {
+    let mut collected = Vec::with_capacity(items.len());
+    items.try_for_each(|item| item.map(|item| collected.push(item)))?;
+
+    Ok(collected)
 }
 
 /// The engine's reason goes to the log, and the instruction fails with `RecipeRefused`.

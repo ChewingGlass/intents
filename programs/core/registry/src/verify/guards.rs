@@ -9,6 +9,7 @@ use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
+use crate::verify::collect_sized;
 
 /// The state of the accounts of a step, which stays borrowed until the value drops.
 pub(super) struct BorrowedAccounts<'v> {
@@ -19,7 +20,7 @@ pub(super) struct BorrowedAccounts<'v> {
 impl<'v> BorrowedAccounts<'v> {
     pub fn of(views: &'v [AccountView]) -> Result<Self> {
         #[allow(clippy::disallowed_methods, reason = "a guard reads an account of any program")]
-        let data = views.iter().map(AccountView::try_borrow).collect::<core::result::Result<_, _>>()?;
+        let data = collect_sized(views.iter().map(AccountView::try_borrow))?;
 
         Ok(Self { views, data })
     }

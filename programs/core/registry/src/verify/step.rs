@@ -15,7 +15,7 @@ use crate::state::spec_address;
 use crate::verify::chained::ChainedMask;
 use crate::verify::nested::StepAccounts;
 use crate::verify::registry::{ApprovedRecipe, StepVersions};
-use crate::verify::PayerAddresses;
+use crate::verify::{collect_sized, PayerAddresses};
 
 /// The accounts of an `execute` call: its three fixed accounts, then the remaining accounts, which a
 /// step's positions index.
@@ -44,11 +44,9 @@ impl Lookup<'_> {
 
 /// The account at each of `positions` in `accounts`.
 pub fn step_accounts(accounts: &[AccountView], positions: &[u8]) -> Result<Vec<AccountView>> {
-    positions.iter().try_fold(Vec::with_capacity(positions.len()), |mut views, position| {
-        views.push(*accounts.get(usize::from(*position)).ok_or(RegistryError::WrongStepAccounts)?);
+    let view = |position: &u8| accounts.get(usize::from(*position)).copied();
 
-        Ok(views)
-    })
+    collect_sized(positions.iter().map(|position| view(position).ok_or(RegistryError::WrongStepAccounts.into())))
 }
 
 /// A step's documents and accounts, borrowed in place.

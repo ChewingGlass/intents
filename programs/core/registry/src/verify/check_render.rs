@@ -24,9 +24,9 @@ use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{ChainedMask, IncreaseOutput, Landed, UnspentOutputs};
 use crate::verify::nested::{self, NestedRules};
 use crate::verify::scope::{self, LabelBook};
-use crate::verify::span;
 use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
 use crate::verify::text::{self, StepPart};
+use crate::verify::{collect_sized, span};
 
 pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Result<()> {
     let call = ExecuteCall::parse(passed, args.calls)?;
@@ -77,10 +77,11 @@ impl<'a> ExecuteCall<'a> {
         let program = call.program.of(passed).ok_or(RegistryError::WrongInstruction)?;
         require!(*program.address() == crate::ID && call.data.starts_with(&EXECUTE), RegistryError::WrongInstruction);
 
-        let account = |meta: &intents_spec::builder::IndexedMetaV1| meta.account.of(passed).copied();
-        let accounts = call.accounts.iter().map(account).collect::<Option<Vec<_>>>();
+        let account = |meta: &intents_spec::builder::IndexedMetaV1| {
+            meta.account.of(passed).copied().ok_or(RegistryError::WrongInstruction)
+        };
 
-        Ok(Self { data: call.data, accounts: accounts.ok_or(RegistryError::WrongInstruction)? })
+        Ok(Self { data: call.data, accounts: collect_sized(call.accounts.iter().map(account))? })
     }
 
     /// The arguments, read with the decoder that `execute` uses.
