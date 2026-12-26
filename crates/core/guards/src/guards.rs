@@ -80,6 +80,8 @@ pub(crate) struct GuardInputs<'g> {
 
 /// A guarded account with what the guards read of it before the span.
 pub(crate) struct Classified<'g> {
+    /// The position of the account before the span.
+    pub(crate) at: usize,
     pub(crate) account: &'g GuardedAccount<'g>,
     pub(crate) state: AccountState,
     pub(crate) holding: Option<TokenIdentity>,
@@ -89,7 +91,8 @@ pub(crate) struct Classified<'g> {
 impl<'g> GuardInputs<'g> {
     /// The snapshot of the guards in `scope`, with the values of the accounts before the span.
     pub(crate) fn snapshot(&self, scope: Scope) -> Result<Snapshot, GuardError> {
-        let classified: Vec<Classified<'g>> = self.accounts.iter().map(|account| self.classify(account)).collect();
+        let classified: Vec<Classified<'g>> =
+            self.accounts.iter().enumerate().map(|(at, account)| self.classify(at, account)).collect();
         let new_accounts = match scope {
             Scope::Every => {
                 self.refuse_unguardable(&classified)?;
@@ -101,7 +104,7 @@ impl<'g> GuardInputs<'g> {
         };
 
         let delegations = delegation_rules(&self.conditions)?;
-        let mut snapshot = Snapshot::new(self.owners.clone(), delegations.clone(), self.accounts)?;
+        let mut snapshot = Snapshot::new(self.owners.clone(), delegations.clone(), self.accounts);
 
         if scope == Scope::Every {
             self.write_lamport_guards(&mut snapshot, &classified)?;
@@ -114,11 +117,12 @@ impl<'g> GuardInputs<'g> {
         Ok(snapshot)
     }
 
-    fn classify(&self, account: &'g GuardedAccount<'g>) -> Classified<'g> {
+    fn classify(&self, at: usize, account: &'g GuardedAccount<'g>) -> Classified<'g> {
         let declared = self.kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
         let holding = holding(account);
 
         Classified {
+            at,
             account,
             state: AccountState::of(account, declared),
             holding,
@@ -174,36 +178,36 @@ impl<'g> GuardInputs<'g> {
         delegations: &[DelegationRule],
         scope: Scope,
     ) -> Result<(), GuardError> {
-        let account = classified.account;
+        let (at, account) = (classified.at, classified.account);
         let address = &account.address;
         let mut inflow_targets = new_accounts.iter().filter(|guard| guard.address == *address).peekable();
         let inflow_target = inflow_targets.peek().is_some();
 
         if scope == Scope::Every {
             if classified.closed_by_condition {
-                snapshot.push(address, Check::NoLamports)?;
+                snapshot.push(at, Check::NoLamports);
             }
 
             for guard in inflow_targets {
-                snapshot.push(address, Check::NewTokenAccount { min: guard.min, identity: guard.identity })?;
+                snapshot.push(at, Check::NewTokenAccount { min: guard.min, identity: guard.identity });
             }
 
             if account.owner == SYSTEM_PROGRAM && self.framed.contains(address) {
                 let data_len = u64::try_from(account.data.len()).map_err(|_| GuardError::Overflow)?;
-                snapshot.push(address, Check::SystemFrame { data_len })?;
+                snapshot.push(at, Check::SystemFrame { data_len });
             }
 
             for range in declared_ranges(account, &self.kinds, &self.owners)? {
-                snapshot.push(address, Check::Bytes { offset: range.start, bytes: kept(account, &range)? })?;
+                snapshot.push(at, Check::Bytes { offset: range.start, bytes: kept(account, &range)? });
             }
         }
 
         if let Some(identity) = classified.holding.filter(|_| !classified.closed_by_condition) {
-            self.write_token_guard(snapshot, account, identity, delegations, scope)?;
+            self.write_token_guard(snapshot, classified, identity, delegations, scope)?;
         }
 
         for range in kept_ranges(classified.state, account, &self.owners)? {
-            snapshot.push(address, Check::TokenBytes { offset: range.start, bytes: kept(account, &range)? })?;
+            snapshot.push(at, Check::TokenBytes { offset: range.start, bytes: kept(account, &range)? });
         }
 
         self.write_supply_guard(snapshot, classified)?;
@@ -211,7 +215,7 @@ impl<'g> GuardInputs<'g> {
 
         if let Some(build) = self.remote {
             if let CoverageGuard::Covered(check) = CoverageGuard::for_remote(account, &self.kinds, build)? {
-                snapshot.push(address, check)?;
+                snapshot.push(at, check);
             }
         }
 
@@ -223,7 +227,7 @@ impl<'g> GuardInputs<'g> {
     fn write_token_guard(
         &self,
         snapshot: &mut Snapshot,
-        account: &GuardedAccount<'_>,
+        classified: &Classified<'_>,
         identity: TokenIdentity,
         delegations: &[DelegationRule],
         scope: Scope,
@@ -236,6 +240,7 @@ impl<'g> GuardInputs<'g> {
             return Ok(());
         }
 
+        let (at, account) = (classified.at, classified.account);
         let token = account.token().ok_or(GuardError::Violated)?;
         let floor = match (scope, min_change) {
             (Scope::Every, Some(change)) => {
@@ -247,20 +252,22 @@ impl<'g> GuardInputs<'g> {
             #[cfg(not(target_os = "solana"))]
             (Scope::Authorities, _) => 0,
         };
-        snapshot.push(&account.address, Check::TokenHolding { identity, floor })?;
+        snapshot.push(at, Check::TokenHolding { identity, floor });
 
         match (kept_owner, delegation) {
             (false, _) => return Ok(()),
             (true, false) => {
                 let before = token.delegation().ok_or(GuardError::Violated)?;
-                snapshot.push(&account.address, Check::DelegateWithin { before })?;
+                snapshot.push(at, Check::DelegateWithin { before });
             }
             (true, true) => {}
         }
 
         let close = field(CLOSE_AUTHORITY)?;
 
-        snapshot.push(&account.address, Check::TokenBytes { offset: close.start, bytes: kept(account, &close)? })
+        snapshot.push(at, Check::TokenBytes { offset: close.start, bytes: kept(account, &close)? });
+
+        Ok(())
     }
 
     /// The least change of the amount of a token account with `identity`, from the token

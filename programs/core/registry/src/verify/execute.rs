@@ -189,7 +189,7 @@ struct PreparedStep {
     calls: Vec<Call>,
     snapshot: Snapshot,
     read_outputs: Vec<UnmeasuredOutput>,
-    /// The fee payer, then each other account that the guards name.
+    /// The guarded accounts in the snapshot's order, then the fee payer when it is not one of them.
     evaluated: Vec<AccountView>,
 }
 
@@ -312,10 +312,8 @@ impl StepSpan<'_, '_> {
         let guarded = self.guarded(&named)?;
         let snapshot = snapshot(self.resolved.recipe(), outputs, &named, &guarded, self.rent_cap)?;
 
-        let fee = spec_address(fee_payer.address());
-        let evaluated: Vec<AccountView> = core::iter::once(fee_payer)
-            .chain(guarded.into_iter().filter(|view| spec_address(view.address()) != fee))
-            .collect();
+        let fee_guarded = guarded.iter().any(|view| view.address() == fee_payer.address());
+        let evaluated: Vec<AccountView> = guarded.into_iter().chain((!fee_guarded).then_some(fee_payer)).collect();
         let read_outputs = self.unmeasured_outputs(outputs, &evaluated)?;
         let calls = instructions.iter().map(|instruction| Call::of(self.lookup, instruction)).collect::<Result<_>>()?;
 

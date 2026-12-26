@@ -52,11 +52,11 @@ pub(crate) enum Check {
         offset: u16,
         bytes: Vec<u8>,
     },
-    /// A floor of the SOL that this account and `others` hold together. `others` holds an index
-    /// into the snapshot's addresses for each other account.
+    /// A floor of the SOL that this account and `others` hold together. `others` holds the
+    /// position of each other account.
     LamportSumAtLeast {
         floor: i128,
-        others: Vec<u8>,
+        others: Vec<usize>,
     },
     /// An account that held nothing. `kept_owner` is the key that keeps owning it, and `supply`
     /// is the most that it may mint if it ends a mint.
@@ -109,9 +109,8 @@ impl Check {
                     && token.delegation().is_some_and(|state| state.meets(snapshot.delegation_for(*identity)))
             }),
             Self::LamportSumAtLeast { floor, others } => {
-                let other = |index: &u8| snapshot.account(*index, after).map(|other| i128::from(sol_held(other)));
-                let sum =
-                    others.iter().try_fold(i128::from(sol_held(account)), |sum, index| sum.checked_add(other(index)?));
+                let other = |at: &usize| snapshot.account(*at, after).map(|other| i128::from(sol_held(other)));
+                let sum = others.iter().try_fold(i128::from(sol_held(account)), |sum, at| sum.checked_add(other(at)?));
 
                 sum.is_some_and(|sum| sum >= *floor)
             }
@@ -143,12 +142,13 @@ pub(crate) fn kept(before: &GuardedAccount<'_>, range: &Range<u16>) -> Result<Ve
     Ok(bytes.to_vec())
 }
 
-/// The guards of a step, from [`crate::Guard::snapshot`]. The address table is private, so each check
-/// names its account by an index that exists.
+/// The guards of a step, from [`crate::Guard::snapshot`]. A check names its account by its position
+/// in the accounts before the span, so the accounts after the span must keep those positions.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Snapshot {
     owners: Vec<Address>,
     delegations: Vec<DelegationRule>,
+    /// The address of each account before the span.
     addresses: Vec<Address>,
     checks: Vec<AccountCheck>,
 }
@@ -158,53 +158,32 @@ const CHECKS_PER_ACCOUNT: usize = 3;
 
 #[derive(Debug, PartialEq, Eq)]
 struct AccountCheck {
-    account: u8,
+    at: usize,
     check: Check,
 }
 
 impl Snapshot {
-    /// A delegation rule reads every account in the table, so with any rule every account of
-    /// `before` enters it. A new account that ends delegated then cannot escape the rule.
-    pub(crate) fn new(
-        owners: Vec<Address>,
-        delegations: Vec<DelegationRule>,
-        before: &[GuardedAccount<'_>],
-    ) -> Result<Self, GuardError> {
+    pub(crate) fn new(owners: Vec<Address>, delegations: Vec<DelegationRule>, before: &[GuardedAccount<'_>]) -> Self {
         let checks = Vec::with_capacity(before.len().saturating_mul(CHECKS_PER_ACCOUNT));
-        let mut snapshot = Self { owners, delegations, addresses: Vec::with_capacity(before.len()), checks };
 
-        if !snapshot.delegations.is_empty() {
-            before.iter().try_for_each(|account| snapshot.index(&account.address).map(|_| ()))?;
-        }
-
-        Ok(snapshot)
+        Self { owners, delegations, addresses: before.iter().map(|account| account.address).collect(), checks }
     }
 
-    pub(crate) fn push(&mut self, address: &Address, check: Check) -> Result<(), GuardError> {
-        let account = self.index(address)?;
-        self.checks.push(AccountCheck { account, check });
-
-        Ok(())
+    /// Adds `check` of the account at position `at` before the span.
+    pub(crate) fn push(&mut self, at: usize, check: Check) {
+        self.checks.push(AccountCheck { at, check });
     }
 
-    /// The index of `address` among the addresses, which adds it when it is new.
-    pub(crate) fn index(&mut self, address: &Address) -> Result<u8, GuardError> {
-        let index = match self.addresses.iter().position(|known| known == address) {
-            Some(index) => index,
-            None => {
-                self.addresses.push(*address);
-                self.addresses.len().saturating_sub(1)
-            }
-        };
-
-        u8::try_from(index).map_err(|_| GuardError::Overflow)
+    /// The position of `address` before the span.
+    pub(crate) fn position(&self, address: &Address) -> Result<usize, GuardError> {
+        self.addresses.iter().position(|known| known == address).ok_or(GuardError::Violated)
     }
 
-    /// The account at `index` among the addresses, from `after`.
-    fn account<'v, 'b>(&self, index: u8, after: &'v [GuardedAccount<'b>]) -> Option<&'v GuardedAccount<'b>> {
-        let address = self.addresses.get(usize::from(index))?;
+    /// The account at position `at` in `after`, when it has the address that it had before the span.
+    fn account<'v, 'b>(&self, at: usize, after: &'v [GuardedAccount<'b>]) -> Option<&'v GuardedAccount<'b>> {
+        let address = self.addresses.get(at)?;
 
-        after.iter().find(|account| account.address == *address)
+        after.get(at).filter(|account| account.address == *address)
     }
 
     pub(crate) fn owners(&self) -> &[Address] {
@@ -219,11 +198,13 @@ impl Snapshot {
             .map_or(DelegationState::None, |rule| rule.requirement)
     }
 
+    /// A delegation rule reads every account before the span, so a new account that ends delegated
+    /// cannot escape the rule.
     fn delegation_holds(&self, rule: &DelegationRule, after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
         let mut matched = false;
 
-        for address in &self.addresses {
-            let account = after.iter().find(|account| account.address == *address).ok_or(GuardError::Violated)?;
+        for at in 0..self.addresses.len() {
+            let account = self.account(at, after).ok_or(GuardError::Violated)?;
             let Some(token) =
                 account.token().filter(|token| token.identity().is_some_and(|identity| rule.matches(identity)))
             else {
@@ -244,11 +225,12 @@ impl Snapshot {
         }
     }
 
-    /// Fails unless every check holds for `after`, the guarded accounts after the span. A check of
-    /// an account that `after` lacks fails.
+    /// Fails unless every check holds for `after`, the guarded accounts after the span in their
+    /// order before it. `after` may hold more accounts after them. A check of an account that is
+    /// not at its position fails.
     pub fn holds(&self, after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
-        let checked = self.checks.iter().all(|AccountCheck { account, check }| {
-            self.account(*account, after).is_some_and(|account| check.holds(account, self, after))
+        let checked = self.checks.iter().all(|AccountCheck { at, check }| {
+            self.account(*at, after).is_some_and(|account| check.holds(account, self, after))
         });
 
         if !checked {
@@ -256,6 +238,11 @@ impl Snapshot {
         }
 
         self.delegations.iter().try_for_each(|rule| self.delegation_holds(rule, after))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn same_checks(&self, other: &Self) -> bool {
+        self.checks == other.checks
     }
 }
 
@@ -279,7 +266,7 @@ mod tests {
     }
 
     fn empty() -> Snapshot {
-        Snapshot::new(Vec::new(), Vec::new(), &[]).unwrap()
+        Snapshot::new(Vec::new(), Vec::new(), &[])
     }
 
     fn holds(check: Check, account: &GuardedAccount<'_>) -> bool {
@@ -362,16 +349,32 @@ mod tests {
         assert!(holds(Check::LamportSumAtLeast { floor: 100, others: Vec::new() }, &wrapped));
     }
 
-    /// With a delegation rule, the table holds every account before the span, even one with no
-    /// check, so an account that ends delegated meets the rule.
+    /// The table holds every account before the span, even one with no check, so an account that
+    /// ends delegated meets a delegation rule.
     #[test]
-    fn a_delegation_rule_indexes_every_account() {
-        let rule =
-            DelegationRule { owner: Address([2; 32]), mint: Address([3; 32]), requirement: DelegationState::None };
+    fn the_table_holds_every_account() {
         let before = [account(1, &[]), GuardedAccount { address: Address([7; 32]), ..account(1, &[]) }];
-        let snapshot = Snapshot::new(Vec::new(), vec![rule], &before).unwrap();
+        let snapshot = Snapshot::new(Vec::new(), Vec::new(), &before);
 
         assert_eq!(snapshot.addresses, [Address([1; 32]), Address([7; 32])]);
         assert!(empty().addresses.is_empty());
+    }
+
+    /// A check reads its account by position and confirms the address there, so `after` that
+    /// reorders or lacks a checked account fails. An account after them changes nothing.
+    #[test]
+    fn a_check_refuses_an_account_out_of_its_position() {
+        let first = account(1, &[]);
+        let second = GuardedAccount { address: Address([7; 32]), ..first };
+        let third = GuardedAccount { address: Address([8; 32]), ..first };
+        let mut snapshot = Snapshot::new(Vec::new(), Vec::new(), &[first, second]);
+        snapshot.push(0, Check::LamportsAtLeast { floor: 1 });
+        snapshot.push(1, Check::LamportsAtLeast { floor: 1 });
+
+        assert_eq!(snapshot.holds(&[first, second]), Ok(()));
+        assert_eq!(snapshot.holds(&[first, second, third]), Ok(()));
+        assert_eq!(snapshot.holds(&[second, first]), Err(GuardError::Violated));
+        assert_eq!(snapshot.holds(&[first]), Err(GuardError::Violated));
+        assert_eq!(snapshot.holds(&[first, third]), Err(GuardError::Violated));
     }
 }

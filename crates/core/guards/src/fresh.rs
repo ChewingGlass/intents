@@ -42,7 +42,9 @@ impl GuardInputs<'_> {
         let before = mint.supply().ok_or(GuardError::Violated)?;
         let max = before.saturating_add(self.minted(&account.address));
 
-        snapshot.push(&account.address, Check::TokenAtMost { offset: field(SUPPLY)?.start, max })
+        snapshot.push(classified.at, Check::TokenAtMost { offset: field(SUPPLY)?.start, max });
+
+        Ok(())
     }
 
     /// The guard of an account that holds nothing before the span. An inflow's new account has its
@@ -76,7 +78,9 @@ impl GuardInputs<'_> {
             return Ok(());
         }
 
-        snapshot.push(&account.address, Check::FreshAccount { kept_owner, supply: self.minted(&account.address) })
+        snapshot.push(classified.at, Check::FreshAccount { kept_owner, supply: self.minted(&account.address) });
+
+        Ok(())
     }
 
     /// The sum of the inflows of `mint` that the postconditions state, which a mint of a kept key may

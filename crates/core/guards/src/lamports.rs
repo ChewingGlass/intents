@@ -138,20 +138,23 @@ impl GuardInputs<'_> {
             self.accounts.iter().find(|account| account.address == *address).ok_or(GuardError::Violated)
         };
         let (first, others) = members.split_first().ok_or(GuardError::Violated)?;
+        let first_at = snapshot.position(first)?;
 
         if others.is_empty() {
             let floor = i128::from(before(first)?.lamports).checked_add(min_change).ok_or(GuardError::Overflow)?;
+            snapshot.push(first_at, Check::LamportsAtLeast { floor });
 
-            return snapshot.push(first, Check::LamportsAtLeast { floor });
+            return Ok(());
         }
 
         let held = members.iter().try_fold(0i128, |sum, member| {
             sum.checked_add(i128::from(sol_held(before(member)?))).ok_or(GuardError::Overflow)
         })?;
         let floor = held.checked_add(min_change).ok_or(GuardError::Overflow)?;
-        let others = others.iter().map(|other| snapshot.index(other)).collect::<Result<Vec<u8>, _>>()?;
+        let others = others.iter().map(|other| snapshot.position(other)).collect::<Result<Vec<usize>, _>>()?;
+        snapshot.push(first_at, Check::LamportSumAtLeast { floor, others });
 
-        snapshot.push(first, Check::LamportSumAtLeast { floor, others })
+        Ok(())
     }
 
     /// The key that alone can move the lamports of `account`, as `movers(..).sole()` reads it. A token

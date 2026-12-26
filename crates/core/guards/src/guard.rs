@@ -204,7 +204,7 @@ mod tests {
     }
 
     /// A static recipe has no remote build, so its guards add no coverage. A span that writes an
-    /// account of an unknown kind gets the same snapshot as a span that does not write it.
+    /// account of an unknown kind gets the same checks as a span that does not write it.
     #[test]
     fn a_static_recipe_writes_an_unknown_account_with_no_coverage() {
         let documents = spl_transfer();
@@ -221,7 +221,7 @@ mod tests {
         let without_pool = Guard { accounts: &before[..3], ..guard };
 
         assert!(inputs.remote.is_none());
-        assert_eq!(guard.snapshot(), without_pool.snapshot());
+        assert!(guard.snapshot().unwrap().same_checks(&without_pool.snapshot().unwrap()));
 
         let changed = GuardedAccount { lamports: 2, data: &[6], ..pool };
         let after = [token([4; 32], &source_after), token([8; 32], &destination_after), system(PAYER, 10), changed];

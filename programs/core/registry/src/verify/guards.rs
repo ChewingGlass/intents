@@ -49,7 +49,8 @@ pub(super) fn snapshot(
     })
 }
 
-/// Evaluates the guards of `snapshot` against `after`, which must hold each account that they name.
+/// Evaluates the guards of `snapshot` against `after`, which must start with the accounts of the
+/// snapshot in its order.
 pub(super) fn evaluate(snapshot: &Snapshot, after: &[GuardedAccount<'_>]) -> Result<()> {
     snapshot.holds(after).map_err(|error| {
         msg!("postcondition: {:?}", error);
