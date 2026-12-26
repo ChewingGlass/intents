@@ -44,9 +44,11 @@ impl Lookup<'_> {
 
 /// The account at each of `positions` in `accounts`.
 pub fn step_accounts(accounts: &[AccountView], positions: &[u8]) -> Result<Vec<AccountView>> {
-    let view = |position: &u8| accounts.get(usize::from(*position)).copied();
+    positions.iter().try_fold(Vec::with_capacity(positions.len()), |mut views, position| {
+        views.push(*accounts.get(usize::from(*position)).ok_or(RegistryError::WrongStepAccounts)?);
 
-    positions.iter().map(|position| view(position).ok_or(RegistryError::WrongStepAccounts.into())).collect()
+        Ok(views)
+    })
 }
 
 /// A step's documents and accounts, borrowed in place.
