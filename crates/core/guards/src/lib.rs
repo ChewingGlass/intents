@@ -109,23 +109,27 @@ pub struct Meta {
 /// The accounts that sign in the span, each once: every account that an instruction names as a
 /// signer, and the fee payer.
 pub fn span_signers(named: impl IntoIterator<Item = Meta>, fee_payer: &Address) -> Vec<Address> {
-    named.into_iter().filter(|meta| meta.role.signer()).map(|meta| meta.address).fold(
-        alloc::vec![*fee_payer],
-        |mut signers, address| {
-            if !signers.contains(&address) {
-                signers.push(address);
-            }
+    let named = named.into_iter();
+    let mut signers = Vec::with_capacity(named.size_hint().0.saturating_add(1));
+    signers.push(*fee_payer);
 
-            signers
-        },
-    )
+    named.filter(|meta| meta.role.signer()).map(|meta| meta.address).fold(signers, |mut signers, address| {
+        if !signers.contains(&address) {
+            signers.push(address);
+        }
+
+        signers
+    })
 }
 
 /// The accounts that the span can change, each once, in the order that the instructions name them
 /// writable. A call runs with the roles of its build, and the runtime refuses a change to an account
 /// that the call names readonly or does not name, also in a nested call. The fee payer is no exception.
 pub fn guarded_addresses(named: impl IntoIterator<Item = Meta>) -> Vec<Address> {
-    named.into_iter().filter(|meta| meta.role.writable()).fold(Vec::new(), |mut addresses, meta| {
+    let named = named.into_iter();
+    let capacity = named.size_hint().0;
+
+    named.filter(|meta| meta.role.writable()).fold(Vec::with_capacity(capacity), |mut addresses, meta| {
         if !addresses.contains(&meta.address) {
             addresses.push(meta.address);
         }
