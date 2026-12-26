@@ -95,11 +95,7 @@ pub enum TokenProgram {
 
 impl TokenProgram {
     pub fn from_address(address: &Address) -> Option<Self> {
-        match *address {
-            TOKEN_PROGRAM => Some(Self::Spl),
-            TOKEN_2022_PROGRAM => Some(Self::Token2022),
-            _ => None,
-        }
+        [Self::Spl, Self::Token2022].into_iter().find(|program| program.address() == *address)
     }
 
     pub const fn address(self) -> Address {
