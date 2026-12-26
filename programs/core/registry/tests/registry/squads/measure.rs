@@ -149,7 +149,7 @@ impl Stored {
                 setup.svm.set_sysvar(&clock);
                 let deposit = USDC_LEND.stated(Move::Deposit, &vault, AMOUNT);
 
-                propose(setup, USDC_LEND.catalog(setup, Move::Deposit)?, &deposit, fee_payer, &options)
+                propose(setup, USDC_LEND.catalog(&setup.organization, Move::Deposit)?, &deposit, fee_payer, &options)
             }
             Self::Release => {
                 let release = release_setup(setup)?;

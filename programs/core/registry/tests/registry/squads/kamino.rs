@@ -19,13 +19,13 @@ const SYSTEM_PROGRAM: Address = Address::from_str_const("11111111111111111111111
 const USDC: Address = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 const UNIT: u64 = 1_000_000;
 /// What each proposal moves: 50 USDC, 0.05 SOL, or 50 collateral tokens.
-pub(super) const AMOUNT: u64 = 50 * UNIT;
+pub(crate) const AMOUNT: u64 = 50 * UNIT;
 const SLOTS_BETWEEN: u64 = 1_000;
 /// The rent of the vault's new collateral account, which the vault funds.
 const TOKEN_ACCOUNT_RENT: u64 = 2_039_280;
 
 /// A reserve of the main market, and the implementations that deposit and withdraw its asset.
-pub(super) struct Lend {
+pub(crate) struct Lend {
     accounts: &'static str,
     reserve: Address,
     asset: Address,
@@ -37,7 +37,7 @@ pub(super) struct Lend {
 /// What a proposal states: a deposit of an amount of the asset, or a withdrawal of an amount of
 /// shares.
 #[derive(Clone, Copy)]
-pub(super) enum Move {
+pub(crate) enum Move {
     Deposit,
     Withdraw,
 }
@@ -51,7 +51,7 @@ impl Move {
     }
 }
 
-pub(super) const USDC_LEND: Lend = Lend {
+pub(crate) const USDC_LEND: Lend = Lend {
     accounts: include_str!("../../../../../builders/kamino-builder/fixtures/lend-accounts.json"),
     reserve: Address::from_str_const("D6q6wuQSrifJKZYpR1M8R4YawnLDtDsMmWM1NbBmgJ59"),
     asset: USDC,
@@ -95,20 +95,23 @@ impl Lend {
     }
 
     /// The catalog that holds the stated intent's documents.
-    pub(super) fn catalog(&self, setup: &Setup, step: Move) -> Result<Catalog, Failure> {
+    pub(crate) fn catalog(&self, organization: &Organization, step: Move) -> Result<Catalog, Failure> {
         let [interface, implementation] = self.texts(step)?;
-        let mut catalog = catalog(&setup.organization);
+        let mut catalog = catalog(organization);
         catalog.compile_interface(&interface).map_err(report)?;
         catalog.compile_implementation(&implementation).map_err(report)?;
 
         Ok(catalog)
     }
 
+    pub(crate) fn intent(&self, step: Move, owner: &Address, amount: u64) -> String {
+        intent_text(step.interface(), self.implementation(step), &self.inputs(step, owner, amount))
+    }
+
     fn documents(&self, setup: &Setup, step: Move, owner: &Address, amount: u64) -> Result<Documents, Failure> {
-        let intent = intent_text(step.interface(), self.implementation(step), &self.inputs(step, owner, amount));
         let [interface, implementation] = self.texts(step)?;
 
-        compile(&setup.organization, &interface, &implementation, &intent, owner)
+        compile(&setup.organization, &interface, &implementation, &self.intent(step, owner, amount), owner)
     }
 
     pub(super) fn stated(&self, step: Move, owner: &Address, amount: u64) -> String {
@@ -116,11 +119,19 @@ impl Lend {
     }
 
     /// Gives `owner` `amount` of the asset: USDC in its token account, or SOL.
-    fn fund(&self, setup: &mut Setup, owner: &Address, amount: u64) -> Result<(), Failure> {
+    fn fund(&self, svm: &mut LiteSVM, owner: &Address, amount: u64) -> Result<(), Failure> {
         match self.asset == USDC {
-            true => set_token_account(&mut setup.svm, &associated_token_account(owner, &USDC), &USDC, owner, amount),
-            false => setup.svm.airdrop(owner, amount).map(drop).map_err(|failed| failure(format!("{:?}", failed.err))),
+            true => set_token_account(svm, &associated_token_account(owner, &USDC), &USDC, owner, amount),
+            false => svm.airdrop(owner, amount).map(drop).map_err(|failed| failure(format!("{:?}", failed.err))),
         }
+    }
+
+    /// Gives `owner` 1,000 units of the asset and 100 collateral tokens.
+    pub(crate) fn hold(&self, svm: &mut LiteSVM, owner: &Address) -> Result<(), Failure> {
+        self.fund(svm, owner, 1_000 * UNIT)?;
+        let collateral = associated_token_account(owner, &self.collateral_mint);
+
+        set_token_account(svm, &collateral, &self.collateral_mint, owner, 100 * UNIT)
     }
 }
 
@@ -136,32 +147,37 @@ fn kamino_setup(lend: &Lend) -> Result<(Setup, Keypair), Failure> {
 /// Loads Kamino Lend and its builder, publishes the deposit and the withdrawal, and funds the
 /// multisig's vault.
 pub(super) fn load_lend(setup: &mut Setup, lend: &Lend) -> Result<(), Failure> {
+    publish_lend(&mut setup.svm, &setup.organization, lend)?;
+
+    lend.hold(&mut setup.svm, &setup.vault)
+}
+
+/// Loads Kamino Lend and its builder, and publishes the deposit and the withdrawal under
+/// `organization`.
+pub(crate) fn publish_lend(svm: &mut LiteSVM, organization: &Organization, lend: &Lend) -> Result<(), Failure> {
     let debug = |error: &dyn core::fmt::Debug| failure(format!("{error:?}"));
     let klend = fixture_program(KAMINO_FIXTURES, "klend.so").map_err(failure)?;
-    setup.svm.add_program(KAMINO_BUILDER_PROGRAM, KAMINO_BUILDER).map_err(|error| debug(&error))?;
-    setup.svm.add_program(KLEND, &klend).map_err(|error| debug(&error))?;
-    load_fixture_accounts(&mut setup.svm, lend.accounts).map_err(failure)?;
+    svm.add_program(KAMINO_BUILDER_PROGRAM, KAMINO_BUILDER).map_err(|error| debug(&error))?;
+    svm.add_program(KLEND, &klend).map_err(|error| debug(&error))?;
+    load_fixture_accounts(svm, lend.accounts).map_err(failure)?;
 
     for step in [Move::Deposit, Move::Withdraw] {
         let [interface, implementation] = lend.texts(step)?;
-        let mut catalog = catalog(&setup.organization);
+        let mut catalog = catalog(organization);
         let interface = catalog.compile_interface(&interface).map_err(report)?.bytes.clone();
         let implementation = catalog.compile_implementation(&implementation).map_err(report)?.bytes.clone();
         let interface = Named { name: step.interface(), document: &interface };
         let implementation = Named { name: lend.implementation(step), document: &implementation };
-        setup.organization.publish_approved(&mut setup.svm, &interface, &implementation)?;
+        organization.publish_approved(svm, &interface, &implementation)?;
     }
 
-    let vault = setup.vault;
-    lend.fund(setup, &vault, 1_000 * UNIT)?;
-    let collateral = associated_token_account(&vault, &lend.collateral_mint);
-    set_token_account(&mut setup.svm, &collateral, &lend.collateral_mint, &vault, 100 * UNIT)
+    Ok(())
 }
 
 /// Another wallet deposits `amount` into the reserve directly.
 fn deposit_elsewhere(setup: &mut Setup, lend: &Lend, amount: u64) -> Result<(), Failure> {
     let depositor = funded(&mut setup.svm, SOL)?;
-    lend.fund(setup, &depositor.pubkey(), amount)?;
+    lend.fund(&mut setup.svm, &depositor.pubkey(), amount)?;
 
     let documents = lend.documents(setup, Move::Deposit, &depositor.pubkey(), amount)?;
     let plan = prepare(&setup.svm, &documents).map_err(|error| failure(format!("{error:?}")))?;
@@ -180,7 +196,7 @@ fn propose_then_execute(
 ) -> Result<(), Failure> {
     let transaction = lend.stated(step, &setup.vault, AMOUNT);
     let options = ProposalOptions { rent_cap, ..ProposalOptions::default() };
-    let plan = propose(setup, lend.catalog(setup, step)?, &transaction, &member.pubkey(), &options)?;
+    let plan = propose(setup, lend.catalog(&setup.organization, step)?, &transaction, &member.pubkey(), &options)?;
     send_plan(&mut setup.svm, &plan, &[member])?;
 
     deposit_elsewhere(setup, lend, 500 * UNIT)?;

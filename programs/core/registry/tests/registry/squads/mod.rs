@@ -14,7 +14,7 @@ mod checked;
 mod config;
 mod execute;
 mod history_fixture;
-mod kamino;
+pub(crate) mod kamino;
 mod labels;
 mod lookalike;
 mod lookup;

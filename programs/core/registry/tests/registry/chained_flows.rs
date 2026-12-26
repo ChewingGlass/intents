@@ -37,13 +37,13 @@ pub const USDC_UNIT: u64 = 1_000_000;
 
 /// A deployed program: its address, then its crate under `builders` and the file of its fixture, or
 /// its file in the deploy folder.
-enum Deployed {
+pub(crate) enum Deployed {
     Fixture { address: Address, builder: &'static str, file: &'static str },
     Built { address: Address, file: &'static str },
 }
 
 impl Deployed {
-    fn add(&self, svm: &mut LiteSVM) -> Result<(), Failure> {
+    pub(crate) fn add(&self, svm: &mut LiteSVM) -> Result<(), Failure> {
         let (address, bytes) = match self {
             Self::Fixture { address, builder, file } => {
                 (address, fixture_program(&format!("{BUILDERS}/{builder}"), file).map_err(failure)?)
@@ -153,31 +153,31 @@ fn from_first(input: u8, output: u8) -> ChainedInputV1 {
     ChainedInputV1 { input: Index::new(input), step: Index::new(0), output: Index::new(output) }
 }
 
-const SWAP_AND_STAKE: [Deployed; 5] = [
-    Deployed::Built {
-        address: Address::from_str_const("WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U"),
-        file: "orca_builder.so",
-    },
-    Deployed::Built {
-        address: Address::from_str_const("StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA"),
-        file: "stake_builder.so",
-    },
-    Deployed::Fixture {
-        address: Address::from_str_const("whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"),
-        builder: "orca-builder",
-        file: "whirlpool.so",
-    },
-    Deployed::Fixture {
-        address: Address::from_str_const("SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy"),
-        builder: "stake-builder",
-        file: "stake_pool.so",
-    },
-    Deployed::Fixture {
-        address: Address::from_str_const("Stake11111111111111111111111111111111111111"),
-        builder: "stake-builder",
-        file: "stake.so",
-    },
-];
+pub(crate) const ORCA_BUILDER: Deployed = Deployed::Built {
+    address: Address::from_str_const("WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U"),
+    file: "orca_builder.so",
+};
+pub(crate) const WHIRLPOOLS: Deployed = Deployed::Fixture {
+    address: Address::from_str_const("whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"),
+    builder: "orca-builder",
+    file: "whirlpool.so",
+};
+const STAKE_BUILDER: Deployed = Deployed::Built {
+    address: Address::from_str_const("StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA"),
+    file: "stake_builder.so",
+};
+const STAKE_POOL: Deployed = Deployed::Fixture {
+    address: Address::from_str_const("SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy"),
+    builder: "stake-builder",
+    file: "stake_pool.so",
+};
+const STAKE: Deployed = Deployed::Fixture {
+    address: Address::from_str_const("Stake11111111111111111111111111111111111111"),
+    builder: "stake-builder",
+    file: "stake.so",
+};
+
+const SWAP_AND_STAKE: [Deployed; 5] = [ORCA_BUILDER, STAKE_BUILDER, WHIRLPOOLS, STAKE_POOL, STAKE];
 
 /// An owner with 100 USDC, who swaps it for SOL.
 pub fn swapping_owner() -> Result<Wallets, Failure> {
