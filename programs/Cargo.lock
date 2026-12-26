@@ -5460,7 +5460,6 @@ dependencies = [
  "intents-spec",
  "intents-vector-text",
  "pinocchio",
- "solana-instruction 4.0.0",
 ]
 
 [[package]]

@@ -17,7 +17,6 @@ intents-accounts = { path = "../../../crates/core/accounts" }
 intents-owner-schemes = { path = "../../../crates/core/owner-schemes" }
 intents-spec.workspace = true
 intents-vector-text = { path = "../../../crates/core/vector-text" }
-solana-instruction.workspace = true
 
 [lints]
 workspace = true

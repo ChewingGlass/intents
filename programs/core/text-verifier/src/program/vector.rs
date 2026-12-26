@@ -17,8 +17,7 @@ macro_rules! __stamp_vector {
                 pub vector: VectorAccount<Verifier>,
                 /// The message that the transaction signs, an address with no account. `Advance` checks it.
                 pub message: AddressOnly,
-                /// `Verify` reads the transaction around it, so it refuses a CPI.
-                #[account(constraint = $crate::instructions::is_top_level() @ ProgramError::InvalidInstructionData)]
+                /// `Verify` reads the transaction around it. `own_data` refuses a CPI.
                 pub instructions: Sysvar<SysvarInstructions>,
                 /// The nonce that `Advance` moves.
                 pub nonce_or_vector: NonceOrVector<Verifier>,
