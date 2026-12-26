@@ -93,7 +93,7 @@ impl<'a> DirectCalls<'a> {
 
         let registry = spec_address(&crate::ID);
         require!(
-            span.iter().all(|call| call.program.spec_address() != registry),
+            span.iter().all(|call| *call.program.spec_address() != registry),
             RegistryError::RegistryInstructionInSpan
         );
 
@@ -127,7 +127,7 @@ fn relay_recipient(transfer: &SpanInstruction<'_>, lamports: u64, authority: &Sp
     let data = [&TRANSFER[..], &lamports.to_le_bytes()].concat();
     let [from, to] = transfer.accounts.as_slice() else { return Err(RegistryError::RelayFeeInvalid.into()) };
     let (from, to) = (from.meta(), to.meta());
-    let shaped = transfer.program.spec_address() == SYSTEM_PROGRAM && *transfer.data == *data;
+    let shaped = *transfer.program.spec_address() == SYSTEM_PROGRAM && *transfer.data == *data;
     let from_authority = from == Meta { address: *authority, role: AccountRole::WritableSigner };
     require!(
         shaped && from_authority && to.role == AccountRole::WritableSigner && to.address != *authority,

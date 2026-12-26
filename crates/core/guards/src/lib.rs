@@ -106,16 +106,33 @@ pub struct Meta {
     pub role: AccountRole,
 }
 
+/// An account that an instruction of the span names, with its role there. The registry names each
+/// account by its passed view, and the planner by its address.
+pub trait NamedAccount: Copy {
+    fn address(&self) -> &Address;
+    fn role(&self) -> AccountRole;
+}
+
+impl NamedAccount for Meta {
+    fn address(&self) -> &Address {
+        &self.address
+    }
+
+    fn role(&self) -> AccountRole {
+        self.role
+    }
+}
+
 /// The accounts that sign in the span, each once: every account that an instruction names as a
 /// signer, and the fee payer.
-pub fn span_signers(named: impl IntoIterator<Item = Meta>, fee_payer: &Address) -> Vec<Address> {
+pub fn span_signers<N: NamedAccount>(named: impl IntoIterator<Item = N>, fee_payer: &Address) -> Vec<Address> {
     let named = named.into_iter();
     let mut signers = Vec::with_capacity(named.size_hint().0.saturating_add(1));
     signers.push(*fee_payer);
 
-    named.filter(|meta| meta.role.signer()).map(|meta| meta.address).fold(signers, |mut signers, address| {
-        if !signers.contains(&address) {
-            signers.push(address);
+    named.filter(|account| account.role().signer()).fold(signers, |mut signers, account| {
+        if !signers.contains(account.address()) {
+            signers.push(*account.address());
         }
 
         signers
@@ -125,15 +142,44 @@ pub fn span_signers(named: impl IntoIterator<Item = Meta>, fee_payer: &Address) 
 /// The accounts that the span can change, each once, in the order that the instructions name them
 /// writable. A call runs with the roles of its build, and the runtime refuses a change to an account
 /// that the call names readonly or does not name, also in a nested call. The fee payer is no exception.
-pub fn guarded_addresses(named: impl IntoIterator<Item = Meta>) -> Vec<Address> {
+pub fn guarded_accounts<N: NamedAccount>(named: impl IntoIterator<Item = N>) -> Vec<N> {
     let named = named.into_iter();
     let capacity = named.size_hint().0;
 
-    named.filter(|meta| meta.role.writable()).fold(Vec::with_capacity(capacity), |mut addresses, meta| {
-        if !addresses.contains(&meta.address) {
-            addresses.push(meta.address);
+    named.filter(|account| account.role().writable()).fold(Vec::with_capacity(capacity), |mut guarded, account| {
+        if !guarded.iter().any(|known: &N| known.address() == account.address()) {
+            guarded.push(account);
         }
 
-        addresses
+        guarded
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn meta(byte: u8, role: AccountRole) -> Meta {
+        Meta { address: Address([byte; 32]), role }
+    }
+
+    /// Each writable account once, in the order of its first writable name, and each signer once
+    /// after the fee payer.
+    #[test]
+    fn names_each_guarded_account_and_signer_once() {
+        let named = [
+            meta(1, AccountRole::Readonly),
+            meta(2, AccountRole::Writable),
+            meta(1, AccountRole::WritableSigner),
+            meta(2, AccountRole::WritableSigner),
+            meta(3, AccountRole::ReadonlySigner),
+        ];
+
+        let guarded: Vec<Address> = guarded_accounts(named).iter().map(|meta| meta.address).collect();
+        assert_eq!(guarded, [Address([2; 32]), Address([1; 32])]);
+        assert_eq!(
+            span_signers(named, &Address([9; 32])),
+            [Address([9; 32]), Address([1; 32]), Address([2; 32]), Address([3; 32])]
+        );
+    }
 }

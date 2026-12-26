@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_guards::{span_signers, Guard, GuardedAccount, Meta, Snapshot};
+use intents_guards::{span_signers, Guard, GuardedAccount, NamedAccount, Snapshot};
 use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
@@ -32,17 +32,17 @@ impl<'v> BorrowedAccounts<'v> {
 
 /// The guards, from the accounts before the calls. `named` holds each account of the built
 /// instructions with its role, and `changeable` holds the accounts that the calls can change.
-pub(super) fn snapshot(
+pub(super) fn snapshot<N: NamedAccount>(
     resolved: &ResolvedRecipe<'_>,
     outputs: &[u8],
-    named: &[Meta],
+    named: impl IntoIterator<Item = N>,
     changeable: &[AccountView],
     rent_cap: u64,
 ) -> Result<Snapshot> {
     let borrowed = BorrowedAccounts::of(changeable)?;
     let accounts = borrowed.guarded();
     let recipe = resolved.recipe();
-    let signers = span_signers(named.iter().copied(), recipe.payers().fee);
+    let signers = span_signers(named, recipe.payers().fee);
     let signer_inputs = resolved.signers();
     let guard = Guard { recipe, outputs, accounts: &accounts, rent_cap, signers: &signers, signer_inputs };
 

@@ -19,7 +19,7 @@ use core::num::NonZeroU64;
 
 use anchor_lang::prelude::*;
 use intents_engine::{PresentSigner, SignerKind};
-use intents_guards::{guarded_addresses, Meta, Snapshot};
+use intents_guards::{guarded_accounts, Snapshot};
 use intents_spec::{Address as SpecAddress, Runs};
 use pinocchio::cpi::invoke_with_slice;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
@@ -293,10 +293,12 @@ impl StepSpan<'_, '_> {
         built.refuse_registry_instructions()?;
         refuse_reserved(instructions, self.reserved)?;
 
-        let named = span::check(self.resolved, &RunningCalls::executed(instructions), &self.allowed_signers())?;
+        span::check(self.resolved, &RunningCalls::executed(instructions), &self.allowed_signers())?;
 
-        let guarded = self.guarded(&named)?;
-        let snapshot = snapshot(self.resolved, outputs, &named, &guarded, self.rent_cap)?;
+        let named = instructions.iter().flat_map(|instruction| instruction.accounts.iter().copied());
+        let guarded: Vec<AccountView> =
+            guarded_accounts(named.clone()).into_iter().map(|account| account.key).collect();
+        let snapshot = snapshot(self.resolved, outputs, named, &guarded, self.rent_cap)?;
 
         let fee_payer = self.lookup.fee_payer;
         let measures_fee_payer =
@@ -332,13 +334,6 @@ impl StepSpan<'_, '_> {
         let payers = self.lookup.payers();
 
         signing_inputs.chain([payers.fee, payers.rent]).collect()
-    }
-
-    /// The accounts that the built instructions can change, as `guarded_addresses` orders them.
-    fn guarded(&self, named: &[Meta]) -> Result<Vec<AccountView>> {
-        let view = |address: SpecAddress| self.lookup.view(&address).ok_or(RegistryError::WrongGuardedAccounts.into());
-
-        guarded_addresses(named.iter().copied()).into_iter().map(view).collect()
     }
 }
 

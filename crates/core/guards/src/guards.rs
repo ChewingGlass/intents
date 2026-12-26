@@ -2,7 +2,7 @@
 //! when a postcondition bounds it and the span can change it.
 //!
 //! The span can change an account only when a built instruction names it writable
-//! ([`crate::guarded_addresses`]). Those are the guarded accounts. The fee payer is one only where an
+//! ([`crate::guarded_accounts`]). Those are the guarded accounts. The fee payer is one only where an
 //! instruction names it writable. The rent payer may also spend up to the rent cap on new accounts,
 //! so its lamport bound allows the cap. A guarded payer that no postcondition bounds still has a
 //! lamport bound: the rent payer loses at most the rent cap, and another fee payer loses nothing,

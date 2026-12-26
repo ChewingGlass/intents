@@ -116,7 +116,7 @@ impl<A: Addressed> Built<'_, A> {
         let registry = spec_address(&crate::ID);
         let trusted = self.builder == Some(registry);
         let refused = |instruction: &SpanInstruction<'_, A>| {
-            instruction.program.spec_address() == registry && !(trusted && is_administration(&instruction.data))
+            *instruction.program.spec_address() == registry && !(trusted && is_administration(&instruction.data))
         };
         require!(!self.instructions.iter().any(refused), RegistryError::RegistryInstructionInSpan);
 

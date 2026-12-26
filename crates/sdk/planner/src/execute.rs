@@ -8,7 +8,7 @@
 use std::num::NonZeroU64;
 
 use intents_engine::{blank_private_inputs, find_program_address, Chain, Payers, Recipe, Rent};
-use intents_guards::{guarded_addresses, span_signers, Guard, GuardedAccount, Meta};
+use intents_guards::{guarded_accounts, span_signers, Guard, GuardedAccount, Meta};
 use intents_spec::builder::RESULT_ACCOUNT_LEN;
 use intents_spec::invocation::execute_args::{
     AccountCount, AccountSlot, ChainedInputV1, ExecuteArgsView, GuardView, LabelHintsView, StepView,
@@ -172,10 +172,10 @@ impl GuardInputs<'_, '_> {
             .flat_map(|instruction| &instruction.accounts)
             .map(|meta| Meta { address: meta.address, role: meta.role })
             .collect();
-        let addresses = guarded_addresses(named.iter().copied());
-        let accounts = addresses
+        let guarded = guarded_accounts(named.iter().copied());
+        let accounts = guarded
             .iter()
-            .map(|address| {
+            .map(|Meta { address, .. }| {
                 let position = self.observed.iter().position(|observed| observed == address);
                 let before = position.and_then(|position| self.before.get(position)).ok_or(PlanError::Unresolved)?;
 
