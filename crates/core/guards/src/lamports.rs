@@ -103,7 +103,7 @@ impl GuardInputs<'_> {
     /// The addresses that a lamport bound can name, each once: the payers, and the subject of each
     /// SOL outflow, SOL inflow, `noOtherOutflows`, and `closes`. Any other address has no bound.
     fn sol_subjects(&self) -> Vec<Address> {
-        let named = self.conditions.iter().filter_map(|condition| match condition {
+        let named = self.conditions.iter().filter_map(|condition| match *condition {
             Condition::Outflow { from: owner, mint, .. } | Condition::Inflow { to: owner, mint, .. } => {
                 (*mint == SOL).then_some(owner)
             }
@@ -223,16 +223,16 @@ impl GuardInputs<'_> {
         let mut kept = false;
 
         for condition in &self.conditions {
-            match condition {
+            match *condition {
                 Condition::Outflow { from, mint, max } if from == address && *mint == SOL => {
                     sent = true;
 
                     if spends {
-                        bound = stricter(bound, Some(negate(add(*max, allowance)?)?));
+                        bound = stricter(bound, Some(negate(add(max, allowance)?)?));
                     }
                 }
                 Condition::Inflow { to, mint, min } if receives && to == address && *mint == SOL => {
-                    let floor = signed(*min)?.checked_sub(i128::from(allowance)).ok_or(GuardError::Overflow)?;
+                    let floor = signed(min)?.checked_sub(i128::from(allowance)).ok_or(GuardError::Overflow)?;
                     bound = stricter(bound, Some(floor));
                 }
                 Condition::NoOtherOutflows { from } if spends && from == address => kept = true,

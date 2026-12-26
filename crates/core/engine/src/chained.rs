@@ -43,7 +43,7 @@ impl<'a> Recipe<'a> {
         &'r self,
         input: Index<Inputs>,
         outputs: &'r [u8],
-    ) -> Result<impl Iterator<Item = Result<Condition, EngineError>> + 'r, EngineError> {
+    ) -> Result<impl Iterator<Item = Result<Condition<'r>, EngineError>> + 'r, EngineError> {
         let interface = self.interface().post_conditions()?.iter();
         let implementation = self.implementation().implementation_post_conditions()?.iter();
         let context = self.condition_context(outputs);
@@ -69,7 +69,7 @@ pub(crate) fn landed_holding(
     mint: ValueRef,
 ) -> Result<Holding<Address>, EngineError> {
     let address = |value| match Place::Balance.allows(value) {
-        true => context.condition_address(value),
+        true => context.condition_address(value).copied(),
         false => Err(EngineError::BadCondition),
     };
 
@@ -117,8 +117,8 @@ mod tests {
         let [amount, low, high] = [3, 4, 5].map(limits);
 
         assert_eq!(amount.len(), 2);
-        assert!(amount.iter().all(|limit| limit.owner == address(FROM) && limit.amount == 9));
+        assert!(amount.iter().all(|limit| *limit.owner == address(FROM) && limit.amount == 9));
         assert_eq!(low, []);
-        assert!(matches!(high[..], [limit] if limit.owner == address(TO) && limit.amount == 7));
+        assert!(matches!(high[..], [limit] if *limit.owner == address(TO) && limit.amount == 7));
     }
 }

@@ -258,10 +258,11 @@ impl<A> ReadInput<A> {
         let amount = value_type.base == BaseType::U64 && !value_type.array && !input.optional();
         require!(amount && value_type == source.value_type, RegistryError::ChainInputInvalid);
 
+        let source_holding = Holding { owner: &source.holding.owner, mint: &source.holding.mint };
         let mut limits = recipe.conditions_limited_by(self.input, outputs).map_err(refused)?;
         let outflow_limited = limits.try_fold(false, |outflow_limited, condition| {
             let condition = condition.map_err(refused)?;
-            let of_source = condition.limit().is_some_and(|limit| limit.holding() == source.holding);
+            let of_source = condition.limit().is_some_and(|limit| limit.holding() == source_holding);
             require!(of_source, RegistryError::ChainSinkMismatch);
 
             Ok::<_, anchor_lang::Error>(outflow_limited || condition.outflow().is_some())

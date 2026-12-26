@@ -516,8 +516,8 @@ impl<'v, 'a> Verification<'v, 'a> {
         let Ok(conditions) = self.values.recipe.conditions(self.values.outputs) else { return 0 };
         let closed_mints: Vec<Address> = conditions
             .filter_map(|condition| condition.ok()?.closes())
-            .filter(|closed| closed.owner == *owner)
-            .map(|closed| closed.mint)
+            .filter(|closed| closed.owner == owner)
+            .map(|closed| *closed.mint)
             .collect();
         let closed = |snapshot: &&Snapshot| {
             snapshot.after.lamports == 0
@@ -535,7 +535,7 @@ impl<'v, 'a> Verification<'v, 'a> {
         let closes = self.closes_conditions();
         let named_by_closes = |account: &Account| {
             token_identity(account)
-                .is_some_and(|token| closes.contains(&Holding { owner: token.authority, mint: token.mint }))
+                .is_some_and(|token| closes.contains(&Holding { owner: &token.authority, mint: &token.mint }))
         };
         let others = self.snapshots.iter().filter(|snapshot| snapshot.address != *address).try_fold(
             0i128,
@@ -560,7 +560,7 @@ impl<'v, 'a> Verification<'v, 'a> {
     }
 
     /// The owner and the mint of each `closes`.
-    fn closes_conditions(&self) -> Vec<Holding<Address>> {
+    fn closes_conditions(&self) -> Vec<Holding<&Address>> {
         let Ok(conditions) = self.values.recipe.conditions(self.values.outputs) else { return Vec::new() };
 
         conditions.filter_map(|condition| condition.ok()?.closes()).collect()

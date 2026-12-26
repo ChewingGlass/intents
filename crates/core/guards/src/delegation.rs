@@ -36,16 +36,16 @@ impl DelegationRule {
     }
 }
 
-pub(crate) fn delegation_rules(conditions: &[Condition]) -> Result<Vec<DelegationRule>, GuardError> {
+pub(crate) fn delegation_rules(conditions: &[Condition<'_>]) -> Result<Vec<DelegationRule>, GuardError> {
     conditions
         .iter()
         .filter_map(Condition::delegate_rule)
         .map(|rule| DelegationRule {
-            owner: rule.holding.owner,
-            mint: rule.holding.mint,
+            owner: *rule.holding.owner,
+            mint: *rule.holding.mint,
             requirement: match rule.delegate {
                 Some(allowance) => DelegationState::Some(Delegation {
-                    delegate: allowance.to,
+                    delegate: *allowance.to,
                     allowance: u64::try_from(allowance.max).unwrap_or(u64::MAX),
                 }),
                 None => DelegationState::None,
@@ -78,8 +78,8 @@ mod tests {
     const PAYER: Address = Address([4; 32]);
     const TOKEN: Address = Address([5; 32]);
 
-    fn delegates(to: Address, max: u128) -> Condition {
-        Condition::Delegates { from: OWNER_KEY, mint: MINT_KEY, to, max }
+    fn delegates(to: &'static Address, max: u128) -> Condition<'static> {
+        Condition::Delegates { from: &OWNER_KEY, mint: &MINT_KEY, to, max }
     }
 
     fn token_data(max: u64) -> [u8; 165] {
@@ -98,7 +98,7 @@ mod tests {
     }
 
     fn holds(
-        conditions: &[Condition],
+        conditions: &[Condition<'_>],
         before: GuardedAccount<'_>,
         after: GuardedAccount<'_>,
     ) -> Result<(), GuardError> {
@@ -106,7 +106,7 @@ mod tests {
     }
 
     fn holds_all(
-        conditions: &[Condition],
+        conditions: &[Condition<'_>],
         before: &[GuardedAccount<'_>],
         after: &[GuardedAccount<'_>],
     ) -> Result<(), GuardError> {
@@ -127,8 +127,8 @@ mod tests {
 
     #[test]
     fn both_orders_enforce_the_lower_bound_on_existing_and_fresh_accounts() {
-        let lower = delegates(DELEGATE_KEY, 40);
-        let higher = delegates(DELEGATE_KEY, 80);
+        let lower = delegates(&DELEGATE_KEY, 40);
+        let higher = delegates(&DELEGATE_KEY, 80);
         let unallocated = GuardedAccount { address: TOKEN, owner: Address::default(), lamports: 0, data: &[] };
         let existing = token_data(20);
 
@@ -144,7 +144,7 @@ mod tests {
     /// and mint, still meets the rule, because the rule reads every account of the span.
     #[test]
     fn a_new_delegated_account_cannot_escape_a_delegation_rule() {
-        let prohibition = Condition::NoDelegate { from: OWNER_KEY, mint: MINT_KEY };
+        let prohibition = Condition::NoDelegate { from: &OWNER_KEY, mint: &MINT_KEY };
         let mut plain = token_data(0);
         plain[DELEGATE_TAG.start..108].fill(0);
         let pool = GuardedAccount { address: Address([6; 32]), owner: Address([9; 32]), lamports: 1, data: &[5] };
@@ -160,10 +160,10 @@ mod tests {
 
     #[test]
     fn different_delegates_and_a_prohibition_conflict_in_both_orders() {
-        let grant = delegates(DELEGATE_KEY, u128::MAX);
-        let prohibition = Condition::NoDelegate { from: OWNER_KEY, mint: MINT_KEY };
+        let grant = delegates(&DELEGATE_KEY, u128::MAX);
+        let prohibition = Condition::NoDelegate { from: &OWNER_KEY, mint: &MINT_KEY };
 
-        for conflicting in [delegates(PAYER, 40), prohibition] {
+        for conflicting in [delegates(&PAYER, 40), prohibition] {
             for conditions in [[grant, conflicting], [conflicting, grant]] {
                 assert_eq!(delegation_rules(&conditions), Err(GuardError::ConflictingDelegation));
             }

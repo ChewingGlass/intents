@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 use intents_compiler::Catalog;
 use intents_engine::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use intents_engine::{associated_token_account, Condition, DeclaredKind, Payers, Recipe};
-use intents_spec::{Address, RecipeKind};
+use intents_spec::{Address, Check, RecipeKind};
 use proptest::prelude::*;
 
 use crate::coverage::RemoteBuild;
@@ -44,7 +44,7 @@ struct State {
 #[derive(Clone, Debug)]
 struct Case {
     states: Vec<State>,
-    conditions: Vec<Condition>,
+    conditions: Vec<OwnedCondition>,
     owners: Vec<Address>,
     framed: Vec<Address>,
     fee: Address,
@@ -268,15 +268,30 @@ fn state() -> impl Strategy<Value = State> {
     ]
 }
 
-fn condition() -> impl Strategy<Value = Condition> {
+fn condition() -> impl Strategy<Value = OwnedCondition> {
     prop_oneof![
-        2 => (key(), any_mint(), amount()).prop_map(|(from, mint, max)| Condition::Outflow { from, mint, max }),
-        3 => (key(), any_mint(), amount()).prop_map(|(to, mint, min)| Condition::Inflow { to, mint, min }),
-        2 => key().prop_map(|from| Condition::NoOtherOutflows { from }),
-        1 => (key(), mint(), key(), amount()).prop_map(|(from, mint, to, max)| Condition::Delegates { from, mint, to, max }),
-        1 => (key(), mint()).prop_map(|(from, mint)| Condition::NoDelegate { from, mint }),
-        1 => (key(), mint()).prop_map(|(from, mint)| Condition::Closes { from, mint }),
+        2 => (key(), any_mint(), amount()).prop_map(|(from, mint, max)| Check::Outflow { from, mint, max }),
+        3 => (key(), any_mint(), amount()).prop_map(|(to, mint, min)| Check::Inflow { to, mint, min }),
+        2 => key().prop_map(|from| Check::NoOtherOutflows { from }),
+        1 => (key(), mint(), key(), amount()).prop_map(|(from, mint, to, max)| Check::Delegates { from, mint, to, max }),
+        1 => (key(), mint()).prop_map(|(from, mint)| Check::NoDelegate { from, mint }),
+        1 => (key(), mint()).prop_map(|(from, mint)| Check::Closes { from, mint }),
     ]
+}
+
+/// A generated condition owns its addresses, because a case outlives each snapshot of it.
+type OwnedCondition = Check<Address, u128>;
+
+fn borrowed(condition: &OwnedCondition) -> Condition<'_> {
+    match condition {
+        Check::Outflow { from, mint, max } => Check::Outflow { from, mint, max: *max },
+        Check::Inflow { to, mint, min } => Check::Inflow { to, mint, min: *min },
+        Check::NoOtherOutflows { from } => Check::NoOtherOutflows { from },
+        Check::InvokesOnly { programs } => Check::InvokesOnly { programs: *programs },
+        Check::Delegates { from, mint, to, max } => Check::Delegates { from, mint, to, max: *max },
+        Check::NoDelegate { from, mint } => Check::NoDelegate { from, mint },
+        Check::Closes { from, mint } => Check::Closes { from, mint },
+    }
 }
 
 /// A case. The payers are usually the two payer keys, and the fee payer often holds a funded wallet
@@ -357,7 +372,7 @@ fn guarded(states: &[State]) -> Vec<GuardedAccount<'_>> {
 fn snapshot(case: &Case, scope: Scope) -> Result<Snapshot, GuardError> {
     let accounts = guarded(&case.states);
     let inputs = GuardInputs {
-        conditions: case.conditions.clone(),
+        conditions: case.conditions.iter().map(borrowed).collect(),
         owners: case.owners.clone(),
         remote: RemoteBuild::of(if case.remote { RecipeKind::Remote } else { RecipeKind::Static }),
         accounts: &accounts,
@@ -391,9 +406,9 @@ proptest! {
     #[test]
     fn a_span_that_changes_nothing_meets_its_guards(case in case()) {
         let quiet = case.conditions.iter().all(|condition| match condition {
-            Condition::Inflow { min, .. } => *min == 0,
-            Condition::Outflow { .. } | Condition::NoOtherOutflows { .. } | Condition::InvokesOnly { .. } => true,
-            Condition::Delegates { .. } | Condition::NoDelegate { .. } | Condition::Closes { .. } => false,
+            Check::Inflow { min, .. } => *min == 0,
+            Check::Outflow { .. } | Check::NoOtherOutflows { .. } | Check::InvokesOnly { .. } => true,
+            Check::Delegates { .. } | Check::NoDelegate { .. } | Check::Closes { .. } => false,
         });
 
         for scope in scopes() {
@@ -408,7 +423,7 @@ proptest! {
     #[test]
     fn a_signers_token_account_keeps_its_owner(case in case()) {
         let closed = |owner: &[u8], mint: &[u8]| case.conditions.iter().any(|condition| {
-            matches!(condition, Condition::Closes { from, mint: of } if from.0 == owner && of.0 == mint)
+            matches!(condition, Check::Closes { from, mint: of } if from.0 == owner && of.0 == mint)
         });
         let kept = |state: &State| {
             let account = GuardedAccount { address: state.address, owner: state.owner, lamports: state.lamports, data: &state.data };
@@ -447,13 +462,13 @@ proptest! {
     #[test]
     fn a_fee_payer_that_no_postcondition_lets_spend_loses_nothing(case in case()) {
         let spends = case.conditions.iter().any(|condition| match condition {
-            Condition::Outflow { from, mint, .. } => *from == case.fee && *mint == SOL,
-            Condition::Closes { .. } => true,
-            Condition::Inflow { .. }
-            | Condition::NoOtherOutflows { .. }
-            | Condition::InvokesOnly { .. }
-            | Condition::Delegates { .. }
-            | Condition::NoDelegate { .. } => false,
+            Check::Outflow { from, mint, .. } => *from == case.fee && *mint == SOL,
+            Check::Closes { .. } => true,
+            Check::Inflow { .. }
+            | Check::NoOtherOutflows { .. }
+            | Check::InvokesOnly { .. }
+            | Check::Delegates { .. }
+            | Check::NoDelegate { .. } => false,
         });
         let wallet = |state: &&State| {
             state.address == case.fee && state.owner == SYSTEM_PROGRAM && state.data.is_empty() && state.lamports > 0

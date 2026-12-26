@@ -24,7 +24,7 @@ wire_code! {
 }
 
 /// A postcondition's check with its values. The spec decodes a [`PostConditionV1`] as
-/// `Check<ValueRef, ValueRef>`, and the engine resolves it as `Check<Address, u128>`. `A` is an
+/// `Check<ValueRef, ValueRef>`, and the engine resolves it as `Check<&Address, u128>`. `A` is an
 /// address and `N` is an amount.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Check<A, N> {

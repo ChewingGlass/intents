@@ -64,7 +64,7 @@ pub(crate) struct NewAccountGuard {
 }
 
 pub(crate) struct GuardInputs<'g> {
-    pub(crate) conditions: Vec<Condition>,
+    pub(crate) conditions: Vec<Condition<'g>>,
     /// The signer inputs, whose authorities rule 3 keeps.
     pub(crate) owners: Vec<Address>,
     pub(crate) remote: Option<RemoteBuild>,
@@ -288,13 +288,13 @@ impl<'g> GuardInputs<'g> {
         let mut kept = false;
 
         for condition in &self.conditions {
-            match condition {
+            match *condition {
                 Condition::Outflow { from, mint, max } if from == owner && mint == of => {
                     sent = true;
-                    bound = stricter(bound, Some(negate(*max)?));
+                    bound = stricter(bound, Some(negate(max)?));
                 }
                 Condition::Inflow { to, mint, min } if to == owner && mint == of => {
-                    bound = stricter(bound, Some(signed(*min)?));
+                    bound = stricter(bound, Some(signed(min)?));
                 }
                 Condition::NoOtherOutflows { from } if from == owner => kept = true,
                 Condition::Outflow { .. }
@@ -362,9 +362,9 @@ fn holdings(classified: &[Classified<'_>], owner: &Address, mint: &Address) -> u
     classified.iter().filter(|account| account.holding.is_some_and(of_holding)).count()
 }
 
-pub(crate) fn inflows(conditions: &[Condition]) -> impl Iterator<Item = Movement<&Address, u128>> + '_ {
-    conditions.iter().filter_map(|condition| match condition {
-        Condition::Inflow { to, mint, min } => Some(Movement { owner: to, mint, amount: *min }),
+pub(crate) fn inflows<'c>(conditions: &'c [Condition<'c>]) -> impl Iterator<Item = Movement<&'c Address, u128>> + 'c {
+    conditions.iter().filter_map(|condition| match *condition {
+        Condition::Inflow { to, mint, min } => Some(Movement { owner: to, mint, amount: min }),
         Condition::Outflow { .. }
         | Condition::NoOtherOutflows { .. }
         | Condition::InvokesOnly { .. }
@@ -375,10 +375,10 @@ pub(crate) fn inflows(conditions: &[Condition]) -> impl Iterator<Item = Movement
 }
 
 /// Each outflow and each inflow, in the order of the conditions.
-fn movements(conditions: &[Condition]) -> impl Iterator<Item = Movement<&Address, u128>> + '_ {
-    conditions.iter().filter_map(|condition| match condition {
+fn movements<'c>(conditions: &'c [Condition<'c>]) -> impl Iterator<Item = Movement<&'c Address, u128>> + 'c {
+    conditions.iter().filter_map(|condition| match *condition {
         Condition::Outflow { from: owner, mint, max: amount } | Condition::Inflow { to: owner, mint, min: amount } => {
-            Some(Movement { owner, mint, amount: *amount })
+            Some(Movement { owner, mint, amount })
         }
         Condition::NoOtherOutflows { .. }
         | Condition::InvokesOnly { .. }
@@ -388,8 +388,8 @@ fn movements(conditions: &[Condition]) -> impl Iterator<Item = Movement<&Address
     })
 }
 
-fn closes(conditions: &[Condition]) -> impl Iterator<Item = Holding<&Address>> + '_ {
-    conditions.iter().filter_map(|condition| match condition {
+fn closes<'c>(conditions: &'c [Condition<'c>]) -> impl Iterator<Item = Holding<&'c Address>> + 'c {
+    conditions.iter().filter_map(|condition| match *condition {
         Condition::Closes { from, mint } => Some(Holding { owner: from, mint }),
         Condition::Outflow { .. }
         | Condition::Inflow { .. }

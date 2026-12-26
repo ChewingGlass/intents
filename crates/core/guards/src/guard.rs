@@ -29,7 +29,7 @@ pub struct Guard<'g, 'a> {
     pub signer_inputs: &'g [PresentSigner],
 }
 
-impl Guard<'_, '_> {
+impl<'g> Guard<'g, '_> {
     /// The snapshot of the guards with the values that they compare against.
     pub fn snapshot(&self) -> Result<Snapshot, GuardError> {
         let mut conditions = Vec::with_capacity(USUAL_CONDITIONS);
@@ -57,7 +57,7 @@ impl Guard<'_, '_> {
         self.inputs(conditions)?.snapshot(Scope::Authorities)?.holds(after)
     }
 
-    fn inputs(&self, conditions: Vec<Condition>) -> Result<GuardInputs<'_>, GuardError> {
+    fn inputs(&self, conditions: Vec<Condition<'g>>) -> Result<GuardInputs<'g>, GuardError> {
         let remote = RemoteBuild::of(self.recipe.implementation().recipe().map_err(EngineError::from)?);
         let inputs = self.signer_inputs;
 

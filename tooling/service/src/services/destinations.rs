@@ -54,8 +54,8 @@ pub(crate) fn destinations(recipe: &Recipe<'_>) -> Vec<Address> {
 
     for condition in conditions.flatten() {
         if let Check::Inflow { to, .. } = condition {
-            if !found.contains(&to) {
-                found.push(to);
+            if !found.contains(to) {
+                found.push(*to);
             }
         }
     }

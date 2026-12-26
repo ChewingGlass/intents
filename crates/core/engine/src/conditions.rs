@@ -11,8 +11,11 @@ use crate::borsh::unsigned;
 use crate::value::{Context, Outputs, TypedBytes};
 use crate::{Chain, EngineError, NoAccounts, Recipe};
 
-/// A postcondition with its values resolved.
-pub type Condition = Check<Address, u128>;
+/// A postcondition with its values resolved. Each address points into the documents, the intent or
+/// the outputs.
+pub type Condition<'r> = Check<&'r Address, u128>;
+
+const _: () = assert!(core::mem::size_of::<Condition<'static>>() == 48);
 
 impl<'a> Recipe<'a> {
     /// `outputs` holds the interface's outputs in borsh, as a builder returns them.
@@ -20,7 +23,7 @@ impl<'a> Recipe<'a> {
     pub fn conditions<'r>(
         &'r self,
         outputs: &'r [u8],
-    ) -> Result<impl Iterator<Item = Result<Condition, EngineError>> + 'r, EngineError> {
+    ) -> Result<impl Iterator<Item = Result<Condition<'r>, EngineError>> + 'r, EngineError> {
         let interface = self.interface().post_conditions()?.iter();
         let implementation = self.implementation().implementation_post_conditions()?.iter();
         let context = self.condition_context(outputs);
@@ -33,7 +36,7 @@ impl<'a> Recipe<'a> {
     pub fn onchain_conditions<'r>(
         &'r self,
         outputs: &'r [u8],
-    ) -> Result<impl Iterator<Item = Result<Condition, EngineError>> + 'r, EngineError> {
+    ) -> Result<impl Iterator<Item = Result<Condition<'r>, EngineError>> + 'r, EngineError> {
         let private = self.private_inputs()?;
         let interface = self.interface().post_conditions()?.iter();
         let implementation = self.implementation().implementation_post_conditions()?.iter();
@@ -130,7 +133,7 @@ pub enum SignerKind {
 }
 
 impl<'r, C: Chain> Context<'r, C> {
-    pub(crate) fn condition(&self, check: &PostConditionV1) -> Result<Condition, EngineError> {
+    pub(crate) fn condition(&self, check: &PostConditionV1) -> Result<Condition<'r>, EngineError> {
         let address = |value| self.condition_address(value);
 
         Ok(match check.decode()? {
@@ -152,10 +155,10 @@ impl<'r, C: Chain> Context<'r, C> {
 
     /// A postcondition names an address by an input, an output, a payer, an account, or an entry of
     /// the address table of the document that states it.
-    pub(crate) fn condition_address(&self, value: ValueRef) -> Result<Address, EngineError> {
+    pub(crate) fn condition_address(&self, value: ValueRef) -> Result<&'r Address, EngineError> {
         value.address_ref().ok_or(EngineError::BadCondition)?;
 
-        self.address(value).copied()
+        self.address(value)
     }
 
     /// An unsigned integer input, output, or literal of the document that states the check.
@@ -216,9 +219,9 @@ mod tests {
         assert_eq!(
             conditions,
             [
-                Condition::Outflow { from: address(FROM), mint: Address::default(), max: 250_000_000 },
-                Condition::NoOtherOutflows { from: address(FROM) },
-                Condition::Inflow { to: address(TO), mint: Address::default(), min: 250_000_000 },
+                Condition::Outflow { from: &address(FROM), mint: &Address::default(), max: 250_000_000 },
+                Condition::NoOtherOutflows { from: &address(FROM) },
+                Condition::Inflow { to: &address(TO), mint: &Address::default(), min: 250_000_000 },
             ]
         );
         assert_eq!(recipe.present_signer_inputs().unwrap().collect::<Result<Vec<_>, _>>().unwrap(), [address(FROM)]);
@@ -241,7 +244,7 @@ mod tests {
         assert_ne!(implementation_first, address(wrapped_sol));
         assert_eq!(
             conditions.first(),
-            Some(&Condition::Outflow { from: address(FROM), mint: address(wrapped_sol), max: 250_000_000 })
+            Some(&Condition::Outflow { from: &address(FROM), mint: &address(wrapped_sol), max: 250_000_000 })
         );
     }
 
