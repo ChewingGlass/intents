@@ -125,6 +125,7 @@ impl ScopeGuardsV3 {
         let named = listed.iter().all(|guard| {
             guard.program != empty && guard.config != empty && guard.executor != empty && guard.reserved.is_zero()
         });
+
         let empty_slots = EMPTY_SLOTS.get(..vacant.len()).ok_or(SpecError::BadIndex)?;
         if !guards.reserved.is_zero() || !named || bytes_of_slots(vacant) != bytes_of_slots(empty_slots) {
             return Err(SpecError::NotCanonical);
