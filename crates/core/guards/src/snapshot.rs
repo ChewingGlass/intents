@@ -174,11 +174,6 @@ impl Snapshot {
         self.checks.push(AccountCheck { at, check });
     }
 
-    /// The position of `address` before the span.
-    pub(crate) fn position(&self, address: &Address) -> Result<usize, GuardError> {
-        self.addresses.iter().position(|known| known == address).ok_or(GuardError::Violated)
-    }
-
     /// The account at position `at` in `after`, when it has the address that it had before the span.
     fn account<'v, 'b>(&self, at: usize, after: &'v [GuardedAccount<'b>]) -> Option<&'v GuardedAccount<'b>> {
         let address = self.addresses.get(at)?;

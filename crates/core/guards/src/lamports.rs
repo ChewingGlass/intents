@@ -60,35 +60,35 @@ impl GuardInputs<'_> {
 
         for account in classified.iter().filter(|account| !account.closed_by_condition) {
             if let Some(controller) = self.sole_mover(account)?.filter(|key| subjects.contains(key)) {
-                controlled.push(Controlled { controller, account: account.account.address });
+                controlled.push(Controlled { controller, at: account.at });
             }
         }
 
         for subject in &subjects {
-            let own = self.guarded(subject);
-            let controls = |pair: &&Controlled| pair.controller == *subject && pair.account != *subject;
+            let own = self.accounts.iter().position(|account| account.address == *subject);
+            let controls = |pair: &&Controlled| pair.controller == *subject && Some(pair.at) != own;
 
             if !controlled.iter().any(|pair| controls(&pair)) {
-                if own {
-                    self.write_bound(snapshot, classified, subject, Side::Both, &[*subject])?;
+                if let Some(own) = own {
+                    self.write_bound(snapshot, classified, subject, Side::Both, &[own])?;
                 }
 
                 continue;
             }
 
             let mut members = Vec::with_capacity(controlled.len().saturating_add(1));
-            members.extend(own.then_some(*subject));
+            members.extend(own);
 
             for pair in controlled.iter().filter(controls) {
-                if !members.contains(&pair.account) {
-                    members.push(pair.account);
+                if !members.contains(&pair.at) {
+                    members.push(pair.at);
                 }
             }
 
             self.write_bound(snapshot, classified, subject, Side::Spend, &members)?;
 
-            if own {
-                self.write_bound(snapshot, classified, subject, Side::Receive, &[*subject])?;
+            if let Some(own) = own {
+                self.write_bound(snapshot, classified, subject, Side::Receive, &[own])?;
             }
         }
 
@@ -116,14 +116,15 @@ impl GuardInputs<'_> {
         subjects
     }
 
-    /// The floor of `members` from the bound on `side` of `address`, when one exists.
+    /// The floor of the accounts at the positions `members` from the bound on `side` of `address`,
+    /// when one exists.
     fn write_bound(
         &self,
         snapshot: &mut Snapshot,
         classified: &[Classified<'_>],
         address: &Address,
         side: Side,
-        members: &[Address],
+        members: &[usize],
     ) -> Result<(), GuardError> {
         match self.lamport_bound(address, side, classified)? {
             Some(min_change) => self.write_floor(snapshot, members, min_change),
@@ -133,24 +134,22 @@ impl GuardInputs<'_> {
 
     /// A floor on the raw lamports of one member, or on the SOL that several hold together. The two
     /// read a wrapped SOL account differently, so one member never becomes a sum of one.
-    fn write_floor(&self, snapshot: &mut Snapshot, members: &[Address], min_change: i128) -> Result<(), GuardError> {
+    fn write_floor(&self, snapshot: &mut Snapshot, members: &[usize], min_change: i128) -> Result<(), GuardError> {
         let before = |at: &usize| self.accounts.get(*at).ok_or(GuardError::Violated);
         let (first, others) = members.split_first().ok_or(GuardError::Violated)?;
-        let first = snapshot.position(first)?;
 
         if others.is_empty() {
-            let floor = i128::from(before(&first)?.lamports).checked_add(min_change).ok_or(GuardError::Overflow)?;
-            snapshot.push(first, Check::LamportsAtLeast { floor });
+            let floor = i128::from(before(first)?.lamports).checked_add(min_change).ok_or(GuardError::Overflow)?;
+            snapshot.push(*first, Check::LamportsAtLeast { floor });
 
             return Ok(());
         }
 
-        let others = others.iter().map(|other| snapshot.position(other)).collect::<Result<Vec<usize>, _>>()?;
-        let held = core::iter::once(&first).chain(&others).try_fold(0i128, |sum, at| {
+        let held = members.iter().try_fold(0i128, |sum, at| {
             sum.checked_add(i128::from(sol_held(before(at)?))).ok_or(GuardError::Overflow)
         })?;
         let floor = held.checked_add(min_change).ok_or(GuardError::Overflow)?;
-        snapshot.push(first, Check::LamportSumAtLeast { floor, others });
+        snapshot.push(*first, Check::LamportSumAtLeast { floor, others: others.to_vec() });
 
         Ok(())
     }
@@ -248,8 +247,8 @@ impl GuardInputs<'_> {
     }
 }
 
-/// A guarded account whose lamports `controller` can take.
+/// The guarded account at position `at`, whose lamports `controller` can take.
 struct Controlled {
     controller: Address,
-    account: Address,
+    at: usize,
 }
