@@ -37,7 +37,12 @@ enum Side {
 /// The SOL that an account holds outside a token amount: its lamports, less the amount of a native
 /// token account, whose wrapped SOL the token guards bound. An account with no lamports holds none.
 pub fn sol_held(account: &GuardedAccount<'_>) -> u64 {
-    let native = account.token().is_some_and(TokenAccount::is_native);
+    sol_outside_token(account, account.token())
+}
+
+/// [`sol_held`] of `account`, which parses as `token`.
+fn sol_outside_token(account: &GuardedAccount<'_>, token: Option<TokenAccount<'_>>) -> u64 {
+    let native = token.is_some_and(TokenAccount::is_native);
     let amount = account.data.get(AMOUNT).and_then(|bytes| bytes.try_into().ok()).map(u64::from_le_bytes);
 
     match (native, amount) {
@@ -127,26 +132,35 @@ impl GuardInputs<'_> {
         members: &[usize],
     ) -> Result<(), GuardError> {
         match self.lamport_bound(address, side, classified)? {
-            Some(min_change) => self.write_floor(snapshot, members, min_change),
+            Some(min_change) => self.write_floor(snapshot, classified, members, min_change),
             None => Ok(()),
         }
     }
 
     /// A floor on the raw lamports of one member, or on the SOL that several hold together. The two
     /// read a wrapped SOL account differently, so one member never becomes a sum of one.
-    fn write_floor(&self, snapshot: &mut Snapshot, members: &[usize], min_change: i128) -> Result<(), GuardError> {
-        let before = |at: &usize| self.accounts.get(*at).ok_or(GuardError::Violated);
+    fn write_floor(
+        &self,
+        snapshot: &mut Snapshot,
+        classified: &[Classified<'_>],
+        members: &[usize],
+        min_change: i128,
+    ) -> Result<(), GuardError> {
+        let before = |at: &usize| classified.get(*at).ok_or(GuardError::Violated);
         let (first, others) = members.split_first().ok_or(GuardError::Violated)?;
 
         if others.is_empty() {
-            let floor = i128::from(before(first)?.lamports).checked_add(min_change).ok_or(GuardError::Overflow)?;
+            let floor =
+                i128::from(before(first)?.account.lamports).checked_add(min_change).ok_or(GuardError::Overflow)?;
             snapshot.push(*first, Check::LamportsAtLeast { floor });
 
             return Ok(());
         }
 
         let held = members.iter().try_fold(0i128, |sum, at| {
-            sum.checked_add(i128::from(sol_held(before(at)?))).ok_or(GuardError::Overflow)
+            let member = before(at)?;
+
+            sum.checked_add(i128::from(sol_outside_token(member.account, member.token))).ok_or(GuardError::Overflow)
         })?;
         let floor = held.checked_add(min_change).ok_or(GuardError::Overflow)?;
         snapshot.push(*first, Check::LamportSumAtLeast { floor, others: others.to_vec() });
