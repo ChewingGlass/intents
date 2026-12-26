@@ -41,7 +41,12 @@ trap cleanup EXIT
 mkdir "$work/repo"
 git -C "$repo" archive "$commit" | tar -x -C "$work/repo"
 solana-verify build "$work/repo" --workspace-path "$work/repo/programs" --library-name "$library" \
-  --base-image "$image" --arch v3 -- "$@"
+  --base-image "$image" --arch v3 -- "$@" 2>&1 | tee "$work/build.log"
+
+# cargo-build-sbf reports a frame over 4 KB and still exits 0.
+if grep "overflows the maximum allowed frame space" "$work/build.log"; then
+  exit 1
+fi
 
 cp "$work/repo/programs/target/deploy/$library.so" "$out_dir/"
 echo "commit $commit"
