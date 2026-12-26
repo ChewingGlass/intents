@@ -94,6 +94,14 @@ impl AccountSet {
         self.0 |= bit(account);
     }
 
+    /// The lowest of the first `count` accounts that the set does not hold.
+    fn first_absent(self, count: usize) -> Option<Index<Accounts>> {
+        let count = u32::try_from(count).unwrap_or(u32::MAX);
+        let absent = u32::MAX.checked_shr(u32::BITS.saturating_sub(count)).unwrap_or(0) & !self.0;
+
+        (absent != 0).then(|| absent.trailing_zeros()).and_then(|bit| u8::try_from(bit).ok()).map(Index::new)
+    }
+
     /// Adds an account unless the set holds another account at the same address, so that a fetch
     /// asks for each address once.
     fn insert_address(&mut self, account: Index<Accounts>, addresses: &Addresses) {
@@ -150,9 +158,7 @@ impl Documents<'_> {
     /// The first account that is not resolved. Every wait ends at the data of a resolved account,
     /// so once nothing is missing, every account is resolved.
     pub(crate) fn first_unresolved(&self, addresses: &Addresses) -> Result<Option<Index<Accounts>>, EngineError> {
-        let count = self.implementation.accounts()?.len();
-
-        Ok((0u8..).take(count).map(Index::new).find(|account| addresses.get(*account).is_none()))
+        Ok(addresses.resolved.first_absent(self.implementation.accounts()?.len()))
     }
 
     fn add_unread_accounts<C: Chain>(
@@ -365,6 +371,19 @@ mod tests {
         assert!(recipe
             .resolve(&chain)
             .is_err_and(|error| error == EngineError::WrongOwner { account: intents_spec::Index::new(1) }));
+    }
+
+    #[test]
+    fn the_first_absent_account_is_the_lowest_one_of_the_table_outside_the_set() {
+        let set = |accounts: &[u8]| AccountSet(accounts.iter().fold(0, |bits, account| bits | 1 << account));
+        let first_absent = |accounts: &[u8], count| set(accounts).first_absent(count).map(u8::from);
+
+        assert_eq!(first_absent(&[], 5), Some(0));
+        assert_eq!(first_absent(&[0, 1, 3], 5), Some(2));
+        assert_eq!(first_absent(&[0, 1, 2, 3, 4, 7], 5), None);
+        assert_eq!(first_absent(&[], 0), None);
+        assert_eq!(first_absent(&(0..31).collect::<Vec<_>>(), 32), Some(31));
+        assert_eq!(first_absent(&(0..32).collect::<Vec<_>>(), 32), None);
     }
 
     #[test]
