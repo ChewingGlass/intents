@@ -92,6 +92,8 @@ proptest! {
 
         let passed = extract(&sysvar, None, &tail).unwrap();
         let indexed: Vec<_> = IndexedInstructions::parse(&passed.indexed).unwrap().map(Result::unwrap).collect();
+        let operation = Transaction::read(&sysvar).unwrap().at(0).unwrap();
+        prop_assert!(passed.indexed.len() <= indexed_len_bound(&operation));
 
         prop_assert_eq!(passed.kind, CallsKind::Direct { authority: SYSTEM_WALLET, closes_vector: false });
         prop_assert_eq!(indexed.len(), calls.len());

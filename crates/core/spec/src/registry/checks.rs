@@ -5,7 +5,7 @@
 use alloc::vec::Vec;
 
 use super::seeds::{CHECK_DIRECT_V1, CHECK_RENDER_V1};
-use crate::invocation::write_vec;
+use crate::invocation::count;
 use crate::wire::code::wire_code;
 use crate::{Address, SpecError};
 
@@ -28,10 +28,7 @@ wire_code! {
 /// `CheckRenderArgs` with its discriminator. `calls` is `IndexedInstructions` over the remaining
 /// accounts.
 pub fn check_render_data(principal: &Address, form: BundleForm, calls: &[u8]) -> Result<Vec<u8>, SpecError> {
-    let mut data = [&CHECK_RENDER_V1[..], &principal.0, &[form.code()]].concat();
-    write_vec(&mut data, calls)?;
-
-    Ok(data)
+    Ok([&CHECK_RENDER_V1[..], &principal.0, &[form.code()], &count(calls.len())?, calls].concat())
 }
 
 /// `CheckDirectArgs` with its discriminator. `direct` is the borsh `DirectArgs`, which ends the data,
@@ -42,11 +39,7 @@ pub fn check_direct_data(
     calls: &[u8],
     direct: &[u8],
 ) -> Result<Vec<u8>, SpecError> {
-    let mut data = [&CHECK_DIRECT_V1[..], &principal.0, &authority.0].concat();
-    write_vec(&mut data, calls)?;
-    data.extend_from_slice(direct);
-
-    Ok(data)
+    Ok([&CHECK_DIRECT_V1[..], &principal.0, &authority.0, &count(calls.len())?, calls, direct].concat())
 }
 
 #[cfg(test)]

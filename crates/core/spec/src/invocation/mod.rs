@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 
 use crate::SpecError;
 
-fn count(len: usize) -> Result<[u8; 4], SpecError> {
+pub(crate) fn count(len: usize) -> Result<[u8; 4], SpecError> {
     u32::try_from(len).map(u32::to_le_bytes).map_err(|_| SpecError::OutOfBounds)
 }
 

@@ -82,7 +82,8 @@ impl PassedCalls {
             SigningMode::System => wallet.system,
         };
         let writer = CallWriter { operation, tail, mode, authority, lane_book: wallet.lane_book.as_ref() };
-        let mut indexed = alloc::vec![passthrough.call_count()];
+        let mut indexed = Vec::with_capacity(indexed_len_bound(operation));
+        indexed.push(passthrough.call_count());
         let end = passthrough.calls().try_fold(FIRST_CALL, |at, call| writer.write(call?, at, &mut indexed))?;
 
         if end != operation.account_count() {
@@ -100,6 +101,12 @@ impl PassedCalls {
 
         Ok(Self { indexed, kind })
     }
+}
+
+/// The longest `IndexedInstructions` of `operation`: two bytes for each account, and at most the
+/// operation's data for the rest.
+fn indexed_len_bound(operation: &Instruction<'_>) -> usize {
+    operation.data().len().saturating_add(operation.account_count().saturating_mul(2))
 }
 
 struct CallWriter<'a> {
