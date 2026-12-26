@@ -61,6 +61,31 @@ fn the_tail_fields_follow_the_steps_in_order() {
     assert_eq!(ExecuteArgsView::parse(&[&data[8..], &[0]].concat()), Err(SpecError::LengthMismatch));
 }
 
+/// A send's `execute`: one static step that states no build, a principal, and nothing else. A change
+/// of these bytes is a change of the wire of `execute`.
+#[test]
+fn a_send_keeps_its_bytes() {
+    let fields = [std::vec![9, 9, 9], Vec::new(), Vec::new(), std::vec![1, 2, 3, 4, 5, 6, 7], Vec::new()];
+    let args = ExecuteArgsView {
+        steps: std::vec![step(&fields, 0, 3, None)],
+        expires_at: 1_798_000_060,
+        issued_at: 1_798_000_000,
+        principal: Some(AccountSlot::new(5)),
+        relay_fee: None,
+        guards: Vec::new(),
+        labels: None,
+    };
+    let data = args.instruction_data().unwrap();
+    let hex: std::string::String = data.iter().map(|byte| std::format!("{byte:02x}")).collect();
+
+    assert_eq!(
+        hex,
+        "82ddf29a0dc1bd1d0100000003000000090909000000000000000000000000000000000700000001020304050607\
+         0300000000000000000000bc4d2b6b00000000804d2b6b000000000105000000000000"
+    );
+    assert_eq!(ExecuteArgsView::parse(&data[8..]), Ok(args));
+}
+
 fn bytes() -> impl Strategy<Value = Vec<u8>> {
     proptest::collection::vec(any::<u8>(), 0..12)
 }
