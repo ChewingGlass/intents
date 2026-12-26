@@ -1,0 +1,4 @@
+# LLVM's default inline budget leaves most small generic functions as calls on SBF, where a call
+# costs more than the body.
+[target.'cfg(target_os = "solana")']
+rustflags = ["-C", "llvm-args=-inline-threshold=2000"]
