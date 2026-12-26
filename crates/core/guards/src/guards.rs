@@ -121,7 +121,7 @@ impl<'g> GuardInputs<'g> {
     }
 
     fn classify(&self, at: usize, account: &'g GuardedAccount<'g>) -> Classified<'g> {
-        let declared = self.kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
+        let declared = self.kinds.iter().any(|kind| kind.matches(account.owner, account.data));
         let token = account.token();
         let state = AccountState::of(account, token, declared);
         let holding = token.filter(|_| state == AccountState::Token { blank: false }).and_then(TokenAccount::identity);
@@ -317,7 +317,7 @@ impl<'g> GuardInputs<'g> {
         let created = |address: Option<Address>| {
             self.accounts.iter().find(|account| {
                 Some(*account.address) == address
-                    && (account.data.is_empty() || is_blank_token_account(&account.owner, account.data))
+                    && (account.data.is_empty() || is_blank_token_account(account.owner, account.data))
             })
         };
         let named = self.recipe.and_then(|recipe| recipe.associated_token_account(owner, mint));
@@ -417,7 +417,7 @@ impl<'a> GuardedAccount<'a> {
             return None;
         }
 
-        TokenAccount::parse(&self.owner, self.data)
+        TokenAccount::parse(self.owner, self.data)
     }
 }
 

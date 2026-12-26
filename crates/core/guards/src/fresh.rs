@@ -33,14 +33,14 @@ impl GuardInputs<'_> {
             return Ok(());
         }
 
-        let mint = Mint::parse(&account.owner, account.data).ok_or(GuardError::Violated)?;
+        let mint = Mint::parse(account.owner, account.data).ok_or(GuardError::Violated)?;
         let authority = mint.mint_authority().ok_or(GuardError::Violated)?;
         if !authority.is_some_and(|key| self.owners.contains(&key)) {
             return Ok(());
         }
 
         let before = mint.supply().ok_or(GuardError::Violated)?;
-        let max = before.saturating_add(self.minted(&account.address));
+        let max = before.saturating_add(self.minted(account.address));
 
         snapshot.push(classified.at, Check::TokenAtMost { offset: field(SUPPLY)?.start, max });
 
@@ -78,7 +78,7 @@ impl GuardInputs<'_> {
             return Ok(());
         }
 
-        snapshot.push(classified.at, Check::FreshAccount { kept_owner, supply: self.minted(&account.address) });
+        snapshot.push(classified.at, Check::FreshAccount { kept_owner, supply: self.minted(account.address) });
 
         Ok(())
     }
@@ -104,7 +104,7 @@ pub(crate) fn fresh_holds(
         return true;
     }
 
-    if let Some(mint) = Mint::parse(&after.owner, after.data) {
+    if let Some(mint) = Mint::parse(after.owner, after.data) {
         let Some(authority) = mint.mint_authority() else { return false };
         let kept = authority.is_some_and(|key| snapshot.owners().contains(&key));
 

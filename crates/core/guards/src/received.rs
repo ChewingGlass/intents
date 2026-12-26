@@ -92,7 +92,7 @@ fn held(
     }
 
     let direct = sum(accounts.iter().filter(|account| account.address == owner).map(|account| account.lamports))?;
-    let others = sum(accounts.iter().filter(|account| controlled.contains(&account.address)).map(sol_held))?;
+    let others = sum(accounts.iter().filter(|account| controlled.contains(account.address)).map(sol_held))?;
 
     Ok(Held { direct, total: direct.checked_add(others).ok_or(GuardError::Overflow)? })
 }

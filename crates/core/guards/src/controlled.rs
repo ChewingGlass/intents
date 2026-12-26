@@ -88,7 +88,7 @@ pub(crate) fn movers(
 /// The key whose SOL holds the lamports of `account`, when no other key can move them. The planner
 /// and the scope guard sum a key's SOL with it, as `execute` does.
 pub fn sol_controller(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Result<Option<Address>, GuardError> {
-    let declared = kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
+    let declared = kinds.iter().any(|kind| kind.matches(account.owner, account.data));
 
     Ok(movers(AccountState::of(account, account.token(), declared), account, kinds)?.sole())
 }
@@ -101,7 +101,7 @@ pub fn controlled_by(
     kinds: &[DeclaredKind<'_>],
     owners: &[Address],
 ) -> Result<bool, GuardError> {
-    let declared = kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
+    let declared = kinds.iter().any(|kind| kind.matches(account.owner, account.data));
     let token = account.token();
     let state = AccountState::of(account, token, declared);
     let token_keys = match token.filter(|_| matches!(state, AccountState::Token { .. })) {
@@ -132,7 +132,7 @@ struct DeclaredKey {
 
 /// Each set key of each declared kind that `account` matches.
 fn declared_keys(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Result<Vec<DeclaredKey>, GuardError> {
-    let matching = kinds.iter().filter(|kind| kind.matches(&account.owner, account.data));
+    let matching = kinds.iter().filter(|kind| kind.matches(account.owner, account.data));
 
     matching.flat_map(DeclaredKind::authorities).try_fold(Vec::new(), |mut keys, authority| {
         let authority = authority?;
