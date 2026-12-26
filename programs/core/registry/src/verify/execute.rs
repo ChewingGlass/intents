@@ -237,7 +237,8 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
     let resolved = approved.resolve(&chain)?;
     let recipe = resolved.recipe();
     let principal = bundle.principal.as_ref().map(|principal| spec_address(principal.signer.address()));
-    let wallets: Vec<SpecAddress> = principal.into_iter().chain([payers.fee, payers.rent]).collect();
+    // Without a principal, the fee payer fills its place.
+    let wallets = [payers.fee, payers.rent, principal.unwrap_or(payers.fee)];
     check_new_accounts(resolved.signers(), &wallets, |address| lookup.view(address))?;
     bundle.check_scopes(&ScopedStep { resolved: &resolved, chained: ChainedMask::of(step)? }, lookup)?;
     links.chained_inputs.check_sinks(recipe, step.outputs)?;

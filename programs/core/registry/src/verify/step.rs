@@ -32,9 +32,10 @@ impl Lookup<'_> {
     }
 
     pub fn view(&self, address: &SpecAddress) -> Option<AccountView> {
+        let named = |view: &&AccountView| view.address().as_ref() == address.0;
         let fixed = [&self.fee_payer, &self.rent_payer, &self.system_program];
 
-        fixed.into_iter().chain(self.remaining).find(|view| view.address().as_ref() == address.0).copied()
+        fixed.into_iter().find(named).or_else(|| self.remaining.iter().find(named)).copied()
     }
 
     pub fn step_accounts(&self, positions: &[u8]) -> Result<Vec<AccountView>> {
