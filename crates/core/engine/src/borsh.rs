@@ -12,9 +12,15 @@ const HASH_LEN: usize = 32;
 
 /// Whether `bytes` are exactly one value of `value_type`. An optional value starts with its tag.
 pub(crate) fn is_value(value_type: ValueType, optional: bool, bytes: &[u8]) -> bool {
-    let mut reader = BorshReader::new(bytes);
+    // Any bytes of the right length are one integer, address or mint.
+    match value_type.fixed_len() {
+        Some(len) if !optional && value_type.base != BaseType::Bool => bytes.len() == len,
+        _ => {
+            let mut reader = BorshReader::new(bytes);
 
-    reader.skip(value_type, optional).is_some() && reader.rest().is_empty()
+            reader.skip(value_type, optional).is_some() && reader.rest().is_empty()
+        }
+    }
 }
 
 /// The length of output `output`'s value at the front of `bytes`. An optional output starts with
@@ -179,5 +185,21 @@ mod tests {
         assert!(!is_value(of(BaseType::Bool), false, &[2]));
         assert!(is_value(ValueType { base: BaseType::U16, array: true }, false, &[2, 0, 0, 0, 1, 0, 2, 0]));
         assert!(!is_value(ValueType { base: BaseType::U16, array: true }, false, &[9, 0, 0, 0, 1, 0]));
+    }
+
+    /// The length check of a fixed-size type accepts the same bytes as the reader.
+    #[test]
+    fn a_fixed_size_value_is_its_length() {
+        let bases = [BaseType::U8, BaseType::I16, BaseType::U64, BaseType::I128, BaseType::Address, BaseType::Mint];
+
+        for base in bases {
+            for len in 0..40 {
+                let bytes = vec![0xff; len];
+                let mut reader = BorshReader::new(&bytes);
+                let read = reader.skip(of(base), false).is_some() && reader.rest().is_empty();
+
+                assert_eq!(is_value(of(base), false, &bytes), read, "{base:?} of {len} bytes");
+            }
+        }
     }
 }
