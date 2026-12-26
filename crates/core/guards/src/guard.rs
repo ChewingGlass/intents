@@ -11,6 +11,9 @@ use crate::guards::{GuardInputs, GuardedAccount, Scope};
 use crate::snapshot::Snapshot;
 use crate::GuardError;
 
+/// The postconditions of a transfer and of its implementation. A recipe with more grows the list.
+const USUAL_CONDITIONS: usize = 4;
+
 /// What the guards of one segment read.
 pub struct Guard<'g, 'a> {
     pub recipe: &'g Recipe<'a>,
@@ -29,7 +32,9 @@ pub struct Guard<'g, 'a> {
 impl Guard<'_, '_> {
     /// The snapshot of the guards with the values that they compare against.
     pub fn snapshot(&self) -> Result<Snapshot, GuardError> {
-        let conditions = self.recipe.onchain_conditions(self.outputs)?.collect::<Result<Vec<_>, _>>()?;
+        let mut conditions = Vec::with_capacity(USUAL_CONDITIONS);
+        let mut resolved = self.recipe.onchain_conditions(self.outputs)?;
+        resolved.try_for_each(|condition| condition.map(|condition| conditions.push(condition)))?;
 
         self.inputs(conditions)?.snapshot(Scope::Every)
     }
