@@ -14,7 +14,8 @@ use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::program_recipe::{self, RentPayer};
 use crate::verify::registry::ResolvedRecipe;
-use crate::verify::span::{self, SpanInstruction};
+use crate::verify::span::{self, Addressed, SpanInstruction};
+use crate::verify::step::InstructionAccounts;
 use crate::verify::{recipe_kind, refused, static_recipe};
 
 /// An output is one address of 32 bytes.
@@ -55,36 +56,38 @@ impl StepBuild {
 
 /// What a step's build reads besides the recipe. `supplied` holds the instructions of a remote or a
 /// shielded step. `program_data` shows that a builder's deployment matches its pin and is old
-/// enough for `cutoff`.
+/// enough for `cutoff`. A builder can name any of `accounts` by its address.
 pub struct BuildSource<'s, 'a> {
     pub chain: &'s PassedAccounts<'a>,
     pub step: &'s StepCore<'s>,
     pub supplied: &'s [u8],
     pub program_data: &'a [AccountView],
     pub cutoff: &'s ReleaseCutoff,
+    pub accounts: &'s dyn InstructionAccounts,
 }
 
 /// The built instructions, and the program that built them. The registry builds a static recipe.
 /// Nothing builds supplied instructions.
-pub struct Built<'d> {
-    pub instructions: Vec<SpanInstruction<'d>>,
+pub struct Built<'d, A = AccountView> {
+    pub instructions: Vec<SpanInstruction<'d, A>>,
     builder: Option<SpecAddress>,
 }
 
-impl<'s> BuildSource<'s, '_> {
-    pub fn build_static(&self, recipe: &Recipe<'_>) -> Result<Built<'static>> {
+impl<'s, 'a> BuildSource<'s, 'a> {
+    pub fn build_static(&self, resolved: &ResolvedRecipe<'_>) -> Result<Built<'static>> {
+        let recipe = resolved.recipe();
         require!(self.supplied.is_empty(), RegistryError::WrongRecipeKind);
         require!(static_recipe::outputs(recipe)? == self.step.outputs, RegistryError::WrongOutputs);
 
-        Ok(Built { instructions: static_recipe::build(recipe, self.chain)?, builder: Some(spec_address(&crate::ID)) })
+        let instructions = static_recipe::build(resolved, self.chain)?;
+
+        Ok(Built { instructions, builder: Some(spec_address(&crate::ID)) })
     }
 
-    pub fn call_builder(&self, resolved: &ResolvedRecipe<'_>, rent_payer: RentPayer<'_>) -> Result<Built<'static>> {
+    pub fn call_builder(&self, resolved: &ResolvedRecipe<'_>, rent_payer: RentPayer<'a>) -> Result<Built<'static>> {
         require!(self.supplied.is_empty(), RegistryError::WrongRecipeKind);
 
-        let nested_calls = self.step.nested_calls;
-        let built =
-            program_recipe::call(resolved, self.chain, rent_payer, nested_calls, self.program_data, self.cutoff)?;
+        let built = program_recipe::call(self, resolved, rent_payer)?;
         require!(built.outputs == self.step.outputs, RegistryError::WrongOutputs);
 
         Ok(Built { instructions: built.instructions, builder: Some(built.builder) })
@@ -106,14 +109,14 @@ impl<'s> BuildSource<'s, '_> {
     }
 }
 
-impl Built<'_> {
+impl<A: Addressed> Built<'_, A> {
     /// Only an approved static recipe or the registry's own builder emits a registry instruction,
     /// and only an administration call. So no build runs `execute` again or any other intent check.
     pub fn refuse_registry_instructions(&self) -> Result<()> {
         let registry = spec_address(&crate::ID);
         let trusted = self.builder == Some(registry);
-        let refused = |instruction: &SpanInstruction<'_>| {
-            instruction.program == registry && !(trusted && is_administration(&instruction.data))
+        let refused = |instruction: &SpanInstruction<'_, A>| {
+            instruction.program.spec_address() == registry && !(trusted && is_administration(&instruction.data))
         };
         require!(!self.instructions.iter().any(refused), RegistryError::RegistryInstructionInSpan);
 
@@ -156,7 +159,7 @@ fn is_administration(data: &[u8]) -> bool {
 mod tests {
     use super::*;
 
-    fn registry_call(data: &'static [u8]) -> SpanInstruction<'static> {
+    fn registry_call(data: &'static [u8]) -> SpanInstruction<'static, SpecAddress> {
         SpanInstruction {
             program: spec_address(&crate::ID),
             accounts: Vec::new(),

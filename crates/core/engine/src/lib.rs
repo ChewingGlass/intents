@@ -88,7 +88,7 @@ pub use compute::Computed;
 pub use conditions::{Condition, PresentSigner, SignerKind};
 pub use documents::Checked;
 pub use error::EngineError;
-pub use instructions::{BuiltAccount, BuiltInstruction, Instructions};
+pub use instructions::{BuiltAccount, BuiltInstruction, Instructions, TableAccount};
 pub use intent_output::StoredCall;
 pub use kinds::{DeclaredAuthority, DeclaredKind};
 #[cfg(not(target_os = "solana"))]

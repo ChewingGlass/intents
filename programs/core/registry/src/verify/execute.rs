@@ -20,7 +20,7 @@ use core::num::NonZeroU64;
 use anchor_lang::prelude::*;
 use intents_engine::{PresentSigner, SignerKind};
 use intents_guards::{guarded_addresses, Meta, Snapshot};
-use intents_spec::{AccountRole, Address as SpecAddress, Runs};
+use intents_spec::{Address as SpecAddress, Runs};
 use pinocchio::cpi::invoke_with_slice;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 
@@ -34,6 +34,7 @@ use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{
     ChainedInputs, ChainedMask, IncreaseOutput, Landed, StepOutput, UnmeasuredOutput, UnspentOutputs,
 };
+use crate::verify::check_unexpired;
 use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
 use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
 use crate::verify::nested::{self, NestedRules};
@@ -42,7 +43,6 @@ use crate::verify::registry::ResolvedRecipe;
 use crate::verify::scope::{self, Binding, Governing, LabelBook};
 use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_new_accounts, LoadedStep, Lookup};
-use crate::verify::{check_unexpired, collect_sized};
 
 pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs<'_>) -> Result<()> {
     check_unexpired(args.expires_at)?;
@@ -186,7 +186,7 @@ struct StepLinks {
 
 /// A step after its checks, with nothing borrowed from an account.
 struct PreparedStep {
-    calls: Vec<Call>,
+    calls: Vec<SpanInstruction<'static>>,
     snapshot: Snapshot,
     read_outputs: Vec<UnmeasuredOutput>,
     /// The guarded accounts in the snapshot's order, then the fee payer when a read output can
@@ -197,7 +197,7 @@ struct PreparedStep {
 impl PreparedStep {
     /// The amount of each output that a later step reads.
     fn run(self) -> Result<Vec<Landed<u64>>> {
-        self.calls.iter().try_for_each(Call::invoke)?;
+        self.calls.iter().try_for_each(invoke)?;
 
         let borrowed = BorrowedAccounts::of(&self.evaluated)?;
         let after = borrowed.guarded();
@@ -207,50 +207,17 @@ impl PreparedStep {
     }
 }
 
-/// One built instruction with the view of each account, run with the build's roles.
-struct Call {
-    program: AccountView,
-    accounts: Vec<CallAccount>,
-    data: Vec<u8>,
-}
+/// The one place that issues a CPI with a built instruction.
+fn invoke(call: &SpanInstruction<'_>) -> Result<()> {
+    let metas: Vec<InstructionAccount<'_>> = call
+        .accounts
+        .iter()
+        .map(|account| InstructionAccount::new(account.key.address(), account.role.writable(), account.role.signer()))
+        .collect();
+    let views: Vec<&AccountView> = call.accounts.iter().map(|account| &account.key).collect();
+    let instruction = InstructionView { program_id: call.program.address(), data: &call.data, accounts: &metas };
 
-struct CallAccount {
-    view: AccountView,
-    role: AccountRole,
-}
-
-impl Call {
-    /// `chain` is the step's own accounts, which a built instruction names most, so the search
-    /// starts there.
-    fn of(lookup: &Lookup<'_>, chain: &[AccountView], instruction: &SpanInstruction<'_>) -> Result<Self> {
-        let in_chain = |address: &SpecAddress| chain.iter().find(|view| view.address().as_ref() == address.0).copied();
-        let find = |address: &SpecAddress| {
-            in_chain(address).or_else(|| lookup.view(address)).ok_or(RegistryError::WrongInstruction)
-        };
-        let account =
-            |meta: &Meta| -> Result<CallAccount> { Ok(CallAccount { view: find(&meta.address)?, role: meta.role }) };
-
-        Ok(Self {
-            program: find(&instruction.program)?,
-            accounts: collect_sized(instruction.accounts.iter().map(account))?,
-            data: instruction.data.to_vec(),
-        })
-    }
-
-    /// The one place that issues a CPI with a built instruction.
-    fn invoke(&self) -> Result<()> {
-        let metas: Vec<InstructionAccount<'_>> = self
-            .accounts
-            .iter()
-            .map(|account| {
-                InstructionAccount::new(account.view.address(), account.role.writable(), account.role.signer())
-            })
-            .collect();
-        let views: Vec<&AccountView> = self.accounts.iter().map(|account| &account.view).collect();
-        let instruction = InstructionView { program_id: self.program.address(), data: &self.data, accounts: &metas };
-
-        invoke_with_slice(&instruction, &views)
-    }
+    invoke_with_slice(&instruction, &views)
 }
 
 /// Every read of the step's documents and accounts. The borrows end when it returns.
@@ -276,10 +243,16 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
     links.chained_inputs.check_sinks(recipe, step.outputs)?;
 
     let program_data = loaded.accounts.program_data;
-    let source =
-        BuildSource { chain: &chain, step: &core, supplied: step.supplied, program_data, cutoff: &bundle.cutoff };
+    let source = BuildSource {
+        chain: &chain,
+        step: &core,
+        supplied: step.supplied,
+        program_data,
+        cutoff: &bundle.cutoff,
+        accounts: lookup,
+    };
     let built = match StepBuild::of(recipe)? {
-        StepBuild::Static => source.build_static(recipe)?,
+        StepBuild::Static => source.build_static(&resolved)?,
         StepBuild::Program => source.call_builder(&resolved, RentPayer { view: &lookup.rent_payer, result_account })?,
         StepBuild::Supplied => source.supplied(recipe, loaded.accounts.own)?,
     };
@@ -290,23 +263,16 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
     let result_address = result_account.map(|account| spec_address(account.view.address()));
     let executors = bundle.hooks().into_iter().flat_map(GuardHooks::executors);
     let reserved: Vec<SpecAddress> = executors.chain(result_address).collect();
-    let step_span = StepSpan {
-        resolved: &resolved,
-        lookup,
-        chain: loaded.chain,
-        rent_cap,
-        reserved: &reserved,
-        read_outputs: &links.read_outputs,
-    };
+    let step_span =
+        StepSpan { resolved: &resolved, lookup, rent_cap, reserved: &reserved, read_outputs: &links.read_outputs };
 
-    step_span.prepare(&built, step.outputs)
+    step_span.prepare(built, step.outputs)
 }
 
 /// The rules over a step's built instructions, then the snapshot of its guards.
 struct StepSpan<'c, 'r> {
     resolved: &'c ResolvedRecipe<'r>,
     lookup: &'c Lookup<'c>,
-    chain: &'c [AccountView],
     rent_cap: u64,
     /// The executor PDAs of the bundle and the step's result account.
     reserved: &'c [SpecAddress],
@@ -315,7 +281,7 @@ struct StepSpan<'c, 'r> {
 
 impl StepSpan<'_, '_> {
     #[inline(never)]
-    fn prepare(&self, built: &Built<'_>, outputs: &[u8]) -> Result<PreparedStep> {
+    fn prepare(&self, built: Built<'_>, outputs: &[u8]) -> Result<PreparedStep> {
         let instructions = &built.instructions;
         built.refuse_registry_instructions()?;
         refuse_reserved(instructions, self.reserved)?;
@@ -331,8 +297,7 @@ impl StepSpan<'_, '_> {
         let mut evaluated = guarded;
         evaluated.extend(measures_fee_payer.then_some(fee_payer));
         let read_outputs = self.unmeasured_outputs(outputs, &evaluated)?;
-        let calls =
-            collect_sized(instructions.iter().map(|instruction| Call::of(self.lookup, self.chain, instruction)))?;
+        let calls = built.instructions.into_iter().map(SpanInstruction::into_owned).collect();
 
         Ok(PreparedStep { calls, snapshot, read_outputs, evaluated })
     }

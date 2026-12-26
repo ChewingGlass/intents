@@ -14,8 +14,16 @@ pub struct BuiltAccount<'r> {
     pub role: AccountRole,
 }
 
+/// An account of the implementation's table that an instruction names, by its place in the table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TableAccount {
+    pub index: Index<Accounts>,
+    pub role: AccountRole,
+}
+
 pub struct BuiltInstruction<'r, C> {
     pub program: &'r Address,
+    pub program_index: Index<Accounts>,
     account_indexes: &'r [Index<Accounts>],
     /// The accounts that a builder asked for in earlier rounds, after the implementation's accounts.
     extra_accounts: &'r [Address],
@@ -43,6 +51,21 @@ impl<'r, C: Chain> BuiltInstruction<'r, C> {
         });
 
         self.account_indexes.iter().map(declared).chain(repeated).chain(self.extra_accounts.iter().map(readonly))
+    }
+
+    /// The accounts of the implementation's table that the instruction names. These are all the
+    /// accounts of an instruction of `Recipe::instructions`.
+    pub fn table_accounts(
+        &self,
+    ) -> Result<impl ExactSizeIterator<Item = Result<TableAccount, EngineError>> + use<'r, C>, EngineError> {
+        let table = self.context.documents.implementation.accounts()?;
+        let account = move |&index: &Index<Accounts>| {
+            let account = table.get(usize::from(index)).ok_or(EngineError::Unresolved { account: index })?;
+
+            Ok(TableAccount { index, role: AccountRole::new(account.writable(), account.signer()) })
+        };
+
+        Ok(self.account_indexes.iter().map(account))
     }
 
     pub fn accounts_len(&self) -> usize {
@@ -104,6 +127,7 @@ pub(crate) fn build<'r, C: Chain>(
 
     Ok(BuiltInstruction {
         program: context.addresses.get(program).ok_or(EngineError::Unresolved { account: program })?,
+        program_index: program,
         account_indexes: implementation.instruction_accounts(instruction)?,
         extra_accounts,
         repeats_declared,
@@ -184,6 +208,27 @@ mod tests {
         );
 
         assert_eq!(data_of(transfer), [&[0x0c][..], &100_000_000u64.to_le_bytes(), &[6]].concat());
+    }
+
+    /// Each table account is the account at its index of the resolved table, with its built role.
+    #[test]
+    fn names_each_account_by_its_place_in_the_table() {
+        let documents = Compiled::compile(SPL_TOKEN_TRANSFER, INTENT_SPL_TRANSFER);
+        let mut source = MapChain::default();
+        source.insert(address(USDC), address(TOKEN_PROGRAM), mint_data(6));
+        let mut chain = MapChain::default();
+        let resolved = resolve_with_fetches(documents.recipe().unwrap(), &mut chain, &source);
+
+        for built in resolved.recipe.instructions(&chain).unwrap().map(Result::unwrap) {
+            let placed = built.table_accounts().unwrap().map(|account| {
+                let account = account.unwrap();
+
+                BuiltAccount { address: resolved.recipe.address(account.index).unwrap(), role: account.role }
+            });
+
+            assert_eq!(resolved.recipe.address(built.program_index), Some(built.program));
+            assert!(placed.eq(accounts_of(&built)));
+        }
     }
 
     #[test]

@@ -30,8 +30,8 @@ use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::RentPayer;
 use crate::verify::registry::ResolvedRecipe;
 use crate::verify::scope::{Binding, LabelBook};
-use crate::verify::span::{self, RunningCalls, SpanInstruction};
-use crate::verify::step::{check_signer_inputs, step_accounts, LoadedStep};
+use crate::verify::span::{self, Addressed, RunningCalls, SpanInstruction};
+use crate::verify::step::{check_signer_inputs, step_accounts, InstructionAccounts, LoadedStep};
 use crate::verify::text::{self, StepPart};
 use crate::verify::{refused, scope, PayerAddresses};
 
@@ -71,12 +71,12 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
 }
 
 fn find(passed: &[AccountView], address: &SpecAddress) -> Option<AccountView> {
-    passed.iter().find(|view| view.address().as_ref() == address.0).copied()
+    passed.find(address)
 }
 
 /// The calls that the caller runs, and the relay transfer that ends them when the op pays a fee.
-struct DirectCalls<'a> {
-    span: Vec<SpanInstruction<'a>>,
+struct DirectCalls<'a, A = AccountView> {
+    span: Vec<SpanInstruction<'a, A>>,
     relay: Option<RelayTransfer>,
 }
 
@@ -91,7 +91,10 @@ impl<'a> DirectCalls<'a> {
         require!(!span.is_empty(), RegistryError::WrongInstruction);
 
         let registry = spec_address(&crate::ID);
-        require!(span.iter().all(|call| call.program != registry), RegistryError::RegistryInstructionInSpan);
+        require!(
+            span.iter().all(|call| call.program.spec_address() != registry),
+            RegistryError::RegistryInstructionInSpan
+        );
 
         let Some(lamports) = relay_fee else { return Ok(Self { span, relay: None }) };
         let transfer = span.pop().ok_or(RegistryError::RelayFeeInvalid)?;
@@ -99,7 +102,9 @@ impl<'a> DirectCalls<'a> {
 
         Ok(Self { span, relay: Some(RelayTransfer { lamports, recipient }) })
     }
+}
 
+impl<A: Addressed> DirectCalls<'_, A> {
     /// The one signer of the calls other than the authority, or else the authority. The calling
     /// program signs only as the authority, so that signer signs the transaction itself, as the
     /// external payer of a Vector Migrate does. As a payer, it sits only in a funder slot.
@@ -120,8 +125,9 @@ impl<'a> DirectCalls<'a> {
 fn relay_recipient(transfer: &SpanInstruction<'_>, lamports: u64, authority: &SpecAddress) -> Result<SpecAddress> {
     let data = [&TRANSFER[..], &lamports.to_le_bytes()].concat();
     let [from, to] = transfer.accounts.as_slice() else { return Err(RegistryError::RelayFeeInvalid.into()) };
-    let shaped = transfer.program == SYSTEM_PROGRAM && *transfer.data == *data;
-    let from_authority = *from == Meta { address: *authority, role: AccountRole::WritableSigner };
+    let (from, to) = (from.meta(), to.meta());
+    let shaped = transfer.program.spec_address() == SYSTEM_PROGRAM && *transfer.data == *data;
+    let from_authority = from == Meta { address: *authority, role: AccountRole::WritableSigner };
     require!(
         shaped && from_authority && to.role == AccountRole::WritableSigner && to.address != *authority,
         RegistryError::RelayFeeInvalid
@@ -163,7 +169,14 @@ impl DirectOp<'_> {
         scope::check(self.scope, resolved.recipe(), ChainedMask::NONE, &book)?;
 
         let program_data = loaded.accounts.program_data;
-        let source = BuildSource { chain: &chain, step: self.step, supplied: &[], program_data, cutoff: &self.cutoff };
+        let source = BuildSource {
+            chain: &chain,
+            step: self.step,
+            supplied: &[],
+            program_data,
+            cutoff: &self.cutoff,
+            accounts: &self.passed,
+        };
         let built = self.build(&source, &resolved)?;
         self.check_built(&resolved, &built, supplied)?;
         drop(chain);
@@ -199,7 +212,7 @@ impl DirectOp<'_> {
         resolved: &ResolvedRecipe<'_>,
     ) -> Result<Vec<SpanInstruction<'static>>> {
         let built = match StepBuild::of(resolved.recipe())? {
-            StepBuild::Static => source.build_static(resolved.recipe())?,
+            StepBuild::Static => source.build_static(resolved)?,
             StepBuild::Program => {
                 require!(resolved.pin().is_some(), RegistryError::UnpinnedDirectBuilder);
 
@@ -278,7 +291,7 @@ mod tests {
     fn the_one_other_signer_of_the_calls_pays_the_rent() {
         let call = |accounts: &[Meta]| SpanInstruction {
             program: SpecAddress([3; 32]),
-            accounts: accounts.to_vec(),
+            accounts: accounts.iter().map(|meta| span::SpanAccount { key: meta.address, role: meta.role }).collect(),
             data: alloc::borrow::Cow::Borrowed(&[]),
         };
         let rent_payer =

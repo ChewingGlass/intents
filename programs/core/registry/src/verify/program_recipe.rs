@@ -10,7 +10,6 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
 use intents_engine::Recipe;
-use intents_guards::Meta;
 use intents_spec::builder::pin::BuilderPin;
 use intents_spec::builder::{
     Built as BuiltV1, BuiltAddress, IndexedInstruction, IndexedMetaV1, PassedAccountIndex, ResultKind, ResultPointerV1,
@@ -24,9 +23,11 @@ use crate::error::RegistryError;
 use crate::state::builder_deployment::{check_deployment, deployed_slot};
 use crate::state::index::ReleaseCutoff;
 use crate::state::spec_address;
+use crate::verify::build::BuildSource;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::registry::ResolvedRecipe;
-use crate::verify::span::SpanInstruction;
+use crate::verify::span::{SpanAccount, SpanInstruction};
+use crate::verify::step::InstructionAccounts;
 use crate::verify::{refused, static_recipe};
 
 /// The call of the builder, in the form that a CPI takes.
@@ -112,23 +113,21 @@ pub struct BuilderResult {
     pub builder: intents_spec::Address,
 }
 
-/// Calls the builder once its deployment is old enough for `cutoff`. `chain` holds the
-/// implementation's accounts, then the accounts of the builder's last round. The builder names the
-/// step's nested call as `{builder.nestedCall}`. Each output that the implementation binds must be
-/// the address of its account.
+/// Calls the builder once its deployment is old enough for the source's cutoff. The source's chain
+/// holds the implementation's accounts, then the accounts of the builder's last round. The builder
+/// names the step's nested call as `{builder.nestedCall}`. Each output that the implementation binds
+/// must be the address of its account.
 pub fn call<'a>(
+    source: &BuildSource<'_, 'a>,
     resolved: &ResolvedRecipe<'_>,
-    chain: &PassedAccounts<'a>,
     rent_payer: RentPayer<'a>,
-    nested_calls: &[u8],
-    program_data: &[AccountView],
-    cutoff: &ReleaseCutoff,
 ) -> Result<BuilderResult> {
+    let BuildSource { chain, step, program_data, cutoff, accounts, .. } = source;
     let recipe = resolved.recipe();
     let table_len = recipe.implementation().accounts().map_err(refused)?.len();
     let extra_accounts: Vec<intents_spec::Address> =
         chain.views.get(table_len..).unwrap_or_default().iter().map(|view| spec_address(view.address())).collect();
-    let call = builder_call(resolved, chain, &extra_accounts, rent_payer, nested_calls)?;
+    let call = builder_call(resolved, chain, &extra_accounts, rent_payer, step.nested_calls)?;
     check_builder(resolved.pin(), cutoff, &call.program, chain, program_data)?;
     call.invoke()?;
 
@@ -137,8 +136,8 @@ pub fn call<'a>(
 
     let guarded = guarded_payers(resolved);
     let built = match call.result_account {
-        Some(account) => call.read_result_account(account, return_data.as_slice(), &guarded),
-        None => call.read(return_data.as_slice(), &guarded),
+        Some(account) => call.read_result_account(account, return_data.as_slice(), &guarded, *accounts),
+        None => call.read(return_data.as_slice(), &guarded, *accounts),
     }?;
     recipe.check_bound_outputs(&built.outputs).map_err(|_| RegistryError::WrongOutputs)?;
 
@@ -155,15 +154,23 @@ fn guarded_payers(resolved: &ResolvedRecipe<'_>) -> Vec<intents_spec::Address> {
     [fee].into_iter().filter(|_| !signs).collect()
 }
 
-/// Each index of the build is a position in the builder call's `accounts`, or an inline address. A
-/// build names a guarded payer as a signer only through the rent payer's slot, the last account.
-fn listed(built: &BuiltV1<'_>, call: &BuilderCall<'_>, guarded: &[intents_spec::Address]) -> Result<BuilderResult> {
+/// Each index of the build is a position in the builder call's `accounts`, or an inline address of
+/// one of `instruction_accounts`. A build names a guarded payer as a signer only through the rent payer's slot, the
+/// last account.
+fn listed(
+    built: &BuiltV1<'_>,
+    call: &BuilderCall<'_>,
+    guarded: &[intents_spec::Address],
+    instruction_accounts: &dyn InstructionAccounts,
+) -> Result<BuilderResult> {
     let accounts = &call.accounts;
     let builder = spec_address(&call.program);
     let rent_payer_slot = accounts.len().checked_sub(1);
-    let address = |index: PassedAccountIndex| match built.locate(index, accounts) {
-        Some(BuiltAddress::Account(view)) => Ok(spec_address(view.address())),
-        Some(BuiltAddress::Inline(address)) => Ok(*address),
+    let view = |index: PassedAccountIndex| match built.locate(index, accounts) {
+        Some(BuiltAddress::Account(view)) => Ok(**view),
+        Some(BuiltAddress::Inline(address)) => {
+            instruction_accounts.find(address).ok_or(RegistryError::WrongInstruction)
+        }
         None => Err(RegistryError::BadBuilderResult),
     };
     let signs_for_a_payer = |meta: &IndexedMetaV1, address: &intents_spec::Address| {
@@ -174,14 +181,14 @@ fn listed(built: &BuiltV1<'_>, call: &BuilderCall<'_>, guarded: &[intents_spec::
     let instruction = |indexed: core::result::Result<IndexedInstruction<'_>, intents_spec::SpecError>| {
         let indexed = indexed.map_err(|_| RegistryError::BadBuilderResult)?;
         let metas = indexed.accounts.iter().map(|meta| {
-            let address = address(meta.account)?;
-            require!(!signs_for_a_payer(meta, &address), RegistryError::UnexpectedSigner);
+            let view = view(meta.account)?;
+            require!(!signs_for_a_payer(meta, &spec_address(view.address())), RegistryError::UnexpectedSigner);
 
-            Ok(Meta { address, role: meta.role().map_err(|_| RegistryError::BadBuilderResult)? })
+            Ok(SpanAccount { key: view, role: meta.role().map_err(|_| RegistryError::BadBuilderResult)? })
         });
 
         Ok(SpanInstruction {
-            program: address(indexed.program)?,
+            program: view(indexed.program)?,
             accounts: metas.collect::<Result<_>>()?,
             data: Cow::Owned(indexed.data.to_vec()),
         })
@@ -268,6 +275,7 @@ impl<'a> BuilderCall<'a> {
         account: &AccountView,
         pointer: &[u8],
         guarded: &[intents_spec::Address],
+        instruction_accounts: &dyn InstructionAccounts,
     ) -> Result<BuilderResult> {
         let pointer: &ResultPointerV1 =
             bytemuck::try_from_bytes(pointer).map_err(|_| RegistryError::WrongResultAccount)?;
@@ -285,12 +293,17 @@ impl<'a> BuilderCall<'a> {
         let data = account.try_borrow()?;
         let bytes = data.get(start..end).ok_or(RegistryError::WrongResultAccount)?;
 
-        self.read(bytes, guarded)
+        self.read(bytes, guarded, instruction_accounts)
     }
 
-    fn read(&self, bytes: &[u8], guarded: &[intents_spec::Address]) -> Result<BuilderResult> {
+    fn read(
+        &self,
+        bytes: &[u8],
+        guarded: &[intents_spec::Address],
+        instruction_accounts: &dyn InstructionAccounts,
+    ) -> Result<BuilderResult> {
         let built = BuiltV1::parse(bytes).map_err(|_| RegistryError::BadBuilderResult)?;
 
-        listed(&built, self, guarded)
+        listed(&built, self, guarded, instruction_accounts)
     }
 }

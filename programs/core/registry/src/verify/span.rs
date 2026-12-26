@@ -10,7 +10,7 @@ use intents_engine::{Recipe, ASSOCIATED_TOKEN_PROGRAM};
 use intents_guards::Meta;
 use intents_spec::builder::{IndexedInstruction, IndexedInstructions, PassedAccountIndex};
 use intents_spec::chain::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
-use intents_spec::Address as SpecAddress;
+use intents_spec::{AccountRole, Address as SpecAddress};
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
@@ -22,17 +22,52 @@ use crate::verify::registry::ResolvedRecipe;
 /// table.
 const ALWAYS_ALLOWED: [SpecAddress; 4] = [SYSTEM_PROGRAM, TOKEN_PROGRAM, TOKEN_2022_PROGRAM, ASSOCIATED_TOKEN_PROGRAM];
 
-/// One instruction of a span, with the address and the role of each account.
-#[derive(PartialEq, Eq)]
-pub struct SpanInstruction<'d> {
-    pub program: SpecAddress,
-    pub accounts: Vec<Meta>,
+/// An account as the span rules read it. A span that runs holds the passed account itself, and a
+/// test names an account by its address.
+pub trait Addressed: Copy {
+    fn spec_address(&self) -> SpecAddress;
+}
+
+impl Addressed for AccountView {
+    fn spec_address(&self) -> SpecAddress {
+        spec_address(self.address())
+    }
+}
+
+impl Addressed for SpecAddress {
+    fn spec_address(&self) -> SpecAddress {
+        *self
+    }
+}
+
+/// An account of a span instruction and its role there.
+#[derive(Clone, Copy)]
+pub struct SpanAccount<A = AccountView> {
+    pub key: A,
+    pub role: AccountRole,
+}
+
+impl<A: Addressed> SpanAccount<A> {
+    pub fn meta(&self) -> Meta {
+        Meta { address: self.key.spec_address(), role: self.role }
+    }
+}
+
+/// One instruction of a span, with each account that it names and the role of the account. Each
+/// source of a span finds an account once, where it knows the account's position.
+pub struct SpanInstruction<'d, A = AccountView> {
+    pub program: A,
+    pub accounts: Vec<SpanAccount<A>>,
     pub data: Cow<'d, [u8]>,
 }
 
-impl SpanInstruction<'_> {
+impl<A: Addressed> SpanInstruction<'_, A> {
     pub fn names(&self, address: &SpecAddress) -> bool {
-        self.accounts.iter().any(|meta| meta.address == *address)
+        self.accounts.iter().any(|account| account.key.spec_address() == *address)
+    }
+
+    pub fn into_owned(self) -> SpanInstruction<'static, A> {
+        SpanInstruction { program: self.program, accounts: self.accounts, data: Cow::Owned(self.data.into_owned()) }
     }
 }
 
@@ -45,9 +80,7 @@ pub fn indexed(calls: &[u8]) -> Result<Vec<IndexedInstruction<'_>>> {
 
 /// The instructions of `calls`, with each index looked up in `accounts`.
 pub fn from_indexed<'d>(calls: &'d [u8], accounts: &[AccountView]) -> Result<Vec<SpanInstruction<'d>>> {
-    let address = |index: PassedAccountIndex| {
-        index.of(accounts).map(|view| spec_address(view.address())).ok_or(RegistryError::WrongInstruction)
-    };
+    let view = |index: PassedAccountIndex| index.of(accounts).copied().ok_or(RegistryError::WrongInstruction);
 
     indexed(calls)?
         .iter()
@@ -55,11 +88,11 @@ pub fn from_indexed<'d>(calls: &'d [u8], accounts: &[AccountView]) -> Result<Vec
             let metas = instruction.accounts.iter().map(|meta| {
                 let role = meta.role().map_err(|_| RegistryError::WrongInstruction)?;
 
-                Ok(Meta { address: address(meta.account)?, role })
+                Ok(SpanAccount { key: view(meta.account)?, role })
             });
 
             Ok(SpanInstruction {
-                program: address(instruction.program)?,
+                program: view(instruction.program)?,
                 accounts: metas.collect::<Result<_>>()?,
                 data: Cow::Borrowed(instruction.data),
             })
@@ -68,11 +101,11 @@ pub fn from_indexed<'d>(calls: &'d [u8], accounts: &[AccountView]) -> Result<Vec
 }
 
 /// Each account of the span with its role in the span.
-pub fn roles(span: &[SpanInstruction<'_>]) -> Vec<Meta> {
+pub fn roles<A: Addressed>(span: &[SpanInstruction<'_, A>]) -> Vec<Meta> {
     let len = span.iter().map(|instruction| instruction.accounts.len()).fold(0, usize::saturating_add);
 
     span.iter().fold(Vec::with_capacity(len), |mut roles, instruction| {
-        roles.extend_from_slice(&instruction.accounts);
+        roles.extend(instruction.accounts.iter().map(SpanAccount::meta));
         roles
     })
 }
@@ -95,14 +128,14 @@ impl<'s, 'd> RunningCalls<'s, 'd> {
         authority: &SpecAddress,
     ) -> Option<Self> {
         let same_call = |(built, supplied): (&SpanInstruction<'_>, &SpanInstruction<'_>)| {
-            built.program == supplied.program
+            built.program.address() == supplied.program.address()
                 && built.data == supplied.data
                 && built.accounts.len() == supplied.accounts.len()
                 && built
                     .accounts
                     .iter()
                     .zip(&supplied.accounts)
-                    .all(|(built, supplied)| direct_role_matches(*built, *supplied, authority))
+                    .all(|(built, supplied)| direct_role_matches(built.meta(), supplied.meta(), authority))
         };
 
         (built.len() == supplied.len() && built.iter().zip(supplied).all(same_call)).then_some(Self(supplied))
@@ -161,7 +194,10 @@ fn check_programs(recipe: &Recipe<'_>, span: &[SpanInstruction<'_>]) -> Result<(
         [] => rebuilt && (table.contains(program) || ALWAYS_ALLOWED.contains(program)),
         lists => lists.iter().all(|list| list.contains(program)),
     };
-    require!(span.iter().all(|instruction| allowed(&instruction.program)), RegistryError::ProgramNotListed);
+    require!(
+        span.iter().all(|instruction| allowed(&instruction.program.spec_address())),
+        RegistryError::ProgramNotListed
+    );
 
     Ok(())
 }
@@ -192,14 +228,15 @@ impl<'d> SpanPayers<'d> {
     /// Fails unless each guarded payer sits only in a funder slot, and a System funder slot spends
     /// at most the rent of what it funds (F33). So no instruction of the span can take a payer's
     /// lamports for anything but rent.
-    fn check_slots(&self, span: &[SpanInstruction<'_>]) -> Result<()> {
+    fn check_slots<A: Addressed>(&self, span: &[SpanInstruction<'_, A>]) -> Result<()> {
         for (position, instruction) in span.iter().enumerate() {
-            for (index, meta) in instruction.accounts.iter().enumerate() {
-                if !self.guarded.contains(&meta.address) {
+            for (index, account) in instruction.accounts.iter().enumerate() {
+                if !self.guarded.contains(&account.key.spec_address()) {
                     continue;
                 }
 
-                let slot = is_funder_slot(&self.slots, &instruction.program, &instruction.data, index);
+                let program = instruction.program.spec_address();
+                let slot = is_funder_slot(&self.slots, &program, &instruction.data, index);
                 require!(slot && funds_rent_only(span, position)?, RegistryError::PayerOutsideFunderSlot);
             }
         }
@@ -211,10 +248,11 @@ impl<'d> SpanPayers<'d> {
 /// Whether the instruction at `position` spends at most the rent of what it funds. Another program
 /// than System sets the lamports of what it creates itself. The call after it counts only inside
 /// the span.
-fn funds_rent_only(span: &[SpanInstruction<'_>], position: usize) -> Result<bool> {
-    let system_call = |position: usize| span.get(position).filter(|instruction| instruction.program == SYSTEM_PROGRAM);
-    let addresses = |instruction: &SpanInstruction<'_>| -> Vec<SpecAddress> {
-        instruction.accounts.iter().map(|meta| meta.address).collect()
+fn funds_rent_only<A: Addressed>(span: &[SpanInstruction<'_, A>], position: usize) -> Result<bool> {
+    let system_call =
+        |position: usize| span.get(position).filter(|instruction| instruction.program.spec_address() == SYSTEM_PROGRAM);
+    let addresses = |instruction: &SpanInstruction<'_, A>| -> Vec<SpecAddress> {
+        instruction.accounts.iter().map(|account| account.key.spec_address()).collect()
     };
     let Some(instruction) = system_call(position) else { return Ok(true) };
 
@@ -233,10 +271,8 @@ fn funds_rent_only(span: &[SpanInstruction<'_>], position: usize) -> Result<bool
 
 #[cfg(test)]
 mod tests {
-    use intents_engine::ASSOCIATED_TOKEN_PROGRAM;
-    use intents_spec::AccountRole;
-
     use super::*;
+    use intents_engine::ASSOCIATED_TOKEN_PROGRAM;
 
     const PAYER: SpecAddress = SpecAddress([1; 32]);
     const VAULT: SpecAddress = SpecAddress([2; 32]);
@@ -247,8 +283,14 @@ mod tests {
         Meta { address, role }
     }
 
-    fn instruction(program: SpecAddress, accounts: &[Meta], data: &'static [u8]) -> SpanInstruction<'static> {
-        SpanInstruction { program, accounts: accounts.to_vec(), data: Cow::Borrowed(data) }
+    fn instruction(
+        program: SpecAddress,
+        accounts: &[Meta],
+        data: &'static [u8],
+    ) -> SpanInstruction<'static, SpecAddress> {
+        let accounts = accounts.iter().map(|meta| SpanAccount { key: meta.address, role: meta.role }).collect();
+
+        SpanInstruction { program, accounts, data: Cow::Borrowed(data) }
     }
 
     #[test]

@@ -42,6 +42,23 @@ impl Lookup<'_> {
     }
 }
 
+/// The accounts of an instruction of the registry, by address.
+pub trait InstructionAccounts {
+    fn find(&self, address: &SpecAddress) -> Option<AccountView>;
+}
+
+impl InstructionAccounts for Lookup<'_> {
+    fn find(&self, address: &SpecAddress) -> Option<AccountView> {
+        self.view(address)
+    }
+}
+
+impl InstructionAccounts for &[AccountView] {
+    fn find(&self, address: &SpecAddress) -> Option<AccountView> {
+        self.iter().find(|view| view.address().as_ref() == address.0).copied()
+    }
+}
+
 /// The account at each of `positions` in `accounts`.
 pub fn step_accounts(accounts: &[AccountView], positions: &[u8]) -> Result<Vec<AccountView>> {
     let view = |position: &u8| accounts.get(usize::from(*position)).copied();

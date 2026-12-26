@@ -16,7 +16,7 @@ use anchor_lang::prelude::*;
 use anchor_lang::AnchorAccount;
 use intents_engine::{Payers, PresentSigner, Recipe, Resolution};
 use intents_spec::builder::pin::BuilderPin;
-use intents_spec::wire::DocumentIdV1;
+use intents_spec::wire::{Accounts, DocumentIdV1};
 use intents_spec::{Address as SpecAddress, Implementation, Interface, RecipeKind};
 
 use crate::error::RegistryError;
@@ -43,10 +43,11 @@ pub struct ApprovedRecipe<'d> {
 }
 
 /// An approved recipe whose accounts resolved to the accounts at their places in the
-/// implementation's table, with each signer input that the intent holds.
+/// implementation's table, with each signer input that the intent holds. `table` is those accounts.
 pub struct ResolvedRecipe<'d> {
     recipe: Box<Recipe<'d>>,
     pin: Option<BuilderPin>,
+    table: &'d [AccountView],
     signers: Vec<PresentSigner>,
     signer_inputs: Vec<SpecAddress>,
 }
@@ -104,7 +105,7 @@ impl<'d> ApprovedRecipe<'d> {
 
     /// One `resolve` completes, because every account is in the instruction. Each resolved address
     /// must be the account at its place in the implementation's table.
-    pub fn resolve(self, chain: &PassedAccounts<'_>) -> Result<ResolvedRecipe<'d>> {
+    pub fn resolve(self, chain: &PassedAccounts<'d>) -> Result<ResolvedRecipe<'d>> {
         let Self { mut recipe, pin } = self;
         if let Resolution::Missing(_) = recipe.resolve(chain).map_err(refused)? {
             return Err(RegistryError::WrongRecipeAccount.into());
@@ -115,9 +116,10 @@ impl<'d> ApprovedRecipe<'d> {
         let passed = chain.views.len();
         require!(passed == table_len || (program_recipe && passed > table_len), RegistryError::WrongRecipeAccount);
 
+        let table = chain.views.get(..table_len).ok_or(RegistryError::WrongRecipeAccount)?;
         let matches = (0u8..)
             .map(intents_spec::Index::new)
-            .zip(chain.views.iter().take(table_len))
+            .zip(table)
             .all(|(account, view)| recipe.address(account).is_some_and(|address| view.address().as_ref() == address.0));
         require!(matches, RegistryError::WrongRecipeAccount);
 
@@ -125,7 +127,7 @@ impl<'d> ApprovedRecipe<'d> {
         let signers = signers.collect::<Result<Vec<_>>>()?;
         let signer_inputs = signers.iter().map(|signer| signer.address).collect();
 
-        Ok(ResolvedRecipe { recipe, pin, signers, signer_inputs })
+        Ok(ResolvedRecipe { recipe, pin, table, signers, signer_inputs })
     }
 }
 
@@ -136,6 +138,11 @@ impl<'d> ResolvedRecipe<'d> {
 
     pub fn pin(&self) -> Option<BuilderPin> {
         self.pin
+    }
+
+    /// The passed account that the recipe resolved at `index` of the implementation's table.
+    pub fn account(&self, index: intents_spec::Index<Accounts>) -> Result<AccountView> {
+        Ok(*self.table.get(usize::from(index)).ok_or(RegistryError::WrongRecipeAccount)?)
     }
 
     pub fn signers(&self) -> &[PresentSigner] {

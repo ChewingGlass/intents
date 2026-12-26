@@ -4,11 +4,11 @@ use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_engine::{Bytes, Chain, EngineError, Recipe};
-use intents_guards::Meta;
+use intents_engine::{Bytes, Chain, EngineError, Recipe, TableAccount};
 
-use crate::verify::refused;
-use crate::verify::span::SpanInstruction;
+use crate::verify::registry::ResolvedRecipe;
+use crate::verify::span::{SpanAccount, SpanInstruction};
+use crate::verify::{collect_sized, refused};
 
 /// The output addresses that the implementation binds, in borsh.
 pub fn outputs(recipe: &Recipe<'_>) -> Result<Vec<u8>> {
@@ -23,22 +23,23 @@ pub fn outputs(recipe: &Recipe<'_>) -> Result<Vec<u8>> {
 }
 
 /// The implementation's instructions, each account with its built role.
-pub fn build<C: Chain>(recipe: &Recipe<'_>, chain: &C) -> Result<Vec<SpanInstruction<'static>>> {
-    recipe
+pub fn build<C: Chain>(resolved: &ResolvedRecipe<'_>, chain: &C) -> Result<Vec<SpanInstruction<'static>>> {
+    let account = |account: core::result::Result<TableAccount, EngineError>| -> Result<SpanAccount> {
+        let account = account.map_err(refused)?;
+
+        Ok(SpanAccount { key: resolved.account(account.index)?, role: account.role })
+    };
+
+    resolved
+        .recipe()
         .instructions(chain)
         .map_err(refused)?
         .map(|built| {
             let built = built.map_err(refused)?;
             let data = concat(built.data())?;
-            let metas = Vec::with_capacity(built.accounts_len());
-            let accounts = built.accounts().try_fold(metas, |mut metas, account| {
-                let account = account.map_err(refused)?;
-                metas.push(Meta { address: *account.address, role: account.role });
+            let accounts = collect_sized(built.table_accounts().map_err(refused)?.map(account))?;
 
-                Ok::<_, Error>(metas)
-            })?;
-
-            Ok(SpanInstruction { program: *built.program, accounts, data: Cow::Owned(data) })
+            Ok(SpanInstruction { program: resolved.account(built.program_index)?, accounts, data: Cow::Owned(data) })
         })
         .collect()
 }
