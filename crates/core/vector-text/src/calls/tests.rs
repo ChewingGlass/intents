@@ -1,5 +1,6 @@
 extern crate std;
 
+use alloc::vec;
 use alloc::vec::Vec;
 use std::format;
 
@@ -9,6 +10,30 @@ use proptest::prelude::*;
 use super::*;
 use crate::transaction::{Transaction, INSTRUCTIONS_SYSVAR};
 use crate::vector::{CLOSE, PASSTHROUGH, WITHDRAW};
+
+/// The `IndexedInstructions` that each kind of calls holds.
+fn indexed(passed: &PassedCalls) -> &[u8] {
+    match passed {
+        PassedCalls::Execute(call) => call.indexed(),
+        PassedCalls::NotOneExecute { indexed } | PassedCalls::Direct { indexed, .. } => indexed,
+    }
+}
+
+/// The authority and the close flag of a direct op, or `None` for calls that `check_render` reads.
+#[derive(Debug, PartialEq, Eq)]
+struct DirectOp {
+    authority: Address,
+    closes_vector: bool,
+}
+
+fn direct_op(passed: &PassedCalls) -> Option<DirectOp> {
+    match passed {
+        PassedCalls::Direct { authority, closes_vector, .. } => {
+            Some(DirectOp { authority: *authority, closes_vector: *closes_vector })
+        }
+        PassedCalls::Execute(_) | PassedCalls::NotOneExecute { .. } => None,
+    }
+}
 
 const VECTOR_PROGRAM: Address = Address::new_from_array([9; 32]);
 const WALLET: Address = Address::new_from_array([8; 32]);
@@ -91,13 +116,13 @@ proptest! {
         let tail: Vec<&Address> = POOL.iter().rev().chain(POOL.iter()).collect();
 
         let passed = extract(&sysvar, None, &tail).unwrap();
-        let indexed: Vec<_> = IndexedInstructions::parse(&passed.indexed).unwrap().map(Result::unwrap).collect();
+        let written: Vec<_> = IndexedInstructions::parse(indexed(&passed)).unwrap().map(Result::unwrap).collect();
         let operation = Transaction::read(&sysvar).unwrap().at(0).unwrap();
-        prop_assert!(passed.indexed.len() <= indexed_len_bound(&operation));
+        prop_assert!(indexed(&passed).len() <= indexed_len_bound(&operation));
 
-        prop_assert_eq!(passed.kind, CallsKind::Direct { authority: SYSTEM_WALLET, closes_vector: false });
-        prop_assert_eq!(indexed.len(), calls.len());
-        for (written, expected) in indexed.iter().zip(&calls) {
+        prop_assert_eq!(direct_op(&passed), Some(DirectOp { authority: SYSTEM_WALLET, closes_vector: false }));
+        prop_assert_eq!(written.len(), calls.len());
+        for (written, expected) in written.iter().zip(&calls) {
             prop_assert_eq!(tail[written.program.position()], &expected.program);
             prop_assert_eq!(written.data, &expected.data[..]);
             prop_assert_eq!(written.accounts.len(), expected.accounts.len());
@@ -129,11 +154,33 @@ fn the_calls_use_every_passthrough_account() {
     assert_eq!(extract(&sysvar, None, &tail_with(&[])).err(), Some(ProgramError::InvalidInstructionData));
 }
 
+/// Only one call, the registry's `execute`, is an [`ExecuteCall`]. It holds the calls as written.
 #[test]
-fn a_first_call_to_the_registry_selects_check_render() {
-    let sysvar = passthrough_sysvar(1, &[call(REGISTRY, &[(POOL[0], WRITABLE)], &[1])], &[]);
+fn only_one_registry_execute_is_an_execute_call() {
+    let execute = || call(REGISTRY, &[(POOL[0], WRITABLE)], &[&EXECUTE[..], &[1]].concat());
+    let tail = tail_with(&[]);
+    let sysvar = passthrough_sysvar(1, &[execute()], &[]);
+    let passed = extract(&sysvar, None, &tail).unwrap();
+    let PassedCalls::Execute(call_of) = &passed else { panic!("{passed:?}") };
+    let written: Vec<_> = IndexedInstructions::parse(call_of.indexed()).unwrap().map(Result::unwrap).collect();
+    assert_eq!(written.len(), 1);
+    assert_eq!(tail[written[0].program.position()], &REGISTRY);
+    assert_eq!(written[0].data, &execute().data[..]);
+    assert_eq!(tail[written[0].accounts[0].account.position()], &POOL[0]);
 
-    assert_eq!(extract(&sysvar, None, &tail_with(&[])).map(|passed| passed.kind), Ok(CallsKind::Execute));
+    let not_one_execute = [
+        vec![call(REGISTRY, &[], &[1])],
+        vec![call(REGISTRY, &[], &EXECUTE[..7])],
+        vec![execute(), execute()],
+        vec![execute(), call(POOL[0], &[], &[])],
+    ];
+    for calls in not_one_execute {
+        let passed = extract(&passthrough_sysvar(1, &calls, &[]), None, &tail).unwrap();
+        assert!(matches!(passed, PassedCalls::NotOneExecute { .. }), "{passed:?}");
+    }
+
+    let other_first = extract(&passthrough_sysvar(1, &[call(POOL[0], &[], &[]), execute()], &[]), None, &tail);
+    assert!(other_first.is_ok_and(|passed| direct_op(&passed).is_some()));
 }
 
 #[test]
@@ -142,11 +189,11 @@ fn a_vector_mode_call_is_a_wallet_instruction_of_vector() {
     let close = call(VECTOR_PROGRAM, &[(WALLET, WRITABLE)], &[CLOSE]);
     let tail = tail_with(&[]);
     let kind = |calls: &[TestCall], mode| {
-        extract(&passthrough_sysvar(mode, calls, &[]), None, &tail).map(|passed| passed.kind)
+        extract(&passthrough_sysvar(mode, calls, &[]), None, &tail).map(|passed| direct_op(&passed))
     };
 
-    assert_eq!(kind(&[withdraw], 0), Ok(CallsKind::Direct { authority: WALLET, closes_vector: false }));
-    assert_eq!(kind(&[close], 0), Ok(CallsKind::Direct { authority: WALLET, closes_vector: true }));
+    assert_eq!(kind(&[withdraw], 0), Ok(Some(DirectOp { authority: WALLET, closes_vector: false })));
+    assert_eq!(kind(&[close], 0), Ok(Some(DirectOp { authority: WALLET, closes_vector: true })));
 
     let refused = [
         kind(&[call(VECTOR_PROGRAM, &[], &[PASSTHROUGH])], 0),

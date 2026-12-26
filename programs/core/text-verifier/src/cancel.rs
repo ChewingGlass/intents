@@ -10,7 +10,7 @@
 use anchor_lang::prelude::*;
 use intents_spec::registry::checks::BundleForm;
 use intents_spec::Address as SpecAddress;
-use intents_vector_text::calls::CallsKind;
+use intents_vector_text::calls::PassedCalls;
 use intents_vector_text::shape::Shape;
 use intents_vector_text::transaction::Transaction;
 use intents_vector_text::wallet::Wallet;
@@ -80,10 +80,12 @@ fn relay<'a, P: VerifierProgram>(
     let tail = registry_tail::<P>(accounts)?;
     let shape = Shape::check(transaction, &P::DEPLOYMENT, wallet.address(), nonce_or_vector.address())
         .map_err(|_| VectorTextError::CancelNotAlone)?;
-    let calls = passed_calls(&shape, wallet, tail)?;
-    require!(calls.kind == CallsKind::Execute, VectorTextError::CancelNotAlone);
-
-    let text = RegistryCheck { tail, principal: wallet.system(), calls: &calls.indexed }.render(BundleForm::FeeOnly)?;
+    let check = RegistryCheck { tail, principal: wallet.system() };
+    let text = match passed_calls(&shape, wallet, tail)? {
+        PassedCalls::Execute(call) => check.render(call.indexed(), BundleForm::FeeOnly)?,
+        PassedCalls::NotOneExecute { indexed } => check.render(&indexed, BundleForm::FeeOnly)?,
+        PassedCalls::Direct { .. } => return Err(VectorTextError::CancelNotAlone.into()),
+    };
 
     Ok((shape, text))
 }

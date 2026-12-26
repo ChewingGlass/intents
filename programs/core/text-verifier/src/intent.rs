@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_spec::registry::checks::BundleForm;
 use intents_vector_text::args::IntentCheck;
-use intents_vector_text::calls::{CallsKind, PassedCalls};
+use intents_vector_text::calls::PassedCalls;
 use intents_vector_text::shape::Shape;
 use intents_vector_text::transaction::Transaction;
 use intents_vector_text::vector::VectorHeader;
@@ -33,18 +33,20 @@ pub fn verify<P: VerifierProgram>(
     let nonce = effective_nonce(&wallet, shape.has_lane().then_some(nonce_or_vector))?;
     let calls = passed_calls(&shape, &wallet, tail)?;
 
-    let check = RegistryCheck { tail, principal: wallet.system(), calls: &calls.indexed };
+    let check = RegistryCheck { tail, principal: wallet.system() };
 
-    let text = match (request, calls.kind) {
-        (IntentCheck::Render, CallsKind::Execute) => check.render(BundleForm::Steps)?,
-        (IntentCheck::Direct(direct), CallsKind::Direct { authority, closes_vector }) => {
+    let text = match (request, calls) {
+        (IntentCheck::Render, PassedCalls::Execute(call)) => check.render(call.indexed(), BundleForm::Steps)?,
+        (IntentCheck::Render, PassedCalls::NotOneExecute { indexed }) => check.render(&indexed, BundleForm::Steps)?,
+        (IntentCheck::Direct(direct), PassedCalls::Direct { indexed, authority, closes_vector }) => {
             if closes_vector {
                 require_unmigrated(vector)?;
             }
 
-            check.direct(&authority, direct)?
+            check.direct(&indexed, &authority, direct)?
         }
-        (IntentCheck::Render, CallsKind::Direct { .. }) | (IntentCheck::Direct(_), CallsKind::Execute) => {
+        (IntentCheck::Render, PassedCalls::Direct { .. })
+        | (IntentCheck::Direct(_), PassedCalls::Execute(_) | PassedCalls::NotOneExecute { .. }) => {
             return Err(ProgramError::InvalidInstructionData);
         }
     };

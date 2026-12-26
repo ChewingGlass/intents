@@ -27,23 +27,22 @@ pub struct RegistryCheck<'a> {
     pub tail: &'a [AccountView],
     /// The system wallet, whose governing scope rules the text.
     pub principal: &'a Address,
-    /// `IndexedInstructions` of the `Passthrough` calls over the tail.
-    pub calls: &'a [u8],
 }
 
 impl RegistryCheck<'_> {
-    /// The registry part of the text of the `execute` that the calls hold.
-    pub fn render(&self, form: BundleForm) -> Result<Vec<u8>> {
-        let data = check_render_data(&spec(self.principal), form, self.calls)
-            .map_err(|_| ProgramError::InvalidInstructionData)?;
+    /// The registry part of the text of the `execute` that `calls` hold. `calls` is the
+    /// `IndexedInstructions` of the `Passthrough` over the tail.
+    pub fn render(&self, calls: &[u8], form: BundleForm) -> Result<Vec<u8>> {
+        let data =
+            check_render_data(&spec(self.principal), form, calls).map_err(|_| ProgramError::InvalidInstructionData)?;
 
         self.invoke(&data)
     }
 
-    /// The registry part of the text of a direct op. `direct` is the borsh `DirectArgs` from the data
-    /// of `Verify`, unread.
-    pub fn direct(&self, authority: &Address, direct: &[u8]) -> Result<Vec<u8>> {
-        let data = check_direct_data(&spec(self.principal), &spec(authority), self.calls, direct)
+    /// The registry part of the text of a direct op. `calls` is the `IndexedInstructions` of the
+    /// `Passthrough` over the tail. `direct` is the borsh `DirectArgs` from the data of `Verify`, unread.
+    pub fn direct(&self, calls: &[u8], authority: &Address, direct: &[u8]) -> Result<Vec<u8>> {
+        let data = check_direct_data(&spec(self.principal), &spec(authority), calls, direct)
             .map_err(|_| ProgramError::InvalidInstructionData)?;
 
         self.invoke(&data)

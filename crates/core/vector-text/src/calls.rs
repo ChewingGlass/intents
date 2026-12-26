@@ -2,12 +2,15 @@
 //! the registry's check. Each program and account is the index of the first tail account with its
 //! address. Each role is the role that `Passthrough` gives the CPI: the flags of the transaction,
 //! and the signer flag on every account whose address is the authority.
+//!
+//! [`ExecuteCall`] holds calls that are one registry `execute`, which the `Passthrough` runs with the
+//! same data and accounts.
 
 use alloc::vec::Vec;
 
 use intents_engine::find_program_address;
 use intents_spec::registry::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
-use intents_spec::{AccountRole, REGISTRY_PROGRAM};
+use intents_spec::{AccountRole, EXECUTE, REGISTRY_PROGRAM};
 use solana_address::Address;
 use solana_program_error::ProgramError;
 
@@ -38,19 +41,30 @@ impl<'a> WalletAddresses<'a> {
     }
 }
 
-/// The registry check that the calls select.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CallsKind {
-    /// The first call is the registry. `check_render` requires that it is the only call, an `execute`.
-    Execute,
+/// The calls of the `Passthrough`, by the registry check that they select. Each holds the
+/// `IndexedInstructions` of the calls over the tail.
+#[derive(Debug, PartialEq, Eq)]
+pub enum PassedCalls {
+    /// One call, the registry's `execute`, which `check_render` renders.
+    Execute(ExecuteCall),
+    /// A first call to the registry that is not one `execute`. `check_render` refuses it.
+    NotOneExecute { indexed: Vec<u8> },
     /// A direct op, which `check_direct` compares. `Passthrough` signs as `authority`.
-    Direct { authority: Address, closes_vector: bool },
+    Direct { indexed: Vec<u8>, authority: Address, closes_vector: bool },
 }
 
-pub struct PassedCalls {
-    /// `IndexedInstructions` over the tail.
-    pub indexed: Vec<u8>,
-    pub kind: CallsKind,
+/// The calls of a `Passthrough` whose one call is the registry's `execute`. The `Passthrough` runs
+/// that `execute` with the program, data and accounts of `indexed`, in the same order.
+/// [`PassedCalls::extract`] is its only constructor.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ExecuteCall {
+    indexed: Vec<u8>,
+}
+
+impl ExecuteCall {
+    pub fn indexed(&self) -> &[u8] {
+        &self.indexed
+    }
 }
 
 impl PassedCalls {
@@ -90,16 +104,18 @@ impl PassedCalls {
             return Err(ProgramError::InvalidInstructionData);
         }
 
-        let kind = match first_program == &REGISTRY {
-            true => CallsKind::Execute,
-            false => CallsKind::Direct {
-                authority: *authority,
-                closes_vector: mode == SigningMode::Vector
-                    && passthrough.calls().flatten().any(|call| is_close(call.data)),
-            },
-        };
+        if first_program != &REGISTRY {
+            let closes_vector =
+                mode == SigningMode::Vector && passthrough.calls().flatten().any(|call| is_close(call.data));
 
-        Ok(Self { indexed, kind })
+            return Ok(Self::Direct { indexed, authority: *authority, closes_vector });
+        }
+
+        let mut calls = passthrough.calls();
+        match (calls.next(), calls.next()) {
+            (Some(Ok(call)), None) if call.data.starts_with(&EXECUTE) => Ok(Self::Execute(ExecuteCall { indexed })),
+            _ => Ok(Self::NotOneExecute { indexed }),
+        }
     }
 }
 
