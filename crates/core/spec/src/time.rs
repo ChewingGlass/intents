@@ -1,6 +1,7 @@
 //! UTC times as ISO 8601 text, from Unix seconds, and the decimal digits that they use.
 
 use alloc::string::String;
+use alloc::vec::Vec;
 
 /// The length of a time whose year has four digits.
 const UTC_TIME_LEN: usize = 20;
@@ -46,17 +47,14 @@ pub fn utc_time(unix_seconds: u64) -> String {
     })
 }
 
-/// `11:42:10`, the time of day of [`utc_time`].
-pub fn utc_clock(unix_seconds: u64) -> String {
+/// Writes `11:42:10`, the time of day of [`utc_time`].
+pub fn write_utc_clock(unix_seconds: u64, out: &mut Vec<u8>) {
     let rest = unix_seconds % 86_400;
-    let mut text = String::with_capacity(8);
-    push_integer(&mut text, rest.div_euclid(3_600), 2);
-    text.push(':');
-    push_integer(&mut text, (rest % 3_600).div_euclid(60), 2);
-    text.push(':');
-    push_integer(&mut text, rest % 60, 2);
+    let two_digits = |value: u64| [ascii_digit(value.div_euclid(10)), ascii_digit(value)];
+    let [[h1, h2], [m1, m2], [s1, s2]] =
+        [rest.div_euclid(3_600), (rest % 3_600).div_euclid(60), rest % 60].map(two_digits);
 
-    text
+    out.extend_from_slice(&[h1, h2, b':', m1, m2, b':', s1, s2]);
 }
 
 /// Howard Hinnant's `civil_from_days`, for days since 1970-01-01.
@@ -109,6 +107,15 @@ mod tests {
             let mut text = String::new();
             push_integer(&mut text, value, width);
             prop_assert_eq!(text, alloc::format!("{value:0width$}"));
+        }
+
+        #[test]
+        fn the_clock_is_the_time_of_day_of_the_utc_time(unix_seconds in any::<u64>()) {
+            let mut clock = Vec::new();
+            write_utc_clock(unix_seconds, &mut clock);
+
+            let time = utc_time(unix_seconds);
+            prop_assert!(time.as_bytes().ends_with(&[clock.as_slice(), b"Z"].concat()));
         }
     }
 

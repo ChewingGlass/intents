@@ -1,7 +1,7 @@
-use alloc::string::String;
+use alloc::vec::Vec;
 use core::num::NonZeroU32;
 
-use crate::time::{utc_clock, utc_time};
+use crate::time::{utc_time, write_utc_clock};
 use crate::SpecError;
 
 /// How far before the Clock that it reads a text's `Valid from` starts. A load-balanced RPC's nodes
@@ -83,15 +83,17 @@ impl MessageWindow {
     /// `Valid: until <time> UTC`, with the date of the end only when the window crosses a day. The
     /// text omits the start, because the start is `CLOCK_SKEW_SECONDS` before the Clock. The
     /// verifier still refuses a text before its start.
-    pub fn text(self) -> String {
+    pub fn write_text(self, out: &mut Vec<u8>) {
         let [from, to] = [self.issued_at.0, self.expires_at.0].map(|seconds| seconds.div_euclid(86_400));
-        let clock = utc_clock(self.expires_at.0);
+        out.extend_from_slice(b"Valid: until ");
 
-        match from == to {
-            true => ["Valid: until ", &clock, " UTC"].concat(),
-            false => ["Valid: until ", utc_time(self.expires_at.0).get(0..10).unwrap_or_default(), " ", &clock, " UTC"]
-                .concat(),
+        if from != to {
+            out.extend_from_slice(utc_time(self.expires_at.0).as_bytes().get(0..10).unwrap_or_default());
+            out.push(b' ');
         }
+
+        write_utc_clock(self.expires_at.0, out);
+        out.extend_from_slice(b" UTC");
     }
 }
 
@@ -103,6 +105,13 @@ mod tests {
         let stated = StatedTimes { issued_at: UnixSeconds(issued_at), expires_at: UnixSeconds(expires_at) };
 
         MessageWindow::new(stated, Now(UnixSeconds(now)), maximum)
+    }
+
+    fn text(window: MessageWindow) -> alloc::string::String {
+        let mut out = Vec::new();
+        window.write_text(&mut out);
+
+        alloc::string::String::from_utf8(out).unwrap()
     }
 
     #[test]
@@ -125,14 +134,14 @@ mod tests {
     fn a_window_across_midnight_names_both_dates() {
         let window = window(1_796_428_700, 1_796_428_900, 1_796_428_700, MessageAge::DEFAULT).unwrap();
 
-        assert_eq!(window.text(), "Valid: until 2026-12-05 00:01:40 UTC");
+        assert_eq!(text(window), "Valid: until 2026-12-05 00:01:40 UTC");
     }
 
     #[test]
     fn a_window_within_one_day_names_only_the_end_time() {
         let window = window(1_796_428_000, 1_796_428_120, 1_796_428_030, MessageAge::DEFAULT).unwrap();
 
-        assert_eq!(window.text(), "Valid: until 23:48:40 UTC");
+        assert_eq!(text(window), "Valid: until 23:48:40 UTC");
     }
 
     #[test]

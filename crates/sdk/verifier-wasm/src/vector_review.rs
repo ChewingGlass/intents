@@ -322,7 +322,7 @@ impl VectorReview<'_> {
             .collect();
         let fee_payer = self.transaction.fee_payer;
         let relay = operation.relay_lamports.map(|fee| RelayLine { lamports: fee.get(), recipient: &fee_payer });
-        let registry = bundle_text(&texts, relay, &window.text()).map_err(error)?;
+        let registry = bundle_text(&texts, relay, window).map_err(error)?;
 
         let text = [registry.as_str(), &vector_message_suffix(self.expected.cluster, &self.wallet.nonce)].concat();
         if text != self.expected.service_text {

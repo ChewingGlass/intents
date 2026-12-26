@@ -90,7 +90,7 @@ pub(super) fn hand_back(
     relay: Option<RelayLine<'_>>,
     window: MessageWindow,
 ) -> Result<()> {
-    bundle.finish(relay, &window.text(), &mut text).map_err(not_rendered)?;
+    bundle.finish(relay, window, &mut text).map_err(not_rendered)?;
     require!(text.len() <= MAX_CHECKED_TEXT_LEN, RegistryError::TextTooLong);
     set_return_data(&text);
 

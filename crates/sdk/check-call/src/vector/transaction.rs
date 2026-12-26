@@ -410,7 +410,7 @@ impl<'b> Build<'b> {
         .map_err(|_| "the validity window is outside the wallet's message lifetime")?;
         let relay = terms.relay_fee.map(|fee| RelayLine { lamports: fee.get(), recipient: &fee_payer });
 
-        bundle_text(steps, relay, &window.text()).map_err(|error| crate::text(error).into())
+        bundle_text(steps, relay, window).map_err(|error| crate::text(error).into())
     }
 
     /// The signature buffer that `Verify` names after its nonce slot, if the terms use one.

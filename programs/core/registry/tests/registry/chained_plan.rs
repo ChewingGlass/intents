@@ -160,7 +160,7 @@ fn a_chain_goes_from_json_to_bytes_to_text_without_its_estimate() {
     )
     .unwrap();
     let owner = wallets.owner.pubkey();
-    let text = bundle_text(&steps, None, &window.text()).unwrap();
+    let text = bundle_text(&steps, None, window).unwrap();
     let calls = [&execute].into_iter();
     check_calls(&mut wallets.svm, &wallets.fee_payer, &owner, calls, BundleForm::Steps, &text).unwrap();
 

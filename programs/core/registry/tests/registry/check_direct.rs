@@ -115,11 +115,10 @@ impl Direct {
             Now(UnixSeconds(now())),
             MessageAge::DEFAULT,
         )
-        .unwrap()
-        .text();
+        .unwrap();
         let steps = [StepText { part: &part, rent: None }];
 
-        bundle_text(&steps, relay, &window).unwrap()
+        bundle_text(&steps, relay, window).unwrap()
     }
 
     /// Calls `check_direct_v1` with the accounts of the step, the principal's scope, then the calls.

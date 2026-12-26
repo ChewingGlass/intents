@@ -5,7 +5,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use intents_spec::Address;
+use intents_spec::{Address, MessageWindow};
 
 use crate::{base58, rent_line, sol, MessagePart, RenderError};
 
@@ -35,11 +35,13 @@ pub fn relay_line(lamports: u64, recipient: &Address) -> String {
     ["Relay: ", &sol(lamports), " SOL to ", &base58(recipient)].concat()
 }
 
-/// `window` is `MessageWindow::text()`.
-///
 /// A bundle with no step is a relayed cancel, so its text is only the relay line. The verifier
 /// writes the cancel words around it. A bundle with no step and no relay fee fails.
-pub fn bundle_text(steps: &[StepText<'_>], relay: Option<RelayLine<'_>>, window: &str) -> Result<String, RenderError> {
+pub fn bundle_text(
+    steps: &[StepText<'_>],
+    relay: Option<RelayLine<'_>>,
+    window: MessageWindow,
+) -> Result<String, RenderError> {
     let mut out = Vec::new();
     let mut bundle = BundleText::start(steps.len(), &mut out);
 
@@ -130,7 +132,12 @@ impl BundleText {
     }
 
     /// The relay line and the window after the last step.
-    pub fn finish(self, relay: Option<RelayLine<'_>>, window: &str, out: &mut Vec<u8>) -> Result<(), RenderError> {
+    pub fn finish(
+        self,
+        relay: Option<RelayLine<'_>>,
+        window: MessageWindow,
+        out: &mut Vec<u8>,
+    ) -> Result<(), RenderError> {
         let relay = relay.map(|relay| relay_line(relay.lamports, relay.recipient));
 
         match (self.steps, relay) {
@@ -141,7 +148,7 @@ impl BundleText {
                 }
 
                 push_line(relay, out);
-                out.extend_from_slice(window.as_bytes());
+                window.write_text(out);
             }
         }
 
@@ -170,6 +177,13 @@ mod tests {
     const WINDOW: &str = "Valid: until 00:01:00 UTC";
     const RECIPIENT: Address = Address([3; 32]);
 
+    /// The window that prints as `WINDOW`.
+    fn window() -> MessageWindow {
+        let stated = StatedTimes { issued_at: UnixSeconds(0), expires_at: UnixSeconds(60) };
+
+        MessageWindow::new(stated, Now(UnixSeconds(0)), MessageAge::DEFAULT).unwrap()
+    }
+
     fn part(text: &str) -> MessagePart {
         let (implementation, outcome) = text.split_once("\n\n").unwrap();
 
@@ -193,7 +207,7 @@ mod tests {
         let steps = [StepText { part: &parts[0], rent: None }, StepText { part: &parts[1], rent }];
 
         assert_eq!(
-            bundle_text(&steps, None, WINDOW),
+            bundle_text(&steps, None, window()),
             Ok(format!("Flow\norg/transfer@1.0.0\n  1. > transfer 1 SOL from {signer} to Bob\n  2. > transfer 3 SOL from Alice to Bob\n    Rent: up to 0.1 SOL from Bob\n\n{WINDOW}"))
         );
     }
@@ -204,7 +218,7 @@ mod tests {
         let parts = parts.map(|outcome| transfer(outcome.into()));
 
         assert_eq!(
-            bundle_text(&parts.each_ref().map(step), None, WINDOW),
+            bundle_text(&parts.each_ref().map(step), None, window()),
             Ok(format!("Flow\norg/transfer@1.0.0\n  1. > transfer 1 SOL from Alice to Bob\n  2. > transfer {{step 1 received}} SOL from Alice to Bob\n\n{WINDOW}"))
         );
     }
@@ -215,7 +229,7 @@ mod tests {
         let second = MessagePart::of("org/b@1.0.0", "second", "");
 
         assert_eq!(
-            bundle_text(&[step(&earn), step(&second)], None, WINDOW),
+            bundle_text(&[step(&earn), step(&second)], None, window()),
             Ok(format!("Flow\norg/earn@1.0.0\n  1. > earn 1 SOL\n    \n    Checked: guarantees, programs\n    Builder: x\norg/b@1.0.0\n  2. > second\n\n{WINDOW}"))
         );
     }
@@ -227,7 +241,7 @@ mod tests {
         let steps = [&parts[0], &parts[1], &other].map(|part| StepText { part, rent: None });
 
         assert_eq!(
-            bundle_text(&steps, None, WINDOW),
+            bundle_text(&steps, None, window()),
             Ok(format!("Flow\norg/a@1.0.0\n  1. > first\n  2. > second\norg/b@1.0.0\n  3. > third\n\n{WINDOW}"))
         );
     }
@@ -239,13 +253,12 @@ mod tests {
             Now(UnixSeconds(120)),
             MessageAge::DEFAULT,
         )
-        .unwrap()
-        .text();
+        .unwrap();
         let text = "org/transfer@1.0.0\n\ntransfer 1 SOL to Bob";
         let no_rent = String::new();
-        let unpaid_single_intent_text = [text, "\n\n", &no_rent, &window].concat();
+        let unpaid_single_intent_text = [text, "\n\n", &no_rent, "Valid: until 00:02:40 UTC"].concat();
 
-        assert_eq!(bundle_text(&[step(&part(text))], None, &window), Ok(unpaid_single_intent_text));
+        assert_eq!(bundle_text(&[step(&part(text))], None, window), Ok(unpaid_single_intent_text));
     }
 
     #[test]
@@ -256,7 +269,7 @@ mod tests {
         let recipient = base58(&RECIPIENT);
 
         assert_eq!(
-            bundle_text(&[rented], Some(relay), WINDOW),
+            bundle_text(&[rented], Some(relay), window()),
             Ok(format!("org/transfer@1.0.0\n\ntransfer 1 SOL to Bob\n\nRent: up to 0.00203928 SOL from vault\nRelay: 0.000005 SOL to {recipient}\n{WINDOW}"))
         );
     }
@@ -271,7 +284,7 @@ mod tests {
         let recipient = base58(&RECIPIENT);
 
         assert_eq!(
-            bundle_text(&steps, Some(relay), WINDOW),
+            bundle_text(&steps, Some(relay), window()),
             Ok(format!("Flow\norg/transfer@1.0.0\n  1. > transfer 1 SOL to Bob\norg/swap@1.0.0\n  2. > swap 2 SOL\n    Rent: up to 0.1 SOL from Bob\n\nRelay: 0.000005 SOL to {recipient}\n{WINDOW}"))
         );
     }
@@ -282,15 +295,15 @@ mod tests {
         let steps = parts.each_ref().map(step);
         let text = "Flow\norg/a@1.0.0\n  1. > first\norg/b@1.0.0\n  2. > second\n\nValid: until 00:01:00 UTC";
 
-        assert_eq!(bundle_text(&steps, None, WINDOW), Ok(text.into()));
+        assert_eq!(bundle_text(&steps, None, window()), Ok(text.into()));
     }
 
     #[test]
     fn zero_steps_render_only_the_relay_line() {
         let relay = RelayLine { lamports: 5_000, recipient: &RECIPIENT };
 
-        assert_eq!(bundle_text(&[], Some(relay), WINDOW), Ok(relay_line(5_000, &RECIPIENT)));
-        assert_eq!(bundle_text(&[], None, WINDOW), Err(RenderError::BadTemplate));
+        assert_eq!(bundle_text(&[], Some(relay), window()), Ok(relay_line(5_000, &RECIPIENT)));
+        assert_eq!(bundle_text(&[], None, window()), Err(RenderError::BadTemplate));
     }
 
     /// Each fragment that a step puts in the text: its implementation line when the step before
@@ -332,7 +345,7 @@ mod tests {
                 .map(|(part, rent)| StepText { part, rent: rent.map(|lamports| RentLine { lamports: lamports.into(), payer: "Bob" }) })
                 .collect();
             let relay = relay.map(|lamports| RelayLine { lamports: lamports.into(), recipient: &RECIPIENT });
-            let text = bundle_text(&steps, relay, WINDOW).unwrap();
+            let text = bundle_text(&steps, relay, window()).unwrap();
 
             let mut rest = text.as_str();
             for fragment in fragments(&steps) {

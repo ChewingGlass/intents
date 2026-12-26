@@ -87,7 +87,7 @@ impl Rendered {
             MessageAge::DEFAULT,
         );
 
-        bundle_text(&steps, relay, &window.unwrap().text()).unwrap()
+        bundle_text(&steps, relay, window.unwrap()).unwrap()
     }
 
     /// Fails unless `check_render_v1` returns `text`, which the owner signed. A verifier then checks
