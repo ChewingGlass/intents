@@ -3,8 +3,8 @@
 //! address. Each role is the role that `Passthrough` gives the CPI: the flags of the transaction,
 //! and the signer flag on every account whose address is the authority.
 //!
-//! [`ExecuteCall`] holds calls that are one registry `execute`, which the `Passthrough` runs with the
-//! same data and accounts.
+//! [`ExecuteCall`] holds calls that are one registry `execute`. Only it lets the registry's text pass
+//! leave to that `execute` the checks that it repeats, because the `Passthrough` then runs it.
 
 use alloc::vec::Vec;
 

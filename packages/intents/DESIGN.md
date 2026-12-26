@@ -1174,8 +1174,10 @@ one that mixes the two fails. A flow is one `execute` with several steps.
 1. `Verify` holds the optional off-chain envelope, the arguments of a direct op, and the
    signature. It requires one `Advance` immediately after it, which lists only this Vector account
    and its optional nonce account. It refuses any other `Passthrough` that names the wallet.
-2. The verifier reads the calls of the `Passthrough` from the instructions sysvar. It passes an
-   `execute` to `check_render_v1` and any other calls to `check_direct_v1`.
+2. The verifier reads the calls of the `Passthrough` from the instructions sysvar. It passes one
+   `execute` to `check_render_v1` under `WithItsExecute`, because the `Passthrough` runs it. Other
+   calls that start with a registry call go to `check_render_v1` under `Everything`, which refuses
+   them. Any other calls go to `check_direct_v1`.
 3. The registry finds the wallet's governing scope from the principal, and fails when the scope
    account is missing. It renders the intents, `Rent:`, `Relay:` and `Valid:`, and returns them as its
    return data. The verifier adds `Network:` and `Nonce:`, and checks the owner's signature

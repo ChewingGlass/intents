@@ -694,6 +694,62 @@ fn a_passthrough_with_another_execute_than_the_text_fails() {
     assert_eq!(lamports(&setup.svm, &source), 3 * SOL);
 }
 
+/// The error of a transaction that fails at the `Passthrough` after the Verify with `error`.
+fn passthrough_error(error: impl Into<anchor_lang::Error>) -> String {
+    format!("InstructionError({}, {:?})", verify_position().saturating_add(2), error.into())
+}
+
+/// `plan` with `account` in place of `replaced` in its `execute`, as a relayer could build it.
+fn with_account(plan: &Plan, replaced: &Address, account: &Address) -> Plan {
+    let mut changed = plan.clone();
+    let metas = changed.transaction.instructions.iter_mut().flat_map(|instruction| instruction.accounts.iter_mut());
+    metas.filter(|meta| meta.address == spec_address(replaced)).for_each(|meta| meta.address = spec_address(account));
+
+    changed
+}
+
+/// The verifier leaves the derivation of each account to the `execute` that the `Passthrough` runs.
+/// No text prints an account of the table, so an `execute` whose recipient account is not the
+/// derived one passes the Verify of the owner's text, and fails in that `execute`.
+#[test]
+fn an_execute_with_another_account_than_the_derived_one_fails_in_execute() {
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let source = setup.wallet.system_address();
+    setup.svm.airdrop(&source, 3 * SOL).unwrap();
+    let plan = setup.plan("system.token.transfer", source, Address::default(), SOL).unwrap();
+    let other = Keypair::new().pubkey();
+    let transaction = setup.signed(&with_account(&plan, &setup.recipient, &other), None).unwrap();
+
+    let failed = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap_err();
+
+    assert_eq!(failed.error, passthrough_error(registry::RegistryError::WrongRecipeAccount), "{failed}");
+    assert_eq!(lamports(&setup.svm, &source), 3 * SOL);
+}
+
+/// The text reads the decimals of the mint from the account at the mint's address, which the tail
+/// passes for the text. Another account at the mint's place of the table does not change the text,
+/// and the `execute` refuses it.
+#[test]
+fn an_execute_with_another_account_than_the_mint_fails_in_execute() {
+    let mut setup = Setup::new(definitions::SPL_TOKEN_TRANSFER).unwrap();
+    let owner = setup.wallet.system_address();
+    let mint = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+    let source = associated_token_account(&owner, &mint);
+    let destination = associated_token_account(&setup.recipient, &mint);
+    set_mint(&mut setup.svm, &mint, 6).unwrap();
+    set_token_account(&mut setup.svm, &source, &mint, &owner, 5_000_000).unwrap();
+    set_token_account(&mut setup.svm, &destination, &mint, &setup.recipient, 0).unwrap();
+    let plan = setup.plan("splToken.transfer", owner, mint, 1_000_000).unwrap();
+    let other = Keypair::new_from_array([0x55; 32]).pubkey();
+    set_mint(&mut setup.svm, &other, 6).unwrap();
+    let transaction = setup.signed(&with_account(&plan, &mint, &other), None).unwrap();
+
+    let failed = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap_err();
+
+    assert_eq!(failed.error, passthrough_error(registry::RegistryError::WrongRecipeAccount), "{failed}");
+    assert_eq!(token_amount(&setup.svm, &source), Some(5_000_000));
+}
+
 /// The text of a direct op signs its built instructions. A `Passthrough` that runs the `execute`
 /// of the same intent in their place does not pass the `Verify` of that text, also when the tail
 /// names every account of the `execute`.

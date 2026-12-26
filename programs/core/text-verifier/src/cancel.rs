@@ -82,8 +82,8 @@ fn relay<'a, P: VerifierProgram>(
         .map_err(|_| VectorTextError::CancelNotAlone)?;
     let check = RegistryCheck { tail, principal: wallet.system() };
     let text = match passed_calls(&shape, wallet, tail)? {
-        PassedCalls::Execute(call) => check.render(call.indexed(), BundleForm::FeeOnly)?,
-        PassedCalls::NotOneExecute { indexed } => check.render(&indexed, BundleForm::FeeOnly)?,
+        PassedCalls::Execute(call) => check.render(&call, BundleForm::FeeOnly)?,
+        PassedCalls::NotOneExecute { indexed } => check.render_fully(&indexed, BundleForm::FeeOnly)?,
         PassedCalls::Direct { .. } => return Err(VectorTextError::CancelNotAlone.into()),
     };
 

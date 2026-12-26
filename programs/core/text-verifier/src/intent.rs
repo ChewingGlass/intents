@@ -36,8 +36,10 @@ pub fn verify<P: VerifierProgram>(
     let check = RegistryCheck { tail, principal: wallet.system() };
 
     let text = match (request, calls) {
-        (IntentCheck::Render, PassedCalls::Execute(call)) => check.render(call.indexed(), BundleForm::Steps)?,
-        (IntentCheck::Render, PassedCalls::NotOneExecute { indexed }) => check.render(&indexed, BundleForm::Steps)?,
+        (IntentCheck::Render, PassedCalls::Execute(call)) => check.render(&call, BundleForm::Steps)?,
+        (IntentCheck::Render, PassedCalls::NotOneExecute { indexed }) => {
+            check.render_fully(&indexed, BundleForm::Steps)?
+        }
         (IntentCheck::Direct(direct), PassedCalls::Direct { indexed, authority, closes_vector }) => {
             if closes_vector {
                 require_unmigrated(vector)?;

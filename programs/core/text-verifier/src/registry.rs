@@ -7,6 +7,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_spec::registry::checks::{check_direct_data, check_render_data, BundleForm, TextChecks};
 use intents_spec::Address as SpecAddress;
+use intents_vector_text::calls::ExecuteCall;
 use intents_vector_text::VectorTextError;
 use intents_vector_text::REGISTRY;
 use pinocchio::cpi::{get_return_data, invoke_signed_with_slice};
@@ -30,19 +31,28 @@ pub struct RegistryCheck<'a> {
 }
 
 impl RegistryCheck<'_> {
-    /// The registry part of the text of the `execute` that `calls` hold. `calls` is the
-    /// `IndexedInstructions` of the `Passthrough` over the tail.
-    pub fn render(&self, calls: &[u8], form: BundleForm) -> Result<Vec<u8>> {
-        let data = check_render_data(&spec(self.principal), form, TextChecks::Everything, calls)
-            .map_err(|_| ProgramError::InvalidInstructionData)?;
+    /// The registry part of the text of the one `execute` that the `Passthrough` runs later in this
+    /// transaction. The text pass leaves to that `execute` the checks that it repeats.
+    pub fn render(&self, call: &ExecuteCall, form: BundleForm) -> Result<Vec<u8>> {
+        self.render_under(TextChecks::WithItsExecute, call.indexed(), form)
+    }
 
-        self.invoke(&data)
+    /// The text of calls that are not one `execute`, under every check. The registry refuses them.
+    pub fn render_fully(&self, calls: &[u8], form: BundleForm) -> Result<Vec<u8>> {
+        self.render_under(TextChecks::Everything, calls, form)
     }
 
     /// The registry part of the text of a direct op. `calls` is the `IndexedInstructions` of the
     /// `Passthrough` over the tail. `direct` is the borsh `DirectArgs` from the data of `Verify`, unread.
     pub fn direct(&self, calls: &[u8], authority: &Address, direct: &[u8]) -> Result<Vec<u8>> {
         let data = check_direct_data(&spec(self.principal), &spec(authority), calls, direct)
+            .map_err(|_| ProgramError::InvalidInstructionData)?;
+
+        self.invoke(&data)
+    }
+
+    fn render_under(&self, checks: TextChecks, calls: &[u8], form: BundleForm) -> Result<Vec<u8>> {
+        let data = check_render_data(&spec(self.principal), form, checks, calls)
             .map_err(|_| ProgramError::InvalidInstructionData)?;
 
         self.invoke(&data)
