@@ -196,11 +196,9 @@ impl<C: Chain> Context<'_, C> {
                 self.find_pda(self.address(program)?, seeds, EngineError::BadSeeds { account: index })
             }
             AddressSource::Ata { owner, mint, token_program } => {
-                let [owner, mint, token_program] =
-                    [owner, mint, token_program].map(|value| self.address(value)).map(|address| address.copied());
-                let (owner, mint, token_program) = (owner?, mint?, token_program?);
+                let [owner, mint, token_program] = [owner, mint, token_program].map(|value| self.address(value));
 
-                pda::associated_token_account(&owner, &mint, &token_program)
+                pda::associated_token_account(owner?, mint?, token_program?)
                     .ok_or(EngineError::BadSeeds { account: index })
             }
             AddressSource::AccountBytes { account, owner, offset, .. } => {
