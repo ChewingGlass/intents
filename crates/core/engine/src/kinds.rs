@@ -37,6 +37,7 @@ impl DeclaredAuthority<'_> {
 }
 
 impl<'a> DeclaredKind<'a> {
+    #[inline]
     pub fn matches(&self, owner: &Address, data: &[u8]) -> bool {
         let length_fits = self.data_len == 0 || usize::from(self.data_len) == data.len();
 
@@ -58,6 +59,7 @@ impl<'a> DeclaredKind<'a> {
 
 impl<'a> Recipe<'a> {
     /// Each funder slot that the implementation declares.
+    #[inline]
     pub fn funder_slots(&self) -> Result<impl Iterator<Item = Result<FunderSlot<'a>, EngineError>> + '_, EngineError> {
         let implementation = *self.implementation();
         let slots = implementation.funder_slots()?;
@@ -73,6 +75,7 @@ impl<'a> Recipe<'a> {
     }
 
     /// Each account kind that the implementation declares.
+    #[inline]
     pub fn account_kinds(
         &self,
     ) -> Result<impl Iterator<Item = Result<DeclaredKind<'a>, EngineError>> + '_, EngineError> {

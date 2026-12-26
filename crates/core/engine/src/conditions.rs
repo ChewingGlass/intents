@@ -33,6 +33,7 @@ impl<'a> Recipe<'a> {
     /// The conditions that a check onchain enforces: each one that reads no private input, because
     /// the registry never sees a private value (`crate::private`). The spender's wallet checks
     /// the others against the spend it builds.
+    #[inline]
     pub fn onchain_conditions<'r>(
         &'r self,
         outputs: &'r [u8],
@@ -72,6 +73,7 @@ impl<'a> Recipe<'a> {
     /// transaction at each entry. In another inner span the caller sets each role, so a signer input
     /// may sign any entry. The rule never adds the writable role. A guarded rent payer stays in
     /// funder slots at each entry, and the postconditions guard the signer inputs.
+    #[inline]
     pub fn signing_addresses<'s>(&'s self, signer_inputs: &'s [Address]) -> impl Iterator<Item = &'s Address> + 's {
         let rent = Some(self.payers().rent).filter(|rent| **rent != Address::default());
 
@@ -187,11 +189,13 @@ impl<'r, C: Chain> Context<'r, C> {
     }
 }
 
+#[inline]
 fn to_address(bytes: &[u8]) -> Result<Address, EngineError> {
     bytes.try_into().map(Address).map_err(|_| EngineError::BadCondition)
 }
 
 /// Whether a postcondition reads an input that `private` marks.
+#[inline]
 fn reads_private(check: &PostConditionV1, private: IndexSet<Inputs>) -> bool {
     if private.is_empty() {
         return false;

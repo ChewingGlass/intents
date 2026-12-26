@@ -157,6 +157,7 @@ impl Documents<'_> {
 
     /// The first account that is not resolved. Every wait ends at the data of a resolved account,
     /// so once nothing is missing, every account is resolved.
+    #[inline]
     pub(crate) fn first_unresolved(&self, addresses: &Addresses) -> Result<Option<Index<Accounts>>, EngineError> {
         Ok(addresses.resolved.first_absent(self.implementation.accounts()?.len()))
     }

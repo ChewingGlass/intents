@@ -266,6 +266,7 @@ impl<'r, C: Chain> Context<'r, C> {
 }
 
 /// Writes an integer at the width of its encoding. A signed value extends its sign.
+#[inline]
 fn widen<'r>(base: BaseType, encoding: Encoding, value: &[u8]) -> Result<Bytes<'r>, EngineError> {
     let encoded_type = encoding.integer_type().ok_or(EngineError::BadEncoding)?;
     let from = base.integer_len().ok_or(EngineError::BadEncoding)?;

@@ -31,6 +31,7 @@ pub fn output_len(output: &OutputV1, bytes: &[u8]) -> Option<usize> {
 
 /// The value of an unsigned integer of type `base` in little endian, or `None` when `base` is not
 /// an unsigned integer type or `bytes` are not its width.
+#[inline]
 pub(crate) fn unsigned(base: BaseType, bytes: &[u8]) -> Option<u128> {
     let mut reader = BorshReader::new(bytes);
 
@@ -82,6 +83,7 @@ impl<'v> BorshReader<'v> {
     }
 
     /// Whether an optional value is present.
+    #[inline]
     pub fn tag(&mut self) -> Option<bool> {
         match self.take(1)? {
             [0] => Some(false),
@@ -97,6 +99,7 @@ impl<'v> BorshReader<'v> {
         usize::try_from(u32::from_le_bytes([a, b, c, d])).ok()
     }
 
+    #[inline]
     pub fn scalar(&mut self, base: BaseType) -> Option<Scalar<'v>> {
         let scalar = match base {
             BaseType::Bool => Scalar::Bool(self.tag()?),

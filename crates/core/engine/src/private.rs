@@ -17,6 +17,7 @@ pub(crate) fn is_private(value: ValueRef, private: IndexSet<Inputs>) -> bool {
 
 impl Recipe<'_> {
     /// The inputs that only the notes read.
+    #[inline]
     pub fn private_inputs(&self) -> Result<IndexSet<Inputs>, EngineError> {
         Ok(self.implementation().private_inputs()?)
     }

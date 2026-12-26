@@ -51,11 +51,13 @@ pub fn program_address(seeds: &[&[u8]], bump: u8, program: &Address) -> Option<A
 }
 
 /// `create` for seeds as byte slices. Like the runtime, it accepts a bump that is not canonical.
+#[inline]
 pub fn create_program_address(seeds: &[&[u8]], bump: u8, program: &Address) -> Option<Address> {
     create(seeds, bump, program)
 }
 
 /// The address of `seeds` under `program` with the canonical bump, which a search finds.
+#[inline]
 pub fn find_program_address(seeds: &[&[u8]], program: &Address) -> Option<Address> {
     find(seeds, program).map(|found| found.address)
 }
@@ -93,6 +95,7 @@ pub(crate) fn ata_seeds<'s>(owner: &'s Address, mint: &'s Address, token_program
 }
 
 /// The associated token account of `owner` for `mint`, under `token_program`.
+#[inline]
 pub fn associated_token_account(owner: &Address, mint: &Address, token_program: &Address) -> Option<Address> {
     find(&ata_seeds(owner, mint, token_program), &ASSOCIATED_TOKEN_PROGRAM).map(|found| found.address)
 }

@@ -90,11 +90,13 @@ impl<'a> Recipe<'a> {
 
     /// Refuses an interface input that the implemented version does not declare, when the intent
     /// states it or the recipe reads it. `implements_inputs` is the input count of that version.
+    #[inline]
     pub fn check_implemented(&self, implements_inputs: u8) -> Result<(), EngineError> {
         self.documents.check_implemented(implements_inputs)
     }
 
     /// The document of the intent that the signer states as an input.
+    #[inline]
     pub fn stated_intent(&self) -> Result<Option<&'a [u8]>, EngineError> {
         crate::stated::stated_intent(&self.documents)
     }
@@ -199,6 +201,7 @@ impl<'a> Recipe<'a> {
 
     /// States the count of the accounts that sign the builder call, then the choices that the
     /// builder returned in the simulation. The builder call names these bytes as `{builder.bumps}`.
+    #[inline]
     pub fn state_to_builder(&mut self, bytes: &[u8]) -> Result<(), EngineError> {
         self.addresses.state_to_builder(bytes).ok_or(EngineError::LongBuilderStated)
     }
