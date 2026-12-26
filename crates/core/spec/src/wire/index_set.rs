@@ -68,6 +68,18 @@ impl<M> IndexSet<M> {
         self.bits == 0
     }
 
+    /// Each index of the set, lowest first.
+    pub fn iter(self) -> impl Iterator<Item = Index<M>> {
+        let mut bits = self.bits;
+
+        core::iter::from_fn(move || {
+            let lowest = u8::try_from(bits.trailing_zeros()).ok().filter(|_| bits != 0)?;
+            bits &= bits.wrapping_sub(1);
+
+            Some(Index::new(lowest))
+        })
+    }
+
     /// Whether the set holds every index of `other`.
     pub const fn contains_all(self, other: Self) -> bool {
         self.bits & other.bits == other.bits
@@ -123,6 +135,7 @@ mod tests {
             let set = IndexSet::<Inputs>::of(indexes.iter().copied().map(Index::new)).unwrap();
 
             prop_assert!(indexes.iter().all(|index| set.contains(Index::new(*index))));
+            prop_assert!(set.iter().map(u8::from).eq(indexes.iter().copied().collect::<std::collections::BTreeSet<_>>()));
             prop_assert_eq!(set.contains(Index::new(other)), indexes.contains(&other));
 
             let below = IndexSet::<Inputs>::all_below(usize::from(other)).unwrap();

@@ -991,13 +991,13 @@
   },
   "chewing.glass/splToken.burn": {
     "version": "1.0.4",
-    "sha256": "1fc8b99e3aa96b68be94abdebb1985676578603fe862795fd8531f8e644a9133",
+    "sha256": "e8390932e24318bee80692364d5ecfa2894050955f56f32dcb631a96439663e9",
     "implements": "chewing.glass/token.burn@^1.1",
     "facets": "cc8ec97d10d56bae4ec501e952e3a2acfe6d9fea14ae554505e4eeac85a19301"
   },
   "chewing.glass/splToken.close": {
     "version": "1.1.0",
-    "sha256": "4045dcee13204df6ea89c5684faddaa3b963f7bf472e87baf3d94c5801896af7",
+    "sha256": "42336a67796c5d27c468df28df38587b1890628228c9d2305bd2a0d5eee63d25",
     "implements": "chewing.glass/token.close@^1.1",
     "facets": "87e41fb1f015edc50a0b51e50bf45ded7985c82e6614b418802fbd4e05ee4b3d"
   },
@@ -1015,37 +1015,37 @@
   },
   "chewing.glass/splToken.mint": {
     "version": "1.0.5",
-    "sha256": "820d4df5e2a6a048f6b9febca13ee37f9f2b30af36fa8d5cf13b8c670f54c450",
+    "sha256": "f110c782f710a70f08652affbf33ce88c4ce74a104717ada1f473b75b05bca89",
     "implements": "chewing.glass/token.mint@^1.3",
     "facets": "ad454756a85ccf38d92e8864fbb50173defdd7202fb69ab80f46a84bc104bce5"
   },
   "chewing.glass/splToken.payment": {
     "version": "1.0.3",
-    "sha256": "4624942c7cb0b5b5779f0e4f00fd04eddff3d5e48cdc76960ab5b9cb8c20b092",
+    "sha256": "071fd1d5c0eaa9824b875b5b9a85250d868f48855eccd7015a77c6b2cbbf8806",
     "implements": "chewing.glass/token.payment@^1",
     "facets": "b24ce1740e19d9423b2c4ecc053e0f7fe3d4150b35bd45920de4971fa3ab324a"
   },
   "chewing.glass/splToken.paymentAll": {
     "version": "1.1.0",
-    "sha256": "9a94d6864ea456dbbcd720c9ececa450656b691d911da016dab1dce1e992b3e6",
+    "sha256": "0a42e1b3babc38ab92d0e4a746369bd02839a986fe7c6f13c58d5af6529a1b06",
     "implements": "chewing.glass/token.paymentAll@^1",
     "facets": "bf5f7fd8523c2acf2c2ba822c5b163a774253b0eb1f7fc93ad9eade768525f75"
   },
   "chewing.glass/splToken.transfer": {
     "version": "1.0.5",
-    "sha256": "b21cbaae9f7ffd6470df19c9f99c1f0921962538f9febcb49c6479ab865a5da0",
+    "sha256": "1b038c14fbf431693e471ea2df089fa73ec5252809c99c573f930b666dd094ee",
     "implements": "chewing.glass/token.transfer@^1.1",
     "facets": "12df80f0289052d516fd2dbc74e9d43cdc0806b518f6c49096c4804727e72d2a"
   },
   "chewing.glass/splToken.transfer.memo": {
     "version": "1.0.5",
-    "sha256": "051bc6523d25a6f8a8519f3f6fc39fb15414462510136dd816931ebfdb46179a",
+    "sha256": "283eb580a35d0a7eeb583bc60c3cd95156279fbdfaadacc2f9523864be08dc0f",
     "implements": "chewing.glass/token.transfer@^1.1",
     "facets": "c193c6450e49e464f78373558c3005da5faf33aab1b8005b1b3e11936d115f59"
   },
   "chewing.glass/splToken.transferAll": {
     "version": "1.1.0",
-    "sha256": "0d572e4da1898e118f883f05da935882cf03b11b178ca73c3e3aff2985a21cfc",
+    "sha256": "bc41b10da26ad3b7e59025ef81f335230f5600539579cd014ebd948d433cd832",
     "implements": "chewing.glass/token.transferAll@^1.1",
     "facets": "57eca4db231a8d05d285ac923e33b8be981810ac8800a52efdc73fd71ea6f0a4"
   },
@@ -1411,13 +1411,13 @@
   },
   "chewing.glass/token2022.burn": {
     "version": "1.0.4",
-    "sha256": "41ac289894a0c6ad27455207da71d6ae2105d61ce5b42f4ac022b37dfbb4962e",
+    "sha256": "48b49d855ea6e90759089eb62f14445a754f0831e94fb149876a54cfae5a5de5",
     "implements": "chewing.glass/token.burn@^1.1",
     "facets": "0496389b3ee0e3d187cc073f80fd10aeeb654f2fc610688b5701aa2866ae2973"
   },
   "chewing.glass/token2022.close": {
     "version": "1.1.0",
-    "sha256": "aea2cb05e55bca8546e90bd87875d11ea540c798360103a0fb6acf7552bcf5b8",
+    "sha256": "2e85734b96229afdf2668195d72a8da41780d1a99d17555cbb7393014d854fb0",
     "implements": "chewing.glass/token.close@^1.1",
     "facets": "428a577e220ead235592ea6b97d73bb668ba50e9eb504015564e3f25c0d358d9"
   },
@@ -1441,7 +1441,7 @@
   },
   "chewing.glass/token2022.mint": {
     "version": "1.0.5",
-    "sha256": "4ee9cbf4e1e6c248deaa342e645e06049709fb671593c7ae45c918c25d1671d0",
+    "sha256": "8ec8ed2ad16ddf365bbc376d45e67e508ab7154659ba972fd7a8969724325583",
     "implements": "chewing.glass/token.mint@^1.3",
     "facets": "00d7645351945288eb5b3fe1c84f041e96585379e1965b370a1702d42718f0c5"
   },
@@ -1453,7 +1453,7 @@
   },
   "chewing.glass/token2022.paymentAll": {
     "version": "1.1.0",
-    "sha256": "165d82fcea2bdf61df8c1ba2609ba5fabcba217a8241eb3932e32e80b4e1dde3",
+    "sha256": "c5db09c8213321145a37a0432b178a3ada01c6f81309f573b45c44c3c15821a6",
     "implements": "chewing.glass/token.paymentAll@^1",
     "facets": "5e3c0fdc70977fa29e75fde58b4df0c71a62149a62367ebfcb1490e6058e7293"
   },
@@ -1471,13 +1471,13 @@
   },
   "chewing.glass/token2022.transferAll": {
     "version": "1.2.0",
-    "sha256": "5f901ae4d04aed3d46cf1e4d64203070f999c686a9fa44d901839ab0be802912",
+    "sha256": "620483e550c57be248cdbed9fcb370e32d4e69ff57e058f644bd0ca678e7aff1",
     "implements": "chewing.glass/token.transferAll@^1.1",
     "facets": "dcd472a3ff327bd82d9b61ddc881a9131a39a708e84b8d874677fb2e5e3a95dd"
   },
   "chewing.glass/token2022.transferAll.withTransferFee": {
     "version": "1.2.0",
-    "sha256": "9e37b016ba2da760f929b910518406d678b7a6dda0b23db2edb3365f527e6820",
+    "sha256": "d36e07d2b6519aba9d99ee2d8ff6f124a22fa569d05722861ecb725053730200",
     "implements": "chewing.glass/token.transferAll@^1.1",
     "facets": "7d02c0a4136ec4d08b7eee09840b9a1de9d690152aac982d9f2b24e8528e4950"
   },

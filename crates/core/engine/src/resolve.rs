@@ -6,7 +6,7 @@ use intents_spec::Range;
 #[cfg(not(target_os = "solana"))]
 use intents_spec::StatedSigners;
 use intents_spec::{AccountV1, NameV1};
-use intents_spec::{Address, AddressSource, Index, NameAddress, Segment, SpecError};
+use intents_spec::{Address, AddressSource, Index, NameAddress, SpecError};
 
 use crate::documents::Documents;
 use crate::pda::{self, MAX_SEEDS};
@@ -167,15 +167,9 @@ impl Documents<'_> {
         addresses: &Addresses,
         chain: &C,
     ) -> Result<(), EngineError> {
-        for instruction in self.implementation.instructions()? {
-            for segment in self.implementation.instruction_segments(instruction)? {
-                let Segment::AccountBytes { account, .. } = segment.decode()? else {
-                    continue;
-                };
-
-                if addresses.get(account).is_some_and(|address| chain.account(address).is_none()) {
-                    missing.insert_address(account, addresses);
-                }
+        for account in self.implementation.read_accounts().iter() {
+            if addresses.get(account).is_some_and(|address| chain.account(address).is_none()) {
+                missing.insert_address(account, addresses);
             }
         }
 

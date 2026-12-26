@@ -1,7 +1,7 @@
 use bytemuck::{CheckedBitPattern, NoUninit};
 
 use super::entries::{Encoding, SegmentV1, MAX_ACCOUNT_BYTES};
-use crate::wire::{Accounts, Checked, ImplementationAddresses, Index, PodU16, Zero2, Zero3, Zero4};
+use crate::wire::{Accounts, Checked, ImplementationAddresses, Index, IndexSet, PodU16, Zero2, Zero3, Zero4};
 use crate::{SpecError, Text, ValueRef};
 
 /// One part of an instruction's data or of a PDA's seeds, as a segment stores it.
@@ -61,6 +61,14 @@ impl SegmentV1 {
             Segment::AccountBytes { length, .. } if length > MAX_ACCOUNT_BYTES => Err(SpecError::BadCode),
             Segment::Literal { .. } | Segment::Reference { .. } | Segment::AccountBytes { .. } => Ok(segment),
         }
+    }
+
+    /// The accounts whose bytes `segments` read.
+    pub fn read_accounts(segments: &[SegmentV1]) -> Result<IndexSet<Accounts>, SpecError> {
+        segments.iter().try_fold(IndexSet::EMPTY, |read, segment| match segment.decode()? {
+            Segment::AccountBytes { account, .. } => read.with(account),
+            Segment::Literal { .. } | Segment::Reference { .. } => Ok(read),
+        })
     }
 }
 

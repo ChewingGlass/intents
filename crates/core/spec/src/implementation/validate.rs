@@ -14,6 +14,7 @@ use super::view::Implementation;
 use super::ImplementationDoc;
 use crate::values::counts::{check_index, Counts};
 use crate::values::post_condition::check_post_condition;
+use crate::wire::IndexSet;
 use crate::{InputRef, PostConditionV1, SpecError, Stater, ValueRef};
 
 impl Implementation<'_> {
@@ -52,6 +53,7 @@ impl Implementation<'_> {
         self.check_stated_payer()?;
         let call = Counts { bumps: self.recipe()?.parts().builder_call, ..counts };
         self.instructions()?.iter().try_for_each(|instruction| self.check_instruction(call, instruction))?;
+        self.check_read_accounts()?;
 
         self.applies_checks()?.iter().try_for_each(|applies| check_applies(counts, applies))?;
         self.implementation_post_conditions()?
@@ -201,6 +203,18 @@ impl Implementation<'_> {
         self.instruction_segments(instruction)?.iter().try_for_each(|segment| self.check_segment(counts, segment))
     }
 
+    /// The fixed part names exactly the accounts whose bytes an instruction reads.
+    fn check_read_accounts(&self) -> Result<(), SpecError> {
+        let read = self.instructions()?.iter().try_fold(IndexSet::EMPTY, |read, instruction| {
+            SegmentV1::read_accounts(self.instruction_segments(instruction)?).map(|segments| read.union(segments))
+        })?;
+
+        match read == self.read_accounts() {
+            true => Ok(()),
+            false => Err(SpecError::BadRecipe),
+        }
+    }
+
     pub(super) fn check_segment(&self, counts: Counts, segment: &SegmentV1) -> Result<(), SpecError> {
         match segment.decode()? {
             Segment::Literal { bytes, .. } => self.text(bytes).map(|_| ()),
@@ -297,6 +311,23 @@ mod tests {
         let programs = Checked::from_bytes([3, 1, 0, 0, 0, 0, 0, 0, 1]);
         fixture.post_conditions = vec![PostConditionV1 { condition: programs }];
         assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::BadCode));
+    }
+
+    /// A resolve reads the set in place of the segments, so `publish` refuses a set that differs.
+    #[test]
+    fn refuses_read_accounts_that_differ_from_the_segments() {
+        let mut fixture = Fixture::system_transfer();
+        fixture.segments.push(crate::SegmentV1::new(crate::Segment::account_bytes(Index::new(1), Index::new(0), 0, 1)));
+        fixture.instructions[0].segments = Range::new(0, 3);
+        let mut bytes = fixture.build();
+        assert!(Implementation::parse(&bytes).is_ok_and(|parsed| parsed.read_accounts().iter().eq([Index::new(1)])));
+
+        for wrong in [0, 0b1, 0b11] {
+            let fixed: &mut ImplementationDoc = bytemuck::from_bytes_mut(&mut bytes[..size_of::<ImplementationDoc>()]);
+            fixed.read_accounts = crate::wire::PodU64::new(wrong);
+
+            assert_eq!(Implementation::parse(&bytes).err(), Some(SpecError::BadRecipe), "{wrong:#b}");
+        }
     }
 
     #[test]

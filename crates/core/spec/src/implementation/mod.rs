@@ -52,7 +52,7 @@ use crate::limits::{
     INSTRUCTIONS, INSTRUCTION_ACCOUNTS, LITERALS, NAMES, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, SEEDS, SEGMENTS,
     TEMPLATE_BYTES,
 };
-use crate::wire::{Accounts, Checked, ComputeNodes, DocumentHeaderV1, DocumentIdV1, Index, Reserved};
+use crate::wire::{Accounts, Checked, ComputeNodes, DocumentHeaderV1, DocumentIdV1, Index, PodU64, Reserved};
 use crate::{document, Address, InputV1, LiteralV1, PostConditionV1, ReadInputV1, Table, Text};
 pub use inputs::ImplementationSourcedInputV1;
 
@@ -134,7 +134,9 @@ pub struct ImplementationDoc {
     /// names the publishing organization, so a text prints it with no organization account.
     #[text(max = TEMPLATE_BYTES)]
     pub id_text: Text,
-    pub reserved: Reserved<10>,
+    /// The accounts whose bytes a segment of an instruction reads, one bit for each account.
+    pub read_accounts: PodU64,
+    pub reserved: Reserved<2>,
 }
 
 #[cfg(test)]

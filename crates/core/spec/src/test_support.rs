@@ -146,6 +146,7 @@ impl Fixture {
             shielded: crate::ShieldedV1::default(),
             runs: self.runs.into(),
             id_text: self.id_text,
+            read_accounts: crate::wire::PodU64::new(SegmentV1::read_accounts(&self.segments).unwrap().bits()),
             pool: &self.pool.bytes,
         };
 

@@ -4,7 +4,7 @@ use crate::registry::is_id_part;
 use crate::template::Template;
 use crate::wire::document::{DocumentView, NamedPart, RecipePart};
 use crate::wire::id_text;
-use crate::wire::{Accounts, DocumentIdV1, ImplementationAddresses, Index, Range, Seeds};
+use crate::wire::{Accounts, DocumentIdV1, ImplementationAddresses, Index, IndexSet, Range, Seeds};
 use crate::{Address, SpecError, Text};
 
 /// An implementation document that `parse` validated, borrowed from its bytes.
@@ -34,6 +34,12 @@ impl RecipePart for ImplementationDoc {
 impl<'a> Implementation<'a> {
     pub fn implements(&self) -> &'a DocumentIdV1 {
         &self.fixed().implements
+    }
+
+    /// The accounts whose bytes a segment of an instruction reads. `publish` checks the set
+    /// against the segments.
+    pub fn read_accounts(&self) -> IndexSet<Accounts> {
+        IndexSet::from_bits(self.fixed().read_accounts.get())
     }
 
     /// The genesis hash of the implementation's cluster.

@@ -1,6 +1,6 @@
 use intents_spec::wire::Builder;
-use intents_spec::wire::DocumentIdV1;
-use intents_spec::ImplementationDoc;
+use intents_spec::wire::{DocumentIdV1, PodU64};
+use intents_spec::{ImplementationDoc, SegmentV1};
 
 use intents_spec::Text;
 
@@ -91,6 +91,9 @@ impl Build<'_, '_> {
             shielded: recipe.shielded.unwrap_or_default(),
             runs: self.runs.into(),
             id_text: header.id_text,
+            read_accounts: PodU64::new(
+                SegmentV1::read_accounts(&self.segments).map_err(|_| Overflow("segments"))?.bits(),
+            ),
             pool: self.pool.bytes()?,
         };
 

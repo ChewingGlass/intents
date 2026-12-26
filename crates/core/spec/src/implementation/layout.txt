@@ -81,4 +81,5 @@
  267  77 shielded: value
  344   1 runs: value
  345   4 id_text: text, max 256 bytes
- 349  10 reserved: value
+ 349   8 read_accounts: value
+ 357   2 reserved: value
