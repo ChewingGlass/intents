@@ -1,0 +1,19 @@
+[package]
+name = "intents-base58"
+description = "Base58 of 32 bytes, as Solana writes an address, with no allocation and no dependency"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+
+# Reference encoders and a reference decoder for the tests.
+[dev-dependencies]
+bs58.workspace = true
+five8 = "=1.0.0"
+proptest.workspace = true
+
+[lints]
+workspace = true

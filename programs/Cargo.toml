@@ -41,6 +41,9 @@ overflow-checks = true
 [profile.release.package."*"]
 overflow-checks = false
 
+[profile.release.package.intents-base58]
+overflow-checks = true
+
 [profile.release.package.intents-check-call]
 overflow-checks = true
 

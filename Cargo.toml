@@ -4,6 +4,7 @@ members = [
     "crates/builders/orca-ticks",
     "crates/builders/privacy-rings",
     "crates/builders/squads",
+    "crates/core/base58",
     "crates/core/engine",
     "crates/core/guards",
     "crates/core/owner-schemes",
@@ -56,6 +57,7 @@ proptest = "=1.7.0"
 bytemuck = { version = "=1.25.2", features = ["derive", "min_const_generics"] }
 intents-compiler = { path = "crates/sdk/compiler" }
 intents-client = { path = "crates/sdk/client" }
+intents-base58 = { path = "crates/core/base58" }
 intents-engine = { path = "crates/core/engine" }
 intents-guards = { path = "crates/core/guards" }
 intents-message = { path = "crates/sdk/message" }

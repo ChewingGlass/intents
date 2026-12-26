@@ -2600,6 +2600,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "intents-base58"
+version = "0.1.0"
+dependencies = [
+ "bs58",
+ "five8",
+ "proptest",
+]
+
+[[package]]
 name = "intents-chain"
 version = "0.1.0"
 dependencies = [
@@ -2843,7 +2852,7 @@ dependencies = [
 name = "intents-render"
 version = "0.1.0"
 dependencies = [
- "five8",
+ "intents-base58",
  "intents-engine",
  "intents-spec",
  "proptest",

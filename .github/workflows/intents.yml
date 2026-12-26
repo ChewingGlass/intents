@@ -130,7 +130,8 @@ jobs:
         working-directory: programs
         run: cargo test --locked --workspace
 
-  # The proofs back the registry's verify code, the Vector passthrough and the owner's signature check.
+  # The proofs back the registry's verify code, the base58 encoder, the Vector passthrough and the owner's
+  # signature check.
   # A release requires this job.
   kani:
     name: Kani proofs
@@ -152,6 +153,9 @@ jobs:
 
       - name: Guards
         run: cargo kani -p intents-guards
+
+      - name: Base58 encoder
+        run: cargo kani -p intents-base58
 
       - name: Renderer
         run: cargo kani -p intents-render

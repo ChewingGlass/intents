@@ -8,7 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-five8 = "=1.0.0"
+intents-base58 = { path = "../base58" }
 intents-engine = { path = "../engine" }
 intents-spec = { path = "../spec" }
 
