@@ -141,7 +141,9 @@ impl<'g> GuardInputs<'g> {
             return Err(GuardError::SeveralAccounts);
         }
 
-        if inflows(&self.conditions).any(|inflow| inflow.amount > 0 && self.closes(inflow.owner, inflow.mint)) {
+        let inflow_to =
+            |closed| inflows(&self.conditions).any(|inflow| inflow.amount > 0 && inflow.holding() == closed);
+        if closes(&self.conditions).any(inflow_to) {
             return Err(GuardError::InflowToClosed);
         }
 
