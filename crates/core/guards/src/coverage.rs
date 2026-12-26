@@ -51,7 +51,7 @@ impl CoverageGuard {
         let declared =
             kinds.iter().find(|kind| kind.covers_remote_layout() && kind.matches(&account.owner, account.data));
 
-        if AccountState::of(account, declared.is_some()) == AccountState::Declared {
+        if AccountState::of(account, account.token(), declared.is_some()) == AccountState::Declared {
             let kind = declared.ok_or(GuardError::UnsupportedAccount)?;
             let data_len = u16::try_from(account.data.len()).map_err(|_| GuardError::UnsupportedAccount)?;
             let fields_fit = kind
@@ -99,7 +99,7 @@ fn native_layout(account: &GuardedAccount<'_>) -> NativeLayout {
         return NativeLayout::Covered;
     }
 
-    match AccountState::of(account, false) {
+    match AccountState::of(account, account.token(), false) {
         AccountState::Mint => extensions_layout(account, ExtensionLayout::Mint),
         AccountState::Token { .. } => {
             let readable =

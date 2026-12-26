@@ -90,7 +90,7 @@ pub(crate) fn movers(
 pub fn sol_controller(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Result<Option<Address>, GuardError> {
     let declared = kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
 
-    Ok(movers(AccountState::of(account, declared), account, kinds)?.sole())
+    Ok(movers(AccountState::of(account, account.token(), declared), account, kinds)?.sole())
 }
 
 /// Whether a key in `owners` controls `account` through an authority, as rule 3 keeps it: a token
@@ -102,8 +102,9 @@ pub fn controlled_by(
     owners: &[Address],
 ) -> Result<bool, GuardError> {
     let declared = kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
-    let state = AccountState::of(account, declared);
-    let token_keys = match account.token().filter(|_| matches!(state, AccountState::Token { .. })) {
+    let token = account.token();
+    let state = AccountState::of(account, token, declared);
+    let token_keys = match token.filter(|_| matches!(state, AccountState::Token { .. })) {
         Some(token) => token_keys(token, true)?,
         None => Vec::new(),
     };

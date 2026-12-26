@@ -208,6 +208,16 @@ impl<'a> TokenAccount<'a> {
         }
     }
 
+    /// Whether the account holds nothing and only its owner controls it: no amount, no delegate,
+    /// and no close authority. Anyone can create an associated token account in this state.
+    pub fn is_blank(self) -> bool {
+        let empty_tag = Some(&[0; 4][..]);
+
+        self.data.get(AMOUNT) == Some(&[0; 8][..])
+            && self.data.get(DELEGATE_TAG) == empty_tag
+            && self.data.get(CLOSE_AUTHORITY_TAG) == empty_tag
+    }
+
     /// A wrapped SOL account, which holds a rent-exempt reserve.
     pub fn is_native(self) -> bool {
         self.data.get(IS_NATIVE_TAG).is_some_and(|tag| tag != [0; 4])
@@ -287,16 +297,10 @@ pub fn is_token_account(owner: &Address, data: &[u8]) -> bool {
         || extension_account_type(owner, data) == Some(ACCOUNT_TYPE_ACCOUNT)
 }
 
-/// Whether `data`, owned by `owner`, is a token account that holds nothing and that only its owner
-/// controls: no amount, no delegate, and no close authority. Anyone can create an associated token
-/// account in this state, so the guards treat it as one that does not exist.
+/// Whether `data`, owned by `owner`, is a token account that [`TokenAccount::is_blank`] holds for.
+/// The guards treat it as one that does not exist.
 pub fn is_blank_token_account(owner: &Address, data: &[u8]) -> bool {
-    let empty_tag = Some(&[0; 4][..]);
-
-    is_token_account(owner, data)
-        && data.get(AMOUNT) == Some(&[0; 8][..])
-        && data.get(DELEGATE_TAG) == empty_tag
-        && data.get(CLOSE_AUTHORITY_TAG) == empty_tag
+    TokenAccount::parse(owner, data).is_some_and(TokenAccount::is_blank)
 }
 
 /// Token-2022's `ExtensionType` numbers, by the camelCase name that a definition writes.

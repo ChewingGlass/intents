@@ -12,9 +12,7 @@ use core::ops::Range;
 
 use alloc::vec::Vec;
 
-use intents_engine::token::{
-    is_blank_token_account, is_mint, is_token_account, Extensions, ACCOUNT_TYPE_MINT, TOKEN_ACCOUNT_LEN,
-};
+use intents_engine::token::{is_mint, Extensions, TokenAccount, ACCOUNT_TYPE_MINT, TOKEN_ACCOUNT_LEN};
 use intents_spec::Address;
 
 use crate::guards::GuardedAccount;
@@ -83,7 +81,8 @@ pub(crate) enum AccountState {
 }
 
 impl AccountState {
-    pub(crate) fn of(account: &GuardedAccount<'_>, declared: bool) -> Self {
+    /// `token` is [`GuardedAccount::token`] of `account`.
+    pub(crate) fn of(account: &GuardedAccount<'_>, token: Option<TokenAccount<'_>>, declared: bool) -> Self {
         let (owner, data) = (&account.owner, account.data);
         let tagged = |tag: &[u8]| data.starts_with(tag);
 
@@ -95,8 +94,8 @@ impl AccountState {
                 NONCE_LEN => Self::Nonce,
                 _ => Self::Unknown,
             }
-        } else if is_token_account(owner, data) {
-            Self::Token { blank: is_blank_token_account(owner, data) }
+        } else if let Some(token) = token {
+            Self::Token { blank: token.is_blank() }
         } else if is_mint(owner, data) {
             Self::Mint
         } else if *owner == STAKE_PROGRAM && data.len() == STAKE_LEN {

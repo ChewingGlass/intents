@@ -122,8 +122,8 @@ impl<'g> GuardInputs<'g> {
 
     fn classify(&self, at: usize, account: &'g GuardedAccount<'g>) -> Classified<'g> {
         let declared = self.kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
-        let state = AccountState::of(account, declared);
         let token = account.token();
+        let state = AccountState::of(account, token, declared);
         let holding = token.filter(|_| state == AccountState::Token { blank: false }).and_then(TokenAccount::identity);
 
         Classified {
@@ -404,11 +404,7 @@ fn closes<'c>(conditions: &'c [Condition<'c>]) -> impl Iterator<Item = Holding<&
 /// guards of an account that does not exist, which keeps a plan's guards when someone creates the
 /// account after planning.
 pub(crate) fn holding(account: &GuardedAccount<'_>) -> Option<TokenIdentity> {
-    if is_blank_token_account(&account.owner, account.data) {
-        return None;
-    }
-
-    account.token()?.identity()
+    account.token().filter(|token| !token.is_blank())?.identity()
 }
 
 impl<'a> GuardedAccount<'a> {
