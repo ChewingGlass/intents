@@ -220,9 +220,12 @@ impl Claim {
 
 /// The digest of the step's intent and the ids of its two documents.
 fn step_claim(step: &StepArgs<'_>, earlier: &[GuardStepV2], lookup: &Lookup<'_>) -> Result<GuardStepV2> {
-    let passed = lookup.step_accounts(step.accounts)?;
-    let [interface_index, implementation_index, interface, implementation] =
-        passed.first_chunk::<4>().ok_or(RegistryError::WrongStepAccounts)?;
+    let document_positions = step.accounts.first_chunk::<4>().ok_or(RegistryError::WrongStepAccounts)?;
+    let [Some(interface_index), Some(implementation_index), Some(interface), Some(implementation)] =
+        document_positions.map(|position| lookup.remaining.get(usize::from(position)))
+    else {
+        return Err(RegistryError::WrongStepAccounts.into());
+    };
     let versions = StepVersions::load([interface_index, implementation_index, interface, implementation])?;
     let [interface, implementation] = versions.ids()?;
 
