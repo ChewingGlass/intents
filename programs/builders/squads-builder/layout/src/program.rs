@@ -3,6 +3,9 @@
 //! discriminators, the arguments of `multisig_create_v2`, and the fields of the multisig and the
 //! program config. Each account is an Anchor account in borsh: an 8-byte discriminator, then its
 //! fields in order.
+//!
+//! `squads-builder` builds without link-time optimization. It can inline a reader of this module
+//! only when the reader is `#[inline]`, so the readers that it calls most have the attribute.
 
 use alloc::vec::Vec;
 
@@ -95,25 +98,30 @@ impl<'d> Reader<'d> {
         self.0
     }
 
+    #[inline]
     pub fn byte(&mut self) -> Result<u8, Malformed> {
         let [byte] = *self.array()?;
 
         Ok(byte)
     }
 
+    #[inline]
     pub fn address(&mut self) -> Result<&'d [u8; 32], Malformed> {
         self.array()
     }
 
+    #[inline]
     pub fn u32(&mut self) -> Result<u32, Malformed> {
         Ok(u32::from_le_bytes(*self.array()?))
     }
 
+    #[inline]
     pub fn u64(&mut self) -> Result<u64, Malformed> {
         Ok(u64::from_le_bytes(*self.array()?))
     }
 
     /// A borsh length, then `item_len` bytes for each item.
+    #[inline]
     pub fn list(&mut self, item_len: usize) -> Result<&'d [u8], Malformed> {
         let count = usize::try_from(self.u32()?).map_err(|_| Malformed)?;
 
@@ -136,6 +144,7 @@ pub struct Settings<'d> {
 impl<'d> Settings<'d> {
     /// The create key, the config authority, the threshold, the time lock, the transaction index,
     /// the stale index, the optional rent collector, the bump, then the members.
+    #[inline]
     pub fn read(fields: &'d [u8]) -> Result<Self, Malformed> {
         let mut reader = Reader::new(fields);
         reader.address()?;
@@ -160,6 +169,7 @@ impl<'d> Settings<'d> {
     }
 
     /// The permissions of `member`, which are none for an address that is no member.
+    #[inline]
     pub fn permissions_of(&self, member: &[u8; 32]) -> u8 {
         let permissions = self.members.iter().find_map(|[key @ .., mask]| (key == member).then_some(*mask));
 
