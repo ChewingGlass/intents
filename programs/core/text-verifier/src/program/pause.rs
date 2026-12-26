@@ -4,7 +4,7 @@
 #[macro_export]
 #[allow(clippy::crate_in_macro_def, reason = "the stamped items belong to the calling program")]
 macro_rules! __stamp_pause {
-    () => {
+    ($pause_bump:literal) => {
         pub mod state {
             use anchor_lang::prelude::*;
             pub use $crate::state::{unix_now, PausedUntil, MAX_PAUSE_SECONDS, MIN_RUNNING_SECONDS, PAUSE_SEED};
@@ -28,6 +28,13 @@ macro_rules! __stamp_pause {
             const _: () = assert!(core::mem::offset_of!(PauseV1, authority) == 9);
             const _: () = assert!(core::mem::offset_of!(PauseV1, admin) == 41);
             const _: () = assert!(core::mem::offset_of!(PauseV1, reserved) == 73);
+
+            /// The canonical bump of the pause. `derive_address_const` does not check the curve, so a
+            /// test pins the bump against a search. A wrong pause fails with `ConstraintSeeds`, as it
+            /// did when the accounts searched for the bump.
+            pub const PAUSE_BUMP: u8 = $pause_bump;
+            pub const PAUSE_ADDRESS: Address =
+                Address::derive_address_const(&[PAUSE_SEED], Some(PAUSE_BUMP), &crate::ID);
 
             impl PauseV1 {
                 pub fn new(authority: Address, admin: Address) -> Self {
@@ -71,12 +78,12 @@ macro_rules! __stamp_pause {
 
             use $crate::state::is_role_key;
 
-            use super::state::{unix_now, PauseV1, PAUSE_SEED};
+            use super::state::{unix_now, PauseV1, PAUSE_ADDRESS, PAUSE_SEED};
 
             /// The accounts that an intent and a relayed cancel need to call the registry.
             #[derive(Accounts)]
             pub struct RegistryAccounts {
-                #[account(seeds = [PAUSE_SEED], bump, constraint = pause.running()? @ VectorTextError::Paused)]
+                #[account(address = PAUSE_ADDRESS @ ErrorCode::ConstraintSeeds, constraint = pause.running()? @ VectorTextError::Paused)]
                 pub pause: Account<PauseV1>,
                 pub registry: Program<Registry>,
             }
@@ -111,7 +118,7 @@ macro_rules! __stamp_pause {
             /// The pause authority or the admin starts a pause, which ends by itself.
             #[derive(Accounts)]
             pub struct Pause {
-                #[account(mut, seeds = [PAUSE_SEED], bump)]
+                #[account(mut, address = PAUSE_ADDRESS @ ErrorCode::ConstraintSeeds)]
                 pub pause: Account<PauseV1>,
                 #[account(constraint = pause.may_pause(authority.address()) @ ProgramError::MissingRequiredSignature)]
                 pub authority: Signer,
@@ -120,7 +127,7 @@ macro_rules! __stamp_pause {
             /// Only the admin ends a pause early, so a stolen pause authority cannot end a pause.
             #[derive(Accounts)]
             pub struct Unpause {
-                #[account(mut, seeds = [PAUSE_SEED], bump)]
+                #[account(mut, address = PAUSE_ADDRESS @ ErrorCode::ConstraintSeeds)]
                 pub pause: Account<PauseV1>,
                 #[account(address = pause.admin @ ProgramError::MissingRequiredSignature)]
                 pub admin: Signer,
@@ -130,7 +137,7 @@ macro_rules! __stamp_pause {
             #[derive(Accounts)]
             #[instruction(authority: Address)]
             pub struct SetPauseAuthority {
-                #[account(mut, seeds = [PAUSE_SEED], bump, constraint = is_role_key(&authority) @ ProgramError::InvalidArgument)]
+                #[account(mut, address = PAUSE_ADDRESS @ ErrorCode::ConstraintSeeds, constraint = is_role_key(&authority) @ ProgramError::InvalidArgument)]
                 pub pause: Account<PauseV1>,
                 #[account(address = pause.admin @ ProgramError::MissingRequiredSignature)]
                 pub admin: Signer,
@@ -140,7 +147,7 @@ macro_rules! __stamp_pause {
             #[derive(Accounts)]
             #[instruction(admin: Address)]
             pub struct SetPauseAdmin {
-                #[account(mut, seeds = [PAUSE_SEED], bump, constraint = is_role_key(&admin) @ ProgramError::InvalidArgument)]
+                #[account(mut, address = PAUSE_ADDRESS @ ErrorCode::ConstraintSeeds, constraint = is_role_key(&admin) @ ProgramError::InvalidArgument)]
                 pub pause: Account<PauseV1>,
                 pub upgrade: Nested<UpgradeAuthority>,
             }
@@ -179,5 +186,20 @@ macro_rules! __stamp_pause {
         }
 
         pub use pause::*;
+
+        #[cfg(test)]
+        mod pause_address {
+            use anchor_lang::prelude::Address;
+
+            use super::state::{PAUSE_ADDRESS, PAUSE_BUMP, PAUSE_SEED};
+
+            #[test]
+            fn the_pause_address_is_the_canonical_program_address_of_its_seed() {
+                let searched = anchor_lang::find_program_address(&[b"pause"], &crate::ID);
+
+                assert_eq!(PAUSE_SEED, b"pause");
+                assert_eq!((PAUSE_ADDRESS, PAUSE_BUMP), searched);
+            }
+        }
     };
 }

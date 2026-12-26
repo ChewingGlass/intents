@@ -117,6 +117,22 @@ fn the_pause_address_is_the_pda_of_its_seed() {
     assert_eq!(Address::find_program_address(&[b"pause"], &VERIFIER).0, setup.pause);
 }
 
+/// A copy of the pause at another address is not the pause, even when the verifier owns it.
+#[test]
+fn a_verify_refuses_a_copy_of_the_pause() {
+    let Paused { mut setup, mut transaction } = paused_setup().unwrap();
+    let copy = Address::new_unique();
+    let pause = setup.svm.get_account(&setup.pause).unwrap();
+    setup.svm.set_account(copy, pause).unwrap();
+
+    let verify = &mut transaction[verify_position()];
+    let meta = verify.accounts.iter_mut().find(|meta| meta.pubkey == setup.pause).unwrap();
+    meta.pubkey = copy;
+
+    let refused = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap_err();
+    assert_eq!(refused.error, verify_error(anchor_lang::prelude::ErrorCode::ConstraintSeeds));
+}
+
 #[test]
 fn only_the_upgrade_authority_creates_the_pause_once() {
     let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();

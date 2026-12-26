@@ -16,7 +16,7 @@ pub use text_verifier::instructions::InitializePauseArgs;
 // The address on every cluster, which `devnet/programs.json` names and ship checks.
 declare_id!("3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM");
 
-text_verifier::program!(scheme::Ed25519Text);
+text_verifier::program!(scheme::Ed25519Text, pause_bump = 254);
 
 /// Each discriminator is one byte. Vector calls `Verify` with the tag 0 and `Expand` with no data,
 /// which the entrypoint of `text_verifier::program!` takes before this dispatch.

@@ -8,12 +8,13 @@ mod vector;
 
 /// Stamps the program's `Verifier` and cluster, the accounts structs that name the program or its
 /// cluster, the handlers of the pause, and the entrypoint. Call it once at the crate root, after
-/// `declare_id!`, with the program's `SignatureScheme`. A scheme that takes a signature buffer adds
-/// `signature_buffer`, which also stamps the buffer and the handlers that write it.
+/// `declare_id!`, with the program's `SignatureScheme` and the canonical bump of its pause, which a
+/// stamped test pins. A scheme that takes a signature buffer adds `signature_buffer`, which also
+/// stamps the buffer and the handlers that write it.
 #[macro_export]
 #[allow(clippy::crate_in_macro_def, reason = "the stamped items belong to the calling program")]
 macro_rules! program {
-    ($scheme:ty) => {
+    ($scheme:ty, pause_bump = $pause_bump:literal) => {
         /// The program, as the handlers of `text_verifier` see it.
         pub struct Verifier;
 
@@ -36,11 +37,11 @@ macro_rules! program {
         pub const CLUSTER: $crate::__private::Cluster = $crate::__private::Cluster::Localnet;
 
         $crate::__stamp_vector!();
-        $crate::__stamp_pause!();
+        $crate::__stamp_pause!($pause_bump);
         $crate::__stamp_entrypoint!();
     };
-    ($scheme:ty, signature_buffer) => {
-        $crate::program!($scheme);
+    ($scheme:ty, pause_bump = $pause_bump:literal, signature_buffer) => {
+        $crate::program!($scheme, pause_bump = $pause_bump);
         $crate::__stamp_signature_buffer!();
     };
 }

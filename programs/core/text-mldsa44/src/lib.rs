@@ -18,7 +18,7 @@ pub use text_verifier::signature_buffer::WriteSignatureBufferArgs;
 // The address on every cluster, which `devnet/programs.json` names and ship checks.
 declare_id!("AQyBAuaRS9XeuedCB4Eqj7ZJVij3sM58RFwow5boKUTa");
 
-text_verifier::program!(scheme::MlDsa44Text, signature_buffer);
+text_verifier::program!(scheme::MlDsa44Text, pause_bump = 254, signature_buffer);
 
 /// Each discriminator is one byte. Vector calls `Verify` with the tag 0 and `Expand` with no data,
 /// which the entrypoint of `text_verifier::program!` takes before this dispatch.
