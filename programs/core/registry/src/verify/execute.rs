@@ -219,8 +219,13 @@ struct CallAccount {
 }
 
 impl Call {
-    fn of(lookup: &Lookup<'_>, instruction: &SpanInstruction<'_>) -> Result<Self> {
-        let find = |address: &SpecAddress| lookup.view(address).ok_or(RegistryError::WrongInstruction);
+    /// `chain` is the step's own accounts, which a built instruction names most, so the search
+    /// starts there.
+    fn of(lookup: &Lookup<'_>, chain: &[AccountView], instruction: &SpanInstruction<'_>) -> Result<Self> {
+        let in_chain = |address: &SpecAddress| chain.iter().find(|view| view.address().as_ref() == address.0).copied();
+        let find = |address: &SpecAddress| {
+            in_chain(address).or_else(|| lookup.view(address)).ok_or(RegistryError::WrongInstruction)
+        };
         let account =
             |meta: &Meta| -> Result<CallAccount> { Ok(CallAccount { view: find(&meta.address)?, role: meta.role }) };
 
@@ -284,8 +289,14 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
     let result_address = result_account.map(|account| spec_address(account.view.address()));
     let executors = bundle.hooks().into_iter().flat_map(GuardHooks::executors);
     let reserved: Vec<SpecAddress> = executors.chain(result_address).collect();
-    let step_span =
-        StepSpan { resolved: &resolved, lookup, rent_cap, reserved: &reserved, read_outputs: &links.read_outputs };
+    let step_span = StepSpan {
+        resolved: &resolved,
+        lookup,
+        chain: loaded.chain,
+        rent_cap,
+        reserved: &reserved,
+        read_outputs: &links.read_outputs,
+    };
 
     step_span.prepare(&built, step.outputs)
 }
@@ -294,6 +305,7 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
 struct StepSpan<'c, 'r> {
     resolved: &'c ResolvedRecipe<'r>,
     lookup: &'c Lookup<'c>,
+    chain: &'c [AccountView],
     rent_cap: u64,
     /// The executor PDAs of the bundle and the step's result account.
     reserved: &'c [SpecAddress],
@@ -316,7 +328,8 @@ impl StepSpan<'_, '_> {
         let fee_guarded = guarded.iter().any(|view| view.address() == fee_payer.address());
         let evaluated: Vec<AccountView> = guarded.into_iter().chain((!fee_guarded).then_some(fee_payer)).collect();
         let read_outputs = self.unmeasured_outputs(outputs, &evaluated)?;
-        let calls = collect_sized(instructions.iter().map(|instruction| Call::of(self.lookup, instruction)))?;
+        let calls =
+            collect_sized(instructions.iter().map(|instruction| Call::of(self.lookup, self.chain, instruction)))?;
 
         Ok(PreparedStep { calls, snapshot, read_outputs, evaluated })
     }
