@@ -291,9 +291,12 @@ pub fn is_token_account(owner: &Address, data: &[u8]) -> bool {
 /// controls: no amount, no delegate, and no close authority. Anyone can create an associated token
 /// account in this state, so the guards treat it as one that does not exist.
 pub fn is_blank_token_account(owner: &Address, data: &[u8]) -> bool {
-    let empty = |range: Range<usize>| data.get(range).is_some_and(|bytes| bytes.iter().all(|byte| *byte == 0));
+    let empty_tag = Some(&[0; 4][..]);
 
-    is_token_account(owner, data) && empty(AMOUNT) && empty(DELEGATE_TAG) && empty(CLOSE_AUTHORITY_TAG)
+    is_token_account(owner, data)
+        && data.get(AMOUNT) == Some(&[0; 8][..])
+        && data.get(DELEGATE_TAG) == empty_tag
+        && data.get(CLOSE_AUTHORITY_TAG) == empty_tag
 }
 
 /// Token-2022's `ExtensionType` numbers, by the camelCase name that a definition writes.
