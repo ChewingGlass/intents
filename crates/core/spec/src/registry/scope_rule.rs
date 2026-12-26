@@ -172,13 +172,17 @@ pub fn implementation_key<H: NameHasher>(publisher: &Address, name_hash: &[u8; 3
 
 /// The keys that permit an implementation: its organization, the interface that it implements at
 /// that major version, and itself. `implementation` and `implements` come from the implementation's
-/// registry version account.
-pub fn candidate_keys<H: NameHasher>(implementation: &DocumentIdV1, implements: &DocumentIdV1) -> [[u8; 32]; 3] {
-    [
-        organization_key::<H>(&implementation.publisher),
-        interface_key::<H>(&implements.publisher, &implements.name_hash, implements.version.major.get()),
-        implementation_key::<H>(&implementation.publisher, &implementation.name_hash, implementation.version),
-    ]
+/// registry version account. Each key is hashed when the walk reaches it.
+pub fn candidate_keys<'a, H: NameHasher>(
+    implementation: &'a DocumentIdV1,
+    implements: &'a DocumentIdV1,
+) -> impl Iterator<Item = [u8; 32]> + 'a {
+    let organization = || organization_key::<H>(&implementation.publisher);
+    let interface = || interface_key::<H>(&implements.publisher, &implements.name_hash, implements.version.major.get());
+    let exact =
+        || implementation_key::<H>(&implementation.publisher, &implementation.name_hash, implementation.version);
+
+    core::iter::once_with(organization).chain(core::iter::once_with(interface)).chain(core::iter::once_with(exact))
 }
 
 #[cfg(test)]

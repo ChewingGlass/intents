@@ -128,7 +128,11 @@ fn implementation_key(args: &ScopeEntryArgs, remaining: &[AccountView], interfac
         RegistryError::InvalidScopeLimit
     );
 
-    let [_, _, exact] = intents_spec::registry::scope_rule::candidate_keys::<ProgramHasher>(implementation.id(), id);
+    let exact = implementation.id();
 
-    Ok(exact)
+    Ok(intents_spec::registry::scope_rule::implementation_key::<ProgramHasher>(
+        &exact.publisher,
+        &exact.name_hash,
+        exact.version,
+    ))
 }

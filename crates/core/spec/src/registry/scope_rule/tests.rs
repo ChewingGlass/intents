@@ -84,7 +84,7 @@ fn a_rule_parses_only_in_its_canonical_form() {
 fn a_rules_key_is_one_of_its_implementations_candidates() {
     let implementation = id(b"orca.whirlpools.swap", [1, 0, 4]);
     let implements = id(b"token.swap", [1, 3, 0]);
-    let candidates = candidate_keys::<Sha2>(&implementation, &implements);
+    let candidates: Vec<_> = candidate_keys::<Sha2>(&implementation, &implements).collect();
 
     let rules =
         ["org:chewing.glass", "interface:chewing.glass/token.swap@^1", "impl:chewing.glass/orca.whirlpools.swap@1.0.4"];
