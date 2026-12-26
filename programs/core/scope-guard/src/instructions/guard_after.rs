@@ -1,22 +1,22 @@
 use anchor_lang::prelude::*;
 use intents_accounts::account::AddressOnly;
-use intents_spec::registry::guard_hook::{AfterClaim, EXECUTOR_SEED};
+use intents_spec::registry::guard_hook::AfterClaim;
 use intents_spec::wire::Checked;
 
 use crate::breaker;
-use crate::clock::now;
+use crate::clock::Now;
 use crate::code::CallPhase;
 use crate::error::GuardError;
 use crate::holdings::Losses;
 use crate::hook::{ClaimedAccounts, MeasuredWallet};
-use crate::state::{Counter, REGISTRY};
+use crate::state::{Counter, EXECUTOR};
 
 /// The registry's hook after the steps of an `execute` call. It charges the principal's losses in
 /// the call and the relay fee to the spending limits of the config that `GuardBefore` copied. The
 /// tracked accounts and the tail follow these accounts.
 #[derive(Accounts)]
 pub struct GuardAfter {
-    #[account(seeds = [EXECUTOR_SEED, crate::ID.as_ref()], bump, seeds::program = REGISTRY)]
+    #[account(address = EXECUTOR)]
     pub executor: Signer,
     #[account(address = counter.scope_address() @ GuardError::WrongScope)]
     pub scope: AddressOnly,
@@ -35,8 +35,9 @@ pub(crate) fn guard_after(ctx: &mut Context<GuardAfter>, claim: &AfterClaim) -> 
         ClaimedAccounts { scope: accounts.scope.account(), counter: &counter_view, principal: &accounts.principal };
     let tracked = named.tracked(claim.head(), remaining)?;
     let counter = &mut **accounts.counter;
+    let now = Now::read()?;
     require!(
-        counter.slot.get() == Clock::get()?.slot
+        counter.slot.get() == now.slot
             && counter.tracked_hash == claim.head().tracked_hash
             && counter.step_count == claim.head().step_count,
         GuardError::CallDiffers
@@ -47,7 +48,7 @@ pub(crate) fn guard_after(ctx: &mut Context<GuardAfter>, claim: &AfterClaim) -> 
         losses.track(before, &named.holding(view)?)?;
     }
 
-    breaker::charge(&counter.config, &mut counter.debts, &losses, now()?)?;
+    breaker::charge(&counter.config, &mut counter.debts, &losses, now.unix_seconds)?;
     counter.phase = Checked::new(CallPhase::Idle);
 
     Ok(())

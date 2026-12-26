@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use intents_accounts::account::AddressOnly;
 
-use crate::clock::now;
+use crate::clock::Now;
 use crate::error::GuardError;
 use crate::state::{Counter, MAX_SCHEDULE_WINDOW_SECONDS};
 
@@ -38,7 +38,7 @@ impl ScheduleArgs {
 
 #[access_control(args.check())]
 pub fn schedule(ctx: &mut Context<Schedule>, args: ScheduleArgs) -> Result<()> {
-    ctx.accounts.counter.schedule(args.digest, now()?, args.window_seconds())
+    ctx.accounts.counter.schedule(args.digest, Now::read()?.unix_seconds, args.window_seconds())
 }
 
 #[cfg(test)]

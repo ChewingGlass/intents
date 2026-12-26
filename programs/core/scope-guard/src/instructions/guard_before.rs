@@ -1,21 +1,21 @@
 use anchor_lang::prelude::*;
 use intents_accounts::account::AddressOnly;
-use intents_spec::registry::guard_hook::{BeforeClaim, EXECUTOR_SEED};
+use intents_spec::registry::guard_hook::BeforeClaim;
 use intents_spec::wire::{Checked, PodU64};
 
 use crate::breaker;
-use crate::clock::now;
+use crate::clock::Now;
 use crate::code::CallPhase;
 use crate::error::GuardError;
 use crate::hook::{ClaimedAccounts, MeasuredWallet};
-use crate::state::{Config, Counter, REGISTRY};
+use crate::state::{Config, Counter, EXECUTOR};
 
 /// The registry's hook before the steps of an `execute` call. It records the holdings of the
 /// principal, and checks and records the delay and cooldown of each step. The tracked accounts and
 /// the tail follow these accounts.
 #[derive(Accounts)]
 pub struct GuardBefore {
-    #[account(seeds = [EXECUTOR_SEED, crate::ID.as_ref()], bump, seeds::program = REGISTRY)]
+    #[account(address = EXECUTOR)]
     pub executor: Signer,
     #[account(address = config.scope_address() @ GuardError::WrongScope)]
     pub scope: AddressOnly,
@@ -40,12 +40,12 @@ pub(crate) fn guard_before(ctx: &mut Context<GuardBefore>, claim: &BeforeClaim) 
         ClaimedAccounts { scope: accounts.scope.account(), counter: &counter_view, principal: &accounts.principal };
     let tracked = named.tracked(claim.head(), remaining)?;
 
-    let now = now()?;
+    let now = Now::read()?;
     let counter = &mut **accounts.counter;
     counter.config = **accounts.config;
     for step in claim.steps() {
-        breaker::check_timing(&counter.config, counter, step, now)?;
-        breaker::complete(counter, step, now)?;
+        breaker::check_timing(&counter.config, counter, step, now.unix_seconds)?;
+        breaker::complete(counter, step, now.unix_seconds)?;
     }
 
     for (holding, view) in counter.holdings.iter_mut().zip(named.holders(tracked)) {
@@ -54,7 +54,7 @@ pub(crate) fn guard_before(ctx: &mut Context<GuardBefore>, claim: &BeforeClaim) 
 
     counter.step_count = claim.head().step_count;
     counter.tracked_hash = claim.head().tracked_hash;
-    counter.slot = PodU64::new(Clock::get()?.slot);
+    counter.slot = PodU64::new(now.slot);
     counter.phase = Checked::new(CallPhase::InCall);
 
     Ok(())

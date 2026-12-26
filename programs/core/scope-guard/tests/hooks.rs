@@ -13,7 +13,9 @@ use intents_spec::registry::guard_hook::{
 use intents_spec::registry::scope::{ScopeGuardsV2, ScopeHeader, SCOPE_DISCRIMINATOR, SCOPE_VERSION};
 use intents_spec::wire::{DocumentIdV1, PodU32, PodU64};
 use intents_spec::Address as SpecAddress;
-use scope_guard::state::{config_address, counter_address, ConfigV1, MintRule, TimingRule, REGISTRY, VERSION};
+use scope_guard::state::{
+    config_address, counter_address, ConfigV1, MintRule, TimingRule, EXECUTOR, REGISTRY, VERSION,
+};
 use scope_guard::GuardError;
 use scope_guard::MintMode;
 
@@ -140,7 +142,7 @@ impl Harness {
     }
 
     fn hook(&self, data: Vec<u8>, tracked: &[Address]) -> Instruction {
-        let executor = Address::find_program_address(&[EXECUTOR_SEED, scope_guard::ID.as_ref()], &REGISTRY).0;
+        let executor = EXECUTOR;
         let mut accounts = vec![
             AccountMeta::new_readonly(executor, true),
             AccountMeta::new_readonly(self.scope, false),
@@ -357,7 +359,9 @@ fn a_hook_needs_the_signature_of_its_own_executor() {
     let other = Address::find_program_address(&[EXECUTOR_SEED, Address::new_unique().as_ref()], &REGISTRY).0;
     let mut foreign = harness.before(&head, &[step(1, 1)], &[]);
     foreign.accounts[0].pubkey = other;
-    assert!(refused_with(&harness.send(&[foreign]), "InvalidSeeds"));
+    let wrong_address =
+        format!("{:?}", anchor_lang::prelude::ProgramError::from(anchor_lang::ErrorCode::ConstraintAddress));
+    assert!(refused_with(&harness.send(&[foreign]), &wrong_address));
 }
 
 #[test]

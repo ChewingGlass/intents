@@ -19,6 +19,8 @@ pub use counter::*;
 pub use registry_scope::*;
 
 pub const REGISTRY: Address = Address::new_from_array(REGISTRY_PROGRAM.0);
+/// The PDA `[EXECUTOR_SEED, crate::ID]` of the registry. It signs both hooks.
+pub const EXECUTOR: Address = anchor_lang::address!("BwABKHKwuMKZnqagRGk7keWdHnkL62KJNKHWpwdVk162");
 pub const VERSION: u8 = 1;
 pub const MAX_MINTS: usize = 8;
 pub const MAX_TIMINGS: usize = 8;
@@ -97,4 +99,18 @@ pub fn config_address(scope: &Address) -> Address {
 
 pub fn counter_address(scope: &Address, wallet: &Address) -> Address {
     Address::find_program_address(&[GUARD_COUNTER_SEED, scope.as_ref(), wallet.as_ref()], &crate::ID).0
+}
+
+#[cfg(test)]
+mod tests {
+    use intents_spec::registry::guard_hook::EXECUTOR_SEED;
+
+    use super::*;
+
+    #[test]
+    fn the_executor_is_the_registry_pda_of_this_guard() {
+        let derived = Address::find_program_address(&[EXECUTOR_SEED, crate::ID.as_ref()], &REGISTRY);
+
+        assert_eq!(derived, (EXECUTOR, 254));
+    }
 }
