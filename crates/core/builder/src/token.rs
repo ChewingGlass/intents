@@ -29,6 +29,7 @@ pub struct Mint {
 impl Mint {
     /// `None` for an account that is not a mint of SPL Token or Token-2022.
     #[allow(clippy::disallowed_methods, reason = "this is the loader of a mint of either token program")]
+    #[inline]
     pub fn read(account: &AccountView) -> Option<Self> {
         // allow-account-check: either token program can own a mint
         let token_program = [TOKEN, TOKEN_2022].into_iter().find(|program| account.owned_by(program))?;
@@ -49,6 +50,7 @@ impl Mint {
 }
 
 impl AccountKind for Mint {
+    #[inline]
     fn matches(account: &AccountView) -> bool {
         Self::read(account).is_some()
     }
@@ -58,6 +60,7 @@ impl AccountKind for Mint {
 pub struct MintOrSol;
 
 impl AccountKind for MintOrSol {
+    #[inline]
     fn matches(account: &AccountView) -> bool {
         *account.address() == SYSTEM || Mint::matches(account)
     }

@@ -116,6 +116,7 @@ impl Side {
     /// `mint` as a side of `owner`. The side refuses a Token-2022 mint that another program cannot
     /// move with no extra accounts, so the constructor needs the `token2022` feature.
     #[cfg(feature = "token2022")]
+    #[inline]
     pub fn of(
         build: &Build<'_>,
         owner: &Address,

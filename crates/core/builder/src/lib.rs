@@ -81,6 +81,10 @@
 //!   [`Build::output_stated`] records a value that the text prints.
 //! - [`wrapped_sol::Side`] is a token of an operation, or SOL through a temporary wrapped SOL
 //!   account.
+//!
+//! The programs build without link-time optimization. A program can inline a function of this
+//! crate only when the function is `#[inline]`, so the functions that the programs call most have
+//! the attribute.
 
 #![no_std]
 

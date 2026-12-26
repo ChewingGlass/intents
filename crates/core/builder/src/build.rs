@@ -154,6 +154,7 @@ impl<'a> Build<'a> {
     }
 
     /// The program address of `seeds` under `program`, with the canonical bump.
+    #[inline]
     pub fn program_address(&self, seeds: &[&[u8]], program: &Address) -> Result<Address, BuildError> {
         let address =
             intents_engine::find_program_address(seeds, &to_spec(program)).ok_or(BuildError::WrongAccounts)?;
