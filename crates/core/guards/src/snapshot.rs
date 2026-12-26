@@ -90,7 +90,7 @@ impl Check {
             Self::LamportsAtLeast { floor } => i128::from(account.lamports) >= *floor,
             Self::NoLamports => account.lamports == 0,
             Self::SystemFrame { data_len } => {
-                account.owner == SYSTEM_PROGRAM && u64::try_from(data.len()).is_ok_and(|len| len == *data_len)
+                *account.owner == SYSTEM_PROGRAM && u64::try_from(data.len()).is_ok_and(|len| len == *data_len)
             }
             Self::TokenHolding { floor, .. } if closed => *floor <= 0,
             Self::TokenHolding { identity, floor } => account.token().is_some_and(|token| {
@@ -166,7 +166,7 @@ impl Snapshot {
     pub(crate) fn new(owners: Vec<Address>, delegations: Vec<DelegationRule>, before: &[GuardedAccount<'_>]) -> Self {
         let checks = Vec::with_capacity(before.len().saturating_mul(CHECKS_PER_ACCOUNT));
 
-        Self { owners, delegations, addresses: before.iter().map(|account| account.address).collect(), checks }
+        Self { owners, delegations, addresses: before.iter().map(|account| *account.address).collect(), checks }
     }
 
     /// Adds `check` of the account at position `at` before the span.
@@ -178,7 +178,7 @@ impl Snapshot {
     fn account<'v, 'b>(&self, at: usize, after: &'v [GuardedAccount<'b>]) -> Option<&'v GuardedAccount<'b>> {
         let address = self.addresses.get(at)?;
 
-        after.get(at).filter(|account| account.address == *address)
+        after.get(at).filter(|account| account.address == address)
     }
 
     pub(crate) fn owners(&self) -> &[Address] {
@@ -249,7 +249,7 @@ mod tests {
     use intents_engine::token::{Delegation, TokenProgram};
 
     fn account(lamports: u64, data: &[u8]) -> GuardedAccount<'_> {
-        GuardedAccount { address: Address([1; 32]), owner: intents_spec::chain::token::TOKEN_PROGRAM, lamports, data }
+        GuardedAccount { address: &Address([1; 32]), owner: &intents_spec::chain::token::TOKEN_PROGRAM, lamports, data }
     }
 
     /// A token account that holds 500.
@@ -306,7 +306,7 @@ mod tests {
         assert!(!holds(holding(500), &account(1, &other_authority)));
 
         let other_program = TokenProgram::Token2022.address();
-        let same_bytes_other_program = GuardedAccount { owner: other_program, ..open };
+        let same_bytes_other_program = GuardedAccount { owner: &other_program, ..open };
         assert!(!holds(holding(500), &same_bytes_other_program));
 
         assert!(holds(Check::TokenBytes { offset: 32, bytes: vec![0; 32] }, &open));
@@ -348,7 +348,7 @@ mod tests {
     /// ends delegated meets a delegation rule.
     #[test]
     fn the_table_holds_every_account() {
-        let before = [account(1, &[]), GuardedAccount { address: Address([7; 32]), ..account(1, &[]) }];
+        let before = [account(1, &[]), GuardedAccount { address: &Address([7; 32]), ..account(1, &[]) }];
         let snapshot = Snapshot::new(Vec::new(), Vec::new(), &before);
 
         assert_eq!(snapshot.addresses, [Address([1; 32]), Address([7; 32])]);
@@ -360,8 +360,8 @@ mod tests {
     #[test]
     fn a_check_refuses_an_account_out_of_its_position() {
         let first = account(1, &[]);
-        let second = GuardedAccount { address: Address([7; 32]), ..first };
-        let third = GuardedAccount { address: Address([8; 32]), ..first };
+        let second = GuardedAccount { address: &Address([7; 32]), ..first };
+        let third = GuardedAccount { address: &Address([8; 32]), ..first };
         let mut snapshot = Snapshot::new(Vec::new(), Vec::new(), &[first, second]);
         snapshot.push(0, Check::LamportsAtLeast { floor: 1 });
         snapshot.push(1, Check::LamportsAtLeast { floor: 1 });

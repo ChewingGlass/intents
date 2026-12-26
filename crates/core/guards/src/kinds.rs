@@ -83,7 +83,7 @@ pub(crate) enum AccountState {
 impl AccountState {
     /// `token` is [`GuardedAccount::token`] of `account`.
     pub(crate) fn of(account: &GuardedAccount<'_>, token: Option<TokenAccount<'_>>, declared: bool) -> Self {
-        let (owner, data) = (&account.owner, account.data);
+        let (owner, data) = (account.owner, account.data);
         let tagged = |tag: &[u8]| data.starts_with(tag);
 
         if account.lamports == 0 {

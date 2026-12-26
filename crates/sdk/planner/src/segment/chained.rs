@@ -113,22 +113,22 @@ impl SegmentPlanner<'_> {
     ) -> Result<Vec<LandedEstimate>, PlanError> {
         let payers = self.recipe.payers();
         let top_up = checking.result.map_or(0, |result| result.lamports);
-        let less_top_up = |account: GuardedAccount<'_>| match account.address == *payers.rent {
+        let less_top_up = |account: GuardedAccount<'_>| match account.address == payers.rent {
             true => account.lamports.saturating_sub(top_up),
             false => account.lamports,
         };
-        let without_fee = |account: GuardedAccount<'_>| match account.address == *payers.fee {
+        let without_fee = |account: GuardedAccount<'_>| match account.address == payers.fee {
             true => account.lamports.saturating_add(fee),
             false => account.lamports,
         };
         let before: Vec<GuardedAccount<'_>> = snapshots
             .iter()
-            .map(|snapshot| guarded(snapshot.address, &snapshot.before))
+            .map(|snapshot| guarded(&snapshot.address, &snapshot.before))
             .map(|account| GuardedAccount { lamports: less_top_up(account), ..account })
             .collect();
         let after: Vec<GuardedAccount<'_>> = snapshots
             .iter()
-            .map(|snapshot| guarded(snapshot.address, &snapshot.after))
+            .map(|snapshot| guarded(&snapshot.address, &snapshot.after))
             .map(|account| GuardedAccount { lamports: without_fee(account), ..account })
             .collect();
 

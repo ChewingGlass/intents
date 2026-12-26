@@ -56,7 +56,7 @@ impl HoldingReader {
             // account of a kind that the guard does not know counts only its lamports, and only when
             // no other key can move them.
             require!(owner != TOKEN_2022_PROGRAM, GuardError::BadHolding);
-            let account = GuardedAccount { address: key, owner, lamports, data: &data };
+            let account = GuardedAccount { address: &key, owner: &owner, lamports, data: &data };
             let controller = sol_controller(&account, &[]).map_err(|_| GuardError::BadHolding)?;
 
             return Ok(lamports_holding(if controller == Some(*wallet) { lamports } else { 0 }));

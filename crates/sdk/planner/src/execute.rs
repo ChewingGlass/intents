@@ -172,13 +172,14 @@ impl GuardInputs<'_, '_> {
             .flat_map(|instruction| &instruction.accounts)
             .map(|meta| Meta { address: meta.address, role: meta.role })
             .collect();
-        let accounts = guarded_addresses(named.iter().copied())
-            .into_iter()
+        let addresses = guarded_addresses(named.iter().copied());
+        let accounts = addresses
+            .iter()
             .map(|address| {
-                let position = self.observed.iter().position(|observed| *observed == address);
+                let position = self.observed.iter().position(|observed| observed == address);
                 let before = position.and_then(|position| self.before.get(position)).ok_or(PlanError::Unresolved)?;
 
-                Ok(GuardedAccount { address, owner: before.owner, lamports: before.lamports, data: &before.data })
+                Ok(GuardedAccount { address, owner: &before.owner, lamports: before.lamports, data: &before.data })
             })
             .collect::<Result<Vec<_>, PlanError>>()?;
         let signer_inputs: Vec<_> = self.recipe.present_signers()?.collect::<Result<_, _>>()?;

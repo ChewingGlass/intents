@@ -70,7 +70,7 @@ impl GuardInputs<'_> {
         }
 
         for subject in &subjects {
-            let own = self.accounts.iter().position(|account| account.address == *subject);
+            let own = self.accounts.iter().position(|account| account.address == subject);
             let controls = |pair: &&Controlled| pair.controller == *subject && Some(pair.at) != own;
 
             if !controlled.iter().any(|pair| controls(&pair)) {

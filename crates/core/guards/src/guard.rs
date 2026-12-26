@@ -89,6 +89,7 @@ mod tests {
     use intents_engine::Payers;
 
     use super::*;
+    use crate::guards::leaked;
     use crate::GuardError;
 
     const FROM: [u8; 32] = [1; 32];
@@ -175,11 +176,11 @@ mod tests {
     }
 
     fn token(address: [u8; 32], data: &[u8]) -> GuardedAccount<'_> {
-        GuardedAccount { address: Address(address), owner: token_program(), lamports: 1, data }
+        GuardedAccount { address: leaked(Address(address)), owner: leaked(token_program()), lamports: 1, data }
     }
 
     fn system(address: [u8; 32], lamports: u64) -> GuardedAccount<'static> {
-        GuardedAccount { address: Address(address), owner: Address::default(), lamports, data: &[] }
+        GuardedAccount { address: leaked(Address(address)), owner: leaked(Address::default()), lamports, data: &[] }
     }
 
     /// The payer pays the rent, so its lamports may fall by the rent cap and no more.
@@ -242,7 +243,7 @@ mod tests {
         let recipe = Recipe::parse(&documents.interface, &documents.implementation, &documents.intent, payers).unwrap();
         let (source, source_after) = (token_account(FROM, 300_000_000), token_account(FROM, 200_000_000));
         let (destination, destination_after) = (token_account(TO, 7), token_account(TO, 100_000_007));
-        let pool = GuardedAccount { address: Address([9; 32]), owner: Address([12; 32]), lamports: 1, data: &[5] };
+        let pool = GuardedAccount { address: &Address([9; 32]), owner: &Address([12; 32]), lamports: 1, data: &[5] };
         let before = [token([4; 32], &source), token([8; 32], &destination), system(PAYER, 10), pool];
         let signers = [Address(PAYER)];
         let present = signer_inputs(&recipe);
@@ -275,12 +276,17 @@ mod tests {
         let destination = token_account(TO, 7);
         let destination_after = token_account(TO, 100_000_007);
         let token = |address: [u8; 32], data| GuardedAccount {
-            address: Address(address),
-            owner: token_program(),
+            address: leaked(Address(address)),
+            owner: leaked(token_program()),
             lamports: 1,
             data,
         };
-        let payer = |owner: Address, data| GuardedAccount { address: Address(PAYER), owner, lamports: 10, data };
+        let payer = |owner: Address, data| GuardedAccount {
+            address: &Address(PAYER),
+            owner: leaked(owner),
+            lamports: 10,
+            data,
+        };
         let before = [token([4; 32], &source), token([8; 32], &destination), payer(Address::default(), &[])];
         let after = |payer_after| [token([4; 32], &source_after), token([8; 32], &destination_after), payer_after];
 
@@ -302,12 +308,13 @@ mod tests {
         };
         let (held, minted, taken) = (mint(FROM, 5), mint(FROM, 9), mint([5; 32], 5));
         let token = |address: [u8; 32], data| GuardedAccount {
-            address: Address(address),
-            owner: token_program(),
+            address: leaked(Address(address)),
+            owner: leaked(token_program()),
             lamports: 1,
             data,
         };
-        let payer = GuardedAccount { address: Address(PAYER), owner: Address::default(), lamports: 10, data: &[] };
+        let payer =
+            GuardedAccount { address: &Address(PAYER), owner: leaked(Address::default()), lamports: 10, data: &[] };
         let before = [token([4; 32], &source), token([8; 32], &destination), token([3; 32], &held), payer];
         let after = |mint_after| {
             [token([4; 32], &source_after), token([8; 32], &destination_after), token([3; 32], mint_after), payer]
@@ -345,8 +352,8 @@ mod tests {
         let (source, source_after) = (token_account(FROM, 300_000_000), token_account(FROM, 200_000_000));
         let (destination, destination_after) = (token_account(TO, 7), token_account(TO, 100_000_007));
         let token = |address: [u8; 32], data| GuardedAccount {
-            address: Address(address),
-            owner: token_program(),
+            address: leaked(Address(address)),
+            owner: leaked(token_program()),
             lamports: 1,
             data,
         };
@@ -373,21 +380,25 @@ mod tests {
     #[test]
     fn a_declared_authority_of_a_signer_does_not_change() {
         let documents = kind_declared();
-        let account = |address, owner, data| GuardedAccount { address: Address(address), owner, lamports: 1, data };
+        let account =
+            |address, owner, data| GuardedAccount { address: leaked(Address(address)), owner, lamports: 1, data };
         let (held, taken, other, other_taken) = (vault(FROM), vault(TO), vault([5; 32]), vault([6; 32]));
         let kind = Address(KIND_OWNER);
 
-        assert_eq!(holds_declared(&documents, &[account(VAULT, kind, &held)], &[account(VAULT, kind, &held)]), Ok(()));
         assert_eq!(
-            holds_declared(&documents, &[account(VAULT, kind, &held)], &[account(VAULT, kind, &taken)]),
-            Err(GuardError::Violated)
-        );
-        assert_eq!(
-            holds_declared(&documents, &[account(VAULT, kind, &other)], &[account(VAULT, kind, &other_taken)]),
+            holds_declared(&documents, &[account(VAULT, &kind, &held)], &[account(VAULT, &kind, &held)]),
             Ok(())
         );
         assert_eq!(
-            holds_declared(&documents, &[account(VAULT, Address([5; 32]), &held)], &[account(VAULT, kind, &taken)]),
+            holds_declared(&documents, &[account(VAULT, &kind, &held)], &[account(VAULT, &kind, &taken)]),
+            Err(GuardError::Violated)
+        );
+        assert_eq!(
+            holds_declared(&documents, &[account(VAULT, &kind, &other)], &[account(VAULT, &kind, &other_taken)]),
+            Ok(())
+        );
+        assert_eq!(
+            holds_declared(&documents, &[account(VAULT, &Address([5; 32]), &held)], &[account(VAULT, &kind, &taken)]),
             Ok(()),
             "an account of another owner is not of the kind"
         );
@@ -399,13 +410,17 @@ mod tests {
         let source_after = [&MINT[..], &source_owner_after, &source_after.to_le_bytes(), &[0; 165 - 72]].concat();
         let destination_after = token_account(TO, destination_after);
         let account = |address: [u8; 32], data| GuardedAccount {
-            address: Address(address),
-            owner: token_program(),
+            address: leaked(Address(address)),
+            owner: leaked(token_program()),
             lamports: 1,
             data,
         };
-        let payer =
-            |lamports| GuardedAccount { address: Address(PAYER), owner: Address::default(), lamports, data: &[] };
+        let payer = |lamports| GuardedAccount {
+            address: &Address(PAYER),
+            owner: leaked(Address::default()),
+            lamports,
+            data: &[],
+        };
 
         holds(
             &[account([4; 32], &source), account([8; 32], &destination), payer(10)],

@@ -136,7 +136,7 @@ const LABELS_IDENTITY_LEN: usize = core::mem::offset_of!(LabelsHeaderV1, kind_co
 const LABELS_IDENTITY_END: usize = LABELS_IDENTITY_START + LABELS_IDENTITY_LEN;
 
 pub(crate) fn labels_identity<'data>(account: &GuardedAccount<'data>) -> Option<&'data [u8]> {
-    if account.owner != REGISTRY_PROGRAM || account.closed() {
+    if *account.owner != REGISTRY_PROGRAM || account.closed() {
         return None;
     }
 
@@ -152,7 +152,7 @@ pub(crate) fn declared_holds(
     discriminator: &[u8],
 ) -> bool {
     account.lamports == 0
-        || (account.owner == owner
+        || (*account.owner == owner
             && usize::from(data_len) == account.data.len()
             && account.data.starts_with(discriminator))
 }
@@ -195,7 +195,7 @@ impl CoveredExtension {
 }
 
 fn extensions_layout(account: &GuardedAccount<'_>, layout: ExtensionLayout) -> NativeLayout {
-    if account.owner != TOKEN_2022_PROGRAM || account.data.len() <= TOKEN_ACCOUNT_LEN {
+    if *account.owner != TOKEN_2022_PROGRAM || account.data.len() <= TOKEN_ACCOUNT_LEN {
         return NativeLayout::Covered;
     }
 
@@ -227,6 +227,7 @@ fn extensions_layout(account: &GuardedAccount<'_>, layout: ExtensionLayout) -> N
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::guards::leaked;
     use alloc::vec::Vec;
 
     use crate::guards::{GuardInputs, Scope};
@@ -238,7 +239,7 @@ mod tests {
     const POOL_PROGRAM: Address = Address([4; 32]);
 
     fn layout(owner: Address, data: &[u8]) -> NativeLayout {
-        native_layout(&GuardedAccount { address: ADDRESS, owner, lamports: 1, data })
+        native_layout(&GuardedAccount { address: &ADDRESS, owner: leaked(owner), lamports: 1, data })
     }
 
     fn remote() -> RemoteBuild {
@@ -274,7 +275,7 @@ mod tests {
 
     #[test]
     fn a_remote_span_changes_an_account_of_an_unknown_kind_unguarded() {
-        let pool = GuardedAccount { address: ADDRESS, owner: POOL_PROGRAM, lamports: 1, data: &[5] };
+        let pool = GuardedAccount { address: &ADDRESS, owner: &POOL_PROGRAM, lamports: 1, data: &[5] };
         let changed = GuardedAccount { lamports: 2, data: &[6, 7], ..pool };
 
         assert!(matches!(CoverageGuard::for_remote(&pool, &[], remote()), Ok(CoverageGuard::Unguarded(_))));
@@ -283,8 +284,8 @@ mod tests {
 
     #[test]
     fn a_new_account_of_a_remote_span_ends_as_a_kind_that_the_guards_read() {
-        let empty = GuardedAccount { address: ADDRESS, owner: Address::default(), lamports: 0, data: &[] };
-        let unknown = GuardedAccount { address: ADDRESS, owner: POOL_PROGRAM, lamports: 1, data: &[5] };
+        let empty = GuardedAccount { address: &ADDRESS, owner: &Address::default(), lamports: 0, data: &[] };
+        let unknown = GuardedAccount { address: &ADDRESS, owner: &POOL_PROGRAM, lamports: 1, data: &[5] };
 
         assert_eq!(remote_holds(&[empty], &[empty]), Ok(()));
         assert_eq!(remote_holds(&[empty], &[unknown]), Err(GuardError::Violated));
@@ -293,7 +294,7 @@ mod tests {
     #[test]
     fn a_remote_span_cannot_write_a_known_kind_that_does_not_parse() {
         let bad_delegate_tag = [&[0; 72][..], &[2, 0, 0, 0], &[0; 165 - 76]].concat();
-        let token = GuardedAccount { address: ADDRESS, owner: TOKEN_PROGRAM, lamports: 1, data: &bad_delegate_tag };
+        let token = GuardedAccount { address: &ADDRESS, owner: &TOKEN_PROGRAM, lamports: 1, data: &bad_delegate_tag };
 
         assert_eq!(layout(TOKEN_PROGRAM, &bad_delegate_tag), NativeLayout::Unreadable);
         assert!(matches!(CoverageGuard::for_remote(&token, &[], remote()), Err(GuardError::UnsupportedAccount)));

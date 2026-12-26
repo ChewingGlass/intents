@@ -66,9 +66,9 @@ fn controlled_by_owner(
     accounts: &[GuardedAccount<'_>],
     kinds: &[DeclaredKind<'_>],
 ) -> Result<Vec<Address>, GuardError> {
-    accounts.iter().filter(|account| account.address != *owner).try_fold(Vec::new(), |mut controlled, account| {
+    accounts.iter().filter(|account| account.address != owner).try_fold(Vec::new(), |mut controlled, account| {
         if sol_controller(account, kinds)? == Some(*owner) {
-            controlled.push(account.address);
+            controlled.push(*account.address);
         }
 
         Ok(controlled)
@@ -91,7 +91,7 @@ fn held(
         return Ok(Held { direct, total: direct });
     }
 
-    let direct = sum(accounts.iter().filter(|account| account.address == *owner).map(|account| account.lamports))?;
+    let direct = sum(accounts.iter().filter(|account| account.address == owner).map(|account| account.lamports))?;
     let others = sum(accounts.iter().filter(|account| controlled.contains(&account.address)).map(sol_held))?;
 
     Ok(Held { direct, total: direct.checked_add(others).ok_or(GuardError::Overflow)? })
@@ -121,6 +121,7 @@ mod tests {
     use intents_engine::token::{AMOUNT, MINT, OWNER, TOKEN_PROGRAM};
 
     use super::*;
+    use crate::guards::leaked;
     use crate::kinds::{STAKE_PROGRAM, SYSTEM_PROGRAM};
 
     const OWNER_KEY: Address = Address([1; 32]);
@@ -138,11 +139,11 @@ mod tests {
     }
 
     fn token_account(address: u8, data: &[u8]) -> GuardedAccount<'_> {
-        GuardedAccount { address: Address([address; 32]), owner: TOKEN_PROGRAM, lamports: 2_039_280, data }
+        GuardedAccount { address: leaked(Address([address; 32])), owner: &TOKEN_PROGRAM, lamports: 2_039_280, data }
     }
 
     fn wallet(lamports: u64) -> GuardedAccount<'static> {
-        GuardedAccount { address: OWNER_KEY, owner: SYSTEM_PROGRAM, lamports, data: &[] }
+        GuardedAccount { address: &OWNER_KEY, owner: &SYSTEM_PROGRAM, lamports, data: &[] }
     }
 
     fn received(mint: Address, before: &[GuardedAccount<'_>], after: &[GuardedAccount<'_>]) -> u64 {
@@ -192,7 +193,7 @@ mod tests {
         data[12..44].copy_from_slice(&OWNER_KEY.0);
         data[44..76].copy_from_slice(&OWNER_KEY.0);
         let stake =
-            |lamports| GuardedAccount { address: Address([20; 32]), owner: STAKE_PROGRAM, lamports, data: &data };
+            |lamports| GuardedAccount { address: &Address([20; 32]), owner: &STAKE_PROGRAM, lamports, data: &data };
 
         assert_eq!(received(SOL, &[wallet(10), stake(90)], &[wallet(100), stake(0)]), 0);
         assert_eq!(received(SOL, &[wallet(10), stake(90)], &[wallet(105), stake(0)]), 5);

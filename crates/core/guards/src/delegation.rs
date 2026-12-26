@@ -94,7 +94,7 @@ mod tests {
     }
 
     fn token(data: &[u8]) -> GuardedAccount<'_> {
-        GuardedAccount { address: TOKEN, owner: TOKEN_PROGRAM, lamports: 1, data }
+        GuardedAccount { address: &TOKEN, owner: &TOKEN_PROGRAM, lamports: 1, data }
     }
 
     fn holds(
@@ -129,7 +129,7 @@ mod tests {
     fn both_orders_enforce_the_lower_bound_on_existing_and_fresh_accounts() {
         let lower = delegates(&DELEGATE_KEY, 40);
         let higher = delegates(&DELEGATE_KEY, 80);
-        let unallocated = GuardedAccount { address: TOKEN, owner: Address::default(), lamports: 0, data: &[] };
+        let unallocated = GuardedAccount { address: &TOKEN, owner: &Address::default(), lamports: 0, data: &[] };
         let existing = token_data(20);
 
         for before in [unallocated, token(&existing)] {
@@ -147,9 +147,9 @@ mod tests {
         let prohibition = Condition::NoDelegate { from: &OWNER_KEY, mint: &MINT_KEY };
         let mut plain = token_data(0);
         plain[DELEGATE_TAG.start..108].fill(0);
-        let pool = GuardedAccount { address: Address([6; 32]), owner: Address([9; 32]), lamports: 1, data: &[5] };
+        let pool = GuardedAccount { address: &Address([6; 32]), owner: &Address([9; 32]), lamports: 1, data: &[5] };
         let delegated = token_data(40);
-        let taken = GuardedAccount { owner: TOKEN_PROGRAM, data: &delegated, ..pool };
+        let taken = GuardedAccount { owner: &TOKEN_PROGRAM, data: &delegated, ..pool };
 
         assert_eq!(holds_all(&[prohibition], &[token(&plain), pool], &[token(&plain), pool]), Ok(()));
         assert_eq!(

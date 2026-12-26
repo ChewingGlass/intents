@@ -361,8 +361,8 @@ fn guarded(states: &[State]) -> Vec<GuardedAccount<'_>> {
     states
         .iter()
         .map(|state| GuardedAccount {
-            address: state.address,
-            owner: state.owner,
+            address: &state.address,
+            owner: &state.owner,
             lamports: state.lamports,
             data: &state.data,
         })
@@ -426,7 +426,7 @@ proptest! {
             matches!(condition, Check::Closes { from, mint: of } if from.0 == owner && of.0 == mint)
         });
         let kept = |state: &State| {
-            let account = GuardedAccount { address: state.address, owner: state.owner, lamports: state.lamports, data: &state.data };
+            let account = GuardedAccount { address: &state.address, owner: &state.owner, lamports: state.lamports, data: &state.data };
             crate::guards::holding(&account)
                 .is_some_and(|held| case.owners.contains(&held.authority) && !closed(&held.authority.0, &held.mint.0))
         };

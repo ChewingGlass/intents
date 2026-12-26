@@ -115,3 +115,8 @@ pub fn compare_versions(a: &SemverV1, b: &SemverV1) -> core::cmp::Ordering {
 pub fn spec_address(address: &Address) -> intents_spec::Address {
     intents_spec::Address(address.to_bytes())
 }
+
+/// [`spec_address`] in place: both types are 32 bytes with an alignment of one.
+pub fn spec_address_ref(address: &Address) -> &intents_spec::Address {
+    bytemuck::cast_ref(address.as_array())
+}

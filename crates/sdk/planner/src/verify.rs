@@ -83,8 +83,8 @@ fn token_identity(account: &Account) -> Option<TokenIdentity> {
     token_account(account)?.identity()
 }
 
-pub(crate) fn guarded(address: Address, account: &Account) -> GuardedAccount<'_> {
-    GuardedAccount { address, owner: account.owner, lamports: account.lamports, data: &account.data }
+pub(crate) fn guarded<'a>(address: &'a Address, account: &'a Account) -> GuardedAccount<'a> {
+    GuardedAccount { address, owner: &account.owner, lamports: account.lamports, data: &account.data }
 }
 
 /// Verification reads accounts from the snapshots, never through the chain. The values that it
@@ -248,9 +248,9 @@ impl<'v, 'a> Verification<'v, 'a> {
         });
         let signers = span_signers(named, self.values.recipe.payers().fee);
         let before: Vec<GuardedAccount<'_>> =
-            self.snapshots.iter().map(|snapshot| guarded(snapshot.address, &snapshot.before)).collect();
+            self.snapshots.iter().map(|snapshot| guarded(&snapshot.address, &snapshot.before)).collect();
         let after: Vec<GuardedAccount<'_>> =
-            self.snapshots.iter().map(|snapshot| guarded(snapshot.address, &snapshot.after)).collect();
+            self.snapshots.iter().map(|snapshot| guarded(&snapshot.address, &snapshot.after)).collect();
         let signer_inputs: Vec<_> = self.values.recipe.present_signers()?.collect::<Result<_, _>>()?;
         let guard = Guard {
             recipe: self.values.recipe,
@@ -279,9 +279,9 @@ impl<'v, 'a> Verification<'v, 'a> {
     /// Whether each declared authority that a signer input holds before the transaction keeps its
     /// bytes after it.
     fn declared_authorities_hold(&self) -> Result<bool, PlanError> {
-        let guarded = |snapshot: &Snapshot, account: &'v Account| GuardedAccount {
-            address: snapshot.address,
-            owner: account.owner,
+        let guarded = |snapshot: &'v Snapshot, account: &'v Account| GuardedAccount {
+            address: &snapshot.address,
+            owner: &account.owner,
             lamports: account.lamports,
             data: &account.data,
         };
@@ -540,14 +540,14 @@ impl<'v, 'a> Verification<'v, 'a> {
         let others = self.snapshots.iter().filter(|snapshot| snapshot.address != *address).try_fold(
             0i128,
             |change, snapshot| {
-                let before = guarded(snapshot.address, &snapshot.before);
+                let before = guarded(&snapshot.address, &snapshot.before);
                 let controller = sol_controller(&before, &self.account_kinds).map_err(PlanError::Guard)?;
 
                 if controller != Some(*address) || named_by_closes(&snapshot.before) {
                     return Ok::<_, PlanError>(change);
                 }
 
-                let after = guarded(snapshot.address, &snapshot.after);
+                let after = guarded(&snapshot.address, &snapshot.after);
 
                 Ok(change.saturating_add(i128::from(sol_held(&after))).saturating_sub(i128::from(sol_held(&before))))
             },

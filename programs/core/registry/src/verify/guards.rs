@@ -7,7 +7,7 @@ use intents_guards::{span_signers, Guard, GuardedAccount, Meta, Snapshot};
 use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
-use crate::state::spec_address;
+use crate::state::spec_address_ref;
 use crate::verify::collect_sized;
 use crate::verify::registry::ResolvedRecipe;
 
@@ -61,11 +61,11 @@ pub(super) fn evaluate(snapshot: &Snapshot, after: &[GuardedAccount<'_>]) -> Res
     })
 }
 
-pub(super) fn guarded<'d>(view: &AccountView, data: &'d [u8]) -> GuardedAccount<'d> {
+pub(super) fn guarded<'d>(view: &'d AccountView, data: &'d [u8]) -> GuardedAccount<'d> {
     GuardedAccount {
-        address: spec_address(view.address()),
+        address: spec_address_ref(view.address()),
         #[allow(clippy::disallowed_methods, reason = "a guard records the owner of an account of any program")]
-        owner: spec_address(view.owner()),
+        owner: spec_address_ref(view.owner()),
         // allow-account-check: a guard reads an account of any program
         lamports: view.lamports(),
         data,

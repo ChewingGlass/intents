@@ -189,7 +189,7 @@ mod tests {
     const OTHER: Address = Address([9; 32]);
 
     fn token(data: &[u8]) -> GuardedAccount<'_> {
-        GuardedAccount { address: Address([5; 32]), owner: TOKEN_PROGRAM, lamports: 1, data }
+        GuardedAccount { address: &Address([5; 32]), owner: &TOKEN_PROGRAM, lamports: 1, data }
     }
 
     /// A token account is the key's through its owner, its delegate or its close authority. A tag

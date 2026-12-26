@@ -129,7 +129,7 @@ pub(crate) fn fresh_holds(
     }
 
     snapshot.owners().iter().all(|owner| {
-        associated_token_account(owner, &identity.mint, &after.owner).is_some_and(|ata| ata != after.address)
+        associated_token_account(owner, &identity.mint, after.owner).is_some_and(|ata| ata != *after.address)
     })
 }
 

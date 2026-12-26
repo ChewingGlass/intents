@@ -39,8 +39,8 @@ const SYSTEM_PROGRAM: Address = Address([0; 32]);
 /// An account that the span can change, with its state before the span.
 #[derive(Clone, Copy, Debug)]
 pub struct GuardedAccount<'a> {
-    pub address: Address,
-    pub owner: Address,
+    pub address: &'a Address,
+    pub owner: &'a Address,
     pub lamports: u64,
     pub data: &'a [u8],
 }
@@ -187,7 +187,7 @@ impl<'g> GuardInputs<'g> {
         scope: Scope,
     ) -> Result<(), GuardError> {
         let (at, account) = (classified.at, classified.account);
-        let address = &account.address;
+        let address = account.address;
         let mut inflow_targets = new_accounts.iter().filter(|guard| guard.address == *address).peekable();
         let inflow_target = inflow_targets.peek().is_some();
 
@@ -201,7 +201,7 @@ impl<'g> GuardInputs<'g> {
             }
 
             let framed = self.signers.contains(address) && !self.created.contains(address);
-            if account.owner == SYSTEM_PROGRAM && framed {
+            if *account.owner == SYSTEM_PROGRAM && framed {
                 let data_len = u64::try_from(account.data.len()).map_err(|_| GuardError::Overflow)?;
                 snapshot.push(at, Check::SystemFrame { data_len });
             }
@@ -316,7 +316,7 @@ impl<'g> GuardInputs<'g> {
         let min = u64::try_from(min).map_err(|_| GuardError::Overflow)?;
         let created = |address: Option<Address>| {
             self.accounts.iter().find(|account| {
-                Some(account.address) == address
+                Some(*account.address) == address
                     && (account.data.is_empty() || is_blank_token_account(&account.owner, account.data))
             })
         };
@@ -336,7 +336,7 @@ impl<'g> GuardInputs<'g> {
         let derived = |program: TokenProgram| {
             let account = created(associated_token_account(owner, mint, &program.address()))?;
 
-            Some(guard(account.address, program))
+            Some(guard(*account.address, program))
         };
         let mut candidates = [TokenProgram::Spl, TokenProgram::Token2022].into_iter().filter_map(derived);
 
@@ -352,7 +352,7 @@ impl<'g> GuardInputs<'g> {
     }
 
     pub(crate) fn guarded(&self, address: &Address) -> bool {
-        self.accounts.iter().any(|account| account.address == *address)
+        self.accounts.iter().any(|account| account.address == address)
     }
 }
 
@@ -409,7 +409,7 @@ pub(crate) fn holding(account: &GuardedAccount<'_>) -> Option<TokenIdentity> {
 
 impl<'a> GuardedAccount<'a> {
     pub(crate) fn closed(self) -> bool {
-        self.lamports == 0 || (self.owner == SYSTEM_PROGRAM && self.data.is_empty())
+        self.lamports == 0 || (*self.owner == SYSTEM_PROGRAM && self.data.is_empty())
     }
 
     pub(crate) fn token(self) -> Option<TokenAccount<'a>> {
@@ -446,4 +446,10 @@ pub(crate) fn field(range: Range<usize>) -> Result<Range<u16>, GuardError> {
 
 pub(crate) fn negate(value: u128) -> Result<i128, GuardError> {
     signed(value)?.checked_neg().ok_or(GuardError::Overflow)
+}
+
+/// An address that lives as long as a test needs it.
+#[cfg(test)]
+pub(crate) fn leaked(address: Address) -> &'static Address {
+    alloc::boxed::Box::leak(alloc::boxed::Box::new(address))
 }

@@ -18,6 +18,7 @@ use intents_engine::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use intents_engine::{associated_token_account, Payers, Recipe};
 use intents_spec::Address;
 
+use crate::guards::leaked;
 use crate::kinds::{
     AccountState, LOOKUP_TABLE_PROGRAM, STAKE_PROGRAM, SYSTEM_PROGRAM, UPGRADEABLE_LOADER, VOTE_PROGRAM,
 };
@@ -159,7 +160,7 @@ fn documents(build: Build) -> [Vec<u8>; 3] {
 }
 
 fn account(address: Address, state: &State) -> GuardedAccount<'_> {
-    GuardedAccount { address, owner: state.owner, lamports: state.lamports, data: &state.data }
+    GuardedAccount { address: leaked(address), owner: &state.owner, lamports: state.lamports, data: &state.data }
 }
 
 /// The guards of the static transfer with one more account at `at`, from `before` to `after`.
