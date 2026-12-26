@@ -10,7 +10,7 @@ use intents_render::{ChainedText, Column, MessagePart, Name, Values};
 use intents_spec::invocation::direct_args::DirectStepView;
 use intents_spec::invocation::execute_args::{ChainedInputV1, ExecuteArgsView, LabelHintsView};
 use intents_spec::wire::DocumentKind;
-use intents_spec::{AccountRole, Address, Intent, EXECUTE};
+use intents_spec::{AccountRole, Address, IntentVersions, EXECUTE};
 
 use crate::nested::{NestedText, NestingStep};
 use crate::registry::REGISTRY_PROGRAM;
@@ -83,6 +83,11 @@ impl<'d> LandedCall<'d> {
     /// The intent as the call holds it. A private intent holds its private inputs blanked.
     pub fn intent(&self) -> &'d [u8] {
         self.step.intent
+    }
+
+    /// The version accounts that the step names.
+    pub fn versions(&self) -> Result<IntentVersions, VerifyError> {
+        super::decode::versions(&self.step)
     }
 
     /// The inputs that read a landed output of an earlier step of the call. The intent states zero
@@ -218,15 +223,14 @@ fn display<C: Chain>(
     shown: Shown<'_>,
 ) -> Result<DisplayedCall, VerifyError> {
     let bad = || VerifyError::BadExecute(0);
-    let intent = Intent::parse(whole).map_err(|_| bad())?;
-    let document_of = |index, kind, id| {
+    let document_of = |index, kind| {
         let address = account(verify, index)?;
         let account = chain.account(&address).ok_or_else(bad)?;
 
-        document(&address, &account, kind, id)
+        document(&address, &account, kind)
     };
-    let interface = document_of(INTERFACE_VERSION, DocumentKind::Interface, intent.interface())?;
-    let implementation = document_of(IMPLEMENTATION_VERSION, DocumentKind::Implementation, intent.implementation())?;
+    let interface = document_of(INTERFACE_VERSION, DocumentKind::Interface)?;
+    let implementation = document_of(IMPLEMENTATION_VERSION, DocumentKind::Implementation)?;
     let mut recipe = verify.recipe(interface, implementation, whole, payers)?;
     let chained = verify.chained_texts(chain)?.ok_or_else(bad)?;
 

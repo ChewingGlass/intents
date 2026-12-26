@@ -56,6 +56,7 @@ pub enum PlanKind {
 pub struct IntentJson {
     #[serde(with = "base64")]
     pub intent: Vec<u8>,
+    pub versions: VersionsJson,
     pub chained: Vec<ChainedJson>,
     pub display: String,
     pub guarantees: Vec<String>,
@@ -92,6 +93,15 @@ pub struct EstimateJson {
     pub amount: u64,
     #[serde(with = "base58")]
     pub mint: Address,
+}
+
+/// The version accounts of the intent's interface and implementation.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct VersionsJson {
+    #[serde(with = "base58")]
+    pub interface: Address,
+    #[serde(with = "base58")]
+    pub implementation: Address,
 }
 
 /// Each digest as `sha256:` and its hex.
@@ -161,6 +171,10 @@ impl IntentJson {
 
         Self {
             intent: intent.intent.clone(),
+            versions: VersionsJson {
+                interface: intent.versions.interface,
+                implementation: intent.versions.implementation,
+            },
             chained: intent.chained.iter().map(ChainedJson::of).collect(),
             display: intent.display.clone(),
             guarantees: intent.guarantees.clone(),

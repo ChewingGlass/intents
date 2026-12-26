@@ -8,13 +8,13 @@
 
 use intents_engine::{Chain, NoAccounts, Payers, Recipe, Rent, Resolution, RENT_SYSVAR};
 use intents_render::{Value, Values};
-use intents_spec::{Address, Index, Intent, RecipeKind, Runs};
+use intents_spec::{Address, Index, IntentVersions, RecipeKind, Runs};
 
 use crate::builder_pins::{self, PinAccounts};
 use crate::execute::{BundleTerms, ResultTopUp, StepInputs};
 use crate::nested::{absent, NestedCall};
 use crate::plan::Built;
-use crate::registry::{intent_versions, read_version};
+use crate::registry::{fixed_accounts, read_version};
 use crate::segment::Earlier;
 use crate::simulation::{BuilderRounds, StagedBuild, StagedCall};
 use crate::version_age::VersionAge;
@@ -28,7 +28,7 @@ pub(crate) enum StatedExecuteStep {
 
 pub(crate) struct StatedExecutePlanner {
     intent: Vec<u8>,
-    versions: [Address; 2],
+    versions: IntentVersions,
     /// The account that the outer recipe names to pay for the stated intent.
     vault: Address,
     /// The program that signs for the stored `execute`, and so calls it.
@@ -84,8 +84,8 @@ impl StatedExecutePlanner {
         let Some(stated) = recipe.stated_intent()? else { return Ok(None) };
 
         Ok(Some(Self {
-            intent: stated.to_vec(),
-            versions: intent_versions(&Intent::parse(stated)?)?,
+            intent: stated.bytes.to_vec(),
+            versions: stated.versions,
             vault: *recipe.stated_payer()?.ok_or(PlanError::StatedRecipe)?,
             runner: recipe.stated_signer_program()?.copied(),
             terms: StoredTerms::of(recipe)?,
@@ -100,15 +100,14 @@ impl StatedExecutePlanner {
         funder: Address,
         scratch: Address,
     ) -> Result<StatedExecuteStep, PlanError> {
-        let missing = absent(earlier.chain, self.versions.into_iter().chain([RENT_SYSVAR]));
+        let missing = absent(earlier.chain, [self.versions.interface, self.versions.implementation, RENT_SYSVAR]);
 
         if !missing.is_empty() {
             return Ok(StatedExecuteStep::Fetch(missing));
         }
 
-        let [interface, implementation] = self.versions;
-        let interface = read_version(earlier.chain, &interface)?;
-        let implementation = read_version(earlier.chain, &implementation)?;
+        let interface = read_version(earlier.chain, &self.versions.interface)?;
+        let implementation = read_version(earlier.chain, &self.versions.implementation)?;
         let (intent, vault) = (self.intent.clone(), self.vault);
         let mut recipe = Recipe::parse(interface, implementation, &intent, Payers { fee: &vault, rent: &vault })?;
 
@@ -212,6 +211,14 @@ impl StatedExecutePlanner {
         let terms = BundleTerms { expires_at: self.terms.expires_at, ..BundleTerms::default() };
         let execute = terms.execute(recipe.payers(), &[&inputs.step()?], chain)?;
 
-        Ok(StatedExecuteStep::Planned(NestedCall { data: execute.data, accounts: execute.accounts }))
+        let [interface_index, implementation_index, ..] = fixed_accounts(recipe)?;
+        let indexes = Some([interface_index, implementation_index]);
+
+        Ok(StatedExecuteStep::Planned(NestedCall {
+            data: execute.data,
+            versions: self.versions,
+            indexes,
+            accounts: execute.accounts,
+        }))
     }
 }

@@ -3,7 +3,7 @@
 
 use intents_spec::builder::PAYER_RENT_PLACEHOLDER;
 use intents_spec::wire::{Accounts, IndexSet, Inputs, Outputs as OutputTable};
-use intents_spec::{Address, Implementation, Index, InputSchema, Intent, Interface, RecipeKind};
+use intents_spec::{Address, Implementation, Index, InputSchema, Intent, Interface, RecipeKind, Versioned};
 
 use crate::documents::{BoundDocuments, Checked, Documents};
 use crate::hints::{AccountChecks, HintAccounts};
@@ -95,9 +95,9 @@ impl<'a> Recipe<'a> {
         self.documents.check_implemented(implements_inputs)
     }
 
-    /// The document of the intent that the signer states as an input.
+    /// The intent that the signer states as an input, with its version accounts.
     #[inline]
-    pub fn stated_intent(&self) -> Result<Option<&'a [u8]>, EngineError> {
+    pub fn stated_intent(&self) -> Result<Option<Versioned<'a>>, EngineError> {
         crate::stated::stated_intent(&self.documents)
     }
 

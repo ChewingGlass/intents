@@ -7,9 +7,8 @@ use intents_registry_client::{
     VERSION_DOCUMENT_OFFSET,
 };
 use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsView, StepView};
-use intents_spec::wire::DocumentKind;
+use intents_spec::wire::{DocumentIdV1, DocumentKind};
 
-use super::super::render::version;
 use super::*;
 
 const ORGANIZATION: &str = "chewing.glass";
@@ -84,20 +83,25 @@ fn organization_account() -> Account {
 
 /// The version account of the interface, then of the implementation.
 fn versions(intent: &CompiledIntent<'_>) -> [(Address, Account); 2] {
-    let parsed = intents_spec::Intent::parse(&intent.bytes).unwrap();
-    let account = |kind, id, discriminator: [u8; 8], document: &[u8]| {
+    let account = |kind, id: &DocumentIdV1, discriminator: [u8; 8], document: &[u8]| {
         let mut data = discriminator.to_vec();
         data.resize(VERSION_DOCUMENT_OFFSET, 0);
         data.extend_from_slice(document);
+        let address = intents_compiler::version_address(kind, id).unwrap();
 
-        (version(kind, id).address().unwrap(), Account { owner: REGISTRY_PROGRAM, data, lamports: 1 })
+        (address, Account { owner: REGISTRY_PROGRAM, data, lamports: 1 })
     };
 
     [
-        account(DocumentKind::Interface, parsed.interface(), INTERFACE_DISCRIMINATOR, &intent.interface.bytes),
+        account(
+            DocumentKind::Interface,
+            &intent.interface.document_id,
+            INTERFACE_DISCRIMINATOR,
+            &intent.interface.bytes,
+        ),
         account(
             DocumentKind::Implementation,
-            parsed.implementation(),
+            &intent.implementation.document_id,
             IMPLEMENTATION_DISCRIMINATOR,
             &intent.implementation.bytes,
         ),

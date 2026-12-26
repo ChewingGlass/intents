@@ -6,8 +6,9 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_builder::{Build, Meta};
 use intents_engine::StoredCall;
+use intents_message::MessageKey;
 use intents_spec::invocation::nested_call::StoredExecute;
-use intents_spec::{Address, REGISTRY_PROGRAM};
+use intents_spec::{Address, IntentVersions, Versioned, REGISTRY_PROGRAM};
 
 use crate::message::{LoadedInstruction, LoadedMessage};
 use crate::refusal::{Refusal, Stop};
@@ -17,31 +18,42 @@ use crate::squads::SquadsSigners;
 pub const NO_EXPIRY: u64 = u64::MAX;
 
 /// A stored `execute` whose fee payer and rent payer are the vault. The multisig signs only for the
-/// vault, so no other payer can run it.
+/// vault, so no other payer can run it. `versions` are the version accounts that its step names.
 pub struct VaultExecute<'d> {
     pub data: &'d [u8],
+    pub versions: IntentVersions,
     args: StoredExecute<'d>,
 }
 
 impl<'d> VaultExecute<'d> {
     /// `accounts` are the accounts of the instruction that `data` is for.
-    pub fn new(data: &'d [u8], accounts: impl Iterator<Item = Address>, vault: &Address) -> Option<Self> {
-        let pays = accounts.take(2).eq([*vault, *vault]);
+    pub fn new(data: &'d [u8], accounts: &[MessageKey], vault: &Address) -> Option<Self> {
+        let pays = accounts.iter().take(2).map(|key| key.address).eq([*vault, *vault]);
+        let args = pays.then(|| StoredExecute::parse(data).ok()).flatten()?;
+        let [interface, implementation] =
+            args.version_indexes()?.map(|index| accounts.get(index).map(|key| key.address));
+        let versions = IntentVersions { interface: interface?, implementation: implementation? };
 
-        pays.then(|| StoredExecute::parse(data).ok()).flatten().map(|args| Self { data, args })
+        Some(Self { data, versions, args })
     }
 
     /// The stored `execute`, when it is all that the message holds.
     pub fn stored(instructions: &[LoadedInstruction<'d>], vault: &Address) -> Option<Self> {
         let [instruction] = instructions else { return None };
 
-        let accounts = instruction.accounts.iter().map(|key| key.address);
-
-        (instruction.program == REGISTRY_PROGRAM).then(|| Self::new(instruction.data, accounts, vault)).flatten()
+        (instruction.program == REGISTRY_PROGRAM)
+            .then(|| Self::new(instruction.data, &instruction.accounts, vault))
+            .flatten()
     }
 
-    pub fn intent(&self) -> &'d [u8] {
-        self.args.step().intent
+    /// The stored intent with its version accounts, as a stated intent input holds it.
+    pub fn intent(&self) -> Vec<u8> {
+        Versioned { versions: self.versions, bytes: self.args.step().intent }.to_vec()
+    }
+
+    /// The instruction data with the version accounts before it, as a read outputs the call.
+    pub fn call(&self) -> Vec<u8> {
+        Versioned { versions: self.versions, bytes: self.data }.to_vec()
     }
 
     pub fn rent_cap(&self) -> u64 {
@@ -93,7 +105,7 @@ impl<'d> StoredForm<'d> {
     /// The `intent` output of the message, which the registry compares with a nested call.
     pub fn intent_output(&self) -> [u8; 32] {
         match &self.execute {
-            Some(execute) => StoredCall::Execute(execute.data).output(),
+            Some(execute) => StoredCall::Execute { data: execute.data, versions: &execute.versions }.output(),
             None => StoredCall::Unchecked(self.message).output(),
         }
     }

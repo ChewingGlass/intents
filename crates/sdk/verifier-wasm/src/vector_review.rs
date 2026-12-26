@@ -21,7 +21,7 @@ use intents_vector_text::{vector_message_suffix, MessageAge, MessageWindow};
 use serde_json::{json, Value};
 
 use crate::relay::reviewed_commitment;
-use crate::request_documents::{compile_requested, error, Bound, RequestedIntent};
+use crate::request_documents::{compile_requested, error, Bound, PassedIntent, RequestedIntent};
 use crate::review::{address, text, Review};
 use crate::vector_transaction::{VectorLayout, VectorOperation};
 use crate::verification::Decoded;
@@ -213,7 +213,8 @@ impl VectorReview<'_> {
     /// The requested intents, which the steps of the transaction must hold as they are.
     fn requested(&self, payers: Payers<'_>) -> Result<Bound<Vec<RequestedIntent>>, String> {
         let steps = &self.operation.steps;
-        let passed: Vec<&[u8]> = steps.iter().map(LandedCall::intent).collect();
+        let passed = steps.iter().map(|step| Ok(PassedIntent { intent: step.intent(), versions: step.versions()? }));
+        let passed = passed.collect::<Result<Vec<_>, intents_planner::VerifyError>>().map_err(error)?;
         let requested = match compile_requested(self.input, &self.expected.intents, &passed, payers)? {
             Bound::Fetch(addresses) => return Ok(Bound::Fetch(addresses)),
             Bound::Known(requested) => requested,

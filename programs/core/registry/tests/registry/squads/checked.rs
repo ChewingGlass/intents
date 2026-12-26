@@ -5,7 +5,7 @@
 use anchor_v2_testing::{Keypair, Signer};
 use intents_engine::MessageInstruction;
 use intents_message::MessageKey;
-use intents_spec::{AccountRole, Address as SpecAddress};
+use intents_spec::{AccountRole, Address as SpecAddress, Versioned};
 use intents_squads::{VaultTransaction, ALL_PERMISSIONS};
 use registry::RegistryError;
 use squads_builder_layout::squads_message;
@@ -59,8 +59,9 @@ pub(super) fn execute_directly(
 
 /// The outputs of the `multisig.storedIntent` read.
 pub(super) struct StoredRead {
+    /// The stored intent with its version accounts first.
     pub(super) intent: Vec<u8>,
-    /// The instruction data of the stored `execute`.
+    /// The instruction data of the stored `execute` with its version accounts first.
     pub(super) execute: Vec<u8>,
 }
 
@@ -125,14 +126,26 @@ fn stored(setup: &Setup, index: u64) -> Result<StoredRead, Failure> {
     stored_read(setup, index)?.ok_or_else(|| failure("the transaction stores no `execute`".to_owned()))
 }
 
-/// The intent that the stored transaction at `index` holds.
+/// The intent that the stored transaction at `index` holds, without its version accounts.
 pub(super) fn stored_intent(setup: &Setup, index: u64) -> Result<Vec<u8>, Failure> {
-    Ok(stored(setup, index)?.intent)
+    let stored = stored(setup, index)?;
+
+    Ok(versioned(&stored.intent)?.bytes.to_vec())
+}
+
+/// The `execute` that the transaction at `index` stores, with its version accounts first, as a
+/// vote's planner takes it.
+pub(super) fn stored_execute(setup: &Setup, index: u64) -> Result<Vec<u8>, Failure> {
+    Ok(stored(setup, index)?.execute)
 }
 
 /// The instruction data of the `execute` that the transaction at `index` stores.
-pub(super) fn stored_execute(setup: &Setup, index: u64) -> Result<Vec<u8>, Failure> {
-    Ok(stored(setup, index)?.execute)
+pub(super) fn stored_data(setup: &Setup, index: u64) -> Result<Vec<u8>, Failure> {
+    Ok(versioned(&stored_execute(setup, index)?)?.bytes.to_vec())
+}
+
+pub(super) fn versioned(value: &[u8]) -> Result<Versioned<'_>, Failure> {
+    Versioned::parse(value).map_err(|error| failure(format!("{error:?}")))
 }
 
 /// The registry and the Squads builder both number their errors from 6000, so a test names the
@@ -163,7 +176,12 @@ fn a_vote_says_that_the_registry_checks_a_proposed_transaction_when_it_runs() {
 
     let transfer = stated_transfer(&setup, Transfer::Static, SOL).unwrap();
     assert_eq!(stored_intent(&setup, NEXT_INDEX).unwrap(), transfer.intent);
-    assert_eq!(stored_execute(&setup, NEXT_INDEX).unwrap(), message.execute_data().unwrap());
+    assert_eq!(stored_data(&setup, NEXT_INDEX).unwrap(), message.execute_data().unwrap());
+    let stored = stored_read(&setup, NEXT_INDEX).unwrap().unwrap();
+    assert_eq!(versioned(&stored.intent).unwrap().versions, versioned(&stored.execute).unwrap().versions);
+    let implementation = *intents_spec::Implementation::parse(&transfer.implementation).unwrap().id();
+    let implementation = intents_engine::version_address(DocumentKind::Implementation, &implementation);
+    assert_eq!(Some(versioned(&stored.execute).unwrap().versions.implementation), implementation);
 
     let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
     assert!(vote.message.contains(&setup.transfer_block()), "{}", vote.message);

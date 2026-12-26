@@ -10,7 +10,7 @@
 use alloc::vec::Vec;
 
 use super::cursor::ByteCursor;
-use super::execute_args::{counted_slice, ExecuteArgsInPlace, StepView};
+use super::execute_args::{counted_slice, ExecuteArgsInPlace, StepView, EXECUTE_FIXED_ACCOUNTS};
 use crate::builder::AccountMetaV1;
 use crate::{SpecError, EXECUTE};
 
@@ -141,6 +141,15 @@ impl<'a> StoredExecute<'a> {
 
     pub fn expires_at(&self) -> u64 {
         self.expires_at
+    }
+
+    /// The indexes in the instruction's accounts of the step's interface version and implementation
+    /// version. A step's accounts start with the two indexes, then the two versions.
+    pub fn version_indexes(&self) -> Option<[usize; 2]> {
+        let [_, _, interface, implementation] = *self.step.accounts.first_chunk::<4>()?;
+        let index = |position: u8| EXECUTE_FIXED_ACCOUNTS.checked_add(usize::from(position));
+
+        Some([index(interface)?, index(implementation)?])
     }
 }
 

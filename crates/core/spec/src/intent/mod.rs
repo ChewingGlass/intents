@@ -1,13 +1,16 @@
-//! The intent: the interface and implementation versions, and one value for each input
-//! of the interface and of the implementation. [`IntentDoc`] is the spec of the stored form.
-//! A step of `execute` holds these bytes.
+//! The intent: one value for each input of the interface and of the implementation.
+//! [`IntentDoc`] is the spec of the stored form. A step of `execute` holds these bytes. The intent
+//! does not name its documents. A step passes their version accounts, and a version account sits
+//! at the address of its document's id.
 
+mod versioned;
 mod view;
 
 use crate::limits::INTENT_INPUTS;
-use crate::wire::{DocumentHeaderV1, DocumentIdV1, Reserved};
+use crate::wire::{DocumentHeaderV1, Reserved};
 use crate::{document, Table, Text};
 
+pub use versioned::{IntentVersions, Versioned};
 pub use view::Intent;
 
 /// An intent. This struct is the fixed part as it is stored. `layout.txt` beside it lists each
@@ -15,9 +18,6 @@ pub use view::Intent;
 #[document(kind = Intent)]
 pub struct IntentDoc {
     pub header: DocumentHeaderV1,
-    /// Exact versions. The service pins the ranges of the JSON intent at `prepare`.
-    pub interface: DocumentIdV1,
-    pub implementation: DocumentIdV1,
     /// No flag is defined, so `parse` refuses a nonzero byte.
     pub flags: Reserved<1>,
     /// One `Text` for each input of the interface and then of the implementation. Each range holds
@@ -30,7 +30,7 @@ pub struct IntentDoc {
 #[cfg(test)]
 mod tests {
     use super::IntentDoc;
-    use crate::wire::{describe, Builder, DocumentIdV1, Overflow, Reserved};
+    use crate::wire::{describe, Builder, Overflow, Reserved};
     use crate::Text;
 
     const SNAPSHOT: &str = include_str!("layout.txt");
@@ -46,13 +46,7 @@ mod tests {
 
     #[test]
     fn a_count_that_does_not_fit_fails_the_build() {
-        let builder = Builder::<IntentDoc> {
-            interface: DocumentIdV1::default(),
-            implementation: DocumentIdV1::default(),
-            flags: Reserved::ZERO,
-            intent_inputs: &[Text::default(); 256],
-            pool: &[],
-        };
+        let builder = Builder::<IntentDoc> { flags: Reserved::ZERO, intent_inputs: &[Text::default(); 256], pool: &[] };
 
         assert_eq!(builder.build(), Err(Overflow("the count of the intent inputs table")));
     }

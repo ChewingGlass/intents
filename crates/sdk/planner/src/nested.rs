@@ -1,6 +1,6 @@
 //! The nested calls of a step (`intents_spec::invocation::nested_call`): the stored `execute` that
 //! a multisig proposal makes, or each one that a vote approves. The planner reads their documents
-//! from the registry's version accounts. `execute` checks that they are approved
+//! from the registry's version accounts, which each call names beside its data ([`Versioned`]). `execute` checks that they are approved
 //! (`programs/core/registry/src/verify/nested.rs`).
 
 use intents_engine::{Chain, Payers, Recipe, StoredCall};
@@ -10,23 +10,44 @@ use intents_render::{
 };
 use intents_spec::builder::AccountMetaV1;
 use intents_spec::invocation::nested_call::{NestedCallView, StoredExecute};
-use intents_spec::{Address, Intent};
+use intents_spec::wire::DocumentKind;
+use intents_spec::{Address, Implementation, IntentVersions, Interface, Versioned};
 
-use crate::registry::{document_accounts, intent_versions, read_version};
+use crate::registry::{index_address, read_version};
 use crate::{AccountMeta, PlanError};
 
 #[derive(Clone, Debug)]
 pub(crate) struct NestedCall {
     /// The instruction data of the stored `execute`.
     pub(crate) data: Vec<u8>,
+    /// The version accounts that the stored step names.
+    pub(crate) versions: IntentVersions,
+    /// The indexes of the two documents. They are `None` until the chain holds the versions.
+    pub(crate) indexes: Option<[Address; 2]>,
     /// The accounts of the stored `execute`, which only a step that stores a new one states.
     pub(crate) accounts: Vec<AccountMeta>,
 }
 
 impl NestedCall {
     /// The call that a stored transaction already holds.
-    pub(crate) fn stored(data: &[u8]) -> Self {
-        Self { data: data.to_vec(), accounts: Vec::new() }
+    pub(crate) fn stored(call: Versioned<'_>) -> Self {
+        Self { data: call.bytes.to_vec(), versions: call.versions, indexes: None, accounts: Vec::new() }
+    }
+
+    pub(crate) fn call(&self) -> Versioned<'_> {
+        Versioned { versions: self.versions, bytes: &self.data }
+    }
+
+    /// Reads the indexes from the version documents, once the chain holds them.
+    pub(crate) fn read_indexes<C: Chain>(&mut self, chain: &C) -> Result<(), PlanError> {
+        let interface = Interface::parse_published(read_version(chain, &self.versions.interface)?)?;
+        let implementation = Implementation::parse_published(read_version(chain, &self.versions.implementation)?)?;
+        self.indexes = Some([
+            index_address(DocumentKind::Interface, interface.id())?,
+            index_address(DocumentKind::Implementation, implementation.id())?,
+        ]);
+
+        Ok(())
     }
 
     fn bytes(&self) -> Result<Vec<u8>, PlanError> {
@@ -39,10 +60,9 @@ impl NestedCall {
     /// The two indexes and the two versions of the stored step, which end the accounts of the
     /// outer step.
     pub(crate) fn documents(&self) -> Result<[Address; 4], PlanError> {
-        let stored = StoredExecute::parse(&self.data)?;
-        let intent = Intent::parse(stored.step().intent)?;
+        let [interface_index, implementation_index] = self.indexes.ok_or(PlanError::Unresolved)?;
 
-        document_accounts(intent.interface(), intent.implementation())
+        Ok([interface_index, implementation_index, self.versions.interface, self.versions.implementation])
     }
 }
 
@@ -83,13 +103,13 @@ pub(crate) struct RenderedNested {
 pub(crate) struct NestingStep<'n, 'a> {
     pub(crate) recipe: &'n Recipe<'a>,
     pub(crate) outputs: &'n [u8],
-    /// The instruction data of each stored `execute`, in the order of the intent outputs. An intent
+    /// Each stored `execute` with its version accounts, in the order of the intent outputs. An intent
     /// output with no call names a stored message of another form.
-    pub(crate) calls: &'n [&'n [u8]],
+    pub(crate) calls: &'n [Versioned<'n>],
 }
 
 enum NamedMessage<'n> {
-    Execute(&'n [u8]),
+    Execute(Versioned<'n>),
     Unchecked([u8; 32]),
 }
 
@@ -97,7 +117,7 @@ impl<'n> NestingStep<'n, '_> {
     /// `names` are the outer message's. [`Column::Display`] renders each nested intent's display.
     pub(crate) fn text<C: Chain>(&self, chain: &C, names: &[Name], column: Column) -> Result<NestedText, PlanError> {
         let texts = self.messages()?.into_iter().map(|message| match message {
-            NamedMessage::Execute(call) => stored_text(&StoredExecute::parse(call)?, chain, names, column),
+            NamedMessage::Execute(call) => stored_text(call, chain, names, column),
             NamedMessage::Unchecked(hash) => {
                 Ok(NestedText::Rendered(RenderedNested { text: Some(unchecked_text(&hash, column)), accounts: vec![] }))
             }
@@ -111,9 +131,12 @@ impl<'n> NestingStep<'n, '_> {
         let hashes = intent_outputs(self.recipe, self.outputs)?;
 
         if let Some(stated) = self.recipe.stated_intent()? {
+            let states = |call: &Versioned<'_>| -> Result<bool, PlanError> {
+                Ok(StoredExecute::parse(call.bytes)?.step().intent == stated.bytes && call.versions == stated.versions)
+            };
             let call = match self.calls {
                 [] => Err(PlanError::NoNestedCall),
-                [call] if StoredExecute::parse(call)?.step().intent == stated => Ok(*call),
+                [call] if states(call)? => Ok(*call),
                 _ => Err(PlanError::NestedCallDiffers),
             }?;
 
@@ -125,7 +148,7 @@ impl<'n> NestingStep<'n, '_> {
         let mut calls = self.calls.iter().copied().peekable();
         let messages = hashes
             .into_iter()
-            .map(|hash| match calls.next_if(|call| StoredCall::Execute(call).output() == hash) {
+            .map(|hash| match calls.next_if(|call| execute_output(call) == hash) {
                 Some(call) => NamedMessage::Execute(call),
                 None => NamedMessage::Unchecked(hash),
             })
@@ -173,24 +196,28 @@ fn unchecked_text(output: &[u8; 32], column: Column) -> String {
     }
 }
 
+/// The intent output of a vote on `call`.
+fn execute_output(call: &Versioned<'_>) -> [u8; 32] {
+    StoredCall::Execute { data: call.bytes, versions: &call.versions }.output()
+}
+
 fn stored_text<C: Chain>(
-    stored: &StoredExecute<'_>,
+    call: Versioned<'_>,
     chain: &C,
     names: &[Name],
     column: Column,
 ) -> Result<NestedText, PlanError> {
+    let stored = StoredExecute::parse(call.bytes)?;
     let step = stored.step();
-    let versions = intent_versions(&Intent::parse(step.intent)?)?;
-    let missing = absent(chain, versions);
+    let missing = absent(chain, [call.versions.interface, call.versions.implementation]);
 
     if !missing.is_empty() {
         return Ok(NestedText::Missing(missing));
     }
 
-    let [interface, implementation] = versions;
     let nested = NestedIntent {
-        interface: read_version(chain, &interface)?,
-        implementation: read_version(chain, &implementation)?,
+        interface: read_version(chain, &call.versions.interface)?,
+        implementation: read_version(chain, &call.versions.implementation)?,
         intent: step.intent,
         outputs: step.outputs,
     };

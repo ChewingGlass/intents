@@ -100,3 +100,12 @@ proptest! {
         prop_assert_eq!(NestedCallView::list(&longer), Err(SpecError::Truncated));
     }
 }
+
+#[test]
+fn the_version_indexes_follow_the_fixed_accounts() {
+    let named = ExecuteArgsView { steps: std::vec![StepView { accounts: &[4, 5, 6, 7, 8], ..step() }], ..args() };
+    let data = named.instruction_data().unwrap();
+
+    assert_eq!(StoredExecute::parse(&data).unwrap().version_indexes(), Some([9, 10]));
+    assert_eq!(StoredExecute::parse(&args().instruction_data().unwrap()).unwrap().version_indexes(), None);
+}

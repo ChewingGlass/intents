@@ -5,7 +5,7 @@ use crate::builder_pins::{self, PinAccounts};
 use crate::execute::ExecuteStep;
 use crate::execute::{scope_reads, BundleTerms, GuardInputs, ResultTopUp, PLACEHOLDER_RENT_CAP};
 use crate::labels::{book_names, planned_labels};
-use crate::nested::{NestedText, NestingStep, RenderedNested};
+use crate::nested::{NestedCall, NestedText, NestingStep, RenderedNested};
 use crate::plan::{message_part, signatures, signer_inputs, Built};
 use crate::remote::{self};
 use crate::version_age::check_principal;
@@ -13,6 +13,7 @@ use crate::SignerInput;
 use crate::{Account, FixedMessage, PlanError, Simulation, Transaction};
 use intents_engine::SignerKind;
 use intents_render::{Column, Name, Values};
+use intents_spec::Versioned;
 
 use super::result::snapshot_of;
 use super::{Checking, Earlier, SegmentForm, SegmentPlanner, SegmentStep, State, StepPart};
@@ -63,6 +64,8 @@ impl<'a> SegmentPlanner<'a> {
                 PinAccounts::Ready(program_data) => program_data,
             };
 
+        // Each nested text read the version documents, so the chain holds them now.
+        self.nested.iter_mut().try_for_each(|call| call.read_indexes(earlier.chain))?;
         let rendered = MessageNames { book, names, nested: message, nested_display: display.text };
 
         self.simulate_built(built, earlier, rendered, program_data)
@@ -75,7 +78,7 @@ impl<'a> SegmentPlanner<'a> {
         names: &[Name],
         column: Column,
     ) -> Result<NestedText, PlanError> {
-        let calls: Vec<&[u8]> = self.nested.iter().map(|nested| nested.data.as_slice()).collect();
+        let calls: Vec<Versioned<'_>> = self.nested.iter().map(NestedCall::call).collect();
 
         NestingStep { recipe: &self.recipe, outputs, calls: &calls }.text(chain, names, column)
     }

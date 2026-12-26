@@ -4,7 +4,8 @@
 //! approved, and renders their texts. The four document accounts of each intent follow the step's
 //! own accounts, in the order of the calls (`intents_spec::invocation::nested_call`).
 //!
-//! A nested intent cannot hold an intent of its own.
+//! A nested intent cannot hold an intent of its own. Its `execute` data does not name its documents.
+//! A vote binds them through the intent output, and a new stored message names them in its accounts.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -12,13 +13,15 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_engine::{Payers, Recipe, StoredCall};
 use intents_render::{intent_outputs, Name, Values};
+use intents_spec::builder::AccountMetaV1;
 use intents_spec::invocation::nested_call::{NestedCalls, StoredExecute, NESTED_DOCUMENT_ACCOUNTS};
-use intents_spec::{Address as SpecAddress, Runs};
+use intents_spec::{Address as SpecAddress, IntentVersions, Runs};
 
 use crate::error::RegistryError;
 use crate::instructions::StepCore;
 use crate::state::index::ReleaseCutoff;
 use crate::state::scope::ScopeAccount;
+use crate::state::spec_address;
 use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
@@ -44,7 +47,9 @@ impl<'a> StepAccounts<'a> {
         let (own, documents) = rest.split_at(own.ok_or(RegistryError::WrongNestedIntent)?);
         let documents = documents.as_chunks::<NESTED_DOCUMENT_ACCOUNTS>().0;
         let nested = calls.zip(documents).map(|(call, documents)| {
-            NestedCall::load(call.map_err(|_| RegistryError::WrongNestedIntent)?.data, documents)
+            let call = call.map_err(|_| RegistryError::WrongNestedIntent)?;
+
+            NestedCall::load(call.data, call.accounts, documents)
         });
 
         Ok(Self { own, nested: nested.collect::<Result<_>>()?, program_data })
@@ -65,6 +70,7 @@ pub struct NestedCall<'a> {
     data: &'a [u8],
     stored: StoredExecute<'a>,
     versions: StepVersions<'a>,
+    version_addresses: IntentVersions,
 }
 
 /// The payer of a nested intent, which is not known until the intent runs.
@@ -77,10 +83,33 @@ pub struct CheckedCall<'c> {
 }
 
 impl<'a> NestedCall<'a> {
-    fn load(data: &'a [u8], documents: &'a [AccountView; NESTED_DOCUMENT_ACCOUNTS]) -> Result<Self> {
+    /// A call that states `accounts` stores a new message, which must name the version accounts in
+    /// `documents`. A call with no accounts names a stored message, whose intent output binds them.
+    fn load(
+        data: &'a [u8],
+        accounts: &[AccountMetaV1],
+        documents: &'a [AccountView; NESTED_DOCUMENT_ACCOUNTS],
+    ) -> Result<Self> {
         let stored = StoredExecute::parse(data).map_err(|_| RegistryError::WrongNestedIntent)?;
+        let [_, _, interface, implementation] = documents;
+        let version_addresses = IntentVersions {
+            interface: spec_address(interface.address()),
+            implementation: spec_address(implementation.address()),
+        };
 
-        Ok(Self { data, stored, versions: StepVersions::load(documents.each_ref())? })
+        if !accounts.is_empty() {
+            let indexes = stored.version_indexes().ok_or(RegistryError::WrongNestedIntent)?;
+            let named = indexes.map(|index| accounts.get(index).map(|meta| meta.address));
+            let expected = [version_addresses.interface, version_addresses.implementation].map(Some);
+            require!(named == expected, RegistryError::NestedCallDiffers);
+        }
+
+        Ok(Self { data, stored, versions: StepVersions::load(documents.each_ref())?, version_addresses })
+    }
+
+    /// The intent output of a vote on this call.
+    fn output(&self) -> [u8; 32] {
+        StoredCall::Execute { data: self.data, versions: &self.version_addresses }.output()
     }
 
     /// Fails unless the documents are approved under `cutoff` and the intent is one that `execute`
@@ -134,14 +163,15 @@ pub fn check<'c>(
     match stated {
         Some(stated) => {
             let [call] = nested else { return Err(RegistryError::WrongNestedIntent.into()) };
-            require!(call.stored.step().intent == stated, RegistryError::NestedCallDiffers);
+            let same_intent = call.stored.step().intent == stated.bytes;
+            require!(same_intent && stated.versions == call.version_addresses, RegistryError::NestedCallDiffers);
         }
         None => require!(nested.is_empty() || !hashes.is_empty(), RegistryError::WrongNestedIntent),
     }
 
     let mut unmatched = hashes.iter();
     let mut names = |call: &NestedCall<'_>| {
-        let hash = StoredCall::Execute(call.data).output();
+        let hash = call.output();
 
         unmatched.any(|output| *output == hash)
     };

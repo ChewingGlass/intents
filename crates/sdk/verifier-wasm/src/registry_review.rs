@@ -4,10 +4,12 @@ use intents_planner::{
     json::{base58, from_base58, from_hex},
     passed_steps, Instruction, PassedStep, REGISTRY_PROGRAM,
 };
-use intents_spec::{Address, Implementation, Intent, Interface, EXECUTE};
+use intents_spec::{Address, Implementation, Intent, Interface, Versioned, EXECUTE};
 use serde_json::{json, Value};
 
-use crate::request_documents::{compile_requested, error, nested_request, Bound, RequestedIntent, VersionAddresses};
+use crate::request_documents::{
+    compile_requested, error, nested_request, Bound, PassedIntent, RequestedIntent, VersionAddresses,
+};
 use crate::review::{address, Review};
 use crate::verification::{verify_decoded, Decoded, Step};
 use crate::Input;
@@ -43,7 +45,8 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
         return Err("the transaction has another number of checked intents".to_owned());
     }
 
-    let passed: Vec<&[u8]> = steps.iter().map(|step| step.intent).collect();
+    let passed: Vec<PassedIntent<'_>> =
+        steps.iter().map(|step| PassedIntent { intent: step.intent, versions: step.versions }).collect();
     let requested = match compile_requested(input, &expected.iter().collect::<Vec<_>>(), &passed, payers)? {
         Bound::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
         Bound::Known(requested) => requested,
@@ -133,7 +136,7 @@ fn check_step(
         return Err("the transaction has another rent payer".to_owned());
     }
 
-    let documents = VersionAddresses::for_intent(&Intent::parse(step.intent).map_err(error)?)?.documents(input)?;
+    let documents = VersionAddresses::from(step.versions).documents(input)?;
     let interface = Interface::parse(documents.interface).map_err(error)?;
     let implementation = Implementation::parse(documents.implementation).map_err(error)?;
     let mut compared = whole.bytes.clone();
@@ -149,7 +152,7 @@ fn check_step(
 /// nested call of a proposal with its stated intent.
 fn check_stored_executes(input: &Input, step: &PassedStep<'_>, expected: &Value) -> Result<(), String> {
     let intent = Intent::parse(step.intent).map_err(error)?;
-    let documents = VersionAddresses::for_intent(&intent)?.documents(input)?;
+    let documents = VersionAddresses::from(step.versions).documents(input)?;
     let interface = Interface::parse(documents.interface).map_err(error)?;
 
     if nested_request(&interface, &intent, expected)?.is_some() {
@@ -161,7 +164,8 @@ fn check_stored_executes(input: &Input, step: &PassedStep<'_>, expected: &Value)
         .map(|data| data.as_str().and_then(from_hex).ok_or("the request's `storedExecutes` hold no hex data"))
         .collect::<Result<Vec<_>, _>>()?;
 
-    if requested != step.nested {
+    let passed: Vec<Vec<u8>> = step.nested.iter().map(Versioned::to_vec).collect();
+    if requested != passed {
         return Err("the transaction approves another stored `execute` than the request".to_owned());
     }
 

@@ -132,8 +132,8 @@ pub struct IntentDocuments<'a> {
     pub interface: &'a [u8],
     pub implementation: &'a [u8],
     pub intent: &'a [u8],
-    /// The instruction data of each stored `execute` that an intent output names, in order. Without
-    /// it, the message says that nothing checks the stored transaction.
+    /// Each stored `execute` that an intent output names, in order, as a [`intents_spec::Versioned`]
+    /// instruction data. Without it, the message says that nothing checks the stored transaction.
     pub nested: &'a [Vec<u8>],
     /// The inputs that read a landed output of an earlier intent of the request. `intent` states zero
     /// for each one.

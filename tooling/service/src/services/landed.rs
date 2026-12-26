@@ -12,11 +12,10 @@ use intents_client::json::from_base58;
 use intents_client::message::landed_writes;
 use intents_compiler::{mint_decimals, MintAccount};
 use intents_planner::{landed_json, landed_mints, landed_outputs, LandedIntent, LandedTransaction};
-use intents_spec::wire::DocumentKind;
-use intents_spec::{Address, Intent};
+use intents_spec::{Address, IntentVersions};
 
 use crate::error::ServiceError;
-use crate::registry::{Registry, VersionChoice};
+use crate::registry::intent_documents_at;
 use crate::Service;
 
 /// The outputs and slot of a matching landed transaction.
@@ -133,9 +132,10 @@ fn written(answer: &Value) -> Result<Vec<Address>, ServiceError> {
     Ok(written_statics(answer)?.into_iter().chain(loaded).collect())
 }
 
-/// An intent of a plan's JSON: its document and its outputs.
+/// An intent of a plan's JSON: its document, its version accounts and its outputs.
 struct PlannedIntent {
     intent: Vec<u8>,
+    versions: IntentVersions,
     outputs: Vec<u8>,
 }
 
@@ -148,35 +148,32 @@ fn planned_intents(plan: &Value) -> Result<Vec<PlannedIntent>, ServiceError> {
     };
     let entries = plan.get("intents").and_then(Value::as_array).ok_or_else(|| refused("an intent"))?;
 
+    let address = |entry: &Value, key: &str| -> Result<Address, ServiceError> {
+        let text = entry.pointer(&format!("/versions/{key}")).and_then(Value::as_str);
+
+        text.and_then(from_base58).ok_or_else(|| refused(&format!("`versions.{key}` in base58")))
+    };
+
     entries
         .iter()
-        .map(|entry| Ok(PlannedIntent { intent: base64(entry, "intent")?, outputs: base64(entry, "outputs")? }))
+        .map(|entry| {
+            Ok(PlannedIntent {
+                intent: base64(entry, "intent")?,
+                versions: IntentVersions {
+                    interface: address(entry, "interface")?,
+                    implementation: address(entry, "implementation")?,
+                },
+                outputs: base64(entry, "outputs")?,
+            })
+        })
         .collect()
 }
 
-/// The interface and the implementation at the exact versions that each intent names, in one read.
+/// The interface and the implementation of each intent, at the version accounts of its plan.
 async fn documents(chain: &CachedRpc, planned: &[PlannedIntent]) -> Result<Vec<[Vec<u8>; 2]>, ServiceError> {
-    let choices = planned
-        .iter()
-        .map(|planned| {
-            let intent = Intent::parse(&planned.intent).map_err(ServiceError::bad_document)?;
-            let choice = |kind, id: &intents_spec::wire::DocumentIdV1| VersionChoice {
-                kind,
-                organization: id.publisher,
-                name_hash: id.name_hash,
-                version: id.version,
-            };
+    let versions: Vec<IntentVersions> = planned.iter().map(|planned| planned.versions).collect();
 
-            Ok([
-                choice(DocumentKind::Interface, intent.interface()),
-                choice(DocumentKind::Implementation, intent.implementation()),
-            ])
-        })
-        .collect::<Result<Vec<_>, ServiceError>>()?;
-    let flat: Vec<VersionChoice> = choices.into_iter().flatten().collect();
-    let documents = Registry { chain }.documents(&flat).await?;
-
-    Ok(documents.as_chunks::<2>().0.to_vec())
+    intent_documents_at(chain, &versions).await
 }
 
 /// The decimals of each mint, or `None` for an account that is not a mint.

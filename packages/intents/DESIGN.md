@@ -450,7 +450,7 @@ content a plan.
   "steps": [{
     "signs": "transaction",
     "message": "chewing.glass/token2022.transfer@1.0.0\n\ntransfer 100 2b1kV6… from 7xKX… to 9aBc…\n\nRent: up to 0.00203928 SOL from KoRa…\n\nFee: 0.000015 SOL from KoRa…\nNetwork: Mainnet",
-    "intents": [{ "display": "Send 100 PYUSD to 9aBc…", "digests": { "…": "…" }, "builder": { "program": "2gMF…" }, "verify": 0, "span": { "start": 0, "end": 1 } }],
+    "intents": [{ "display": "Send 100 PYUSD to 9aBc…", "versions": { "interface": "…", "implementation": "…" }, "digests": { "…": "…" }, "builder": { "program": "2gMF…" }, "verify": 0, "span": { "start": 0, "end": 1 } }],
     "signers": [{ "address": "KoRa…", "role": "payer:fee" }, { "address": "7xKX…", "role": "input:from" }],
     "priorityFeeLamports": "5000",
     "instructions": [{ "programAddress": "…", "accounts": [{ "address": "…", "role": 1 }], "data": "…" }],
@@ -1440,14 +1440,18 @@ and the bytes are of the transaction that `e2e/run.mjs` lands on a local fork of
 | Orca swap of USDC to SOL, then a Jito stake of the SOL received | 233,534 | 2,346 |
 | Kamino vault withdrawal, then a deposit of the USDC paid | 528,202 | 2,353 |
 
-**Multisig members.** A proposal states the transaction as an `intent` input, whose value is the
-inner intent's document. The planner writes the `registry.execute` that runs this intent with the
+**Multisig members.** A proposal states the transaction as an `intent` input. Its value is the
+address of the inner intent's interface version, the address of its implementation version, then
+the inner intent's document (`intents_spec::Versioned`). An intent does not name its documents, and a
+version account sits at the address of its document's id, so the two addresses name the versions. The planner writes the `registry.execute` that runs this intent with the
 multisig's vault as both payers. The step of the proposal carries that call as its nested call
 (`intents_spec::invocation::nested_call`), and the builder reads it as `{builder.nestedCall}`. The
 multisig's builder stores it as the one instruction of the vault transaction (4.7.1).
 
 The registry checks the nested call, not what the builder stores. The call's step must hold the
-stated intent of the input, whose documents are approved, not paused and in the scope. The registry
+stated intent of the input, and its document accounts must be the stated versions. The documents are
+approved, not paused and in the scope. A nested call that states the accounts of a new message must
+name those version accounts at its step's version positions (`NestedCallDiffers`). The registry
 does not know how a multisig stores a message, so it trusts the builder to store the nested call and
 nothing else. A pin on the approved builder keeps the reviewed build (5).
 
@@ -1468,8 +1472,13 @@ propose tx 2 of <multisig> as <bunker system wallet>
 An approval names a stored transaction. Its `intent` output holds one hash of what the transaction
 stores (`intents_engine::StoredCall`):
 
-- a stored `execute`: `SHA-256(1 ‖ the data of the execute)`;
+- a stored `execute`: `SHA-256(2 ‖ the data of the execute ‖ interface version ‖ implementation
+  version)`. The data does not name the step's documents, so the addresses of the two version
+  accounts that the stored step names follow it. The builder reads them from the stored message, and
+  the registry from the document accounts that it renders the nested call with;
 - a message of another form: `SHA-256(0 ‖ the message)`.
+
+Tag 1 was an `execute` whose intent named its documents. No value uses it again.
 
 The step of the vote carries the stored `execute` as its nested call. The registry accepts it only
 when it hashes to the output, and renders its intent where the message names the output. So the text
@@ -1578,7 +1587,9 @@ bounds of a stored `execute`. The text prints each in an optional segment. The b
 and an execution of a stored `execute` after its expiry.
 
 `multisig.approve` and `multisig.execute` name the `execute` output of the `multisig.storedIntent` read (4.21), which
-`squads.v4.storedIntent` serves, so the service fills the nested call. The read refuses an unchecked
+`squads.v4.storedIntent` serves, so the service fills the nested call. The read's `execute` and each
+of `multisig.batch.part`'s `executes` hold the addresses of the stored step's two version accounts,
+then the instruction data. Its `intent` holds the same addresses, then the stored intent. The read refuses an unchecked
 transaction with the code `unchecked`.
 
 **Execution.** `multisig.execute` is a direct op whose builder is pinned. The builder returns the same
@@ -2362,8 +2373,10 @@ pub struct ImplementationDocV1 {
 #[repr(C)] pub struct ShieldedV1 { pub protocol: u8, pub deposits: u8, pub withdrawals: u8, pub circuit: DocumentRefV1 }
 ```
 
-`IntentDocV1` holds both ids at exact versions, the option flags, and each input in borsh: the
-interface's inputs, then the implementation's. Every part of a recipe is a plain field of the fixed
+`IntentDocV1` holds the option flags and each input in borsh: the interface's inputs, then the
+implementation's. It names no document. A step passes the interface version and the implementation
+version as accounts, and a reader takes the ids from those documents. The header stays, because its
+spec version gates which reader reads the intent, and a guard's step digest relies on its length. Every part of a recipe is a plain field of the fixed
 part. A table that the recipe does not use is empty, and the shielded part is zero unless the
 recipe is shielded, so a document has one encoding. `const` assertions pin the size of each fixed
 part, 167 bytes for an interface and 359 for an implementation, and its offsets.
@@ -3460,7 +3473,9 @@ finds the read by the kind of its input.
 
 **Output intent sources.** An `intent` output names where its stored `execute` comes from: a `bytes`
 output of a read. An `intent[]` output takes a `bytes[]` output, with one `execute` for each position
-and empty bytes for a stored message of another form. The implementation binds the read as it binds
+and empty bytes for a stored message of another form. Each `execute` is the addresses of its step's
+two version accounts, then its instruction data (`intents_spec::Versioned`), and so is each entry of
+a request's `storedExecutes`. The implementation binds the read as it binds
 any read. The service runs the read for an intent that holds no `storedExecutes`. The registry
 compares each call with the output, so a wrong read fails the plan. The service takes it only from a
 read of an approved implementation.

@@ -6,7 +6,7 @@ use anchor_v2_testing::Signer;
 use core::num::NonZeroU64;
 use intents_engine::version_address;
 use intents_planner::Plan;
-use intents_spec::Intent;
+use intents_spec::Implementation;
 use intents_squads::{EXECUTE, INITIATE, VOTE};
 use registry::RegistryError;
 
@@ -97,7 +97,7 @@ fn a_version_account_that_the_registry_does_not_own_never_passes() {
     let planned = exact(definitions::SYSTEM_TRANSFER);
     let mut member = scoped(VOTE, &[in_scope.as_str(), planned.as_str()]).unwrap();
     let builder = stated_transfer(&member.squads, Transfer::Builder, SOL).unwrap();
-    let builder_id = *Intent::parse(&builder.intent).unwrap().implementation();
+    let builder_id = *Implementation::parse(&builder.implementation).unwrap().id();
     let builder_version = version_address(DocumentKind::Implementation, &builder_id).unwrap();
     let real = spec_address(&member.wallet.setup().published.accounts.implementation_version);
 

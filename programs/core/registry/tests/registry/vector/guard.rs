@@ -1,6 +1,6 @@
 use bytemuck::Zeroable;
 use intents_spec::wire::{PodU32, PodU64};
-use intents_spec::Intent;
+use intents_spec::Interface;
 use registry::ScopeUpdate;
 use scope_guard::state::{config_address, counter_address, ConfigV1, MintRule, TimingRule, VERSION};
 use scope_guard::MintMode;
@@ -120,23 +120,30 @@ impl Guarded {
         self.setup.svm.set_sysvar(&clock);
     }
 
+    /// The interface of a SOL send, which a timing rule names.
+    fn send_interface(&self) -> Result<Vec<u8>, Failure> {
+        let system = self.setup.wallet.system_address();
+        let text = self.setup.intent("system.token.transfer", system, Address::default(), SOL);
+
+        Ok(self.setup.published.compile(&text, &self.setup.payer.pubkey())?.interface)
+    }
+
     /// The digest of a 1 SOL send, which the guard's timing rules name.
-    fn send_digest(&self) -> Result<(Vec<u8>, Address), Failure> {
+    fn send_digest(&self) -> Result<Address, Failure> {
         let system = self.setup.wallet.system_address();
         let plan = self.setup.plan("system.token.transfer", system, Address::default(), SOL)?;
         let planned = plan.intents.first().ok_or_else(|| failure("missing intent".into()))?;
-        let digest = Address::new_from_array(solana_sha256_hasher::hash(&planned.intent).to_bytes());
 
-        Ok((planned.intent.clone(), digest))
+        Ok(Address::new_from_array(solana_sha256_hasher::hash(&planned.intent).to_bytes()))
     }
 }
 
-/// The timing rule of the interface of `intent`.
-fn timing(intent: &[u8], delay: u32, cooldown: u32) -> Result<TimingRule, Failure> {
-    let intent = Intent::parse(intent).map_err(|error| failure(format!("{error:?}")))?;
+/// The timing rule of `interface`, a document.
+fn timing(interface: &[u8], delay: u32, cooldown: u32) -> Result<TimingRule, Failure> {
+    let interface = Interface::parse(interface).map_err(|error| failure(format!("{error:?}")))?;
 
     Ok(TimingRule {
-        interface: scope_guard::interface_key(intent.interface()),
+        interface: scope_guard::interface_key(interface.id()),
         delay: PodU32::new(delay),
         cooldown: PodU32::new(cooldown),
     })
@@ -228,8 +235,8 @@ fn a_bundle_that_writes_an_account_of_an_unknown_kind_passes_uncounted() {
 #[test]
 fn an_interface_cannot_run_again_inside_its_cooldown() {
     let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
-    let (intent, _) = guarded.send_digest().unwrap();
-    guarded.set_rules(&[cap(Address::default(), 3 * SOL)], &[timing(&intent, 0, 12).unwrap()]).unwrap();
+    let interface = guarded.send_interface().unwrap();
+    guarded.set_rules(&[cap(Address::default(), 3 * SOL)], &[timing(&interface, 0, 12).unwrap()]).unwrap();
     guarded.send_sol(SOL, None).unwrap();
 
     let error = guarded.send_sol(SOL, None).unwrap_err();
@@ -261,8 +268,9 @@ fn a_guarded_usdc_send_lands() {
 #[test]
 fn the_delay_uses_a_scheduled_intent_digest_once() {
     let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
-    let (intent, digest) = guarded.send_digest().unwrap();
-    guarded.set_rules(&[cap(Address::default(), 3 * SOL)], &[timing(&intent, 10, 0).unwrap()]).unwrap();
+    let digest = guarded.send_digest().unwrap();
+    let interface = guarded.send_interface().unwrap();
+    guarded.set_rules(&[cap(Address::default(), 3 * SOL)], &[timing(&interface, 10, 0).unwrap()]).unwrap();
     let missing = guarded.send_sol(SOL, None).unwrap_err();
     assert!(missing.is(scope_guard::GuardError::Delay), "{missing}");
 

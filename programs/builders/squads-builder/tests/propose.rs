@@ -18,6 +18,8 @@ const BUILD_PROPOSE: [u8; 8] = [0x42, 0xaa, 0x06, 0xaf, 0xee, 0x3e, 0x1b, 0xed];
 const TRANSACTION_INDEX: u64 = 1;
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 const NO_EXPIRY: u64 = u64::MAX;
+/// The one remaining account of the stored `execute`, which its step names as each of its four documents.
+const DOCUMENT: Address = Address([7; 32]);
 
 /// `bumps` holds only the signing count, and the call passes no signing account.
 const NO_BUMPS: [u8; 5] = [1, 0, 0, 0, 0];
@@ -28,7 +30,7 @@ fn step<'a>() -> StepView<'a> {
         outputs: &[],
         builder_stated: &[],
         rent_cap: 0,
-        accounts: &[],
+        accounts: &[0, 0, 0, 0],
         chain_len: AccountCount::default(),
         supplied: &[],
         nested_calls: &[],
@@ -49,11 +51,11 @@ fn args(step: StepView<'_>, expires_at: u64) -> ExecuteArgsView<'_> {
     }
 }
 
-/// The vault as both payers of `execute`, the System program, then `more`.
+/// The vault as both payers of `execute`, the System program, the document, then `more`.
 fn accounts(vault: &Address, more: &[(Address, AccountRole)]) -> Vec<AccountMetaV1> {
     let vault = (*vault, AccountRole::WritableSigner);
 
-    [vault, vault, (SYSTEM_PROGRAM, AccountRole::Readonly)]
+    [vault, vault, (SYSTEM_PROGRAM, AccountRole::Readonly), (DOCUMENT, AccountRole::Readonly)]
         .iter()
         .chain(more)
         .map(|(address, role)| AccountMetaV1 { address: *address, role: (*role).into() })
@@ -89,11 +91,12 @@ fn stores_the_nested_call_as_the_one_instruction() {
     let built = propose(&mut squad, &data, &accounts(&vault, &[])).unwrap();
     let data_len = u16::try_from(data.len()).unwrap().to_le_bytes();
     let message = [
-        &[1, 1, 0, 3][..],
+        &[1, 1, 0, 4][..],
         &vault.0,
         &SYSTEM_PROGRAM.0,
+        &DOCUMENT.0,
         &REGISTRY_PROGRAM.0,
-        &[1, 2, 3, 0, 0, 1],
+        &[1, 3, 4, 0, 0, 1, 2],
         &data_len,
         &data,
         &[0],

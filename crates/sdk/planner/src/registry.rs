@@ -2,7 +2,7 @@
 
 use intents_engine::{AccountData, Chain, Recipe};
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
-use intents_spec::{Address, Intent};
+use intents_spec::Address;
 
 use crate::PlanError;
 
@@ -36,14 +36,6 @@ pub(crate) fn document_accounts(
         index_address(DocumentKind::Implementation, implementation)?,
         version_address(DocumentKind::Interface, interface)?,
         version_address(DocumentKind::Implementation, implementation)?,
-    ])
-}
-
-/// The version accounts of the interface and the implementation that an intent names.
-pub(crate) fn intent_versions(intent: &Intent<'_>) -> Result<[Address; 2], PlanError> {
-    Ok([
-        version_address(DocumentKind::Interface, intent.interface())?,
-        version_address(DocumentKind::Implementation, intent.implementation())?,
     ])
 }
 

@@ -7,7 +7,7 @@ use intents_registry_client::{
 use intents_spec::{
     invocation::execute_args::ChainedInputV1,
     wire::{DocumentIdV1, DocumentKind},
-    Address, BaseType, Intent, Interface, REGISTRY_PROGRAM,
+    Address, BaseType, Implementation, Intent, IntentVersions, Interface, Versioned, REGISTRY_PROGRAM,
 };
 use serde_json::{json, Value};
 
@@ -21,13 +21,20 @@ pub(crate) struct VersionAddresses {
     pub(crate) implementation: Address,
 }
 
+impl From<IntentVersions> for VersionAddresses {
+    fn from(versions: IntentVersions) -> Self {
+        Self { interface: versions.interface, implementation: versions.implementation }
+    }
+}
+
 impl VersionAddresses {
-    pub(crate) fn for_intent(intent: &Intent<'_>) -> Result<Self, String> {
+    /// The version accounts of the documents that a compiled intent uses.
+    pub(crate) fn of_documents(interface: &DocumentIdV1, implementation: &DocumentIdV1) -> Result<Self, String> {
         let version = |kind, id| intents_engine::version_address(kind, id).ok_or("the version address is invalid");
 
         Ok(Self {
-            interface: version(DocumentKind::Interface, intent.interface())?,
-            implementation: version(DocumentKind::Implementation, intent.implementation())?,
+            interface: version(DocumentKind::Interface, interface)?,
+            implementation: version(DocumentKind::Implementation, implementation)?,
         })
     }
 
@@ -58,17 +65,15 @@ pub(crate) struct Documents<'a> {
 }
 
 impl Documents<'_> {
-    pub(crate) fn bind_request(
-        &self,
-        catalog: Catalog,
-        intent: &Intent<'_>,
-        request: &Value,
-    ) -> Result<Catalog, String> {
-        let interface = bind(intent.interface(), text(request, "interface")?)?;
-        let implementation = bind(intent.implementation(), text(request, "implementation")?)?;
+    /// The documents must be the ones that `request` names.
+    pub(crate) fn bind_request(&self, catalog: Catalog, request: &Value) -> Result<Catalog, String> {
+        let interface_id = *Interface::parse(self.interface).map_err(error)?.id();
+        let implementation_id = *Implementation::parse(self.implementation).map_err(error)?.id();
+        let interface = bind(&interface_id, text(request, "interface")?)?;
+        let implementation = bind(&implementation_id, text(request, "implementation")?)?;
         let mut catalog = catalog
-            .with_publisher(&interface, intent.interface().publisher)
-            .with_publisher(&implementation, intent.implementation().publisher);
+            .with_publisher(&interface, interface_id.publisher)
+            .with_publisher(&implementation, implementation_id.publisher);
         catalog.insert_interface(&interface, self.interface.to_vec()).map_err(error)?;
         catalog.insert_implementation(&implementation, self.implementation.to_vec()).map_err(error)?;
 
@@ -88,7 +93,6 @@ fn bind(id: &DocumentIdV1, reference: &str) -> Result<String, String> {
 
 pub(crate) struct NestedRequest<'a> {
     pub(crate) expected: &'a Value,
-    pub(crate) intent: Intent<'a>,
     pub(crate) versions: VersionAddresses,
 }
 
@@ -107,15 +111,15 @@ pub(crate) fn nested_request<'a>(
     let expected =
         expected.get("inputs").and_then(|inputs| inputs.get(name)).ok_or("the request has no stated intent")?;
     let bytes = intent.input(intents_spec::Index::<intents_spec::wire::Inputs>::new(index).into()).map_err(error)?;
-    let (length, document) = bytes.split_first_chunk::<4>().ok_or("the stated intent has no length")?;
-    if usize::try_from(u32::from_le_bytes(*length)).ok() != Some(document.len()) {
+    let (length, value) = bytes.split_first_chunk::<4>().ok_or("the stated intent has no length")?;
+    if usize::try_from(u32::from_le_bytes(*length)).ok() != Some(value.len()) {
         return Err("the stated intent length is invalid".to_owned());
     }
 
-    let intent = Intent::parse(document).map_err(error)?;
-    let versions = VersionAddresses::for_intent(&intent)?;
+    let stated = Versioned::parse(value).map_err(error)?;
+    Intent::parse(stated.bytes).map_err(error)?;
 
-    Ok(Some(NestedRequest { expected, intent, versions }))
+    Ok(Some(NestedRequest { expected, versions: stated.versions.into() }))
 }
 
 /// What the transaction and the documents answer to a request.
@@ -128,13 +132,13 @@ pub(crate) enum Bound<T> {
 /// An intent of the request in binary form, with every private input.
 pub(crate) struct RequestedIntent {
     pub(crate) bytes: Vec<u8>,
+    pub(crate) versions: VersionAddresses,
     pub(crate) chained: Vec<ChainedInputV1>,
 }
 
 impl RequestedIntent {
     pub(crate) fn signer_inputs(&self, input: &Input, payers: Payers<'_>) -> Result<Vec<PresentSigner>, String> {
-        let versions = VersionAddresses::for_intent(&Intent::parse(&self.bytes).map_err(error)?)?;
-        let documents = versions.documents(input)?;
+        let documents = self.versions.documents(input)?;
         let unmeasured = unmeasured_inputs(&self.chained).map_err(error)?;
         let recipe =
             Recipe::parse_unmeasured(documents.interface, documents.implementation, &self.bytes, payers, unmeasured)
@@ -145,12 +149,12 @@ impl RequestedIntent {
     }
 }
 
-/// Compiles the requested `intents` against the versions that the intents of the transaction,
-/// `passed`, name. They compile as one plan, because an intent can read an output of an earlier one.
+/// Compiles the requested `intents` against the versions that the steps of the transaction name,
+/// `passed`. They compile as one plan, because an intent can read an output of an earlier one.
 pub(crate) fn compile_requested(
     input: &Input,
     intents: &[&Value],
-    passed: &[&[u8]],
+    passed: &[PassedIntent<'_>],
     payers: Payers<'_>,
 ) -> Result<Bound<Vec<RequestedIntent>>, String> {
     let mut catalog = Catalog::default();
@@ -171,19 +175,32 @@ pub(crate) fn compile_requested(
     let source = plan.to_string();
     let compiled = catalog.compile_plan(&source).map_err(|report| report.render("the requested command", &source))?;
 
-    Ok(Bound::Known(
-        compiled
-            .intents
-            .into_iter()
-            .map(|intent| RequestedIntent { bytes: intent.bytes, chained: intent.chained })
-            .collect(),
-    ))
+    let requested = compiled.intents.into_iter().map(|intent| {
+        let versions =
+            VersionAddresses::of_documents(&intent.interface.document_id, &intent.implementation.document_id)?;
+
+        Ok(RequestedIntent { bytes: intent.bytes, versions, chained: intent.chained })
+    });
+
+    Ok(Bound::Known(requested.collect::<Result<_, String>>()?))
 }
 
-/// Adds the documents that `passed` and its stated intent name, when they are the requested ones.
-fn bind_intent(input: &Input, catalog: Catalog, requested: &Value, passed: &[u8]) -> Result<Bound<Catalog>, String> {
-    let intent = Intent::parse(passed).map_err(error)?;
-    let versions = VersionAddresses::for_intent(&intent)?;
+/// The intent of a step of the transaction and the version accounts that the step passes.
+#[derive(Clone, Copy)]
+pub(crate) struct PassedIntent<'a> {
+    pub(crate) intent: &'a [u8],
+    pub(crate) versions: IntentVersions,
+}
+
+/// Adds the documents that `passed` and its stated intent use, when they are the requested ones.
+fn bind_intent(
+    input: &Input,
+    catalog: Catalog,
+    requested: &Value,
+    passed: &PassedIntent<'_>,
+) -> Result<Bound<Catalog>, String> {
+    let intent = Intent::parse(passed.intent).map_err(error)?;
+    let versions = VersionAddresses::from(passed.versions);
     let missing = input.missing(versions.all());
     if !missing.is_empty() {
         return Ok(Bound::Fetch(missing));
@@ -191,14 +208,14 @@ fn bind_intent(input: &Input, catalog: Catalog, requested: &Value, passed: &[u8]
 
     let documents = versions.documents(input)?;
     let interface = Interface::parse(documents.interface).map_err(error)?;
-    let catalog = documents.bind_request(catalog, &intent, requested)?;
+    let catalog = documents.bind_request(catalog, requested)?;
     let Some(nested) = nested_request(&interface, &intent, requested)? else { return Ok(Bound::Known(catalog)) };
     let missing = input.missing(nested.versions.all());
     if !missing.is_empty() {
         return Ok(Bound::Fetch(missing));
     }
 
-    nested.versions.documents(input)?.bind_request(catalog, &nested.intent, nested.expected).map(Bound::Known)
+    nested.versions.documents(input)?.bind_request(catalog, nested.expected).map(Bound::Known)
 }
 
 /// The intent alone. `storedExecutes` is a field of the review, which `compile_plan` does not know.

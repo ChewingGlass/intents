@@ -1,9 +1,9 @@
 use intents_engine::{blank_private_inputs, Chain};
 use intents_spec::builder::{IndexedInstructions, PassedAccountIndex};
 use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
-use intents_spec::invocation::nested_call::NestedCallView;
+use intents_spec::invocation::nested_call::{NestedCallView, NESTED_DOCUMENT_ACCOUNTS};
 use intents_spec::wire::DocumentKind;
-use intents_spec::{Address, Implementation, Intent, Interface, SpecError, EXECUTE};
+use intents_spec::{Address, Implementation, IntentVersions, Interface, SpecError, Versioned, EXECUTE};
 
 use crate::registry::{version_address, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 use crate::{AccountMeta, Instruction, PlanError, Transaction};
@@ -73,23 +73,35 @@ pub(super) fn decode_step<'t>(
     let bad = || VerifyError::BadExecute(position);
 
     let own = step.accounts.iter().map(|at| remaining.get(usize::from(*at)).copied().ok_or_else(bad));
+    let own: Vec<AccountMeta> = own.collect::<Result<_, _>>()?;
 
     Ok(DecodedVerify {
         position,
-        accounts: [Ok(payers.fee), Ok(payers.rent)].into_iter().chain(own).collect::<Result<_, _>>()?,
+        nested: nested_calls(&step, &own).ok_or_else(bad)?,
+        accounts: [payers.fee, payers.rent].into_iter().chain(own).collect(),
         intent: step.intent,
         outputs: step.outputs,
         rent_cap: step.rent_cap,
         expires_at,
-        nested: nested_data(step.nested_calls).map_err(|_| bad())?,
         supplied: step.supplied,
         chained: Vec::new(),
         recipe_accounts: RecipeAccounts::Derived,
     })
 }
 
-fn nested_data(nested_calls: &[u8]) -> Result<Vec<&[u8]>, SpecError> {
-    Ok(NestedCallView::list(nested_calls)?.into_iter().map(|nested| nested.data).collect())
+/// Each nested call of `step` with the version accounts among the four document accounts that it
+/// adds to `own`, the step's accounts. They sit before the builder's program data.
+fn nested_calls<'t>(step: &StepView<'t>, own: &[AccountMeta]) -> Option<Vec<Versioned<'t>>> {
+    let calls = NestedCallView::list(step.nested_calls).ok()?;
+    let end = own.len().checked_sub(step.builder_program_data.count())?;
+    let start = end.checked_sub(calls.len().checked_mul(NESTED_DOCUMENT_ACCOUNTS)?)?;
+    let (documents, _) = own.get(start..end)?.as_chunks::<NESTED_DOCUMENT_ACCOUNTS>();
+    let versioned = |(call, [_, _, interface, implementation]): (NestedCallView<'t>, &[AccountMeta; 4])| Versioned {
+        versions: IntentVersions { interface: interface.address, implementation: implementation.address },
+        bytes: call.data,
+    };
+
+    Some(calls.into_iter().zip(documents).map(versioned).collect())
 }
 
 /// `IndexedInstructions` over `accounts`, as instructions.
@@ -125,8 +137,6 @@ pub(super) fn full_intent<C: Chain>(
     chain: &C,
     known: &[&[u8]],
 ) -> Result<Option<Vec<u8>>, VerifyError> {
-    let bad = || VerifyError::BadExecute(verify.position);
-    let intent = Intent::parse(verify.intent).map_err(|_| bad())?;
     let interface_version = account(verify, INTERFACE_VERSION)?;
     let implementation_version = account(verify, IMPLEMENTATION_VERSION)?;
 
@@ -136,9 +146,8 @@ pub(super) fn full_intent<C: Chain>(
         return Ok(None);
     };
 
-    let interface = document(&interface_version, &interface, DocumentKind::Interface, intent.interface())?;
-    let implementation =
-        document(&implementation_version, &implementation, DocumentKind::Implementation, intent.implementation())?;
+    let interface = document(&interface_version, &interface, DocumentKind::Interface)?;
+    let implementation = document(&implementation_version, &implementation, DocumentKind::Implementation)?;
     let interface = Interface::parse(interface).map_err(PlanError::from)?;
     let implementation = Implementation::parse(implementation).map_err(PlanError::from)?;
 
@@ -160,20 +169,38 @@ pub(super) fn full_intent<C: Chain>(
         .ok_or(VerifyError::PrivateIntentUnknown(verify.position))
 }
 
-/// The document in a version account that the registry owns at the address of `id`.
+/// The document of `kind` in a version account that the registry owns at the address of the
+/// document's id.
 pub(super) fn document<'c>(
     address: &Address,
     account: &intents_engine::AccountData<'c>,
     kind: DocumentKind,
-    id: &intents_spec::wire::DocumentIdV1,
 ) -> Result<&'c [u8], VerifyError> {
-    if *account.owner != REGISTRY_PROGRAM || version_address(kind, id)? != *address {
-        return Err(VerifyError::NotAVersion(*address));
-    }
+    let not_a_version = || VerifyError::NotAVersion(*address);
+    let document = account.data.get(VERSION_HEADER_LEN..).filter(|_| *account.owner == REGISTRY_PROGRAM);
+    let document = document.ok_or_else(not_a_version)?;
+    let id = match kind {
+        DocumentKind::Interface => Interface::parse_published(document).map(|interface| *interface.id()),
+        DocumentKind::Implementation => {
+            Implementation::parse_published(document).map(|implementation| *implementation.id())
+        }
+        DocumentKind::Intent | DocumentKind::Circuit => Err(SpecError::WrongKind),
+    };
 
-    account.data.get(VERSION_HEADER_LEN..).ok_or(VerifyError::NotAVersion(*address))
+    match version_address(kind, &id.map_err(|_| not_a_version())?)? == *address {
+        true => Ok(document),
+        false => Err(not_a_version()),
+    }
 }
 
 pub(super) fn account(verify: &DecodedVerify<'_>, index: usize) -> Result<Address, VerifyError> {
     verify.accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadExecute(verify.position))
+}
+
+/// The version accounts of the step's interface and implementation.
+pub(super) fn versions(verify: &DecodedVerify<'_>) -> Result<IntentVersions, VerifyError> {
+    Ok(IntentVersions {
+        interface: account(verify, INTERFACE_VERSION)?,
+        implementation: account(verify, IMPLEMENTATION_VERSION)?,
+    })
 }

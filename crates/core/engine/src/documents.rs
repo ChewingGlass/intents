@@ -71,10 +71,6 @@ impl<'a> Documents<'a> {
     ) -> Result<BoundDocuments<'a>, EngineError> {
         let documents = Self { interface, implementation, intent, payers };
 
-        if intent.interface() != interface.id() || intent.implementation() != implementation.id() {
-            return Err(EngineError::WrongDocument);
-        }
-
         documents.check_implements()?;
         documents.check_read()?;
         documents.check_inputs()?;
@@ -383,7 +379,7 @@ fn reads_unknown(applies: Applies, unknown: IndexSet<Inputs>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use intents_spec::{Address, Implementation, Intent, Interface};
+    use intents_spec::{Address, Intent};
 
     use super::*;
     use crate::test_support::*;
@@ -443,22 +439,6 @@ mod tests {
             Compiled::compile(SYSTEM_TRANSFER, &intent).recipe().err(),
             Some(EngineError::AppliesFailed { applies: intents_spec::Index::new(0) })
         );
-    }
-
-    #[test]
-    fn refuses_an_intent_for_another_implementation() {
-        let spl = Compiled::compile(SPL_TOKEN_TRANSFER, INTENT_SPL_TRANSFER);
-        let system = Compiled::compile(SYSTEM_TRANSFER, INTENT_SYSTEM_TRANSFER);
-
-        let bound = crate::Recipe::bind(
-            Interface::parse(&spl.interface).unwrap(),
-            Implementation::parse(&system.implementation).unwrap(),
-            Intent::parse(&spl.intent).unwrap(),
-            Payers { fee: &Address([1; 32]), rent: &Address([1; 32]) },
-            Checked::All,
-        );
-
-        assert_eq!(bound.err(), Some(EngineError::WrongDocument));
     }
 
     #[test]

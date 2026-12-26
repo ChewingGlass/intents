@@ -79,7 +79,7 @@ pub use decompile::{
 pub use encoding::Shape;
 pub use id::{parse_version, Id, IdRange};
 pub use implementation::CompiledImplementation;
-pub use intent::CompiledIntent;
+pub use intent::{version_address, CompiledIntent};
 pub use interface::CompiledInterface;
 pub use plan::{CompiledPlan, Delivery, PlanOutput, PlanPayers, DEFAULT_VALID_FOR_SECONDS};
 pub use program::{

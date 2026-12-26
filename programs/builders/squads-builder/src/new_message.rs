@@ -110,9 +110,7 @@ impl NewMessage<'_> {
         call: &StoredInstruction<'d>,
         vault: &intents_spec::Address,
     ) -> core::result::Result<VaultExecute<'d>, Refusal> {
-        let addresses = call.accounts.iter().map(|key| key.address);
-
-        VaultExecute::new(call.data, addresses, vault)
+        VaultExecute::new(call.data, &call.accounts, vault)
             .filter(|execute| execute.expires_at() == self.expires_at.unwrap_or(NO_EXPIRY))
             .filter(|execute| execute.rent_cap() == self.rent_cap.unwrap_or_default())
             .ok_or(Refusal::OtherExecute)

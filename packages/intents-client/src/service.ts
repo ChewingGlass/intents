@@ -364,6 +364,9 @@ export interface Plan {
     /// The whole intent, base64. A private intent goes onchain with its private inputs blanked, so
     /// the verifier and the wallet read its message from this.
     intent: string;
+    /// The version accounts of the intent's interface and implementation, base58. The intent does
+    /// not name its documents, and `/v1/landed` reads them here.
+    versions: { interface: string; implementation: string };
     display: string;
     /// The sentence of each postcondition, which the spec words from its check.
     guarantees: string[];

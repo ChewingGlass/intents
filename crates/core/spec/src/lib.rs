@@ -78,7 +78,7 @@ pub use implementation::{
 };
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{BinaryNode, BinaryOp};
-pub use intent::Intent;
+pub use intent::{Intent, IntentVersions, Versioned};
 pub use intents_spec_derive::{document, Entry};
 #[cfg(not(target_os = "solana"))]
 pub use interface::{

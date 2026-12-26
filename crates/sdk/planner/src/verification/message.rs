@@ -1,7 +1,7 @@
 use intents_engine::{Chain, Payers, Recipe, Resolution};
 use intents_spec::invocation::execute_args::ChainedInputV1;
 use intents_spec::wire::DocumentKind;
-use intents_spec::{Address, Intent, RecipeKind};
+use intents_spec::{Address, IntentVersions, RecipeKind, Versioned};
 
 use crate::labels::book_names;
 use crate::nested::{NestedText, NestingStep};
@@ -9,7 +9,7 @@ use crate::shielded::{self};
 use crate::PlanError;
 use intents_render::{Column, MessagePart, Name, Values};
 
-use super::decode::{account, decode, document, indexed_instructions};
+use super::decode::{account, decode, document, indexed_instructions, versions};
 use super::{
     DecodedVerify, Part, RecipeAccounts, Rendered, ShieldedPart, VerifyError, IMPLEMENTATION_VERSION,
     INTERFACE_VERSION, RECIPE_ACCOUNTS, RENT_PAYER,
@@ -59,7 +59,6 @@ pub(super) fn part<C: Chain>(
     labeled: Labeled<'_>,
 ) -> Result<Part, VerifyError> {
     let book = labeled.book;
-    let intent = Intent::parse(verify.intent).map_err(|_| VerifyError::BadExecute(verify.position))?;
     let interface_version = account(verify, INTERFACE_VERSION)?;
     let implementation_version = account(verify, IMPLEMENTATION_VERSION)?;
 
@@ -71,9 +70,8 @@ pub(super) fn part<C: Chain>(
         return Ok(Part::Missing([interface_version, implementation_version].into_iter().chain(sources).collect()));
     };
 
-    let interface = document(&interface_version, &interface, DocumentKind::Interface, intent.interface())?;
-    let implementation =
-        document(&implementation_version, &implementation, DocumentKind::Implementation, intent.implementation())?;
+    let interface = document(&interface_version, &interface, DocumentKind::Interface)?;
+    let implementation = document(&implementation_version, &implementation, DocumentKind::Implementation)?;
     let whole = whole.ok_or(VerifyError::BadExecute(verify.position))?;
     let mut recipe = verify.recipe(interface, implementation, whole, payers)?;
 
@@ -122,12 +120,13 @@ fn own_names<C: Chain>(recipe: &Recipe<'_>, chain: &C) -> Result<Vec<Name>, Veri
     Ok(values.own_names().map_err(PlanError::from)?)
 }
 
-/// One step of an `execute`: its intent, its rent payer, and the instruction data of each
-/// `execute` that it stores or approves.
+/// One step of an `execute`: its intent, its version accounts, its rent payer, and each `execute`
+/// that it stores or approves.
 pub struct PassedStep<'a> {
     pub intent: &'a [u8],
+    pub versions: IntentVersions,
     pub rent_payer: Address,
-    pub nested: Vec<&'a [u8]>,
+    pub nested: Vec<Versioned<'a>>,
     pub chained: Vec<ChainedInputV1>,
 }
 
@@ -156,6 +155,7 @@ fn step_supplied(verify: &DecodedVerify<'_>) -> Result<Vec<crate::Instruction>, 
 fn passed_step<'a>(verify: &DecodedVerify<'a>) -> Result<PassedStep<'a>, VerifyError> {
     Ok(PassedStep {
         intent: verify.intent,
+        versions: versions(verify)?,
         rent_payer: account(verify, RENT_PAYER)?,
         nested: verify.nested.clone(),
         chained: verify.chained_inputs(),

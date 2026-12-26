@@ -1,7 +1,7 @@
 use sha2::{Digest as _, Sha256};
 
 use intents_engine::{Chain, Payers, Recipe, Resolution};
-use intents_spec::{Address, RecipeKind, Runs};
+use intents_spec::{Address, RecipeKind, Runs, Versioned};
 
 use crate::chained::unmeasured_inputs;
 use crate::nested::{self, NestedCall};
@@ -71,7 +71,7 @@ impl<'a> SegmentPlanner<'a> {
             display_names: place.display_names,
             delivery: place.delivery,
             rounds: BuilderRounds::default(),
-            nested: documents.nested.iter().map(|data| NestedCall::stored(data)).collect(),
+            nested: nested_calls(documents.nested)?,
             state: match chained.is_empty() {
                 true => State::Resolving,
                 false => State::Estimating,
@@ -290,4 +290,9 @@ impl<'a> SegmentPlanner<'a> {
     pub(super) fn builder(&self) -> Option<Address> {
         builder_program(&self.recipe)
     }
+}
+
+/// Each stored `execute` that the caller states, with the version accounts before its data.
+fn nested_calls(stated: &[Vec<u8>]) -> Result<Vec<NestedCall>, PlanError> {
+    stated.iter().map(|call| Ok(NestedCall::stored(Versioned::parse(call)?))).collect()
 }

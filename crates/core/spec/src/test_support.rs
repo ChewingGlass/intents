@@ -265,8 +265,6 @@ impl IntentFixture {
 
     pub(crate) fn build(&self) -> Vec<u8> {
         let builder = crate::wire::Builder::<crate::IntentDoc> {
-            interface: crate::wire::DocumentIdV1::default(),
-            implementation: crate::wire::DocumentIdV1::default(),
             flags: bytemuck::cast([self.flags]),
             intent_inputs: &self.intent_inputs,
             pool: &self.pool.bytes,

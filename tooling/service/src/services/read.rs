@@ -17,7 +17,7 @@ use intents_planner::{
     outputs_with_amounts_json, AccountMap, Funder, PlanError, ReadRequest, ReadResult, ReadStep, Reader, RemoteCall,
 };
 use intents_spec::invocation::nested_call::StoredExecute;
-use intents_spec::{BaseType, Implementation, Interface};
+use intents_spec::{BaseType, Implementation, Interface, Versioned};
 
 use crate::describe::recipe_name;
 use crate::error::ServiceError;
@@ -96,7 +96,8 @@ pub(crate) async fn answer(
     let values = output_values(&interface, &result.outputs)?;
 
     for stated in stated_outputs(&interface, &values)? {
-        let json = crate::stated_intents::stated_intent_json(&service.chain, stated.intent).await?;
+        let intent = Versioned::parse(stated.intent).map_err(PlanError::from)?;
+        let json = crate::stated_intents::stated_intent_json(&service.chain, intent).await?;
         outputs.insert(stated.name, json);
     }
 
@@ -170,7 +171,11 @@ async fn stored_intents(
 
         for data in outputs.get(&name).and_then(Value::as_array).into_iter().flatten() {
             intents.push(match stored_intent(data) {
-                Some(intent) => crate::stated_intents::stated_intent_json(&service.chain, &intent).await?,
+                Some(stated) => {
+                    let stated = Versioned::parse(&stated).map_err(PlanError::from)?;
+
+                    crate::stated_intents::stated_intent_json(&service.chain, stated).await?
+                }
                 None => Value::Null,
             });
         }
@@ -196,11 +201,14 @@ fn byte_lists(interface: &Interface<'_>) -> Result<Vec<String>, PlanError> {
     Ok(names)
 }
 
-/// The intent of the stored `execute` whose instruction data is the hex in `data`.
+/// The intent of the stored `execute` in the hex in `data`, a [`Versioned`] instruction data, with
+/// its version accounts.
 fn stored_intent(data: &Value) -> Option<Vec<u8>> {
     let data = from_hex(data.as_str()?)?;
+    let call = Versioned::parse(&data).ok()?;
+    let stored = StoredExecute::parse(call.bytes).ok()?;
 
-    Some(StoredExecute::parse(&data).ok()?.step().intent.to_vec())
+    Some(Versioned { versions: call.versions, bytes: stored.step().intent }.to_vec())
 }
 
 fn reference(
@@ -304,7 +312,7 @@ mod tests {
     use intents_compiler::Catalog;
     use intents_planner::json::hex;
     use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsView, StepView};
-    use intents_spec::Address;
+    use intents_spec::{Address, IntentVersions};
 
     use super::*;
 
@@ -336,12 +344,17 @@ mod tests {
             labels: None,
         };
 
-        Value::from(hex(&args.instruction_data().unwrap()))
+        let call = Versioned { versions: VERSIONS, bytes: &args.instruction_data().unwrap() }.to_vec();
+
+        Value::from(hex(&call))
     }
+
+    const VERSIONS: IntentVersions = IntentVersions { interface: Address([1; 32]), implementation: Address([2; 32]) };
 
     #[test]
     fn only_one_stored_execute_gives_an_intent() {
-        assert_eq!(stored_intent(&execute(vec![step(b"transfer")])), Some(b"transfer".to_vec()));
+        let stated = Versioned { versions: VERSIONS, bytes: b"transfer" }.to_vec();
+        assert_eq!(stored_intent(&execute(vec![step(b"transfer")])), Some(stated));
 
         assert_eq!(stored_intent(&execute(vec![step(b"transfer"), step(b"burn")])), None);
         assert_eq!(stored_intent(&Value::from("")), None);

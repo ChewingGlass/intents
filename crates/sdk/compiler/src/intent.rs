@@ -5,8 +5,10 @@
 use intents_spec::invocation::execute_args::ChainedInputV1;
 use intents_spec::wire::Builder;
 use intents_spec::wire::Reserved;
-use intents_spec::wire::{DocumentIdV1, Text};
-use intents_spec::{BaseType, Index, Intent, IntentDoc};
+use intents_spec::wire::{DocumentIdV1, DocumentKind, Text};
+use intents_spec::{
+    version_seeds, Address, BaseType, Index, Intent, IntentDoc, IntentVersions, Versioned, REGISTRY_PROGRAM,
+};
 use serde_json::Value;
 
 use crate::borsh::encode;
@@ -90,10 +92,9 @@ pub(crate) fn read_intent<'c>(
     });
     let interface = interface?.interface;
     let implementation = implementation?;
-    let fixed = IntentFixed { interface: interface.document_id, implementation: implementation.document_id };
 
     let inputs = inputs?;
-    let bytes = sink.is_empty().then(|| write(fixed, &inputs.borsh, sink)).flatten()?;
+    let bytes = sink.is_empty().then(|| write(&inputs.borsh, sink)).flatten()?;
 
     Some(CompiledIntent { bytes, interface, implementation, chained: inputs.chained })
 }
@@ -267,28 +268,33 @@ fn read_stated_intent(node: &Node<'_>, catalog: &Catalog, sink: &mut Sink) -> Op
         return None;
     }
 
-    let len = u32::try_from(compiled.bytes.len()).ok()?;
+    let versions = IntentVersions {
+        interface: version_address(DocumentKind::Interface, &compiled.interface.document_id)?,
+        implementation: version_address(DocumentKind::Implementation, &compiled.implementation.document_id)?,
+    };
+    let value = Versioned { versions, bytes: &compiled.bytes }.to_vec();
+    let len = u32::try_from(value.len()).ok()?;
 
-    Some([&len.to_le_bytes()[..], &compiled.bytes].concat())
+    Some([&len.to_le_bytes()[..], &value].concat())
 }
 
-/// The values of the intent's fixed part that the JSON states.
-struct IntentFixed {
-    interface: DocumentIdV1,
-    implementation: DocumentIdV1,
+/// The registry's version account of `id`.
+pub fn version_address(kind: DocumentKind, id: &DocumentIdV1) -> Option<Address> {
+    let seeds = version_seeds(kind, id)?;
+    let program = solana_address::Address::new_from_array(REGISTRY_PROGRAM.0);
+    let (address, _) = solana_address::Address::try_find_program_address(&seeds, &program)?;
+
+    Some(Address(address.to_bytes()))
 }
 
-fn write(fixed: IntentFixed, inputs: &[Vec<u8>], sink: &mut Sink) -> Option<Vec<u8>> {
+fn write(inputs: &[Vec<u8>], sink: &mut Sink) -> Option<Vec<u8>> {
     let mut pool = Pool::default();
     let intent_inputs: Vec<Text> = inputs.iter().map(|input| pool.add(input)).collect();
     limits::check(sink, "/inputs", "bytes of inputs", pool.len(), limits::POOL_BYTES);
 
-    let built = pool.bytes().and_then(|pool| {
-        let IntentFixed { interface, implementation } = fixed;
-        let flags = Reserved::ZERO;
-
-        Builder::<IntentDoc> { interface, implementation, flags, intent_inputs: &intent_inputs, pool }.build()
-    });
+    let built = pool
+        .bytes()
+        .and_then(|pool| Builder::<IntentDoc> { flags: Reserved::ZERO, intent_inputs: &intent_inputs, pool }.build());
     let bytes = limits::written(built, sink)?;
 
     if let Err(error) = Intent::parse(&bytes) {
@@ -311,7 +317,6 @@ mod tests {
         assert_eq!(intent.intent_inputs().unwrap().len(), 5);
         assert_eq!(intent.input(intents_spec::Index::new(3)).unwrap(), 100_000_000u64.to_le_bytes());
         assert_eq!(intent.input(intents_spec::Index::new(4)).unwrap(), [0]);
-        assert_eq!(intent.implementation().version.major.get(), 1);
     }
 
     #[test]

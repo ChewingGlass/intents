@@ -1,7 +1,5 @@
    0   8 header: value
-   8  70 interface: value
-  78  70 implementation: value
- 148   1 flags: value
- 149   3 intent_inputs: table of Text (4 bytes), max 40
+   8   1 flags: value
+   9   3 intent_inputs: table of Text (4 bytes), max 40
            0   4 raw: TextRefV1
- 152   8 reserved: value
+  12   8 reserved: value

@@ -7,10 +7,10 @@ use serde_json::{json, Value};
 use intents_chain::{CachedRpc, Freshness};
 use intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
 use intents_planner::{render_landed_call, AccountMap, LandedCall, LandedCallStep, Name, RenderedCall};
-use intents_spec::wire::{DocumentIdV1, DocumentKind};
-use intents_spec::{Address, Intent, Interface};
+use intents_spec::wire::DocumentKind;
+use intents_spec::{Address, Implementation, Interface};
 
-use crate::registry::VersionChoice;
+use crate::registry::version_document;
 use crate::ServiceError;
 
 /// A call reads its versions first, then the accounts that its recipe resolves, its mints, and
@@ -40,7 +40,7 @@ pub async fn render_page(
 ) -> Result<Vec<Value>, ServiceError> {
     let mut accounts = AccountMap::default();
     let mut results: Vec<Option<Result<RenderedCall, String>>> = vec![None; calls.len()];
-    let mut missing = documents_and_publishers(calls);
+    let mut missing = version_accounts(calls);
 
     for _ in 0..MAX_RENDER_ROUNDS {
         if !missing.is_empty() {
@@ -64,6 +64,12 @@ pub async fn render_page(
         if missing.is_empty() {
             break;
         }
+    }
+
+    let publishers = unread(publishers(calls, &accounts), &accounts);
+    if !publishers.is_empty() {
+        let fetched = chain.accounts(&publishers, Freshness::Published).await?;
+        accounts.insert_fetched(&publishers, fetched);
     }
 
     let rendered: Vec<Result<RenderedCall, String>> = results
@@ -116,30 +122,54 @@ pub(super) fn as_signed(
     }
 }
 
-/// The version accounts and the publishers of every call, which every render and every intent's
-/// JSON reads.
-fn documents_and_publishers(calls: &[IntentCall<'_>]) -> Vec<Address> {
-    let mut addresses: Vec<Address> = calls
-        .iter()
-        .filter_map(|page| Intent::parse(page.call.intent()).ok())
-        .flat_map(|intent| {
-            let ids = [
-                (DocumentKind::Interface, *intent.interface()),
-                (DocumentKind::Implementation, *intent.implementation()),
-            ];
-
-            ids.into_iter().flat_map(|(kind, id)| [version(kind, &id).address().ok(), Some(id.publisher)])
-        })
-        .flatten()
-        .collect();
+/// The version accounts of every call, which every render and every intent's JSON reads.
+fn version_accounts(calls: &[IntentCall<'_>]) -> Vec<Address> {
+    let versions = calls.iter().filter_map(|page| page.call.versions().ok());
+    let mut addresses: Vec<Address> =
+        versions.flat_map(|versions| [versions.interface, versions.implementation]).collect();
 
     addresses.sort_unstable_by_key(|address| address.0);
     addresses.dedup();
     addresses
 }
 
-pub(super) fn version(kind: DocumentKind, id: &DocumentIdV1) -> VersionChoice {
-    VersionChoice { kind, organization: id.publisher, name_hash: id.name_hash, version: id.version }
+/// The publishers of the documents of every call, which each intent's JSON names by organization.
+fn publishers(calls: &[IntentCall<'_>], accounts: &AccountMap) -> Vec<Address> {
+    let mut publishers: Vec<Address> = calls
+        .iter()
+        .filter_map(|page| documents(&page.call, accounts).ok())
+        .flat_map(|documents| documents.publishers)
+        .collect();
+
+    publishers.sort_unstable_by_key(|address| address.0);
+    publishers.dedup();
+    publishers
+}
+
+fn unread(addresses: Vec<Address>, accounts: &AccountMap) -> Vec<Address> {
+    addresses.into_iter().filter(|address| accounts.get(address).is_none()).collect()
+}
+
+/// A call's two documents, read from its version accounts, and their publishers.
+struct CallDocuments {
+    interface: Vec<u8>,
+    implementation: Vec<u8>,
+    publishers: [Address; 2],
+}
+
+fn documents(call: &LandedCall<'_>, accounts: &AccountMap) -> Result<CallDocuments, String> {
+    let versions = call.versions().map_err(|error| error.to_string())?;
+    let document = |kind, address: &Address| {
+        version_document(kind, address, accounts.get(address).cloned()).map_err(|error| error.message)
+    };
+    let interface = document(DocumentKind::Interface, &versions.interface)?;
+    let implementation = document(DocumentKind::Implementation, &versions.implementation)?;
+    let publishers = [
+        Interface::parse(&interface).map_err(|error| error.to_string())?.id().publisher,
+        Implementation::parse(&implementation).map_err(|error| error.to_string())?.id().publisher,
+    ];
+
+    Ok(CallDocuments { interface, implementation, publishers })
 }
 
 /// `{ interface, implementation, inputs, options, message, display, signed }`. `message` is the
@@ -171,16 +201,8 @@ pub(super) fn intent_json(
 /// The intent with its interface and implementation by name and version, and its inputs by name. An
 /// input that reads an earlier intent is the reference that a plan request holds.
 fn decompiled(call: &LandedCall<'_>, accounts: &AccountMap) -> Result<Value, String> {
-    let intent = Intent::parse(call.intent()).map_err(|error| error.to_string())?;
-    let document = |kind, id: &DocumentIdV1| {
-        let version = version(kind, id);
-        let account = version.address().ok().and_then(|address| accounts.get(&address).cloned());
-
-        version.document(account).map_err(|error| error.message)
-    };
-    let interface = document(DocumentKind::Interface, intent.interface())?;
-    let implementation = document(DocumentKind::Implementation, intent.implementation())?;
-    let organizations: Organizations = [intent.interface().publisher, intent.implementation().publisher]
+    let CallDocuments { interface, implementation, publishers } = documents(call, accounts)?;
+    let organizations: Organizations = publishers
         .into_iter()
         .filter_map(|publisher| {
             let name = crate::resources::organization_name(&accounts.get(&publisher)?.data)?;

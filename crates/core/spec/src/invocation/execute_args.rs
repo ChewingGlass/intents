@@ -28,6 +28,10 @@ use crate::{Address, Entry, SpecError};
 /// has a principal. The registry reads the scope there and does not derive its address.
 pub const OWN_SCOPE_POSITION: u8 = 0;
 
+/// The accounts of `execute` before the remaining accounts: the fee payer, the rent payer and the
+/// System program.
+pub const EXECUTE_FIXED_ACCOUNTS: usize = 3;
+
 /// One step of `execute`, borrowed from its data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StepView<'a> {

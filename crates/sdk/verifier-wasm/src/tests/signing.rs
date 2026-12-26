@@ -6,7 +6,7 @@ use intents_registry_client::{
     VERSION_DOCUMENT_OFFSET,
 };
 use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsView, StepView};
-use intents_spec::{AccountRole, Intent};
+use intents_spec::AccountRole;
 use serde_json::Value;
 
 use super::*;
@@ -76,7 +76,8 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
     let source = intent_source(&expected).to_string();
     let catalog = catalog();
     let compiled = catalog.compile_intent(&source).unwrap();
-    let versions = VersionAddresses::for_intent(&Intent::parse(&compiled.bytes).unwrap()).unwrap();
+    let versions =
+        VersionAddresses::of_documents(&compiled.interface.document_id, &compiled.implementation.document_id).unwrap();
     let publisher = organization_address(ORGANIZATION).unwrap();
     let step = StepView {
         intent: &compiled.bytes,

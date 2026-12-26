@@ -91,6 +91,7 @@ impl<'a> SegmentPlanner<'a> {
             message,
             intent: PlannedIntent {
                 intent: self.documents.intent.to_vec(),
+                versions: self.versions()?,
                 chained: self.chained.clone(),
                 part: checking.message,
                 message_accounts: checking.message_accounts,
@@ -158,6 +159,12 @@ impl<'a> SegmentPlanner<'a> {
 
     /// The implementation's names (`intents_render::Name`). They apply to the segment's message
     /// and to each nested message.
+    fn versions(&self) -> Result<intents_spec::IntentVersions, PlanError> {
+        let [_, _, interface, implementation] = crate::registry::fixed_accounts(&self.recipe)?;
+
+        Ok(intents_spec::IntentVersions { interface, implementation })
+    }
+
     pub(super) fn names<C: Chain>(&self, chain: &C) -> Result<Vec<Name>, PlanError> {
         let values = Values::new(&self.recipe, chain);
 

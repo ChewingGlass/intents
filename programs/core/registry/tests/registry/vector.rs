@@ -48,6 +48,7 @@ mod scope_delay;
 mod scope_guards;
 mod signature;
 mod text_length;
+mod versions;
 
 const VERIFIER: Address = text_ed25519::ID;
 pub(crate) const MLDSA44_VERIFIER: Address = text_mldsa44::ID;

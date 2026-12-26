@@ -9,7 +9,7 @@ use intents_planner::{
 use intents_render::{MessagePart, PayerNames};
 use intents_spec::invocation::execute_args::ChainedInputV1;
 use intents_spec::wire::{DocumentIdV1, PodU16, SemverV1};
-use intents_spec::{AccountRole, Address, Index, ShieldedProtocol};
+use intents_spec::{AccountRole, Address, Index, IntentVersions, ShieldedProtocol};
 
 use intents_planner::wire::{PlanJson, SpendJson};
 
@@ -41,6 +41,7 @@ fn intent() -> PlannedIntent {
 
     PlannedIntent {
         intent: vec![1, 2, 3],
+        versions: IntentVersions { interface: Address([8; 32]), implementation: Address([9; 32]) },
         chained: vec![chained],
         part,
         message_accounts: Vec::new(),

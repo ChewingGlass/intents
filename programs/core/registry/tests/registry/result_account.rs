@@ -55,7 +55,9 @@ fn result_rent(svm: &LiteSVM) -> u64 {
 fn hooked_send(token: &Token2022, index: u64) -> Result<Plan, Failure> {
     let options = ProposalOptions::at(index);
 
-    TokenSend::token_2022(token.mint).propose(&token.setup, &token.member.pubkey(), options)
+    let send = TokenSend::token_2022(token.mint).with_memo("a memo that makes the stored execute longer");
+
+    send.propose(&token.setup, &token.member.pubkey(), options)
 }
 
 /// The keypair member's proposal of a SOL transfer through `execute`, with `rent_cap` in its step.

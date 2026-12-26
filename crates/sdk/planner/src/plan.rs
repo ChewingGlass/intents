@@ -32,6 +32,8 @@ pub struct PlannedIntent {
     /// The whole intent document. A private intent goes onchain with its private inputs blanked,
     /// so a signer's verifier reads its message from this.
     pub intent: Vec<u8>,
+    /// The version accounts of the interface and the implementation, which the intent does not name.
+    pub versions: intents_spec::IntentVersions,
     /// The inputs that `intent` states as zero, because each one takes what an earlier intent adds.
     pub chained: Vec<ChainedAmount>,
     /// The intent's part of the text without rent, as the registry renders it.

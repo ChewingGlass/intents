@@ -11,14 +11,15 @@
 use anchor_v2_testing::{Keypair, Signer};
 use intents_engine::{index_address, version_address};
 use intents_message::MessageKey;
+use intents_spec::builder::AccountMetaV1;
 use intents_spec::invocation::execute_args::{AccountSlot, ChainedInputV1, ExecuteArgsView, StepView};
 use intents_spec::invocation::nested_call::{NestedCallView, NESTED_DOCUMENT_ACCOUNTS};
-use intents_spec::{AccountRole, Index, Intent, EXECUTE as EXECUTE_DISCRIMINATOR};
+use intents_spec::{AccountRole, Address as SpecAddress, Implementation, Index, EXECUTE as EXECUTE_DISCRIMINATOR};
 use intents_squads::ALL_PERMISSIONS;
 use registry::RegistryError;
 
 use super::checked::{
-    execute_directly, failed_in, proposed, store, store_and_approve, stored_execute, stored_read, Compact,
+    execute_directly, failed_in, proposed, store, store_and_approve, stored_data, stored_execute, stored_read, Compact,
     CompactInstruction,
 };
 use super::*;
@@ -171,8 +172,8 @@ fn a_vote_cannot_name_another_intent_that_builds_the_same_instructions() {
     assert_eq!(honest.intent.len(), swapped.intent.len());
 
     let mut plan = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
-    let id = |intent: &[u8]| *Intent::parse(intent).unwrap().implementation();
-    let [honest_id, swapped_id] = [id(&honest.intent), id(&swapped.intent)];
+    let id = |implementation: &[u8]| *Implementation::parse(implementation).unwrap().id();
+    let [honest_id, swapped_id] = [id(&honest.implementation), id(&swapped.implementation)];
     let renamed = [index_address, version_address]
         .map(|address| [honest_id, swapped_id].map(|id| address(DocumentKind::Implementation, &id)));
 
@@ -216,7 +217,7 @@ fn stored_message(setup: &Setup, index: u64) -> Result<Compact, Failure> {
     let plan = propose_transfer(setup, &setup.proposer.pubkey(), Transfer::Static, &options)?;
     let message = Compact::of_plan(&plan)?;
 
-    (message.execute_data()? == stored_execute(setup, index)?)
+    (message.execute_data()? == stored_data(setup, index)?)
         .then_some(message)
         .ok_or_else(|| failure("the proposals differ".to_owned()))
 }
@@ -268,11 +269,17 @@ fn a_vote_cannot_name_a_stored_vote() {
     let [inner_step] = execute_args(execute_of(&inner)).steps[..] else { panic!("not one step") };
     let honest_args = execute_args(honest.execute_data().unwrap());
     let stored = ExecuteArgsView { steps: vec![inner_step], ..honest_args }.instruction_data().unwrap();
+    // The stored message names the inner vote's accounts, with the vault as both payers.
+    let mut inner_execute = inner.transaction.instructions[inner.intents[0].verify.unwrap()].clone();
+    let vault = spec_address(&setup.vault);
+    inner_execute.accounts.iter_mut().take(2).for_each(|payer| payer.address = vault);
+    inner_execute.data.clone_from(&stored);
     let index = NEXT_INDEX + 1;
-    store(&mut setup, index, &honest.with_data(stored.clone())).unwrap();
+    store(&mut setup, index, &Compact::of_instruction(&inner_execute).unwrap()).unwrap();
 
     let documents = vote_documents(&setup, Vote::Approve, index, &member.pubkey()).unwrap();
-    let refused = prepare_for_voter(&setup, &documents, std::slice::from_ref(&stored)).unwrap_err();
+    let call = stored_execute(&setup, index).unwrap();
+    let refused = prepare_for_voter(&setup, &documents, std::slice::from_ref(&call)).unwrap_err();
     assert!(refused.error.contains("NestedIntent"), "{refused}");
 
     let mut plan = prepare_for_voter(&setup, &documents, &[]).unwrap();
@@ -305,4 +312,110 @@ fn a_proposal_cannot_hold_a_vote() {
 
     let refused = propose(&setup, catalog, &vote, &member.pubkey(), &ProposalOptions::default()).unwrap_err();
     assert!(refused.to_string().contains("cannot state or hold another intent"), "{refused}");
+}
+
+/// The index and the version of the static transfer, then of the overdrawn one.
+fn transfer_documents(setup: &Setup) -> [[SpecAddress; 2]; 2] {
+    let id = |transfer| {
+        let documents = stated_transfer(setup, transfer, SOL).unwrap();
+
+        *Implementation::parse(&documents.implementation).unwrap().id()
+    };
+
+    [Transfer::Static, Transfer::Overdrawn].map(|transfer| {
+        let id = id(transfer);
+
+        [index_address, version_address].map(|address| address(DocumentKind::Implementation, &id).unwrap())
+    })
+}
+
+/// Each account of the plan at `from` moves to `to`.
+fn swap_accounts(plan: &mut Plan, from: SpecAddress, to: SpecAddress) {
+    let metas = plan.transaction.instructions.iter_mut().flat_map(|instruction| instruction.accounts.iter_mut());
+    metas.filter(|meta| meta.address == from).for_each(|meta| meta.address = to);
+}
+
+/// The stored `execute` does not name its documents. A vote whose nested call passes the index
+/// and the version of another approved implementation renders another text, and fails, because the
+/// vote's output binds the version accounts that the stored transaction names.
+#[test]
+fn a_vote_that_passes_another_implementation_version_fails() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    propose_amount(&mut setup, &member, 2 * SOL).unwrap();
+    let mut plan = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
+    let [honest, overdrawn] = transfer_documents(&setup);
+    honest.into_iter().zip(overdrawn).for_each(|(from, to)| swap_accounts(&mut plan, from, to));
+
+    let failed = send_plan(&mut setup.svm, &plan, &[&member]).unwrap_err();
+    assert!(failed.is(RegistryError::NestedCallDiffers) && failed_in(&failed, &registry::ID), "{failed}");
+    assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
+}
+
+/// A vote whose nested call passes another version of the interface fails for the same reason.
+#[test]
+fn a_vote_that_passes_another_interface_version_fails() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    propose_amount(&mut setup, &member, 2 * SOL).unwrap();
+    let plan = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
+    let newer = definitions::TOKEN_TRANSFER.replacen(r#""version": "1.1.0""#, r#""version": "1.2.0""#, 1);
+    let document = catalog(&setup.organization).compile_interface(&newer).map_err(report).unwrap().bytes.clone();
+    let version = setup.organization.publish(&mut setup.svm, "token.transfer", &document, None).unwrap();
+    let static_transfer = stated_transfer(&setup, Transfer::Static, SOL).unwrap();
+    let interface = *intents_spec::Interface::parse(&static_transfer.interface).unwrap().id();
+    let honest = version_address(DocumentKind::Interface, &interface).unwrap();
+    let mut swapped = plan.clone();
+    swap_accounts(&mut swapped, honest, spec_address(&version));
+
+    let failed = send_plan(&mut setup.svm, &swapped, &[&member]).unwrap_err();
+    assert!(failed.is(RegistryError::NestedCallDiffers) && failed_in(&failed, &registry::ID), "{failed}");
+
+    send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
+}
+
+/// The stored transaction names the overdrawn implementation's version accounts, and the vote
+/// renders the static transfer that the proposal showed. The vote's builder hashes the stored
+/// version accounts, so its output is not the output that the vote states.
+#[test]
+fn a_stored_transaction_that_names_other_version_accounts_than_the_vote_fails() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    propose_amount(&mut setup, &member, 2 * SOL).unwrap();
+    let plan = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
+    let [honest, overdrawn] = transfer_documents(&setup);
+    let transaction = solana(&squads::transaction_address(&spec_address(&setup.multisig), NEXT_INDEX).unwrap());
+    let mut stored = setup.svm.get_account(&transaction).unwrap();
+    for (from, to) in honest.into_iter().zip(overdrawn) {
+        assert_eq!(replace_all(&mut stored.data, &from.0, &to.0), 1);
+    }
+    setup.svm.set_account(transaction, stored).unwrap();
+
+    let failed = send_plan(&mut setup.svm, &plan, &[&member]).unwrap_err();
+    assert!(failed.is(RegistryError::WrongOutputs) && failed_in(&failed, &registry::ID), "{failed}");
+    assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
+}
+
+/// A proposal stores the accounts that its nested call states. Accounts that name the overdrawn
+/// implementation's index and version, beside the static transfer's documents that the text
+/// renders, fail.
+#[test]
+fn a_proposal_that_stores_other_version_accounts_than_its_text_fails() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    let plan = propose_plan(&setup, &member.pubkey()).unwrap();
+    let [honest, overdrawn] = transfer_documents(&setup);
+    let renamed = |meta: &AccountMetaV1| {
+        let at = honest.iter().position(|address| *address == meta.address);
+
+        AccountMetaV1 { address: at.map_or(meta.address, |at| overdrawn[at]), ..*meta }
+    };
+    let execute = execute_args(execute_of(&plan)).clone();
+    let [step] = execute.steps[..] else { panic!("not one step") };
+    let call = NestedCallView::parse(step.nested_calls).unwrap();
+    let accounts: Vec<AccountMetaV1> = call.accounts.iter().map(renamed).collect();
+    assert_ne!(accounts, call.accounts);
+    let nested_calls = NestedCallView { accounts: &accounts, ..call }.bytes().unwrap();
+    let swapped = crate::intents::with_steps(&plan, |step| StepView { nested_calls: &nested_calls, ..step }).unwrap();
+
+    let failed = send_plan(&mut setup.svm, &swapped, &[&member]).unwrap_err();
+    assert!(failed.is(RegistryError::NestedCallDiffers) && failed_in(&failed, &registry::ID), "{failed}");
+
+    send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
 }

@@ -173,6 +173,7 @@ pub(crate) struct TokenSend {
     implementation: &'static str,
     token_account: fn(&Address, &Address) -> Address,
     mint: Address,
+    memo: Option<&'static str>,
 }
 
 impl TokenSend {
@@ -182,6 +183,7 @@ impl TokenSend {
             implementation: definitions::TOKEN_2022_TRANSFER,
             token_account: associated_token_2022_account,
             mint,
+            memo: None,
         }
     }
 
@@ -191,6 +193,7 @@ impl TokenSend {
             implementation: definitions::SPL_TOKEN_TRANSFER,
             token_account: associated_token_account,
             mint,
+            memo: None,
         }
     }
 
@@ -198,9 +201,16 @@ impl TokenSend {
         token_amount(&setup.svm, &(self.token_account)(owner, &self.mint))
     }
 
+    /// The send with `memo`, which makes its stored `execute` longer.
+    pub(crate) fn with_memo(self, memo: &'static str) -> Self {
+        Self { memo: Some(memo), ..self }
+    }
+
     fn inputs(&self, setup: &Setup) -> String {
+        let memo = self.memo.map_or_else(String::new, |memo| format!(r#", "memo": "{memo}""#));
+
         format!(
-            r#"{{ "from": "{}", "to": "{}", "mint": "{}", "amount": "{AMOUNT}" }}"#,
+            r#"{{ "from": "{}", "to": "{}", "mint": "{}", "amount": "{AMOUNT}"{memo} }}"#,
             setup.vault, setup.to, self.mint
         )
     }

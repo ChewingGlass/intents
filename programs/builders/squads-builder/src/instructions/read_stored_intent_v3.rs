@@ -1,7 +1,8 @@
 //! `read_stored_intent_v3`: the intent of the `registry.execute` that a vault transaction stores, and
-//! the instruction data of that `execute`, for the `multisig.storedIntent` read. A vote states the
-//! data as its nested call, and the vote's builder hashes the stored data again. A stored message
-//! that loads keys from lookup tables takes a `MoreAccounts` round for them.
+//! the instruction data of that `execute`, for the `multisig.storedIntent` read. Each starts with the
+//! addresses of the step's two version accounts, because the data does not name its documents. A
+//! vote states the data as its nested call, and the vote's builder hashes the stored data again. A
+//! stored message that loads keys from lookup tables takes a `MoreAccounts` round for them.
 
 use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
@@ -51,7 +52,7 @@ fn read_stored_intent(build: &mut Build<'_>, accounts: &ReadStoredIntentV3) -> c
     let forms = StoredForm::read_all(build, &[stored.message], &stored.vault()?)?;
     let execute = forms.first().and_then(|form| form.execute.as_ref()).ok_or(Refusal::Unchecked)?;
 
-    Ok(build.outputs(&StoredIntentOutputs { intent: execute.intent(), execute: execute.data })?)
+    Ok(build.outputs(&StoredIntentOutputs { intent: &execute.intent(), execute: &execute.call() })?)
 }
 
 #[cfg(test)]

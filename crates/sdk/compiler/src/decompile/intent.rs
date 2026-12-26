@@ -6,7 +6,7 @@ use super::{document_name, DecompileError, Organizations};
 use crate::encoding::base58;
 use crate::encoding::to_hex;
 
-/// The documents that an intent names, as the registry holds them.
+/// The documents of an intent, as the registry holds them.
 #[derive(Clone, Copy)]
 pub struct IntentDocumentBytes<'d> {
     pub interface: &'d [u8],
@@ -23,10 +23,6 @@ pub fn decompile_intent(
     let intent = Intent::parse(bytes)?;
     let interface = Interface::parse(documents.interface)?;
     let implementation = Implementation::parse(documents.implementation)?;
-
-    if interface.id() != intent.interface() || implementation.id() != intent.implementation() {
-        return Err(DecompileError::WrongInterface);
-    }
 
     let schema = InputSchema::new(interface, implementation);
     schema.check_intent(&intent)?;

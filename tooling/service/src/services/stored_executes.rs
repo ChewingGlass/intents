@@ -1,6 +1,7 @@
 //! The stored `execute`s that an intent output names, when a request leaves them out (`DESIGN.md`,
-//! 4.21). An interface names the read whose `bytes` output holds the instruction data of the stored
-//! `execute`, or whose `bytes[]` output holds one for each stored message. The service runs that
+//! 4.21). An interface names the read whose `bytes` output holds the stored `execute`, or whose
+//! `bytes[]` output holds one for each stored message. Each is the instruction data with the
+//! addresses of its step's two version accounts first (`intents_spec::Versioned`). The service runs that
 //! read with the implementation's read binding, so a vote needs only its transaction from its caller.
 //!
 //! A read proves nothing. The planner compares the hash of the stored `execute` with the output, and
@@ -18,7 +19,7 @@ use intents_chain::Freshness;
 use intents_compiler::{decompile_implementation, decompile_interface, IdRange, Organizations};
 use intents_planner::json::from_hex;
 use intents_spec::invocation::nested_call::StoredExecute;
-use intents_spec::{Address, Implementation, Interface};
+use intents_spec::{Address, Implementation, Interface, Versioned};
 
 use crate::error::ServiceError;
 use crate::registry::{IntentDocuments, IntentReference, Registry};
@@ -28,7 +29,7 @@ use crate::Service;
 /// The field of a request's intent that holds the hex data of each stored `execute`.
 const STORED_EXECUTES: &str = "storedExecutes";
 
-/// The instruction data of a stored `execute`, and the intent of its step as JSON.
+/// A stored `execute` as a [`Versioned`] instruction data in hex, and the intent of its step as JSON.
 pub(crate) struct FoundExecute {
     data: String,
     intent: Value,
@@ -70,7 +71,11 @@ pub(crate) async fn add_stored_executes(
 pub(crate) fn take_stored_executes(request: &mut Value) -> Result<Vec<Vec<Vec<u8>>>, ServiceError> {
     let intents = request.get_mut("intents").and_then(Value::as_array_mut).into_iter().flatten();
     let stated = intents.map(|intent| intent.as_object_mut().and_then(|intent| intent.remove(STORED_EXECUTES)));
-    let invalid = || ServiceError::invalid_request("`storedExecutes` is a list of the hex data of stored `execute`s");
+    let invalid = || {
+        ServiceError::invalid_request(
+            "`storedExecutes` is a list of the hex of stored `execute`s, each with its version accounts first",
+        )
+    };
 
     stated
         .map(|stated| match stated {
@@ -155,8 +160,10 @@ impl Described {
 
         for data in executes.into_iter().filter(|data| !data.is_empty()) {
             let bytes = from_hex(data).ok_or_else(|| needs_stored_execute(name, "the read returned no hex data"))?;
-            let stored = StoredExecute::parse(&bytes).map_err(ServiceError::bad_document)?;
-            let intent = crate::stated_intents::stated_intent_json(&service.chain, stored.step().intent).await?;
+            let call = Versioned::parse(&bytes).map_err(ServiceError::bad_document)?;
+            let stored = StoredExecute::parse(call.bytes).map_err(ServiceError::bad_document)?;
+            let stated = Versioned { versions: call.versions, bytes: stored.step().intent };
+            let intent = crate::stated_intents::stated_intent_json(&service.chain, stated).await?;
             found.push(FoundExecute { data: data.to_owned(), intent });
         }
 

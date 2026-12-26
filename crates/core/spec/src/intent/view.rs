@@ -1,6 +1,6 @@
 use super::IntentDoc;
 use crate::wire::document::{CheckedPart, DocumentView};
-use crate::wire::{DocumentIdV1, IntentInputs};
+use crate::wire::IntentInputs;
 use crate::{Index, SpecError};
 
 /// An intent document that `parse` validated, borrowed from its bytes. `parse` checks only the
@@ -23,14 +23,6 @@ impl CheckedPart for IntentDoc {
 }
 
 impl<'a> Intent<'a> {
-    pub fn interface(&self) -> &'a DocumentIdV1 {
-        &self.fixed().interface
-    }
-
-    pub fn implementation(&self) -> &'a DocumentIdV1 {
-        &self.fixed().implementation
-    }
-
     /// The borsh bytes of input `index`.
     #[inline]
     pub fn input(&self, index: Index<IntentInputs>) -> Result<&'a [u8], SpecError> {

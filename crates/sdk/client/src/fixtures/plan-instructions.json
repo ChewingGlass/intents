@@ -9,6 +9,10 @@
   "intents": [
     {
       "intent": "AQID",
+      "versions": {
+        "interface": "YMN9Qj5jPNp7j14VPcML1B6xGgcPWVZUGLFU3Mnyfaf",
+        "implementation": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN"
+      },
       "chained": [
         {
           "input": "amount",

@@ -15,7 +15,7 @@ use intents_registry_client::{
     IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, REGISTRY_PROGRAM, VERSION_DOCUMENT_OFFSET,
 };
 use intents_spec::wire::{DocumentKind, SemverV1};
-use intents_spec::Address;
+use intents_spec::{Address, Implementation, IntentVersions, Interface};
 use serde::Serialize;
 use serde_json::json;
 
@@ -212,6 +212,59 @@ impl VersionChoice {
                 )
             })
     }
+}
+
+/// The document in the registry's version account at `address`. An intent does not name its documents,
+/// so the document's own id must derive `address`.
+pub fn version_document(
+    kind: DocumentKind,
+    address: &Address,
+    account: Option<Account>,
+) -> Result<Vec<u8>, ServiceError> {
+    let unknown =
+        || ServiceError::not_found(ErrorCode::NoDocument, format!("the registry holds no document at {address:?}"));
+    let discriminator = match kind {
+        DocumentKind::Interface => INTERFACE_DISCRIMINATOR,
+        DocumentKind::Circuit => CIRCUIT_DISCRIMINATOR,
+        DocumentKind::Implementation | DocumentKind::Intent => IMPLEMENTATION_DISCRIMINATOR,
+    };
+    let document = account
+        .filter(|account| account.owner == REGISTRY_PROGRAM && account.data.starts_with(&discriminator))
+        .and_then(|account| account.data.get(VERSION_DOCUMENT_OFFSET..).map(<[u8]>::to_vec))
+        .ok_or_else(unknown)?;
+    let id = match kind {
+        DocumentKind::Interface => Interface::parse_published(&document).map(|interface| *interface.id()),
+        DocumentKind::Implementation => {
+            Implementation::parse_published(&document).map(|implementation| *implementation.id())
+        }
+        DocumentKind::Intent | DocumentKind::Circuit => Err(intents_spec::SpecError::WrongKind),
+    };
+    let id = id.map_err(ServiceError::bad_document)?;
+    let at_its_address =
+        version_address(kind, &id.publisher, &id.name_hash, &id.version).is_ok_and(|derived| derived == *address);
+
+    match at_its_address {
+        true => Ok(document),
+        false => Err(unknown()),
+    }
+}
+
+/// The two documents of each of `versions`, in one call.
+pub async fn intent_documents_at(
+    chain: &CachedRpc,
+    versions: &[IntentVersions],
+) -> Result<Vec<[Vec<u8>; 2]>, ServiceError> {
+    let addresses: Vec<Address> =
+        versions.iter().flat_map(|versions| [versions.interface, versions.implementation]).collect();
+    let accounts = chain.accounts(&addresses, Freshness::Published).await?;
+    let documents = accounts.as_chunks::<2>().0.iter().zip(versions).map(|([interface, implementation], versions)| {
+        Ok([
+            version_document(DocumentKind::Interface, &versions.interface, interface.clone())?,
+            version_document(DocumentKind::Implementation, &versions.implementation, implementation.clone())?,
+        ])
+    });
+
+    documents.collect()
 }
 
 impl Registry<'_> {

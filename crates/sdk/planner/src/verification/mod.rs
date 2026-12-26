@@ -74,8 +74,8 @@ struct DecodedVerify<'t> {
     outputs: &'t [u8],
     rent_cap: u64,
     expires_at: u64,
-    /// The instruction data of the stored `execute` that the step names.
-    nested: Vec<&'t [u8]>,
+    /// Each stored `execute` that the step names, with its version accounts.
+    nested: Vec<intents_spec::Versioned<'t>>,
     /// The instructions of a remote or a shielded recipe, as `IndexedInstructions` over the recipe's
     /// accounts.
     supplied: &'t [u8],

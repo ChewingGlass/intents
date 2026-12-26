@@ -5,7 +5,7 @@ use intents_engine::{Chain, Payers, Recipe};
 use intents_render::{printable, ChainedText};
 use intents_spec::invocation::execute_args::ChainedInputV1;
 use intents_spec::wire::DocumentKind;
-use intents_spec::{Address, Intent, Interface, SpecError};
+use intents_spec::{Address, Interface, SpecError};
 
 use crate::chained::unmeasured_inputs;
 use crate::PlanError;
@@ -33,8 +33,7 @@ impl<'t> ChainedSource<'t> {
     /// The words of the input. `None` until `chain` holds the source's interface.
     fn text<'c, C: Chain>(&self, chain: &'c C) -> Result<Option<ChainedText<'c>>, VerifyError> {
         let Some(account) = chain.account(&self.interface_version) else { return Ok(None) };
-        let intent = Intent::parse(self.intent).map_err(PlanError::from)?;
-        let interface = document(&self.interface_version, &account, DocumentKind::Interface, intent.interface())?;
+        let interface = document(&self.interface_version, &account, DocumentKind::Interface)?;
         let interface = Interface::parse(interface).map_err(PlanError::from)?;
         let outputs = interface.landed_outputs().map_err(PlanError::from)?;
         let output = outputs.get(usize::from(self.reference.output)).ok_or(PlanError::from(SpecError::BadIndex))?;

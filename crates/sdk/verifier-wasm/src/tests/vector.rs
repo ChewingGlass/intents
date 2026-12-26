@@ -13,7 +13,7 @@ use intents_registry_client::{
 use intents_render::{MessagePart, PayerNames};
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::invocation::execute_args::{AccountCount, AccountSlot, ChainedInputV1, ExecuteArgsView, StepView};
-use intents_spec::{AccountRole, Intent};
+use intents_spec::AccountRole;
 use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 use intents_vector_text::vector::IDENTITY_OFFSET;
 use intents_vector_text::MessageAge;
@@ -253,6 +253,10 @@ fn plan(bundle: &Bundle, system: Address) -> Plan {
     };
     let planned = |stated: &Stated| PlannedIntent {
         intent: stated.intent.clone(),
+        versions: intents_spec::IntentVersions {
+            interface: stated.versions.interface,
+            implementation: stated.versions.implementation,
+        },
         chained: Vec::new(),
         part: message_part(&stated.text),
         message_accounts: vec![organization_address(ORGANIZATION).unwrap()],
@@ -324,7 +328,10 @@ impl Fixture {
         let compiled = catalog.compile_plan(&source).unwrap().intents;
         let versions: Vec<VersionAddresses> = compiled
             .iter()
-            .map(|intent| VersionAddresses::for_intent(&Intent::parse(&intent.bytes).unwrap()).unwrap())
+            .map(|intent| {
+                VersionAddresses::of_documents(&intent.interface.document_id, &intent.implementation.document_id)
+                    .unwrap()
+            })
             .collect();
         let steps = compiled
             .iter()

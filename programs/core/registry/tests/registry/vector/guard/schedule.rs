@@ -10,8 +10,9 @@ fn digest_of(seed: u8) -> Address {
 }
 
 fn delayed_send_digest(guarded: &mut Guarded, delay: u32) -> Result<Address, Failure> {
-    let (intent, digest) = guarded.send_digest()?;
-    guarded.set_rules(&[cap(Address::default(), 3 * SOL)], &[timing(&intent, delay, 0)?])?;
+    let digest = guarded.send_digest()?;
+    let interface = guarded.send_interface()?;
+    guarded.set_rules(&[cap(Address::default(), 3 * SOL)], &[timing(&interface, delay, 0)?])?;
 
     Ok(digest)
 }

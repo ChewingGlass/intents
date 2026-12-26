@@ -87,7 +87,10 @@ fn a_vote_cannot_reorder_the_transactions() {
     let refused = reordered.plan(&setup, &member.pubkey()).unwrap_err();
     assert!(refused.error.contains("NestedCallDiffers"), "{refused}");
 
-    let [first, second] = <&[_; 2]>::try_from(&approve.executes[..]).unwrap();
+    let data = |call: &[u8]| intents_spec::Versioned::parse(call).unwrap().bytes.to_vec();
+    let [first, second] =
+        <[_; 2]>::try_from(approve.executes.iter().map(|call| data(call)).collect::<Vec<_>>()).unwrap();
+    let [first, second] = [&first, &second];
     assert_eq!(first.len(), second.len());
     let mut lying = plan;
     let data = &mut lying.transaction.instructions[lying.intents[0].verify.unwrap()].data;
