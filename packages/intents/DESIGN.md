@@ -1389,9 +1389,9 @@ oldest. The limit is not for each wallet, because any caller can prepare for any
 the owner's preview. The service compiles every Vector transaction as v1 (SIMD-0385). A direct
 `submit` that names a lookup table compiles v0, because a v1 message has no lookup tables.
 
-**`Verify` data.** A 7-byte head states the kind and the lengths of the parts after it: the envelope,
-the text, the arguments of a direct op, and the signature (`intents_vector_text::args`). The kinds
-are an `execute`, a direct op, a cancel and a relayed cancel.
+**`Verify` data.** A 3-byte head states the kind and the length of the envelope
+(`intents_vector_text::args`). The arguments of a direct op follow the envelope, and the signature
+ends the data. The kinds are an `execute`, a direct op, a cancel and a relayed cancel.
 
 **Pause.** Each verifier has a pause PDA `["pause"]`. The upgrade authority creates it once,
 unpaused. A finalized program has no upgrade authority, so `InitializePause` must run before a

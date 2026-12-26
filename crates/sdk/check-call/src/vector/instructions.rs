@@ -5,9 +5,9 @@ use solana_address::Address as SolanaAddress;
 
 use intents_engine::payers::{SYSTEM_PROGRAM, TRANSFER};
 use intents_planner::{AccountMeta, Instruction};
-use intents_spec::wire::{PodU16, Zero2, Zero4};
+use intents_spec::wire::PodU16;
 use intents_spec::{AccountRole, Address};
-use intents_vector_text::args::VerifyRequestV3;
+use intents_vector_text::args::VerifyRequestV4;
 use intents_vector_text::passthrough::MAX_INNER_ACCOUNTS;
 use intents_vector_text::vector::{ADVANCE, PASSTHROUGH};
 
@@ -29,19 +29,10 @@ impl VerifyRequest<'_> {
     pub(crate) fn data(&self) -> Result<Vec<u8>, CallError> {
         let envelope_len = PodU16::new(0);
         let (head, direct) = match *self {
-            Self::Execute => (VerifyRequestV3::Execute { envelope_len, zero: Zero4::default() }, &[][..]),
-            Self::Direct { direct } => {
-                let direct_len = u16::try_from(direct.len()).map_err(|_| "the direct arguments are too long")?;
-                let head = VerifyRequestV3::Direct {
-                    envelope_len,
-                    direct_len: PodU16::new(direct_len),
-                    zero: Zero2::default(),
-                };
-
-                (head, direct)
-            }
-            Self::Cancel => (VerifyRequestV3::Cancel { envelope_len, zero: Zero4::default() }, &[][..]),
-            Self::RelayedCancel => (VerifyRequestV3::RelayedCancel { envelope_len, zero: Zero4::default() }, &[][..]),
+            Self::Execute => (VerifyRequestV4::Execute { envelope_len }, &[][..]),
+            Self::Direct { direct } => (VerifyRequestV4::Direct { envelope_len }, direct),
+            Self::Cancel => (VerifyRequestV4::Cancel { envelope_len }, &[][..]),
+            Self::RelayedCancel => (VerifyRequestV4::RelayedCancel { envelope_len }, &[][..]),
         };
 
         Ok([&[0][..], bytemuck::bytes_of(&head), direct].concat())
@@ -113,14 +104,14 @@ pub(crate) fn writable(address: Address) -> AccountMeta {
 mod tests {
     use super::*;
 
-    /// `args.rs` in `vector-text` pins the same offsets: the head at 1..8 and the direct arguments
+    /// `args.rs` in `vector-text` pins the same offsets: the head at 1..4 and the direct arguments
     /// after the empty envelope.
     #[test]
     fn a_request_writes_its_head_then_its_direct_arguments() {
         let direct = VerifyRequest::Direct { direct: &[7] }.data().unwrap();
-        assert_eq!(direct, [0, 2, 0, 0, 1, 0, 0, 0, 7]);
+        assert_eq!(direct, [0, 2, 0, 0, 7]);
 
         let cancel = VerifyRequest::Cancel.data().unwrap();
-        assert_eq!(cancel, [0, 3, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(cancel, [0, 3, 0, 0]);
     }
 }

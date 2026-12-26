@@ -43,7 +43,8 @@ interface Relay {
   /// The remaining accounts of `execute` after the own scope. The principal is the last one.
   principals?: string[];
   mode?: number;
-  line?: string;
+  /// Bytes after the head of `Verify`.
+  extra?: number[];
 }
 
 /// An `execute` with `steps` steps, whose principal is the last remaining account.
@@ -104,15 +105,14 @@ function payments(relay: Relay | null): DecodedInstruction[] {
 
 /// The accounts and data of `Verify` after its nonce slot.
 function verifyTail(relay: Relay | null, extra: string[]): { accounts: string[]; data: number[] } {
-  if (relay === null) return { accounts: extra, data: [0, 3, 0, 0, 0, 0, 0, 0] };
+  if (relay === null) return { accounts: extra, data: [0, 3, 0, 0] };
 
   const pause = verifier.programAddress(PROGRAMS.ed25519Verifier, [text("pause")]);
   const executeAccounts = executeOf(relay).accounts.map(({ address }) => address);
-  const line = text(relay.line ?? relayLine({ lamports: relay.fee, recipient: PAYER }));
 
   return {
     accounts: [pause, PROGRAMS.registry, ...new Set([...executeAccounts, PROGRAMS.registry])],
-    data: [0, 4, 0, 0, ...u16(line.length), 0, 0, ...line],
+    data: [0, 4, 0, 0, ...(relay.extra ?? [])],
   };
 }
 
@@ -191,14 +191,12 @@ describe("reviewVectorCancel", () => {
     refusesFor(build(null, { fee: FEE, principals: [PAYER] }), payee);
   });
 
-  it("refuses a payment that signs as the Vector account or a text other than the relay line", () => {
-    const otherLine = relayLine({ lamports: FEE + 1n, recipient: PAYER });
-
+  it("refuses a payment that signs as the Vector account or a Verify that holds more than its head", () => {
     refusesFor(
       build(null, { fee: FEE, mode: 0 }),
       /runs something other than one registry execute/
     );
-    refusesFor(build(null, { fee: FEE, line: otherLine }), /does not verify the relay line/);
+    refusesFor(build(null, { fee: FEE, extra: [7] }), /does not verify the relayed cancel/);
   });
 });
 

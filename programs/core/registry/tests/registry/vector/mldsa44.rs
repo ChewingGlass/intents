@@ -421,7 +421,7 @@ fn an_expand_with_another_account_count_fails() {
 
 /// The envelope length in the head of `Verify`, and where the envelope starts, after the head.
 const ENVELOPE_LENGTH: core::ops::Range<usize> = 2..4;
-const ENVELOPE_START: usize = 8;
+const ENVELOPE_START: usize = 4;
 
 /// The verifier refuses any envelope, a well-formed off-chain message header among them.
 #[test]

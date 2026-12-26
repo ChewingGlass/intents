@@ -38,7 +38,7 @@ const ENVELOPE = Uint8Array.from([255, 115, 111, 108]);
 const TEXT = [21, 22, 23];
 
 /// Vector's `Verify` tag and an `Execute` head: the envelope length, the text length, two zeros.
-const verifyHead = (envelopeLength: number) => [0, 1, envelopeLength, 0, TEXT.length, 0, 0, 0];
+const verifyHead = (envelopeLength: number) => [0, 1, envelopeLength, 0];
 
 let verifier: Verifier;
 

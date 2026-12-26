@@ -247,7 +247,7 @@ fn a_cancel_in_an_envelope_of_another_signer_is_a_wrong_request() {
     let mut transaction = cancel.call.signed_transaction(signature.as_ref()).unwrap();
     let verify = &mut transaction.instructions[0];
     verify.data.splice(2..4, u16::try_from(envelope.len()).unwrap().to_le_bytes());
-    verify.data.splice(8..8, envelope);
+    verify.data.splice(4..4, envelope);
     let instructions =
         bound(Transaction { budget: BUDGET, ..transaction }, &setup.verifier, &cancel.call.nonce).unwrap();
 

@@ -7,8 +7,8 @@ use super::*;
 const OWNER: [u8; 32] = [7; 32];
 const TEXT: &str = "send 1 SOL\nNonce: 1";
 const SIGNATURE: [u8; 64] = [4; 64];
-/// The tag and the head of an `Execute` request with an empty envelope and a one-byte text.
-const UNSIGNED_HEAD: [u8; 8] = [0, 1, 0, 0, 1, 0, 0, 0];
+/// The tag and the head of an `Execute` request with an empty envelope.
+const UNSIGNED_HEAD: [u8; 4] = [0, 1, 0, 0];
 
 fn call(key: &[u8]) -> VectorTransaction {
     let verify =
@@ -51,7 +51,7 @@ fn an_envelope_follows_the_head_and_heads_the_signed_message() {
     for wire in [v0_wire(&[3; 32], MessageFormat::RestrictedAscii, &[OWNER]), v1_wire(&[[1; 32], OWNER])] {
         let signed = call.signed_text(wire.clone()).unwrap();
         let length = u16::try_from(wire.len()).unwrap().to_le_bytes();
-        let expected = [&[0, 1][..], &length, &[1, 0, 0, 0], &wire, &[5], &SIGNATURE].concat();
+        let expected = [&[0, 1][..], &length, &wire, &[5], &SIGNATURE].concat();
 
         assert_eq!(verify_data(&signed.transaction(&SIGNATURE).unwrap()), expected);
         assert!(signed.message().starts_with(&[&SIGNING_DOMAIN[..], &wire].concat()));

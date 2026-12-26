@@ -348,14 +348,14 @@ mod tests {
     fn an_enveloped_submit_has_the_reviewed_form_and_its_envelope() {
         let mut enveloped = submitted(false, &[4; 64]);
         enveloped.instructions[0].data.splice(2..4, [3, 0]);
-        enveloped.instructions[0].data.splice(8..8, [1, 5, 6]);
+        enveloped.instructions[0].data.splice(4..4, [1, 5, 6]);
         let signed = split(&ED25519_OWNER, &enveloped, None).unwrap();
 
         assert_eq!(signed.reviewed, reviewed(false));
         assert_eq!((signed.envelope, signed.signature), (vec![1, 5, 6], vec![4; 64]));
 
         let mut truncated = submitted(false, &[4; 64]);
-        truncated.instructions[0].data.splice(2..4, [9, 0]);
+        truncated.instructions[0].data.splice(2..4, [10, 0]);
         assert_eq!(split(&ED25519_OWNER, &truncated, None), Err(ApprovalError::NoEnvelope));
     }
 

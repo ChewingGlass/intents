@@ -11,10 +11,10 @@ use crate::relay_payer::RELAY_BUDGET;
 use crate::vector::VectorPrograms;
 
 const VECTOR: Address = Address([2; 32]);
-/// The tags of `Execute`, `Direct` and `RelayedCancel` in the head of `Verify` (`VerifyRequestV3`).
-const EXECUTE_HEAD: [u8; 7] = [1, 0, 0, 0, 0, 0, 0];
-const DIRECT_HEAD: [u8; 7] = [2, 0, 0, 0, 0, 0, 0];
-const RELAYED_CANCEL_HEAD: [u8; 7] = [4, 0, 0, 0, 0, 0, 0];
+/// The tags of `Execute`, `Direct` and `RelayedCancel` in the head of `Verify` (`VerifyRequestV4`).
+const EXECUTE_HEAD: [u8; 3] = [1, 0, 0];
+const DIRECT_HEAD: [u8; 3] = [2, 0, 0];
+const RELAYED_CANCEL_HEAD: [u8; 3] = [4, 0, 0];
 
 /// A relay that pays `amount` lamports to `payer`.
 pub struct RelayFixture {
@@ -91,7 +91,7 @@ impl RelayFixture {
         })
     }
 
-    fn relay(&self, head: [u8; 7], verifier: Address, calls: &[Instruction]) -> Result<Transaction, &'static str> {
+    fn relay(&self, head: [u8; 3], verifier: Address, calls: &[Instruction]) -> Result<Transaction, &'static str> {
         let instructions = vec![
             Instruction { program: verifier, accounts: vec![readonly(VECTOR)], data: [&[0][..], &head].concat() },
             Instruction { program: self.programs.core, accounts: vec![writable(VECTOR)], data: vec![0] },

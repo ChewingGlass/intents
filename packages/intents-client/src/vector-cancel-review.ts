@@ -11,8 +11,11 @@ import type { VectorPrograms } from "#/vector-create-review";
 
 const INSTRUCTIONS_SYSVAR = "Sysvar1nstructions1111111111111111111111111";
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
-/// Vector's `Verify` tag and the `Cancel` head of `VerifyRequestV3`, with an empty envelope.
-const UNPAID_VERIFY_DATA = Uint8Array.from([0, 3, 0, 0, 0, 0, 0, 0]);
+/// Vector's `Verify` tag and the `Cancel` head of `VerifyRequestV4`, with an empty envelope.
+const UNPAID_VERIFY_DATA = Uint8Array.from([0, 3, 0, 0]);
+/// Vector's `Verify` tag and the `RelayedCancel` head, with an empty envelope. The registry renders
+/// the relay line, so `Verify` holds no text.
+const RELAYED_VERIFY_DATA = Uint8Array.from([0, 4, 0, 0]);
 const ADVANCE_DATA = Uint8Array.from([0, ...Array(8).fill(0xff)]);
 /// A `Passthrough` that signs as the system wallet and holds one call.
 const PASSTHROUGH_HEAD = [1, 1, 1, 1];
@@ -108,7 +111,7 @@ export function reviewVectorCancel(
 
   const execute = relayExecute(payment, request);
   const relay = relayFee(execute, request, feePayer);
-  checkRelayedVerify(deriver, request, { data: verify.data, after, execute, relay });
+  checkRelayedVerify(deriver, request, { data: verify.data, after, execute });
 
   return { feePayer, relay };
 }
@@ -188,21 +191,17 @@ interface RelayedVerify {
   /// The accounts of `Verify` after its nonce slot.
   after: readonly string[];
   execute: RelayExecute;
-  relay: CancelRelayFee;
 }
 
-/// The `Verify` of a relayed cancel. Its text is the relay line. Its accounts after the nonce slot
-/// are the pause, the registry, then each account of the `execute` once, then the registry.
+/// The `Verify` of a relayed cancel. Its accounts after the nonce slot are the pause, the registry,
+/// then each account of the `execute` once, then the registry.
 function checkRelayedVerify(
   deriver: Pick<Verifier, "programAddress">,
   request: VectorCancelRequest,
-  { data, after, execute, relay }: RelayedVerify
+  { data, after, execute }: RelayedVerify
 ): void {
-  const text = new TextEncoder().encode(relayLine(relay));
-  // Vector's `Verify` tag, then the `RelayedCancel` head: an empty envelope, the text length, zeros.
-  const head = [0, 4, 0, 0, text.length & 0xff, text.length >> 8, 0, 0];
-  if (!equal(data, concat([Uint8Array.from(head), text])))
-    throw new VectorCancelRefused("does not verify the relay line of this cancel");
+  if (!equal(data, RELAYED_VERIFY_DATA))
+    throw new VectorCancelRefused("does not verify the relayed cancel of this wallet");
 
   const pause = deriver.programAddress(request.verifier, [new TextEncoder().encode("pause")]);
   const tail = new Set([...execute.accounts.map(addressOf), request.programs.registry]);

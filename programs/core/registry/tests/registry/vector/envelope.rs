@@ -44,7 +44,7 @@ impl Sending {
         let verify = transaction.instructions.first_mut().ok_or_else(|| failure("missing Verify".into()))?;
         let length = u16::try_from(envelope.len()).map_err(|error| failure(error.to_string()))?;
         verify.data.splice(2..4, length.to_le_bytes());
-        verify.data.splice(8..8, envelope.iter().copied());
+        verify.data.splice(4..4, envelope.iter().copied());
         verify.data.extend_from_slice(&signature);
 
         self.bound(transaction)
