@@ -69,7 +69,12 @@ pub fn from_indexed<'d>(calls: &'d [u8], accounts: &[AccountView]) -> Result<Vec
 
 /// Each account of the span with its role in the span.
 pub fn roles(span: &[SpanInstruction<'_>]) -> Vec<Meta> {
-    span.iter().flat_map(|instruction| instruction.accounts.iter().copied()).collect()
+    let len = span.iter().map(|instruction| instruction.accounts.len()).fold(0, usize::saturating_add);
+
+    span.iter().fold(Vec::with_capacity(len), |mut roles, instruction| {
+        roles.extend_from_slice(&instruction.accounts);
+        roles
+    })
 }
 
 /// The calls that run, with the roles that they run with. [`check`] and the guarded write rule
