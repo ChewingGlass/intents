@@ -8,19 +8,19 @@ import { lockPermits } from "./scope-edit";
 
 /// A frozen scope with no authority.
 function frozenScopeAccount(rules: readonly string[]): Uint8Array {
-  const bytes = new Uint8Array(400 + rules.length * 400);
+  const bytes = new Uint8Array(536 + rules.length * 400);
   bytes.set([212, 27, 141, 63, 221, 164, 102, 214]);
   bytes[8] = 4;
   bytes[9] = 2;
-  bytes[8 + 108] = 2;
+  bytes[8 + 108] = 3;
   const view = new DataView(bytes.buffer);
   view.setUint16(8 + 2, 24, true);
   view.setUint32(8 + 70, 300, true);
-  view.setBigUint64(8 + 372, 1800n, true);
-  view.setBigUint64(8 + 380, 9000n, true);
-  view.setUint32(396, rules.length, true);
+  view.setBigUint64(8 + 508, 1800n, true);
+  view.setBigUint64(8 + 516, 9000n, true);
+  view.setUint32(532, rules.length, true);
   rules.forEach((rule, index) => {
-    const start = 400 + index * 400;
+    const start = 536 + index * 400;
     bytes.set(new TextEncoder().encode(rule), start + 32);
     bytes[start + 126] = rule.length;
   });
@@ -52,8 +52,8 @@ describe("a frozen scope", () => {
     bytes[8 + 109] = 2;
     bytes.fill(3, 8 + 116, 8 + 148);
     bytes.fill(4, 8 + 148, 8 + 180);
-    bytes.fill(5, 8 + 180, 8 + 212);
-    bytes.fill(6, 8 + 212, 8 + 244);
+    bytes.fill(5, 8 + 214, 8 + 246);
+    bytes.fill(6, 8 + 246, 8 + 278);
     bytes.fill(7, 8 + 76, 8 + 108);
     const address = (byte: number) => base58(new Uint8Array(32).fill(byte));
     const scope = parseScope("guarded", scopeAccount(bytes));

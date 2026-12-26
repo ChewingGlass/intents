@@ -60,6 +60,34 @@ fn adding_a_guard_applies_at_once_and_removing_one_waits() {
     assert!(delayed.guards().unwrap().is_empty());
 }
 
+/// Every guard that the scope stores names the executor that the registry derives for its program,
+/// after an addition, a pending removal and the removal that applies.
+#[test]
+fn each_stored_guard_names_its_derived_executor() {
+    let mut delayed = Delayed::new().unwrap();
+    let programs: Vec<Address> = (0..3).map(|_| Address::new_unique()).collect();
+    programs.iter().for_each(|program| drop(delayed.add_guard(*program).unwrap()));
+    let derived = |guards: Vec<GuardTarget>| {
+        guards.iter().all(|guard| {
+            let program = Address::new_from_array(guard.program.0);
+            let config = Address::new_from_array(guard.config.0);
+
+            *guard == crate::intents::guard_target(&program, &config)
+        })
+    };
+    assert!(derived(delayed.guards().unwrap()));
+
+    let first = programs[0];
+    delayed.change(ScopeUpdate::RemoveGuard(first)).unwrap();
+    assert!(delayed.pending() && derived(delayed.guards().unwrap()));
+
+    delayed.advance(DELAY_SECONDS);
+    delayed.change(ScopeUpdate::RemoveGuard(first)).unwrap();
+    let kept = delayed.guards().unwrap();
+    assert_eq!(kept.len(), 2);
+    assert!(derived(kept));
+}
+
 #[test]
 fn a_fifth_guard_fails() {
     let mut delayed = Delayed::new().unwrap();

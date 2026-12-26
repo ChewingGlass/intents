@@ -4,7 +4,7 @@
 
 use anchor_lang::InstructionData;
 use intents_spec::registry::scope::{
-    GuardTarget, Scope, ScopeGuardsV2, ScopeHeader, ScopeLock, ScopeOp, MAX_GUARDS, SCOPE_SEED,
+    GuardTarget, Scope, ScopeGuardsV3, ScopeHeader, ScopeLock, ScopeOp, MAX_GUARDS, SCOPE_SEED,
 };
 use registry::instruction as ix;
 use registry::{CreateScopeArgs, ScopeEntryArgs};
@@ -283,7 +283,7 @@ fn add_guard_names_the_guards_that_it_adds_to() {
     let mut changes = ScopeChanges::new(scope_definitions!("addGuard")).unwrap();
     let scope = changes.payer_scope(vec![]).unwrap();
     let vault = changes.vault();
-    let [first, second] = [guard_target(), guard_target()];
+    let [first, second] = [unique_guard(), unique_guard()];
     let text = changes.run("addGuard", &guard_inputs(&vault, &scope, &first)).unwrap();
     assert!(text.contains(r#"in addition to "no guard""#), "{text}");
 
@@ -297,11 +297,11 @@ fn remove_guard_keeps_the_other_guards_in_order() {
     let mut changes = ScopeChanges::new(scope_definitions!("removeGuard")).unwrap();
     let scope = changes.payer_scope(vec![]).unwrap();
     let vault = changes.vault();
-    let targets: [GuardTarget; MAX_GUARDS] = std::array::from_fn(|_| guard_target());
+    let targets: [GuardTarget; MAX_GUARDS] = std::array::from_fn(|_| unique_guard());
     changes
         .edit_header(&scope, |header| {
             header.guards =
-                targets.iter().try_fold(ScopeGuardsV2::NONE, |guards, target| guards.with_added(*target)).unwrap();
+                targets.iter().try_fold(ScopeGuardsV3::NONE, |guards, target| guards.with_added(*target)).unwrap();
         })
         .unwrap();
     let program = Address::new_from_array(targets[0].program.0);
@@ -351,8 +351,8 @@ fn a_wallet_follows_a_scope_with_its_own_scope_and_leaves_it() {
     assert_eq!(changes.stored(&own).unwrap().header.follows(), None);
 }
 
-fn guard_target() -> GuardTarget {
-    GuardTarget { program: spec_address(&Address::new_unique()), config: spec_address(&Address::new_unique()) }
+fn unique_guard() -> GuardTarget {
+    crate::intents::guard_target(&Address::new_unique(), &Address::new_unique())
 }
 
 fn guard_inputs(vault: &Address, scope: &Address, guard: &GuardTarget) -> String {

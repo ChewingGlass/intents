@@ -183,6 +183,20 @@ pub fn spec_address(address: &Address) -> intents_spec::Address {
     intents_spec::Address(address.to_bytes())
 }
 
+/// The scope's record of a guard, with the executor PDA that the registry derives when it adds one.
+pub fn guard_target(program: &Address, config: &Address) -> intents_spec::registry::scope::GuardTarget {
+    let seeds = [intents_spec::registry::guard_hook::EXECUTOR_SEED, program.as_ref()];
+    let (executor, executor_bump) = Address::find_program_address(&seeds, &registry::ID);
+
+    intents_spec::registry::scope::GuardTarget {
+        program: spec_address(program),
+        config: spec_address(config),
+        executor: spec_address(&executor),
+        executor_bump,
+        reserved: intents_spec::wire::Reserved::ZERO,
+    }
+}
+
 pub fn catalog(organization: &Organization) -> Catalog {
     let definitions = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass"));
 

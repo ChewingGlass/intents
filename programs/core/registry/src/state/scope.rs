@@ -5,7 +5,7 @@ use anchor_lang::prelude::*;
 use anchor_lang::AccountRealloc;
 use bytemuck::{Pod, Zeroable};
 use intents_spec::registry::scope::{
-    Enforcement, Scope, ScopeDefaults, ScopeDefaultsHeader, ScopeEntry, ScopeGuardsV2, ScopeHeader, ScopeLock,
+    Enforcement, Scope, ScopeDefaults, ScopeDefaultsHeader, ScopeEntry, ScopeGuardsV3, ScopeHeader, ScopeLock,
     SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_HEADER_LEN, SCOPE_DISCRIMINATOR, SCOPE_HEADER_LEN, SCOPE_VERSION,
 };
 use intents_spec::wire::{Checked, PodU16, PodU32, PodU64, Reserved};
@@ -74,7 +74,7 @@ pub fn new_scope(
         enforcement: Checked::new(enforcement),
         reserved: Reserved::ZERO,
         follows: Default::default(),
-        guards: ScopeGuardsV2::NONE,
+        guards: ScopeGuardsV3::NONE,
         minimum_version_age_seconds: PodU64::new(0),
         minimum_builder_age_slots: PodU64::new(0),
     }

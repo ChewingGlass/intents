@@ -133,13 +133,27 @@ impl HookedGuard {
         let guard_writes = counter.is_writable() && counter.owned_by(program.address());
         require!(guard_writes, RegistryError::WrongGuardAccounts);
 
-        let registry = spec_address(&crate::ID);
-        let executor = intents_engine::find_program_address_and_bump(&executor_seeds(&target.program), &registry)
-            .ok_or(RegistryError::WrongGuardAccounts)?;
+        let executor = find(&target.executor)?;
         let tail = step_accounts(lookup.remaining, entry.tail).map_err(|_| RegistryError::WrongGuardAccounts)?;
 
-        Ok(Self { program, config, counter, executor: find(&executor.address)?, executor_bump: executor.bump, tail })
+        Ok(Self { program, config, counter, executor, executor_bump: target.executor_bump, tail })
     }
+}
+
+/// The scope's record of the guard `program` with `config`, and the executor PDA that signs its
+/// hooks. Only the registry writes a scope, so `execute` reads the executor from the record.
+pub fn guard_target(program: &Address, config: &Address) -> Result<GuardTarget> {
+    let program = spec_address(program);
+    let executor = intents_engine::find_program_address_and_bump(&executor_seeds(&program), &spec_address(&crate::ID))
+        .ok_or(RegistryError::InvalidScope)?;
+
+    Ok(GuardTarget {
+        program,
+        config: spec_address(config),
+        executor: executor.address,
+        executor_bump: executor.bump,
+        reserved: Reserved::ZERO,
+    })
 }
 
 /// Each writable remaining account once, in position order, except the principal and the counters.

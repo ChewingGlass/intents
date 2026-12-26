@@ -39,6 +39,7 @@ use crate::error::RegistryError;
 pub use check_direct::check_direct;
 pub use check_render::check_render;
 pub use execute::execute;
+pub(crate) use guard_hooks::guard_target;
 
 /// The fee payer's and the rent payer's addresses, which the engine's [`Payers`] borrows.
 struct PayerAddresses {

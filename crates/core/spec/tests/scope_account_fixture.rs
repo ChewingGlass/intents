@@ -5,7 +5,7 @@
 
 use bytemuck::{bytes_of, Zeroable};
 use intents_spec::registry::scope::{
-    Enforcement, GuardTarget, Scope, ScopeEntry, ScopeGuardsV2, ScopeHeader, ScopeLimit, ScopeLock, ScopeOp,
+    Enforcement, GuardTarget, Scope, ScopeEntry, ScopeGuardsV3, ScopeHeader, ScopeLimit, ScopeLock, ScopeOp,
     SCOPE_DISCRIMINATOR, SCOPE_GUARDS_VERSION, SCOPE_VERSION,
 };
 use intents_spec::wire::{Checked, PodU16, PodU32, PodU64, Reserved};
@@ -15,6 +15,16 @@ const FIXTURE: &str = "../../../fixtures/accounts/registry-scope.hex";
 
 fn address(byte: u8) -> Address {
     Address([byte; 32])
+}
+
+fn guard_target(program: u8, config: u8) -> GuardTarget {
+    GuardTarget {
+        program: address(program),
+        config: address(config),
+        executor: address(program.wrapping_add(10)),
+        executor_bump: 254,
+        reserved: Reserved::ZERO,
+    }
 }
 
 fn entry(rule: &str, limit: Option<ScopeLimit>) -> ScopeEntry {
@@ -34,13 +44,8 @@ fn entry(rule: &str, limit: Option<ScopeLimit>) -> ScopeEntry {
 /// guards, a minimum version age of one day, a minimum builder age of 216,000 slots and two rules. The
 /// second rule has one limit.
 fn account() -> Vec<u8> {
-    let mut guards = ScopeGuardsV2 { version: SCOPE_GUARDS_VERSION, count: 2, ..ScopeGuardsV2::zeroed() };
-    guards.guards = [
-        GuardTarget { program: address(3), config: address(4) },
-        GuardTarget { program: address(5), config: address(6) },
-        GuardTarget::zeroed(),
-        GuardTarget::zeroed(),
-    ];
+    let mut guards = ScopeGuardsV3 { version: SCOPE_GUARDS_VERSION, count: 2, ..ScopeGuardsV3::zeroed() };
+    guards.guards = [guard_target(3, 4), guard_target(5, 6), GuardTarget::zeroed(), GuardTarget::zeroed()];
     let header = ScopeHeader {
         version: SCOPE_VERSION,
         lock: Checked::new(ScopeLock::NarrowOnly),

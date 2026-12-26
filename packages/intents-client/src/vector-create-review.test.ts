@@ -456,11 +456,11 @@ describe("KnownGuard", () => {
 
 describe("scopeGuardsOf", () => {
   const scopeAccount = (guards: number, program = SCOPE_GUARD_PROGRAM) => {
-    const data = new Uint8Array(400);
+    const data = new Uint8Array(536);
     data.set([212, 27, 141, 63, 221, 164, 102, 214]);
     data[8 + 109] = guards;
     Array.from({ length: Math.min(guards, 4) }, (_, slot) =>
-      data.set([...fromBase58(program), ...fromBase58(GUARD.config)], 124 + 64 * slot)
+      data.set([...fromBase58(program), ...fromBase58(GUARD.config)], 124 + 98 * slot)
     );
 
     return data;

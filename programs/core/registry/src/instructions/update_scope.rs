@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use anchor_lang::{wincode, AccountClose, BORSH_CONFIG};
 use bytemuck::bytes_of;
-use intents_spec::registry::scope::{GuardTarget, ScopeEntry, ScopeHeader, ScopeLock};
+use intents_spec::registry::scope::{ScopeEntry, ScopeHeader, ScopeLock};
 use intents_spec::wire::{Checked, PodU16, PodU64};
 
 use crate::error::RegistryError;
@@ -18,6 +18,7 @@ use crate::scope_entry::{compile_entries, compile_entry, limits, maximum_age, Sc
 use crate::state::scope::{set_entries, sort_unique, ScopeAccount};
 use crate::state::scope_change::{Readiness, ScopeChangeV1, SCOPE_CHANGE_SEED};
 use crate::state::{spec_address, MaybeCreated};
+use crate::verify::guard_target;
 use crate::verify::scope::tightens;
 
 const SECONDS_PER_HOUR: u64 = 3_600;
@@ -152,6 +153,8 @@ impl ScopeUpdate {
         Ok(())
     }
 
+    /// Its own frame: the copies of the header overflow the 4 KB frame of `update_scope` inline.
+    #[inline(never)]
     fn revise(&self, scope: &ScopeAccount, remaining: &[AccountView]) -> Result<Revision> {
         let header = scope.enforced();
         let keep_entries = |header, effect| Revision { header, entries: None, effect };
@@ -174,7 +177,7 @@ impl ScopeUpdate {
                 keep_entries(ScopeHeader { maximum_age: maximum_age(*seconds)?, ..header }, effect)
             }
             Self::AddGuard(guard) => {
-                let target = GuardTarget { program: spec_address(&guard.program), config: spec_address(&guard.config) };
+                let target = guard_target(&guard.program, &guard.config)?;
                 let guards = header.guards.with_added(target).map_err(|_| RegistryError::InvalidScope)?;
 
                 keep_entries(ScopeHeader { guards, ..header }, Effect::Tightens)

@@ -16,7 +16,7 @@ use crate::builder::{
 use crate::invocation::execute_args::ChainedInputV1;
 use crate::registry::guard_hook::{GuardClaimHeadV2, GuardStepV2};
 use crate::registry::labels::{KindV1, LabelV1, LabelsHeaderV1};
-use crate::registry::scope::{GuardTarget, ScopeDefaultsHeader, ScopeEntry, ScopeGuardsV2, ScopeHeader, ScopeLimit};
+use crate::registry::scope::{GuardTarget, ScopeDefaultsHeader, ScopeEntry, ScopeGuardsV3, ScopeHeader, ScopeLimit};
 use crate::wire::{DocumentHeaderV1, DocumentIdV1, Entry, SemverV1};
 use crate::StatedSignersV1;
 
@@ -39,7 +39,7 @@ fn layouts() -> String {
         describe::<SemverV1>("SemverV1"),
         describe::<StatedSignersV1>("StatedSignersV1"),
         describe::<ScopeHeader>("ScopeHeader"),
-        describe::<ScopeGuardsV2>("ScopeGuardsV2"),
+        describe::<ScopeGuardsV3>("ScopeGuardsV3"),
         describe::<GuardTarget>("GuardTarget"),
         describe::<ScopeEntry>("ScopeEntry"),
         describe::<ScopeLimit>("ScopeLimit"),

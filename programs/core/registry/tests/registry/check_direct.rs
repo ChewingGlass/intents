@@ -15,14 +15,14 @@ use intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction};
 use intents_program_testing::{definitions, prepare};
 use intents_render::{bundle_text, RelayLine, StepText};
 use intents_spec::registry::checks::check_direct_data;
-use intents_spec::registry::scope::{GuardTarget, ScopeGuardsV2, ScopeHeader, SCOPE_GUARDS_VERSION};
+use intents_spec::registry::scope::{ScopeGuardsV3, ScopeHeader, SCOPE_GUARDS_VERSION};
 use intents_spec::{AccountRole, MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
 use registry::RegistryError;
 
 use crate::check_render::TEXT_DIFFERS;
 use crate::client::system_program;
 use crate::execute::{single_plan, BundleAccounts, TestStep, Transfer};
-use crate::intents::{spec_address, system_transfer};
+use crate::intents::{guard_target, spec_address, system_transfer};
 use crate::svm::{failure, funded, send_plan, Failure, SOL};
 use crate::vector::own_scope;
 
@@ -168,11 +168,10 @@ impl Direct {
     fn list_a_guard(&mut self) {
         let address = own_scope::address(&self.principal.pubkey());
         let mut account = self.setup.svm.get_account(&address).unwrap();
-        let mut guards = ScopeGuardsV2 { version: SCOPE_GUARDS_VERSION, count: 1, ..ScopeGuardsV2::NONE };
-        guards.guards[0] =
-            GuardTarget { program: intents_spec::Address([7; 32]), config: intents_spec::Address([8; 32]) };
+        let mut guards = ScopeGuardsV3 { version: SCOPE_GUARDS_VERSION, count: 1, ..ScopeGuardsV3::NONE };
+        guards.guards[0] = guard_target(&Address::new_from_array([7; 32]), &Address::new_from_array([8; 32]));
         let at = 8 + core::mem::offset_of!(ScopeHeader, guards);
-        account.data[at..at + core::mem::size_of::<ScopeGuardsV2>()].copy_from_slice(bytes_of(&guards));
+        account.data[at..at + core::mem::size_of::<ScopeGuardsV3>()].copy_from_slice(bytes_of(&guards));
         self.setup.svm.set_account(address, account).unwrap();
     }
 }

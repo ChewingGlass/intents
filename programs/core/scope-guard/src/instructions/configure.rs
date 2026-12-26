@@ -76,7 +76,10 @@ mod tests {
     const CONFIG: SpecAddress = SpecAddress([5; 32]);
 
     fn guard(config: SpecAddress) -> Option<GuardTarget> {
-        Some(GuardTarget { program: SpecAddress(crate::ID.to_bytes()), config })
+        let executor = SpecAddress(crate::state::EXECUTOR.to_bytes());
+        let reserved = intents_spec::wire::Reserved::ZERO;
+
+        Some(GuardTarget { program: SpecAddress(crate::ID.to_bytes()), config, executor, executor_bump: 254, reserved })
     }
 
     #[test]

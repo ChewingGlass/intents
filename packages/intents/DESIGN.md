@@ -1955,7 +1955,9 @@ guard interface.
    step's interface, implementation and intent digest, the relay fee, and every writable account.
 2. `execute` calls `guard_after` behind the last step, which counts the loss of the call. The relay fee
    moves after this hook, and the guard counts it from the claim.
-3. A PDA of the registry signs both hooks, so no other program can send a claim. A guard can only
+3. A PDA of the registry signs both hooks, so no other program can send a claim. The registry
+   derives the PDA and its bump when it adds the guard, and the scope stores them in the guard's
+   `GuardTarget`, so `execute` searches no bump. A guard can only
    refuse. The registry passes every account but the counter readonly. The text does not name the
    guard, because a guard can make a text fail and never selects what it does.
 
@@ -2035,7 +2037,7 @@ authority sets them. This is a Critical change under SDLC §2.
 | :-- | :-- | :-- |
 | `released_at: PodU64` | `VersionEntryV1`, after `tier`. An entry is 25 bytes. | The unix time from which the version's age counts |
 | `minimum_version_age_seconds: PodU64` | `ScopeHeader`, after `guards` | The minimum age of a version in seconds. Zero is no minimum. |
-| `minimum_builder_age_slots: PodU64` | `ScopeHeader`, last. The header is 388 bytes, so the entries start at byte 400, a multiple of 8. `SCOPE_VERSION` is 4. | The minimum age of a builder deploy in slots. Zero is no minimum. |
+| `minimum_builder_age_slots: PodU64` | `ScopeHeader`, last. The header is 524 bytes, so the entries start at byte 536, a multiple of 8. `SCOPE_VERSION` is 4. | The minimum age of a builder deploy in slots. Zero is no minimum. |
 | `ScopeOp::InLabelBook` | Limit operator 5 | The input's address is in the principal's own label book |
 
 Three instructions write `released_at`, each with the Clock's unix time:

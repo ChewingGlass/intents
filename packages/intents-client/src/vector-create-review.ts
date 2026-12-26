@@ -371,9 +371,9 @@ export const guardCounter = (
 const SCOPE_ACCOUNT_DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
 const SCOPE_GUARD_COUNT_OFFSET = 8 + 109;
 const SCOPE_FIRST_GUARD_OFFSET = 8 + 116;
-const SCOPE_GUARD_BYTES = 64;
+const SCOPE_GUARD_BYTES = 98;
 const MAX_SCOPE_GUARDS = 4;
-const SCOPE_HEADER_END = 400;
+const SCOPE_HEADER_END = 536;
 
 /// Every guard of a scope account of the program `registry`. Throws on an account that is no scope,
 /// and on a guard that the page does not know.

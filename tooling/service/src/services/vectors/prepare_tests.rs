@@ -137,6 +137,8 @@ fn own_scope(guarded: bool) -> Account {
         data[117] = 1;
         data[124..156].copy_from_slice(&SCOPE_GUARD.0);
         data[156..188].copy_from_slice(&[7; 32]);
+        data[188..220].copy_from_slice(&[8; 32]);
+        data[220] = 254;
     }
 
     account(REGISTRY_PROGRAM, data)
