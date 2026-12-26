@@ -251,12 +251,14 @@ impl<'v, 'a> Verification<'v, 'a> {
             self.snapshots.iter().map(|snapshot| guarded(snapshot.address, &snapshot.before)).collect();
         let after: Vec<GuardedAccount<'_>> =
             self.snapshots.iter().map(|snapshot| guarded(snapshot.address, &snapshot.after)).collect();
+        let signer_inputs: Vec<_> = self.values.recipe.present_signers()?.collect::<Result<_, _>>()?;
         let guard = Guard {
             recipe: self.values.recipe,
             outputs: self.values.outputs,
             accounts: &before,
             rent_cap: 0,
             signers: &signers,
+            signer_inputs: &signer_inputs,
         };
 
         guard.authorities_hold(&after).map_err(|error| match error {

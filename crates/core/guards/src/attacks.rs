@@ -196,7 +196,15 @@ fn holds_with(build: Build, changes: &[Change]) -> Result<(), GuardError> {
         fixed_before.into_iter().chain(changes.iter().map(|change| account(change.at, &change.before))).collect();
     let accounts_after: Vec<_> =
         fixed_after.into_iter().chain(changes.iter().map(|change| account(change.at, &change.after))).collect();
-    let guard = Guard { recipe: &recipe, outputs: &[], accounts: &accounts_before, rent_cap: 0, signers: &signers };
+    let present: Vec<_> = recipe.present_signers().unwrap().collect::<Result<_, _>>().unwrap();
+    let guard = Guard {
+        recipe: &recipe,
+        outputs: &[],
+        accounts: &accounts_before,
+        rent_cap: 0,
+        signers: &signers,
+        signer_inputs: &present,
+    };
 
     guard.holds(&accounts_after)
 }

@@ -3,13 +3,13 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_engine::Recipe;
 use intents_guards::{span_signers, Guard, GuardedAccount, Meta, Snapshot};
 use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
 use crate::verify::collect_sized;
+use crate::verify::registry::ResolvedRecipe;
 
 /// The state of the accounts of a step, which stays borrowed until the value drops.
 pub(super) struct BorrowedAccounts<'v> {
@@ -33,7 +33,7 @@ impl<'v> BorrowedAccounts<'v> {
 /// The guards, from the accounts before the calls. `named` holds each account of the built
 /// instructions with its role, and `changeable` holds the accounts that the calls can change.
 pub(super) fn snapshot(
-    recipe: &Recipe<'_>,
+    resolved: &ResolvedRecipe<'_>,
     outputs: &[u8],
     named: &[Meta],
     changeable: &[AccountView],
@@ -41,8 +41,10 @@ pub(super) fn snapshot(
 ) -> Result<Snapshot> {
     let borrowed = BorrowedAccounts::of(changeable)?;
     let accounts = borrowed.guarded();
+    let recipe = resolved.recipe();
     let signers = span_signers(named.iter().copied(), recipe.payers().fee);
-    let guard = Guard { recipe, outputs, accounts: &accounts, rent_cap, signers: &signers };
+    let signer_inputs = resolved.signers();
+    let guard = Guard { recipe, outputs, accounts: &accounts, rent_cap, signers: &signers, signer_inputs };
 
     guard.snapshot().map_err(|error| {
         msg!("guards: {:?}", error);

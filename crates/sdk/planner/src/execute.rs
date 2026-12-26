@@ -181,12 +181,14 @@ impl GuardInputs<'_, '_> {
                 Ok(GuardedAccount { address, owner: before.owner, lamports: before.lamports, data: &before.data })
             })
             .collect::<Result<Vec<_>, PlanError>>()?;
+        let signer_inputs: Vec<_> = self.recipe.present_signers()?.collect::<Result<_, _>>()?;
         let guard = Guard {
             recipe: self.recipe,
             outputs: &self.built.outputs,
             accounts: &accounts,
             rent_cap: PLACEHOLDER_RENT_CAP,
             signers: &span_signers(named, fee_payer),
+            signer_inputs: &signer_inputs,
         };
 
         guard.snapshot().map(drop).map_err(PlanError::Guard)

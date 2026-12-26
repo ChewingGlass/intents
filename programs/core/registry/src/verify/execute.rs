@@ -311,7 +311,7 @@ impl StepSpan<'_, '_> {
 
         let fee_payer = self.lookup.fee_payer;
         let guarded = self.guarded(&named)?;
-        let snapshot = snapshot(self.resolved.recipe(), outputs, &named, &guarded, self.rent_cap)?;
+        let snapshot = snapshot(self.resolved, outputs, &named, &guarded, self.rent_cap)?;
 
         let fee_guarded = guarded.iter().any(|view| view.address() == fee_payer.address());
         let evaluated: Vec<AccountView> = guarded.into_iter().chain((!fee_guarded).then_some(fee_payer)).collect();

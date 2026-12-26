@@ -22,6 +22,8 @@ pub struct Guard<'g, 'a> {
     pub rent_cap: u64,
     /// The accounts that sign in the span, from [`crate::span_signers`].
     pub signers: &'g [Address],
+    /// The signer inputs that the intent holds, from [`Recipe::present_signers`].
+    pub signer_inputs: &'g [PresentSigner],
 }
 
 impl Guard<'_, '_> {
@@ -52,7 +54,7 @@ impl Guard<'_, '_> {
 
     fn inputs(&self, conditions: Vec<Condition>) -> Result<GuardInputs<'_>, GuardError> {
         let remote = RemoteBuild::of(self.recipe.implementation().recipe().map_err(EngineError::from)?);
-        let inputs = self.recipe.present_signers()?.collect::<Result<Vec<PresentSigner>, _>>()?;
+        let inputs = self.signer_inputs;
         let created = |signer: &Address| {
             inputs.iter().any(|input| input.kind == SignerKind::NewAccount && input.address == *signer)
         };
@@ -91,6 +93,10 @@ mod tests {
         interface: Vec<u8>,
         implementation: Vec<u8>,
         intent: Vec<u8>,
+    }
+
+    fn signer_inputs(recipe: &Recipe<'_>) -> Vec<PresentSigner> {
+        recipe.present_signers().unwrap().collect::<Result<_, _>>().unwrap()
     }
 
     fn base58(bytes: [u8; 32]) -> alloc::string::String {
@@ -149,7 +155,15 @@ mod tests {
         let recipe = Recipe::parse(&documents.interface, &documents.implementation, &documents.intent, payers).unwrap();
         let signers = [Address(PAYER), Address(FROM)];
 
-        Guard { recipe: &recipe, outputs: &[], accounts: before, rent_cap: RENT_CAP, signers: &signers }.holds(after)
+        Guard {
+            recipe: &recipe,
+            outputs: &[],
+            accounts: before,
+            rent_cap: RENT_CAP,
+            signers: &signers,
+            signer_inputs: &signer_inputs(&recipe),
+        }
+        .holds(after)
     }
 
     fn token(address: [u8; 32], data: &[u8]) -> GuardedAccount<'_> {
@@ -200,7 +214,15 @@ mod tests {
         let recipe = Recipe::parse(&documents.interface, &documents.implementation, &documents.intent, payers).unwrap();
         let signers = [Address(PAYER)];
 
-        Guard { recipe: &recipe, outputs: &[], accounts: before, rent_cap: RENT_CAP, signers: &signers }.holds(after)
+        Guard {
+            recipe: &recipe,
+            outputs: &[],
+            accounts: before,
+            rent_cap: RENT_CAP,
+            signers: &signers,
+            signer_inputs: &signer_inputs(&recipe),
+        }
+        .holds(after)
     }
 
     /// A static recipe has no remote build, so its guards add no coverage. A span that writes an
@@ -215,7 +237,15 @@ mod tests {
         let pool = GuardedAccount { address: Address([9; 32]), owner: Address([12; 32]), lamports: 1, data: &[5] };
         let before = [token([4; 32], &source), token([8; 32], &destination), system(PAYER, 10), pool];
         let signers = [Address(PAYER)];
-        let guard = Guard { recipe: &recipe, outputs: &[], accounts: &before, rent_cap: RENT_CAP, signers: &signers };
+        let present = signer_inputs(&recipe);
+        let guard = Guard {
+            recipe: &recipe,
+            outputs: &[],
+            accounts: &before,
+            rent_cap: RENT_CAP,
+            signers: &signers,
+            signer_inputs: &present,
+        };
         let conditions = recipe.onchain_conditions(&[]).unwrap().collect::<Result<Vec<_>, _>>().unwrap();
         let inputs = guard.inputs(conditions).unwrap();
         let without_pool = Guard { accounts: &before[..3], ..guard };
@@ -317,7 +347,15 @@ mod tests {
         let payers = Payers { fee: &Address(PAYER), rent: &Address(PAYER) };
         let recipe = Recipe::parse(&documents.interface, &documents.implementation, &documents.intent, payers).unwrap();
         let signers = [Address(PAYER)];
-        let guard = Guard { recipe: &recipe, outputs: &[], accounts: &before, rent_cap: 0, signers: &signers };
+        let present = signer_inputs(&recipe);
+        let guard = Guard {
+            recipe: &recipe,
+            outputs: &[],
+            accounts: &before,
+            rent_cap: 0,
+            signers: &signers,
+            signer_inputs: &present,
+        };
 
         guard.holds(&after)
     }
