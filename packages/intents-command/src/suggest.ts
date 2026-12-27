@@ -11,7 +11,14 @@ import {
   sharingVerb,
   spokenVerb,
 } from "#/model/actions";
-import { type OptionStep, type ScopeKind, type SlotStep, type Step, VIA } from "#/model/grammar";
+import {
+  type OptionStep,
+  type ScopeKind,
+  type SlotStep,
+  type Step,
+  THEN,
+  VIA,
+} from "#/model/grammar";
 import { formatAmount } from "#/model/holdings";
 import type { SlotKind } from "#/model/slot-type";
 import { amountHolding, type Choice, choicesFor, type SlotContext } from "./choices";
@@ -25,6 +32,7 @@ import { rankedActions } from "./rank";
 import { rowReadRefusal } from "./row-reads";
 import { proposedCommands, storable, typedStoreProblem } from "./stored-commands";
 import { emptyTemplateOf, fillersFrom, placeholder, templateOf } from "./template";
+import { firstStep } from "./then";
 import { type CaretWord, caretWord, quoted, type Word, wordsOf } from "./words";
 
 export interface Suggestion {
@@ -66,6 +74,14 @@ type Hinted = Omit<Hint, "start" | "end">;
 const LIMIT = 40;
 const OPTIONS = "[options]";
 const COMPLETE: Header = { label: "Complete", hint: "nothing more to type" };
+const CHAINS: Header = { label: "Complete", hint: "or add a next step to the plan with then" };
+const NEXT_STEP: Suggestion = {
+  id: "then",
+  insert: `${THEN} `,
+  word: THEN,
+  label: THEN,
+  detail: "add a next step to this plan",
+};
 /// Writes nothing, so the command ends without options and the list closes.
 const LEAVE_OUT: Suggestion = {
   id: "options-none",
@@ -315,6 +331,10 @@ function slotHint(
   if (at === null)
     return optionsHint(caret, raw, unset, {
       via: viaPending(slot, parsed),
+      chains:
+        slot.context.scope.kind === "wallet" &&
+        slot.acting.stored !== true &&
+        !unset.some((option) => option.required === true),
       fillers: fillersFrom(steps, parsed.next),
       quoted: quoteRows(slot, unset, caret.typed),
       fitting: slot.context.fits,
@@ -369,6 +389,8 @@ function quoteRows(slot: SlotContext, unset: OptionStep[], typed: string): Sugge
 /// several implementations, and else the rows that quotes suggest.
 interface OptionsExtra {
   via: boolean;
+  /// Whether the command can start a next step: a wallet's command that misses no option.
+  chains: boolean;
   fillers: string[];
   quoted: Suggestion[];
   fitting: CommandContext["fits"];
@@ -390,7 +412,7 @@ function optionsHint(
   caret: CaretWord,
   raw: string,
   unset: OptionStep[],
-  { via, fillers, quoted, fitting }: OptionsExtra
+  { via, chains, fillers, quoted, fitting }: OptionsExtra
 ): Hinted {
   const first = (option: OptionStep) =>
     via ? option.slot.key === VIA : option.required === true || fitting.has(option.slot.key);
@@ -406,12 +428,15 @@ function optionsHint(
       label: phrase,
       detail: option.fallback,
     }));
-  const listed = via ? options : [...quoted, ...options];
+  const next = chains && !via && startsWith(THEN, caret.typed) ? [NEXT_STEP] : [];
+  const listed = via ? options : [...quoted, ...options, ...next];
   const items = !typed && !via && unset.length > 0 ? [...listed, LEAVE_OUT] : listed;
   const header = via
     ? { label: "Implementation", hint: "several apply, so pick one with via" }
     : unset.length === 0
-      ? COMPLETE
+      ? chains
+        ? CHAINS
+        : COMPLETE
       : { label: "Options", hint: "each shows what the wallet sends without it" };
   const pending = via ? ["via", placeholder("implementation")] : optionsGhost(unset);
 
@@ -789,12 +814,18 @@ function hintIn(
 }
 
 /// The hint for the caret at `caret` in `text`. `chosen` names a slot that the caret fills even
-/// when an earlier slot is empty, such as one whose chip the person clicked.
+/// when an earlier slot is empty, such as one whose chip the person clicked. A caret after `then`
+/// reads the step that the keyword starts (`then.ts`).
 export function hintAt(
   text: string,
   caret: number,
   context: CommandContext,
   chosen: string | null = null
 ): Hint {
-  return hintIn(text, caret, context, topActing(context), chosen);
+  const { next } = firstStep(text, context);
+  if (next === null || caret <= next.start)
+    return hintIn(text.slice(0, next?.start), caret, context, topActing(context), chosen);
+
+  const hint = hintAt(next.text, caret - next.start, context, chosen);
+  return { ...hint, start: hint.start + next.start, end: hint.end + next.start, active: null };
 }

@@ -6,7 +6,7 @@
 import { parseDecimal, parseWhole } from "@intents/client/decimal";
 import { slotsOf } from "#/model/actions";
 import { isAddress, short } from "#/model/addresses";
-import type { SlotStep } from "#/model/grammar";
+import { type SlotStep, THEN } from "#/model/grammar";
 import type { Holding } from "#/model/holdings";
 import { referencedInput, roleOf, words } from "#/model/inputs";
 import { SCOPE_LABEL_KIND } from "#/model/live";
@@ -420,8 +420,8 @@ function extraProblem(extras: string[], parsed: Parsed): string {
 }
 
 /// The words that fill no slot. The plan would leave them out, so a command with one cannot sign.
-/// A run of them at the end that starts an option's words is still being typed: it is missing,
-/// not a problem.
+/// A run of them at the end that starts an option's words, or a wallet's `then`, is still being
+/// typed: it is missing, not a problem.
 function extraChecks(parsed: Parsed): Checked {
   const { roles } = parsed;
   const { action } = lastCommand(parsed);
@@ -430,8 +430,11 @@ function extraChecks(parsed: Parsed): Checked {
   const runStart = roles.map((role) => role.kind !== "extra").lastIndexOf(true) + 1;
   const extraWord = (role: Role) => (role.kind === "extra" ? [role.word] : []);
   const run = roles.slice(runStart).flatMap(extraWord).join(" ").toLowerCase();
-  const typing =
-    run !== "" && action.phrase.options.some((option) => option.words.join(" ").startsWith(run));
+  const starts = [
+    ...action.phrase.options.map((option) => option.words.join(" ")),
+    ...(parsed.acting.scope === "wallet" ? [THEN] : []),
+  ];
+  const typing = run !== "" && starts.some((start) => start.startsWith(run));
   const extras = (typing ? roles.slice(0, runStart) : roles).flatMap(extraWord);
 
   return {

@@ -5,6 +5,7 @@ import type { CommandContext } from "./context";
 import { acceptedPlacement } from "./jump";
 import type { Placement } from "./parse";
 import type { Hint } from "./suggest";
+import { firstStep } from "./then";
 import { wordsOf } from "./words";
 
 /// The words after the caret without the filler words that an accepted row already ends with, such
@@ -37,7 +38,7 @@ export function replacedText(text: string, hint: Hint, insert: string): Placemen
 }
 
 /// `written`: the command written again from its values. `replaced`: the insert over the caret word,
-/// for a command that cannot be written again, such as one that holds a nested command.
+/// for a command that cannot be written again, such as one that holds a nested command or a `then`.
 export type Accepted =
   | { kind: "written"; placement: Placement }
   | { kind: "replaced"; placement: Placement };
@@ -49,6 +50,9 @@ export function acceptedRow(
   context: CommandContext
 ): Accepted {
   const replaced = replacedText(text, hint, insert);
+  if (firstStep(replaced.text, context).next !== null)
+    return { kind: "replaced", placement: replaced };
+
   const filled = hint.active?.kind === "slot" ? hint.active.key : null;
   const written = acceptedPlacement(replaced.text, filled, insert !== "", context);
 

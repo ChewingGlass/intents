@@ -121,6 +121,7 @@ describe("suggest", () => {
     expect(hint.items.map((item) => [item.label, item.detail])).toEqual([
       ["memo", "none"],
       ["via", "the one that applies"],
+      ["then", "add a next step to this plan"],
       ["none", "leave the options out"],
     ]);
     expect(at("send 1 sol to bob ").items.at(-1)?.insert).toBe("");

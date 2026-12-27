@@ -56,6 +56,9 @@ export interface Phrase {
 
 export const VIA = "@via";
 
+/// The word that ends one step of a plan and starts the next (`then.ts`).
+export const THEN = "then";
+
 const REFERENCE = /\{(inputs|outputs)\.(\w+)\}/g;
 /// The other words that a filler word takes, as a person says "swap 1 sol to usdc". A filler's
 /// first word is the one that the box writes. The parse takes a synonym only where it names nothing
