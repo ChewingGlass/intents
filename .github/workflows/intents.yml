@@ -211,6 +211,7 @@ jobs:
         run: |
           pnpm --filter @intents/client typecheck
           pnpm --filter @intents/client lint
+          pnpm --filter @intents/client test
 
       - name: Command package
         run: |
