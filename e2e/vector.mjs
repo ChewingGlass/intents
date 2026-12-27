@@ -217,7 +217,7 @@ async function landSubmitted(submitted, payer) {
   }
 
   const landed = await land(submitted.messageBytes, payer);
-  if (buffered) console.log(`close the signature buffer: ${await land(submitted.closeMessageBytes, payer)}`);
+  if (submitted.kind === "buffered") console.log(`close the signature buffer: ${await land(submitted.closeMessageBytes, payer)}`);
 
   return landed;
 }
