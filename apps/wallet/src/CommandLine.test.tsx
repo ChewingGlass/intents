@@ -59,6 +59,8 @@ function Harness(props: { validity: Flow["validity"] }) {
       history={[]}
       placement={null}
       placeholder=""
+      commandEnd={text.length}
+      stepNumber={null}
       onText={setText}
       onPlace={(next) => setText(next.text)}
       onEscape={() => setText("")}
@@ -149,5 +151,24 @@ describe("Enter on a shown preview", () => {
     expect(calls.sign).toHaveBeenCalledTimes(1);
     expect(calls.refresh).not.toHaveBeenCalled();
     expect(area.value).toBe(SEND);
+  });
+});
+
+describe("then in the list", () => {
+  it("offers then after a whole command, and Tab writes it with the caret after it", () => {
+    render(<Harness validity={null} />);
+    const area = screen.getByRole("combobox", { name: "Command" }) as HTMLTextAreaElement;
+    act(() => area.focus());
+    area.setSelectionRange(SEND.length, SEND.length);
+    fireEvent.select(area);
+
+    expect(screen.getByRole("option", { name: /^then/ })).toBeTruthy();
+
+    fireEvent.change(area, { target: { value: `${SEND}th` } });
+    fireEvent.keyDown(area, { key: "Tab" });
+
+    expect(area.value).toBe(`${SEND}then `);
+    expect(area.selectionStart).toBe(area.value.length);
+    expect(calls.sign).not.toHaveBeenCalled();
   });
 });

@@ -19,16 +19,15 @@ export interface EarlierStep {
   ready: ReadyPreview;
 }
 
-/// The command in the box as an earlier step, or `null` when a later step can read none of its
-/// outputs.
+/// The planned command in the box as an earlier step. A step whose outputs no later step can read is
+/// still a step: the plan only signs it in the same text.
 export function earlierStep(text: string, parsed: Parsed, ready: ReadyPreview): EarlierStep | null {
   const definition = parsed.action?.definition;
   const intent = ready.planned.intents.at(-1);
   if (definition === undefined || intent === undefined) return null;
 
   const landedMints = ready.planned.preview.landedMints.at(-1);
-  const member = { definition, inputs: intent.inputs, landedMints };
-  return sourcesOf(member, 0).length === 0 ? null : { text, member, ready };
+  return { text, member: { definition, inputs: intent.inputs, landedMints }, ready };
 }
 
 const addedMints = (member: PlanMember): string[] =>

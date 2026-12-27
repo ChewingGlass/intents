@@ -71,6 +71,8 @@ function Harness() {
       history={[]}
       placement={null}
       placeholder=""
+      commandEnd={text.length}
+      stepNumber={null}
       onText={setText}
       onPlace={(next) => setText(next.text)}
       onEscape={() => setText("")}

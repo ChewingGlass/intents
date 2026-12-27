@@ -5,7 +5,7 @@ import { IMPLEMENTATION_DOCUMENTS, OFFERED } from "@intents/command/test/definit
 import { resetService } from "@intents/command/test/service";
 import { BOB, USDC_MINT } from "@intents/command/test/wallet";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Planned } from "@/devnet/intent";
@@ -39,11 +39,12 @@ vi.mock("@/devnet/queries", () => ({
 const FROM_SWAP = { intent: 0, output: "received" };
 const SWAP = "swap 1 sol for usdc min out 5";
 
-/// The answer of the service: each intent after the first reads the swap, at an estimate of 19.97.
+/// The answer of the service: each intent whose amount reads an earlier one reads the swap, at an
+/// estimate of 19.97.
 function plannedFor(intents: readonly IntentRequest[]): Planned {
   const display = intents.map((intent) => intent.interface);
-  const chained = intents.map((_, position) =>
-    position === 0
+  const chained = intents.map((intent) =>
+    !JSON.stringify(intent.inputs.amount ?? null).includes('"from"')
       ? []
       : [
           {
@@ -70,7 +71,10 @@ beforeEach(() => {
   installDomStubs();
   resetService([
     { id: "test.swap", version: "1.0.0", implements: "chewing.glass/token.swap@^2" },
-    ...IMPLEMENTATION_DOCUMENTS.filter(({ implements: name }) => name.includes("token.transfer")),
+    // The privacy ring also sends SOL. Without the System transfer, a send of SOL needs no `via`.
+    ...IMPLEMENTATION_DOCUMENTS.filter(
+      ({ id, implements: name }) => name.includes("token.transfer") && !id.includes("system.")
+    ),
   ]);
   calls.planIntents.mockReset();
   calls.planIntents.mockImplementation(async (intents: IntentRequest[]) => plannedFor(intents));
@@ -108,4 +112,78 @@ it("takes the last step back into the box", async () => {
 
   expect(box().value).toBe(SWAP);
   expect(screen.queryByRole("list", { name: "Earlier steps" })).toBeNull();
+});
+
+const steps = () =>
+  [...(screen.queryByRole("list", { name: "Earlier steps" })?.querySelectorAll("li") ?? [])].map(
+    (item) => item.textContent
+  );
+
+it("offers a next step after a command whose outputs no later step reads", async () => {
+  type("send 0.1 sol to bob");
+
+  expect(await screen.findByRole("button", { name: "Add a next step" })).toBeTruthy();
+});
+
+it("plans two sends typed with then in one text, as the button does", async () => {
+  type("send 0.1 sol to bob then send 0.2 sol to bob");
+
+  await waitFor(() => expect(steps()).toEqual(["Step 1 send 0.1 sol to bob"]));
+  expect(box().value).toBe("send 0.2 sol to bob");
+  await waitFor(() => expect(plannedLast()).toHaveLength(2));
+  expect(plannedLast().map((intent) => intent.inputs.amount)).toEqual([
+    { decimal: "0.1" },
+    { decimal: "0.2" },
+  ]);
+  expect(await screen.findByRole("button", { name: "Add a next step" })).toBeTruthy();
+});
+
+it("plans three steps typed with then", async () => {
+  type("send 0.1 sol to bob then send 0.2 sol to bob then send 0.3 sol to bob");
+
+  await waitFor(() => expect(steps()).toHaveLength(2));
+  expect(steps()).toEqual(["Step 1 send 0.1 sol to bob", "Step 2 send 0.2 sol to bob"]);
+  expect(box().value).toBe("send 0.3 sol to bob");
+  await waitFor(() => expect(plannedLast()).toHaveLength(3));
+});
+
+it("lets a typed later step read what an earlier step adds", async () => {
+  type(`${SWAP} then send received usdc to bob`);
+  const amounts = await screen.findByRole("list", { name: "Amounts from earlier steps" });
+
+  expect(steps()).toEqual([`Step 1 ${SWAP}`]);
+  expect(plannedLast()[1]).toMatchObject({ inputs: { to: BOB, amount: { from: FROM_SWAP } } });
+  expect(amounts.textContent).toMatch(/All .* that step 1 adds/);
+});
+
+it("starts an empty next step after a trailing then", async () => {
+  type("send 0.1 sol to bob then");
+
+  await waitFor(() => expect(steps()).toEqual(["Step 1 send 0.1 sol to bob"]));
+  expect(box().value).toBe("");
+  expect(box().placeholder).toBe("Then what?");
+});
+
+it("keeps the earlier steps and names the step that has a problem", async () => {
+  type("send 0.1 sol to bob then send 0.2 sol to nobody then send 0.3 sol to bob");
+
+  await waitFor(() => expect(steps()).toEqual(["Step 1 send 0.1 sol to bob"]));
+  expect(box().value).toBe("send 0.2 sol to nobody then send 0.3 sol to bob");
+  expect(screen.getByText("Step 2 · to: nobody is no contact or address")).toBeTruthy();
+});
+
+it("names the step that makes the plan too large for one text", async () => {
+  const refused =
+    "the text is 1100 bytes, and the registry returns at most 1024. Plan fewer intents.";
+  calls.planIntents.mockImplementation(async (intents: IntentRequest[]) => {
+    if (intents.length > 1) throw new Error(refused);
+
+    return plannedFor(intents);
+  });
+  type("send 0.1 sol to bob then send 0.2 sol to bob");
+
+  const refusal = await screen.findByText(/Plan fewer intents/);
+  expect(steps()).toEqual(["Step 1 send 0.1 sol to bob"]);
+  expect(refusal.textContent).toMatch(/^Step 2 · the text is 1100 bytes/);
+  expect(refusal.textContent).toContain("Step 2 makes the plan too large for one text.");
 });

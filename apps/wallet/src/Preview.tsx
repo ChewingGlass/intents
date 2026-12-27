@@ -212,7 +212,7 @@ export function CommandPreview(props: {
   context: CommandContext<WalletState>;
   xray: boolean;
   onXRay: () => void;
-  /// Starts a next step in the same plan, or `null` when no later step can read this one.
+  /// Starts a next step in the same plan, or `null` when the plan cannot take one, as on a multisig.
   onNextStep: (() => void) | null;
 }) {
   const [textShown, setTextShown] = useState(false);

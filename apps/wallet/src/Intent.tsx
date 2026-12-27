@@ -10,6 +10,7 @@ import { NOTHING_OFFERED, type Offered } from "@intents/command/model/offered";
 import { commandAt, type Parsed, type Placement, parse } from "@intents/command/parse";
 import { NO_PROBES, type Probes } from "@intents/command/probes";
 import { NO_QUOTES, type Quotes } from "@intents/command/quotes";
+import { firstStep, type StepSplit } from "@intents/command/then";
 import { wordsOf } from "@intents/command/words";
 import {
   type RemixiconComponentType,
@@ -188,6 +189,19 @@ function useCommandContext(
   };
 }
 
+/// `placement` of the first step of `text`, with the steps that a typed `then` starts after it.
+function withLaterSteps(placement: Placement, text: string, split: StepSplit): Placement {
+  if (split.next === null) return placement;
+
+  const command = placement.text.trimEnd();
+  const later = text.slice(split.command.length);
+  return {
+    ...placement,
+    text: `${command} ${later}`,
+    caret: Math.min(placement.caret, command.length),
+  };
+}
+
 /// The command's text, the flow it drives, and the history of commands that landed.
 function useCommand(props: Props) {
   const [text, setText] = useState("");
@@ -198,7 +212,8 @@ function useCommand(props: Props) {
   const [route, setRoute] = useState<PlacedRoute | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const context = useCommandContext(props, earlier, readings);
-  const parsed = parse(wordsOf(text), context);
+  const split = firstStep(text, context);
+  const parsed = parse(wordsOf(split.command), context);
   const landings = useLandings(props, [...earlier.map((step) => step.text), text]);
   const flow = useFlow(parsed, context, earlier, landings.onLanded);
 
@@ -215,7 +230,7 @@ function useCommand(props: Props) {
     if (found.fit.kind === "route")
       setRoute({ base: routeBase(parsed, found.fit), fit: found.fit });
     const placement = fitPlacement(parsed, found.fit, context);
-    if (placement !== null) place(placement);
+    if (placement !== null) place(withLaterSteps(placement, text, split));
   }, [found?.command, found?.fit]);
 
   // A landed plan clears the box for the next one. The landed card stays under the box.
@@ -252,6 +267,7 @@ function useCommand(props: Props) {
   const { history, landed } = landings;
   return {
     text,
+    split,
     parsed,
     context,
     flow,
@@ -259,6 +275,7 @@ function useCommand(props: Props) {
     input,
     placement,
     place,
+    placeStep: (next: Placement) => place(withLaterSteps(next, text, split)),
     write,
     landed,
     route,
@@ -267,18 +284,24 @@ function useCommand(props: Props) {
   };
 }
 
-/// Moves the command between the box and the steps before it: `addStep` starts a next step, and
-/// `editLast` takes the last step back into the box. `null` when the plan cannot change that way.
-function stepMoves({ text, parsed, flow, earlier, leaveSteps }: ReturnType<typeof useCommand>) {
+/// Moves the command between the box and the steps before it: `addStep` starts a next step,
+/// `typedStep` keeps the first step before a typed `then`, and `editLast` takes the last step back
+/// into the box. `null` when the plan cannot change that way.
+function stepMoves({ split, parsed, flow, earlier, leaveSteps }: ReturnType<typeof useCommand>) {
   const draft = flow.phase === "draft";
   const last = earlier.at(-1);
   const finished =
     draft && flow.preview.kind === "ready" && parsed.acting.scope === "wallet"
-      ? earlierStep(text, parsed, flow.preview)
+      ? earlierStep(split.command.trim(), parsed, flow.preview)
       : null;
+  const { next } = split;
 
   return {
     addStep: finished === null ? null : () => leaveSteps([...earlier, finished], ""),
+    typedStep:
+      finished === null || next === null
+        ? null
+        : () => leaveSteps([...earlier, finished], next.text.trimStart()),
     editLast:
       draft && last !== undefined ? () => leaveSteps(earlier.slice(0, -1), last.text) : null,
   };
@@ -313,8 +336,13 @@ export function IntentPanel(props: Props) {
   const closeXRay = useCallback(() => setXray(false), []);
   const toggleXRay = () => setXray(source === null);
   const onEscape = () => (source !== null ? closeXRay() : command.place({ text: "", caret: 0 }));
-  const { addStep, editLast } = stepMoves(command);
+  const { addStep, typedStep, editLast } = stepMoves(command);
   const shown = flow.phase !== "draft" || flow.preview.kind === "ready";
+  const chained = command.earlier.length > 0 || command.split.next !== null;
+
+  // Once the plan of the first step is ready, a typed `then` adds it as the button does. The next
+  // render plans the rest after it, so its preview is not ready and this does nothing.
+  useEffect(() => typedStep?.());
 
   return (
     <section aria-label="Command" className="flex min-w-0 flex-col gap-sm">
@@ -329,8 +357,10 @@ export function IntentPanel(props: Props) {
         history={command.history}
         placement={command.placement}
         placeholder={command.earlier.length === 0 ? "What do you want to do?" : "Then what?"}
+        commandEnd={command.split.command.length}
+        stepNumber={chained ? command.earlier.length + 1 : null}
         onText={command.write}
-        onPlace={command.place}
+        onPlace={command.placeStep}
         onEscape={onEscape}
         route={command.route}
         landed={

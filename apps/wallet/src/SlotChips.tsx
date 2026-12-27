@@ -161,6 +161,8 @@ export function SlotChips(props: {
   parsed: Parsed;
   context: CommandContext<WalletState>;
   flow: Flow;
+  /// The command's step in the plan, which each problem names, or `null` for a plan of one command.
+  stepNumber: number | null;
   active: Role | null;
   route: PlacedRoute | null;
   onPlace: (placement: Placement) => void;
@@ -172,9 +174,10 @@ export function SlotChips(props: {
   const draft = props.flow.phase === "draft";
   const result = checked(props.parsed, props.context);
   const typing = props.active?.kind === "slot" ? props.active.key : null;
+  const step = props.stepNumber === null ? "" : `Step ${props.stepNumber} · `;
   const problems = draft
     ? problemLines(props.parsed, props.context, planProblem(props.flow), typing).map(
-        (line) => line.text
+        (line) => `${step}${line.text}`
       )
     : [];
   const activeKey = props.active?.kind === "slot" ? props.active.key : null;

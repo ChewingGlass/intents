@@ -19,7 +19,7 @@ import { slotPlacement } from "@intents/command/jump";
 import type { Parsed, Placement, Role } from "@intents/command/parse";
 import { checked, isComplete } from "@intents/command/problems";
 import { type Hint, hintAt, type Suggestion } from "@intents/command/suggest";
-import { wordsOf } from "@intents/command/words";
+import { type Word, wordsOf } from "@intents/command/words";
 import { RiArrowRightLine, RiRefreshLine } from "@remixicon/react";
 import { Button } from "@solana/ui/button";
 import { GROUP_LABEL, ITEM, LIST_VARS } from "@solana/ui/surfaces";
@@ -52,6 +52,10 @@ interface Props {
   /** A command written from outside the box, with where its caret goes. */
   placement: Placement | null;
   placeholder: string;
+  /// Where the first step ends, before a typed `then`. `parsed` reads the text up to it.
+  commandEnd: number;
+  /// The box's step in the plan, or `null` for a plan of one command.
+  stepNumber: number | null;
   onText: (text: string) => void;
   onPlace: (placement: Placement) => void;
   /** Esc in the bar: it closes what the page shows over the command, or clears the command. */
@@ -454,6 +458,7 @@ function CommandInput({
             ref={overlay}
             text={command.text}
             parsed={command.parsed}
+            commandEnd={command.commandEnd}
             hint={box.hint}
             ghost={box.atEnd && draft}
           />
@@ -517,6 +522,7 @@ export function CommandLine(props: Props) {
         parsed={props.parsed}
         context={props.context}
         flow={props.flow}
+        stepNumber={props.stepNumber}
         active={box.hint.active}
         route={props.route}
         onPlace={props.onPlace}
@@ -582,16 +588,20 @@ const ROLE_UNDERLINE: Record<Role["kind"], string> = {
 };
 
 /// The typed text drawn again, invisibly, so each word can carry an underline by its role and the
-/// ghost starts where the text ends. The caret word's underline is the brand color.
+/// ghost starts where the text ends. The caret word's underline is the brand color. The words after
+/// the first step have no role yet, because the first step becomes an earlier step before they plan.
 function Overlay(props: {
   ref: RefObject<HTMLDivElement | null>;
   text: string;
   parsed: Parsed;
+  commandEnd: number;
   hint: Hint;
   ghost: boolean;
 }) {
   const words = wordsOf(props.text);
   const gaps = words.map((word, index) => props.text.slice(words[index - 1]?.end ?? 0, word.start));
+  const roleOf = (word: Word, index: number): Role["kind"] =>
+    word.start >= props.commandEnd ? "word" : (props.parsed.roles[index]?.kind ?? "extra");
 
   return (
     <div
@@ -600,7 +610,7 @@ function Overlay(props: {
       className={`pointer-events-none absolute inset-0 overflow-hidden pb-xs ${WRAP} ${TYPE}`}
     >
       {words.map((word, index) => {
-        const role = props.parsed.roles[index]?.kind ?? "extra";
+        const role = roleOf(word, index);
         const active = word.start >= props.hint.start && word.end <= props.hint.end;
         return (
           <span key={word.start}>
