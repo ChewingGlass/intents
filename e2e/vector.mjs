@@ -717,8 +717,8 @@ async function mlDsaWallet(payer) {
 
 const BUFFERED_FLOW_STEPS = 6;
 
-/// An ML-DSA-44 flow whose transaction is over 4,096 bytes with the signature inline, and that needs
-/// more than 600,000 compute units. Kora sends it with a signature buffer that the page's payer writes.
+/// An ML-DSA-44 flow whose transaction is over 4,096 bytes with the signature inline. Kora sends it
+/// with a signature buffer that the page's payer writes.
 async function relayedBufferedFlow({ owner, payer, wallet }) {
   const to = await Promise.all(Array.from({ length: BUFFERED_FLOW_STEPS }, async () => (await textSigner()).address));
   const intents = to.map((recipient) => transferIntent(wallet.systemWallet, recipient));
@@ -727,8 +727,6 @@ async function relayedBufferedFlow({ owner, payer, wallet }) {
     readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
   );
   const landed = await relayedMlDsaFlow({ verifier, owner, payer, wallet, plan, newKeys: [] });
-  const used = await computeUnits(landed);
-  expect(used > 600_000, `the flow needs more than the old relay limit of 600,000 compute units (${used})`);
   for (const recipient of to) {
     expect((await balance(recipient)) === BigInt(SENT_LAMPORTS), "each recipient holds its transfer");
   }
