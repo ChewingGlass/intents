@@ -81,6 +81,21 @@ test("a send previews a signed text that names parties by their labels", async (
   expect(addressesIn(intent.join("\n"))).toEqual([]);
 });
 
+test("a typed then plans two sends as one text", async ({ wallet }) => {
+  const second = `send 0.002 sol to ${RECIPIENT}`;
+  await wallet.open("#wallet");
+  await wallet.type(`${SEND} then ${second}`);
+
+  await expect(wallet.page.getByRole("list", { name: "Earlier steps" })).toContainText(SEND);
+  await expect(wallet.command).toHaveValue(second);
+  await wallet.ready();
+
+  const text = await wallet.signedText();
+  expect(text).toMatch(/0\.001 SOL/);
+  expect(text).toMatch(/0\.002 SOL/);
+  expect(wallet.errors).toEqual([]);
+});
+
 test("a small send signs and lands on devnet (spends 0.001 devnet SOL)", async ({ wallet }) => {
   test.skip(
     process.env.WALLET_SMOKE_SPEND === "0",

@@ -61,6 +61,8 @@ original profile never changes. It checks these cases:
    the command, and the preview builds. The case skips when the vault holds no shares.
 9. A new bunker shows the name that its open text gave it on the Wallets page. The seed signs
    `open bunker as smoke-vault` through the command bar.
+10. Two sends typed with `then` preview as one text. The first send becomes step 1, and the signed
+    text holds both amounts.
 
 | Variable                  | Use                                                                                                                      |
 | :------------------------ | :----------------------------------------------------------------------------------------------------------------------- |
