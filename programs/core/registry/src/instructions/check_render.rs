@@ -32,6 +32,8 @@ pub enum BundleForm {
 pub enum TextChecks {
     /// Every check, so the text alone shows that `execute` can run the call.
     Everything,
+    /// Fewer checks. The text is weaker: the caller must prove that the registry's `execute` of this
+    /// call runs later in the transaction.
     WithItsExecute,
 }
 
