@@ -734,13 +734,16 @@ async function relayedBufferedFlow({ owner, payer, wallet }) {
   return landed;
 }
 
-/// A metadata URI long enough that the mint does not hold an ML-DSA-44 signature inline.
-const LONG_URI = `https://example.com/${"glass/".repeat(54)}glass.json`;
+const BUFFERED_MINT_SENDS = 3;
 
-/// A large ML-DSA-44 text: a mint whose transaction is over 4,096 bytes with the signature inline.
-/// Kora sends it with a signature buffer that the page's payer writes, and the mint's key co-signs.
+/// A large ML-DSA-44 text: a mint and sends whose transaction is over 4,096 bytes with the signature
+/// inline. Kora sends it with a signature buffer that the page's payer writes, and the mint's key
+/// co-signs. The text limit of the registry stops a mint alone from reaching that size.
 async function bufferedMint({ owner, payer, wallet }) {
-  const { mint, plan } = await mintPlan(wallet.systemWallet, LONG_URI);
+  const { mint, plan: mintOnly } = await mintPlan(wallet.systemWallet);
+  const to = await Promise.all(Array.from({ length: BUFFERED_MINT_SENDS }, async () => (await textSigner()).address));
+  const sends = to.map((recipient) => transferIntent(wallet.systemWallet, recipient));
+  const plan = { ...mintOnly, intents: [...mintOnly.intents, ...sends] };
   const verifier = await Verifier.load(
     readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
   );
@@ -754,7 +757,7 @@ async function bufferedMint({ owner, payer, wallet }) {
   );
   expect(
     withoutWriter?.includes("send it without the relay") && withoutWriter.includes("signatureWriter"),
-    `the relay needs signatureWriter for a mint with a long URI (${withoutWriter})`
+    `the relay needs signatureWriter for a mint with sends (${withoutWriter})`
   );
 
   const landed = await relayedMlDsaFlow({ verifier, owner, payer, wallet, plan, newKeys: [mint] });
@@ -765,9 +768,9 @@ async function bufferedMint({ owner, payer, wallet }) {
 }
 
 /// A Token-2022 mint with metadata whose key the script generates, as a plan for `systemWallet`.
-async function mintPlan(systemWallet, uri = "https://example.com/glass.json") {
+async function mintPlan(systemWallet) {
   const mint = await GeneratedKey.generate();
-  const metadata = { name: "Glass Coin", symbol: "GLS", uri };
+  const metadata = { name: "Glass Coin", symbol: "GLS", uri: "https://example.com/glass.json" };
   // The quote of `token2022.create.quote`: the rent of 319 bytes and the metadata's UTF-8 bytes.
   const size = 319 + Object.values(metadata).reduce((total, text) => total + Buffer.byteLength(text), 0);
   const rent = String(await rpc("getMinimumBalanceForRentExemption", [size]));
