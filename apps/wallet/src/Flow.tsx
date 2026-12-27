@@ -33,6 +33,7 @@ import { type Planned, planIntents, type Ran, run, signPlanned } from "@/devnet/
 import { useDebounced } from "@/devnet/queries";
 import { useSession } from "@/devnet/session-context";
 import { type LandedAmount, type Movement, movementsOf } from "@/model/movements";
+import { planSizeAdvice } from "@/model/plan-size";
 import { canSign, changedLines, type Validity } from "@/model/validity";
 import { heldBackNotice, rememberSigned } from "@/model/version-notices";
 import { inputAddresses } from "@/names";
@@ -298,7 +299,7 @@ function useProbes(parsed: Parsed, context: CommandContext, draft: boolean): Pro
 
 /// A failed transaction that ran a version the minimum holds back also says so, because a newer
 /// version can be the fix.
-function failedPreview(error: unknown, ran?: Planned): Preview {
+function failedPreview(error: unknown, ran?: Planned): Extract<Preview, { kind: "failed" }> {
   const heldBack = (ran?.preview.heldBack ?? []).map(heldBackNotice);
 
   return {
@@ -316,7 +317,11 @@ function previewOf(
 ): Preview {
   const { planned, complete, settled } = planning;
   if (!complete) return { kind: "incomplete" };
-  if (planned.isError) return failedPreview(planned.error);
+  if (planned.isError) {
+    const failed = failedPreview(planned.error);
+    const steps = (previous?.planned.intents.length ?? 0) + 1;
+    return { ...failed, message: planSizeAdvice(failed.message, steps) };
+  }
   if (!settled || planned.data === undefined) return { kind: "planning" };
 
   const { data } = planned;
