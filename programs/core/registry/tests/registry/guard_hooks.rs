@@ -10,19 +10,20 @@
 use anchor_lang::solana_program::instruction::{AccountMeta as SolanaMeta, Instruction as SolanaInstruction};
 use anchor_lang::Address;
 use anchor_v2_testing::Signer;
-use bytemuck::Zeroable;
+use bytemuck::{bytes_of, Zeroable};
 use intents_planner::AccountMeta;
-use intents_program_testing::definitions;
+use intents_program_testing::{definitions, Documents};
 use intents_spec::registry::guard_hook::EXECUTOR_SEED;
 use intents_spec::wire::PodU32;
-use intents_spec::{AccountRole, Interface};
+use intents_spec::{AccountRole, Implementation, Interface};
 use registry::RegistryError;
 use scope_guard::state::{config_address, counter_address, ConfigV1, CounterV1, MintRule, TimingRule, VERSION};
 use scope_guard::GuardError;
 
 use crate::client::system_program;
-use crate::execute::{enforce, BundleTerms, TestGuard, Transfer};
-use crate::intents::spec_address;
+use crate::execute::{enforce, BundleTerms, TestGuard, TestStep, Transfer};
+use crate::fixture::DocumentTarget;
+use crate::intents::{catalog, report, spec_address};
 use crate::svm::{failure, lamports, send, SOL};
 use crate::vector::guard::cap;
 use crate::vector::own_scope;
@@ -30,6 +31,7 @@ use crate::vector::own_scope;
 const SCOPE_GUARD: &[u8] = include_bytes!("../../../../target/deploy/scope_guard.so");
 const RELAY_FEE: u64 = 5_000;
 const AMOUNT: u64 = SOL;
+const DELAY_SECONDS: u32 = 60;
 
 pub struct Guarded {
     pub setup: Transfer,
@@ -155,6 +157,58 @@ impl Guarded {
 
         self.setup.send(&bundle)
     }
+
+    /// Schedules `digest` as `from`, then waits `seconds`.
+    pub fn schedule(&mut self, digest: [u8; 32], seconds: u32) {
+        let setup = &mut self.setup;
+        let schedule = SolanaInstruction {
+            program_id: scope_guard::ID,
+            accounts: vec![
+                SolanaMeta::new_readonly(setup.from.pubkey(), true),
+                SolanaMeta::new_readonly(self.scope, false),
+                SolanaMeta::new(self.counter, false),
+            ],
+            data: anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule {
+                args: scope_guard::instructions::ScheduleArgs { digest, window_seconds: None },
+            }),
+        };
+        send(&mut setup.svm, &[schedule], &[&setup.fee_payer, &setup.from]).unwrap();
+
+        let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
+        clock.unix_timestamp = clock.unix_timestamp.saturating_add(i64::from(seconds));
+        setup.svm.set_sysvar(&clock);
+    }
+
+    /// `step` under the next version of `system.token.transfer`, which the organization publishes
+    /// and approves. The intent bytes stay the same.
+    fn under_next_implementation(&mut self, mut step: TestStep) -> TestStep {
+        let text = definitions::SYSTEM_TRANSFER.replace(r#""version": "1.0.3""#, r#""version": "1.0.4""#);
+        let setup = &mut self.setup;
+        let organization = &setup.published.organization;
+        let mut catalog = catalog(organization);
+        catalog.compile_interface(setup.published.interface).map_err(report).unwrap();
+        let document = catalog.compile_implementation(&text).map_err(report).unwrap().bytes.clone();
+        let [interface_index, implementation_index, interface_version, _] = step.fixed;
+        let version =
+            organization.publish(&mut setup.svm, "system.token.transfer", &document, Some(interface_index)).unwrap();
+        let approval = organization.approval(&interface_index, &implementation_index);
+        organization.approve(&mut setup.svm, &approval, &DocumentTarget::of(&document).unwrap().version).unwrap();
+
+        step.fixed = [interface_index, implementation_index, interface_version, version];
+        step.documents.implementation = document;
+
+        step
+    }
+}
+
+/// The digest that a delay schedules for `intent` of `documents`. `sources` holds each chained input:
+/// its index, the index of the output and the digest of the step that it reads.
+pub fn scheduled_digest(intent: &[u8], documents: &Documents, sources: &[u8]) -> [u8; 32] {
+    let interface = Interface::parse(&documents.interface).unwrap();
+    let implementation = Implementation::parse(&documents.implementation).unwrap();
+    let ids = [bytes_of(interface.id()), bytes_of(implementation.id())].concat();
+
+    solana_sha256_hasher::hashv(&[intent, &ids, sources]).to_bytes()
 }
 
 pub fn refused_by(failed: &crate::svm::Failure, error: GuardError) -> bool {
@@ -254,4 +308,25 @@ fn a_built_instruction_that_names_an_executor_fails() {
     let failed = guarded.setup.send(&bundle).unwrap_err();
 
     assert!(failed.is(RegistryError::ReservedAccountInSpan), "{failed}");
+}
+
+/// A delay covers the implementation, so a digest scheduled for one implementation does not run the
+/// same intent bytes under another approved version.
+#[test]
+fn a_scheduled_digest_does_not_run_under_another_implementation() {
+    let mut guarded = Guarded::with_delay(&[cap(Address::default(), 100 * SOL)], Some(DELAY_SECONDS));
+    let terms = guarded.terms(None);
+    let scheduled = guarded.setup.step("system.token.transfer", &system_program(), AMOUNT).unwrap();
+    let next = guarded.setup.step("system.token.transfer", &system_program(), AMOUNT).unwrap();
+    let other = guarded.under_next_implementation(next);
+    assert_eq!(other.documents.intent, scheduled.documents.intent);
+
+    guarded.schedule(scheduled_digest(&scheduled.documents.intent, &scheduled.documents, &[]), DELAY_SECONDS);
+    let bundle = guarded.setup.bundle_with(&[other], &terms).unwrap();
+    let failed = guarded.setup.send(&bundle).unwrap_err();
+    assert!(refused_by(&failed, GuardError::Delay), "{failed}");
+
+    let bundle = guarded.setup.bundle_with(&[scheduled], &terms).unwrap();
+    guarded.setup.send(&bundle).unwrap();
+    assert_eq!(lamports(&guarded.setup.svm, &guarded.setup.to.pubkey()), AMOUNT);
 }

@@ -14,13 +14,13 @@ use intents_spec::registry::scope::Scope;
 use intents_spec::AccountRole;
 use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeReplacement};
 use scope_guard::GuardError;
-use solana_sha256_hasher::{hash, hashv};
+use solana_sha256_hasher::hash;
 
 use crate::chained::{with_chain, with_zero, AMOUNT_OF_FIRST, EARN, EARN_REMOTELY};
 use crate::client::system_program;
 use crate::execute::{enforce, BundleTerms, TestStep, Transfer};
 use crate::fixture::Organization;
-use crate::guard_hooks::{refused_by, Guarded};
+use crate::guard_hooks::{refused_by, scheduled_digest, Guarded};
 use crate::intents::{publish_pair, spec_address, system_transfer, Published};
 use crate::svm::{lamports, send, Failure, SOL};
 use crate::vector::guard::cap;
@@ -164,23 +164,7 @@ impl Delayed {
 
     /// Schedules `digest` as `from`, then waits for the delay.
     fn schedule(&mut self, digest: [u8; 32]) {
-        let setup = &mut self.guarded.setup;
-        let schedule = SolanaInstruction {
-            program_id: scope_guard::ID,
-            accounts: vec![
-                SolanaMeta::new_readonly(setup.from.pubkey(), true),
-                SolanaMeta::new_readonly(self.guarded.scope, false),
-                SolanaMeta::new(self.guarded.counter, false),
-            ],
-            data: anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule {
-                args: scope_guard::instructions::ScheduleArgs { digest, window_seconds: None },
-            }),
-        };
-        send(&mut setup.svm, &[schedule], &[&setup.fee_payer, &setup.from]).unwrap();
-
-        let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
-        clock.unix_timestamp = clock.unix_timestamp.saturating_add(i64::from(DELAY_SECONDS));
-        setup.svm.set_sysvar(&clock);
+        self.guarded.schedule(digest, DELAY_SECONDS);
     }
 
     fn source_step(&self, minimum: u64) -> TestStep {
@@ -200,11 +184,12 @@ impl Delayed {
     fn digest(&self, minimum: u64) -> [u8; 32] {
         let transfer = self.guarded.setup.step("system.token.transfer", &system_program(), MINIMUM).unwrap();
         let ChainedInputV1 { input, output, .. } = AMOUNT_OF_FIRST;
-        let source = hash(&self.source_step(minimum).documents.intent).to_bytes();
+        let source_documents = self.source_step(minimum).documents;
+        let source = scheduled_digest(&source_documents.intent, &source_documents, &[]);
 
         let intent = with_zero(&transfer.documents.intent, &[AMOUNT_OF_FIRST]).unwrap();
 
-        hashv(&[&intent, &[input.into(), output.into()], &source]).to_bytes()
+        scheduled_digest(&intent, &transfer.documents, &[&[input.into(), output.into()], &source[..]].concat())
     }
 }
 
@@ -215,7 +200,7 @@ fn a_delay_covers_the_source_of_a_chain() {
     let transfer = delayed.guarded.setup.step("system.token.transfer", &system_program(), MINIMUM).unwrap();
 
     let intent = with_zero(&transfer.documents.intent, &[AMOUNT_OF_FIRST]).unwrap();
-    delayed.schedule(hash(&intent).to_bytes());
+    delayed.schedule(scheduled_digest(&intent, &transfer.documents, &[]));
     let failed = delayed.run(MINIMUM).unwrap_err();
     assert!(refused_by(&failed, GuardError::Delay), "{failed}");
 

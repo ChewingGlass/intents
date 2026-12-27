@@ -7,6 +7,7 @@ use scope_guard::MintMode;
 
 use super::scope::{entry, install, Scopes};
 use super::*;
+use crate::guard_hooks::scheduled_digest;
 
 mod schedule;
 mod token2022;
@@ -131,10 +132,12 @@ impl Guarded {
     /// The digest of a 1 SOL send, which the guard's timing rules name.
     fn send_digest(&self) -> Result<Address, Failure> {
         let system = self.setup.wallet.system_address();
-        let plan = self.setup.plan("system.token.transfer", system, Address::default(), SOL)?;
+        let text = self.setup.intent("system.token.transfer", system, Address::default(), SOL);
+        let documents = self.setup.published.compile(&text, &self.setup.payer.pubkey())?;
+        let plan = self.setup.planned(&[&documents], None)?;
         let planned = plan.intents.first().ok_or_else(|| failure("missing intent".into()))?;
 
-        Ok(Address::new_from_array(solana_sha256_hasher::hash(&planned.intent).to_bytes()))
+        Ok(Address::new_from_array(scheduled_digest(&planned.intent, &documents, &[])))
     }
 }
 

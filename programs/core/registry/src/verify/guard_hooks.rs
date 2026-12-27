@@ -13,7 +13,7 @@ use intents_spec::registry::guard_hook::{
     executor_seeds, GuardClaimHeadV2, GuardStepV2, EXECUTOR_SEED, GUARD_AFTER_V2, GUARD_BEFORE_V2, GUARD_CLAIM_VERSION,
 };
 use intents_spec::registry::scope::GuardTarget;
-use intents_spec::wire::{PodU64, Reserved};
+use intents_spec::wire::{DocumentIdV1, PodU64, Reserved};
 use intents_spec::{AccountRole, Address as SpecAddress};
 use pinocchio::cpi::{invoke_signed_with_slice, Seed, Signer};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
@@ -241,15 +241,17 @@ fn step_claim(step: &StepArgs<'_>, earlier: &[GuardStepV2], lookup: &Lookup<'_>)
         return Err(RegistryError::WrongStepAccounts.into());
     };
     let versions = StepVersions::load([interface_index, implementation_index, interface, implementation])?;
-    let [interface, implementation] = versions.ids()?;
+    let documents = versions.ids()?;
+    let [interface, implementation] = documents;
 
-    Ok(GuardStepV2 { digest: step_digest(step, earlier)?, interface, implementation })
+    Ok(GuardStepV2 { digest: step_digest(step, &documents, earlier)?, interface, implementation })
 }
 
-/// The digest that a delay schedules: the hash of the intent, then of each input that reads a landed
-/// output, with the output and the digest of its step. So the delay covers where the amount comes
-/// from. A document holds its own length, so no other intent has these bytes.
-fn step_digest(step: &StepArgs<'_>, earlier: &[GuardStepV2]) -> Result<[u8; 32]> {
+/// The digest that a delay schedules: the hash of the intent, the ids of its interface and
+/// implementation, then each input that reads a landed output, with the output and the digest of
+/// its step. So the delay covers the documents that run the intent and where the amount comes from.
+/// The header of the intent holds its length, so the ids cannot be read as part of the intent.
+fn step_digest(step: &StepArgs<'_>, documents: &[DocumentIdV1; 2], earlier: &[GuardStepV2]) -> Result<[u8; 32]> {
     let sources = step.chained.into_iter().flatten().try_fold(Vec::new(), |mut sources, reference| {
         let source = earlier.get(reference.step()).ok_or(RegistryError::ChainSourceMissing)?;
         sources.extend_from_slice(&[reference.input().into(), reference.output().into()]);
@@ -258,5 +260,5 @@ fn step_digest(step: &StepArgs<'_>, earlier: &[GuardStepV2]) -> Result<[u8; 32]>
         Ok::<_, anchor_lang::Error>(sources)
     })?;
 
-    Ok(anchor_lang::sha256(&[step.intent, &sources].concat()))
+    Ok(anchor_lang::sha256(&[step.intent, bytes_of(documents), &sources].concat()))
 }
