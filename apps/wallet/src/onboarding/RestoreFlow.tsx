@@ -9,6 +9,7 @@ import { OpenWallet } from "@/onboarding/OpenWallet";
 import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
 import { PasskeyStep } from "@/onboarding/PasskeyStep";
 import { Panel } from "@/Panel";
+import { useStepFocus } from "@/step-focus";
 
 const STEPS = ["Recovery phrase", "Passkey", "Bunker"];
 const WORD_COUNT = 24;
@@ -27,9 +28,10 @@ const wordsIn = (text: string): number => text.trim().split(/\s+/).filter(Boolea
 /// state once the passkey step ends.
 export function RestoreFlow({ onDone }: { onDone: () => void }) {
   const [phase, setPhase] = useState<Phase>({ kind: "phrase" });
+  const frame = useStepFocus(phase.kind);
 
   return (
-    <div className="flex flex-col gap-xl">
+    <div ref={frame} className="flex flex-col gap-xl">
       <Steps.Root value={stepOf(phase)} aria-label="Restore a post-quantum key">
         <Steps.List>
           {STEPS.map((title) => (

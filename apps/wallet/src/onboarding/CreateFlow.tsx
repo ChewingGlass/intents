@@ -12,6 +12,7 @@ import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
 import { PasskeyStep } from "@/onboarding/PasskeyStep";
 import { RecoveryPhrase } from "@/onboarding/RecoveryPhrase";
 import { Panel } from "@/Panel";
+import { useStepFocus } from "@/step-focus";
 
 const STEPS = ["Recovery phrase", "Passkey", "Bunker"];
 
@@ -26,9 +27,10 @@ const stepOf = (phase: Phase): number =>
 /// Creates a key. The phase holds the mnemonic only until the passkey step ends.
 export function CreateFlow({ onDone }: { onDone: () => void }) {
   const [phase, setPhase] = useState<Phase>(() => ({ kind: "phrase", mnemonic: newMnemonic() }));
+  const frame = useStepFocus(phase.kind);
 
   return (
-    <div className="flex flex-col gap-xl">
+    <div ref={frame} className="flex flex-col gap-xl">
       <Steps.Root value={stepOf(phase)} aria-label="Create a post-quantum key">
         <Steps.List>
           {STEPS.map((title) => (

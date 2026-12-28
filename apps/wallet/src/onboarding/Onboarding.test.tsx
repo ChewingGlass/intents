@@ -126,11 +126,6 @@ function renderOnboarding(onClose = vi.fn()) {
 
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
-const stepStatuses = (): (string | null)[] =>
-  within(screen.getByLabelText("Open your bunker"))
-    .getAllByRole("listitem")
-    .map((item) => item.getAttribute("data-status"));
-
 const shownWords = (): string[] =>
   within(screen.getByRole("list", { name: "Recovery phrase" }))
     .getAllByRole("listitem")
@@ -234,15 +229,27 @@ describe("the create flow", () => {
 
     click("Open bunker");
     await screen.findByText("Open the bunker failed");
-    expect(stepStatuses()).toEqual(["done", "failed"]);
+    expect(screen.queryByRole("list", { name: "Open your bunker" })).toBeNull();
 
     click("Try again");
     await screen.findByRole("button", { name: "Go to your bunker" });
-    expect(stepStatuses()).toEqual(["done", "done"]);
+    expect(screen.getByRole("status").textContent).toBe("Your bunker is open.");
     expect(chain.opens).toBe(2);
 
     click("Go to your bunker");
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("moves the focus to the title of each new step", async () => {
+    renderOnboarding();
+    click("Create");
+    fireEvent.click(screen.getByRole("checkbox", { name: "I saved these 24 words" }));
+    click("Continue");
+    expect(document.activeElement?.textContent).toBe("Protect the key with a passkey");
+
+    click("Create passkey");
+    await screen.findByText("Open your bunker");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Open your bunker"));
   });
 
   async function reachTheOpenStep() {

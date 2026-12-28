@@ -20,6 +20,7 @@ import type { Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { connectWallet, walletClient } from "@/devnet/wallets";
 import { Panel } from "@/Panel";
+import { useStepFocus } from "@/step-focus";
 import type { Landed } from "./data";
 import { Page } from "./Shell";
 import { TextReview } from "./TextReview";
@@ -54,6 +55,7 @@ export function RotationPage(props: {
   onRotated: (session: Session) => void;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: "choose" });
+  const frame = useStepFocus(phase.kind);
 
   return (
     <Page title="Owner key" ofBunker description="Move the bunker to a new key.">
@@ -68,26 +70,32 @@ export function RotationPage(props: {
           ))}
         </Steps.List>
       </Steps.Root>
-      {phase.kind === "choose" && (
-        <PickWallet onPicked={(signer, wallet) => setPhase({ kind: "test", signer, wallet })} />
-      )}
-      {phase.kind === "test" && (
-        <TestMessage
-          signer={phase.signer}
-          onSigned={() => setPhase({ kind: "migrate", signer: phase.signer, wallet: phase.wallet })}
-        />
-      )}
-      {phase.kind === "migrate" && (
-        <Migrate
-          signer={phase.signer}
-          onLanded={props.onLanded}
-          onMigrated={() => setPhase({ kind: "moved", signer: phase.signer, wallet: phase.wallet })}
-          onCancel={() => setPhase({ kind: "choose" })}
-        />
-      )}
-      {phase.kind === "moved" && (
-        <Moved signer={phase.signer} wallet={phase.wallet} onContinue={props.onRotated} />
-      )}
+      <div ref={frame} className="contents">
+        {phase.kind === "choose" && (
+          <PickWallet onPicked={(signer, wallet) => setPhase({ kind: "test", signer, wallet })} />
+        )}
+        {phase.kind === "test" && (
+          <TestMessage
+            signer={phase.signer}
+            onSigned={() =>
+              setPhase({ kind: "migrate", signer: phase.signer, wallet: phase.wallet })
+            }
+          />
+        )}
+        {phase.kind === "migrate" && (
+          <Migrate
+            signer={phase.signer}
+            onLanded={props.onLanded}
+            onMigrated={() =>
+              setPhase({ kind: "moved", signer: phase.signer, wallet: phase.wallet })
+            }
+            onCancel={() => setPhase({ kind: "choose" })}
+          />
+        )}
+        {phase.kind === "moved" && (
+          <Moved signer={phase.signer} wallet={phase.wallet} onContinue={props.onRotated} />
+        )}
+      </div>
     </Page>
   );
 }
