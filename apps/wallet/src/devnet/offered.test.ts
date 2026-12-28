@@ -36,8 +36,8 @@ describe("what the command bar offers", () => {
   });
 
   it("offers a publisher's actions only once the scope allows it", async () => {
-    const before = await discover(["org:chewing.glass"], VAULT, []);
-    const after = await discover(["org:chewing.glass", "org:ore.com"], VAULT, []);
+    const before = await discover(["org:solana.org"], VAULT, []);
+    const after = await discover(["org:solana.org", "org:ore.com"], VAULT, []);
 
     expect(before.implementations.has(STAKE)).toBe(false);
     expect(after.implementations.has(STAKE)).toBe(true);
@@ -49,6 +49,6 @@ describe("what the command bar offers", () => {
 
     expect(blocked.publishers.get(STAKE)).toEqual(["ore.com"]);
     expect(blocked.publishers.has(TRANSFER)).toBe(false);
-    expect(LISTING.organizations.length).toBe(2);
+    expect(LISTING.organizations.length).toBe(3);
   });
 });

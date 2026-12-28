@@ -1,14 +1,60 @@
 // The registry's catalog for the scope page and onboarding: the listing, every listed interface's
-// document and each approved implementation's document. The documents are kept across reloads
-// (`documents.ts`), so the catalog reads them once.
+// document, each approved implementation's document and each publisher's profile. The documents
+// are kept across reloads (`documents.ts`), so the catalog reads them once. A profile or a document
+// that does not load leaves its part out.
 
-import type { InterfaceDefinition, Restrictions } from "@intents/client/service";
+import type { InterfaceDefinition, Registry } from "@intents/client/service";
 import { useQuery } from "@tanstack/react-query";
 
+import { service } from "@/devnet/config";
 import { implementationDocument, interfaceDocuments, registryListing } from "@/devnet/documents";
-import { type Catalog, catalogOf } from "@/model/publisher-catalog";
+import { serviceCall } from "@/devnet/service-call";
+import { type Catalog, catalogOf, type PublisherProfile } from "@/model/publisher-catalog";
 
 export const CATALOG_KEY = ["scope-catalog"] as const;
+
+type Implemented = [string, { implements: string }];
+
+async function implementsOf(listing: Registry): Promise<Implemented[]> {
+  const read = await Promise.all(
+    listing.implementations.flatMap((listed) =>
+      listed.approved && listed.shown !== null
+        ? [
+            implementationDocument(listed.id, listed.shown)
+              .then((document): Implemented => [listed.id, { implements: document.implements }])
+              .catch(() => null),
+          ]
+        : []
+    )
+  );
+
+  return read.flatMap((entry) => (entry === null ? [] : [entry]));
+}
+
+async function profilesOf(listing: Registry): Promise<[string, PublisherProfile][]> {
+  const read = await Promise.all(
+    listing.organizations.map((organization) =>
+      serviceCall(() => service.organization(organization.name))
+        .then((summary): [string, PublisherProfile] | null =>
+          summary.profile === null
+            ? null
+            : [
+                organization.name,
+                {
+                  displayName: summary.profile.name,
+                  ...(summary.profile.description === null
+                    ? {}
+                    : { description: summary.profile.description }),
+                  programs: summary.profile.programs,
+                },
+              ]
+        )
+        .catch(() => null)
+    )
+  );
+
+  return read.flatMap((entry) => (entry === null ? [] : [entry]));
+}
 
 async function readCatalog(): Promise<Catalog> {
   const listing = await registryListing();
@@ -19,27 +65,11 @@ async function readCatalog(): Promise<Catalog> {
   const definitions: InterfaceDefinition[] = await interfaceDocuments(references, names).catch(
     () => []
   );
-  const implementations = await Promise.all(
-    listing.implementations.flatMap((listed) =>
-      listed.approved && listed.shown !== null
-        ? [
-            implementationDocument(listed.id, listed.shown)
-              .then(
-                (document) =>
-                  [
-                    listed.id,
-                    { implements: document.implements, restrictions: document.restrictions },
-                  ] as [string, { implements: string; restrictions: Restrictions }]
-              )
-              .catch(() => null),
-          ]
-        : []
-    )
-  );
 
   return catalogOf(listing, {
     interfaces: new Map(definitions.map((definition) => [definition.id, definition])),
-    implementations: new Map(implementations.flatMap((entry) => (entry === null ? [] : [entry]))),
+    implementations: new Map(await implementsOf(listing)),
+    profiles: new Map(await profilesOf(listing)),
   });
 }
 

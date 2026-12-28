@@ -21,7 +21,7 @@ const SCOPE: CurrentScope = {
   minimumVersionAgeSeconds: 0n,
   minimumBuilderAgeSlots: 0n,
   follows: null,
-  rules: [{ rule: "org:chewing.glass", limits: [] }],
+  rules: [{ rule: "org:solana.org", limits: [] }],
   guards: [],
 };
 
@@ -36,7 +36,7 @@ describe("a publisher's status", () => {
     expect(publisherStatus(ore, [], { kind: "widen", add: ["org:ore.com"] })).toEqual({
       kind: "waiting",
     });
-    expect(statusText(publisherStatus(ore, ["org:chewing.glass"], null))).toBe("Not allowed");
+    expect(statusText(publisherStatus(ore, ["org:solana.org"], null))).toBe("Not allowed");
   });
 
   it("sums up only the restrictions that its providers state", () => {
@@ -89,7 +89,7 @@ describe("the terms of a change", () => {
       "This cannot be undone."
     );
     expect(
-      changeTerms([{ kind: "narrow", remove: ["org:chewing.glass"] }], SCOPE, 3_000_000n)
+      changeTerms([{ kind: "narrow", remove: ["org:solana.org"] }], SCOPE, 3_000_000n)
     ).toMatchObject({
       problem: expect.stringContaining("ever changing"),
       cost: "You get back 0.003 SOL.",

@@ -98,8 +98,8 @@ describe("the readable state of the scope page", () => {
     await settle();
 
     const allowed = section("What this bunker can do");
-    expect(allowed.getByText("Everything from chewing.glass")).toBeTruthy();
-    expect(allowed.getByText(/6 actions today/)).toBeTruthy();
+    expect(allowed.getByText("Everything from solana.org")).toBeTruthy();
+    expect(allowed.getByText(/5 actions today/)).toBeTruthy();
     expect(section("Who it can pay").getByText(/^Anyone, with/)).toBeTruthy();
     expect(section("How much can leave").getByText("No limit on each send.")).toBeTruthy();
   });
@@ -209,7 +209,7 @@ describe("the stories of the scope page", () => {
     );
 
     expect(screen.getByText(/send only to your 1 contact/)).toBeTruthy();
-    expect(screen.getByText(/It stops everything from chewing.glass/)).toBeTruthy();
+    expect(screen.getByText(/It stops everything from solana.org/)).toBeTruthy();
   });
 
   it("warns that a bunker without contacts cannot send", async () => {
@@ -277,7 +277,7 @@ describe("the safety settings", () => {
     renderScopePage();
     await settle();
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove Everything from chewing.glass" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Everything from solana.org" }));
 
     expect(screen.getByText(/ever changing what it allows/)).toBeTruthy();
     expect(
@@ -306,9 +306,9 @@ describe("the publishers", () => {
     await settle();
     const publishers = section("Publishers");
 
-    expect(publishers.getByText("Not allowed")).toBeTruthy();
+    expect(publishers.getAllByText("Not allowed")).toHaveLength(2);
     expect(publishers.getByText(/not available in US/)).toBeTruthy();
-    fireEvent.click(publishers.getByRole("button", { name: "Allow…" }));
+    fireEvent.click(publishers.getAllByRole("button", { name: "Allow…" })[1] as HTMLElement);
     expect(screen.getByText(/any action that ore.com publishes, now or later/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Review and sign" }));
 

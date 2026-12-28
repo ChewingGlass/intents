@@ -272,7 +272,7 @@ describe("the create flow", () => {
 
   it("opens with the default scope unless the person picks another", async () => {
     await reachTheOpenStep();
-    expect(screen.getByText(/From the start, your bunker can use chewing.glass/)).toBeTruthy();
+    expect(screen.getByText(/From the start, your bunker can use solana.org/)).toBeTruthy();
 
     click("Open bunker");
     await screen.findByRole("button", { name: "Go to your bunker" });
@@ -285,7 +285,7 @@ describe("the create flow", () => {
     pickScope("Write the rules");
     expect(screen.getByText("org:solana.org")).toBeTruthy();
 
-    click("Remove org:chewing.glass");
+    click("Remove org:solana.org");
     expect(screen.getByRole("alert").textContent).toContain("scope.widen");
     expect(
       (screen.getByRole("button", { name: "Open bunker" }) as HTMLButtonElement).disabled
@@ -294,15 +294,13 @@ describe("the create flow", () => {
     fireEvent.change(screen.getByLabelText("Rule to add"), { target: { value: "org:ore.com" } });
     click("Add");
     fireEvent.change(screen.getByLabelText("Rule to add"), {
-      target: { value: "org:chewing.glass" },
+      target: { value: "org:solana.org" },
     });
     click("Add");
     click("Open bunker");
     await screen.findByRole("button", { name: "Go to your bunker" });
 
-    expect(chain.choices).toEqual([
-      { kind: "custom", entries: ["org:solana.org", "org:ore.com", "org:chewing.glass"] },
-    ]);
+    expect(chain.choices).toEqual([{ kind: "custom", entries: ["org:ore.com", "org:solana.org"] }]);
   });
 
   it("opens under a pasted scope address and shows the refusal of a missing scope", async () => {

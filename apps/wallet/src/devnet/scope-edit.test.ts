@@ -357,13 +357,13 @@ describe("the loosening delay and a narrowing that tightens limits", () => {
       hours: 1,
     });
     expect(intentOf(session, SCOPE, { kind: "setLoosenDelay", hours: 24 })).toMatchObject({
-      interface: "chewing.glass/scope.setLoosenDelay@^1",
+      interface: "solana.org/scope.setLoosenDelay@^1",
       inputs: { hours: "24" },
     });
   });
 
   it("sends the replaced entries only when a narrowing has them", () => {
-    const entry = "interface:chewing.glass/token.transfer@^1 where to in label book";
+    const entry = "interface:solana.org/token.transfer@^1 where to in label book";
 
     expect(intentOf(session, SCOPE, { kind: "narrow", remove: ["org:x"] }).inputs).toEqual({
       scope: SCOPE,

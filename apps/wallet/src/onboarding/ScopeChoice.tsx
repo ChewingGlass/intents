@@ -36,19 +36,19 @@ export function isComplete(choice: NewWalletScope): boolean {
 }
 
 /// The publishers that the choice adds to the defaults, when it is a list of publishers.
-function addedPublishers(choice: NewWalletScope): string[] {
+function addedPublishers(choice: NewWalletScope, defaults: readonly string[]): string[] {
   if (choice.kind !== "custom") return [];
 
   return choice.entries
-    .filter((entry) => !DEFAULT_ENTRIES.includes(entry) && entry.startsWith("org:"))
+    .filter((entry) => !defaults.includes(entry) && entry.startsWith("org:"))
     .map((entry) => entry.slice("org:".length));
 }
 
 /// The defaults with `added` publishers, or the default choice when it adds none.
-function withPublishers(added: readonly string[]): NewWalletScope {
+function withPublishers(added: readonly string[], defaults: readonly string[]): NewWalletScope {
   return added.length === 0
     ? { kind: "default" }
-    : { kind: "custom", entries: [...DEFAULT_ENTRIES, ...added.map(orgRule)] };
+    : { kind: "custom", entries: [...defaults, ...added.map(orgRule)] };
 }
 
 export function ScopeChoice(props: {
@@ -58,9 +58,10 @@ export function ScopeChoice(props: {
 }) {
   const catalog = useCatalog();
   const publishers = catalog.data?.publishers ?? [];
-  const included = publishers.filter((one) => DEFAULT_ENTRIES.includes(orgRule(one.name)));
-  const others = publishers.filter((one) => !DEFAULT_ENTRIES.includes(orgRule(one.name)));
-  const added = addedPublishers(props.value);
+  const defaults = catalog.data?.defaults ?? DEFAULT_ENTRIES;
+  const included = publishers.filter((one) => defaults.includes(orgRule(one.name)));
+  const others = publishers.filter((one) => !defaults.includes(orgRule(one.name)));
+  const added = addedPublishers(props.value, defaults);
   const [kind, setKind] = useState<AdvancedKind>(
     props.value.kind === "existing" ? "existing" : "publishers"
   );
@@ -74,7 +75,12 @@ export function ScopeChoice(props: {
         Publishers write the actions that a bunker can take. You can change this later on the Scope
         page.
       </Field.Description>
-      <FromTheStart included={included} loading={catalog.isPending} failed={catalog.isError} />
+      <FromTheStart
+        included={included}
+        defaults={defaults}
+        loading={catalog.isPending}
+        failed={catalog.isError}
+      />
       {others.length > 0 && (
         <List.Root aria-label="Other publishers">
           {others.map((publisher) => (
@@ -88,7 +94,8 @@ export function ScopeChoice(props: {
                   withPublishers(
                     checked
                       ? [...added, publisher.name]
-                      : added.filter((one) => one !== publisher.name)
+                      : added.filter((one) => one !== publisher.name),
+                    defaults
                   )
                 )
               }
@@ -99,6 +106,7 @@ export function ScopeChoice(props: {
       <AdvancedChoice
         value={props.value}
         kind={kind}
+        defaults={defaults}
         disabled={props.disabled}
         onKind={setKind}
         onChange={props.onChange}
@@ -109,6 +117,7 @@ export function ScopeChoice(props: {
 
 function FromTheStart(props: {
   included: readonly CatalogPublisher[];
+  defaults: readonly string[];
   loading: boolean;
   failed: boolean;
 }) {
@@ -119,7 +128,7 @@ function FromTheStart(props: {
     return (
       <p className="type-body-sm text-subtle">
         Your bunker starts with{" "}
-        {DEFAULT_ENTRIES.map((entry) => entry.replace("org:", "")).join(" and ")}.
+        {props.defaults.map((entry) => entry.replace("org:", "")).join(" and ")}.
       </p>
     );
 
@@ -175,12 +184,12 @@ type AdvancedKind = "publishers" | "custom" | "existing";
 
 const ADVANCED_KINDS: readonly AdvancedKind[] = ["publishers", "custom", "existing"];
 
-function startOf(kind: AdvancedKind): NewWalletScope {
+function startOf(kind: AdvancedKind, defaults: readonly string[]): NewWalletScope {
   switch (kind) {
     case "publishers":
       return { kind: "default" };
     case "custom":
-      return { kind, entries: DEFAULT_ENTRIES };
+      return { kind, entries: defaults };
     case "existing":
       return { kind, address: "" };
     default:
@@ -191,6 +200,7 @@ function startOf(kind: AdvancedKind): NewWalletScope {
 function AdvancedChoice(props: {
   value: NewWalletScope;
   kind: AdvancedKind;
+  defaults: readonly string[];
   disabled: boolean;
   onKind: (kind: AdvancedKind) => void;
   onChange: (choice: NewWalletScope) => void;
@@ -211,7 +221,7 @@ function AdvancedChoice(props: {
               if (picked === undefined) return;
 
               props.onKind(picked);
-              props.onChange(startOf(picked));
+              props.onChange(startOf(picked, props.defaults));
             }}
           >
             <AdvancedOption value="publishers" label="The publishers above" />
@@ -308,7 +318,7 @@ function CustomEntries(props: {
           className="min-w-0 flex-1"
           value={text}
           disabled={props.disabled}
-          placeholder="org:ore.com or interface:chewing.glass/token.transfer@^1"
+          placeholder="org:ore.com or interface:solana.org/token.transfer@^1"
           onChange={(event) => setText(event.target.value)}
         />
         <Button

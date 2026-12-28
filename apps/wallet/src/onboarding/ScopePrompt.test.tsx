@@ -33,7 +33,7 @@ const openAdvanced = () => act(() => fireEvent.click(screen.getByText("Advanced"
 describe("the scope prompt of a connected wallet", () => {
   it("says what the bunker can do from the start, and opens it with one click", () => {
     const onChoose = renderPrompt();
-    expect(screen.getByText(/From the start, your bunker can use chewing.glass/)).toBeTruthy();
+    expect(screen.getByText(/From the start, your bunker can use solana.org/)).toBeTruthy();
 
     click("Open bunker");
 
@@ -49,7 +49,7 @@ describe("the scope prompt of a connected wallet", () => {
 
     expect(onChoose).toHaveBeenCalledWith({
       kind: "custom",
-      entries: ["org:solana.org", "org:chewing.glass", "org:ore.com"],
+      entries: ["org:solana.org", "org:ore.com"],
     });
   });
 
@@ -59,7 +59,7 @@ describe("the scope prompt of a connected wallet", () => {
     pick("Write the rules");
     expect(screen.getByText("org:solana.org")).toBeTruthy();
 
-    click("Remove org:chewing.glass");
+    click("Remove org:solana.org");
     expect(screen.getByRole("alert").textContent).toContain("scope.widen");
     expect(
       (screen.getByRole("button", { name: "Open bunker" }) as HTMLButtonElement).disabled
@@ -68,14 +68,14 @@ describe("the scope prompt of a connected wallet", () => {
     fireEvent.change(screen.getByLabelText("Rule to add"), { target: { value: "org:ore.com" } });
     click("Add");
     fireEvent.change(screen.getByLabelText("Rule to add"), {
-      target: { value: "org:chewing.glass" },
+      target: { value: "org:solana.org" },
     });
     click("Add");
     click("Open bunker");
 
     expect(onChoose).toHaveBeenCalledWith({
       kind: "custom",
-      entries: ["org:solana.org", "org:ore.com", "org:chewing.glass"],
+      entries: ["org:ore.com", "org:solana.org"],
     });
   });
 

@@ -25,7 +25,7 @@ const DEFAULT: CurrentScope = {
   minimumVersionAgeSeconds: 0n,
   minimumBuilderAgeSlots: 0n,
   follows: null,
-  rules: [{ rule: "org:chewing.glass", limits: [] }],
+  rules: [{ rule: "org:solana.org", limits: [] }],
   guards: [],
 };
 
@@ -67,7 +67,7 @@ describe("the stories of the scope box", () => {
     const text = "allow everything from ";
     const labels = hintAt(text, text.length, context).items.map((item) => item.label);
 
-    expect(labels).toEqual(["chewing.glass", "ore.com"]);
+    expect(labels).toEqual(["solana.org", "chewing.glass", "ore.com"]);
   });
 
   it("allows a publisher, an action from any provider, and one provider", () => {
@@ -83,7 +83,7 @@ describe("the stories of the scope box", () => {
   });
 
   it("refuses to allow what the scope allows already", () => {
-    expect(changeOf("allow everything from chewing.glass")).toMatchObject({ kind: "refused" });
+    expect(changeOf("allow everything from solana.org")).toMatchObject({ kind: "refused" });
   });
 
   it("limits the bunker to one publisher", () => {
@@ -92,7 +92,7 @@ describe("the stories of the scope box", () => {
       rules: [...DEFAULT.rules, { rule: "org:ore.com", limits: [] }],
     };
 
-    expect(editsOf("only allow actions from chewing.glass", worldOf(scope))).toEqual([
+    expect(editsOf("only allow actions from solana.org", worldOf(scope))).toEqual([
       { kind: "narrow", remove: ["org:ore.com"] },
     ]);
   });
@@ -111,7 +111,7 @@ describe("the stories of the scope box", () => {
         kind: "widen",
         add: [`interface:${TRANSFER}@^1`, `interface:${WIDEN}@^1`, `interface:${NARROW}@^1`],
       },
-      { kind: "narrow", remove: ["org:chewing.glass"] },
+      { kind: "narrow", remove: ["org:solana.org"] },
     ]);
   });
 
@@ -129,13 +129,13 @@ describe("the stories of the scope box", () => {
           `interface:${LABELS_ADD}@^1`,
         ],
       },
-      { kind: "narrow", remove: ["org:chewing.glass"], replace: [] },
+      { kind: "narrow", remove: ["org:solana.org"], replace: [] },
     ]);
     expect(change.kind === "ready" && change.effect.join(" ")).toContain(
       "send only to your 1 contact"
     );
     expect(change.kind === "ready" && change.effect.join(" ")).toContain(
-      "everything from chewing.glass"
+      "everything from solana.org"
     );
   });
 

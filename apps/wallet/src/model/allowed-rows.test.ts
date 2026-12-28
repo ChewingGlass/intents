@@ -8,10 +8,10 @@ const titles = (rules: string[]) => allowedRows(rules, CATALOG).map((row) => row
 
 describe("the allowed rows of a scope", () => {
   it("reads a default scope as everything from its publishers", () => {
-    const [row] = allowedRows(["org:chewing.glass"], CATALOG);
+    const [row] = allowedRows(["org:solana.org"], CATALOG);
 
-    expect(row?.title).toBe("Everything from chewing.glass");
-    expect(row?.detail).toBe("6 actions today, and any that chewing.glass adds later.");
+    expect(row?.title).toBe("Everything from solana.org");
+    expect(row?.detail).toBe("5 actions today, and any that solana.org adds later.");
   });
 
   it("reads a custom scope in the words of its actions and providers", () => {
@@ -36,9 +36,9 @@ describe("the allowed rows of a scope", () => {
   });
 
   it("names the families of a publisher", () => {
-    const chewing = CATALOG.publishers.find((one) => one.name === "chewing.glass");
+    const core = CATALOG.publishers.find((one) => one.name === "solana.org");
 
-    expect(familiesText(chewing?.providers ?? [], CATALOG.actions)).toBe(
+    expect(familiesText(core?.providers ?? [], CATALOG.actions)).toBe(
       "tokens, bunker settings and contacts and names"
     );
   });

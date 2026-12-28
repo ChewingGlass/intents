@@ -93,7 +93,7 @@ export function limitsOfEntry(entry: string): string[] {
 export const entryText = (rule: string, limits: readonly string[]): string =>
   limits.length === 0 ? rule : `${rule}${LIMITS_START}${limits.join(" and ")}`;
 
-/// The organization that publishes a document, from its id such as `chewing.glass/token.transfer`.
+/// The organization that publishes a document, from its id such as `solana.org/token.transfer`.
 export const organizationOf = (id: string): string => id.split("/")[0] ?? "";
 
 /// The registry's check: the organization of the implementation, the interface at that major

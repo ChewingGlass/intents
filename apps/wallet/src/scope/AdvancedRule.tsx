@@ -113,7 +113,7 @@ function RuleField(props: {
         id="advanced-rule"
         value={props.text}
         list={listId}
-        placeholder="interface:chewing.glass/token.transfer@^1 where to in label book"
+        placeholder="interface:solana.org/token.transfer@^1 where to in label book"
         onChange={(event) => props.onText(event.target.value)}
       />
       <datalist id={listId}>

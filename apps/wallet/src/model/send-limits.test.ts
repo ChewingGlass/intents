@@ -10,7 +10,7 @@ describe("who a bunker can pay", () => {
   it("is anyone under a publisher's rule, because the wider entry wins", () => {
     expect(
       reachOf([
-        { rule: "org:chewing.glass", limits: [] },
+        { rule: "org:solana.org", limits: [] },
         { rule: `interface:${TRANSFER}@^1`, limits: [{ name: "to", operator: 5, value: null }] },
       ])
     ).toEqual([
@@ -39,6 +39,6 @@ describe("who a bunker can pay", () => {
     expect(sendLimits([{ rule: `interface:${TRANSFER}@^1`, limits }], CATALOG)).toEqual([
       "Send … to …: Amount at most 500. Mint is USDC.",
     ]);
-    expect(sendLimits([{ rule: "org:chewing.glass", limits: [] }], CATALOG)).toEqual([]);
+    expect(sendLimits([{ rule: "org:solana.org", limits: [] }], CATALOG)).toEqual([]);
   });
 });

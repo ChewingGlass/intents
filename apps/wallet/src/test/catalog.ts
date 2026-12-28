@@ -1,11 +1,13 @@
-// A registry listing for tests: chewing.glass with sends, a swap and the bunker's own scope and
-// contact actions, and ore.com with one stake action that a default scope does not allow.
+// A registry listing for tests: solana.org with sends and the bunker's own scope and contact
+// actions, chewing.glass with a swap, and ore.com with one stake action. The defaults allow
+// solana.org only.
 
 import type {
   InterfaceDefinition,
   ListedImplementation,
   ListedInterface,
   Registry,
+  Restrictions,
 } from "@intents/client/service";
 
 import { type Catalog, catalogOf } from "@/model/publisher-catalog";
@@ -31,12 +33,25 @@ const listedInterface = (id: string, approveNewVersions = false): ListedInterfac
   approveAuthority: ADDRESS,
 });
 
-const listedImplementation = (id: string, implementsId: string): ListedImplementation => ({
+const RESTRICTED: Restrictions = {
+  prohibited: ["US"],
+  qualifiedOnly: [],
+  requiresKyc: true,
+  requiresKyb: false,
+  geographicallyRestricted: true,
+  protocolScreens: null,
+};
+
+const listedImplementation = (
+  id: string,
+  implementsId: string,
+  restrictions: Restrictions | null = "notStated"
+): ListedImplementation => ({
   ...index(id, "1.2.0"),
   interface: implementsId,
   approved: true,
   programName: (id.split("/")[1] ?? "").split(".")[0] ?? "",
-  restrictions: null,
+  restrictions,
 });
 
 const address = (name: string) => ({ name, type: "address" });
@@ -53,12 +68,12 @@ const definition = (id: string, display: string, inputs: InterfaceDefinition["in
   postConditions: [],
 });
 
-export const TRANSFER = "chewing.glass/token.transfer";
-export const TRANSFER_ALL = "chewing.glass/token.transferAll";
+export const TRANSFER = "solana.org/token.transfer";
+export const TRANSFER_ALL = "solana.org/token.transferAll";
 export const SWAP = "chewing.glass/token.swap";
-export const WIDEN = "chewing.glass/scope.widen";
-export const NARROW = "chewing.glass/scope.narrow";
-export const LABELS_ADD = "chewing.glass/labels.add";
+export const WIDEN = "solana.org/scope.widen";
+export const NARROW = "solana.org/scope.narrow";
+export const LABELS_ADD = "solana.org/labels.add";
 export const STAKE = "ore.com/stake.delegate";
 
 const DEFINITIONS: InterfaceDefinition[] = [
@@ -83,8 +98,13 @@ const DEFINITIONS: InterfaceDefinition[] = [
 
 export const LISTING: Registry = {
   config: null,
-  scopeDefaults: null,
+  scopeDefaults: { rules: ["org:solana.org"], maximumAge: 300 },
   organizations: [
+    {
+      name: "solana.org",
+      address: ADDRESS,
+      authority: "So1ana11111111111111111111111111111111111111",
+    },
     {
       name: "chewing.glass",
       address: ADDRESS,
@@ -98,33 +118,18 @@ export const LISTING: Registry = {
   ],
   interfaces: DEFINITIONS.map((one) => listedInterface(one.id, one.id === SWAP)),
   implementations: [
-    listedImplementation("chewing.glass/splToken.transfer", TRANSFER),
-    listedImplementation("chewing.glass/splToken.transferAll", TRANSFER_ALL),
+    listedImplementation("solana.org/splToken.transfer", TRANSFER),
+    listedImplementation("solana.org/splToken.transferAll", TRANSFER_ALL),
     listedImplementation("chewing.glass/orca.whirlpools.token.swap", SWAP),
-    listedImplementation("chewing.glass/intents.scope.widen", WIDEN),
-    listedImplementation("chewing.glass/intents.scope.narrow", NARROW),
-    listedImplementation("chewing.glass/intents.labels.add", LABELS_ADD),
-    listedImplementation("ore.com/stakeProgram.delegate", STAKE),
+    listedImplementation("solana.org/intents.scope.widen", WIDEN),
+    listedImplementation("solana.org/intents.scope.narrow", NARROW),
+    listedImplementation("solana.org/intents.labels.add", LABELS_ADD),
+    listedImplementation("ore.com/stakeProgram.delegate", STAKE, RESTRICTED),
   ],
   circuits: [],
 };
 
 export const CATALOG: Catalog = catalogOf(LISTING, {
   interfaces: new Map(DEFINITIONS.map((one) => [one.id, one])),
-  implementations: new Map([
-    [
-      "ore.com/stakeProgram.delegate",
-      {
-        implements: `${STAKE}@^1`,
-        restrictions: {
-          prohibited: ["US"],
-          qualifiedOnly: [],
-          requiresKyc: true,
-          requiresKyb: false,
-          geographicallyRestricted: true,
-          protocolScreens: null,
-        },
-      },
-    ],
-  ]),
+  implementations: new Map([["ore.com/stakeProgram.delegate", { implements: `${STAKE}@^1` }]]),
 });

@@ -14,5 +14,5 @@ export const OWN_SCOPE: ScopeView = {
   minimumBuilderAgeSlots: 0n,
   follows: null,
   guards: [],
-  rules: [{ rule: "org:chewing.glass", limits: [] }],
+  rules: [{ rule: "org:solana.org", limits: [] }],
 };

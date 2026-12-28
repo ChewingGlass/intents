@@ -125,7 +125,7 @@ function sendChange(change: SendChange, world: StoryWorld, effect: string[]): St
   };
 }
 
-/// A rule in the words of its row, such as "Everything from chewing.glass".
+/// A rule in the words of its row, such as "Everything from solana.org".
 const ruleWords = (rule: string, catalog: Catalog): string =>
   allowedRows([rule], catalog)[0]?.title.replace(/^E/, "e") ?? rule;
 

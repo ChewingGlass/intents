@@ -1,7 +1,6 @@
 // What the registry publishes, in the words that the scope page shows: each publisher, the actions
-// that its interfaces define, and the providers that implement them. The catalog reads only the
-// registry listing and the documents that the page loaded. The service will later add a profile
-// for each publisher (`PublisherProfile`), and the adapter takes it when it is there.
+// that its interfaces define, and the providers that implement them. The catalog reads the
+// registry listing, the documents that the page loaded, and each publisher's profile.
 
 import type {
   InterfaceDefinition,
@@ -13,10 +12,12 @@ import { implementationName } from "@intents/command/model/actions";
 
 import { majorOf, organizationOf, type ScopeCandidate } from "@/model/scope-rule";
 
-/// What a publisher states about itself. The service does not serve it yet.
+/// What a publisher states about itself, from the service's organization summary. `programs` holds
+/// the display name of each program by its `programName`.
 export interface PublisherProfile {
   displayName?: string;
   description?: string;
+  programs?: Readonly<Record<string, string>>;
 }
 
 /// One approved implementation of an action.
@@ -25,7 +26,7 @@ export interface CatalogProvider {
   publisher: string;
   /// The provider in plain words, such as "Orca whirlpools".
   name: string;
-  /// `null` until the page loads the implementation's document.
+  /// `null` when the listing did not read the shown version.
   restrictions: Restrictions | null;
 }
 
@@ -58,13 +59,15 @@ export interface CatalogPublisher {
 export interface Catalog {
   publishers: CatalogPublisher[];
   actions: CatalogAction[];
+  /// The rules that every new bunker starts with, or `null` before the registry admin writes them.
+  defaults: readonly string[] | null;
 }
 
 /// The documents that the page has loaded, by id without a version.
 export interface CatalogDocuments {
   interfaces: ReadonlyMap<string, InterfaceDefinition>;
-  /// The `implements` reference and the restrictions of each implementation.
-  implementations: ReadonlyMap<string, { implements: string; restrictions: Restrictions }>;
+  /// The `implements` reference of each implementation.
+  implementations: ReadonlyMap<string, { implements: string }>;
   profiles?: ReadonlyMap<string, PublisherProfile>;
 }
 
@@ -134,11 +137,23 @@ function interfaceMajor(implements_: string | undefined, fallback: string | null
   return majorOf(range ?? fallback ?? "0");
 }
 
+/// The provider in the words of its publisher's profile, such as "Orca Whirlpools", else from its
+/// id, such as "Orca whirlpools".
+function providerName(
+  listed: ListedImplementation & { interface: string },
+  profile?: PublisherProfile
+) {
+  const shown = profile?.programs?.[listed.programName];
+
+  return shown ?? capitalized(implementationName(listed.id, listed.interface) || nameOf(listed.id));
+}
+
 function providersOf(listing: Registry, documents: CatalogDocuments): CatalogProvider[] {
   const shownOf = new Map(listing.interfaces.map((listed) => [listed.id, listed.shown]));
 
   return listing.implementations.filter(approvedOf).map((listed) => {
     const document = documents.implementations.get(listed.id);
+    const profile = documents.profiles?.get(organizationOf(listed.id));
 
     return {
       candidate: {
@@ -148,8 +163,8 @@ function providersOf(listing: Registry, documents: CatalogDocuments): CatalogPro
         interfaceMajor: interfaceMajor(document?.implements, shownOf.get(listed.interface) ?? null),
       },
       publisher: organizationOf(listed.id),
-      name: capitalized(implementationName(listed.id, listed.interface) || nameOf(listed.id)),
-      restrictions: document?.restrictions ?? null,
+      name: providerName(listed, profile),
+      restrictions: listed.restrictions,
     };
   });
 }
@@ -180,6 +195,7 @@ export function catalogOf(listing: Registry, documents: CatalogDocuments): Catal
 
   return {
     actions,
+    defaults: listing.scopeDefaults?.rules ?? null,
     publishers: listing.organizations.map((organization) => ({
       name: organization.name,
       controller: organization.authority,
