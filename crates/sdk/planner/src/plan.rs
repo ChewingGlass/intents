@@ -81,16 +81,31 @@ pub struct MeasuredOutputMint {
     pub mint: Address,
 }
 
-/// An input that takes a measured output of an earlier intent. `execute` gives it the amount that lands.
+/// An input that takes a measured output of an earlier intent. `execute` gives it the value that
+/// lands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChainedAmount {
     pub reference: ChainedInputV1,
     pub input: String,
     pub output: String,
-    /// The mint of the amount, and the System address for SOL.
-    pub mint: Address,
-    /// What the simulation added. The measured amount can differ, so no signed byte holds this.
-    pub estimate: u64,
+    /// The mint of the value, and the System address for SOL. A field without an `amount` display
+    /// has none.
+    pub mint: Option<Address>,
+    /// What the simulation measured. The measured value can differ, so no signed byte holds this.
+    pub estimate: u128,
+    pub measurement: ChainedMeasurement,
+    /// Whether the later step limits an outflow or a delegation by the input.
+    pub spends: bool,
+}
+
+/// What the output of a chained input measures.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ChainedMeasurement {
+    /// What the earlier step added to a holding.
+    Increase,
+    /// A field of an account that the earlier step wrote, after the step.
+    Field,
 }
 
 impl ChainedAmount {

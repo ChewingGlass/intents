@@ -98,6 +98,21 @@ impl Recipe<'_> {
         }
     }
 
+    /// The mint that the `amount` display of measured output `index` names, or `None` without one.
+    pub fn measured_output_mint(
+        &self,
+        outputs: &[u8],
+        index: Index<MeasuredOutputs>,
+    ) -> Result<Option<Address>, EngineError> {
+        let output = self.interface().measured_outputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
+        let mint = output.amount_mint()?;
+
+        match mint.is_none() {
+            true => Ok(None),
+            false => self.condition_context(outputs).condition_address(mint).copied().map(Some),
+        }
+    }
+
     /// `None` when the transaction holds no token account of the owner and the mint.
     fn holding_totals(
         &self,

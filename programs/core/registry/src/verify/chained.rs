@@ -1,12 +1,17 @@
 //! Inputs that read a measured output of an earlier step. The intent states zero for such an input.
-//! `execute` measures what the earlier step added to a holding, and writes that amount over the
-//! zero before the step builds. The text names the output and prints no number.
+//! `execute` measures the output after the earlier step, and writes the value over the zero before
+//! the step builds. The text names the output and prints no number.
 //!
-//! 1. The output is an increase of a holding, and the increase is not zero.
-//! 2. The later step limits the outflow of the input, from the owner and of the mint of the output.
-//!    So the text of the earlier step names what the later step spends.
-//! 3. One input reads what a step added to a holding. A second input would spend it again.
-//! 4. The stated amount is zero, because the text does not print it.
+//! 1. The output is an increase of a holding that is not zero, or an account field.
+//! 2. The input has the type of the output.
+//! 3. The later step limits the outflow of an input that reads an increase, from the owner and of the
+//!    mint of the output. So the text of the earlier step names what the later step spends.
+//! 4. One input reads what a step added to a holding. A second input would spend it again. Any
+//!    number of inputs read a field.
+//! 5. The stated value is zero, because the text does not print it.
+//!
+//! A field is the value after the step of a field of an account that the step writes, which the
+//! named program owns. Nothing bounds it.
 
 use alloc::borrow::{Cow, ToOwned};
 use alloc::string::String;
@@ -14,11 +19,11 @@ use alloc::vec::Vec;
 use core::ops::Range;
 
 use anchor_lang::prelude::*;
-use intents_engine::Recipe;
+use intents_engine::{MeasuredBy, MeasuredField, Recipe};
 use intents_guards::{GuardedAccount, HoldingBefore};
 use intents_render::{printable, ChainedText};
 use intents_spec::wire::{IndexSet, Inputs, MeasuredOutputs};
-use intents_spec::{Address as SpecAddress, BaseType, Holding, Index, Intent, ValueType};
+use intents_spec::{BaseType, Holding, Index, Intent, ValueType};
 
 use crate::error::RegistryError;
 use crate::instructions::StepArgs;
@@ -53,67 +58,105 @@ impl ChainedMask {
     }
 }
 
-/// A measured output that measures an increase of a holding.
+/// A measured output that an input of a later step can read.
 #[derive(Clone)]
-pub struct IncreaseOutput {
+pub struct SourceOutput {
     output: StepOutput,
     name: String,
     value_type: ValueType,
-    holding: Holding<SpecAddress>,
+    by: MeasuredBy,
 }
 
-impl IncreaseOutput {
+impl SourceOutput {
     /// `outputs` holds the outputs of the step in borsh.
     pub fn of(recipe: &Recipe<'_>, outputs: &[u8], output: StepOutput) -> Result<Self> {
-        let increase = recipe.measured_increase(outputs, output.output).map_err(refused)?;
-        let increase = increase.ok_or(RegistryError::ChainSourceUnmeasured)?;
-        let name = printable(increase.name).map_err(|_| RegistryError::ChainSourceUnmeasured)?.to_owned();
+        let source = recipe.measured_source(outputs, output.output).map_err(refused)?;
+        let source = source.ok_or(RegistryError::ChainSourceUnmeasured)?;
+        let name = printable(source.name).map_err(|_| RegistryError::ChainSourceUnmeasured)?.to_owned();
 
-        Ok(Self { output, name, value_type: increase.value_type, holding: increase.holding })
+        Ok(Self { output, name, value_type: source.value_type, by: source.by })
+    }
+
+    /// Whether `other` and this output measure what one step added to one holding.
+    fn same_increase(&self, other: &Self) -> bool {
+        let same_holding = match (self.by, other.by) {
+            (MeasuredBy::Increase(holding), MeasuredBy::Increase(other)) => holding == other,
+            (MeasuredBy::Increase(_) | MeasuredBy::Field(_), MeasuredBy::Field(_))
+            | (MeasuredBy::Field(_), MeasuredBy::Increase(_)) => false,
+        };
+
+        same_holding && self.output.step == other.output.step
     }
 }
 
-/// An output with its holding before the calls of the step.
+/// An output, with what `execute` keeps of the accounts before the calls of the step.
 pub struct UnmeasuredOutput {
-    output: IncreaseOutput,
-    before: HoldingBefore,
+    output: SourceOutput,
+    before: Before,
+}
+
+enum Before {
+    Increase(HoldingBefore),
+    Field(MeasuredField),
 }
 
 impl UnmeasuredOutput {
     /// `accounts` holds the state of each account that the calls can change, and the fee payer.
-    pub fn of(recipe: &Recipe<'_>, output: IncreaseOutput, accounts: &[GuardedAccount<'_>]) -> Result<Self> {
-        let kinds: Vec<_> = recipe.account_kinds().and_then(Iterator::collect).map_err(refused)?;
-        let Holding { owner, mint } = output.holding;
-        let before = HoldingBefore::of(owner, mint, accounts, &kinds).map_err(not_measured)?;
+    pub fn of(recipe: &Recipe<'_>, output: SourceOutput, accounts: &[GuardedAccount<'_>]) -> Result<Self> {
+        let before = match output.by {
+            MeasuredBy::Increase(Holding { owner, mint }) => {
+                let kinds: Vec<_> = recipe.account_kinds().and_then(Iterator::collect).map_err(refused)?;
+
+                Before::Increase(HoldingBefore::of(owner, mint, accounts, &kinds).map_err(not_measured)?)
+            }
+            MeasuredBy::Field(field) => Before::Field(field),
+        };
 
         Ok(Self { output, before })
     }
 
-    /// A step that adds nothing leaves nothing to spend.
-    pub fn measure(&self, after: &[GuardedAccount<'_>]) -> Result<MeasuredOutput<u64>> {
-        let amount = self.before.received(after).map_err(not_measured)?;
-        require!(amount > 0, RegistryError::ChainSourceUnmeasured);
+    /// A step that adds nothing leaves nothing to spend. A field is read from `written`, the accounts
+    /// that the calls of the step can change.
+    pub fn measure(
+        &self,
+        after: &[GuardedAccount<'_>],
+        written: &[GuardedAccount<'_>],
+    ) -> Result<MeasuredOutput<u128>> {
+        let value = match &self.before {
+            Before::Increase(before) => {
+                let amount = before.received(after).map_err(not_measured)?;
+                require!(amount > 0, RegistryError::ChainSourceUnmeasured);
 
-        Ok(MeasuredOutput { output: self.output.clone(), amount })
+                u128::from(amount)
+            }
+            Before::Field(field) => {
+                let account = written.iter().find(|account| *account.address == field.address);
+                let account = account.ok_or(RegistryError::ChainSourceUnmeasured)?;
+
+                field.value(account.data, account.owner).map_err(not_measured)?
+            }
+        };
+
+        Ok(MeasuredOutput { output: self.output.clone(), amount: value })
     }
 }
 
-fn not_measured(error: intents_guards::GuardError) -> anchor_lang::Error {
+fn not_measured(error: impl core::fmt::Debug) -> anchor_lang::Error {
     msg!("measured output: {:?}", error);
 
     RegistryError::ChainSourceUnmeasured.into()
 }
 
-/// A measured output of an earlier step. `A` is the measured amount in `execute`, and `()` when the
+/// A measured output of an earlier step. `A` is the measured value in `execute`, and `()` when the
 /// text renders, because no step has run.
 #[derive(Clone)]
 pub struct MeasuredOutput<A> {
-    output: IncreaseOutput,
+    output: SourceOutput,
     amount: A,
 }
 
 impl MeasuredOutput<()> {
-    pub fn unmeasured(output: IncreaseOutput) -> Self {
+    pub fn unmeasured(output: SourceOutput) -> Self {
         Self { output, amount: () }
     }
 }
@@ -152,14 +195,13 @@ impl<'b, A: Clone> UnspentOutputs<'b, A> {
         Ok(ChainedInputs { inputs })
     }
 
-    /// Two outputs of one step can measure the same holding, so both are spent.
+    /// Two outputs of one step can measure the same holding, so both are spent. A field stays.
     fn take_input(&mut self, reference: &ChainedInput) -> Result<ReadInput<A>> {
         let output = StepOutput::of(reference);
         let measured = self.unspent.iter().find(|measured| measured.output.output == output).cloned();
         let measured = measured.ok_or(RegistryError::ChainSourceMissing)?;
 
-        self.unspent
-            .retain(|other| other.output.output.step != output.step || other.output.holding != measured.output.holding);
+        self.unspent.retain(|other| !other.output.same_increase(&measured.output));
 
         Ok(ReadInput { input: reference.input(), measured })
     }
@@ -188,8 +230,8 @@ impl<A> ChainedInputs<A> {
         self.inputs.iter().map(ReadInput::text).collect()
     }
 
-    /// Where each chained input sits in `intent`, once its stated amount is zero. Each input shares
-    /// no byte with another input.
+    /// Where each chained input sits in `intent`, once its stated value is zero. Each input shares no
+    /// byte with another input.
     fn stated_ranges(&self, intent: &[u8]) -> Result<Vec<Range<usize>>> {
         let parsed = Intent::parse(intent).map_err(refused)?;
 
@@ -209,8 +251,8 @@ impl<A> ChainedInputs<A> {
     }
 }
 
-impl ChainedInputs<u64> {
-    /// `intent` with each chained input at its amount.
+impl ChainedInputs<u128> {
+    /// `intent` with each chained input at its measured value. A value fits the width of its output.
     pub fn fill<'i>(&self, intent: &'i [u8]) -> Result<Cow<'i, [u8]>> {
         if self.inputs.is_empty() {
             return Ok(Cow::Borrowed(intent));
@@ -219,7 +261,9 @@ impl ChainedInputs<u64> {
         let ranges = self.stated_ranges(intent)?;
         let mut filled = intent.to_vec();
         for (read, range) in self.inputs.iter().zip(ranges) {
-            write_amount(&mut filled, range, read.measured.amount).ok_or(RegistryError::ChainInputInvalid)?;
+            let value = read.measured.amount.to_le_bytes();
+            let value = value.get(..range.len()).ok_or(RegistryError::ChainInputInvalid)?;
+            write_value(&mut filled, range, value).ok_or(RegistryError::ChainInputInvalid)?;
         }
 
         Ok(Cow::Owned(filled))
@@ -228,7 +272,7 @@ impl ChainedInputs<u64> {
 
 impl<A> ReadInput<A> {
     fn text(&self) -> ChainedText<'_> {
-        let IncreaseOutput { output, name, .. } = &self.measured.output;
+        let SourceOutput { output, name, .. } = &self.measured.output;
 
         ChainedText { input: self.input, output: name, step: output.step }
     }
@@ -236,7 +280,8 @@ impl<A> ReadInput<A> {
     fn stated_range(&self, intent: &Intent<'_>) -> Result<Range<usize>> {
         let invalid = |_| RegistryError::ChainInputInvalid;
         let stated = intent.input(self.input.into()).map_err(invalid)?;
-        require!(stated == 0u64.to_le_bytes(), RegistryError::ChainInputInvalid);
+        let width = self.measured.output.value_type.fixed_len();
+        require!(Some(stated.len()) == width && stated.iter().all(|byte| *byte == 0), RegistryError::ChainInputInvalid);
 
         let range = intent.input_range(self.input.into()).map_err(invalid)?;
         let inputs = intent.intent_inputs().map_err(invalid)?;
@@ -249,16 +294,32 @@ impl<A> ReadInput<A> {
         Ok(range)
     }
 
-    /// Each maximum that the input sets is of the output's holding, and one of them is an outflow.
+    /// The input is required and has the type of the output. An increase is a `u64`.
     fn check_sink(&self, recipe: &Recipe<'_>, outputs: &[u8]) -> Result<()> {
         let source = &self.measured.output;
         let inputs = recipe.interface().inputs().map_err(refused)?;
         let input = inputs.get(usize::from(self.input)).ok_or(RegistryError::ChainInputInvalid)?;
         let value_type = input.value_type().map_err(refused)?;
-        let amount = value_type.base == BaseType::U64 && !value_type.array && !input.optional();
-        require!(amount && value_type == source.value_type, RegistryError::ChainInputInvalid);
+        require!(!input.optional() && value_type == source.value_type, RegistryError::ChainInputInvalid);
 
-        let source_holding = Holding { owner: &source.holding.owner, mint: &source.holding.mint };
+        match source.by {
+            MeasuredBy::Increase(holding) => {
+                require!(value_type.base == BaseType::U64, RegistryError::ChainInputInvalid);
+
+                self.check_spends(recipe, outputs, &holding)
+            }
+            MeasuredBy::Field(_) => Ok(()),
+        }
+    }
+
+    /// Each maximum that the input sets is of the output's holding, and one of them is an outflow.
+    fn check_spends(
+        &self,
+        recipe: &Recipe<'_>,
+        outputs: &[u8],
+        holding: &Holding<intents_spec::Address>,
+    ) -> Result<()> {
+        let source_holding = Holding { owner: &holding.owner, mint: &holding.mint };
         let mut limits = recipe.conditions_limited_by(self.input, outputs).map_err(refused)?;
         let outflow_limited = limits.try_fold(false, |outflow_limited, condition| {
             let condition = condition.map_err(refused)?;
@@ -278,10 +339,8 @@ pub(super) fn disjoint(first: &Range<usize>, second: &Range<usize>) -> bool {
     first.is_empty() || second.is_empty() || first.end <= second.start || second.end <= first.start
 }
 
-/// `None` when `range` is not eight bytes of `intent`.
-pub(super) fn write_amount(intent: &mut [u8], range: Range<usize>, amount: u64) -> Option<()> {
-    let stated: &mut [u8; 8] = intent.get_mut(range)?.try_into().ok()?;
-    *stated = amount.to_le_bytes();
-
-    Some(())
+/// `None` when `range` is not as long as `value`, or not inside `intent`.
+pub(super) fn write_value(intent: &mut [u8], range: Range<usize>, value: &[u8]) -> Option<()> {
+    let stated = intent.get_mut(range)?;
+    (stated.len() == value.len()).then(|| stated.copy_from_slice(value))
 }

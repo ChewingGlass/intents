@@ -43,13 +43,38 @@ describe("what a plan moves for the vault", () => {
   it("leaves out what a later step takes whole from an earlier one", () => {
     const chained = [
       [],
-      [{ input: "amount", from: FROM_SWAP, estimate: { amount: "10200", mint: USDC } }],
+      [
+        {
+          input: "amount",
+          from: FROM_SWAP,
+          measurement: "increase" as const,
+          spends: true,
+          estimate: { amount: "10200", mint: USDC },
+        },
+      ],
     ];
 
     expect(shown(netMovements([swap, depositAll], chained))).toEqual([
       [0, "gives", SOL_MINT],
       [1, "gets", SHARES],
     ]);
+  });
+
+  it("keeps every movement of a step that reads a field of an earlier one", () => {
+    const chained = [
+      [],
+      [
+        {
+          input: "amount",
+          from: FROM_SWAP,
+          measurement: "field" as const,
+          spends: true,
+          estimate: { amount: "10200", mint: USDC },
+        },
+      ],
+    ];
+
+    expect(shown(netMovements([swap, depositAll], chained))).toHaveLength(4);
   });
 
   it("keeps every movement of steps that read nothing from each other", () => {
@@ -64,7 +89,15 @@ describe("what a plan moves for the vault", () => {
   it("keeps the inflow of another mint than the chained input's", () => {
     const chained = [
       [],
-      [{ input: "amount", from: FROM_SWAP, estimate: { amount: "10200", mint: SHARES } }],
+      [
+        {
+          input: "amount",
+          from: FROM_SWAP,
+          measurement: "increase" as const,
+          spends: true,
+          estimate: { amount: "10200", mint: SHARES },
+        },
+      ],
     ];
 
     expect(shown(netMovements([swap, depositAll], chained))).toEqual([

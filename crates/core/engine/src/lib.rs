@@ -87,7 +87,7 @@ mod test_support;
 
 pub use borsh::{output_len, value_len, BorshReader, Scalar};
 pub use chain::{AccountData, Chain, NoAccounts};
-pub use chained::MeasuredIncrease;
+pub use chained::{MeasuredBy, MeasuredField, MeasuredSource};
 #[cfg(not(target_os = "solana"))]
 pub use compute::Computed;
 pub use conditions::{Condition, PresentSigner, SignerKind};

@@ -361,6 +361,11 @@ impl Wallets {
     }
 
     fn send(&mut self, plan: &Plan) -> Result<(), Failure> {
+        self.send_measured(plan).map(drop)
+    }
+
+    /// Sends `plan`, and returns its compute units.
+    fn send_measured(&mut self, plan: &Plan) -> Result<u64, Failure> {
         let instructions = &plan.transaction.instructions;
         let accounts = instructions.iter().flat_map(|instruction| &instruction.accounts).collect::<Vec<_>>();
         let signs = |key: &&Keypair| {
@@ -368,7 +373,7 @@ impl Wallets {
         };
         let signers = [&self.fee_payer, &self.payer, &self.owner].into_iter().filter(signs).collect::<Vec<_>>();
 
-        send_plan(&mut self.svm, plan, &signers).map(drop)
+        send_plan(&mut self.svm, plan, &signers).map(|sent| sent.compute_units_consumed)
     }
 
     /// Asserts that a transfer after a step that adds 70 fails with `error` when its inputs are
@@ -420,6 +425,21 @@ fn a_chain_spends_the_tokens_that_the_source_added() {
 
     assert_eq!(token_amount(&wallets.svm, &to), Some(70));
     assert_eq!(token_amount(&wallets.svm, &owner), Some(1_000));
+}
+
+/// The compute that a chain from a balance increase adds to the same two steps. `chained_field.rs`
+/// measures a chain from a field the same way.
+#[test]
+fn measure_a_chained_balance_step() {
+    let mut wallets = Wallets::new().unwrap();
+    let intents = [&wallets.earn(&NATIVE, 50).unwrap(), &wallets.transfer_sol(50).unwrap()];
+    let plan = wallets.plan(&intents, vec![vec![wallets.pays(70)]]).unwrap();
+    let unchained = wallets.plan(&intents, vec![vec![wallets.pays(70)]]).unwrap();
+
+    let chained_units = wallets.send_measured(&with_chain(&plan, 1, &[AMOUNT_OF_FIRST]).unwrap()).unwrap();
+    let unchained_units = wallets.send_measured(&unchained).unwrap();
+
+    println!("MEASURE chained balance: {chained_units} CU, {unchained_units} CU with the same steps unchained");
 }
 
 /// Another holder deposits 30 while the source step runs. The chain spends the deposit too.

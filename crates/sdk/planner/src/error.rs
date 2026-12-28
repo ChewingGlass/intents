@@ -110,14 +110,14 @@ pub enum PlanError {
     ChainedInputOmitted,
     /// This input reads an output that no earlier intent of the plan increases.
     ChainedSource(u8),
-    /// An earlier intent does not measure this measured output as an increase of a balance.
+    /// An earlier intent measures this measured output as no increase of a balance and no field.
     NoMeasuredIncrease(u8),
     /// Only `execute` gives an input what an earlier intent adds, and this plan runs without it.
     ChainNotExecuted,
     /// The simulation adds less than the later step accepts.
     ChainedBelowMinimum {
         input: String,
-        estimate: u64,
+        estimate: u128,
         minimum: u64,
     },
     /// A value names an account that is not resolved, or whose data is not fetched.
@@ -304,7 +304,7 @@ impl fmt::Display for PlanError {
                 write!(f, "input {input} reads an output that no earlier intent increases")
             }
             Self::NoMeasuredIncrease(output) => {
-                write!(f, "measured output {output} is not an increase of a balance, so no later intent can read it")
+                write!(f, "measured output {output} is no increase of a balance and no field, so no later intent can read it")
             }
             Self::ChainNotExecuted => {
                 f.write_str("an input reads an output of an earlier intent, which only `execute` gives to it")

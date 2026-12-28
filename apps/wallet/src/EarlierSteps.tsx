@@ -58,29 +58,56 @@ export function EarlierSteps(props: {
   );
 }
 
-/// Each amount that a step reads from an earlier one, which stays inside the plan. The reference is
-/// what the owner signs. The estimate is the service's, and the text does not state it.
+/// The words of a chained input: what it reads, and the estimate with its mint, or the raw integer
+/// of a field without an amount display.
+interface ChainedWords {
+  title: string;
+  estimate: string;
+}
+
+/// Each value that a step reads from an earlier one. The reference is what the owner signs. The
+/// estimate is the service's, and the text does not state it.
 export function ChainedAmounts(props: {
   ready: ReadyPreview;
   context: CommandContext<WalletState>;
 }) {
   const { wallet } = props.context;
   const { chained } = props.ready.planned.preview;
-  const row = ({ from, estimate }: ChainedInput, position: number) => {
+  const words = ({ from, measurement, estimate }: ChainedInput): ChainedWords => {
+    const reference = `{step ${from.intent + 1} ${from.output}}`;
+    if (estimate.mint === null) return { title: reference, estimate: estimate.amount };
+
     const token = shownToken(estimate.mint, wallet, [], props.ready.decimals);
     const name = nameText(shownName(estimate.mint, wallet));
+    const quantity = `${unitsQuantity(BigInt(estimate.amount), token.decimals)} ${name}`;
+    switch (measurement) {
+      case "increase":
+        return { title: `All ${name} that step ${from.intent + 1} adds`, estimate: quantity };
+      case "field":
+        return { title: reference, estimate: quantity };
+      default:
+        return measurement satisfies never;
+    }
+  };
+  const row = (input: ChainedInput, position: number) => {
+    const { estimate, spends } = input;
+    const shown = words(input);
 
     return (
-      <List.Item key={`${from.intent}-${from.output}`}>
-        <TokenLogoMedia token={token} size="md" />
+      <List.Item key={`${position}-${input.input}`}>
+        {estimate.mint !== null && (
+          <TokenLogoMedia
+            token={shownToken(estimate.mint, wallet, [], props.ready.decimals)}
+            size="md"
+          />
+        )}
         <List.Content>
-          <List.Description>Step {position + 1} · You spend</List.Description>
-          <List.Title className="type-body-lg-strong wrap-anywhere">
-            All {name} that step {from.intent + 1} adds
-          </List.Title>
           <List.Description>
-            Estimate, not in the text that you sign: about{" "}
-            {unitsQuantity(BigInt(estimate.amount), token.decimals)} {name}
+            Step {position + 1} · {spends ? "You spend" : "Uses"}
+          </List.Description>
+          <List.Title className="type-body-lg-strong wrap-anywhere">{shown.title}</List.Title>
+          <List.Description>
+            Estimate, not in the text that you sign: about {shown.estimate}
           </List.Description>
         </List.Content>
       </List.Item>

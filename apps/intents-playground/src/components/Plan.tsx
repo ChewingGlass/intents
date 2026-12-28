@@ -67,18 +67,46 @@ export function StepRows({ step, recipe }: { step: SignStep; recipe: Recipe | nu
   );
 }
 
-/// The estimate of each amount that an earlier intent adds, by the intent that spends it. It stands
-/// apart from the text, because the signer approves the source and not a number.
+/// The estimate of each value that an intent reads from an earlier intent. It stands apart from the
+/// text, because the signer approves the source and not a number.
 export function Estimates({ chained }: { chained: readonly (readonly ChainedInput[])[] }) {
   return chained.flatMap((inputs, position) =>
-    inputs.map(({ from, estimate }) => (
-      <div key={`${from.intent}/${from.output}`} className="callout callout-amber">
-        Estimate, not in the signed text: intent {position + 1} spends about{" "}
-        <TokenAmount mint={estimate.mint} amount={estimate.amount} />. It spends all that intent{" "}
-        {from.intent + 1} adds when the transaction lands, which can be more or less.
+    inputs.map((input) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: an intent's position in the plan is its identity.
+      <div key={`${position}/${input.input}`} className="callout callout-amber">
+        <Estimate input={input} reader={position + 1} />
       </div>
     ))
   );
+}
+
+function Estimate({ input, reader }: { input: ChainedInput; reader: number }) {
+  const { from, estimate } = input;
+  const amount =
+    estimate.mint === null ? (
+      estimate.amount
+    ) : (
+      <TokenAmount mint={estimate.mint} amount={estimate.amount} />
+    );
+
+  switch (input.measurement) {
+    case "increase":
+      return (
+        <>
+          Estimate, not in the signed text: intent {reader} spends about {amount}. It spends all
+          that intent {from.intent + 1} adds when the transaction lands, which can be more or less.
+        </>
+      );
+    case "field":
+      return (
+        <>
+          Estimate, not in the signed text: intent {reader} uses about {amount}. It uses{" "}
+          {from.output} of intent {from.intent + 1} when the transaction lands, which can differ.
+        </>
+      );
+    default:
+      return input.measurement satisfies never;
+  }
 }
 
 /// The intent of each stored transaction that the step votes on, which the service read from its

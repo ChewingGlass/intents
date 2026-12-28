@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { ChainedInput } from "@intents/client/service";
 import type { IntentRequest } from "@intents/command/fill/prepare";
 import { short } from "@intents/command/model/addresses";
 import { IMPLEMENTATION_DOCUMENTS, OFFERED } from "@intents/command/test/definitions";
@@ -52,6 +53,8 @@ function plannedFor(intents: readonly IntentRequest[]): Planned {
           {
             input: "amount",
             from: FROM_SWAP,
+            measurement: "increase",
+            spends: true,
             estimate: { amount: "19970000", mint: USDC_MINT },
           },
         ]
@@ -105,8 +108,33 @@ it("plans a send of what the swap adds in one text with the swap", async () => {
 
   expect(plannedLast()).toHaveLength(2);
   expect(plannedLast()[1]).toMatchObject({ inputs: { to: BOB, amount: { from: FROM_SWAP } } });
+  expect(amounts.textContent).toContain("Step 2 · You spend");
   expect(amounts.textContent).toMatch(/All .* that step 1 adds/);
   expect(amounts.textContent).toMatch(/Estimate, not in the text that you sign: about 19.97/);
+});
+
+/// A field without an amount display shows its reference and the raw integer of its estimate.
+it("shows a field that a step uses by its reference", async () => {
+  calls.planIntents.mockImplementation(async (intents: IntentRequest[]) => {
+    const planned = plannedFor(intents);
+    const asField = (input: ChainedInput): ChainedInput => ({
+      ...input,
+      measurement: "field",
+      spends: false,
+      estimate: { amount: "1234", mint: null },
+    });
+    const chained = planned.preview.chained.map((inputs) => inputs.map(asField));
+
+    return { ...planned, preview: { ...planned.preview, chained } };
+  });
+  type(SWAP);
+  fireEvent.click(await screen.findByRole("button", { name: "Add a next step" }));
+  type("send received usdc to bob");
+  const amounts = await screen.findByRole("list", { name: "Amounts from earlier steps" });
+
+  expect(amounts.textContent).toContain("Step 2 · Uses");
+  expect(amounts.textContent).toContain("{step 1 received}");
+  expect(amounts.textContent).toContain("Estimate, not in the text that you sign: about 1234");
 });
 
 it("takes the last step back into the box", async () => {

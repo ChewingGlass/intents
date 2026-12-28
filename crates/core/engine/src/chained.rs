@@ -1,28 +1,62 @@
 //! What an input that reads a measured output of an earlier step needs from the two recipes. The
-//! output must be a balance increase of the earlier step. The later step must limit what the input
-//! spends.
+//! output is a balance increase or an account field of the earlier step. A later step must limit
+//! what an input that reads an increase spends.
 
-use intents_spec::wire::{Inputs, MeasuredOutputs};
+use intents_spec::wire::{Accounts, ImplementationAddresses, Inputs, MeasuredOutputs};
 use intents_spec::{Address, Holding, Index, Measurement, Place, PostConditionV1, SpecError, ValueRef, ValueType};
 
 use crate::value::Context;
-use crate::{Condition, EngineError, NoAccounts, Recipe};
+use crate::{AccountField, Condition, EngineError, NoAccounts, Recipe};
 
-/// A measured output that is the increase of `holding`.
+/// A measured output that a later step can read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MeasuredIncrease<'a> {
+pub struct MeasuredSource<'a> {
     pub name: &'a [u8],
     pub value_type: ValueType,
-    pub holding: Holding<Address>,
+    pub by: MeasuredBy,
+}
+
+/// What a measured output that a later step reads measures.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeasuredBy {
+    /// How much the step added to the holding.
+    Increase(Holding<Address>),
+    /// A field of an account of the step, after the step.
+    Field(MeasuredField),
+}
+
+/// A field of the account at `address`, implementation account `account`, which `owner` must own.
+/// `len` is the width of the measured output's unsigned type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MeasuredField {
+    pub account: Index<Accounts>,
+    pub address: Address,
+    pub owner: Address,
+    pub offset: usize,
+    pub len: usize,
+}
+
+impl MeasuredField {
+    /// The little-endian value of the field in `data`, the data of an account that `owner` owns.
+    #[inline]
+    pub fn value(&self, data: &[u8], owner: &Address) -> Result<u128, EngineError> {
+        let field = AccountField { account: self.account, owner: &self.owner, offset: self.offset, len: self.len };
+        let bytes = field.read(data, owner)?;
+        let mut value = [0; 16];
+        value.get_mut(..bytes.len()).ok_or(EngineError::BadCondition)?.copy_from_slice(bytes);
+
+        Ok(u128::from_le_bytes(value))
+    }
 }
 
 impl<'a> Recipe<'a> {
-    /// Measured output `index`, or `None` when the implementation does not measure it as an increase.
-    pub fn measured_increase(
+    /// Measured output `index`, or `None` when the implementation measures it as no increase and no
+    /// field. A field's account must be resolved.
+    pub fn measured_source(
         &self,
         outputs: &[u8],
         index: Index<MeasuredOutputs>,
-    ) -> Result<Option<MeasuredIncrease<'a>>, EngineError> {
+    ) -> Result<Option<MeasuredSource<'a>>, EngineError> {
         let output = self.interface().measured_outputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
         let name = self.interface().text(output.name)?;
         let value_type = output.value_type()?;
@@ -33,13 +67,34 @@ impl<'a> Recipe<'a> {
             .find(|measurement| measurement.output == index);
         let Some(measurement) = measurement else { return Ok(None) };
 
-        let (owner, mint) = match measurement.source()? {
-            Measurement::Increase { owner, mint, .. } => (owner, mint),
-            Measurement::Decrease { .. } | Measurement::Field { .. } => return Ok(None),
+        let by = match measurement.source()? {
+            Measurement::Increase { owner, mint, .. } => {
+                MeasuredBy::Increase(measured_holding(&self.condition_context(outputs), owner, mint)?)
+            }
+            Measurement::Decrease { .. } => return Ok(None),
+            Measurement::Field { account, owner, offset, .. } => {
+                MeasuredBy::Field(self.measured_field(account, owner, offset.get(), value_type)?)
+            }
         };
-        let holding = measured_holding(&self.condition_context(outputs), owner, mint)?;
 
-        Ok(Some(MeasuredIncrease { name, value_type, holding }))
+        Ok(Some(MeasuredSource { name, value_type, by }))
+    }
+
+    /// A field is an unsigned integer that is no array.
+    fn measured_field(
+        &self,
+        account: Index<Accounts>,
+        owner: Index<ImplementationAddresses>,
+        offset: u16,
+        value_type: ValueType,
+    ) -> Result<MeasuredField, EngineError> {
+        let unsigned = value_type.base.is_unsigned() && !value_type.array;
+        let len = value_type.base.integer_len().filter(|_| unsigned).ok_or(EngineError::BadCondition)?;
+        let address = *self.address(account).ok_or(EngineError::Unresolved { account })?;
+        let owners = self.implementation().implementation_addresses()?;
+        let owner = *owners.get(usize::from(owner)).ok_or(SpecError::BadIndex)?;
+
+        Ok(MeasuredField { account, address, owner, offset: usize::from(offset), len })
     }
 
     /// The outflows and the delegations whose maximum is `input` of the interface.
@@ -91,29 +146,52 @@ mod tests {
         let recipe = compiled.recipe().unwrap();
 
         for (index, name, owner) in [(0, "received", FROM), (2, "otherReceived", TO)] {
-            let increase = recipe.measured_increase(&[], Index::new(index)).unwrap().unwrap();
+            let source = recipe.measured_source(&[], Index::new(index)).unwrap().unwrap();
 
-            assert_eq!(increase.name, name.as_bytes());
-            assert_eq!(increase.holding, Holding { owner: address(owner), mint: address(USDC) });
+            assert_eq!(source.name, name.as_bytes());
+            assert_eq!(source.by, MeasuredBy::Increase(Holding { owner: address(owner), mint: address(USDC) }));
         }
     }
 
     #[test]
-    fn a_decrease_and_an_unbound_output_are_no_increase() {
+    fn a_decrease_and_an_unbound_output_are_no_source() {
         let compiled = Compiled::chain();
         let recipe = compiled.recipe().unwrap();
 
         for index in [1, 3] {
-            assert_eq!(recipe.measured_increase(&[], Index::new(index)), Ok(None), "output {index}");
+            assert_eq!(recipe.measured_source(&[], Index::new(index)), Ok(None), "output {index}");
         }
-        assert_eq!(recipe.measured_increase(&[], Index::new(4)), Err(SpecError::BadIndex.into()));
+        assert_eq!(recipe.measured_source(&[], Index::new(4)), Err(SpecError::BadIndex.into()));
     }
 
     #[test]
-    fn a_field_is_no_increase() {
+    fn a_field_names_its_resolved_account() {
         let compiled = Compiled::chain_with_field();
+        let mut recipe = compiled.recipe().unwrap();
+        let account = Index::new(0);
+        assert_eq!(recipe.measured_source(&[], Index::new(3)), Err(EngineError::Unresolved { account }));
 
-        assert_eq!(compiled.recipe().unwrap().measured_increase(&[], Index::new(3)), Ok(None));
+        recipe.resolve(&NoAccounts).unwrap();
+        let source = recipe.measured_source(&[], Index::new(3)).unwrap().unwrap();
+        let field = MeasuredField { account, address: address(FROM), owner: Address([0; 32]), offset: 0, len: 8 };
+
+        assert_eq!(source.by, MeasuredBy::Field(field));
+    }
+
+    #[test]
+    fn a_field_reads_its_width_and_its_owner() {
+        let field = MeasuredField {
+            account: Index::new(0),
+            address: Address([1; 32]),
+            owner: Address([2; 32]),
+            offset: 1,
+            len: 2,
+        };
+        let data = [9, 0x34, 0x12, 7];
+
+        assert_eq!(field.value(&data, &Address([2; 32])), Ok(0x1234));
+        assert_eq!(field.value(&data, &Address([3; 32])), Err(EngineError::WrongOwner { account: Index::new(0) }));
+        assert_eq!(field.value(&data[..2], &Address([2; 32])), Err(EngineError::ShortData { account: Index::new(0) }));
     }
 
     #[test]

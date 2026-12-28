@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    ChainedAmount, Instruction, KeptOutput, MeasuredOutputMint, PlannedIntent, ProviderSignature, RequiredSignature,
-    ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend,
+    ChainedAmount, ChainedMeasurement, Instruction, KeptOutput, MeasuredOutputMint, PlannedIntent, ProviderSignature,
+    RequiredSignature, ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend,
 };
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -72,12 +72,15 @@ pub struct IntentJson {
     pub measured_mints: Vec<MeasuredOutputMint>,
 }
 
-/// An input that spends what an earlier intent adds. `from` is the reference that the owner signs.
-/// `estimate` is what the simulation added, in base units, and no signed byte holds it.
+/// An input that reads a measured output of an earlier intent. `from` is the reference that the owner
+/// signs. `estimate` is what the simulation measured, in base units, and no signed byte holds it.
+/// `spends` is set when a postcondition limits an outflow or a delegation by the input.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ChainedJson {
     pub input: String,
     pub from: ChainedFromJson,
+    pub measurement: ChainedMeasurement,
+    pub spends: bool,
     pub estimate: EstimateJson,
 }
 
@@ -87,12 +90,13 @@ pub struct ChainedFromJson {
     pub output: String,
 }
 
+/// `mint` is `null` for a field without an `amount` display.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct EstimateJson {
     #[serde(with = "decimal")]
-    pub amount: u64,
-    #[serde(with = "base58")]
-    pub mint: Address,
+    pub amount: u128,
+    #[serde(with = "optional_base58")]
+    pub mint: Option<Address>,
 }
 
 /// The version accounts of the intent's interface and implementation.
@@ -202,6 +206,8 @@ impl ChainedJson {
         Self {
             input: chained.input.clone(),
             from: ChainedFromJson { intent: u8::from(chained.reference.step), output: chained.output.clone() },
+            measurement: chained.measurement,
+            spends: chained.spends,
             estimate: EstimateJson { amount: chained.estimate, mint: chained.mint },
         }
     }
@@ -307,6 +313,28 @@ pub mod base58 {
         let text = String::deserialize(deserializer)?;
 
         crate::json::from_base58(&text).ok_or_else(|| D::Error::custom("expected a base58 address"))
+    }
+}
+
+/// An address as base58 text, or `null`.
+pub mod optional_base58 {
+    use intents_spec::Address;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(address: &Option<Address>, serializer: S) -> Result<S::Ok, S::Error> {
+        match address {
+            Some(address) => super::base58::serialize(address, serializer),
+            None => serializer.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Address>, D::Error> {
+        let text = Option::<String>::deserialize(deserializer)?;
+
+        text.map(|text| {
+            crate::json::from_base58(&text).ok_or_else(|| serde::de::Error::custom("expected a base58 address"))
+        })
+        .transpose()
     }
 }
 

@@ -1,4 +1,4 @@
-//! The words of an input that reads a measured output of an earlier step. The step spends the amount
+//! The words of an input that reads a measured output of an earlier step. The step reads the value
 //! that the output has when it lands, so the text names the output and no number:
 //! `{step 1 received}`. A template and a label hold no brace, and a string that holds one prints in
 //! quotes, so nothing else prints the same words.

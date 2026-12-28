@@ -158,7 +158,9 @@ const PreparedSchema = z.object({
       z.object({
         input: z.string(),
         from: z.object({ intent: z.number(), output: z.string() }),
-        estimate: z.object({ amount: z.string(), mint: z.string() }),
+        measurement: z.enum(["increase", "field"]),
+        spends: z.boolean(),
+        estimate: z.object({ amount: z.string(), mint: z.string().nullable() }),
       })
     )
   ),

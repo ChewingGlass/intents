@@ -127,7 +127,10 @@ fn a_chain_goes_from_json_to_bytes_to_text_without_its_estimate() {
     let execute = execute_with_message_accounts(&plan);
 
     let [amount] = stake.chained.as_slice() else { panic!("one chained input") };
-    assert_eq!((amount.estimate, amount.input.as_str(), amount.output.as_str()), (received, "amount", "received"));
+    assert_eq!(
+        (amount.estimate, amount.input.as_str(), amount.output.as_str()),
+        (u128::from(received), "amount", "received")
+    );
     assert!(swap.chained.is_empty());
 
     let [minted] = stake.measured_mints.as_slice() else { panic!("one measured output") };

@@ -358,13 +358,18 @@ export interface FoundStoredExecute {
   };
 }
 
-/// An input that `execute` fills with the increase of an earlier intent's output (`DESIGN.md`, 4.1).
-/// `from` counts intents from zero. The signed text states the reference and never `estimate`, which
-/// is what the output adds in the plan's simulation, in the base units of `mint`.
+/// An input that `execute` fills with a measured output of an earlier intent (`DESIGN.md`, 4.1).
+/// `from` counts intents from zero. The output is what the earlier intent adds to a holding, or a
+/// field of an account that it writes. `spends` is set when a postcondition limits an outflow or a
+/// delegation by the input. The signed text states the reference and never `estimate`, which is the
+/// output's value in the plan's simulation, in the base units of `mint`. A field without an amount
+/// display has no mint.
 export interface ChainedInput {
   input: string;
   from: OutputReference;
-  estimate: { amount: string; mint: string };
+  measurement: "increase" | "field";
+  spends: boolean;
+  estimate: { amount: string; mint: string | null };
 }
 
 /// An output of an earlier intent of the same plan, as an input's `from` names it.

@@ -7,8 +7,9 @@
 //! CPI. The guards of a step are snapshot before its calls and evaluated after them, so a step
 //! never evaluates the guards of another.
 //!
-//! A step can read what an earlier step added to a holding ([`crate::verify::chained`]). `execute`
-//! measures the amount after the guards of the earlier step hold, and the later step builds with it.
+//! A step can read what an earlier step added to a holding, or a field of an account that it wrote
+//! ([`crate::verify::chained`]). `execute` measures the value after the guards of the earlier step
+//! hold, and the later step builds with it.
 //!
 //! The declared principal's guards run their before hooks ahead of the first step and their after
 //! hooks behind the last step. The relay fee moves after the after hooks, because a guard counts
@@ -32,7 +33,7 @@ use crate::state::spec_address;
 use crate::verify::build::{BuildSource, Built, StepBuild};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{
-    ChainedInputs, ChainedMask, IncreaseOutput, MeasuredOutput, StepOutput, UnmeasuredOutput, UnspentOutputs,
+    ChainedInputs, ChainedMask, MeasuredOutput, SourceOutput, StepOutput, UnmeasuredOutput, UnspentOutputs,
 };
 use crate::verify::check_unexpired;
 use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
@@ -186,7 +187,7 @@ impl<'a> Bundle<'a> {
 
 /// What a step reads from the earlier steps, and what the later steps read from it.
 struct StepLinks {
-    chained_inputs: ChainedInputs<u64>,
+    chained_inputs: ChainedInputs<u128>,
     read_outputs: Vec<StepOutput>,
 }
 
@@ -198,18 +199,21 @@ struct PreparedStep {
     /// The guarded accounts in the snapshot's order, then the fee payer when a read output can
     /// measure it and it is not one of them.
     evaluated: Vec<AccountView>,
+    /// How many accounts of `evaluated` are guarded: the accounts that the calls can write.
+    guarded: usize,
 }
 
 impl PreparedStep {
-    /// The amount of each output that a later step reads.
-    fn run(self) -> Result<Vec<MeasuredOutput<u64>>> {
+    /// The value of each output that a later step reads.
+    fn run(self) -> Result<Vec<MeasuredOutput<u128>>> {
         self.calls.iter().try_for_each(invoke)?;
 
         let borrowed = BorrowedAccounts::of(&self.evaluated)?;
         let after = borrowed.guarded();
         evaluate(&self.snapshot, &after)?;
 
-        self.read_outputs.iter().map(|output| output.measure(&after)).collect()
+        let written = after.get(..self.guarded).unwrap_or_default();
+        self.read_outputs.iter().map(|output| output.measure(&after, written)).collect()
     }
 }
 
@@ -303,12 +307,13 @@ impl StepSpan<'_, '_> {
         let fee_payer = self.lookup.fee_payer;
         let measures_fee_payer =
             !self.read_outputs.is_empty() && guarded.iter().all(|view| view.address() != fee_payer.address());
+        let guarded_count = guarded.len();
         let mut evaluated = guarded;
         evaluated.extend(measures_fee_payer.then_some(fee_payer));
         let read_outputs = self.unmeasured_outputs(outputs, &evaluated)?;
         let calls = built.instructions.into_iter().map(SpanInstruction::into_owned).collect();
 
-        Ok(PreparedStep { calls, snapshot, read_outputs, evaluated })
+        Ok(PreparedStep { calls, snapshot, read_outputs, evaluated, guarded: guarded_count })
     }
 
     fn unmeasured_outputs(&self, outputs: &[u8], evaluated: &[AccountView]) -> Result<Vec<UnmeasuredOutput>> {
@@ -319,9 +324,8 @@ impl StepSpan<'_, '_> {
         let borrowed = BorrowedAccounts::of(evaluated)?;
         let accounts = borrowed.guarded();
         let recipe = self.resolved.recipe();
-        let unmeasured = |output: &StepOutput| {
-            UnmeasuredOutput::of(recipe, IncreaseOutput::of(recipe, outputs, *output)?, &accounts)
-        };
+        let unmeasured =
+            |output: &StepOutput| UnmeasuredOutput::of(recipe, SourceOutput::of(recipe, outputs, *output)?, &accounts);
 
         self.read_outputs.iter().map(unmeasured).collect()
     }

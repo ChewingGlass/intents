@@ -28,7 +28,7 @@ use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
-use crate::verify::chained::{ChainedInputs, ChainedMask, IncreaseOutput, MeasuredOutput, UnspentOutputs};
+use crate::verify::chained::{ChainedInputs, ChainedMask, MeasuredOutput, SourceOutput, UnspentOutputs};
 use crate::verify::nested::{self, NestedRules};
 use crate::verify::registry::{present_signers, ApprovedRecipe};
 use crate::verify::scope::{self, LabelBook, OwnScope};
@@ -157,8 +157,8 @@ impl RenderedBundle<'_> {
         scope::check(self.scope, recipe, unmeasured, &book)?;
 
         let read_outputs = measured.read_outputs(position).into_iter();
-        let increase = |output| IncreaseOutput::of(recipe, step.outputs, output).map(MeasuredOutput::unmeasured);
-        measured.add(read_outputs.map(increase).collect::<Result<_>>()?);
+        let source = |output| SourceOutput::of(recipe, step.outputs, output).map(MeasuredOutput::unmeasured);
+        measured.add(read_outputs.map(source).collect::<Result<_>>()?);
 
         let nested = &loaded.accounts.nested;
         let nested =

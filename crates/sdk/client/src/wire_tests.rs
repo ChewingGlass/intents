@@ -2,8 +2,8 @@
 //! TypeScript packages read these bytes, so a change to a wire type must change a fixture.
 
 use intents_planner::{
-    AccountMeta, Budget, ChainedAmount, Digests, FrozenTransaction, InputValue, Instruction, KeptOutput,
-    MeasuredOutputMint, Plan, PlannedIntent, PlannedLabels, ProviderSignature, RemoteCall, RemoteInput,
+    AccountMeta, Budget, ChainedAmount, ChainedMeasurement, Digests, FrozenTransaction, InputValue, Instruction,
+    KeptOutput, MeasuredOutputMint, Plan, PlannedIntent, PlannedLabels, ProviderSignature, RemoteCall, RemoteInput,
     RequiredSignature, ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend, SignerRole, Transaction,
 };
 use intents_render::{MessagePart, PayerNames};
@@ -35,8 +35,10 @@ fn intent() -> PlannedIntent {
         reference: ChainedInputV1 { input: Index::new(2), step: Index::new(0), output: Index::new(1) },
         input: "amount".into(),
         output: "received".into(),
-        mint: Address([5; 32]),
+        mint: Some(Address([5; 32])),
         estimate: 42,
+        measurement: ChainedMeasurement::Increase,
+        spends: true,
     };
 
     PlannedIntent {

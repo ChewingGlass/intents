@@ -20,6 +20,8 @@
             "intent": 0,
             "output": "received"
           },
+          "measurement": "increase",
+          "spends": true,
           "estimate": {
             "amount": "42",
             "mint": "LbUiWL3xVV8hTFYBVdbTNrpDo41NKS6o3LHHuDzjfcY"

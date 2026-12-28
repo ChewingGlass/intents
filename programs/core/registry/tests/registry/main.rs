@@ -3,6 +3,7 @@
 
 mod administration;
 mod chained;
+mod chained_field;
 mod chained_flows;
 mod chained_plan;
 mod chained_policy;

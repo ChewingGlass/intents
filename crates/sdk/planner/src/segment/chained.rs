@@ -1,27 +1,38 @@
 //! Inputs that read a measured output of an earlier segment. The signed intent states zero for one.
-//! The planner measures what the earlier segment added in its simulation, as `execute` does, and
+//! The planner measures the output in the simulation of the earlier segment, as `execute` does, and
 //! plans the segment at that estimate. No signed byte and no text holds the estimate.
 
-use intents_engine::{EngineError, Recipe};
+use intents_engine::{EngineError, MeasuredBy, MeasuredField, Recipe};
 use intents_guards::{GuardedAccount, HoldingBefore};
 use intents_render::{printable, ChainedText};
 use intents_spec::invocation::execute_args::ChainedInputV1;
 use intents_spec::wire::{AppliesChecks, MeasuredOutputs};
 use intents_spec::{Address, Applies, Index, InputRef, Intent};
 
-use crate::plan::{ChainedAmount, MeasuredOutputMint};
+use crate::plan::{ChainedAmount, ChainedMeasurement, MeasuredOutputMint};
 use crate::verify::{guarded, Snapshot};
 use crate::PlanError;
 
 use super::{Checking, SegmentPlanner};
 
-/// What the simulation of a segment added to a measured output that a later segment reads.
+/// The value of a measured output that a later segment reads, in the simulation of its segment.
 #[derive(Clone, Debug)]
 pub(crate) struct MeasuredEstimate {
     pub(crate) output: Index<MeasuredOutputs>,
     name: String,
-    mint: Address,
-    amount: u64,
+    mint: Option<Address>,
+    value: u128,
+    measurement: ChainedMeasurement,
+}
+
+impl MeasuredEstimate {
+    /// `execute` refuses an increase of zero. A field can be zero.
+    fn readable(&self) -> bool {
+        match self.measurement {
+            ChainedMeasurement::Increase => self.value > 0,
+            ChainedMeasurement::Field => true,
+        }
+    }
 }
 
 impl SegmentPlanner<'_> {
@@ -35,9 +46,11 @@ impl SegmentPlanner<'_> {
 
         for amount in &chained {
             let range = intent.input_range(amount.reference.input.into())?;
-            let stated = estimated.get_mut(range).and_then(|stated| <&mut [u8; 8]>::try_from(stated).ok());
-
-            *stated.ok_or(PlanError::ChainedSource(amount.reference.input.into()))? = amount.estimate.to_le_bytes();
+            let value = amount.estimate.to_le_bytes();
+            let unfit = PlanError::ChainedSource(amount.reference.input.into());
+            let stated = estimated.get_mut(range).ok_or(unfit.clone())?;
+            let value = value.get(..stated.len()).filter(|_| fits(amount.estimate, stated.len())).ok_or(unfit)?;
+            stated.copy_from_slice(value);
         }
 
         let estimated = self.estimates.keep(estimated);
@@ -56,17 +69,20 @@ impl SegmentPlanner<'_> {
         measured: &[Vec<MeasuredEstimate>],
     ) -> Result<ChainedAmount, PlanError> {
         let earlier = measured.get(usize::from(reference.step)).into_iter().flatten();
-        let mut added = earlier.filter(|measured| measured.output == reference.output && measured.amount > 0);
-        let source = added.next().ok_or(PlanError::ChainedSource(reference.input.into()))?;
+        let mut readable = earlier.filter(|measured| measured.output == reference.output && measured.readable());
+        let source = readable.next().ok_or(PlanError::ChainedSource(reference.input.into()))?;
         let interface = self.recipe.interface();
         let input = interface.inputs()?.get(usize::from(reference.input)).ok_or(intents_spec::SpecError::BadIndex)?;
+        let spends = self.recipe.conditions_limited_by(reference.input, &[])?.next().is_some();
 
         Ok(ChainedAmount {
             reference,
             input: printable(interface.text(input.name)?)?.to_owned(),
             output: source.name.clone(),
             mint: source.mint,
-            estimate: source.amount,
+            estimate: source.value,
+            measurement: source.measurement,
+            spends,
         })
     }
 
@@ -103,8 +119,8 @@ impl SegmentPlanner<'_> {
         self.chained.iter().map(ChainedAmount::text).collect()
     }
 
-    /// What the calls of the segment added to each output that a later segment reads. `execute`
-    /// measures after the network fee and after the top-up of the result account, so neither counts.
+    /// The value of each output that a later segment reads. `execute` measures after the network fee
+    /// and after the top-up of the result account, so neither counts.
     pub(super) fn measured_estimates(
         &self,
         checking: &Checking,
@@ -139,13 +155,15 @@ impl SegmentPlanner<'_> {
     /// resolve is left out, because nothing checks this list.
     pub(super) fn measured_mints(&self, outputs: &[u8]) -> Result<Vec<MeasuredOutputMint>, PlanError> {
         let declared = self.recipe.interface().measured_outputs()?.iter().zip(0u8..);
-        let increases =
-            declared.filter_map(|(_, index)| self.recipe.measured_increase(outputs, Index::new(index)).ok().flatten());
+        let sources =
+            declared.filter_map(|(_, index)| self.recipe.measured_source(outputs, Index::new(index)).ok().flatten());
 
-        increases
-            .map(|increase| {
-                Ok(MeasuredOutputMint { output: printable(increase.name)?.to_owned(), mint: increase.holding.mint })
+        sources
+            .filter_map(|source| match source.by {
+                MeasuredBy::Increase(holding) => Some((source.name, holding.mint)),
+                MeasuredBy::Field(_) => None,
             })
+            .map(|(name, mint)| Ok(MeasuredOutputMint { output: printable(name)?.to_owned(), mint }))
             .collect()
     }
 
@@ -156,12 +174,47 @@ impl SegmentPlanner<'_> {
         before: &[GuardedAccount<'_>],
         after: &[GuardedAccount<'_>],
     ) -> Result<MeasuredEstimate, PlanError> {
-        let increase = self.recipe.measured_increase(&checking.built.outputs, output)?;
-        let increase = increase.ok_or(PlanError::NoMeasuredIncrease(output.into()))?;
-        let kinds = self.recipe.account_kinds()?.collect::<Result<Vec<_>, _>>()?;
-        let held = HoldingBefore::of(increase.holding.owner, increase.holding.mint, before, &kinds);
-        let amount = held.and_then(|held| held.received(after)).map_err(PlanError::Guard)?;
+        let outputs = &checking.built.outputs;
+        let source = self.recipe.measured_source(outputs, output)?;
+        let source = source.ok_or(PlanError::NoMeasuredIncrease(output.into()))?;
+        let name = printable(source.name)?.to_owned();
 
-        Ok(MeasuredEstimate { output, name: printable(increase.name)?.to_owned(), mint: increase.holding.mint, amount })
+        let estimate = match source.by {
+            MeasuredBy::Increase(holding) => {
+                let kinds = self.recipe.account_kinds()?.collect::<Result<Vec<_>, _>>()?;
+                let held = HoldingBefore::of(holding.owner, holding.mint, before, &kinds);
+                let amount = held.and_then(|held| held.received(after)).map_err(PlanError::Guard)?;
+
+                MeasuredEstimate {
+                    output,
+                    name,
+                    mint: Some(holding.mint),
+                    value: u128::from(amount),
+                    measurement: ChainedMeasurement::Increase,
+                }
+            }
+            MeasuredBy::Field(field) => MeasuredEstimate {
+                output,
+                name,
+                mint: self.recipe.measured_output_mint(outputs, output)?,
+                value: field_value(&field, after)?,
+                measurement: ChainedMeasurement::Field,
+            },
+        };
+
+        Ok(estimate)
     }
+}
+
+/// The field in the simulation, from the accounts that the segment can change, as `execute` reads it.
+fn field_value(field: &MeasuredField, after: &[GuardedAccount<'_>]) -> Result<u128, PlanError> {
+    let account = after.iter().find(|account| *account.address == field.address);
+    let account = account.ok_or(PlanError::Engine(EngineError::MissingData { account: field.account }))?;
+
+    Ok(field.value(account.data, account.owner)?)
+}
+
+/// Whether `value` fits in `width` bytes.
+fn fits(value: u128, width: usize) -> bool {
+    value.to_le_bytes().iter().skip(width).all(|byte| *byte == 0)
 }

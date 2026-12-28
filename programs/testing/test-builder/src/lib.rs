@@ -1,7 +1,7 @@
 //! A builder that the tests of the builder library and the planner call. The first round asks for
 //! [`EXTRA_ACCOUNT`], as a real builder asks for accounts that depend on data, such as the accounts
 //! of a transfer hook. The second round returns a System transfer of `amount` from `from` to `to`.
-//! An amount of zero is refused.
+//! An amount of zero is refused. `record_v1` writes a value that a measured field reads.
 
 use anchor_lang::prelude::*;
 
@@ -49,5 +49,10 @@ pub mod test_builder {
 
     pub fn note_v1(_ctx: &mut Context<NoteV1>) -> Result<()> {
         Ok(())
+    }
+
+    /// Writes `value` to the authority's record, an account that the tests create.
+    pub fn record_v1(ctx: &mut Context<RecordV1>, value: u64) -> Result<()> {
+        instructions::record::record(ctx, value)
     }
 }

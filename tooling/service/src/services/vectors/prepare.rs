@@ -96,7 +96,7 @@ pub(crate) struct ShownIntents {
     #[cfg_attr(
         test,
         ts(
-            type = "{ input: string; from: { intent: number; output: string }; estimate: { amount: string; mint: string } }[][]"
+            type = "{ input: string; from: { intent: number; output: string }; measurement: \"increase\" | \"field\"; spends: boolean; estimate: { amount: string; mint: string | null } }[][]"
         )
     )]
     chained: Vec<Value>,

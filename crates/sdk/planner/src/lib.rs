@@ -99,7 +99,9 @@ pub use nested::{stored_display, StoredDisplay};
 
 pub use intents_compiler::Delivery;
 pub use intents_spec::invocation::execute_args::ChainedInputV1;
-pub use plan::{ChainedAmount, Digests, KeptOutput, MeasuredOutputMint, Plan, PlannedIntent, SignerInput};
+pub use plan::{
+    ChainedAmount, ChainedMeasurement, Digests, KeptOutput, MeasuredOutputMint, Plan, PlannedIntent, SignerInput,
+};
 pub use planner::{PlanRequest, Planner, Step};
 pub use programs::{
     clock_slot, clock_unix_seconds, ASSOCIATED_TOKEN_PROGRAM, CLOCK_SYSVAR, SYSVAR_OWNER, TOKEN_2022_PROGRAM,

@@ -195,7 +195,7 @@ impl<C: Chain> Values<'_, '_, C> {
         Ok(format!("At most {} leaves {}{rent}", self.bound_amount(max, &mint)?, self.name(&from)))
     }
 
-    /// The intent states zero for a chained input, and the amount that it reads is never zero.
+    /// The intent states zero for a chained input, which reads its value when the step runs.
     fn is_zero(&self, bound: ValueRef) -> Result<bool, RenderError> {
         Ok(self.chained_bound(bound).is_none() && self.bound(bound)? == 0)
     }
