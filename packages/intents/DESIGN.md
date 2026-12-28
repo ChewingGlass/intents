@@ -130,11 +130,12 @@ swap whose SOL the next intent sends:
 
 1. `intent` is the position of an earlier intent. `output` is a measured output of its interface, by
    its declared name.
-2. The compiler refuses an unknown name, the same or a later intent, and a second read of one
-   output. It also refuses a value that is not a required `u64` amount, an output that is not an
-   increase, an input that no outflow limits, and a recipe that `execute` does not build. Each
-   refusal names the intent and the field.
-3. The intent states zero for the input, and `execute` fills in the amount that it measures (4.7).
+2. The compiler refuses an unknown name, the same or a later intent, an output that is no increase
+   and no field, and a recipe that `execute` does not build. An increase goes to a required `u64`
+   that an outflow limits, and the compiler refuses a second read of it. A field goes to any
+   required input of exactly its type, and any number of inputs read it. Each refusal names the
+   intent and the field.
+3. The intent states zero for the input, and `execute` fills in the value that it measures (4.7).
 4. The planner simulates the earlier intents and takes what they add as an **estimate**. The estimate
    sizes the quote, the accounts, and the compute budget of the later intent. It enters no signed
    byte and no signed text.
@@ -148,12 +149,18 @@ swap whose SOL the next intent sends:
     {
       "input": "amount",
       "from": { "intent": 0, "output": "received" },
+      "measurement": "increase",
+      "spends": true,
       "estimate": { "amount": "519000000", "mint": "1111…" }
     }
   ]
 ]
 ```
 
+   `measurement` is `increase` or `field`. `spends` is set when a postcondition of the later intent
+   limits an outflow or a delegation by the input. The `mint` of a field is the mint of its
+   `amount` display, or `null` without one. The wallet shows an input that spends as `You spend`
+   and any other as `Uses`, with the reference and the estimate.
 6. The planner refuses the plan before a signature when the estimate is below a minimum that the
    later intent has for the input. A stake of at least 1 SOL that reads an estimate of 0.89 SOL is
    such a plan.
@@ -354,8 +361,8 @@ The implementation gives the measurement of each measured output in `measured`.
    width, from `u8` to `u128`. A program file can name the field by its IDL path, as a `read` does.
    `publish` refuses a field in a recipe that the registry does not build again, because the
    endpoint of a remote recipe would choose what the field holds. Transaction metadata holds no
-   account data, so a field is absent with `noAccountData` after the transaction lands. No step
-   reads a field yet: the registry refuses a chain from one (`ChainSourceUnmeasured`).
+   account data, so a field is absent with `noAccountData` after the transaction lands. A later
+   step reads a field in `execute` (4.7).
 
 `POST /v1/landed` takes `{ signature, plan }` and returns each intent's outputs and absences, or
 `notFoundYet` while the RPC does not hold the transaction. `continue` reads each step's transaction
@@ -1245,6 +1252,37 @@ The intent states zero for such an input, and the registry refuses any other amo
 does not print it. `execute` measures what the earlier step added and writes that amount over the
 zero before it builds the later step. It refuses a measured amount of zero. The postconditions of the
 earlier step enforce that step's minimum.
+
+**Chained fields.** An input can also read a `field` measurement (4.1). The input has exactly the
+type of the output, and is required. No postcondition of the later step has to name it, and any
+number of inputs read one field. The intent states zero, and the text prints only `{step 1 debt}`.
+`execute` reads the field right after the guards of the earlier step hold. The account must be one
+that the earlier step's instructions write, its owner must be the named program, and its data must
+hold the whole field. Otherwise the step fails with `ChainSourceUnmeasured`. The value is the field
+after the step, not a change, so a write before the step does not count. A field can be zero.
+
+Nothing bounds a field. The owner signs its name and no number, because a guarantee sentence is not
+in the signed text, so a number there would protect nothing. The residual risk:
+
+- A field is whatever the approved implementation's account, owner and offset, and the program's
+  write, produce.
+- Where a field is the maximum of an outflow or of a delegation, that step can spend up to the
+  balance of the holding.
+- Where a field is the minimum of an inflow, the minimum can be zero.
+- The other printed guarantees of each step still hold.
+
+An interface author who wants a signed bound adds a separate maximum input, which the owner states.
+
+| Threat | Control |
+| :-- | :-- |
+| An endpoint writes the field it is read from | `publish` refuses a field in a recipe that the registry does not build again. |
+| The field is read from an account that the step does not write | `execute` reads it only from the accounts that the built instructions write. |
+| Another program writes an account at that address | The account's owner must be the program that the implementation names. |
+| The data ends before the field | The step fails. No byte is filled in. |
+| A wider value goes into a narrower input | The input must have exactly the type of the output. |
+| An instruction before `execute` sets the field | The value is the field after the step, so the step's own write decides it. A step that does not write the field passes the earlier value on. Accepted. |
+| A field that bounds a spend is larger than the owner expects | Accepted. The wallet shows the planner's estimate apart from the text. An interface that needs a signed bound adds a maximum input. |
+| A field that is an inflow minimum is zero | Accepted. The step's other guarantees still hold. |
 
 A chain does not protect an amount above the minimum. Each `minOut` is fixed when the owner signs. A
 sandwich can take the part of a swap's output above that step's `minOut`. The minimum of a later step
@@ -2205,21 +2243,17 @@ hash of each document layout next to the version byte, so CI fails on a layout c
 decision. The first release of the version byte `1` deploys to fresh registry state, because earlier
 builds wrote documents with another layout under the same byte.
 
-**Later sources of a measured output (not built).** A chained input reads a measured output that the
-registry measures as a balance increase. Some values are in no balance, such as a debt or a
-position's liquidity. The `field` measurement (4.1) reads such a value after the step, but no step
-can read it yet. A capped field needs the signed text to print its cap, and a guarantee sentence is
-not in the signed text. An intent that needs one adds a source, in this order of preference:
+**Sources of a measured output.** A chained input reads a balance increase or an account field.
+The `field` measurement (4.1, 4.7) reads a value that is in no balance, such as a debt or a
+position's liquidity, after the step. Later sources, in this order of preference:
 
 1. A `computed` source, which names a node of the implementation's compute nodes (4.20). It needs
-   `field`, `sub`, and one new node that reads a field before the step runs. `ensure` and `equals`
-   already express a check of the account's discriminator, and `field` already names the owner
-   program.
+   `sub`, and one new node that reads a field before the step runs.
 2. The return data of the step's program.
 3. A value that the builder reports in one more CPI after the step.
 
-Token and SOL amounts stay measured increases. A computed value can name a whole balance, and the
-next step could then spend what the owner held before.
+Token and SOL amounts stay measured increases. A field can name a whole balance, and the next step
+can then spend what the owner held before (4.7).
 
 These rules let a source arrive with no change to a published document, a stored `execute`, or a
 verifier program:
@@ -2229,10 +2263,9 @@ verifier program:
 - `ChainedInputV1` names a step and an output, and not the kind of the source. JSON does the same
   with `{ "from": { "intent", "output" } }`. So a new source changes neither.
 - A measured increase needs no limit in the intent. The next step spends only what the source step
-  added, so the amount that the intent states is fixed at zero. A computed value has no balance
-  behind it, so the owner must sign its maximum. The amount that the intent states then holds that
-  maximum, and the signed text says `at most`. The rule arrives with the source. The source selects
-  the rule, so `execute` needs no new argument.
+  added, so the amount that the intent states is fixed at zero. A field has no balance behind it,
+  and the intent also states zero for it. A signed bound is a separate input of the interface. The
+  source selects the rule, so `execute` needs no new argument.
 - `publish` refuses a measurement whose kind it does not know. Otherwise a document from
   before an upgrade gets a meaning that no check saw.
 - An older client refuses a document that holds a new variant, and still reads every other document.
