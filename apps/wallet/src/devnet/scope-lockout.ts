@@ -54,7 +54,7 @@ export function narrowProblem(
   const kept = [...held.filter(({ rule }) => !dropped.includes(rule)), ...replacements];
 
   return permitsWiden(held) && !permitsWiden(kept)
-    ? "This would lock the bunker for ever: no rule would let it add a rule again. Keep org:solana.org, or first add interface:solana.org/scope.widen@^1."
+    ? "This would stop your bunker from ever changing what it allows again. Keep everything from solana.org allowed, or first allow the action that lets it allow more (interface:solana.org/scope.widen@^1)."
     : null;
 }
 

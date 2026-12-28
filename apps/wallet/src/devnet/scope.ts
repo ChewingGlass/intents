@@ -45,8 +45,8 @@ export type ScopeLock = "editable" | "narrowOnly" | "frozen";
 export const SCOPE_LOCKS: readonly ScopeLock[] = ["editable", "narrowOnly", "frozen"];
 
 export const SCOPE_LOCK_LABEL: Record<ScopeLock, string> = {
-  editable: "Editable",
-  narrowOnly: "Narrow only",
+  editable: "Can change",
+  narrowOnly: "Allow less only",
   frozen: "Frozen",
 };
 

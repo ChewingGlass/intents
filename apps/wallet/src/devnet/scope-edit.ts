@@ -5,7 +5,7 @@ import type { IntentRequest } from "@intents/command/fill/prepare";
 
 import { fail } from "@/devnet/errors";
 import { type Planned, planIntents, run, signPlanned } from "@/devnet/intent";
-import { SCOPE_LOCK_LABEL, SCOPE_LOCKS, type ScopeLock, type ScopeView } from "@/devnet/scope";
+import { SCOPE_LOCKS, type ScopeLock, type ScopeView } from "@/devnet/scope";
 import type { DelayedEdit } from "@/devnet/scope-change";
 import { narrowProblem } from "@/devnet/scope-lockout";
 import type { Session } from "@/devnet/session";
@@ -14,7 +14,8 @@ import { durationText, type SlotTime, secondsOf, slotsOf } from "@/devnet/versio
 /// A change of the scope, each one a registry intent that the scope's authority signs.
 export type ScopeEdit =
   | DelayedEdit
-  | { kind: "narrow"; remove: readonly string[] }
+  /** `replace` holds entries whose stricter limits take the place of the held entries of their rules. */
+  | { kind: "narrow"; remove: readonly string[]; replace?: readonly string[] }
   | { kind: "setLock"; lock: ScopeLock }
   /** Clears the loosening that waits for the scope's delay. */
   | { kind: "cancelChange" };
@@ -43,7 +44,7 @@ interface EditRow<K extends EditKind> {
   /// The edit when it waits for the scope's delay, or `null`.
   delayed(
     edit: EditOf<K>,
-    scope: Pick<CurrentScope, "maximumAge" | MinimumFields>
+    scope: Pick<CurrentScope, "maximumAge" | MinimumFields | "loosenDelayHours">
   ): DelayedEdit | null;
   /// What the owner must know before the edit, because no later text can undo it, or `null`.
   warning(edit: EditOf<K>): string | null;
@@ -101,6 +102,17 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
         : "The bunker can then do only what the followed scope allows. It can stop following only if that scope allows solana.org/scope.follow.",
     compose: lastOnly,
   },
+  setLoosenDelay: {
+    inputs: (edit) => ({ hours: String(edit.hours) }),
+    describe: (edit) =>
+      edit.hours === 0
+        ? "Apply each change that allows more as soon as it is signed."
+        : `Make each change that allows more wait ${edit.hours === 1 ? "1 hour" : `${edit.hours} hours`}.`,
+    loosestLock: "narrowOnly",
+    delayed: (edit, { loosenDelayHours }) => (edit.hours < loosenDelayHours ? edit : null),
+    warning: () => null,
+    compose: lastOnly,
+  },
   removeGuard: {
     inputs: (edit) => ({ program: edit.program }),
     describe: (edit) => `Remove the guard ${edit.program}.`,
@@ -110,16 +122,40 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     compose: (edits) => [...edits],
   },
   narrow: {
-    inputs: (edit) => ({ remove: edit.remove }),
-    describe: (edit) => `Remove ${edit.remove.join(", ")}.`,
+    inputs: (edit) => ({
+      remove: edit.remove,
+      ...(edit.replace === undefined || edit.replace.length === 0 ? {} : { replace: edit.replace }),
+    }),
+    describe: (edit) =>
+      [
+        ...(edit.remove.length === 0 ? [] : [`Remove ${edit.remove.join(", ")}.`]),
+        ...(edit.replace === undefined || edit.replace.length === 0
+          ? []
+          : [`Limit ${edit.replace.join(", ")}.`]),
+      ].join(" "),
     loosestLock: "narrowOnly",
     delayed: () => null,
     warning: () => null,
-    compose: (edits) => [{ kind: "narrow", remove: edits.flatMap((edit) => edit.remove) }],
+    compose: (edits) => {
+      const replace = edits.flatMap((edit) => edit.replace ?? []);
+
+      return [
+        {
+          kind: "narrow",
+          remove: edits.flatMap((edit) => edit.remove),
+          ...(replace.length === 0 ? {} : { replace }),
+        },
+      ];
+    },
   },
   setLock: {
     inputs: (edit) => ({ lock: edit.lock }),
-    describe: (edit) => `Set the lock to ${SCOPE_LOCK_LABEL[edit.lock]}.`,
+    describe: (edit) =>
+      edit.lock === "frozen"
+        ? "Freeze this bunker's list."
+        : edit.lock === "narrowOnly"
+          ? "Let this bunker's list only allow less from now on."
+          : "Let this bunker's list change.",
     loosestLock: "narrowOnly",
     delayed: () => null,
     warning: (edit) =>
@@ -297,16 +333,19 @@ export function rulesProblem(rules: readonly string[]): string | null {
 }
 
 /// Why the registry would refuse `edits`, or why the owner would lose the bunker, or `null`.
-function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope): string | null {
+export function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope): string | null {
   const loosens = (edit: ScopeEdit) =>
     (edit.kind === "setMaxMessageAge" && edit.seconds > current.maximumAge) ||
+    (edit.kind === "setLoosenDelay" && edit.hours < current.loosenDelayHours) ||
     (edit.kind === "setMinimumVersionAge" && shortensMinimum(edit, current));
   const forbidden = edits.find(
     (edit) =>
       !lockPermits(current.lock, edit.kind) || (current.lock === "narrowOnly" && loosens(edit))
   );
   if (forbidden !== undefined)
-    return `The lock is ${SCOPE_LOCK_LABEL[current.lock]}, so it refuses this: ${describeEdit(forbidden)}`;
+    return current.lock === "frozen"
+      ? `This bunker's list is frozen, so it refuses this: ${describeEdit(forbidden)}`
+      : `This bunker's list can only allow less, so it refuses this: ${describeEdit(forbidden)}`;
 
   if (edits.filter((edit) => delayedEdit(edit, current) !== null).length > 1)
     return "The scope has a delay, and one change can wait at a time. Make these changes one by one.";
@@ -317,7 +356,7 @@ function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope): strin
     edits
       .map((edit) =>
         edit.kind === "narrow"
-          ? narrowProblem(current, added, { remove: edit.remove, replace: [] })
+          ? narrowProblem(current, added, { remove: edit.remove, replace: edit.replace ?? [] })
           : null
       )
       .find((problem) => problem !== null) ?? null

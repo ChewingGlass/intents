@@ -31,19 +31,21 @@ describe("a narrowing", () => {
   });
 
   it("is refused when no rule permits a widening after it", () => {
-    expect(narrowProblem(scope, [], removing("org:solana.org"))).toContain("for ever");
+    expect(narrowProblem(scope, [], removing("org:solana.org"))).toContain("ever changing");
   });
 
   it("does not count an added rule that a delay holds back", () => {
     const delayed = { ...scope, loosenDelayHours: 24 };
 
-    expect(narrowProblem(delayed, [WIDEN], removing("org:solana.org"))).toContain("for ever");
+    expect(narrowProblem(delayed, [WIDEN], removing("org:solana.org"))).toContain(
+      "ever changing"
+    );
   });
 
   it("is refused when a replacement limits the last rule that permits a widening", () => {
     const replace = ["org:solana.org where amount <= 1"];
 
-    expect(narrowProblem(scope, [], { remove: [], replace })).toContain("for ever");
+    expect(narrowProblem(scope, [], { remove: [], replace })).toContain("ever changing");
   });
 
   it("is refused without a rule and with a rule that the scope lacks", () => {

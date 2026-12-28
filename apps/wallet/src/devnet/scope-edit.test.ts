@@ -159,14 +159,18 @@ describe("a form of scope edits", () => {
     const { edits, problem } = draftEdits({ ...EMPTY_DRAFT, remove: ["org:solana.org"] }, current);
 
     expect(edits).toEqual([]);
-    expect(problem).toContain("for ever");
+    expect(problem).toContain("ever changing");
   });
 
   it("refuses what the lock forbids", () => {
     const locked = { ...current, lock: "narrowOnly" as const };
 
-    expect(draftEdits({ ...EMPTY_DRAFT, add: "org:x" }, locked).problem).toContain("lock");
-    expect(draftEdits({ ...EMPTY_DRAFT, seconds: "600" }, locked).problem).toContain("lock");
+    expect(draftEdits({ ...EMPTY_DRAFT, add: "org:x" }, locked).problem).toContain(
+      "only allow less"
+    );
+    expect(draftEdits({ ...EMPTY_DRAFT, seconds: "600" }, locked).problem).toContain(
+      "only allow less"
+    );
     expect(draftEdits({ ...EMPTY_DRAFT, seconds: "120" }, locked).problem).toBeNull();
   });
 
@@ -258,7 +262,7 @@ describe("each kind of edit", () => {
     {
       edit: { kind: "setLock", lock: "frozen" },
       inputs: { lock: "frozen" },
-      text: "Set the lock to Frozen.",
+      text: "Freeze this bunker's list.",
       warns: true,
     },
     {
@@ -340,5 +344,37 @@ describe("the minimum version age and known recipients of a draft", () => {
     expect(draftEdits({ ...known, knownRecipients: "" }, current).problem).toMatch(
       /Name the address input/
     );
+  });
+});
+
+describe("the loosening delay and a narrowing that tightens limits", () => {
+  it("sets a longer delay at once and holds a shorter one for the delay", () => {
+    const day = { ...current, loosenDelayHours: 24 };
+
+    expect(delayedEdit({ kind: "setLoosenDelay", hours: 48 }, day)).toBeNull();
+    expect(delayedEdit({ kind: "setLoosenDelay", hours: 1 }, day)).toEqual({
+      kind: "setLoosenDelay",
+      hours: 1,
+    });
+    expect(intentOf(session, SCOPE, { kind: "setLoosenDelay", hours: 24 })).toMatchObject({
+      interface: "chewing.glass/scope.setLoosenDelay@^1",
+      inputs: { hours: "24" },
+    });
+  });
+
+  it("sends the replaced entries only when a narrowing has them", () => {
+    const entry = "interface:chewing.glass/token.transfer@^1 where to in label book";
+
+    expect(intentOf(session, SCOPE, { kind: "narrow", remove: ["org:x"] }).inputs).toEqual({
+      scope: SCOPE,
+      authority: VAULT,
+      remove: ["org:x"],
+    });
+    expect(
+      composedEdits([
+        { kind: "narrow", remove: ["org:x"] },
+        { kind: "narrow", remove: [], replace: [entry] },
+      ])
+    ).toEqual([{ kind: "narrow", remove: ["org:x"], replace: [entry] }]);
   });
 });

@@ -28,6 +28,7 @@ const DelayedEdit = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("removeGuard"), program: z.string() }),
   z.object({ kind: z.literal("follow"), follows: z.string().nullable() }),
   z.object({ kind: z.literal("setAuthority"), authority: z.string() }),
+  z.object({ kind: z.literal("setLoosenDelay"), hours: z.number() }),
   /** `builderSlots` is `seconds` at the cluster's measured slot time, and `shown` names both. */
   z.object({
     kind: z.literal("setMinimumVersionAge"),
