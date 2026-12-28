@@ -181,3 +181,18 @@ fn limit_send_of_a_token_prints_the_amount_at_the_tokens_decimals() {
     assert!(text.contains(&format!("where amount <= 2.5 and mint == {usdc}")), "{text}");
     assert!(changes.stored(&scope).unwrap().limit_values.contains(&amount(2_500_000)));
 }
+
+/// A value is one word of the rule, so a separator, a quote, a slash or a non-ASCII letter cannot
+/// end the rule or add a limit. Each one is refused, and the scope keeps its rules.
+#[test]
+fn a_value_with_a_separator_a_quote_a_slash_or_a_non_ascii_letter_is_refused() {
+    for organization in ["solana.org;x", "solana\"org", "solana.org/x", "sölana.org", "solana.org where"] {
+        let (mut changes, scope, vault) = changes_for(story_definitions!("allowPublisher"));
+        let inputs = serde_json::json!({ "authority": vault.to_string(), "scope": scope.to_string(), "organization": organization });
+        let refused = changes.run_named("scope.story.allowPublisher", &inputs.to_string()).unwrap_err();
+
+        let text = refused.to_string();
+        assert!(text.contains("badScopeRule") || text.contains("badEntryValue"), "{organization}: {text}");
+        assert_eq!(changes.stored(&scope).unwrap().rules, ["org:solana.foundation"]);
+    }
+}

@@ -197,4 +197,38 @@ mod tests {
     fn bless_the_layout_snapshot() {
         std::fs::write(SNAPSHOT_PATH, describe(GuardCounterDoc::LAYOUT)).unwrap();
     }
+
+    proptest::proptest! {
+        #[test]
+        fn parsing_never_panics(bytes in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..12_000)) {
+            let _ = GuardCounter::parse(&bytes).map(|counter| (counter.holdings(), counter.debts(), counter.scheduled()));
+            let _ = GuardCounter::parse_stored(&bytes).map(|counter| counter.cooldowns());
+            let mut copy = bytes.clone();
+            let _ = DocumentMut::<GuardCounterDoc>::read(&mut copy).map(|mut stored| stored.parts().is_ok());
+        }
+
+        #[test]
+        fn a_valid_counter_round_trips(
+            step_count in proptest::prelude::any::<u8>(),
+            slot in proptest::prelude::any::<u64>(),
+            debts in proptest::collection::vec(proptest::prelude::any::<u64>(), GUARD_MINT_RULES),
+            keys in proptest::collection::vec(proptest::prelude::any::<u8>(), GUARD_SCHEDULED),
+        ) {
+            let mut bytes = counter();
+            let mut stored = DocumentMut::<GuardCounterDoc>::read(&mut bytes).unwrap();
+            let parts = stored.parts().unwrap();
+            parts.fixed.step_count = step_count;
+            parts.fixed.slot = PodU64::new(slot);
+            parts.debts.iter_mut().zip(&debts).for_each(|(debt, amount)| debt.amount = PodU64::new(*amount));
+            parts.scheduled.iter_mut().zip(&keys).for_each(|(entry, key)| entry.key = [*key; 32]);
+
+            let view = GuardCounter::parse(&bytes).unwrap();
+            proptest::prop_assert_eq!(view.fixed().step_count, step_count);
+            proptest::prop_assert_eq!(view.fixed().slot.get(), slot);
+            let read: std::vec::Vec<u64> = view.debts().unwrap().iter().map(|debt| debt.amount.get()).collect();
+            proptest::prop_assert_eq!(read, debts);
+            let read: std::vec::Vec<[u8; 32]> = view.scheduled().unwrap().iter().map(|entry| entry.key).collect();
+            proptest::prop_assert_eq!(read, keys.iter().map(|key| [*key; 32]).collect::<std::vec::Vec<_>>());
+        }
+    }
 }
