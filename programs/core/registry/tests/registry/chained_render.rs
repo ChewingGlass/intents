@@ -67,11 +67,11 @@ impl ChainedFlow {
         let (from, to) = (setup.from.pubkey(), setup.to.pubkey());
 
         format!(
-            "chewing.glass/test-remote-earn@1.0.0
-  1. {from} pays 1 of SOL, at least {minimum} to {from}, the rest to {to}
-    
-    Checked: guarantees, programs
-    Builder: https://example.invalid/earn"
+            "1. chewing.glass/test-remote-earn@1.0.0
+   {from} pays 1 of SOL, at least {minimum} to {from}, the rest to {to}
+   
+   Checked: guarantees, programs
+   Builder: https://example.invalid/earn"
         )
     }
 
@@ -90,8 +90,8 @@ fn check_render_accepts_a_chained_input_that_names_its_source() {
     let flow = ChainedFlow::new(MINIMUM);
     let steps = format!(
         "{}
-chewing.glass/system.token.transfer@1.0.3
-  2. transfer {{step 1 received}} SOL from {} to {}",
+2. chewing.glass/system.token.transfer@1.0.3
+   transfer {{step 1 received}} SOL from {} to {}",
         flow.source_text("0.01"),
         flow.rendered.setup.from.pubkey(),
         flow.rendered.setup.to.pubkey(),
@@ -137,8 +137,8 @@ fn the_render_skips_a_minimum_of_a_chained_input() {
     let setup = &flow.rendered.setup;
     let steps = format!(
         "{}
-chewing.glass/test-spend-sol@1.0.0
-  2. send {{step 1 received}} of SOL and of SOL from {} to {}; note 0.000000001",
+2. chewing.glass/test-spend-sol@1.0.0
+   send {{step 1 received}} of SOL and of SOL from {} to {}; note 0.000000001",
         flow.source_text("0"),
         setup.from.pubkey(),
         setup.to.pubkey(),

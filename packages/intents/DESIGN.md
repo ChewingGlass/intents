@@ -1208,15 +1208,23 @@ Nonce: 9e64c1QxCB4EWSb3ngecuANYQayEP2bfEzgW3CuQorQe
 Valid: until 04:28:40 UTC
 ```
 
-A bundle of two or more intents prints as numbered steps. Each step is on its own line under its
-implementation line. Steps in a row that share an implementation share its line:
+A bundle of two or more intents prints as numbered steps. Each step starts with its number and its
+implementation, also when the step before it has the same implementation. Every other line of the
+step starts with three spaces, from step 10 on too. So only a step heading starts at column 0, and
+the text of a step cannot print a heading. The `Rent:` line of a step is one of its lines:
 
 ```text
-chewing.glass/orca.whirlpools.swap.toSol@2.1.0
-  1. swap 100 of <USDC mint> from <owner> for at least 0.52 SOL in Orca pool <pool>
-chewing.glass/splStakePool.liquid@2.1.0
-  2. deposit {step 1 received} SOL from <owner> into stake pool <pool> for at least 0.4 ...
+1. chewing.glass/orca.whirlpools.swap.toSol@2.1.0
+   swap 100 of <USDC mint> from <owner> for at least 0.52 SOL in Orca pool <pool>
+2. chewing.glass/splStakePool.liquid@2.1.0
+   deposit {step 1 received} SOL from <owner> into stake pool <pool> for at least 0.4 ...
+   Rent: up to 0.002 SOL from <owner>
 ```
+
+The registry returns at most 1,024 bytes of text, so a flow holds at most 7 SOL sends of a wallet
+that its own book labels, as `"Bunker 0"`, with or without a relay fee. A wallet that prints as its
+address holds 6, or 5 with a relay fee. The scheme of the owner does not change these counts
+(`measure_the_most_sol_sends_in_one_flow`).
 
 An input that reads an output of an earlier step prints a reference in the place of its amount. The
 reference names the step and the output. The braces are characters of the text.

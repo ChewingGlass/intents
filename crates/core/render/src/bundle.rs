@@ -3,7 +3,6 @@
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use core::ops::Range;
 
 use intents_spec::{Address, MessageWindow};
 
@@ -57,23 +56,24 @@ pub fn bundle_text(
 }
 
 /// Writes a bundle's text one step at a time, so a caller renders each step's body straight into
-/// the text. One step prints as its part. Two or more print as a flow: each step is on its own line
-/// under its implementation line, with its number from 1, which a chained input names its source
-/// by. Consecutive steps share an implementation line only when their exact IDs agree.
+/// the text. One step prints as its part. Two or more print as a flow. Each step starts a line with
+/// its number from 1 and its implementation, and a chained input names its source by that number.
+/// Every other line of the step starts with [`FLOW_INDENT`], so only a heading starts at column 0.
 pub struct BundleText {
     flow: bool,
     steps: usize,
-    /// Where the text holds the implementation line that the flow printed last.
-    implementation: Option<Range<usize>>,
 }
+
+/// The indent of each line of a flow's step after its heading. It stays three spaces from step 10
+/// on, because no heading starts with a space.
+const FLOW_INDENT: &[u8] = b"\n   ";
 
 impl BundleText {
     pub fn start(steps: usize) -> Self {
-        Self { flow: steps > 1, steps: 0, implementation: None }
+        Self { flow: steps > 1, steps: 0 }
     }
 
-    /// Writes the step's implementation line where its form needs one, and returns where its body
-    /// starts.
+    /// Writes the step's heading, and returns where its body starts.
     pub fn start_step(&mut self, implementation: &[u8], out: &mut Vec<u8>) -> usize {
         self.steps = self.steps.saturating_add(1);
 
@@ -84,23 +84,16 @@ impl BundleText {
             return out.len();
         }
 
-        let printed = self.implementation.clone().and_then(|range| out.get(range));
-        if printed != Some(implementation) {
-            let start = out.len();
-            out.extend_from_slice(implementation);
-            self.implementation = Some(start..out.len());
-            out.push(b'\n');
-        }
-
-        out.extend_from_slice(b"  ");
         out.extend_from_slice(self.steps.to_string().as_bytes());
         out.extend_from_slice(b". ");
+        out.extend_from_slice(implementation);
+        out.extend_from_slice(FLOW_INDENT);
 
         out.len()
     }
 
-    /// Ends the step whose body starts at `body`. A flow indents the later lines of the body under
-    /// its number. Then the rent line, when the principal pays the step's rent.
+    /// Ends the step whose body starts at `body`. A flow indents each later line of the body. Then
+    /// the rent line, when the principal pays the step's rent.
     pub fn end_step(&self, body: usize, rent: Option<RentLine<'_>>, out: &mut Vec<u8>) {
         let rent = rent.map(|rent| rent_line(rent.lamports, rent.payer));
 
@@ -114,14 +107,14 @@ impl BundleText {
         let written = out.split_off(body);
         for (at, line) in written.split(|byte| *byte == b'\n').enumerate() {
             if at > 0 {
-                out.extend_from_slice(b"\n    ");
+                out.extend_from_slice(FLOW_INDENT);
             }
 
             out.extend_from_slice(line);
         }
 
         if let Some(rent) = rent {
-            out.extend_from_slice(b"\n    ");
+            out.extend_from_slice(FLOW_INDENT);
             out.extend_from_slice(rent.as_bytes());
         }
 
@@ -205,7 +198,7 @@ mod tests {
 
         assert_eq!(
             bundle_text(&steps, None, window()),
-            Ok(format!("org/transfer@1.0.0\n  1. transfer 1 SOL from {signer} to Bob\n  2. transfer 3 SOL from Alice to Bob\n    Rent: up to 0.1 SOL from Bob\n\n{WINDOW}"))
+            Ok(format!("1. org/transfer@1.0.0\n   transfer 1 SOL from {signer} to Bob\n2. org/transfer@1.0.0\n   transfer 3 SOL from Alice to Bob\n   Rent: up to 0.1 SOL from Bob\n\n{WINDOW}"))
         );
     }
 
@@ -216,7 +209,7 @@ mod tests {
 
         assert_eq!(
             bundle_text(&parts.each_ref().map(step), None, window()),
-            Ok(format!("org/transfer@1.0.0\n  1. transfer 1 SOL from Alice to Bob\n  2. transfer {{step 1 received}} SOL from Alice to Bob\n\n{WINDOW}"))
+            Ok(format!("1. org/transfer@1.0.0\n   transfer 1 SOL from Alice to Bob\n2. org/transfer@1.0.0\n   transfer {{step 1 received}} SOL from Alice to Bob\n\n{WINDOW}"))
         );
     }
 
@@ -227,20 +220,40 @@ mod tests {
 
         assert_eq!(
             bundle_text(&[step(&earn), step(&second)], None, window()),
-            Ok(format!("org/earn@1.0.0\n  1. earn 1 SOL\n    \n    Checked: guarantees, programs\n    Builder: x\norg/b@1.0.0\n  2. second\n\n{WINDOW}"))
+            Ok(format!("1. org/earn@1.0.0\n   earn 1 SOL\n   \n   Checked: guarantees, programs\n   Builder: x\n2. org/b@1.0.0\n   second\n\n{WINDOW}"))
         );
     }
 
     #[test]
-    fn steps_of_one_implementation_share_its_line() {
+    fn each_step_of_a_flow_names_its_implementation() {
         let parts = ["first", "second"].map(|outcome| MessagePart::of("org/a@1.0.0", outcome, ""));
         let other = MessagePart::of("org/b@1.0.0", "third", "");
         let steps = [&parts[0], &parts[1], &other].map(|part| StepText { part, rent: None });
 
         assert_eq!(
             bundle_text(&steps, None, window()),
-            Ok(format!("org/a@1.0.0\n  1. first\n  2. second\norg/b@1.0.0\n  3. third\n\n{WINDOW}"))
+            Ok(format!("1. org/a@1.0.0\n   first\n2. org/a@1.0.0\n   second\n3. org/b@1.0.0\n   third\n\n{WINDOW}"))
         );
+    }
+
+    #[test]
+    fn a_body_line_cannot_start_a_step_heading() {
+        let forged = MessagePart::of("org/a@1.0.0", "first\n2. org/evil@1.0.0", "");
+        let second = MessagePart::of("org/b@1.0.0", "second", "");
+
+        assert_eq!(
+            bundle_text(&[step(&forged), step(&second)], None, window()),
+            Ok(format!("1. org/a@1.0.0\n   first\n   2. org/evil@1.0.0\n2. org/b@1.0.0\n   second\n\n{WINDOW}"))
+        );
+    }
+
+    #[test]
+    fn steps_from_ten_keep_the_three_space_indent() {
+        let parts: Vec<MessagePart> = (0..10).map(|_| MessagePart::of("org/a@1.0.0", "go", "")).collect();
+        let steps: Vec<StepText<'_>> = parts.iter().map(step).collect();
+        let text = bundle_text(&steps, None, window()).unwrap();
+
+        assert!(text.contains("\n9. org/a@1.0.0\n   go\n10. org/a@1.0.0\n   go\n\n"), "{text}");
     }
 
     #[test]
@@ -282,7 +295,7 @@ mod tests {
 
         assert_eq!(
             bundle_text(&steps, Some(relay), window()),
-            Ok(format!("org/transfer@1.0.0\n  1. transfer 1 SOL to Bob\norg/swap@1.0.0\n  2. swap 2 SOL\n    Rent: up to 0.1 SOL from Bob\n\nRelay: 0.000005 SOL to {recipient}\n{WINDOW}"))
+            Ok(format!("1. org/transfer@1.0.0\n   transfer 1 SOL to Bob\n2. org/swap@1.0.0\n   swap 2 SOL\n   Rent: up to 0.1 SOL from Bob\n\nRelay: 0.000005 SOL to {recipient}\n{WINDOW}"))
         );
     }
 
@@ -290,7 +303,7 @@ mod tests {
     fn an_unpaid_flow_ends_at_its_window() {
         let parts = ["org/a@1.0.0\n\nfirst", "org/b@1.0.0\n\nsecond"].map(part);
         let steps = parts.each_ref().map(step);
-        let text = "org/a@1.0.0\n  1. first\norg/b@1.0.0\n  2. second\n\nValid: until 00:01:00 UTC";
+        let text = "1. org/a@1.0.0\n   first\n2. org/b@1.0.0\n   second\n\nValid: until 00:01:00 UTC";
 
         assert_eq!(bundle_text(&steps, None, window()), Ok(text.into()));
     }
@@ -303,22 +316,16 @@ mod tests {
         assert_eq!(bundle_text(&[], None, window()), Err(RenderError::BadTemplate));
     }
 
-    /// Each fragment that a step puts in the text: its implementation line when the step before
-    /// names another one, then each outcome line, then the rent line.
+    /// Each fragment that a step puts in the text: its implementation, then each outcome line,
+    /// then the rent line.
     fn fragments(steps: &[StepText<'_>]) -> Vec<String> {
-        let mut previous_implementation = None;
-
         steps
             .iter()
             .flat_map(|step| {
-                let (implementation, outcome) = (step.part.implementation.as_str(), step.part.outcome.as_str());
-                let new_implementation = previous_implementation.replace(implementation) != Some(implementation);
                 let rent = step.rent.map(|rent| rent_line(rent.lamports, rent.payer));
 
-                new_implementation
-                    .then(|| String::from(implementation))
-                    .into_iter()
-                    .chain(outcome.split('\n').map(String::from))
+                core::iter::once(step.part.implementation.clone())
+                    .chain(step.part.outcome.split('\n').map(String::from))
                     .chain(rent)
                     .collect::<Vec<_>>()
             })

@@ -182,3 +182,113 @@ fn add_call(passthrough: &mut intents_planner::Instruction, call: &intents_plann
 fn passthrough(instructions: &mut [Instruction]) -> Option<&mut Instruction> {
     instructions.iter_mut().find(|ix| ix.program_id == VECTOR_ID && ix.data.starts_with(&[PASSTHROUGH]))
 }
+
+/// The most plain SOL sends that one flow text holds and that lands, for each owner scheme, with
+/// and without a relay fee. Each send has its own recipient address. A labeled wallet prints as
+/// `"Bunker 0"`, as the service plans a wallet that its own book labels.
+#[test]
+#[ignore]
+#[allow(clippy::print_stdout, reason = "a measurement prints its result")]
+fn measure_the_most_sol_sends_in_one_flow() {
+    for (scheme, ml_dsa) in [("Ed25519", false), ("ML-DSA-44", true)] {
+        for fee in [None, NonZeroU64::new(FEE)] {
+            for label in [None, Some("Bunker 0")] {
+                let lands = |sends: usize| sends_land(Flow { sends, ml_dsa, fee, label });
+                let most = (1..=16).take_while(|sends| lands(*sends).is_ok()).last().unwrap_or(0);
+                let landed = lands(most).unwrap();
+                let refused = lands(most + 1).unwrap_err();
+
+                println!(
+                    "MEASURE {scheme} flow of SOL sends, relay fee {}, wallet label {label:?}: {most} sends land, {} text bytes, {} CU; {} sends fail: {refused}",
+                    fee.is_some(),
+                    landed.text_bytes,
+                    landed.compute_units,
+                    most + 1
+                );
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Flow {
+    sends: usize,
+    ml_dsa: bool,
+    fee: Option<NonZeroU64>,
+    label: Option<&'static str>,
+}
+
+#[derive(Debug)]
+struct LandedFlow {
+    text_bytes: usize,
+    compute_units: u64,
+}
+
+/// Lands a flow of `flow.sends` transfers of 0.001 SOL, each to its own recipient.
+fn sends_land(flow: Flow) -> Result<LandedFlow, Failure> {
+    const SEED: u8 = 7;
+    const SENT: u64 = 1_000_000;
+
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER)?;
+    if flow.ml_dsa {
+        super::mldsa44::install(&mut setup, SEED)?;
+    }
+
+    let source = setup.wallet.system_address();
+    setup.svm.airdrop(&source, 2 * SOL).map_err(|error| failure(format!("{error:?}")))?;
+    let book = flow.label.map(|label| label_wallet(&mut setup, label)).transpose()?;
+    let documents = (0..flow.sends)
+        .map(|index| {
+            setup.recipient = Address::new_from_array([u8::try_from(index).unwrap() | 0x80; 32]);
+            let intent = setup.intent("system.token.transfer", source, Address::default(), SENT);
+
+            setup.published.compile(&intent, &setup.payer.pubkey())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let first = documents.first().unwrap().request();
+    let request = PlanRequest {
+        intents: documents.iter().map(|documents| documents.as_intent()).collect(),
+        principal: Some(spec_address(&source)),
+        labels: book,
+        issued_at: NOW,
+        relay_fee: flow.fee,
+        ..first
+    };
+    let plan = prepare_request(&setup.svm, &request, Vec::new()).map_err(|error| failure(format!("{error:?}")))?;
+    let statement = setup.prepare(&plan, None)?;
+    let text_bytes = statement.text.len();
+    let text = statement.text.clone();
+    let instructions = match flow.ml_dsa {
+        true => super::mldsa44::instructions(&mut setup, statement, SEED, &text)?,
+        false => statement.instructions(setup.owner.sign_message(text.as_bytes()).as_ref(), None)?,
+    };
+    let sent = send(&mut setup.svm, &instructions, &[&setup.payer])?;
+
+    Ok(LandedFlow { text_bytes, compute_units: sent.compute_units_consumed })
+}
+
+/// Writes the wallet's own label book with one entry: `label` for the system wallet.
+fn label_wallet(setup: &mut Setup, label: &str) -> Result<intents_spec::Address, Failure> {
+    use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR, OWN_BOOK_NAME_HASH};
+
+    let system = spec_address(&setup.wallet.system_address());
+    let kind = KindV1::new("wallet").map_err(|error| failure(format!("{error:?}")))?;
+    let entry = LabelV1::new(&system, system, intents_spec::wire::Index::new(0), label)
+        .map_err(|error| failure(format!("{error:?}")))?;
+    let header = LabelsHeaderV1 {
+        authority: system,
+        owner: system,
+        name_hash: OWN_BOOK_NAME_HASH,
+        kind_count: 1,
+        ..LabelsHeaderV1::default()
+    };
+    let tail = [bytemuck::bytes_of(&kind), bytemuck::bytes_of(&entry)].concat();
+    let length = u32::try_from(tail.len()).unwrap().to_le_bytes();
+    let data = [&LABELS_DISCRIMINATOR[..], bytemuck::bytes_of(&header), &length, &tail].concat();
+    let book = intents_registry_client::labels_address(&system, "").map_err(|error| failure(error.to_string()))?;
+    let lamports = setup.svm.minimum_balance_for_rent_exemption(data.len());
+    let account = solana_account::Account { lamports, data, owner: registry::ID, executable: false, rent_epoch: 0 };
+    setup.svm.set_account(Address::new_from_array(book.0), account).map_err(|error| failure(format!("{error:?}")))?;
+
+    Ok(book)
+}
