@@ -198,7 +198,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
         </Badge>
       </header>
 
-      <main className="grid flex-1 grid-cols-1 items-center gap-3xl lg:grid-cols-2">
+      <main className="grid flex-1 grid-cols-1 items-start gap-3xl lg:grid-cols-2 lg:items-center">
         <section className="flex flex-col gap-xl" aria-labelledby="connect-title">
           <div className="flex flex-col gap-md">
             <h1 id="connect-title" className="type-display-md text-strong">
