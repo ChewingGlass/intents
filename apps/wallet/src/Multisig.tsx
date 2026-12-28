@@ -12,7 +12,7 @@ import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { Timeline } from "@solana/ui/timeline";
-import { useState } from "react";
+
 import { ActivityList } from "@/Activity";
 import { followedRow } from "@/devnet/followed-multisigs";
 import { useRentExemption } from "@/devnet/queries";
@@ -32,7 +32,6 @@ import { Panel } from "@/Panel";
 import { proposalParts, UnnamedReason, VotesCast } from "@/ProposalWords";
 import type { BatchProgress, Landed, MultisigAccount, Proposal, WalletState } from "./data";
 import { Holdings } from "./Holdings";
-import { IntentPanel } from "./Intent";
 import { useProposalButtons, VoteButtonRow, VoteMenu } from "./ProposalActions";
 import { RowActions, type RowCommands } from "./RowActions";
 import { hashOf, Page, waitingOnYou } from "./Shell";
@@ -43,13 +42,14 @@ interface Props {
   multisig: MultisigAccount;
   /** The commands of the vault's own page, where the owner's book changes. */
   commands: RowCommands;
+  /** Starts a command of the multisig in the composer, such as a vote. */
+  onStart: (placement: Placement) => void;
 }
 
 /// The wallet page's layout, where every action becomes a proposal. Votes and execution start from
 /// the proposals list, and other members vote from their own wallets.
 export function MultisigPage(props: Props) {
   const { multisig } = props;
-  const [started, setStarted] = useState<Placement | null>(null);
   const context = multisigContext(props.wallet, multisig);
 
   return (
@@ -62,10 +62,8 @@ export function MultisigPage(props: Props) {
     >
       <MultisigSummary multisig={multisig} wallet={props.wallet} />
 
-      <IntentPanel {...props} scope={context.scope} started={started} />
-
-      <div className="grid grid-cols-1 gap-xl lg:grid-cols-2">
-        <Proposals multisig={multisig} context={context} onStart={setStarted} />
+      <div className="grid grid-cols-1 gap-xl xl:grid-cols-2">
+        <Proposals multisig={multisig} context={context} onStart={props.onStart} />
         <div className="flex min-w-0 flex-col gap-xl">
           <Holdings holdings={multisig.holdings} title="Vault" />
           <ActivityList

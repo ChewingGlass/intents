@@ -62,6 +62,8 @@ import { XRay, type XRaySource } from "./XRay";
 
 interface Props {
   scope: Scope;
+  /** The name of the account that acts, which the line after a change of account names. */
+  actingName?: string;
   wallet: WalletState;
   onLanded: (landed: Landed) => void;
   /** A command that a page starts in the box, such as a vote on a proposal. */
@@ -241,12 +243,27 @@ function useCommand(props: Props) {
     place({ text, caret });
   };
 
+  const acting = useActingChange(props.scope, () => {
+    const kept = [...earlier.map((step) => step.text), text].filter((part) => part !== "");
+    if (earlier.length > 0) {
+      const joined = kept.join(" then ");
+      setEarlier([]);
+      written({ text: joined, caret: joined.length });
+    }
+
+    return kept.length > 0;
+  });
+
   const started = useStartedCommand(props.started ?? null, input);
-  if (started !== null) written(started);
+  if (started !== null) {
+    written(started);
+    acting.forget();
+  }
 
   const write = (next: string) => {
     flow.reset();
     setText(next);
+    acting.forget();
     if (next !== "") landings.clearLanded();
   };
 
@@ -267,7 +284,24 @@ function useCommand(props: Props) {
     route,
     earlier,
     leaveSteps,
+    actingChanged: acting.changed,
   };
+}
+
+/// A change of the account that acts, such as a move to a multisig's page. The steps go back into
+/// the box, so each one plans again for the new account. `onChange` answers whether a command was
+/// kept, which the composer then says once.
+function useActingChange(scope: Scope, onChange: () => boolean) {
+  const key = JSON.stringify(scope);
+  const [actingFor, setActingFor] = useState(key);
+  const [changed, setChanged] = useState(false);
+
+  if (actingFor !== key) {
+    setActingFor(key);
+    setChanged(onChange());
+  }
+
+  return { changed, forget: () => setChanged(false) };
 }
 
 /// Moves the command between the box and the steps before it: `addStep` starts a next step,
@@ -340,6 +374,12 @@ export function IntentPanel(props: Props) {
 
   return (
     <section aria-label="Command" className="flex min-w-0 flex-col gap-sm">
+      {command.actingChanged && (
+        <p role="status" className="type-body-xs text-subtle">
+          Now acting as {actingName(props)}. The command plans again for it.
+        </p>
+      )}
+
       <EarlierSteps steps={command.earlier} onEditLast={editLast} />
 
       <CommandLine
@@ -410,6 +450,9 @@ export function IntentPanel(props: Props) {
     </section>
   );
 }
+
+const actingName = (props: Props) =>
+  props.scope.kind === "multisig" ? props.scope.name : (props.actingName ?? "your bunker");
 
 /// Tells a person whose command matches no action that a source that is off may publish it.
 export function NoActionMatch(props: { text: string; context: CommandContext }) {

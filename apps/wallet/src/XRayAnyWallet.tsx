@@ -38,7 +38,7 @@ export function AnyWallet(props: { prepared: Record<string, unknown>; wallet: Wa
   });
 
   return (
-    <ol className="grid gap-md lg:grid-cols-2">
+    <ol className="grid gap-md cq-lg:grid-cols-2">
       <Stage
         number={1}
         lead="Not a bunker? Post the same intent for any wallet."

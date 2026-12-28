@@ -5,7 +5,6 @@ import { List } from "@solana/ui/list";
 
 import { AddContact } from "./AddContact";
 import type { Landed, WalletState } from "./data";
-import { IntentPanel } from "./Intent";
 import { PublicLabels } from "./PublicLabels";
 import type { RowCommands } from "./RowActions";
 import { Page } from "./Shell";
@@ -36,7 +35,6 @@ export function ContactsPage(props: Props) {
   return (
     <Page title="Contacts" description="What you sign shows these names instead of addresses.">
       <div className="flex flex-col gap-xl">
-        <IntentPanel {...props} scope={{ kind: "wallet" }} />
         <PublicLabels />
 
         <AddContact
