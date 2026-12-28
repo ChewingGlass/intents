@@ -11,12 +11,26 @@ import { commandService } from "@/devnet/command-service";
 import { tokenNames } from "@/devnet/token-names";
 import type { ReadyPreview } from "@/Flow";
 
-export interface EarlierStep {
-  /// The command as the person typed it, so the box can take it back.
-  text: string;
-  member: PlanMember;
-  /// The preview of the plan up to this step.
-  ready: ReadyPreview;
+/// A step of the plan before the command in the box. `text` is the command as the person typed it,
+/// so the box can take it back.
+export type EarlierStep =
+  | { kind: "planning"; text: string; member: PlanMember }
+  | {
+      kind: "planned";
+      text: string;
+      member: PlanMember;
+      /// The preview of the plan up to this step.
+      ready: ReadyPreview;
+    }
+  | { kind: "failed"; text: string; problems: string[] };
+
+/// The command as a step that waits for its plan. Its member names the outputs that a later step
+/// can read, and holds no inputs until the plan answers.
+export function planningStep(text: string, parsed: Parsed): EarlierStep | null {
+  const definition = parsed.action?.definition;
+  if (definition === undefined) return null;
+
+  return { kind: "planning", text, member: { definition, inputs: {}, planning: true } };
 }
 
 /// The planned command in the box as an earlier step. A step whose outputs no later step can read is
@@ -27,7 +41,27 @@ export function earlierStep(text: string, parsed: Parsed, ready: ReadyPreview): 
   if (definition === undefined || intent === undefined) return null;
 
   const landedMints = ready.planned.preview.landedMints.at(-1);
-  return { text, member: { definition, inputs: intent.inputs, landedMints }, ready };
+  return {
+    kind: "planned",
+    text,
+    member: { definition, inputs: intent.inputs, landedMints },
+    ready,
+  };
+}
+
+/// The members that a later step reads. A step that failed has none.
+export function membersOf(earlier: readonly EarlierStep[]): PlanMember[] {
+  return earlier.flatMap((step) => {
+    switch (step.kind) {
+      case "planning":
+      case "planned":
+        return [step.member];
+      case "failed":
+        return [];
+      default:
+        return step satisfies never;
+    }
+  });
 }
 
 const addedMints = (member: PlanMember): string[] =>
@@ -58,7 +92,8 @@ export async function addedHoldings(
 
 /// The wallet with the holdings that the earlier steps add.
 export function walletAfter(wallet: WalletState, earlier: readonly EarlierStep[]): WalletState {
-  const added = earlier.at(-1)?.ready.added ?? [];
+  const last = earlier.at(-1);
+  const added = last?.kind === "planned" ? last.ready.added : [];
 
   return added.length === 0 ? wallet : { ...wallet, holdings: [...wallet.holdings, ...added] };
 }

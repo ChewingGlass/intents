@@ -437,6 +437,20 @@ interface Refreshed {
   expiresAt: number;
 }
 
+/// What the command in the box shows while the step before it has no plan: a plan that is coming,
+/// or nothing when that step failed.
+function previewBehind(step: EarlierStep): Preview {
+  switch (step.kind) {
+    case "planning":
+      return { kind: "planning" };
+    case "planned":
+    case "failed":
+      return { kind: "incomplete" };
+    default:
+      return step satisfies never;
+  }
+}
+
 export function useFlow(
   parsed: Parsed,
   context: CommandContext,
@@ -444,15 +458,19 @@ export function useFlow(
   onLanded: (landed: Landed, command: LandedCommand) => void
 ): Flow {
   const { signing, phase, textSigned } = useSigning(onLanded);
-  const previous = earlier.at(-1)?.ready;
-  const planning = usePlanning(parsed, context, previous, phase === "draft");
+  const last = earlier.at(-1);
+  const previous = last?.kind === "planned" ? last.ready : undefined;
+  const behind = last !== undefined && last.kind !== "planned";
+  const reading = phase === "draft" && !behind;
+  const planning = usePlanning(parsed, context, previous, reading);
   const fitting = useFit(parsed, context, planning);
-  const preview = previewOf(planning, fitting, parsed, previous);
-  const quotes = useQuotes(parsed, context, phase === "draft");
+  const planned = previewOf(planning, fitting, parsed, previous);
+  const preview = behind && planned.kind !== "incomplete" ? previewBehind(last) : planned;
+  const quotes = useQuotes(parsed, context, reading);
   // The quotes fit an open option before the plan can run, because a quote needs an implementation.
   const fit = fitting.wanted ? fitting.found.data : quotedFit(parsed, quotes);
-  const lookups = useLookups(parsed, context, phase === "draft");
-  const probes = useProbes(parsed, context, phase === "draft");
+  const lookups = useLookups(parsed, context, reading);
+  const probes = useProbes(parsed, context, reading);
 
   const [refreshed, setRefreshed] = useState<Refreshed | null>(null);
   const ready = preview.kind === "ready" ? preview : null;

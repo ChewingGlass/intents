@@ -244,7 +244,7 @@ export function earlierAmounts(slot: SlotContext): Choice[] {
   return slot.acting.earlier.flatMap(sourcesOf).map((source) => sourceChoice(source, slot));
 }
 
-function sourceChoice({ from, mint }: ChainSource, slot: SlotContext): Choice {
+function sourceChoice({ from, mint, planning }: ChainSource, slot: SlotContext): Choice {
   const known = knownMints(slot, "mint").find((choice) => choice.value === mint)?.label;
   const token = known ?? (mint === null ? words(from.output) : short(mint));
   const number = from.intent + 1;
@@ -252,7 +252,9 @@ function sourceChoice({ from, mint }: ChainSource, slot: SlotContext): Choice {
     key: words(from.output),
     names: [],
     label: `all ${token} from step ${number}`,
-    detail: `what step ${number} adds, known only when it runs`,
+    detail: planning
+      ? `step ${number} is still planning`
+      : `what step ${number} adds, known only when it runs`,
     value: from.output,
   };
 }

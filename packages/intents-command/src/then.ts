@@ -1,6 +1,6 @@
 // The keyword `then`, which writes several steps of one plan in one command (`DESIGN.md`, 4.1).
-// The wallet plans the first step, keeps it as an earlier step, and reads the rest as the next
-// command, as the "Add a next step" button does.
+// The wallet keeps the first step as an earlier step, plans it in the background, and reads the
+// rest as the next command, as the "Add a next step" button does.
 
 import { THEN } from "#/model/grammar";
 import type { CommandContext } from "./context";

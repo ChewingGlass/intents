@@ -8,7 +8,7 @@ import { type PendingInput, pendingInputs } from "@intents/command/fill/pending-
 import { isAddress } from "@intents/command/model/addresses";
 import type { SlotStep } from "@intents/command/model/grammar";
 import type { Parsed, Placement, Role } from "@intents/command/parse";
-import { type PlanProblem, problemLines } from "@intents/command/problem-lines";
+import { problemLines } from "@intents/command/problem-lines";
 import { checked } from "@intents/command/problems";
 import { quoteLines } from "@intents/command/quote-lines";
 import { Spinner } from "@solana/ui/spinner";
@@ -16,6 +16,7 @@ import { Spinner } from "@solana/ui/spinner";
 import type { WalletState } from "@/data";
 import { nameText, shownName } from "@/names";
 import type { Flow } from "./Flow";
+import { planProblem } from "./plan-problem";
 import { type PlacedRoute, RouteList } from "./RouteList";
 import { ExplorerLinks } from "./TransactionFailure";
 
@@ -147,24 +148,6 @@ function Status(props: { flow: Flow; wallet: string; complete: boolean }) {
       if (preview.kind === "ready") return line(false, "Press Enter to sign");
       if (props.complete && preview.kind === "planning") return line(true, "Planning the text…");
       return line(false, "Tab completes");
-  }
-}
-
-/// The plan's problem, as the problem lines show it.
-function planProblem(flow: Flow): PlanProblem {
-  const { preview } = flow;
-  switch (preview.kind) {
-    case "problem":
-      return { kind: "problem", key: preview.key, message: preview.message };
-    case "failed":
-      return { kind: "failed", message: preview.message };
-    case "incomplete":
-    case "planning":
-      return { kind: "none" };
-    case "ready":
-      return flow.signingFailure === null
-        ? { kind: "none" }
-        : { kind: "failed", message: flow.signingFailure };
   }
 }
 

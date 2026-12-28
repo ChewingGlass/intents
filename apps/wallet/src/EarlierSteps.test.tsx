@@ -7,7 +7,7 @@ import { resetService, serviceState } from "@intents/command/test/service";
 import { BOB, USDC_MINT } from "@intents/command/test/wallet";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Planned } from "@/devnet/intent";
 import { IntentPanel } from "@/Intent";
@@ -118,10 +118,21 @@ it("takes the last step back into the box", async () => {
   expect(screen.queryByRole("list", { name: "Earlier steps" })).toBeNull();
 });
 
+const stepItems = () => [
+  ...(screen.queryByRole("list", { name: "Earlier steps" })?.querySelectorAll("li") ?? []),
+];
+
+/// The words of each step, without the problems that a failed step shows.
 const steps = () =>
-  [...(screen.queryByRole("list", { name: "Earlier steps" })?.querySelectorAll("li") ?? [])].map(
-    (item) => item.textContent
+  stepItems().map((item) =>
+    [...item.childNodes]
+      .filter((node) => node.nodeName !== "P")
+      .map((node) => node.textContent)
+      .join("")
   );
+
+const stepProblems = () =>
+  stepItems().flatMap((item) => [...item.querySelectorAll("p")].map((line) => line.textContent));
 
 it("offers a next step after a command whose outputs no later step reads", async () => {
   type("send 0.1 sol to bob");
@@ -171,9 +182,14 @@ it("starts an empty next step after a trailing then", async () => {
 it("keeps the earlier steps and names the step that has a problem", async () => {
   type("send 0.1 sol to bob then send 0.2 sol to nobody then send 0.3 sol to bob");
 
-  await waitFor(() => expect(steps()).toEqual(["Step 1 send 0.1 sol to bob"]));
-  expect(box().value).toBe("send 0.2 sol to nobody then send 0.3 sol to bob");
-  expect(screen.getByText("Step 2 · to: nobody is no contact or address")).toBeTruthy();
+  await waitFor(() =>
+    expect(steps()).toEqual(["Step 1 send 0.1 sol to bob", "Step 2 send 0.2 sol to nobody"])
+  );
+  expect(box().value).toBe("send 0.3 sol to bob");
+  await waitFor(() =>
+    expect(stepProblems()).toEqual(["Step 2 · to: nobody is no contact or address"])
+  );
+  expect(screen.getByRole("button", { name: "Edit step 2" })).toBeTruthy();
 });
 
 it("names the step that makes the plan too large for one text", async () => {
@@ -307,5 +323,74 @@ it("names the first step typed with then whose read fails", async () => {
   type("swap 1 sol for usdc then send received usdc to bob");
 
   expect(await screen.findByText(/^Step 1 · .*read does not answer/)).toBeTruthy();
-  expect(steps()).toEqual([]);
+  expect(steps()).toEqual(["Step 1 swap 1 sol for usdc"]);
+  expect(box().value).toBe("send received usdc to bob");
+});
+
+describe("a typed then", () => {
+  const planning = () => stepItems().map((item) => item.getAttribute("aria-busy"));
+
+  /// A plan that stays pending until the test settles it.
+  function held() {
+    let resolve = () => {};
+    const answered = new Promise<void>((done) => {
+      resolve = done;
+    });
+    calls.planIntents.mockImplementation(async (intents: IntentRequest[]) => {
+      await answered;
+      return plannedFor(intents);
+    });
+
+    return { resolve };
+  }
+
+  it("keeps the first command as a step in the same tick, before its plan is back", async () => {
+    const plan = held();
+    type("send 0.1 sol to bob then ");
+
+    expect(steps()).toEqual(["Step 1 send 0.1 sol to bob"]);
+    expect(planning()).toEqual(["true"]);
+    expect(box().value).toBe("");
+
+    plan.resolve();
+
+    await waitFor(() => expect(planning()).toEqual(["false"]));
+    expect(steps()).toEqual(["Step 1 send 0.1 sol to bob"]);
+  });
+
+  it("leaves the text after the keyword in the box", () => {
+    held();
+    type("send 0.1 sol to bob then send 0.2 sol");
+
+    expect(steps()).toEqual(["Step 1 send 0.1 sol to bob"]);
+    expect(box().value).toBe("send 0.2 sol");
+  });
+
+  it("offers what a planning step adds, as one that is still planning", async () => {
+    held();
+    type(`${SWAP} then send r`);
+
+    expect(steps()).toEqual([`Step 1 ${SWAP}`]);
+    expect(await screen.findByText("step 1 is still planning")).toBeTruthy();
+  });
+
+  it("shows the problem of a plan that fails, with its step", async () => {
+    calls.planIntents.mockRejectedValue(new Error("the relay is down"));
+    type("send 0.1 sol to bob then ");
+
+    await waitFor(() => expect(stepProblems()).toEqual(["Step 1 · the relay is down"]));
+    expect(steps()).toEqual(["Step 1 send 0.1 sol to bob"]);
+    expect(screen.getByRole("button", { name: "Edit step 1" })).toBeTruthy();
+  });
+
+  it("shows the value that a read fills once the read answers", async () => {
+    quoteRead();
+    serviceState.answers = () => true;
+    serviceState.minOut = () => "5000000";
+    type("swap 1 sol for usdc then ");
+
+    expect(steps()).toEqual(["Step 1 swap 1 sol for usdc"]);
+    await waitFor(() => expect(steps()).toEqual(["Step 1 swap 1 sol for usdc min out 5"]));
+    await waitFor(() => expect(planning()).toEqual(["false"]));
+  });
 });

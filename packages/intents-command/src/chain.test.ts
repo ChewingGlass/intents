@@ -29,7 +29,20 @@ const send = (mint: string): PlanMember => ({
 describe("chainSources", () => {
   it("offers what a swap buys to a stake of the same mint, with the swap's minimum", () => {
     expect(chainSources([swapTo(SOL)], stake, "amount")).toEqual([
-      { from: { intent: 0, output: "received" }, mint: SOL, minimum: { decimal: "0.1" } },
+      {
+        from: { intent: 0, output: "received" },
+        mint: SOL,
+        minimum: { decimal: "0.1" },
+        planning: false,
+      },
+    ]);
+  });
+
+  it("offers the outputs of a step that has no plan yet, as planning", () => {
+    const planning = { ...swapTo(SOL), inputs: {}, planning: true as const };
+
+    expect(chainSources([planning], stake, "amount")).toEqual([
+      { from: { intent: 0, output: "received" }, mint: null, minimum: undefined, planning: true },
     ]);
   });
 
@@ -58,7 +71,7 @@ describe("chainSources", () => {
     };
 
     expect(chainSources([deposit], send(USDC), "amount")).toEqual([
-      { from: { intent: 0, output: "sharesMinted" }, mint: null, minimum: "4" },
+      { from: { intent: 0, output: "sharesMinted" }, mint: null, minimum: "4", planning: false },
     ]);
   });
 
@@ -71,7 +84,7 @@ describe("chainSources", () => {
 
     expect(chainSources([deposit], send(USDC), "amount")).toEqual([]);
     expect(chainSources([deposit], send(SOL), "amount")).toEqual([
-      { from: { intent: 0, output: "sharesMinted" }, mint: SOL, minimum: "4" },
+      { from: { intent: 0, output: "sharesMinted" }, mint: SOL, minimum: "4", planning: false },
     ]);
   });
 

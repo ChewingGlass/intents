@@ -14,6 +14,8 @@ export interface PlanMember {
   inputs: Readonly<Record<string, unknown>>;
   /// What the member's own plan answered, once it has one.
   landedMints?: readonly LandedMint[];
+  /// Set while the member's own plan is not back, so its inputs are not known yet.
+  planning?: true;
 }
 
 export interface ChainSource {
@@ -23,6 +25,8 @@ export interface ChainSource {
   /// The least that the earlier intent adds, as its inputs state it. It stands for the amount in a
   /// read that needs a number, such as the later intent's quote.
   minimum: unknown;
+  /// Whether the earlier intent is still planning, so `mint` and `minimum` are not known yet.
+  planning: boolean;
 }
 
 const Reading = z.object({ from: z.object({ intent: z.number(), output: z.string() }) });
@@ -49,7 +53,7 @@ function mintOf(reference: string, inputs: Readonly<Record<string, unknown>>): s
 
 /// The amounts that a member of a plan adds and a later one can read.
 export function sourcesOf(
-  { definition, inputs, landedMints }: PlanMember,
+  { definition, inputs, landedMints, planning }: PlanMember,
   intent: number
 ): ChainSource[] {
   const planned = new Map(landedMints?.map(({ output, mint }) => [output, mint]));
@@ -67,6 +71,7 @@ export function sourcesOf(
             from: { intent, output: output.name },
             mint: mintOf(amount.mint, inputs) ?? planned.get(output.name) ?? null,
             minimum: inputs[minimum],
+            planning: planning === true,
           },
         ];
   });

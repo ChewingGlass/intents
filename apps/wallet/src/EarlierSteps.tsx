@@ -2,6 +2,7 @@ import type { ChainedInput } from "@intents/client/service";
 import type { CommandContext } from "@intents/command/context";
 import { Button } from "@solana/ui/button";
 import { List } from "@solana/ui/list";
+import { Spinner } from "@solana/ui/spinner";
 
 import type { WalletState } from "@/data";
 import type { EarlierStep } from "@/earlier-steps";
@@ -9,8 +10,28 @@ import type { ReadyPreview } from "@/Flow";
 import { nameText, shownName } from "@/names";
 import { shownToken, TokenLogoMedia, unitsQuantity } from "@/TokenMark";
 
-/// The finished steps above the box. Only the last one can change, because a later step reads an
-/// earlier one by its position.
+/// What a step shows besides its words: a spinner while it plans, or the problems of a step that
+/// failed, each with the step's number.
+function StepState(props: { step: EarlierStep; number: number }) {
+  const { step } = props;
+  switch (step.kind) {
+    case "planning":
+      return <Spinner aria-label="Planning" className="ms-xs inline-block align-middle" />;
+    case "planned":
+      return null;
+    case "failed":
+      return step.problems.map((problem) => (
+        <p key={problem} className="type-body-xs whitespace-pre-line text-danger">
+          Step {props.number} · {problem}
+        </p>
+      ));
+    default:
+      return step satisfies never;
+  }
+}
+
+/// The steps above the box. Only the last one can change, because a later step reads an earlier
+/// one by its position.
 export function EarlierSteps(props: {
   steps: readonly EarlierStep[];
   onEditLast: (() => void) | null;
@@ -22,8 +43,9 @@ export function EarlierSteps(props: {
       <ol aria-label="Earlier steps" className="flex min-w-0 flex-col gap-2xs type-body-sm">
         {props.steps.map((step, position) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: a step's position in the plan is its identity.
-          <li key={position} className="wrap-anywhere">
+          <li key={position} className="wrap-anywhere" aria-busy={step.kind === "planning"}>
             <span className="text-subtle">Step {position + 1}</span> {step.text}
+            <StepState step={step} number={position + 1} />
           </li>
         ))}
       </ol>
