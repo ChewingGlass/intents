@@ -86,6 +86,8 @@ export interface RegistryPage {
   expectNoRawError: () => Promise<void>;
 }
 
+const LISTING_MS = 75_000;
+
 export const test = base.extend<{ registry: RegistryPage }, { smokeBrowser: Browser }>({
   smokeBrowser: [
     // biome-ignore lint/correctness/noEmptyPattern: Playwright reads the fixtures from the pattern.
@@ -127,7 +129,10 @@ export const test = base.extend<{ registry: RegistryPage }, { smokeBrowser: Brow
       main,
       open: async (hash = "") => {
         await page.goto(`/${hash}`);
-        await expect(sidebar.locator("[data-sidebar-section-trigger]").first()).toBeVisible();
+        // The first listing after a release reads the whole registry, which can pass 30 seconds.
+        await expect(sidebar.locator("[data-sidebar-section-trigger]").first()).toBeVisible({
+          timeout: LISTING_MS,
+        });
       },
       expectNoRawError: async () => {
         const text = (await page.locator("body").textContent()) ?? "";
@@ -142,6 +147,8 @@ export const test = base.extend<{ registry: RegistryPage }, { smokeBrowser: Brow
       await page.screenshot({ path, fullPage: true });
       await testInfo.attach("failure", { path, contentType: "image/png" });
     }
+    // A routed request that is still in flight fails when the context closes.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await context.close();
   },
 });
