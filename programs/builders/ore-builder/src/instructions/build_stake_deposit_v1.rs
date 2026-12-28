@@ -1,7 +1,6 @@
 //! `stake deposit`: ORE Stake moves `amount` ORE from the owner's token account into its stake
 //! account. A first deposit opens the stake account and its token account, and the rent payer
-//! funds both. A later deposit names the owner as its payer, because the planner refuses an
-//! instruction that names the rent payer and creates nothing.
+//! funds both. A later deposit names the owner as its payer.
 //!
 //! - ORE Stake sets the auto-compound fee of the stake account on every deposit. The builder passes
 //!   the fee that the account holds, so a deposit does not turn auto-compounding off.

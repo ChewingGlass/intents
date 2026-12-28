@@ -11,7 +11,6 @@ use intents_spec::wire::{PodU16, PodU32};
 use intents_spec::AccountRole;
 use pinocchio::address::Address;
 
-use crate::meta::RENT_PAYER;
 use crate::{BuildError, Meta};
 
 /// The built instructions. Each entry of an address that signs at one entry, or that `signing`
@@ -35,9 +34,7 @@ impl Section {
         Self { instructions: Vec::new(), signing, count: 0 }
     }
 
-    /// Only a meta that [`Meta::rent_payer`] made names the rent payer, as a writable signer.
     pub(crate) fn push(&mut self, program: &Address, metas: &[Meta], data: &[u8]) -> Result<(), BuildError> {
-        metas.iter().filter(|meta| *meta.address() == RENT_PAYER).try_for_each(placed)?;
         self.count = self.count.checked_add(1).ok_or(BuildError::TooLarge)?;
         self.instructions.push(SectionInstruction { program: *program, accounts: metas.to_vec(), data: data.to_vec() });
 
@@ -78,13 +75,6 @@ struct ResolvedInstruction<'s> {
 struct ResolvedMeta<'s> {
     address: &'s Address,
     role: AccountRole,
-}
-
-fn placed(meta: &Meta) -> Result<(), BuildError> {
-    match meta.places_rent_payer() && meta.role() == AccountRole::WritableSigner {
-        true => Ok(()),
-        false => Err(BuildError::PayerOutsideFunderSlot),
-    }
 }
 
 pub(crate) fn more_accounts(addresses: &[Address]) -> Result<Vec<u8>, BuildError> {
@@ -185,6 +175,7 @@ mod tests {
     use intents_spec::builder::{Built, BuiltAddress, StagedResult};
 
     use crate::address::to_spec as spec_address;
+    use crate::meta::RENT_PAYER;
 
     use super::*;
 
@@ -218,14 +209,13 @@ mod tests {
             .collect()
     }
 
-    /// A meta that names the rent payer's placeholder is refused unless `Meta::rent_payer` made it,
-    /// so a builder cannot copy the placeholder from a stored message or from instruction data.
+    /// A meta names the rent payer's placeholder at any account and in any role.
     #[test]
-    fn a_section_refuses_the_rent_payer_that_no_builder_placed() {
+    fn a_section_takes_the_rent_payer_at_any_account() {
         let push = |metas: &[Meta]| Section::new(Vec::new()).push(&PROGRAM, metas, &[]);
 
-        assert_eq!(push(&[Meta::writable(&RENT_PAYER)]), Err(BuildError::PayerOutsideFunderSlot));
-        assert_eq!(push(&[Meta::writable_signer(&RENT_PAYER)]), Err(BuildError::PayerOutsideFunderSlot));
+        assert_eq!(push(&[Meta::writable(&RENT_PAYER)]), Ok(()));
+        assert_eq!(push(&[Meta::writable_signer(&RENT_PAYER)]), Ok(()));
         assert_eq!(push(&[Meta::readonly(&PROGRAM), Meta::rent_payer()]), Ok(()));
     }
 

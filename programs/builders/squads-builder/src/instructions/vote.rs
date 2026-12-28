@@ -288,8 +288,7 @@ impl Ballot<'_> {
 
 /// The optional payer and System program of `config_transaction_execute`. Squads takes them only
 /// for actions that add a member, and grows the multisig from the payer only when the members do not
-/// fit. The rent payer funds that growth, and the member stands as the payer when nothing grows,
-/// because the planner refuses a rent payer that funds no account.
+/// fit. The rent payer funds that growth, and the member stands as the payer when nothing grows.
 fn config_funding(
     accounts: &BuildVoteV1,
     settings: &Settings<'_>,
