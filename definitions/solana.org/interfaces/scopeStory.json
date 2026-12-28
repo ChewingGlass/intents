@@ -242,7 +242,7 @@
           "type": "string"
         }
       ],
-      "display": "Send only to contacts with {inputs.action} in scope {inputs.scope}",
+      "display": "Restrict {inputs.action} to contacts in scope {inputs.scope}",
       "keywords": [
         "known recipients",
         "labeled addresses",
@@ -263,7 +263,7 @@
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
             "action": "solana.org/token.transfer@^1"
           },
-          "sentence": "Send only to contacts with solana.org/token.transfer@^1 in scope 9WzD…AWWM"
+          "sentence": "Restrict solana.org/token.transfer@^1 to contacts in scope 9WzD…AWWM"
         }
       ]
     },

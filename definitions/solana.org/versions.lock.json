@@ -751,7 +751,7 @@
   },
   "solana.org/scope.story.sendToContacts": {
     "version": "1.0.0",
-    "sha256": "79f42ea45e3bd40bcc96515a43ce6eb98342def7f437e6620b233c5558f98668",
+    "sha256": "6367c04b0385c11c9f5c55cbfa743ee440e3d33ef3d7786cd1b2b7a07cac4d18",
     "implements": "",
     "facets": "2dcee5c5fbb2d00005026210ea9842c55592a0a30a28dd94e4893715a587faed"
   },

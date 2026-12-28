@@ -13,8 +13,8 @@
       {
         "name": "payer",
         "address": "{inputs.payer}",
-        "signer": true,
-        "writable": true
+        "writable": true,
+        "signer": true
       },
       {
         "name": "scope",

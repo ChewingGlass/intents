@@ -96,8 +96,8 @@
           {
             "name": "authority",
             "address": "{inputs.authority}",
-            "signer": true,
-            "writable": true
+            "writable": true,
+            "signer": true
           },
           {
             "name": "scope",
@@ -179,8 +179,8 @@
           {
             "name": "authority",
             "address": "{inputs.authority}",
-            "signer": true,
-            "writable": true
+            "writable": true,
+            "signer": true
           },
           {
             "name": "scope",
@@ -250,8 +250,8 @@
           {
             "name": "authority",
             "address": "{inputs.authority}",
-            "signer": true,
-            "writable": true
+            "writable": true,
+            "signer": true
           },
           {
             "name": "scope",
@@ -321,8 +321,8 @@
           {
             "name": "authority",
             "address": "{inputs.authority}",
-            "signer": true,
-            "writable": true
+            "writable": true,
+            "signer": true
           },
           {
             "name": "scope",
@@ -392,8 +392,8 @@
           {
             "name": "authority",
             "address": "{inputs.authority}",
-            "signer": true,
-            "writable": true
+            "writable": true,
+            "signer": true
           },
           {
             "name": "scope",
@@ -479,8 +479,8 @@
           {
             "name": "authority",
             "address": "{inputs.authority}",
-            "signer": true,
-            "writable": true
+            "writable": true,
+            "signer": true
           },
           {
             "name": "scope",
@@ -558,8 +558,8 @@
           {
             "name": "payer",
             "address": "{inputs.payer}",
-            "signer": true,
-            "writable": true
+            "writable": true,
+            "signer": true
           },
           {
             "name": "scope",
