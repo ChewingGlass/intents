@@ -172,7 +172,7 @@ function ServedDisplay(props: { intent: HistoryIntent; wallet: WalletState }) {
   return (
     <>
       {multisig !== undefined && `${multisig}: `}
-      <NamedText parts={parts} />
+      <NamedText parts={parts} copy={false} />
     </>
   );
 }

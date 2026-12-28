@@ -66,11 +66,11 @@ export function ScopePage(props: {
 
   return (
     <Page title="Scope" description="The intents that this bunker runs.">
+      <ActionSources {...props.sources} />
       <CurrentScope scope={scope} />
       <WaitingChange scope={scope} onLanded={props.onLanded} />
       <EditScope scope={scope} onLanded={props.onLanded} />
       <NewScopedWallet onLanded={props.onLanded} onOpened={props.onOpened} />
-      <ActionSources {...props.sources} />
     </Page>
   );
 }
