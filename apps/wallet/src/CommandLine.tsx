@@ -37,6 +37,7 @@ import {
 import type { WalletState } from "@/data";
 import { canSign } from "@/model/validity";
 import type { Flow } from "./Flow";
+import { PendingRows } from "./PendingRows";
 import type { PlacedRoute } from "./RouteList";
 import { SlotChips } from "./SlotChips";
 import { shownToken, TokenMark } from "./TokenMark";
@@ -662,6 +663,7 @@ function SuggestionList(props: {
           {props.enterSigns && <span className="text-brand"> · Enter signs, Tab writes a row</span>}
         </div>
       )}
+      <PendingRows inputs={props.hint.pending} />
       <div id={props.id} role="listbox" aria-labelledby={headerId} className="flex flex-col">
         {items.map((item, index) => (
           <button

@@ -23,6 +23,7 @@ import { heldText } from "#/model/holdings";
 import type { SlotKind } from "#/model/slot-type";
 import { amountHolding, type Choice, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, topActing } from "./context";
+import { type PendingInput, pendingInputs } from "./fill/pending-inputs";
 import { fittingChoices } from "./membership";
 import { spendsAmount } from "./outflows";
 import { optionAt, type Parsed, parseIn, type Role, readsBack, typedKey } from "./parse";
@@ -67,6 +68,9 @@ export interface Hint {
   rest: string;
   /** The caret word's role, which the slot chips mark. */
   active: Role | null;
+  /** The inputs that a read has not filled yet, which the list shows above the rows. No row picks
+   * them. */
+  pending: PendingInput[];
 }
 
 type Hinted = Omit<Hint, "start" | "end">;
@@ -337,6 +341,7 @@ function slotHint(
         !unset.some((option) => option.required === true),
       fillers: fillersFrom(steps, parsed.next),
       quoted: quoteRows(slot, unset, caret.typed),
+      waiting: waitingFor(pendingInputs(parsed, slot.context), unset, caret.typed),
       fitting: slot.context.fits,
     });
 
@@ -356,6 +361,7 @@ function slotHint(
     completion: ghost.completion,
     rest: restOf(caret.typed !== "", ghost.parts),
     active: { kind: "slot", key: at.step.key },
+    pending: [],
   };
 }
 
@@ -393,6 +399,7 @@ interface OptionsExtra {
   chains: boolean;
   fillers: string[];
   quoted: Suggestion[];
+  waiting: PendingInput[];
   fitting: CommandContext["fits"];
 }
 
@@ -412,7 +419,7 @@ function optionsHint(
   caret: CaretWord,
   raw: string,
   unset: OptionStep[],
-  { via, chains, fillers, quoted, fitting }: OptionsExtra
+  { via, chains, fillers, quoted, waiting, fitting }: OptionsExtra
 ): Hinted {
   const first = (option: OptionStep) =>
     via ? option.slot.key === VIA : option.required === true || fitting.has(option.slot.key);
@@ -451,7 +458,16 @@ function optionsHint(
     completion: completionOf(items, caret.typed),
     rest: restOf(typed, [...fillers, ...(typed ? [] : pending)]),
     active: null,
+    pending: via ? [] : waiting,
   };
+}
+
+/// The unset options whose read has not answered and whose words start with what the caret word holds.
+function waitingFor(inputs: PendingInput[], unset: OptionStep[], typed: string): PendingInput[] {
+  return inputs.filter(
+    (input) =>
+      unset.some((option) => option.slot.key === input.key) && startsWith(input.label, typed)
+  );
 }
 
 /// The quote's row in an option's value, first whatever the caret word holds, so the person sees it
@@ -477,7 +493,8 @@ function optionValueHint(
   raw: string,
   option: OptionStep,
   slot: SlotContext,
-  held: Parsed["values"]
+  held: Parsed["values"],
+  before: Parsed
 ): Hinted {
   const none: Choice[] =
     option.fallback === "none"
@@ -513,6 +530,7 @@ function optionValueHint(
     completion: completionOf(matching, caret.typed),
     rest: typed ? "" : placeholder(option.slot.label),
     active: { kind: "slot", key: option.slot.key },
+    pending: pendingInputs(before, slot.context).filter((input) => input.key === option.slot.key),
   };
 }
 
@@ -708,6 +726,7 @@ function longerVerbHint(typed: string, { context, action, acting }: SlotContext)
     completion: completionOf(items, typed),
     rest: verbRest(typed, named[0]),
     active: { kind: "verb" },
+    pending: [],
   };
 }
 
@@ -741,6 +760,7 @@ function verbHint(typed: string, context: CommandContext, acting: Acting): Hinte
     completion: completionOf(items, typed),
     rest: verbRest(typed, actions[0]),
     active: { kind: "verb" },
+    pending: [],
   };
 }
 
@@ -806,7 +826,7 @@ function hintIn(
   const hint =
     pending === undefined
       ? slotHint(at, raw, before, slot, chosen ?? listed?.key ?? null, held)
-      : optionValueHint(at, raw, pending, slot, held);
+      : optionValueHint(at, raw, pending, slot, held, before);
   const longer = hint.items.length === 0 ? longerVerbHint(typed, slot) : null;
   if (longer !== null) return { start, end: at.word.end, ...longer };
 

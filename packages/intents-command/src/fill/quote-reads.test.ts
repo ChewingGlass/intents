@@ -328,7 +328,7 @@ describe("quotes of stated bounds", () => {
     const waiting = { ...testContext(), quotes: NO_QUOTES };
     const pending = pendingInputs(read(SWAP, waiting), waiting);
 
-    expect(pending).toEqual([{ key: "minOut", label: "min out" }]);
+    expect(pending).toEqual([{ key: "minOut", label: "min out", note: "getting a quote…" }]);
     expect(pendingInputs(read(`${SWAP} min out 5`, waiting), waiting)).toEqual([]);
     expect(pendingInputs(read("swap 0.001 sol for", waiting), waiting)).toEqual([]);
 
@@ -340,6 +340,51 @@ describe("quotes of stated bounds", () => {
 
     const outdated = { ...answered, quotes: { ...answered.quotes, command: "another command" } };
     expect(pendingInputs(read(SWAP, outdated), outdated)).toEqual(pending);
+  });
+
+  describe("the pending row of the suggestion list", () => {
+    const options = `${SWAP} `;
+    const hintOf = (context: CommandContext) => hintAt(options, options.length, context);
+
+    it("shows a quoted input that waits, apart from the rows that a key picks", () => {
+      const waiting = { ...testContext(), quotes: NO_QUOTES };
+      const hint = hintOf(waiting);
+
+      expect(hint.pending).toEqual([{ key: "minOut", label: "min out", note: "getting a quote…" }]);
+      expect(hint.items.map((item) => item.id)).not.toContain("pending-minOut");
+      expect(hint.items[0]?.id).toBe("option-minOut");
+      expect(hint.tab).toBeNull();
+    });
+
+    it("shows it in the value of the option as well", () => {
+      const waiting = { ...testContext(), quotes: NO_QUOTES };
+      const text = `${SWAP} min out `;
+
+      expect(hintAt(text, text.length, waiting).pending.map((input) => input.label)).toEqual([
+        "min out",
+      ]);
+    });
+
+    it("shows only the inputs that the typed words start", () => {
+      const waiting = { ...testContext(), quotes: NO_QUOTES };
+
+      expect(hintAt(`${options}sl`, options.length + 2, waiting).pending).toEqual([]);
+      expect(hintAt(`${options}mi`, options.length + 2, waiting).pending).toHaveLength(1);
+    });
+
+    it("gives way to the quoted row once the read answers", async () => {
+      const answered = await quoted(SWAP, quoting("990000"));
+      const hint = hintOf(answered);
+
+      expect(hint.pending).toEqual([]);
+      expect(hint.items[0]?.id).toBe("quote-minOut");
+    });
+
+    it("goes when the read fails", async () => {
+      const failed = await quoted(SWAP, failing);
+
+      expect(hintOf(failed).pending).toEqual([]);
+    });
   });
 
   it("states a failed match as the problem of each quoted input", async () => {

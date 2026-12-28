@@ -9,10 +9,12 @@ import { quotedTransaction, quoteFor, quoteKey } from "#/quotes";
 import { lookupsWanted } from "./lookup-reads";
 import { quotedInputs, quotesWanted } from "./quote-reads";
 
-/// `key` is the chip key of the input, and `label` the words that name it, such as "min out".
+/// `key` is the chip key of the input, `label` the words that name it, such as "min out", and `note`
+/// says what the wait is for.
 export interface PendingInput {
   key: string;
   label: string;
+  note: string;
 }
 
 function lookupsLoading(parsed: Parsed, context: CommandContext): boolean {
@@ -33,7 +35,7 @@ function pendingLookups(parsed: Parsed): PendingInput[] {
     const filled = (values[key] ?? "") !== "";
 
     return input !== undefined && roleOf(input).kind === "lookup" && !filled
-      ? [{ key, label: option.words.join(" ") }]
+      ? [{ key, label: option.words.join(" "), note: "looking it up…" }]
       : [];
   });
 }
@@ -58,7 +60,7 @@ function pendingQuotes(
 
     return answered || (values[key] ?? "") !== ""
       ? []
-      : [{ key: `${prefix}${key}`, label: option.words.join(" ") }];
+      : [{ key: `${prefix}${key}`, label: option.words.join(" "), note: "getting a quote…" }];
   });
 }
 
