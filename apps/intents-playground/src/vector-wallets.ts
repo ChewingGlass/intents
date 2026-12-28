@@ -70,9 +70,9 @@ class VectorPageController {
   private connected: Connected | null = null;
   private wallets: ConfirmedWallet[] = [];
   private preview: ReviewedPreview | null = null;
-  private readonly connectButtons = document.createElement("div");
-  private readonly status = document.createElement("p");
-  private readonly selected = document.createElement("select");
+  private readonly connectButtons = styled("div", "flex flex-wrap gap-xs");
+  private readonly status = styled("p", "type-body-sm text-subtle wrap-anywhere");
+  private readonly selected = styled("select", CONTROL);
   private readonly index = input("0");
   private readonly scope = input("");
   private readonly scopeIndex = input("0");
@@ -81,8 +81,11 @@ class VectorPageController {
   private readonly recipient = input("");
   private readonly amount = input("0.001");
   private readonly label = input("");
-  private readonly text = document.createElement("pre");
-  private readonly actions = document.createElement("div");
+  private readonly text = styled(
+    "pre",
+    "min-w-0 rounded-item bg-sunken p-sm type-mono-xs whitespace-pre-wrap text-strong wrap-anywhere empty:hidden"
+  );
+  private readonly actions = styled("div", "flex min-w-0 flex-col gap-md");
   private readonly sign = button("Sign and send");
 
   constructor(
@@ -91,7 +94,7 @@ class VectorPageController {
   ) {}
 
   mount(): () => void {
-    const title = document.createElement("h1");
+    const title = styled("h1", "type-heading-xl text-strong");
     title.textContent = "Vector wallets";
     this.status.setAttribute("role", "status");
     this.actions.hidden = true;
@@ -473,8 +476,24 @@ interface ScopeSetupChoice {
   guardLamports: string | null;
 }
 
+/// The page builds its own elements, so they take the design system's tokens as classes: a
+/// secondary button and a filled field, as `@solana/ui` draws them.
+const BUTTON =
+  "inline-flex h-control-md w-fit items-center justify-center rounded-control bg-secondary px-control-md type-control-md-strong text-strong hover:bg-secondary-hover disabled:bg-secondary-disabled disabled:text-disabled";
+const CONTROL =
+  "h-control-md w-full min-w-0 rounded-field bg-field px-control-md type-control-md text-strong hover:bg-field-hover";
+
+function styled<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string
+): HTMLElementTagNameMap[K] {
+  const element = document.createElement(tag);
+  element.className = className;
+  return element;
+}
+
 function button(text: string, click?: () => void): HTMLButtonElement {
-  const element = document.createElement("button");
+  const element = styled("button", BUTTON);
   element.type = "button";
   element.textContent = text;
   if (click !== undefined) element.onclick = click;
@@ -482,13 +501,13 @@ function button(text: string, click?: () => void): HTMLButtonElement {
 }
 
 function input(value: string): HTMLInputElement {
-  const element = document.createElement("input");
+  const element = styled("input", CONTROL);
   element.value = value;
   return element;
 }
 
 function field(name: string, control: HTMLElement): HTMLElement {
-  const element = document.createElement("label");
+  const element = styled("label", "flex flex-col gap-xs type-label-md text-strong");
   element.append(name, control);
   return element;
 }

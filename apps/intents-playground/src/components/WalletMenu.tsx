@@ -9,9 +9,17 @@ import {
 } from "@intents/client/browser-wallet";
 import { verifySignature } from "@intents/client/owner-signature";
 import { createTestWallet, isTestWallet } from "@intents/client/test-wallet";
-import { useEffect, useRef, useState } from "react";
+import { RiArrowDownSLine, RiKey2Line } from "@remixicon/react";
+import { Address } from "@solana/ui/address";
+import { Badge } from "@solana/ui/badge";
+import { Button } from "@solana/ui/button";
+import { Popover } from "@solana/ui/popover";
+import { useEffect, useState } from "react";
 import { bunkerMode } from "@/bunker";
 import { BunkerSettings } from "@/components/BunkerSettings";
+import { Notice } from "@/components/Notice";
+import { Pending, Quiet } from "@/components/Pending";
+import { Row, Rows } from "@/components/Plan";
 import { Switch } from "@/components/Switch";
 import { errorMessage } from "@/errors";
 import { shortAddress } from "@/known";
@@ -48,39 +56,12 @@ function useWalletFunding(owner: string | null, onFailure: (failure: string) => 
   }, [owner, mintsKey, onFailure]);
 }
 
-function useWalletDropdown() {
-  const [open, setOpen] = useState(false);
-  const menu = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const closeOnOutsideClick = (event: MouseEvent) => {
-      if (event.target instanceof Node && !menu.current?.contains(event.target)) setOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-
-    document.addEventListener("mousedown", closeOnOutsideClick);
-    document.addEventListener("keydown", closeOnEscape);
-
-    return () => {
-      document.removeEventListener("mousedown", closeOnOutsideClick);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [open]);
-
-  return { menu, open, setOpen };
-}
-
 /// The header's wallet menu: each wallet that registers through the Wallet Standard, a test key, and
 /// Bunker mode. In Bunker mode the wallet signs the text of each intent, and its Vector wallet's
 /// system wallet holds the funds. Otherwise it signs transactions from its own account. The surfnet funds both with
 /// cheatcodes as soon as the wallet connects, so the wallet signs with a key that holds nothing on
 /// mainnet.
 export function WalletMenu() {
-  const { menu, open, setOpen } = useWalletDropdown();
   const [failure, setFailure] = useState<string | null>(null);
   const connected = useConnectedWallet();
   const mode = useBunkerMode();
@@ -101,60 +82,60 @@ export function WalletMenu() {
   };
 
   return (
-    <div className="wallet-menu" ref={menu}>
-      <button
-        type="button"
-        className={connected === null ? "btn btn-pri" : "wallet-chip"}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        title={
-          connected === null
-            ? undefined
-            : `${connected.wallet.name}${mode ? " bunker" : ""}, ${funded ? "funded" : "funding"} on the surfnet`
+    <Popover.Root>
+      <Popover.Trigger
+        render={
+          <Button
+            variant={connected === null ? "primary" : "secondary"}
+            endIcon={<RiArrowDownSLine aria-hidden />}
+            title={
+              connected === null
+                ? undefined
+                : `${connected.wallet.name}${mode ? " bunker" : ""}, ${funded ? "funded" : "funding"} on the surfnet`
+            }
+          />
         }
       >
         {connected === null ? (
           "Connect wallet"
         ) : (
           <>
-            <strong>me</strong>
-            <code>{spender === null ? "…" : shortAddress(spender)}</code>
+            me{" "}
+            <span className="type-mono-sm">{spender === null ? "…" : shortAddress(spender)}</span>
           </>
         )}
-        {mode && <span className="badge badge-gray">bunker</span>}
-        <span className="wallet-caret" aria-hidden="true">
-          ▾
-        </span>
-      </button>
-
-      {open && (
-        <div className="wallet-dropdown">
-          {connected === null ? (
-            <WalletChoices onConnect={connectWith} />
-          ) : (
-            <ConnectedWallet
-              connected={connected}
-              vault={mode ? (vector?.systemWallet ?? null) : null}
+        {mode && <Badge>bunker</Badge>}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner align="end">
+          <Popover.Popup className="flex w-96 max-w-[calc(100vw-2*var(--padding-lg))] flex-col gap-md">
+            {connected === null ? (
+              <WalletChoices onConnect={connectWith} />
+            ) : (
+              <ConnectedWallet
+                connected={connected}
+                vault={mode ? (vector?.systemWallet ?? null) : null}
+              />
+            )}
+            {failure !== null && <Notice tone="danger">{failure}</Notice>}
+            {bunker.error !== null && <Notice tone="danger">{errorMessage(bunker.error)}</Notice>}
+            <Switch
+              label="Bunker mode"
+              sub={
+                mode
+                  ? "The wallet signs the text that it shows. Its Vector wallet spends, and the wallet pays the fee."
+                  : "The wallet signs the transaction. The page shows the message, and the chain checks it."
+              }
+              checked={mode}
+              onChange={bunkerMode.set}
             />
-          )}
-          {failure !== null && <div className="callout callout-red error-text">{failure}</div>}
-          {bunker.error !== null && (
-            <div className="callout callout-red error-text">{errorMessage(bunker.error)}</div>
-          )}
-          <Switch
-            label="Bunker mode"
-            sub={
-              mode
-                ? "The wallet signs the text that it shows. Its Vector wallet spends, and the wallet pays the fee."
-                : "The wallet signs the transaction. The page shows the message, and the chain checks it."
-            }
-            checked={mode}
-            onChange={bunkerMode.set}
-          />
-          {mode && connected !== null && vector !== null && <BunkerSettings key={vector.address} />}
-        </div>
-      )}
-    </div>
+            {mode && connected !== null && vector !== null && (
+              <BunkerSettings key={vector.address} />
+            )}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
@@ -165,34 +146,32 @@ function WalletChoices(props: { onConnect: (load: () => Promise<StandardWallet>)
   useEffect(() => watchWallets(setWallets), []);
 
   return (
-    <div className="wallet-choices">
+    <div className="flex flex-col gap-xs">
       {wallets.map((wallet) => (
-        <button
-          type="button"
+        <Button
           key={wallet.name}
-          className="wallet-choice"
+          variant="secondary"
+          className="justify-start"
+          startIcon={<img src={wallet.icon} alt="" width={20} height={20} />}
           onClick={() => props.onConnect(async () => wallet)}
         >
-          <img src={wallet.icon} alt="" width={24} height={24} />
           {wallet.name}
-        </button>
+        </Button>
       ))}
       {wallets.length === 0 && (
-        <div className="section-sub">
+        <Quiet>
           No wallet extension registered. A wallet extension shows the text of each intent as it
           signs.
-        </div>
+        </Quiet>
       )}
-      <button
-        type="button"
-        className="wallet-choice"
+      <Button
+        variant="secondary"
+        className="justify-start"
+        startIcon={<RiKey2Line aria-hidden />}
         onClick={() => props.onConnect(createTestWallet)}
       >
-        <span className="wallet-choice-icon" aria-hidden="true">
-          ⚿
-        </span>
         Test key
-      </button>
+      </Button>
     </div>
   );
 }
@@ -203,39 +182,27 @@ function ConnectedWallet({ connected, vault }: { connected: Connected; vault: st
   return (
     <>
       {isTestWallet(connected.wallet) && (
-        <div className="callout callout-amber">
+        <Notice tone="warning">
           Test key: the page holds this key and signs with no prompt. Install a wallet extension and
           reload to see the text in a real wallet.
-        </div>
+        </Notice>
       )}
-      <div className="data-rows">
-        <div className="data-row">
-          <span className="dr-label">{connected.wallet.name}</span>
-          <span className="dr-value long-value">
-            <code>{connected.account.address}</code>
-          </span>
-        </div>
-        {vault !== null && (
-          <div className="data-row">
-            <span className="dr-label">Vector wallet</span>
-            <span className="dr-value long-value">
-              <code>{vault}</code>
-            </span>
-          </div>
-        )}
-      </div>
-      <div className="wallet-actions">
-        <button type="button" className="btn btn-sec-sm" onClick={() => connectedWallet.set(null)}>
+      <Rows label="Connected wallet">
+        <Row label={connected.wallet.name} value={<Address value={connected.account.address} />} />
+        {vault !== null && <Row label="Vector wallet" value={<Address value={vault} />} />}
+      </Rows>
+      <div className="flex flex-wrap gap-xs">
+        <Button size="sm" variant="secondary" onClick={() => connectedWallet.set(null)}>
           Disconnect
-        </button>
-        <button
-          type="button"
-          className="btn btn-sec-sm"
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
           disabled={derivation.state === "signing"}
           onClick={() => derive(connected, setDerivation)}
         >
           Derive private keys
-        </button>
+        </Button>
       </div>
       <DerivationResult derivation={derivation} />
     </>
@@ -247,19 +214,17 @@ function DerivationResult({ derivation }: { derivation: Derivation }) {
     case "idle":
       return null;
     case "signing":
-      return <div className="section-sub">Waiting for the wallet to sign…</div>;
+      return <Pending>Waiting for the wallet to sign…</Pending>;
     case "done":
       return derivation.valid ? (
-        <div className="callout">
+        <Notice tone="success">
           The wallet signed the exact derivation bytes. Its private keys derive from them.
-        </div>
+        </Notice>
       ) : (
-        <div className="callout callout-red">
-          The wallet signed other bytes, so no key derives from it.
-        </div>
+        <Notice tone="danger">The wallet signed other bytes, so no key derives from it.</Notice>
       );
     case "failed":
-      return <div className="callout callout-red error-text">{derivation.message}</div>;
+      return <Notice tone="danger">{derivation.message}</Notice>;
   }
 }
 

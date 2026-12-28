@@ -1,5 +1,10 @@
 import { parseWhole } from "@intents/client/decimal";
+import { Button } from "@solana/ui/button";
+import { Field } from "@solana/ui/field";
+import { Input } from "@solana/ui/input";
 import { useState } from "react";
+import { ChoiceSelect } from "@/components/ChoiceSelect";
+import { Quiet } from "@/components/Pending";
 import { lifetimeProblem, settingsRuns } from "@/settings-run";
 
 const PRESETS = [
@@ -10,6 +15,7 @@ const PRESETS = [
   { seconds: 86400, label: "24 hours" },
 ];
 
+const CUSTOM = "custom";
 const DEFAULT_LIFETIME_SECONDS = 3600;
 
 /// The Vector wallet's own scope: its message lifetime, and access for chewing.glass intents.
@@ -23,82 +29,66 @@ export function BunkerSettings() {
       : lifetimeProblem(typed.kind === "valid" ? Number(typed.text) : Number.NaN);
 
   return (
-    <div className="bunker-settings">
-      <LifetimeInput value={value} disabled={false} onChange={setDraft} />
-      <div className="section-sub">Changes require your text signature.</div>
-      {problem !== null && <div className="input-hint error-text">{problem}</div>}
-      <button
-        type="button"
-        className="btn btn-sec-sm"
-        disabled={problem !== null}
-        onClick={() => {
-          if (typed.kind === "valid")
-            settingsRuns.start({ kind: "lifetime", seconds: Number(typed.text) });
-          setDraft(null);
-        }}
-      >
-        Save message lifetime
-      </button>
-      <button
-        type="button"
-        className="btn btn-sec-sm"
-        onClick={() => settingsRuns.start({ kind: "allowPlayground" })}
-      >
-        Allow chewing.glass intents
-      </button>
+    <div className="flex flex-col gap-sm">
+      <LifetimeInput value={value} onChange={setDraft} />
+      <Quiet>Changes require your text signature.</Quiet>
+      {problem !== null && <p className="type-body-xs text-danger">{problem}</p>}
+      <div className="flex flex-wrap gap-xs">
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={problem !== null}
+          onClick={() => {
+            if (typed.kind === "valid")
+              settingsRuns.start({ kind: "lifetime", seconds: Number(typed.text) });
+            setDraft(null);
+          }}
+        >
+          Save message lifetime
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => settingsRuns.start({ kind: "allowPlayground" })}
+        >
+          Allow chewing.glass intents
+        </Button>
+      </div>
     </div>
   );
 }
 
-function LifetimeInput({
-  value,
-  disabled,
-  onChange,
-}: {
-  value: string;
-  disabled: boolean;
-  onChange: (value: string) => void;
-}) {
+function LifetimeInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const [custom, setCustom] = useState(false);
   const selected =
-    custom || !PRESETS.some((preset) => String(preset.seconds) === value) ? "custom" : value;
+    custom || !PRESETS.some((preset) => String(preset.seconds) === value) ? CUSTOM : value;
 
   return (
     <>
-      <label className="form-label" htmlFor="bunker-message-age">
-        Maximum message lifetime
-      </label>
-      <select
-        id="bunker-message-age"
-        className="select"
+      <ChoiceSelect
+        label="Maximum message lifetime"
+        choices={[
+          ...PRESETS.map((preset) => ({ label: preset.label, value: String(preset.seconds) })),
+          { label: "Custom", value: CUSTOM },
+        ]}
         value={selected}
-        disabled={disabled}
-        onChange={(event) => {
-          setCustom(event.target.value === "custom");
-          if (event.target.value !== "custom") onChange(event.target.value);
+        onChange={(next) => {
+          setCustom(next === CUSTOM);
+          if (next !== CUSTOM) onChange(next);
         }}
-      >
-        {PRESETS.map((preset) => (
-          <option key={preset.seconds} value={preset.seconds}>
-            {preset.label}
-          </option>
-        ))}
-        <option value="custom">Custom</option>
-      </select>
-      {selected === "custom" && (
-        <label className="form-label">
-          Seconds
-          <input
-            className="input"
+      />
+      {selected === CUSTOM && (
+        <Field.Root>
+          <Field.Label>Seconds</Field.Label>
+          <Input
             type="number"
             min="1"
             max="4294967295"
             step="1"
             value={value}
-            disabled={disabled}
             onChange={(event) => onChange(event.target.value)}
           />
-        </label>
+        </Field.Root>
       )}
     </>
   );
