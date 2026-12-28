@@ -30,7 +30,7 @@ export function AddLabel({ address, kind }: { address: string; kind: string }) {
           Your book names it <strong className="text-strong">{current.label}</strong>.
         </span>
       )}
-      <Button size="xs" variant="ghost" onClick={() => setOpen(true)}>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
         {current === null ? "Add label" : "Change label"}
       </Button>
     </div>

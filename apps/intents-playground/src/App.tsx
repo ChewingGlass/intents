@@ -1,8 +1,9 @@
-import type { ListedImplementation, ListedInterface } from "@intents/client/service";
+import type { ListedImplementation, Registry } from "@intents/client/service";
 import { useEffect, useState } from "react";
 import type { Wallet } from "@/api";
 import { InterfacePage } from "@/components/InterfacePage";
 import { LabelRunDialog } from "@/components/LabelRunDialog";
+import { LoadFailure } from "@/components/LoadFailure";
 import { Notice } from "@/components/Notice";
 import { Pending, Quiet } from "@/components/Pending";
 import { RegistrySidebar } from "@/components/RegistrySidebar";
@@ -32,76 +33,40 @@ export function App() {
 
 function RegistryApp() {
   const registry = useRegistry();
-  const wallets = useWallets();
-  const [tab, setTab] = useState<Tab>("try");
-  const [tamper, setTamper] = useState(false);
   const [output, setOutput] = useState<Output>("transaction");
-  const adapter = useAdapterMode();
-  const refreshRing = useRefreshRing();
-
   const selection = useSelection(registry.data);
-  const { listed } = selection;
+  const wallets = useWallets().data ?? [];
   const form = useIntentRequest(
-    listed,
-    wallets.data ?? [],
+    selection.listed,
+    wallets,
     selection.pinned,
     selection.showUnapproved,
     output
   );
-  const { selected } = form;
-  const malicious = adapter.data === true && adapter.variables === true;
-  const selectedImplementation =
-    registry.data?.implementations.find((implementation) => implementation.id === selected?.id) ??
-    null;
-  if (registry.data === undefined) {
-    const failure = registry.error ?? wallets.error;
-
-    return <Loading error={failure === null ? null : describe(failure)} />;
-  }
 
   return (
     <div className="flex min-h-dvh max-md:flex-col">
       <RegistrySidebar
-        registry={registry.data}
+        registry={registry}
         selectedInterface={selection.selectedInterface}
-        selectedImplementation={selected?.id ?? null}
+        selectedImplementation={form.selected?.id ?? null}
         showUnapproved={selection.showUnapproved}
         onShowUnapproved={selection.setShowUnapproved}
         onSelectInterface={(address) => selection.selectInterface(address, null)}
         onSelectImplementation={selection.selectImplementation}
       />
       <main className={MAIN}>
-        <div className="grid min-w-0 gap-(--layout-app-section-gap) xl:grid-cols-2">
-          <InterfaceView
-            listed={listed}
+        {registry.data === undefined ? (
+          <RegistryWaiting error={registry.error} />
+        ) : (
+          <Workspace
+            registry={registry.data}
+            selection={selection}
             form={form}
-            wallets={wallets.data ?? []}
-            implementation={selectedImplementation}
-            onPin={selection.setPinned}
-          />
-          <SidePanel
-            tab={tab}
-            request={form.request}
-            requestKey={JSON.stringify({ request: form.request, tamper, malicious })}
-            listed={listed}
-            implementation={selectedImplementation}
-            recipe={selected?.recipe ?? null}
-            read={form.document?.read === true}
-            organizations={registry.data.organizations}
-            wallets={wallets.data ?? []}
+            wallets={wallets}
             output={output}
             onOutput={setOutput}
-            tamper={tamper}
-            malicious={malicious}
-            onMalicious={(on) => adapter.mutate(on)}
-            ready={selected !== null && form.feePayer !== ""}
-            onTab={setTab}
-            onTamper={setTamper}
-            onSent={refreshRing}
           />
-        </div>
-        {adapter.isError && (
-          <Notice tone="danger">The Jupiter wrapper does not answer on :8791.</Notice>
         )}
       </main>
       <LabelRunDialog />
@@ -110,17 +75,96 @@ function RegistryApp() {
   );
 }
 
-interface InterfaceViewProps {
-  listed: ListedInterface | null;
+interface WorkspaceProps {
+  registry: Registry;
+  selection: ReturnType<typeof useSelection>;
+  form: ReturnType<typeof useIntentRequest>;
+  wallets: Wallet[];
+  output: Output;
+  onOutput: (output: Output) => void;
+}
+
+/// The selected interface beside its Try it console, or one column under the `xl` breakpoint.
+function Workspace({ registry, selection, form, wallets, output, onOutput }: WorkspaceProps) {
+  const [tab, setTab] = useState<Tab>("try");
+  const [tamper, setTamper] = useState(false);
+  const adapter = useAdapterMode();
+  const refreshRing = useRefreshRing();
+  const { selected } = form;
+  const malicious = adapter.data === true && adapter.variables === true;
+  const implementation =
+    registry.implementations.find((listed) => listed.id === selected?.id) ?? null;
+
+  return (
+    <>
+      <div className="grid min-w-0 gap-(--layout-app-section-gap) xl:grid-cols-2">
+        <InterfaceView
+          registry={registry}
+          selection={selection}
+          form={form}
+          wallets={wallets}
+          implementation={implementation}
+        />
+        <SidePanel
+          tab={tab}
+          request={form.request}
+          requestKey={JSON.stringify({ request: form.request, tamper, malicious })}
+          listed={selection.listed}
+          implementation={implementation}
+          recipe={selected?.recipe ?? null}
+          read={form.document?.read === true}
+          organizations={registry.organizations}
+          wallets={wallets}
+          output={output}
+          onOutput={onOutput}
+          tamper={tamper}
+          malicious={malicious}
+          onMalicious={(on) => adapter.mutate(on)}
+          ready={selected !== null && form.feePayer !== ""}
+          onTab={setTab}
+          onTamper={setTamper}
+          onSent={refreshRing}
+        />
+      </div>
+      {adapter.isError && (
+        <Notice tone="danger">The Jupiter wrapper does not answer on :8791.</Notice>
+      )}
+    </>
+  );
+}
+
+function InterfaceView(props: {
+  registry: Registry;
+  selection: ReturnType<typeof useSelection>;
   form: ReturnType<typeof useIntentRequest>;
   wallets: Wallet[];
   implementation: ListedImplementation | null;
-  onPin: (implementation: string) => void;
-}
+}) {
+  const { form } = props;
+  const { listed } = props.selection;
 
-function InterfaceView({ listed, form, wallets, implementation, onPin }: InterfaceViewProps) {
-  if (listed === null || form.document === null) {
-    return <Quiet>Select an interface.</Quiet>;
+  if (listed === null) {
+    return (
+      <Quiet>
+        {props.registry.interfaces.length === 0
+          ? "Nothing is published yet."
+          : "Select an interface."}
+      </Quiet>
+    );
+  }
+
+  if (listed.shown === null) return <Quiet>No version of {listed.id} is published.</Quiet>;
+
+  if (form.document === null) {
+    return form.documentRead.error === null ? (
+      <Pending>Reading the interface…</Pending>
+    ) : (
+      <LoadFailure
+        what={`${listed.id} did not load.`}
+        error={form.documentRead.error}
+        onRetry={form.documentRead.refetch}
+      />
+    );
   }
 
   return (
@@ -129,11 +173,11 @@ function InterfaceView({ listed, form, wallets, implementation, onPin }: Interfa
       request={form.request}
       document={form.document}
       values={form.values}
-      wallets={wallets}
+      wallets={props.wallets}
       suggestions={form.suggestions}
       feePayer={form.feePayer}
       candidates={form.candidates}
-      implementation={implementation}
+      implementation={props.implementation}
       candidatesError={form.matches.error === null ? null : describe(form.matches.error)}
       selected={form.selected}
       earlier={form.earlier}
@@ -142,31 +186,24 @@ function InterfaceView({ listed, form, wallets, implementation, onPin }: Interfa
       onRemoveLastIntent={form.removeLastIntent}
       onValue={form.setValue}
       onFeePayer={form.setFeePayer}
-      onSelect={(candidate) => onPin(candidate.id)}
+      onSelect={(candidate) => props.selection.setPinned(candidate.id)}
     />
   );
 }
 
-function Loading({ error }: { error: string | null }) {
+/// The main column while the registry loads, or the way to start the stack when it does not.
+function RegistryWaiting({ error }: { error: Error | null }) {
+  if (error === null) return <Pending>Reading the registry…</Pending>;
+
   return (
-    <main className={MAIN}>
-      <div className="mx-auto flex w-full max-w-(--container-prose) flex-col gap-md py-(--layout-app-section-y)">
-        <h1 className="type-heading-xl text-strong">Intents playground</h1>
-        {error === null ? (
-          <Pending>Reading the registry…</Pending>
-        ) : (
-          <>
-            <Notice tone="danger">
-              <p className="whitespace-pre-line">{error}</p>
-            </Notice>
-            <Quiet>
-              Start a surfnet, run <code className="type-mono-inline">node e2e/playground.mjs</code>
-              , then start the service with its wallets, as{" "}
-              <code className="type-mono-inline">apps/intents-playground/README.md</code> shows.
-            </Quiet>
-          </>
-        )}
-      </div>
-    </main>
+    <div className="flex max-w-(--container-prose) flex-col gap-md">
+      <h1 className="type-heading-xl text-strong">Intents playground</h1>
+      <Quiet>
+        The page reads the registry from the intents service. Locally, start a surfnet, run{" "}
+        <code className="type-mono-inline">node e2e/playground.mjs</code>, then start the service
+        with its wallets, as{" "}
+        <code className="type-mono-inline">apps/intents-playground/README.md</code> shows.
+      </Quiet>
+    </div>
   );
 }

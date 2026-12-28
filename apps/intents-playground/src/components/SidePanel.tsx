@@ -213,7 +213,11 @@ function ImplementationTab({
           />
         ))}
       </Rows>
-      <PublishedDocument noun="implementation" read={read} />
+      {implementation.shown === null ? (
+        <Quiet>No version of this implementation is published.</Quiet>
+      ) : (
+        <PublishedDocument noun="implementation" read={read} />
+      )}
     </>
   );
 }

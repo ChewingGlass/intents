@@ -61,6 +61,36 @@ export function registryTree(
   return needle === "" ? trees : trees.filter((tree) => tree.leafCount > 0);
 }
 
+/// What the tree shows: its groups, or why it shows none.
+export type TreeState =
+  | { kind: "tree"; trees: TreeGroup[] }
+  | { kind: "empty" }
+  | { kind: "hidden"; hidden: number }
+  | { kind: "noMatch"; query: string };
+
+/// The tree of `registry`, or the reason that it is empty. An unapproved implementation is hidden
+/// while `showUnapproved` is off, so a tree that only hidden ones would fill says how many there are.
+export function treeState(registry: Registry, query: string, showUnapproved: boolean): TreeState {
+  const visible = registry.implementations.filter(
+    (implementation) => showUnapproved || implementation.approved
+  );
+  const trees = registryTree(registry, visible, query);
+
+  if (trees.some((tree) => tree.leafCount > 0)) return { kind: "tree", trees };
+
+  const needle = query.trim().toLowerCase();
+  const hidden = registry.implementations.filter(
+    (implementation) =>
+      !showUnapproved &&
+      !implementation.approved &&
+      (needle === "" || matches(implementation, needle))
+  ).length;
+
+  if (hidden > 0) return { kind: "hidden", hidden };
+
+  return needle === "" ? { kind: "empty" } : { kind: "noMatch", query: query.trim() };
+}
+
 /// The keys of the groups that hold `listed`, from its organization down.
 export function ancestorKeys(listed: ListedInterface): string[] {
   const parts = listed.name.split(".").slice(0, -1);

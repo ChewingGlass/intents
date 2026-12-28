@@ -42,7 +42,11 @@ export function InterfaceTab({
           />
         ))}
       </Rows>
-      <PublishedDocument noun="interface" read={read} />
+      {listed.shown === null ? (
+        <Quiet>No version of this interface is published.</Quiet>
+      ) : (
+        <PublishedDocument noun="interface" read={read} />
+      )}
     </>
   );
 }

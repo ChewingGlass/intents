@@ -15,7 +15,6 @@ import {
   HOME_ORGANIZATION,
   type InterfaceLeaf,
   type PlacedLeaf,
-  registryTree,
   type TreeGroup,
 } from "@/registry-tree";
 
@@ -50,16 +49,12 @@ const indent = (depth: number) => INDENTS[Math.min(depth, INDENTS.length - 1)];
 
 /// The registry as an accordion. The home organization and the groups that hold the selected
 /// interface start open. A search opens every group that holds a match.
-export function RegistryTree(props: TreeProps) {
+export function RegistryTree(props: TreeProps & { trees: TreeGroup[] }) {
   const accordion = useAccordion(props);
-  const visible = props.registry.implementations.filter(
-    (implementation) => props.showUnapproved || implementation.approved
-  );
-  const trees = registryTree(props.registry, visible, props.query);
 
   return (
     <>
-      {trees.map((tree) => (
+      {props.trees.map((tree) => (
         <Organization key={tree.key} group={tree} accordion={accordion} {...props} />
       ))}
     </>

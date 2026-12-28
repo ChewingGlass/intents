@@ -68,7 +68,8 @@ export function useIntentRequest(
   const [edits, setEdits] = useState<Record<string, FormValues>>({});
   const [chosenFeePayer, setChosenFeePayer] = useState<string | null>(null);
   const interfaceId = listed?.id ?? null;
-  const document = useInterfaceForm(interfaceId, listed?.shown ?? null).data ?? null;
+  const documentRead = useInterfaceForm(interfaceId, listed?.shown ?? null);
+  const document = documentRead.data ?? null;
   const definition = useInterfaceVersion(interfaceId, listed?.shown ?? null).data?.document ?? null;
   const suggestions = useSuggestions(document?.suggestions ?? null);
 
@@ -120,6 +121,7 @@ export function useIntentRequest(
 
   return {
     document,
+    documentRead,
     suggestions,
     values,
     setValue,

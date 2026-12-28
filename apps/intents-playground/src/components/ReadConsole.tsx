@@ -61,6 +61,7 @@ function ReadResult({ outcome, onRetry }: { outcome: Outcome<ReadAnswer>; onRetr
     <>
       <OutcomeHead outcome={outcome} okLabel="200" />
       <Notice tone="success">{value.message}</Notice>
+      {Object.keys(value.outputs).length === 0 && <Quiet>The read returned no outputs.</Quiet>}
       <List.Root aria-label="Outputs">
         {Object.entries(value.outputs).map(([name, output]) => (
           <List.Item key={name}>

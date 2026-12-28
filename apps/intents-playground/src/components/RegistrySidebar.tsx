@@ -1,4 +1,3 @@
-import type { ListedImplementation, Registry } from "@intents/client/service";
 import {
   RiBookOpenFill,
   RiBookOpenLine,
@@ -12,22 +11,14 @@ import { Input } from "@solana/ui/input";
 import { Sidebar } from "@solana/ui/sidebar";
 import { useState } from "react";
 import { LabelsSection } from "@/components/LabelsSection";
-import { RegistryTree } from "@/components/RegistryTree";
+import { type ContentsProps, RegistryContents } from "@/components/RegistryContents";
 import { Switch } from "@/components/Switch";
 import { useBunkerMode } from "@/queries";
 
 const BrandIcon = icon(RiBookOpenLine, RiBookOpenFill);
 const VectorIcon = icon(RiSafe2Line, RiSafe2Fill);
 
-export interface SidebarProps {
-  registry: Registry;
-  selectedInterface: string | null;
-  selectedImplementation: string | null;
-  showUnapproved: boolean;
-  onShowUnapproved: (show: boolean) => void;
-  onSelectInterface: (address: string) => void;
-  onSelectImplementation: (implementation: ListedImplementation) => void;
-}
+export type SidebarProps = Omit<ContentsProps, "query" | "onClearQuery">;
 
 /// On a phone, the collapsed sidebar is a bar across the top that holds only its trigger, and the
 /// open sidebar covers the page. The bar keeps its height while the sidebar is open. The wallet's
@@ -91,7 +82,7 @@ export function RegistrySidebar(props: SidebarProps) {
           />
         </div>
 
-        <RegistryTree {...props} query={query} />
+        <RegistryContents {...props} query={query} onClearQuery={() => setQuery("")} />
 
         {bunkerMode && <LabelsSection />}
 

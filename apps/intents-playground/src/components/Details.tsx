@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 export function Details(props: { summary: ReactNode; defaultOpen?: boolean; children: ReactNode }) {
   return (
     <Collapsible.Root defaultOpen={props.defaultOpen ?? false}>
-      <Collapsible.Trigger>{props.summary}</Collapsible.Trigger>
+      <Collapsible.Trigger className="min-h-control-sm">{props.summary}</Collapsible.Trigger>
       <Collapsible.Panel>
         <div className="flex min-w-0 flex-col gap-xs pt-xs">{props.children}</div>
       </Collapsible.Panel>
