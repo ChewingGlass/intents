@@ -134,8 +134,9 @@ async function requireOwnerFunds(owner: OwnerSigner, minimum: bigint): Promise<v
   if (BigInt(await lamports(owner.address)) >= minimum) return;
 
   fail({
-    kind: "wallet",
-    reason: `${owner.wallet.name} holds too little devnet SOL to open a wallet. Send ${Number(OPENING_LAMPORTS) / 1e9} SOL to ${owner.address}, then try again.`,
+    kind: "underfunded",
+    need: `${owner.wallet.name} holds too little devnet SOL to open a wallet, which needs ${Number(OPENING_LAMPORTS) / 1e9} SOL.`,
+    address: owner.address,
   });
 }
 

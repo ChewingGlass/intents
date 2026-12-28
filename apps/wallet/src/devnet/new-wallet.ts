@@ -167,8 +167,9 @@ async function fundEntries(session: Session, added: bigint, entryRent: bigint): 
 
   if (owner.signOwnTransaction === null)
     return fail({
-      kind: "wallet",
-      reason: `The vault needs ${missing} lamports for the entries. Send them to ${wallet.vault}, then try again.`,
+      kind: "underfunded",
+      need: `The vault needs ${missing} lamports for the entries.`,
+      address: wallet.vault,
     });
 
   await sendFromWallet(owner, [transfer(owner.address, wallet.vault, missing)]);

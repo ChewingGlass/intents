@@ -71,8 +71,9 @@ export async function requireFunds(payer: Payer, minimum: bigint): Promise<void>
   if (BigInt(await lamports(payer.address)) >= minimum) return;
 
   fail({
-    kind: "wallet",
-    reason: `The payer of this wallet needs ${Number(minimum) / 1e9} devnet SOL. Send it to ${payer.address}, then try again.`,
+    kind: "underfunded",
+    need: `The payer of this wallet needs ${Number(minimum) / 1e9} devnet SOL.`,
+    address: payer.address,
   });
 }
 

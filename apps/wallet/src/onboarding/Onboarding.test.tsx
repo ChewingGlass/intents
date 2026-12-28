@@ -179,6 +179,19 @@ function describeValue(value: unknown): string {
 }
 
 describe("the create flow", () => {
+  it("copies the 24 words in order", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    renderOnboarding();
+    click("Create");
+
+    click("Copy");
+    await screen.findByRole("button", { name: "Copied" });
+
+    expect(writeText).toHaveBeenCalledWith(shownWords().join(" "));
+    vi.unstubAllGlobals();
+  });
+
   it("shows 24 words once, requires the saved box, enrolls the seed and clears the words", async () => {
     renderOnboarding();
     click("Create");

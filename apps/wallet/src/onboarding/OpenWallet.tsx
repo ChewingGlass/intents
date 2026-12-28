@@ -1,11 +1,12 @@
 import { RiErrorWarningFill } from "@remixicon/react";
+import { Address } from "@solana/ui/address";
 import { Alert } from "@solana/ui/alert";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { Steps } from "@solana/ui/steps";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { describeUnknown } from "@/devnet/errors";
+import { addressToFund, describeUnknown } from "@/devnet/errors";
 import { DEFAULT_WALLET_SCOPE } from "@/devnet/new-wallet";
 import type { NewWalletScope } from "@/devnet/scope-choice";
 import {
@@ -25,6 +26,7 @@ export function OpenWallet(props: { enrolled: OwnerKeyEnrolled; onDone: () => vo
   const opening = useMutation({
     mutationFn: () => createPostQuantumWallet(props.enrolled.key, setStep, scope),
   });
+  const fundAddress = addressToFund(opening.error);
 
   return (
     <div className="flex flex-col gap-md">
@@ -61,6 +63,7 @@ export function OpenWallet(props: { enrolled: OwnerKeyEnrolled; onDone: () => vo
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <Alert.Title>{POST_QUANTUM_STEPS[step]} failed</Alert.Title>
               <Alert.Description>{describeUnknown(opening.error)}</Alert.Description>
+              {fundAddress !== null && <Address value={fundAddress} variant="field" />}
             </div>
           </Alert.Root>
         )}

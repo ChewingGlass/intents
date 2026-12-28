@@ -22,6 +22,8 @@ export type DevnetFailure =
       refusal: BuilderRefusal | null;
     }
   | { kind: "wallet"; reason: string }
+  /** `address` holds too little SOL. `need` is a sentence that says what it needs the SOL for. */
+  | { kind: "underfunded"; need: string; address: string }
   /** An ML-DSA-44 owner whose key the wallet cannot find. */
   | { kind: "unregisteredOwnerKey"; wallet: string }
   | { kind: "staleNonce" }
@@ -120,6 +122,8 @@ export function describe(failure: DevnetFailure): string {
       return "Another text ran first or this one expired, so it cannot run. Review the new text and sign again.";
     case "bookChanged":
       return "The vault's labels changed after you signed, so this text expired. Review the new text and sign again.";
+    case "underfunded":
+      return `${failure.need} Send it to ${failure.address}, then try again.`;
     case "wallet":
     case "notOnDevnet":
       return failure.reason;
@@ -179,6 +183,7 @@ export async function sendingMessage<T>(
         throw new DevnetError(error.failure, transactionMessage);
       case "rateLimited":
       case "wallet":
+      case "underfunded":
       case "unregisteredOwnerKey":
       case "bookChanged":
       case "previewExpired":
@@ -188,6 +193,13 @@ export async function sendingMessage<T>(
         return assertNever(error.failure);
     }
   }
+}
+
+/// The address that `error` asks the person to send SOL to, or `null` when it asks for none.
+export function addressToFund(error: unknown): string | null {
+  return error instanceof DevnetError && error.failure.kind === "underfunded"
+    ? error.failure.address
+    : null;
 }
 
 /// Any failure as text.

@@ -22,7 +22,7 @@ import { useMutation } from "@tanstack/react-query";
 import type { UiWallet } from "@wallet-standard/ui";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type ExplorerLink, explorerLinks } from "@/devnet/config";
-import { DevnetError, describeUnknown, failedTransaction } from "@/devnet/errors";
+import { addressToFund, DevnetError, describeUnknown, failedTransaction } from "@/devnet/errors";
 import type { OwnerSigner } from "@/devnet/owner";
 import { SIGN_OWNER_TEXT } from "@/devnet/owner-text-wallet";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
@@ -227,6 +227,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
               funding={setup.isPending ? funding : null}
               onChooseScope={setup.isPending ? scopeAnswer : null}
               failure={setup.isError ? describeUnknown(setup.error) : null}
+              fundAddress={addressToFund(setup.error)}
               failureLinks={setup.isError ? explorerLinks(failedTransaction(setup.error)) : []}
               onRetry={retry}
               onRestore={unregisteredOwnerKey(setup.error) ? restore : null}
@@ -325,6 +326,8 @@ function SetupProgress(props: {
   /// Set while setup waits for the scope of a new account.
   onChooseScope: ((scope: NewWalletScope) => void) | null;
   failure: string | null;
+  /// The address that the failure asks the person to send SOL to.
+  fundAddress: string | null;
   failureLinks: ExplorerLink[];
   onRetry: () => void;
   onRestore: (() => void) | null;
@@ -363,6 +366,7 @@ function SetupProgress(props: {
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <Alert.Title>{SETUP_STEPS[props.step] ?? "Setup"} failed</Alert.Title>
             <Alert.Description>{props.failure}</Alert.Description>
+            {props.fundAddress !== null && <Address value={props.fundAddress} variant="field" />}
             <ExplorerLinks links={props.failureLinks} />
           </div>
           {props.onRestore === null ? (
