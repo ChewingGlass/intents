@@ -7,7 +7,7 @@ import { parseDecimal, parseWhole } from "@intents/client/decimal";
 import { slotsOf } from "#/model/actions";
 import { isAddress, short } from "#/model/addresses";
 import { type SlotStep, THEN } from "#/model/grammar";
-import type { Holding } from "#/model/holdings";
+import { type Holding, heldText } from "#/model/holdings";
 import { referencedInput, roleOf, words } from "#/model/inputs";
 import { SCOPE_LABEL_KIND } from "#/model/live";
 import { namedValues, namesText } from "#/model/named-values";
@@ -131,7 +131,7 @@ function amountProblem(step: SlotStep, typed: string, slot: SlotContext): string
 
   const wanted = baseUnits(typed, held.decimals);
   return wanted !== null && wanted > BigInt(held.units)
-    ? `more than the ${held.amount} ${held.symbol} held`
+    ? `more than the ${heldText(held)} ${held.symbol} held`
     : null;
 }
 

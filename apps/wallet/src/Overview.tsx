@@ -1,4 +1,4 @@
-import { formatAmount } from "@intents/command/model/holdings";
+import { heldText, numberBalanceText, SOL_DECIMALS } from "@intents/command/model/holdings";
 import { capitalized } from "@intents/command/model/inputs";
 import { STAKE_KIND } from "@intents/command/model/live";
 import { placeName, type StakeStatus } from "@intents/command/model/wallet";
@@ -11,7 +11,7 @@ import { List } from "@solana/ui/list";
 import { useTokenImage } from "@/devnet/token-image";
 import { Panel } from "@/Panel";
 import type { Collectible, WalletState } from "./data";
-import type { StakePosition } from "./positions";
+import type { StakePosition, ValuedPosition } from "./positions";
 import { RowActions, type RowCommands } from "./RowActions";
 import { listedHoldings, SOL_MINT, solBalance } from "./tokens";
 
@@ -22,8 +22,14 @@ const STATUS: Record<StakeStatus, { label: string; tone: "success" | "info" | "w
   inactive: { label: "Ready to withdraw", tone: "info" },
 };
 
-function format(value: number): string {
-  return formatAmount(value, 2);
+const solText = (value: number) => numberBalanceText(value, SOL_DECIMALS);
+
+/// A lent amount in the asset that it is valued in. An asset that the vault does not hold counts
+/// as SOL.
+function lentText(position: ValuedPosition, wallet: WalletState): string {
+  const decimals = wallet.holdings.find((h) => h.mint === position.asset)?.decimals ?? SOL_DECIMALS;
+
+  return `${numberBalanceText(position.value, decimals)} ${position.symbol}`;
 }
 
 /// The three balances a person checks first: what they can spend, what is staked, what is earning.
@@ -41,27 +47,29 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
     .reduce((total, s) => total + s.amount, 0);
   const stakedWords = [
     ...(stakedWith.length === 0 ? [] : [`With ${[...new Set(stakedWith)].join(", ")}`]),
-    ...(withdrawable === 0 ? [] : [`${format(withdrawable)} SOL ready to withdraw`]),
+    ...(withdrawable === 0 ? [] : [`${solText(withdrawable)} SOL ready to withdraw`]),
   ];
-  const earning = wallet.earn.map((p) => `${format(p.value)} ${p.symbol}`);
+  const earning = wallet.earn.map((p) => lentText(p, wallet));
   const lentWith = [...new Set(wallet.earn.map((p) => p.label))].join(", ");
 
   return (
     <section className="grid grid-cols-1 gap-xs md:grid-cols-3" aria-label="Balances">
       <Panel size="sm" className="min-w-0">
         <Card.Description>Available</Card.Description>
-        <Card.Value className="wrap-anywhere">{format(solBalance(wallet.holdings))} SOL</Card.Value>
+        <Card.Value className="wrap-anywhere">
+          {heldText(solBalance(wallet.holdings))} SOL
+        </Card.Value>
         <Card.Description className="wrap-anywhere">
           {listedHoldings(wallet.holdings, wallet.positionTokens)
             .filter((h) => h.mint !== SOL_MINT)
             .slice(0, 3)
-            .map((h) => `${format(h.amount)} ${h.symbol}`)
+            .map((h) => `${heldText(h)} ${h.symbol}`)
             .join(" · ")}
         </Card.Description>
       </Panel>
       <Panel size="sm" className="min-w-0">
         <Card.Description>Staked</Card.Description>
-        <Card.Value className="wrap-anywhere">{format(staked)} SOL</Card.Value>
+        <Card.Value className="wrap-anywhere">{solText(staked)} SOL</Card.Value>
         <Card.Description className="wrap-anywhere">
           {stakedWords.length === 0 ? "Nothing staked yet" : stakedWords.join(" · ")}
         </Card.Description>
@@ -102,7 +110,7 @@ export function Positions(props: { wallet: WalletState; commands?: RowCommands }
             </List.Media>
             <List.Content>
               <List.Title>
-                {format(stake.amount)} SOL {stake.status === "inactive" ? "unstaked" : "staked"}
+                {solText(stake.amount)} SOL {stake.status === "inactive" ? "unstaked" : "staked"}
               </List.Title>
               <List.Description>
                 With {placeName(stake.vote, props.wallet)} ·{" "}
@@ -136,9 +144,7 @@ export function Positions(props: { wallet: WalletState; commands?: RowCommands }
               </Avatar.Root>
             </List.Media>
             <List.Content>
-              <List.Title>
-                {format(position.value)} {position.symbol} lent
-              </List.Title>
+              <List.Title>{lentText(position, props.wallet)} lent</List.Title>
               <List.Description>
                 With {position.label} · <Address value={position.place} size="xs" />
               </List.Description>

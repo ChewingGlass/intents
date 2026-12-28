@@ -19,7 +19,7 @@ import {
   THEN,
   VIA,
 } from "#/model/grammar";
-import { formatAmount } from "#/model/holdings";
+import { heldText } from "#/model/holdings";
 import type { SlotKind } from "#/model/slot-type";
 import { amountHolding, type Choice, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, topActing } from "./context";
@@ -154,7 +154,7 @@ function headerOf(step: SlotStep, slot: SlotContext): Header {
 
   return {
     label: step.label,
-    hint: `${hint}. ${formatAmount(holding.amount)} ${holding.symbol} held`,
+    hint: `${hint}. ${heldText(holding)} ${holding.symbol} held`,
   };
 }
 

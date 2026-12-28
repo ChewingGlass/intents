@@ -1,11 +1,16 @@
-import { formatAmount, type Holding } from "@intents/command/model/holdings";
+import { balanceText, type Holding, heldText } from "@intents/command/model/holdings";
 import { Address } from "@solana/ui/address";
 import { Change } from "@solana/ui/change";
 import { List } from "@solana/ui/list";
 
 import { RowActions, type RowCommands } from "./RowActions";
 import { TokenMark } from "./TokenMark";
-import { holdingChanges, SOL_MINT } from "./tokens";
+import { type HoldingChange, holdingChanges, SOL_MINT } from "./tokens";
+
+const delta = (change: HoldingChange) => change.after - change.before;
+
+const deltaText = (change: HoldingChange) =>
+  `${delta(change) > 0n ? "+" : "−"}${balanceText(delta(change) < 0n ? -delta(change) : delta(change), change.decimals)}`;
 
 /// The vault's tokens. `before` is what it held before the last landing, so each row shows how its
 /// balance changed.
@@ -21,7 +26,7 @@ export function Holdings(props: {
   const changes = props.before == null ? [] : holdingChanges(props.before, props.holdings);
   const moved = (mint: string) => {
     const change = changes.find((entry) => entry.mint === mint);
-    return change === undefined ? null : change.after - change.before;
+    return change === undefined ? null : change;
   };
 
   return (
@@ -53,10 +58,10 @@ export function Holdings(props: {
                   </List.Description>
                 </List.Content>
                 <List.End>
-                  <List.Value>{formatAmount(holding.amount)}</List.Value>
+                  <List.Value>{heldText(holding)}</List.Value>
                   {change !== null && (
-                    <Change value={change} size="xs" icon="none">
-                      {`${change > 0 ? "+" : "−"}${formatAmount(Math.abs(change))}`}
+                    <Change value={Number(delta(change))} size="xs" icon="none">
+                      {deltaText(change)}
                     </Change>
                   )}
                 </List.End>

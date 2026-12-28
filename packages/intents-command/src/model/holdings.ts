@@ -34,3 +34,27 @@ export function unitsText(units: bigint, decimals: number): string {
 
   return fraction === "" ? `${sign}${whole}` : `${sign}${whole}.${fraction}`;
 }
+
+/// SOL counts lamports, so a SOL amount has nine decimals.
+export const SOL_DECIMALS = 9;
+
+/// A balance in base units with every digit and a comma between each three digits of the whole part.
+export function balanceText(units: bigint, decimals: number): string {
+  const [whole = "", fraction] = unitsText(units, decimals).split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+$)/g, ",");
+
+  return fraction === undefined ? grouped : `${grouped}.${fraction}`;
+}
+
+/// What a holding holds, as `balanceText` writes it.
+export function heldText(holding: Pick<Holding, "units" | "decimals">): string {
+  return balanceText(BigInt(holding.units), holding.decimals);
+}
+
+/// A balance that exists only as a number, written with every digit up to `decimals`.
+export function numberBalanceText(value: number, decimals: number): string {
+  const [whole = "", fraction = ""] = Math.abs(value).toFixed(decimals).split(".");
+  const sign = value < 0 ? "-" : "";
+
+  return balanceText(BigInt(`${sign}${whole}${fraction}`), decimals);
+}

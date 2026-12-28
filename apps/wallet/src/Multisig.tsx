@@ -1,5 +1,6 @@
 import type { CommandContext } from "@intents/command/context";
 import { NO_LOOKUPS } from "@intents/command/lookups";
+import { heldText } from "@intents/command/model/holdings";
 import { NOTHING_OFFERED } from "@intents/command/model/offered";
 import type { Placement } from "@intents/command/parse";
 import { NO_PROBES } from "@intents/command/probes";
@@ -158,9 +159,7 @@ function MultisigSummary(props: { multisig: MultisigAccount; wallet: WalletState
       <Panel size="sm">
         <Card.Description>In the vault</Card.Description>
         <Card.Value>
-          {multisig.holdings
-            .map((h) => `${h.amount.toLocaleString("en-US")} ${h.symbol}`)
-            .join(" · ") || "Empty"}
+          {multisig.holdings.map((h) => `${heldText(h)} ${h.symbol}`).join(" · ") || "Empty"}
         </Card.Value>
         <Card.Description>Spent only by proposals</Card.Description>
       </Panel>

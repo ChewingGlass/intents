@@ -11,7 +11,7 @@
 //   position read applies to (`positions.ts`).
 
 import { short } from "#/model/addresses";
-import { formatAmount } from "#/model/holdings";
+import { numberBalanceText, SOL_DECIMALS } from "#/model/holdings";
 import { type CommandWallet, type Multisig, placeName, type StakeStatus } from "#/model/wallet";
 import { BATCH_KIND, PROPOSAL_KIND, type ProposalVerb, takesVerb } from "./proposals";
 import { OWN_SCOPE_KIND } from "./slot-type";
@@ -81,7 +81,7 @@ const LIVE_SOURCES: Partial<Record<string, LiveSource>> = {
       .map((stake) => ({
         key: stake.account,
         names: [],
-        label: `${formatAmount(stake.amount)} SOL with ${placeName(stake.vote, wallet)}`,
+        label: `${numberBalanceText(stake.amount, SOL_DECIMALS)} SOL with ${placeName(stake.vote, wallet)}`,
         detail: stake.status === "inactive" ? "ready to withdraw" : stake.status,
         value: stake.account,
       })),

@@ -1,7 +1,7 @@
 // The tokens that the page shows. The registry's `token.metadata` read names a token, and the chosen
 // organizations' lists suggest a symbol (`devnet/token-names.ts`). Only native SOL is named here.
 
-import type { Holding, TokenInfo } from "@intents/command/model/holdings";
+import { type Holding, SOL_DECIMALS, type TokenInfo } from "@intents/command/model/holdings";
 
 export const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 // biome-ignore lint/security/noSecrets: a public program id.
@@ -17,12 +17,14 @@ export const SOL: TokenInfo = {
   mint: SOL_MINT,
   symbol: "SOL",
   name: "Solana",
-  decimals: 9,
+  decimals: SOL_DECIMALS,
   image: "/tokens/sol.svg",
 };
 
-export function solBalance(holdings: Holding[]): number {
-  return holdings.find((holding) => holding.mint === SOL_MINT)?.amount ?? 0;
+export function solBalance(holdings: readonly Holding[]): Pick<Holding, "units" | "decimals"> {
+  return (
+    holdings.find((holding) => holding.mint === SOL_MINT) ?? { units: "0", decimals: SOL_DECIMALS }
+  );
 }
 
 /// The holdings that the holdings list shows: each one but the share tokens that show as positions.
@@ -37,8 +39,10 @@ export function listedHoldings(
 export interface HoldingChange {
   mint: string;
   symbol: string;
-  before: number;
-  after: number;
+  decimals: number;
+  /** Base units. */
+  before: bigint;
+  after: bigint;
 }
 
 /// The holdings whose balance differs between `before` and `after`, in the order that `after` lists
@@ -55,6 +59,14 @@ export function holdingChanges(
     const token = now ?? was;
     if (token === undefined || (was?.units ?? "0") === (now?.units ?? "0")) return [];
 
-    return [{ mint, symbol: token.symbol, before: was?.amount ?? 0, after: now?.amount ?? 0 }];
+    return [
+      {
+        mint,
+        symbol: token.symbol,
+        decimals: token.decimals,
+        before: BigInt(was?.units ?? "0"),
+        after: BigInt(now?.units ?? "0"),
+      },
+    ];
   });
 }

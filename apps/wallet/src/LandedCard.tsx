@@ -4,7 +4,7 @@
 
 import { type CommandContext, topActing } from "@intents/command/context";
 import { short } from "@intents/command/model/addresses";
-import { formatAmount } from "@intents/command/model/holdings";
+import { balanceText } from "@intents/command/model/holdings";
 import { RiCheckLine } from "@remixicon/react";
 import { Avatar } from "@solana/ui/avatar";
 import { Card } from "@solana/ui/card";
@@ -64,8 +64,8 @@ export function LandedCard(props: {
             {changes.map((change) => (
               <span key={change.mint}>
                 {nameText(shownName(change.mint, context.wallet, landed.before))}{" "}
-                <span className="text-subtle">{formatAmount(change.before)} →</span>{" "}
-                {formatAmount(change.after)}
+                <span className="text-subtle">{balanceText(change.before, change.decimals)} →</span>{" "}
+                {balanceText(change.after, change.decimals)}
               </span>
             ))}
           </div>

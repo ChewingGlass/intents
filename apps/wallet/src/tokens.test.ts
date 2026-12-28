@@ -19,8 +19,8 @@ describe("tokens", () => {
       holding("c", "USDC", 0.02, "20000"),
     ];
     expect(holdingChanges(before, after)).toEqual([
-      { mint: "a", symbol: "SOL", before: 2.5744, after: 2.5734 },
-      { mint: "c", symbol: "USDC", before: 0, after: 0.02 },
+      { mint: "a", symbol: "SOL", decimals: 9, before: 2574400000n, after: 2573400000n },
+      { mint: "c", symbol: "USDC", decimals: 9, before: 0n, after: 20000n },
     ]);
     expect(holdingChanges(before, before)).toEqual([]);
   });

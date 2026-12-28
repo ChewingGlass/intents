@@ -10,7 +10,7 @@ import type { LabelEntry } from "@intents/client/service";
 import { type Action, implementationName } from "#/model/actions";
 import { isAddress, short } from "#/model/addresses";
 import type { SlotStep } from "#/model/grammar";
-import { formatAmount, type Holding, unitsText } from "#/model/holdings";
+import { type Holding, heldText, unitsText } from "#/model/holdings";
 import { referencedInput, words } from "#/model/inputs";
 import { liveEntries, SCOPE_LABEL_KIND } from "#/model/live";
 import { namedValues } from "#/model/named-values";
@@ -72,7 +72,7 @@ function holdingChoice(holding: Holding): Choice {
     key: holding.symbol,
     names: [holding.mint],
     label: holding.symbol,
-    detail: `${formatAmount(holding.amount)} held`,
+    detail: `${heldText(holding)} held`,
     value: holding.mint,
   };
 }
@@ -265,7 +265,7 @@ function heldChoices(step: SlotStep, slot: SlotContext): Choice[] {
   const half = unitsText(BigInt(holding.units) / 2n, holding.decimals);
   const all = { key: "all", names: [], label: "all", value: holding.units };
   return [
-    { ...all, detail: `${formatAmount(holding.amount)} ${holding.symbol} held` },
+    { ...all, detail: `${heldText(holding)} ${holding.symbol} held` },
     { key: half, names: ["half"], label: "half", detail: `${half} ${holding.symbol}`, value: half },
   ];
 }
