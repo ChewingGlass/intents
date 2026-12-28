@@ -1,0 +1,15 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/test.fixedMintPay",
+  "version": "1.0.0",
+  "inputs": [
+    { "name": "from", "type": "address", "signer": true },
+    { "name": "to", "type": "address" },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "11111111111111111111111111111111" } } },
+    { "name": "mint", "type": "mint" }
+  ],
+  "outputs": [],
+  "display": "Pay {inputs.amount} SOL to {inputs.to} with a fee in {inputs.mint}",
+  "postConditions": [{ "noOtherOutflows": { "from": "{inputs.from}" } }]
+}

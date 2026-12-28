@@ -53,9 +53,14 @@ pub fn widen(build: &mut Build<'_>, authority: &Address, change: &ScopeWideningV
     StoredScope::read(build, &change.scope)?;
     let entries = compile(build, &change.entries)?;
 
+    widen_compiled(build, authority, &change.scope, entries)
+}
+
+/// Widens `scope` by entries that `compile` built.
+pub fn widen_compiled(build: &mut Build<'_>, authority: &Address, scope: &Address, entries: CompiledEntries) -> Built {
     let update = ScopeUpdate::Widen(entries.args);
 
-    push_update(build, authority, &change.scope, &entries.version_accounts, update)
+    push_update(build, authority, scope, &entries.version_accounts, update)
 }
 
 pub fn narrow(build: &mut Build<'_>, authority: &Address, change: &ScopeNarrowingV1) -> Built {
@@ -63,7 +68,7 @@ pub fn narrow(build: &mut Build<'_>, authority: &Address, change: &ScopeNarrowin
     let removed: Vec<Vec<[u8; 32]>> =
         change.remove.iter().map(|rule| stored.hashes_of(rule)).collect::<core::result::Result<_, _>>()?;
     let replacements = compile(build, &change.replace)?;
-    let CompiledEntries { args, version_accounts } = replacements;
+    let CompiledEntries { args, version_accounts, .. } = replacements;
     let replace: Vec<ScopeReplacement> = args
         .into_iter()
         .map(|new_entry| {
@@ -187,10 +192,10 @@ fn push_update(
     push_instruction(build, &with_readonly(&accounts, remaining), &crate::instruction::UpdateScope { update })
 }
 
-struct StoredScope(ScopeAccount);
+pub(crate) struct StoredScope(ScopeAccount);
 
 impl StoredScope {
-    fn read(build: &mut Build<'_>, scope: &Address) -> core::result::Result<Self, Stop> {
+    pub(crate) fn read(build: &mut Build<'_>, scope: &Address) -> core::result::Result<Self, Stop> {
         let views = build.require_accounts(&[*scope])?;
         let view = views.first().ok_or(Refusal::NoScope)?;
 

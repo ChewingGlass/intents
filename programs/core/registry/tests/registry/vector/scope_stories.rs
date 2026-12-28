@@ -146,3 +146,38 @@ fn a_story_waits_for_the_loosening_delay_and_the_lock_refuses_it() {
     let locked = changes.run_named("scope.story.allowPublisher", &inputs).unwrap_err();
     assert!(locked.is(registry::RegistryError::ScopeLocked), "{locked}");
 }
+
+/// An interface whose amount is in SOL reads the limit in SOL's decimals, so a story that prints the
+/// amount in USDC's decimals is refused.
+#[test]
+fn a_story_amount_in_another_mint_than_the_limit_is_refused() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("limitSend"));
+    let usdc = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+    crate::token::set_mint(&mut changes.setup.svm, &usdc, 6).unwrap();
+    let mut catalog = crate::intents::catalog(&changes.setup.published.organization);
+    let compiled = catalog.compile_interface(include_str!("fixed-mint-pay-interface.json")).unwrap();
+    let (name, bytes) = (compiled.id.name.clone(), compiled.bytes.clone());
+    changes.setup.published.organization.publish_head(&mut changes.setup.svm, &name, &bytes).unwrap();
+
+    let inputs = format!(
+        r#"{{"authority":"{vault}","scope":"{scope}","action":"solana.org/test.fixedMintPay@^1","amount":"1500000","mint":"{usdc}"}}"#
+    );
+    let refused = changes.run_named("scope.story.limitSend", &inputs).unwrap_err();
+
+    assert!(refused.to_string().contains("amountUnit"), "{refused}");
+}
+
+/// A token amount prints at the token's decimals, and the limit reads it at the same decimals.
+#[test]
+fn limit_send_of_a_token_prints_the_amount_at_the_tokens_decimals() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("limitSend"));
+    let usdc = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+    crate::token::set_mint(&mut changes.setup.svm, &usdc, 6).unwrap();
+    let inputs = format!(
+        r#"{{"authority":"{vault}","scope":"{scope}","action":"solana.org/token.transfer@^1","amount":"2500000","mint":"{usdc}"}}"#
+    );
+    let text = changes.run_named("scope.story.limitSend", &inputs).unwrap();
+
+    assert!(text.contains(&format!("where amount <= 2.5 and mint == {usdc}")), "{text}");
+    assert!(changes.stored(&scope).unwrap().limit_values.contains(&amount(2_500_000)));
+}

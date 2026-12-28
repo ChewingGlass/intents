@@ -4,7 +4,7 @@
 //! the scope as `WidenScope` does. So the registry checks the lock, the delay and the limits alike.
 
 use alloc::string::{String, ToString};
-use alloc::vec;
+use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_builder::token::Mint;
@@ -13,20 +13,41 @@ use intents_render::{base58, with_decimals};
 use intents_spec::values::mint::{mint_decimals, NATIVE_MINT};
 
 use crate::builder::refusal::{Refusal, Stop};
-use crate::builder::update_scope::widen;
-use crate::{EntryValueV1, ScopeEntryAdditionV1, ScopeWideningV1};
+use crate::builder::scope_entries::compile;
+use crate::builder::update_scope::{widen_compiled, StoredScope};
+use crate::{EntryValueV1, ScopeEntryAdditionV1};
 
 type Built = core::result::Result<(), Stop>;
 
-/// The output is the entry as the scope stores it, so the message can print it.
+/// The output is the entry as the scope stores it, so the message can print it. An `Amount` value
+/// prints at its mint's decimals, and the entry's limit reads it at the decimals of the mint that
+/// the interface names for it, so the two must be the same mint. The first round fetches the scope
+/// with the mints of the values, so a story takes no more rounds than a widen.
 pub fn add_entry(build: &mut Build<'_>, authority: &Address, change: &ScopeEntryAdditionV1<'_>) -> Built {
-    let entry = entry_text(build, change)?;
-    let widening = ScopeWideningV1 { scope: change.scope, entries: vec![entry.clone()] };
-    widen(build, authority, &widening)?;
+    let amount_mints: Vec<Address> =
+        [&change.first, &change.second, &change.third].into_iter().filter_map(amount_mint).collect();
+    let spl_mints = amount_mints.iter().filter(|mint| mint.to_bytes() != NATIVE_MINT.0).copied();
+    let first_round: Vec<Address> = core::iter::once(change.scope).chain(spl_mints).collect();
+    build.require_accounts(&first_round)?;
 
+    let entry = entry_text(build, change)?;
+    StoredScope::read(build, &change.scope)?;
+    let compiled = compile(build, core::slice::from_ref(&entry))?;
+    if !amount_mints.iter().all(|mint| compiled.amount_units.contains(mint)) {
+        return Err(Refusal::AmountUnit.into());
+    }
+
+    widen_compiled(build, authority, &change.scope, compiled)?;
     build.output_bytes(entry.as_bytes())?;
 
     Ok(())
+}
+
+fn amount_mint(value: &EntryValueV1<'_>) -> Option<Address> {
+    match value {
+        EntryValueV1::Amount { mint, .. } => Some(*mint),
+        EntryValueV1::Nothing | EntryValueV1::Text { .. } | EntryValueV1::Address { .. } => None,
+    }
 }
 
 fn entry_text(build: &mut Build<'_>, change: &ScopeEntryAdditionV1<'_>) -> core::result::Result<String, Stop> {

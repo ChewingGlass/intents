@@ -37,6 +37,8 @@ use crate::{ScopeEntryArgs, ScopeLimitArgs};
 pub struct CompiledEntries {
     pub args: Vec<ScopeEntryArgs>,
     pub version_accounts: Vec<Address>,
+    /// The mint of each amount limit, SOL included, in the decimals of which the limit is read.
+    pub amount_units: Vec<Address>,
 }
 
 struct EntryText<'t> {
@@ -103,7 +105,10 @@ pub fn compile(build: &mut Build<'_>, texts: &[String]) -> core::result::Result<
 
     let decimals = MintDecimals { mints: &mints, views: mint_views };
 
-    finish(&entries, &limited, &typed, &addresses, &decimals)
+    let mut compiled = finish(&entries, &limited, &typed, &addresses, &decimals)?;
+    compiled.amount_units = amount_units(&entries, &limited, &typed)?;
+
+    Ok(compiled)
 }
 
 fn parse_entry(text: &str) -> core::result::Result<EntryText<'_>, Refusal> {
@@ -299,6 +304,24 @@ fn mint_of(entry: &EntryText<'_>, unit: LimitUnit<'_>) -> core::result::Result<O
     }
 }
 
+/// The mint of each amount limit, SOL included.
+fn amount_units(
+    entries: &[EntryText<'_>],
+    limited: &[LimitedEntry<'_>],
+    typed: &[Vec<TypedLimit<'_>>],
+) -> core::result::Result<Vec<Address>, Refusal> {
+    limited
+        .iter()
+        .zip(typed)
+        .map(|(limited, typed)| {
+            let entry = entries.get(limited.entry).ok_or(Refusal::BadScopeLimit)?;
+            typed.iter().map(|limit| mint_of(entry, limit.unit)).collect::<core::result::Result<Vec<_>, _>>()
+        })
+        .map(|mints| mints.map(|mints| mints.into_iter().flatten().collect::<Vec<_>>()))
+        .collect::<core::result::Result<Vec<_>, _>>()
+        .map(|mints| mints.concat())
+}
+
 /// The SPL mints whose decimals an amount limit prints, once each.
 fn amount_mints(
     entries: &[EntryText<'_>],
@@ -345,7 +368,7 @@ fn finish(
     versions: &[Address],
     decimals: &MintDecimals<'_>,
 ) -> core::result::Result<CompiledEntries, Stop> {
-    let mut compiled = CompiledEntries { args: Vec::new(), version_accounts: Vec::new() };
+    let mut compiled = CompiledEntries { args: Vec::new(), version_accounts: Vec::new(), amount_units: Vec::new() };
     let mut limited = limited.iter().zip(typed).zip(versions).peekable();
 
     for (at, entry) in entries.iter().enumerate() {
