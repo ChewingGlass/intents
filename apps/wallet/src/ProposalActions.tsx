@@ -104,6 +104,11 @@ export function useProposalButtons(
 
 type Start = (placement: Placement) => void;
 
+/// The votes that move a proposal forward. A row leads with one of them.
+const PRIMARY_VOTES: ReadonlySet<Vote> = new Set(["approve", "execute"]);
+
+const isPrimary = (button: VoteButton) => PRIMARY_VOTES.has(button.vote);
+
 /// The buttons of a wide screen, under the row's text, so the status beside it never moves.
 export function VoteButtonRow(props: { buttons: VoteButton[]; onStart: Start }) {
   if (props.buttons.length === 0) return null;
@@ -114,7 +119,7 @@ export function VoteButtonRow(props: { buttons: VoteButton[]; onStart: Start }) 
         <Button
           key={button.offered.action.id}
           size="xs"
-          variant={button.vote === "approve" ? "primary" : "secondary"}
+          variant={isPrimary(button) ? "primary" : "secondary"}
           onClick={() => props.onStart(button.offered.placement)}
         >
           {button.label}
@@ -124,10 +129,31 @@ export function VoteButtonRow(props: { buttons: VoteButton[]; onStart: Start }) 
   );
 }
 
-/// The same actions in the row's ⋯ menu on a narrow screen.
-export function VoteMenu(props: { buttons: VoteButton[]; onStart: Start }) {
+/// The same actions on a narrow screen: the vote that moves the proposal forward as a button, and
+/// the others in the row's menu.
+export function NarrowVotes(props: { buttons: VoteButton[]; onStart: Start }) {
+  const primary = props.buttons.find(isPrimary);
+  const others = props.buttons.filter((button) => button !== primary);
   if (props.buttons.length === 0) return null;
 
+  return (
+    <div className="flex items-center gap-2xs md:hidden">
+      {primary !== undefined && (
+        <Button
+          size="sm"
+          variant="primary"
+          className={TOUCH_BUTTON}
+          onClick={() => props.onStart(primary.offered.placement)}
+        >
+          {primary.label}
+        </Button>
+      )}
+      {others.length > 0 && <VoteMenu buttons={others} onStart={props.onStart} />}
+    </div>
+  );
+}
+
+function VoteMenu(props: { buttons: VoteButton[]; onStart: Start }) {
   return (
     <Menu.Root>
       <Menu.Trigger
@@ -135,8 +161,8 @@ export function VoteMenu(props: { buttons: VoteButton[]; onStart: Start }) {
           <Button
             size="xs"
             variant="ghost"
-            aria-label="Actions"
-            className={`md:hidden ${TOUCH_BUTTON}`}
+            aria-label="More actions"
+            className={TOUCH_BUTTON}
             icon={<RiMore2Line />}
           />
         }

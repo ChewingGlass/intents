@@ -32,7 +32,7 @@ import { TOUCH_BUTTON } from "@/touch";
 import type { BatchProgress, Landed, MultisigAccount, Proposal, WalletState } from "./data";
 import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
-import { useProposalButtons, VoteButtonRow, VoteMenu } from "./ProposalActions";
+import { NarrowVotes, useProposalButtons, VoteButtonRow } from "./ProposalActions";
 import { RowActions, type RowCommands } from "./RowActions";
 import { hashOf, Page, waitingOnYou } from "./Shell";
 
@@ -222,7 +222,7 @@ function ProposalRow(props: ProposalProps & { proposal: Proposal }) {
       </Timeline.Content>
       <div className="flex shrink-0 flex-col items-end gap-2xs">
         <ProposalStatus proposal={proposal} threshold={multisig.threshold} />
-        <VoteMenu buttons={buttons} onStart={props.onStart} />
+        <NarrowVotes buttons={buttons} onStart={props.onStart} />
       </div>
     </Timeline.Item>
   );
