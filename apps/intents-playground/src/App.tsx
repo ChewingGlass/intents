@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import type { Wallet } from "@/api";
 import { InterfacePage } from "@/components/InterfacePage";
 import { LabelRunDialog } from "@/components/LabelRunDialog";
-import { RegistryTree } from "@/components/RegistryTree";
+import { Notice } from "@/components/Notice";
+import { Pending, Quiet } from "@/components/Pending";
+import { RegistrySidebar } from "@/components/RegistrySidebar";
 import { SettingsRunDialog } from "@/components/SettingsRunDialog";
 import { SidePanel, type Tab } from "@/components/SidePanel";
 import { VectorWallets } from "@/components/VectorWallets";
@@ -11,6 +13,10 @@ import { describe } from "@/errors";
 import type { Output } from "@/intent";
 import { useAdapterMode, useRefreshRing, useRegistry, useWallets } from "@/queries";
 import { useIntentRequest, useSelection } from "@/workspace";
+
+/// The page's content beside the sidebar, with the wallet's margins.
+const MAIN =
+  "flex min-w-0 flex-1 flex-col gap-xl pt-[calc(2*var(--padding-xs))] pb-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] max-md:pt-xs max-md:ps-[max(16px,env(safe-area-inset-left,0px))] max-md:pe-[max(16px,env(safe-area-inset-right,0px))]";
 
 export function App() {
   const [vector, setVector] = useState(location.hash === "#vectors");
@@ -54,8 +60,8 @@ function RegistryApp() {
   }
 
   return (
-    <div className="app">
-      <RegistryTree
+    <div className="flex min-h-dvh max-md:flex-col">
+      <RegistrySidebar
         registry={registry.data}
         selectedInterface={selection.selectedInterface}
         selectedImplementation={selected?.id ?? null}
@@ -64,8 +70,8 @@ function RegistryApp() {
         onSelectInterface={(address) => selection.selectInterface(address, null)}
         onSelectImplementation={selection.selectImplementation}
       />
-      <div className="content-wrap">
-        <div className="content-card workspace">
+      <main className={MAIN}>
+        <div className="grid min-w-0 gap-(--layout-app-section-gap) xl:grid-cols-2">
           <InterfaceView
             listed={listed}
             form={form}
@@ -93,11 +99,11 @@ function RegistryApp() {
             onTamper={setTamper}
             onSent={refreshRing}
           />
-          {adapter.isError && (
-            <div className="callout callout-red">The Jupiter wrapper does not answer on :8791.</div>
-          )}
         </div>
-      </div>
+        {adapter.isError && (
+          <Notice tone="danger">The Jupiter wrapper does not answer on :8791.</Notice>
+        )}
+      </main>
       <LabelRunDialog />
       <SettingsRunDialog />
     </div>
@@ -114,7 +120,7 @@ interface InterfaceViewProps {
 
 function InterfaceView({ listed, form, wallets, implementation, onPin }: InterfaceViewProps) {
   if (listed === null || form.document === null) {
-    return <div className="pc">Select an interface.</div>;
+    return <Quiet>Select an interface.</Quiet>;
   }
 
   return (
@@ -143,21 +149,24 @@ function InterfaceView({ listed, form, wallets, implementation, onPin }: Interfa
 
 function Loading({ error }: { error: string | null }) {
   return (
-    <div className="app loading">
-      <div className="card loading-card">
-        <div className="section-title">Intents playground</div>
+    <main className={MAIN}>
+      <div className="mx-auto flex w-full max-w-(--container-prose) flex-col gap-md py-(--layout-app-section-y)">
+        <h1 className="type-heading-xl text-strong">Intents playground</h1>
         {error === null ? (
-          <div className="section-sub">Reading the registry…</div>
+          <Pending>Reading the registry…</Pending>
         ) : (
           <>
-            <div className="callout callout-red error-text">{error}</div>
-            <div className="section-sub">
-              Start a surfnet, run <code>node e2e/playground.mjs</code>, then start the service with
-              its wallets, as <code>apps/intents-playground/README.md</code> shows.
-            </div>
+            <Notice tone="danger">
+              <p className="whitespace-pre-line">{error}</p>
+            </Notice>
+            <Quiet>
+              Start a surfnet, run <code className="type-mono-inline">node e2e/playground.mjs</code>
+              , then start the service with its wallets, as{" "}
+              <code className="type-mono-inline">apps/intents-playground/README.md</code> shows.
+            </Quiet>
           </>
         )}
       </div>
-    </div>
+    </main>
   );
 }

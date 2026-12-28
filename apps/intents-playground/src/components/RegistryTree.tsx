@@ -4,10 +4,12 @@ import {
   type ListedIndex,
   type Registry,
 } from "@intents/client/service";
+import { Badge } from "@solana/ui/badge";
+import { Sidebar } from "@solana/ui/sidebar";
 import { useState } from "react";
-import { LabelsSection } from "@/components/LabelsSection";
-import { describe } from "@/errors";
-import { useBunkerMode, useCircuitVersion } from "@/queries";
+import { LoadFailure } from "@/components/LoadFailure";
+import { Pending } from "@/components/Pending";
+import { useCircuitVersion } from "@/queries";
 import {
   ancestorKeys,
   HOME_ORGANIZATION,
@@ -17,12 +19,12 @@ import {
   type TreeGroup,
 } from "@/registry-tree";
 
-interface Props {
+export interface TreeProps {
   registry: Registry;
+  query: string;
   selectedInterface: string | null;
   selectedImplementation: string | null;
   showUnapproved: boolean;
-  onShowUnapproved: (show: boolean) => void;
   onSelectInterface: (address: string) => void;
   onSelectImplementation: (implementation: ListedImplementation) => void;
 }
@@ -34,23 +36,51 @@ interface Accordion {
   toggle: (key: string) => void;
 }
 
+/// A row's indent by its depth under its organization. The names are whole, so Tailwind finds them.
+const INDENTS = [
+  "[--sidebar-indent:0px]",
+  "[--sidebar-indent:0px]",
+  "[--sidebar-indent:var(--gap-md)]",
+  "[--sidebar-indent:calc(2*var(--gap-md))]",
+  "[--sidebar-indent:calc(3*var(--gap-md))]",
+  "[--sidebar-indent:calc(4*var(--gap-md))]",
+];
+
+const indent = (depth: number) => INDENTS[Math.min(depth, INDENTS.length - 1)];
+
 /// The registry as an accordion. The home organization and the groups that hold the selected
 /// interface start open. A search opens every group that holds a match.
-export function RegistryTree(props: Props) {
-  const { registry, showUnapproved } = props;
-  const [query, setQuery] = useState("");
+export function RegistryTree(props: TreeProps) {
+  const accordion = useAccordion(props);
+  const visible = props.registry.implementations.filter(
+    (implementation) => props.showUnapproved || implementation.approved
+  );
+  const trees = registryTree(props.registry, visible, props.query);
+
+  return (
+    <>
+      {trees.map((tree) => (
+        <Organization key={tree.key} group={tree} accordion={accordion} {...props} />
+      ))}
+    </>
+  );
+}
+
+function useAccordion(props: TreeProps): Accordion {
   const [browseToggles, setBrowseToggles] = useState<Record<string, boolean>>({});
   const [searchToggles, setSearchToggles] = useState<Record<string, boolean>>({});
-  const bunkerMode = useBunkerMode();
-
-  const visible = registry.implementations.filter(
-    (implementation) => showUnapproved || implementation.approved
+  const [searched, setSearched] = useState(props.query);
+  const selected = props.registry.interfaces.find(
+    (listed) => listed.address === props.selectedInterface
   );
-  const trees = registryTree(registry, visible, query);
-  const selected = registry.interfaces.find((listed) => listed.address === props.selectedInterface);
   const selectedAncestors = new Set(selected === undefined ? [] : ancestorKeys(selected));
+  const searching = props.query.trim() !== "";
 
-  const searching = query.trim() !== "";
+  if (searched !== props.query) {
+    setSearched(props.query);
+    setSearchToggles({});
+  }
+
   const isOpen = (key: string) =>
     searching
       ? (searchToggles[key] ?? true)
@@ -59,104 +89,68 @@ export function RegistryTree(props: Props) {
     searching
       ? setSearchToggles({ ...searchToggles, [key]: !isOpen(key) })
       : setBrowseToggles({ ...browseToggles, [key]: !isOpen(key) });
-  const accordion: Accordion = { searching, isOpen, toggle };
 
-  return (
-    <aside className="sidebar">
-      <div className="sb-top tree">
-        <div className="sb-header">
-          <div className="org-btn">
-            <img className="org-logo" src="/logo.svg" alt="" width={28} height={28} />
-            <span className="org-name">Intents registry</span>
-          </div>
-        </div>
-
-        <label className="tree-search">
-          <SearchIcon />
-          <input
-            className="input"
-            type="search"
-            placeholder="Search interfaces"
-            aria-label="Search interfaces and implementations"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setSearchToggles({});
-            }}
-          />
-        </label>
-
-        <nav className="tree-groups">
-          {trees.map((tree) => (
-            <GroupItem key={tree.key} group={tree} depth={0} accordion={accordion} {...props} />
-          ))}
-          {trees.length === 0 && (
-            <div className="tree-empty">Nothing matches “{query.trim()}”.</div>
-          )}
-        </nav>
-
-        {bunkerMode && <LabelsSection />}
-      </div>
-
-      <div className="sb-bottom">
-        <label className="tree-switch">
-          <span className="toggle">
-            <input
-              type="checkbox"
-              checked={showUnapproved}
-              onChange={(event) => props.onShowUnapproved(event.target.checked)}
-            />
-            <span className="toggle-track" />
-            <span className="toggle-thumb" />
-          </span>
-          Show unapproved implementations
-        </label>
-        <a className="page-link" href="#vectors">
-          Vector wallets
-        </a>
-      </div>
-    </aside>
-  );
+  return { searching, isOpen, toggle };
 }
 
-interface TreeProps extends Props {
+interface NodeProps extends TreeProps {
   accordion: Accordion;
 }
 
-/// An organization at depth 0, or a group of names that share a prefix.
-function GroupItem(props: TreeProps & { group: TreeGroup; depth: number }) {
-  const { group, depth, accordion } = props;
-  const open = accordion.isOpen(group.key);
+function Organization(props: NodeProps & { group: TreeGroup }) {
+  const { group, accordion } = props;
 
   return (
-    <div className={depth === 0 ? "tree-section" : undefined}>
-      <button
-        type="button"
-        className={`tree-group ${depth === 0 ? "tree-org" : ""} ${open ? "open" : ""}`}
-        aria-expanded={open}
-        title={group.key}
-        onClick={() => accordion.toggle(group.key)}
-      >
-        <ChevronIcon />
-        <span className="tree-name">{group.label}</span>
-        <span className="tree-count">{group.leafCount}</span>
-      </button>
-
-      {open && (
-        <div className="tree-children">
-          {group.groups.map((child) => (
-            <GroupItem key={child.key} {...props} group={child} depth={depth + 1} />
-          ))}
-          {group.leaves.map((placed) => (
-            <LeafItem key={placed.key} {...props} placed={placed} />
-          ))}
-        </div>
-      )}
-    </div>
+    <Sidebar.Section
+      open={accordion.isOpen(group.key)}
+      onOpenChange={() => accordion.toggle(group.key)}
+    >
+      <Sidebar.GroupLabel title={group.key}>
+        <Sidebar.SectionTrigger>
+          {group.label} <span className="text-muted">{group.leafCount}</span>
+        </Sidebar.SectionTrigger>
+      </Sidebar.GroupLabel>
+      <Sidebar.SectionPanel>
+        <Children {...props} depth={1} />
+      </Sidebar.SectionPanel>
+    </Sidebar.Section>
   );
 }
 
-function LeafItem(props: TreeProps & { placed: PlacedLeaf }) {
+function Children(props: NodeProps & { group: TreeGroup; depth: number }) {
+  return (
+    <>
+      {props.group.groups.map((child) => (
+        <GroupItem key={child.key} {...props} group={child} />
+      ))}
+      {props.group.leaves.map((placed) => (
+        <LeafItem key={placed.key} {...props} placed={placed} />
+      ))}
+    </>
+  );
+}
+
+/// A group of names that share a prefix.
+function GroupItem(props: NodeProps & { group: TreeGroup; depth: number }) {
+  const { group, depth, accordion } = props;
+
+  return (
+    <Sidebar.Section
+      open={accordion.isOpen(group.key)}
+      onOpenChange={() => accordion.toggle(group.key)}
+    >
+      <Sidebar.Item render={<Sidebar.SectionTrigger />} className={indent(depth)} title={group.key}>
+        {group.label}
+        <span className="type-body-xs text-muted">{group.leafCount}</span>
+      </Sidebar.Item>
+      <Sidebar.SectionPanel>
+        <Children {...props} depth={depth + 1} />
+      </Sidebar.SectionPanel>
+    </Sidebar.Section>
+  );
+}
+
+function LeafItem(props: NodeProps & { placed: PlacedLeaf; depth: number }) {
   const { leaf, path } = props.placed;
   const label = path.at(-1) ?? "";
 
@@ -166,12 +160,12 @@ function LeafItem(props: TreeProps & { placed: PlacedLeaf }) {
     case "implementation":
       return <ImplementationItem {...props} implementation={leaf.implementation} />;
     case "circuit":
-      return <CircuitItem circuit={leaf.circuit} label={label} />;
+      return <CircuitItem circuit={leaf.circuit} label={label} depth={props.depth} />;
   }
 }
 
 /// An interface. The selected one lists its implementations, and a search lists the ones it matches.
-function InterfaceItem(props: TreeProps & { leaf: InterfaceLeaf; label: string }) {
+function InterfaceItem(props: NodeProps & { leaf: InterfaceLeaf; label: string; depth: number }) {
   const { leaf, accordion } = props;
   const open = props.selectedInterface === leaf.listed.address;
   const listedImplementations = open
@@ -182,113 +176,97 @@ function InterfaceItem(props: TreeProps & { leaf: InterfaceLeaf; label: string }
 
   return (
     <>
-      <button
-        type="button"
-        className={`nav-item tree-item ${open ? "active open" : ""}`}
+      <Sidebar.Item
+        render={<button type="button" />}
+        selected={open}
+        className={indent(props.depth)}
         title={leaf.listed.id}
         onClick={() => props.onSelectInterface(leaf.listed.address)}
       >
-        <span className="tree-name">{props.label}</span>
-        <span className="tree-version">{leaf.listed.head ?? "no head"}</span>
-      </button>
+        {props.label}
+        <span className="type-body-xs text-subtle">{leaf.listed.head ?? "no head"}</span>
+      </Sidebar.Item>
 
-      {listedImplementations.length > 0 && (
-        <div className="sub-nav">
-          {listedImplementations.map((implementation) => (
-            <ImplementationItem
-              key={implementation.address}
-              {...props}
-              implementation={implementation}
-            />
-          ))}
-        </div>
-      )}
+      {listedImplementations.map((implementation) => (
+        <ImplementationItem
+          key={implementation.address}
+          {...props}
+          depth={props.depth + 1}
+          implementation={implementation}
+        />
+      ))}
     </>
   );
 }
 
-function ImplementationItem(props: Props & { implementation: ListedImplementation }) {
+function ImplementationItem(
+  props: TreeProps & { implementation: ListedImplementation; depth: number }
+) {
   const { implementation } = props;
-  const active = props.selectedImplementation === implementation.id;
 
   return (
-    <button
-      type="button"
-      className={`sub-nav-item tree-item ${active ? "active" : ""}`}
+    <Sidebar.Item
+      render={<button type="button" />}
+      selected={props.selectedImplementation === implementation.id}
+      className={indent(props.depth)}
       title={implementation.id}
       onClick={() => props.onSelectImplementation(implementation)}
     >
-      <span className="tree-name">{implementation.name}</span>
-      {!implementation.approved && <span className="badge badge-amber">unapproved</span>}
+      {implementation.name}
+      {!implementation.approved && <Badge tone="warning">unapproved</Badge>}
       {implementation.deprecation !== null && (
-        <span className="badge badge-gray" title={deprecationText(implementation.deprecation)}>
-          deprecated
-        </span>
+        <Badge title={deprecationText(implementation.deprecation)}>deprecated</Badge>
       )}
-      {implementation.paused && <span className="badge badge-amber">paused</span>}
-    </button>
+      {implementation.paused && <Badge tone="warning">paused</Badge>}
+    </Sidebar.Item>
   );
 }
 
 /// A circuit that shielded recipes prove with. It opens to show its pinned proving keys and sources.
-function CircuitItem({ circuit, label }: { circuit: ListedIndex; label: string }) {
+function CircuitItem(props: { circuit: ListedIndex; label: string; depth: number }) {
+  const { circuit } = props;
   const [open, setOpen] = useState(false);
   const version = circuit.head ?? circuit.versions.at(-1)?.version ?? null;
   const read = useCircuitVersion(circuit.id, version, open);
   const document = read.data?.document ?? null;
 
   return (
-    <>
-      <button
-        type="button"
-        className={`nav-item tree-item ${open ? "open" : ""}`}
+    <Sidebar.Section open={open} onOpenChange={setOpen}>
+      <Sidebar.Item
+        render={<Sidebar.SectionTrigger />}
+        className={indent(props.depth)}
         title={circuit.id}
-        onClick={() => setOpen(!open)}
       >
-        <span className="tree-name">{label}</span>
-        <span className="badge badge-gray">circuit</span>
-        <span className="tree-version">{version ?? "no head"}</span>
-      </button>
-      {open && read.error !== null && (
-        <div className="sub-nav circuit-detail error-text">{describe(read.error)}</div>
-      )}
-      {open && document !== null && (
-        <div className="sub-nav circuit-detail">
-          <div>
-            {document.protocol} · {document.proofSystem}
-          </div>
-          <div title={document.provingKeys}>proving keys {document.provingKeys.slice(0, 12)}…</div>
-          {document.sources.map((source) => (
-            <div key={source} className="circuit-source" title={source}>
-              {source}
-            </div>
-          ))}
+        {props.label}
+        <Badge>circuit</Badge>
+        <span className="type-body-xs text-subtle">{version ?? "no head"}</span>
+      </Sidebar.Item>
+      <Sidebar.SectionPanel>
+        <div className="flex min-w-0 flex-col gap-2xs px-sm py-xs type-body-xs text-subtle">
+          {version === null && <p>No version of this circuit is published.</p>}
+          {read.isLoading && <Pending>Reading the circuit…</Pending>}
+          {read.error !== null && (
+            <LoadFailure
+              what="The circuit did not load."
+              error={read.error}
+              onRetry={read.refetch}
+            />
+          )}
+          {document !== null && (
+            <>
+              <p>
+                {document.protocol} · {document.proofSystem}
+              </p>
+              <p title={document.provingKeys}>proving keys {document.provingKeys.slice(0, 12)}…</p>
+              {document.sources.map((source) => (
+                <p key={source} className="truncate" title={source}>
+                  {source}
+                </p>
+              ))}
+            </>
+          )}
         </div>
-      )}
-    </>
-  );
-}
-
-function ChevronIcon() {
-  return (
-    <svg className="tree-chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M6 4l4 4-4 4"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function SearchIcon() {
-  return (
-    <svg className="tree-search-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
+      </Sidebar.SectionPanel>
+    </Sidebar.Section>
   );
 }
