@@ -47,6 +47,7 @@ pub(crate) mod scope;
 mod scope_changes;
 mod scope_delay;
 mod scope_guards;
+mod scope_stories;
 mod signature;
 mod text_length;
 mod versions;

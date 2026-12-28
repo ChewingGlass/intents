@@ -1,0 +1,85 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/intents.scope.story.limitSend",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "solana.org/scope.story.limitSend@^1",
+  "restrictions": "notStated",
+  "message": "allow {inputs.action} only for at most {inputs.amount} {inputs.mint} each time in scope {inputs.scope} as {inputs.authority}: add rule {outputs.entry}; a wider rule still allows more; pay at most {inputs.maxRent} SOL of rent; under a loosening delay, it replaces any waiting change and needs a second signature after the delay",
+  "recipe": {
+    "kind": "program",
+    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+    "accounts": [
+      {
+        "name": "authority",
+        "address": "{inputs.authority}"
+      }
+    ],
+    "data": [
+      {
+        "value": "9b0feb4c966816b718",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.scope}",
+        "encoding": "address"
+      },
+      {
+        "value": "0a000000696e746572666163653a",
+        "encoding": "hex"
+      },
+      {
+        "value": "01",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.action}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "1100000020776865726520616d6f756e74203c3d20",
+        "encoding": "hex"
+      },
+      {
+        "value": "03",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.amount}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.mint}",
+        "encoding": "address"
+      },
+      {
+        "value": "0d00000020616e64206d696e74203d3d20",
+        "encoding": "hex"
+      },
+      {
+        "value": "02",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.mint}",
+        "encoding": "address"
+      },
+      {
+        "value": "00000000",
+        "encoding": "hex"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
+  ]
+}

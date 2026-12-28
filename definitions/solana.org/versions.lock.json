@@ -209,6 +209,36 @@
     "implements": "solana.org/scope.setMinimumVersionAge@^1",
     "facets": "29ba38f8a06de26e92f1257baaeed97416653d075bd6eb9b0b1dbf2403af53fa"
   },
+  "solana.org/intents.scope.story.allowAction": {
+    "version": "1.0.0",
+    "sha256": "a4ee54343d2ac5723c073c7ad9aabfb0e12d8f14e1b4d3c232f85d7dadf7c94b",
+    "implements": "solana.org/scope.story.allowAction@^1",
+    "facets": "e49a5f7e74c93634ca2534e23b93770f490450def3e0b9c26ac1fd37d77a5c03"
+  },
+  "solana.org/intents.scope.story.allowProvider": {
+    "version": "1.0.0",
+    "sha256": "291730528d6b738c1d2498ce2681bb358808041788c62645e1030e517642867f",
+    "implements": "solana.org/scope.story.allowProvider@^1",
+    "facets": "a98d9e966355acab7b82260583d80b6e21e04feca12779030a87f8a18bbf83e2"
+  },
+  "solana.org/intents.scope.story.allowPublisher": {
+    "version": "1.0.0",
+    "sha256": "8ee3ced9c818aaae2c8a5ff1f7ff4f21bbf78e1112a48563c55717ca34e85204",
+    "implements": "solana.org/scope.story.allowPublisher@^1",
+    "facets": "4c30ba327ca8fec478c3403155e366f46160770ba8f09effe18990cd8dd12f13"
+  },
+  "solana.org/intents.scope.story.limitSend": {
+    "version": "1.0.0",
+    "sha256": "544752981cf90fce596bab1eddb563f1d79f7c2a058bad358be71cfee57dc7a7",
+    "implements": "solana.org/scope.story.limitSend@^1",
+    "facets": "e58e63b9d00e97cb19eac729fcee65551ea5024f82c3083f70daed1b02b64cb7"
+  },
+  "solana.org/intents.scope.story.sendToContacts": {
+    "version": "1.0.0",
+    "sha256": "3ce6ee4ee2cc93721127d41ea2324745689a7e14bf389fa9c11daaf31d5325c0",
+    "implements": "solana.org/scope.story.sendToContacts@^1",
+    "facets": "d274c43ba1889487ea85678e9826176c42cbaecdb490ba37f5e5864cf506367f"
+  },
   "solana.org/intents.scope.widen": {
     "version": "1.2.0",
     "sha256": "22ca9564d761b8096f32cd9411e6a077a7d776b63a028bd9fbc932ded716710d",
@@ -610,6 +640,36 @@
     "sha256": "ec199f27a6c54f29052fc72b09b0e5a9a1adcaaf4640152e072f0cf1a3ed762c",
     "implements": "",
     "facets": "108e7ee40b20c6bd11ade2fdef2850e08e5fb7502d1d848b886a044e6971f8eb"
+  },
+  "solana.org/scope.story.allowAction": {
+    "version": "1.0.0",
+    "sha256": "71d12b4a05415da56246e7412dd260da83f084065e1f292919353e209e1bb813",
+    "implements": "",
+    "facets": "2dcee5c5fbb2d00005026210ea9842c55592a0a30a28dd94e4893715a587faed"
+  },
+  "solana.org/scope.story.allowProvider": {
+    "version": "1.0.0",
+    "sha256": "bc380b5d15a8be76e51143bd0f64ab03a3361026eea0c6669c0a032d49b677d9",
+    "implements": "",
+    "facets": "2257145f829e7cf4192dddf6e6ae70687ea065ca6b889f1f18a1b45046e30e18"
+  },
+  "solana.org/scope.story.allowPublisher": {
+    "version": "1.0.0",
+    "sha256": "60f31fcbee0772855559a8499afd0d2f12b78650ca601ad7f90d759da380a4ec",
+    "implements": "",
+    "facets": "ad84679601070e94e3854fbeedb1a83083d5f79857ca99a4150d62464575bea8"
+  },
+  "solana.org/scope.story.limitSend": {
+    "version": "1.0.0",
+    "sha256": "53381086584726fd3abccbeefa7d19b2a12562c71d7babf2de5efb2e32f72a88",
+    "implements": "",
+    "facets": "a2e98557cd073da0392eed111305077fad56a2b1a4df2621657546879d4ddf60"
+  },
+  "solana.org/scope.story.sendToContacts": {
+    "version": "1.0.0",
+    "sha256": "79f42ea45e3bd40bcc96515a43ce6eb98342def7f437e6620b233c5558f98668",
+    "implements": "",
+    "facets": "2dcee5c5fbb2d00005026210ea9842c55592a0a30a28dd94e4893715a587faed"
   },
   "solana.org/scope.widen": {
     "version": "1.0.0",

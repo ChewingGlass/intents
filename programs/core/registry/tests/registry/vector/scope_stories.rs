@@ -1,0 +1,148 @@
+//! The `solana.org/intents.scope.story.*` actions: each builds one entry from typed inputs with
+//! `AddScopeEntry`, and widens the scope as `scope.widen` does. Each test checks the stored entry,
+//! the signed text, and that the lock and the loosening delay hold as for a widen.
+#![allow(clippy::unwrap_used, reason = "the helpers panic like the tests that call them")]
+
+use intents_spec::registry::scope::{Scope, ScopeLock, ScopeOp};
+use intents_spec::wire::{Checked, PodU16};
+
+use super::scope_changes::{amount, rule_entry, ScopeChanges};
+use super::*;
+
+const SOL_MINT: &str = "11111111111111111111111111111111";
+
+macro_rules! story_definitions {
+    ($name:literal) => {
+        (
+            include_str!(concat!("../../../../../../definitions/solana.org/interfaces/scope/story/", $name, ".json")),
+            include_str!(concat!(
+                "../../../../../../definitions/solana.org/implementations/intents/scope/story/",
+                $name,
+                ".json"
+            )),
+        )
+    };
+}
+
+/// A scope whose authority is the wallet's system address, with one rule of another organization.
+fn changes_for(definitions: (&'static str, &'static str)) -> (ScopeChanges, Address, Address) {
+    let mut changes = ScopeChanges::new(definitions).unwrap();
+    let scope = changes.payer_scope(vec![rule_entry("org:solana.foundation")]).unwrap();
+    let vault = changes.vault();
+
+    (changes, scope, vault)
+}
+
+#[test]
+fn allow_publisher_adds_the_organization_rule() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("allowPublisher"));
+    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","organization":"solana.org"}}"#);
+    let text = changes.run_named("scope.story.allowPublisher", &inputs).unwrap();
+
+    assert!(text.contains("allow every action that solana.org publishes, now or later"), "{text}");
+    assert!(text.contains(r#"add rule "org:solana.org""#), "{text}");
+    assert!(text.contains("pay at most 0.005 SOL of rent"), "{text}");
+    let mut rules = changes.stored(&scope).unwrap().rules;
+    rules.sort_unstable();
+    assert_eq!(rules, ["org:solana.foundation", "org:solana.org"]);
+}
+
+#[test]
+fn allow_action_and_allow_provider_add_their_rules() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("allowAction"));
+    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","action":"solana.org/token.transfer@^1"}}"#);
+    let text = changes.run_named("scope.story.allowAction", &inputs).unwrap();
+
+    assert!(text.contains(r#"add rule "interface:solana.org/token.transfer@^1""#), "{text}");
+    assert!(changes.stored(&scope).unwrap().rules.contains(&"interface:solana.org/token.transfer@^1".to_owned()));
+
+    let (mut changes, scope, vault) = changes_for(story_definitions!("allowProvider"));
+    let provider = "solana.org/system.token.transfer@1.0.0";
+    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","provider":"{provider}"}}"#);
+    let text = changes.run_named("scope.story.allowProvider", &inputs).unwrap();
+
+    assert!(text.contains(&format!(r#"add rule "impl:{provider}""#)), "{text}");
+}
+
+#[test]
+fn send_to_contacts_adds_a_label_book_limit_on_the_recipient() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("sendToContacts"));
+    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","action":"solana.org/token.transfer@^1"}}"#);
+    let text = changes.run_named("scope.story.sendToContacts", &inputs).unwrap();
+
+    assert!(text.contains(r#"add rule "interface:solana.org/token.transfer@^1 where to in label book""#), "{text}");
+    assert!(text.contains("a wider rule still allows any address"), "{text}");
+    let data = changes.setup.svm.get_account(&scope).unwrap().data;
+    let stored = Scope::parse(&data).unwrap();
+    let limits: Vec<_> = stored.entries.iter().flat_map(|entry| entry.limits().unwrap().to_vec()).collect();
+    assert_eq!(limits.iter().map(|limit| limit.op()).collect::<Vec<_>>(), [Ok(ScopeOp::InLabelBook)]);
+    let to = solana_sha256_hasher::hash(b"to").to_bytes();
+    assert_eq!(limits.iter().map(|limit| limit.input).collect::<Vec<_>>(), [to]);
+}
+
+/// The stored entry is the one that `scope.widen` stores for the same text.
+#[test]
+fn limit_send_prints_the_amount_in_its_mints_decimals() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("limitSend"));
+    let inputs = format!(
+        r#"{{"authority":"{vault}","scope":"{scope}","action":"solana.org/token.transfer@^1","amount":"1500000000","mint":"{SOL_MINT}"}}"#
+    );
+    let text = changes.run_named("scope.story.limitSend", &inputs).unwrap();
+
+    let entry = format!("interface:solana.org/token.transfer@^1 where amount <= 1.5 and mint == {SOL_MINT}");
+    assert!(text.contains(&format!(r#"add rule "{entry}""#)), "{text}");
+    assert!(text.contains("at most 1.5 SOL each time"), "{text}");
+    let stored = changes.stored(&scope).unwrap();
+    assert!(stored.rules.contains(&"interface:solana.org/token.transfer@^1".to_owned()));
+    assert!(stored.limit_values.contains(&amount(1_500_000_000)));
+    assert!(stored.limit_values.contains(&[0; 32]));
+}
+
+/// The cost of a story against `scope.widen` of the same entry, in the whole transaction.
+#[test]
+fn measure_a_story_against_a_widen_of_the_same_entry() {
+    let entry = format!("interface:solana.org/token.transfer@^1 where amount <= 1.5 and mint == {SOL_MINT}");
+    let mut widen = ScopeChanges::new(super::scope_changes::widen_definitions()).unwrap();
+    let scope = widen.payer_scope(vec![rule_entry("org:solana.foundation")]).unwrap();
+    let vault = widen.vault();
+    widen
+        .run_named("scope.widen", &format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{entry}"]}}"#))
+        .unwrap();
+
+    let (mut story, scope, vault) = changes_for(story_definitions!("limitSend"));
+    let inputs = format!(
+        r#"{{"authority":"{vault}","scope":"{scope}","action":"solana.org/token.transfer@^1","amount":"1500000000","mint":"{SOL_MINT}"}}"#
+    );
+    story.run_named("scope.story.limitSend", &inputs).unwrap();
+
+    println!(
+        "MEASURE scope story limitSend: {} CU, {} CU for scope.widen of the same entry",
+        story.last_units, widen.last_units
+    );
+}
+
+/// A value holds one word, so it cannot add a limit to the rule that the implementation states.
+#[test]
+fn a_value_with_a_space_is_refused() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("allowPublisher"));
+    let inputs =
+        format!(r#"{{"authority":"{vault}","scope":"{scope}","organization":"solana.org where amount <= 1"}}"#);
+    let refused = changes.run_named("scope.story.allowPublisher", &inputs).unwrap_err();
+
+    assert!(refused.to_string().contains("badEntryValue"), "{refused}");
+}
+
+#[test]
+fn a_story_waits_for_the_loosening_delay_and_the_lock_refuses_it() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("allowPublisher"));
+    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","organization":"solana.org"}}"#);
+    changes.edit_header(&scope, |header| header.loosen_delay_hours = PodU16::new(24)).unwrap();
+    changes.run_named("scope.story.allowPublisher", &inputs).unwrap();
+    assert_eq!(changes.stored(&scope).unwrap().rules, ["org:solana.foundation"]);
+    let early = changes.run_named("scope.story.allowPublisher", &inputs).unwrap_err();
+    assert!(early.is(registry::RegistryError::ScopeChangeNotReady), "{early}");
+
+    changes.edit_header(&scope, |header| header.lock = Checked::new(ScopeLock::NarrowOnly)).unwrap();
+    let locked = changes.run_named("scope.story.allowPublisher", &inputs).unwrap_err();
+    assert!(locked.is(registry::RegistryError::ScopeLocked), "{locked}");
+}

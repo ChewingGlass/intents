@@ -178,6 +178,30 @@ pub struct ScopeChangeCancelV1 {
     pub scope: Address,
 }
 
+/// A value of an entry that a story action builds. `Text` holds no space. `Amount` prints `units`
+/// at the decimals of `mint`.
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub enum EntryValueV1<'a> {
+    Nothing,
+    Text { text: &'a [u8] },
+    Address { address: Address },
+    Amount { units: u64, mint: Address },
+}
+
+/// One entry: `start`, then each value followed by its text. The implementation states the texts,
+/// and its inputs give the values.
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeEntryAdditionV1<'a> {
+    pub scope: Address,
+    pub start: &'a [u8],
+    pub first: EntryValueV1<'a>,
+    pub after_first: &'a [u8],
+    pub second: EntryValueV1<'a>,
+    pub after_second: &'a [u8],
+    pub third: EntryValueV1<'a>,
+    pub end: &'a [u8],
+}
+
 /// One administration change. Its borsh tag is the byte after the discriminator, and each
 /// implementation document states it as a literal, so a new variant goes at the end.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -206,6 +230,7 @@ pub enum AdminChangeV1<'a> {
     RemoveScopeGuard(ScopeGuardRemovalV1),
     SetScopeFollows(ScopeFollowsChangeV1),
     SetScopeMinimumVersionAge(ScopeVersionAgeChangeV1),
+    AddScopeEntry(ScopeEntryAdditionV1<'a>),
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -257,6 +282,7 @@ pub fn build_admin_v1(ctx: &mut Context<BuildAdminV1>, args: BuildAdminV1Args<'_
         AdminChangeV1::SetScopeMinimumVersionAge(change) => {
             builder::update_scope::set_minimum_version_age(&mut build, authority, change)
         }
+        AdminChangeV1::AddScopeEntry(change) => builder::scope_entry_parts::add_entry(&mut build, authority, change),
     };
 
     finish(built, build)

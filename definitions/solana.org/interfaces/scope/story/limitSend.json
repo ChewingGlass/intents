@@ -1,0 +1,86 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/scope.story.limitSend",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.scope.story.limitSend": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "action",
+      "type": "string",
+      "labelKind": "registry.interface"
+    },
+    {
+      "name": "amount",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.mint}"
+        }
+      }
+    },
+    {
+      "name": "mint",
+      "type": "mint",
+      "labelKind": "mint"
+    },
+    {
+      "name": "maxRent",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "11111111111111111111111111111111"
+        }
+      },
+      "default": "5000000"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "entry",
+      "type": "string"
+    }
+  ],
+  "display": "Limit each {inputs.action} to {inputs.amount} {inputs.mint} in scope {inputs.scope}",
+  "keywords": [
+    "spending limit",
+    "cap",
+    "at most"
+  ],
+  "postConditions": [
+    {
+      "outflow": {
+        "from": "{inputs.authority}",
+        "mint": "11111111111111111111111111111111",
+        "max": "{inputs.maxRent}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "action": "solana.org/token.transfer@^1",
+        "amount": "500",
+        "mint": "USDC"
+      },
+      "sentence": "Limit each solana.org/token.transfer@^1 to 500 USDC in scope 9WzD…AWWM"
+    }
+  ]
+}

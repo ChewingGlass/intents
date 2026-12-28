@@ -1,0 +1,70 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/scope.story.allowPublisher",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.scope.story.allowPublisher": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "organization",
+      "type": "string",
+      "labelKind": "registry.organization"
+    },
+    {
+      "name": "maxRent",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "11111111111111111111111111111111"
+        }
+      },
+      "default": "5000000"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "entry",
+      "type": "string"
+    }
+  ],
+  "display": "Allow every action of {inputs.organization} in scope {inputs.scope}",
+  "keywords": [
+    "allow publisher",
+    "allow organization",
+    "trust"
+  ],
+  "postConditions": [
+    {
+      "outflow": {
+        "from": "{inputs.authority}",
+        "mint": "11111111111111111111111111111111",
+        "max": "{inputs.maxRent}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "organization": "chewing.glass"
+      },
+      "sentence": "Allow every action of chewing.glass in scope 9WzD…AWWM"
+    }
+  ]
+}

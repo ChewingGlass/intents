@@ -2221,6 +2221,16 @@
                 }
               }
             ]
+          },
+          {
+            "name": "AddScopeEntry",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeEntryAdditionV1"
+                }
+              }
+            ]
           }
         ]
       }
@@ -2380,7 +2390,7 @@
           {
             "name": "output",
             "docs": [
-              "The landed output of the earlier step's interface."
+              "The measured output of the earlier step's interface."
             ],
             "type": "u8"
           }
@@ -2681,6 +2691,52 @@
                 }
               }
             }
+          }
+        ]
+      }
+    },
+    {
+      "name": "EntryValueV1",
+      "docs": [
+        "A value of an entry that a story action builds. `Text` holds no space. `Amount` prints `units`",
+        "at the decimals of `mint`."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Nothing"
+          },
+          {
+            "name": "Text",
+            "fields": [
+              {
+                "name": "text",
+                "type": "bytes"
+              }
+            ]
+          },
+          {
+            "name": "Address",
+            "fields": [
+              {
+                "name": "address",
+                "type": "pubkey"
+              }
+            ]
+          },
+          {
+            "name": "Amount",
+            "fields": [
+              {
+                "name": "units",
+                "type": "u64"
+              },
+              {
+                "name": "mint",
+                "type": "pubkey"
+              }
+            ]
           }
         ]
       }
@@ -3448,6 +3504,62 @@
       }
     },
     {
+      "name": "ScopeEntryAdditionV1",
+      "docs": [
+        "One entry: `start`, then each value followed by its text. The implementation states the texts,",
+        "and its inputs give the values."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "scope",
+            "type": "pubkey"
+          },
+          {
+            "name": "start",
+            "type": "bytes"
+          },
+          {
+            "name": "first",
+            "type": {
+              "defined": {
+                "name": "EntryValueV1"
+              }
+            }
+          },
+          {
+            "name": "after_first",
+            "type": "bytes"
+          },
+          {
+            "name": "second",
+            "type": {
+              "defined": {
+                "name": "EntryValueV1"
+              }
+            }
+          },
+          {
+            "name": "after_second",
+            "type": "bytes"
+          },
+          {
+            "name": "third",
+            "type": {
+              "defined": {
+                "name": "EntryValueV1"
+              }
+            }
+          },
+          {
+            "name": "end",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
       "name": "ScopeEntryArgs",
       "type": {
         "kind": "struct",
@@ -3977,7 +4089,7 @@
           {
             "name": "chained",
             "docs": [
-              "The inputs that read a landed output of an earlier step, in ascending order of the input."
+              "The inputs that read a measured output of an earlier step, in ascending order of the input."
             ],
             "type": {
               "option": {

@@ -721,6 +721,207 @@
           ]
         }
       ]
+    },
+    "scope.story.allowPublisher": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "organization": "data.args.change.first.text"
+      },
+      "data": {
+        "args.change": "AddScopeEntry",
+        "args.change.start": {
+          "value": "040000006f72673a",
+          "encoding": "hex"
+        },
+        "args.change.first": "Text",
+        "args.change.after_first": {
+          "value": "00000000",
+          "encoding": "hex"
+        },
+        "args.change.second": "Nothing",
+        "args.change.after_second": {
+          "value": "00000000",
+          "encoding": "hex"
+        },
+        "args.change.third": "Nothing",
+        "args.change.end": {
+          "value": "00000000",
+          "encoding": "hex"
+        }
+      },
+      "implements": "solana.org/scope.story.allowPublisher@^1",
+      "message": "allow every action that {inputs.organization} publishes, now or later, in scope {inputs.scope} as {inputs.authority}: add rule {outputs.entry}; pay at most {inputs.maxRent} SOL of rent; under a loosening delay, it replaces any waiting change and needs a second signature after the delay",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+          ]
+        }
+      ]
+    },
+    "scope.story.allowAction": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "action": "data.args.change.first.text"
+      },
+      "data": {
+        "args.change": "AddScopeEntry",
+        "args.change.start": {
+          "value": "0a000000696e746572666163653a",
+          "encoding": "hex"
+        },
+        "args.change.first": "Text",
+        "args.change.after_first": {
+          "value": "00000000",
+          "encoding": "hex"
+        },
+        "args.change.second": "Nothing",
+        "args.change.after_second": {
+          "value": "00000000",
+          "encoding": "hex"
+        },
+        "args.change.third": "Nothing",
+        "args.change.end": {
+          "value": "00000000",
+          "encoding": "hex"
+        }
+      },
+      "implements": "solana.org/scope.story.allowAction@^1",
+      "message": "allow action {inputs.action} with any provider that its publisher approves, now or later, in scope {inputs.scope} as {inputs.authority}: add rule {outputs.entry}; pay at most {inputs.maxRent} SOL of rent; under a loosening delay, it replaces any waiting change and needs a second signature after the delay",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+          ]
+        }
+      ]
+    },
+    "scope.story.allowProvider": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "provider": "data.args.change.first.text"
+      },
+      "data": {
+        "args.change": "AddScopeEntry",
+        "args.change.start": {
+          "value": "05000000696d706c3a",
+          "encoding": "hex"
+        },
+        "args.change.first": "Text",
+        "args.change.after_first": {
+          "value": "00000000",
+          "encoding": "hex"
+        },
+        "args.change.second": "Nothing",
+        "args.change.after_second": {
+          "value": "00000000",
+          "encoding": "hex"
+        },
+        "args.change.third": "Nothing",
+        "args.change.end": {
+          "value": "00000000",
+          "encoding": "hex"
+        }
+      },
+      "implements": "solana.org/scope.story.allowProvider@^1",
+      "message": "allow provider {inputs.provider} at this version only in scope {inputs.scope} as {inputs.authority}: add rule {outputs.entry}; pay at most {inputs.maxRent} SOL of rent; under a loosening delay, it replaces any waiting change and needs a second signature after the delay",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+          ]
+        }
+      ]
+    },
+    "scope.story.sendToContacts": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "action": "data.args.change.first.text"
+      },
+      "data": {
+        "args.change": "AddScopeEntry",
+        "args.change.start": {
+          "value": "0a000000696e746572666163653a",
+          "encoding": "hex"
+        },
+        "args.change.first": "Text",
+        "args.change.after_first": {
+          "value": "1700000020776865726520746f20696e206c6162656c20626f6f6b",
+          "encoding": "hex"
+        },
+        "args.change.second": "Nothing",
+        "args.change.after_second": {
+          "value": "00000000",
+          "encoding": "hex"
+        },
+        "args.change.third": "Nothing",
+        "args.change.end": {
+          "value": "00000000",
+          "encoding": "hex"
+        }
+      },
+      "implements": "solana.org/scope.story.sendToContacts@^1",
+      "message": "allow {inputs.action} only to contacts of each bunker of scope {inputs.scope}, as {inputs.authority}: add rule {outputs.entry}; a wider rule still allows any address; pay at most {inputs.maxRent} SOL of rent; under a loosening delay, it replaces any waiting change and needs a second signature after the delay",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+          ]
+        }
+      ]
+    },
+    "scope.story.limitSend": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "action": "data.args.change.first.text",
+        "amount": "data.args.change.second.units",
+        "mint": "data.args.change.third.address"
+      },
+      "data": {
+        "args.change": "AddScopeEntry",
+        "args.change.start": {
+          "value": "0a000000696e746572666163653a",
+          "encoding": "hex"
+        },
+        "args.change.first": "Text",
+        "args.change.after_first": {
+          "value": "1100000020776865726520616d6f756e74203c3d20",
+          "encoding": "hex"
+        },
+        "args.change.second": "Amount",
+        "args.change.second.mint": {
+          "value": "{inputs.mint}",
+          "encoding": "address"
+        },
+        "args.change.after_second": {
+          "value": "0d00000020616e64206d696e74203d3d20",
+          "encoding": "hex"
+        },
+        "args.change.third": "Address",
+        "args.change.end": {
+          "value": "00000000",
+          "encoding": "hex"
+        }
+      },
+      "implements": "solana.org/scope.story.limitSend@^1",
+      "message": "allow {inputs.action} only for at most {inputs.amount} {inputs.mint} each time in scope {inputs.scope} as {inputs.authority}: add rule {outputs.entry}; a wider rule still allows more; pay at most {inputs.maxRent} SOL of rent; under a loosening delay, it replaces any waiting change and needs a second signature after the delay",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+          ]
+        }
+      ]
     }
   }
 }

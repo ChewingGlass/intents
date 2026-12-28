@@ -28,6 +28,7 @@ pub enum Refusal {
     NoScopeEntry,
     AmbiguousScopeEntry,
     NoMint,
+    BadEntryValue,
 }
 
 impl intents_builder::refusal::Refuses for Refusal {
@@ -55,6 +56,7 @@ impl intents_builder::refusal::Refuses for Refusal {
             Self::NoScopeEntry => refused("noScopeEntry", "the scope holds no entry of that rule"),
             Self::AmbiguousScopeEntry => refused("ambiguousScopeEntry", "the scope holds more than one entry of that rule"),
             Self::NoMint => refused("noMint", "an amount limit names an account that is not a mint"),
+            Self::BadEntryValue => refused("badEntryValue", "a value of a scope entry is one word, an address, or an amount"),
         }
     }
 }

@@ -1,0 +1,70 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/scope.story.sendToContacts",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.scope.story.sendToContacts": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "action",
+      "type": "string",
+      "labelKind": "registry.interface"
+    },
+    {
+      "name": "maxRent",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "11111111111111111111111111111111"
+        }
+      },
+      "default": "5000000"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "entry",
+      "type": "string"
+    }
+  ],
+  "display": "Send only to contacts with {inputs.action} in scope {inputs.scope}",
+  "keywords": [
+    "known recipients",
+    "labeled addresses",
+    "contacts only"
+  ],
+  "postConditions": [
+    {
+      "outflow": {
+        "from": "{inputs.authority}",
+        "mint": "11111111111111111111111111111111",
+        "max": "{inputs.maxRent}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "action": "solana.org/token.transfer@^1"
+      },
+      "sentence": "Send only to contacts with solana.org/token.transfer@^1 in scope 9WzD…AWWM"
+    }
+  ]
+}

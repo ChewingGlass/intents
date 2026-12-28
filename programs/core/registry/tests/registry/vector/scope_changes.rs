@@ -35,13 +35,15 @@ macro_rules! scope_definitions {
 
 /// A Vector wallet that can sign `scope.<action>`, and the `token.transfer` interface version,
 /// which a limit names.
-struct ScopeChanges {
-    setup: Setup,
+pub(super) struct ScopeChanges {
+    pub(super) setup: Setup,
     token_transfer: Address,
+    /// The compute units of the last transaction that `run_named` sent.
+    pub(super) last_units: u64,
 }
 
 impl ScopeChanges {
-    fn new(definitions: (&'static str, &'static str)) -> Result<Self, Failure> {
+    pub(super) fn new(definitions: (&'static str, &'static str)) -> Result<Self, Failure> {
         let mut setup = Setup::for_definition(definitions.0, definitions.1)?;
         let mut catalog = catalog(&setup.published.organization);
         let compiled = catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
@@ -50,18 +52,23 @@ impl ScopeChanges {
         let vault = setup.wallet.system_address();
         setup.svm.airdrop(&vault, SOL).map_err(|error| failure(format!("{error:?}")))?;
 
-        Ok(Self { setup, token_transfer })
+        Ok(Self { setup, token_transfer, last_units: 0 })
     }
 
-    fn vault(&self) -> Address {
+    pub(super) fn vault(&self) -> Address {
         self.setup.wallet.system_address()
     }
 
     /// Plans, signs and sends `scope.<action>`. Returns the signed text.
     fn run(&mut self, action: &str, inputs: &str) -> Result<String, Failure> {
+        self.run_named(&format!("scope.{action}"), inputs)
+    }
+
+    /// Plans, signs and sends the interface `name` with its implementation `intents.<name>`.
+    pub(super) fn run_named(&mut self, name: &str, inputs: &str) -> Result<String, Failure> {
         let slot = self.setup.svm.get_sysvar::<solana_clock::Clock>().slot;
         self.setup.svm.warp_to_slot(slot.saturating_add(1));
-        let request = intent_text(&format!("scope.{action}"), &format!("intents.scope.{action}"), inputs);
+        let request = intent_text(name, &format!("intents.{name}"), inputs);
         let documents = self.setup.published.compile(&request, &self.setup.payer.pubkey())?;
         let plan = self.setup.planned(&[&documents], None)?;
         let statement = self.setup.prepare(&plan, None)?;
@@ -69,13 +76,14 @@ impl ScopeChanges {
         assert!(text.len() <= LEDGER_TEXT_BUDGET, "{} bytes: {text}", text.len());
         let signature = self.setup.owner.sign_message(text.as_bytes());
         let transaction = statement.instructions(signature.as_ref(), None)?;
-        send(&mut self.setup.svm, &transaction, &[&self.setup.payer])?;
+        let sent = send(&mut self.setup.svm, &transaction, &[&self.setup.payer])?;
+        self.last_units = sent.compute_units_consumed;
 
         Ok(text)
     }
 
     /// A scope of the payer, index 0, whose authority is the wallet's system address.
-    fn payer_scope(&mut self, entries: Vec<ScopeEntryArgs>) -> Result<Address, Failure> {
+    pub(super) fn payer_scope(&mut self, entries: Vec<ScopeEntryArgs>) -> Result<Address, Failure> {
         let creator = self.setup.payer.pubkey();
         let scope = Address::find_program_address(&[SCOPE_SEED, creator.as_ref(), &[0, 0]], &registry::ID).0;
         let args = CreateScopeArgs {
@@ -101,7 +109,7 @@ impl ScopeChanges {
     }
 
     /// Writes a change of the scope's header straight into its account.
-    fn edit_header(&mut self, scope: &Address, edit: impl FnOnce(&mut ScopeHeader)) -> Result<(), Failure> {
+    pub(super) fn edit_header(&mut self, scope: &Address, edit: impl FnOnce(&mut ScopeHeader)) -> Result<(), Failure> {
         let mut account = self.setup.svm.get_account(scope).ok_or_else(|| failure("missing scope".into()))?;
         let header = intents_spec::account_fixed_mut(&mut account.data).ok_or_else(|| failure("short scope".into()))?;
         edit(header);
@@ -109,7 +117,7 @@ impl ScopeChanges {
         self.setup.svm.set_account(*scope, account).map_err(|error| failure(format!("{error:?}")))
     }
 
-    fn stored(&self, scope: &Address) -> Result<StoredScope, Failure> {
+    pub(super) fn stored(&self, scope: &Address) -> Result<StoredScope, Failure> {
         let data = self.setup.svm.get_account(scope).ok_or_else(|| failure("missing scope".into()))?.data;
         let parsed = Scope::parse(&data).map_err(|error| failure(format!("{error:?}")))?;
         let rules = parsed.entries.iter().map(|entry| entry.rule().map(str::to_owned)).collect::<Result<_, _>>();
@@ -127,17 +135,17 @@ impl ScopeChanges {
     }
 }
 
-struct StoredScope {
-    header: intents_spec::registry::scope::ScopeHeader,
-    rules: Vec<String>,
-    limit_values: Vec<[u8; 32]>,
+pub(super) struct StoredScope {
+    pub(super) header: intents_spec::registry::scope::ScopeHeader,
+    pub(super) rules: Vec<String>,
+    pub(super) limit_values: Vec<[u8; 32]>,
 }
 
-fn rule_entry(rule: &str) -> ScopeEntryArgs {
+pub(super) fn rule_entry(rule: &str) -> ScopeEntryArgs {
     ScopeEntryArgs { rule: rule.into(), limits: vec![], interface: None, implementation: None }
 }
 
-fn amount(lamports: u64) -> [u8; 32] {
+pub(super) fn amount(lamports: u64) -> [u8; 32] {
     let mut value = [0; 32];
     value[..8].copy_from_slice(&lamports.to_le_bytes());
     value
@@ -349,6 +357,11 @@ fn a_wallet_follows_a_scope_with_its_own_scope_and_leaves_it() {
 
     changes.run("follow", &format!(r#"{{"authority":"{vault}","scope":"{own}"}}"#)).unwrap();
     assert_eq!(changes.stored(&own).unwrap().header.follows(), None);
+}
+
+/// The `scope.widen` definitions, which other tests compare with.
+pub(super) fn widen_definitions() -> (&'static str, &'static str) {
+    scope_definitions!("widen")
 }
 
 fn unique_guard() -> GuardTarget {

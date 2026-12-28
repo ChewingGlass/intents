@@ -1,0 +1,354 @@
+{
+  "organization": "solana.org",
+  "interfaces": {
+    "scope.story.allowPublisher": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.scope.story.allowPublisher": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "organization",
+          "type": "string",
+          "labelKind": "registry.organization"
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "5000000"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "entry",
+          "type": "string"
+        }
+      ],
+      "display": "Allow every action of {inputs.organization} in scope {inputs.scope}",
+      "keywords": [
+        "allow publisher",
+        "allow organization",
+        "trust"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.authority}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "organization": "chewing.glass"
+          },
+          "sentence": "Allow every action of chewing.glass in scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "scope.story.allowAction": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.scope.story.allowAction": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "labelKind": "registry.interface"
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "5000000"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "entry",
+          "type": "string"
+        }
+      ],
+      "display": "Allow any provider of {inputs.action} in scope {inputs.scope}",
+      "keywords": [
+        "allow action",
+        "permit"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.authority}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "action": "solana.org/token.swap@^1"
+          },
+          "sentence": "Allow any provider of solana.org/token.swap@^1 in scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "scope.story.allowProvider": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.scope.story.allowProvider": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "provider",
+          "type": "string",
+          "labelKind": "registry.implementation"
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "5000000"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "entry",
+          "type": "string"
+        }
+      ],
+      "display": "Allow only provider {inputs.provider} in scope {inputs.scope}",
+      "keywords": [
+        "allow provider",
+        "pin version"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.authority}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "provider": "chewing.glass/orca.whirlpools.token.swap@1.0.0"
+          },
+          "sentence": "Allow only provider chewing.glass/orca.whirlpools.token.swap@1.0.0 in scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "scope.story.sendToContacts": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.scope.story.sendToContacts": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "labelKind": "registry.interface"
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "5000000"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "entry",
+          "type": "string"
+        }
+      ],
+      "display": "Send only to contacts with {inputs.action} in scope {inputs.scope}",
+      "keywords": [
+        "known recipients",
+        "labeled addresses",
+        "contacts only"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.authority}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "action": "solana.org/token.transfer@^1"
+          },
+          "sentence": "Send only to contacts with solana.org/token.transfer@^1 in scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "scope.story.limitSend": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.scope.story.limitSend": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "labelKind": "registry.interface"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.mint}"
+            }
+          }
+        },
+        {
+          "name": "mint",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "5000000"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "entry",
+          "type": "string"
+        }
+      ],
+      "display": "Limit each {inputs.action} to {inputs.amount} {inputs.mint} in scope {inputs.scope}",
+      "keywords": [
+        "spending limit",
+        "cap",
+        "at most"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.authority}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "action": "solana.org/token.transfer@^1",
+            "amount": "500",
+            "mint": "USDC"
+          },
+          "sentence": "Limit each solana.org/token.transfer@^1 to 500 USDC in scope 9WzD…AWWM"
+        }
+      ]
+    }
+  }
+}

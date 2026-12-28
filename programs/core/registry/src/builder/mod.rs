@@ -15,6 +15,7 @@ pub mod publish;
 pub mod refusal;
 pub mod remove;
 pub mod scope_entries;
+pub mod scope_entry_parts;
 pub mod set_approval_policy;
 pub mod set_authority;
 pub mod set_definition_paused;
