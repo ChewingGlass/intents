@@ -64,7 +64,7 @@ export async function signOwnerText(owner: OwnerSigner, text: string): Promise<O
     signed.signedMessage.every((byte, index) => byte === expected[index]);
   if (same) return { signature: signed.signature, envelope: undefined };
 
-  const refused = `${owner.wallet.name} signed bytes other than the text, so the page stops.`;
+  const refused = `${owner.wallet.name} signed something other than the message, so Bunker stopped.`;
   if (owner.kind !== OWNER_ED25519) throw new Error(refused);
 
   try {
@@ -74,7 +74,7 @@ export async function signOwnerText(owner: OwnerSigner, text: string): Promise<O
     };
   } catch (error) {
     if (error instanceof VerifyError && error.code === "signedMessage")
-      throw new Error(`${owner.wallet.name} signed ${error.message}, so the page stops.`);
+      throw new Error(`${owner.wallet.name} signed ${error.message}, so Bunker stopped.`);
 
     throw error;
   }

@@ -53,7 +53,7 @@ describe("signOwnerText", () => {
       .mockRejectedValue(new VerifyError("signedMessage", "an off-chain message of another text"));
 
     await expect(signOwnerText(owner(OWNER_ED25519, ENVELOPED), TEXT)).rejects.toThrow(
-      "Wallet signed an off-chain message of another text, so the page stops."
+      "Wallet signed an off-chain message of another text, so Bunker stopped."
     );
   });
 
@@ -61,7 +61,7 @@ describe("signOwnerText", () => {
     envelope.mockReset();
 
     await expect(signOwnerText(owner(OWNER_ML_DSA_44, ENVELOPED), TEXT)).rejects.toThrow(
-      "Wallet signed bytes other than the text, so the page stops."
+      "Wallet signed something other than the message, so Bunker stopped."
     );
     expect(envelope).not.toHaveBeenCalled();
   });

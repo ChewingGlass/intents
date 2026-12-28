@@ -92,18 +92,21 @@ async function reviewed(
       message: preview.message,
     });
     if (result.systemWallet !== request.wallet.vault)
-      return fail({ kind: "wallet", reason: "The text names another vault than this wallet's." });
+      return fail({
+        kind: "wallet",
+        reason: "The message names a different bunker than this one.",
+      });
 
     if (!withinRelayCeiling(result.serviceChosen.relayLamports))
       return fail({
         kind: "wallet",
-        reason: `The relay fee is above the page's limit of ${MAX_RELAY_LAMPORTS} lamports.`,
+        reason: `The relay fee is above the wallet's limit of ${MAX_RELAY_LAMPORTS} lamports.`,
       });
 
     return result;
   } catch (error) {
     if (error instanceof VerifyError)
-      return fail({ kind: "wallet", reason: `The page refused the text: ${error.message}` });
+      return fail({ kind: "wallet", reason: `The wallet refused this message: ${error.message}` });
 
     throw error;
   }
@@ -362,7 +365,10 @@ async function reviewedBuffer(
     });
   } catch (error) {
     if (error instanceof SignatureBufferRefused)
-      return fail({ kind: "wallet", reason: `The page refused the transaction: ${error.message}` });
+      return fail({
+        kind: "wallet",
+        reason: `The wallet refused the transaction: ${error.message}`,
+      });
 
     throw error;
   }
@@ -420,7 +426,10 @@ export async function landUnrelayed(
     });
   } catch (error) {
     if (error instanceof VectorSubmitRefused)
-      return fail({ kind: "wallet", reason: `The page refused the transaction: ${error.message}` });
+      return fail({
+        kind: "wallet",
+        reason: `The wallet refused the transaction: ${error.message}`,
+      });
 
     throw error;
   }
@@ -450,7 +459,10 @@ async function landSubmitted(
 async function sendDirect(session: Session, message: Uint8Array): Promise<string> {
   const { signOwnTransaction } = session.owner;
   if (signOwnTransaction === null)
-    return fail({ kind: "wallet", reason: `${session.owner.wallet.name} signs no transactions.` });
+    return fail({
+      kind: "wallet",
+      reason: `${session.owner.wallet.name} cannot sign transactions.`,
+    });
 
   if (!sameAddresses(signerAddresses(message), [session.owner.address]))
     return fail({
@@ -477,7 +489,10 @@ async function coSign(
 ): Promise<CoSignature[]> {
   const approved = await approveVectorRelay(message, approval).catch((error: unknown) => {
     if (error instanceof VerifyError)
-      return fail({ kind: "wallet", reason: `The page refused the transaction: ${error.message}` });
+      return fail({
+        kind: "wallet",
+        reason: `The wallet refused the transaction: ${error.message}`,
+      });
 
     throw error;
   });

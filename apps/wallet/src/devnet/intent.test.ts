@@ -87,7 +87,7 @@ describe("plan", () => {
     review.mockRejectedValue(new VerifyError("signingReview", "the text moves other funds"));
     const { plan } = await import("@/devnet/intent");
 
-    await expect(plan(intent, session, [])).rejects.toThrow(/refused the text/);
+    await expect(plan(intent, session, [])).rejects.toThrow(/refused this message/);
   });
 
   it("refuses a text for another vault", async () => {
@@ -102,7 +102,7 @@ describe("plan", () => {
     });
     const { plan } = await import("@/devnet/intent");
 
-    await expect(plan(intent, session, [])).rejects.toThrow(/another vault/);
+    await expect(plan(intent, session, [])).rejects.toThrow(/different bunker/);
   });
 });
 
@@ -128,10 +128,10 @@ describe("the relay fee", () => {
     const { plan } = await import("@/devnet/intent");
     review.mockResolvedValue(reviewedWith("100001"));
 
-    await expect(plan(intent, session, [])).rejects.toThrow(/above the page's limit/);
+    await expect(plan(intent, session, [])).rejects.toThrow(/above the wallet's limit/);
     review.mockResolvedValue(reviewedWith("1e9"));
 
-    await expect(plan(intent, session, [])).rejects.toThrow(/above the page's limit/);
+    await expect(plan(intent, session, [])).rejects.toThrow(/above the wallet's limit/);
   });
 });
 
@@ -393,7 +393,7 @@ describe("a request that the relay does not send", () => {
     const { plan, run } = await import("@/devnet/intent");
     const planned = await plan(migrate, direct, []);
 
-    await expect(run(planned, direct, signed, [])).rejects.toThrow(/signs no transactions/);
+    await expect(run(planned, direct, signed, [])).rejects.toThrow(/cannot sign transactions/);
     expect(submitReview).toHaveBeenCalledWith({
       prepared: PREVIEW.message,
       submitted: "dg==",

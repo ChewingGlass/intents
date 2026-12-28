@@ -115,13 +115,13 @@ export function describe(failure: DevnetFailure): string {
     case "previewExpired":
       return failure.signed ? PREVIEW_EXPIRED_COPY.signed : PREVIEW_EXPIRED_COPY.unsigned;
     case "blockhashNotFound":
-      return "Devnet did not know the transaction's recent blockhash, so it did not run. Refresh to get a new one, then sign again.";
+      return "Devnet could not match the transaction to a recent block, so nothing ran. Refresh the preview and sign again.";
     case "unregisteredOwnerKey":
-      return `${failure.wallet} has no registered key on devnet. Restore it from its 24 words to open its wallet.`;
+      return `${failure.wallet} has no key on devnet. Restore the key from its 24 words to open your bunker.`;
     case "staleNonce":
-      return "Another text ran first or this one expired, so it cannot run. Review the new text and sign again.";
+      return "Another transaction ran first, or this one expired. Check the new preview and sign again.";
     case "bookChanged":
-      return "The vault's labels changed after you signed, so this text expired. Review the new text and sign again.";
+      return "Your contacts changed after you signed, so this expired. Check the new preview and sign again.";
     case "underfunded":
       return `${failure.need} Send it to ${failure.address}, then try again.`;
     case "wallet":

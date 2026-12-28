@@ -50,9 +50,7 @@ export function ActivityList(props: ActivityProps) {
           Devnet did not answer: {describeUnknown(history.error)}
         </p>
       )}
-      {empty && history.isPending && (
-        <p className="type-body-sm text-subtle">Reading the vault's activity…</p>
-      )}
+      {empty && history.isPending && <p className="type-body-sm text-subtle">Loading activity…</p>}
       {empty && history.isSuccess && <p className="type-body-sm text-subtle">{props.emptyText}</p>}
       <Timeline.Root line aria-label="Activity">
         {unlisted.map((entry) => (
@@ -112,7 +110,7 @@ function HistoryItem(props: { entry: HistoryEntry; wallet: WalletState }) {
 function SignedTexts(props: { intents: HistoryIntent[] }) {
   return (
     <Collapsible.Root className="mt-2xs">
-      <Collapsible.Trigger>Signed text</Collapsible.Trigger>
+      <Collapsible.Trigger>What you signed</Collapsible.Trigger>
       <Collapsible.Panel>
         <div className="flex flex-col gap-xs pt-xs">
           {props.intents.map((intent, index) => (
@@ -133,7 +131,9 @@ function SignedTextOf(props: { intent: HistoryIntent }) {
   const reason = intent.error ?? intent.decodeError ?? "the service did not render it";
 
   if (intent.message === undefined) {
-    return <p className="type-body-xs text-subtle">The wallet cannot show this text: {reason}</p>;
+    return (
+      <p className="type-body-xs text-subtle">The wallet cannot show what you signed: {reason}</p>
+    );
   }
 
   return (
@@ -141,8 +141,8 @@ function SignedTextOf(props: { intent: HistoryIntent }) {
       <TextBox text={intent.message} />
       {intent.signed === false && (
         <p className="type-body-xs text-subtle">
-          This text names each address in full, because the vault's labels changed after you signed
-          it. The text that you signed named some addresses by a label.
+          Your contacts changed after you signed, so this shows full addresses. What you signed
+          showed some of them by name.
         </p>
       )}
     </div>
@@ -165,7 +165,7 @@ function HistoryTitle(props: { entry: HistoryEntry; wallet: WalletState }) {
 
 function ServedDisplay(props: { intent: HistoryIntent; wallet: WalletState }) {
   const { intent, wallet } = props;
-  const display = intent.display ?? intent.interface ?? "An intent that the wallet cannot read";
+  const display = intent.display ?? intent.interface ?? "An action that the wallet cannot read";
   const multisig = multisigOf(intent, wallet);
   const parts = signedParts(display, wallet, inputAddresses(intent.inputs ?? {}));
 

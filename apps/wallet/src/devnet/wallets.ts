@@ -50,7 +50,7 @@ export async function connectWallet(wallet: UiWallet): Promise<OwnerSigner> {
   await walletClient.wallet.connect(wallet);
 
   const connected = walletClient.wallet.getState().connected;
-  if (connected === null) throw new Error(`${wallet.name} connected no account`);
+  if (connected === null) throw new Error(`${wallet.name} did not share an account.`);
 
   return ownerOf(connected);
 }
@@ -75,7 +75,7 @@ function textSigner(connection: OwnerConnection): TextSigner {
   if (features.includes(SIGN_MESSAGE)) return ed25519Signer(connection);
   if (features.includes(SIGN_OWNER_TEXT)) return ownerTextSigner(connection);
 
-  throw new Error(`${name} signs no owner texts`);
+  throw new Error(`${name} cannot sign Bunker messages.`);
 }
 
 /// Signs through `solana:signMessage`. The plugin's `signMessage` keeps only the signature, so the
@@ -130,7 +130,9 @@ export function readOwnerTextSignature(
   if (read("kind") !== kind)
     throw new Error(`${wallet} signed with another kind of key than the owner's`);
   if (!(signedMessage instanceof Uint8Array) || !sameBytes(signedMessage, message))
-    throw new Error(`${wallet} signed bytes other than the text, so the page does not send it`);
+    throw new Error(
+      `${wallet} signed something other than the message, so Bunker did not send it.`
+    );
 
   return { signature, signedMessage };
 }

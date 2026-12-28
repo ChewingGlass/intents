@@ -72,7 +72,7 @@ export async function requireFunds(payer: Payer, minimum: bigint): Promise<void>
 
   fail({
     kind: "underfunded",
-    need: `The payer of this wallet needs ${Number(minimum) / 1e9} devnet SOL.`,
+    need: `The fee payer of this bunker needs ${Number(minimum) / 1e9} devnet SOL.`,
     address: payer.address,
   });
 }

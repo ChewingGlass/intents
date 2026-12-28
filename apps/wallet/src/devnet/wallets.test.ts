@@ -110,7 +110,7 @@ describe("ownerOf with intents:signOwnerText", () => {
     );
 
     await expect(owner.sign(TEXT)).rejects.toThrow(
-      `${NAME} signed bytes other than the text, so the page does not send it`
+      `${NAME} signed something other than the message, so Bunker did not send it.`
     );
   });
 });

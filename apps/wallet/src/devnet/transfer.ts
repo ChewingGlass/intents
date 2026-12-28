@@ -31,7 +31,8 @@ export async function sendMessageFromWallet(
   message: Uint8Array
 ): Promise<string> {
   const { signOwnTransaction } = owner;
-  if (signOwnTransaction === null) throw new Error(`${owner.wallet.name} signs no transactions`);
+  if (signOwnTransaction === null)
+    throw new Error(`${owner.wallet.name} cannot sign transactions.`);
 
   return sendingMessage(toBase64(message), async () => {
     const sent = await sendTransaction(await signOwnTransaction(unsignedTransaction(message, [])));

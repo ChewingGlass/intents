@@ -426,7 +426,7 @@ describe("the multisig page", () => {
     expect(listed).toContain(short(SQUADS_SIGNATURE));
     expect(listed).not.toContain(short(VECTOR_SIGNATURE));
 
-    expect(page({})).toContain("Reading the vault&#x27;s activity");
+    expect(page({})).toContain("Loading activity");
   });
 
   it("refuses to execute while the Squads vault holds too little SOL for the check's rent", () => {

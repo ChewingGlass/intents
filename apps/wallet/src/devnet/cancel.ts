@@ -111,7 +111,7 @@ async function cancelWith(session: Session, relay: boolean): Promise<string> {
   if (reviewed.relay !== null && reviewed.relay.lamports > MAX_RELAY_LAMPORTS)
     return fail({
       kind: "wallet",
-      reason: `The relay fee is above the page's limit of ${MAX_RELAY_LAMPORTS} lamports.`,
+      reason: `The relay fee is above the wallet's limit of ${MAX_RELAY_LAMPORTS} lamports.`,
     });
 
   const text = cancelText(CLUSTER, await mainNonce(wallet.address), null, reviewed.relay);
@@ -128,7 +128,9 @@ async function cancelWith(session: Session, relay: boolean): Promise<string> {
     setups: [[]],
   });
 
-  return landed.at(-1) ?? fail({ kind: "wallet", reason: "The cancel did not land." });
+  return (
+    landed.at(-1) ?? fail({ kind: "wallet", reason: "The cancel did not go through. Try again." })
+  );
 }
 
 async function landedByRelay(signature: string | null): Promise<string> {
@@ -152,7 +154,7 @@ async function reviewedCancel(session: Session, message: string, wallet: VectorW
     });
   } catch (error) {
     if (error instanceof VectorCancelRefused)
-      return fail({ kind: "wallet", reason: `The page refused the cancel: ${error.message}` });
+      return fail({ kind: "wallet", reason: `The wallet refused the cancel: ${error.message}` });
 
     throw error;
   }
