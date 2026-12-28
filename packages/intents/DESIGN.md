@@ -2067,18 +2067,37 @@ allocation or table copy.
 | Account | Tables | Size |
 | :-- | :-- | :-- |
 | Config | Up to 32 mint caps and 32 interface timings, each sorted by key. A hook finds a rule by binary search. | 80 bytes and 48 for each cap and 40 for each timing |
-| Counter | 64 holdings, 32 debts, 32 cooldowns and 16 scheduled digests, at fixed capacity. The held debts and the used cooldowns fill a prefix, so a scan stops at the first free slot. | 10,134 bytes, inside the 10,240 bytes of one account creation |
+| Counter | 64 holdings, 32 debts, 32 cooldowns and 16 scheduled digests, at fixed capacity. The held debts and the used cooldowns fill a prefix, so a scan stops at the first free slot. | 10,126 bytes, inside the 10,240 bytes of one account creation |
 
 Only the scope's authority changes the config, under the scope's lock. `configure` writes a whole
 rule set. `set_mint_rule`, `remove_mint_rule`, `set_timing`, `remove_timing` and `set_unlisted` change
 one rule against the stored set, because 32 caps and 32 timings do not fit in one transaction. A
-timing names its interface by publisher, name and major version, and the guard hashes them to the
-key of the interface's scope rule. A frozen scope keeps its config. A `narrowOnly` scope, and an
-editable scope with a loosening delay whose guard names the config, only narrow it: no cap rises, no
-window shortens, no delay or cooldown shortens, and `unlisted` does not move to `Unlimited`. Under
-`Refuse`, a removed cap narrows, because the mint then loses nothing. Each write increments the
-config's generation. The before hook records it, and the after hook refuses the call when it
-changed.
+timing names its interface by the organization's name, the interface's name and its major version.
+The guard derives the organization's registry account and hashes the three to the key of the
+interface's scope rule. A frozen scope keeps its config. A `narrowOnly` scope, and an editable scope
+with a loosening delay whose guard names the config, only narrow it: no cap rises, no window
+shortens, no delay or cooldown shortens, and `unlisted` does not move to `Unlimited`. Under
+`Refuse`, a removed cap narrows, because the mint then loses nothing.
+
+A step of a guarded call can change the config. The after hook charges the call against the config
+as it is then. A step writes the config only through the same lock check as a transaction of its
+own, so the authority could have written the same config before the call.
+
+The guard refuses a config that could refuse the call that changes or removes it, or that limits
+nothing while its text says that it limits:
+
+| Rule | Reason |
+| :-- | :-- |
+| A delay and a cooldown are shorter than 30 days | A schedule lives at most 30 days, so a longer delay could never pass |
+| A SOL cap is an amount of at least 0.01 SOL | Each call pays its relay fee and its rent in SOL |
+| `Refuse` needs a SOL cap | As above |
+| `guard.schedule` takes no delay | A delayed intent could then never be scheduled |
+| No cap on the wrapped SOL mint | The guard counts wrapped SOL as SOL, so the cap would limit nothing |
+
+**Upgrade.** This config and counter replace `ConfigV1` and `CounterV1`. Nothing migrates or closes
+the old accounts, and the guard cannot load them. A bunker whose scope names an old config could not
+run `scope.removeGuard`, because that text runs through the guard's hooks. Deploy this guard only to
+a cluster that holds no old guard account. The ship deploy refuses while one exists.
 
 The `solana.org/guard.*` actions configure the guard from a signed text, one rule each:
 `limitOutflow`, `removeOutflowLimit`, `blockUnlistedTokens`, `allowUnlistedTokens`, `delayAction`,
@@ -2086,8 +2105,8 @@ The `solana.org/guard.*` actions configure the guard from a signed text, one rul
 its own guard. The first step creates the config with `unlisted` at `Unlimited`, so the first cap
 limits only its own mint. Anyone creates the counter with `guard.register`, and the config must exist
 first. The wallet adds the guard to the bunker's own scope only with the scope's own config and the
-vault's counter. It keeps a SOL cap of at least 0.01 SOL, and refuses a delay on `scope.removeGuard`
-or `guard.schedule`, because the guard checks the text that removes it.
+vault's counter, and it refuses a delay on `scope.removeGuard`. A delay there leaves the removal to a
+client that schedules it, and the wallet does not schedule yet.
 
 The scope keeps out the Vector definitions unless its authority adds them, so a guarded wallet
 cannot migrate away from its guard.

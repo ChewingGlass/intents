@@ -45,6 +45,14 @@ solana-verify get-program-hash -u devnet RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2K
 The last command prints the hash of the deployed program. It must equal the hash that
 `verified-build.sh` printed.
 
+### Scope guard accounts
+
+The scope guard stores its config and its counter as spec documents, with new discriminators. It
+cannot load an account in the layout before them (`ConfigV1`, `CounterV1`), and nothing migrates or
+closes one. A bunker whose scope names such a config could not run `scope.removeGuard`, because
+that text runs through the guard's hooks. So wipe devnet's guard accounts before the first deploy of
+this guard. The ship deploy counts them with `getProgramAccounts` and refuses while one exists.
+
 ### Verify record
 
 After a deploy, the upgrade authority writes a verify record to the OtterSec Verify program

@@ -14,7 +14,13 @@ const PNPM_CHECKS = ["typecheck", "lint", "test"];
 
 const REFRESH_TEST = {
   name: "script tests",
-  command: ["node", "--test", "scripts/refresh-idls.test.mjs", "devnet/stack.test.mjs"],
+  command: [
+    "node",
+    "--test",
+    "scripts/refresh-idls.test.mjs",
+    "scripts/ship/deploy.test.mjs",
+    "devnet/stack.test.mjs",
+  ],
 };
 
 /// `-p` flags for `members`, or the whole workspace when `members` is `undefined`.
