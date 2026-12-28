@@ -71,8 +71,8 @@ impl<'a> Recipe<'a> {
     /// ([`intents_spec::AccountRole::admits`]). The builder library gives each of its entries the
     /// signer role. A Vector `Passthrough` signs the authority and each signer of the outer
     /// transaction at each entry. In another inner span the caller sets each role, so a signer input
-    /// may sign any entry. The rule never adds the writable role. A guarded rent payer stays in
-    /// funder slots at each entry, and the postconditions guard the signer inputs.
+    /// may sign any entry. The rule never adds the writable role. The guards measure a rent payer
+    /// that is no signer input, and the postconditions guard the signer inputs.
     #[inline]
     pub fn signing_addresses<'s>(&'s self, signer_inputs: &'s [Address]) -> impl Iterator<Item = &'s Address> + 's {
         let rent = Some(self.payers().rent).filter(|rent| **rent != Address::default());

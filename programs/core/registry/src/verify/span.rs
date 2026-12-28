@@ -1,12 +1,12 @@
 //! The instructions of a step in one shape, whatever builds or supplies them, and the rules over
-//! their signers and payers.
+//! their signers and the fee payer.
 
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall, SYSTEM_PROGRAM};
-use intents_engine::{Recipe, ASSOCIATED_TOKEN_PROGRAM};
+use intents_engine::payers::SYSTEM_PROGRAM;
+use intents_engine::{Payers, Recipe, ASSOCIATED_TOKEN_PROGRAM};
 use intents_guards::{Meta, NamedAccount};
 use intents_spec::builder::{IndexedInstruction, IndexedInstructions, PassedAccountIndex};
 use intents_spec::chain::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
@@ -170,13 +170,16 @@ pub(super) fn direct_role_matches(built: Meta, supplied: Meta, authority: &SpecA
 }
 
 /// The rules that hold for the instructions of every step and of every direct op: the programs, the
-/// signers and the payer slots. A CPI passes on each signature that the caller has. So a signer
+/// signers and the fee payer. A CPI passes on each signature that the caller has. So a signer
 /// outside `allowed` fails, because no postcondition guards that key.
 pub fn check(resolved: &ResolvedRecipe<'_>, running: &RunningCalls<'_, '_>, allowed: &[SpecAddress]) -> Result<()> {
     check_programs(resolved.recipe(), running.calls())?;
     require!(signers_allowed(running.calls(), allowed), RegistryError::UnexpectedSigner);
 
-    SpanPayers::of(resolved.recipe(), resolved.signer_inputs())?.check_slots(running.calls())
+    let payers = resolved.recipe().payers();
+    require!(!names_the_fee_payer(running.calls(), payers, resolved.signer_inputs()), RegistryError::FeePayerNamed);
+
+    Ok(())
 }
 
 /// Every `invokesOnly` of the implementation lists each program that the span calls. An
@@ -211,74 +214,23 @@ fn signers_allowed(span: &[SpanInstruction<'_>], allowed: &[SpecAddress]) -> boo
     signers.all(|account| allowed.contains(account.key.spec_address()))
 }
 
-/// The payers that may sit only in a funder slot, and the slots that the approved
-/// implementation declares besides System's and the associated token account program's. A payer
-/// that is a signer input is never guarded: the interface requires that signer, and the
-/// postconditions guard it.
-struct SpanPayers<'d> {
-    guarded: Vec<SpecAddress>,
-    slots: Vec<FunderSlot<'d>>,
-}
-
-impl<'d> SpanPayers<'d> {
-    fn of(recipe: &Recipe<'d>, signer_inputs: &[SpecAddress]) -> Result<Self> {
-        let payers = recipe.payers();
-        let guarded = [*payers.fee, *payers.rent].into_iter().filter(|payer| !signer_inputs.contains(payer)).collect();
-        let slots = recipe.funder_slots().and_then(Iterator::collect).map_err(refused)?;
-
-        Ok(Self { guarded, slots })
-    }
-
-    /// Fails unless each guarded payer sits only in a funder slot, and a System funder slot spends
-    /// at most the rent of what it funds (F33). So no instruction of the span can take a payer's
-    /// lamports for anything but rent.
-    fn check_slots<A: Addressed>(&self, span: &[SpanInstruction<'_, A>]) -> Result<()> {
-        for (position, instruction) in span.iter().enumerate() {
-            for (index, account) in instruction.accounts.iter().enumerate() {
-                if !self.guarded.contains(account.key.spec_address()) {
-                    continue;
-                }
-
-                let program = instruction.program.spec_address();
-                let slot = is_funder_slot(&self.slots, program, &instruction.data, index);
-                require!(slot && funds_rent_only(span, position)?, RegistryError::PayerOutsideFunderSlot);
-            }
-        }
-
-        Ok(())
-    }
-}
-
-/// Whether the instruction at `position` spends at most the rent of what it funds. Another program
-/// than System sets the lamports of what it creates itself. The call after it counts only inside
+/// Whether an instruction names a fee payer that is neither a signer input nor the rent payer. The
+/// guards measure each payer that is no signer input, and rule 5 also keeps such a fee payer out of
 /// the span.
-fn funds_rent_only<A: Addressed>(span: &[SpanInstruction<'_, A>], position: usize) -> Result<bool> {
-    let system_call = |position: usize| {
-        span.get(position).filter(|instruction| *instruction.program.spec_address() == SYSTEM_PROGRAM)
-    };
-    let addresses = |instruction: &SpanInstruction<'_, A>| -> Vec<SpecAddress> {
-        instruction.accounts.iter().map(|account| *account.key.spec_address()).collect()
-    };
-    let Some(instruction) = system_call(position) else { return Ok(true) };
+fn names_the_fee_payer<A: Addressed>(
+    span: &[SpanInstruction<'_, A>],
+    payers: Payers<'_>,
+    signer_inputs: &[SpecAddress],
+) -> bool {
+    let fee_only = payers.fee != payers.rent && !signer_inputs.contains(payers.fee);
 
-    let next = position.checked_add(1).and_then(system_call);
-    let accounts = addresses(instruction);
-    let next_accounts = next.map(addresses).unwrap_or_default();
-    let call = SystemCall { data: &instruction.data, accounts: &accounts };
-    let next_call = next.map(|next| SystemCall { data: &next.data, accounts: &next_accounts });
-
-    let Some(funding) = system_funding(call, next_call) else { return Ok(false) };
-    let space = usize::try_from(funding.space).map_err(|_| RegistryError::PayerOutsideFunderSlot)?;
-    let rent = Rent::get()?.try_minimum_balance(space).map_err(|_| RegistryError::PayerOutsideFunderSlot)?;
-
-    Ok(funding.lamports <= rent)
+    fee_only && span.iter().any(|instruction| instruction.names(payers.fee))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::state::spec_address;
-    use intents_engine::ASSOCIATED_TOKEN_PROGRAM;
 
     const PAYER: SpecAddress = SpecAddress([1; 32]);
     const VAULT: SpecAddress = SpecAddress([2; 32]);
@@ -312,17 +264,18 @@ mod tests {
         assert_eq!(ALWAYS_ALLOWED, addresses);
     }
 
-    /// F33 holds over every account of the span: a guarded payer outside a funder slot fails, and
-    /// one in the associated token account program's funder slot passes.
+    /// Rule 5 keeps a fee payer out of the span unless it pays the rent or is a signer input. The
+    /// rent payer may stand at any account.
     #[test]
-    fn a_payer_outside_a_funder_slot_fails() {
-        let payers = SpanPayers { guarded: alloc::vec![PAYER], slots: Vec::new() };
+    fn only_a_fee_payer_that_pays_the_rent_or_signs_an_input_is_named() {
         let writable = |address| Meta { address, role: AccountRole::WritableSigner };
-        let spends = [instruction(SpecAddress([3; 32]), &[writable(VAULT), writable(PAYER)], &[])];
-        let funds = [instruction(ASSOCIATED_TOKEN_PROGRAM, &[writable(PAYER)], &[1])];
+        let span = [instruction(SpecAddress([3; 32]), &[writable(VAULT), writable(PAYER)], &[])];
+        let fee_only = Payers { fee: &PAYER, rent: &OTHER };
 
-        assert!(payers.check_slots(&spends).is_err());
-        assert!(payers.check_slots(&funds).is_ok());
+        assert!(names_the_fee_payer(&span, fee_only, &[]));
+        assert!(!names_the_fee_payer(&span, fee_only, &[PAYER]));
+        assert!(!names_the_fee_payer(&span, Payers { fee: &PAYER, rent: &PAYER }, &[]));
+        assert!(!names_the_fee_payer(&span, Payers { fee: &OTHER, rent: &PAYER }, &[]));
     }
 
     #[test]

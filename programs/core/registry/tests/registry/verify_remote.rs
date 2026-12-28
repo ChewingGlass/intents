@@ -85,8 +85,8 @@ fn lands_an_endpoints_transfer_and_names_its_tier() {
     );
 }
 
-/// The endpoint's answer also names the fee payer writable outside any funder slot. A payer funds
-/// rent only, so the plan is refused (F33).
+/// The endpoint's answer also assigns the fee payer to another program. The fee payer signs in the
+/// span, so the frame guard keeps its owner, and the plan is refused (F3).
 #[test]
 fn refuses_an_answer_that_takes_from_the_fee_payer() {
     let setup = setup().unwrap();
@@ -103,13 +103,12 @@ fn refuses_an_answer_that_takes_from_the_fee_payer() {
 
     let refused = plan(&setup, SOL, RemoteAnswer::instructions(vec![transfer, assign], Vec::new())).unwrap_err();
 
-    let payer_outside = anchor_lang::Error::from(RegistryError::PayerOutsideFunderSlot);
-    assert!(refused.error.contains(&format!("{payer_outside:?}")), "{}", refused.error);
+    let postcondition = anchor_lang::Error::from(RegistryError::PostconditionFailed);
+    assert!(refused.error.contains(&format!("{postcondition:?}")), "{}", refused.error);
 }
 
 /// The endpoint's answer also sends a new account's rent from the fee payer to a key that no
-/// instruction allocates. A payer's transfer funds only an account that the next instruction
-/// allocates, so the plan is refused (F33).
+/// instruction allocates. That pays no rent, so the plan is refused (F33).
 #[test]
 fn refuses_an_answer_that_transfers_rent_from_the_fee_payer() {
     let setup = setup().unwrap();
@@ -119,8 +118,7 @@ fn refuses_an_answer_that_transfers_rent_from_the_fee_payer() {
 
     let refused = plan(&setup, SOL, RemoteAnswer::instructions(vec![transfer, skim], Vec::new())).unwrap_err();
 
-    let payer_outside = anchor_lang::Error::from(RegistryError::PayerOutsideFunderSlot);
-    assert!(refused.error.contains(&format!("{payer_outside:?}")), "{}", refused.error);
+    assert!(refused.error.contains("the fee payer loses 900880 lamports"), "{}", refused.error);
 }
 
 /// The endpoint's answer also assigns the sender to another program. The transfer meets every
@@ -337,15 +335,14 @@ mod frozen {
 const MEMO_PROGRAM: &str = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 const MEMO: anchor_lang::Address = anchor_lang::Address::from_str_const(MEMO_PROGRAM);
 
-/// [`IMPLEMENTATION`] that also lists the memo program, with `funder_slots` as its funder slots.
-fn listing_memo(funder_slots: &str) -> &'static str {
+/// [`IMPLEMENTATION`] that also lists `program`.
+fn listing(program: &str) -> &'static str {
     let listed = IMPLEMENTATION.replace(
         r#""invokesOnly": ["11111111111111111111111111111111"]"#,
-        &format!(r#""invokesOnly": ["11111111111111111111111111111111", "{MEMO_PROGRAM}"]"#),
+        &format!(r#""invokesOnly": ["11111111111111111111111111111111", "{program}"]"#),
     );
-    let with_slots = listed.replacen("\n}", &format!(",\n  \"funderSlots\": {funder_slots}\n}}"), 1);
 
-    Box::leak(with_slots.into_boxed_str())
+    Box::leak(listed.into_boxed_str())
 }
 
 /// The honest transfer, then a memo that `signer` signs.
@@ -403,11 +400,11 @@ fn a_call_cannot_change_a_fee_payer_that_it_names_readonly() {
     }
 }
 
-/// The payer stands in a slot that the implementation declares, so `execute` runs the span.
+/// The payer signs a memo, which creates no account. The guards measure the payer, so `execute`
+/// runs the span.
 #[test]
-fn a_declared_funder_slot_admits_the_payer() {
-    let slots = format!(r#"[{{ "program": "{MEMO_PROGRAM}", "account": "0" }}]"#);
-    let mut setup = crate::execute::Transfer::new(listing_memo(&slots)).unwrap();
+fn a_payer_that_signs_a_memo_needs_no_slot() {
+    let mut setup = crate::execute::Transfer::new(listing(MEMO_PROGRAM)).unwrap();
     let text = setup.intent("remote-transfer", &crate::client::system_program(), SOL);
     let instructions = transfer_and_memo(&setup, &setup.fee_payer.pubkey());
     let bundle = setup.bundle(&[setup.supplied_step(&text, instructions, true).unwrap()]).unwrap();
@@ -415,21 +412,6 @@ fn a_declared_funder_slot_admits_the_payer() {
     setup.send(&bundle).unwrap();
 
     assert_eq!(setup.svm.get_balance(&setup.to.pubkey()), Some(SOL));
-}
-
-/// The same span under an implementation that declares no slot names the payer outside a funder
-/// slot, so `execute` refuses it.
-#[test]
-fn an_undeclared_funder_slot_is_refused() {
-    let mut setup = crate::execute::Transfer::new(listing_memo("[]")).unwrap();
-    let text = setup.intent("remote-transfer", &crate::client::system_program(), SOL);
-    let instructions = transfer_and_memo(&setup, &setup.fee_payer.pubkey());
-    let bundle = setup.bundle(&[setup.supplied_step(&text, instructions, true).unwrap()]).unwrap();
-
-    let failed = setup.send(&bundle).unwrap_err();
-
-    assert!(failed.is(RegistryError::PayerOutsideFunderSlot), "{failed}");
-    assert_eq!(setup.svm.get_balance(&setup.to.pubkey()), None);
 }
 
 /// The honest transfer, then a debit of a token account of `payer` that `payer` signs.
@@ -458,25 +440,10 @@ fn transfer_and_payer_debit(
     Ok(vec![system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL), debit])
 }
 
-/// [`IMPLEMENTATION`] that also lists the token program, with `funder_slots` as its funder slots.
-fn listing_token(funder_slots: &str) -> &'static str {
-    let token_program = crate::token::TOKEN_PROGRAM;
-    let listed = IMPLEMENTATION.replace(
-        r#""invokesOnly": ["11111111111111111111111111111111"]"#,
-        &format!(r#""invokesOnly": ["11111111111111111111111111111111", "{token_program}"]"#),
-    );
-    let with_slots = listed.replacen("\n}", &format!(",\n  \"funderSlots\": {funder_slots}\n}}"), 1);
-
-    Box::leak(with_slots.into_boxed_str())
-}
-
-/// The payer is no signer input, so the guards keep its tokens, also in a slot that the
-/// implementation declares.
+/// The payer is no signer input, so the guards keep its tokens at any account.
 #[test]
-fn a_payer_loses_no_token_in_a_declared_slot() {
-    let token_program = crate::token::TOKEN_PROGRAM;
-    let slots = format!(r#"[{{ "program": "{token_program}", "dataPrefix": "03", "account": "2" }}]"#);
-    let mut setup = crate::execute::Transfer::new(listing_token(&slots)).unwrap();
+fn a_payer_loses_no_token() {
+    let mut setup = crate::execute::Transfer::new(listing(&crate::token::TOKEN_PROGRAM.to_string())).unwrap();
     let text = setup.intent("remote-transfer", &crate::client::system_program(), SOL);
     let fee_payer = setup.fee_payer.pubkey();
     let instructions = transfer_and_payer_debit(&mut setup, &fee_payer).unwrap();

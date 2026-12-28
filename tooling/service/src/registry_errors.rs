@@ -74,7 +74,7 @@ mod tests {
         "WrongLabelHint",
         "UnevenLabels",
         "IncompatibleVersion",
-        "PayerOutsideFunderSlot",
+        "FeePayerNamed",
         "UncheckedOutput",
         "InterfaceNotResolved",
         "DefinitionPaused",

@@ -96,8 +96,8 @@ pub enum RegistryError {
     UnevenLabels,
     #[msg("A minor version of an interface moves or changes an input, an output, or a postcondition of another")]
     IncompatibleVersion,
-    #[msg("A built instruction names a payer outside a funder slot, where it could pay more than rent")]
-    PayerOutsideFunderSlot,
+    #[msg("A built instruction names the fee payer, which pays no rent and is no signer input")]
+    FeePayerNamed,
     #[msg("Nothing checks the stored message that the intent output names when it runs")]
     UncheckedOutput,
     #[msg("The intent names an interface version other than the one that the implementation's range resolves to under the head")]
