@@ -5,6 +5,8 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+// biome-ignore lint/style/noRestrictedImports: The host and ship scripts share the devnet settings.
+import { localConfig } from "../../devnet/local-config.mjs";
 // biome-ignore lint/style/noRestrictedImports: The host and ship scripts share the logged runner.
 import { runLogged } from "../ship/tasks.mjs";
 // biome-ignore lint/style/noRestrictedImports: The host and ship scripts share the cluster settings.
@@ -135,6 +137,28 @@ async function statusOf({ url, accept }) {
   }
 
   return last;
+}
+
+/// Runs the registry's smoke suite against the deployed origin. The suite only reads, so it needs
+/// no secret. The browser takes the libraries that `devnet/.env.local` names, as ship's does.
+export async function smokeRegistry(host) {
+  const command = ["pnpm", "-C", join(host.repo, "apps/intents-playground"), "smoke"];
+  if (host.dryRun) {
+    console.log(`  would run ${command.join(" ")} against ${host.registryOrigin}`);
+    return;
+  }
+
+  const result = await runLogged({
+    command,
+    cwd: host.repo,
+    env: { ...process.env, ...localConfig().smokeEnv, REGISTRY_SMOKE_URL: host.registryOrigin },
+    log: join(host.logs, "smoke.log"),
+  });
+  const totals = result.output
+    .split("\n")
+    .filter((line) => /^\s+\d+ (passed|failed|skipped)/.test(line));
+  for (const line of totals) console.log(`  ${line.trim()}`);
+  if (!result.ok) throw new Error(`the registry smoke suite failed. See ${result.log}`);
 }
 
 export async function check(host) {

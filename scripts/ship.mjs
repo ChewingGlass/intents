@@ -11,7 +11,8 @@
 // deploy   upgrades the programs that devnet runs differently, closes buffers, writes changed IDLs
 // publish  applies the steps of the plan
 // restart  rebuilds the verifier module and the service, restarts Kora, the service and the Vites
-// smoke    runs the wallet's browser smoke suite against :5180
+// smoke    runs the wallet's browser smoke suite against :5180, then the registry's against its own
+//          dev server on :5182, and fails when either fails
 //
 // A lock file, `target/ship.lock`, lets one ship or host run work in a worktree at a time. A run
 // fails when `HEAD` moves during it.
@@ -29,24 +30,15 @@ import { localConfig } from "../devnet/local-config.mjs";
 import { base58 } from "../packages/intents-client/src/encoding.ts";
 import { checkPlan } from "./ship/check.mjs";
 import { deploy } from "./ship/deploy.mjs";
+import { acquireLock } from "./ship/lock.mjs";
 import { build } from "./ship/programs.mjs";
 import { plan, publish } from "./ship/publish.mjs";
-import { acquireLock } from "./ship/lock.mjs";
 import { push } from "./ship/push.mjs";
 import { restart } from "./ship/restart.mjs";
 import { openRpcDoor, runUnderDoppler } from "./ship/rpc-door.mjs";
 import { runGraph, runLogged, seconds } from "./ship/tasks.mjs";
 
-const PHASES = [
-  "check",
-  "plan",
-  "push",
-  "build",
-  "deploy",
-  "publish",
-  "restart",
-  "smoke",
-];
+const PHASES = ["check", "plan", "push", "build", "deploy", "publish", "restart", "smoke"];
 const NEEDS_RPC = new Set(["plan", "deploy", "publish", "restart", "smoke"]);
 
 /// The release that `programs/solana-release` names, as `programs/build-sbf.sh` uses. The 3.1.10
@@ -122,30 +114,46 @@ async function check(ship) {
   if (failed) throw new Error(`${failed.task.name} failed. See ${failed.result.log}`);
 }
 
-/// The page's public RPC calls go to the RPC door, so the public rate limit does not fail a case.
-async function smoke(ship, door) {
-  const command = ["pnpm", "-C", join(ship.repo, "apps/wallet"), "smoke"];
-  if (ship.dryRun) {
-    console.log(`  would run ${command.join(" ")}, whose send case spends 0.001 devnet SOL`);
-    return;
-  }
+/// The smoke suites, in order: the wallet's, whose send case spends, then the registry's, which
+/// only reads.
+const SMOKE_SUITES = [
+  { name: "wallet", app: "apps/wallet", note: "whose send case spends 0.001 devnet SOL" },
+  { name: "registry", app: "apps/intents-playground", note: "which signs nothing" },
+];
 
+/// Runs every suite, then fails when one failed. The page's public RPC calls go to the RPC door, so
+/// the public rate limit does not fail a case.
+async function smoke(ship, door) {
   const env = door.proxyEnv({
     ...localConfig().smokeEnv,
     WALLET_SMOKE_RPC: door.proxy,
+    REGISTRY_SMOKE_RPC: door.proxy,
   });
-  const result = await runLogged({
-    command,
-    cwd: ship.repo,
-    env,
-    log: join(ship.logs, "smoke.log"),
-  });
+  const failed = [];
+  for (const suite of SMOKE_SUITES) {
+    const command = ["pnpm", "-C", join(ship.repo, suite.app), "smoke"];
+    if (ship.dryRun) {
+      console.log(`  would run ${command.join(" ")}, ${suite.note}`);
+      continue;
+    }
+
+    const result = await runSmoke(ship, command, env, `smoke-${suite.name}.log`);
+    if (!result.ok) failed.push(`the ${suite.name} smoke suite failed. See ${result.log}`);
+  }
+
+  if (failed.length > 0) throw new Error(failed.join("; "));
+}
+
+/// Runs one Playwright suite, and prints the line of each case and the totals.
+async function runSmoke(ship, command, env, logName) {
+  const result = await runLogged({ command, cwd: ship.repo, env, log: join(ship.logs, logName) });
   for (const line of result.output
     .split("\n")
     .filter((line) => /^\s+([✓✘-]\s+\d+ |\d+ (passed|failed|skipped))/.test(line))) {
     console.log(`  ${line.trim()}`);
   }
-  if (!result.ok) throw new Error(`the smoke suite failed. See ${result.log}`);
+
+  return result;
 }
 
 const RUNNERS = { check, plan, push, build, deploy, publish, restart, smoke };

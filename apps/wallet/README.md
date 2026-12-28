@@ -79,7 +79,8 @@ original profile never changes. It checks these cases:
 | `WALLET_SMOKE_SPEND`      | `0` leaves out the case that spends.                                                                                     |
 | `WALLET_SMOKE_RPC`        | An RPC for the page's public devnet calls, so the public rate limit does not fail a case.                                |
 
-`scripts/ship.mjs` runs the suite as its last phase. It reads these variables from
+The registry explorer has its own suite, which only reads. See `apps/intents-playground/README.md`,
+"Smoke suite". `scripts/ship.mjs` runs the suite as its last phase, before the registry's. It reads these variables from
 `devnet/.env.local` and sets `WALLET_SMOKE_RPC` to its private RPC proxy. A failed case
 saves a screenshot under `test-results/smoke`.
 

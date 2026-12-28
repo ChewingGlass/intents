@@ -5,6 +5,8 @@
 //     KORA_BIN=<the Kora binary>                             default target/kora-bin/kora
 //     WALLET_URL, WALLET_SMOKE_*                             the wallet's smoke suite, see
 //                                                            apps/wallet/README.md, "Smoke suite"
+//     REGISTRY_SMOKE_*                                       the registry's smoke suite, see
+//                                                            apps/intents-playground/README.md
 
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
@@ -30,7 +32,10 @@ export function localConfig() {
     koraBin: values.KORA_BIN ?? `${ROOT}target/kora-bin/kora`,
     smokeEnv: Object.fromEntries(
       Object.entries(values).filter(
-        ([name]) => name === "WALLET_URL" || name.startsWith("WALLET_SMOKE_")
+        ([name]) =>
+          name === "WALLET_URL" ||
+          name.startsWith("WALLET_SMOKE_") ||
+          name.startsWith("REGISTRY_SMOKE_")
       )
     ),
   };

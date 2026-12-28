@@ -15,5 +15,5 @@
     "noEmit": true,
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "functions"]
+  "include": ["src", "functions", "e2e"]
 }

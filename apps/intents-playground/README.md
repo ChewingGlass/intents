@@ -131,6 +131,57 @@ plans it with `"delivery": "builtOnly"`. The browser's verifier proves none of i
 A builder cannot name its rent payer as one of its own accounts yet, so a wallet that deposits into
 a vault cannot also pay the fee. The playground defaults the fee payer to `alice` for that reason.
 
+The page sends no request with a missing or malformed value. The Try it tab lists what the request
+still needs, such as a fee payer or an input, with the fee payer field beside it. A hosted build has
+no local wallet, so its fee payer is a connected wallet or a typed address. `#interface=<id>` opens
+the page on one interface, and a choice of an interface writes that link.
+
+The page uses the design system of the wallet: `@solana/ui` and the tokens that the wallet
+generates from `apps/wallet/theme.config.ts` into `apps/wallet/generated`. `src/main.css` imports
+those files, so a change to the wallet's theme changes both sites.
+
+## Smoke suite
+
+`pnpm -C apps/intents-playground smoke` reads the registry in headless Chromium. It signs nothing
+and spends nothing. Each case fails on a console error, and on text that only a raw error shows:
+
+1. The registry lists its organizations and interfaces.
+2. A search filters the tree, and a search with no match says so.
+3. An interface shows its inputs, its implementations and its display.
+4. An implementation shows its recipe and its versions.
+5. A plan waits for a fee payer, then plans with one. The plan only simulates.
+6. A link to an interface opens it.
+7. At 390 px wide the page does not scroll sideways, and the navigation opens.
+8. The page renders in light mode and in dark mode. Each case saves a screenshot.
+
+Without `REGISTRY_SMOKE_URL`, the suite starts the dev server on port 5182 as the hosted build
+runs: against the devnet service, with the browser on public devnet.
+
+| Variable                   | Use                                                                                     |
+| :------------------------- | :-------------------------------------------------------------------------------------- |
+| `REGISTRY_SMOKE_URL`       | A deployed registry, such as `https://registry.chewing.glass`. Default: the dev server. |
+| `REGISTRY_SMOKE_SERVICE`   | The service of the dev server. Default `http://127.0.0.1:8790`, the devnet stack's.     |
+| `REGISTRY_SMOKE_RPC`       | An RPC for the page's public devnet calls, so the public rate limit does not fail a case. |
+| `REGISTRY_SMOKE_INTERFACE` | The interface that the cases open. Default `chewing.glass/token.transfer`.              |
+| `REGISTRY_SMOKE_PAYER`     | The devnet address that pays the fee of the plan case. A funded address plans whole.    |
+| `WALLET_SMOKE_LIBS`        | `LD_LIBRARY_PATH` for the browser, as the wallet's suite reads it.                      |
+| `WALLET_SMOKE_FONTCONFIG`  | `FONTCONFIG_FILE` for the browser.                                                      |
+| `WALLET_SMOKE_CHROMIUM`    | Another browser binary. Default: the headless shell of `@playwright/test`.              |
+
+`node scripts/ship.mjs --only smoke` runs the wallet's suite, then this one, and fails when either
+fails. It reads these variables from `devnet/.env.local` and points `REGISTRY_SMOKE_RPC` at its RPC
+proxy. `node scripts/host.mjs --only smoke` runs this suite against the deployed registry origin
+after a release. A failed case saves a screenshot under `test-results/smoke`.
+
+A CI job needs only Node, pnpm and a browser:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @intents/verifier build:wasm
+pnpm -C apps/intents-playground exec playwright install --with-deps chromium
+REGISTRY_SMOKE_URL=https://registry.chewing.glass pnpm -C apps/intents-playground smoke
+```
+
 ### Local Kora relay
 
 With the surfnet running, start the backend with `just playground-kora`.

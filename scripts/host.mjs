@@ -10,6 +10,8 @@
 // wallet    builds the wallet and deploys it with its `/api` function to Cloudflare Pages
 // registry  builds the playground for devnet and deploys it with its functions to Cloudflare Pages
 // check     calls the service and both origins, and fails when one does not answer
+// smoke     runs the registry's browser smoke suite against the deployed registry origin. It runs
+//           only when `--only` names it, because it needs a browser on the machine
 //
 // A lock file, `target/ship.lock`, shared with ship, lets one run work in a worktree at a time. A
 // run fails when `HEAD` moves during it.
@@ -30,12 +32,14 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { checkOwnership, deployService, setup, syncSecrets } from "./host/cloud.mjs";
 import { buildImages } from "./host/images.mjs";
-import { check, deployRegistry, deployWallet } from "./host/pages.mjs";
+import { check, deployRegistry, deployWallet, smokeRegistry } from "./host/pages.mjs";
 import { CLUSTERS, resolveRpc } from "./rpc.mjs";
 import { acquireLock } from "./ship/lock.mjs";
 import { seconds } from "./ship/tasks.mjs";
 
-const PHASES = ["setup", "images", "secrets", "service", "wallet", "registry", "check"];
+const PHASES = ["setup", "images", "secrets", "service", "wallet", "registry", "check", "smoke"];
+/// The phases that run only when `--only` names them.
+const OPT_IN = new Set(["smoke"]);
 const RUNNERS = {
   setup,
   images: buildImages,
@@ -44,6 +48,7 @@ const RUNNERS = {
   wallet: deployWallet,
   registry: deployRegistry,
   check,
+  smoke: smokeRegistry,
 };
 
 const { values: args } = parseArgs({
@@ -68,7 +73,9 @@ function chosenPhases() {
 
   const only = list(args.only);
   return PHASES.filter(
-    (phase) => (only.length === 0 || only.includes(phase)) && !list(args.skip).includes(phase)
+    (phase) =>
+      (only.length === 0 ? !OPT_IN.has(phase) : only.includes(phase)) &&
+      !list(args.skip).includes(phase)
   );
 }
 
