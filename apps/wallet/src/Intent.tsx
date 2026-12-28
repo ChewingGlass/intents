@@ -52,6 +52,7 @@ import {
 } from "./earlier-steps";
 import { type Flow, type LandedCommand, useFlow } from "./Flow";
 import { LandedCard } from "./LandedCard";
+import { LandedNames, UnnamedLine } from "./NameAddresses";
 import { CommandPreview } from "./Preview";
 import { LABELS_ADD, PublicLabels } from "./PublicLabels";
 import type { PlacedRoute } from "./RouteList";
@@ -358,12 +359,15 @@ export function IntentPanel(props: Props) {
         route={command.route}
         landed={
           command.landed !== null && command.text === "" ? (
-            <LandedCard
-              landed={command.landed}
-              context={context}
-              xray={source !== null}
-              onXRay={command.landed.definition === null ? null : toggleXRay}
-            />
+            <>
+              <LandedCard
+                landed={command.landed}
+                context={context}
+                xray={source !== null}
+                onXRay={command.landed.definition === null ? null : toggleXRay}
+              />
+              <LandedNames landed={command.landed} context={context} onLanded={props.onLanded} />
+            </>
           ) : null
         }
       />
@@ -377,6 +381,15 @@ export function IntentPanel(props: Props) {
           onXRay={toggleXRay}
           commands={[...command.earlier.map((step) => step.text), command.split.command.trim()]}
           onNextStep={addStep}
+          names={
+            <UnnamedLine
+              preview={flow.preview}
+              phase={flow.phase}
+              holdings={parsed.acting.holdings}
+              context={context}
+              onLanded={props.onLanded}
+            />
+          }
         />
       )}
 

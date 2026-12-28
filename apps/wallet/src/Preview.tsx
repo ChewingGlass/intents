@@ -13,7 +13,7 @@ import { sentUnits, vaultCommand } from "@intents/command/sends";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { WalletState } from "@/data";
 import { useRentExemption } from "@/devnet/queries";
 import { actionWarning } from "@/model/action-warning";
@@ -180,6 +180,8 @@ export function CommandPreview(props: {
   commands: readonly string[];
   /// Starts a next step in the same plan, or `null` when the plan cannot take one, as on a multisig.
   onNextStep: (() => void) | null;
+  /// The offer to name the addresses that the text prints in full.
+  names?: ReactNode;
 }) {
   const [textShown, setTextShown] = useState(false);
   const guardRent = useRentExemption(GUARD_ACCOUNT_MIN_BYTES).data;
@@ -240,6 +242,8 @@ export function CommandPreview(props: {
         {validity !== null && <ValidityNote validity={validity} />}
         {validity?.kind === "expired" && <RefreshButton onRefresh={props.flow.refresh} />}
       </div>
+
+      {props.names}
 
       <div className="flex flex-wrap items-center gap-x-md gap-y-2xs">
         <Button

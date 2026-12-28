@@ -5,7 +5,13 @@ import type { CommandContext } from "@intents/command/context";
 import { prepare } from "@intents/command/fill/prepare";
 import { displayTitle } from "@intents/command/model/display-words";
 import { parse } from "@intents/command/parse";
-import { type RowAddress, rowActions } from "@intents/command/row-actions";
+import {
+  type NamedRow,
+  namingAction,
+  type RowAction,
+  type RowAddress,
+  rowActions,
+} from "@intents/command/row-actions";
 import { wordsOf } from "@intents/command/words";
 
 import { type Landed, landedOnDevnet } from "@/data";
@@ -15,13 +21,30 @@ import { plan, run, signPlanned } from "@/devnet/intent";
 import type { Session } from "@/devnet/session";
 
 /// Plans the naming command of `row`, has the owner sign its text, and waits until the relay lands it.
-export async function labelRow(
+export function labelRow(
   session: Session,
   context: CommandContext,
   row: RowAddress
 ): Promise<Landed> {
   const naming = rowActions(row, context).find((offered) => offered.names);
-  if (naming === undefined)
+  return landedNaming(session, context, naming ?? null);
+}
+
+/// Labels every row in one text, which the owner signs once.
+export function labelRows(
+  session: Session,
+  context: CommandContext,
+  rows: readonly NamedRow[]
+): Promise<Landed> {
+  return landedNaming(session, context, namingAction(rows, context));
+}
+
+async function landedNaming(
+  session: Session,
+  context: CommandContext,
+  naming: RowAction | null
+): Promise<Landed> {
+  if (naming === null)
     return fail({
       kind: "wallet",
       reason: "The registry offers no action that labels an address.",

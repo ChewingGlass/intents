@@ -3,6 +3,7 @@ import { Address } from "@solana/ui/address";
 import { Change } from "@solana/ui/change";
 import { List } from "@solana/ui/list";
 
+import { shownName } from "./names";
 import { RowActions, type RowCommands } from "./RowActions";
 import { TokenMark } from "./TokenMark";
 import { type HoldingChange, holdingChanges, SOL_MINT } from "./tokens";
@@ -72,9 +73,13 @@ export function Holdings(props: {
                         kind: "token",
                         address: holding.mint,
                         name: holding.symbol === holding.mint ? null : holding.symbol,
+                        bookKind: "mint",
                       }}
                       commands={commands}
-                      hintLabel={false}
+                      hintLabel={
+                        shownName(holding.mint, commands.context.wallet, props.holdings).kind ===
+                        "unnamed"
+                      }
                       nameable={holding.mint !== SOL_MINT}
                     />
                   </List.Actions>

@@ -40,14 +40,16 @@ export function contactProblems(
   };
 }
 
-function nameProblem(name: string, book: readonly Contact[]): string | null {
+/// The registry holds each label of a book once, in any case.
+export function nameProblem(name: string, book: readonly Contact[]): string | null {
   if (name.length === 0 || name.length > MAX_CONTACT_NAME)
     return `A name holds 1 to ${MAX_CONTACT_NAME} characters.`;
 
   if (!/^[ -~]+$/.test(name) || /[|{}]/.test(name) || name.trim() !== name)
     return "A name is printable ASCII without |, { or }, and does not start or end with a space.";
 
-  if (book.some((entry) => entry.name === name)) return "Your book already holds this name.";
+  if (book.some((entry) => entry.name.toLowerCase() === name.toLowerCase()))
+    return "Your book already holds this name.";
 
   return null;
 }
