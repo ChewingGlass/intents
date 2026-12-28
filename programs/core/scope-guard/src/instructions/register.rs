@@ -47,7 +47,6 @@ pub fn register(ctx: &mut Context<Register>) -> Result<()> {
         wallet: address(wallet.account()),
         tracked_hash: [0; 32],
         slot: PodU64::new(0),
-        generation: PodU64::new(0),
         holdings: &vec![HoldingV1::zeroed(); MAX_TRACKED],
         debts: &vec![DebtV1::zeroed(); MAX_MINTS],
         cooldowns: &vec![StampV1::zeroed(); MAX_TIMINGS],

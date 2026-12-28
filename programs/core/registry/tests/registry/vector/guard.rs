@@ -9,6 +9,7 @@ use super::scope::{entry, install, Scopes};
 use super::*;
 use crate::guard_hooks::scheduled_digest;
 
+mod in_force;
 mod schedule;
 mod token2022;
 

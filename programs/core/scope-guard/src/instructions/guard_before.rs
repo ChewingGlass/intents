@@ -54,7 +54,6 @@ pub(crate) fn guard_before(ctx: &mut Context<GuardBefore>, claim: &BeforeClaim) 
     }
 
     let fixed = parts.fixed;
-    fixed.generation = PodU64::new(config.generation());
     fixed.step_count = claim.head().step_count;
     fixed.tracked_hash = claim.head().tracked_hash;
     fixed.slot = PodU64::new(now.slot);

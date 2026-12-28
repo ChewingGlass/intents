@@ -6,8 +6,7 @@
   43  32 wallet: value
   75  32 tracked_hash: value
  107   8 slot: value
- 115   8 generation: value
- 123   3 holdings: table of HoldingV1 (96 bytes), max 64
+ 115   3 holdings: table of HoldingV1 (96 bytes), max 64
            0  32 mint: Address
           32   8 lamports: PodU64
           40   8 tokens: PodU64
@@ -16,17 +15,17 @@
           88   1 token_kind: Checked<TokenKind, 1>
           89   1 closes: Checked<CloseAuthority, 1>
           90   6 reserved: Reserved<6>
- 126   3 debts: table of DebtV1 (56 bytes), max 32
+ 118   3 debts: table of DebtV1 (56 bytes), max 32
            0  32 mint: Address
           32   8 at: PodU64
           40   8 amount: PodU64
           48   1 slot: Checked<DebtSlot, 1>
           49   7 reserved: Reserved<7>
- 129   3 cooldowns: table of StampV1 (40 bytes), max 32
+ 121   3 cooldowns: table of StampV1 (40 bytes), max 32
            0  32 key: [u8; 32]
           32   8 at: PodU64
- 132   3 scheduled: table of ScheduledV1 (48 bytes), max 16
+ 124   3 scheduled: table of ScheduledV1 (48 bytes), max 16
            0  32 key: [u8; 32]
           32   8 at: PodU64
           40   8 expires: PodU64
- 135   5 reserved: value
+ 127   5 reserved: value

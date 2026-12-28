@@ -10,8 +10,10 @@ use bytemuck::{bytes_of, Zeroable};
 use intents_spec::registry::guard_hook::{
     GuardClaimHeadV2, GuardStepV2, EXECUTOR_SEED, GUARD_AFTER_V2, GUARD_BEFORE_V2, GUARD_CLAIM_VERSION,
 };
-use intents_spec::registry::scope::{ScopeGuardsV3, ScopeHeader, ScopeLock, SCOPE_DISCRIMINATOR, SCOPE_VERSION};
-use intents_spec::wire::{DocumentIdV1, PodU32, PodU64, Reserved};
+use intents_spec::registry::scope::{
+    GuardTarget, ScopeGuardsV3, ScopeHeader, ScopeLock, SCOPE_DISCRIMINATOR, SCOPE_VERSION,
+};
+use intents_spec::wire::{DocumentIdV1, PodU16, PodU32, PodU64, Reserved};
 use intents_spec::Address as SpecAddress;
 use scope_guard::instructions::{ConfigureArgs, InterfaceRef, InterfaceTimingArgs, MintRuleArgs, TimingRuleArgs};
 use scope_guard::state::{config_address, counter_address, MintRule, TimingRule, EXECUTOR, REGISTRY};
@@ -736,14 +738,51 @@ fn measure_the_hooks_by_the_number_of_rules() {
 }
 
 impl Harness {
-    fn set_lock(&mut self, lock: ScopeLock) -> Result<(), String> {
+    /// Edits the scope's header, as a registry change would.
+    fn edit_scope(&mut self, edit: impl FnOnce(&mut ScopeHeader)) -> Result<(), String> {
         let mut scope = self.svm.get_account(&self.scope).ok_or("no scope")?;
         let stored = scope.data.get_mut(SCOPE_DISCRIMINATOR.len()..).and_then(|data| data.get_mut(..HEADER_LEN));
         let stored = stored.ok_or("short scope")?;
-        let header = ScopeHeader { lock: lock.into(), ..*bytemuck::from_bytes::<ScopeHeader>(stored) };
+        let mut header = *bytemuck::from_bytes::<ScopeHeader>(stored);
+        edit(&mut header);
         stored.copy_from_slice(bytes_of(&header));
 
         self.svm.set_account(self.scope, scope).map_err(debug)
+    }
+
+    /// Names this guard and its config in the scope, so the guard is in force, with a loosening
+    /// delay of `delay_hours`.
+    fn put_in_force(&mut self, delay_hours: u16) -> Result<(), String> {
+        let target = GuardTarget {
+            program: spec(&scope_guard::ID),
+            config: spec(&config_address(&self.scope)),
+            executor: spec(&EXECUTOR),
+            executor_bump: 254,
+            reserved: Reserved::ZERO,
+        };
+        let mut guards = ScopeGuardsV3::NONE;
+        guards.count = 1;
+        guards.guards[0] = target;
+
+        self.edit_scope(|header| {
+            header.guards = guards;
+            header.loosen_delay_hours = PodU16::new(delay_hours);
+        })
+    }
+
+    /// One call of one step: `steps` between the hooks, then a SOL send of `lamports`.
+    fn call_with(&mut self, steps: &[Instruction], lamports: u64) -> Result<Logs, String> {
+        let tracked = [self.recipient];
+        let head = self.head(1, &tracked, 0)?;
+        let send = system_transfer(&self.principal.pubkey(), &self.recipient, lamports);
+        let call =
+            [&[self.before(&head, &[step(1, 1)], &tracked)], steps, &[send, self.after(&head, &tracked)]].concat();
+
+        self.send(&call)
+    }
+
+    fn set_lock(&mut self, lock: ScopeLock) -> Result<(), String> {
+        self.edit_scope(|header| header.lock = lock.into())
     }
 
     fn set_mint_rule(&mut self, rule: &MintRule) -> Result<Logs, String> {
@@ -886,19 +925,6 @@ fn a_narrow_only_scope_lowers_a_limit_and_refuses_to_raise_it() {
     assert!(refused_by(&harness.set_mint_rule(&cap(Address::default(), HALF_SOL)), GuardError::ScopeLocked));
 }
 
-/// The after hook charges by the rules that the before hook read, so a config change between the
-/// two hooks of one call fails the call.
-#[test]
-fn a_config_change_inside_a_call_is_refused() {
-    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
-    let head = harness.head(1, &[], 0).unwrap();
-    let lower = scope_guard::instruction::SetMintRule { rule: mint_args(&cap(Address::default(), HALF_SOL)) };
-    let call =
-        [harness.before(&head, &[step(1, 1)], &[]), harness.configure_instruction(&lower), harness.after(&head, &[])];
-
-    assert!(refused_by(&harness.send(&call), GuardError::ConfigChanged));
-}
-
 /// The cost of one single-rule step against a config that holds `count` mint rules.
 #[test]
 fn measure_a_single_rule_step_by_the_number_of_rules() {
@@ -911,3 +937,173 @@ fn measure_a_single_rule_step_by_the_number_of_rules() {
         println!("MEASURE scope guard set_mint_rule over {count} rules: {} CU", units[0]);
     }
 }
+
+fn set_mint(harness: &Harness, rule: &MintRule) -> Instruction {
+    harness.configure_instruction(&scope_guard::instruction::SetMintRule { rule: mint_args(rule) })
+}
+
+/// A step that lowers the cap is charged against the lower cap, under each lock that permits it.
+#[test]
+fn a_step_that_tightens_the_cap_is_charged_against_the_new_cap() {
+    for (lock, delay_hours) in [(ScopeLock::Editable, 0), (ScopeLock::Editable, 24), (ScopeLock::NarrowOnly, 0)] {
+        let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[]).unwrap();
+        harness.put_in_force(delay_hours).unwrap();
+        harness.set_lock(lock).unwrap();
+        let lower = set_mint(&harness, &cap(Address::default(), SOL));
+
+        assert!(refused_by(&harness.call_with(std::slice::from_ref(&lower), 2 * SOL), GuardError::SpendLimit));
+        harness.call_with(&[lower], HALF_SOL).unwrap();
+        assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::SpendLimit));
+    }
+}
+
+/// A raise in a call is the raise that a transaction of its own could make: it applies at once on an
+/// editable scope, and the lock refuses it otherwise.
+#[test]
+fn a_step_that_loosens_the_cap_follows_the_lock() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    harness.put_in_force(0).unwrap();
+    let raise = set_mint(&harness, &cap(Address::default(), 3 * SOL));
+    harness.call_with(&[raise], 2 * SOL).unwrap();
+
+    for (lock, delay_hours) in [(ScopeLock::Editable, 24), (ScopeLock::NarrowOnly, 0)] {
+        let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+        harness.put_in_force(delay_hours).unwrap();
+        harness.set_lock(lock).unwrap();
+        let raise = set_mint(&harness, &cap(Address::default(), 3 * SOL));
+
+        assert!(refused_by(&harness.call_with(&[raise], HALF_SOL), GuardError::ScopeLocked));
+    }
+}
+
+/// A flow whose first step lowers the cap and whose second step spends meets the lower cap.
+#[test]
+fn a_later_step_of_the_call_meets_a_cap_that_an_earlier_step_lowered() {
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[]).unwrap();
+    harness.put_in_force(24).unwrap();
+    let tracked = [harness.recipient];
+    let head = harness.head(2, &tracked, 0).unwrap();
+    let before = harness.before(&head, &[step(1, 1), step(2, 2)], &tracked);
+    let lower = set_mint(&harness, &cap(Address::default(), SOL));
+    let send = system_transfer(&harness.principal.pubkey(), &harness.recipient, 2 * SOL);
+    let after = harness.after(&head, &tracked);
+
+    assert!(refused_by(&harness.send(&[before, lower, send, after]), GuardError::SpendLimit));
+}
+
+/// Each single-rule step runs while the guard is in force under a loosening delay. A step that
+/// narrows runs, and a step that widens is refused.
+#[test]
+fn each_single_rule_step_under_a_delay_narrows_only() {
+    let rules = [cap(Address::default(), 2 * SOL), cap(USDC, 5)];
+    let mut harness = Harness::new(&rules, &[timing(1, 0, 12)]).unwrap();
+    harness.put_in_force(24).unwrap();
+
+    let shorter_window = MintRule { window_seconds: PodU32::new(10), ..cap(Address::default(), 2 * SOL) };
+    let percent = MintRule { mode: MintMode::Percent.into(), limit: PodU64::new(1), ..cap(USDC, 0) };
+    for widening in [cap(Address::default(), 3 * SOL), shorter_window, percent] {
+        assert!(refused_by(&harness.set_mint_rule(&widening), GuardError::ScopeLocked));
+    }
+    assert!(refused_by(&harness.set_unlisted(Unlisted::Unlimited), GuardError::ScopeLocked));
+    assert!(refused_by(&harness.set_timing(1, 0, 6), GuardError::ScopeLocked));
+    assert!(refused_by(&harness.remove_timing(1), GuardError::ScopeLocked));
+
+    harness.set_mint_rule(&cap(Address::default(), SOL)).unwrap();
+    harness.set_timing(1, 0, 24).unwrap();
+    harness.set_timing(2, 60, 0).unwrap();
+    harness.remove_mint_rule(USDC).unwrap();
+    assert!(refused_by(&harness.set_mint_rule(&cap(USDC, 5)), GuardError::ScopeLocked));
+}
+
+/// Under `Unlimited`, the removal of a cap lets its mint lose any amount, so a lock refuses it.
+#[test]
+fn a_lock_refuses_the_removal_of_a_cap_under_unlimited() {
+    let mut harness = Harness::new(&[], &[]).unwrap();
+    harness.set_mint_rule(&cap(Address::default(), SOL)).unwrap();
+    harness.set_mint_rule(&cap(USDC, 5)).unwrap();
+    harness.set_lock(ScopeLock::NarrowOnly).unwrap();
+
+    assert!(refused_by(&harness.remove_mint_rule(USDC), GuardError::ScopeLocked));
+    harness.set_mint_rule(&cap(USDC, 4)).unwrap();
+}
+
+/// Only the scope authority signs a configure step.
+#[test]
+fn each_configure_step_needs_the_scope_authority() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let steps: Vec<Vec<u8>> = vec![
+        anchor_lang::InstructionData::data(&scope_guard::instruction::SetMintRule { rule: mint_args(&cap(USDC, 1)) }),
+        anchor_lang::InstructionData::data(&scope_guard::instruction::RemoveMintRule { mint: Address::default() }),
+        anchor_lang::InstructionData::data(&scope_guard::instruction::SetUnlisted { unlisted: 1 }),
+        anchor_lang::InstructionData::data(&scope_guard::instruction::SetTiming {
+            args: InterfaceTimingArgs { interface: action(1), delay: 0, cooldown: 1 },
+        }),
+        anchor_lang::InstructionData::data(&scope_guard::instruction::RemoveTiming { interface: action(1) }),
+    ];
+    let stranger = Keypair::new();
+    harness.svm.airdrop(&stranger.pubkey(), SOL).unwrap();
+
+    for data in steps {
+        let mut instruction = harness.configure_instruction(&scope_guard::instruction::SetUnlisted { unlisted: 0 });
+        instruction.data = data;
+        instruction.accounts[0].pubkey = stranger.pubkey();
+        assert!(refused_by(&harness.send(&[instruction]), GuardError::NotScopeAuthority));
+    }
+}
+
+/// The after hook refuses a config of another scope and a counter of another wallet.
+#[test]
+fn the_after_hook_refuses_the_config_of_another_scope_and_the_counter_of_another_wallet() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let other = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let head = harness.head(1, &[], 0).unwrap();
+    let before = harness.before(&head, &[step(1, 1)], &[]);
+    let foreign_config = config_address(&other.scope);
+    let config = other.svm.get_account(&foreign_config).unwrap();
+    harness.svm.set_account(foreign_config, config).unwrap();
+    let foreign_counter = other.counter();
+    let counter = other.svm.get_account(&foreign_counter).unwrap();
+    harness.svm.set_account(foreign_counter, counter).unwrap();
+
+    let mut with_config = harness.after(&head, &[]);
+    with_config.accounts[2].pubkey = foreign_config;
+    assert!(refused_by(&harness.send(&[before.clone(), with_config]), GuardError::WrongScope));
+
+    let mut with_counter = harness.after(&head, &[]);
+    with_counter.accounts[3].pubkey = foreign_counter;
+    assert!(refused_by(&harness.send(&[before, with_counter]), GuardError::WrongScope));
+}
+
+/// A longer window carries the debt that the shorter window recorded, and it decays over the new
+/// window.
+#[test]
+fn a_debt_carries_across_a_longer_window() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    harness.send_sol(SOL, 0).unwrap();
+    let longer = MintRule { window_seconds: PodU32::new(40), ..cap(Address::default(), SOL) };
+    harness.set_mint_rule(&longer).unwrap();
+
+    harness.advance_seconds(20);
+    assert!(refused_by(&harness.send_sol(HALF_SOL + 1, 0), GuardError::SpendLimit));
+    harness.send_sol(HALF_SOL, 0).unwrap();
+}
+
+/// A config or a counter in the layout before the documents fails to load.
+#[test]
+fn a_config_or_counter_in_the_old_layout_is_refused() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let old_config = [OLD_CONFIG_DISCRIMINATOR.as_slice(), &[0; 744]].concat();
+    harness.svm.set_account(config_address(&harness.scope), account(scope_guard::ID, SOL, old_config)).unwrap();
+
+    assert!(refused_with(&harness.send_sol(1, 0), "InvalidAccountData"));
+
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let old_counter = [OLD_COUNTER_DISCRIMINATOR.as_slice(), &[0; 8152]].concat();
+    harness.svm.set_account(harness.counter(), account(scope_guard::ID, SOL, old_counter)).unwrap();
+    assert!(refused_with(&harness.send_sol(1, 0), "InvalidAccountData"));
+}
+
+/// The Anchor discriminator of `ConfigV1`, the config before the documents.
+const OLD_CONFIG_DISCRIMINATOR: [u8; 8] = [0x54, 0xec, 0x0b, 0xdd, 0x03, 0x17, 0x2f, 0x08];
+/// The Anchor discriminator of `CounterV1`.
+const OLD_COUNTER_DISCRIMINATOR: [u8; 8] = [0x63, 0x2f, 0x09, 0x1b, 0x11, 0x04, 0xd2, 0x90];

@@ -107,8 +107,7 @@ pub struct GuardConfigDoc {
     pub version: u8,
     pub unlisted: Checked<Unlisted, 1>,
     pub scope: Address,
-    /// Counts each change of the rules. A counter records it at the before hook, so the after hook
-    /// charges a call against the rules that the call started with.
+    /// Counts each write of the rules, so a reader can tell that they changed.
     pub generation: PodU64,
     /// Sorted by mint, each mint once.
     #[table(max = GUARD_MINT_RULES, held)]

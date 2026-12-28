@@ -16,7 +16,7 @@ pub const SQUADS_BUILDER: Address = program("Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZ
 
 /// Anchor numbers `GuardError` in order from 1.
 const FIRST_GUARD_CODE: u32 = 1;
-const GUARD_ERRORS: [ErrorText; 21] = [
+const GUARD_ERRORS: [ErrorText; 20] = [
     text("Delay", "this action needs a schedule, and its waiting period must end first"),
     text("Cooldown", "this action needs a free cooldown slot, and its earlier cooldown must end first"),
     text("SpendLimit", "the transaction spends more than the limit of a token, or a token that has no limit"),
@@ -36,7 +36,6 @@ const GUARD_ERRORS: [ErrorText; 21] = [
     text("ScheduleFull", "the guard holds no free schedule slot"),
     text("NotScheduled", "this action has no schedule"),
     text("BadHolding", "the guard cannot read a tracked account"),
-    text("ConfigChanged", "the guard config changed during the call"),
     text("NoRule", "the guard config holds no rule for that token or action"),
 ];
 

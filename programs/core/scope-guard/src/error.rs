@@ -42,8 +42,6 @@ pub enum GuardError {
     NotScheduled,
     #[msg("A tracked account is not an account whose holding the guard reads")]
     BadHolding,
-    #[msg("The config changed between the before hook and the after hook of one call")]
-    ConfigChanged,
     #[msg("The config holds no rule of that mint or interface")]
     NoRule,
 }

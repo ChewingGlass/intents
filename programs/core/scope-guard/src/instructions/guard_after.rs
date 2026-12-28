@@ -12,8 +12,10 @@ use crate::hook::{ClaimedAccounts, MeasuredWallet};
 use crate::state::{config_rules, config_scope, counter_identity, counter_state_mut, Config, Counter, EXECUTOR};
 
 /// The registry's hook after the steps of an `execute` call. It charges the principal's losses in
-/// the call and the relay fee to the spending limits of the config, which must be the generation
-/// that `GuardBefore` read. The tracked accounts and the tail follow these accounts.
+/// the call and the relay fee to the spending limits of the config as it is now. A step of the call
+/// can change the config only through `write_rules`, which the lock permits as in a transaction of
+/// its own, so a later config is never one that the authority could not have written before the
+/// call. The tracked accounts and the tail follow these accounts.
 #[derive(Accounts)]
 pub struct GuardAfter {
     #[account(address = EXECUTOR)]
@@ -46,7 +48,6 @@ pub(crate) fn guard_after(ctx: &mut Context<GuardAfter>, claim: &AfterClaim) -> 
             && fixed.step_count == claim.head().step_count,
         GuardError::CallDiffers
     );
-    require!(fixed.generation.get() == config.generation(), GuardError::ConfigChanged);
 
     let mut losses = Losses::new(claim.head().relay_fee.get());
     for (before, view) in parts.holdings.iter().zip(named.holders(tracked)) {

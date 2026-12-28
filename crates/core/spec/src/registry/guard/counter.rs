@@ -80,8 +80,6 @@ pub struct GuardCounterDoc {
     pub wallet: Address,
     pub tracked_hash: [u8; 32],
     pub slot: PodU64,
-    /// The generation of the config at the open call's before hook.
-    pub generation: PodU64,
     /// The principal's holdings in the principal and in each tracked account, in claim order.
     #[table(max = GUARD_TRACKED, held)]
     pub holdings: Table<HoldingV1>,
@@ -150,7 +148,6 @@ mod tests {
             wallet: Address([2; 32]),
             tracked_hash: [0; 32],
             slot: PodU64::new(0),
-            generation: PodU64::new(0),
             holdings: &vec![HoldingV1::zeroed(); GUARD_TRACKED],
             debts: &vec![DebtV1::zeroed(); GUARD_MINT_RULES],
             cooldowns: &vec![StampV1::zeroed(); GUARD_TIMING_RULES],
