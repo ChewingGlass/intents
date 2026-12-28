@@ -19,7 +19,7 @@ const actionsText = (count: number) => (count === 1 ? "1 action" : `${count} act
 
 export const allowPublisher = (name: string): ProposedChange => ({
   title: `Allow ${name}`,
-  edits: [{ kind: "widen", add: [`org:${name}`] }],
+  edits: [{ kind: "story", story: "allowPublisher", value: name, entry: `org:${name}` }],
   effect: [
     `Your bunker can then take any action that ${name} publishes, now or later.`,
     "Allow only a publisher that you trust. You still review and sign every action.",

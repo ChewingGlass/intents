@@ -12,8 +12,39 @@ import type { Session } from "@/devnet/session";
 import { durationText, type SlotTime, secondsOf, slotsOf } from "@/devnet/version-age";
 
 /// A change of the scope, each one a registry intent that the scope's authority signs.
+/// A published `solana.org/scope.story.<story>` action. It adds `entry`, as a widen of that entry does.
+export type StoryEdit = {
+  kind: "story";
+  story: "allowPublisher" | "allowAction" | "allowProvider";
+  /// The organization, interface or implementation that the story names, without the rule's prefix.
+  value: string;
+  entry: string;
+};
+
+/// A published `solana.org/guard.<action>` action on the scope guard of the scope.
+export type GuardEdit = {
+  kind: "guard";
+  action:
+    | "limitOutflow"
+    | "removeOutflowLimit"
+    | "blockUnlistedTokens"
+    | "allowUnlistedTokens"
+    | "register";
+  inputs: Readonly<Record<string, string>>;
+  describe: string;
+};
+
+const STORY_INPUT: Record<StoryEdit["story"], string> = {
+  allowPublisher: "organization",
+  allowAction: "action",
+  allowProvider: "provider",
+};
+
 export type ScopeEdit =
   | DelayedEdit
+  | StoryEdit
+  | GuardEdit
+  | { kind: "addGuard"; program: string; config: string }
   /** `replace` holds entries whose stricter limits take the place of the held entries of their rules. */
   | { kind: "narrow"; remove: readonly string[]; replace?: readonly string[] }
   | { kind: "setLock"; lock: ScopeLock }
@@ -71,6 +102,14 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     warning: () => null,
     compose: (edits) => [{ kind: "widen", add: edits.flatMap((edit) => edit.add) }],
   },
+  story: {
+    inputs: (edit) => ({ [STORY_INPUT[edit.story]]: edit.value }),
+    describe: (edit) => `Add ${edit.entry}.`,
+    loosestLock: "editable",
+    delayed: (edit) => ({ kind: "widen", add: [edit.entry] }),
+    warning: () => null,
+    compose: lastOnly,
+  },
   setMaxMessageAge: {
     inputs: (edit) => ({ seconds: String(edit.seconds) }),
     describe: (edit) => `Let a signed message stay valid for at most ${edit.seconds} seconds.`,
@@ -120,6 +159,25 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     delayed: (edit) => edit,
     warning: () => null,
     compose: (edits) => [...edits],
+  },
+  guard: {
+    inputs: (edit) => edit.inputs,
+    describe: (edit) => edit.describe,
+    loosestLock: "narrowOnly",
+    delayed: () => null,
+    warning: () => null,
+    compose: (edits) => [
+      ...edits.filter((edit) => edit.action !== "register"),
+      ...edits.filter((edit) => edit.action === "register"),
+    ],
+  },
+  addGuard: {
+    inputs: (edit) => ({ program: edit.program, config: edit.config }),
+    describe: () => "Turn on the spending cap of this bunker.",
+    loosestLock: "narrowOnly",
+    delayed: () => null,
+    warning: () => null,
+    compose: lastOnly,
   },
   narrow: {
     inputs: (edit) => ({
@@ -182,15 +240,36 @@ const rowOfKind = (kind: EditKind): EditRow<EditKind> => EDIT_ROWS[kind];
 
 const rowOf = (edit: ScopeEdit): EditRow<EditKind> => rowOfKind(edit.kind);
 
+function intentName(edit: ScopeEdit): string {
+  switch (edit.kind) {
+    case "story":
+      return `scope.story.${edit.story}`;
+    case "guard":
+      return `guard.${edit.action}`;
+    default:
+      return `scope.${edit.kind}`;
+  }
+}
+
 export function intentOf(session: Session, scope: string, edit: ScopeEdit): IntentRequest {
-  const name = `scope.${edit.kind}`;
+  const name = intentName(edit);
+  const signer =
+    edit.kind === "guard" && edit.action === "register"
+      ? { payer: session.wallet.vault, wallet: session.wallet.vault }
+      : { authority: session.wallet.vault };
 
   return {
     interface: `solana.org/${name}@^1`,
     implementation: `solana.org/intents.${name}@^1`,
-    inputs: { scope, authority: session.wallet.vault, ...rowOf(edit).inputs(edit) },
+    inputs: { scope, ...signer, ...rowOf(edit).inputs(edit) },
   };
 }
+
+/// The entries that `edits` add: a widen's entries and a story's entry.
+export const entriesAdded = (edits: readonly ScopeEdit[]): string[] =>
+  edits.flatMap((edit) =>
+    edit.kind === "widen" ? edit.add : edit.kind === "story" ? [edit.entry] : []
+  );
 
 /// The edits with the entries of widenings and of narrowings joined, each guard removal, and the
 /// last value of each single-valued edit, in the order of the rows.
@@ -350,7 +429,7 @@ export function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope)
   if (edits.filter((edit) => delayedEdit(edit, current) !== null).length > 1)
     return "The scope has a delay, and one change can wait at a time. Make these changes one by one.";
 
-  const added = edits.flatMap((edit) => (edit.kind === "widen" ? edit.add : []));
+  const added = entriesAdded(edits);
 
   return (
     edits

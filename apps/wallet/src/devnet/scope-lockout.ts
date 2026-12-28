@@ -6,6 +6,7 @@ import { permitsScopeWiden } from "@intents/client/own-scope";
 import type { IntentRequest } from "@intents/command/fill/prepare";
 
 import { fail } from "@/devnet/errors";
+import { ownGuardProblem, readOwnGuardState, touchesOwnGuard } from "@/devnet/guard-lockout";
 import { readScope, type ScopeView } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
 
@@ -65,7 +66,8 @@ const texts = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((entry) => typeof entry === "string") : [];
 
 /// Refuses `intents` when one of them would lock the session's bunker out of its own scope. The
-/// scope of another bunker is not judged, because this bunker cannot tell what its owner means.
+/// scope of another bunker is not judged, because this bunker cannot tell what its owner means. A
+/// followed scope's guard is not this bunker's to configure, so a guard on it is refused.
 export async function checkScopeLockout(
   intents: readonly IntentRequest[],
   session: Session
@@ -74,15 +76,24 @@ export async function checkScopeLockout(
   const ofOwn = intents.filter(({ inputs }) => inputs.scope === own);
   const guards = intents.filter(runs("scope.addGuard"));
   const narrows = ofOwn.filter(runs("scope.narrow"));
-  if (guards.length === 0 && narrows.length === 0) return;
+  const guardChanges = touchesOwnGuard(intents, own);
+  if (guards.length === 0 && narrows.length === 0 && !guardChanges) return;
 
   const scope = await readScope(own);
-  if (guards.some(({ inputs }) => inputs.scope === own || inputs.scope === scope.follows))
+  if (guards.some(({ inputs }) => inputs.scope === scope.follows))
     fail({
       kind: "wallet",
       reason:
-        "A bunker cannot add a guard to its own scope yet. The guard would block everything, including its own removal. Create a scoped bunker with a cap instead.",
+        "Your bunker follows this scope, so it cannot add a guard to it. The owner of the shared list adds its guards.",
     });
+
+  if (guardChanges) {
+    const guardProblem = ownGuardProblem(
+      intents,
+      await readOwnGuardState(own, session.wallet.vault)
+    );
+    if (guardProblem !== null) fail({ kind: "wallet", reason: guardProblem });
+  }
 
   const added = ofOwn.filter(runs("scope.widen")).flatMap(({ inputs }) => texts(inputs.entries));
   const removals: Narrowing = {

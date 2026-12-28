@@ -18,6 +18,9 @@ export type StoryId =
   | "onlySends"
   | "sendToContactsOnly"
   | "limitSend"
+  | "limitOutflow"
+  | "removeOutflowLimit"
+  | "blockUnlistedTokens"
   | "waitBeforeAllowingMore"
   | "messageLifetime"
   | "waitForNewVersions"
@@ -80,6 +83,25 @@ const STORIES: Record<StoryId, StorySpec> = {
       { name: "mint", type: "mint", labelKind: "mint" },
     ],
     keywords: ["limit", "cap", "outflow", "spending", "at most", "maximum"],
+  },
+  limitOutflow: {
+    display: "Let at most {inputs.amount} {inputs.mint} leave every {inputs.hours} hours",
+    inputs: [
+      { name: "amount", type: "u64", display: { amount: { mint: "{inputs.mint}" } } },
+      { name: "mint", type: "mint", labelKind: "mint" },
+      whole("hours", "u16"),
+    ],
+    keywords: ["per day", "daily", "each day", "outflow", "spending cap", "flow out"],
+  },
+  removeOutflowLimit: {
+    display: "Remove my spending cap on {inputs.mint}",
+    inputs: [{ name: "mint", type: "mint", labelKind: "mint" }],
+    keywords: ["spending cap", "uncap", "outflow"],
+  },
+  blockUnlistedTokens: {
+    display: "Block every token that has no spending cap",
+    inputs: [],
+    keywords: ["any token", "all tokens", "every token", "other tokens"],
   },
   waitBeforeAllowingMore: {
     display: "Wait {inputs.hours} hours before allowing more",
@@ -156,27 +178,21 @@ export interface UnavailableStory {
 
 export const UNAVAILABLE_STORIES: readonly UnavailableStory[] = [
   {
-    title: "Limit how much of a token leaves each day",
-    keywords: ["per day", "daily", "each day", "per week", "flow out", "outflow"],
+    title: "Limit all tokens together",
+    keywords: ["total value", "all tokens together", "in dollars"],
     reason:
-      "A limit on a rule holds for one action at a time. A cap over time needs a spending cap, and this page cannot add one to a bunker yet. Open a bunker with its own limits to cap SOL each minute.",
-  },
-  {
-    title: "Limit any token that leaves",
-    keywords: ["any token", "all tokens", "every token"],
-    reason:
-      "A rule limits one token at a time, and a spending cap names each token. This page cannot add a spending cap to a bunker yet.",
+      "A spending cap names one token at a time, up to 32 tokens. Nothing adds the value of different tokens together.",
   },
   {
     title: "Delay one action before it runs",
     keywords: ["timelock", "time lock", "delay an action", "wait before sending"],
     reason:
-      "The spending cap program can delay an action, but nothing can set that delay yet. The wait before allowing more delays changes to this list, not actions.",
+      "The spending cap can delay an action (solana.org/guard.delayAction). A delayed action then runs only after a schedule, and this wallet cannot schedule one yet, so the action would never run from here.",
   },
   {
     title: "Delay every action",
     keywords: ["timelock all", "delay all", "delay everything"],
-    reason: "Nothing can delay every action. A delay can name at most 8 kinds of action.",
+    reason: "Nothing can delay every action. A delay names one action at a time, up to 32.",
   },
   {
     title: "Block one action of a publisher that you allow",

@@ -5,10 +5,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { checkScopeLockout, narrowProblem } from "./scope-lockout";
 import type { Session } from "./session";
 
-const calls = vi.hoisted(() => ({ readScope: vi.fn() }));
+const calls = vi.hoisted(() => ({ readScope: vi.fn(), readOwnGuardState: vi.fn() }));
 vi.mock("@/devnet/scope", () => ({ readScope: calls.readScope }));
+vi.mock("@/devnet/guard-lockout", async (actual) => ({
+  ...(await actual<typeof import("./guard-lockout")>()),
+  readOwnGuardState: calls.readOwnGuardState,
+}));
 
-const session = { wallet: { scope: { kind: "own", address: "Own" } } } as unknown as Session;
+const session = {
+  wallet: { vault: "Vault", scope: { kind: "own", address: "Own" } },
+} as unknown as Session;
 const scope = {
   loosenDelayHours: 0,
   follows: "Followed",
@@ -22,6 +28,13 @@ const intent = (name: string, inputs: Record<string, unknown>) =>
 
 beforeEach(() => {
   calls.readScope.mockReset().mockResolvedValue(scope);
+  calls.readOwnGuardState.mockReset().mockResolvedValue({
+    scope: "Own",
+    vault: "Vault",
+    config: "Config",
+    stored: null,
+    counterExists: false,
+  });
 });
 
 describe("a narrowing", () => {
@@ -59,10 +72,17 @@ describe("the check of a planned text", () => {
     expect(calls.readScope).not.toHaveBeenCalled();
   });
 
-  it.each(["Own", "Followed"])("refuses a guard on the scope %s", async (target) => {
+  it("refuses a guard on the followed scope", async () => {
     await expect(
-      checkScopeLockout([intent("scope.addGuard", { scope: target })], session)
+      checkScopeLockout([intent("scope.addGuard", { scope: "Followed" })], session)
+    ).rejects.toMatchObject({ failure: { reason: expect.stringContaining("follows") } });
+  });
+
+  it("refuses a guard on the own scope until its config exists", async () => {
+    await expect(
+      checkScopeLockout([intent("scope.addGuard", { scope: "Own" })], session)
     ).rejects.toMatchObject({ failure: { reason: expect.stringContaining("guard") } });
+    expect(calls.readOwnGuardState).toHaveBeenCalledWith("Own", "Vault");
   });
 
   it("refuses the lockout and leaves the scope of another bunker alone", async () => {

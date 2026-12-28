@@ -1,7 +1,9 @@
 import { hintAt } from "@intents/command/suggest";
+import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import { BOB, testWallet, USDC_MINT } from "@intents/command/test/wallet";
 import { describe, expect, it } from "vitest";
 
+import type { OwnGuardState } from "@/devnet/guard-lockout";
 import type { CurrentScope } from "@/devnet/scope-edit";
 import {
   CATALOG,
@@ -29,12 +31,23 @@ const DEFAULT: CurrentScope = {
   guards: [],
 };
 
-const worldOf = (scope: CurrentScope, entries?: HeldEntry[]): StoryWorld => ({
+const SOL = "11111111111111111111111111111111";
+const NO_GUARD: OwnGuardState = {
+  scope: "Own",
+  vault: "Vault",
+  config: "Config",
+  stored: null,
+  counterExists: false,
+};
+
+const worldOf = (scope: CurrentScope, entries?: HeldEntry[], guard = NO_GUARD): StoryWorld => ({
   scope,
   entries: entries ?? scope.rules.map(({ rule }) => ({ rule, limits: [] })),
   catalog: CATALOG,
   contacts: 1,
   slotTime: { secondsPerSlot: 0.4 },
+  tokens: [...testWallet().holdings, { mint: SOL, symbol: "SOL", name: "Solana", decimals: 9 }],
+  guard,
 });
 
 const context = storyContext(testWallet(), storyValues(CATALOG), new Map());
@@ -72,13 +85,23 @@ describe("the stories of the scope box", () => {
 
   it("allows a publisher, an action from any provider, and one provider", () => {
     expect(editsOf("allow everything from ore.com")).toEqual([
-      { kind: "widen", add: ["org:ore.com"] },
+      { kind: "story", story: "allowPublisher", value: "ore.com", entry: "org:ore.com" },
     ]);
     expect(editsOf("allow any provider of stake.delegate")).toEqual([
-      { kind: "widen", add: [`interface:${STAKE}@^1`] },
+      {
+        kind: "story",
+        story: "allowAction",
+        value: `${STAKE}@^1`,
+        entry: `interface:${STAKE}@^1`,
+      },
     ]);
     expect(editsOf("allow just stakeProgram.delegate")).toEqual([
-      { kind: "widen", add: ["impl:ore.com/stakeProgram.delegate@1.2.0"] },
+      {
+        kind: "story",
+        story: "allowProvider",
+        value: "ore.com/stakeProgram.delegate@1.2.0",
+        entry: "impl:ore.com/stakeProgram.delegate@1.2.0",
+      },
     ]);
   });
 
@@ -235,6 +258,56 @@ describe("the stories of the scope box", () => {
     expect(changeOf("allow everything from ore.com", locked)).toMatchObject({ kind: "refused" });
     expect(changeOf("only allow less from now on", locked)).toMatchObject({ kind: "refused" });
     expect(editsOf("freeze this bunker", locked)).toEqual([{ kind: "setLock", lock: "frozen" }]);
+  });
+
+  it("caps a token over time, and starts the counter and the guard when they are missing", () => {
+    expect(editsOf("let at most 500 usdc leave every 24 hours")).toEqual([
+      {
+        kind: "guard",
+        action: "limitOutflow",
+        inputs: { mint: USDC_MINT, amount: "500000000", windowSeconds: "86400" },
+        describe: "Let at most 500 USDC leave every 24 hours.",
+      },
+      { kind: "guard", action: "register", inputs: {}, describe: expect.any(String) },
+      { kind: "addGuard", program: SCOPE_GUARD_PROGRAM, config: "Config" },
+    ]);
+
+    const running = worldOf(DEFAULT, undefined, {
+      ...NO_GUARD,
+      stored: { caps: [], unlisted: "unlimited", timingCount: 0 },
+      counterExists: true,
+    });
+    const guarded = worldOf({ ...DEFAULT, guards: [{ program: SCOPE_GUARD_PROGRAM }] }, undefined, {
+      ...NO_GUARD,
+      stored: { caps: [], unlisted: "unlimited", timingCount: 0 },
+      counterExists: true,
+    });
+    expect(editsOf("let at most 500 usdc leave every 24 hours", running)).toHaveLength(2);
+    expect(editsOf("let at most 500 usdc leave every 24 hours", guarded)).toHaveLength(1);
+  });
+
+  it("refuses a SOL cap below the relay fees and a token that the bunker does not hold", () => {
+    const low = changeOf("let at most 0.001 sol leave every 1 hours");
+
+    expect(low.kind === "refused" && low.reason).toContain("0.01 SOL");
+  });
+
+  it("blocks unlisted tokens only after a SOL cap", () => {
+    const noSol = changeOf("block every token that has no spending cap");
+    expect(noSol.kind === "refused" && noSol.reason).toContain("SOL first");
+
+    const capped = worldOf(DEFAULT, undefined, {
+      ...NO_GUARD,
+      stored: {
+        caps: [{ mint: SOL, windowSeconds: 3600, mode: "amount", limit: 1_000_000_000n }],
+        unlisted: "unlimited",
+        timingCount: 0,
+      },
+      counterExists: true,
+    });
+    expect(editsOf("block every token that has no spending cap", capped)).toEqual([
+      { kind: "guard", action: "blockUnlistedTokens", inputs: {}, describe: expect.any(String) },
+    ]);
   });
 
   it("needs two steps for a send limit under a wait", () => {

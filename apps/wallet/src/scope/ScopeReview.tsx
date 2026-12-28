@@ -4,6 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 
 import type { Landed } from "@/data";
+import { ownGuardKey } from "@/devnet/guard-lockout";
 import { OFFERED_KEY } from "@/devnet/queries";
 import { scopeKey } from "@/devnet/scope";
 import { type DelayedEdit, pendingChangeKey, rememberDelayedEdit } from "@/devnet/scope-change";
@@ -50,6 +51,7 @@ export function ScopeReview(props: {
         void queryClient.invalidateQueries({ queryKey: scopeKey(scope) });
         void queryClient.invalidateQueries({ queryKey: ["plan"] });
         void queryClient.invalidateQueries({ queryKey: OFFERED_KEY });
+        void queryClient.invalidateQueries({ queryKey: ownGuardKey(scope) });
         void rememberChange();
         props.onDone();
       }}

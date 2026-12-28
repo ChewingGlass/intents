@@ -10,6 +10,7 @@ import {
   delayedEdit,
   editsProblem,
   editWarning,
+  entriesAdded,
   type ScopeEdit,
 } from "@/devnet/scope-edit";
 import { ruleOfEntry } from "@/model/scope-rule";
@@ -49,7 +50,7 @@ function costOf(
 ): string | null {
   if (entryRent === undefined) return null;
 
-  const added = edits.flatMap((edit) => (edit.kind === "widen" ? edit.add : []));
+  const added = entriesAdded(edits);
   const removed = edits
     .flatMap((edit) => (edit.kind === "narrow" ? edit.remove : []))
     .reduce((count, rule) => count + (held.get(ruleOfEntry(rule)) ?? 0), 0);

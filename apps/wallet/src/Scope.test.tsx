@@ -57,6 +57,10 @@ vi.mock("@/devnet/scope-guard", () => ({
   readGuardTexts: async () => ["At most 5 SOL leaves in 60 seconds."],
 }));
 vi.mock("@/devnet/guard-coverage", () => ({ unguardedIntentsOf: async () => [] }));
+vi.mock("@/devnet/guard-lockout", async (original) => ({
+  ...(await original<typeof import("@/devnet/guard-lockout")>()),
+  useOwnGuard: () => ({ data: undefined }),
+}));
 vi.mock("@/devnet/version-age", async (original) => ({
   ...(await original<typeof import("@/devnet/version-age")>()),
   useSlotTime: () => ({ secondsPerSlot: 0.2 }),
@@ -197,7 +201,9 @@ describe("the stories of the scope page", () => {
     expect(screen.getByText(/Holds 0.003 SOL, which you get back when you remove it/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Review and sign" }));
 
-    expect(plannedEdits()).toEqual([{ kind: "widen", add: ["org:ore.com"] }]);
+    expect(plannedEdits()).toEqual([
+      { kind: "story", story: "allowPublisher", value: "ore.com", entry: "org:ore.com" },
+    ]);
   });
 
   it("limits sends to the contacts from the pay section, and says what it stops", async () => {
@@ -312,7 +318,9 @@ describe("the publishers", () => {
     expect(screen.getByText(/any action that ore.com publishes, now or later/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Review and sign" }));
 
-    expect(plannedEdits()).toEqual([{ kind: "widen", add: ["org:ore.com"] }]);
+    expect(plannedEdits()).toEqual([
+      { kind: "story", story: "allowPublisher", value: "ore.com", entry: "org:ore.com" },
+    ]);
   });
 
   it("finds an action by its plain words in the search", async () => {
@@ -330,7 +338,12 @@ describe("the publishers", () => {
     reviewStory("allow just stakeProgram.delegate");
 
     expect(plannedEdits()).toEqual([
-      { kind: "widen", add: ["impl:ore.com/stakeProgram.delegate@1.2.0"] },
+      {
+        kind: "story",
+        story: "allowProvider",
+        value: "ore.com/stakeProgram.delegate@1.2.0",
+        entry: "impl:ore.com/stakeProgram.delegate@1.2.0",
+      },
     ]);
   });
 });

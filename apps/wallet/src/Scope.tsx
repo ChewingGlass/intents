@@ -10,6 +10,7 @@ import { takeAllowRequest } from "@/devnet/allow-request";
 import { useCatalog } from "@/devnet/catalog";
 import { describeUnknown } from "@/devnet/errors";
 import { useGoverningScope } from "@/devnet/governing-scope";
+import { useOwnGuard } from "@/devnet/guard-lockout";
 import type { ScopeView } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
@@ -42,6 +43,9 @@ const LIST_STORIES: ReadonlySet<StoryId> = new Set([
   "onlySends",
   "sendToContactsOnly",
   "limitSend",
+  "limitOutflow",
+  "removeOutflowLimit",
+  "blockUnlistedTokens",
 ]);
 
 interface PageProps {
@@ -95,6 +99,7 @@ function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView 
   const catalog = useCatalog().data;
   const entries = useHeldEntries(governing);
   const slotTime = useSlotTime();
+  const guard = useOwnGuard(own.address, wallet.vault).data;
   const [storyText, setStoryText] = useState("");
   const storyInput = useRef<HTMLInputElement | null>(null);
   const [requested, closeRequested] = useRequestedChange();
@@ -127,7 +132,15 @@ function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView 
     world:
       catalog === undefined || entries === undefined
         ? undefined
-        : { scope: own, entries, catalog, contacts: wallet.book.length, slotTime },
+        : {
+            scope: own,
+            entries,
+            catalog,
+            contacts: wallet.book.length,
+            slotTime,
+            tokens: wallet.holdings,
+            guard,
+          },
   };
 
   return (
@@ -143,7 +156,7 @@ function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView 
         )}
         <ScopeBanners />
         <StoryBox context={context} text={storyText} onText={setStoryText} inputRef={storyInput} />
-        <StoryIdeas context={context} onStart={state.startStory} />
+        {state.readOnly === null && <StoryIdeas context={context} onStart={state.startStory} />}
         <AllowedSection />
         <PaySections />
         <TimingSection />

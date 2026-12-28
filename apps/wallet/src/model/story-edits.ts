@@ -1,10 +1,21 @@
-// The adapter from a filled story to the scope's primitive edits. A published story action
-// replaces its row here (`SCOPE_PAGE_DESIGN.md`, section 2). Every edit goes through the same
-// checks as the rest of the page: the lock, the one waiting change, and the lockout.
+// The adapter from a filled story to the edits that it signs. A story that one published action
+// states runs that action, such as `solana.org/scope.story.allowPublisher`. A story that changes
+// several entries runs the scope's primitive edits. Every edit goes through the checks of the rest
+// of the page: the lock, the one waiting change, and the lockout.
 
 import { fromBase58 } from "@intents/client/encoding";
+import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
+import type { TokenInfo } from "@intents/command/model/holdings";
 
-import { type CurrentScope, editsProblem, type ScopeEdit } from "@/devnet/scope-edit";
+import {
+  type CurrentScope,
+  editsProblem,
+  entriesAdded,
+  type GuardEdit,
+  type ScopeEdit,
+  type StoryEdit,
+} from "@/devnet/scope-edit";
+import { MIN_OWN_SOL_CAP_LAMPORTS, type OwnGuardState } from "@/devnet/guard-lockout";
 import { durationText, type SlotTime, secondsOf, slotsOf } from "@/devnet/version-age";
 import { allowedRows } from "@/model/allowed-rows";
 import type { Catalog } from "@/model/publisher-catalog";
@@ -17,6 +28,7 @@ import {
   type SendChange,
 } from "@/model/send-limits";
 import type { StoryId } from "@/model/story-definitions";
+import { SOL_MINT } from "@/tokens";
 
 export interface StoryWorld {
   scope: CurrentScope;
@@ -24,6 +36,10 @@ export interface StoryWorld {
   catalog: Catalog;
   contacts: number;
   slotTime: SlotTime | undefined;
+  /// The tokens that the bunker holds, for the decimals of a spending cap.
+  tokens: readonly TokenInfo[];
+  /// The scope guard of the bunker's own scope, or `undefined` while the page reads it.
+  guard: OwnGuardState | undefined;
 }
 
 /// The values of a story's blanks, each one resolved: a rule for a publisher, an action or a
@@ -65,11 +81,19 @@ function ruleValue(text: string | undefined, kind: "org" | "interface" | "impl")
 
 const heldRules = (world: StoryWorld) => world.scope.rules.map(({ rule }) => rule);
 
-function allowRule(rule: string | null, world: StoryWorld, effect: string): StoryChange {
+/// The published story action that adds `rule`, whose value is the rule without its prefix.
+function allowRule(
+  story: StoryEdit["story"],
+  rule: string | null,
+  world: StoryWorld,
+  effect: string
+): StoryChange {
   if (rule === null) return refused("Pick one from the list.");
   if (heldRules(world).includes(rule)) return refused("This bunker allows it already.");
 
-  return { kind: "ready", edits: [{ kind: "widen", add: [rule] }], effect: [effect] };
+  const value = rule.slice(rule.indexOf(":") + 1);
+
+  return { kind: "ready", edits: [{ kind: "story", story, value, entry: rule }], effect: [effect] };
 }
 
 /// Every rule but `kept` goes, and `kept` is added when the scope lacks it.
@@ -161,6 +185,139 @@ function limitStory(values: StoryValues, world: StoryWorld): StoryChange {
   ]);
 }
 
+const SECONDS_PER_HOUR = 3600;
+const LONGEST_WINDOW_HOURS = 1_193_046;
+
+/// Base units of `amount` at `decimals`, or `null` for an amount with more decimals or none above 0.
+function unitsOf(amount: string | undefined, decimals: number): bigint | null {
+  const match = amount === undefined ? null : /^(\d+)(?:\.(\d+))?$/.exec(amount);
+  if (match === null) return null;
+
+  const [, whole = "", fraction = ""] = match;
+  if (fraction.length > decimals) return null;
+
+  const units = BigInt(whole + fraction.padEnd(decimals, "0"));
+
+  return units > 0n ? units : null;
+}
+
+/// The guard steps that a cap change needs: the change, the vault's counter, and the guard itself.
+function withGuardTurnedOn(
+  change: GuardEdit,
+  guard: OwnGuardState,
+  world: StoryWorld
+): ScopeEdit[] {
+  const named = world.scope.guards.some(({ program }) => program === SCOPE_GUARD_PROGRAM);
+  const register: GuardEdit = {
+    kind: "guard",
+    action: "register",
+    inputs: {},
+    describe: "Start the guard counter of your vault.",
+  };
+
+  return [
+    change,
+    ...(guard.counterExists ? [] : [register]),
+    ...(named
+      ? []
+      : [{ kind: "addGuard", program: SCOPE_GUARD_PROGRAM, config: guard.config } as const]),
+  ];
+}
+
+function limitOutflowStory(
+  values: StoryValues,
+  world: StoryWorld,
+  guard: OwnGuardState
+): StoryChange {
+  const token = world.tokens.find(({ mint }) => mint === values.mint);
+  if (token === undefined) return refused("Pick a token that this bunker holds.");
+
+  const units = unitsOf(values.amount, token.decimals);
+  if (units === null)
+    return refused(`Type an amount above zero, with at most ${token.decimals} decimals.`);
+
+  const hours = wholeIn(values.hours, 1, LONGEST_WINDOW_HOURS);
+  if (hours === null) return refused("Type a whole number of hours, at least 1.");
+  if (token.mint === SOL_MINT && units < MIN_OWN_SOL_CAP_LAMPORTS)
+    return refused("Keep at least 0.01 SOL. The guard counts each relay fee as SOL that leaves.");
+
+  const others =
+    guard.stored?.unlisted === "refuse"
+      ? "Tokens without a cap cannot leave."
+      : "Tokens without a cap can still leave without a limit.";
+  const change: GuardEdit = {
+    kind: "guard",
+    action: "limitOutflow",
+    inputs: {
+      mint: token.mint,
+      amount: units.toString(),
+      windowSeconds: String(hours * SECONDS_PER_HOUR),
+    },
+    describe: `Let at most ${values.amount} ${token.symbol} leave every ${hours} hours.`,
+  };
+
+  return {
+    kind: "ready",
+    edits: withGuardTurnedOn(change, guard, world),
+    effect: [
+      `At most ${values.amount} ${token.symbol} can leave this bunker in any ${hours} hours. The cap refills evenly over that time. ${others}`,
+      "The relay fee and the rent of each action count as SOL that leaves.",
+    ],
+  };
+}
+
+function guardStory(story: StoryId, values: StoryValues, world: StoryWorld): StoryChange {
+  const { guard } = world;
+  if (guard === undefined) return refused("Reading the spending cap…");
+
+  switch (story) {
+    case "limitOutflow":
+      return limitOutflowStory(values, world, guard);
+    case "removeOutflowLimit": {
+      const capped = guard.stored?.caps.some(({ mint }) => mint === values.mint) ?? false;
+      if (!capped || values.mint === undefined)
+        return refused("Pick a token that has a spending cap.");
+
+      return {
+        kind: "ready",
+        edits: [
+          {
+            kind: "guard",
+            action: "removeOutflowLimit",
+            inputs: { mint: values.mint },
+            describe: "Remove the cap of this token.",
+          },
+        ],
+        effect: [
+          guard.stored?.unlisted === "refuse"
+            ? "This token then cannot leave at all, as every token without a cap."
+            : "This token can then leave without a limit.",
+        ],
+      };
+    }
+    default: {
+      const solCapped = guard.stored?.caps.some(({ mint }) => mint === SOL_MINT) ?? false;
+      if (!solCapped)
+        return refused("Set a spending cap on SOL first. SOL pays the fee of every action.");
+      if (guard.stored?.unlisted === "refuse")
+        return refused("Every token without a cap is blocked already.");
+
+      return {
+        kind: "ready",
+        edits: [
+          {
+            kind: "guard",
+            action: "blockUnlistedTokens",
+            inputs: {},
+            describe: "Block every token without a cap.",
+          },
+        ],
+        effect: ["Only the tokens that have a spending cap can then leave this bunker."],
+      };
+    }
+  }
+}
+
 function settingStory(edit: ScopeEdit | null, invalid: string, effect: string): StoryChange {
   return edit === null ? refused(invalid) : { kind: "ready", edits: [edit], effect: [effect] };
 }
@@ -185,6 +342,7 @@ function storyEdits(story: StoryId, values: StoryValues, world: StoryWorld): Sto
   switch (story) {
     case "allowPublisher":
       return allowRule(
+        "allowPublisher",
         ruleValue(values.publisher, "org"),
         world,
         `Your bunker can then take any action that ${values.publisher?.slice(4) ?? ""} publishes, now or later. Allow only a publisher that you trust.`
@@ -198,12 +356,14 @@ function storyEdits(story: StoryId, values: StoryValues, world: StoryWorld): Sto
     }
     case "allowAction":
       return allowRule(
+        "allowAction",
         ruleValue(values.action, "interface"),
         world,
         "Your bunker can then take this action with any provider that its publisher approves, now or later."
       );
     case "allowProvider":
       return allowRule(
+        "allowProvider",
         ruleValue(values.provider, "impl"),
         world,
         "Your bunker can then use this version only. When it is updated, allow the new version."
@@ -214,6 +374,10 @@ function storyEdits(story: StoryId, values: StoryValues, world: StoryWorld): Sto
       return contactsStory(world);
     case "limitSend":
       return limitStory(values, world);
+    case "limitOutflow":
+    case "removeOutflowLimit":
+    case "blockUnlistedTokens":
+      return guardStory(story, values, world);
     default:
       return settingEdits(story, values, world);
   }
@@ -318,8 +482,7 @@ export function storyChange(story: StoryId, values: StoryValues, world: StoryWor
 }
 
 /// The rules that the change adds, without their limits, for the confirmation's rent.
-export const addedEntries = (edits: readonly ScopeEdit[]): string[] =>
-  edits.flatMap((edit) => (edit.kind === "widen" ? edit.add : []));
+export const addedEntries = (edits: readonly ScopeEdit[]): string[] => entriesAdded(edits);
 
 /// The rules that the change removes, for the confirmation's refund.
 export const removedRules = (edits: readonly ScopeEdit[]): string[] =>
