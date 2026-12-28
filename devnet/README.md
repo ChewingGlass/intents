@@ -1,7 +1,9 @@
 # Devnet
 
-The demo runs on devnet under the organization `chewing.glass`. The registry admin and every
-upgrade authority is `devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE`.
+The demo runs on devnet under two organizations: `solana.org` holds the core definitions, and
+`chewing.glass` holds the integrations of protocols (`packages/intents/DESIGN.md`, 4.23). The
+registry admin, every upgrade authority, and the authority of both organizations is
+`devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE`.
 
 `devnet/programs.json` lists each program, its address and its build features, in deploy order.
 `scripts/ship.mjs` checks each address against the program's `declare_id!`.
@@ -108,11 +110,15 @@ node devnet/initialize-pauses.mjs --doppler --keypair ~/.config/solana/id-dev.js
 
 ## Definitions
 
-`devnet/definitions.mjs` writes `target/devnet/definitions` from the organization `chewing.glass`
-in `definitions`. It keeps only what the chain can run. An organization's
-`organization.json` takes the keys of `devnet/organizations/<name>.json`, when that file exists. A labels list keeps its
-entries that devnet holds, after the entries of the same list in `devnet/labels`, such as devnet's
-USDC mint in place of mainnet's. A remote recipe stays only when `devnet/endpoints.json` names its
+`devnet/definitions.mjs` writes `target/devnet/definitions` from the organizations that its
+`ORGANIZATIONS` names, `solana.org` and `chewing.glass`, in `definitions`. Another organization of
+the tree, such as `ore.com`, stays out until that list names it. The script keeps only what the
+chain can run. An organization's `organization.json` takes the keys of
+`devnet/organizations/<name>.json`, when that file exists. Without either file, `apply` gives the
+organization the key that runs it. A labels list keeps its entries that devnet holds, after the
+entries of the same list in `devnet/labels/<organization>/<list>.json`, such as devnet's USDC mint
+in place of mainnet's. Each `retired.json` goes into the tree, without a replacement that the tree
+leaves out, so `apply` deprecates the old copies that devnet holds. A remote recipe stays only when `devnet/endpoints.json` names its
 implementation, and its URL then names the hosted service, `https://bunker.chewing.glass/api`.
 The generator replaces an existing output only when its files match its generation manifest.
 Use a new output directory for a tree from an older generator or for one with local edits.
@@ -125,8 +131,14 @@ node scripts/rpc.mjs devnet -- cargo run -p intents-cli -- apply --keypair <admi
 ```
 
 `apply` resumes from the registry's state. Run it again after a failed step.
-Explicitly unapprove `solana.org/intents.registry.setDefinitionPauseAuthority@1.0.0` on any
+Explicitly unapprove `chewing.glass/intents.registry.setDefinitionPauseAuthority@1.0.0` on any
 registry that approved it. The new pause admin signs version 2.0.0.
+
+The registry links an implementation index to the interface of its first version. An implementation
+that stays in `chewing.glass`, such as `chewing.glass/kamino.vault.deposit`, now implements an
+interface of `solana.org`, so the registry refuses its new version under its old index. `plan`
+refuses it before any transaction. A publish on top of a registry that holds the old copies needs
+new names for those implementations, or fresh registry state.
 
 ## Service
 
@@ -138,6 +150,10 @@ builds. Each of these comes from the environment or from `devnet/.env.local`, wh
 ```sh
 KORA_DIR=<folder with fee-payer.json> node devnet/start.mjs --doppler
 ```
+
+The service states the profiles of both organizations from `devnet/organization-profiles.json`
+(`--organization-profiles`), because devnet's organizations host no profile of their own. Such a
+profile is marked as from the service.
 
 The container reads the RPC from `INTENTS_RPC`:
 

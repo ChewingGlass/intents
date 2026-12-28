@@ -1342,8 +1342,8 @@ window does not prove when the owner signed.
 The create never writes custom entries, because the own scope address commits only to its owner.
 The client refuses a custom set that removes every entry that permits `scope.widen`. A shared scope
 that permits no `bunker.open` gets no open step, and the wallet keeps the label of its index. The
-mainnet default scope holds only `org:solana.org`, so mainnet needs a `solana.org` implementation of
-`bunker.open` or the entry `org:chewing.glass`.
+default scope holds only `org:solana.org`, which publishes `bunker.open` and the scope interfaces, so
+a new bunker opens and edits its scope under the defaults (4.23).
 
 **ML-DSA-44.** An ML-DSA-44 key is 1,312 bytes. Create returns three v1 messages: the key write of
 1,577 bytes, then two `Expand` messages, which land in order. `Expand` prepares one polynomial for
@@ -1825,9 +1825,8 @@ owner would create and does not fail the create transaction.
 
 **Scope defaults.** The registry PDA `["scope defaults"]` holds `ScopeDefaultsV1`: the maximum age
 and the entries. Only the registry admin writes it, with `set_scope_defaults`. A change applies to
-own scopes created after it. The devnet and localnet defaults are `org:solana.org` and
-`org:chewing.glass`. The mainnet default is `org:solana.org`. Ship runs `intents set-scope-defaults`
-after it applies the definitions.
+own scopes created after it. The default of every cluster is `org:solana.org` (4.23). Ship runs
+`intents set-scope-defaults` after it applies the definitions.
 
 **Entries.** A rule has one canonical text:
 
@@ -2642,7 +2641,7 @@ ends a pause. A stolen pause admin can unpause, and can appoint its own pause au
 role is lost, its replacement can act. Only the upgrade authority can replace a lost pause admin.
 Missing or invalid ProgramData prevents pause admin changes.
 
-**Administration as intents.** The `registry.*` interfaces of `chewing.glass` make each change that an
+**Administration as intents.** The `registry.*` interfaces of `solana.org` make each change that an
 authority signs an intent: approve, unapprove, set the head, remove, deprecate, clear the
 deprecation, set an authority, set the approval policy, and publish. A multisig whose vault holds an
 authority proposes the change as a stated intent (4.7). The registry's own `build_admin_v1`
@@ -2748,7 +2747,9 @@ without a `vault.withdraw` implementation for the same vaults.
 ### 4.13 Definitions and CLI
 
 The definitions live in `definitions/<organization>/` as JSON: an `organization.json`, the sources,
-the snapshots, `versions.lock.json`, `circuits/`, and `labels/`. A dot in a name is a folder, and a
+the snapshots, `versions.lock.json`, `circuits/`, `labels/`, and `retired.json` (4.23). Each
+organization folder has its own lock, and a program file can read an IDL of another folder by a
+relative path. A dot in a name is a folder, and a
 part of a name is camelCase. An implementation's name is its protocol, then its product when it has
 one, then the interface that it implements, such as `kamino.vault.withdraw` and
 `jupiter.lend.vault.withdraw`. A protocol that serves one interface family leaves the family out,
@@ -2780,7 +2781,7 @@ the highest version that it covers, in semver order. An organization's labels li
 | `intents landing --from <lock>... [--multisig <address> --member <address> --index <n>] [--program <address> --program-buffer <address> --idl-buffer <address>]` | Prints the staged landing of the documents that changed since the deployed locks. Each `--from` lock names one organization, and the landing plans only the documents of those organizations. With `--multisig`, it reads the registry over `--rpc` and prints the buffer writes and the Squads vault transactions. The stage splits where a vault transaction would go over a v1 limit, and each part turns the approval policies off first. The flip is one vault transaction: it refuses the old heads, upgrades the program, writes its IDL with `SetData`, moves every changed head, and approves. The registry moves a head only to a published version, so the flip fails until the stage has executed. |
 | `intents explain <program file> [instruction]` | Prints each resolved document with the origin of each value. |
 | `intents lint` | Checks the schema, the round trip, references, encodings, `implements`, version bumps, and approvals. The tree must deploy to an empty registry: the lower bound of each `implements` range and of each read binding is the version that the tree holds. |
-| `intents plan` | Prints the steps that make the registry hold the definitions. It refuses a tree that `lint` refuses, a published version whose bytes differ, and a stale `versions.lock.json`. An approval of a version that `compile` bumped approves the bumped version. |
+| `intents plan` | Prints the steps that make the registry hold the definitions. It refuses a tree that `lint` refuses, a published version whose bytes differ, a version whose implementation index links another interface, and a stale `versions.lock.json`. An approval of a version that `compile` bumped approves the bumped version. Each approval step names the organization that approves, and each retired document that the registry holds gets a deprecation (4.23). |
 | `intents apply [--multisig <multisig>]` | Sends those steps. With `--multisig`, each step that needs the authority is a registry intent (4.10) nested in `multisig.propose`, and `--execute` approves and executes it with the keypair. A publish then creates its index, and an approval lists its implementation. A gated organization's creation, an authority move, a deprecation, and a labels change are registry intents too. Only a buffer write needs the writer's key. |
 | `intents multisig-create [--member <address>] [--threshold <n>]` | Creates a multisig through `multisig.create` |
 | `intents init-registry --admin <key> --pause-authority <key> --pause-admin <address>` | Creates the config, signed by the upgrade authority, once |
@@ -2839,8 +2840,9 @@ Registry-defined inputs remain JSON. Metrics include deserialization failures an
 
 | Route | Body | Returns |
 | :-- | :-- | :-- |
-| `GET /v1/registry` | | Every organization, interface, and implementation |
+| `GET /v1/registry` | | The scope defaults, and every organization, interface, and implementation. Each implementation holds its `programName` and its `restrictions`. |
 | `GET /v1/organizations`, `/v1/interfaces`, `/v1/implementations`, `/v1/circuits` | | Every one of that kind |
+| `GET /v1/organizations/{name}` | | What one organization publishes, whether the scope defaults allow it, and its profile (4.23) |
 | `GET /v1/{interfaces\|implementations\|circuits}/{organization}/{name}` | | One index: its head, versions, authorities, and deprecation |
 | `GET /v1/{interfaces\|implementations\|circuits}/{organization}/{name}/versions/{version}` | | One version, with its document |
 | `GET /v1/interfaces/{organization}/{name}/implementations` | | The interface's implementations, each with its approval |
@@ -3644,6 +3646,111 @@ user's location never goes to the service or to the chain.
 **Money out.** A client never blocks a withdraw, an exit or a cancel by these restrictions. It can
 warn. A user must always be able to take funds out.
 
+### 4.23 Organizations
+
+An organization publishes documents under its name, and a scope allows an organization with
+`org:<name>` (4.7.2). The tree holds three organizations:
+
+| Organization | Holds | Devnet |
+| :-- | :-- | :-- |
+| `solana.org` | The core Solana definitions, the interfaces that several providers implement, and the definitions of the system itself | Published |
+| `chewing.glass` | The implementations of protocols that have a team, and the interfaces that only one of those protocols implements | Published |
+| `ore.com` | ORE | Not published |
+
+**The split.** The rule is the owner's:
+
+- An interface that several providers implement goes in `solana.org`, such as `vault.deposit`,
+  `vault.withdraw`, `token.swap` with its quote and route, `liquidity.*` and `stake.liquid.*`.
+  The core interfaces go there too: token, stake, program, multisig, bunker, scope, guard,
+  labels, registry and vector.
+- An interface that only one protocol implements follows that protocol, such as `token.launch`,
+  `token.privatePayment`, `collectible.*` and `private.*`.
+- An implementation goes in `chewing.glass` when an active protocol team exists that can publish
+  it later under its own domain: Orca, Kamino, Jupiter, Ondo, Hastra, Marinade, pump.fun,
+  Metaplex, Privacy Rings and the test provider. Otherwise it goes in `solana.org`: System, SPL
+  Token, Token-2022, the Stake program, the SPL stake pool, the BPF loader, Program Metadata,
+  Vector, the registry's own definitions and the scope guard.
+- Squads is immutable, so `multisig.*` and the Squads implementations go in `solana.org`.
+- A program file follows its implementations, and a labels list follows its use. `assets` is in
+  `solana.org`.
+
+**Scope defaults.** Each cluster's scope defaults are `["org:solana.org"]`
+(`Cluster::scope_default_rules`). A new bunker can then send, receive, stake, manage its labels and
+its scope, migrate and close. An action of `chewing.glass` needs one signed `scope.widen` that adds
+`org:chewing.glass`. `GET /v1/registry` returns the defaults as `scopeDefaults`.
+
+**Approval across organizations.** A scope allows an implementation by the organization that
+publishes it, not by its interface's organization. The interface's approve authority approves it
+(4.10), so `chewing.glass/kamino.vault.deposit` needs both `org:chewing.glass` in the scope and the
+approval of `solana.org`. The approvals stay in the interface's `index.approvals`, keyed by the
+implementation's id. `plan` names the approving organization in each approval step. A run of one
+organization leaves out the approval of a version that the registry does not hold, and a later run
+of the interface's organization approves it.
+
+**Authorities on devnet.** An organization takes the authority of its `organization.json` and of
+`devnet/organizations/<name>.json`, and without either file the key that runs `apply`. On devnet the
+ship key owns both organizations, so one `apply` publishes both and approves across them. The
+registry gates the creation of an organization to its admin (section 9, gate 9), and on devnet the
+admin is the ship key, so `apply` creates `solana.org` as its first step. `ORGANIZATIONS` in
+`devnet/definitions.mjs` names the organizations that devnet publishes. `ore.com` stays out until
+that list names it.
+
+**Retiring a document.** `<organization>/retired.json` names the documents that left the tree:
+
+```json
+{
+  "interfaces": {
+    "chewing.glass/token.transfer": { "replacedBy": "solana.org/token.transfer" }
+  },
+  "implementations": ["chewing.glass/splToken.transfer"]
+}
+```
+
+`plan` deprecates each retired document whose index the registry holds, with the registry's
+deprecation (4.10). A retired interface names its replacement once the registry holds it or the
+plan publishes it. An implementation names none, because the registry takes only a replacement of
+the same interface. `lint` refuses a retired id that the tree still holds, an id of another
+organization, and a replacement that is not another interface of the tree. A deprecated version
+stays published, so an intent that names an old id still runs until its publisher removes the
+version. `chewing.glass/retired.json` names every document that moved to `solana.org`.
+
+The registry links an implementation index to the interface index of its first version (4.10). So
+an implementation that stays in `chewing.glass` cannot publish a version of a moved interface under
+its old index, and `plan` refuses such a version before any transaction. On a registry that holds
+the old copies, each such implementation needs a new name, or the registry needs fresh state.
+
+**Profile.** An organization can publish
+`https://<organization>/.well-known/intents-organization.json`:
+
+```json
+{
+  "name": "Example",
+  "description": "What the organization publishes.",
+  "url": "https://example.com",
+  "authority": "<the organization authority>",
+  "programs": { "kamino": "Kamino" }
+}
+```
+
+`GET /v1/organizations/{name}` returns the profile with what the organization publishes, its
+restrictions and whether the scope defaults allow it. The profile is `confirmed` only when its
+`authority` is the organization's authority onchain. `--organization-profiles` states profiles in
+place of the fetch, as the devnet service does, because devnet's organizations host no file. Such
+a profile has `source: "service"`. A client shows a profile as the organization's own words.
+
+**Threat model of the profile fetch.** An organization name is not checked onchain, so the fetch
+treats it as untrusted input.
+
+| Threat | Control |
+| :-- | :-- |
+| A name that reaches this machine or its network, such as `localhost`, an IP literal or a private name | The service fetches only a plain public DNS name of two labels or more, with no IP literal and no local or reserved top label. The transport connects only to the public addresses of the name, so a name that resolves to a private address is refused. |
+| A redirect to another host | The transport follows no redirect, and a redirect status is a failed fetch. |
+| A large or slow answer | The fetch waits 3 seconds and reads at most 16 KiB. |
+| A request that makes the service fetch many hosts | The service fetches only an organization that the registry holds. The cache holds 512 organizations, a profile for 10 minutes and an absent one for 2 minutes. |
+| A profile that lies about its organization | `confirmed` is true only when the profile's authority is the onchain authority. A client shows any profile as the organization's own words, and never as a check of the documents. |
+| Text that misleads in a page | Each text is at most 280 characters with no control character, and the URL is HTTPS. A client escapes the text. |
+| The host fails, lies, goes stale or disappears | A failed fetch is no error: the profile is absent. A stale profile serves for 10 minutes at most. Nothing onchain or in a signed text reads the profile. |
+
 ## 5. Security
 
 _SDLC §2 · §3.1 · §11_
@@ -4051,9 +4158,8 @@ Production is a separate project with its own design document.
    resulting trust for existing scopes.
 10. Vector 2.0 is audited and deployed, and its core is frozen or a fixed version is pinned.
     `InitializePause` lands for each text verifier before that verifier is finalized (4.7).
-11. The scope and Vector definitions move from `chewing.glass` to `solana.org`, or the mainnet scope
-    defaults include `org:chewing.glass`. Otherwise a new mainnet wallet cannot open or edit its
-    scope.
+11. Met: the scope and Vector definitions moved from `chewing.glass` to `solana.org` (4.23), so a
+    new mainnet wallet opens and edits its scope under the default `org:solana.org`.
 
 ## 10. Status
 

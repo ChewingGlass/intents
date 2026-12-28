@@ -1,6 +1,6 @@
 //! An organization's profile: its own name for itself, a description, a URL, and a display name
 //! for each of its programs. Nothing onchain holds it, so a client shows it as the organization's
-//! own words (`DESIGN.md`, 4.24).
+//! own words (`DESIGN.md`, 4.23).
 //!
 //! The profile is the optional JSON at `https://<organization>/.well-known/intents-organization.json`.
 //! It is `confirmed` only when its `authority` is the organization's authority onchain. The service

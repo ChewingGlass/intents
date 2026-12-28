@@ -43,9 +43,27 @@ the same kind of inputs, outputs that mean the same, and guarantees that the pro
 because wallets and agents already call them.
 
 When no interface fits, decide whether the operation is generic, which means that other protocols
-do the same thing. Propose a generic interface for review under `chewing.glass`. When you can write
+do the same thing. Propose a generic interface for review under `solana.org`. When you can write
 only to the protocol's organization, draft it there, and name it a generic candidate in the
 report. Otherwise, propose an interface under the protocol's organization.
+
+Place each document by the split rule (DESIGN.md 4.23):
+
+- An interface that several providers implement goes in `solana.org`. An interface that only one
+  protocol implements goes with that protocol.
+- An implementation of a protocol with an active team goes in `chewing.glass` until the team
+  publishes under its own domain, or in the protocol's own organization. A core program that no
+  such team publishes, such as System or SPL Token, goes in `solana.org`.
+- A program file goes with its implementations. An IDL that several organizations read stays in
+  one folder, and the others read it by a relative path, such as
+  `../../../solana.org/programs/associatedToken/tree.json`.
+- A bunker runs an implementation only when its scope allows the implementation's organization.
+  The scope defaults allow only `solana.org`, so a person allows another organization with one
+  `scope.widen` before its actions run. Say so in the report for each new organization.
+- An organization can publish a profile at `https://<organization>/.well-known/intents-organization.json`,
+  with `name`, `description`, `url`, `authority` and a display name for each `programName`.
+- A document that leaves an organization's tree goes in its `retired.json`, so `apply`
+  deprecates the copy that the registry holds. A retired interface names its replacement.
 
 ## 3. Propose operations, not instructions
 
@@ -118,6 +136,8 @@ to copy. A new builder:
   in `versions.lock.json`. Never edit a snapshot.
 - The interface's `index` key holds its approvals, such as
   `"index": { "approveNewVersions": false, "approvals": { "chewing.glass/kamino.vault.withdraw": ["1.0.0"] } }`.
+  An interface lists an implementation of another organization in the same way, and the
+  interface's organization approves it.
 - The interface's `display` reads as an active command: a verb, then its inputs, such as
   `Deposit {inputs.amount} {inputs.asset} into {inputs.vault}`. Wallets build their typed command
   line from it, so do not start with a placeholder or write it as a description.
