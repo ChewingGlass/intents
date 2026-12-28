@@ -32,6 +32,13 @@ function lentText(position: ValuedPosition, wallet: WalletState): string {
   return `${numberBalanceText(position.value, decimals)} ${position.symbol}`;
 }
 
+/// On a phone the three balances share one card: what they can spend across the top, and what is
+/// staked and earning side by side under it.
+const PHONE_FIGURE =
+  "max-sm:rounded-none max-sm:gap-2xs max-sm:px-md max-sm:py-sm max-sm:border-b-0 max-sm:border-e-0";
+const PHONE_MINOR_VALUE = "wrap-anywhere max-sm:type-body-lg-strong";
+const PHONE_MINOR_LINE = "wrap-anywhere max-sm:type-body-xs";
+
 /// The three balances a person checks first: what they can spend, what is staked, what is earning.
 export function BalanceCards({ wallet }: { wallet: WalletState }) {
   const native = wallet.stakes.filter((s) => s.status === "activating" || s.status === "active");
@@ -53,13 +60,19 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
   const lentWith = [...new Set(wallet.earn.map((p) => p.label))].join(", ");
 
   return (
-    <section className="grid grid-cols-1 gap-xs md:grid-cols-3" aria-label="Balances">
-      <Panel size="sm" className="min-w-0">
+    <section
+      className="grid grid-cols-2 gap-xs md:grid-cols-3 max-sm:gap-0 max-sm:overflow-hidden max-sm:rounded-card max-sm:border max-sm:border-default"
+      aria-label="Balances"
+    >
+      <Panel
+        size="sm"
+        className={`col-span-2 min-w-0 md:col-span-1 ${PHONE_FIGURE} max-sm:border-x-0 max-sm:border-t-0 max-sm:pt-md`}
+      >
         <Card.Description>Available</Card.Description>
         <Card.Value className="wrap-anywhere">
           {heldText(solBalance(wallet.holdings))} SOL
         </Card.Value>
-        <Card.Description className="wrap-anywhere">
+        <Card.Description className="wrap-anywhere max-sm:type-body-xs">
           {listedHoldings(wallet.holdings, wallet.positionTokens)
             .filter((h) => h.mint !== SOL_MINT)
             .slice(0, 3)
@@ -67,17 +80,17 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
             .join(" · ")}
         </Card.Description>
       </Panel>
-      <Panel size="sm" className="min-w-0">
+      <Panel size="sm" className={`min-w-0 ${PHONE_FIGURE} max-sm:border-s-0`}>
         <Card.Description>Staked</Card.Description>
-        <Card.Value className="wrap-anywhere">{solText(staked)} SOL</Card.Value>
-        <Card.Description className="wrap-anywhere">
+        <Card.Value className={PHONE_MINOR_VALUE}>{solText(staked)} SOL</Card.Value>
+        <Card.Description className={PHONE_MINOR_LINE}>
           {stakedWords.length === 0 ? "Nothing staked yet" : stakedWords.join(" · ")}
         </Card.Description>
       </Panel>
-      <Panel size="sm" className="min-w-0">
+      <Panel size="sm" className={`min-w-0 ${PHONE_FIGURE}`}>
         <Card.Description>Earning</Card.Description>
-        <Card.Value className="wrap-anywhere">{earning[0] ?? "0"}</Card.Value>
-        <Card.Description className="wrap-anywhere">
+        <Card.Value className={PHONE_MINOR_VALUE}>{earning[0] ?? "0"}</Card.Value>
+        <Card.Description className={PHONE_MINOR_LINE}>
           {earning.length === 0
             ? "Nothing lent yet"
             : earning.length > 1

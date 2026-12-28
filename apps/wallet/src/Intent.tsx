@@ -50,6 +50,7 @@ import {
 } from "./earlier-steps";
 import { type Flow, type LandedCommand, useFlow } from "./Flow";
 import { LandedCard } from "./LandedCard";
+import { PHONE_QUERY, useMediaQuery } from "./media";
 import { LandedNames, UnnamedLine } from "./NameAddresses";
 import { CommandPreview } from "./Preview";
 import { LABELS_ADD, PublicLabels } from "./PublicLabels";
@@ -323,6 +324,22 @@ function xraySource(
   };
 }
 
+/// On a phone a preview that opens comes into view. The bar moves to the top of the screen, and the
+/// preview follows under it.
+function useRevealedPreview(shown: boolean) {
+  const section = useRef<HTMLElement>(null);
+  const phone = useMediaQuery(PHONE_QUERY);
+  const wasShown = useRef(shown);
+
+  useEffect(() => {
+    if (shown && !wasShown.current && phone)
+      section.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    wasShown.current = shown;
+  }, [shown, phone]);
+
+  return section;
+}
+
 /// The command bar, what it holds, and the actions that start a command.
 export function IntentPanel(props: Props) {
   const command = useCommand(props);
@@ -335,12 +352,17 @@ export function IntentPanel(props: Props) {
   const { addStep, typedStep, editLast } = stepMoves(command);
   const shown = flow.phase !== "draft" || flow.preview.kind === "ready";
   const chained = command.earlier.length > 0 || command.split.next !== null;
+  const section = useRevealedPreview(shown && parsed.action !== null);
 
   // A typed `then` keeps the first step before the box at once. The step plans in the background.
   useLayoutEffect(() => typedStep?.());
 
   return (
-    <section aria-label="Command" className="flex min-w-0 flex-col gap-sm">
+    <section
+      ref={section}
+      aria-label="Command"
+      className="flex min-w-0 scroll-mt-[calc(3*var(--padding-xs)+var(--size-icon-sm)+2*var(--padding-sm)+var(--gap-xs))] flex-col gap-sm"
+    >
       <EarlierSteps steps={command.earlier} onEditLast={editLast} />
 
       <CommandLine

@@ -5,6 +5,9 @@ import { useSyncExternalStore } from "react";
 /// A touch screen. Its person has no keyboard to press the keys that a hint names.
 export const COARSE_POINTER_QUERY = "(pointer: coarse)";
 
+/// A phone: the width below Tailwind's `sm` breakpoint, where the `max-sm:` classes apply.
+export const PHONE_QUERY = "(width < 40rem)";
+
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
     (onChange) => {

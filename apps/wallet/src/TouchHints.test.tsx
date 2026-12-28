@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Planned } from "@/devnet/intent";
 import { IntentPanel } from "@/Intent";
-import { COARSE_POINTER_QUERY } from "@/media";
+import { COARSE_POINTER_QUERY, PHONE_QUERY } from "@/media";
 import { installDomStubs } from "@/test/dom";
 import { testWallet } from "@/test/wallet";
 
@@ -53,9 +53,9 @@ function plannedFor(intents: readonly IntentRequest[]): Planned {
   } as unknown as Planned;
 }
 
-function shown(coarse: boolean) {
+function shown(coarse: boolean, phone = false) {
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: query === COARSE_POINTER_QUERY && coarse,
+    matches: (query === COARSE_POINTER_QUERY && coarse) || (query === PHONE_QUERY && phone),
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   }));
@@ -158,5 +158,32 @@ describe("with a mouse", () => {
 
     expect(screen.getByRole("status").textContent).toBe("Press Enter to sign");
     expect(document.querySelectorAll("kbd").length).toBeGreaterThan(0);
+  });
+});
+
+describe("an opened preview", () => {
+  const scrolled = vi.fn();
+  beforeEach(() => {
+    scrolled.mockClear();
+    Element.prototype.scrollIntoView = scrolled;
+  });
+
+  it("comes into view on a phone, with the bar at the top", async () => {
+    shown(true, true);
+    type(SWAP);
+    const preview = await screen.findByRole("region", { name: "Preview" });
+
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(scrolled.mock.contexts[0]).toBe(screen.getByRole("region", { name: "Command" }));
+    expect(scrolled).toHaveBeenCalledWith({ block: "start", behavior: "smooth" });
+    expect(preview).toBeTruthy();
+  });
+
+  it("stays where it is on a wide screen", async () => {
+    shown(false);
+    type(SWAP);
+    await screen.findByRole("region", { name: "Preview" });
+
+    expect(scrolled).not.toHaveBeenCalled();
   });
 });
