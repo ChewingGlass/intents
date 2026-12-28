@@ -23,15 +23,16 @@ function actionName(action: Action, actions: Action[]): string {
   return shared ? [verb, ...templateOf(action.phrase.steps)].join(" ") : verb;
 }
 
-/// A quiet button that starts the first action that names the row's address, as a label does.
-export function NamePrompt(props: { row: RowAddress; commands: RowCommands }) {
+/// A quiet button that starts the first action that names the row's address, as a label does. It
+/// shows the action's verb unless `text` is given.
+export function NamePrompt(props: { row: RowAddress; commands: RowCommands; text?: string }) {
   const naming = rowActions(props.row, props.commands.context).find((offered) => offered.names);
   if (naming === undefined) return null;
 
-  return <NameButton naming={naming} commands={props.commands} />;
+  return <NameButton naming={naming} commands={props.commands} text={props.text} />;
 }
 
-function NameButton(props: { naming: RowAction; commands: RowCommands }) {
+function NameButton(props: { naming: RowAction; commands: RowCommands; text?: string }) {
   return (
     <Button
       size="xs"
@@ -39,7 +40,7 @@ function NameButton(props: { naming: RowAction; commands: RowCommands }) {
       className="text-subtle"
       onClick={() => props.commands.onStart(props.naming.placement)}
     >
-      {capitalized(props.naming.action.phrase.verb)}
+      {props.text ?? capitalized(props.naming.action.phrase.verb)}
     </Button>
   );
 }

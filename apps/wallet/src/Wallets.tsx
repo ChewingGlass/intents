@@ -15,7 +15,9 @@ import { type Session, startsUnasked } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { nextOwnIndex, type VectorWallet } from "@/devnet/vector";
 import { Panel } from "@/Panel";
-import { walletLabel } from "./model/wallet-label";
+import { type WalletName, walletLabel } from "./model/wallet-label";
+import { NameBunkerButton } from "./NameBunker";
+import type { RowCommands } from "./RowActions";
 import { Page } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
 
@@ -23,6 +25,7 @@ import { TransactionFailure } from "./TransactionFailure";
 /// vault. The owner opens another at the next index, with its own scope, or following the shared scope
 /// that the account that acts now follows.
 export function WalletsPage(props: {
+  commands: RowCommands;
   onSwitch: (wallet: VectorWallet) => void;
   onOpened: (session: Session) => void;
 }) {
@@ -47,6 +50,7 @@ export function WalletsPage(props: {
               key={wallet.address}
               wallet={wallet}
               current={wallet.address === session.wallet.address}
+              commands={props.commands}
               onSwitch={props.onSwitch}
             />
           ))}
@@ -98,7 +102,7 @@ export function WalletsPage(props: {
   );
 }
 
-export function useWalletLabel(wallet: VectorWallet): string {
+export function useWalletLabel(wallet: VectorWallet): WalletName {
   return walletLabel(wallet, useBook(wallet.vault).data);
 }
 
@@ -107,6 +111,7 @@ export function useWalletLabel(wallet: VectorWallet): string {
 function WalletRow(props: {
   wallet: VectorWallet;
   current: boolean;
+  commands: RowCommands;
   onSwitch: (wallet: VectorWallet) => void;
 }) {
   const { owner } = useSession();
@@ -118,8 +123,15 @@ function WalletRow(props: {
   return (
     <List.Item>
       <span className="flex min-w-0 flex-1 flex-col gap-2xs">
-        <span className="type-body-sm-strong">{label}</span>
+        <WalletTitle label={label} />
         <Address value={props.wallet.vault} />
+        {props.current && label.kind === "fallback" && (
+          <NameBunkerButton
+            vault={props.wallet.vault}
+            fallbackName={label.name}
+            commands={props.commands}
+          />
+        )}
         {warned && !props.current && (
           <Alert.Root tone="warning">
             <RiAlertFill aria-hidden />
@@ -137,4 +149,27 @@ function WalletRow(props: {
       </Button>
     </List.Item>
   );
+}
+
+/// A stored label shows as a name. The index name that stands in for a missing label shows dimmed,
+/// with a note.
+function WalletTitle(props: { label: WalletName }) {
+  switch (props.label.kind) {
+    case "stored":
+    case "unread":
+      return <span className="type-body-sm-strong">{props.label.name}</span>;
+    case "fallback":
+      return (
+        <span className="flex flex-wrap items-baseline gap-xs">
+          <span className="type-body-sm text-subtle italic">{props.label.name}</span>
+          <span className="type-body-xs text-subtle">No name onchain</span>
+        </span>
+      );
+  }
+
+  return assertNever(props.label);
+}
+
+function assertNever(value: never): never {
+  throw new Error(`Unhandled wallet name ${JSON.stringify(value)}`);
 }

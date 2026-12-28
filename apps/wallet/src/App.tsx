@@ -48,9 +48,10 @@ import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
 import { withOffers } from "./model/proposal-offer";
 import { siblingsOf, walletLabel } from "./model/wallet-label";
+import { NameBunkerCallout } from "./NameBunker";
 import { BalanceCards, Collectibles, Positions } from "./Overview";
 import { RotationPage } from "./Rotation";
-import { NamePrompt, type RowCommands } from "./RowActions";
+import type { RowCommands } from "./RowActions";
 import { ScopePage } from "./Scope";
 import { AppSidebar, hashOf, Page, type Route, routeOf } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
@@ -118,8 +119,8 @@ interface SessionWallet {
   vaultError: string | null;
   /** The followed multisigs that devnet has not answered for yet. */
   readingMultisigs: string[];
-  /** Whether the owner's book, once read, has no label for the vault. */
-  vaultUnlabeled: boolean;
+  /** The index name of the vault, when the owner's book, once read, has no label for it. */
+  unnamedAs: string | null;
   /** Resolves once the owner's book is read again. */
   onLanded: (landed: Landed) => Promise<void>;
 }
@@ -162,7 +163,7 @@ function useSessionWallet(
     ownScope: session.wallet.scope.address,
     ownScopeRules: useScope(session)?.rules.map(({ rule }) => rule),
     siblings: siblingsOf(session.wallets, books, session.wallet.vault),
-    self: { name: walletLabel(session.wallet, book.data), address: session.wallet.vault },
+    self: { name: walletLabel(session.wallet, book.data).name, address: session.wallet.vault },
   };
   const wallet: WalletState = { ...read, multisigs: withOffers(read.multisigs, read) };
 
@@ -183,8 +184,8 @@ function useSessionWallet(
   const failure = vault.error ?? validators.error ?? followed.error ?? null;
   const vaultError = failure === null ? null : describeUnknown(failure);
 
-  const vaultUnlabeled =
-    book.data !== undefined && !book.data.some((entry) => entry.address === session.wallet.vault);
+  const own = walletLabel(session.wallet, book.data);
+  const unnamedAs = own.kind === "fallback" ? own.name : null;
 
   return {
     wallet,
@@ -192,7 +193,7 @@ function useSessionWallet(
     before,
     vaultError,
     readingMultisigs: followed.reading,
-    vaultUnlabeled,
+    unnamedAs,
     onLanded,
   };
 }
@@ -238,7 +239,7 @@ function ConnectedApp(props: {
         route={route}
         wallet={state.wallet}
         commands={walletCommands.commands}
-        current={{ label, wallets: session.wallets.length }}
+        current={{ label: label.name, wallets: session.wallets.length }}
         onCancelTexts={cancelling.start}
         onDisconnect={props.onDisconnect}
       />
@@ -292,7 +293,7 @@ function RoutePage(props: {
           {...shared}
           activity={state.activity}
           before={state.before}
-          vaultUnlabeled={state.vaultUnlabeled}
+          unnamedAs={state.unnamedAs}
           started={walletCommands.started}
           onStart={walletCommands.commands.onStart}
         />
@@ -314,6 +315,7 @@ function RoutePage(props: {
     case "wallets":
       return (
         <WalletsPage
+          commands={walletCommands.commands}
           onSwitch={(wallet: VectorWallet) => props.onSession(actingAs(props.session, wallet))}
           onOpened={props.onSession}
         />
@@ -486,7 +488,7 @@ function WalletPage(props: {
   onLanded: (landed: Landed) => void;
   activity: Activity[];
   before: Holding[] | null;
-  vaultUnlabeled: boolean;
+  unnamedAs: string | null;
   /** A command that a row starts in the box, here or on a multisig's page. */
   started: Placement | null;
   onStart: (placement: Placement) => void;
@@ -505,15 +507,16 @@ function WalletPage(props: {
         <span className="flex flex-wrap items-center gap-xs">
           <Address value={props.wallet.vault} className="text-strong" />
           <Badge>{OWNER_KIND_NAMES[props.wallet.ownerKind]} owner</Badge>
-          {props.vaultUnlabeled && (
-            <NamePrompt
-              row={{ kind: "address", address: props.wallet.vault, name: null }}
-              commands={commands}
-            />
-          )}
         </span>
       }
     >
+      {props.unnamedAs !== null && (
+        <NameBunkerCallout
+          vault={props.wallet.vault}
+          fallbackName={props.unnamedAs}
+          commands={commands}
+        />
+      )}
       {/* On a phone the command bar comes before the balances, so it and its list fit the screen. */}
       <div className="max-sm:order-2">
         <BalanceCards wallet={props.wallet} />

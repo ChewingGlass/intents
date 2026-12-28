@@ -1,8 +1,10 @@
 // A wallet state for tests: a vault with SOL, USDC and a coin, one contact and one validator.
 
+import { testContext } from "@intents/command/test/definitions";
 import { BOB, COIN_MINT, USDC_MINT, VAULT, VOTE } from "@intents/command/test/wallet";
 import type { WalletState } from "@/data";
 import { OWNER_ED25519 } from "@/devnet/owner";
+import type { RowCommands } from "@/RowActions";
 import { SOL } from "@/tokens";
 
 export function testWallet(overrides: Partial<WalletState> = {}): WalletState {
@@ -42,4 +44,9 @@ export function testWallet(overrides: Partial<WalletState> = {}): WalletState {
     offered: null,
     ...overrides,
   };
+}
+
+/// The commands that a row starts, over the test wallet.
+export function testRowCommands(onStart: RowCommands["onStart"]): RowCommands {
+  return { context: { ...testContext(), wallet: testWallet() }, onStart };
 }
