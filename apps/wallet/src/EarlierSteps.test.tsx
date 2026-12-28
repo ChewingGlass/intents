@@ -110,7 +110,7 @@ it("plans a send of what the swap adds in one text with the swap", async () => {
   expect(plannedLast()[1]).toMatchObject({ inputs: { to: BOB, amount: { from: FROM_SWAP } } });
   expect(amounts.textContent).toContain("Step 2 · You spend");
   expect(amounts.textContent).toMatch(/All .* that step 1 adds/);
-  expect(amounts.textContent).toMatch(/Estimate, not in the text that you sign: about 19.97/);
+  expect(amounts.textContent).toMatch(/Estimate, not in what you sign: about 19.97/);
 });
 
 /// A field without an amount display shows its reference and the raw integer of its estimate.
@@ -134,7 +134,7 @@ it("shows a field that a step uses by its reference", async () => {
 
   expect(amounts.textContent).toContain("Step 2 · Uses");
   expect(amounts.textContent).toContain("{step 1 received}");
-  expect(amounts.textContent).toContain("Estimate, not in the text that you sign: about 1234");
+  expect(amounts.textContent).toContain("Estimate, not in what you sign: about 1234");
 });
 
 it("takes the last step back into the box", async () => {

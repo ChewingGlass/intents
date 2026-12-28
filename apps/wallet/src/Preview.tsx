@@ -5,12 +5,11 @@
 import type { CommandContext } from "@intents/command/context";
 import { implementationName } from "@intents/command/model/actions";
 import { displayTitle } from "@intents/command/model/display-words";
-import { type Holding, unitsText } from "@intents/command/model/holdings";
+import type { Holding } from "@intents/command/model/holdings";
 import { capitalized } from "@intents/command/model/inputs";
 import { withoutVersion } from "@intents/command/model/offered";
 import type { Parsed } from "@intents/command/parse";
 import { sentUnits, vaultCommand } from "@intents/command/sends";
-import type { VectorServiceChoices } from "@intents/verifier";
 import {
   RiAddLine,
   RiCheckLine,
@@ -42,7 +41,7 @@ import { namedText, type ShownName, shownName } from "@/names";
 import { Panel } from "@/Panel";
 import { ProposalEffect } from "@/ProposalWords";
 import { Warning } from "@/ScopeSettings";
-import { SOL, SOL_MINT } from "@/tokens";
+import { SOL_MINT } from "@/tokens";
 import { ChainedAmounts } from "./EarlierSteps";
 import type { Flow, Preview } from "./Flow";
 import { TextBox } from "./SignedText";
@@ -110,20 +109,6 @@ function GiveGet(props: { rows: Row[] }) {
         </List.Item>
       ))}
     </List.Root>
-  );
-}
-
-/// What the service chose and the review only bounded: the validity window and the relay fee.
-function ServiceChoices(props: { chosen: VectorServiceChoices }) {
-  const { issuedAt, expiresAt, relayLamports } = props.chosen;
-  const time = (seconds: number) => new Date(seconds * 1000).toLocaleString();
-  const solText = (lamports: string) => `${unitsText(BigInt(lamports), SOL.decimals)} SOL`;
-
-  return (
-    <p className="type-body-xs text-subtle">
-      Valid from {time(issuedAt)} to {time(expiresAt)}.
-      {relayLamports === null ? "" : ` Relay fee ${solText(relayLamports)}.`}
-    </p>
   );
 }
 
@@ -262,6 +247,8 @@ export function CommandPreview(props: {
   const warning = proposalWarning(props.parsed, props.context, guardRent);
   const { wallet } = props.context;
   const named = (text: string) => namedText(text, wallet, props.parsed.acting.holdings);
+  const chains = preview.planned.preview.chained.some((inputs) => inputs.length > 0);
+  const moves = rows.length > 0 || chains;
 
   return (
     <Panel variant="elevated" size="sm" render={<section aria-label="Preview" />}>
@@ -282,16 +269,15 @@ export function CommandPreview(props: {
         <Warning key={notice}>{notice}</Warning>
       ))}
 
-      <div className={`grid items-start gap-lg ${rows.length > 0 ? "md:grid-cols-2" : ""}`}>
-        {rows.length > 0 && <GiveGet rows={rows} />}
+      <div className={`grid items-start gap-lg ${moves ? "md:grid-cols-2" : ""}`}>
+        {moves && (
+          <div className="flex min-w-0 flex-col gap-md">
+            {rows.length > 0 && <GiveGet rows={rows} />}
+            {chains && <ChainedAmounts ready={preview} context={props.context} />}
+          </div>
+        )}
         <Enforced steps={preview.steps} commands={props.commands} named={named} />
       </div>
-
-      {preview.planned.preview.chained.some((inputs) => inputs.length > 0) && (
-        <ChainedAmounts ready={preview} context={props.context} />
-      )}
-
-      <ServiceChoices chosen={preview.planned.serviceChosen} />
 
       {warning !== null && <p className="type-body-xs text-danger">{warning}</p>}
 

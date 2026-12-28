@@ -109,7 +109,7 @@ export function ChainedAmounts(props: {
           </List.Description>
           <List.Title className="type-body-lg-strong wrap-anywhere">{shown.title}</List.Title>
           <List.Description>
-            Estimate, not in the text that you sign: about {shown.estimate}
+            Estimate, not in what you sign: about {shown.estimate}
           </List.Description>
         </List.Content>
       </List.Item>
