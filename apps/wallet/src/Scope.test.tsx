@@ -151,7 +151,7 @@ describe("the scope page", () => {
 
     expect(screen.getByText(/A new version waits 1 day before the bunker uses it/)).toBeTruthy();
     expect(screen.getByText(/A builder update waits 432000 slots, about 1 day/)).toBeTruthy();
-    expect(screen.getByText(/Empty keeps 1 day/)).toBeTruthy();
+    expect(screen.getByText(/Leave empty to keep 1 day/)).toBeTruthy();
   });
 
   it("sets a longer minimum at once, and holds a shorter one for the delay", () => {
@@ -166,7 +166,7 @@ describe("the scope page", () => {
       target: { value: "2" },
     });
     expect(review().disabled).toBe(false);
-    expect(screen.queryByText(/only records this change/)).toBeNull();
+    expect(screen.queryByText(/only starts this change/)).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Minimum version age, days"), {
       target: { value: "0" },
@@ -176,7 +176,7 @@ describe("the scope page", () => {
     });
     expect(
       screen.getByText(
-        /only records this change: Wait 6 hours \(108000 slots for a builder update\)/
+        /only starts this change: Wait 6 hours \(108000 slots for a builder update\)/
       )
     ).toBeTruthy();
   });
@@ -189,7 +189,7 @@ describe("the scope page", () => {
     fireEvent.change(screen.getByLabelText("Add rules"), {
       target: { value: "interface:chewing.glass/token.transfer@^1" },
     });
-    expect(screen.getByText(/The rule reads where to in label book/)).toBeTruthy();
+    expect(screen.getByText(/allows only your contacts as to/)).toBeTruthy();
     expect(
       (screen.getByRole("button", { name: "Review the change" }) as HTMLButtonElement).disabled
     ).toBe(false);

@@ -52,7 +52,7 @@ describe("the action sources", () => {
 
     expect(markup).toContain(`id="${ACTION_SOURCES_ID}"`);
     expect(markup).toContain("Action sources");
-    expect(markup).toContain("not part of the onchain scope");
+    expect(markup).toContain("sources that you trust");
     expect(markup).not.toContain("rganization");
   });
 });

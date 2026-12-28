@@ -81,7 +81,7 @@ export async function checkScopeLockout(
     fail({
       kind: "wallet",
       reason:
-        "A bunker cannot add a guard to its own scope yet. A guard that does not know the bunker refuses every text, and also the text that removes it. Create a scoped bunker with a cap instead.",
+        "A bunker cannot add a guard to its own scope yet. The guard would block everything, including its own removal. Create a scoped bunker with a cap instead.",
     });
 
   const added = ofOwn.filter(runs("scope.widen")).flatMap(({ inputs }) => texts(inputs.entries));

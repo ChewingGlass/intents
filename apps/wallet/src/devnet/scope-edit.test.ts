@@ -231,7 +231,7 @@ describe("each kind of edit", () => {
     {
       edit: { kind: "setMaxMessageAge", seconds: 400 },
       inputs: { seconds: "400" },
-      text: "Allow a signed text to stay valid for 400 seconds at most.",
+      text: "Let a signed message stay valid for at most 400 seconds.",
       warns: false,
     },
     {
@@ -267,7 +267,7 @@ describe("each kind of edit", () => {
     {
       edit: { kind: "setAuthority", authority: OWNER },
       inputs: { newAuthority: OWNER },
-      text: `Give the scope to ${OWNER}.`,
+      text: `Give control of the scope to ${OWNER}.`,
       warns: true,
     },
   ];

@@ -65,7 +65,7 @@ export function ScopePage(props: {
     );
 
   return (
-    <Page title="Scope" description="The intents that this bunker runs.">
+    <Page title="Scope" description="What this bunker is allowed to do.">
       <ActionSources {...props.sources} />
       <CurrentScope scope={scope} />
       <WaitingChange scope={scope} onLanded={props.onLanded} />
@@ -89,13 +89,13 @@ function CurrentScope(props: { scope: ScopeView }) {
         {scope.guards.length > 0 && <Badge tone="info">Guarded</Badge>}
       </div>
       <Card.Description className="wrap-anywhere">
-        Scope <Address value={scope.address} />. Governed by{" "}
+        Scope <Address value={scope.address} />, controlled by{" "}
         {scope.authority === session.wallet.vault ? (
           "this bunker"
         ) : (
           <Address value={scope.authority} />
         )}
-        . A signed text stays valid for {scope.maximumAge} seconds at most.
+        . A signed message stays valid for at most {scope.maximumAge} seconds.
         {scope.loosenDelayHours > 0 &&
           ` A change that lets the bunker do more waits ${hours(scope.loosenDelayHours)}.`}
         {scope.minimumVersionAgeSeconds > 0n &&
@@ -107,8 +107,8 @@ function CurrentScope(props: { scope: ScopeView }) {
       <ScopeRules label="Scope rules" scope={scope} />
       {scope.follows !== null && (
         <Card.Description className="wrap-anywhere">
-          Follows <Address value={scope.follows} />. The registry enforces the rules, limits and
-          guards of that scope instead of these.
+          Follows <Address value={scope.follows} />. The rules, limits and guards of that scope
+          apply instead of these.
         </Card.Description>
       )}
       <ScopeGuards label="Scope guards" scope={scope} />
@@ -143,7 +143,7 @@ function Review(props: {
       queryKey={["scope-review", session.wallet.address, JSON.stringify(props.action)]}
       plan={async () => ({
         planned: await planScopeAction(session, props.action),
-        lead: "You sign this text.",
+        lead: "You sign this message.",
         landed: props.landed,
       })}
       land={(planned) => landScopeAction(session, planned)}
@@ -221,7 +221,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
       {!governs && (
         <Warning>
           <span className="wrap-anywhere">
-            This bunker cannot edit the scope. <Address value={scope.authority} /> governs it.
+            This bunker cannot edit the scope. <Address value={scope.authority} /> controls it.
           </span>
         </Warning>
       )}
@@ -288,7 +288,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
           />
           {draft.seconds.trim() === "" && (
             <Field.Description>
-              Empty keeps {scope.maximumAge} seconds. {AGE_BOUNDS_COPY}
+              Leave empty to keep {scope.maximumAge} seconds. {AGE_BOUNDS_COPY}
             </Field.Description>
           )}
         </Field.Root>
@@ -311,11 +311,11 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
           <FollowFields draft={draft} follows={scope.follows} change={change} />
         )}
         <Field.Root>
-          <Field.Label>New authority</Field.Label>
+          <Field.Label>Transfer control to</Field.Label>
           <Input
             id="scope-authority"
             value={draft.authority}
-            placeholder="Address that governs the scope"
+            placeholder="Address"
             onChange={(e) => change({ authority: e.target.value })}
           />
         </Field.Root>
@@ -326,8 +326,8 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
       ))}
       {delayed !== undefined && (
         <Warning>
-          This text only records this change: {describeEdit(delayed)} You finish it on this page
-          after {hours(scope.loosenDelayHours)}.
+          Signing only starts this change: {describeEdit(delayed)} Come back to this page after{" "}
+          {hours(scope.loosenDelayHours)} to finish it.
           {immediate.length > 0 && ` This applies now: ${immediate.map(describeEdit).join(" ")}`}
         </Warning>
       )}
@@ -346,7 +346,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
           landed={
             delayed === undefined
               ? "Changed the bunker's scope"
-              : `Recorded a scope change that waits ${hours(scope.loosenDelayHours)}`
+              : `Started a scope change that waits ${hours(scope.loosenDelayHours)}`
           }
           onLanded={props.onLanded}
           onCancel={() => setAction(null)}
@@ -388,9 +388,8 @@ function KnownRecipientsField(props: {
             onChange={(e) => change({ knownRecipients: e.target.value.trim() })}
           />
           <Field.Description>
-            Each added rule then allows only the addresses in this bunker's label book as{" "}
-            {draft.knownRecipients || "the input"}. The rule reads where {draft.knownRecipients} in
-            label book.
+            Each added rule then allows only your contacts as {draft.knownRecipients || "the input"}
+            .
           </Field.Description>
         </>
       )}
@@ -438,11 +437,10 @@ function MinimumAgeField(props: {
         />
       </div>
       <Field.Description>
-        A new version waits this long before the bunker uses it. Empty keeps {current}. A builder
-        update waits the same time in slots, at the cluster's current slot time, so its wait is an
-        estimate.{" "}
-        {builder === null ? "Reading the cluster's slot time…" : `It waits ${builder} now.`} A
-        shorter wait lets the bunker do more, so it waits for the delay.
+        A new version waits this long before the bunker uses it. Leave empty to keep {current}. A
+        builder update waits about the same time, counted in slots.{" "}
+        {builder === null ? "Measuring slot time…" : `Right now that is ${builder}.`} A shorter wait
+        takes effect only after the scope's delay.
       </Field.Description>
     </Field.Root>
   );
@@ -542,8 +540,8 @@ function FollowFields(props: {
       )}
       {draft.follow.kind === "set" && (
         <Warning>
-          The authority of a followed scope that is not frozen can change it. A change can stop
-          every action of this bunker, a withdrawal included.
+          Whoever controls the followed scope can change it unless it is frozen. A change can block
+          every action of this bunker, withdrawals included.
         </Warning>
       )}
     </Field.Root>
@@ -567,7 +565,7 @@ function NewScopedWallet(props: {
     return (
       <Panel size="sm" className="min-w-0">
         <Card.Description>
-          A bunker with an ML-DSA-44 key cannot create a scoped bunker yet. Open one with a Solana
+          A bunker with a post-quantum key cannot create a scoped bunker yet. Open one with a Solana
           wallet instead.
         </Card.Description>
       </Panel>
@@ -599,8 +597,8 @@ function NewScopedWallet(props: {
   return (
     <Panel size="sm" className="min-w-0">
       <Card.Description>
-        To limit another bunker, create a scoped bunker. Its scope names the intents that it may
-        run, and a guard can cap the SOL that it sends.
+        Create a new bunker that can do only what these rules allow. A cap can also limit the SOL
+        that it sends.
       </Card.Description>
       <Field.Root>
         <Field.Label>Rules of the scope</Field.Label>
@@ -626,10 +624,10 @@ function NewScopedWallet(props: {
         />
         <Field.Description>
           {cap.trim() === ""
-            ? "Empty sets no cap."
+            ? "Leave empty for no cap."
             : guardLamports === null
               ? "Enter an amount above zero, with up to nine decimals."
-              : "A bunker with a cap can send SOL only. The guard refuses every other token."}
+              : "A bunker with a cap can send only SOL. It cannot send any other token."}
         </Field.Description>
       </Field.Root>
       {problem !== null && <Warning>{problem}</Warning>}

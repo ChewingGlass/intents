@@ -95,12 +95,12 @@ export function guardTexts(config: GuardConfig, decimals: ReadonlyMap<string, nu
     timingCount === 0
       ? []
       : [
-          `It sets a delay or a cooldown on ${timingCount === 1 ? "1 intent" : `${timingCount} intents`}.`,
+          `It sets a delay or a cooldown on ${timingCount === 1 ? "1 action" : `${timingCount} actions`}.`,
         ];
 
   return [
     ...caps.map((cap) => capText(cap, decimals.get(cap.mint) ?? 0)),
-    caps.length === 0 ? "It lets no token leave." : "It refuses every other token.",
+    caps.length === 0 ? "It lets no token leave." : "It blocks every other token.",
     ...timing,
   ];
 }

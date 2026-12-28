@@ -24,9 +24,9 @@ function readinessCopy(
 ): string {
   switch (readiness) {
     case "waiting":
-      return `It can run from ${timeOf(readyAt)} until ${timeOf(expiresAt)}.`;
+      return `You can finish it from ${timeOf(readyAt)} until ${timeOf(expiresAt)}.`;
     case "ready":
-      return `It can run now, until ${timeOf(expiresAt)}.`;
+      return `You can finish it now, until ${timeOf(expiresAt)}.`;
     case "expired":
       return `It expired at ${timeOf(expiresAt)}. Make the change again to start a new delay.`;
     default:
@@ -52,15 +52,14 @@ export function PendingScopeChange(props: {
 
   return (
     <Panel size="sm" className="min-w-0" render={<section aria-label="Waiting change" />}>
-      <Card.Title>A change waits</Card.Title>
+      <Card.Title>A change is waiting</Card.Title>
       <Card.Description className="wrap-anywhere">
         {edit === null
-          ? "This browser did not record what the change is. To finish it, make the same change again while it can run."
+          ? "This browser did not record what the change is. To finish it, make the same change again while it can still run."
           : describeEdit(edit)}
       </Card.Description>
       <Card.Description>
-        {readinessCopy(readiness, window)} Another change that the delay holds back replaces this
-        one.
+        {readinessCopy(readiness, window)} Starting another delayed change replaces this one.
       </Card.Description>
       {props.review ?? (
         <div className="flex gap-2xs">

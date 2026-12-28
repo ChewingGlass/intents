@@ -35,10 +35,8 @@ export function ActionSources(props: Props) {
     <section ref={section} id={ACTION_SOURCES_ID} className="flex scroll-mt-md flex-col gap-xs">
       <h2 className="type-heading-xs text-strong">Action sources</h2>
       <p className="type-body-sm text-subtle">
-        The command bar offers the actions of the sources that are on. A source's definitions are
-        its own claims, so turn one on only when you trust it. When two sources publish the same
-        verb, the higher source reads a command first. This choice is kept in this browser. It is
-        not part of the onchain scope.
+        Turn on only sources that you trust, because each one describes its own actions. When two
+        offer the same action, the higher one is used.
       </p>
       <List.Root aria-label="Action sources">
         {[...enabled, ...others].map((name) => {

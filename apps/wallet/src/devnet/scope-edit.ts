@@ -72,7 +72,7 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
   },
   setMaxMessageAge: {
     inputs: (edit) => ({ seconds: String(edit.seconds) }),
-    describe: (edit) => `Allow a signed text to stay valid for ${edit.seconds} seconds at most.`,
+    describe: (edit) => `Let a signed message stay valid for at most ${edit.seconds} seconds.`,
     loosestLock: "narrowOnly",
     delayed: (edit, { maximumAge }) => (edit.seconds > maximumAge ? edit : null),
     warning: () => null,
@@ -98,7 +98,7 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     warning: (edit) =>
       edit.follows === null
         ? null
-        : "The bunker then runs only what the followed scope allows. It can stop following only if that scope allows chewing.glass/scope.follow.",
+        : "The bunker can then do only what the followed scope allows. It can stop following only if that scope allows chewing.glass/scope.follow.",
     compose: lastOnly,
   },
   removeGuard: {
@@ -124,16 +124,17 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     delayed: () => null,
     warning: (edit) =>
       edit.lock === "frozen"
-        ? "A frozen scope never changes again. Only its authority can still move."
+        ? "A frozen scope never changes again. Only control of it can still move to another address."
         : "A lock only gets tighter. Nobody can make this scope editable again.",
     compose: lastOnly,
   },
   setAuthority: {
     inputs: (edit) => ({ newAuthority: edit.authority }),
-    describe: (edit) => `Give the scope to ${edit.authority}.`,
+    describe: (edit) => `Give control of the scope to ${edit.authority}.`,
     loosestLock: "frozen",
     delayed: (edit) => edit,
-    warning: () => "The bunker cannot change this scope again. Only the new authority can.",
+    warning: () =>
+      "The bunker cannot change this scope again. Only the address that you give it to can.",
     compose: lastOnly,
   },
 };
@@ -203,7 +204,8 @@ export async function landScopeAction(session: Session, planned: Planned): Promi
   const ran = await run(planned, session, signature, []);
 
   return (
-    ran.signatures.at(-1) ?? fail({ kind: "wallet", reason: "The relay landed no scope change." })
+    ran.signatures.at(-1) ??
+    fail({ kind: "wallet", reason: "The scope change did not go through. Try again." })
   );
 }
 
@@ -397,7 +399,7 @@ function minimumEdits(
   if (days === "" && hours === "") return NO_EDITS;
   if (![days, hours].every((part) => part === "" || WHOLE.test(part)))
     return refused("The minimum version age is a whole number of days and hours.");
-  if (slotTime === undefined) return refused("Reading the cluster's slot time…");
+  if (slotTime === undefined) return refused("Measuring slot time…");
 
   const seconds = secondsOf(Number(days || "0"), Number(hours || "0"));
   const builderSlots = slotsOf(seconds, slotTime);

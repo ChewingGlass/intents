@@ -31,8 +31,8 @@ describe("the config of a scope guard", () => {
     expect(guardTexts(config, new Map([[sol, 9]]))).toEqual([
       "At most 5 SOL leaves in 60 seconds.",
       `At most 2.5% of the ${TOKEN} leaves in 3600 seconds.`,
-      "It refuses every other token.",
-      "It sets a delay or a cooldown on 1 intent.",
+      "It blocks every other token.",
+      "It sets a delay or a cooldown on 1 action.",
     ]);
   });
 

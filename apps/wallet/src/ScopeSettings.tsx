@@ -40,7 +40,7 @@ interface SettingsProps {
 export function ScopeRules({ label, scope }: SettingsProps) {
   const limits = useLimitTexts(scope.rules);
   if (scope.rules.length === 0)
-    return <Card.Description>No rules, so the bunker runs no intent.</Card.Description>;
+    return <Card.Description>No rules, so this bunker can do nothing.</Card.Description>;
 
   return (
     <List.Root aria-label={label}>
@@ -105,20 +105,18 @@ export function FollowedScope(props: { address: string }) {
     retry: false,
   });
   if (read.isError)
-    return (
-      <Warning>The page cannot read the followed scope: {describeUnknown(read.error)}</Warning>
-    );
+    return <Warning>Could not load the followed scope: {describeUnknown(read.error)}</Warning>;
   if (read.data === undefined) return null;
 
   return (
     <>
       <Card.Description>
-        The followed scope enforces these rules, limits and guards.
+        The followed scope applies these rules, limits and guards.
       </Card.Description>
       {read.data.lock !== "frozen" && (
         <Warning>
-          <Address value={read.data.authority} /> can change the followed scope. A change can stop
-          every action of this bunker, a withdrawal included.
+          <Address value={read.data.authority} /> can change the followed scope. A change can block
+          every action of this bunker, withdrawals included.
         </Warning>
       )}
       <ScopeRules label="Followed scope rules" scope={read.data} />
