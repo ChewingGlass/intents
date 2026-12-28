@@ -331,7 +331,7 @@ impl VectorReview<'_> {
         }
 
         let display = steps.iter().map(|step| step.display.as_str()).collect::<Vec<_>>().join("; ");
-        let guarantees: Vec<&String> = steps.iter().flat_map(|step| &step.guarantees).collect();
+        let guarantees: Vec<&Vec<String>> = steps.iter().map(|step| &step.guarantees).collect();
 
         Ok(Review::Done(json!({
             "text": text,

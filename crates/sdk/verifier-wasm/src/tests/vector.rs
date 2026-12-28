@@ -451,8 +451,14 @@ fn the_steps_of_a_bundle_review_as_one_text() {
     assert!(text.starts_with("chewing.glass/system.token.transfer@1.0.3\n  1. "), "{text}");
     assert_eq!(text, fixture.request["text"]);
     let single = Fixture::new();
-    let promises = |answer: &Value| answer["reviewed"]["guarantees"].as_array().map(Vec::len);
-    assert_eq!(promises(&answer), promises(&single.review(&single.request)).map(|count| count * 2), "{answer}");
+    let promises = |answer: &Value| {
+        answer["reviewed"]["guarantees"]
+            .as_array()
+            .map(|steps| steps.iter().map(|step| step.as_array().map(Vec::len)).collect::<Vec<_>>())
+    };
+    let one = promises(&single.review(&single.request)).unwrap_or_default();
+    assert_eq!(one.len(), 1, "{answer}");
+    assert_eq!(promises(&answer), Some([one.clone(), one].concat()), "{answer}");
 
     let mut fewer = fixture.request.clone();
     fewer["plan"]["intents"] = json!([requested(fixture.system)]);

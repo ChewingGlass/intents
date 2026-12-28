@@ -87,7 +87,8 @@ export interface VectorServiceChoices {
 export interface ReviewedVectorText {
   text: string;
   display: string;
-  guarantees: string[];
+  /// The guarantees of each step, in the order of the steps.
+  guarantees: string[][];
   systemWallet: string;
   feePayer: string;
   /// The reviewed form of the prepared transaction. A generated key signs only a submitted

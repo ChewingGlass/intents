@@ -57,13 +57,12 @@ function plannedFor(intents: readonly IntentRequest[]): Planned {
         ]
   );
 
-  // The review returns the guarantees of every step in one list.
-  const guarantees = intents.flatMap((intent) => [`Only ${intent.interface} runs`, NO_OTHER]);
+  const guarantees = intents.map((intent) => [`Only ${intent.interface} runs`, NO_OTHER]);
 
   return {
     intents,
     preview: { chained, landedMints: [], heldBack: [], implementations: [] },
-    text: { text: display.join("\n"), display, guarantees: [guarantees], keptOutputs: [] },
+    text: { text: display.join("\n"), display, guarantees, keptOutputs: [] },
     serviceChosen: { issuedAt: 0, expiresAt: Date.now() / 1000 + 300, relayLamports: null },
   } as unknown as Planned;
 }

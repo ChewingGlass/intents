@@ -8,7 +8,7 @@ import { parseVectorTextReview } from "#/responses";
 const reviewed = {
   text: "transfer 1 SOL",
   display: "Transfer",
-  guarantees: [],
+  guarantees: [[]],
   systemWallet: "system",
   feePayer: "payer",
   commitment: "reviewed",

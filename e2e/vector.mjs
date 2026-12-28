@@ -245,6 +245,7 @@ async function transfer({ owner, payer, wallet, relay, enveloped = false }) {
   expect(
     typeof prepared.display === "string" &&
       Array.isArray(prepared.guarantees) &&
+      prepared.guarantees.every(Array.isArray) &&
       Array.isArray(prepared.keptOutputs),
     "the preview carries display, guarantees and keptOutputs"
   );

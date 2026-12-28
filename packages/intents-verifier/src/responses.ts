@@ -168,7 +168,8 @@ export function parseVectorTextReview(value: unknown): VectorTextReviewStep {
     record(result) &&
     typeof result.text === "string" &&
     typeof result.display === "string" &&
-    strings(result.guarantees) &&
+    Array.isArray(result.guarantees) &&
+    result.guarantees.every(strings) &&
     typeof result.systemWallet === "string" &&
     typeof result.feePayer === "string" &&
     typeof result.commitment === "string" &&

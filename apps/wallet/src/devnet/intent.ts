@@ -208,7 +208,7 @@ async function plannedWith(
     text: {
       text: review.text,
       display: [review.display],
-      guarantees: [review.guarantees],
+      guarantees: review.guarantees,
       keptOutputs: preview.keptOutputs,
     },
     serviceChosen: review.serviceChosen,

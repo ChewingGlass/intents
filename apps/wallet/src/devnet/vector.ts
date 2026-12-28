@@ -94,7 +94,8 @@ export interface VectorPreview {
   /// The sentence of the intent and the guarantees that the registry checks, when the service
   /// states them. The service renders both from the same document as the text.
   display: string[];
-  guarantees: string[];
+  /// One list for each intent, in the order of the intents.
+  guarantees: string[][];
   keptOutputs: { name: string; kind: string; value: string }[];
   /// The unsigned transaction as v1 base64, which the page's review checks against the text.
   message: string;
@@ -123,7 +124,7 @@ const Preview = z.object({
     .string()
     .transform((sentence) => [sentence])
     .default([]),
-  guarantees: z.array(z.string()).default([]),
+  guarantees: z.array(z.array(z.string())).default([]),
   keptOutputs: z
     .array(z.object({ name: z.string(), kind: z.string(), value: z.string() }))
     .default([]),

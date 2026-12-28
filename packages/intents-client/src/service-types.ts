@@ -37,7 +37,11 @@ heldBack: Array<HeldBackVersion>,
  * The implementation of each intent, such as `chewing.glass/intents.token.transfer@1.0.0`, as
  * the text names it.
  */
-implementations: Array<string>, display: string, guarantees: Array<string>, keptOutputs: { name: string; kind: string; value: string }[], chained: { input: string; from: { intent: number; output: string }; estimate: { amount: string; mint: string } }[][], landedMints: { output: string; mint: string }[][], };
+implementations: Array<string>, display: string, 
+/**
+ * The guarantees of each intent, in the order of the intents.
+ */
+guarantees: Array<Array<string>>, keptOutputs: { name: string; kind: string; value: string }[], chained: { input: string; from: { intent: number; output: string }; estimate: { amount: string; mint: string } }[][], landedMints: { output: string; mint: string }[][], };
 
 export type HeldBackVersion = { 
 /**

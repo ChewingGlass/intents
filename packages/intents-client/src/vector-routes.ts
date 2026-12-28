@@ -151,7 +151,7 @@ export const HeldBackSchema = z.object({
 const PreparedSchema = z.object({
   ...previewed,
   display: z.string(),
-  guarantees: z.array(z.string()),
+  guarantees: z.array(z.array(z.string())),
   keptOutputs: z.array(z.object({ name: z.string(), kind: z.string(), value: z.string() })),
   chained: z.array(
     z.array(

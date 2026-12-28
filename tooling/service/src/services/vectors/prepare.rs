@@ -89,7 +89,8 @@ pub(crate) struct Prepared {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ShownIntents {
     display: String,
-    guarantees: Vec<String>,
+    /// The guarantees of each intent, in the order of the intents.
+    guarantees: Vec<Vec<String>>,
     #[cfg_attr(test, ts(type = "{ name: string; kind: string; value: string }[]"))]
     kept_outputs: Vec<Value>,
     #[cfg_attr(
@@ -103,6 +104,10 @@ pub(crate) struct ShownIntents {
     landed_mints: Vec<Value>,
 }
 
+fn sentences(list: Option<&Value>) -> Vec<String> {
+    list.and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
+}
+
 impl ShownIntents {
     fn of(plan: &Plan) -> Self {
         let shown: Vec<Value> = plan.intents.iter().map(intents_client::json::intent_json).collect();
@@ -111,7 +116,7 @@ impl ShownIntents {
 
         Self {
             display: field("display").iter().filter_map(Value::as_str).collect::<Vec<_>>().join("; "),
-            guarantees: list("guarantees").iter().filter_map(Value::as_str).map(str::to_owned).collect(),
+            guarantees: shown.iter().map(|intent| sentences(intent.get("guarantees"))).collect(),
             kept_outputs: list("keptOutputs"),
             chained: field("chained"),
             landed_mints: field("landedMints"),

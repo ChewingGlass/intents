@@ -34,7 +34,7 @@ import { useDebounced } from "@/devnet/queries";
 import { useSession } from "@/devnet/session-context";
 import { type LandedAmount, type Movement, movementsOf, withPlannedMints } from "@/model/movements";
 import { planSizeAdvice } from "@/model/plan-size";
-import { guaranteeCount, guaranteesByStep, type PlanStep } from "@/model/plan-steps";
+import { guaranteeCount, type PlanStep } from "@/model/plan-steps";
 import { canSign, changedLines, type Validity } from "@/model/validity";
 import { heldBackNotice, rememberSigned } from "@/model/version-notices";
 import { inputAddresses } from "@/names";
@@ -327,9 +327,10 @@ function stepsOf(
           data.planned.preview.landedMints.at(-1) ?? []
         );
 
-  return guaranteesByStep(data.planned.text.guarantees.flat(), earlier).map(
-    (guarantees, position) => ({ guarantees, movements: earlier[position]?.movements ?? own })
-  );
+  return data.planned.text.guarantees.map((guarantees, position) => ({
+    guarantees,
+    movements: earlier[position]?.movements ?? own,
+  }));
 }
 
 function previewOf(
