@@ -52,6 +52,11 @@ export function AllowedSection() {
               <List.Content className="min-w-0">
                 <List.Title className="wrap-anywhere">{row.title}</List.Title>
                 <List.Description className="wrap-anywhere">{row.detail}</List.Description>
+                {row.kind !== "unknown" && (
+                  <List.Description className="wrap-anywhere type-body-xs">
+                    {row.rule}
+                  </List.Description>
+                )}
                 <RowLimits index={index} />
               </List.Content>
               {editable && (

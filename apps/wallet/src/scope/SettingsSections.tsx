@@ -149,7 +149,7 @@ export function ControlSection() {
               value={
                 own.authority === wallet.vault ? "This bunker" : <Address value={own.authority} />
               }
-              protects="Only this key can change what the bunker can do."
+              protects={`Only this key can change what the bunker can do. The list's address is ${own.address}.`}
               locked={readOnly}
               editors={[
                 {
