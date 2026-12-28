@@ -37,6 +37,7 @@ mod host;
 mod large_intents;
 pub(crate) mod mldsa44;
 mod open_bunker;
+mod organizations;
 pub(crate) mod own_scope;
 mod pause;
 mod relay;
