@@ -9,17 +9,17 @@ import { List } from "@solana/ui/list";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { openAnotherBunker } from "@/devnet/open-bunker";
-import { useBook } from "@/devnet/queries";
 import { useScope } from "@/devnet/scope";
-import { type Session, startsUnasked } from "@/devnet/session";
+import type { Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { nextOwnIndex, type VectorWallet } from "@/devnet/vector";
 import { Panel } from "@/Panel";
-import { type WalletName, walletLabel } from "./model/wallet-label";
+import { useGuardedSwitch } from "./BunkerSwitcher";
 import { NameBunkerButton } from "./NameBunker";
 import type { RowCommands } from "./RowActions";
 import { Page } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
+import { useWalletLabel, WalletTitle } from "./WalletTitle";
 
 /// The wallets of the owner's key: each Vector account, with the label that its own book gives its
 /// vault. The owner opens another at the next index, with its own scope, or following the shared scope
@@ -42,7 +42,7 @@ export function WalletsPage(props: {
   });
 
   return (
-    <Page title="Bunkers">
+    <Page title="Manage bunkers">
       <Panel size="sm" className="min-w-0">
         <List.Root aria-label="Bunkers">
           {session.wallets.map((wallet) => (
@@ -99,10 +99,6 @@ export function WalletsPage(props: {
   );
 }
 
-export function useWalletLabel(wallet: VectorWallet): WalletName {
-  return walletLabel(wallet, useBook(wallet.vault).data);
-}
-
 /// One wallet. The first click on a wallet that must not start by itself shows the warning, and the
 /// second click switches.
 function WalletRow(props: {
@@ -111,11 +107,8 @@ function WalletRow(props: {
   commands: RowCommands;
   onSwitch: (wallet: VectorWallet) => void;
 }) {
-  const { owner } = useSession();
   const label = useWalletLabel(props.wallet);
-  const [warned, setWarned] = useState(false);
-  const select = () =>
-    warned || startsUnasked(owner, props.wallet) ? props.onSwitch(props.wallet) : setWarned(true);
+  const { warned, select } = useGuardedSwitch(props.wallet, props.onSwitch);
 
   return (
     <List.Item>
@@ -146,27 +139,4 @@ function WalletRow(props: {
       </Button>
     </List.Item>
   );
-}
-
-/// A stored label shows as a name. The index name that stands in for a missing label shows dimmed,
-/// with a note.
-function WalletTitle(props: { label: WalletName }) {
-  switch (props.label.kind) {
-    case "stored":
-    case "unread":
-      return <span className="type-body-sm-strong">{props.label.name}</span>;
-    case "fallback":
-      return (
-        <span className="flex flex-wrap items-baseline gap-xs">
-          <span className="type-body-sm text-subtle italic">{props.label.name}</span>
-          <span className="type-body-xs text-subtle">No name yet</span>
-        </span>
-      );
-  }
-
-  return assertNever(props.label);
-}
-
-function assertNever(value: never): never {
-  throw new Error(`Unhandled wallet name ${JSON.stringify(value)}`);
 }

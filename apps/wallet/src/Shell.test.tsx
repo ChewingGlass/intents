@@ -52,7 +52,7 @@ function sidebar(): string {
       route={{ page: "multisig", address: OPS }}
       wallet={wallet}
       commands={{ context, onStart: () => undefined }}
-      current={{ label: "Wallet", wallets: 1 }}
+      switcher={null}
       onCancelTexts={() => undefined}
       onDisconnect={() => undefined}
     />

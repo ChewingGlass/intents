@@ -33,7 +33,11 @@ interface Props {
 /// signs later print the name instead of the address.
 export function ContactsPage(props: Props) {
   return (
-    <Page title="Contacts" description="What you sign shows these names instead of addresses.">
+    <Page
+      title="Contacts"
+      ofBunker
+      description="What you sign shows these names instead of addresses."
+    >
       <div className="flex flex-col gap-xl">
         <PublicLabels />
 

@@ -8,7 +8,7 @@ import { walletHistory } from "@/devnet/history";
 import { readMultisig } from "@/devnet/multisig-reading";
 import { discover } from "@/devnet/offered";
 import { readBook } from "@/devnet/registry-labels";
-import { rentExemption } from "@/devnet/rpc";
+import { lamports, rentExemption } from "@/devnet/rpc";
 import { serviceCall } from "@/devnet/service-call";
 import { loadValidators } from "@/devnet/stakes";
 import { readVault } from "@/devnet/vault";
@@ -114,6 +114,15 @@ export function useMultisigs(addresses: string[], vault: string, offered: Offere
       refetchInterval: MULTISIG_REFRESH_MS,
       refetchOnWindowFocus: "always" as const,
     })),
+  });
+}
+
+/// The SOL that `vault` holds, in lamports, as the bunker switcher lists it.
+export function useLamports(vault: string) {
+  return useQuery({
+    queryKey: ["lamports", vault],
+    queryFn: () => lamports(vault),
+    staleTime: VAULT_REFRESH_MS,
   });
 }
 

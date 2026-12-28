@@ -59,13 +59,13 @@ export function ScopePage(props: {
 
   if (scope === undefined)
     return (
-      <Page title="Scope" description="Reading it from devnet…">
+      <Page title="Scope" ofBunker description="Reading it from devnet…">
         {null}
       </Page>
     );
 
   return (
-    <Page title="Scope" description="What this bunker is allowed to do.">
+    <Page title="Scope" ofBunker description="What this bunker is allowed to do.">
       <ActionSources {...props.sources} />
       <CurrentScope scope={scope} />
       <WaitingChange scope={scope} onLanded={props.onLanded} />

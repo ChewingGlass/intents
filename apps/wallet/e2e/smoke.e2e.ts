@@ -31,7 +31,7 @@ test("the wallet loads its vault, holdings and book with no console errors", asy
   const { page } = wallet;
   await wallet.open("#wallet");
 
-  await expect(page.getByRole("heading", { level: 1, name: "Wallet" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: VAULT_LABEL })).toBeVisible();
   await expect(page.locator("main header")).toContainText(
     /[1-9A-HJ-NP-Za-km-z]{4}…[1-9A-HJ-NP-Za-km-z]{4}/
   );
@@ -55,8 +55,9 @@ test("a new bunker shows the name that its open text gave it", async ({ wallet }
   await wallet.open("#wallet");
   await wallet.page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Bunkers" })
+    .getByRole("button", { name: /^Bunker in use: / })
     .click();
+  await wallet.page.getByRole("link", { name: "Manage bunkers" }).click();
 
   await expect(
     wallet.page.getByRole("list", { name: "Bunkers" }).getByRole("listitem").first()

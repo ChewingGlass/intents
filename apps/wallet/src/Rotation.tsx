@@ -56,7 +56,7 @@ export function RotationPage(props: {
   const [phase, setPhase] = useState<Phase>({ kind: "choose" });
 
   return (
-    <Page title="Owner key" description="Move the bunker to a new key.">
+    <Page title="Owner key" ofBunker description="Move the bunker to a new key.">
       <CurrentOwner />
       <Steps.Root value={stepOf(phase)} aria-label="Rotate the owner key">
         <Steps.List>

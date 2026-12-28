@@ -18,14 +18,14 @@ import {
   RiTeamLine,
   RiWallet3Fill,
   RiWallet3Line,
-  RiWalletLine,
 } from "@remixicon/react";
+import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
 import { icon } from "@solana/ui/icon";
 import { Menu } from "@solana/ui/menu";
 import { Sidebar } from "@solana/ui/sidebar";
-import { type ReactNode, useState } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
 import { REGISTRY_URL } from "@/devnet/config";
 import { followedRow } from "@/devnet/followed-multisigs";
 import { waitsOnVault } from "@/model/votes";
@@ -36,7 +36,6 @@ import { RowActions, type RowCommands } from "./RowActions";
 
 const BrandIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 const WalletIcon = icon(RiWallet3Line, RiWallet3Fill);
-const WalletsIcon = icon(RiWalletLine, RiWallet3Fill);
 const ContactsIcon = icon(RiContactsBook3Line, RiContactsBook3Fill);
 const TeamIcon = icon(RiTeamLine, RiTeamFill);
 const ScopeIcon = icon(RiFilter3Line, RiFilter3Fill);
@@ -100,8 +99,8 @@ interface SidebarProps {
   wallet: WalletState;
   /** The commands of the vault's own page, which a multisig's entry starts. */
   commands: RowCommands;
-  /** The label of the wallet that acts, and how many wallets the key opens. */
-  current: { label: string; wallets: number };
+  /** The bunker switcher, which heads the bunker's own pages. */
+  switcher: ReactNode;
   /// Cancels every text that the owner signed and that has not run.
   onCancelTexts: () => void;
   onDisconnect: () => void;
@@ -119,19 +118,17 @@ export function AppSidebar(props: SidebarProps) {
     <div className="sticky top-0 h-dvh shrink-0">
       <Sidebar.Root aria-label="Main" collapsed={collapsed} onCollapsedChange={setCollapsed}>
         <Sidebar.Header>
-          <Sidebar.Item render={<a href="#wallet" />}>
-            <Avatar.Root shape="square" className="bg-brand text-on-brand">
-              <BrandIcon aria-hidden />
-            </Avatar.Root>
-            Bunker
-            <Badge size="sm" tone="warning">
-              Devnet
-            </Badge>
-          </Sidebar.Item>
+          {props.switcher}
           <Sidebar.Trigger />
         </Sidebar.Header>
+        <div className="flex flex-wrap items-center gap-xs px-sm type-body-xs text-subtle group-data-collapsed/sidebar:invisible">
+          <Address value={props.wallet.vault} size="xs" />
+          <Badge size="sm" tone="warning">
+            Devnet
+          </Badge>
+        </div>
 
-        <VaultLinks route={props.route} current={props.current} />
+        <VaultLinks route={props.route} />
         <MultisigLinks {...props} />
 
         <Sidebar.Footer>
@@ -149,20 +146,15 @@ export function AppSidebar(props: SidebarProps) {
   );
 }
 
-/// The pages of the vault itself.
-function VaultLinks(props: Pick<SidebarProps, "route" | "current">) {
+/// The pages of the bunker in use, under its switcher.
+function VaultLinks(props: Pick<SidebarProps, "route">) {
   const is = (route: Route) => sameRoute(route, props.route);
 
   return (
     <Sidebar.Group>
       <Sidebar.Item href="#wallet" selected={is({ page: "wallet" })}>
         <WalletIcon />
-        {props.current.label}
-      </Sidebar.Item>
-      <Sidebar.Item href="#wallets" selected={is({ page: "wallets" })}>
-        <WalletsIcon />
-        Bunkers
-        <Badge size="sm">{props.current.wallets}</Badge>
+        Overview
       </Sidebar.Item>
       <Sidebar.Item href="#contacts" selected={is({ page: "contacts" })}>
         <ContactsIcon />
@@ -265,17 +257,27 @@ export function PhoneTopBar() {
   );
 }
 
+/// The name of the bunker in use, which the heading of each of its pages shows.
+export const BunkerNameContext = createContext<string | null>(null);
+
 /// The frame every page shares: its title, a line under it, actions at the end, then the content.
+/// `ofBunker` names the bunker in use above the title, for a page whose change applies to it only.
 export function Page(props: {
   title: string;
+  ofBunker?: boolean;
   description?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
 }) {
+  const bunker = useContext(BunkerNameContext);
+
   return (
     <div className="flex w-full max-w-lg flex-col gap-(--layout-app-section-gap)">
       <header className="flex flex-wrap items-end justify-between gap-md">
         <div className="flex min-w-0 flex-col gap-2xs">
+          {props.ofBunker === true && bunker !== null && (
+            <p className="type-body-xs-strong text-subtle">{bunker}</p>
+          )}
           <h1 className="type-heading-xl text-strong">{props.title}</h1>
           {props.description !== undefined && (
             <div className="type-body-sm text-subtle">{props.description}</div>

@@ -42,6 +42,7 @@ import { AppFrame } from "./AppFrame";
 import { type Acting, actingOf } from "./acting";
 import { BatchPage } from "./Batch";
 import { BottomNav } from "./BottomNav";
+import { BunkerList, BunkerSwitcher } from "./BunkerSwitcher";
 import { Composer } from "./Composer";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
@@ -58,10 +59,19 @@ import { BalanceCards, Collectibles, Positions } from "./Overview";
 import { RotationPage } from "./Rotation";
 import type { RowCommands } from "./RowActions";
 import { ScopePage } from "./Scope";
-import { AppSidebar, hashOf, Page, PhoneTopBar, type Route, routeOf } from "./Shell";
+import {
+  AppSidebar,
+  BunkerNameContext,
+  hashOf,
+  Page,
+  PhoneTopBar,
+  type Route,
+  routeOf,
+} from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
 import { listedHoldings } from "./tokens";
-import { useWalletLabel, WalletsPage } from "./Wallets";
+import { WalletsPage } from "./Wallets";
+import { useWalletLabel } from "./WalletTitle";
 
 /// The page opens on connect, as a first visit does. A page's hash opens a connected wallet there.
 function useRoute(): [Route | null, (route: Route | null) => void] {
@@ -183,6 +193,7 @@ function useSessionWallet(
     // An action on a multisig's page lands in its Squads vault's history too.
     void queryClient.invalidateQueries({ queryKey: HISTORIES_KEY });
     void queryClient.invalidateQueries({ queryKey: MULTISIGS_KEY });
+    void queryClient.invalidateQueries({ queryKey: ["lamports"] });
     return queryClient.invalidateQueries({ queryKey: bookKey(session.wallet.vault) });
   };
 
@@ -240,71 +251,76 @@ function ConnectedApp(props: {
   const acting = actingOf(route, state.wallet, label.name);
   const walletCommands = walletCommandsOf(state.wallet, acting, composer, props.onRoute);
   const cancelling = useCancel(session, state.onLanded);
+  const switchTo = (wallet: VectorWallet) => props.onSession(actingAs(session, wallet));
 
   return (
-    <AppFrame
-      wide={wide}
-      sheetOpen={composer.sheetOpen}
-      navigation={
-        wide ? (
-          <AppSidebar
+    <BunkerNameContext.Provider value={label.name}>
+      <AppFrame
+        wide={wide}
+        sheetOpen={composer.sheetOpen}
+        navigation={
+          wide ? (
+            <AppSidebar
+              route={route}
+              wallet={state.wallet}
+              commands={walletCommands.commands}
+              switcher={<BunkerSwitcher onSwitch={switchTo} />}
+              onCancelTexts={cancelling.start}
+              onDisconnect={props.onDisconnect}
+            />
+          ) : (
+            <PhoneTopBar />
+          )
+        }
+        bottomNav={
+          <BottomNav
             route={route}
-            wallet={state.wallet}
-            commands={walletCommands.commands}
-            current={{ label: label.name, wallets: session.wallets.length }}
-            onCancelTexts={cancelling.start}
-            onDisconnect={props.onDisconnect}
+            onAct={composer.reveal}
+            more={{
+              wallet: state.wallet,
+              switcher: <BunkerList onSwitch={switchTo} />,
+              onCancelTexts: cancelling.start,
+              onDisconnect: props.onDisconnect,
+            }}
           />
-        ) : (
-          <PhoneTopBar />
-        )
-      }
-      bottomNav={
-        <BottomNav
+        }
+        composer={
+          <Composer
+            wide={wide}
+            acting={acting}
+            wallet={state.wallet}
+            onLanded={state.onLanded}
+            state={composer}
+          />
+        }
+      >
+        <Notices
+          vaultError={state.vaultError}
+          cancel={cancelling.notice}
+          cancelError={cancelling.error}
+        />
+        {isTemporaryTestKeyWallet(session.owner.wallet.name) && (
+          <p className="type-body-xs text-subtle">
+            Browser storage is unavailable. This test key is temporary and will disappear when the
+            page closes.
+          </p>
+        )}
+        <RoutePage
+          session={session}
           route={route}
-          onAct={composer.reveal}
-          more={{
-            wallet: state.wallet,
-            onCancelTexts: cancelling.start,
-            onDisconnect: props.onDisconnect,
-          }}
+          state={state}
+          walletCommands={walletCommands}
+          chosen={chosen}
+          onRoute={props.onRoute}
+          onSession={props.onSession}
+          onMultisigStart={composer.start}
+          bunkerName={label.name}
         />
-      }
-      composer={
-        <Composer
-          wide={wide}
-          acting={acting}
-          wallet={state.wallet}
-          onLanded={state.onLanded}
-          state={composer}
-        />
-      }
-    >
-      <Notices
-        vaultError={state.vaultError}
-        cancel={cancelling.notice}
-        cancelError={cancelling.error}
-      />
-      {isTemporaryTestKeyWallet(session.owner.wallet.name) && (
-        <p className="type-body-xs text-subtle">
-          Browser storage is unavailable. This test key is temporary and will disappear when the
-          page closes.
+        <p className="mt-auto type-body-xs text-subtle">
+          A devnet demo. Its programs are unaudited, so use it only with test tokens.
         </p>
-      )}
-      <RoutePage
-        session={session}
-        route={route}
-        state={state}
-        walletCommands={walletCommands}
-        chosen={chosen}
-        onRoute={props.onRoute}
-        onSession={props.onSession}
-        onMultisigStart={composer.start}
-      />
-      <p className="mt-auto type-body-xs text-subtle">
-        A devnet demo. Its programs are unaudited, so use it only with test tokens.
-      </p>
-    </AppFrame>
+      </AppFrame>
+    </BunkerNameContext.Provider>
   );
 }
 
@@ -319,6 +335,7 @@ function RoutePage(props: {
   onSession: (session: Session) => void;
   /** Starts a command of the multisig whose page shows. */
   onMultisigStart: (placement: Placement) => void;
+  bunkerName: string;
 }) {
   const { route, state, walletCommands, chosen } = props;
   const shared = { wallet: state.wallet, onLanded: state.onLanded };
@@ -332,6 +349,7 @@ function RoutePage(props: {
           activity={state.activity}
           before={state.before}
           unnamedAs={state.unnamedAs}
+          name={props.bunkerName}
           onStart={walletCommands.commands.onStart}
         />
       );
@@ -525,6 +543,8 @@ function WalletPage(props: {
   activity: Activity[];
   before: Holding[] | null;
   unnamedAs: string | null;
+  /** The bunker's name, which heads its overview. */
+  name: string;
   onStart: (placement: Placement) => void;
 }) {
   const history = useHistory(props.wallet.vault);
@@ -536,7 +556,7 @@ function WalletPage(props: {
 
   return (
     <Page
-      title="Wallet"
+      title={props.name}
       description={
         <span className="flex flex-wrap items-center gap-xs">
           <Address value={props.wallet.vault} className="text-strong" />
