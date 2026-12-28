@@ -162,7 +162,7 @@ runs: against the devnet service, with the browser on public devnet.
 | `REGISTRY_SMOKE_URL`       | A deployed registry, such as `https://registry.chewing.glass`. Default: the dev server.   |
 | `REGISTRY_SMOKE_SERVICE`   | The service of the dev server. Default `http://127.0.0.1:8790`, the devnet stack's.       |
 | `REGISTRY_SMOKE_RPC`       | An RPC for the page's public devnet calls, so the public rate limit does not fail a case. |
-| `REGISTRY_SMOKE_INTERFACE` | The interface that the cases open. Default `chewing.glass/token.transfer`.                |
+| `REGISTRY_SMOKE_INTERFACE` | The interface that the cases open. Default `solana.org/token.transfer`.                |
 | `REGISTRY_SMOKE_PAYER`     | The devnet address that pays the fee of the plan case. A funded address plans whole.      |
 | `WALLET_SMOKE_LIBS`        | `LD_LIBRARY_PATH` for the browser, as the wallet's suite reads it.                        |
 | `WALLET_SMOKE_FONTCONFIG`  | `FONTCONFIG_FILE` for the browser.                                                        |

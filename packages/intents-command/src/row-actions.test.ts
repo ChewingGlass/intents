@@ -117,7 +117,7 @@ describe("namingAction", () => {
     ];
     const naming = namingAction(rows, context);
 
-    expect(naming?.action.id).toBe("chewing.glass/labels.add");
+    expect(naming?.action.id).toBe("solana.org/labels.add");
     expect(parse(wordsOf(naming?.placement.text ?? ""), context).values).toEqual({
       addresses: `${USDC_MINT},${VAULT}`,
       labels: "USDC,Kamino Lend USDC",

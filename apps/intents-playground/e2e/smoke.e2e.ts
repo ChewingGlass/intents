@@ -3,7 +3,7 @@
 import { expect, type RegistryPage, test } from "./registry";
 
 /// The interface that the cases open. Its implementations move tokens, so it needs a fee payer.
-const INTERFACE = process.env.REGISTRY_SMOKE_INTERFACE ?? "chewing.glass/token.transfer";
+const INTERFACE = process.env.REGISTRY_SMOKE_INTERFACE ?? "solana.org/token.transfer";
 /// The devnet address that pays the fee of the plan case. The plan only simulates, and nothing
 /// signs. A funded address gives a whole plan; another gives the service's refusal under its lead.
 // biome-ignore lint/security/noSecrets: a public address.
