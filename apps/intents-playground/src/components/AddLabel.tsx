@@ -1,4 +1,6 @@
 import { isAddress } from "@intents/client/encoding";
+import { Button } from "@solana/ui/button";
+import { Input } from "@solana/ui/input";
 import { useId, useState } from "react";
 import { shortAddress } from "@/known";
 import { labelRuns } from "@/label-runs";
@@ -22,15 +24,15 @@ export function AddLabel({ address, kind }: { address: string; kind: string }) {
   }
 
   return (
-    <div className="label-current">
+    <div className="flex flex-wrap items-center gap-xs">
       {current !== null && (
-        <span className="input-hint">
-          Your book names it <strong>{current.label}</strong>.
+        <span className="type-body-xs text-subtle">
+          Your book names it <strong className="text-strong">{current.label}</strong>.
         </span>
       )}
-      <button type="button" className="btn btn-ghost label-add" onClick={() => setOpen(true)}>
+      <Button size="xs" variant="ghost" onClick={() => setOpen(true)}>
         {current === null ? "Add label" : "Change label"}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -70,31 +72,31 @@ export function LabelForm(props: { address: string; kind: string; onClose: () =>
 
   return (
     <form
-      className="label-form"
+      className="flex min-w-0 flex-col gap-xs rounded-item bg-emphasized p-sm"
       onSubmit={(event) => {
         event.preventDefault();
         save();
       }}
     >
-      <div className="label-form-head" title={props.address}>
+      <p className="type-body-sm-strong text-strong" title={props.address}>
         Label {shortAddress(props.address)} in your book
-      </div>
+      </p>
       {current !== undefined && (
-        <div className="input-hint">
+        <p className="type-body-xs text-subtle">
           Your book names it {current.label}. A new label replaces it.
-        </div>
+        </p>
       )}
 
-      <div className="f-row">
-        <input
-          className="input"
+      <div className="flex flex-wrap gap-xs">
+        <Input
+          className="min-w-0 flex-1"
           aria-label="Label"
           placeholder="Label, such as Treasury"
           value={label}
           onChange={(event) => setLabel(event.target.value)}
         />
-        <input
-          className="input label-kind"
+        <Input
+          className="w-32"
           aria-label="Kind"
           list={kindsId}
           value={kind}
@@ -108,16 +110,16 @@ export function LabelForm(props: { address: string; kind: string; onClose: () =>
       </div>
 
       {problem !== null && (tried || typedLabel !== null) && (
-        <div className="input-hint error-text">{problem}</div>
+        <p className="type-body-xs text-danger">{problem}</p>
       )}
 
-      <div className="label-form-actions">
-        <button type="button" className="btn btn-ghost" onClick={props.onClose}>
+      <div className="flex justify-end gap-xs">
+        <Button size="sm" variant="ghost" onClick={props.onClose}>
           Cancel
-        </button>
-        <button type="submit" className="btn btn-sec-sm">
+        </Button>
+        <Button size="sm" variant="secondary" type="submit">
           Add label
-        </button>
+        </Button>
       </div>
     </form>
   );

@@ -1,25 +1,22 @@
+import { Field } from "@solana/ui/field";
+import { Switch as Toggle } from "@solana/ui/switch";
+
 /// A labelled toggle, with a line that says what it does.
 export function Switch(props: {
   label: string;
-  sub: string;
+  sub?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="switch-row">
-      <span>
-        <span className="switch-label">{props.label}</span>
-        <span className="section-sub">{props.sub}</span>
-      </span>
-      <span className="toggle">
-        <input
-          type="checkbox"
-          checked={props.checked}
-          onChange={(event) => props.onChange(event.target.checked)}
-        />
-        <span className="toggle-track" />
-        <span className="toggle-thumb" />
-      </span>
-    </label>
+    <Field.Root className="flex-row items-start justify-between gap-lg">
+      <div className="flex min-w-0 flex-col gap-xs">
+        <Field.Label>{props.label}</Field.Label>
+        {props.sub !== undefined && <Field.Description>{props.sub}</Field.Description>}
+      </div>
+      <Toggle.Root checked={props.checked} onCheckedChange={props.onChange}>
+        <Toggle.Thumb />
+      </Toggle.Root>
+    </Field.Root>
   );
 }

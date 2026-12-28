@@ -1,6 +1,8 @@
 import type { OutputReference } from "@intents/client/service";
 import type { ChainSource } from "@intents/command/chain";
 import { words } from "@intents/command/model/inputs";
+import { Field } from "@solana/ui/field";
+import { ChoiceSelect } from "@/components/ChoiceSelect";
 import { shortAddress } from "@/known";
 import { nameOf } from "@/names";
 import { useListEntries } from "@/queries";
@@ -11,6 +13,8 @@ interface Props {
   picked: ChainSource | null;
   onPick: (from: OutputReference | null) => void;
 }
+
+const TYPED = "typed";
 
 /// Where an amount comes from: the person types it, or an earlier intent adds it.
 export function ChainField({ input, sources, picked, onPick }: Props) {
@@ -24,24 +28,20 @@ export function ChainField({ input, sources, picked, onPick }: Props) {
 
   return (
     <>
-      <select
-        className="select"
-        aria-label={`Source of ${input}`}
-        value={picked === null ? "typed" : sources.indexOf(picked)}
-        onChange={(event) => onPick(sources[Number(event.target.value)]?.from ?? null)}
-      >
-        <option value="typed">Type an amount</option>
-        {sources.map((source, position) => (
-          <option key={`${source.from.intent}/${source.from.output}`} value={position}>
-            {label(source)}
-          </option>
-        ))}
-      </select>
+      <ChoiceSelect
+        ariaLabel={`Source of ${input}`}
+        choices={[
+          { label: "Type an amount", value: TYPED },
+          ...sources.map((source, position) => ({ label: label(source), value: String(position) })),
+        ]}
+        value={picked === null ? TYPED : String(sources.indexOf(picked))}
+        onChange={(value) => onPick(sources[Number(value)]?.from ?? null)}
+      />
       {picked !== null && (
-        <div className="input-hint">
+        <Field.Description>
           The registry puts in what intent {picked.from.intent + 1} adds when the transaction lands.
           The text names the source and states no number.
-        </div>
+        </Field.Description>
       )}
     </>
   );

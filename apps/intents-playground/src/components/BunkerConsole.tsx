@@ -3,13 +3,7 @@
 // `POST /v1/vector-wallets/submit`, and the owner's transaction that carries the signed text.
 
 import { useEffect, useRef, useState } from "react";
-import {
-  type Bunker,
-  type PreparedText,
-  prepareText,
-  sendOwnerTransaction,
-  signText,
-} from "@/bunker";
+import { type Bunker, prepareText, sendOwnerTransaction, signText } from "@/bunker";
 import {
   type BunkerAction,
   type BunkerCall,
@@ -18,12 +12,11 @@ import {
   signedOf,
   withOwnerPays,
 } from "@/bunker-run";
-import { Snippets } from "@/components/Code";
-import { Card, ErrorView, OutcomeHead, RunButton, timed } from "@/components/Console";
-import { Estimates } from "@/components/Plan";
-import { explorerUrl, shortAddress } from "@/known";
+import { BunkerActionCard, BunkerCallCard } from "@/components/BunkerCards";
+import { ConsoleHead, timed, useMounted } from "@/components/Console";
+import { Notice } from "@/components/Notice";
+import { Quiet } from "@/components/Pending";
 import { useConnectedWallet } from "@/queries";
-import { prepareTextSnippets, submitTextSnippets } from "@/snippets";
 
 interface Props {
   request: object;
@@ -38,21 +31,64 @@ interface Props {
 
 export function BunkerConsole(props: Props) {
   const connected = useConnectedWallet();
+  const run = useBunkerRun(props);
+  const { calls, action, busy } = run;
+  const plan = connected === null ? null : withOwnerPays(props.request, connected.account.address);
+  const last = calls.at(-1);
+  const finished = last?.kind === "send" && last.outcome.ok;
+  const failed = last !== undefined && !last.outcome.ok;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-md">
+      <ConsoleHead
+        title="Try it as a Bunker"
+        onRunAll={action === null ? null : () => run.runAll().catch(() => undefined)}
+        runAllDisabled={busy || !props.ready || connected === null}
+        onReset={calls.length > 0 ? run.reset : null}
+        busy={busy}
+      />
+
+      {connected === null && <Quiet>Connect a wallet to run this request as a Bunker.</Quiet>}
+      {calls.map((call, index) => (
+        <BunkerCallCard
+          // biome-ignore lint/suspicious/noArrayIndexKey: a call's position in the run is its identity.
+          key={index}
+          number={index + 1}
+          call={call}
+          onRetry={index === calls.length - 1 && failed ? run.retry : undefined}
+        />
+      ))}
+      {action !== null && plan !== null && (
+        <BunkerActionCard
+          number={calls.length + 1}
+          action={action}
+          plan={plan}
+          wallet={props.bunker.address}
+          calls={calls}
+          busy={busy || !props.ready}
+          onRun={() => run.perform(action).catch(() => undefined)}
+        />
+      )}
+      {finished && <Notice tone="success">Done. The owner's text ran onchain.</Notice>}
+    </div>
+  );
+}
+
+/// The calls of one Bunker run, and the calls that it makes next.
+function useBunkerRun(props: Props) {
+  const connected = useConnectedWallet();
   const [calls, setCalls] = useState<BunkerCall[]>([]);
   const [busy, setBusy] = useState(false);
   const made = useRef<BunkerCall[]>([]);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const plan = connected === null ? null : withOwnerPays(props.request, connected.account.address);
   const action = nextBunkerAction(calls);
   const finished = calls.at(-1)?.kind === "send" && calls.at(-1)?.outcome.ok === true;
 
-  useEffect(() => {
-    mounted.current = true;
-
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const keep = (next: BunkerCall[]) => {
+    made.current = next;
+    if (mounted.current) setCalls(next);
+  };
 
   const perform = async (next: BunkerAction) => {
     if (connected === null || plan === null) return;
@@ -60,8 +96,7 @@ export function BunkerConsole(props: Props) {
     setBusy(true);
     try {
       const call = await callFor(next, { ...props, connected, plan, calls: made.current });
-      made.current = [...made.current, call];
-      if (mounted.current) setCalls(made.current);
+      keep([...made.current, call]);
     } finally {
       setBusy(false);
     }
@@ -89,52 +124,16 @@ export function BunkerConsole(props: Props) {
     }
   });
 
-  const reset = () => {
-    made.current = [];
-    setCalls([]);
+  return {
+    calls,
+    action,
+    busy,
+    perform,
+    runAll,
+    reset: () => keep([]),
+    /// Drops the failed call, so its card asks for the same call again.
+    retry: () => keep(made.current.slice(0, -1)),
   };
-
-  return (
-    <div className="console">
-      <div className="console-head">
-        <div className="section-title">Try it as a Bunker</div>
-        <div className="console-actions">
-          {action !== null && (
-            <button
-              type="button"
-              className="btn btn-sec-sm"
-              disabled={busy || !props.ready || connected === null}
-              onClick={() => runAll().catch(() => undefined)}
-            >
-              Run every call
-            </button>
-          )}
-          {calls.length > 0 && (
-            <button type="button" className="btn btn-sec-sm" disabled={busy} onClick={reset}>
-              Start over
-            </button>
-          )}
-        </div>
-      </div>
-
-      {calls.map((call, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a call's position in the run is its identity.
-        <CallCard key={index} number={index + 1} call={call} />
-      ))}
-      {action !== null && plan !== null && (
-        <ActionCard
-          number={calls.length + 1}
-          action={action}
-          plan={plan}
-          wallet={props.bunker.address}
-          calls={calls}
-          busy={busy || !props.ready}
-          onRun={() => perform(action).catch(() => undefined)}
-        />
-      )}
-      {finished && <div className="callout callout-green">Done. The owner's text ran onchain.</div>}
-    </div>
-  );
 }
 
 interface CallContext extends Props {
@@ -173,135 +172,5 @@ async function callFor(action: BunkerAction, context: CallContext): Promise<Bunk
     }
     default:
       return action satisfies never;
-  }
-}
-
-function ActionCard(props: {
-  number: number;
-  action: BunkerAction;
-  plan: object;
-  wallet: string;
-  calls: readonly BunkerCall[];
-  busy: boolean;
-  onRun: () => void;
-}) {
-  const { number, action } = props;
-  const prepared = preparedOf(props.calls);
-
-  switch (action) {
-    case "prepare":
-      return (
-        <Card number={number} title="POST /v1/vector-wallets/prepare" host="intents service">
-          <Snippets snippets={prepareTextSnippets(props.wallet, props.plan)} />
-          <RunButton label="Prepare the text" disabled={props.busy} onClick={props.onRun} />
-        </Card>
-      );
-    case "sign":
-      return (
-        <Card
-          number={number}
-          title="signMessage, then POST /v1/vector-wallets/submit"
-          host="your wallet"
-        >
-          {prepared !== null && <SignedTextView prepared={prepared} />}
-          <Snippets snippets={submitTextSnippets(prepared?.prepared.preview ?? "")} />
-          <RunButton
-            label="Sign the text in your wallet"
-            disabled={props.busy}
-            onClick={props.onRun}
-          />
-        </Card>
-      );
-    case "send":
-      return (
-        <Card number={number} title="sendTransaction" host="your wallet">
-          <div className="section-sub">
-            The service built the transaction that runs the signed text. Your wallet pays its fee.
-          </div>
-          <RunButton label="Sign and send" disabled={props.busy} onClick={props.onRun} />
-        </Card>
-      );
-    default:
-      return action satisfies never;
-  }
-}
-
-/// The text as the owner's wallet shows it, byte for byte, after the browser's review of it.
-function SignedTextView({ prepared: { prepared, reviewed } }: { prepared: PreparedText }) {
-  const bytes = new TextEncoder().encode(reviewed.text).length;
-
-  return (
-    <div className="bunker-signs">
-      <div className="bunker-signs-head">
-        <span className="check-line check-good">
-          ✓ The browser checked this text against the chain.
-        </span>
-        <span className="section-sub">
-          {bytes} bytes of UTF-8, signed by {shortAddress(prepared.signer)}. The Vector wallet runs
-          nothing else.
-        </span>
-      </div>
-      <pre className="bunker-text">{reviewed.text}</pre>
-      <Estimates chained={prepared.chained ?? []} />
-    </div>
-  );
-}
-
-function CallCard({ number, call }: { number: number; call: BunkerCall }) {
-  switch (call.kind) {
-    case "prepare":
-      return (
-        <Card number={number} title="POST /v1/vector-wallets/prepare" host="intents service">
-          <OutcomeHead outcome={call.outcome} okLabel="Prepared and reviewed" />
-          {call.outcome.ok ? (
-            <SignedTextView prepared={call.outcome.value} />
-          ) : (
-            <ErrorView error={call.outcome.error} />
-          )}
-        </Card>
-      );
-    case "sign":
-      return (
-        <Card
-          number={number}
-          title="signMessage, then POST /v1/vector-wallets/submit"
-          host="your wallet"
-        >
-          <OutcomeHead outcome={call.outcome} okLabel="Signed" />
-          {call.outcome.ok ? (
-            <div className="data-rows">
-              <div className="data-row">
-                <span className="dr-label">
-                  Signature{call.outcome.value.envelope === null ? "" : ", in an off-chain message"}
-                </span>
-                <span className="dr-value long-value">
-                  <code>{call.outcome.value.signature}</code>
-                </span>
-              </div>
-            </div>
-          ) : (
-            <ErrorView error={call.outcome.error} />
-          )}
-        </Card>
-      );
-    case "send":
-      return (
-        <Card number={number} title="sendTransaction" host="your wallet">
-          <OutcomeHead outcome={call.outcome} okLabel="Landed" />
-          {call.outcome.ok ? (
-            <a
-              href={explorerUrl("tx", call.outcome.value.signature)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {shortAddress(call.outcome.value.signature)} ↗
-            </a>
-          ) : (
-            <ErrorView error={call.outcome.error} />
-          )}
-        </Card>
-      );
-    default:
-      return call satisfies never;
   }
 }

@@ -1,4 +1,8 @@
+import { Button } from "@solana/ui/button";
+import { Card } from "@solana/ui/card";
 import type { EarlierIntent } from "@/chained";
+import { Panel } from "@/components/Panel";
+import { Row, Rows } from "@/components/Plan";
 import type { Rendered } from "@/rendered";
 
 interface Props {
@@ -13,36 +17,34 @@ interface Props {
 /// because a later one can read an earlier one by its position.
 export function EarlierIntents({ earlier, rendered, onAdd, onRemoveLast }: Props) {
   return (
-    <div className="card f-section">
-      <div className="section-title">Plan</div>
-      {earlier.map((member, position) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: an intent's position in the plan is its identity.
-        <div key={position} className="data-row">
-          <span className="dr-label">Intent {position + 1}</span>
-          <span className="dr-value">
-            {rendered?.intents[position]?.display ?? member.definition.id}
-          </span>
-        </div>
-      ))}
-      <div className="section-sub">
+    <Panel className="min-w-0">
+      <Card.Title>Plan</Card.Title>
+      {earlier.length > 0 && (
+        <Rows label="Earlier intents">
+          {earlier.map((member, position) => (
+            <Row
+              // biome-ignore lint/suspicious/noArrayIndexKey: an intent's position in the plan is its identity.
+              key={position}
+              label={`Intent ${position + 1}`}
+              value={rendered?.intents[position]?.display ?? member.definition.id}
+            />
+          ))}
+        </Rows>
+      )}
+      <Card.Description>
         The form below is intent {earlier.length + 1}. One transaction runs every intent of the plan
         in order.
-      </div>
-      <div className="console-actions">
-        <button
-          type="button"
-          className="btn btn-sec-sm"
-          disabled={onAdd === null}
-          onClick={() => onAdd?.()}
-        >
+      </Card.Description>
+      <div className="flex flex-wrap gap-xs">
+        <Button size="sm" variant="secondary" disabled={onAdd === null} onClick={() => onAdd?.()}>
           Add an intent after this one
-        </button>
+        </Button>
         {earlier.length > 0 && (
-          <button type="button" className="btn btn-sec-sm" onClick={onRemoveLast}>
+          <Button size="sm" variant="secondary" onClick={onRemoveLast}>
             Remove intent {earlier.length}
-          </button>
+          </Button>
         )}
       </div>
-    </div>
+    </Panel>
   );
 }

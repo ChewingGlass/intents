@@ -1,5 +1,7 @@
 import { fromBase64 } from "@intents/client/encoding";
+import { Tabs } from "@solana/ui/tabs";
 import { useState } from "react";
+import { CopyButton } from "@/components/CopyButton";
 
 /// A snippet as it shows, and as it copies when the shown text leaves out a long value.
 export interface Snippet {
@@ -7,22 +9,18 @@ export interface Snippet {
   copied: string;
 }
 
+export const CODE_BOX =
+  "max-h-96 min-w-0 overflow-auto rounded-item bg-sunken p-sm type-mono-xs text-strong";
+
 /// A code block with a copy button. Code surfaces are the only place that the playground uses a
 /// monospace font.
 export function Code({ text, copy }: { text: string; copy?: string }) {
-  const [copied, setCopied] = useState(false);
-  const onCopy = () =>
-    navigator.clipboard.writeText(copy ?? text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1200);
-    });
-
   return (
-    <div className="code">
-      <button type="button" className="btn btn-ghost code-copy" onClick={onCopy}>
-        {copied ? "Copied" : "Copy"}
-      </button>
-      <pre>{text}</pre>
+    <div className="flex min-w-0 flex-col gap-2xs">
+      <div className="flex justify-end">
+        <CopyButton text={copy ?? text} />
+      </div>
+      <pre className={CODE_BOX}>{text}</pre>
     </div>
   );
 }
@@ -32,26 +30,30 @@ export function Snippets({ snippets }: { snippets: Record<string, string | Snipp
   const names = Object.keys(snippets);
   const [chosen, setChosen] = useState(names[0] ?? "");
   const snippet = snippets[chosen] ?? "";
+  const shown = typeof snippet === "string" ? snippet : snippet.shown;
+  const copied = typeof snippet === "string" ? snippet : snippet.copied;
 
   return (
-    <div className="snippets">
-      <div className="snippet-tabs">
-        {names.map((name) => (
-          <button
-            type="button"
-            key={name}
-            className={`snippet-tab ${chosen === name ? "snippet-active" : ""}`}
-            onClick={() => setChosen(name)}
-          >
-            {name}
-          </button>
-        ))}
+    <div className="flex min-w-0 flex-col gap-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-xs">
+        <Tabs.Root
+          value={chosen}
+          onValueChange={(value) => setChosen(String(value))}
+          variant="pill"
+          size="sm"
+        >
+          <Tabs.List aria-label="Language">
+            {names.map((name) => (
+              <Tabs.Tab key={name} value={name}>
+                {name}
+              </Tabs.Tab>
+            ))}
+            <Tabs.Indicator />
+          </Tabs.List>
+        </Tabs.Root>
+        <CopyButton text={copied} />
       </div>
-      {typeof snippet === "string" ? (
-        <Code text={snippet} />
-      ) : (
-        <Code text={snippet.shown} copy={snippet.copied} />
-      )}
+      <pre className={CODE_BOX}>{shown}</pre>
     </div>
   );
 }

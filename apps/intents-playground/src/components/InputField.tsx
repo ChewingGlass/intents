@@ -1,14 +1,19 @@
-import type { Input } from "@intents/client/service";
+import type { Input as InterfaceInput } from "@intents/client/service";
+import { Badge } from "@solana/ui/badge";
+import { Field } from "@solana/ui/field";
+import { Input } from "@solana/ui/input";
+import { Textarea } from "@solana/ui/textarea";
 import { useState } from "react";
 import type { Wallet } from "@/api";
 import type { Chaining } from "@/chained";
 import { AddLabel } from "@/components/AddLabel";
 import { ChainField } from "@/components/ChainField";
+import { type Choice, ChoiceSelect } from "@/components/ChoiceSelect";
 import type { FormValues } from "@/intent";
 import { entryKind, inputKind, type Suggestion } from "@/labels";
 
 interface Props {
-  input: Input;
+  input: InterfaceInput;
   values: FormValues;
   wallets: Wallet[];
   /// The entries of the interface's suggestions list, or `null` when it names none.
@@ -17,14 +22,18 @@ interface Props {
   onChange: (name: string, value: string) => void;
 }
 
-interface Choice {
-  label: string;
-  value: string;
-}
+/// The value of the choice that lets the person type an address.
+const OTHER = "other";
+/// The value of the choice that leaves an optional input out. A select item needs a value.
+const NONE = "none";
 
 /// The choices that an input offers: the suggested entries of the input's kind, each with its
 /// publisher. Without them, an address takes the wallets. Any other value is typed.
-function choices(input: Input, wallets: Wallet[], suggestions: Suggestion[] | null): Choice[] {
+function choices(
+  input: InterfaceInput,
+  wallets: Wallet[],
+  suggestions: Suggestion[] | null
+): Choice[] {
   const kind = entryKind(input);
   const suggested = (suggestions ?? [])
     .filter((entry) => entry.kind === kind)
@@ -46,33 +55,14 @@ const INTENT_EXAMPLE = `{
   "inputs": { "from": "…", "to": "…", "mint": "11111111111111111111111111111111", "amount": "100000000" }
 }`;
 
-/// A JSON box for a stated intent input.
-function IntentJsonField(props: {
-  id: string;
-  label: string;
-  tag: string;
-  value: string;
-  hint: string;
-  onChange: (value: string) => void;
-}) {
+function InputLabel(props: { name: string; tags: string[] }) {
   return (
-    <div className="f-col">
-      <label className="input-lbl" htmlFor={props.id}>
-        {props.label}
-        <span className="field-tags">
-          <span className="type-pill">{props.tag}</span>
-        </span>
-      </label>
-      <textarea
-        id={props.id}
-        className="input"
-        rows={6}
-        value={props.value}
-        placeholder={INTENT_EXAMPLE}
-        onChange={(event) => props.onChange(event.target.value)}
-      />
-      <div className="input-hint">{props.hint}</div>
-    </div>
+    <Field.Label className="flex flex-wrap items-center gap-xs">
+      {props.name}
+      {props.tags.map((tag) => (
+        <Badge key={tag}>{tag}</Badge>
+      ))}
+    </Field.Label>
   );
 }
 
@@ -81,14 +71,20 @@ export function InputField(props: Props) {
 
   if (input.type === "intent") {
     return (
-      <IntentJsonField
-        id={`input-${input.name}`}
-        label={input.name}
-        tag="intent"
-        value={values[input.name] ?? ""}
-        hint="The intent that this one states, in base units. The message shows its outcome and guarantees."
-        onChange={(text) => onChange(input.name, text)}
-      />
+      <Field.Root>
+        <InputLabel name={input.name} tags={["intent"]} />
+        <Field.Description>
+          The intent that this one states, in base units. The message shows its outcome and
+          guarantees.
+        </Field.Description>
+        <Textarea
+          rows={6}
+          className="type-mono-xs"
+          value={values[input.name] ?? ""}
+          placeholder={INTENT_EXAMPLE}
+          onChange={(event) => onChange(input.name, event.target.value)}
+        />
+      </Field.Root>
     );
   }
 
@@ -104,17 +100,18 @@ function ValueField({ input, values, wallets, suggestions, chaining, onChange }:
   const typed = value !== "" && !offered.some((choice) => choice.value === value);
   const [custom, setCustom] = useState(typed);
   const showText = custom || typed;
+  const tags = [
+    ...(input.signer ? ["signer"] : []),
+    ...(input.optional ? ["optional"] : []),
+    input.type,
+  ];
 
   return (
-    <div className="f-col">
-      <label className="input-lbl" htmlFor={`input-${input.name}`}>
-        {input.name}
-        <span className="field-tags">
-          {input.signer && <span className="type-pill">signer</span>}
-          {input.optional && <span className="type-pill">optional</span>}
-          <span className="type-pill">{input.type}</span>
-        </span>
-      </label>
+    <Field.Root>
+      <InputLabel name={input.name} tags={tags} />
+      {input.amountMint !== null && picked === null && (
+        <Field.Description>{amountHint(input.amountMint)}</Field.Description>
+      )}
 
       {sources.length > 0 && (
         <ChainField
@@ -125,38 +122,31 @@ function ValueField({ input, values, wallets, suggestions, chaining, onChange }:
         />
       )}
       {picked !== null ? null : offered.length > 0 ? (
-        <div className="f-row">
-          <select
-            id={`input-${input.name}`}
-            className="select"
-            value={showText ? "other" : value}
-            onChange={(event) => {
-              const other = event.target.value === "other";
-              setCustom(other);
-              onChange(input.name, other ? "" : event.target.value);
+        <div className="flex min-w-0 flex-col gap-xs">
+          <ChoiceSelect
+            ariaLabel={input.name}
+            choices={[
+              ...(input.optional ? [{ label: "None", value: NONE }] : []),
+              ...offered,
+              { label: "Other address", value: OTHER },
+            ]}
+            value={showText ? OTHER : value === "" && input.optional ? NONE : value}
+            onChange={(next) => {
+              setCustom(next === OTHER);
+              onChange(input.name, next === OTHER || next === NONE ? "" : next);
             }}
-          >
-            {input.optional && <option value="">None</option>}
-            {offered.map((choice) => (
-              <option key={choice.value} value={choice.value}>
-                {choice.label}
-              </option>
-            ))}
-            <option value="other">Other address</option>
-          </select>
+          />
           {showText && (
-            <input
-              className="input"
+            <Input
               value={value}
+              aria-label={`${input.name} address`}
               placeholder="Base58 address"
               onChange={(event) => onChange(input.name, event.target.value)}
             />
           )}
         </div>
       ) : (
-        <input
-          id={`input-${input.name}`}
-          className="input"
+        <Input
           value={value}
           placeholder={input.optional ? "Optional" : ""}
           onChange={(event) => onChange(input.name, event.target.value)}
@@ -166,11 +156,7 @@ function ValueField({ input, values, wallets, suggestions, chaining, onChange }:
       {(input.type === "address" || input.type === "mint") && (
         <AddLabel address={value.trim()} kind={inputKind(input)} />
       )}
-
-      {input.amountMint !== null && picked === null && (
-        <div className="input-hint">{amountHint(input.amountMint)}</div>
-      )}
-    </div>
+    </Field.Root>
   );
 }
 

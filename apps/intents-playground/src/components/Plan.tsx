@@ -1,17 +1,34 @@
 import type { ChainedInput, Recipe, SignStep } from "@intents/client/service";
+import { RiExternalLinkLine } from "@remixicon/react";
+import { Address } from "@solana/ui/address";
+import { Link } from "@solana/ui/link";
+import { List } from "@solana/ui/list";
+import { Table } from "@solana/ui/table";
+import type { ReactNode } from "react";
+import { Details } from "@/components/Details";
 import { JsonView } from "@/components/JsonView";
+import { Notice } from "@/components/Notice";
 import { TokenAmount } from "@/components/TokenAmount";
 import { explorerUrl, shortAddress } from "@/known";
 import { nameOf } from "@/names";
 import { useListEntries } from "@/queries";
 import type { Verified } from "@/verifier";
 
-export function Row({ label, value }: { label: string; value: string }) {
+/// Rows of a name and its value.
+export function Rows(props: { label: string; children: ReactNode }) {
+  return <List.Root aria-label={props.label}>{props.children}</List.Root>;
+}
+
+export function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="data-row">
-      <span className="dr-label">{label}</span>
-      <span className="dr-value">{value}</span>
-    </div>
+    <List.Item>
+      <List.Content>
+        <List.Label>{label}</List.Label>
+      </List.Content>
+      <List.End>
+        <List.Value className="wrap-anywhere">{value}</List.Value>
+      </List.End>
+    </List.Item>
   );
 }
 
@@ -25,15 +42,33 @@ export function AddressRow({
   sub?: string | undefined;
 }) {
   return (
-    <div className="data-row">
-      <span className="dr-label">{label}</span>
-      <span className="dr-value">
-        <a href={explorerUrl("address", address)} target="_blank" rel="noreferrer">
-          {shortAddress(address)}
-        </a>
-        {sub !== undefined && <span className="section-sub"> {sub}</span>}
-      </span>
-    </div>
+    <List.Item>
+      <List.Content>
+        <List.Label>{label}</List.Label>
+        {sub !== undefined && <List.Description>{sub}</List.Description>}
+      </List.Content>
+      <List.End>
+        <List.Value className="flex items-center gap-2xs">
+          <Address value={address} />
+          <ExplorerLink kind="address" value={address} />
+        </List.Value>
+      </List.End>
+    </List.Item>
+  );
+}
+
+/// An icon link to the explorer's page of an address or a transaction.
+export function ExplorerLink(props: { kind: "address" | "tx"; value: string }) {
+  return (
+    <Link
+      href={explorerUrl(props.kind, props.value)}
+      target="_blank"
+      rel="noreferrer"
+      aria-label="Open in the explorer"
+      className="inline-flex"
+    >
+      <RiExternalLinkLine aria-hidden className="size-icon-xs" />
+    </Link>
   );
 }
 
@@ -48,7 +83,7 @@ export function StepRows({ step, recipe }: { step: SignStep; recipe: Recipe | nu
       : String(step.instructions.length);
 
   return (
-    <div className="data-rows">
+    <Rows label="Step">
       <Row label="Message" value={`${new TextEncoder().encode(step.message).length} bytes`} />
       <Row label="Instructions" value={instructions} />
       <Row label="Compute units" value={step.simulation.unitsConsumed} />
@@ -63,7 +98,7 @@ export function StepRows({ step, recipe }: { step: SignStep; recipe: Recipe | nu
       {transaction?.lastValidBlockHeight != null && (
         <Row label="Expires at block height" value={transaction.lastValidBlockHeight} />
       )}
-    </div>
+    </Rows>
   );
 }
 
@@ -73,9 +108,9 @@ export function Estimates({ chained }: { chained: readonly (readonly ChainedInpu
   return chained.flatMap((inputs, position) =>
     inputs.map((input) => (
       // biome-ignore lint/suspicious/noArrayIndexKey: an intent's position in the plan is its identity.
-      <div key={`${position}/${input.input}`} className="callout callout-amber">
+      <Notice key={`${position}/${input.input}`} tone="warning">
         <Estimate input={input} reader={position + 1} />
-      </div>
+      </Notice>
     ))
   );
 }
@@ -115,12 +150,12 @@ export function ProposedAs({ step }: { step: SignStep }) {
   const found = step.intents.flatMap((planned) => planned.foundStoredExecutes ?? []);
 
   return found.map(({ data, intent }) => (
-    <details key={data} className="inside">
-      <summary>
-        Proposed as {intent.interface} through {intent.implementation}
-      </summary>
+    <Details
+      key={data}
+      summary={`Proposed as ${intent.interface} through ${intent.implementation}`}
+    >
       <JsonView value={intent} />
-    </details>
+    </Details>
   ));
 }
 
@@ -139,35 +174,37 @@ export function Instructions({ step }: { step: SignStep }) {
   };
 
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Program</th>
-            <th>Part</th>
-            <th>Compute units</th>
-            <th>Accounts</th>
-            <th>Data</th>
-          </tr>
-        </thead>
-        <tbody>
+    <div className="min-w-0 overflow-x-auto">
+      <Table.Root>
+        <Table.Header>
+          <Table.Row>
+            <Table.Head data-numeric>#</Table.Head>
+            <Table.Head>Program</Table.Head>
+            <Table.Head>Part</Table.Head>
+            <Table.Head data-numeric>Compute units</Table.Head>
+            <Table.Head data-numeric>Accounts</Table.Head>
+            <Table.Head data-numeric>Data</Table.Head>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
           {(step.instructions ?? []).map((instruction, position) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: an instruction's position is its identity.
-            <tr key={position}>
-              <td>{position}</td>
-              <td>
+            <Table.Row key={position}>
+              <Table.Cell data-numeric>{position}</Table.Cell>
+              <Table.Cell>
                 {nameOf(instruction.programAddress, [], entries) ??
                   shortAddress(instruction.programAddress)}
-              </td>
-              <td>{part(position)}</td>
-              <td>{step.simulation.unitsByInstruction[position] ?? "builtin"}</td>
-              <td>{instruction.accounts.length}</td>
-              <td>{atob(instruction.data).length} B</td>
-            </tr>
+              </Table.Cell>
+              <Table.Cell>{part(position)}</Table.Cell>
+              <Table.Cell data-numeric>
+                {step.simulation.unitsByInstruction[position] ?? "builtin"}
+              </Table.Cell>
+              <Table.Cell data-numeric>{instruction.accounts.length}</Table.Cell>
+              <Table.Cell data-numeric>{atob(instruction.data).length} B</Table.Cell>
+            </Table.Row>
           ))}
-        </tbody>
-      </table>
+        </Table.Body>
+      </Table.Root>
     </div>
   );
 }
@@ -178,17 +215,17 @@ export function VerifiedResult({ verified }: { verified: Verified }) {
 
   if (verified.intents.length === 0) {
     return (
-      <div className="callout callout-red">
+      <Notice tone="danger">
         No execute proves this transaction. Instructions in no segment: {unverified}.
-      </div>
+      </Notice>
     );
   }
 
   return (
-    <div className={`callout ${proves ? "callout-green" : "callout-amber"}`}>
+    <Notice tone={proves ? "success" : "warning"}>
       {proves
         ? "The transaction proves the step's message, and every instruction is in a segment."
         : `The message ${verified.matches ? "matches" : "differs"}. Instructions in no segment: ${unverified}.`}
-    </div>
+    </Notice>
   );
 }

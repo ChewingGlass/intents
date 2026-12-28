@@ -2,11 +2,16 @@
 // and lands nothing, so its outputs prove nothing onchain (`DESIGN.md`, 4.20).
 
 import { isReadAmount, type ReadAnswer, type ReadBody } from "@intents/client/service";
+import { List } from "@solana/ui/list";
 import { useState } from "react";
 import { api } from "@/api";
+import { Card, ErrorView, OutcomeHead, RunButton } from "@/components/CallCard";
 import { Snippets } from "@/components/Code";
-import { Card, ErrorView, OutcomeHead, RunButton, timed } from "@/components/Console";
+import { ConsoleHead, timed } from "@/components/Console";
+import { Details } from "@/components/Details";
 import { JsonView } from "@/components/JsonView";
+import { Notice } from "@/components/Notice";
+import { Quiet } from "@/components/Pending";
 import type { Outcome } from "@/run";
 import { readSnippets } from "@/snippets";
 
@@ -28,26 +33,24 @@ export function ReadConsole({ request, ready }: Props) {
   };
 
   return (
-    <div className="console">
-      <div className="console-head">
-        <div className="section-title">Try it</div>
-      </div>
+    <div className="flex min-w-0 flex-col gap-md">
+      <ConsoleHead title="Try it" onRunAll={null} runAllDisabled onReset={null} busy={busy} />
       <Card number={1} title="POST /v1/read" host="intents service">
         <Snippets snippets={readSnippets(body)} />
         <RunButton label={busy ? "Reading…" : "Read"} disabled={busy || !ready} onClick={read} />
-        {outcome !== null && <ReadResult outcome={outcome} />}
+        {outcome !== null && <ReadResult outcome={outcome} onRetry={read} />}
       </Card>
     </div>
   );
 }
 
-function ReadResult({ outcome }: { outcome: Outcome<ReadAnswer> }) {
+function ReadResult({ outcome, onRetry }: { outcome: Outcome<ReadAnswer>; onRetry: () => void }) {
   if (!outcome.ok) {
     return (
-      <div className="result">
+      <>
         <OutcomeHead outcome={outcome} okLabel="" />
-        <ErrorView error={outcome.error} />
-      </div>
+        <ErrorView error={outcome.error} onRetry={onRetry} />
+      </>
     );
   }
 
@@ -55,61 +58,62 @@ function ReadResult({ outcome }: { outcome: Outcome<ReadAnswer> }) {
   const calls = Object.entries(value.rpcCalls).filter(([, count]) => count > 0);
 
   return (
-    <div className="result">
+    <>
       <OutcomeHead outcome={outcome} okLabel="200" />
-      <div className="callout callout-green read-message">{value.message}</div>
-      <table className="read-outputs">
-        <tbody>
-          {Object.entries(value.outputs).map(([name, output]) => (
-            <tr key={name}>
-              <th>{name}</th>
-              <td>
+      <Notice tone="success">{value.message}</Notice>
+      <List.Root aria-label="Outputs">
+        {Object.entries(value.outputs).map(([name, output]) => (
+          <List.Item key={name}>
+            <List.Content>
+              <List.Label>{name}</List.Label>
+            </List.Content>
+            <List.End>
+              <List.Value className="wrap-anywhere">
                 <OutputValue value={output} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="section-sub">
+              </List.Value>
+            </List.End>
+          </List.Item>
+        ))}
+      </List.Root>
+      <Quiet>
         {value.implementation}, {readKind(value.recipe)} ·{" "}
         {calls.length === 0
           ? "no RPC call, from the cache"
           : calls.map(([method, count]) => `${count} ${method}`).join(", ")}
-      </div>
-      <div className="section-sub">
+      </Quiet>
+      <Quiet>
         A read lands nothing and proves nothing onchain. A transaction that uses an output still
         bounds its amounts with its own guarantees.
-      </div>
+      </Quiet>
       <JsonView value={value} />
-    </div>
+    </>
   );
 }
 
 function OutputValue({ value }: { value: unknown }) {
   if (isReadAmount(value)) {
     return (
-      <span>
-        <code>{value.uiAmountString}</code>{" "}
-        <span className="section-sub">
+      <span className="flex flex-col items-end">
+        <code className="type-mono-sm">{value.uiAmountString}</code>
+        <span className="type-body-xs text-subtle">
           {value.amount} base units, {value.decimals} decimals of {value.mint}
         </span>
       </span>
     );
   }
 
-  if (!Array.isArray(value)) return <code>{String(value)}</code>;
+  if (!Array.isArray(value)) return <code className="type-mono-sm">{String(value)}</code>;
 
   return (
-    <details>
-      <summary>{value.length} items</summary>
-      <ol className="read-list">
+    <Details summary={`${value.length} items`}>
+      <ol className="flex flex-col gap-3xs">
         {value.map((item) => (
           <li key={String(item)}>
-            <code>{String(item)}</code>
+            <code className="type-mono-xs">{String(item)}</code>
           </li>
         ))}
       </ol>
-    </details>
+    </Details>
   );
 }
 

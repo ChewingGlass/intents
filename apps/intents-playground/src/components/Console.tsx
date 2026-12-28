@@ -2,17 +2,16 @@
 // A request of one transaction is two calls: `POST /v1/intents`, then the wallet's `POST /send`.
 
 import { type Answer, type Recipe, ServiceError, type SignStep } from "@intents/client/service";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Button } from "@solana/ui/button";
+import { Steps } from "@solana/ui/steps";
+import { useEffect, useRef, useState } from "react";
 import { api, type Prover, type Wallet } from "@/api";
-import { Snippets } from "@/components/Code";
-import { JsonView } from "@/components/JsonView";
-import { Estimates, Instructions, ProposedAs, StepRows } from "@/components/Plan";
+import { ActionCard } from "@/components/ConsoleActions";
+import { CallCard } from "@/components/ConsoleCalls";
+import { Notice } from "@/components/Notice";
+import type { Check } from "@/components/SignView";
 import { errorMessage } from "@/errors";
-import { explorerUrl, programError, shortAddress } from "@/known";
 import { balanceChanges } from "@/landed";
-import { sections, tokens } from "@/message";
-import { nameOf } from "@/names";
-import { useListEntries } from "@/queries";
 import { keepRendered } from "@/rendered";
 import {
   type Action,
@@ -24,16 +23,9 @@ import {
   type Outcome,
   signed,
 } from "@/run";
-import { reviewStep, type SigningReview, signAndSendStep } from "@/signing";
-import {
-  buildSnippet,
-  compileSnippets,
-  continueSnippet,
-  sendSnippets,
-  startSnippets,
-} from "@/snippets";
+import { reviewStep, signAndSendStep } from "@/signing";
 
-interface Props {
+export interface ConsoleProps {
   request: object;
   recipe: Recipe | null;
   tamper: boolean;
@@ -46,13 +38,7 @@ interface Props {
   onFinished?: () => void;
 }
 
-/// The browser's verification of one step, by the step's message bytes.
-type Check =
-  | { state: "checking" }
-  | { state: "done"; review: SigningReview }
-  | { state: "failed"; message: string };
-
-export function Console(props: Props) {
+export function Console(props: ConsoleProps) {
   const run = useRun(props);
   const { calls, action } = run;
   const latest = latestAnswer(calls);
@@ -78,76 +64,89 @@ export function Console(props: Props) {
   });
 
   return (
-    <div className="console">
-      <div className="console-head">
-        <div className="section-title">Try it</div>
-        <div className="console-actions">
-          {action !== null && action.kind !== "compile" && (
-            <button
-              type="button"
-              className="btn btn-sec-sm"
-              disabled={run.busy || !props.ready}
-              onClick={run.runAll}
-            >
-              Run every call
-            </button>
-          )}
-          {calls.length > 0 && (
-            <button
-              type="button"
-              className="btn btn-sec-sm"
-              disabled={run.busy}
-              onClick={run.reset}
-            >
-              Start over
-            </button>
-          )}
-        </div>
-      </div>
+    <div className="flex min-w-0 flex-col gap-md">
+      <ConsoleHead
+        title="Try it"
+        onRunAll={action !== null && action.kind !== "compile" ? run.runAll : null}
+        runAllDisabled={run.busy || !props.ready}
+        onReset={calls.length > 0 ? run.reset : null}
+        busy={run.busy}
+      />
 
       {(warnings ?? []).map((warning) => (
-        <div key={warning} className="callout callout-amber">
+        <Notice key={warning} tone="warning">
           {warning}
-        </div>
+        </Notice>
       ))}
       {latest !== null && latest.answer.steps.length > 1 && (
-        <StepsBar steps={finished ? allDone(latest.answer.steps) : latest.answer.steps} />
+        <StepsBar steps={latest.answer.steps} finished={finished} />
       )}
 
       {calls.map((call, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a call's position in the run is its identity.
-        <CallCard key={index} number={index + 1} call={call} run={run} wallets={props.wallets} />
+        <CallCard
+          // biome-ignore lint/suspicious/noArrayIndexKey: a call's position in the run is its identity.
+          key={index}
+          number={index + 1}
+          call={call}
+          run={run}
+          wallets={props.wallets}
+          onRetry={index === calls.length - 1 && failed ? run.retry : undefined}
+        />
       ))}
       {action !== null && (
         <ActionCard number={calls.length + 1} action={action} run={run} props={props} />
       )}
       {finished && latest.answer.next.kind === "done" && (
-        <div className="callout callout-green">Done. {latest.answer.next.message}.</div>
+        <Notice tone="success">Done. {latest.answer.next.message}.</Notice>
       )}
     </div>
   );
 }
 
-type Run = ReturnType<typeof useRun>;
+/// The console's title, with the buttons that run every call and that start over.
+export function ConsoleHead(props: {
+  title: string;
+  onRunAll: (() => void) | null;
+  runAllDisabled: boolean;
+  onReset: (() => void) | null;
+  busy: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-xs">
+      <h2 className="type-heading-xs text-strong">{props.title}</h2>
+      <div className="flex flex-wrap gap-xs">
+        {props.onRunAll !== null && (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={props.runAllDisabled}
+            onClick={props.onRunAll}
+          >
+            Run every call
+          </Button>
+        )}
+        {props.onReset !== null && (
+          <Button size="sm" variant="secondary" disabled={props.busy} onClick={props.onReset}>
+            Start over
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export type Run = ReturnType<typeof useRun>;
 
 /// The calls of one run. The parent keys the console by its request, so a new request starts a new
 /// run.
-function useRun(props: Props) {
+function useRun(props: ConsoleProps) {
   const [calls, setCalls] = useState<Call[]>([]);
   const [busy, setBusy] = useState(false);
   const [prover, setProver] = useState<Prover>("wallet");
   const { checks, verify, clearChecks } = useChecks();
   const made = useRef<Call[]>([]);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const action = nextAction(calls);
-
-  useEffect(() => {
-    mounted.current = true;
-
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
 
   const pending = action?.kind === "send" ? action.step : null;
   const pendingKey = pending?.transaction?.messageBytes ?? null;
@@ -159,16 +158,16 @@ function useRun(props: Props) {
     }
   });
 
+  const keep = (next: Call[]) => {
+    made.current = next;
+    if (mounted.current) setCalls(next);
+  };
+
   const perform = async (next: Action): Promise<Call> => {
     setBusy(true);
     try {
-      const call = await callFor(next, {
-        ...props,
-        prover,
-        signed: signed(made.current),
-      });
-      made.current = [...made.current, call];
-      if (mounted.current) setCalls(made.current);
+      const call = await callFor(next, { ...props, prover, signed: signed(made.current) });
+      keep([...made.current, call]);
 
       return call;
     } finally {
@@ -191,21 +190,50 @@ function useRun(props: Props) {
   };
 
   const reset = () => {
-    made.current = [];
-    setCalls([]);
+    keep([]);
     clearChecks();
   };
 
+  useAutoRun(props.autoRun === true, runAll);
+
+  return {
+    calls,
+    action,
+    busy,
+    checks,
+    prover,
+    setProver,
+    perform,
+    runAll,
+    reset,
+    /// Drops the failed call, so its card asks for the same call again.
+    retry: () => keep(made.current.slice(0, -1)),
+  };
+}
+
+export function useMounted() {
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  return mounted;
+}
+
+function useAutoRun(enabled: boolean, runAll: () => Promise<void>) {
   const autoStarted = useRef(false);
 
   useEffect(() => {
-    if (props.autoRun === true && !autoStarted.current) {
+    if (enabled && !autoStarted.current) {
       autoStarted.current = true;
       runAll().catch(() => undefined);
     }
   });
-
-  return { calls, action, busy, checks, prover, setProver, perform, runAll, reset };
 }
 
 /// The browser's verification of each step to sign.
@@ -231,7 +259,7 @@ function useChecks() {
   return { checks, verify, clearChecks: () => setChecks({}) };
 }
 
-interface CallContext extends Props {
+interface CallContext extends ConsoleProps {
   prover: Prover;
   signed: boolean;
 }
@@ -310,443 +338,21 @@ function sleepUntil(time: string): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, Math.max(0, Date.parse(time) - Date.now())));
 }
 
-export function Card(props: { number: number; title: string; host: string; children: ReactNode }) {
-  return (
-    <section className="call">
-      <header className="call-head">
-        <span className="call-number">{props.number}</span>
-        <span className="call-title">{props.title}</span>
-        <span className="call-host">{props.host}</span>
-      </header>
-      {props.children}
-    </section>
-  );
-}
-
-export function RunButton(props: { label: string; disabled: boolean; onClick: () => void }) {
-  return (
-    <div className="call-run">
-      <button
-        type="button"
-        className="btn btn-pri"
-        disabled={props.disabled}
-        onClick={props.onClick}
-      >
-        {props.label}
-      </button>
-    </div>
-  );
-}
-
-function CallCard(props: { number: number; call: Call; run: Run; wallets: Wallet[] }) {
-  const { number, call } = props;
-
-  switch (call.kind) {
-    case "service":
-      return (
-        <Card number={number} title={serviceTitle(call.route)} host="intents service">
-          <Snippets
-            snippets={
-              call.route === "start"
-                ? startSnippets(call.body)
-                : { curl: continueSnippet(call.body) }
-            }
-          />
-          <ServiceResult outcome={call.outcome} />
-        </Card>
-      );
-    case "build":
-      return (
-        <Card number={number} title="POST /shielded/build" host="your wallet">
-          <Snippets snippets={{ curl: buildSnippet(call.spend, call.prover) }} />
-          <OutcomeHead outcome={call.outcome} okLabel="Built and proved" />
-          {call.outcome.ok && <JsonView value={call.outcome.value} />}
-        </Card>
-      );
-    case "send":
-      return (
-        <Card number={number} title="POST /send" host="your wallet">
-          <SendBody step={call.step} run={props.run} wallets={props.wallets} />
-          <SendResult outcome={call.outcome} wallets={props.wallets} />
-        </Card>
-      );
-  }
-}
-
-/// What a send shows: the browser's verification of the step, and the step's message.
-function SendBody(props: { step: SignStep; run: Run; wallets: Wallet[] }) {
-  const { step } = props;
-  const compiled = step.transaction?.messageBytes ?? "";
+/// The request's steps as a wizard: done, current, and pending. Once the last step lands, every
+/// step is done.
+function StepsBar({ steps, finished }: { steps: Answer["steps"]; finished: boolean }) {
+  const current = steps.findIndex((step) => step.state !== "done");
 
   return (
-    <>
-      <SignView step={step} check={checkOf(props.run, step)} wallets={props.wallets} />
-      <Snippets snippets={sendSnippets(compiled)} />
-    </>
-  );
-}
-
-function serviceTitle(route: "start" | "continue"): string {
-  return route === "start" ? "POST /v1/intents" : "POST /v1/intents/continue";
-}
-
-function checkOf(run: Run, step: SignStep): Check | undefined {
-  return step.transaction === undefined ? undefined : run.checks[step.transaction.messageBytes];
-}
-
-function ActionCard(props: { number: number; action: Action; run: Run; props: Props }) {
-  const { number, action, run } = props;
-  const perform = () => {
-    run.perform(action).catch(() => undefined);
-  };
-
-  switch (action.kind) {
-    case "start":
-      return (
-        <Card number={number} title="POST /v1/intents" host="intents service">
-          <Snippets snippets={startSnippets(props.props.request)} />
-          <RunButton
-            label={run.busy ? "Sending…" : "Send request"}
-            disabled={run.busy || !props.props.ready}
-            onClick={perform}
-          />
-        </Card>
-      );
-    case "continue":
-      return <ContinueCard {...props} action={action} onRun={perform} />;
-    case "build":
-      return <BuildCard number={number} action={action} run={run} onRun={perform} />;
-    case "send":
-      return <SendCard number={number} step={action.step} run={run} props={props.props} />;
-    case "compile":
-      return (
-        <Card number={number} title="Compile, verify, and send" host="your code">
-          <div className="section-sub">The plan holds the instructions alone.</div>
-          <Snippets snippets={compileSnippets()} />
-        </Card>
-      );
-  }
-}
-
-function SendCard(props: { number: number; step: SignStep; run: Run; props: Props }) {
-  const { step, run } = props;
-  const check = checkOf(run, step);
-  const verified = check?.state === "done" ? check.review.verified : null;
-  const proves = verified?.matches === true && verified.intents.length > 0;
-
-  return (
-    <Card number={props.number} title="POST /send" host="your wallet">
-      <SendBody step={step} run={run} wallets={props.props.wallets} />
-      <RunButton
-        label={run.busy ? "Signing…" : "Sign and send"}
-        disabled={run.busy || !proves}
-        onClick={() => {
-          run.perform({ kind: "send", step }).catch(() => undefined);
-        }}
-      />
-    </Card>
-  );
-}
-
-function ContinueCard(props: {
-  number: number;
-  action: Extract<Action, { kind: "continue" }>;
-  run: Run;
-  onRun: () => void;
-}) {
-  const { action, run } = props;
-  const latest = latestAnswer(run.calls);
-  const next = latest?.answer.next;
-
-  return (
-    <Card number={props.number} title="POST /v1/intents/continue" host="intents service">
-      {next?.kind === "wait" && (
-        <div className="section-sub">
-          Waits until {next.message}. Ask again after{" "}
-          {new Date(next.checkAfter).toLocaleTimeString()}.
-        </div>
-      )}
-      <Snippets snippets={{ curl: continueSnippet(action.body) }} />
-      <div className="call-run">
-        <button type="button" className="btn btn-pri" disabled={run.busy} onClick={props.onRun}>
-          {run.busy ? "Sending…" : "Continue"}
-        </button>
-      </div>
-    </Card>
-  );
-}
-
-function BuildCard(props: {
-  number: number;
-  action: Extract<Action, { kind: "build" }>;
-  run: Run;
-  onRun: () => void;
-}) {
-  const { action, run } = props;
-
-  return (
-    <Card number={props.number} title="POST /shielded/build" host="your wallet">
-      <div className="section-sub">
-        Step <code>{action.step}</code> spends private funds, so your wallet builds and proves it.
-      </div>
-      <label className="inline-choice">
-        Prove
-        <select
-          className="select"
-          value={run.prover}
-          onChange={(event) => run.setProver(event.target.value as Prover)}
-        >
-          <option value="wallet">in the wallet</option>
-          <option value="service">on the service, which then sees the spend</option>
-        </select>
-      </label>
-      <Snippets snippets={{ curl: buildSnippet(action.spend, run.prover) }} />
-      <RunButton
-        label={run.busy ? "Building and proving…" : "Build and prove"}
-        disabled={run.busy}
-        onClick={props.onRun}
-      />
-    </Card>
-  );
-}
-
-/// What the signer reads, the browser's verification of it, and the step's instructions.
-function SignView(props: { step: SignStep; check: Check | undefined; wallets: Wallet[] }) {
-  const { step } = props;
-
-  return (
-    <>
-      <Approval message={step.message} wallets={props.wallets} />
-      <Estimates chained={step.intents.map((planned) => planned.chained ?? [])} />
-      <CheckLine check={props.check} />
-      <ProposedAs step={step} />
-      <details className="inside">
-        <summary>
-          What is inside: {step.instructions?.length ?? "no"} instructions,{" "}
-          {Number(step.simulation.unitsConsumed).toLocaleString()} compute units
-        </summary>
-        <StepRows step={step} recipe={null} />
-        {step.instructions !== undefined && <Instructions step={step} />}
-      </details>
-    </>
-  );
-}
-
-/// The approval starts with the implementation. Expanded sections preserve the signed line breaks.
-function Approval({ message, wallets }: { message: string; wallets: Wallet[] }) {
-  const [what = [], ...rest] = sections(message);
-
-  return (
-    <details className="approval">
-      <summary>
-        <span className="approval-label">The signer reads</span>
-        <span className="approval-preview">
-          <Parts parts={what} wallets={wallets} />
-        </span>
-      </summary>
-      <div className="approval-body">
-        <div className="approval-what">
-          <Parts parts={what} wallets={wallets} />
-        </div>
-        {rest.map((section) => (
-          <div key={section.join("|")} className="approval-meta">
-            <Parts parts={section} wallets={wallets} />
-          </div>
+    <Steps.Root value={finished || current === -1 ? steps.length : current} aria-label="Steps">
+      <Steps.List>
+        {steps.map((step) => (
+          <Steps.Item key={step.name}>
+            <Steps.Indicator />
+            <Steps.Title>{step.name}</Steps.Title>
+          </Steps.Item>
         ))}
-        <details className="approval-exact">
-          <summary>Exact text</summary>
-          <code>{message}</code>
-        </details>
-      </div>
-    </details>
-  );
-}
-
-/// The text of each part as it is. An address that the text holds in full shows short, with the
-/// name that the playground knows for it.
-function Parts(props: { parts: string[]; wallets: Wallet[] }) {
-  const entries = useListEntries();
-
-  return props.parts.map((part, index) => (
-    // biome-ignore lint/suspicious/noArrayIndexKey: a part's position in its section is its identity.
-    <span key={index} className="approval-part">
-      {tokens(part, props.wallets, entries).map((token, at) =>
-        "text" in token ? (
-          token.text
-        ) : (
-          // biome-ignore lint/suspicious/noArrayIndexKey: a token's position is its identity.
-          <span key={at} className="name-chip" title={token.address}>
-            {shortAddress(token.address)}
-            {token.name !== null && <span className="name-chip-known"> {token.name}</span>}
-          </span>
-        )
-      )}
-    </span>
-  ));
-}
-
-function CheckLine({ check }: { check: Check | undefined }) {
-  if (check === undefined || check.state === "checking") {
-    return <div className="check-line">Checking in your browser…</div>;
-  }
-
-  if (check.state === "failed") {
-    return <div className="check-line check-bad">✗ {check.message}</div>;
-  }
-
-  const { verified } = check.review;
-
-  if (verified.intents.length === 0) {
-    return <div className="check-line check-bad">✗ Nothing onchain checks this transaction.</div>;
-  }
-
-  if (!verified.matches) {
-    return (
-      <div className="check-line check-bad">✗ The transaction does not do what this says.</div>
-    );
-  }
-
-  return verified.unverified.length > 0 ? (
-    <div className="check-line check-warn">
-      ! Instructions {verified.unverified.join(", ")} are outside every checked segment.
-    </div>
-  ) : (
-    <div className="check-line check-good">
-      ✓ Your browser read the transaction against the registry: it does exactly this.
-    </div>
-  );
-}
-
-export function OutcomeHead<T>({ outcome, okLabel }: { outcome: Outcome<T>; okLabel: string }) {
-  return (
-    <div className="result-head">
-      <span className={`badge ${outcome.ok ? "badge-green" : "badge-red"}`}>
-        {outcome.ok ? okLabel : (outcome.error.status ?? "refused")}
-      </span>
-      {!outcome.ok && <span className="result-code">{outcome.error.code}</span>}
-      <span className="result-time">{outcome.ms} ms</span>
-    </div>
-  );
-}
-
-function ServiceResult({ outcome }: { outcome: Outcome<Answer> }) {
-  return (
-    <div className="result">
-      <div className="result-head">
-        <span className={`badge ${outcome.ok ? "badge-green" : "badge-red"}`}>
-          {outcome.ok ? 200 : outcome.error.status}
-        </span>
-        {outcome.ok ? (
-          <span>
-            next: <b>{outcome.value.next.kind}</b>
-          </span>
-        ) : (
-          <span className="result-code">{outcome.error.code}</span>
-        )}
-        <span className="result-time">{outcome.ms} ms</span>
-      </div>
-      {outcome.ok ? (
-        <>
-          {outcome.value.transactions.map((transaction) => (
-            <div className="section-sub" key={`${transaction.step}:${transaction.signature}`}>
-              Step {transaction.step}:{" "}
-              <a href={explorerUrl("tx", transaction.signature)} target="_blank" rel="noreferrer">
-                View transaction
-              </a>
-            </div>
-          ))}
-          <JsonView value={outcome.value} />
-        </>
-      ) : (
-        <ErrorView error={outcome.error} />
-      )}
-    </div>
-  );
-}
-
-export function SendResult({ outcome, wallets }: { outcome: Outcome<Landed>; wallets: Wallet[] }) {
-  const entries = useListEntries();
-
-  if (!outcome.ok) {
-    return (
-      <div className="result">
-        <OutcomeHead outcome={outcome} okLabel="" />
-        <ErrorView error={outcome.error} />
-      </div>
-    );
-  }
-
-  const { signature, changes } = outcome.value;
-  const shown = changes.filter(
-    (change) => change.asset !== "SOL" || nameOf(change.owner, wallets, entries) !== null
-  );
-
-  return (
-    <div className="result">
-      <div className="result-head">
-        <span className="badge badge-green">Landed</span>
-        <a href={explorerUrl("tx", signature)} target="_blank" rel="noreferrer">
-          {shortAddress(signature)} ↗
-        </a>
-        <span className="result-time">{outcome.ms} ms</span>
-      </div>
-      {shown.length > 0 && (
-        <ul className="changes">
-          {shown.map((change) => (
-            <li key={`${change.owner} ${change.asset}`}>
-              <span title={change.owner}>
-                {nameOf(change.owner, wallets, entries) ?? shortAddress(change.owner)}
-              </span>
-              <span className={change.delta.startsWith("-") ? "change-out" : "change-in"}>
-                {change.delta}{" "}
-                {nameOf(change.asset, [], entries) ??
-                  (change.asset.length > 12 ? shortAddress(change.asset) : change.asset)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-/// A refusal that names a program's error leads with it. The whole error follows, folded.
-export function ErrorView({ error }: { error: CallError }) {
-  const entries = useListEntries();
-  const whole = [error.message, ...error.logs].join("\n");
-  const refused = programError(whole, (address) => nameOf(address, [], entries));
-  const [headline = ""] = error.message.split("\n");
-
-  return (
-    <div className="callout callout-red error-view">
-      <div className="error-headline">
-        {refused === null ? headline : `${refused}. Nothing landed.`}
-      </div>
-      {(refused !== null || whole.includes("\n")) && (
-        <details>
-          <summary className="error-more">Full error</summary>
-          <div className="error-text">{whole}</div>
-        </details>
-      )}
-    </div>
-  );
-}
-
-/// Once the last step lands, every step is done.
-function allDone(steps: Answer["steps"]): Answer["steps"] {
-  return steps.map((step) => ({ ...step, state: "done" }));
-}
-
-/// The request's steps as a wizard: done, current, and pending.
-function StepsBar({ steps }: { steps: Answer["steps"] }) {
-  return (
-    <ol className="steps-bar">
-      {steps.map((step, index) => (
-        <li key={step.name} className={`steps-bar-step ${step.state}`}>
-          <span className="steps-bar-number">{index + 1}</span>
-          {step.name}
-        </li>
-      ))}
-    </ol>
+      </Steps.List>
+    </Steps.Root>
   );
 }

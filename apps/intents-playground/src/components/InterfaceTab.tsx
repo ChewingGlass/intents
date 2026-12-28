@@ -1,6 +1,7 @@
 import type { ListedInterface, Registry } from "@intents/client/service";
 import { indexAuthority, PublishedDocument } from "@/components/IndexDocument";
-import { AddressRow, Row } from "@/components/Plan";
+import { Quiet } from "@/components/Pending";
+import { AddressRow, Row, Rows } from "@/components/Plan";
 import { useInterfaceVersion } from "@/queries";
 
 /// The selected interface: its index, and its definition as the registry holds it.
@@ -14,7 +15,7 @@ export function InterfaceTab({
   const read = useInterfaceVersion(listed?.id ?? null, listed?.shown ?? null);
 
   if (listed === null) {
-    return <div className="section-sub">Select an interface to see its definition.</div>;
+    return <Quiet>Select an interface to see its definition.</Quiet>;
   }
 
   const update = indexAuthority(listed.updateAuthority, listed.organization, organizations);
@@ -22,14 +23,14 @@ export function InterfaceTab({
 
   return (
     <>
-      <div>
-        <div className="section-title">{listed.id}</div>
-        <div className="section-sub">
+      <div className="flex min-w-0 flex-col gap-2xs">
+        <h2 className="type-heading-xs text-strong wrap-anywhere">{listed.id}</h2>
+        <p className="type-body-sm text-subtle">
           {listed.shown} · {listed.approveNewVersions ? "approves" : "does not approve"} new
           versions of approved implementations
-        </div>
+        </p>
       </div>
-      <div className="data-rows">
+      <Rows label="Interface index">
         <AddressRow label="Index" address={listed.address} />
         <AddressRow label="Update authority" address={update.address} sub={update.sub} />
         <AddressRow label="Approve authority" address={approve.address} sub={approve.sub} />
@@ -40,7 +41,7 @@ export function InterfaceTab({
             value={entry.removed ? "removed" : "published"}
           />
         ))}
-      </div>
+      </Rows>
       <PublishedDocument noun="interface" read={read} />
     </>
   );

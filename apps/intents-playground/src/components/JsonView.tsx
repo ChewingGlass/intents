@@ -18,10 +18,14 @@ const FOLDED = new Set([
 const LONG_BLOB = 64;
 const SHOWN_START = 40;
 
+const LINE = "ps-[2ch] -indent-[2ch]";
+const FOLD = "cursor-pointer text-start hover:underline";
+const SIZE = "ms-xs text-muted";
+
 /// A JSON value as a tree, with each object and array folded or open.
 export function JsonView({ value }: { value: unknown }) {
   return (
-    <div className="json">
+    <div className="max-h-96 min-w-0 overflow-auto rounded-item bg-sunken p-sm type-mono-xs text-subtle wrap-anywhere">
       <Node name={null} value={value} last />
     </div>
   );
@@ -30,11 +34,11 @@ export function JsonView({ value }: { value: unknown }) {
 function Node({ name, value, last }: { name: string | null; value: unknown; last: boolean }) {
   const [open, setOpen] = useState(name === null || !FOLDED.has(name));
   const comma = last ? "" : ",";
-  const key = name === null ? null : <span className="json-key">"{name}": </span>;
+  const key = name === null ? null : <span className="text-strong">"{name}": </span>;
 
   if (value === null || typeof value !== "object") {
     return (
-      <div className="json-line">
+      <div className={LINE}>
         {key}
         <Scalar value={value} />
         {comma}
@@ -50,12 +54,12 @@ function Node({ name, value, last }: { name: string | null; value: unknown; last
 
   if (!open || entries.length === 0) {
     return (
-      <div className="json-line">
+      <div className={LINE}>
         {key}
-        <button type="button" className="json-fold" onClick={() => setOpen(true)}>
+        <button type="button" className={FOLD} onClick={() => setOpen(true)}>
           {entries.length === 0 ? `${opening}${closing}` : `${opening} … ${closing}`}
         </button>
-        {entries.length > 0 && <span className="json-size">{sizeOf(value, entries.length)}</span>}
+        {entries.length > 0 && <span className={SIZE}>{sizeOf(value, entries.length)}</span>}
         {comma}
       </div>
     );
@@ -63,13 +67,13 @@ function Node({ name, value, last }: { name: string | null; value: unknown; last
 
   return (
     <div>
-      <div className="json-line">
+      <div className={LINE}>
         {key}
-        <button type="button" className="json-fold" onClick={() => setOpen(false)}>
+        <button type="button" className={FOLD} onClick={() => setOpen(false)}>
           {opening}
         </button>
       </div>
-      <div className="json-children">
+      <div className="ps-md">
         {entries.map(([entryName, entry], index) => (
           <Node
             key={entryName ?? index}
@@ -79,7 +83,7 @@ function Node({ name, value, last }: { name: string | null; value: unknown; last
           />
         ))}
       </div>
-      <div className="json-line">
+      <div className={LINE}>
         {closing}
         {comma}
       </div>
@@ -91,16 +95,16 @@ function Scalar({ value }: { value: unknown }) {
   const [whole, setWhole] = useState(false);
 
   if (typeof value !== "string") {
-    return <span className="json-literal">{JSON.stringify(value)}</span>;
+    return <span className="text-info">{JSON.stringify(value)}</span>;
   }
 
   if (value.length <= LONG_BLOB || /\s/.test(value) || whole) {
-    return <span className="json-string">{JSON.stringify(value)}</span>;
+    return <span className="text-success">{JSON.stringify(value)}</span>;
   }
 
   return (
-    <button type="button" className="json-string json-more" onClick={() => setWhole(true)}>
-      "{value.slice(0, SHOWN_START)}…" <span className="json-size">{value.length} chars</span>
+    <button type="button" className={`text-success ${FOLD}`} onClick={() => setWhole(true)}>
+      "{value.slice(0, SHOWN_START)}…" <span className={SIZE}>{value.length} chars</span>
     </button>
   );
 }

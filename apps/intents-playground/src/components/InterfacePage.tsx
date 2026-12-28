@@ -7,11 +7,20 @@ import {
   type ListedImplementation,
   type ListedInterface,
 } from "@intents/client/service";
+import { RiCheckLine } from "@remixicon/react";
+import { Badge, type BadgeTone } from "@solana/ui/badge";
+import { Card } from "@solana/ui/card";
+import { Field } from "@solana/ui/field";
+import { Radio } from "@solana/ui/radio";
+import { RadioGroup } from "@solana/ui/radio-group";
 import type { Wallet } from "@/api";
 import type { Chaining, EarlierIntent } from "@/chained";
 import { EarlierIntents } from "@/components/EarlierIntents";
 import { WalletSelect } from "@/components/Field";
 import { InputField } from "@/components/InputField";
+import { Notice } from "@/components/Notice";
+import { Panel } from "@/components/Panel";
+import { Pending, Quiet } from "@/components/Pending";
 import { PrivacyRing } from "@/components/PrivacyRing";
 import { WalletMenu } from "@/components/WalletMenu";
 import type { FormValues } from "@/intent";
@@ -47,86 +56,94 @@ interface Props {
 /// The templates show as the interface writes them until the service plans the request and renders
 /// them.
 export function InterfacePage(props: Props) {
-  const { listed, document, values, wallets } = props;
+  const { listed, document } = props;
   const plan = useRendered(JSON.stringify(props.request));
   const rendered = plan?.intents.at(-1) ?? null;
 
   return (
-    <section className="interface-page">
-      <div className="ph">
-        <div className="ph-top interface-header">
-          <div>
-            <div className="section-sub">
-              {listed.id} · {listed.shown}
-              {document.read && <span className="badge badge-gray header-badge">read</span>}
-            </div>
-            <h1 className="page-title">{rendered?.display ?? document.display}</h1>
-          </div>
-          <WalletMenu />
+    <section className="flex min-w-0 flex-col gap-lg">
+      <header className="flex flex-wrap items-start justify-between gap-md">
+        <div className="flex min-w-0 flex-col gap-2xs">
+          <p className="flex flex-wrap items-center gap-xs type-body-sm text-subtle wrap-anywhere">
+            {listed.id} · {listed.shown}
+            {document.read && <Badge>read</Badge>}
+          </p>
+          <h1 className="type-heading-xl text-strong wrap-anywhere">
+            {rendered?.display ?? document.display}
+          </h1>
         </div>
-      </div>
+        <WalletMenu />
+      </header>
 
-      <div className="pc interface-body">
-        {listed.deprecation !== null && (
-          <div className="callout callout-amber">{deprecationText(listed.deprecation)}</div>
-        )}
-        {listed.paused && (
-          <div className="callout callout-amber">Paused by the registry. No intent of it runs.</div>
-        )}
+      {listed.deprecation !== null && (
+        <Notice tone="warning">{deprecationText(listed.deprecation)}</Notice>
+      )}
+      {listed.paused && (
+        <Notice tone="warning">Paused by the registry. No intent of it runs.</Notice>
+      )}
+      {!document.read && (
+        <EarlierIntents
+          earlier={props.earlier}
+          rendered={plan}
+          onAdd={props.onAddIntent}
+          onRemoveLast={props.onRemoveLastIntent}
+        />
+      )}
+      <Inputs {...props} />
+
+      {document.read ? <ReadNote /> : <Guarantees {...props} rendered={rendered} />}
+
+      <Implementations {...props} />
+      {props.candidates?.some((candidate) => candidate.recipe === "shielded") === true && (
+        <PrivacyRing />
+      )}
+    </section>
+  );
+}
+
+function Inputs(props: Props) {
+  const { document, values, wallets } = props;
+
+  return (
+    <Panel className="min-w-0">
+      <Card.Title>Inputs</Card.Title>
+      <div className="flex min-w-0 flex-col gap-lg">
+        {document.inputs.length === 0 && <Quiet>This interface takes no inputs.</Quiet>}
+        {document.inputs.map((input) => (
+          <InputField
+            key={input.name}
+            input={input}
+            values={values}
+            wallets={wallets}
+            suggestions={props.suggestions}
+            chaining={props.chaining}
+            onChange={props.onValue}
+          />
+        ))}
         {!document.read && (
-          <EarlierIntents
-            earlier={props.earlier}
-            rendered={plan}
-            onAdd={props.onAddIntent}
-            onRemoveLast={props.onRemoveLastIntent}
+          <WalletSelect
+            label="Fee payer"
+            wallets={wallets}
+            value={props.feePayer}
+            onChange={props.onFeePayer}
           />
         )}
-        <div className="card f-section">
-          <div className="section-title">Inputs</div>
-          {document.inputs.map((input) => (
-            <InputField
-              key={input.name}
-              input={input}
-              values={values}
-              wallets={wallets}
-              suggestions={props.suggestions}
-              chaining={props.chaining}
-              onChange={props.onValue}
-            />
-          ))}
-          {!document.read && (
-            <WalletSelect
-              id="fee-payer"
-              label="Fee payer"
-              wallets={wallets}
-              value={props.feePayer}
-              onChange={props.onFeePayer}
-            />
-          )}
-        </div>
-
-        {document.read ? <ReadNote /> : <Guarantees {...props} rendered={rendered} />}
-
-        <Implementations {...props} />
-        {props.candidates?.some((candidate) => candidate.recipe === "shielded") === true && (
-          <PrivacyRing />
-        )}
       </div>
-    </section>
+    </Panel>
   );
 }
 
 /// A read moves nothing, so it has no guarantees to show.
 function ReadNote() {
   return (
-    <div className="card f-section">
-      <div className="section-title">Read</div>
-      <div className="section-sub">
+    <Panel>
+      <Card.Title>Read</Card.Title>
+      <Card.Description>
         This interface reads chain state and builds no transaction. Nothing signs it, and its
         outputs prove nothing onchain. A transaction that uses them bounds its amounts with its own
         guarantees.
-      </div>
-    </div>
+      </Card.Description>
+    </Panel>
   );
 }
 
@@ -140,38 +157,41 @@ function Guarantees({
 }: Props & { rendered: RenderedIntent | null }) {
   const read = useImplementationVersion(implementation?.id ?? null, implementation?.shown ?? null);
   const added = (read.data?.document.postConditions ?? []).map(checkText);
+  const planned = rendered !== null && rendered.guarantees.length > 0;
 
   return (
-    <div className="card f-section">
-      <div className="section-title">Guarantees</div>
-      {rendered !== null && rendered.guarantees.length > 0 ? (
+    <Panel className="min-w-0">
+      <Card.Title>Guarantees</Card.Title>
+      {planned ? (
         <>
-          <div className="section-sub">The service's words for this plan</div>
+          <Card.Description>The service's words for this plan</Card.Description>
           <GuaranteeList conditions={rendered.guarantees} />
         </>
       ) : (
         <GuaranteeList conditions={document.postConditions} />
       )}
-      {(rendered === null || rendered.guarantees.length === 0) && implementation !== null && (
-        <>
-          <div className="section-sub">{implementation.id} adds</div>
+      {!planned && implementation !== null && (
+        <div className="flex flex-col gap-xs">
+          <Card.Description>{implementation.id} adds</Card.Description>
           {added.length === 0 ? (
-            <div className="section-sub">nothing beyond the interface's guarantees</div>
+            <Quiet>nothing beyond the interface's guarantees</Quiet>
           ) : (
             <GuaranteeList conditions={added} />
           )}
-        </>
+        </div>
       )}
-    </div>
+    </Panel>
   );
 }
 
 function GuaranteeList(props: { conditions: string[] }) {
+  if (props.conditions.length === 0) return <Quiet>This interface states no guarantees.</Quiet>;
+
   return (
-    <ul className="guarantees">
+    <ul className="flex flex-col gap-xs">
       {props.conditions.map((condition) => (
-        <li key={condition}>
-          <span className="check">✓</span>
+        <li key={condition} className="flex gap-xs type-body-sm text-strong wrap-anywhere">
+          <RiCheckLine aria-hidden className="size-icon-sm shrink-0 text-success" />
           {condition}
         </li>
       ))}
@@ -181,58 +201,70 @@ function GuaranteeList(props: { conditions: string[] }) {
 
 function Implementations({ candidates, candidatesError, selected, onSelect }: Props) {
   return (
-    <div className="card f-section">
-      <div>
-        <div className="section-title">Implementations</div>
-        <div className="section-sub">
+    <Panel className="min-w-0">
+      <Card.Group>
+        <Card.Title>Implementations</Card.Title>
+        <Card.Description>
           The service checks each one's `applies` hints against the inputs.
-        </div>
-      </div>
+        </Card.Description>
+      </Card.Group>
 
-      {candidatesError !== null && <div className="callout callout-red">{candidatesError}</div>}
-      {candidates === null && candidatesError === null && (
-        <div className="section-sub">Checking…</div>
+      {candidatesError !== null && <Notice tone="danger">{candidatesError}</Notice>}
+      {candidates === null && candidatesError === null && <Pending>Checking…</Pending>}
+      {candidates?.length === 0 && <Quiet>No implementation of this interface is listed.</Quiet>}
+
+      {candidates !== null && candidates.length > 0 && (
+        <RadioGroup
+          aria-label="Implementation"
+          value={selected?.id ?? null}
+          onValueChange={(id) => {
+            const candidate = candidates.find((entry) => entry.id === id);
+            if (candidate !== undefined) onSelect(candidate);
+          }}
+        >
+          {candidates.map((candidate) => (
+            <CandidateRow key={candidate.id} candidate={candidate} />
+          ))}
+        </RadioGroup>
       )}
-
-      <div className="radio-group">
-        {(candidates ?? []).map((candidate) => (
-          <button
-            type="button"
-            key={candidate.id}
-            className={`sel-card candidate ${selected?.id === candidate.id ? "selected" : ""}`}
-            onClick={() => onSelect(candidate)}
-          >
-            <div className="candidate-top">
-              <span className="sel-card-title">{candidate.id.split("/")[1]}</span>
-              <span className="candidate-badges">
-                <span className="badge badge-gray">{candidate.recipe}</span>
-                {!candidate.approved && <span className="badge badge-amber">unapproved</span>}
-                {candidate.deprecation !== null && (
-                  <span className="badge badge-gray">deprecated</span>
-                )}
-                <StatusBadge status={candidate.status} />
-              </span>
-            </div>
-            {candidate.reason !== null && <div className="sel-card-sub">{candidate.reason}</div>}
-            {candidate.deprecation !== null && (
-              <div className="sel-card-sub">{deprecationText(candidate.deprecation)}</div>
-            )}
-          </button>
-        ))}
-      </div>
-    </div>
+    </Panel>
   );
 }
 
-const STATUS_BADGES: Record<CandidateStatus, { label: string; tone: string }> = {
-  applies: { label: "applies", tone: "badge-green" },
-  doesNotApply: { label: "does not apply", tone: "badge-red" },
-  invalidInputs: { label: "invalid inputs", tone: "badge-amber" },
-  unknown: { label: "unknown", tone: "badge-gray" },
+function CandidateRow({ candidate }: { candidate: Candidate }) {
+  return (
+    <Field.Item className="items-start">
+      <Radio.Root value={candidate.id}>
+        <Radio.Indicator />
+      </Radio.Root>
+      <div className="flex min-w-0 flex-col gap-2xs">
+        <Field.Label className="flex flex-wrap items-center gap-xs">
+          <span className="wrap-anywhere">{candidate.id.split("/")[1]}</span>
+          <Badge>{candidate.recipe}</Badge>
+          {!candidate.approved && <Badge tone="warning">unapproved</Badge>}
+          {candidate.deprecation !== null && <Badge>deprecated</Badge>}
+          <StatusBadge status={candidate.status} />
+        </Field.Label>
+        {candidate.reason !== null && (
+          <Field.Description className="wrap-anywhere">{candidate.reason}</Field.Description>
+        )}
+        {candidate.deprecation !== null && (
+          <Field.Description>{deprecationText(candidate.deprecation)}</Field.Description>
+        )}
+      </div>
+    </Field.Item>
+  );
+}
+
+const STATUS_BADGES: Record<CandidateStatus, { label: string; tone: BadgeTone }> = {
+  applies: { label: "applies", tone: "success" },
+  doesNotApply: { label: "does not apply", tone: "danger" },
+  invalidInputs: { label: "invalid inputs", tone: "warning" },
+  unknown: { label: "unknown", tone: "neutral" },
 };
 
 function StatusBadge({ status }: { status: CandidateStatus }) {
   const badge = STATUS_BADGES[status];
 
-  return <span className={`badge ${badge.tone}`}>{badge.label}</span>;
+  return <Badge tone={badge.tone}>{badge.label}</Badge>;
 }

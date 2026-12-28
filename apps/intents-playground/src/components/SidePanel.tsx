@@ -5,13 +5,16 @@ import type {
   Registry,
 } from "@intents/client/service";
 import { recipeOf } from "@intents/client/service";
+import { Tabs } from "@solana/ui/tabs";
 import type { Wallet } from "@/api";
 import { spendsFrom } from "@/bunker-run";
 import { BunkerConsole } from "@/components/BunkerConsole";
 import { Console } from "@/components/Console";
+import { Details } from "@/components/Details";
 import { indexAuthority, PublishedDocument } from "@/components/IndexDocument";
 import { InterfaceTab } from "@/components/InterfaceTab";
-import { AddressRow, Row } from "@/components/Plan";
+import { Quiet } from "@/components/Pending";
+import { AddressRow, Row, Rows } from "@/components/Plan";
 import { ReadConsole } from "@/components/ReadConsole";
 import { Switch } from "@/components/Switch";
 import type { Output } from "@/intent";
@@ -48,38 +51,40 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "implementation", label: "Implementation" },
 ];
 
+const isTab = (value: unknown): value is Tab => TABS.some((tab) => tab.key === value);
+
 export function SidePanel(props: Props) {
   return (
-    <section className="side-panel">
-      <div className="ph-tabs side-tabs">
-        {TABS.map((tab) => (
-          <button
-            type="button"
-            key={tab.key}
-            className={`ph-tab ${props.tab === tab.key ? "active" : ""}`}
-            onClick={() => props.onTab(tab.key)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+    <section className="flex min-w-0 flex-col gap-lg">
+      <Tabs.Root
+        value={props.tab}
+        onValueChange={(value) => {
+          if (isTab(value)) props.onTab(value);
+        }}
+      >
+        <Tabs.List aria-label="Side panel">
+          {TABS.map((tab) => (
+            <Tabs.Tab key={tab.key} value={tab.key}>
+              {tab.label}
+            </Tabs.Tab>
+          ))}
+          <Tabs.Indicator />
+        </Tabs.List>
 
-      {/* The run stays mounted under the other tabs, so a look at a document keeps it. */}
-      <div className="side-body" hidden={props.tab !== "try"}>
-        <TryTab {...props} />
-      </div>
-      {props.tab !== "try" && (
-        <div className="side-body">
-          {props.tab === "interface" ? (
-            <InterfaceTab listed={props.listed} organizations={props.organizations} />
-          ) : (
-            <ImplementationTab
-              implementation={props.implementation}
-              organizations={props.organizations}
-            />
-          )}
-        </div>
-      )}
+        {/* The run stays mounted under the other tabs, so a look at a document keeps it. */}
+        <Tabs.Panel value="try" keepMounted className="flex min-w-0 flex-col gap-lg pt-lg">
+          <TryTab {...props} />
+        </Tabs.Panel>
+        <Tabs.Panel value="interface" className="flex min-w-0 flex-col gap-md pt-lg">
+          <InterfaceTab listed={props.listed} organizations={props.organizations} />
+        </Tabs.Panel>
+        <Tabs.Panel value="implementation" className="flex min-w-0 flex-col gap-md pt-lg">
+          <ImplementationTab
+            implementation={props.implementation}
+            organizations={props.organizations}
+          />
+        </Tabs.Panel>
+      </Tabs.Root>
     </section>
   );
 }
@@ -129,8 +134,8 @@ function Attacks(props: Props) {
   if (!attackable && props.recipe !== "remote") return null;
 
   return (
-    <div className="attacks">
-      <div className="section-title">Try to break it</div>
+    <div className="flex flex-col gap-md">
+      <h2 className="type-heading-xs text-strong">Try to break it</h2>
       {props.recipe === "remote" && (
         <Switch
           label="Malicious endpoint"
@@ -156,15 +161,14 @@ function Options(props: Props) {
   if (props.recipe === "remote transaction") return null;
 
   return (
-    <details className="options">
-      <summary>Request options</summary>
+    <Details summary="Request options">
       <Switch
         label="Instructions only"
         sub="You compile the transaction yourself."
         checked={props.output === "instructions"}
         onChange={(checked) => props.onOutput(checked ? "instructions" : "transaction")}
       />
-    </details>
+    </Details>
   );
 }
 
@@ -179,7 +183,7 @@ function ImplementationTab({
   const published = read.data ?? null;
 
   if (implementation === null) {
-    return <div className="section-sub">Select an implementation to see its definition.</div>;
+    return <Quiet>Select an implementation to see its definition.</Quiet>;
   }
 
   const update = indexAuthority(
@@ -190,15 +194,15 @@ function ImplementationTab({
 
   return (
     <>
-      <div>
-        <div className="section-title">{implementation.id}</div>
-        <div className="section-sub">
+      <div className="flex min-w-0 flex-col gap-2xs">
+        <h2 className="type-heading-xs text-strong wrap-anywhere">{implementation.id}</h2>
+        <p className="type-body-sm text-subtle">
           {implementation.shown} · {published?.document.cluster ?? "unknown cluster"} ·{" "}
           {published === null ? "unknown" : recipeOf(published.document)} recipe ·{" "}
           {implementation.approved ? "approved" : "unapproved"}
-        </div>
+        </p>
       </div>
-      <div className="data-rows">
+      <Rows label="Implementation index">
         <AddressRow label="Index" address={implementation.address} />
         <AddressRow label="Update authority" address={update.address} sub={update.sub} />
         {implementation.versions.map((entry) => (
@@ -208,7 +212,7 @@ function ImplementationTab({
             value={`${CHECKED[entry.tier] ?? "unknown checks"}, ${entry.removed ? "removed" : entry.approved ? "approved" : "not approved"}`}
           />
         ))}
-      </div>
+      </Rows>
       <PublishedDocument noun="implementation" read={read} />
     </>
   );
