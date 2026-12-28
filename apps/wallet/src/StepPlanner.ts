@@ -11,7 +11,7 @@ import { wordsOf } from "@intents/command/words";
 import { type RefObject, useEffect, useState } from "react";
 
 import type { WalletState } from "@/data";
-import { type EarlierStep, earlierStep } from "./earlier-steps";
+import { type EarlierStep, earlierStep, planningStep } from "./earlier-steps";
 import { type Flow, useFlow } from "./Flow";
 import { planProblem } from "./plan-problem";
 import { NO_READINGS, type Readings, useFlowReadings } from "./readings";
@@ -23,11 +23,9 @@ export type ContextOf = (
 
 type PlanningStep = Extract<EarlierStep, { kind: "planning" }>;
 
-/// The step that plans now: the first one that has no plan, when every step before it has one.
-function planningAt(steps: readonly EarlierStep[]): number {
-  const position = steps.findIndex((step) => step.kind !== "planned");
-  return steps[position]?.kind === "planning" ? position : -1;
-}
+/// The first step that has no plan. Every step before it has one.
+const unplannedAt = (steps: readonly EarlierStep[]): number =>
+  steps.findIndex((step) => step.kind !== "planned");
 
 function failure(step: PlanningStep, parsed: Parsed, context: CommandContext, flow: Flow) {
   const { preview } = flow;
@@ -36,7 +34,17 @@ function failure(step: PlanningStep, parsed: Parsed, context: CommandContext, fl
   const problems = problemLines(parsed, context, planProblem(flow), null).map((line) => line.text);
   if (!(refused || (readsDone && problems.length > 0))) return null;
 
-  return { kind: "failed" as const, text: step.text, problems };
+  return { kind: "failed" as const, text: step.text, problems, cause: refused ? "plan" : "command" } as const;
+}
+
+/// A step whose command had a problem plans again when the problem is gone, as it is when the
+/// holdings load after the person typed.
+function recovered(step: EarlierStep, parsed: Parsed, context: CommandContext): EarlierStep | null {
+  if (step.kind !== "failed" || step.cause !== "command") return null;
+
+  return problemLines(parsed, context, { kind: "none" }, null).length === 0
+    ? planningStep(step.text, parsed)
+    : null;
 }
 
 /// What the step becomes now, or `null` while it waits for the plan or a read.
@@ -71,19 +79,22 @@ export function useStepPlanner(input: {
   settle: (position: number, from: EarlierStep, to: EarlierStep) => void;
 }) {
   const [readings, setReadings] = useState<Readings>(NO_READINGS);
-  const position = planningAt(input.steps);
+  const position = unplannedAt(input.steps);
   const step = input.steps[position];
   const before = input.steps.slice(0, Math.max(position, 0));
   const context = input.contextOf(before, readings);
-  const parsed = parse(wordsOf(step?.kind === "planning" ? step.text : ""), context);
+  const parsed = parse(wordsOf(step === undefined ? "" : step.text), context);
   const flow = useFlow(parsed, context, before, () => undefined);
 
   useFlowReadings(flow, setReadings);
 
   useEffect(() => {
-    if (step?.kind !== "planning") return;
+    if (step === undefined) return;
 
-    const next = settled(step, parsed, context, flow, input.placedFits.current);
+    const next =
+      step.kind === "planning"
+        ? settled(step, parsed, context, flow, input.placedFits.current)
+        : recovered(step, parsed, context);
     if (next !== null) input.settle(position, step, next);
   });
 }

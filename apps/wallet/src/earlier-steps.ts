@@ -22,7 +22,14 @@ export type EarlierStep =
       /// The preview of the plan up to this step.
       ready: ReadyPreview;
     }
-  | { kind: "failed"; text: string; problems: string[] };
+  | {
+      kind: "failed";
+      text: string;
+      problems: string[];
+      /// `command` when the command itself has a problem, which can go when the wallet's state
+      /// loads. `plan` when the service refused the plan.
+      cause: "command" | "plan";
+    };
 
 /// The command as a step that waits for its plan. Its member names the outputs that a later step
 /// can read, and holds no inputs until the plan answers.
