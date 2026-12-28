@@ -10,7 +10,7 @@ import type { VectorWallet } from "@/devnet/vector";
 import { nextOwnIndex } from "@/devnet/vector";
 import { rememberActiveWallet } from "@/devnet/wallet-records";
 import { installDomStubs } from "@/test/dom";
-import { testRowCommands } from "@/test/wallet";
+import { testRowCommands, testWallet } from "@/test/wallet";
 import { WalletsPage } from "@/Wallets";
 
 const owner = { address: "Owner", kind: OWNER_ED25519 } as unknown as Owner;
@@ -48,7 +48,12 @@ function openWallets() {
   const onSwitch = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <WalletsPage commands={commands} onSwitch={onSwitch} onOpened={vi.fn()} />
+      <WalletsPage
+        wallet={testWallet()}
+        commands={commands}
+        onSwitch={onSwitch}
+        onOpened={vi.fn()}
+      />
     </QueryClientProvider>
   );
 

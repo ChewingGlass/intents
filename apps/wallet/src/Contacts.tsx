@@ -4,6 +4,7 @@ import { Badge } from "@solana/ui/badge";
 import { List } from "@solana/ui/list";
 
 import { AddContact } from "./AddContact";
+import { CopyFromAnotherBunker } from "./CopyContacts";
 import type { Landed, WalletState } from "./data";
 import { PublicLabels } from "./PublicLabels";
 import type { RowCommands } from "./RowActions";
@@ -47,6 +48,8 @@ export function ContactsPage(props: Props) {
           offered={props.wallet.offered !== null}
           onLanded={props.onLanded}
         />
+
+        <CopyFromAnotherBunker wallet={props.wallet} commands={props.commands} />
 
         <List.Root aria-label="Contacts">
           {props.wallet.book.map((entry) => (

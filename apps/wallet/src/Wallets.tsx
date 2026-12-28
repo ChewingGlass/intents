@@ -15,6 +15,8 @@ import { useSession } from "@/devnet/session-context";
 import { nextOwnIndex, type VectorWallet } from "@/devnet/vector";
 import { Panel } from "@/Panel";
 import { useGuardedSwitch } from "./BunkerSwitcher";
+import { CopyContacts } from "./CopyContacts";
+import type { WalletState } from "./data";
 import { NameBunkerButton } from "./NameBunker";
 import type { RowCommands } from "./RowActions";
 import { Page } from "./Shell";
@@ -25,6 +27,8 @@ import { useWalletLabel, WalletTitle } from "./WalletTitle";
 /// vault. The owner opens another at the next index, with its own scope, or following the shared scope
 /// that the account that acts now follows.
 export function WalletsPage(props: {
+  /** The bunker in use, which is the new bunker once it opens. */
+  wallet: WalletState;
   commands: RowCommands;
   onSwitch: (wallet: VectorWallet) => void;
   onOpened: (session: Session) => void;
@@ -95,6 +99,18 @@ export function WalletsPage(props: {
           )}
         </div>
       </Panel>
+      {opening.isSuccess && (
+        <Panel size="sm" className="min-w-0" aria-labelledby="copy-contacts">
+          <h2 id="copy-contacts" className="type-heading-xs text-strong">
+            Contacts of the new bunker
+          </h2>
+          <p className="type-body-sm text-subtle">
+            Each bunker has its own contacts. Copy them from another bunker, so what you sign shows
+            the same names.
+          </p>
+          <CopyContacts wallet={props.wallet} commands={props.commands} />
+        </Panel>
+      )}
     </Page>
   );
 }

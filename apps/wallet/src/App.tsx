@@ -370,6 +370,7 @@ function RoutePage(props: {
     case "wallets":
       return (
         <WalletsPage
+          wallet={state.wallet}
           commands={walletCommands.commands}
           onSwitch={(wallet: VectorWallet) => props.onSession(actingAs(props.session, wallet))}
           onOpened={props.onSession}
