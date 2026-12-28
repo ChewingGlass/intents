@@ -113,7 +113,7 @@ impl Implementation<'_> {
     fn validate_recipe(&self) -> Result<(), SpecError> {
         let parts = self.recipe()?.parts();
         let shielded_unused = self.fixed().shielded == ImplementationDoc::default().shielded;
-        let declares = !(self.funder_slots()?.is_empty() && self.account_kinds()?.is_empty());
+        let declares = !self.account_kinds()?.is_empty();
         let binds = !(self.output_bindings()?.is_empty() && self.implementation_post_conditions()?.is_empty());
 
         let fits = parts.instructions.fits(self.instructions()?.len())

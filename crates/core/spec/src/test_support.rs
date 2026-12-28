@@ -135,7 +135,6 @@ impl Fixture {
             compute_nodes: &[],
             computed_outputs: &[],
             read_bindings: &self.own_inputs.read_bindings,
-            funder_slots: &[],
             account_kinds: &[],
             authorities: &[],
             stated_signers: crate::StatedSignersV1::default(),

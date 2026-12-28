@@ -109,7 +109,7 @@ pub struct RecipeParts {
     /// One call of a builder, which can name bumps and a stated payer.
     pub builder_call: bool,
     /// Instructions whose accounts outputs bind and postconditions bound. Only such a recipe declares
-    /// funder slots and account kinds, and binds the reads of its inputs.
+    /// account kinds, and binds the reads of its inputs.
     pub builds_instructions: bool,
     pub own_inputs: bool,
     /// The compute nodes and the computed outputs of a read.

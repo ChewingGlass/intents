@@ -34,8 +34,8 @@ pub use applies::{Applies, AppliesKind, AppliesV1, Discriminator};
 pub use compute::{BinaryNode, BinaryOp};
 pub use compute::{ComputeNode, ComputeNodeV1};
 pub use declarations::{
-    key_fits_after_tag, kind_name_fits, AccountKindV1, AccountPosition, AuthorityV1, FunderSlotV1, KEY_BYTES,
-    MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
+    key_fits_after_tag, kind_name_fits, AccountKindV1, AuthorityV1, KEY_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES,
+    MAX_TAG_BYTES,
 };
 pub use document_ref::DocumentRefV1;
 pub use entries::{
@@ -53,8 +53,8 @@ pub use stated_signers::{StatedSigners, StatedSignersV1};
 pub use view::Implementation;
 
 use crate::limits::{
-    ACCOUNTS, ACCOUNT_KINDS, ADDRESSES, APPLIES, AUTHORITIES, COMPUTE_NODES, FUNDER_SLOTS, IMPLEMENTATION_INPUTS,
-    INSTRUCTIONS, INSTRUCTION_ACCOUNTS, LITERALS, NAMES, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, SEEDS, SEGMENTS,
+    ACCOUNTS, ACCOUNT_KINDS, ADDRESSES, APPLIES, AUTHORITIES, COMPUTE_NODES, IMPLEMENTATION_INPUTS, INSTRUCTIONS,
+    INSTRUCTION_ACCOUNTS, LITERALS, NAMES, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, SEEDS, SEGMENTS,
     TEMPLATE_BYTES,
 };
 use crate::wire::{Accounts, Checked, ComputeNodes, DocumentHeaderV1, DocumentIdV1, Index, PodU64, Reserved};
@@ -146,11 +146,6 @@ pub struct ImplementationDoc {
     /// implementation, and nobody signs a binding (`DESIGN.md`, 4.21).
     #[table(max = READS, hint)]
     pub read_bindings: Table<ReadBindingV1>,
-    /// The accounts of instructions of other programs where a payer may stand to fund a new account. A
-    /// System or associated token account create needs no slot. The registry and the planner check where
-    /// a payer stands against them (`DESIGN.md`, 4.5, "Funder slots").
-    #[table(max = FUNDER_SLOTS)]
-    pub funder_slots: Table<FunderSlotV1>,
     /// The accounts of other programs whose authority fields rule 3 of `verify` keeps, as it keeps a
     /// mint's. The registry and the planner read them (`DESIGN.md`, 4.5, "Account kinds").
     #[table(max = ACCOUNT_KINDS)]

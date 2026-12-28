@@ -28,7 +28,6 @@ pub const READS: usize = 8;
 pub const READ_INPUTS: usize = 32;
 pub const COMPUTE_NODES: usize = 64;
 pub const KEYWORDS: usize = 8;
-pub const FUNDER_SLOTS: usize = 8;
 pub const ACCOUNT_KINDS: usize = 4;
 pub const AUTHORITIES: usize = 8;
 /// An intent holds the interface's inputs and then these, so the two together stay within 64.
@@ -121,7 +120,6 @@ mod tests {
             READ_INPUTS,
             COMPUTE_NODES,
             KEYWORDS,
-            FUNDER_SLOTS,
             ACCOUNT_KINDS,
             AUTHORITIES,
             IMPLEMENTATION_INPUTS,
@@ -130,7 +128,7 @@ mod tests {
 
         assert_eq!(
             limits,
-            [10_000, 4_096, 256, 32, 32, 16, 32, 4, 32, 32, 32, 12, 128, 48, 32, 8, 8, 32, 64, 8, 8, 4, 8, 8, 40]
+            [10_000, 4_096, 256, 32, 32, 16, 32, 4, 32, 32, 32, 12, 128, 48, 32, 8, 8, 32, 64, 8, 4, 8, 8, 40]
         );
     }
 

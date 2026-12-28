@@ -179,8 +179,7 @@ impl InputRef {
 pub enum Place {
     /// The bound of an interface input's source.
     InputBound,
-    /// A funder slot's program, an account kind's owner, or the program of the stated signers or
-    /// of the stored message.
+    /// An account kind's owner, or the program of the stated signers or of the stored message.
     Program,
     /// The owner or the mint of a landed balance, which is known after the intent lands.
     Balance,
