@@ -312,7 +312,7 @@ describe("the multisig page", () => {
       index: "3",
       transaction: VAULT,
       status: "approved",
-      description: "a stored transaction that the builder cannot read",
+      description: "a stored transaction that the wallet cannot read",
       reading: {
         kind: "stale" as const,
         reason: "a Squads account has data that the builder cannot read",
@@ -357,9 +357,9 @@ describe("the multisig page", () => {
       </QueryClientProvider>
     );
 
-    expect(markup).toContain("#3 <span>A stored transaction that the builder cannot read</span>");
+    expect(markup).toContain("#3 <span>A stored transaction that the wallet cannot read</span>");
     expect(markup).toContain(
-      "It cannot execute. The builder cannot read its transaction: a Squads account has data that the builder cannot read."
+      "It cannot execute, because the wallet cannot read its transaction: a Squads account has data that the builder cannot read."
     );
     expect(markup).toContain("Cannot execute");
     expect(markup).not.toContain("Ready to execute");

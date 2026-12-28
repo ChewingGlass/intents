@@ -33,7 +33,7 @@ export function UnnamedReason({ reading }: { reading: ProposalReading }): ReactE
     case "stale":
       return (
         <p className="type-body-xs text-danger">
-          It cannot execute. The builder cannot read its transaction: {reading.reason}.
+          It cannot execute, because the wallet cannot read its transaction: {reading.reason}.
         </p>
       );
     case "unchecked":
@@ -92,8 +92,7 @@ export function ProposalEffect(props: {
       <span className="type-body-xs-strong text-subtle">Proposal #{index}</span>
       {proposal === null || multisig === null ? (
         <p className="type-body-xs text-danger">
-          The wallet does not list it as an open proposal, so it knows only what the signed text
-          says.
+          The wallet does not list it as an open proposal, so it knows only what the message says.
         </p>
       ) : (
         <>

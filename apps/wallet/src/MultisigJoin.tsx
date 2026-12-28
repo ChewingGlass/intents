@@ -72,7 +72,9 @@ function CreatePrompt({ commands }: { commands: RowCommands }) {
       <Button variant="secondary" onClick={() => commands.onStart(commandAt(create))}>
         Create a multisig
       </Button>
-      <p className="type-body-sm text-subtle">Once it lands, this page asks for its name.</p>
+      <p className="type-body-sm text-subtle">
+        After it is created, this page asks you to name it.
+      </p>
     </div>
   );
 }
@@ -136,7 +138,7 @@ function AddForm(props: Props) {
       )}
       {lookup?.kind === "notMultisig" && (
         <p className="type-body-xs text-danger">
-          That address holds no multisig that the registry reads.
+          That address is not a Squads multisig that this wallet can read.
         </p>
       )}
       {lookup?.kind === "notAddress" && (
@@ -196,10 +198,7 @@ function FoundMultisig(props: Props & { multisig: MultisigReading }) {
             adding.reset();
           }}
         />
-        <Field.Description>
-          The name is a label in your book, so the texts you sign print it. Anyone can read it
-          onchain.
-        </Field.Description>
+        <Field.Description>Anyone can see this name.</Field.Description>
       </Field.Root>
       {adding.isError && <TransactionFailure error={adding.error} />}
       <Button
@@ -207,7 +206,7 @@ function FoundMultisig(props: Props & { multisig: MultisigReading }) {
         disabled={added || name.trim() === "" || adding.isPending}
         onClick={() => adding.mutate()}
       >
-        {added ? "Already added" : adding.isPending ? "Signing the label…" : "Add multisig"}
+        {added ? "Already added" : adding.isPending ? "Signing…" : "Add multisig"}
       </Button>
     </Panel>
   );

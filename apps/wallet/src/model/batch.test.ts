@@ -64,7 +64,7 @@ describe("the actions of a batch", () => {
 describe("the words of a batch", () => {
   it("says what a part records and what remains", () => {
     expect(approvalLead({ first: 1, last: 3, size: 8, castsVote: false })).toBe(
-      "You sign this text. It records your review of transactions 1 to 3 of 8 and casts no vote. 5 more to review after it."
+      "This records your review of transactions 1 to 3 of 8 and casts no vote. 5 more to review after it."
     );
   });
 

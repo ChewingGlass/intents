@@ -138,21 +138,21 @@ export async function planBatchAction(
     case "reject":
       return {
         planned: await planSquads("reject", batch, session),
-        lead: "You sign this text. It casts your rejection of the whole batch.",
+        lead: "This casts your rejection of the whole batch.",
         landed: `Rejected batch #${batch.index}`,
         continuesAfter: null,
       };
     case "cancel":
       return {
         planned: await planSquads("cancel", batch, session),
-        lead: "You sign this text. It casts your vote to cancel the whole batch.",
+        lead: "This casts your vote to cancel the whole batch.",
         landed: `Voted to cancel batch #${batch.index}`,
         continuesAfter: null,
       };
     case "closeReview":
       return {
         planned: await planSquads("closeReview", batch, session),
-        lead: "You sign this text. It deletes your recorded review, so your next approval starts at transaction 1.",
+        lead: "This deletes your recorded review, so your next approval starts at transaction 1.",
         landed: `Closed the review of batch #${batch.index}`,
         continuesAfter: null,
       };
@@ -166,5 +166,8 @@ export async function landBatchAction(session: Session, planned: Planned): Promi
   const signature = await signPlanned(planned, session);
   const ran = await run(planned, session, signature, []);
 
-  return ran.signatures.at(-1) ?? fail({ kind: "wallet", reason: "The relay landed no vote." });
+  return (
+    ran.signatures.at(-1) ??
+    fail({ kind: "wallet", reason: "The vote did not go through. Try again." })
+  );
 }

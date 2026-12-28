@@ -37,16 +37,16 @@ const solText = (lamports: bigint) => `${unitsText(lamports, SOL.decimals)} SOL`
 export function executeRefusal(shortfall: VaultShortfall): string {
   return (
     `The multisig vault holds ${solText(shortfall.held)}. The execution needs at least ` +
-    `${solText(shortfall.needed)} in the vault. The check takes the rent of its guard account ` +
-    "from the vault and returns it after the proposal runs. Send SOL to the vault, then execute."
+    `${solText(shortfall.needed)} in the vault. Part of it is a deposit that returns to the vault ` +
+    "after the proposal runs. Send SOL to the vault, then execute."
   );
 }
 
 export function proposeWarning(shortfall: VaultShortfall): string {
   return (
     `The multisig vault holds ${solText(shortfall.held)}. To execute this proposal, the vault ` +
-    `must hold at least ${solText(shortfall.needed)}: the SOL that it sends, and the rent of the ` +
-    "check's guard account, which returns to the vault. Send SOL to the vault before the execution."
+    `needs at least ${solText(shortfall.needed)}: the SOL that it sends, and a deposit that ` +
+    "returns to the vault after. Send SOL to the vault before you execute it."
   );
 }
 

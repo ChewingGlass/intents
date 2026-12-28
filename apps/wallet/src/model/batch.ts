@@ -84,7 +84,7 @@ export function batchProgressWords(status: string, batch: BatchProgress): string
     return nextExecution === null
       ? "Every transaction ran."
       : `Transaction ${nextExecution} of ${size} runs next.`;
-  if (reviewed === null) return "Your review progress did not read.";
+  if (reviewed === null) return "Your review progress could not be loaded.";
 
   return reviewed === 0
     ? "You have no review in progress."
@@ -106,17 +106,17 @@ export function approvalLead(part: ApprovalPart): string {
   const { first, last, size, castsVote } = part;
   const stated = rangeWords(first, last);
   if (!castsVote)
-    return `You sign this text. It records your review of ${stated} of ${size} and casts no vote. ${size - last} more to review after it.`;
+    return `This records your review of ${stated} of ${size} and casts no vote. ${size - last} more to review after it.`;
 
   if (first === 1)
-    return `You sign this text. It states ${stated} of ${size} and casts your approval of the whole batch.`;
+    return `This covers ${stated} of ${size} and casts your approval of the whole batch.`;
 
-  return `You sign this text. It states ${stated} of ${size} and casts your approval of the whole batch. Your recorded review covers ${rangeWords(1, first - 1)}. A program that you signed for before can write a false record, so check every transaction in the list below before you sign.`;
+  return `This covers ${stated} of ${size} and casts your approval of the whole batch. Your recorded review covers ${rangeWords(1, first - 1)}. A program that you signed for before can write a false record, so check every transaction in the list below before you sign.`;
 }
 
 export function executionLead(number: number, size: number): string {
   const after = size - number;
   const rest = after === 0 ? "It is the last one." : `${after} more to execute after it.`;
 
-  return `You sign this text. It executes transaction ${number} of ${size}. ${rest}`;
+  return `This executes transaction ${number} of ${size}. ${rest}`;
 }

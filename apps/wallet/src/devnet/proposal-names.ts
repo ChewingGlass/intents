@@ -47,7 +47,7 @@ function builderRefusal(error: unknown): BuilderRefusal | null {
 }
 
 export const unreadNaming = (reason: string): ProposalNaming => ({
-  description: "a stored transaction that did not read",
+  description: "a stored transaction that could not be loaded",
   reading: { kind: "unread", reason },
 });
 
@@ -58,7 +58,7 @@ function failedNaming(error: unknown): ProposalNaming {
   return refusal.code === UNCHECKED
     ? OUTSIDE_REGISTRY
     : {
-        description: "a stored transaction that the builder cannot read",
+        description: "a stored transaction that the wallet cannot read",
         reading: { kind: "stale", reason: refusal.message },
       };
 }

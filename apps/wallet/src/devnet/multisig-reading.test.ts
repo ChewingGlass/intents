@@ -126,7 +126,7 @@ describe("readMultisig", () => {
       expect.objectContaining({
         index: "3",
         transaction: TRANSACTION_3,
-        description: "a stored transaction that the builder cannot read",
+        description: "a stored transaction that the wallet cannot read",
         reading: { kind: "stale", reason: BAD_ACCOUNT.message },
       }),
     ]);

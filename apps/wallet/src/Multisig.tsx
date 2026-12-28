@@ -72,7 +72,7 @@ export function MultisigPage(props: Props) {
             vault={multisig.vault}
             activity={[]}
             wallet={{ ...props.wallet, holdings: [...multisig.holdings, ...props.wallet.holdings] }}
-            emptyText="The vault has no landed transactions yet."
+            emptyText="No transactions yet."
           />
         </div>
       </div>
@@ -112,8 +112,8 @@ function MultisigDescription(props: Props) {
         <RowActions row={vaultRow} commands={props.commands} hintLabel={vaultName === undefined} />
       </span>
       <span className="flex flex-wrap items-center gap-xs">
-        Multisig account <Address value={multisig.address} /> cannot receive funds. Another member
-        adds this address to its own wallet.
+        Multisig account <Address value={multisig.address} /> cannot receive funds. Members use this
+        address to add the multisig to their wallets.
       </span>
       <span>
         Each action becomes a proposal. It can run once {votersNeeded(multisig)} approve it
@@ -200,8 +200,8 @@ function Proposals(props: ProposalProps) {
       )}
       {props.multisig.firstListedIndex !== "1" && (
         <p className="type-body-sm text-subtle">
-          Proposals before #{props.multisig.firstListedIndex} are not listed. One of them can be
-          open.
+          Proposals before #{props.multisig.firstListedIndex} are not listed. One of them can still
+          be open.
         </p>
       )}
     </section>
