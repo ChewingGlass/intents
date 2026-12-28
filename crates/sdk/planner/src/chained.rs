@@ -1,4 +1,4 @@
-//! What the planner and the readers of a landed transaction share about an input that reads a landed
+//! What the planner and the readers of a landed transaction share about an input that reads a measured
 //! output of an earlier intent.
 
 use std::sync::OnceLock;

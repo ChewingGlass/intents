@@ -1,11 +1,11 @@
-//! A landed transaction's token balances, and the landed outputs of each intent that a plan holds
+//! A landed transaction's token balances, and the measured outputs of each intent that a plan holds
 //! (`DESIGN.md`, 4.1).
 
 use intents_spec::{Address, Interface, ValueRef};
 
 use serde_json::{json, Map, Value};
 
-use intents_engine::{Absence, Landed, Landing, Payers, Recipe, TokenBalance};
+use intents_engine::{Absence, Landing, MeasuredValue, Payers, Recipe, TokenBalance};
 
 use crate::json::{base58, from_base58};
 use crate::PlanError;
@@ -29,16 +29,16 @@ pub struct LandedIntent<'a> {
     pub shared: bool,
 }
 
-/// A landed output by name, and its value or why it has none.
+/// A measured output by name, and its value or why it has none.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LandedOutput {
+pub struct MeasuredOutput {
     pub name: String,
-    pub value: Landed,
+    pub value: MeasuredValue,
 }
 
-/// The mint of a landed output's `amount` display, which the caller reads the decimals of.
+/// The mint of a measured output's `amount` display, which the caller reads the decimals of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LandedMint {
+pub struct MeasuredMint {
     pub output: u8,
     pub mint: Address,
 }
@@ -61,38 +61,41 @@ impl LandedTransaction {
     }
 }
 
-/// Each landed output of the intent's interface, in order.
-pub fn landed_outputs(intent: &LandedIntent<'_>, landed: &LandedTransaction) -> Result<Vec<LandedOutput>, PlanError> {
+/// Each measured output of the intent's interface, in order.
+pub fn measured_outputs(
+    intent: &LandedIntent<'_>,
+    landed: &LandedTransaction,
+) -> Result<Vec<MeasuredOutput>, PlanError> {
     let recipe = recipe(intent)?;
     let landing = Landing { balances: &landed.balances, shared: intent.shared };
     let interface = recipe.interface();
 
     interface
-        .landed_outputs()?
+        .measured_outputs()?
         .iter()
         .zip((0u8..).map(intents_spec::Index::new))
         .map(|(output, index)| {
             let name = String::from_utf8_lossy(interface.text(output.name)?).into_owned();
 
-            Ok(LandedOutput { name, value: recipe.landed_output(intent.outputs, &landing, index)? })
+            Ok(MeasuredOutput { name, value: recipe.measured_output(intent.outputs, &landing, index)? })
         })
         .collect()
 }
 
-/// The mint of each landed output that has an `amount` display.
-pub fn landed_mints(intent: &LandedIntent<'_>) -> Result<Vec<LandedMint>, PlanError> {
+/// The mint of each measured output that has an `amount` display.
+pub fn measured_mints(intent: &LandedIntent<'_>) -> Result<Vec<MeasuredMint>, PlanError> {
     let recipe = recipe(intent)?;
     let interface = recipe.interface();
     let outputs = crate::read_json::outputs_json(interface, intent.outputs)?;
 
     interface
-        .landed_outputs()?
+        .measured_outputs()?
         .iter()
         .zip(0u8..)
         .filter_map(|(output, index)| Some((output.amount_mint().ok()?, index)))
         .filter(|(mint, _)| !mint.is_none())
         .map(|(mint, index)| {
-            // A landed output's mint is an input or an output of the interface. No other source names
+            // A measured output's mint is an input or an output of the interface. No other source names
             // an address that the signer's documents bind.
             let address = match mint {
                 ValueRef::Input(input) => input_address(&recipe, input),
@@ -109,27 +112,27 @@ pub fn landed_mints(intent: &LandedIntent<'_>) -> Result<Vec<LandedMint>, PlanEr
                 | ValueRef::NestedCall(_) => None,
             };
 
-            Ok(LandedMint { output: index, mint: address.ok_or(PlanError::ReadOutput(index))? })
+            Ok(MeasuredMint { output: index, mint: address.ok_or(PlanError::ReadOutput(index))? })
         })
         .collect()
 }
 
 /// `{ "<name>": <value>, … }` for each value, and `{ "<name>": "<reason>" }` for each output with
 /// none. An output with an `amount` display reads as Solana RPC writes a token amount.
-pub fn landed_json(outputs: &[LandedOutput], amounts: &[(LandedMint, u8)]) -> Value {
+pub fn measured_json(outputs: &[MeasuredOutput], amounts: &[(MeasuredMint, u8)]) -> Value {
     let values: Map<String, Value> = outputs
         .iter()
         .zip(0u8..)
         .filter_map(|(output, index)| match &output.value {
-            Landed::Value(value) => Some((output.name.clone(), value_json(index, *value, amounts))),
-            Landed::Absent(_) => None,
+            MeasuredValue::Value(value) => Some((output.name.clone(), value_json(index, *value, amounts))),
+            MeasuredValue::Absent(_) => None,
         })
         .collect();
     let absent: Map<String, Value> = outputs
         .iter()
         .filter_map(|output| match output.value {
-            Landed::Absent(absence) => Some((output.name.clone(), Value::from(absence_text(absence)))),
-            Landed::Value(_) => None,
+            MeasuredValue::Absent(absence) => Some((output.name.clone(), Value::from(absence_text(absence)))),
+            MeasuredValue::Value(_) => None,
         })
         .collect();
 
@@ -145,7 +148,7 @@ pub fn absence_text(absence: Absence) -> &'static str {
     }
 }
 
-fn value_json(index: u8, value: u128, amounts: &[(LandedMint, u8)]) -> Value {
+fn value_json(index: u8, value: u128, amounts: &[(MeasuredMint, u8)]) -> Value {
     let text = value.to_string();
 
     match amounts.iter().find(|(mint, _)| mint.output == index) {
@@ -159,7 +162,7 @@ fn value_json(index: u8, value: u128, amounts: &[(LandedMint, u8)]) -> Value {
     }
 }
 
-/// A landed output reads no payer, so the recipe takes the zero address for both. `execute` checked
+/// A measured output reads no payer, so the recipe takes the zero address for both. `execute` checked
 /// the amounts, and the intent states zero for an input that it measured, so no bound runs again.
 fn recipe<'a>(intent: &LandedIntent<'a>) -> Result<Recipe<'a>, PlanError> {
     const NO_PAYER: Address = Address([0; 32]);

@@ -1,4 +1,4 @@
-//! The rules of an input that reads a landed output of an earlier step of `execute`.
+//! The rules of an input that reads a measured output of an earlier step of `execute`.
 
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
@@ -107,7 +107,7 @@ const EXECUTE_ACCOUNTS: usize = 3;
 const NATIVE: Address = Address::new_from_array([0; 32]);
 const REMOTE_EARN: &str = "chewing.glass/test-remote-earn";
 
-/// A step where `payer` pays `owner`. Landed outputs 0 and 1 measure the same holding, output 2 is a
+/// A step where `payer` pays `owner`. Measured outputs 0 and 1 measure the same holding, output 2 is a
 /// decrease, output 3 is an increase of another owner, and output 4 has no binding.
 pub const EARN: &str = r#"{
   "spec": "intents@1",
@@ -124,7 +124,7 @@ pub const EARN: &str = r#"{
   ],
   "outputs": [],
   "display": "{inputs.payer} pays {inputs.amount} {inputs.mint}, at least {inputs.minOut} to {inputs.owner}, the rest to {inputs.other}",
-  "landedOutputs": [
+  "measuredOutputs": [
     { "name": "received", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } },
     { "name": "gained", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } },
     { "name": "spent", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } },
@@ -146,7 +146,7 @@ pub const EARN_REMOTELY: &str = r#"{
   "implements": "chewing.glass/test.earn@^1",
   "message": "{inputs.payer} pays {inputs.amount} of {inputs.mint}, at least {inputs.minOut} to {inputs.owner}, the rest to {inputs.other}",
   "recipe": { "kind": "remote", "url": "https://example.invalid/earn", "returns": "instructions" },
-  "landed": {
+  "measured": {
     "received": { "delta": { "owner": "{inputs.owner}", "mint": "{inputs.mint}" } },
     "gained": { "delta": { "owner": "{inputs.owner}", "mint": "{inputs.mint}" } },
     "spent": { "delta": { "owner": "{inputs.payer}", "mint": "{inputs.mint}", "direction": "decrease" } },
@@ -219,7 +219,7 @@ pub mod input {
     pub const SPEND_NOTE: u8 = 5;
 }
 
-pub mod landed {
+pub mod measured {
     pub const RECEIVED: u8 = 0;
     pub const GAINED: u8 = 1;
     pub const SPENT: u8 = 2;
@@ -390,7 +390,7 @@ impl Wallets {
     }
 }
 
-/// Input `input` reads landed output `output` of step `step`.
+/// Input `input` reads measured output `output` of step `step`.
 pub const fn reads(input: u8, step: u8, output: u8) -> ChainedInputV1 {
     ChainedInputV1 { input: Index::new(input), step: Index::new(step), output: Index::new(output) }
 }
@@ -403,7 +403,7 @@ pub fn failed_applies(failed: &Failure) -> bool {
 pub const AMOUNT_OF_FIRST: ChainedInputV1 = ChainedInputV1 {
     input: Index::new(input::TRANSFER_AMOUNT),
     step: Index::new(0),
-    output: Index::new(landed::RECEIVED),
+    output: Index::new(measured::RECEIVED),
 };
 
 #[test]
@@ -524,7 +524,7 @@ fn a_step_that_adds_nothing_cannot_feed_a_chain() {
 #[test]
 fn an_output_that_is_no_increase_is_refused() {
     let mut wallets = Wallets::new().unwrap();
-    for output in [landed::SPENT, landed::UNBOUND] {
+    for output in [measured::SPENT, measured::UNBOUND] {
         let reference = reads(input::TRANSFER_AMOUNT, 0, output);
         wallets.assert_transfer_refused(&[reference], RegistryError::ChainSourceUnmeasured).unwrap();
     }
@@ -560,7 +560,7 @@ fn a_source_without_a_minimum_feeds_a_chain() {
 /// `received` and `gained` measure one holding, so one of them is all that the inputs can read.
 #[test]
 fn an_output_is_spent_once() {
-    for output in [landed::RECEIVED, landed::GAINED] {
+    for output in [measured::RECEIVED, measured::GAINED] {
         let mut wallets = Wallets::new().unwrap();
         let sink = wallets.transfer_sol(50).unwrap();
         let plan = wallets.plan(&[&wallets.earn(&NATIVE, 50).unwrap(), &sink, &sink], vec![vec![wallets.pays(70)]]);
@@ -574,7 +574,7 @@ fn an_output_is_spent_once() {
 #[test]
 fn a_chain_keeps_the_owner_and_the_mint() {
     let mut wallets = Wallets::new().unwrap();
-    let of_another_owner = reads(input::TRANSFER_AMOUNT, 0, landed::GIVEN_AWAY);
+    let of_another_owner = reads(input::TRANSFER_AMOUNT, 0, measured::GIVEN_AWAY);
     let sinks = [
         (wallets.transfer_sol(50), of_another_owner),
         (wallets.transfer("system.token.transfer", &wallets.payer, &NATIVE, 50), AMOUNT_OF_FIRST),
@@ -597,8 +597,8 @@ fn a_chained_input_limits_only_the_mint_of_its_source() {
         let intents = [&wallets.earn(&NATIVE, 50).unwrap(), &wallets.spend(second, 60).unwrap()];
         wallets.plan(&intents, vec![vec![wallets.pays(70)]]).unwrap()
     };
-    let amount = reads(input::SPEND_AMOUNT, 0, landed::RECEIVED);
-    let note = reads(input::SPEND_NOTE, 0, landed::RECEIVED);
+    let amount = reads(input::SPEND_AMOUNT, 0, measured::RECEIVED);
+    let note = reads(input::SPEND_NOTE, 0, measured::RECEIVED);
 
     let two_mints = with_chain(&plan(&wallets, &wallets.token), 1, &[amount]).unwrap();
     wallets.assert_refused(&two_mints, RegistryError::ChainSinkMismatch);
@@ -614,7 +614,7 @@ fn execute_refuses_a_chain_below_a_minimum_of_its_spender() {
         let mut wallets = Wallets::new().unwrap();
         let intents = [&wallets.earn(&NATIVE, 0).unwrap(), &wallets.spend(&NATIVE, 60).unwrap()];
         let plan = wallets.plan(&intents, vec![vec![wallets.pays(gain)]]).unwrap();
-        let chained = with_chain(&plan, 1, &[reads(input::SPEND_AMOUNT, 0, landed::RECEIVED)]).unwrap();
+        let chained = with_chain(&plan, 1, &[reads(input::SPEND_AMOUNT, 0, measured::RECEIVED)]).unwrap();
 
         match (wallets.send(&chained), refused) {
             (Ok(()), false) => {}
@@ -630,7 +630,7 @@ fn the_planner_refuses_a_chain_whose_estimate_is_below_a_minimum() {
     let wallets = Wallets::new().unwrap();
     let earn = wallets.earn(&NATIVE, 0).unwrap();
     let mut spend = wallets.spend(&NATIVE, 60).unwrap();
-    spend.chained = vec![reads(input::SPEND_AMOUNT, 0, landed::RECEIVED)];
+    spend.chained = vec![reads(input::SPEND_AMOUNT, 0, measured::RECEIVED)];
     spend.intent = with_zero(&spend.intent, &spend.chained).unwrap();
     let plan = |gain| {
         let answer = RemoteAnswer::instructions(vec![wallets.pays(gain)], Vec::new());
@@ -650,20 +650,20 @@ fn the_planner_refuses_a_chain_whose_estimate_is_below_a_minimum() {
 fn a_chain_reads_an_earlier_step_only() {
     let mut wallets = Wallets::new().unwrap();
     for step in [1, 2, 200] {
-        let reference = reads(input::TRANSFER_AMOUNT, step, landed::RECEIVED);
+        let reference = reads(input::TRANSFER_AMOUNT, step, measured::RECEIVED);
         wallets.assert_transfer_refused(&[reference], RegistryError::ChainSourceMissing).unwrap();
     }
 
     let intents = [&wallets.transfer_sol(50).unwrap(), &wallets.earn(&NATIVE, 50).unwrap()];
     let plan = wallets.plan(&intents, vec![vec![wallets.pays(70)]]).unwrap();
-    let later = with_chain(&plan, 0, &[reads(input::TRANSFER_AMOUNT, 1, landed::RECEIVED)]).unwrap();
+    let later = with_chain(&plan, 0, &[reads(input::TRANSFER_AMOUNT, 1, measured::RECEIVED)]).unwrap();
     wallets.assert_refused(&later, RegistryError::ChainSourceMissing);
 }
 
 #[test]
 fn the_references_of_a_step_are_in_order_and_name_an_amount() {
     let mut wallets = Wallets::new().unwrap();
-    let recipient = reads(input::TRANSFER_TO, 0, landed::RECEIVED);
+    let recipient = reads(input::TRANSFER_TO, 0, measured::RECEIVED);
 
     for references in [&[][..], &[AMOUNT_OF_FIRST, AMOUNT_OF_FIRST], &[AMOUNT_OF_FIRST, recipient], &[recipient]] {
         wallets.assert_transfer_refused(references, RegistryError::ChainInputInvalid).unwrap();
@@ -683,7 +683,7 @@ fn inputs_that_overlap_are_refused() {
     spend.intent[position..][..entries.len()].copy_from_slice(bytemuck::cast_slice(&overlapped));
     let plan = wallets.plan(&[&wallets.earn(&NATIVE, 50).unwrap(), &spend], vec![vec![wallets.pays(70)]]).unwrap();
 
-    let chained = with_chain(&plan, 1, &[reads(input::SPEND_AMOUNT, 0, landed::RECEIVED)]).unwrap();
+    let chained = with_chain(&plan, 1, &[reads(input::SPEND_AMOUNT, 0, measured::RECEIVED)]).unwrap();
     wallets.assert_refused(&chained, RegistryError::ChainInputInvalid);
 }
 

@@ -30,7 +30,7 @@ pub use compat::{check_minor_successor, CompatError};
 #[cfg(not(target_os = "solana"))]
 pub use entries::InputMode;
 pub use entries::{
-    Display, InputFlags, InputKindV1, InputOrOutput, InputV1, InterfaceFlags, LandedOutputV1, OutputFlags, OutputV1,
+    Display, InputFlags, InputKindV1, InputOrOutput, InputV1, InterfaceFlags, MeasuredOutputV1, OutputFlags, OutputV1,
     Rank,
 };
 #[cfg(not(target_os = "solana"))]
@@ -87,10 +87,10 @@ pub struct InterfaceDoc {
     /// entries of these kinds (`DESIGN.md`, 4.21).
     #[table(max = INPUTS, hint)]
     pub input_kinds: Table<InputKindV1>,
-    /// The values that an intent reports after its transaction lands. The `landed` table of an
-    /// implementation says where each one gets its value.
+    /// The values that the registry or a client measures after the transaction of an intent lands.
+    /// The `implementation_measured_outputs` table of an implementation says how to measure each one.
     #[table(max = OUTPUTS)]
-    pub landed_outputs: Table<LandedOutputV1>,
+    pub measured_outputs: Table<MeasuredOutputV1>,
     /// The read interfaces that a client runs before it plans, to fill inputs (`DESIGN.md`, 4.21).
     #[table(max = READS, hint)]
     pub reads: Table<InterfaceReadV1>,

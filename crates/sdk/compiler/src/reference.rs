@@ -16,12 +16,12 @@ pub enum Scope {
     Payers,
     Accounts,
     Builder,
-    /// A landed output of the interface, which no document text can name.
-    Landed,
+    /// A measured output of the interface, which no document text can name.
+    Measured,
 }
 
 impl Scope {
-    const ALL: [Self; 6] = [Self::Inputs, Self::Outputs, Self::Payers, Self::Accounts, Self::Builder, Self::Landed];
+    const ALL: [Self; 6] = [Self::Inputs, Self::Outputs, Self::Payers, Self::Accounts, Self::Builder, Self::Measured];
 
     fn parse(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|scope| scope.as_str() == name)
@@ -34,7 +34,7 @@ impl Scope {
             Self::Payers => "payers",
             Self::Accounts => "accounts",
             Self::Builder => "builder",
-            Self::Landed => "landed",
+            Self::Measured => "measured",
         }
     }
 }
@@ -114,7 +114,7 @@ fn parse_reference(inner: &str) -> Result<Reference<'_>, String> {
     })?;
     let scope = Scope::parse(scope).ok_or_else(|| {
         format!(
-            "`{scope}` is not a scope. The scopes are `inputs`, `outputs`, `payers`, `accounts`, `builder`, and `landed`."
+            "`{scope}` is not a scope. The scopes are `inputs`, `outputs`, `payers`, `accounts`, `builder`, and `measured`."
         )
     })?;
 
@@ -215,6 +215,6 @@ mod tests {
         assert!(parse_template("amount}").unwrap_err().contains("closes nothing"));
         assert!(parse_template("{input.amount}").unwrap_err().contains("not a scope"));
         assert!(parse_template("{amount}").unwrap_err().contains("not a reference"));
-        assert!(parse_template("{landed.amount.shares}").unwrap_err().contains("not a name"));
+        assert!(parse_template("{measured.amount.shares}").unwrap_err().contains("not a name"));
     }
 }

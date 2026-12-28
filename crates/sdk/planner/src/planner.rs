@@ -6,7 +6,7 @@
 use std::num::NonZeroU64;
 
 use intents_engine::{Chain, Payers, RENT_SYSVAR};
-use intents_spec::wire::LandedOutputs;
+use intents_spec::wire::MeasuredOutputs;
 use intents_spec::{Address, Index};
 
 use crate::accounts::Overlay;
@@ -17,7 +17,7 @@ use crate::plan::{plan_message, MessageHeader, PlannedIntent};
 use crate::programs::{clock_unix_seconds, CLOCK_SYSVAR};
 use crate::projection::{Projected, Projection};
 use crate::segment::{
-    Delivered, Earlier, LandedEstimate, Segment, SegmentForm, SegmentPlace, SegmentPlanner, SegmentStep,
+    Delivered, Earlier, MeasuredEstimate, Segment, SegmentForm, SegmentPlace, SegmentPlanner, SegmentStep,
 };
 use crate::unmet::explained;
 use crate::version_age::{governing_minimum, ScopeRead, VersionAge};
@@ -57,8 +57,8 @@ pub struct PlanRequest<'a> {
 use crate::{FrozenTransaction, RemoteAnswer, RemoteCall, ShieldedCall, SimulationResult, Transaction};
 
 impl PlanRequest<'_> {
-    /// The landed outputs of the intent at `position` that a later intent reads.
-    fn read_outputs(&self, position: usize) -> Vec<Index<LandedOutputs>> {
+    /// The measured outputs of the intent at `position` that a later intent reads.
+    fn read_outputs(&self, position: usize) -> Vec<Index<MeasuredOutputs>> {
         let references = self.intents.iter().flat_map(|intent| intent.chained);
 
         references
@@ -109,7 +109,7 @@ pub struct Planner<'a> {
     signatures: Vec<RequiredSignature>,
     after: AccountMap,
     /// For each planned segment, the outputs that a later segment reads.
-    landed: Vec<Vec<LandedEstimate>>,
+    measured: Vec<Vec<MeasuredEstimate>>,
     last: Option<Measured>,
     frozen: Option<FrozenTransaction>,
     projection: Option<Projection>,
@@ -191,7 +191,7 @@ impl<'a> Planner<'a> {
             direct: None,
             signatures: Vec::new(),
             after: AccountMap::default(),
-            landed: Vec::new(),
+            measured: Vec::new(),
             last: None,
             frozen: None,
             projection: None,
@@ -272,7 +272,7 @@ impl<'a> Planner<'a> {
                 terms: &self.terms,
                 fee,
                 chain: &overlay,
-                landed: &self.landed,
+                measured: &self.measured,
                 state: &self.projected,
             };
             let segment = self.segments.get_mut(self.intents.len()).ok_or(PlanError::OutOfOrder)?;
@@ -359,7 +359,7 @@ impl<'a> Planner<'a> {
         self.signatures.extend(new_signatures);
 
         self.after.update_observed(segment.observed);
-        self.landed.push(segment.landed);
+        self.measured.push(segment.measured);
         self.last = Some(Measured {
             fee: segment.fee,
             units_consumed: segment.units_consumed,

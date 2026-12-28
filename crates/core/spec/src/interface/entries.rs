@@ -82,12 +82,12 @@ pub enum Rank {
     Lower,
 }
 
-/// A value that the intent reports after its transaction lands, such as the shares that a deposit
-/// minted. No signer sees it, so no postcondition or plan message names it. A later step of `execute`
-/// can read it.
+/// A value that the registry or a client measures after the transaction of an intent lands, such as
+/// the shares that a deposit minted. No signer sees it, so no postcondition or plan message names
+/// it. A later step of `execute` can read it.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
-pub struct LandedOutputV1 {
+pub struct MeasuredOutputV1 {
     pub name: Text,
     pub value_type: Checked<ValueType, 2>,
     pub display: Checked<Display, 3>,
@@ -232,7 +232,7 @@ pub enum InputOrOutput {
 
 const _: () = assert!(core::mem::size_of::<InputOrOutput>() == 2);
 
-impl LandedOutputV1 {
+impl MeasuredOutputV1 {
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
         self.value_type.get()
     }
@@ -252,7 +252,7 @@ mod tests {
     fn layouts_are_pinned() {
         assert_eq!(size_of::<InputV1>(), 10);
         assert_eq!(size_of::<OutputV1>(), 10);
-        assert_eq!(size_of::<LandedOutputV1>(), 9);
+        assert_eq!(size_of::<MeasuredOutputV1>(), 9);
         assert_eq!(size_of::<InputKindV1>(), 6);
     }
 

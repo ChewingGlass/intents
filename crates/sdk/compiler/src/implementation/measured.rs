@@ -1,7 +1,7 @@
-//! An implementation's landed bindings (`DESIGN.md`, 4.1). `landed` gives each landed output of the
+//! An implementation's measurements (`DESIGN.md`, 4.1). `measured` gives each measured output of the
 //! interface from the change of a token balance in the intent's own transaction.
 
-use intents_spec::{BaseType, Index, LandedSource, LandedV1, ValueRef, ValueType};
+use intents_spec::{BaseType, Index, Measurement, MeasurementV1, ValueRef, ValueType};
 
 use super::accounts::Table;
 use super::Build;
@@ -13,44 +13,44 @@ use crate::reference::{parse_value, ValueText};
 use crate::scope::Field;
 
 impl Build<'_, '_> {
-    /// `{ "<landed output>": <binding> }`, read after the recipe, so that a balance can name an
+    /// `{ "<measured output>": <measurement> }`, read after the recipe, so that a balance can name an
     /// output.
-    pub(super) fn read_landed(&mut self, node: &Node<'_>) {
+    pub(super) fn read_measured(&mut self, node: &Node<'_>) {
         let Some(entries) = node.entries(self.sink) else { return };
 
-        for (name, binding) in entries {
-            if let Some(binding) = self.read_landed_binding(name, &binding) {
-                self.landed.push(binding);
+        for (name, measurement) in entries {
+            if let Some(measurement) = self.read_measurement(name, &measurement) {
+                self.measurements.push(measurement);
             }
         }
     }
 
-    /// The binding of the landed output `name`.
-    pub(super) fn read_landed_binding(&mut self, name: &str, node: &Node<'_>) -> Option<LandedV1> {
-        let output = self.schema.landed.iter().position(|field| field.name == name);
+    /// The measurement of the measured output `name`.
+    pub(super) fn read_measurement(&mut self, name: &str, node: &Node<'_>) -> Option<MeasurementV1> {
+        let output = self.schema.measured_outputs.iter().position(|field| field.name == name);
 
         let Some((output, field)) =
-            output.and_then(|index| Some((u8::try_from(index).ok()?, self.schema.landed.get(index)?)))
+            output.and_then(|index| Some((u8::try_from(index).ok()?, self.schema.measured_outputs.get(index)?)))
         else {
-            let known: Vec<&str> = self.schema.landed.iter().map(|field| field.name.as_str()).collect();
+            let known: Vec<&str> = self.schema.measured_outputs.iter().map(|field| field.name.as_str()).collect();
             self.sink.push(
                 Diagnostic::new(
                     Code::UnknownReference,
                     &node.pointer,
-                    format!("the interface has no landed output `{name}`"),
+                    format!("the interface has no measured output `{name}`"),
                 )
                 .help(match known.is_empty() {
-                    true => "the interface states no `landedOutputs`".to_owned(),
-                    false => format!("its landed outputs are {}", list(&known)),
+                    true => "the interface states no `measuredOutputs`".to_owned(),
+                    false => format!("its measured outputs are {}", list(&known)),
                 }),
             );
             return None;
         };
 
-        self.read_binding(node, field.clone()).map(|source| LandedV1::new(Index::new(output), source))
+        self.read_measurement_source(node, field.clone()).map(|source| MeasurementV1::new(Index::new(output), source))
     }
 
-    fn read_binding(&mut self, node: &Node<'_>, output: Field) -> Option<LandedSource> {
+    fn read_measurement_source(&mut self, node: &Node<'_>, output: Field) -> Option<Measurement> {
         let mut object = node.object(self.sink)?;
         let source = object.required("delta", self.sink).and_then(|delta| self.read_delta(&delta, &output));
         object.finish(self.sink);
@@ -60,7 +60,7 @@ impl Build<'_, '_> {
 
     /// `{ "owner": …, "mint": …, "direction"?: "increase" | "decrease" }`: how much the owner's
     /// balance of the mint grew or shrank in the transaction.
-    fn read_delta(&mut self, node: &Node<'_>, output: &Field) -> Option<LandedSource> {
+    fn read_delta(&mut self, node: &Node<'_>, output: &Field) -> Option<Measurement> {
         let mut object = node.object(self.sink)?;
         let owner = object.required("owner", self.sink).and_then(|owner| self.read_balance_value(&owner, false));
         let mint = object.required("mint", self.sink).and_then(|mint| self.read_balance_value(&mint, true));
@@ -82,8 +82,8 @@ impl Build<'_, '_> {
         let (owner, mint) = (owner?, mint?);
 
         Some(match decrease.unwrap_or(false) {
-            true => LandedSource::decrease(owner, mint),
-            false => LandedSource::increase(owner, mint),
+            true => Measurement::decrease(owner, mint),
+            false => Measurement::increase(owner, mint),
         })
     }
 
@@ -140,7 +140,7 @@ impl Build<'_, '_> {
                 Code::InvalidValue,
                 pointer,
                 format!(
-                    "the landed output `{}` is not an unsigned integer, so it cannot hold a balance change",
+                    "the measured output `{}` is not an unsigned integer, so it cannot hold a balance change",
                     output.name
                 ),
             ));
@@ -153,7 +153,7 @@ impl Build<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use intents_spec::{Implementation, Index, LandedSource, ValueRef};
+    use intents_spec::{Implementation, Index, Measurement, ValueRef};
 
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers};
@@ -175,36 +175,39 @@ mod tests {
     }
 
     #[test]
-    fn binds_each_landed_output_to_a_balance_change() {
+    fn binds_each_measured_output_to_a_balance_change() {
         let mut catalog = deposits();
         let bytes = catalog.compile_implementation(KAMINO_DEPOSIT).unwrap().bytes.clone();
         let implementation = Implementation::parse(&bytes).unwrap();
-        let sources =
-            implementation.landed().unwrap().iter().map(|binding| (binding.output, binding.source().unwrap()));
+        let sources = implementation
+            .implementation_measured_outputs()
+            .unwrap()
+            .iter()
+            .map(|measurement| (measurement.output, measurement.source().unwrap()));
         let owner = ValueRef::Input(Index::new(0));
 
         assert_eq!(
             sources.collect::<Vec<_>>(),
             [
-                (Index::new(0), LandedSource::increase(owner, ValueRef::Output(Index::new(0)))),
-                (Index::new(1), LandedSource::decrease(owner, ValueRef::Input(Index::new(2)))),
+                (Index::new(0), Measurement::increase(owner, ValueRef::Output(Index::new(0)))),
+                (Index::new(1), Measurement::decrease(owner, ValueRef::Input(Index::new(2)))),
             ]
         );
     }
 
-    /// A landed output is known only after the transaction lands, so a postcondition cannot bound it
+    /// A measured output is known only after the transaction lands, so a postcondition cannot bound it
     /// and a plan's message cannot show it.
     #[test]
-    fn refuses_a_landed_output_where_the_plan_needs_it() {
+    fn refuses_a_measured_output_where_the_plan_needs_it() {
         let mut catalog = deposits();
         let in_post_condition = edit(
             KAMINO_DEPOSIT,
             r#""postConditions": ["#,
             r#""postConditions": [
-    { "inflow": { "to": "{inputs.owner}", "mint": "{outputs.shareMint}", "min": "{landed.sharesMinted}" } },"#,
+    { "inflow": { "to": "{inputs.owner}", "mint": "{outputs.shareMint}", "min": "{measured.sharesMinted}" } },"#,
         );
-        let as_output = edit(&in_post_condition, "{landed.sharesMinted}", "{outputs.sharesMinted}");
-        let in_message = edit(KAMINO_DEPOSIT, "for at least {inputs.minShares}", "for {landed.sharesMinted}");
+        let as_output = edit(&in_post_condition, "{measured.sharesMinted}", "{outputs.sharesMinted}");
+        let in_message = edit(KAMINO_DEPOSIT, "for at least {inputs.minShares}", "for {measured.sharesMinted}");
 
         assert_eq!(codes(&mut catalog, &in_post_condition), [Code::ReferenceNotAllowed]);
         assert_eq!(codes(&mut catalog, &as_output), [Code::ReferenceNotAllowed]);

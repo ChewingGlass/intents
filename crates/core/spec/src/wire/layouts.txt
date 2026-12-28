@@ -142,4 +142,4 @@ BuilderPinV1 (48 bytes)
 ChainedInputV1 (3 bytes)
    0   1 input: Index<Inputs>
    1   1 step: Index<Steps>
-   2   1 output: Index<LandedOutputs>
+   2   1 output: Index<MeasuredOutputs>

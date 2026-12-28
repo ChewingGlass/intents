@@ -2,7 +2,7 @@
 //! puts each inside the document, and `check_limits` bounds its count. `hints.rs` checks what they
 //! hold, off chain.
 
-use super::entries::{Display, InputOrOutput, InputV1, LandedOutputV1, OutputV1};
+use super::entries::{Display, InputOrOutput, InputV1, MeasuredOutputV1, OutputV1};
 use super::view::{AmountUnit, Interface};
 use crate::values::counts::Counts;
 use crate::values::post_condition::check_post_condition;
@@ -55,7 +55,7 @@ impl<'a> Interface<'a> {
         self.post_conditions()?.iter().try_for_each(|condition| self.check_post_condition(counts, condition))?;
         self.check_read()?;
         self.check_output_displays(counts)?;
-        self.check_landed_outputs(counts)?;
+        self.check_measured_outputs(counts)?;
         self.check_display_coverage()?;
         self.literals()?.iter().try_for_each(|literal| {
             if matches!(literal.value_type()?.base, BaseType::Intent | BaseType::StatedIntent) {
@@ -90,19 +90,19 @@ impl<'a> Interface<'a> {
         Ok(())
     }
 
-    /// A landed output is a scalar of fixed size, and a read reports none.
-    fn check_landed_outputs(&self, counts: Counts) -> Result<(), SpecError> {
-        let landed = self.landed_outputs()?;
+    /// A measured output is a scalar of fixed size, and a read reports none.
+    fn check_measured_outputs(&self, counts: Counts) -> Result<(), SpecError> {
+        let measured = self.measured_outputs()?;
 
-        if self.is_read() && !landed.is_empty() {
+        if self.is_read() && !measured.is_empty() {
             return Err(SpecError::BadCode);
         }
 
-        landed.iter().try_for_each(|output| self.check_landed_output(counts, output))
+        measured.iter().try_for_each(|output| self.check_measured_output(counts, output))
     }
 
-    /// A landed output's display names a mint. The planner reads its decimals from the chain.
-    fn check_landed_output(&self, counts: Counts, output: &LandedOutputV1) -> Result<(), SpecError> {
+    /// A measured output's display names a mint. The planner reads its decimals from the chain.
+    fn check_measured_output(&self, counts: Counts, output: &MeasuredOutputV1) -> Result<(), SpecError> {
         self.text(output.name)?;
         let value_type = output.value_type()?;
 
@@ -272,7 +272,7 @@ mod tests {
     use crate::test_support::InterfaceFixture;
     use crate::wire::Checked;
     use crate::{
-        BaseType, Check, Display, Index, InputFlags, Interface, InterfaceDoc, LandedOutputV1, PostConditionV1, Range,
+        BaseType, Check, Display, Index, InputFlags, Interface, InterfaceDoc, MeasuredOutputV1, PostConditionV1, Range,
         SourcedInputV1, SpecError, ValueRef, ValueType,
     };
 
@@ -302,13 +302,13 @@ mod tests {
         assert_eq!(publish(&fixture), Err(SpecError::BadCode));
     }
 
-    /// `execute` reads the type of a landed output, so `publish` checks it.
+    /// `execute` reads the type of a measured output, so `publish` checks it.
     #[test]
-    fn publish_refuses_a_landed_output_of_no_fixed_size() {
-        let landed = |base| {
+    fn publish_refuses_a_measured_output_of_no_fixed_size() {
+        let measured = |base| {
             let mut fixture = InterfaceFixture::token_transfer();
             let name = fixture.text(b"received");
-            fixture.landed_outputs = vec![LandedOutputV1 {
+            fixture.measured_outputs = vec![MeasuredOutputV1 {
                 name,
                 value_type: Checked::new(ValueType { base, array: false }),
                 display: Checked::new(Display::default()),
@@ -317,8 +317,8 @@ mod tests {
             publish(&fixture)
         };
 
-        assert_eq!(landed(BaseType::U64), Ok(()));
-        assert_eq!(landed(BaseType::String), Err(SpecError::BadCode));
+        assert_eq!(measured(BaseType::U64), Ok(()));
+        assert_eq!(measured(BaseType::String), Err(SpecError::BadCode));
     }
 
     /// The bytes of the token transfer fixture, with `change` applied to its fixed part.

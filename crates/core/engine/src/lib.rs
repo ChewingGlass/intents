@@ -68,7 +68,7 @@ mod instructions;
 mod intent_output;
 mod kinds;
 #[cfg(not(target_os = "solana"))]
-mod landed;
+mod measured;
 mod message_instruction;
 pub mod payers;
 mod pda;
@@ -86,7 +86,7 @@ mod test_support;
 
 pub use borsh::{output_len, value_len, BorshReader, Scalar};
 pub use chain::{AccountData, Chain, NoAccounts};
-pub use chained::LandedIncrease;
+pub use chained::MeasuredIncrease;
 #[cfg(not(target_os = "solana"))]
 pub use compute::Computed;
 pub use conditions::{Condition, PresentSigner, SignerKind};
@@ -96,7 +96,7 @@ pub use instructions::{BuiltAccount, BuiltInstruction, Instructions, TableAccoun
 pub use intent_output::StoredCall;
 pub use kinds::{DeclaredAuthority, DeclaredKind};
 #[cfg(not(target_os = "solana"))]
-pub use landed::{Absence, Landed, Landing, TokenBalance};
+pub use measured::{Absence, Landing, MeasuredValue, TokenBalance};
 pub use message_instruction::MessageInstruction;
 pub use payers::Payers;
 pub use pda::{

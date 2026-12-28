@@ -3,7 +3,7 @@
 //! allocates.
 
 use anchor_lang::prelude::*;
-use intents_spec::wire::{Index, Inputs, LandedOutputs};
+use intents_spec::wire::{Index, Inputs, MeasuredOutputs};
 
 /// A number of passed accounts that form one run, such as an implementation's table.
 #[repr(transparent)]
@@ -53,7 +53,7 @@ pub struct ChainedInput {
     input: u8,
     /// The position of the earlier step in the bundle.
     step: u8,
-    /// The landed output of the earlier step's interface.
+    /// The measured output of the earlier step's interface.
     output: u8,
 }
 
@@ -66,7 +66,7 @@ impl ChainedInput {
         usize::from(self.step)
     }
 
-    pub fn output(self) -> Index<LandedOutputs> {
+    pub fn output(self) -> Index<MeasuredOutputs> {
         Index::new(self.output)
     }
 }

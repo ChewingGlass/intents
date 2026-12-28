@@ -1,41 +1,45 @@
-//! What an input that reads a landed output of an earlier step needs from the two recipes. The
+//! What an input that reads a measured output of an earlier step needs from the two recipes. The
 //! output must be a balance increase of the earlier step. The later step must limit what the input
 //! spends.
 
-use intents_spec::wire::{Inputs, LandedOutputs};
-use intents_spec::{Address, Holding, Index, LandedSource, Place, PostConditionV1, SpecError, ValueRef, ValueType};
+use intents_spec::wire::{Inputs, MeasuredOutputs};
+use intents_spec::{Address, Holding, Index, Measurement, Place, PostConditionV1, SpecError, ValueRef, ValueType};
 
 use crate::value::Context;
 use crate::{Condition, EngineError, NoAccounts, Recipe};
 
-/// A landed output that is the increase of `holding`.
+/// A measured output that is the increase of `holding`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LandedIncrease<'a> {
+pub struct MeasuredIncrease<'a> {
     pub name: &'a [u8],
     pub value_type: ValueType,
     pub holding: Holding<Address>,
 }
 
 impl<'a> Recipe<'a> {
-    /// Landed output `index`, or `None` when the implementation does not bind it to an increase.
-    pub fn landed_increase(
+    /// Measured output `index`, or `None` when the implementation does not measure it as an increase.
+    pub fn measured_increase(
         &self,
         outputs: &[u8],
-        index: Index<LandedOutputs>,
-    ) -> Result<Option<LandedIncrease<'a>>, EngineError> {
-        let output = self.interface().landed_outputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
+        index: Index<MeasuredOutputs>,
+    ) -> Result<Option<MeasuredIncrease<'a>>, EngineError> {
+        let output = self.interface().measured_outputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
         let name = self.interface().text(output.name)?;
         let value_type = output.value_type()?;
-        let binding = self.implementation().landed()?.iter().find(|binding| binding.output == index);
-        let Some(binding) = binding else { return Ok(None) };
+        let measurement = self
+            .implementation()
+            .implementation_measured_outputs()?
+            .iter()
+            .find(|measurement| measurement.output == index);
+        let Some(measurement) = measurement else { return Ok(None) };
 
-        let (owner, mint) = match binding.source()? {
-            LandedSource::Increase { owner, mint, .. } => (owner, mint),
-            LandedSource::Decrease { .. } => return Ok(None),
+        let (owner, mint) = match measurement.source()? {
+            Measurement::Increase { owner, mint, .. } => (owner, mint),
+            Measurement::Decrease { .. } => return Ok(None),
         };
-        let holding = landed_holding(&self.condition_context(outputs), owner, mint)?;
+        let holding = measured_holding(&self.condition_context(outputs), owner, mint)?;
 
-        Ok(Some(LandedIncrease { name, value_type, holding }))
+        Ok(Some(MeasuredIncrease { name, value_type, holding }))
     }
 
     /// The outflows and the delegations whose maximum is `input` of the interface.
@@ -61,9 +65,9 @@ impl<'a> Recipe<'a> {
     }
 }
 
-/// The holding that a landed output measures. Each value is an input, an output, or an address of
+/// The holding that a measured output measures. Each value is an input, an output, or an address of
 /// the implementation.
-pub(crate) fn landed_holding(
+pub(crate) fn measured_holding(
     context: &Context<'_, NoAccounts>,
     owner: ValueRef,
     mint: ValueRef,
@@ -82,12 +86,12 @@ mod tests {
     use crate::test_support::{address, Compiled, FROM, TO, USDC};
 
     #[test]
-    fn an_increase_names_the_holding_of_its_binding() {
+    fn an_increase_names_the_holding_of_its_measurement() {
         let compiled = Compiled::chain();
         let recipe = compiled.recipe().unwrap();
 
         for (index, name, owner) in [(0, "received", FROM), (2, "otherReceived", TO)] {
-            let increase = recipe.landed_increase(&[], Index::new(index)).unwrap().unwrap();
+            let increase = recipe.measured_increase(&[], Index::new(index)).unwrap().unwrap();
 
             assert_eq!(increase.name, name.as_bytes());
             assert_eq!(increase.holding, Holding { owner: address(owner), mint: address(USDC) });
@@ -100,9 +104,9 @@ mod tests {
         let recipe = compiled.recipe().unwrap();
 
         for index in [1, 3] {
-            assert_eq!(recipe.landed_increase(&[], Index::new(index)), Ok(None), "output {index}");
+            assert_eq!(recipe.measured_increase(&[], Index::new(index)), Ok(None), "output {index}");
         }
-        assert_eq!(recipe.landed_increase(&[], Index::new(4)), Err(SpecError::BadIndex.into()));
+        assert_eq!(recipe.measured_increase(&[], Index::new(4)), Err(SpecError::BadIndex.into()));
     }
 
     #[test]

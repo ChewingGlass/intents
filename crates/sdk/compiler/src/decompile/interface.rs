@@ -1,5 +1,5 @@
 use intents_spec::{AmountUnit, Interface};
-use intents_spec::{InputV1, LandedOutputV1, OutputV1};
+use intents_spec::{InputV1, MeasuredOutputV1, OutputV1};
 use serde_json::Value;
 
 use super::json::{flag, object, sparse_object, value_type};
@@ -23,11 +23,11 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         })
         .transpose()?;
 
-    let landed: Vec<Value> = interface
-        .landed_outputs()?
+    let measured_outputs: Vec<Value> = interface
+        .measured_outputs()?
         .iter()
-        .zip(&names.landed)
-        .map(|(output, name)| landed_entry(output, name, interface.amount_unit(output.amount_mint()?)?, &names))
+        .zip(&names.measured_outputs)
+        .map(|(output, name)| measured_entry(output, name, interface.amount_unit(output.amount_mint()?)?, &names))
         .collect::<Result<_, _>>()?;
 
     let amounts: Vec<Option<u128>> = (0u8..)
@@ -56,7 +56,7 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         ("reads", reads),
         ("inputs", Some(Value::Array(inputs(&interface, &names)?))),
         ("outputs", Some(Value::Array(outputs(&interface, &names)?))),
-        ("landedOutputs", super::json::non_empty(landed)),
+        ("measuredOutputs", super::json::non_empty(measured_outputs)),
         ("display", Some(Value::from(names.template(interface.display()?)?))),
         ("keywords", super::json::non_empty(keywords)),
         ("postConditions", Some(Value::Array(post_conditions))),
@@ -148,8 +148,8 @@ fn output_entry(
     ]))
 }
 
-fn landed_entry(
-    output: &LandedOutputV1,
+fn measured_entry(
+    output: &MeasuredOutputV1,
     name: &str,
     unit: AmountUnit,
     names: &Names<'_>,

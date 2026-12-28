@@ -90,7 +90,7 @@ impl<'d> LandedCall<'d> {
         super::decode::versions(&self.step)
     }
 
-    /// The inputs that read a landed output of an earlier step of the call. The intent states zero
+    /// The inputs that read a measured output of an earlier step of the call. The intent states zero
     /// for each one.
     pub fn chained_inputs(&self) -> Vec<ChainedInputV1> {
         self.step.chained_inputs()

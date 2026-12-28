@@ -274,7 +274,7 @@ fn plan(bundle: &Bundle, system: Address) -> Plan {
         labels: None,
         signer_inputs: Vec::new(),
         kept_outputs: Vec::new(),
-        landed_mints: Vec::new(),
+        measured_mints: Vec::new(),
     };
 
     Plan {

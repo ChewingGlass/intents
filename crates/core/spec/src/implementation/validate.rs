@@ -60,12 +60,12 @@ impl Implementation<'_> {
             .iter()
             .try_for_each(|condition| self.check_post_condition(counts, condition))?;
 
-        self.output_bindings()?.iter().try_for_each(|binding| {
-            check_index(binding.output, counts.outputs)?;
-            check_index(binding.account, counts.accounts)
+        self.output_accounts()?.iter().try_for_each(|output_account| {
+            check_index(output_account.output, counts.outputs)?;
+            check_index(output_account.account, counts.accounts)
         })?;
 
-        self.validate_landed(counts, implemented.landed_outputs)?;
+        self.validate_measured_outputs(counts, implemented.measured_outputs)?;
         self.implementation_literals()?.iter().try_for_each(|literal| pool.text(literal.bytes).map(|_| ()))?;
         self.validate_declarations(counts)?;
         self.validate_stated_signers(counts)?;
@@ -114,7 +114,7 @@ impl Implementation<'_> {
         let parts = self.recipe()?.parts();
         let shielded_unused = self.fixed().shielded == ImplementationDoc::default().shielded;
         let declares = !self.account_kinds()?.is_empty();
-        let binds = !(self.output_bindings()?.is_empty() && self.implementation_post_conditions()?.is_empty());
+        let binds = !(self.output_accounts()?.is_empty() && self.implementation_post_conditions()?.is_empty());
 
         let fits = parts.instructions.fits(self.instructions()?.len())
             && parts.url == !self.url()?.is_empty()

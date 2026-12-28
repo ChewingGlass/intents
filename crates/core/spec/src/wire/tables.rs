@@ -14,8 +14,8 @@ macro_rules! markers {
 
 markers! {
     AccountKinds, Accounts, Addresses, AppliesChecks, AppliesMessages, Authorities, ComputeNodes, ComputedOutputs,
-    ImplementationAddresses, ImplementationInputKinds,
+    ImplementationAddresses, ImplementationInputKinds, ImplementationMeasuredOutputs,
     ImplementationInputSources, ImplementationInputs, ImplementationLiterals, ImplementationPostConditions,
-    ImplementationReadInputs, InputKinds, InputSources, Inputs, InstructionAccounts, Instructions, IntentInputs, Keywords, LabelKinds, Landed, LandedOutputs, Literals, Names, OutputBindings, Outputs, PostConditions,
+    ImplementationReadInputs, InputKinds, InputSources, Inputs, InstructionAccounts, Instructions, IntentInputs, Keywords, LabelKinds, Literals, MeasuredOutputs, Names, OutputAccounts, Outputs, PostConditions,
     ReadBindings, ReadInputs, Reads, Seeds, Segments, Sources, Steps, OutputIntentSources,
 }

@@ -1,5 +1,5 @@
 //! What a landed transaction reports for each intent of its plan (`DESIGN.md`, 4.1), and
-//! `POST /v1/landed`. A landed output is an accounting value from the transaction's token balances.
+//! `POST /v1/landed`. A measured output is an accounting value from the transaction's token balances.
 //! The chain's record of the transaction is offchain history, so this proves nothing
 //! onchain, and the plan's postconditions still bound what moved.
 
@@ -11,7 +11,7 @@ use intents_chain::{CachedRpc, Freshness};
 use intents_client::json::from_base58;
 use intents_client::message::landed_writes;
 use intents_compiler::{mint_decimals, MintAccount};
-use intents_planner::{landed_json, landed_mints, landed_outputs, LandedIntent, LandedTransaction};
+use intents_planner::{measured_json, measured_mints, measured_outputs, LandedIntent, LandedTransaction};
 use intents_spec::{Address, IntentVersions};
 
 use crate::error::ServiceError;
@@ -42,7 +42,7 @@ pub async fn landed_route(
     })
 }
 
-/// The landed outputs of each intent of `plan`, or `None` while the RPC does not hold the
+/// The measured outputs of each intent of `plan`, or `None` while the RPC does not hold the
 /// transaction. One `getTransaction`, one read of the documents, and one of the mints.
 pub async fn landed(service: &Service, plan: &Value, signature: &str) -> Result<Option<LandedRecord>, ServiceError> {
     let key = signature.parse().map_err(|_| ServiceError::invalid_request("the transaction signature is invalid"))?;
@@ -81,20 +81,20 @@ pub(crate) async fn landed_from_answer(
             shared,
         })
         .collect::<Vec<_>>();
-    let mints = intents.iter().map(landed_mints).collect::<Result<Vec<_>, _>>()?;
+    let mints = intents.iter().map(measured_mints).collect::<Result<Vec<_>, _>>()?;
     let decimals = decimals(&service.chain, &mints.iter().flatten().map(|mint| mint.mint).collect::<Vec<_>>()).await?;
 
     let entries = intents
         .iter()
         .zip(&mints)
         .map(|(intent, mints)| {
-            let outputs = landed_outputs(intent, &transaction)?;
+            let outputs = measured_outputs(intent, &transaction)?;
             let amounts: Vec<_> = mints
                 .iter()
                 .filter_map(|mint| Some((*mint, *decimals.iter().find(|(known, _)| *known == mint.mint)?.1.as_ref()?)))
                 .collect();
 
-            Ok(landed_json(&outputs, &amounts))
+            Ok(measured_json(&outputs, &amounts))
         })
         .collect::<Result<Vec<_>, ServiceError>>()?;
 

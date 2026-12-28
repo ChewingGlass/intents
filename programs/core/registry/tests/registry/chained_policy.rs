@@ -1,4 +1,4 @@
-//! What the principal's scope and guards say of an input that reads a landed output. The first step
+//! What the principal's scope and guards say of an input that reads a measured output. The first step
 //! pays `from` at least a minimum, and the second step sends what `from` gained.
 #![allow(clippy::unwrap_used, reason = "the fixtures panic like the tests that call them")]
 

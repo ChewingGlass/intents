@@ -4,7 +4,7 @@ use intents_spec::Index;
 
 use super::*;
 
-/// The wallet receives SOL. Both landed outputs name amounts that a transfer can spend.
+/// The wallet receives SOL. Both measured outputs name amounts that a transfer can spend.
 pub(super) const PULL: &str = r#"{
   "spec": "intents@1",
   "kind": "interface",
@@ -16,7 +16,7 @@ pub(super) const PULL: &str = r#"{
   ],
   "outputs": [],
   "display": "{inputs.owner} pulls {inputs.amount} SOL",
-  "landedOutputs": [
+  "measuredOutputs": [
     {
       "name": "received",
       "type": "u64",
@@ -55,7 +55,7 @@ pub(super) const PULL_SOL: &str = r#"{
       }
     ]
   },
-  "landed": {
+  "measured": {
     "received": { "delta": { "owner": "{inputs.owner}", "mint": "11111111111111111111111111111111" } },
     "gained": { "delta": { "owner": "{inputs.owner}", "mint": "11111111111111111111111111111111" } }
   }

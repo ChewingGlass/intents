@@ -351,7 +351,7 @@ fn an_instruction_entry_takes_its_key_as_name_and_invokes_only_its_program() {
 }
 
 #[test]
-fn an_instruction_entry_keeps_its_output_bindings() {
+fn an_instruction_entry_keeps_its_output_accounts() {
     let document = resolved_entry(
         "registry.setAdmin",
         json!({

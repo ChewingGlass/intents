@@ -204,7 +204,7 @@
       "liquidMint": "mint"
     }
   },
-  "landed": {
+  "measured": {
     "received": {
       "delta": {
         "owner": "{inputs.owner}",

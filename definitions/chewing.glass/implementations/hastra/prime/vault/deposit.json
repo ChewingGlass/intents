@@ -336,7 +336,7 @@
       "shareMint": "prime"
     }
   },
-  "landed": {
+  "measured": {
     "sharesMinted": {
       "delta": {
         "owner": "{inputs.owner}",

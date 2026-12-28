@@ -119,8 +119,8 @@ fn read_sections(
     build.resolve_account_hints();
     build.prefer_account_refs();
 
-    if let Some(landed) = object.field("landed") {
-        build.read_landed(&landed);
+    if let Some(measured) = object.field("measured") {
+        build.read_measured(&measured);
     }
 
     build.read_post_conditions(object);

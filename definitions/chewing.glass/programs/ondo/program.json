@@ -30,7 +30,7 @@
           "shareMint": "usdy"
         }
       },
-      "landed": {
+      "measured": {
         "sharesMinted": {
           "delta": {
             "owner": "{inputs.owner}",
@@ -82,7 +82,7 @@
           "shareMint": "usdy"
         }
       },
-      "landed": {
+      "measured": {
         "sharesBurned": {
           "delta": {
             "owner": "{inputs.owner}",

@@ -78,7 +78,7 @@
         }
       ],
       "message": "deposit {inputs.amount} SOL from {inputs.owner} into stake pool {inputs.pool} for at least {inputs.minOut} of pool token {outputs.liquidMint}, first running epoch update of pool when due",
-      "landed": {
+      "measured": {
         "received": {
           "delta": {
             "owner": "{inputs.owner}",

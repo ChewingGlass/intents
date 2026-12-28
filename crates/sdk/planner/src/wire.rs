@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    ChainedAmount, Instruction, KeptOutput, LandedOutputMint, PlannedIntent, ProviderSignature, RequiredSignature,
+    ChainedAmount, Instruction, KeptOutput, MeasuredOutputMint, PlannedIntent, ProviderSignature, RequiredSignature,
     ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend,
 };
 
@@ -69,7 +69,7 @@ pub struct IntentJson {
     pub builder_simulations: usize,
     pub labels: Option<LabelsJson>,
     pub kept_outputs: Vec<KeptOutput>,
-    pub landed_mints: Vec<LandedOutputMint>,
+    pub measured_mints: Vec<MeasuredOutputMint>,
 }
 
 /// An input that spends what an earlier intent adds. `from` is the reference that the owner signs.
@@ -192,7 +192,7 @@ impl IntentJson {
                 hints: labels.hints.iter().map(|hint| hint.get()).collect(),
             }),
             kept_outputs: intent.kept_outputs.clone(),
-            landed_mints: intent.landed_mints.clone(),
+            measured_mints: intent.measured_mints.clone(),
         }
     }
 }

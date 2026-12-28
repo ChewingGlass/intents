@@ -1,4 +1,4 @@
-//! Inputs that read a landed output of an earlier step. The intent states zero for such an input.
+//! Inputs that read a measured output of an earlier step. The intent states zero for such an input.
 //! `execute` measures what the earlier step added to a holding, and writes that amount over the
 //! zero before the step builds. The text names the output and prints no number.
 //!
@@ -17,7 +17,7 @@ use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_guards::{GuardedAccount, HoldingBefore};
 use intents_render::{printable, ChainedText};
-use intents_spec::wire::{IndexSet, Inputs, LandedOutputs};
+use intents_spec::wire::{IndexSet, Inputs, MeasuredOutputs};
 use intents_spec::{Address as SpecAddress, BaseType, Holding, Index, Intent, ValueType};
 
 use crate::error::RegistryError;
@@ -26,11 +26,11 @@ use crate::intent_args::ChainedInput;
 use crate::verify::build::StepBuild;
 use crate::verify::refused;
 
-/// A landed output of a step of the bundle.
+/// A measured output of a step of the bundle.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct StepOutput {
     step: usize,
-    output: Index<LandedOutputs>,
+    output: Index<MeasuredOutputs>,
 }
 
 impl StepOutput {
@@ -39,7 +39,7 @@ impl StepOutput {
     }
 }
 
-/// The inputs of a step that read a landed output.
+/// The inputs of a step that read a measured output.
 #[derive(Clone, Copy)]
 pub struct ChainedMask(pub(super) IndexSet<Inputs>);
 
@@ -53,7 +53,7 @@ impl ChainedMask {
     }
 }
 
-/// A landed output that measures an increase of a holding.
+/// A measured output that measures an increase of a holding.
 #[derive(Clone)]
 pub struct IncreaseOutput {
     output: StepOutput,
@@ -65,7 +65,7 @@ pub struct IncreaseOutput {
 impl IncreaseOutput {
     /// `outputs` holds the outputs of the step in borsh.
     pub fn of(recipe: &Recipe<'_>, outputs: &[u8], output: StepOutput) -> Result<Self> {
-        let increase = recipe.landed_increase(outputs, output.output).map_err(refused)?;
+        let increase = recipe.measured_increase(outputs, output.output).map_err(refused)?;
         let increase = increase.ok_or(RegistryError::ChainSourceUnmeasured)?;
         let name = printable(increase.name).map_err(|_| RegistryError::ChainSourceUnmeasured)?.to_owned();
 
@@ -90,38 +90,38 @@ impl UnmeasuredOutput {
     }
 
     /// A step that adds nothing leaves nothing to spend.
-    pub fn measure(&self, after: &[GuardedAccount<'_>]) -> Result<Landed<u64>> {
+    pub fn measure(&self, after: &[GuardedAccount<'_>]) -> Result<MeasuredOutput<u64>> {
         let amount = self.before.received(after).map_err(not_measured)?;
         require!(amount > 0, RegistryError::ChainSourceUnmeasured);
 
-        Ok(Landed { output: self.output.clone(), amount })
+        Ok(MeasuredOutput { output: self.output.clone(), amount })
     }
 }
 
 fn not_measured(error: intents_guards::GuardError) -> anchor_lang::Error {
-    msg!("landed output: {:?}", error);
+    msg!("measured output: {:?}", error);
 
     RegistryError::ChainSourceUnmeasured.into()
 }
 
-/// A landed output of an earlier step. `A` is the measured amount in `execute`, and `()` when the
+/// A measured output of an earlier step. `A` is the measured amount in `execute`, and `()` when the
 /// text renders, because no step has run.
 #[derive(Clone)]
-pub struct Landed<A> {
+pub struct MeasuredOutput<A> {
     output: IncreaseOutput,
     amount: A,
 }
 
-impl Landed<()> {
+impl MeasuredOutput<()> {
     pub fn unmeasured(output: IncreaseOutput) -> Self {
         Self { output, amount: () }
     }
 }
 
-/// The landed outputs of the earlier steps that no input has read.
+/// The measured outputs of the earlier steps that no input has read.
 pub struct UnspentOutputs<'b, A> {
     steps: &'b [StepArgs<'b>],
-    unspent: Vec<Landed<A>>,
+    unspent: Vec<MeasuredOutput<A>>,
 }
 
 impl<'b, A: Clone> UnspentOutputs<'b, A> {
@@ -136,8 +136,8 @@ impl<'b, A: Clone> UnspentOutputs<'b, A> {
         references.map(StepOutput::of).filter(|output| output.step == position).collect()
     }
 
-    pub fn add(&mut self, landed: Vec<Landed<A>>) {
-        self.unspent.extend(landed);
+    pub fn add(&mut self, measured: Vec<MeasuredOutput<A>>) {
+        self.unspent.extend(measured);
     }
 
     /// The output that each chained input of `step` reads. An output of the same step or of a later step is
@@ -155,13 +155,13 @@ impl<'b, A: Clone> UnspentOutputs<'b, A> {
     /// Two outputs of one step can measure the same holding, so both are spent.
     fn take_input(&mut self, reference: &ChainedInput) -> Result<ReadInput<A>> {
         let output = StepOutput::of(reference);
-        let landed = self.unspent.iter().find(|landed| landed.output.output == output).cloned();
-        let landed = landed.ok_or(RegistryError::ChainSourceMissing)?;
+        let measured = self.unspent.iter().find(|measured| measured.output.output == output).cloned();
+        let measured = measured.ok_or(RegistryError::ChainSourceMissing)?;
 
         self.unspent
-            .retain(|other| other.output.output.step != output.step || other.output.holding != landed.output.holding);
+            .retain(|other| other.output.output.step != output.step || other.output.holding != measured.output.holding);
 
-        Ok(ReadInput { input: reference.input(), landed })
+        Ok(ReadInput { input: reference.input(), measured })
     }
 }
 
@@ -172,7 +172,7 @@ pub struct ChainedInputs<A> {
 
 struct ReadInput<A> {
     input: Index<Inputs>,
-    landed: Landed<A>,
+    measured: MeasuredOutput<A>,
 }
 
 impl<A> ChainedInputs<A> {
@@ -219,7 +219,7 @@ impl ChainedInputs<u64> {
         let ranges = self.stated_ranges(intent)?;
         let mut filled = intent.to_vec();
         for (read, range) in self.inputs.iter().zip(ranges) {
-            write_amount(&mut filled, range, read.landed.amount).ok_or(RegistryError::ChainInputInvalid)?;
+            write_amount(&mut filled, range, read.measured.amount).ok_or(RegistryError::ChainInputInvalid)?;
         }
 
         Ok(Cow::Owned(filled))
@@ -228,7 +228,7 @@ impl ChainedInputs<u64> {
 
 impl<A> ReadInput<A> {
     fn text(&self) -> ChainedText<'_> {
-        let IncreaseOutput { output, name, .. } = &self.landed.output;
+        let IncreaseOutput { output, name, .. } = &self.measured.output;
 
         ChainedText { input: self.input, output: name, step: output.step }
     }
@@ -251,7 +251,7 @@ impl<A> ReadInput<A> {
 
     /// Each maximum that the input sets is of the output's holding, and one of them is an outflow.
     fn check_sink(&self, recipe: &Recipe<'_>, outputs: &[u8]) -> Result<()> {
-        let source = &self.landed.output;
+        let source = &self.measured.output;
         let inputs = recipe.interface().inputs().map_err(refused)?;
         let input = inputs.get(usize::from(self.input)).ok_or(RegistryError::ChainInputInvalid)?;
         let value_type = input.value_type().map_err(refused)?;

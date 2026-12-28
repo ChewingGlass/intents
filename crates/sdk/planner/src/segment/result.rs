@@ -37,7 +37,7 @@ impl<'a> SegmentPlanner<'a> {
         verification.check(&checking.guarantees)?;
         check_provider_signers(&self.recipe, &checking.built, &snapshots)?;
 
-        let landed = self.landed_estimates(&checking, &snapshots, segment_fee)?;
+        let measured = self.measured_estimates(&checking, &snapshots, segment_fee)?;
         let rent_cap = verification.rent_cap();
         let message = checking.message.clone().with_rent_cap(rent_cap);
         let step = StepPart {
@@ -53,7 +53,7 @@ impl<'a> SegmentPlanner<'a> {
         };
 
         self.state =
-            State::Planned(Box::new(Segment { landed, ..self.segment(checking, delivered, message, result)? }));
+            State::Planned(Box::new(Segment { measured, ..self.segment(checking, delivered, message, result)? }));
 
         Ok(())
     }
@@ -108,10 +108,10 @@ impl<'a> SegmentPlanner<'a> {
                 labels: checking.labels,
                 signer_inputs: checking.signer_inputs,
                 kept_outputs: crate::plan::kept_outputs(self.recipe.interface(), &checking.built.outputs),
-                landed_mints: self.landed_mints(&checking.built.outputs)?,
+                measured_mints: self.measured_mints(&checking.built.outputs)?,
             },
             delivered,
-            landed: Vec::new(),
+            measured: Vec::new(),
             frozen: checking.built.frozen,
             built: checking.built.instructions,
             signatures: checking.signatures,

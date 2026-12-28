@@ -82,7 +82,7 @@ impl<'a> SegmentPlanner<'a> {
     pub(crate) fn next<C: Chain>(&mut self, earlier: &Earlier<'_, C>) -> Result<SegmentStep, PlanError> {
         match core::mem::replace(&mut self.state, State::Finished) {
             State::Estimating => {
-                self.estimate(earlier.landed)?;
+                self.estimate(earlier.measured)?;
                 self.resolve(earlier)
             }
             State::Resolving => self.resolve(earlier),

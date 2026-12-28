@@ -113,7 +113,7 @@ pub fn decompile_implementation(
         ("applies", non_empty(applies)),
         ("message", Some(Value::from(names.template(view.message()?)?))),
         ("recipe", Some(document.recipe()?)),
-        ("landed", document.landed()?),
+        ("measured", document.measured_outputs()?),
         ("postConditions", non_empty(post_conditions)),
         ("names", non_empty(labels)),
         ("accountKinds", document.account_kinds()?),

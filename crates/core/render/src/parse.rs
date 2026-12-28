@@ -24,7 +24,7 @@ pub enum Printed {
         address: String,
         label: String,
     },
-    /// An input that reads `output`, a landed output of the earlier step at `step`, which counts from 0.
+    /// An input that reads `output`, a measured output of the earlier step at `step`, which counts from 0.
     Chained {
         step: usize,
         output: String,

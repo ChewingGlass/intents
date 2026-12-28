@@ -186,10 +186,12 @@ pub struct InstructionV1 {
     pub segments: Range<Segments>,
 }
 
-/// Output `output` of the interface is the address of account `account`.
+/// Output `output` of the interface is the address of account `account`. A static recipe takes the
+/// value from the account. For a program or a remote recipe, it checks the value that the builder
+/// or the endpoint returns.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
-pub struct OutputBindingV1 {
+pub struct OutputAccountV1 {
     pub output: Index<Outputs>,
     pub account: Index<Accounts>,
 }
@@ -204,7 +206,7 @@ mod tests {
         assert_eq!(size_of::<AccountV1>(), 12);
         assert_eq!(size_of::<SegmentV1>(), 8);
         assert_eq!(size_of::<InstructionV1>(), 5);
-        assert_eq!(size_of::<OutputBindingV1>(), 2);
+        assert_eq!(size_of::<OutputAccountV1>(), 2);
     }
 
     #[test]

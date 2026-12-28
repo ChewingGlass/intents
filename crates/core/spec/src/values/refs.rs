@@ -181,7 +181,7 @@ pub enum Place {
     InputBound,
     /// An account kind's owner, or the program of the stated signers or of the stored message.
     Program,
-    /// The owner or the mint of a landed balance, which is known after the intent lands.
+    /// The owner or the mint of a measured balance, which is known after the intent lands.
     Balance,
 }
 

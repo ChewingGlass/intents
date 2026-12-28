@@ -148,7 +148,7 @@ impl Wallets {
     }
 }
 
-/// Input `input` of the second step reads landed output `output` of the first.
+/// Input `input` of the second step reads measured output `output` of the first.
 fn from_first(input: u8, output: u8) -> ChainedInputV1 {
     ChainedInputV1 { input: Index::new(input), step: Index::new(0), output: Index::new(output) }
 }

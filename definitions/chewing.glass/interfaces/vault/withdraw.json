@@ -90,7 +90,7 @@
       "type": "mint"
     }
   ],
-  "landedOutputs": [
+  "measuredOutputs": [
     {
       "name": "sharesBurned",
       "type": "u64",

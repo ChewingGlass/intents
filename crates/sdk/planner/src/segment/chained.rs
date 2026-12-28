@@ -1,4 +1,4 @@
-//! Inputs that read a landed output of an earlier segment. The signed intent states zero for one.
+//! Inputs that read a measured output of an earlier segment. The signed intent states zero for one.
 //! The planner measures what the earlier segment added in its simulation, as `execute` does, and
 //! plans the segment at that estimate. No signed byte and no text holds the estimate.
 
@@ -6,19 +6,19 @@ use intents_engine::{EngineError, Recipe};
 use intents_guards::{GuardedAccount, HoldingBefore};
 use intents_render::{printable, ChainedText};
 use intents_spec::invocation::execute_args::ChainedInputV1;
-use intents_spec::wire::{AppliesChecks, LandedOutputs};
+use intents_spec::wire::{AppliesChecks, MeasuredOutputs};
 use intents_spec::{Address, Applies, Index, InputRef, Intent};
 
-use crate::plan::{ChainedAmount, LandedOutputMint};
+use crate::plan::{ChainedAmount, MeasuredOutputMint};
 use crate::verify::{guarded, Snapshot};
 use crate::PlanError;
 
 use super::{Checking, SegmentPlanner};
 
-/// What the simulation of a segment added to a landed output that a later segment reads.
+/// What the simulation of a segment added to a measured output that a later segment reads.
 #[derive(Clone, Debug)]
-pub(crate) struct LandedEstimate {
-    pub(crate) output: Index<LandedOutputs>,
+pub(crate) struct MeasuredEstimate {
+    pub(crate) output: Index<MeasuredOutputs>,
     name: String,
     mint: Address,
     amount: u64,
@@ -26,10 +26,10 @@ pub(crate) struct LandedEstimate {
 
 impl SegmentPlanner<'_> {
     /// Binds the recipe again with each chained input at what its source added.
-    pub(super) fn estimate(&mut self, landed: &[Vec<LandedEstimate>]) -> Result<(), PlanError> {
+    pub(super) fn estimate(&mut self, measured: &[Vec<MeasuredEstimate>]) -> Result<(), PlanError> {
         let documents = self.documents;
         let intent = Intent::parse(documents.intent)?;
-        let chained = documents.chained.iter().map(|reference| self.chained_amount(*reference, landed));
+        let chained = documents.chained.iter().map(|reference| self.chained_amount(*reference, measured));
         let chained = chained.collect::<Result<Vec<_>, _>>()?;
         let mut estimated = documents.intent.to_vec();
 
@@ -53,10 +53,10 @@ impl SegmentPlanner<'_> {
     fn chained_amount(
         &self,
         reference: ChainedInputV1,
-        landed: &[Vec<LandedEstimate>],
+        measured: &[Vec<MeasuredEstimate>],
     ) -> Result<ChainedAmount, PlanError> {
-        let earlier = landed.get(usize::from(reference.step)).into_iter().flatten();
-        let mut added = earlier.filter(|landed| landed.output == reference.output && landed.amount > 0);
+        let earlier = measured.get(usize::from(reference.step)).into_iter().flatten();
+        let mut added = earlier.filter(|measured| measured.output == reference.output && measured.amount > 0);
         let source = added.next().ok_or(PlanError::ChainedSource(reference.input.into()))?;
         let interface = self.recipe.interface();
         let input = interface.inputs()?.get(usize::from(reference.input)).ok_or(intents_spec::SpecError::BadIndex)?;
@@ -105,12 +105,12 @@ impl SegmentPlanner<'_> {
 
     /// What the calls of the segment added to each output that a later segment reads. `execute`
     /// measures after the network fee and after the top-up of the result account, so neither counts.
-    pub(super) fn landed_estimates(
+    pub(super) fn measured_estimates(
         &self,
         checking: &Checking,
         snapshots: &[Snapshot],
         fee: u64,
-    ) -> Result<Vec<LandedEstimate>, PlanError> {
+    ) -> Result<Vec<MeasuredEstimate>, PlanError> {
         let payers = self.recipe.payers();
         let top_up = checking.result.map_or(0, |result| result.lamports);
         let less_top_up = |account: GuardedAccount<'_>| match account.address == payers.rent {
@@ -132,36 +132,36 @@ impl SegmentPlanner<'_> {
             .map(|account| GuardedAccount { lamports: without_fee(account), ..account })
             .collect();
 
-        self.read_outputs.iter().map(|output| self.landed_estimate(checking, *output, &before, &after)).collect()
+        self.read_outputs.iter().map(|output| self.measured_estimate(checking, *output, &before, &after)).collect()
     }
 
-    /// The mint of each landed output that adds to a holding. An output whose holding does not
+    /// The mint of each measured output that adds to a holding. An output whose holding does not
     /// resolve is left out, because nothing checks this list.
-    pub(super) fn landed_mints(&self, outputs: &[u8]) -> Result<Vec<LandedOutputMint>, PlanError> {
-        let declared = self.recipe.interface().landed_outputs()?.iter().zip(0u8..);
+    pub(super) fn measured_mints(&self, outputs: &[u8]) -> Result<Vec<MeasuredOutputMint>, PlanError> {
+        let declared = self.recipe.interface().measured_outputs()?.iter().zip(0u8..);
         let increases =
-            declared.filter_map(|(_, index)| self.recipe.landed_increase(outputs, Index::new(index)).ok().flatten());
+            declared.filter_map(|(_, index)| self.recipe.measured_increase(outputs, Index::new(index)).ok().flatten());
 
         increases
             .map(|increase| {
-                Ok(LandedOutputMint { output: printable(increase.name)?.to_owned(), mint: increase.holding.mint })
+                Ok(MeasuredOutputMint { output: printable(increase.name)?.to_owned(), mint: increase.holding.mint })
             })
             .collect()
     }
 
-    fn landed_estimate(
+    fn measured_estimate(
         &self,
         checking: &Checking,
-        output: Index<LandedOutputs>,
+        output: Index<MeasuredOutputs>,
         before: &[GuardedAccount<'_>],
         after: &[GuardedAccount<'_>],
-    ) -> Result<LandedEstimate, PlanError> {
-        let increase = self.recipe.landed_increase(&checking.built.outputs, output)?;
-        let increase = increase.ok_or(PlanError::NoLandedIncrease(output.into()))?;
+    ) -> Result<MeasuredEstimate, PlanError> {
+        let increase = self.recipe.measured_increase(&checking.built.outputs, output)?;
+        let increase = increase.ok_or(PlanError::NoMeasuredIncrease(output.into()))?;
         let kinds = self.recipe.account_kinds()?.collect::<Result<Vec<_>, _>>()?;
         let held = HoldingBefore::of(increase.holding.owner, increase.holding.mint, before, &kinds);
         let amount = held.and_then(|held| held.received(after)).map_err(PlanError::Guard)?;
 
-        Ok(LandedEstimate { output, name: printable(increase.name)?.to_owned(), mint: increase.holding.mint, amount })
+        Ok(MeasuredEstimate { output, name: printable(increase.name)?.to_owned(), mint: increase.holding.mint, amount })
     }
 }

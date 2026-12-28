@@ -1,4 +1,4 @@
-//! The inputs of a step that read a landed output of an earlier step. The step states zero for one,
+//! The inputs of a step that read a measured output of an earlier step. The step states zero for one,
 //! so each reader takes the reference in place of the amount.
 
 use intents_engine::{Chain, Payers, Recipe};
@@ -35,7 +35,7 @@ impl<'t> ChainedSource<'t> {
         let Some(account) = chain.account(&self.interface_version) else { return Ok(None) };
         let interface = document(&self.interface_version, &account, DocumentKind::Interface)?;
         let interface = Interface::parse(interface).map_err(PlanError::from)?;
-        let outputs = interface.landed_outputs().map_err(PlanError::from)?;
+        let outputs = interface.measured_outputs().map_err(PlanError::from)?;
         let output = outputs.get(usize::from(self.reference.output)).ok_or(PlanError::from(SpecError::BadIndex))?;
         let name = interface.text(output.name).map_err(PlanError::from)?;
 

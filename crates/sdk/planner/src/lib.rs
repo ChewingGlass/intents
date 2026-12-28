@@ -48,7 +48,7 @@ mod input_accounts;
 mod instruction;
 pub mod json;
 mod labels;
-mod landed;
+mod measured;
 mod nested;
 mod plan;
 mod planner;
@@ -91,14 +91,15 @@ pub use error::{Limit, PlanError};
 pub use execute::{fee_only_execute, scope_reads, FeeOnlyWindow};
 pub use instruction::{AccountMeta, IndexedInstructionsWriter, Instruction};
 pub use labels::PlannedLabels;
-pub use landed::{
-    absence_text, landed_json, landed_mints, landed_outputs, LandedIntent, LandedMint, LandedOutput, LandedTransaction,
+pub use measured::{
+    absence_text, measured_json, measured_mints, measured_outputs, LandedIntent, LandedTransaction, MeasuredMint,
+    MeasuredOutput,
 };
 pub use nested::{stored_display, StoredDisplay};
 
 pub use intents_compiler::Delivery;
 pub use intents_spec::invocation::execute_args::ChainedInputV1;
-pub use plan::{ChainedAmount, Digests, KeptOutput, LandedOutputMint, Plan, PlannedIntent, SignerInput};
+pub use plan::{ChainedAmount, Digests, KeptOutput, MeasuredOutputMint, Plan, PlannedIntent, SignerInput};
 pub use planner::{PlanRequest, Planner, Step};
 pub use programs::{
     clock_slot, clock_unix_seconds, ASSOCIATED_TOKEN_PROGRAM, CLOCK_SYSVAR, SYSVAR_OWNER, TOKEN_2022_PROGRAM,
@@ -112,7 +113,7 @@ pub use remote::{
     VerifiedProvider,
 };
 
-pub use intents_engine::{Absence, Landed, Payers, SignerKind, TokenBalance};
+pub use intents_engine::{Absence, MeasuredValue, Payers, SignerKind, TokenBalance};
 pub use intents_render::{utc_time, with_decimals, Name, NameSource};
 pub use shielded::{ShieldedCall, ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend};
 pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
@@ -135,7 +136,7 @@ pub struct IntentDocuments<'a> {
     /// Each stored `execute` that an intent output names, in order, as a [`intents_spec::Versioned`]
     /// instruction data. Without it, the message says that nothing checks the stored transaction.
     pub nested: &'a [Vec<u8>],
-    /// The inputs that read a landed output of an earlier intent of the request. `intent` states zero
+    /// The inputs that read a measured output of an earlier intent of the request. `intent` states zero
     /// for each one.
     pub chained: &'a [ChainedInputV1],
 }

@@ -1,7 +1,7 @@
 //! Which later version of an interface can follow an earlier one in the same major (`DESIGN.md`,
 //! 4.8). An implementation binds the interface's inputs and outputs by position, and one that
-//! implements `^1.2` binds every later 1.x. So a later version keeps every input, output, landed
-//! output, and postcondition at its position. It adds only optional inputs, landed outputs, and
+//! implements `^1.2` binds every later 1.x. So a later version keeps every input, output, measured
+//! output, and postcondition at its position. It adds only optional inputs, measured outputs, and
 //! postconditions, which tighten the guarantees. Input sources and `"affects": false` change no
 //! check, so a minor version can add or change them. A minor version can add an input's rank,
 //! but not change or drop one.
@@ -9,7 +9,7 @@
 //! The registry runs [`check_minor_successor`] when it publishes an interface, against the versions
 //! on each side of the new one, and the compiler runs it against the catalog.
 
-use super::entries::{InputFlags, InputV1, LandedOutputV1, OutputV1};
+use super::entries::{InputFlags, InputV1, MeasuredOutputV1, OutputV1};
 use super::view::Interface;
 use crate::{Check, PostConditionV1, SpecError, ValueRef};
 
@@ -23,7 +23,7 @@ pub enum CompatError {
     Inputs,
     /// The outputs differ. An implementation returns each output, so a minor version adds none.
     Outputs,
-    LandedOutputs,
+    MeasuredOutputs,
     PostConditions,
     /// The read flag differs.
     Flags,
@@ -43,7 +43,7 @@ impl core::fmt::Display for CompatError {
             Self::NotSuccessor => "the versions are not of one id and one major, in order",
             Self::Inputs => "an earlier input moved or changed, or an added input is not optional",
             Self::Outputs => "the outputs changed",
-            Self::LandedOutputs => "an earlier landed output moved or changed",
+            Self::MeasuredOutputs => "an earlier measured output moved or changed",
             Self::PostConditions => "an earlier postcondition moved or changed",
             Self::Flags => "the read flag changed",
         };
@@ -79,8 +79,8 @@ pub fn check_minor_successor(earlier: &Interface<'_>, later: &Interface<'_>) -> 
         && pair.prefix(earlier_outputs, later_outputs, Pair::same_output)?;
     check(same_outputs, CompatError::Outputs)?;
 
-    let landed = pair.prefix(earlier.landed_outputs()?, later.landed_outputs()?, Pair::same_landed)?;
-    check(landed, CompatError::LandedOutputs)?;
+    let measured = pair.prefix(earlier.measured_outputs()?, later.measured_outputs()?, Pair::same_measured)?;
+    check(measured, CompatError::MeasuredOutputs)?;
 
     let post_conditions =
         pair.prefix(earlier.post_conditions()?, later.post_conditions()?, Pair::same_post_condition)?;
@@ -145,7 +145,7 @@ impl Pair<'_, '_> {
             && self.same_value(first.amount_mint()?, second.amount_mint()?)?)
     }
 
-    fn same_landed(self, first: &LandedOutputV1, second: &LandedOutputV1) -> Result<bool, SpecError> {
+    fn same_measured(self, first: &MeasuredOutputV1, second: &MeasuredOutputV1) -> Result<bool, SpecError> {
         Ok(self.same_text(first.name, second.name)?
             && first.value_type == second.value_type
             && self.same_value(first.amount_mint()?, second.amount_mint()?)?)

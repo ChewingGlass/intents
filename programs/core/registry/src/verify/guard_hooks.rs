@@ -248,7 +248,7 @@ fn step_claim(step: &StepArgs<'_>, earlier: &[GuardStepV2], lookup: &Lookup<'_>)
 }
 
 /// The digest that a delay schedules: the hash of the intent, the ids of its interface and
-/// implementation, then each input that reads a landed output, with the output and the digest of
+/// implementation, then each input that reads a measured output, with the output and the digest of
 /// its step. So the delay covers the documents that run the intent and where the amount comes from.
 /// The header of the intent holds its length, so the ids cannot be read as part of the intent.
 fn step_digest(step: &StepArgs<'_>, documents: &[DocumentIdV1; 2], earlier: &[GuardStepV2]) -> Result<[u8; 32]> {

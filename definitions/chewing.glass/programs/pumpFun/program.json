@@ -42,7 +42,7 @@
         }
       ],
       "message": "sell {inputs.amount} of {inputs.sell} from {inputs.owner} for at least {inputs.minOut} SOL, fees included, on coin pump.fun bonding curve",
-      "landed": {
+      "measured": {
         "received": {
           "delta": {
             "owner": "{inputs.owner}",
@@ -530,7 +530,7 @@
         }
       ],
       "message": "buy at least {inputs.minOut} of {inputs.buy} for {inputs.owner} with {inputs.amount} SOL, fees included, on coin pump.fun bonding curve",
-      "landed": {
+      "measured": {
         "received": {
           "delta": {
             "owner": "{inputs.owner}",

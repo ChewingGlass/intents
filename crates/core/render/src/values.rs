@@ -42,7 +42,7 @@ pub struct Values<'r, 'a, C> {
     pub nested: Option<&'r str>,
     /// The labels that the message prints in place of their addresses (`names.rs`).
     pub names: &'r [crate::Name],
-    /// The inputs that read a landed output of an earlier step. The caller checked each one.
+    /// The inputs that read a measured output of an earlier step. The caller checked each one.
     pub chained: &'r [crate::ChainedText<'r>],
 }
 

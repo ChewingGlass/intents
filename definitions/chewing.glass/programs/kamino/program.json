@@ -80,7 +80,7 @@
         }
       ],
       "message": "deposit {inputs.amount} of {inputs.asset} from {inputs.owner} into Kamino Lend reserve {inputs.vault} for at least {inputs.minShares} of {outputs.shareMint}",
-      "landed": {
+      "measured": {
         "sharesMinted": {
           "delta": {
             "owner": "{inputs.owner}",
@@ -354,7 +354,7 @@
         }
       ],
       "message": "deposit {inputs.amount} SOL from {inputs.owner} into Kamino Lend reserve {inputs.vault} for at least {inputs.minShares} of {outputs.shareMint}",
-      "landed": {
+      "measured": {
         "sharesMinted": {
           "delta": {
             "owner": "{inputs.owner}",
@@ -701,7 +701,7 @@
         }
       ],
       "message": "withdraw {inputs.shares} of {outputs.shareMint} from Kamino Lend reserve {inputs.vault} to {inputs.owner} for at least {inputs.minAmount} of {inputs.asset}",
-      "landed": {
+      "measured": {
         "sharesBurned": {
           "delta": {
             "owner": "{inputs.owner}",
@@ -968,7 +968,7 @@
         }
       ],
       "message": "withdraw {inputs.shares} of {outputs.shareMint} from Kamino Lend reserve {inputs.vault} to {inputs.owner} for at least {inputs.minAmount} SOL",
-      "landed": {
+      "measured": {
         "sharesBurned": {
           "delta": {
             "owner": "{inputs.owner}",
@@ -1088,7 +1088,7 @@
         }
       ],
       "message": "deposit {inputs.amount} of {inputs.asset} from {inputs.owner} into Kamino vault {inputs.vault} for at least {inputs.minShares} of {outputs.shareMint}",
-      "landed": {
+      "measured": {
         "sharesMinted": {
           "delta": {
             "owner": "{inputs.owner}",
@@ -1226,7 +1226,7 @@
         }
       ],
       "message": "withdraw {inputs.shares} of {outputs.shareMint} from Kamino vault {inputs.vault} to {inputs.owner} for at least {inputs.minAmount} of {inputs.asset}",
-      "landed": {
+      "measured": {
         "sharesBurned": {
           "delta": {
             "owner": "{inputs.owner}",

@@ -9,7 +9,7 @@
 //! the same way.
 
 use intents_engine::Recipe;
-use intents_spec::wire::LandedOutputs;
+use intents_spec::wire::MeasuredOutputs;
 use intents_spec::{Address, Index};
 
 use crate::accounts::Overlay;
@@ -36,7 +36,7 @@ pub(crate) struct Earlier<'e, C> {
     pub(crate) fee: u64,
     pub(crate) chain: &'e Overlay<'e, C>,
     /// For each earlier segment, the outputs that a later segment reads.
-    pub(crate) landed: &'e [Vec<LandedEstimate>],
+    pub(crate) measured: &'e [Vec<MeasuredEstimate>],
     /// What a spend that runs with the intents leaves, which every simulation starts from.
     pub(crate) state: &'e [(Address, Account)],
 }
@@ -56,7 +56,7 @@ pub(crate) struct Segment {
     pub(crate) message: MessagePart,
     pub(crate) delivered: Delivered,
     pub(crate) built: Vec<Instruction>,
-    pub(crate) landed: Vec<LandedEstimate>,
+    pub(crate) measured: Vec<MeasuredEstimate>,
     pub(crate) frozen: Option<FrozenTransaction>,
     pub(crate) signatures: Vec<RequiredSignature>,
     pub(crate) observed: Vec<ObservedAccount>,
@@ -98,8 +98,8 @@ pub(crate) struct SegmentPlace<'a> {
     pub(crate) display_names: &'a [intents_render::Name],
     pub(crate) delivery: crate::Delivery,
     pub(crate) estimates: &'a Estimates,
-    /// The landed outputs of the segment that a later segment reads.
-    pub(crate) read_outputs: Vec<Index<LandedOutputs>>,
+    /// The measured outputs of the segment that a later segment reads.
+    pub(crate) read_outputs: Vec<Index<MeasuredOutputs>>,
 }
 
 pub(crate) struct SegmentPlanner<'a> {
@@ -108,7 +108,7 @@ pub(crate) struct SegmentPlanner<'a> {
     /// The chained inputs, once the planner knows their estimates.
     chained: Vec<ChainedAmount>,
     estimates: &'a Estimates,
-    read_outputs: Vec<Index<LandedOutputs>>,
+    read_outputs: Vec<Index<MeasuredOutputs>>,
     digests: Digests,
     priority_fee_lamports: u64,
     pub(crate) form: SegmentForm,
@@ -170,5 +170,5 @@ mod chained;
 mod construction;
 mod result;
 mod simulation;
-pub(crate) use chained::LandedEstimate;
+pub(crate) use chained::MeasuredEstimate;
 use result::StepPart;

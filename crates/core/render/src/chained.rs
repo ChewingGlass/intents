@@ -1,4 +1,4 @@
-//! The words of an input that reads a landed output of an earlier step. The step spends the amount
+//! The words of an input that reads a measured output of an earlier step. The step spends the amount
 //! that the output has when it lands, so the text names the output and no number:
 //! `{step 1 received}`. A template and a label hold no brace, and a string that holds one prints in
 //! quotes, so nothing else prints the same words.
@@ -12,7 +12,7 @@ use intents_spec::{Index, Placeholder, Template};
 use crate::values::Values;
 use crate::RenderError;
 
-/// An input that reads `output`, a landed output of the earlier step at `step`, which counts from 0.
+/// An input that reads `output`, a measured output of the earlier step at `step`, which counts from 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChainedText<'v> {
     pub input: Index<Inputs>,

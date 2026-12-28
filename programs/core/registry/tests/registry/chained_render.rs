@@ -9,7 +9,7 @@ use intents_spec::registry::checks::BundleForm;
 use registry::RegistryError;
 
 use crate::chained::{
-    failed_applies, input, landed, reads, with_chain, with_stated_chain, AMOUNT_OF_FIRST, SPEND, SPEND_SOL,
+    failed_applies, input, measured, reads, with_chain, with_stated_chain, AMOUNT_OF_FIRST, SPEND, SPEND_SOL,
 };
 use crate::chained_policy::{publish_beside, publish_source, source_step, supplied_step};
 use crate::check_render::{Rendered, TEXT_DIFFERS};
@@ -126,7 +126,7 @@ fn check_render_refuses_a_stated_amount() {
     assert!(failed.is(RegistryError::ChainInputInvalid), "{failed}");
 }
 
-const SPENDS_OUTPUT: ChainedInputV1 = reads(input::SPEND_AMOUNT, 0, landed::RECEIVED);
+const SPENDS_OUTPUT: ChainedInputV1 = reads(input::SPEND_AMOUNT, 0, measured::RECEIVED);
 
 /// The step refuses an amount below 60 and states zero. No amount exists at the render, so only
 /// `execute` can refuse it, in `chained::execute_refuses_a_chain_below_a_minimum_of_its_spender`.
@@ -152,7 +152,7 @@ chewing.glass/test-spend-sol@1.0.0
 /// The note states zero and reads no output, so the render refuses the step.
 #[test]
 fn a_check_of_an_input_that_reads_no_output_runs_at_the_render() {
-    let note = reads(input::SPEND_NOTE, 0, landed::RECEIVED);
+    let note = reads(input::SPEND_NOTE, 0, measured::RECEIVED);
     let mut flow = ChainedFlow::new(MINIMUM);
     let sink = flow.spend();
     let (mut rendered, bundle) = flow.bundle(sink, SPENDS_OUTPUT);

@@ -32,7 +32,7 @@ use crate::state::spec_address;
 use crate::verify::build::{BuildSource, Built, StepBuild};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{
-    ChainedInputs, ChainedMask, IncreaseOutput, Landed, StepOutput, UnmeasuredOutput, UnspentOutputs,
+    ChainedInputs, ChainedMask, IncreaseOutput, MeasuredOutput, StepOutput, UnmeasuredOutput, UnspentOutputs,
 };
 use crate::verify::check_unexpired;
 use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
@@ -57,10 +57,10 @@ pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs
 
     bundle.hooks().map_or(Ok(()), GuardHooks::before)?;
 
-    let mut landed = UnspentOutputs::new(&args.steps);
+    let mut measured = UnspentOutputs::new(&args.steps);
     for (position, step) in args.steps.iter().enumerate() {
-        let links = StepLinks { chained_inputs: landed.take(step)?, read_outputs: landed.read_outputs(position) };
-        landed.add(check_step(&lookup, step, &links, &bundle)?.run()?);
+        let links = StepLinks { chained_inputs: measured.take(step)?, read_outputs: measured.read_outputs(position) };
+        measured.add(check_step(&lookup, step, &links, &bundle)?.run()?);
     }
 
     bundle.hooks().map_or(Ok(()), GuardHooks::after)?;
@@ -202,7 +202,7 @@ struct PreparedStep {
 
 impl PreparedStep {
     /// The amount of each output that a later step reads.
-    fn run(self) -> Result<Vec<Landed<u64>>> {
+    fn run(self) -> Result<Vec<MeasuredOutput<u64>>> {
         self.calls.iter().try_for_each(invoke)?;
 
         let borrowed = BorrowedAccounts::of(&self.evaluated)?;

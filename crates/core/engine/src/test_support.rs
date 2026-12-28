@@ -51,7 +51,7 @@ const CHAIN_INTERFACE: &str = r#"{
   ],
   "outputs": [],
   "display": "{inputs.owner} {inputs.other} {inputs.amount} {inputs.mint} {inputs.low} {inputs.high}",
-  "landedOutputs": [
+  "measuredOutputs": [
     { "name": "received", "type": "u64" },
     { "name": "spent", "type": "u64" },
     { "name": "otherReceived", "type": "u64" },
@@ -82,7 +82,7 @@ const CHAIN_IMPLEMENTATION: &str = r#"{
   "implements": "chewing.glass/test.chain@^1",
   "message": "{inputs.owner} {inputs.other} {inputs.amount} of {inputs.mint}, {inputs.low} to {inputs.high}",
   "recipe": { "kind": "remote", "url": "https://example.invalid/chain", "returns": "instructions" },
-  "landed": {
+  "measured": {
     "received": { "delta": { "owner": "{inputs.owner}", "mint": "{inputs.mint}" } },
     "spent": { "delta": { "owner": "{inputs.owner}", "mint": "{inputs.mint}", "direction": "decrease" } },
     "otherReceived": { "delta": { "owner": "{inputs.other}", "mint": "{inputs.mint}" } }

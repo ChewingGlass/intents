@@ -72,7 +72,7 @@ pub use circuit::{Circuit, ProofSystem};
 pub use error::SpecError;
 pub use implementation::{
     key_fits_after_tag, kind_name_fits, AddressSource, Applies, AppliesKind, ComputeNode, Encoding, Fits,
-    Implementation, InstructionCount, LandedSource, NameAddress, RecipeKind, RecipeParts, Runs, Segment, ShieldedEntry,
+    Implementation, InstructionCount, Measurement, NameAddress, RecipeKind, RecipeParts, Runs, Segment, ShieldedEntry,
     ShieldedProtocol, StatedSigners, Tier, KEY_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 #[cfg(not(target_os = "solana"))]
@@ -108,12 +108,12 @@ pub use wire::{Index, Range, Table, TableOf, Text};
 pub use circuit::CircuitDoc;
 pub use implementation::{
     AccountFlags, AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, Discriminator, DocumentRefV1,
-    ImplementationDoc, ImplementationInputKindV1, ImplementationSourcedInputV1, InstructionV1, LandedV1, NameV1,
-    OutputBindingV1, ReadBindingV1, SegmentV1, ShieldedV1, StatedSignersV1,
+    ImplementationDoc, ImplementationInputKindV1, ImplementationSourcedInputV1, InstructionV1, MeasurementV1, NameV1,
+    OutputAccountV1, ReadBindingV1, SegmentV1, ShieldedV1, StatedSignersV1,
 };
 pub use intent::IntentDoc;
 pub use interface::{
     Display, InputFlags, InputKindV1, InputOrOutput, InputV1, InterfaceDoc, InterfaceFlags, InterfaceReadV1,
-    LandedOutputV1, OutputFlags, OutputIntentSourceV1, OutputV1, ReadInputV1, SourcedInputV1,
+    MeasuredOutputV1, OutputFlags, OutputIntentSourceV1, OutputV1, ReadInputV1, SourcedInputV1,
 };
 pub use values::literal::LiteralV1;

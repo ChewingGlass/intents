@@ -276,7 +276,7 @@ impl Catalog {
 fn incompatible(other: &CompiledInterface, error: CompatError) -> Report {
     let message = format!("this version cannot share its major with {}@{}: {error}", other.id, other.version);
     let diagnostic = Diagnostic::new(Code::IncompatibleVersion, "/version", message).help(
-        "a minor version keeps every input, output, landed output, and postcondition at its position, and adds only optional inputs",
+        "a minor version keeps every input, output, measured output, and postcondition at its position, and adds only optional inputs",
     );
 
     Report { diagnostics: vec![diagnostic], syntax: None }

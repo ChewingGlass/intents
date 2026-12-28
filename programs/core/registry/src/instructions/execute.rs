@@ -69,7 +69,7 @@ pub struct StepArgs<'a> {
     pub nested_calls: &'a [u8],
     /// The program data accounts that end the step's accounts, which approve the builder's pin.
     pub builder_program_data: AccountCount,
-    /// The inputs that read a landed output of an earlier step, in ascending order of the input.
+    /// The inputs that read a measured output of an earlier step, in ascending order of the input.
     pub chained: Option<&'a [ChainedInput]>,
 }
 

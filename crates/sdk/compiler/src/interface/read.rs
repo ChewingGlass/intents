@@ -51,13 +51,13 @@ impl Build {
         let drafts = self.inputs(&mut object);
         let output_drafts: Vec<OutputDraft<'_>> =
             self.outputs(&mut object, "outputs").into_iter().map(|draft| read_output_type(draft, read)).collect();
-        let landed_drafts = self.outputs(&mut object, "landedOutputs");
+        let measured_drafts = self.outputs(&mut object, "measuredOutputs");
         let outputs: Vec<Field> = output_drafts.iter().map(|draft| draft.field.clone()).collect();
-        let landed: Vec<Field> = landed_drafts.iter().map(|draft| draft.field.clone()).collect();
+        let measured_outputs: Vec<Field> = measured_drafts.iter().map(|draft| draft.field.clone()).collect();
         let suggestions = object.field("suggestions").and_then(|node| self.suggestions(&node, catalog));
         let reads = object.field("reads");
         let inputs = drafts.iter().map(|draft| draft.field.clone()).collect();
-        let schema = Schema { inputs, own_inputs: Vec::new(), outputs, landed, read };
+        let schema = Schema { inputs, own_inputs: Vec::new(), outputs, measured_outputs, read };
         let failed: Vec<String> =
             drafts.iter().filter(|draft| draft.failed).map(|draft| draft.field.name.clone()).collect();
         let names = Names { failed: &failed, ..Names::new(&schema, &[], Allowed::INPUTS_AND_OUTPUTS) };
@@ -68,8 +68,8 @@ impl Build {
         let inputs: Vec<InputV1> = drafts.iter().map(|draft| self.encode_input(draft, &names)).collect();
         let mut sources = self.sources(reads, &drafts, &output_drafts, &names, catalog);
         let output_mints = self.amount_mints(&output_drafts, &names);
-        let landed_mints = self.amount_mints(&landed_drafts, &names);
-        self.check_landed_units(&landed_drafts);
+        let measured_mints = self.amount_mints(&measured_drafts, &names);
+        self.check_measured_units(&measured_drafts);
         let post_conditions = self.post_conditions(&mut object, &names, &mut sources.literals);
         let keywords = self.keywords(&mut object, display.as_deref());
         let flags = InterfaceFlags::empty().with(InterfaceFlags::READ, read);
@@ -77,19 +77,19 @@ impl Build {
         let pointer = object.pointer().to_owned();
 
         self.check_read(&pointer, &drafts, &schema, post_conditions.len());
-        self.check_landed(&pointer, &schema);
+        self.check_measured(&pointer, &schema);
         object.finish(&mut self.sink);
         self.check_schema(&pointer, &schema, &inputs, &post_conditions);
 
-        self.check_landed_kinds(&landed_drafts);
+        self.check_measured_kinds(&measured_drafts);
         self.check_ranks(&drafts, &post_conditions);
         let input_kinds = label_kinds(&drafts, &output_drafts);
         let document = Document {
             inputs: &inputs,
             outputs: &schema.outputs,
             output_mints: &output_mints,
-            landed: &schema.landed,
-            landed_mints: &landed_mints,
+            measured_outputs: &schema.measured_outputs,
+            measured_mints: &measured_mints,
             post_conditions: &post_conditions,
             flags,
             suggestions: suggestions.as_ref(),
@@ -139,7 +139,7 @@ impl Build {
         limits::check(&mut self.sink, pointer, "outputs", schema.outputs.len(), limits::OUTPUTS);
         limits::check(&mut self.sink, pointer, "post conditions", post_conditions.len(), limits::POST_CONDITIONS);
 
-        limits::check(&mut self.sink, pointer, "landed outputs", schema.landed.len(), limits::OUTPUTS);
+        limits::check(&mut self.sink, pointer, "measured outputs", schema.measured_outputs.len(), limits::OUTPUTS);
     }
 
     /// `"chewing.glass/tokens"`: the organization that owns the list, and its name.
@@ -166,7 +166,7 @@ impl Build {
         drafts
     }
 
-    /// `outputs` or `landedOutputs`, which share one form.
+    /// `outputs` or `measuredOutputs`, which share one form.
     pub(super) fn outputs<'v>(&mut self, object: &mut Object<'v>, key: &str) -> Vec<OutputDraft<'v>> {
         let nodes = object.field(key).and_then(|outputs| outputs.array(&mut self.sink)).unwrap_or_default();
         let outputs: Vec<OutputDraft<'v>> =
@@ -208,19 +208,19 @@ impl Build {
         keywords
     }
 
-    /// A landed output is a value, not an account that a client keeps, so it names no label kind.
-    fn check_landed_kinds(&mut self, drafts: &[OutputDraft<'_>]) {
+    /// A measured output is a value, not an account that a client keeps, so it names no label kind.
+    fn check_measured_kinds(&mut self, drafts: &[OutputDraft<'_>]) {
         if drafts.iter().any(|draft| draft.label_kind.is_some()) {
             self.sink.push(Diagnostic::new(
                 Code::InvalidValue,
-                "/landedOutputs",
-                "a landed output names no `labelKind`",
+                "/measuredOutputs",
+                "a measured output names no `labelKind`",
             ));
         }
     }
 
-    /// The planner reads a landed output's decimals from the chain, so its display names a mint.
-    fn check_landed_units(&mut self, drafts: &[OutputDraft<'_>]) {
+    /// The planner reads a measured output's decimals from the chain, so its display names a mint.
+    fn check_measured_units(&mut self, drafts: &[OutputDraft<'_>]) {
         let decimals = drafts
             .iter()
             .filter_map(|draft| draft.display.as_ref())
@@ -230,30 +230,33 @@ impl Build {
             self.sink.push(Diagnostic::new(
                 Code::InvalidValue,
                 &display.unit.node.pointer,
-                "the amount display of a landed output names a `mint`",
+                "the amount display of a measured output names a `mint`",
             ));
         }
     }
 
-    /// A landed output is a scalar of fixed size that a read never reports, and its name differs from
+    /// A measured output is a scalar of fixed size that a read never reports, and its name differs from
     /// every output's, so a reference names one value.
-    pub(super) fn check_landed(&mut self, pointer: &str, schema: &Schema) {
-        let shared = schema.landed.iter().find(|landed| schema.outputs.iter().any(|output| output.name == landed.name));
-        let unfixed = schema.landed.iter().find(|landed| landed.shape.value_type.fixed_len().is_none());
+    pub(super) fn check_measured(&mut self, pointer: &str, schema: &Schema) {
+        let shared = schema
+            .measured_outputs
+            .iter()
+            .find(|measured| schema.outputs.iter().any(|output| output.name == measured.name));
+        let unfixed = schema.measured_outputs.iter().find(|measured| measured.shape.value_type.fixed_len().is_none());
         let findings = [
-            (schema.read && !schema.landed.is_empty(), "a read interface lands nothing".to_owned()),
-            (shared.is_some(), format!("`{}` is an output and a landed output", shared.map_or("", |field| &field.name))),
+            (schema.read && !schema.measured_outputs.is_empty(), "a read interface lands nothing".to_owned()),
+            (shared.is_some(), format!("`{}` is an output and a measured output", shared.map_or("", |field| &field.name))),
             (
                 unfixed.is_some(),
                 format!(
-                    "the landed output `{}` has no fixed size. A landed output is an integer, a bool, an address, or a mint",
+                    "the measured output `{}` has no fixed size. A measured output is an integer, a bool, an address, or a mint",
                     unfixed.map_or("", |field| &field.name)
                 ),
             ),
         ];
 
         findings.into_iter().filter(|(fails, _)| *fails).for_each(|(_, message)| {
-            self.sink.push(Diagnostic::new(Code::InvalidValue, &format!("{pointer}/landedOutputs"), message));
+            self.sink.push(Diagnostic::new(Code::InvalidValue, &format!("{pointer}/measuredOutputs"), message));
         });
     }
 

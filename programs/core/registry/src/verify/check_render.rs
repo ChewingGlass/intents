@@ -28,7 +28,7 @@ use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
 use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
-use crate::verify::chained::{ChainedInputs, ChainedMask, IncreaseOutput, Landed, UnspentOutputs};
+use crate::verify::chained::{ChainedInputs, ChainedMask, IncreaseOutput, MeasuredOutput, UnspentOutputs};
 use crate::verify::nested::{self, NestedRules};
 use crate::verify::registry::{present_signers, ApprovedRecipe};
 use crate::verify::scope::{self, LabelBook, OwnScope};
@@ -60,11 +60,11 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
         labels: execute.labels.as_ref(),
         checks: args.checks,
     };
-    let mut landed = UnspentOutputs::new(&execute.steps);
+    let mut measured = UnspentOutputs::new(&execute.steps);
     let mut text = Vec::with_capacity(MAX_CHECKED_TEXT_LEN);
     let mut written = BundleText::start(execute.steps.len());
     for (position, step) in execute.steps.iter().enumerate() {
-        bundle.step(position, step, &mut landed, &mut written, &mut text)?;
+        bundle.step(position, step, &mut measured, &mut written, &mut text)?;
     }
 
     let fee_payer = spec_address(lookup.fee_payer.address());
@@ -129,18 +129,18 @@ impl RenderedBundle<'_> {
     }
 
     /// The step's text, once it is approved, unpaused and allowed by the scope, and each signer input
-    /// is the principal or a new account. No amount of `landed` is known yet, so no check of
+    /// is the principal or a new account. No amount of `measured` is known yet, so no check of
     /// `applies` reads a chained input here. `execute` runs each one at the measured amount.
     #[inline(never)]
     fn step(
         &self,
         position: usize,
         step: &StepArgs<'_>,
-        landed: &mut UnspentOutputs<'_, ()>,
+        measured: &mut UnspentOutputs<'_, ()>,
         written: &mut BundleText,
         text: &mut Vec<u8>,
     ) -> Result<()> {
-        let chained_inputs = landed.take(step)?;
+        let chained_inputs = measured.take(step)?;
         chained_inputs.check_stated(step.intent)?;
 
         let core = step.core();
@@ -156,9 +156,9 @@ impl RenderedBundle<'_> {
         let book = self.book();
         scope::check(self.scope, recipe, unmeasured, &book)?;
 
-        let read_outputs = landed.read_outputs(position).into_iter();
-        let increase = |output| IncreaseOutput::of(recipe, step.outputs, output).map(Landed::unmeasured);
-        landed.add(read_outputs.map(increase).collect::<Result<_>>()?);
+        let read_outputs = measured.read_outputs(position).into_iter();
+        let increase = |output| IncreaseOutput::of(recipe, step.outputs, output).map(MeasuredOutput::unmeasured);
+        measured.add(read_outputs.map(increase).collect::<Result<_>>()?);
 
         let nested = &loaded.accounts.nested;
         let nested =

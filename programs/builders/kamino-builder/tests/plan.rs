@@ -7,7 +7,7 @@ mod common;
 
 use anchor_v2_testing::{Message, Signer, VersionedMessage, VersionedTransaction};
 use intents_builder::refusal::common::Common;
-use intents_planner::{landed_outputs, Landed, LandedIntent, LandedTransaction, Plan, PlanError};
+use intents_planner::{measured_outputs, LandedIntent, LandedTransaction, MeasuredValue, Plan, PlanError};
 use intents_program_testing::{built, send, send_landed, Documents, SendError};
 use solana_address::Address;
 use solana_instruction::{AccountMeta, Instruction};
@@ -77,8 +77,8 @@ fn report(name: &str, measured: &Measured) -> Result<(), String> {
     Ok(())
 }
 
-/// Each landed output of the plan's one intent, by name, from the token balances of its landed transaction.
-fn landed_values(
+/// Each measured output of the plan's one intent, by name, from the token balances of its landed transaction.
+fn measured_values(
     documents: &Documents,
     plan: &Plan,
     transaction: &LandedTransaction,
@@ -93,11 +93,11 @@ fn landed_values(
         outputs: &intent.outputs,
         shared: false,
     };
-    let value = |landed: Landed| match landed {
-        Landed::Value(value) => u64::try_from(value).ok(),
-        Landed::Absent(_) => None,
+    let value = |measured: MeasuredValue| match measured {
+        MeasuredValue::Value(value) => u64::try_from(value).ok(),
+        MeasuredValue::Absent(_) => None,
     };
-    let outputs = landed_outputs(&landed_intent, transaction).map_err(|error| error.to_string())?;
+    let outputs = measured_outputs(&landed_intent, transaction).map_err(|error| error.to_string())?;
 
     Ok(outputs.into_iter().map(|output| (output.name, value(output.value))).collect())
 }
@@ -127,7 +127,7 @@ fn deposits_in_two_rounds_and_creates_the_share_account() {
     assert!(shares >= 90 * SHARE_UNIT);
 
     assert_eq!(
-        landed_values(&documents, &measured.plan, &transaction),
+        measured_values(&documents, &measured.plan, &transaction),
         Ok(vec![("sharesMinted".to_owned(), Some(shares)), ("assetsDeposited".to_owned(), Some(100 * USDC_UNIT))])
     );
 }
@@ -202,7 +202,7 @@ fn withdraws_across_two_reserves_from_live_liquidity() {
 
     // The outputs hold what both `withdraw` instructions moved.
     assert_eq!(
-        landed_values(&documents, &measured.plan, &transaction),
+        measured_values(&documents, &measured.plan, &transaction),
         Ok(vec![("sharesBurned".to_owned(), Some(shares)), ("assetsPaid".to_owned(), Some(paid))])
     );
 }

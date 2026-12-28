@@ -63,7 +63,7 @@
       "type": "mint"
     }
   ],
-  "landedOutputs": [
+  "measuredOutputs": [
     {
       "name": "filled",
       "type": "u64",

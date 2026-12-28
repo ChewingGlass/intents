@@ -165,10 +165,15 @@ impl<'r, C: Chain> Context<'r, C> {
         Ok(ReturnedOutputs { outputs: self.documents.interface.outputs()?.iter(), rest })
     }
 
-    /// A static recipe binds each output to the address of an account.
+    /// The address of the account that `output_accounts` names for output `output`.
     pub(crate) fn output_address(&self, output: Index<OutputTable>) -> Result<&'r Address, EngineError> {
-        let binding = self.documents.implementation.output_bindings()?.iter().find(|binding| binding.output == output);
-        let account = binding.ok_or(EngineError::UnboundOutput { output })?.account;
+        let output_account = self
+            .documents
+            .implementation
+            .output_accounts()?
+            .iter()
+            .find(|output_account| output_account.output == output);
+        let account = output_account.ok_or(EngineError::UnboundOutput { output })?.account;
 
         self.addresses.get(account).ok_or(EngineError::Unresolved { account })
     }

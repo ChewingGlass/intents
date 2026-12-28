@@ -94,8 +94,8 @@ pub enum EngineError {
     AbsentAccount {
         account: Index<Accounts>,
     },
-    /// A landed output's value does not fit its type.
-    LandedOverflow,
+    /// A measured output's value does not fit its type.
+    MeasuredOverflow,
     /// A computed output does not evaluate: a value of the wrong kind, an overflow, a division by
     /// zero, or an account that is not the Rent sysvar.
     Compute,
@@ -153,7 +153,7 @@ impl fmt::Display for EngineError {
                 f.write_str("the recipe does not fit the interface: only a read interface takes a read")
             }
             Self::AbsentAccount { account } => write!(f, "account {account} does not exist"),
-            Self::LandedOverflow => f.write_str("a landed output's value does not fit its type"),
+            Self::MeasuredOverflow => f.write_str("a measured output's value does not fit its type"),
             Self::Compute => f.write_str("a computed output does not evaluate"),
             Self::EnsureFailed { condition } => {
                 write!(f, "the condition of an ensure, computed node {condition}, does not hold")

@@ -2,7 +2,7 @@
 //! read.
 
 use intents_spec::wire::{Accounts, ImplementationAddresses, Segments};
-use intents_spec::{AccountRole, AccountV1, DocumentRefV1, InstructionV1, OutputBindingV1, SegmentV1, ShieldedV1};
+use intents_spec::{AccountRole, AccountV1, DocumentRefV1, InstructionV1, OutputAccountV1, SegmentV1, ShieldedV1};
 use intents_spec::{AddressSource, BaseType, RecipeKind, ShieldedProtocol, ValueType};
 use intents_spec::{Index, Range};
 
@@ -65,16 +65,16 @@ impl Build<'_, '_> {
         instructions?.iter().for_each(|instruction| self.read_instruction(instruction));
 
         if let Some(outputs) = object.field("outputs") {
-            self.read_output_bindings(&outputs);
+            self.read_output_accounts(&outputs);
         }
 
-        self.require_output_bindings(object.pointer());
+        self.require_output_accounts(object.pointer());
 
         Some(Recipe { kind: RecipeKind::Static, url: Vec::new(), shielded: None })
     }
 
     /// `{ "url": "…", "returns": "instructions" | "transaction" | "outputs", "accounts": { … }, "outputs": { … } }`.
-    /// The accounts and the output bindings are optional. They pin what the endpoint must not choose,
+    /// The accounts and the output accounts are optional. They pin what the endpoint must not choose,
     /// such as the share mint or a provider's receiving wallet. An endpoint that returns `outputs`
     /// answers a read interface.
     fn read_remote(&mut self, object: &mut Object<'_>) -> Option<Recipe> {
@@ -88,7 +88,7 @@ impl Build<'_, '_> {
         }
 
         if let Some(outputs) = object.field("outputs") {
-            self.read_output_bindings(&outputs);
+            self.read_output_accounts(&outputs);
         }
 
         Some(Recipe { kind: returns?, url: url?, shielded: None })
@@ -230,7 +230,7 @@ impl Build<'_, '_> {
     }
 
     /// The builder call is one instruction, which passes every implementation account, in order, to the
-    /// builder program. An output binding pins an output that the builder returns, so the service
+    /// builder program. An output account pins an output that the builder returns, so the service
     /// knows its address before the build, such as the share mint whose decimals an amount takes.
     fn read_program(&mut self, object: &mut Object<'_>) -> Option<Recipe> {
         let program = object.required("program", self.sink).and_then(|program| self.read_literal_address(&program));
@@ -240,7 +240,7 @@ impl Build<'_, '_> {
         }
 
         if let Some(outputs) = object.field("outputs") {
-            self.read_output_bindings(&outputs);
+            self.read_output_accounts(&outputs);
         }
 
         let account_count = self.accounts.len();
@@ -345,9 +345,9 @@ impl Build<'_, '_> {
     }
 
     /// A static recipe has no other source for an output, so a plan of the implementation fails
-    /// when a binding is absent.
-    fn require_output_bindings(&mut self, pointer: &str) {
-        let is_bound = |index: usize| self.output_bindings.iter().any(|bound| usize::from(bound.output) == index);
+    /// when an output account is absent.
+    fn require_output_accounts(&mut self, pointer: &str) {
+        let is_bound = |index: usize| self.output_accounts.iter().any(|bound| usize::from(bound.output) == index);
         let unbound = self
             .schema
             .outputs
@@ -368,10 +368,10 @@ impl Build<'_, '_> {
     }
 
     /// `{ "shareMint": "shareMint" }`: each output comes from an account of the table.
-    fn read_output_bindings(&mut self, node: &Node<'_>) {
+    fn read_output_accounts(&mut self, node: &Node<'_>) {
         let Some(entries) = node.entries(self.sink) else { return };
 
-        let bindings: Vec<OutputBindingV1> = entries
+        let output_accounts: Vec<OutputAccountV1> = entries
             .into_iter()
             .filter_map(|(output, account)| {
                 let pointer = account.pointer;
@@ -409,14 +409,14 @@ impl Build<'_, '_> {
                     ));
                 }
 
-                Some(OutputBindingV1 {
+                Some(OutputAccountV1 {
                     output: Index::new(crate::limits::fit_u8(output_index?, &pointer, "outputs", self.sink)?),
                     account: Index::new(crate::limits::fit_u8(account_index?, &pointer, "accounts", self.sink)?),
                 })
             })
             .collect();
 
-        self.output_bindings.extend(bindings);
+        self.output_accounts.extend(output_accounts);
     }
 }
 
@@ -483,8 +483,8 @@ mod tests {
         let mut catalog = crate::test_support::with_reads(publishers());
         catalog.compile_interface(LIQUID).unwrap();
         catalog.compile_implementation(MARINADE_QUOTE).unwrap();
-        let binding = r#""outputs": { "liquidMint": "mint" }"#;
-        let unbound = edit(&one_line(MARINADE), binding, r#""outputs": {}"#);
+        let output_account = r#""outputs": { "liquidMint": "mint" }"#;
+        let unbound = edit(&one_line(MARINADE), output_account, r#""outputs": {}"#);
 
         let report = catalog.compile_implementation(&unbound).unwrap_err();
 

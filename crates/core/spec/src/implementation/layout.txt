@@ -28,7 +28,7 @@
            0   1 0: Index
  217   3 segments: table of SegmentV1 (8 bytes), max 48, owned by InstructionV1::segments
            0   8 segment: Checked<Segment, 8>
- 220   3 output_bindings: table of OutputBindingV1 (2 bytes), max 32
+ 220   3 output_accounts: table of OutputAccountV1 (2 bytes), max 32
            0   1 output: Index<Outputs>
            1   1 account: Index<Accounts>
  223   3 implementation_literals: table of LiteralV1 (6 bytes), max 32
@@ -37,12 +37,12 @@
  226   3 names: table of NameV1 (9 bytes), max 32
            0   4 label: Text
            4   5 address: Checked<NameAddress, 5>
- 229   3 landed: table of LandedV1 (7 bytes), max 32
-           0   1 output: Index<LandedOutputs>
-           1   6 source: Checked<LandedSource, 6>
+ 229   3 implementation_measured_outputs: table of MeasurementV1 (7 bytes), max 32
+           0   1 output: Index<MeasuredOutputs>
+           1   6 source: Checked<Measurement, 6>
  232   3 compute_nodes: table of ComputeNodeV1 (9 bytes), max 64, hint
            0   9 node: Checked<ComputeNode, 9>
- 235   3 computed_outputs: table of Index < ComputeNodes > (1 bytes), max 32
+ 235   3 computed_outputs: table of Index < ComputeNodes > (1 bytes), max 32, hint
            0   1 0: Index
  238   3 read_bindings: table of ReadBindingV1 (80 bytes), max 8, hint
            0   4 read: Text

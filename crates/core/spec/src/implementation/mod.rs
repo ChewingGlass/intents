@@ -18,7 +18,7 @@ mod fits;
 #[cfg(not(target_os = "solana"))]
 mod hints;
 mod inputs;
-mod landed;
+mod measured;
 mod names;
 mod read_bindings;
 mod segment;
@@ -39,12 +39,12 @@ pub use declarations::{
 };
 pub use document_ref::DocumentRefV1;
 pub use entries::{
-    AccountFlags, AccountV1, Encoding, InstructionCount, InstructionV1, OutputBindingV1, RecipeKind, RecipeParts, Runs,
+    AccountFlags, AccountV1, Encoding, InstructionCount, InstructionV1, OutputAccountV1, RecipeKind, RecipeParts, Runs,
     SegmentV1, Tier,
 };
 pub use fits::Fits;
 pub use inputs::ImplementationInputKindV1;
-pub use landed::{LandedSource, LandedV1};
+pub use measured::{Measurement, MeasurementV1};
 pub use names::{NameAddress, NameV1};
 pub use read_bindings::ReadBindingV1;
 pub use segment::Segment;
@@ -120,10 +120,11 @@ pub struct ImplementationDoc {
     /// and the data of the instruction is those segments in order.
     #[table(max = SEGMENTS, owned_by(InstructionV1::segments = instruction_segments))]
     pub segments: Table<SegmentV1>,
-    /// Each entry binds an output of the interface to the address of an account of the recipe, so the
-    /// output is known before the build.
+    /// Each entry says that an output of the interface is the address of an account of the recipe. A
+    /// static recipe takes the value from it. For a program or a remote recipe, it checks the value
+    /// that the builder or the endpoint returns.
     #[table(max = OUTPUTS)]
-    pub output_bindings: Table<OutputBindingV1>,
+    pub output_accounts: Table<OutputAccountV1>,
     /// The literals that `ValueRef::ImplementationLiteral` names, such as the amount of a postcondition.
     #[table(max = LITERALS)]
     pub implementation_literals: Table<LiteralV1>,
@@ -131,16 +132,16 @@ pub struct ImplementationDoc {
     /// `the multisig's vault 0`.
     #[table(max = NAMES)]
     pub names: Table<NameV1>,
-    /// Where each landed output of the interface gets its value: the change of an owner's balance of a
+    /// How to measure each measured output of the interface: the change of an owner's balance of a
     /// mint after the transaction lands (`DESIGN.md`, 4.1).
     #[table(max = OUTPUTS)]
-    pub landed: Table<LandedV1>,
+    pub implementation_measured_outputs: Table<MeasurementV1>,
     /// The expression nodes of a read recipe, which `computed_outputs` names. A client evaluates them to
     /// quote a bound before it plans. Nothing onchain runs them.
     #[table(max = COMPUTE_NODES, hint)]
     pub compute_nodes: Table<ComputeNodeV1>,
     /// One node index for each output of the interface, in order. Empty unless the recipe is a read.
-    #[table(max = OUTPUTS)]
+    #[table(max = OUTPUTS, hint)]
     pub computed_outputs: Table<Index<ComputeNodes>>,
     /// The read implementation that serves each read of the interface. A client runs the bound
     /// implementation, and nobody signs a binding (`DESIGN.md`, 4.21).

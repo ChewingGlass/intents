@@ -55,8 +55,8 @@ impl Catalog {
             .iter()
             .map(|output| field(output.name, output.value_type()?, output.optional()))
             .collect::<Result<_, _>>()?;
-        let landed = view
-            .landed_outputs()?
+        let measured_outputs = view
+            .measured_outputs()?
             .iter()
             .map(|output| field(output.name, output.value_type()?, false))
             .collect::<Result<_, _>>()?;
@@ -65,7 +65,7 @@ impl Catalog {
             id,
             version: document_id.version,
             document_id,
-            schema: Schema { inputs, own_inputs: Vec::new(), outputs, landed, read: view.is_read() },
+            schema: Schema { inputs, own_inputs: Vec::new(), outputs, measured_outputs, read: view.is_read() },
             bytes,
         };
 

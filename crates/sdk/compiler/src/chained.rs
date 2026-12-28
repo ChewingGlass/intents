@@ -1,12 +1,12 @@
-//! An input that reads a landed output of an earlier intent of a plan, such as
+//! An input that reads a measured output of an earlier intent of a plan, such as
 //! `{ "from": { "intent": 0, "output": "received" } }`. The intent states zero for the input, and
 //! `execute` replaces the zero with what the earlier intent added (`DESIGN.md`, 4.7). The simulation
 //! of the plan checks that the output and the spend are of one holding.
 
 use intents_spec::invocation::execute_args::ChainedInputV1;
-use intents_spec::wire::{Inputs, LandedOutputs};
+use intents_spec::wire::{Inputs, MeasuredOutputs};
 use intents_spec::{
-    BaseType, Implementation, Index, Interface, LandedSource, RecipeKind, SpecError, ValueRef, ValueType,
+    BaseType, Implementation, Index, Interface, Measurement, RecipeKind, SpecError, ValueRef, ValueType,
 };
 
 use crate::borsh::encode;
@@ -99,7 +99,7 @@ impl<'n> Reference<'n> {
         let source =
             earlier.get(usize::from(self.intent)).ok_or_else(|| self.refuse("can read only an earlier intent"))?;
         let Some(source) = source else { return Ok(None) };
-        let output = self.landed_output(source)?;
+        let output = self.measured_output(source)?;
 
         match documents.spends(index) {
             Ok(Some(true)) => Ok(Some(ChainedInputV1 { input: index, step: Index::new(self.intent), output })),
@@ -109,15 +109,16 @@ impl<'n> Reference<'n> {
         }
     }
 
-    fn landed_output(&self, source: &CompiledIntent<'_>) -> Result<Index<LandedOutputs>, Diagnostic> {
-        let landed = &source.interface.schema.landed;
-        let names = || landed.iter().map(|output| output.name.as_str());
-        let Some((output, index)) = landed.iter().zip(0u8..).find(|(output, _)| output.name == self.output) else {
-            let refusal = self.refuse(&format!("reads an unknown landed output of `{}`", source.interface.id));
+    fn measured_output(&self, source: &CompiledIntent<'_>) -> Result<Index<MeasuredOutputs>, Diagnostic> {
+        let measured_outputs = &source.interface.schema.measured_outputs;
+        let names = || measured_outputs.iter().map(|output| output.name.as_str());
+        let Some((output, index)) = measured_outputs.iter().zip(0u8..).find(|(output, _)| output.name == self.output)
+        else {
+            let refusal = self.refuse(&format!("reads an unknown measured output of `{}`", source.interface.id));
 
             return Err(match closest(self.output, names()) {
                 Some(known) => refusal.help(format!("did you mean `{known}`?")),
-                None => refusal.help(format!("its landed outputs are: {}", list(&names().collect::<Vec<_>>()))),
+                None => refusal.help(format!("its measured outputs are: {}", list(&names().collect::<Vec<_>>()))),
             });
         };
 
@@ -136,7 +137,7 @@ impl<'n> Reference<'n> {
     }
 }
 
-/// Whether two inputs read one landed output. The second would spend the amount again.
+/// Whether two inputs read one measured output. The second would spend the amount again.
 fn read_same_output(first: &ChainedInputV1, second: &ChainedInputV1) -> bool {
     (first.step, first.output) == (second.step, second.output)
 }
@@ -144,11 +145,12 @@ fn read_same_output(first: &ChainedInputV1, second: &ChainedInputV1) -> bool {
 impl CompiledIntent<'_> {
     fn measures_increase(&self, output: u8) -> Result<bool, SpecError> {
         let implementation = Implementation::parse(&self.implementation.bytes)?;
-        let binding = implementation.landed()?.iter().find(|binding| u8::from(binding.output) == output);
+        let binding =
+            implementation.implementation_measured_outputs()?.iter().find(|binding| u8::from(binding.output) == output);
 
         Ok(match binding.map(|binding| binding.source()).transpose()? {
-            Some(LandedSource::Increase { .. }) => true,
-            Some(LandedSource::Decrease { .. }) | None => false,
+            Some(Measurement::Increase { .. }) => true,
+            Some(Measurement::Decrease { .. }) | None => false,
         })
     }
 }
@@ -266,7 +268,7 @@ mod tests {
 
     #[test]
     fn refuses_an_output_that_the_earlier_intent_does_not_declare() {
-        assert_eq!(refusal(&edit(PLAN, "\"received\"", "\"recieved\"")), ["/intents/1/inputs/amount", "`amount` cannot read `recieved` of intent 0: the input reads an unknown landed output of `chewing.glass/token.swap`"]);
+        assert_eq!(refusal(&edit(PLAN, "\"received\"", "\"recieved\"")), ["/intents/1/inputs/amount", "`amount` cannot read `recieved` of intent 0: the input reads an unknown measured output of `chewing.glass/token.swap`"]);
     }
 
     #[test]

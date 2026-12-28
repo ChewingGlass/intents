@@ -127,7 +127,7 @@
         "release": "Whirlpool 8.0.0: update_fees_and_rewards when the position holds liquidity, then collect_fees_v2, then collect_reward_v2 for each initialized reward that the position owes or that emits while it holds liquidity. A decrease updates what the position owes, so a collect after the last decrease pays every reward. The owner's token account of a reward is created when it is missing."
       },
       "message": "collect fees and rewards of Orca Whirlpool position {inputs.position} to {inputs.owner} for at least {inputs.minA} of {inputs.tokenA} and {inputs.minB} of {inputs.tokenB}, plus the pool's reward tokens",
-      "landed": {
+      "measured": {
         "receivedA": {
           "delta": {
             "owner": "{inputs.owner}",
@@ -384,7 +384,7 @@
         "release": "Whirlpool 8.0.0: decrease_liquidity_v2 of the share of the position's liquidity, with minA and minB as the program's minimums. Fees stay in the position until a collect."
       },
       "message": "withdraw {inputs.shareBps} bps of liquidity of Orca Whirlpool position {inputs.position} to {inputs.owner} for at least {inputs.minA} of {inputs.tokenA} and {inputs.minB} of {inputs.tokenB}",
-      "landed": {
+      "measured": {
         "receivedA": {
           "delta": {
             "owner": "{inputs.owner}",
@@ -522,7 +522,7 @@
           }
         ]
       },
-      "landed": {
+      "measured": {
         "received": {
           "delta": {
             "owner": "{inputs.owner}",
@@ -615,7 +615,7 @@
           }
         ]
       },
-      "landed": {
+      "measured": {
         "received": {
           "delta": {
             "owner": "{inputs.owner}",
@@ -753,7 +753,7 @@
           }
         ]
       },
-      "landed": {
+      "measured": {
         "received": {
           "delta": {
             "owner": "{inputs.owner}",

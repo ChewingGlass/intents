@@ -27,7 +27,7 @@ pub(super) struct Names<'d> {
     /// The implementation's own inputs, which JSON also names `{inputs.<name>}`.
     pub(super) implementation_inputs: Vec<String>,
     pub(super) outputs: Vec<String>,
-    pub(super) landed: Vec<String>,
+    pub(super) measured_outputs: Vec<String>,
     pub(super) accounts: Vec<String>,
     pub(super) addresses: AddressTable<'d>,
 }
@@ -44,7 +44,11 @@ impl<'d> Names<'d> {
             inputs: interface.inputs()?.iter().map(|input| text(input.name)).collect::<Result<_, _>>()?,
             implementation_inputs: Vec::new(),
             outputs: interface.outputs()?.iter().map(|output| text(output.name)).collect::<Result<_, _>>()?,
-            landed: interface.landed_outputs()?.iter().map(|output| text(output.name)).collect::<Result<_, _>>()?,
+            measured_outputs: interface
+                .measured_outputs()?
+                .iter()
+                .map(|output| text(output.name))
+                .collect::<Result<_, _>>()?,
             accounts,
             addresses,
         })
@@ -122,7 +126,7 @@ impl<'d> Names<'d> {
         addresses.iter().find(|address| address.0.as_slice() == bytes).map(base58)
     }
 
-    /// An account's name, as an instruction's account list or an output binding writes it.
+    /// An account's name, as an instruction's account list or an output account writes it.
     pub(super) fn account(&self, index: Index<Accounts>) -> Result<&str, DecompileError> {
         unique_name(&self.accounts, u8::from(index))
     }
@@ -202,7 +206,7 @@ mod tests {
             inputs: vec!["amount".to_owned()],
             implementation_inputs: vec!["pool".to_owned()],
             outputs: Vec::new(),
-            landed: vec!["paid".to_owned()],
+            measured_outputs: vec!["paid".to_owned()],
             accounts: accounts.iter().map(|name| (*name).to_owned()).collect(),
             addresses: AddressTable::Implementation(&[]),
         }

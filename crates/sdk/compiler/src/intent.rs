@@ -31,7 +31,7 @@ pub struct CompiledIntent<'c> {
     pub bytes: Vec<u8>,
     pub interface: &'c CompiledInterface,
     pub implementation: &'c CompiledImplementation,
-    /// The inputs that read a landed output of an earlier intent of the plan, in ascending order of
+    /// The inputs that read a measured output of an earlier intent of the plan, in ascending order of
     /// `input`. `bytes` states zero for each one.
     pub chained: Vec<ChainedInputV1>,
 }

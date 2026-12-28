@@ -55,7 +55,7 @@ impl Document<'_, '_> {
             ("kind", Some(Value::from("static"))),
             ("accounts", Some(Value::Array(self.accounts(declared)?))),
             ("instructions", Some(Value::Array(instructions))),
-            ("outputs", self.output_bindings()?),
+            ("outputs", self.output_accounts()?),
         ]))
     }
 
@@ -79,7 +79,7 @@ impl Document<'_, '_> {
             ("program", Some(Value::from(self.program(call)?))),
             ("accounts", Some(Value::Array(self.accounts(declared)?))),
             ("data", Some(Value::Array(self.segments(call)?))),
-            ("outputs", self.output_bindings()?),
+            ("outputs", self.output_accounts()?),
         ]))
     }
 
@@ -150,7 +150,7 @@ impl Document<'_, '_> {
             ("url", Some(Value::from(utf8(self.view.url()?)?))),
             ("returns", name_of(&RETURNS, &kind).map(Value::from)),
             ("accounts", non_empty(accounts)),
-            ("outputs", self.output_bindings()?),
+            ("outputs", self.output_accounts()?),
         ]))
     }
 
@@ -193,22 +193,22 @@ impl Document<'_, '_> {
     }
 
     /// `{ "shareMint": "shareMint" }`, or `None` when the recipe binds no output.
-    fn output_bindings(&self) -> Result<Option<Value>, DecompileError> {
-        let entries = self.view.output_bindings()?;
-        let bindings: Map<String, Value> = entries
+    fn output_accounts(&self) -> Result<Option<Value>, DecompileError> {
+        let entries = self.view.output_accounts()?;
+        let accounts: Map<String, Value> = entries
             .iter()
-            .map(|binding| {
-                let output = self.names.output(u8::from(binding.output))?.to_owned();
+            .map(|output_account| {
+                let output = self.names.output(u8::from(output_account.output))?.to_owned();
 
-                Ok((output, Value::from(self.names.account(binding.account)?)))
+                Ok((output, Value::from(self.names.account(output_account.account)?)))
             })
             .collect::<Result<_, DecompileError>>()?;
 
-        if bindings.len() != entries.len() {
-            return Err(DecompileError::Unrepresentable("two bindings of one output"));
+        if accounts.len() != entries.len() {
+            return Err(DecompileError::Unrepresentable("two accounts of one output"));
         }
 
-        Ok((!bindings.is_empty()).then_some(Value::Object(bindings)))
+        Ok((!accounts.is_empty()).then_some(Value::Object(accounts)))
     }
 }
 

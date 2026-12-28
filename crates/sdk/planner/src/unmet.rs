@@ -49,7 +49,7 @@ pub fn explained(error: PlanError, implementation: &[u8]) -> PlanError {
         | EngineError::BadEncoding
         | EngineError::BadCondition
         | EngineError::ReadRecipe
-        | EngineError::LandedOverflow
+        | EngineError::MeasuredOverflow
         | EngineError::Compute
         | EngineError::EnsureFailed { .. } => None,
     });

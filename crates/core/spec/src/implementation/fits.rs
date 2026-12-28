@@ -4,12 +4,12 @@ use super::view::Implementation;
 use crate::{Interface, SpecError};
 
 /// The interface tables that bound the `Input` and `Output` references of an implementation, and
-/// the landed outputs that its bindings name.
+/// the measured outputs that its measurements name.
 #[derive(Clone, Copy)]
 pub(crate) struct Implemented {
     pub(crate) inputs: usize,
     pub(crate) outputs: usize,
-    pub(crate) landed_outputs: usize,
+    pub(crate) measured_outputs: usize,
 }
 
 impl Implemented {
@@ -17,14 +17,14 @@ impl Implemented {
         Ok(Self {
             inputs: interface.inputs()?.len(),
             outputs: interface.outputs()?.len(),
-            landed_outputs: interface.landed_outputs()?.len(),
+            measured_outputs: interface.measured_outputs()?.len(),
         })
     }
 
     /// An offchain reader without the interface bounds no interface index. Only
     /// [`Implementation::publishable`] checks an implementation for `publish`.
     #[cfg(not(target_os = "solana"))]
-    pub(crate) const UNREAD: Self = Self { inputs: usize::MAX, outputs: usize::MAX, landed_outputs: usize::MAX };
+    pub(crate) const UNREAD: Self = Self { inputs: usize::MAX, outputs: usize::MAX, measured_outputs: usize::MAX };
 }
 
 /// An implementation that passed every check of `publish` against the interface version that it

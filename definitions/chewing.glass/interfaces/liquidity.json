@@ -227,7 +227,7 @@
         }
       ],
       "outputs": [],
-      "landedOutputs": [
+      "measuredOutputs": [
         {
           "name": "receivedA",
           "type": "u64",
@@ -710,7 +710,7 @@
         }
       ],
       "outputs": [],
-      "landedOutputs": [
+      "measuredOutputs": [
         {
           "name": "receivedA",
           "type": "u64",

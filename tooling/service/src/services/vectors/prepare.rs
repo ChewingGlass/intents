@@ -58,7 +58,7 @@ pub(crate) struct Prepare {
 }
 
 /// The text that the owner signs, and the unsigned v1 transaction in base64, with a zero blockhash,
-/// that the wallet reviews it against. `chained` and `landedMints` hold one list for each intent.
+/// that the wallet reviews it against. `chained` and `measuredMints` hold one list for each intent.
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -101,7 +101,7 @@ pub(crate) struct ShownIntents {
     )]
     chained: Vec<Value>,
     #[cfg_attr(test, ts(type = "{ output: string; mint: string }[][]"))]
-    landed_mints: Vec<Value>,
+    measured_mints: Vec<Value>,
 }
 
 fn sentences(list: Option<&Value>) -> Vec<String> {
@@ -119,7 +119,7 @@ impl ShownIntents {
             guarantees: shown.iter().map(|intent| sentences(intent.get("guarantees"))).collect(),
             kept_outputs: list("keptOutputs"),
             chained: field("chained"),
-            landed_mints: field("landedMints"),
+            measured_mints: field("measuredMints"),
         }
     }
 }

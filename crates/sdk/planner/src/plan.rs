@@ -68,20 +68,20 @@ pub struct PlannedIntent {
     pub signer_inputs: Vec<SignerInput>,
     /// Each output that names a label kind, with its value, so a client can keep the account.
     pub kept_outputs: Vec<KeptOutput>,
-    /// The mint of each landed output that a later intent can read.
-    pub landed_mints: Vec<LandedOutputMint>,
+    /// The mint of each measured output that a later intent can read.
+    pub measured_mints: Vec<MeasuredOutputMint>,
 }
 
-/// A landed output that adds to a holding, and the mint of that holding. The mint of SOL is the
+/// A measured output that adds to a holding, and the mint of that holding. The mint of SOL is the
 /// System address.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct LandedOutputMint {
+pub struct MeasuredOutputMint {
     pub output: String,
     #[serde(with = "crate::wire::base58")]
     pub mint: Address,
 }
 
-/// An input that takes a landed output of an earlier intent. `execute` gives it the amount that lands.
+/// An input that takes a measured output of an earlier intent. `execute` gives it the amount that lands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChainedAmount {
     pub reference: ChainedInputV1,
@@ -89,7 +89,7 @@ pub struct ChainedAmount {
     pub output: String,
     /// The mint of the amount, and the System address for SOL.
     pub mint: Address,
-    /// What the simulation added. The landed amount can differ, so no signed byte holds this.
+    /// What the simulation added. The measured amount can differ, so no signed byte holds this.
     pub estimate: u64,
 }
 

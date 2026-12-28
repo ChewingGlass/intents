@@ -317,7 +317,7 @@ impl From<PlanError> for ServiceError {
             | PlanError::UnsafeText
             | PlanError::ChainedInputOmitted
             | PlanError::ChainedSource(_)
-            | PlanError::NoLandedIncrease(_)
+            | PlanError::NoMeasuredIncrease(_)
             | PlanError::ChainNotExecuted
             | PlanError::ChainedBelowMinimum { .. }
             | PlanError::Unresolved

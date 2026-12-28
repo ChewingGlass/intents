@@ -62,7 +62,7 @@
       }
     ]
   },
-  "landed": {
+  "measured": {
     "receivedA": {
       "delta": {
         "owner": "{inputs.owner}",

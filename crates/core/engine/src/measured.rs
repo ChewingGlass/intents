@@ -1,10 +1,10 @@
-//! What an intent reports after its transaction lands (`DESIGN.md`, 4.1): each landed output, from
-//! the change of a token balance. An output with no value is absent, never zero.
+//! What a client measures after the transaction of an intent lands (`DESIGN.md`, 4.1): each measured
+//! output, from the change of a token balance. An output with no value is absent, never zero.
 
-use intents_spec::wire::LandedOutputs;
-use intents_spec::{Address, Index, LandedSource, SpecError, ValueRef};
+use intents_spec::wire::MeasuredOutputs;
+use intents_spec::{Address, Index, Measurement, SpecError, ValueRef};
 
-use crate::chained::landed_holding;
+use crate::chained::measured_holding;
 use crate::{EngineError, Recipe};
 
 /// One token account's balance before and after the transaction. A created account starts at zero,
@@ -26,16 +26,16 @@ pub struct Landing<'l> {
     pub shared: bool,
 }
 
-/// A landed output's value, or why it has none.
+/// A measured output's value, or why it has none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Landed {
+pub enum MeasuredValue {
     Value(u128),
     Absent(Absence),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Absence {
-    /// The implementation binds nothing to the output.
+    /// The implementation has no measurement of the output.
     Unbound,
     /// No token account of the owner and the mint is in the transaction.
     NoBalance,
@@ -52,41 +52,45 @@ struct HoldingTotals {
 }
 
 impl Recipe<'_> {
-    /// Landed output `index` of the interface. `outputs` holds the plan's outputs in borsh, which a
+    /// MeasuredValue output `index` of the interface. `outputs` holds the plan's outputs in borsh, which a
     /// balance can name.
-    pub fn landed_output(
+    pub fn measured_output(
         &self,
         outputs: &[u8],
         landing: &Landing<'_>,
-        index: Index<LandedOutputs>,
-    ) -> Result<Landed, EngineError> {
-        let output = self.interface().landed_outputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
-        let binding = self.implementation().landed()?.iter().find(|binding| binding.output == index);
-        let Some(binding) = binding else { return Ok(Landed::Absent(Absence::Unbound)) };
+        index: Index<MeasuredOutputs>,
+    ) -> Result<MeasuredValue, EngineError> {
+        let output = self.interface().measured_outputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
+        let measurement = self
+            .implementation()
+            .implementation_measured_outputs()?
+            .iter()
+            .find(|measurement| measurement.output == index);
+        let Some(measurement) = measurement else { return Ok(MeasuredValue::Absent(Absence::Unbound)) };
 
         if landing.shared {
-            return Ok(Landed::Absent(Absence::Shared));
+            return Ok(MeasuredValue::Absent(Absence::Shared));
         }
 
-        let source = binding.source()?;
+        let source = measurement.source()?;
         let (owner, mint) = match source {
-            LandedSource::Increase { owner, mint, .. } | LandedSource::Decrease { owner, mint, .. } => (owner, mint),
+            Measurement::Increase { owner, mint, .. } | Measurement::Decrease { owner, mint, .. } => (owner, mint),
         };
         let Some(HoldingTotals { before, after }) = self.holding_totals(outputs, landing, owner, mint)? else {
-            return Ok(Landed::Absent(Absence::NoBalance));
+            return Ok(MeasuredValue::Absent(Absence::NoBalance));
         };
 
         let change = match source {
-            LandedSource::Increase { .. } => after.checked_sub(before),
-            LandedSource::Decrease { .. } => before.checked_sub(after),
+            Measurement::Increase { .. } => after.checked_sub(before),
+            Measurement::Decrease { .. } => before.checked_sub(after),
         };
 
         let width = output.value_type()?.base.integer_len().ok_or(EngineError::BadCondition)?;
 
         match change {
-            Some(change) if fits(change, width) => Ok(Landed::Value(change)),
-            Some(_) => Err(EngineError::LandedOverflow),
-            None => Ok(Landed::Absent(Absence::Opposite)),
+            Some(change) if fits(change, width) => Ok(MeasuredValue::Value(change)),
+            Some(_) => Err(EngineError::MeasuredOverflow),
+            None => Ok(MeasuredValue::Absent(Absence::Opposite)),
         }
     }
 
@@ -98,7 +102,7 @@ impl Recipe<'_> {
         owner: ValueRef,
         mint: ValueRef,
     ) -> Result<Option<HoldingTotals>, EngineError> {
-        let holding = landed_holding(&self.condition_context(outputs), owner, mint)?;
+        let holding = measured_holding(&self.condition_context(outputs), owner, mint)?;
         let accounts =
             landing.balances.iter().filter(|balance| balance.owner == holding.owner && balance.mint == holding.mint);
 
@@ -126,8 +130,8 @@ mod tests {
         TokenBalance { owner: address(FROM), mint: address(USDC), before, after }
     }
 
-    fn landed(compiled: &Compiled, output: u8, landing: &Landing<'_>) -> Landed {
-        compiled.recipe().unwrap().landed_output(&[], landing, Index::new(output)).unwrap()
+    fn measured(compiled: &Compiled, output: u8, landing: &Landing<'_>) -> MeasuredValue {
+        compiled.recipe().unwrap().measured_output(&[], landing, Index::new(output)).unwrap()
     }
 
     #[test]
@@ -140,21 +144,21 @@ mod tests {
         let grew = [&others[..], &[balance(40, 100), balance(7, 0)]].concat();
         let shrank = [&others[..], &[balance(100, 40), balance(0, 7)]].concat();
 
-        assert_eq!(landed(&compiled, 0, &Landing { balances: &grew, shared: false }), Landed::Value(53));
-        assert_eq!(landed(&compiled, 1, &Landing { balances: &shrank, shared: false }), Landed::Value(53));
+        assert_eq!(measured(&compiled, 0, &Landing { balances: &grew, shared: false }), MeasuredValue::Value(53));
+        assert_eq!(measured(&compiled, 1, &Landing { balances: &shrank, shared: false }), MeasuredValue::Value(53));
     }
 
     #[test]
     fn an_output_without_a_value_is_absent() {
         let compiled = Compiled::chain();
         let absence =
-            |output, balances: &[TokenBalance], shared| landed(&compiled, output, &Landing { balances, shared });
+            |output, balances: &[TokenBalance], shared| measured(&compiled, output, &Landing { balances, shared });
 
-        assert_eq!(absence(0, &[balance(100, 40)], false), Landed::Absent(Absence::Opposite));
-        assert_eq!(absence(1, &[balance(40, 100)], false), Landed::Absent(Absence::Opposite));
-        assert_eq!(absence(0, &[], false), Landed::Absent(Absence::NoBalance));
-        assert_eq!(absence(0, &[balance(40, 100)], true), Landed::Absent(Absence::Shared));
-        assert_eq!(absence(3, &[balance(40, 100)], false), Landed::Absent(Absence::Unbound));
+        assert_eq!(absence(0, &[balance(100, 40)], false), MeasuredValue::Absent(Absence::Opposite));
+        assert_eq!(absence(1, &[balance(40, 100)], false), MeasuredValue::Absent(Absence::Opposite));
+        assert_eq!(absence(0, &[], false), MeasuredValue::Absent(Absence::NoBalance));
+        assert_eq!(absence(0, &[balance(40, 100)], true), MeasuredValue::Absent(Absence::Shared));
+        assert_eq!(absence(3, &[balance(40, 100)], false), MeasuredValue::Absent(Absence::Unbound));
     }
 
     #[test]

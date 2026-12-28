@@ -41,7 +41,7 @@ implementations: Array<string>, display: string,
 /**
  * The guarantees of each intent, in the order of the intents.
  */
-guarantees: Array<Array<string>>, keptOutputs: { name: string; kind: string; value: string }[], chained: { input: string; from: { intent: number; output: string }; estimate: { amount: string; mint: string } }[][], landedMints: { output: string; mint: string }[][], };
+guarantees: Array<Array<string>>, keptOutputs: { name: string; kind: string; value: string }[], chained: { input: string; from: { intent: number; output: string }; estimate: { amount: string; mint: string } }[][], measuredMints: { output: string; mint: string }[][], };
 
 export type HeldBackVersion = { 
 /**

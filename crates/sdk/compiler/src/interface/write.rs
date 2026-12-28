@@ -1,6 +1,6 @@
 use intents_spec::wire::Builder;
 use intents_spec::{Address, Interface, Text};
-use intents_spec::{InputKindV1, InterfaceDoc, LandedOutputV1, OutputV1};
+use intents_spec::{InputKindV1, InterfaceDoc, MeasuredOutputV1, OutputV1};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::envelope::Envelope;
@@ -15,7 +15,7 @@ struct PooledEntries {
     name: Text,
     display: Text,
     outputs: Vec<OutputV1>,
-    landed: Vec<LandedOutputV1>,
+    measured_outputs: Vec<MeasuredOutputV1>,
     suggestions: SuggestionTables,
     keywords: Vec<Text>,
 }
@@ -53,7 +53,7 @@ impl Build {
             suggestions_owner: pooled.suggestions.owner,
             suggestions_name: pooled.suggestions.name,
             input_kinds: &pooled.suggestions.kinds,
-            landed_outputs: &pooled.landed,
+            measured_outputs: &pooled.measured_outputs,
             reads: &document.sources.reads,
             read_inputs: &document.sources.read_inputs,
             keywords: &pooled.keywords,
@@ -77,11 +77,11 @@ impl Build {
                 OutputV1::new(name, output.shape.value_type, output.shape.optional, *mint)
             })
             .collect();
-        let landed: Vec<LandedOutputV1> = document
-            .landed
+        let measured_outputs: Vec<MeasuredOutputV1> = document
+            .measured_outputs
             .iter()
-            .zip(document.landed_mints)
-            .map(|(output, mint)| LandedOutputV1 {
+            .zip(document.measured_mints)
+            .map(|(output, mint)| MeasuredOutputV1 {
                 name: self.pool.add(output.name.as_bytes()),
                 value_type: output.shape.value_type.into(),
                 display: intents_spec::wire::Checked::new(*mint),
@@ -91,7 +91,7 @@ impl Build {
         let keywords = document.keywords.iter().map(|keyword| self.pool.add(keyword.as_bytes())).collect();
         limits::check(&mut self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
 
-        PooledEntries { name, display, outputs, landed, suggestions, keywords }
+        PooledEntries { name, display, outputs, measured_outputs, suggestions, keywords }
     }
 
     fn suggestion_tables(&mut self, document: &Document<'_>) -> SuggestionTables {

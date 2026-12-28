@@ -10,7 +10,7 @@ use crate::wire::region::Region;
 use crate::{
     AddressSource, Applies, Circuit, CircuitDoc, ComputeNode, Display, Encoding, Implementation, ImplementationDoc,
     InputOrOutput, InputSource, InstructionV1, Intent, IntentDoc, Interface, InterfaceDoc, InterfaceReadV1,
-    LandedSource, NameAddress, OutputIntentSourceV1, PostCondition, ProofSystem, RecipeKind, Segment, ShieldedProtocol,
+    Measurement, NameAddress, OutputIntentSourceV1, PostCondition, ProofSystem, RecipeKind, Segment, ShieldedProtocol,
     ValueRef, ValueType,
 };
 
@@ -40,7 +40,7 @@ fn each_stored_enum_has_one_encoding() {
     check_one_encoding::<NameAddress, 5>();
     check_one_encoding::<Segment, 8>();
     check_one_encoding::<ComputeNode, 9>();
-    check_one_encoding::<LandedSource, 6>();
+    check_one_encoding::<Measurement, 6>();
     check_one_encoding::<ShieldedProtocol, 1>();
     check_one_encoding::<ProofSystem, 1>();
 }
@@ -95,7 +95,7 @@ fn the_interface_accessors_stay_inside_the_bytes() {
     check(interface.literals(), &bytes);
     check(interface.input_sources(), &bytes);
     check(interface.input_kinds(), &bytes);
-    check(interface.landed_outputs(), &bytes);
+    check(interface.measured_outputs(), &bytes);
     check(interface.reads(), &bytes);
     check(interface.read_inputs(&read), &bytes);
     check(interface.keywords(), &bytes);

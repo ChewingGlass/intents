@@ -104,7 +104,7 @@
       "shareMint": "shareMint"
     }
   },
-  "landed": {
+  "measured": {
     "sharesMinted": {
       "delta": {
         "owner": "{inputs.owner}",

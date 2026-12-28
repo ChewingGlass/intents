@@ -30,7 +30,7 @@ pub struct Schema {
     pub own_inputs: Vec<Field>,
     pub outputs: Vec<Field>,
     /// The values that an intent reports after it lands.
-    pub landed: Vec<Field>,
+    pub measured_outputs: Vec<Field>,
     /// The interface reads chain state and builds no instructions.
     pub read: bool,
 }
@@ -79,11 +79,11 @@ impl<'s> Names<'s> {
             Scope::Payers => self.allowed.payers,
             Scope::Accounts => self.allowed.accounts,
             Scope::Builder => self.allowed.builder,
-            Scope::Landed => {
+            Scope::Measured => {
                 sink.push(Diagnostic::new(
                     Code::ReferenceNotAllowed,
                     pointer,
-                    format!("`{{landed.{}}}` is known only after the transaction lands", reference.name),
+                    format!("`{{measured.{}}}` is known only after the transaction lands", reference.name),
                 ));
 
                 return None;
@@ -130,7 +130,7 @@ impl<'s> Names<'s> {
                 account.map(|account| Resolved { value: ValueRef::Account(Index::new(account)), shape: ADDRESS })
             }
             Scope::Builder => value_of(&BUILDER, reference.name).map(|value| Resolved { value, shape: BYTES }),
-            Scope::Landed => None,
+            Scope::Measured => None,
         };
 
         if found.is_none() {
@@ -149,16 +149,16 @@ impl<'s> Names<'s> {
             Scope::Payers => PAYERS.iter().map(|(name, _)| *name).collect(),
             Scope::Accounts => self.accounts.iter().map(String::as_str).collect(),
             Scope::Builder => BUILDER.iter().map(|(name, _)| *name).collect(),
-            Scope::Landed => self.schema.landed.iter().map(|field| field.name.as_str()).collect(),
+            Scope::Measured => self.schema.measured_outputs.iter().map(|field| field.name.as_str()).collect(),
         };
         let scope = reference.scope.as_str();
-        let landed = self.schema.landed.iter().any(|field| field.name == reference.name);
+        let is_measured = self.schema.measured_outputs.iter().any(|field| field.name == reference.name);
 
-        if reference.scope == Scope::Outputs && landed {
+        if reference.scope == Scope::Outputs && is_measured {
             return Diagnostic::new(
                 Code::ReferenceNotAllowed,
                 pointer,
-                format!("`{}` is a landed output, which is known only after the transaction lands", reference.name),
+                format!("`{}` is a measured output, which is known only after the transaction lands", reference.name),
             )
             .help("a postcondition and a plan's message name only what the plan knows");
         }
@@ -202,7 +202,7 @@ mod tests {
             inputs: vec![field("from", BaseType::Address), field("amount", BaseType::U64)],
             own_inputs: vec![field("pool", BaseType::Address)],
             outputs: Vec::new(),
-            landed: Vec::new(),
+            measured_outputs: Vec::new(),
             read: false,
         }
     }

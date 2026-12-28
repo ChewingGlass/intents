@@ -7,7 +7,7 @@
 
 use serde_json::{json, Value};
 
-use intents_planner::{landed_json, landed_outputs, LandedIntent, LandedTransaction};
+use intents_planner::{measured_json, measured_outputs, LandedIntent, LandedTransaction};
 
 /// `{ "intents": [{ outputs, absent }] }`, or `{ "error": { code, message } }`.
 pub fn landed_json_answer(input: &[u8]) -> Value {
@@ -43,9 +43,9 @@ fn read(input: &[u8]) -> Result<Vec<Value>, String> {
                 outputs: &documents.outputs,
                 shared,
             };
-            let outputs = landed_outputs(&intent, &transaction).map_err(|error| error.to_string())?;
+            let outputs = measured_outputs(&intent, &transaction).map_err(|error| error.to_string())?;
 
-            Ok(landed_json(&outputs, &[]))
+            Ok(measured_json(&outputs, &[]))
         })
         .collect()
 }

@@ -21,7 +21,7 @@ use core::mem::size_of;
 use super::cursor::ByteCursor;
 #[cfg(not(target_os = "solana"))]
 use super::{count, write_vec};
-use crate::wire::{Index, Inputs, LandedOutputs, PodU16, Steps};
+use crate::wire::{Index, Inputs, MeasuredOutputs, PodU16, Steps};
 use crate::{Address, Entry, SpecError};
 
 /// The position in the remaining accounts of `execute` of the principal's own scope, when the call
@@ -56,15 +56,15 @@ pub struct StepView<'a> {
 }
 
 /// An input that takes the amount that an earlier step of the bundle adds. The intent states zero for
-/// it. `execute` replaces the zero with the landed output of the earlier step.
+/// it. `execute` replaces the zero with the measured output of the earlier step.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable, Entry)]
 pub struct ChainedInputV1 {
     pub input: Index<Inputs>,
     /// The earlier step.
     pub step: Index<Steps>,
-    /// The landed output of the earlier step's interface.
-    pub output: Index<LandedOutputs>,
+    /// The measured output of the earlier step's interface.
+    pub output: Index<MeasuredOutputs>,
 }
 
 const _: () = {

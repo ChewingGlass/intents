@@ -113,8 +113,8 @@ struct Document<'d> {
     outputs: &'d [Field],
     /// The mint of each output's `amount` display, or the default for none.
     output_mints: &'d [intents_spec::Display],
-    landed: &'d [Field],
-    landed_mints: &'d [intents_spec::Display],
+    measured_outputs: &'d [Field],
+    measured_mints: &'d [intents_spec::Display],
     post_conditions: &'d [PostConditionV1],
     flags: intents_spec::InterfaceFlags,
     /// The owner and the name of the labels list that suggests input values.

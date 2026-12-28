@@ -6,7 +6,7 @@ mod cluster;
 mod compile;
 mod compute;
 mod declarations;
-mod landed;
+mod measured;
 mod names;
 mod own_inputs;
 mod read;
@@ -29,8 +29,8 @@ pub(crate) use runs::RUNS;
 use intents_spec::wire::{Accounts, ComputeNodes};
 use intents_spec::wire::{DocumentIdV1, SemverV1, Text};
 use intents_spec::{
-    AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, InstructionV1, LandedV1, NameV1, OutputBindingV1,
-    PostConditionV1, ReadBindingV1, SegmentV1, StatedSignersV1,
+    AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, InstructionV1, MeasurementV1, NameV1,
+    OutputAccountV1, PostConditionV1, ReadBindingV1, SegmentV1, StatedSignersV1,
 };
 use intents_spec::{ImplementationInputKindV1, ImplementationSourcedInputV1, InputV1, ReadInputV1};
 use intents_spec::{Index, Runs, SpecError};
@@ -89,14 +89,14 @@ struct Build<'c, 's> {
     /// The owner hints that name an account, which resolve once the recipe declares its accounts.
     account_hints: Vec<AccountHint>,
     post_conditions: Vec<PostConditionV1>,
-    output_bindings: Vec<OutputBindingV1>,
+    output_accounts: Vec<OutputAccountV1>,
     names: Vec<NameV1>,
     read_bindings: Vec<ReadBindingV1>,
     compute_nodes: Vec<ComputeNodeV1>,
     /// The node of each computed output, in order.
     computed_outputs: Vec<Index<ComputeNodes>>,
     literals: LiteralTable,
-    landed: Vec<LandedV1>,
+    measurements: Vec<MeasurementV1>,
     account_kinds: Vec<AccountKindV1>,
     authorities: Vec<AuthorityV1>,
     stated_signers: Option<StatedSignersV1>,
@@ -127,13 +127,13 @@ impl<'c, 's> Build<'c, 's> {
             applies_messages: Vec::new(),
             account_hints: Vec::new(),
             post_conditions: Vec::new(),
-            output_bindings: Vec::new(),
+            output_accounts: Vec::new(),
             names: Vec::new(),
             read_bindings: Vec::new(),
             compute_nodes: Vec::new(),
             computed_outputs: Vec::new(),
             literals: LiteralTable::default(),
-            landed: Vec::new(),
+            measurements: Vec::new(),
             account_kinds: Vec::new(),
             authorities: Vec::new(),
             stated_signers: None,

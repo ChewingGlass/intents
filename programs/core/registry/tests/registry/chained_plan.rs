@@ -130,7 +130,7 @@ fn a_chain_goes_from_json_to_bytes_to_text_without_its_estimate() {
     assert_eq!((amount.estimate, amount.input.as_str(), amount.output.as_str()), (received, "amount", "received"));
     assert!(swap.chained.is_empty());
 
-    let [minted] = stake.landed_mints.as_slice() else { panic!("one landed output") };
+    let [minted] = stake.measured_mints.as_slice() else { panic!("one measured output") };
     assert_eq!(minted.mint, spec_address(&JITO_SOL), "no input of the stake states the mint");
 
     let stated = Intent::parse(&stake.intent).unwrap();

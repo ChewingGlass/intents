@@ -1,4 +1,4 @@
-//! The message and the guarantees of a step whose inputs read landed outputs of earlier steps.
+//! The message and the guarantees of a step whose inputs read measured outputs of earlier steps.
 
 use intents_engine::{NoAccounts, Payers, Recipe, Resolution};
 use intents_render::{ChainedText, RenderError, Values};

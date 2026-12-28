@@ -18,7 +18,7 @@
 //! | `POST /v1/verify` | `{ message, expected }` or `{ transaction, expected }`, of any version | What the message proves to its signer |
 //! | `POST /v1/read` | `{ interface, implementation, inputs }` | The outputs of a read interface, and the RPC calls that it made |
 //! | `POST /v1/reads` | `{ reads: [{ interface, implementation?, inputs }] }` | Each read's answer or error, in order, and the RPC calls of the batch |
-//! | `POST /v1/landed` | `{ signature, plan }` | The landed outputs of each intent of the plan, or `notFoundYet` (`DESIGN.md`, 4.1) |
+//! | `POST /v1/landed` | `{ signature, plan }` | The measured outputs of each intent of the plan, or `notFoundYet` (`DESIGN.md`, 4.1) |
 //! | `/v1/intents/prover/*` | The Privacy Rings prover's API | The answer of the service's prover (`--prover`) |
 //! | `GET /v1/labels/{organization}/{name}` | | An organization's labels list, which suggests input values |
 //! | `GET /v1/labels/book/{owner}` | | A user's book, whose labels the user's messages print (`DESIGN.md`, 4.5) |
