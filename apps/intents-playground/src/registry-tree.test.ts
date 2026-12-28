@@ -29,10 +29,13 @@ const implementation = (
   ...index(organization, name),
   interface: "chewing.glass/token.transfer",
   approved,
+  programName: name,
+  restrictions: null,
 });
 
 const registry = (parts: Partial<Registry>): Registry => ({
   config: null,
+  scopeDefaults: null,
   organizations: [
     { name: "chewing.glass", address: "a", authority: "a" },
     { name: "other.org", address: "b", authority: "b" },
