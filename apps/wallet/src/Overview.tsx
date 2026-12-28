@@ -13,7 +13,7 @@ import { Panel } from "@/Panel";
 import type { Collectible, WalletState } from "./data";
 import type { StakePosition, ValuedPosition } from "./positions";
 import { RowActions, type RowCommands } from "./RowActions";
-import { SOL_MINT, solBalance } from "./tokens";
+import { listedHoldings, SOL_MINT, solBalance } from "./tokens";
 
 const STATUS: Record<StakeStatus, { label: string; tone: "success" | "info" | "warning" }> = {
   activating: { label: "Activating", tone: "info" },
@@ -51,33 +51,40 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
   ];
   const earning = wallet.earn.map((p) => lentText(p, wallet));
   const lentWith = [...new Set(wallet.earn.map((p) => p.label))].join(", ");
-  const showsStaked = staked > 0 || withdrawable > 0;
-  const [firstEarning, ...moreEarning] = earning;
 
   return (
-    <section className="grid grid-cols-1 gap-xs md:grid-cols-2" aria-label="Balances">
-      <Panel size="sm" className="min-w-0 md:col-span-full">
+    <section className="grid grid-cols-1 gap-xs md:grid-cols-3" aria-label="Balances">
+      <Panel size="sm" className="min-w-0">
         <Card.Description>Available</Card.Description>
-        <Card.Value className="type-display-sm wrap-anywhere">
+        <Card.Value className="wrap-anywhere">
           {heldText(solBalance(wallet.holdings))} SOL
         </Card.Value>
+        <Card.Description className="wrap-anywhere">
+          {listedHoldings(wallet.holdings, wallet.positionTokens)
+            .filter((h) => h.mint !== SOL_MINT)
+            .slice(0, 3)
+            .map((h) => `${heldText(h)} ${h.symbol}`)
+            .join(" · ")}
+        </Card.Description>
       </Panel>
-      {showsStaked && (
-        <Panel size="sm" className="min-w-0">
-          <Card.Description>Staked</Card.Description>
-          <Card.Value className="wrap-anywhere">{solText(staked)} SOL</Card.Value>
-          <Card.Description className="wrap-anywhere">{stakedWords.join(" · ")}</Card.Description>
-        </Panel>
-      )}
-      {firstEarning !== undefined && (
-        <Panel size="sm" className="min-w-0">
-          <Card.Description>Earning</Card.Description>
-          <Card.Value className="wrap-anywhere">{firstEarning}</Card.Value>
-          <Card.Description className="wrap-anywhere">
-            {moreEarning.length > 0 ? `And ${moreEarning.join(" · ")}` : `With ${lentWith}`}
-          </Card.Description>
-        </Panel>
-      )}
+      <Panel size="sm" className="min-w-0">
+        <Card.Description>Staked</Card.Description>
+        <Card.Value className="wrap-anywhere">{solText(staked)} SOL</Card.Value>
+        <Card.Description className="wrap-anywhere">
+          {stakedWords.length === 0 ? "Nothing staked yet" : stakedWords.join(" · ")}
+        </Card.Description>
+      </Panel>
+      <Panel size="sm" className="min-w-0">
+        <Card.Description>Earning</Card.Description>
+        <Card.Value className="wrap-anywhere">{earning[0] ?? "0"}</Card.Value>
+        <Card.Description className="wrap-anywhere">
+          {earning.length === 0
+            ? "Nothing lent yet"
+            : earning.length > 1
+              ? `And ${earning.slice(1).join(" · ")}`
+              : `With ${lentWith}`}
+        </Card.Description>
+      </Panel>
     </section>
   );
 }

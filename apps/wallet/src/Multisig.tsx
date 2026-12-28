@@ -1,5 +1,6 @@
 import type { CommandContext } from "@intents/command/context";
 import { NO_LOOKUPS } from "@intents/command/lookups";
+import { heldText } from "@intents/command/model/holdings";
 import { NOTHING_OFFERED } from "@intents/command/model/offered";
 import type { Placement } from "@intents/command/parse";
 import { NO_PROBES } from "@intents/command/probes";
@@ -8,6 +9,7 @@ import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
+import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { Timeline } from "@solana/ui/timeline";
 import { useState } from "react";
@@ -135,16 +137,34 @@ function votersNeeded({ threshold, voters, members }: MultisigAccount): string {
   return `${threshold} of ${voters.length} ${who}`;
 }
 
-/// The members. The description states the approvals that a proposal needs, the proposals list
-/// counts the proposals, and the vault's holdings list what it holds.
 function MultisigSummary(props: { multisig: MultisigAccount; wallet: WalletState }) {
+  const { multisig } = props;
+  const waiting = waitingOnYou(multisig, props.wallet.vault);
+
   return (
-    <Panel size="sm" aria-labelledby="members">
-      <h2 id="members" className="type-heading-xs text-strong">
-        Members
-      </h2>
-      <Members multisig={props.multisig} wallet={props.wallet} />
-    </Panel>
+    <section className="grid grid-cols-1 gap-xs md:grid-cols-3" aria-label="Summary">
+      <Panel size="sm">
+        <Card.Description>Approvals needed</Card.Description>
+        <Card.Value>
+          {multisig.threshold} of {multisig.voters.length}
+        </Card.Value>
+        <Members multisig={multisig} wallet={props.wallet} />
+      </Panel>
+      <Panel size="sm">
+        <Card.Description>Open proposals</Card.Description>
+        <Card.Value>{multisig.proposals.length}</Card.Value>
+        <Card.Description>
+          {waiting > 0 ? `${waiting} waiting on you` : "Nothing waiting on you"}
+        </Card.Description>
+      </Panel>
+      <Panel size="sm">
+        <Card.Description>In the vault</Card.Description>
+        <Card.Value>
+          {multisig.holdings.map((h) => `${heldText(h)} ${h.symbol}`).join(" · ") || "Empty"}
+        </Card.Value>
+        <Card.Description>Spent only by proposals</Card.Description>
+      </Panel>
+    </section>
   );
 }
 
@@ -156,15 +176,10 @@ interface ProposalProps {
 }
 
 function Proposals(props: ProposalProps) {
-  const waiting = waitingOnYou(props.multisig, props.context.wallet.vault);
-
   return (
     <section className="flex flex-col gap-xs" aria-labelledby="proposals">
       <h2 id="proposals" className="type-heading-xs text-strong">
         Proposals
-        {waiting > 0 && (
-          <span className="type-body-sm text-subtle"> · {waiting} waiting on you</span>
-        )}
       </h2>
       {props.multisig.proposals.length === 0 ? (
         <p className="type-body-sm text-subtle">No open proposals.</p>

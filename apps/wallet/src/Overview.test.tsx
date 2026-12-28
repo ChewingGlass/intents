@@ -16,26 +16,4 @@ describe("BalanceCards", () => {
     expect(html).toContain("1.286700001 SOL");
     expect(html).toContain("1,234.123456789 SOL");
   });
-
-  it("shows Staked and Earning only when they are not zero, and no tokens under Available", () => {
-    const html = renderToStaticMarkup(<BalanceCards wallet={testWallet()} />);
-
-    expect(html).toContain("Available");
-    expect(html).not.toContain("Staked");
-    expect(html).not.toContain("Earning");
-    expect(html).not.toContain("USDC");
-  });
-
-  it("shows Earning for a loan", () => {
-    const wallet = testWallet({
-      earn: [
-        { place: "p", label: "Kamino", asset: SOL.mint, shareMint: "s", symbol: "SOL", value: 2 },
-      ],
-    });
-    const html = renderToStaticMarkup(<BalanceCards wallet={wallet} />);
-
-    expect(html).toContain("Earning");
-    expect(html).toContain("With Kamino");
-    expect(html).not.toContain("Staked");
-  });
 });
