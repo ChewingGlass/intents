@@ -898,3 +898,16 @@ fn a_config_change_inside_a_call_is_refused() {
 
     assert!(refused_by(&harness.send(&call), GuardError::ConfigChanged));
 }
+
+/// The cost of one single-rule step against a config that holds `count` mint rules.
+#[test]
+fn measure_a_single_rule_step_by_the_number_of_rules() {
+    for count in [1, 8, 31] {
+        let (mints, _) = rules_of(count);
+        let mut harness = Harness::new(&mints, &[]).unwrap();
+        let added = cap(Address::new_from_array([200; 32]), SOL);
+        let units = guard_units(&harness.set_mint_rule(&added).unwrap());
+
+        println!("MEASURE scope guard set_mint_rule over {count} rules: {} CU", units[0]);
+    }
+}
