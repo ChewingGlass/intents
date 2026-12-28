@@ -67,12 +67,6 @@
         }
       ],
       "message": "migrate Vector account {inputs.vector} to verifier {inputs.verifier} with key {inputs.key} and shared scope {inputs.scope} at wallet index {inputs.walletIndex}",
-      "funderSlots": [
-        {
-          "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
-          "account": "0"
-        }
-      ],
       "accounts": {
         "payer": {
           "address": "{payers.rent}",
@@ -124,12 +118,6 @@
         }
       ],
       "message": "migrate Vector account {inputs.vector} to verifier {inputs.verifier} with key {inputs.key} and its own scope at wallet index {inputs.walletIndex}",
-      "funderSlots": [
-        {
-          "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
-          "account": "0"
-        }
-      ],
       "accounts": {
         "payer": {
           "address": "{payers.rent}",

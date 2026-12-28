@@ -36,8 +36,8 @@
     "facets": "0ab088c9b7774f63327b9e26719dde9dfa68588925cb493ebb7f2cc9ca8b713f"
   },
   "ore.com/ore.stake.deposit": {
-    "version": "1.1.1",
-    "sha256": "8ff50f302189ebfb0798ca5474e1d58ef2867be0baef0b05850c2f5570f0c075",
+    "version": "1.1.2",
+    "sha256": "82e27e7ed39e9ee3429da5322dbb1f05281c75099499b69969273e9821d3292d",
     "implements": "ore.com/stake.deposit@^1.1",
     "facets": "091fea7d7ebcc85c3176dbf66420e226e6f170f556cb91c45e96c603fea9e90c"
   },

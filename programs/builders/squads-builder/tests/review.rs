@@ -124,7 +124,7 @@ fn code(error: ReviewError) -> String {
     debug(anchor_lang::Error::from(error))
 }
 
-/// The definitions name the two discriminators as funder slots and in `squads.v4.closeReview`, and
+/// `squads.v4.closeReview` names the review's discriminator and the close discriminator, and
 /// `squads.v4.batch` derives the review from the seed.
 #[test]
 fn the_review_seed_and_discriminators_are_pinned() {

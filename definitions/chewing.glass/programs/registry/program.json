@@ -102,13 +102,7 @@
         }
       ],
       "implements": "chewing.glass/bunker.open@^1.0.1",
-      "message": "open bunker {inputs.owner} as {inputs.name}, where the name is public on-chain",
-      "funderSlots": [
-        {
-          "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-          "account": "0"
-        }
-      ]
+      "message": "open bunker {inputs.owner} as {inputs.name}, where the name is public on-chain"
     },
     "labels.add": {
       "instruction": "add_labels",
@@ -167,13 +161,7 @@
         }
       ],
       "implements": "chewing.glass/labels.add@^1.2",
-      "message": "label {inputs.addresses} as {inputs.labels} of kinds {inputs.kinds} in book of {inputs.owner}, where these names are public on-chain",
-      "funderSlots": [
-        {
-          "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-          "account": "0"
-        }
-      ]
+      "message": "label {inputs.addresses} as {inputs.labels} of kinds {inputs.kinds} in book of {inputs.owner}, where these names are public on-chain"
     },
     "labels.remove": {
       "instruction": "remove_labels",
@@ -221,13 +209,7 @@
         }
       ],
       "implements": "chewing.glass/labels.remove@^1.2",
-      "message": "forget labels of {inputs.addresses} in book of {inputs.owner}",
-      "funderSlots": [
-        {
-          "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-          "account": "0"
-        }
-      ]
+      "message": "forget labels of {inputs.addresses} in book of {inputs.owner}"
     },
     "registry.addLabels": {
       "builder": "build_admin_v1",
@@ -250,13 +232,6 @@
             "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
           ]
         }
-      ],
-      "funderSlots": [
-        {
-          "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-          "dataPrefix": "880dca9679708eff",
-          "account": "0"
-        }
       ]
     },
     "registry.approve": {
@@ -277,12 +252,6 @@
             "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
           ]
         }
-      ],
-      "funderSlots": [
-        {
-          "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-          "account": "0"
-        }
       ]
     },
     "registry.createOrganization": {
@@ -302,13 +271,6 @@
           "invokesOnly": [
             "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
           ]
-        }
-      ],
-      "funderSlots": [
-        {
-          "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-          "dataPrefix": "3cadb1277a1744b9",
-          "account": "0"
         }
       ]
     },
@@ -350,17 +312,6 @@
           "invokesOnly": [
             "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
           ]
-        }
-      ],
-      "funderSlots": [
-        {
-          "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-          "account": "0"
-        },
-        {
-          "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-          "dataPrefix": "81b1b6a0b8e0db05",
-          "account": "5"
         }
       ]
     },

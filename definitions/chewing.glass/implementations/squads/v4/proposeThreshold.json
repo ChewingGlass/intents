@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.proposeThreshold",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.proposeThreshold@^1.2",
   "reads": {
@@ -159,18 +159,6 @@
       "invokesOnly": [
         "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
       ]
-    }
-  ],
-  "funderSlots": [
-    {
-      "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-      "dataPrefix": "9bec57e4894b5127",
-      "account": "3"
-    },
-    {
-      "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-      "dataPrefix": "dc3c49e01e6c4f9f",
-      "account": "3"
     }
   ],
   "accountKinds": [

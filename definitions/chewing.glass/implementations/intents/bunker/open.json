@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.bunker.open",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/bunker.open@^1.0.1",
   "message": "open bunker {inputs.owner} as {inputs.name}, where the name is public on-chain",
@@ -97,12 +97,6 @@
       "invokesOnly": [
         "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
       ]
-    }
-  ],
-  "funderSlots": [
-    {
-      "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-      "account": "0"
     }
   ]
 }

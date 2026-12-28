@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.labels.remove",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/labels.remove@^1.2",
   "message": "forget labels of {inputs.addresses} in book of {inputs.owner}",
@@ -79,12 +79,6 @@
       "invokesOnly": [
         "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
       ]
-    }
-  ],
-  "funderSlots": [
-    {
-      "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-      "account": "0"
     }
   ]
 }

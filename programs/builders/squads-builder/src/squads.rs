@@ -180,35 +180,9 @@ mod tests {
         CONFIG_TRANSACTION_CREATE, MULTISIG_CREATE_V2, PROGRAM_CONFIG_DISCRIMINATOR, PROPOSAL_APPROVE, PROPOSAL_REJECT,
     };
 
-    fn funder_slot(data_prefix: &[u8], account: u8) -> alloc::string::String {
-        let hex: alloc::string::String = data_prefix.iter().map(|byte| alloc::format!("{byte:02x}")).collect();
-        let squads = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
-
-        assert_eq!(SQUADS, Address::from_str_const(squads));
-        alloc::format!(r#"{{"program":"{squads}","dataPrefix":"{hex}","account":"{account}"}}"#)
-    }
-
-    /// The document's text without whitespace, so that its layout does not matter to a search.
-    fn compact(text: &str) -> alloc::string::String {
-        text.split_whitespace().collect()
-    }
-
-    /// Each implementation that builds a Squads instruction with the rent payer declares its slot.
     #[test]
-    fn the_implementations_declare_the_squads_funder_slots() {
-        let propose =
-            compact(include_str!("../../../../definitions/chewing.glass/implementations/squads/v4/propose.json"));
-        let threshold = compact(include_str!(
-            "../../../../definitions/chewing.glass/implementations/squads/v4/proposeThreshold.json"
-        ));
-        let execute_config =
-            compact(include_str!("../../../../definitions/chewing.glass/implementations/squads/v4/executeConfig.json"));
-
-        assert!(propose.contains(&funder_slot(&VAULT_TRANSACTION_CREATE, 3)));
-        assert!(propose.contains(&funder_slot(&PROPOSAL_CREATE, 3)));
-        assert!(threshold.contains(&funder_slot(&CONFIG_TRANSACTION_CREATE, 3)));
-        assert!(threshold.contains(&funder_slot(&PROPOSAL_CREATE, 3)));
-        assert!(execute_config.contains(&funder_slot(&CONFIG_TRANSACTION_EXECUTE, 4)));
+    fn the_squads_program_is_its_mainnet_address() {
+        assert_eq!(SQUADS, Address::from_str_const("SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"));
     }
 
     /// Each discriminator is the first 8 bytes of the SHA-256 of its Squads instruction or account name.

@@ -283,13 +283,6 @@
           "label": "multisig vault 0"
         }
       ],
-      "funderSlots": [
-        {
-          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "dataPrefix": "5964e0124546364c",
-          "account": "5"
-        }
-      ],
       "accountKinds": [
         {
           "name": "Squads multisig",
@@ -560,18 +553,6 @@
             }
           },
           "label": "multisig vault 0"
-        }
-      ],
-      "funderSlots": [
-        {
-          "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
-          "dataPrefix": "018d17d9e39822e2",
-          "account": "0"
-        },
-        {
-          "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
-          "dataPrefix": "2844a732dfb6bb42",
-          "account": "0"
         }
       ]
     },
@@ -1139,18 +1120,6 @@
           ]
         }
       ],
-      "funderSlots": [
-        {
-          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "dataPrefix": "c28e8d1137b914f8",
-          "account": "3"
-        },
-        {
-          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "dataPrefix": "dc3c49e01e6c4f9f",
-          "account": "3"
-        }
-      ],
       "accountKinds": [
         {
           "name": "Squads multisig",
@@ -1490,13 +1459,6 @@
           ]
         }
       ],
-      "funderSlots": [
-        {
-          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "dataPrefix": "7292f4bdfc8c2428",
-          "account": "4"
-        }
-      ],
       "accountKinds": [
         {
           "name": "Squads multisig",
@@ -1697,18 +1659,6 @@
           "label": "multisig vault 0"
         }
       ],
-      "funderSlots": [
-        {
-          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "dataPrefix": "30fa4ea8d0e2dad3",
-          "account": "3"
-        },
-        {
-          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "dataPrefix": "dc3c49e01e6c4f9f",
-          "account": "3"
-        }
-      ],
       "accountKinds": [
         {
           "name": "Squads multisig",
@@ -1896,18 +1846,6 @@
           ]
         }
       ],
-      "funderSlots": [
-        {
-          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "dataPrefix": "9bec57e4894b5127",
-          "account": "3"
-        },
-        {
-          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "dataPrefix": "dc3c49e01e6c4f9f",
-          "account": "3"
-        }
-      ],
       "accountKinds": [
         {
           "name": "Squads multisig",
@@ -2032,18 +1970,6 @@
           "invokesOnly": [
             "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
           ]
-        }
-      ],
-      "funderSlots": [
-        {
-          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "dataPrefix": "9bec57e4894b5127",
-          "account": "3"
-        },
-        {
-          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "dataPrefix": "dc3c49e01e6c4f9f",
-          "account": "3"
         }
       ],
       "accountKinds": [
@@ -2172,18 +2098,6 @@
           ]
         }
       ],
-      "funderSlots": [
-        {
-          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "dataPrefix": "9bec57e4894b5127",
-          "account": "3"
-        },
-        {
-          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "dataPrefix": "dc3c49e01e6c4f9f",
-          "account": "3"
-        }
-      ],
       "accountKinds": [
         {
           "name": "Squads multisig",
@@ -2308,18 +2222,6 @@
           "invokesOnly": [
             "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
           ]
-        }
-      ],
-      "funderSlots": [
-        {
-          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "dataPrefix": "9bec57e4894b5127",
-          "account": "3"
-        },
-        {
-          "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "dataPrefix": "dc3c49e01e6c4f9f",
-          "account": "3"
         }
       ],
       "accountKinds": [

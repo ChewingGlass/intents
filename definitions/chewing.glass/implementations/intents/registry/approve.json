@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.registry.approve",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/registry.approve@^1.2",
   "message": "approve {inputs.implementation} for {inputs.interface} as {inputs.authority}; approved versions after: {outputs.approved}; {outputs.laterVersions}",
@@ -40,8 +40,5 @@
         "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
       ]
     }
-  ],
-  "funderSlots": [
-    { "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky", "account": "0" }
   ]
 }

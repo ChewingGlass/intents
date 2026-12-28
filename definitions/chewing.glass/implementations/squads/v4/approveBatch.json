@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.approveBatch",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.approveBatch@^2",
   "reads": {
@@ -150,18 +150,6 @@
         }
       },
       "label": "multisig vault 0"
-    }
-  ],
-  "funderSlots": [
-    {
-      "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
-      "dataPrefix": "018d17d9e39822e2",
-      "account": "0"
-    },
-    {
-      "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
-      "dataPrefix": "2844a732dfb6bb42",
-      "account": "0"
     }
   ]
 }

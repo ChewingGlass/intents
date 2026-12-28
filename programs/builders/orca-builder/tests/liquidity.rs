@@ -465,8 +465,8 @@ fn a_range_below_the_price_holds_only_usdc() {
     assert!(read.amount_b + 2 >= 10 * USDC_UNIT);
 }
 
-/// Whirlpool funds a new position above its rent-exempt minimum. The open slot's prefund lets a rent
-/// payer other than the owner fund it.
+/// Whirlpool funds a new position above its rent-exempt minimum. The planner counts every lamport
+/// of the new position as rent, so a rent payer other than the owner funds it.
 #[test]
 fn an_open_that_another_key_funds_lands() {
     let Setup { mut svm, wallets } = setup(100 * USDC_UNIT).unwrap();

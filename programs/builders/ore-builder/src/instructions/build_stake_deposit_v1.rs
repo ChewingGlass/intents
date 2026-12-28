@@ -127,15 +127,8 @@ mod tests {
         assert_eq!(deposit_data(6_404_793_849, 0), mainnet);
     }
 
-    /// The deposit implementation declares ORE Stake's funder slot: the payer of a deposit.
     #[test]
-    fn the_implementation_declares_the_payer_of_a_deposit() {
-        let definition = include_str!("../../../../../definitions/ore.com/implementations/ore/stake/deposit.json");
-        let program = "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH";
-        let slot = alloc::format!(r#"{{ "program": "{program}", "dataPrefix": "{DEPOSIT:02x}", "account": "1" }}"#);
-
-        assert_eq!(STAKE_PROGRAM, Address::from_str_const(program));
-
-        assert!(definition.contains(&slot), "deposit.json declares {slot}");
+    fn the_stake_program_is_its_mainnet_address() {
+        assert_eq!(STAKE_PROGRAM, Address::from_str_const("stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH"));
     }
 }

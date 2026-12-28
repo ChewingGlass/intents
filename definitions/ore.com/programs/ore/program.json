@@ -677,13 +677,6 @@
           ]
         }
       ],
-      "funderSlots": [
-        {
-          "program": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH",
-          "dataPrefix": "0a",
-          "account": "1"
-        }
-      ],
       "accountKinds": [
         {
           "name": "ORE stake",

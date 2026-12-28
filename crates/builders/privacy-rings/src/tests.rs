@@ -1,17 +1,4 @@
 use super::*;
-/// Each shielded implementation declares the pool's funder slot: a spend takes the payer first, for
-/// the nullifier and note accounts that it creates.
-#[test]
-fn the_shielded_implementations_declare_the_pool_funder_slot() {
-    let slot = format!(r#"{{ "program": "{}", "account": "0" }}"#, pool_program());
-    let definitions = [
-        include_str!("../../../../definitions/chewing.glass/implementations/privacyRings/private/shield.json"),
-        include_str!("../../../../definitions/chewing.glass/implementations/privacyRings/private/unshield.json"),
-        include_str!("../../../../definitions/chewing.glass/implementations/privacyRings/token/transfer.json"),
-    ];
-
-    assert!(definitions.iter().all(|definition| definition.contains(&slot)), "each declares {slot}");
-}
 
 /// The `circuit` that `definitions` pins for Privacy Rings. A new key set changes it, and
 /// each shielded implementation then needs a new version.

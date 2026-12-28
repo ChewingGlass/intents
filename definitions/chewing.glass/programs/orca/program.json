@@ -222,21 +222,6 @@
             "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
           ]
         }
-      ],
-      "funderSlots": [
-        {
-          "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-          "dataPrefix": "d42f5f5c726683fa",
-          "account": "0",
-          "prefund": {
-            "maxLamports": "3953280"
-          }
-        },
-        {
-          "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-          "dataPrefix": "2921a5c878e78e32",
-          "account": "1"
-        }
       ]
     },
     "whirlpools.liquidity.open.quote": {

@@ -51,12 +51,6 @@
             "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"
           ]
         }
-      ],
-      "funderSlots": [
-        {
-          "program": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
-          "account": "0"
-        }
       ]
     },
     "private.unshield": {
@@ -98,12 +92,6 @@
             "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
             "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
           ]
-        }
-      ],
-      "funderSlots": [
-        {
-          "program": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
-          "account": "0"
         }
       ]
     },
@@ -159,12 +147,6 @@
             "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"
           ]
         }
-      ],
-      "funderSlots": [
-        {
-          "program": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
-          "account": "0"
-        }
       ]
     },
     "token.transfer": {
@@ -218,12 +200,6 @@
           "invokesOnly": [
             "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"
           ]
-        }
-      ],
-      "funderSlots": [
-        {
-          "program": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
-          "account": "0"
         }
       ]
     }
