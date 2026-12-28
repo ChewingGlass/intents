@@ -448,7 +448,7 @@ fn the_steps_of_a_bundle_review_as_one_text() {
     let answer = fixture.review(&fixture.request);
     let text = answer["reviewed"]["text"].as_str().unwrap_or_else(|| panic!("{answer}"));
 
-    assert!(text.starts_with("Flow\nchewing.glass/system.token.transfer@1.0.3\n"), "{text}");
+    assert!(text.starts_with("chewing.glass/system.token.transfer@1.0.3\n  1. "), "{text}");
     assert_eq!(text, fixture.request["text"]);
     let single = Fixture::new();
     let promises = |answer: &Value| answer["reviewed"]["guarantees"].as_array().map(Vec::len);

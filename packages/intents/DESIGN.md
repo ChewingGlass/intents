@@ -1212,15 +1212,14 @@ Nonce: 9e64c1QxCB4EWSb3ngecuANYQayEP2bfEzgW3CuQorQe
 Valid: until 04:28:40 UTC
 ```
 
-A bundle of two or more intents prints as numbered steps under `Flow`. Steps in a row that share an
-implementation share its line:
+A bundle of two or more intents prints as numbered steps. Each step is on its own line under its
+implementation line. Steps in a row that share an implementation share its line:
 
 ```text
-Flow
 chewing.glass/orca.whirlpools.swap.toSol@2.1.0
-  1. > swap 100 of <USDC mint> from <owner> for at least 0.52 SOL in Orca pool <pool>
+  1. swap 100 of <USDC mint> from <owner> for at least 0.52 SOL in Orca pool <pool>
 chewing.glass/splStakePool.liquid@2.1.0
-  2. > deposit {step 1 received} SOL from <owner> into stake pool <pool> for at least 0.4 ...
+  2. deposit {step 1 received} SOL from <owner> into stake pool <pool> for at least 0.4 ...
 ```
 
 An input that reads an output of an earlier step prints a reference in the place of its amount. The

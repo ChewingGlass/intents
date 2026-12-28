@@ -43,7 +43,7 @@ pub fn bundle_text(
     window: MessageWindow,
 ) -> Result<String, RenderError> {
     let mut out = Vec::new();
-    let mut bundle = BundleText::start(steps.len(), &mut out);
+    let mut bundle = BundleText::start(steps.len());
 
     for step in steps {
         let body = bundle.start_step(step.part.implementation.as_bytes(), &mut out);
@@ -57,9 +57,9 @@ pub fn bundle_text(
 }
 
 /// Writes a bundle's text one step at a time, so a caller renders each step's body straight into
-/// the text. One step prints as its part. Two or more print as a flow, each step with its number
-/// from 1, which a chained input names its source by. Consecutive steps share an implementation
-/// line only when their exact IDs agree.
+/// the text. One step prints as its part. Two or more print as a flow: each step is on its own line
+/// under its implementation line, with its number from 1, which a chained input names its source
+/// by. Consecutive steps share an implementation line only when their exact IDs agree.
 pub struct BundleText {
     flow: bool,
     steps: usize,
@@ -68,13 +68,8 @@ pub struct BundleText {
 }
 
 impl BundleText {
-    pub fn start(steps: usize, out: &mut Vec<u8>) -> Self {
-        let flow = steps > 1;
-        if flow {
-            out.extend_from_slice(b"Flow");
-        }
-
-        Self { flow, steps: 0, implementation: None }
+    pub fn start(steps: usize) -> Self {
+        Self { flow: steps > 1, steps: 0, implementation: None }
     }
 
     /// Writes the step's implementation line where its form needs one, and returns where its body
@@ -91,15 +86,15 @@ impl BundleText {
 
         let printed = self.implementation.clone().and_then(|range| out.get(range));
         if printed != Some(implementation) {
-            out.push(b'\n');
             let start = out.len();
             out.extend_from_slice(implementation);
             self.implementation = Some(start..out.len());
+            out.push(b'\n');
         }
 
-        out.extend_from_slice(b"\n  ");
+        out.extend_from_slice(b"  ");
         out.extend_from_slice(self.steps.to_string().as_bytes());
-        out.extend_from_slice(b". > ");
+        out.extend_from_slice(b". ");
 
         out.len()
     }
@@ -129,6 +124,8 @@ impl BundleText {
             out.extend_from_slice(b"\n    ");
             out.extend_from_slice(rent.as_bytes());
         }
+
+        out.push(b'\n');
     }
 
     /// The relay line and the window after the last step.
@@ -144,7 +141,7 @@ impl BundleText {
             (0, relay) => out.extend_from_slice(relay.ok_or(RenderError::BadTemplate)?.as_bytes()),
             (_, relay) => {
                 if self.flow {
-                    out.extend_from_slice(b"\n\n");
+                    out.push(b'\n');
                 }
 
                 push_line(relay, out);
@@ -208,7 +205,7 @@ mod tests {
 
         assert_eq!(
             bundle_text(&steps, None, window()),
-            Ok(format!("Flow\norg/transfer@1.0.0\n  1. > transfer 1 SOL from {signer} to Bob\n  2. > transfer 3 SOL from Alice to Bob\n    Rent: up to 0.1 SOL from Bob\n\n{WINDOW}"))
+            Ok(format!("org/transfer@1.0.0\n  1. transfer 1 SOL from {signer} to Bob\n  2. transfer 3 SOL from Alice to Bob\n    Rent: up to 0.1 SOL from Bob\n\n{WINDOW}"))
         );
     }
 
@@ -219,7 +216,7 @@ mod tests {
 
         assert_eq!(
             bundle_text(&parts.each_ref().map(step), None, window()),
-            Ok(format!("Flow\norg/transfer@1.0.0\n  1. > transfer 1 SOL from Alice to Bob\n  2. > transfer {{step 1 received}} SOL from Alice to Bob\n\n{WINDOW}"))
+            Ok(format!("org/transfer@1.0.0\n  1. transfer 1 SOL from Alice to Bob\n  2. transfer {{step 1 received}} SOL from Alice to Bob\n\n{WINDOW}"))
         );
     }
 
@@ -230,7 +227,7 @@ mod tests {
 
         assert_eq!(
             bundle_text(&[step(&earn), step(&second)], None, window()),
-            Ok(format!("Flow\norg/earn@1.0.0\n  1. > earn 1 SOL\n    \n    Checked: guarantees, programs\n    Builder: x\norg/b@1.0.0\n  2. > second\n\n{WINDOW}"))
+            Ok(format!("org/earn@1.0.0\n  1. earn 1 SOL\n    \n    Checked: guarantees, programs\n    Builder: x\norg/b@1.0.0\n  2. second\n\n{WINDOW}"))
         );
     }
 
@@ -242,7 +239,7 @@ mod tests {
 
         assert_eq!(
             bundle_text(&steps, None, window()),
-            Ok(format!("Flow\norg/a@1.0.0\n  1. > first\n  2. > second\norg/b@1.0.0\n  3. > third\n\n{WINDOW}"))
+            Ok(format!("org/a@1.0.0\n  1. first\n  2. second\norg/b@1.0.0\n  3. third\n\n{WINDOW}"))
         );
     }
 
@@ -285,7 +282,7 @@ mod tests {
 
         assert_eq!(
             bundle_text(&steps, Some(relay), window()),
-            Ok(format!("Flow\norg/transfer@1.0.0\n  1. > transfer 1 SOL to Bob\norg/swap@1.0.0\n  2. > swap 2 SOL\n    Rent: up to 0.1 SOL from Bob\n\nRelay: 0.000005 SOL to {recipient}\n{WINDOW}"))
+            Ok(format!("org/transfer@1.0.0\n  1. transfer 1 SOL to Bob\norg/swap@1.0.0\n  2. swap 2 SOL\n    Rent: up to 0.1 SOL from Bob\n\nRelay: 0.000005 SOL to {recipient}\n{WINDOW}"))
         );
     }
 
@@ -293,7 +290,7 @@ mod tests {
     fn an_unpaid_flow_ends_at_its_window() {
         let parts = ["org/a@1.0.0\n\nfirst", "org/b@1.0.0\n\nsecond"].map(part);
         let steps = parts.each_ref().map(step);
-        let text = "Flow\norg/a@1.0.0\n  1. > first\norg/b@1.0.0\n  2. > second\n\nValid: until 00:01:00 UTC";
+        let text = "org/a@1.0.0\n  1. first\norg/b@1.0.0\n  2. second\n\nValid: until 00:01:00 UTC";
 
         assert_eq!(bundle_text(&steps, None, window()), Ok(text.into()));
     }

@@ -68,7 +68,7 @@ impl ChainedFlow {
 
         format!(
             "chewing.glass/test-remote-earn@1.0.0
-  1. > {from} pays 1 of SOL, at least {minimum} to {from}, the rest to {to}
+  1. {from} pays 1 of SOL, at least {minimum} to {from}, the rest to {to}
     
     Checked: guarantees, programs
     Builder: https://example.invalid/earn"
@@ -81,7 +81,7 @@ impl ChainedFlow {
         let text = self.rendered.text(&[one_step.clone(), one_step], &self.rendered.terms());
         let window = text.rsplit_once("\nValid: ").unwrap().1;
 
-        format!("Flow\n{steps}\n\nValid: {window}")
+        format!("{steps}\n\nValid: {window}")
     }
 }
 
@@ -91,7 +91,7 @@ fn check_render_accepts_a_chained_input_that_names_its_source() {
     let steps = format!(
         "{}
 chewing.glass/system.token.transfer@1.0.3
-  2. > transfer {{step 1 received}} SOL from {} to {}",
+  2. transfer {{step 1 received}} SOL from {} to {}",
         flow.source_text("0.01"),
         flow.rendered.setup.from.pubkey(),
         flow.rendered.setup.to.pubkey(),
@@ -138,7 +138,7 @@ fn the_render_skips_a_minimum_of_a_chained_input() {
     let steps = format!(
         "{}
 chewing.glass/test-spend-sol@1.0.0
-  2. > send {{step 1 received}} of SOL and of SOL from {} to {}; note 0.000000001",
+  2. send {{step 1 received}} of SOL and of SOL from {} to {}; note 0.000000001",
         flow.source_text("0"),
         setup.from.pubkey(),
         setup.to.pubkey(),

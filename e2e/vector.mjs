@@ -598,7 +598,7 @@ async function createOwn(owner, payer, index, { entries, relay = false, name } =
     prepared.text.includes(`open bunker ${created.systemWallet} as ${/\s/.test(label) ? `"${label}"` : label}, where`),
     "the text opens the bunker with its label"
   );
-  expect(entries === undefined || prepared.text.startsWith("Flow\n"), "the open step and the custom entries are one flow text");
+  expect(entries === undefined || prepared.text.includes("\n  3. "), "the open step and the custom entries are one flow text");
 
   const before = await balance(created.systemWallet);
   const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");

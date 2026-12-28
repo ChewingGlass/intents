@@ -360,7 +360,7 @@ fn an_own_wallet_adds_and_removes_entries_with_one_signed_text() {
     let plan = acting.setup.planned(&[&intents[0], &intents[1]], None).unwrap();
 
     let statement = acting.setup.prepare(&plan, None).unwrap();
-    assert!(statement.text.starts_with("Flow\n"), "{}", statement.text);
+    assert!(statement.text.contains("\n  2. "), "{}", statement.text);
     assert!(statement.text.contains("org:chewing.glass"), "{}", statement.text);
     assert!(statement.text.contains("org:solana.org"), "{}", statement.text);
     let signature = acting.setup.owner.sign_message(statement.text.as_bytes());

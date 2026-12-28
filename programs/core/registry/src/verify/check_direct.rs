@@ -63,7 +63,7 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
         labels: direct.labels.as_ref(),
     };
     let mut text = Vec::with_capacity(MAX_CHECKED_TEXT_LEN);
-    let mut written = BundleText::start(1, &mut text);
+    let mut written = BundleText::start(1);
     op.check(&calls.span, &mut written, &mut text)?;
 
     let relay = calls.relay.as_ref().map(|relay| RelayLine { lamports: relay.lamports, recipient: &relay.recipient });

@@ -62,7 +62,7 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
     };
     let mut landed = UnspentOutputs::new(&execute.steps);
     let mut text = Vec::with_capacity(MAX_CHECKED_TEXT_LEN);
-    let mut written = BundleText::start(execute.steps.len(), &mut text);
+    let mut written = BundleText::start(execute.steps.len());
     for (position, step) in execute.steps.iter().enumerate() {
         bundle.step(position, step, &mut landed, &mut written, &mut text)?;
     }
