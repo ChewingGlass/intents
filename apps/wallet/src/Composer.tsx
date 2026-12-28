@@ -6,9 +6,8 @@
 import { RiCloseLine } from "@remixicon/react";
 import { Button } from "@solana/ui/button";
 import { type KeyboardEvent, type RefObject, useEffect, useRef } from "react";
-
-import type { Acting } from "./acting";
 import { PAGE_SIDES } from "./AppFrame";
+import type { Acting } from "./acting";
 import type { ComposerState } from "./composer-state";
 import type { Landed, WalletState } from "./data";
 import { IntentPanel } from "./Intent";
