@@ -157,16 +157,16 @@ and spends nothing. Each case fails on a console error, and on text that only a 
 Without `REGISTRY_SMOKE_URL`, the suite starts the dev server on port 5182 as the hosted build
 runs: against the devnet service, with the browser on public devnet.
 
-| Variable                   | Use                                                                                     |
-| :------------------------- | :-------------------------------------------------------------------------------------- |
-| `REGISTRY_SMOKE_URL`       | A deployed registry, such as `https://registry.chewing.glass`. Default: the dev server. |
-| `REGISTRY_SMOKE_SERVICE`   | The service of the dev server. Default `http://127.0.0.1:8790`, the devnet stack's.     |
+| Variable                   | Use                                                                                       |
+| :------------------------- | :---------------------------------------------------------------------------------------- |
+| `REGISTRY_SMOKE_URL`       | A deployed registry, such as `https://registry.chewing.glass`. Default: the dev server.   |
+| `REGISTRY_SMOKE_SERVICE`   | The service of the dev server. Default `http://127.0.0.1:8790`, the devnet stack's.       |
 | `REGISTRY_SMOKE_RPC`       | An RPC for the page's public devnet calls, so the public rate limit does not fail a case. |
-| `REGISTRY_SMOKE_INTERFACE` | The interface that the cases open. Default `chewing.glass/token.transfer`.              |
-| `REGISTRY_SMOKE_PAYER`     | The devnet address that pays the fee of the plan case. A funded address plans whole.    |
-| `WALLET_SMOKE_LIBS`        | `LD_LIBRARY_PATH` for the browser, as the wallet's suite reads it.                      |
-| `WALLET_SMOKE_FONTCONFIG`  | `FONTCONFIG_FILE` for the browser.                                                      |
-| `WALLET_SMOKE_CHROMIUM`    | Another browser binary. Default: the headless shell of `@playwright/test`.              |
+| `REGISTRY_SMOKE_INTERFACE` | The interface that the cases open. Default `chewing.glass/token.transfer`.                |
+| `REGISTRY_SMOKE_PAYER`     | The devnet address that pays the fee of the plan case. A funded address plans whole.      |
+| `WALLET_SMOKE_LIBS`        | `LD_LIBRARY_PATH` for the browser, as the wallet's suite reads it.                        |
+| `WALLET_SMOKE_FONTCONFIG`  | `FONTCONFIG_FILE` for the browser.                                                        |
+| `WALLET_SMOKE_CHROMIUM`    | Another browser binary. Default: the headless shell of `@playwright/test`.                |
 
 `node scripts/ship.mjs --only smoke` runs the wallet's suite, then this one, and fails when either
 fails. It reads these variables from `devnet/.env.local` and points `REGISTRY_SMOKE_RPC` at its RPC
