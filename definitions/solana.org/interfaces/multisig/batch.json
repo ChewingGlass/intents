@@ -1,0 +1,47 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/multisig.batch",
+  "version": "2.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/squads.v4.batch": [
+        "2.0.0"
+      ]
+    }
+  },
+  "read": true,
+  "inputs": [
+    {
+      "name": "member",
+      "type": "address"
+    },
+    {
+      "name": "multisig",
+      "type": "address",
+      "labelKind": "multisig"
+    },
+    {
+      "name": "transactionIndex",
+      "type": "u64",
+      "labelKind": "batch"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "nextNumber",
+      "type": "u32"
+    },
+    {
+      "name": "nextExecution",
+      "type": "u32"
+    },
+    {
+      "name": "nextReview",
+      "type": "u32"
+    }
+  ],
+  "display": "Batch {inputs.transactionIndex} of {inputs.multisig} for {inputs.member}",
+  "postConditions": []
+}

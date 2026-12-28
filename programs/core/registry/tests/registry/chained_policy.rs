@@ -30,8 +30,8 @@ use crate::vector::scope::capped;
 const MINIMUM: u64 = 10_000_000;
 const GAIN: u64 = 20_000_000;
 const DELAY_SECONDS: u32 = 60;
-const SOURCE_ONLY: &str = "interface:chewing.glass/test.earn@^1";
-const TRANSFER_ONLY: &str = "interface:chewing.glass/token.transfer@^1";
+const SOURCE_ONLY: &str = "interface:solana.org/test.earn@^1";
+const TRANSFER_ONLY: &str = "interface:solana.org/token.transfer@^1";
 
 pub fn publish_source(setup: &mut Transfer) -> Published {
     publish_beside(setup, EARN, EARN_REMOTELY)
@@ -53,8 +53,8 @@ pub fn publish_beside(setup: &mut Transfer, interface: &'static str, implementat
 pub fn source_step(setup: &Transfer, source: &Published, payer: &Address, minimum: u64) -> TestStep {
     let owner = setup.from.pubkey();
     let text = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/test.earn@^1",
-              "implementation": "chewing.glass/test-remote-earn@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/test.earn@^1",
+              "implementation": "solana.org/test-remote-earn@^1",
               "inputs": {{ "payer": "{payer}", "owner": "{owner}", "other": "{}", "mint": "{}",
                 "amount": "{SOL}", "minOut": "{minimum}" }} }}"#,
         setup.to.pubkey(),

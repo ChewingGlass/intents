@@ -445,11 +445,11 @@ mod tests {
     use crate::diagnostic::Code;
     use crate::test_support::{edit, one_line, publishers};
 
-    const DEPOSIT: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/vault/deposit.json");
+    const DEPOSIT: &str = include_str!("../../../../../definitions/solana.org/interfaces/vault/deposit.json");
     const KAMINO_DEPOSIT: &str =
         include_str!("../../../../../definitions/chewing.glass/implementations/kamino/vault/deposit.json");
 
-    const LIQUID: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/stake/liquid.json");
+    const LIQUID: &str = include_str!("../../../../../definitions/solana.org/interfaces/stake/liquid.json");
     const MARINADE: &str =
         include_str!("../../../../../definitions/chewing.glass/implementations/marinade/liquid.json");
 

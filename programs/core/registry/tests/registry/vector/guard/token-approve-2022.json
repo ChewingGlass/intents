@@ -1,10 +1,10 @@
 {
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/test.token2022Approve",
+  "id": "solana.org/test.token2022Approve",
   "version": "1.0.0",
   "cluster": "mainnet",
-  "implements": "chewing.glass/test.tokenApprove@^1",
+  "implements": "solana.org/test.tokenApprove@^1",
   "message": "approve {inputs.delegate} to spend {inputs.amount} {inputs.mint} from Token-2022 account {inputs.account} of {inputs.wallet}",
   "recipe": {
     "kind": "static",

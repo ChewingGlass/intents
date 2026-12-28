@@ -1,8 +1,8 @@
 {
-  "matches {\"body\":{\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"stakeAccount\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.deactivate\",\"version\":\"1.3.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"stakeAccount\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/stake.deactivate\",\"version\":\"1.3.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/stakeProgram.deactivate",
+        "id": "solana.org/stakeProgram.deactivate",
         "version": "1.0.4",
         "recipe": "static",
         "approved": true,

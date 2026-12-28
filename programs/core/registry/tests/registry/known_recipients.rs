@@ -36,7 +36,7 @@ fn known_recipient(input: &str, value: [u8; 32], base: BaseType) -> ScopeEntryAr
     };
 
     ScopeEntryArgs {
-        rule: "interface:chewing.glass/token.transfer@^1".into(),
+        rule: "interface:solana.org/token.transfer@^1".into(),
         limits: vec![limit],
         interface: Some(AccountSlot::new(0)),
         implementation: None,
@@ -83,7 +83,7 @@ fn transfer(setup: &mut Transfer, book: Option<Address>) -> Result<(), Failure> 
 
 fn limited_transfer() -> Transfer {
     let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
-    own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+    own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
     own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
     limit_to_known_recipients(&mut setup);
 
@@ -135,7 +135,7 @@ fn the_planner_passes_the_book_that_the_limit_reads() {
 #[test]
 fn an_in_label_book_limit_takes_an_address_and_no_value() {
     let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
-    own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+    own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
     own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
     let interface = setup.published.accounts.interface_version;
 
@@ -171,7 +171,7 @@ fn check_render_admits_only_an_address_in_the_principals_book() {
 #[test]
 fn measure_an_in_label_book_limit() {
     let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
-    own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+    own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
     own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
     crate::execute::enforce(&mut setup.svm, &setup.from).unwrap();
     let book = book_of(&setup.from.pubkey());

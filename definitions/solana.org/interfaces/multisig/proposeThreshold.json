@@ -1,0 +1,48 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/multisig.proposeThreshold",
+  "version": "1.2.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/squads.v4.proposeThreshold": ["1.1.4"]
+    }
+  },
+  "reads": [
+    {"name": "next", "interface": "solana.org/multisig.propose.quote@^1", "inputs": {"multisig": "{inputs.multisig}"}}
+  ],
+  "inputs": [
+    {
+      "name": "member",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "multisig",
+      "type": "address",
+      "labelKind": "multisig"
+    },
+    {
+      "name": "transactionIndex",
+      "type": "u64",
+      "from": "{reads.next.outputs.transactionIndex}"
+    },
+    {
+      "name": "threshold",
+      "type": "u16"
+    }
+  ],
+  "outputs": [],
+  "display": "Propose threshold {inputs.threshold} for {inputs.multisig}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.member}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"multisig": "Team", "transactionIndex": "3", "threshold": "2"}, "sentence": "Propose threshold 2 for Team"}
+  ]
+}

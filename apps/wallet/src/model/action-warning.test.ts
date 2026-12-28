@@ -13,7 +13,7 @@ const holding = (units: string): Holding => ({
   amount: Number(units) / 1e6,
 });
 const close = (holdings: Holding[]) =>
-  actionWarning("chewing.glass/token.close", { mint: MINT }, holdings);
+  actionWarning("solana.org/token.close", { mint: MINT }, holdings);
 
 describe("actionWarning", () => {
   it("states the balance that a close burns", () => {
@@ -23,7 +23,7 @@ describe("actionWarning", () => {
   });
 
   it("says that unstaked SOL needs a withdrawal later", () => {
-    expect(actionWarning("chewing.glass/stake.deactivate", {}, [])).toContain("Withdraw it after");
-    expect(actionWarning("chewing.glass/token.transfer", {}, [])).toBeNull();
+    expect(actionWarning("solana.org/stake.deactivate", {}, [])).toContain("Withdraw it after");
+    expect(actionWarning("solana.org/token.transfer", {}, [])).toBeNull();
   });
 });

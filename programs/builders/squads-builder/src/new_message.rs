@@ -195,7 +195,7 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(ChecksOutputs::FIELDS, "chewing.glass/multisig.propose");
-        assert_outputs(ChecksOutputs::FIELDS, "chewing.glass/multisig.addToBatch");
+        assert_outputs(ChecksOutputs::FIELDS, "solana.org/multisig.propose");
+        assert_outputs(ChecksOutputs::FIELDS, "solana.org/multisig.addToBatch");
     }
 }

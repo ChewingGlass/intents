@@ -69,6 +69,6 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(StateOutputs::FIELDS, "chewing.glass/multisig.state");
+        assert_outputs(StateOutputs::FIELDS, "solana.org/multisig.state");
     }
 }

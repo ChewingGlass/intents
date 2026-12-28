@@ -30,7 +30,7 @@ fn ending_with(organization: &Organization, last_input: &str, version: &SemverV1
 /// An index that lists `live`, without a memo, and `removed`, which had a memo. The head is 2.0.0.
 fn index_with_removed(live: Option<SemverV1>, removed: &SemverV1) -> Result<(LiteSVM, Organization), Failure> {
     let mut svm = svm()?;
-    let organization = Organization::create(&mut svm, "chewing.glass")?;
+    let organization = Organization::create(&mut svm, "solana.org")?;
 
     if let Some(live) = live {
         organization.publish(&mut svm, INTERFACE, &ending_with(&organization, "", &live)?, None)?;

@@ -1,0 +1,52 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/registry.publish",
+  "version": "1.2.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.registry.publish": ["1.2.1"]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "buffer",
+      "type": "address"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "kind",
+      "type": "string"
+    },
+    {
+      "name": "document",
+      "type": "string"
+    },
+    {
+      "name": "documentHash",
+      "type": "bytes"
+    },
+    {
+      "name": "effects",
+      "type": "string"
+    }
+  ],
+  "display": "Publish {outputs.document} from {inputs.buffer}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"buffer": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9"}, "outputs": {"document": "solana.org/token.transfer@1.2.0"}, "sentence": "Publish solana.org/token.transfer@1.2.0 from CSif…hTC9"}
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/registry.createOrganization",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.registry.createOrganization": [
+        "1.0.2"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "creator",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "name",
+      "type": "string"
+    },
+    {
+      "name": "authority",
+      "type": "address"
+    }
+  ],
+  "outputs": [],
+  "display": "Create the organization {inputs.name} with the authority {inputs.authority}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.creator}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"name": "acme", "authority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Create the organization acme with the authority 9WzD…AWWM"}
+  ]
+}

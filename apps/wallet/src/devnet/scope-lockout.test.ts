@@ -12,13 +12,13 @@ const session = { wallet: { scope: { kind: "own", address: "Own" } } } as unknow
 const scope = {
   loosenDelayHours: 0,
   follows: "Followed",
-  rules: ["org:solana.org", "org:chewing.glass"].map((rule) => ({ rule, limits: [] })),
+  rules: ["org:chewing.glass", "org:solana.org"].map((rule) => ({ rule, limits: [] })),
 };
-const WIDEN = "interface:chewing.glass/scope.widen@^1";
+const WIDEN = "interface:solana.org/scope.widen@^1";
 const removing = (...remove: string[]) => ({ remove, replace: [] });
 
 const intent = (name: string, inputs: Record<string, unknown>) =>
-  ({ interface: `chewing.glass/${name}@^1`, inputs }) as unknown as IntentRequest;
+  ({ interface: `solana.org/${name}@^1`, inputs }) as unknown as IntentRequest;
 
 beforeEach(() => {
   calls.readScope.mockReset().mockResolvedValue(scope);
@@ -26,22 +26,22 @@ beforeEach(() => {
 
 describe("a narrowing", () => {
   it("runs while a rule still permits a widening", () => {
-    expect(narrowProblem(scope, [], removing("org:solana.org"))).toBeNull();
-    expect(narrowProblem(scope, [WIDEN], removing("org:chewing.glass"))).toBeNull();
+    expect(narrowProblem(scope, [], removing("org:chewing.glass"))).toBeNull();
+    expect(narrowProblem(scope, [WIDEN], removing("org:solana.org"))).toBeNull();
   });
 
   it("is refused when no rule permits a widening after it", () => {
-    expect(narrowProblem(scope, [], removing("org:chewing.glass"))).toContain("for ever");
+    expect(narrowProblem(scope, [], removing("org:solana.org"))).toContain("for ever");
   });
 
   it("does not count an added rule that a delay holds back", () => {
     const delayed = { ...scope, loosenDelayHours: 24 };
 
-    expect(narrowProblem(delayed, [WIDEN], removing("org:chewing.glass"))).toContain("for ever");
+    expect(narrowProblem(delayed, [WIDEN], removing("org:solana.org"))).toContain("for ever");
   });
 
   it("is refused when a replacement limits the last rule that permits a widening", () => {
-    const replace = ["org:chewing.glass where amount <= 1"];
+    const replace = ["org:solana.org where amount <= 1"];
 
     expect(narrowProblem(scope, [], { remove: [], replace })).toContain("for ever");
   });
@@ -67,7 +67,7 @@ describe("the check of a planned text", () => {
 
   it("refuses the lockout and leaves the scope of another bunker alone", async () => {
     const narrow = (target: string) =>
-      intent("scope.narrow", { scope: target, remove: ["org:chewing.glass"], replace: [] });
+      intent("scope.narrow", { scope: target, remove: ["org:solana.org"], replace: [] });
 
     await expect(checkScopeLockout([narrow("Own")], session)).rejects.toBeDefined();
     await expect(checkScopeLockout([narrow("Other")], session)).resolves.toBeUndefined();

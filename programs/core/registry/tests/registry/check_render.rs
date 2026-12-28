@@ -1,5 +1,5 @@
 //! `check_render_v1`, called at the top level as a verifier calls it, with the `execute` call that
-//! the owner's text covers. The principal is `from`, in an own scope that admits `chewing.glass` and
+//! the owner's text covers. The principal is `from`, in an own scope that admits `solana.org` and
 //! that nobody enforced. The step parts come from the planner, which renders them off chain.
 #![allow(
     clippy::unwrap_used,
@@ -45,7 +45,7 @@ impl Rendered {
         let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
         clock.unix_timestamp = NOW;
         setup.svm.set_sysvar(&clock);
-        own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+        own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
         own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
 
         Self { setup }
@@ -302,7 +302,7 @@ fn check_render_refuses_a_fee_only_form_with_steps_and_the_reverse() {
 #[test]
 fn check_render_checks_the_followed_scope_and_ignores_enforcement() {
     let mut rendered = Rendered::new();
-    let refusing = scope_with(&mut rendered.setup, &["org:solana.org"]);
+    let refusing = scope_with(&mut rendered.setup, &["org:chewing.glass"]);
     follow(&mut rendered.setup.svm, &rendered.setup.from.pubkey(), &refusing);
     let followed = AccountMeta { address: spec_address(&refusing), role: AccountRole::Readonly };
     let terms = BundleTerms { accounts: vec![followed], ..rendered.terms() };

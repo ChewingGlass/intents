@@ -1,0 +1,24 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/stake.list",
+  "version": "1.1.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/stakeProgram.list": ["1.0.2"]
+    }
+  },
+  "read": true,
+  "inputs": [
+    { "name": "owner", "type": "address" }
+  ],
+  "outputs": [
+    { "name": "accounts", "type": { "array": "address" }, "labelKind": "stake.account" },
+    { "name": "validators", "type": { "array": "address" } },
+    { "name": "amounts", "type": { "array": "u64" } },
+    { "name": "statuses", "type": { "array": "string" } }
+  ],
+  "display": "Stake accounts of {inputs.owner}",
+  "postConditions": []
+}

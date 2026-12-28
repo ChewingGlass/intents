@@ -32,7 +32,7 @@ interface Props {
   onAdd: (multisig: MultisigReading, landed: Landed) => Promise<void>;
 }
 
-const MULTISIG_CREATE = "chewing.glass/multisig.create";
+const MULTISIG_CREATE = "solana.org/multisig.create";
 
 /// Joining a multisig needs nothing from the wallet: a member adds the vault's address to theirs.
 export function JoinMultisig(props: Props) {

@@ -50,11 +50,11 @@ const HOSTILE_STRINGS: [&str; 13] = [
     "(set by a later step)",
     "true",
     "1.5",
-    "chewing.glass/token.transfer@1.0.0",
+    "solana.org/token.transfer@1.0.0",
 ];
 
 /// The text that a nested intent's block holds in the samples.
-const NESTED: &str = "chewing.glass/system.token.transfer@1.0.0\ntransfer 1 SOL from a to b\nChecked: none";
+const NESTED: &str = "solana.org/system.token.transfer@1.0.0\ntransfer 1 SOL from a to b\nChecked: none";
 
 /// The owner of the samples' book.
 const BOOK_OWNER: Address = Address([9; 32]);
@@ -324,8 +324,8 @@ fn decode_token(token: &str, base: BaseType, decimals: Option<u8>, book: &Book) 
 /// A stated intent input of the samples: a SOL transfer.
 fn stated_intent() -> Json {
     json!({
-        "interface": "chewing.glass/token.transfer@^1",
-        "implementation": "chewing.glass/system.token.transfer@^1",
+        "interface": "solana.org/token.transfer@^1",
+        "implementation": "solana.org/system.token.transfer@^1",
         "inputs": {
             "from": base58(&Address([1; 32])),
             "to": base58(&Address([2; 32])),

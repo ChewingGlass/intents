@@ -1,0 +1,58 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/token.swap.quote",
+  "version": "2.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/orca.whirlpools.swap.quote": [
+        "2.0.0"
+      ],
+      "chewing.glass/pumpFun.curve.swap.buy.quote": [
+        "2.0.0"
+      ],
+      "chewing.glass/pumpFun.curve.swap.sell.quote": [
+        "2.0.0"
+      ]
+    }
+  },
+  "read": true,
+  "inputs": [
+    {
+      "name": "sell",
+      "type": "mint"
+    },
+    {
+      "name": "buy",
+      "type": "mint"
+    },
+    {
+      "name": "amount",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.sell}"
+        }
+      }
+    },
+    {
+      "name": "slippageBps",
+      "type": "u16",
+      "default": "100"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "minOut",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.buy}"
+        }
+      }
+    }
+  ],
+  "display": "Quote swap of {inputs.amount} {inputs.sell} for {inputs.buy}",
+  "postConditions": []
+}

@@ -275,7 +275,7 @@ export async function unusedScopeIndex(owner: string): Promise<number> {
 export interface ScopeSetupChoice {
   scopeIndex: number;
   walletIndex: number;
-  /// The scope's rules, such as `org:chewing.glass`.
+  /// The scope's rules, such as `org:solana.org`.
   rules: readonly string[];
   /// A cap on the SOL that the wallet sends in a window, in lamports, or `null` for no guard.
   guardLamports: string | null;

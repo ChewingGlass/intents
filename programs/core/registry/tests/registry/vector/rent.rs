@@ -17,9 +17,9 @@ use super::host::{programs, relayed, send_decoded};
 use super::*;
 
 pub(super) const LABELS_ADD_INTERFACE: &str =
-    include_str!("../../../../../../definitions/chewing.glass/interfaces/labels/add.json");
+    include_str!("../../../../../../definitions/solana.org/interfaces/labels/add.json");
 pub(super) const LABELS_ADD: &str =
-    include_str!("../../../../../../definitions/chewing.glass/implementations/intents/labels/add.json");
+    include_str!("../../../../../../definitions/solana.org/implementations/intents/labels/add.json");
 const RELAY_FEE: u64 = 1_000;
 const NETWORK_FEE: u64 = 5_000;
 
@@ -42,8 +42,8 @@ pub(super) fn add_label(
 ) -> Result<Plan, Failure> {
     let wallet = setup.wallet.system_address();
     let request = format!(
-        r#"{{"spec":"intents@1","kind":"intent","interface":"chewing.glass/labels.add@^1",
-            "implementation":"chewing.glass/intents.labels.add@^1",
+        r#"{{"spec":"intents@1","kind":"intent","interface":"solana.org/labels.add@^1",
+            "implementation":"solana.org/intents.labels.add@^1",
             "inputs":{{"owner":"{wallet}","addresses":["{address}"],"labels":["{label}"],"kinds":["wallet"]}}}}"#
     );
     let documents = setup.published.compile(&request, &setup.payer.pubkey())?.with_rent_payer(&wallet);

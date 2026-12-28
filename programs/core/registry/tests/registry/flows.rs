@@ -30,7 +30,7 @@ pub(crate) fn interface_document(organization: &Organization, version: &str) -> 
 /// The definitions implement the interface's current version. These tests publish the interface at
 /// 1.0.0 first, so the implementation implements every 1.x.
 fn first_interface(implementation: &str) -> String {
-    implementation.replace("chewing.glass/token.transfer@^1.1", "chewing.glass/token.transfer@^1")
+    implementation.replace("solana.org/token.transfer@^1.1", "solana.org/token.transfer@^1")
 }
 
 pub(crate) fn implementation_document(organization: &Organization, version: &str) -> Result<Vec<u8>, Failure> {
@@ -49,15 +49,15 @@ fn index_data(svm: &LiteSVM, index: &Address) -> Result<Vec<u8>, Failure> {
 #[test]
 fn creates_an_organization_once() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let data = svm.get_account(&organization.address).unwrap().data;
     let stored: &OrganizationV1 = bytemuck::from_bytes(&data[8..]);
 
     assert_eq!(stored.authority, organization.authority.pubkey());
-    assert_eq!(&stored.name[..usize::from(stored.name_len)], b"chewing.glass");
+    assert_eq!(&stored.name[..usize::from(stored.name_len)], b"solana.org");
 
     let admin = registry_admin();
-    let again = client::create_organization(&admin.pubkey(), &admin.pubkey(), "chewing.glass", &admin.pubkey());
+    let again = client::create_organization(&admin.pubkey(), &admin.pubkey(), "solana.org", &admin.pubkey());
     assert!(send(&mut svm, &[again], &[&admin]).is_err());
 
     let bad_name = client::create_organization(&admin.pubkey(), &admin.pubkey(), "solana org", &admin.pubkey());
@@ -174,7 +174,7 @@ fn only_the_upgrade_authority_creates_the_config_once() {
 #[test]
 fn only_the_organization_authority_changes_it() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let stranger = funded(&mut svm, SOL).unwrap();
 
     let taken = client::set_organization_authority(&organization.address, &stranger.pubkey(), &stranger.pubkey());
@@ -191,7 +191,7 @@ fn only_the_organization_authority_changes_it() {
 #[test]
 fn publishes_versions_in_order_and_never_moves_the_head() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let index = organization.index(DocumentKind::Interface, INTERFACE);
     let newer = interface_document(&organization, "1.1.0").unwrap();
     let older = interface_document(&organization, "1.0.0").unwrap();
@@ -222,7 +222,7 @@ fn publishes_versions_in_order_and_never_moves_the_head() {
 #[test]
 fn publish_refuses_a_wrong_hash_a_wrong_signer_and_another_name() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let index = organization.index(DocumentKind::Interface, INTERFACE);
     let document = interface_document(&organization, "1.0.0").unwrap();
     let authority = organization.authority.pubkey();
@@ -281,7 +281,7 @@ fn publish_refuses_a_wrong_hash_a_wrong_signer_and_another_name() {
 #[test]
 fn remove_returns_the_version_rent_keeps_the_entry_and_refuses_the_head() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let index = organization.index(DocumentKind::Interface, INTERFACE);
     let first =
         organization.publish(&mut svm, INTERFACE, &interface_document(&organization, "1.0.0").unwrap(), None).unwrap();
@@ -336,7 +336,7 @@ fn remove_returns_the_version_rent_keeps_the_entry_and_refuses_the_head() {
 #[test]
 fn a_removed_version_cannot_be_published_again() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let index = organization.index(DocumentKind::Interface, INTERFACE);
     let document = interface_document(&organization, "1.0.0").unwrap();
     let first = organization.publish(&mut svm, INTERFACE, &document, None).unwrap();
@@ -357,7 +357,7 @@ fn a_removed_version_cannot_be_published_again() {
 #[test]
 fn authorities_of_default_follow_the_organization_authority() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let index = organization.index(DocumentKind::Interface, INTERFACE);
     let successor = funded(&mut svm, 10 * SOL).unwrap();
     let handover = client::set_organization_authority(
@@ -397,7 +397,7 @@ pub(crate) struct Implemented {
 
 pub(crate) fn implemented() -> Result<Implemented, Failure> {
     let mut svm = svm()?;
-    let organization = Organization::create(&mut svm, "chewing.glass")?;
+    let organization = Organization::create(&mut svm, "solana.org")?;
     let interface_index = organization.index(DocumentKind::Interface, INTERFACE);
     organization.publish(&mut svm, INTERFACE, &interface_document(&organization, "1.0.0")?, None)?;
 
@@ -438,7 +438,7 @@ fn publish_refuses_an_id_text_of_another_organization() {
     let id_text = intents_spec::Implementation::parse(&document).unwrap().id_text().unwrap();
     let start = id_text.as_ptr().addr() - document.as_ptr().addr();
     let mut other = document.clone();
-    other[start..start + "chewing.grass".len()].copy_from_slice(b"chewing.grass");
+    other[start..start + "solana.orb".len()].copy_from_slice(b"solana.orb");
     assert!(intents_spec::Implementation::parse(&other).is_ok());
 
     let failed = organization.publish(&mut svm, IMPLEMENTATION, &other, Some(interface_index)).unwrap_err();
@@ -761,8 +761,8 @@ fn publish_refuses_an_input_that_the_implemented_version_does_not_declare() {
 fn remote_text(version: &str) -> String {
     format!(
         r#"{{
-  "spec": "intents@1", "kind": "implementation", "id": "chewing.glass/system.token.transfer", "version": "{version}",
-  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "chewing.glass/token.transfer@^1",
+  "spec": "intents@1", "kind": "implementation", "id": "solana.org/system.token.transfer", "version": "{version}",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "solana.org/token.transfer@^1",
   "message": "transfer {{inputs.amount}} of {{inputs.mint}} to {{inputs.to}} by an endpoint; memo {{inputs.memo}}",
   "recipe": {{ "kind": "remote", "url": "https://example.invalid", "returns": "instructions" }},
   "postConditions": [{{ "invokesOnly": ["11111111111111111111111111111111"] }}]
@@ -810,7 +810,7 @@ fn the_approval_policy_keeps_a_version_at_its_tier() {
 fn replacement_document(organization: &Organization) -> Result<Vec<u8>, Failure> {
     let mut catalog = catalog(organization);
     catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
-    let text = remote_text("1.0.0").replace("chewing.glass/system.token.transfer", "chewing.glass/remote-transfer");
+    let text = remote_text("1.0.0").replace("solana.org/system.token.transfer", "solana.org/remote-transfer");
 
     Ok(catalog.compile_implementation(&text).map_err(report)?.bytes.clone())
 }
@@ -908,7 +908,7 @@ fn the_approval_policy_is_only_on_an_interface_index() {
 #[test]
 fn only_the_organization_authority_publishes_the_first_version_of_a_name() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let publisher = funded(&mut svm, 10 * SOL).unwrap();
     let index = organization.index(DocumentKind::Interface, INTERFACE);
 
@@ -934,12 +934,12 @@ fn only_the_organization_authority_publishes_the_first_version_of_a_name() {
 #[test]
 fn the_first_version_links_its_index_only_to_the_interface_that_it_implements() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let other = Organization::create(&mut svm, "other.org").unwrap();
     let interface_index = organization.index(DocumentKind::Interface, INTERFACE);
     let other_index = other.index(DocumentKind::Interface, INTERFACE);
     organization.publish(&mut svm, INTERFACE, &interface_document(&organization, "1.0.0").unwrap(), None).unwrap();
-    let text = definitions::TOKEN_TRANSFER.replace("chewing.glass", "other.org");
+    let text = definitions::TOKEN_TRANSFER.replace("solana.org", "other.org");
     let theirs = catalog(&other).compile_interface(&text).map_err(report).unwrap().bytes.clone();
     other.publish(&mut svm, INTERFACE, &theirs, None).unwrap();
     let document = implementation_document(&organization, "1.0.0").unwrap();
@@ -957,7 +957,7 @@ fn the_first_version_links_its_index_only_to_the_interface_that_it_implements() 
 #[test]
 fn an_implementation_must_name_a_published_interface_version() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let interface_index = organization.index(DocumentKind::Interface, INTERFACE);
     organization.publish(&mut svm, INTERFACE, &interface_document(&organization, "1.1.0").unwrap(), None).unwrap();
     let document = implementation_document(&organization, "1.0.0").unwrap();
@@ -974,7 +974,7 @@ fn an_implementation_must_name_a_published_interface_version() {
 #[test]
 fn publish_refuses_an_implementation_of_another_cluster() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let interface_index = organization.index(DocumentKind::Interface, INTERFACE);
     organization.publish(&mut svm, INTERFACE, &interface_document(&organization, "1.0.0").unwrap(), None).unwrap();
     let devnet =

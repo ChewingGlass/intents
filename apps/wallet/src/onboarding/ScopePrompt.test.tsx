@@ -34,9 +34,9 @@ describe("the scope prompt of a connected wallet", () => {
   it("starts custom entries from the defaults and refuses a list that strands the bunker", () => {
     const onChoose = renderPrompt();
     pick("Custom entries");
-    expect(screen.getByText("org:solana.org")).toBeTruthy();
+    expect(screen.getByText("org:chewing.glass")).toBeTruthy();
 
-    click("Remove org:chewing.glass");
+    click("Remove org:solana.org");
     expect(screen.getByRole("alert").textContent).toContain("scope.widen");
     expect(
       (screen.getByRole("button", { name: "Open bunker" }) as HTMLButtonElement).disabled
@@ -45,14 +45,14 @@ describe("the scope prompt of a connected wallet", () => {
     fireEvent.change(screen.getByLabelText("Entry to add"), { target: { value: "org:ore.com" } });
     click("Add");
     fireEvent.change(screen.getByLabelText("Entry to add"), {
-      target: { value: "org:chewing.glass" },
+      target: { value: "org:solana.org" },
     });
     click("Add");
     click("Open bunker");
 
     expect(onChoose).toHaveBeenCalledWith({
       kind: "custom",
-      entries: ["org:solana.org", "org:ore.com", "org:chewing.glass"],
+      entries: ["org:chewing.glass", "org:ore.com", "org:solana.org"],
     });
   });
 

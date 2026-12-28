@@ -160,7 +160,7 @@ describe("a request with a new key", () => {
 
   it("refuses a Migrate that creates an account", async () => {
     const { plan } = await import("@/devnet/intent");
-    const migrate = { ...intent, interface: "chewing.glass/vector.migrate@^2" };
+    const migrate = { ...intent, interface: "solana.org/vector.migrate@^2" };
 
     await expect(plan(migrate, session, [newKey("mint")])).rejects.toThrow(/Migrate/);
   });
@@ -371,7 +371,7 @@ describe("a plan whose relay the service refuses", () => {
 });
 
 describe("a request that the relay does not send", () => {
-  const migrate = { ...intent, interface: "chewing.glass/vector.migrate@^2" };
+  const migrate = { ...intent, interface: "solana.org/vector.migrate@^2" };
   const signed = { signature: new Uint8Array(64).fill(4), envelope: undefined };
   const direct = {
     ...session,

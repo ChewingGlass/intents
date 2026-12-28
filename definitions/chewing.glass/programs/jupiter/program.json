@@ -43,7 +43,7 @@
   },
   "implementations": {
     "lend.vault.deposit": {
-      "implements": "chewing.glass/vault.deposit@^1.3",
+      "implements": "solana.org/vault.deposit@^1.3",
       "restrictions": "terms",
       "annotations": {
         "wholeBalance": "The program reads an amount of u64::MAX as the whole balance. The liquidity inflow refuses such a deposit, because the vault must receive the stated amount.",
@@ -358,7 +358,7 @@
       ]
     },
     "lend.vault.withdraw": {
-      "implements": "chewing.glass/vault.withdraw@^1.4",
+      "implements": "solana.org/vault.withdraw@^1.4",
       "annotations": {
         "wholeBalance": "The program reads an amount of u64::MAX as the whole balance. The message states the shares as a maximum, so it stays true. The inflow holds the minimum."
       },

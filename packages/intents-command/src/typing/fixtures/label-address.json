@@ -1,8 +1,8 @@
 {
-  "matches {\"body\":{\"inputs\":{\"addresses\":[\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"],\"kinds\":[\"wallet\"],\"labels\":[\"x\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/labels.add\",\"version\":\"1.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"],\"kinds\":[\"wallet\"],\"labels\":[\"x\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/labels.add\",\"version\":\"1.2.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/intents.labels.add",
+        "id": "solana.org/intents.labels.add",
         "version": "1.1.2",
         "recipe": "static",
         "approved": true,
@@ -19,10 +19,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"addresses\":[\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"],\"kinds\":[\"wallet\"],\"labels\":[\"x\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/labels.add\",\"version\":\"1.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"],\"kinds\":[\"wallet\"],\"labels\":[\"x\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/labels.add\",\"version\":\"1.2.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/intents.labels.add",
+        "id": "solana.org/intents.labels.add",
         "version": "1.1.2",
         "recipe": "static",
         "approved": true,
@@ -39,10 +39,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"addresses\":[\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"],\"kinds\":[\"wallet\"],\"labels\":[\"coinbase\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/labels.add\",\"version\":\"1.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"],\"kinds\":[\"wallet\"],\"labels\":[\"coinbase\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/labels.add\",\"version\":\"1.2.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/intents.labels.add",
+        "id": "solana.org/intents.labels.add",
         "version": "1.1.2",
         "recipe": "static",
         "approved": true,

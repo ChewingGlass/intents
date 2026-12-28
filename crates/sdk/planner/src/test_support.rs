@@ -16,27 +16,45 @@ pub(crate) const SCRATCH: Address = Address([0x5c; 32]);
 /// `5ZWj7a1f8tWkjBESHKgrLmXshuXxqeY9SYcfbshpAqPG` pays the fee of every test plan, and the rent
 /// unless the documents name another rent payer.
 pub(crate) const PAYER: &str = "5ZWj7a1f8tWkjBESHKgrLmXshuXxqeY9SYcfbshpAqPG";
-/// The organization that publishes every test document.
-const ORGANIZATION: &str = "chewing.glass";
+/// The organizations that publish the test documents.
+const ORGANIZATIONS: [&str; 2] = ["solana.org", "chewing.glass"];
 
-pub(crate) fn organization_address() -> Address {
-    intents_registry_client::organization_address(ORGANIZATION).unwrap()
+/// The folder that holds a folder of definitions for each organization.
+pub(crate) const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions");
+
+/// A catalog that knows the publisher of every test document.
+pub(crate) fn publishers() -> Catalog {
+    ORGANIZATIONS.iter().fold(Catalog::default(), |catalog, name| {
+        catalog.with_publisher(name, intents_registry_client::organization_address(name).unwrap())
+    })
 }
 
-/// A chain that holds the clock and the account of the organization that publishes every test
-/// document.
+/// The text of the document at `path`, such as `interfaces/vault/deposit`, in the first
+/// organization folder that holds it.
+pub(crate) fn definition_text(path: &str) -> String {
+    ORGANIZATIONS
+        .iter()
+        .find_map(|organization| std::fs::read_to_string(format!("{DEFINITIONS}/{organization}/{path}.json")).ok())
+        .unwrap()
+}
+
+/// A chain that holds the clock and the account of each organization that publishes the test
+/// documents.
 pub(crate) fn chain() -> AccountMap {
-    chain_of(ORGANIZATION)
+    chain_of(&ORGANIZATIONS)
 }
 
-/// A chain that holds the clock and the account of `organization`, as the registry writes it.
-pub(crate) fn chain_of(organization: &str) -> AccountMap {
-    let data = intents_registry_client::organization_data(organization).unwrap();
-    let account = Account { owner: intents_registry_client::REGISTRY_PROGRAM, lamports: 1, data };
-    let address = intents_registry_client::organization_address(organization).unwrap();
+/// A chain that holds the clock and the account of each of `organizations`, as the registry writes it.
+pub(crate) fn chain_of(organizations: &[&str]) -> AccountMap {
     let mut chain = AccountMap::default();
+    for organization in organizations {
+        let data = intents_registry_client::organization_data(organization).unwrap();
+        let account = Account { owner: intents_registry_client::REGISTRY_PROGRAM, lamports: 1, data };
+        let address = intents_registry_client::organization_address(organization).unwrap();
+        chain.insert_fetched(&[address], vec![Some(account)]);
+    }
+
     let sysvars = [crate::programs::CLOCK_SYSVAR, intents_engine::RENT_SYSVAR];
-    chain.insert_fetched(&[address], vec![Some(account)]);
     chain.insert_fetched(&sysvars, vec![Some(clock()), Some(rent())]);
 
     chain
@@ -95,18 +113,13 @@ impl Compiled {
     }
 
     pub(crate) fn compile(implementation: &str, intent: &str) -> Self {
-        let interface = include_str!("../../../../definitions/chewing.glass/interfaces/token/transfer.json");
+        let interface = include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json");
 
         Self::compile_with_interface(interface, implementation, intent)
     }
 
     pub(crate) fn compile_with_interface(interface: &str, implementation: &str, intent: &str) -> Self {
-        let mut catalog = Catalog::default()
-            .with_publisher(ORGANIZATION, organization_address())
-            .compile_read_interfaces(std::path::Path::new(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../../definitions/chewing.glass/interfaces"
-            )));
+        let mut catalog = publishers().compile_every_read_interface(std::path::Path::new(DEFINITIONS));
         let interface = catalog.compile_interface(interface).unwrap().bytes.clone();
         let implementation = catalog.compile_implementation(implementation).unwrap().bytes.clone();
 
@@ -117,33 +130,28 @@ impl Compiled {
 
     pub(crate) fn system_transfer(intent: &str) -> Self {
         Self::compile(
-            include_str!("../../../../definitions/chewing.glass/implementations/system/token/transfer.json"),
+            include_str!("../../../../definitions/solana.org/implementations/system/token/transfer.json"),
             intent,
         )
     }
 
     pub(crate) fn spl_transfer() -> Self {
         Self::compile(
-            include_str!("../../../../definitions/chewing.glass/implementations/splToken/transfer.json"),
+            include_str!("../../../../definitions/solana.org/implementations/splToken/transfer.json"),
             include_str!("../../../../fixtures/intents/spl-token-transfer.json"),
         )
     }
 
     /// `privacyRings.token.transfer`, which names its circuit, so the catalog compiles the circuit first.
     pub(crate) fn privacy_transfer() -> Self {
-        let mut catalog = Catalog::default()
-            .with_publisher(ORGANIZATION, organization_address())
-            .compile_read_interfaces(std::path::Path::new(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../../definitions/chewing.glass/interfaces"
-            )));
+        let mut catalog = publishers().compile_every_read_interface(std::path::Path::new(DEFINITIONS));
         catalog
             .compile_circuit(include_str!(
                 "../../../../definitions/chewing.glass/circuits/privacyRings/confidential.json"
             ))
             .unwrap();
         let interface = catalog
-            .compile_interface(include_str!("../../../../definitions/chewing.glass/interfaces/token/transfer.json"));
+            .compile_interface(include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json"));
         let interface = interface.unwrap().bytes.clone();
         let implementation = catalog
             .compile_implementation(include_str!(
@@ -152,7 +160,8 @@ impl Compiled {
             .unwrap()
             .bytes
             .clone();
-        let intent = SYSTEM_TRANSFER.replace("system.token.transfer", "privacyRings.token.transfer");
+        let intent =
+            SYSTEM_TRANSFER.replace("solana.org/system.token.transfer", "chewing.glass/privacyRings.token.transfer");
         let intent = catalog.compile_intent(&intent).unwrap().bytes;
 
         Self::new(interface, implementation, intent, account(PAYER))
@@ -160,8 +169,7 @@ impl Compiled {
 
     /// The Token-2022 implementation, with its builder at `BUILDER`. The sender pays the rent.
     pub(crate) fn token_2022_transfer() -> Self {
-        let implementation =
-            include_str!("../../../../definitions/chewing.glass/implementations/token2022/transfer.json");
+        let implementation = include_str!("../../../../definitions/solana.org/implementations/token2022/transfer.json");
         let builder = bs58::encode(BUILDER.0).into_string();
         let compiled = Self::compile(
             &implementation.replace("Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp", &builder),

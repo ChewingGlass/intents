@@ -136,6 +136,6 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(ListOutputs::FIELDS, "chewing.glass/stake.list");
+        assert_outputs(ListOutputs::FIELDS, "solana.org/stake.list");
     }
 }

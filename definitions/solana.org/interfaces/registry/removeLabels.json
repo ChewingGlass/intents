@@ -1,0 +1,47 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/registry.removeLabels",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.registry.removeLabels": [
+        "1.0.1"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "organization",
+      "type": "string"
+    },
+    {
+      "name": "list",
+      "type": "string"
+    },
+    {
+      "name": "addresses",
+      "type": {
+        "array": "address"
+      }
+    }
+  ],
+  "outputs": [],
+  "display": "Remove the labels of {inputs.addresses} from list {inputs.list} of {inputs.organization}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"organization": "chewing.glass", "list": "assets", "addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"]}, "sentence": "Remove the labels of 9WzD…AWWM from list assets of chewing.glass"}
+  ]
+}

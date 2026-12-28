@@ -11,13 +11,13 @@ use common::*;
 
 const SHARE_UNIT: u64 = 1_000_000;
 
-const POSITION_INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/position.json");
+const POSITION_INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/position.json");
 const POSITION_IMPLEMENTATION: &str =
     include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/position.json");
 
 fn read_position(setup: &Setup) -> Result<ReadRun, String> {
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/vault.position@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/vault.position@^1",
              "implementation": "chewing.glass/kamino.vault.position@^1",
              "inputs": {{ "owner": "{}", "vault": "{VAULT}" }} }}"#,
         setup.wallets.owner.pubkey(),

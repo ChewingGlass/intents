@@ -1,0 +1,32 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/program.release",
+  "version": "2.1.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/bpf.program.release": ["2.1.0"]
+    }
+  },
+  "inputs": [
+    { "name": "authority", "type": "address", "signer": true },
+    { "name": "program", "type": "address" },
+    { "name": "buffer", "type": "address" },
+    { "name": "idlBuffer", "type": "address" }
+  ],
+  "outputs": [
+    { "name": "executableHash", "type": "bytes" },
+    { "name": "repository", "type": "string" },
+    { "name": "commit", "type": "string" },
+    { "name": "idlHash", "type": "bytes" },
+    { "name": "format", "type": "string" }
+  ],
+  "display": "Release {inputs.program} from {inputs.buffer} with IDL in {inputs.idlBuffer}",
+  "postConditions": [
+    { "noOtherOutflows": { "from": "{inputs.authority}" } }
+  ],
+  "examples": [
+    {"inputs": {"program": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9", "buffer": "2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk", "idlBuffer": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8"}, "sentence": "Release CSif…hTC9 from 2iEf…tfKk with IDL in E9Ns…x9G8"}
+  ]
+}

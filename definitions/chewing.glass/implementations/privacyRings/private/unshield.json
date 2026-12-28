@@ -2,9 +2,9 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/privacyRings.private.unshield",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/private.unshield@^2.1",
+  "implements": "chewing.glass/private.unshield@^2.2",
   "restrictions": "notStated",
   "message": "unshield {inputs.amount} of {inputs.mint} from private balance of {inputs.owner} to {inputs.to}, in Solana Privacy Rings default ring",
   "recipe": {

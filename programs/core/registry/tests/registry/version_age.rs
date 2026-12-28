@@ -72,10 +72,10 @@ pub struct Moments {
     pub old_enough: Moment,
 }
 
-/// `from` binds an own scope that admits `chewing.glass`, with the minimums of `MINIMUM`, from the
+/// `from` binds an own scope that admits `solana.org`, with the minimums of `MINIMUM`, from the
 /// first Clock at which every release of the fixture is old enough.
 pub fn aged(setup: &mut Transfer) -> Moments {
-    own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+    own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
     if setup.svm.get_account(&own_scope::address(&setup.from.pubkey())).is_none() {
         own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
     }
@@ -426,7 +426,7 @@ fn measure_a_step_under_a_minimum_version_age() {
         [(definitions::SYSTEM_TRANSFER, "system.token.transfer"), (TEST_BUILDER_TRANSFER, "test-builder-transfer")]
     {
         let mut setup = Transfer::new(implementation).unwrap();
-        own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+        own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
         own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
         crate::execute::enforce(&mut setup.svm, &setup.from).unwrap();
         let terms = declared(&setup);

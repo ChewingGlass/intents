@@ -13,7 +13,7 @@ const SHARES = BOB;
 vi.mock("@/devnet/command-service", () => ({ commandService: { mintDecimals: async () => 6 } }));
 
 const deposit = (measuredMints: PlanMember["measuredMints"]): PlanMember => ({
-  definition: definition("chewing.glass/vault.deposit"),
+  definition: definition("solana.org/vault.deposit"),
   inputs: { asset: USDC_MINT, amount: "5", minShares: "4" },
   measuredMints,
 });

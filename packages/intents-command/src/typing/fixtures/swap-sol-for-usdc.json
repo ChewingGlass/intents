@@ -1,5 +1,5 @@
 {
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"11111111111111111111111111111111\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"11111111111111111111111111111111\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -73,7 +73,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"11111111111111111111111111111111\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"11111111111111111111111111111111\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -147,7 +147,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"11111111111111111111111111111111\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"11111111111111111111111111111111\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.sell",
@@ -224,7 +224,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"11111111111111111111111111111111\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"11111111111111111111111111111111\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -298,7 +298,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -372,7 +372,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -446,7 +446,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -523,7 +523,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -597,7 +597,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -671,7 +671,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -745,7 +745,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -819,7 +819,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -903,7 +903,7 @@
       "id": "chewing.glass/orca.whirlpools.swap",
       "version": "2.0.0",
       "cluster": "devnet",
-      "implements": "chewing.glass/token.swap@^2.1",
+      "implements": "solana.org/token.swap@^2.1",
       "inputs": [
         {
           "name": "pool",
@@ -997,7 +997,7 @@
       "id": "chewing.glass/orca.whirlpools.swap.toSol",
       "version": "2.0.0",
       "cluster": "devnet",
-      "implements": "chewing.glass/token.swap@^2.1",
+      "implements": "solana.org/token.swap@^2.1",
       "inputs": [
         {
           "name": "pool",
@@ -1087,7 +1087,7 @@
       "id": "chewing.glass/orca.whirlpools.swap.fromSol",
       "version": "2.0.0",
       "cluster": "devnet",
-      "implements": "chewing.glass/token.swap@^2.1",
+      "implements": "solana.org/token.swap@^2.1",
       "inputs": [
         {
           "name": "pool",
@@ -1171,10 +1171,10 @@
       ]
     }
   },
-  "read {\"implementation\":\"chewing.glass/orca.whirlpools.swap.route@^1\",\"inputs\":{\"amount\":\"1000000000\",\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"sell\":\"11111111111111111111111111111111\"},\"interface\":\"chewing.glass/token.swap.route@^1\"}": {
+  "read {\"implementation\":\"chewing.glass/orca.whirlpools.swap.route@^1\",\"inputs\":{\"amount\":\"1000000000\",\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"sell\":\"11111111111111111111111111111111\"},\"interface\":\"solana.org/token.swap.route@^1\"}": {
     "answer": {
-      "interface": "chewing.glass/token.swap.route@1.0.0",
-      "implementation": "chewing.glass/orca.whirlpools.swap.route@1.0.0",
+      "interface": "solana.org/token.swap.route@1.0.0",
+      "implementation": "chewing.glass/orca.whirlpools.swap.route@1.1.0",
       "recipe": "remote outputs",
       "outputs": {
         "pool": "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE"
@@ -1184,7 +1184,7 @@
       "display": "Route a swap of 1 SOL for 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
     }
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.swap.fromSol",
@@ -1256,10 +1256,10 @@
       }
     ]
   },
-  "read {\"implementation\":\"chewing.glass/orca.whirlpools.swap.quote@^2\",\"inputs\":{\"amount\":\"1000000000\",\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"pool\":\"75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE\",\"sell\":\"11111111111111111111111111111111\",\"slippageBps\":100},\"interface\":\"chewing.glass/token.swap.quote@^2\"}": {
+  "read {\"implementation\":\"chewing.glass/orca.whirlpools.swap.quote@^2\",\"inputs\":{\"amount\":\"1000000000\",\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"pool\":\"75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE\",\"sell\":\"11111111111111111111111111111111\",\"slippageBps\":100},\"interface\":\"solana.org/token.swap.quote@^2\"}": {
     "answer": {
-      "interface": "chewing.glass/token.swap.quote@2.0.0",
-      "implementation": "chewing.glass/orca.whirlpools.swap.quote@2.0.0",
+      "interface": "solana.org/token.swap.quote@2.0.0",
+      "implementation": "chewing.glass/orca.whirlpools.swap.quote@2.1.0",
       "recipe": "remote outputs",
       "outputs": {
         "minOut": {
@@ -1274,7 +1274,7 @@
       "display": "Quote swap of 1 SOL for 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
     }
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"minOut\":{\"decimal\":\"9.580805\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"minOut\":{\"decimal\":\"9.580805\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -1351,7 +1351,7 @@
   "decimals \"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\"": {
     "answer": 6
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"minOut\":{\"decimal\":\"9.580805\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"minOut\":{\"decimal\":\"9.580805\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.swap.fromSol",

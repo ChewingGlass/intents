@@ -157,7 +157,7 @@ mod tests {
     use intents_spec::Address;
 
     const VECTOR_WITHDRAW: &str =
-        include_str!("../../../../definitions/chewing.glass/implementations/vector/account/withdraw.json");
+        include_str!("../../../../definitions/solana.org/implementations/vector/account/withdraw.json");
     const SYSTEM_PROGRAM: &str = "11111111111111111111111111111111";
     const VECTOR_PROGRAM: &str = "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV";
 
@@ -167,9 +167,9 @@ mod tests {
         chain.insert(address(FROM), address(owner), Vec::new());
 
         [
-            ("chewing.glass/system.token.transfer", SYSTEM_TRANSFER, INTENT_SYSTEM_TRANSFER.to_owned()),
+            ("solana.org/system.token.transfer", SYSTEM_TRANSFER, INTENT_SYSTEM_TRANSFER.to_owned()),
             (
-                "chewing.glass/vector.account.withdraw",
+                "solana.org/vector.account.withdraw",
                 VECTOR_WITHDRAW,
                 INTENT_SYSTEM_TRANSFER.replace("system.token.transfer@", "vector.account.withdraw@"),
             ),
@@ -186,14 +186,14 @@ mod tests {
 
     #[test]
     fn a_sol_send_from_a_system_wallet_applies_to_the_system_transfer_only() {
-        assert_eq!(sol_send_implementations(SYSTEM_PROGRAM), ["chewing.glass/system.token.transfer"]);
+        assert_eq!(sol_send_implementations(SYSTEM_PROGRAM), ["solana.org/system.token.transfer"]);
     }
 
     #[test]
     fn a_sol_send_from_a_vector_account_applies_to_the_withdrawal() {
         let applying = sol_send_implementations(VECTOR_PROGRAM);
 
-        assert!(applying.contains(&"chewing.glass/vector.account.withdraw"), "{applying:?}");
+        assert!(applying.contains(&"solana.org/vector.account.withdraw"), "{applying:?}");
     }
 
     #[test]

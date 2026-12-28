@@ -122,10 +122,10 @@ export const withinRelayCeiling = (lamports: string | null): boolean =>
 
 /// The Vector account signs a `Migrate`, so the system wallet cannot pay its rent. The relayer never
 /// pays rent, so the owner's wallet pays for a `Migrate`.
-const MIGRATE_INTERFACE = "chewing.glass/vector.migrate@";
+const MIGRATE_INTERFACE = "solana.org/vector.migrate@";
 /// A follow can register the wallet with the guards of the followed scope, which the relayer does not
 /// pay. A new wallet's vault also holds no SOL for the relay fee yet.
-const FOLLOW_INTERFACE = "chewing.glass/scope.follow@";
+const FOLLOW_INTERFACE = "solana.org/scope.follow@";
 
 /// Plans `intent` for the session's account. Each new key signs the relayed transaction beside Kora.
 export function plan(

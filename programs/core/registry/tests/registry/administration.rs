@@ -44,7 +44,7 @@ pub(crate) const OPERATIONS: [(&str, &str); 11] = [
 /// `bpf.program.upgrade` at another version, or under another name.
 pub(crate) fn bpf_upgrade_document(organization: &Organization, name: &str, version: &str) -> Result<Vec<u8>, Failure> {
     let json = read(&format!("implementations/{BPF_UPGRADE}"))?
-        .replace(r#""id": "chewing.glass/bpf.program.upgrade""#, &format!(r#""id": "chewing.glass/{name}""#))
+        .replace(r#""id": "solana.org/bpf.program.upgrade""#, &format!(r#""id": "solana.org/{name}""#))
         .replace(r#""version": "2.1.0""#, &format!(r#""version": "{version}""#));
     let mut catalog = catalog(organization);
     catalog.compile_interface(&read("interfaces/program/upgrade")?).map_err(report)?;
@@ -101,7 +101,7 @@ struct Setup {
 
 fn setup() -> Result<Setup, Failure> {
     let mut svm = svm()?;
-    let organization = Organization::create(&mut svm, "chewing.glass")?;
+    let organization = Organization::create(&mut svm, "solana.org")?;
     publish_program_documents(&mut svm, &organization)?;
     publish_administration(&mut svm, &organization)?;
 
@@ -146,7 +146,7 @@ impl Setup {
 
     fn approval_inputs(&self, implementation: &str) -> String {
         format!(
-            r#"{{ "authority": "{}", "interface": "chewing.glass/program.upgrade", "implementation": "{implementation}" }}"#,
+            r#"{{ "authority": "{}", "interface": "solana.org/program.upgrade", "implementation": "{implementation}" }}"#,
             self.authority()
         )
     }
@@ -196,7 +196,7 @@ fn approvals(entries: &[SemverV1], listed: bool) -> Approvals {
 fn a_minimum_version_age_does_not_wait_for_an_upgrade_of_the_registry() {
     let mut setup = setup().unwrap();
     let authority = setup.organization.authority.insecure_clone();
-    own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+    own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
     own_scope::create(&mut setup.svm, &setup.payer, &authority.pubkey()).unwrap();
     let now = crate::version_age::Moment::now(&setup.svm).later(crate::version_age::MINIMUM.version_seconds, 10_000);
     now.set(&mut setup.svm);
@@ -204,7 +204,7 @@ fn a_minimum_version_age_does_not_wait_for_an_upgrade_of_the_registry() {
     change_own_scope(&mut setup.svm, &authority, minimum, &[]).unwrap();
     crate::version_age::redeploy(&mut setup.svm, &registry::ID, now.slot);
 
-    let inputs = setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.2.0");
+    let inputs = setup.approval_inputs("solana.org/bpf.program.upgrade@2.2.0");
     let documents =
         administration_documents(&setup.organization, OPERATIONS[0], &inputs, &setup.payer.pubkey()).unwrap();
     let principal = intents_spec::Address(authority.pubkey().to_bytes());
@@ -218,9 +218,9 @@ fn a_minimum_version_age_does_not_wait_for_an_upgrade_of_the_registry() {
 #[test]
 fn the_approve_authority_approves_a_version_that_the_message_names() {
     let mut setup = setup().unwrap();
-    let plan = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.2.0")).unwrap();
+    let plan = setup.plan(OPERATIONS[0], &setup.approval_inputs("solana.org/bpf.program.upgrade@2.2.0")).unwrap();
     let expected = format!(
-        "approve chewing.glass/bpf.program.upgrade@2.2.0 for chewing.glass/program.upgrade as {}; approved versions after: \"2.1.0, \
+        "approve solana.org/bpf.program.upgrade@2.2.0 for solana.org/program.upgrade as {}; approved versions after: \"2.1.0, \
          2.2.0\"; \"each later version needs its own approval\"",
         setup.authority()
     );
@@ -237,13 +237,13 @@ fn the_approve_authority_approves_a_version_that_the_message_names() {
 #[test]
 fn an_approval_after_an_unlisting_names_only_the_version_that_it_approves() {
     let mut setup = setup().unwrap();
-    let off = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade")).unwrap();
-    assert!(off.message.contains("for chewing.glass/program.upgrade as "), "{}", off.message);
+    let off = setup.plan(OPERATIONS[1], &setup.approval_inputs("solana.org/bpf.program.upgrade")).unwrap();
+    assert!(off.message.contains("for solana.org/program.upgrade as "), "{}", off.message);
     assert!(off.message.contains("; approved versions after: \"none\"\n\n"), "{}", off.message);
     setup.send(&off).unwrap();
     assert_eq!(setup.approvals(), approvals(&[version(2, 1, 0)], false));
 
-    let back = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.2.0")).unwrap();
+    let back = setup.plan(OPERATIONS[0], &setup.approval_inputs("solana.org/bpf.program.upgrade@2.2.0")).unwrap();
     assert!(back.message.contains("approved versions after: 2.2.0;"), "{}", back.message);
     assert_eq!(intents_program_testing::built(&back).len(), 1);
     setup.send(&back).unwrap();
@@ -253,10 +253,8 @@ fn an_approval_after_an_unlisting_names_only_the_version_that_it_approves() {
 #[test]
 fn the_approve_authority_unapproves_one_version() {
     let mut setup = setup().unwrap();
-    let plan = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.1.0")).unwrap();
-    assert!(plan
-        .message
-        .contains("unapprove chewing.glass/bpf.program.upgrade@2.1.0 for chewing.glass/program.upgrade"));
+    let plan = setup.plan(OPERATIONS[1], &setup.approval_inputs("solana.org/bpf.program.upgrade@2.1.0")).unwrap();
+    assert!(plan.message.contains("unapprove solana.org/bpf.program.upgrade@2.1.0 for solana.org/program.upgrade"));
     assert!(plan.message.contains("; approved versions after: \"none\"\n\n"), "{}", plan.message);
 
     setup.send(&plan).unwrap();
@@ -268,15 +266,15 @@ fn the_approve_authority_unapproves_one_version() {
 #[test]
 fn the_approve_authority_clears_a_version_while_the_implementation_is_off_the_list() {
     let mut setup = setup().unwrap();
-    let off = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade")).unwrap();
+    let off = setup.plan(OPERATIONS[1], &setup.approval_inputs("solana.org/bpf.program.upgrade")).unwrap();
     setup.send(&off).unwrap();
     assert_eq!(setup.approvals(), approvals(&[version(2, 1, 0)], false));
 
-    let clear = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.1.0")).unwrap();
+    let clear = setup.plan(OPERATIONS[1], &setup.approval_inputs("solana.org/bpf.program.upgrade@2.1.0")).unwrap();
     setup.send(&clear).unwrap();
     assert_eq!(setup.approvals(), approvals(&[], false));
 
-    let back = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.2.0")).unwrap();
+    let back = setup.plan(OPERATIONS[0], &setup.approval_inputs("solana.org/bpf.program.upgrade@2.2.0")).unwrap();
     setup.send(&back).unwrap();
     assert_eq!(setup.approvals(), approvals(&[version(2, 2, 0)], true));
 }
@@ -284,22 +282,22 @@ fn the_approve_authority_clears_a_version_while_the_implementation_is_off_the_li
 #[test]
 fn the_update_authority_moves_the_head_then_removes_the_old_version() {
     let mut setup = setup().unwrap();
-    let head = setup.plan(OPERATIONS[2], &setup.document_inputs("chewing.glass/bpf.program.upgrade@2.2.0")).unwrap();
+    let head = setup.plan(OPERATIONS[2], &setup.document_inputs("solana.org/bpf.program.upgrade@2.2.0")).unwrap();
     let expected = format!(
-        "make implementation chewing.glass/bpf.program.upgrade@2.2.0 head as {}, in place of 2.1.0",
+        "make implementation solana.org/bpf.program.upgrade@2.2.0 head as {}, in place of 2.1.0",
         setup.authority()
     );
     assert!(head.message.contains(&expected), "{}", head.message);
     setup.send(&head).unwrap();
 
     let refused =
-        setup.plan(OPERATIONS[3], &setup.document_inputs("chewing.glass/bpf.program.upgrade@2.2.0")).unwrap_err();
+        setup.plan(OPERATIONS[3], &setup.document_inputs("solana.org/bpf.program.upgrade@2.2.0")).unwrap_err();
     assert!(refused.is(registry::RegistryError::RemovesHead), "{refused}");
 
-    let remove = setup.plan(OPERATIONS[3], &setup.document_inputs("chewing.glass/bpf.program.upgrade@2.1.0")).unwrap();
+    let remove = setup.plan(OPERATIONS[3], &setup.document_inputs("solana.org/bpf.program.upgrade@2.1.0")).unwrap();
     let authority = setup.authority();
     let expected = format!(
-        "remove implementation chewing.glass/bpf.program.upgrade@2.1.0 as {authority}: it no longer plans, it cannot be \
+        "remove implementation solana.org/bpf.program.upgrade@2.1.0 as {authority}: it no longer plans, it cannot be \
          published again, and its rent goes to {authority}"
     );
     assert!(remove.message.contains(&expected), "{}", remove.message);
@@ -319,13 +317,13 @@ fn the_update_authority_moves_the_head_then_removes_the_old_version() {
 fn the_update_authority_deprecates_a_document_and_clears_the_mark() {
     let mut setup = setup().unwrap();
     let inputs = format!(
-        r#"{{ "authority": "{}", "document": "chewing.glass/program.setIdl", "replacement": "chewing.glass/program.upgrade",
+        r#"{{ "authority": "{}", "document": "solana.org/program.setIdl", "replacement": "solana.org/program.upgrade",
             "endOfLife": "{END_OF_LIFE}" }}"#,
         setup.authority()
     );
     let plan = setup.plan(OPERATIONS[4], &inputs).unwrap();
     let expected = format!(
-        "deprecate interface chewing.glass/program.setIdl as {}; replaced by chewing.glass/program.upgrade; end of life \
+        "deprecate interface solana.org/program.setIdl as {}; replaced by solana.org/program.upgrade; end of life \
          \"2026-11-14T20:00:00Z\"",
         setup.authority()
     );
@@ -338,8 +336,8 @@ fn the_update_authority_deprecates_a_document_and_clears_the_mark() {
     assert!(header.deprecated.get() && header.replaced_by == setup.interface_index);
     assert_eq!(header.end_of_life.get(), END_OF_LIFE);
 
-    let clear = setup.plan(OPERATIONS[5], &setup.document_inputs("chewing.glass/program.setIdl")).unwrap();
-    assert!(clear.message.contains("clear deprecation of interface chewing.glass/program.setIdl as "));
+    let clear = setup.plan(OPERATIONS[5], &setup.document_inputs("solana.org/program.setIdl")).unwrap();
+    assert!(clear.message.contains("clear deprecation of interface solana.org/program.setIdl as "));
     setup.send(&clear).unwrap();
     assert!(!read_index(&setup.index_data(&set_idl)).unwrap().header.deprecated.get());
 }
@@ -355,26 +353,26 @@ fn authorities_hand_their_roles_to_other_keys() {
         )
     };
 
-    let update = setup.plan(OPERATIONS[6], &inputs("chewing.glass/bpf.program.upgrade", "update")).unwrap();
+    let update = setup.plan(OPERATIONS[6], &inputs("solana.org/bpf.program.upgrade", "update")).unwrap();
     let expected = format!(
-        "set update authority of implementation chewing.glass/bpf.program.upgrade to {next} as {authority}, in place of \
+        "set update authority of implementation solana.org/bpf.program.upgrade to {next} as {authority}, in place of \
          \"the organization authority, now {authority}\""
     );
     assert!(update.message.contains(&expected), "{}", update.message);
     setup.send(&update).unwrap();
     assert!(read_index(&setup.index_data(&setup.implementation_index)).unwrap().header.update_authority == next);
 
-    let refused = setup.plan(OPERATIONS[6], &inputs("chewing.glass/bpf.program.upgrade", "approve")).unwrap_err();
+    let refused = setup.plan(OPERATIONS[6], &inputs("solana.org/bpf.program.upgrade", "approve")).unwrap_err();
     assert!(refused.is(registry::RegistryError::WrongIndexKind), "{refused}");
 
-    let approve = setup.plan(OPERATIONS[6], &inputs("chewing.glass/program.upgrade", "approve")).unwrap();
-    assert!(approve.message.contains("set approve authority of interface chewing.glass/program.upgrade to "));
+    let approve = setup.plan(OPERATIONS[6], &inputs("solana.org/program.upgrade", "approve")).unwrap();
+    assert!(approve.message.contains("set approve authority of interface solana.org/program.upgrade to "));
     setup.send(&approve).unwrap();
     assert!(read_index(&setup.index_data(&setup.interface_index)).unwrap().header.approve_authority == next);
 
-    let organization = setup.plan(OPERATIONS[6], &inputs("chewing.glass", "organization")).unwrap();
+    let organization = setup.plan(OPERATIONS[6], &inputs("solana.org", "organization")).unwrap();
     let expected = format!(
-        "set organization authority of organization chewing.glass to {next} as {authority}, in place of {authority}"
+        "set organization authority of organization solana.org to {next} as {authority}, in place of {authority}"
     );
     assert!(organization.message.contains(&expected), "{}", organization.message);
     setup.send(&organization).unwrap();
@@ -386,7 +384,7 @@ fn authorities_hand_their_roles_to_other_keys() {
 fn the_approve_authority_sets_the_approval_policy() {
     let mut setup = setup().unwrap();
     let inputs = format!(
-        r#"{{ "authority": "{}", "interface": "chewing.glass/program.upgrade", "approveNewVersions": true }}"#,
+        r#"{{ "authority": "{}", "interface": "solana.org/program.upgrade", "approveNewVersions": true }}"#,
         setup.authority()
     );
     let plan = setup.plan(OPERATIONS[7], &inputs).unwrap();
@@ -416,8 +414,8 @@ fn the_update_authority_publishes_a_buffer_that_the_message_names() {
     let plan = setup.plan(OPERATIONS[8], &inputs).unwrap();
     let hash: String = anchor_lang::sha256(&document).iter().map(|byte| format!("{byte:02x}")).collect();
     let expected = format!(
-        "publish implementation chewing.glass/bpf.program.upgrade@2.3.0 from buffer {buffer} as {}; its SHA-256 is {hash}; \
-         \"it implements chewing.glass/program.upgrade@^2.0.0; it is not approved until the interface's approve \
+        "publish implementation solana.org/bpf.program.upgrade@2.3.0 from buffer {buffer} as {}; its SHA-256 is {hash}; \
+         \"it implements solana.org/program.upgrade@^2.0.0; it is not approved until the interface's approve \
          authority approves it; the head stays 2.1.0\"",
         setup.authority()
     );
@@ -506,7 +504,7 @@ fn publishing_a_new_implementation_creates_its_index() {
     let inputs = format!(r#"{{ "authority": "{}", "buffer": "{buffer}" }}"#, setup.authority());
 
     let plan = setup.plan(OPERATIONS[8], &inputs).unwrap();
-    assert!(plan.message.contains("publish implementation chewing.glass/bpf.program.upgradeNext@1.0.0 from buffer "));
+    assert!(plan.message.contains("publish implementation solana.org/bpf.program.upgradeNext@1.0.0 from buffer "));
     assert!(
         plan.message.contains(
             "; it creates the index, whose authorities are the organization authority; it is not approved until the \
@@ -529,7 +527,7 @@ fn publishing_a_new_implementation_creates_its_index() {
 fn the_registry_refuses_a_signer_that_is_not_the_authority() {
     let setup = setup().unwrap();
     let inputs = format!(
-        r#"{{ "authority": "{}", "interface": "chewing.glass/program.upgrade", "implementation": "chewing.glass/bpf.program.upgrade@2.2.0" }}"#,
+        r#"{{ "authority": "{}", "interface": "solana.org/program.upgrade", "implementation": "solana.org/bpf.program.upgrade@2.2.0" }}"#,
         setup.payer.pubkey()
     );
 
@@ -542,7 +540,7 @@ fn the_registry_refuses_a_signer_that_is_not_the_authority() {
 #[test]
 fn execute_refuses_an_approval_after_the_state_changed() {
     let mut setup = setup().unwrap();
-    let plan = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.2.0")).unwrap();
+    let plan = setup.plan(OPERATIONS[0], &setup.approval_inputs("solana.org/bpf.program.upgrade@2.2.0")).unwrap();
 
     let approval = setup.organization.approval(&setup.interface_index, &setup.implementation_index);
     let authority = setup.organization.authority.insecure_clone();
@@ -560,17 +558,17 @@ fn the_pause_authority_pauses_a_definition_and_execute_refuses_it() -> Result<()
     send(&mut setup.svm, &[handover], &[&admin])?;
 
     let policy = format!(
-        r#"{{ "authority": "{}", "interface": "chewing.glass/program.upgrade", "approveNewVersions": true }}"#,
+        r#"{{ "authority": "{}", "interface": "solana.org/program.upgrade", "approveNewVersions": true }}"#,
         setup.authority()
     );
     let signed_before = setup.plan(OPERATIONS[7], &policy)?;
     let pause = format!(
-        r#"{{ "authority": "{}", "document": "chewing.glass/intents.registry.setApprovalPolicy", "paused": true }}"#,
+        r#"{{ "authority": "{}", "document": "solana.org/intents.registry.setApprovalPolicy", "paused": true }}"#,
         pauser.pubkey()
     );
     let plan = setup.plan(OPERATIONS[9], &pause)?;
     let expected = format!(
-        "set paused of implementation chewing.glass/intents.registry.setApprovalPolicy to true as definition pause \
+        "set paused of implementation solana.org/intents.registry.setApprovalPolicy to true as definition pause \
          authority {}; while it is paused, no intent that uses it begins",
         pauser.pubkey()
     );

@@ -9,7 +9,7 @@ use solana_account::Account;
 use solana_address::Address;
 
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../target/deploy/metaplex_builder.so");
-const TOKEN_INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/token/metadata.json");
+const TOKEN_INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/token/metadata.json");
 const TOKEN_IMPLEMENTATION: &str =
     include_str!("../../../../definitions/chewing.glass/implementations/metaplex/tokenMetadata/metadata.json");
 const COLLECTIBLE_INTERFACE: &str =
@@ -101,7 +101,7 @@ fn add_token(setup: &mut Setup, token: &Token) -> Result<Address, String> {
 fn read_token(setup: &mut Setup, token: &Token) -> Result<Vec<u8>, String> {
     let mint = add_token(setup, token)?;
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.metadata@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/token.metadata@^1",
              "implementation": "chewing.glass/metaplex.tokenMetadata.metadata@^1", "inputs": {{ "mint": "{mint}" }} }}"#
     );
     let documents =

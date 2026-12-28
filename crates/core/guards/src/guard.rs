@@ -119,15 +119,19 @@ mod tests {
 
     /// The SPL Token transfer, with `declarations` before its postconditions.
     fn declared_transfer(declarations: &str) -> Documents {
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
-            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass/interfaces")),
-        );
+        let mut catalog = Catalog::default()
+            .with_publisher("solana.org", Address([7; 32]))
+            .with_publisher("chewing.glass", Address([9; 32]))
+            .compile_every_read_interface(std::path::Path::new(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../definitions"
+            )));
         let interface = catalog
-            .compile_interface(include_str!("../../../../definitions/chewing.glass/interfaces/token/transfer.json"))
+            .compile_interface(include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json"))
             .unwrap()
             .bytes
             .clone();
-        let source = include_str!("../../../../definitions/chewing.glass/implementations/splToken/transfer.json");
+        let source = include_str!("../../../../definitions/solana.org/implementations/splToken/transfer.json");
         let source = match declarations.is_empty() {
             true => std::borrow::ToOwned::to_owned(source),
             false => {

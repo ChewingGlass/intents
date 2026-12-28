@@ -1,7 +1,7 @@
 {
   "spec": "intents@1",
   "kind": "interface",
-  "id": "chewing.glass/test.tokenApprove",
+  "id": "solana.org/test.tokenApprove",
   "version": "1.0.0",
   "inputs": [
     { "name": "wallet", "type": "address", "signer": true },

@@ -25,7 +25,7 @@ const DEEP_ACCOUNTS: &str = include_str!("../fixtures/devnet-75cF-accounts.json"
 const SHALLOW_ACCOUNTS: &str = include_str!("../fixtures/devnet-5GPC-accounts.json");
 const TO_SOL_1X: &str =
     include_str!("../../../../fixtures/definitions/swap-1.x/implementations/orca/whirlpools/swap/toSol.json");
-const SWAP_2: &str = include_str!("../../../../definitions/chewing.glass/interfaces/token/swap.json");
+const SWAP_2: &str = include_str!("../../../../definitions/solana.org/interfaces/token/swap.json");
 const TO_SOL_2: &str =
     include_str!("../../../../definitions/chewing.glass/implementations/orca/whirlpools/swap/toSol.json");
 
@@ -72,7 +72,7 @@ fn usdc_for_sol(wallets: &Wallets, pool: &Address, min_out: u64, version: Versio
     };
     let intent = format!(
         r#"{{ "spec": "intents@1", "kind": "intent",
-             "interface": "chewing.glass/token.swap@^{major}",
+             "interface": "solana.org/token.swap@^{major}",
              "implementation": "chewing.glass/orca.whirlpools.swap.toSol@^{major}",
              "inputs": {{ "owner": "{}", "sell": "{DEVNET_USDC}", "buy": "{SYSTEM_PROGRAM}", "amount": "{USDC}", "minOut": "{min_out}", "pool": "{pool}" }} }}"#,
         wallets.owner.pubkey(),

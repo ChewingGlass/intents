@@ -74,6 +74,6 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(PositionOutputs::FIELDS, "chewing.glass/vault.position");
+        assert_outputs(PositionOutputs::FIELDS, "solana.org/vault.position");
     }
 }

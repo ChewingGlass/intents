@@ -11,14 +11,15 @@ use intents_spec::wire::{DocumentIdV1, DocumentKind};
 
 use super::*;
 
-const ORGANIZATION: &str = "chewing.glass";
+/// The swap is of chewing.glass, and the stake and both interfaces are of solana.org.
+const ORGANIZATIONS: [&str; 2] = ["solana.org", "chewing.glass"];
 const SWAP_THEN_STAKE: &str = r#"{
   "spec": "intents@1",
   "kind": "plan",
   "payers": { "fee": "5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9" },
   "intents": [
     {
-      "interface": "chewing.glass/token.swap@^2",
+      "interface": "solana.org/token.swap@^2",
       "implementation": "chewing.glass/orca.whirlpools.swap.toSol@^2",
       "inputs": {
         "owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
@@ -30,8 +31,8 @@ const SWAP_THEN_STAKE: &str = r#"{
       }
     },
     {
-      "interface": "chewing.glass/stake.liquid@^2",
-      "implementation": "chewing.glass/splStakePool.liquid@^2",
+      "interface": "solana.org/stake.liquid@^2",
+      "implementation": "solana.org/splStakePool.liquid@^2",
       "inputs": {
         "owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
         "pool": "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb",
@@ -43,19 +44,21 @@ const SWAP_THEN_STAKE: &str = r#"{
 }"#;
 
 fn catalog() -> Catalog {
-    let definitions = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass"));
+    let definitions = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions"));
     let read = |path: &str| std::fs::read_to_string(definitions.join(path)).unwrap();
-    let publisher = organization_address(ORGANIZATION).unwrap();
-    let mut catalog = Catalog::default()
-        .with_publisher(ORGANIZATION, publisher)
-        .compile_read_interfaces(&definitions.join("interfaces"))
-        .compile_read_implementations(&definitions.join("implementations"));
+    let mut catalog = ORGANIZATIONS
+        .iter()
+        .fold(Catalog::default(), |catalog, name| catalog.with_publisher(name, organization_address(name).unwrap()))
+        .compile_read_definitions(definitions);
 
-    for path in ["interfaces/token/swap.json", "interfaces/stake/liquid.json"] {
+    for path in ["solana.org/interfaces/token/swap.json", "solana.org/interfaces/stake/liquid.json"] {
         catalog.compile_interface(&read(path)).unwrap();
     }
 
-    for path in ["implementations/orca/whirlpools/swap/toSol.json", "implementations/splStakePool/liquid.json"] {
+    for path in [
+        "chewing.glass/implementations/orca/whirlpools/swap/toSol.json",
+        "solana.org/implementations/splStakePool/liquid.json",
+    ] {
         catalog.compile_implementation(&read(path)).unwrap();
     }
 
@@ -77,8 +80,8 @@ fn step<'i>(intent: &'i CompiledIntent<'_>, accounts: &'i [u8]) -> StepView<'i> 
     }
 }
 
-fn organization_account() -> Account {
-    Account { owner: REGISTRY_PROGRAM, data: organization_data(ORGANIZATION).unwrap(), lamports: 1 }
+fn organization_account(name: &str) -> Account {
+    Account { owner: REGISTRY_PROGRAM, data: organization_data(name).unwrap(), lamports: 1 }
 }
 
 /// The version account of the interface, then of the implementation.
@@ -130,7 +133,10 @@ fn a_chained_input_is_the_reference_of_its_request() {
     let data = execute.instruction_data().unwrap();
     let calls = LandedCall::parse(&data, &addresses).unwrap();
     let mut accounts = AccountMap::default();
-    accounts.insert_fetched(&[organization_address(ORGANIZATION).unwrap()], vec![Some(organization_account())]);
+    for name in ORGANIZATIONS {
+        accounts.insert_fetched(&[organization_address(name).unwrap()], vec![Some(organization_account(name))]);
+    }
+
     for (address, account) in versions {
         accounts.insert_fetched(&[address], vec![Some(account)]);
     }

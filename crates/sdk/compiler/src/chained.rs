@@ -222,7 +222,7 @@ impl TargetDocuments<'_> {
 mod tests {
     use super::*;
     use crate::diagnostic::Report;
-    use crate::test_support::{edit, full_catalog, with_reads};
+    use crate::test_support::{edit, full_catalog, DEFINITIONS};
     use crate::Catalog;
 
     const PLAN: &str = r#"{
@@ -231,7 +231,7 @@ mod tests {
       "payers": { "fee": "5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9" },
       "intents": [
         {
-          "interface": "chewing.glass/token.swap@^2",
+          "interface": "solana.org/token.swap@^2",
           "implementation": "chewing.glass/orca.whirlpools.swap.toSol@^2",
           "inputs": {
             "owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
@@ -243,8 +243,8 @@ mod tests {
           }
         },
         {
-          "interface": "chewing.glass/stake.liquid@^2",
-          "implementation": "chewing.glass/splStakePool.liquid@^2",
+          "interface": "solana.org/stake.liquid@^2",
+          "implementation": "solana.org/splStakePool.liquid@^2",
           "inputs": {
             "owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
             "pool": "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb",
@@ -256,21 +256,18 @@ mod tests {
     }"#;
     const REFERENCE: &str = r#"{ "from": { "intent": 0, "output": "received" } }"#;
 
-    const DEFINITIONS: &str =
-        concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass/implementations");
-
     fn chain_catalog() -> Catalog {
-        let mut catalog = with_reads(full_catalog()).compile_read_implementations(std::path::Path::new(DEFINITIONS));
+        let mut catalog = full_catalog().compile_read_definitions(std::path::Path::new(DEFINITIONS));
         for interface in [
-            include_str!("../../../../definitions/chewing.glass/interfaces/token/swap.json"),
-            include_str!("../../../../definitions/chewing.glass/interfaces/stake/liquid.json"),
+            include_str!("../../../../definitions/solana.org/interfaces/token/swap.json"),
+            include_str!("../../../../definitions/solana.org/interfaces/stake/liquid.json"),
         ] {
             catalog.compile_interface(interface).unwrap();
         }
 
         for implementation in [
             include_str!("../../../../definitions/chewing.glass/implementations/orca/whirlpools/swap/toSol.json"),
-            include_str!("../../../../definitions/chewing.glass/implementations/splStakePool/liquid.json"),
+            include_str!("../../../../definitions/solana.org/implementations/splStakePool/liquid.json"),
         ] {
             catalog.compile_implementation(implementation).unwrap();
         }
@@ -302,7 +299,7 @@ mod tests {
 
     #[test]
     fn refuses_an_output_that_the_earlier_intent_does_not_declare() {
-        assert_eq!(refusal(&edit(PLAN, "\"received\"", "\"recieved\"")), ["/intents/1/inputs/amount", "`amount` cannot read `recieved` of intent 0: the input reads an unknown measured output of `chewing.glass/token.swap`"]);
+        assert_eq!(refusal(&edit(PLAN, "\"received\"", "\"recieved\"")), ["/intents/1/inputs/amount", "`amount` cannot read `recieved` of intent 0: the input reads an unknown measured output of `solana.org/token.swap`"]);
     }
 
     #[test]
@@ -392,14 +389,14 @@ mod tests {
     /// `PLAN` with a record in place of the swap, and `amount`, `minOut` and `pool` as `amount`,
     /// `min_out` and `pool` give them.
     fn record_plan(amount: &str, min_out: &str, pool: &str) -> String {
-        let swap = PLAN.split_once("{\n          \"interface\": \"chewing.glass/token.swap@^2\"").unwrap().1;
+        let swap = PLAN.split_once("{\n          \"interface\": \"solana.org/token.swap@^2\"").unwrap().1;
         let swap = swap.split_once("},\n        {").unwrap().0;
         let record = r#"
           "interface": "chewing.glass/test.record@^1",
           "implementation": "chewing.glass/test-record@^1",
           "inputs": { "authority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "value": "7" }
         "#;
-        let plan = edit(PLAN, &format!("\"interface\": \"chewing.glass/token.swap@^2\"{swap}"), record);
+        let plan = edit(PLAN, &format!("\"interface\": \"solana.org/token.swap@^2\"{swap}"), record);
         let plan = edit(&plan, &format!("\"amount\": {REFERENCE}"), &format!("\"amount\": {amount}"));
         let plan = edit(&plan, "\"minOut\": \"400000000\"", &format!("\"minOut\": {min_out}"));
 

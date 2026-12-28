@@ -1,5 +1,5 @@
 {
-  "matches {\"body\":{\"inputs\":{\"minAmount\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"shares\":{\"decimal\":\"1\"},\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/vault.withdraw\",\"version\":\"1.4.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"minAmount\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"shares\":{\"decimal\":\"1\"},\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/vault.withdraw\",\"version\":\"1.4.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/kamino.lend.vault.withdraw",
@@ -36,7 +36,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"minAmount\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"shares\":\"all\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/vault.withdraw\",\"version\":\"1.4.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"minAmount\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"shares\":\"all\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/vault.withdraw\",\"version\":\"1.4.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/kamino.lend.vault.withdraw",
@@ -73,7 +73,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"minAmount\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"shares\":\"all\",\"vault\":\"5qTRnm1VKGmNsjfcVB2ShScM2Rez3NjjfrXyh7hSYYiY\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/vault.withdraw\",\"version\":\"1.4.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"minAmount\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"shares\":\"all\",\"vault\":\"5qTRnm1VKGmNsjfcVB2ShScM2Rez3NjjfrXyh7hSYYiY\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/vault.withdraw\",\"version\":\"1.4.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/kamino.lend.vault.withdraw",
@@ -110,9 +110,9 @@
       }
     ]
   },
-  "read {\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"5qTRnm1VKGmNsjfcVB2ShScM2Rez3NjjfrXyh7hSYYiY\"},\"interface\":\"chewing.glass/vault.position@^1\"}": {
+  "read {\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"5qTRnm1VKGmNsjfcVB2ShScM2Rez3NjjfrXyh7hSYYiY\"},\"interface\":\"solana.org/vault.position@^1\"}": {
     "answer": {
-      "interface": "chewing.glass/vault.position@1.2.0",
+      "interface": "solana.org/vault.position@1.2.0",
       "implementation": "chewing.glass/kamino.lend.vault.position@1.0.3",
       "recipe": "program",
       "outputs": {
@@ -136,9 +136,9 @@
       "display": "Position of Gmnj…ZdPE in vault 5qTR…YYiY"
     }
   },
-  "read {\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"interface\":\"chewing.glass/vault.position@^1\"}": {
+  "read {\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"interface\":\"solana.org/vault.position@^1\"}": {
     "answer": {
-      "interface": "chewing.glass/vault.position@1.2.0",
+      "interface": "solana.org/vault.position@1.2.0",
       "implementation": "chewing.glass/kamino.lend.vault.position@1.0.3",
       "recipe": "program",
       "outputs": {
@@ -162,7 +162,7 @@
       "display": "Position of Gmnj…ZdPE in vault HRwM…PKMW"
     }
   },
-  "matches {\"body\":{\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/vault.position\",\"version\":\"1.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/vault.position\",\"version\":\"1.2.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/kamino.lend.vault.position",
@@ -191,9 +191,9 @@
       }
     ]
   },
-  "read {\"implementation\":\"chewing.glass/kamino.lend.vault.position@^1\",\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"interface\":\"chewing.glass/vault.position@^1\"}": {
+  "read {\"implementation\":\"chewing.glass/kamino.lend.vault.position@^1\",\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"interface\":\"solana.org/vault.position@^1\"}": {
     "answer": {
-      "interface": "chewing.glass/vault.position@1.2.0",
+      "interface": "solana.org/vault.position@1.2.0",
       "implementation": "chewing.glass/kamino.lend.vault.position@1.0.3",
       "recipe": "program",
       "outputs": {

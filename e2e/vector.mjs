@@ -204,8 +204,8 @@ async function tokenBalance(owner, mint) {
 }
 
 const transferIntent = (from, to) => ({
-  interface: "chewing.glass/token.transfer@^1",
-  implementation: "chewing.glass/system.token.transfer@^1",
+  interface: "solana.org/token.transfer@^1",
+  implementation: "solana.org/system.token.transfer@^1",
   inputs: { from, to, mint: SYSTEM, amount: String(SENT_LAMPORTS) },
 });
 
@@ -317,8 +317,8 @@ async function relayedLabel({ owner, wallet }) {
     kind: "plan",
     intents: [
       {
-        interface: "chewing.glass/labels.add@^1",
-        implementation: "chewing.glass/intents.labels.add@^1",
+        interface: "solana.org/labels.add@^1",
+        implementation: "solana.org/intents.labels.add@^1",
         inputs: {
           owner: wallet.systemWallet,
           addresses: [labeled],
@@ -437,8 +437,8 @@ async function unsentTransfer(owner, payer, wallet) {
 async function changeScope(owner, payer, wallet) {
   const scope = await ownScopeAddress(wallet.systemWallet);
   const intent = {
-    interface: "chewing.glass/scope.setMaxMessageAge@^1",
-    implementation: "chewing.glass/intents.scope.setMaxMessageAge@^1",
+    interface: "solana.org/scope.setMaxMessageAge@^1",
+    implementation: "solana.org/intents.scope.setMaxMessageAge@^1",
     inputs: { authority: wallet.systemWallet, scope, seconds: "120" },
   };
   const plan = { spec: "intents@1", kind: "plan", intents: [intent], payers: { fee: payer.address } };
@@ -776,8 +776,8 @@ async function mintPlan(systemWallet) {
   const size = 319 + Object.values(metadata).reduce((total, text) => total + Buffer.byteLength(text), 0);
   const rent = String(await rpc("getMinimumBalanceForRentExemption", [size]));
   const intent = {
-    interface: "chewing.glass/token.create@^3",
-    implementation: "chewing.glass/token2022.create@^3",
+    interface: "solana.org/token.create@^3",
+    implementation: "solana.org/token2022.create@^3",
     inputs: { creator: systemWallet, mint: mint.address, ...metadata, supply: "1000", mintRent: rent, maxCost: rent },
   };
 
@@ -942,8 +942,8 @@ async function relayedPyusdSend({ owner, payer, wallet }) {
   );
   await rpc("surfnet_setTokenAccount", [wallet.systemWallet, PYUSD, { amount: 5_000_000 }, TOKEN_2022]);
   const send = {
-    interface: "chewing.glass/token.transfer@^1",
-    implementation: "chewing.glass/token2022.transfer.withTransferFee@^1",
+    interface: "solana.org/token.transfer@^1",
+    implementation: "solana.org/token2022.transfer.withTransferFee@^1",
     inputs: { from: wallet.systemWallet, to, mint: PYUSD, amount: "1000000" },
   };
   const plan = { spec: "intents@1", kind: "plan", intents: [send] };
@@ -976,8 +976,8 @@ async function migrateWallet(payer) {
   await signsTestMessage(newOwner);
 
   const migrate = {
-    interface: "chewing.glass/vector.migrate@^2",
-    implementation: "chewing.glass/vector.account.migrateOwn@^1",
+    interface: "solana.org/vector.migrate@^2",
+    implementation: "solana.org/vector.account.migrateOwn@^1",
     inputs: {
       vector: created.wallet,
       verifier: ED25519_VERIFIER,
@@ -1032,8 +1032,8 @@ async function runIntent({ owner, payer, wallet, intent }) {
 async function widenWallet(owner, payer) {
   const created = await createOwn(owner, payer, 2);
   const widen = {
-    interface: "chewing.glass/scope.widen@^1",
-    implementation: "chewing.glass/intents.scope.widen@^1",
+    interface: "solana.org/scope.widen@^1",
+    implementation: "solana.org/intents.scope.widen@^1",
     inputs: {
       authority: created.systemWallet,
       scope: created.scope,
@@ -1116,8 +1116,8 @@ async function followScope(owner, payer, wallet, follows) {
     kind: "plan",
     intents: [
       {
-        interface: "chewing.glass/scope.follow@^1",
-        implementation: "chewing.glass/intents.scope.follow@^1",
+        interface: "solana.org/scope.follow@^1",
+        implementation: "solana.org/intents.scope.follow@^1",
         inputs: { authority, scope, ...(followed === null ? {} : { follows: followed }) },
       },
     ],
@@ -1141,13 +1141,13 @@ async function editScope(owner, payer, wallet) {
   const authority = wallet.systemWallet;
   const scope = await ownScopeAddress(authority);
   const widenAndAge = (rule, seconds) => [
-    { interface: "chewing.glass/scope.widen@^1", implementation: "chewing.glass/intents.scope.widen@^1", inputs: { authority, scope, entries: [rule], maxRent: SCOPE_RENT_CAP } },
-    { interface: "chewing.glass/scope.setMaxMessageAge@^1", implementation: "chewing.glass/intents.scope.setMaxMessageAge@^1", inputs: { authority, scope, seconds } },
+    { interface: "solana.org/scope.widen@^1", implementation: "solana.org/intents.scope.widen@^1", inputs: { authority, scope, entries: [rule], maxRent: SCOPE_RENT_CAP } },
+    { interface: "solana.org/scope.setMaxMessageAge@^1", implementation: "solana.org/intents.scope.setMaxMessageAge@^1", inputs: { authority, scope, seconds } },
   ];
   const narrow = (remove) => ({
     spec: "intents@1",
     kind: "plan",
-    intents: [{ interface: "chewing.glass/scope.narrow@^1", implementation: "chewing.glass/intents.scope.narrow@^1", inputs: { authority, scope, remove: [remove] } }],
+    intents: [{ interface: "solana.org/scope.narrow@^1", implementation: "solana.org/intents.scope.narrow@^1", inputs: { authority, scope, remove: [remove] } }],
     payers: { fee: payer.address },
   });
   const maximumAge = async () => (await readScope(scope)).maximumAge;
@@ -1330,8 +1330,8 @@ async function proposeAndApprove({ owner, payer, wallet, multisig, transaction }
   const index = ((await lastIndex(multisig)) + 1n).toString();
   const voter = { member: wallet.systemWallet, multisig, transactionIndex: index };
   const proposal = {
-    interface: "chewing.glass/multisig.propose@^1",
-    implementation: "chewing.glass/squads.v4.propose@^1",
+    interface: "solana.org/multisig.propose@^1",
+    implementation: "solana.org/squads.v4.propose@^1",
     inputs: { ...voter, transaction, ...(rentCap === "0" ? {} : { rentCap }) },
   };
 
@@ -1351,8 +1351,8 @@ async function multisigSends({ owner, payer, wallet, mint }) {
   console.log(`multisig ${multisig}, its vault ${vault}, the member ${wallet.systemWallet}`);
 
   const token = (from, to, amount) => ({
-    interface: "chewing.glass/token.transfer@^1",
-    implementation: "chewing.glass/token2022.transfer@^1",
+    interface: "solana.org/token.transfer@^1",
+    implementation: "solana.org/token2022.transfer@^1",
     inputs: { from, to, mint, amount: String(amount) },
   });
   console.log(`fund the vault with the token: ${await runIntent({ owner, payer, wallet, intent: token(wallet.systemWallet, vault, 100) })}`);

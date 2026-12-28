@@ -16,9 +16,9 @@ const MINT: &str = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo";
 const TRANSFER_FEE_CONFIG: u16 = 1;
 const METADATA_POINTER: u16 = 18;
 
-const TRANSFER: &str = include_str!("../../../../definitions/chewing.glass/implementations/token2022/transfer.json");
+const TRANSFER: &str = include_str!("../../../../definitions/solana.org/implementations/token2022/transfer.json");
 const WITH_FEE: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/token2022/transfer/withTransferFee.json");
+    include_str!("../../../../definitions/solana.org/implementations/token2022/transfer/withTransferFee.json");
 const INTENT: &str = include_str!("../../../../fixtures/intents/token-2022-transfer.json");
 
 /// A Token-2022 mint with 6 decimals and an entry of each of `extensions`.
@@ -47,7 +47,7 @@ fn message(implementation: &str, memo: &str, chain: &AccountMap, names: &[Name])
     let id = serde_json::from_str::<serde_json::Value>(implementation).unwrap()["id"].as_str().unwrap().to_owned();
     let intent = INTENT
         .replace(r#""memo": null"#, &format!(r#""memo": {memo}"#))
-        .replace("chewing.glass/token2022.transfer@^1", &format!("{id}@^1"));
+        .replace("solana.org/token2022.transfer@^1", &format!("{id}@^1"));
     let compiled = Compiled::compile(implementation, &intent);
     let nobody = Address::default();
     let payers = Payers { fee: &nobody, rent: &nobody };

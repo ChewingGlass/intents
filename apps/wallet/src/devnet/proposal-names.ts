@@ -34,7 +34,7 @@ const StoredIntent = z.object({
 
 const kept = new Map<string, ProposalNaming>();
 
-/// "chewing.glass/token.transfer@1.0.0" as "token transfer".
+/// "solana.org/token.transfer@1.0.0" as "token transfer".
 function interfaceWords(reference: string): string {
   const name = (reference.split("/")[1] ?? reference).split("@")[0] ?? "";
   return name.split(".").map(words).join(" ");

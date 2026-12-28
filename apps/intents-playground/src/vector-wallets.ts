@@ -387,8 +387,8 @@ class VectorPageController {
     switch (action) {
       case "send":
         return {
-          interface: "chewing.glass/token.transfer@^1",
-          implementation: "chewing.glass/system.token.transfer@^1",
+          interface: "solana.org/token.transfer@^1",
+          implementation: "solana.org/system.token.transfer@^1",
           inputs: {
             from: wallet.systemWallet,
             to: requiredAddress(this.recipient.value, "recipient"),
@@ -398,8 +398,8 @@ class VectorPageController {
         };
       case "label":
         return {
-          interface: "chewing.glass/labels.add@^1",
-          implementation: "chewing.glass/intents.labels.add@^1",
+          interface: "solana.org/labels.add@^1",
+          implementation: "solana.org/intents.labels.add@^1",
           inputs: {
             owner: wallet.systemWallet,
             addresses: [wallet.systemWallet],
@@ -409,8 +409,8 @@ class VectorPageController {
         };
       case "follow":
         return {
-          interface: "chewing.glass/scope.follow@^1",
-          implementation: "chewing.glass/intents.scope.follow@^1",
+          interface: "solana.org/scope.follow@^1",
+          implementation: "solana.org/intents.scope.follow@^1",
           inputs: {
             authority: wallet.systemWallet,
             scope: wallet.scope,
@@ -455,7 +455,7 @@ class VectorPageController {
     this.status.textContent = `Confirmed ${await this.send(result.messageBytes)}`;
     recordWallet(owner.account.address, preview.wallet);
     const saved = this.label.value.trim();
-    if (saved !== "" && preview.text.startsWith("chewing.glass/intents.labels.add")) {
+    if (saved !== "" && preview.text.startsWith("solana.org/intents.labels.add")) {
       window.localStorage.setItem(`intents:vector-label:${preview.wallet}`, saved);
       const option = this.selected.selectedOptions.item(0);
       if (option !== null) option.textContent = saved;

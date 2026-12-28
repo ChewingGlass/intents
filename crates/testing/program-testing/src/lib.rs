@@ -33,7 +33,9 @@ mod verification;
 use intents_spec::Address;
 const SCRATCH: Address = Address([0x5c; 32]);
 const TOKEN_ACCOUNT_RENT: u64 = 2_039_280;
-const ORGANIZATIONS: [&str; 2] = ["chewing.glass", "ore.com"];
+/// The organization folders of `definitions`. A test pins the list to the folders.
+const ORGANIZATIONS: [&str; 3] = ["chewing.glass", "ore.com", "solana.org"];
+const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions");
 pub use convert::budget_instructions;
 pub use documents::Documents;
 pub use fixtures::{
@@ -50,3 +52,16 @@ pub use outflow::system_outflow;
 pub use sending::{send, send_instructions, send_transaction, send_v1_transaction, v1_size, SendError};
 pub use simulation::simulate;
 pub use verification::{verify, verify_known, verify_labeled};
+
+#[cfg(test)]
+mod tests {
+    use super::{DEFINITIONS, ORGANIZATIONS};
+
+    #[test]
+    fn the_organizations_are_the_folders_of_the_definitions() {
+        let folders = intents_compiler::organization_folders(std::path::Path::new(DEFINITIONS));
+        let names: Vec<&str> = folders.iter().filter_map(|folder| folder.file_name()?.to_str()).collect();
+
+        assert_eq!(names, ORGANIZATIONS);
+    }
+}

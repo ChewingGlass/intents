@@ -64,6 +64,6 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(StoredIntentOutputs::FIELDS, "chewing.glass/multisig.storedIntent");
+        assert_outputs(StoredIntentOutputs::FIELDS, "solana.org/multisig.storedIntent");
     }
 }

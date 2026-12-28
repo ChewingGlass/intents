@@ -275,7 +275,7 @@ fn a_vector_member_vote_on_three_token_sends_is_refused_before_the_owner_signs()
 
 #[test]
 fn a_scoped_vector_member_vote_on_three_token_sends_is_refused_before_the_owner_signs() {
-    assert_vote_refused(Scoping::Scope(vec![entry("org:chewing.glass", vec![])]), 3).unwrap();
+    assert_vote_refused(Scoping::Scope(vec![entry("org:solana.org", vec![])]), 3).unwrap();
 }
 
 #[test]

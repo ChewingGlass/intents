@@ -98,8 +98,8 @@ fn a_zero_amount_is_refused() {
     let unchecked = IMPLEMENTATION.replacen(minimum, "", 1);
     assert_ne!(unchecked, IMPLEMENTATION, "the implementation states the minimum");
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/stake.delegate@^2",
-  "implementation": "chewing.glass/stakeProgram.delegate@^2",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/stake.delegate@^2",
+  "implementation": "solana.org/stakeProgram.delegate@^2",
   "inputs": {{ "owner": "{}", "validator": "{VOTE}", "amount": "0" }} }}"#,
         setup.owner.pubkey(),
     );

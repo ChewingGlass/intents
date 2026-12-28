@@ -50,7 +50,7 @@ const BrandIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 /// A text that the service rendered for a devnet send, with the vault and the recipient in the
 /// owner's address book, so they show by name. An address outside the book shows in full. The relay
 /// line names the fee that the vault pays Kora.
-const SAMPLE = `chewing.glass/system.token.transfer@1.0.0
+const SAMPLE = `solana.org/system.token.transfer@1.0.0
 
 transfer 0.5 SOL from "my vault" to alice
 

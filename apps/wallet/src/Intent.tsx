@@ -76,19 +76,19 @@ type Icon = RemixiconComponentType;
 /// each chip's words come from its interface's display.
 const FEATURED: Record<Scope["kind"], { id: string; icon: Icon }[]> = {
   wallet: [
-    { id: "chewing.glass/token.transfer", icon: RiSendPlaneLine },
-    { id: "chewing.glass/token.swap", icon: RiArrowLeftRightLine },
-    { id: "chewing.glass/stake.delegate", icon: RiStackLine },
-    { id: "chewing.glass/stake.liquid", icon: RiDropLine },
-    { id: "chewing.glass/vault.deposit", icon: RiHandCoinLine },
+    { id: "solana.org/token.transfer", icon: RiSendPlaneLine },
+    { id: "solana.org/token.swap", icon: RiArrowLeftRightLine },
+    { id: "solana.org/stake.delegate", icon: RiStackLine },
+    { id: "solana.org/stake.liquid", icon: RiDropLine },
+    { id: "solana.org/vault.deposit", icon: RiHandCoinLine },
     { id: LABELS_ADD, icon: RiPriceTag3Line },
-    { id: "chewing.glass/token.create", icon: RiCoinLine },
+    { id: "solana.org/token.create", icon: RiCoinLine },
     { id: "chewing.glass/token.launch", icon: RiRocket2Line },
     { id: "chewing.glass/collectible.mint", icon: RiImageAddLine },
   ],
   multisig: [
-    { id: "chewing.glass/multisig.propose", icon: RiGroupLine },
-    { id: "chewing.glass/multisig.proposeAddMember", icon: RiUserAddLine },
+    { id: "solana.org/multisig.propose", icon: RiGroupLine },
+    { id: "solana.org/multisig.proposeAddMember", icon: RiUserAddLine },
   ],
 };
 

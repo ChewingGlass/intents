@@ -18,10 +18,9 @@ const KLEND: Address = Address::from_str_const("KLend2g3cP87fffoy8q1mQqGKjrxjC8b
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../../target/deploy/kamino_builder.so");
 const FIXTURE_ACCOUNTS: &str = include_str!("../../fixtures/accounts.json");
 
-pub const DEPOSIT_INTERFACE: &str =
-    include_str!("../../../../../definitions/chewing.glass/interfaces/vault/deposit.json");
+pub const DEPOSIT_INTERFACE: &str = include_str!("../../../../../definitions/solana.org/interfaces/vault/deposit.json");
 pub const WITHDRAW_INTERFACE: &str =
-    include_str!("../../../../../definitions/chewing.glass/interfaces/vault/withdraw.json");
+    include_str!("../../../../../definitions/solana.org/interfaces/vault/withdraw.json");
 pub const DEPOSIT_IMPLEMENTATION: &str =
     include_str!("../../../../../definitions/chewing.glass/implementations/kamino/vault/deposit.json");
 pub const WITHDRAW_IMPLEMENTATION: &str =
@@ -108,7 +107,7 @@ fn intent(interface: &str, implementation: &str, wallets: &Wallets, amounts: &st
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/{interface}@^1",
+  "interface": "solana.org/{interface}@^1",
   "implementation": "chewing.glass/{implementation}@^1",
   "inputs": {{ "owner": "{}", "vault": "{VAULT}", "asset": "{USDC}", {amounts} }}
 }}"#,

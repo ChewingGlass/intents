@@ -17,7 +17,7 @@ describe("settings", () => {
 
     expect(request.payers).toEqual({ fee: "owner" });
     expect(request.intents[0]).toMatchObject({
-      interface: "chewing.glass/scope.setMaxMessageAge@^1",
+      interface: "solana.org/scope.setMaxMessageAge@^1",
       inputs: { scope: "scope", authority: "system", seconds: "300" },
     });
   });
@@ -26,7 +26,7 @@ describe("settings", () => {
     const request = settingsRequest(bunker, "owner", { kind: "allowPlayground" });
 
     expect(request.intents[0]).toMatchObject({
-      interface: "chewing.glass/scope.widen@^1",
+      interface: "solana.org/scope.widen@^1",
       inputs: { entries: [PLAYGROUND_SCOPE_ENTRY] },
     });
   });

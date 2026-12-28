@@ -2,13 +2,13 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.liquidity.remove.quote",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/liquidity.remove.quote@^1",
-  "restrictions": "notStated",
   "annotations": {
     "price": "The amounts of the share of the liquidity at the pool's price, rounded down, less the slippage. Wrapped SOL reads as the System program. The builder refuses a mint that is not a Whirlpool position."
   },
+  "implements": "solana.org/liquidity.remove.quote@^1",
+  "restrictions": "notStated",
   "message": "quote at least {outputs.minA} of {outputs.tokenA} and {outputs.minB} of {outputs.tokenB} for {inputs.shareBps} bps of Orca Whirlpool position {inputs.position}, less {inputs.slippageBps} bps",
   "recipe": {
     "kind": "program",

@@ -115,7 +115,7 @@ pub(crate) fn capped(maximum: u64) -> ScopeEntryArgs {
     let mut ceiling = [0; 32];
     ceiling[..8].copy_from_slice(&maximum.to_le_bytes());
     entry(
-        "interface:chewing.glass/token.transfer@^1",
+        "interface:solana.org/token.transfer@^1",
         vec![
             ScopeLimitArgs {
                 input: solana_sha256_hasher::hash(b"amount").to_bytes(),
@@ -157,9 +157,9 @@ fn the_tags_of_a_scope_update_are_pinned() {
 #[test]
 fn the_three_rule_kinds_allow_a_send_and_empty_or_wrong_rules_refuse_it() {
     for rule in [
-        Some("org:chewing.glass"),
-        Some("interface:chewing.glass/token.transfer@^1"),
-        Some("impl:chewing.glass/system.token.transfer@1.0.3"),
+        Some("org:solana.org"),
+        Some("interface:solana.org/token.transfer@^1"),
+        Some("impl:solana.org/system.token.transfer@1.0.3"),
         Some("org:solana.foundation"),
         None,
     ] {
@@ -169,7 +169,7 @@ fn the_three_rule_kinds_allow_a_send_and_empty_or_wrong_rules_refuse_it() {
         install(&mut setup, Keypair::new(), scope.key).unwrap();
 
         let result = sol_send(&mut setup, SOL);
-        if rule.is_some_and(|rule| rule.contains("chewing.glass")) {
+        if rule.is_some_and(|rule| rule.contains("solana.org")) {
             result.unwrap();
         } else {
             let error = result.unwrap_err();
@@ -241,7 +241,7 @@ fn a_limited_input_keeps_its_place_after_its_interface_version_is_removed() {
         operator: ScopeOp::Equal.into(),
         value_type: [BaseType::Address.into(), 0],
     };
-    let rule = entry("interface:chewing.glass/token.transfer@^1", vec![recipient]);
+    let rule = entry("interface:solana.org/token.transfer@^1", vec![recipient]);
     scope.create(&mut setup, vec![rule], 300).unwrap();
     install(&mut setup, Keypair::new(), scope.key).unwrap();
     let organization = &setup.published.organization;
@@ -287,7 +287,7 @@ fn neither_member_can_widen_their_shared_scope() {
         assert!(rejected.is(RegistryError::OutOfScope), "{rejected}");
         sol_send(&mut setup, SOL).unwrap();
 
-        let change = ScopeUpdate::Widen(vec![entry("org:chewing.glass", vec![])]);
+        let change = ScopeUpdate::Widen(vec![entry("org:solana.org", vec![])]);
         let rejected = scope.change(&mut setup, change, &member).unwrap_err();
         assert!(rejected.is(RegistryError::WrongAuthority), "{rejected}");
     }
@@ -329,7 +329,7 @@ fn a_locked_scope_only_tightens_and_a_frozen_scope_can_only_change_authority() {
         assert!(rejected.is(RegistryError::ScopeLocked), "{rejected}");
     }
 
-    let change = ScopeUpdate::Widen(vec![entry("org:chewing.glass", vec![])]);
+    let change = ScopeUpdate::Widen(vec![entry("org:solana.org", vec![])]);
     let rejected = scope.change(&mut setup, change, &scope.admin).unwrap_err();
     assert!(rejected.is(RegistryError::ScopeLocked), "{rejected}");
     scope.change(&mut setup, ScopeUpdate::SetMaximumAge(120), &scope.admin).unwrap();

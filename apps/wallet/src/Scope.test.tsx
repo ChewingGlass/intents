@@ -187,7 +187,7 @@ describe("the scope page", () => {
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Known recipients only" }));
     fireEvent.change(screen.getByLabelText("Add rules"), {
-      target: { value: "interface:chewing.glass/token.transfer@^1" },
+      target: { value: "interface:solana.org/token.transfer@^1" },
     });
     expect(screen.getByText(/allows only your contacts as to/)).toBeTruthy();
     expect(

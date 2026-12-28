@@ -32,7 +32,7 @@ struct Setup {
 
 fn setup() -> Result<Setup, Failure> {
     let mut svm = svm()?;
-    let organization = Organization::create(&mut svm, "chewing.glass")?;
+    let organization = Organization::create(&mut svm, "solana.org")?;
 
     for (interface_name, implementation_name) in OPERATIONS {
         let mut catalog = catalog(&organization);
@@ -159,7 +159,7 @@ fn the_organization_authority_labels_and_unlabels_a_list() {
     };
 
     let add = format!(
-        r#"{{ "authority": "{}", "organization": "chewing.glass", "list": "assets", "addresses": ["{usdc}", "{other}"],
+        r#"{{ "authority": "{}", "organization": "solana.org", "list": "assets", "addresses": ["{usdc}", "{other}"],
              "labels": ["USDC", "OTHER"], "kinds": ["mint", "mint"] }}"#,
         authority.pubkey()
     );
@@ -168,7 +168,7 @@ fn the_organization_authority_labels_and_unlabels_a_list() {
     assert_eq!(held(&setup), [usdc, other]);
 
     let remove = format!(
-        r#"{{ "authority": "{}", "organization": "chewing.glass", "list": "assets", "addresses": ["{other}"] }}"#,
+        r#"{{ "authority": "{}", "organization": "solana.org", "list": "assets", "addresses": ["{other}"] }}"#,
         authority.pubkey()
     );
     let plan = setup.plan(REMOVE_LABELS, &remove).unwrap();

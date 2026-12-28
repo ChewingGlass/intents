@@ -6,7 +6,8 @@ import { templateOf } from "#/template";
 import { definition, OFFERED } from "#/test/definitions";
 
 const phrase = (id: string, scope: "wallet" | "multisig" = "wallet") => {
-  const found = phraseOf(definition(`chewing.glass/${id}`), OFFERED.definitions, scope);
+  const organization = OFFERED.definitions.has(`solana.org/${id}`) ? "solana.org" : "chewing.glass";
+  const found = phraseOf(definition(`${organization}/${id}`), OFFERED.definitions, scope);
   if (found === null) throw new Error(`no phrase for ${id}`);
   return found;
 };
@@ -48,7 +49,7 @@ describe("grammar", () => {
   });
 
   it("offers an implementation's own input once, after the interface's options", () => {
-    const swap = definition("chewing.glass/token.swap");
+    const swap = definition("solana.org/token.swap");
     const implementations = OFFERED.implementations.get(swap.id) ?? [];
     const phrase = phraseOf(swap, OFFERED.definitions, "wallet", implementations);
 
@@ -87,17 +88,17 @@ describe("grammar", () => {
   it("offers an action that names a multisig only on a multisig's page", () => {
     const ids = (scope: "wallet" | "multisig") =>
       actionsIn(OFFERED, scope).map((action) => action.id);
-    expect(ids("multisig")).toContain("chewing.glass/multisig.approve");
-    expect(ids("wallet")).not.toContain("chewing.glass/multisig.approve");
-    expect(ids("wallet")).toContain("chewing.glass/multisig.create");
-    expect(ids("wallet")).not.toContain("chewing.glass/token.swap.quote");
+    expect(ids("multisig")).toContain("solana.org/multisig.approve");
+    expect(ids("wallet")).not.toContain("solana.org/multisig.approve");
+    expect(ids("wallet")).toContain("solana.org/multisig.create");
+    expect(ids("wallet")).not.toContain("solana.org/token.swap.quote");
   });
 
   it("names an implementation without its interface's words", () => {
     expect(
-      implementationName("chewing.glass/kamino.lend.vault.deposit", "chewing.glass/vault.deposit")
+      implementationName("chewing.glass/kamino.lend.vault.deposit", "solana.org/vault.deposit")
     ).toBe("kamino lend");
-    expect(implementationName("chewing.glass/token2022.create", "chewing.glass/token.create")).toBe(
+    expect(implementationName("solana.org/token2022.create", "solana.org/token.create")).toBe(
       "token2022"
     );
     expect(

@@ -1,4 +1,4 @@
-//! `chewing.glass/squads.v4.approve`: a keypair or a Vector account votes for the stored transfer.
+//! `solana.org/squads.v4.approve`: a keypair or a Vector account votes for the stored transfer.
 
 use anchor_v2_testing::{Keypair, Signer};
 use intents_planner::PlanError;
@@ -121,10 +121,10 @@ fn a_vector_signature_binds_the_text_that_the_owner_read() {
     let mut member = proposing_member(VOTE).unwrap();
     let plan = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
     let text = member.text(&plan).unwrap();
-    assert!(text.starts_with("chewing.glass/squads.v4.approve@2.1.0\n\n"), "{text}");
+    assert!(text.starts_with("solana.org/squads.v4.approve@2.1.0\n\n"), "{text}");
 
     let edits = [
-        ("chewing.glass/squads.v4.approve@2.1.0", "chewing.glass/squads.v4.approve@2.1.0 altered"),
+        ("solana.org/squads.v4.approve@2.1.0", "solana.org/squads.v4.approve@2.1.0 altered"),
         ("transfer 1 SOL", "transfer 2 SOL"),
         (SYSTEM_TRANSFER_ID, LOOKALIKE_TRANSFER_ID),
         (CHECKED, NOT_CHECKED),

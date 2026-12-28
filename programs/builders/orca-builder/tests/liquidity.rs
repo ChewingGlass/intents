@@ -31,9 +31,13 @@ const SWAP_QUOTE_IMPLEMENTATION: &str =
 const FROM_SOL_IMPLEMENTATION: &str =
     include_str!("../../../../fixtures/definitions/swap-1.x/implementations/orca/whirlpools/swap/fromSol.json");
 
+/// The liquidity interfaces are of solana.org, and the Orca implementations of chewing.glass.
 macro_rules! definition {
-    ($kind:literal, $path:literal) => {
-        include_str!(concat!("../../../../definitions/chewing.glass/", $kind, "/", $path))
+    ("interfaces", $path:literal) => {
+        include_str!(concat!("../../../../definitions/solana.org/interfaces/", $path))
+    };
+    ("implementations", $path:literal) => {
+        include_str!(concat!("../../../../definitions/chewing.glass/implementations/", $path))
     };
 }
 
@@ -122,7 +126,7 @@ fn intent(interface: &str, implementation: &str, inputs: &str) -> String {
 
     format!(
         r#"{{ "spec": "intents@1", "kind": "intent",
-             "interface": "chewing.glass/{interface}@^{major}",
+             "interface": "solana.org/{interface}@^{major}",
              "implementation": "chewing.glass/{implementation}@^{major}",
              "inputs": {{ {inputs} }} }}"#
     )
@@ -356,7 +360,7 @@ fn close_documents(wallets: &Wallets, position: &Address) -> Result<Documents, S
 /// A swap of SOL for USDC through the pool, which pays the position's share of the pool fee.
 fn swap_sol_for_usdc(svm: &mut LiteSVM, wallets: &Wallets, amount: u64) -> Result<(), String> {
     let text = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.swap@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/token.swap@^1",
              "implementation": "chewing.glass/orca.whirlpools.swap.fromSol@^1",
              "inputs": {{ "owner": "{}", "sell": "{SYSTEM_PROGRAM}", "buy": "{USDC}", "amount": "{amount}", "minOut": "1", "pool": "{SOL_USDC_POOL}" }} }}"#,
         wallets.owner.pubkey()

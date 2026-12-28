@@ -341,8 +341,7 @@ mod tests {
 
     #[test]
     fn refuses_an_implementation_of_another_interface_version() {
-        let text =
-            edit(INTENT_SPL_TRANSFER, "chewing.glass/splToken.transfer@^1", "chewing.glass/splToken.transfer@^2");
+        let text = edit(INTENT_SPL_TRANSFER, "solana.org/splToken.transfer@^1", "solana.org/splToken.transfer@^2");
         let report = compile_intent(&text, &full_catalog()).unwrap_err();
 
         assert_eq!(report.codes(), [Code::VersionMismatch]);

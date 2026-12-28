@@ -130,7 +130,7 @@ describe("the single signatures of a batch", () => {
       const text = await planBatchAction(action, BATCH, SESSION);
 
       expect(calls.plan).toHaveBeenCalledTimes(1);
-      expect(plannedIntents()[0]?.interface).toBe(`chewing.glass/multisig.${action}@^1`);
+      expect(plannedIntents()[0]?.interface).toBe(`solana.org/multisig.${action}@^1`);
       expect(text.continuesAfter).toBeNull();
     }
   );

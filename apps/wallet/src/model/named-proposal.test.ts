@@ -5,7 +5,7 @@ import { namedMultisig, namedProposal } from "@/model/named-proposal";
 import { batchMultisig, batchProposal, OPS } from "@/test/batch";
 
 const definitionOf = (id: string) => {
-  const definition = OFFERED.definitions.get(`chewing.glass/multisig.${id}`);
+  const definition = OFFERED.definitions.get(`solana.org/multisig.${id}`);
   if (definition === undefined) throw new Error(`no ${id}`);
   return definition;
 };

@@ -214,6 +214,6 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(LiquidOutputs::FIELDS, "chewing.glass/stake.liquid");
+        assert_outputs(LiquidOutputs::FIELDS, "solana.org/stake.liquid");
     }
 }

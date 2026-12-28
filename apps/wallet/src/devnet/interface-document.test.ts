@@ -4,7 +4,7 @@ import { interfaceDocument } from "@/devnet/interface-document";
 describe("interfaceDocument", () => {
   it("keeps the rank of an input, which orders its suggestions", () => {
     const read = interfaceDocument({
-      id: "chewing.glass/token.swap",
+      id: "solana.org/token.swap",
       version: "1.0.0",
       inputs: [{ name: "minOutput", type: "tokenAmount", rank: "higher" }],
       outputs: [],

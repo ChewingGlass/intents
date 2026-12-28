@@ -10,12 +10,12 @@ use stake_builder::{seed, stake_account_at};
 
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../../target/deploy/stake_builder.so");
 const FIXTURE_ACCOUNTS: &str = include_str!("../../fixtures/accounts.json");
-pub const INTERFACE: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/stake/delegate.json");
+pub const INTERFACE: &str = include_str!("../../../../../definitions/solana.org/interfaces/stake/delegate.json");
 pub const IMPLEMENTATION: &str =
-    include_str!("../../../../../definitions/chewing.glass/implementations/stakeProgram/delegate.json");
-const LIST_INTERFACE: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/stake/list.json");
+    include_str!("../../../../../definitions/solana.org/implementations/stakeProgram/delegate.json");
+const LIST_INTERFACE: &str = include_str!("../../../../../definitions/solana.org/interfaces/stake/list.json");
 const LIST_IMPLEMENTATION: &str =
-    include_str!("../../../../../definitions/chewing.glass/implementations/stakeProgram/list.json");
+    include_str!("../../../../../definitions/solana.org/implementations/stakeProgram/list.json");
 
 const STAKE: Address = Address::from_str_const("Stake11111111111111111111111111111111111111");
 pub const VOTE: Address = Address::from_str_const("CertusDeBmqN8ZawdkxK5kFGMwBXdudvWHYwtNgNhvLu");
@@ -48,8 +48,8 @@ pub fn documents(setup: &Setup, amount: u64) -> Result<Documents, String> {
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/stake.delegate@^2",
-  "implementation": "chewing.glass/stakeProgram.delegate@^2",
+  "interface": "solana.org/stake.delegate@^2",
+  "implementation": "solana.org/stakeProgram.delegate@^2",
   "inputs": {{ "owner": "{}", "validator": "{VOTE}", "amount": "{amount}" }}
 }}"#,
         setup.owner.pubkey(),
@@ -76,8 +76,8 @@ pub fn delegate(setup: &mut Setup, amount: u64) -> Result<(), String> {
 /// The outputs of `stakeProgram.list` for the owner.
 pub fn list(setup: &Setup) -> Result<Vec<u8>, String> {
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/stake.list@^1",
-  "implementation": "chewing.glass/stakeProgram.list@^1", "inputs": {{ "owner": "{}" }} }}"#,
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/stake.list@^1",
+  "implementation": "solana.org/stakeProgram.list@^1", "inputs": {{ "owner": "{}" }} }}"#,
         setup.owner.pubkey(),
     );
     let documents = Documents::compile(&[LIST_INTERFACE], &[LIST_IMPLEMENTATION], &intent, &setup.fee_payer.pubkey())?;

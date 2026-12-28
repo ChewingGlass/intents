@@ -87,18 +87,18 @@ mod tests {
     use super::*;
     use intents_compiler::Catalog;
 
-    const INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/token/transfer.json");
-    const REFERENCE: &str = "chewing.glass/token.transfer@1.1.0";
+    const INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json");
+    const REFERENCE: &str = "solana.org/token.transfer@1.1.0";
 
     #[test]
     fn loads_the_interface_from_its_registry_account() {
-        let publisher = organization_address("chewing.glass").unwrap();
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", publisher);
+        let publisher = organization_address("solana.org").unwrap();
+        let mut catalog = Catalog::default().with_publisher("solana.org", publisher);
         let document = catalog.compile_interface(INTERFACE).unwrap();
         let version = Interface::parse(&document.bytes).unwrap();
         let id = version.id();
         let address = intents_engine::version_address(DocumentKind::Interface, id).unwrap();
-        let reference = format!("chewing.glass/token.transfer@{}", id.version);
+        let reference = format!("solana.org/token.transfer@{}", id.version);
 
         let fetched = registry_interface_json(json!({ "reference": reference }).to_string().as_bytes());
         assert_eq!(fetched["address"], base58(&address));
@@ -120,7 +120,7 @@ mod tests {
         assert_eq!(rejected["error"]["code"], "registryInterface");
 
         request["account"]["owner"] = json!(base58(&REGISTRY_PROGRAM));
-        let other = "chewing.glass/token.close@1.2.0";
+        let other = "solana.org/token.close@1.2.0";
         let fetched = registry_interface_json(json!({ "reference": other }).to_string().as_bytes());
         request["reference"] = json!(other);
         request["account"]["address"] = fetched["address"].clone();
@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn refuses_a_range_or_an_account_that_does_not_exist() {
         for request in [
-            json!({ "reference": "chewing.glass/token.transfer@^1" }),
+            json!({ "reference": "solana.org/token.transfer@^1" }),
             json!({ "reference": REFERENCE, "organizations": [], "account": null }),
         ] {
             let rejected = registry_interface_json(request.to_string().as_bytes());

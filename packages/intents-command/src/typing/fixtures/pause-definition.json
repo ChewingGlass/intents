@@ -1,8 +1,8 @@
 {
-  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"x\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"x\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/intents.registry.setDefinitionPaused",
+        "id": "solana.org/intents.registry.setDefinitionPaused",
         "version": "1.0.0",
         "recipe": "program",
         "approved": true,
@@ -18,10 +18,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"chewing.glass/token.transfer\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"solana.org/token.transfer\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/intents.registry.setDefinitionPaused",
+        "id": "solana.org/intents.registry.setDefinitionPaused",
         "version": "1.0.0",
         "recipe": "program",
         "approved": true,
@@ -31,7 +31,7 @@
         "failed": null,
         "inputs": {
           "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
-          "document": "chewing.glass/token.transfer",
+          "document": "solana.org/token.transfer",
           "paused": true
         }
       }

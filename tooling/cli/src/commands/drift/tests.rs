@@ -52,10 +52,10 @@ fn an_onchain_idl_that_changes_an_account_role_changes_its_documents() {
     let tree = Tree::read(&root().join("definitions")).unwrap();
     let catalog = compile_tree(&tree).catalog;
     let snapshots = snapshot_values(&tree);
-    let path = root().join("definitions/chewing.glass/programs/registry/program.json");
+    let path = root().join("definitions/solana.org/programs/registry/program.json");
     let text = std::fs::read_to_string(&path).unwrap();
     let file = ProgramFile::read(&path, &text).unwrap();
-    let vendored = std::fs::read(root().join("definitions/chewing.glass/programs/registry/idl.json")).unwrap();
+    let vendored = std::fs::read(root().join("definitions/solana.org/programs/registry/idl.json")).unwrap();
 
     let same = onchain_idl(None, Some(&anchor_account(&vendored))).unwrap().unwrap();
     assert_eq!(file.drift(&same, &catalog, &snapshots), Drift::Current);
@@ -68,8 +68,8 @@ fn an_onchain_idl_that_changes_an_account_role_changes_its_documents() {
     assert_eq!(
         file.drift(&changed, &catalog, &snapshots),
         Drift::Changed(vec![
-            "chewing.glass/intents.registry.setAdmin".into(),
-            "chewing.glass/intents.registry.setOrganizationsGated".into()
+            "solana.org/intents.registry.setAdmin".into(),
+            "solana.org/intents.registry.setOrganizationsGated".into()
         ])
     );
 }
@@ -82,12 +82,14 @@ fn a_legacy_idl_does_not_lower() {
 #[test]
 fn an_idl_from_a_published_file_has_no_onchain_origin() {
     let origin = |program: &str| {
-        let path = root().join(format!("definitions/chewing.glass/programs/{program}/program.json"));
+        let path = root().join(format!("definitions/{program}/program.json"));
         let text = std::fs::read_to_string(&path).unwrap();
         ProgramFile::read(&path, &text).unwrap().origin
     };
 
-    assert!(matches!(origin("pumpFun"), IdlOrigin::Published(url) if url.contains("pump-fun/pump-public-docs")));
-    assert_eq!(origin("squads"), IdlOrigin::Onchain);
-    assert_eq!(origin("registry"), IdlOrigin::Onchain);
+    assert!(
+        matches!(origin("chewing.glass/programs/pumpFun"), IdlOrigin::Published(url) if url.contains("pump-fun/pump-public-docs"))
+    );
+    assert_eq!(origin("solana.org/programs/squads"), IdlOrigin::Onchain);
+    assert_eq!(origin("solana.org/programs/registry"), IdlOrigin::Onchain);
 }

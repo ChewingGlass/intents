@@ -155,7 +155,7 @@ mod tests {
     use intents_spec::{Implementation, Intent};
 
     use crate::diagnostic::Code;
-    use crate::test_support::{catalog, edit, SOLANA_ORG};
+    use crate::test_support::{catalog, edit};
     use crate::Catalog;
 
     const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/implementation-inputs");
@@ -189,7 +189,7 @@ mod tests {
     }
 
     fn organizations() -> crate::Organizations {
-        crate::Organizations::from([(SOLANA_ORG, "chewing.glass".to_owned())])
+        crate::test_support::organizations()
     }
 
     #[test]

@@ -8,7 +8,7 @@
     "settles": "Fills are atomic inside order.fill, which no intent runs. This intent bounds only what leaves the owner now."
   },
   "settlement": "async",
-  "suggestions": "chewing.glass/assets",
+  "suggestions": "solana.org/assets",
   "reads": [
     { "name": "quote", "interface": "chewing.glass/order.post.quote@^1",
       "inputs": { "owner": "{inputs.owner}", "sell": "{inputs.sell}", "buy": "{inputs.buy}", "amount": "{inputs.amount}" } }

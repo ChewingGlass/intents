@@ -23,7 +23,7 @@ const SOL_DECIMALS = 9;
 /// The decimals of a listed mint that the saved world does not hold.
 const LISTED_DECIMALS = 6;
 const HELD_AMOUNT = 1_000_000;
-const DEFAULT_ORGANIZATION = "chewing.glass";
+const DEFAULT_ORGANIZATIONS = ["solana.org", "chewing.glass"];
 // biome-ignore lint/security/noSecrets: a fixed address with no key, for a walk's multisig.
 const MULTISIG = "5cKwR3pcxJE1AfXbjN9ZGxbsHVPsdNn4q5hbqbtHPyvD";
 // biome-ignore lint/security/noSecrets: a fixed address with no key, for a walk's multisig vault.
@@ -154,8 +154,8 @@ export function exampleWorld(
   definition: InterfaceDefinition,
   example: Example
 ): ExampleWorld {
-  const organization = definition.id.split("/")[0] ?? DEFAULT_ORGANIZATION;
-  const offered = offeredOf(world, tree, [...new Set([DEFAULT_ORGANIZATION, organization])]);
+  const organization = definition.id.split("/")[0] ?? "solana.org";
+  const offered = offeredOf(world, tree, [...new Set([...DEFAULT_ORGANIZATIONS, organization])]);
   const holdings = holdingsOf(world, definition, example);
   const multisig = multisigOf(definition, example, holdings);
   const wallet: CommandWallet = {

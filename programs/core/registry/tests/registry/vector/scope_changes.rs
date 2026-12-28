@@ -1,4 +1,4 @@
-//! The `chewing.glass/intents.scope.*` changes, each signed by a Vector wallet's owner as an
+//! The `solana.org/intents.scope.*` changes, each signed by a Vector wallet's owner as an
 //! intent. The wallet's system address creates a scope, or is the authority of one that the payer
 //! created.
 
@@ -15,7 +15,7 @@ use super::text_length::LEDGER_TEXT_BUDGET;
 use super::*;
 
 const CAPPED: &str =
-    "interface:chewing.glass/token.transfer@^1 where amount <= 1.5 and mint == 11111111111111111111111111111111";
+    "interface:solana.org/token.transfer@^1 where amount <= 1.5 and mint == 11111111111111111111111111111111";
 
 const WAITS_FOR_A_SECOND_SIGNATURE: &str = "under a loosening delay, this change replaces any waiting one and needs a \
      second signature after the delay";
@@ -23,9 +23,9 @@ const WAITS_FOR_A_SECOND_SIGNATURE: &str = "under a loosening delay, this change
 macro_rules! scope_definitions {
     ($name:literal) => {
         (
-            include_str!(concat!("../../../../../../definitions/chewing.glass/interfaces/scope/", $name, ".json")),
+            include_str!(concat!("../../../../../../definitions/solana.org/interfaces/scope/", $name, ".json")),
             include_str!(concat!(
-                "../../../../../../definitions/chewing.glass/implementations/intents/scope/",
+                "../../../../../../definitions/solana.org/implementations/intents/scope/",
                 $name,
                 ".json"
             )),
@@ -147,11 +147,11 @@ fn amount(lamports: u64) -> [u8; 32] {
 fn create_makes_the_signed_scope_of_the_system_address() {
     let mut changes = ScopeChanges::new(scope_definitions!("create")).unwrap();
     let vault = changes.vault();
-    let inputs = format!(r#"{{"creator":"{vault}","index":"3","entries":["org:chewing.glass","{CAPPED}"]}}"#);
+    let inputs = format!(r#"{{"creator":"{vault}","index":"3","entries":["org:solana.org","{CAPPED}"]}}"#);
     let text = changes.run("create", &inputs).unwrap();
 
     assert!(text.contains(&format!("create scope 3 of {vault} with authority {vault}, lock editable")), "{text}");
-    assert!(text.contains("org:chewing.glass") && text.contains("amount <= 1.5 and mint =="), "{text}");
+    assert!(text.contains("org:solana.org") && text.contains("amount <= 1.5 and mint =="), "{text}");
     let scope = Address::find_program_address(&[SCOPE_SEED, vault.as_ref(), &[3, 0]], &registry::ID).0;
     let stored = changes.stored(&scope).unwrap();
     assert_eq!(stored.header.authority.0, vault.to_bytes());
@@ -189,7 +189,7 @@ fn widen_adds_a_limit_to_the_label_book() {
     let mut changes = ScopeChanges::new(scope_definitions!("widen")).unwrap();
     let scope = changes.payer_scope(vec![rule_entry("org:solana.foundation")]).unwrap();
     let vault = changes.vault();
-    let known = "interface:chewing.glass/token.transfer@^1 where to in label book";
+    let known = "interface:solana.org/token.transfer@^1 where to in label book";
     let text =
         changes.run("widen", &format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{known}"]}}"#)).unwrap();
 
@@ -204,12 +204,12 @@ fn widen_adds_a_limit_to_the_label_book() {
 #[test]
 fn narrow_removes_every_entry_of_a_rule_and_tightens_a_limit() {
     let mut changes = ScopeChanges::new(scope_definitions!("narrow")).unwrap();
-    let scope = changes.payer_scope(vec![rule_entry("org:chewing.glass")]).unwrap();
+    let scope = changes.payer_scope(vec![rule_entry("org:solana.org")]).unwrap();
     let vault = changes.vault();
-    let remove = format!(r#"{{"authority":"{vault}","scope":"{scope}","remove":["org:chewing.glass"]}}"#);
+    let remove = format!(r#"{{"authority":"{vault}","scope":"{scope}","remove":["org:solana.org"]}}"#);
     let text = changes.run("narrow", &remove).unwrap();
 
-    assert!(text.contains(r#"remove every entry of rules "org:chewing.glass""#), "{text}");
+    assert!(text.contains(r#"remove every entry of rules "org:solana.org""#), "{text}");
     assert!(text.contains("a scope with no rules allows no intent"), "{text}");
     assert!(changes.stored(&scope).unwrap().rules.is_empty());
     let missing = changes.run("narrow", &remove).unwrap_err();
@@ -340,7 +340,7 @@ fn follow_names_the_scope_that_it_replaces() {
 #[test]
 fn a_wallet_follows_a_scope_with_its_own_scope_and_leaves_it() {
     let mut changes = ScopeChanges::new(scope_definitions!("follow")).unwrap();
-    let followed = changes.payer_scope(vec![rule_entry("org:chewing.glass")]).unwrap();
+    let followed = changes.payer_scope(vec![rule_entry("org:solana.org")]).unwrap();
     let vault = changes.vault();
     let own = own_scope::address(&vault);
 

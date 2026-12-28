@@ -38,11 +38,11 @@ export interface OwnScopeEditRequest {
 
 const MAX_ENTRY_BYTES = 94;
 
-/// Rules that let the scope run `chewing.glass/scope.widen`: the organization, the interface at any major version, or the implementation at any version.
+/// Rules that let the scope run `solana.org/scope.widen`: the organization, the interface at any major version, or the implementation at any version.
 const WIDEN_RULES: readonly RegExp[] = [
-  /^org:chewing\.glass$/,
-  /^interface:chewing\.glass\/scope\.widen@\^\d+$/,
-  /^impl:chewing\.glass\/intents\.scope\.widen@\d+\.\d+\.\d+$/,
+  /^org:solana\.org$/,
+  /^interface:solana\.org\/scope\.widen@\^\d+$/,
+  /^impl:solana\.org\/intents\.scope\.widen@\d+\.\d+\.\d+$/,
 ];
 
 export const permitsScopeWiden = (entry: string): boolean =>
@@ -78,7 +78,7 @@ export function checkOwnScopeEntries(entries: readonly string[]): void {
 
   if (!entries.some(permitsScopeWiden)) {
     throw new Error(
-      "Keep an entry that allows chewing.glass/scope.widen. Without one, the bunker can never change its scope again."
+      "Keep an entry that allows solana.org/scope.widen. Without one, the bunker can never change its scope again."
     );
   }
 }
@@ -92,8 +92,8 @@ export function ownScopeEditPlan(request: OwnScopeEditRequest): ScopeEditPlan | 
   const { add, remove } = scopeEntryChanges(request.defaults, request.entries);
   const authority = request.systemWallet;
   const widen: ScopeEditIntent = {
-    interface: "chewing.glass/scope.widen@^1",
-    implementation: "chewing.glass/intents.scope.widen@^1",
+    interface: "solana.org/scope.widen@^1",
+    implementation: "solana.org/intents.scope.widen@^1",
     inputs: {
       authority,
       scope: request.scope,
@@ -102,8 +102,8 @@ export function ownScopeEditPlan(request: OwnScopeEditRequest): ScopeEditPlan | 
     },
   };
   const narrow: ScopeEditIntent = {
-    interface: "chewing.glass/scope.narrow@^1",
-    implementation: "chewing.glass/intents.scope.narrow@^1",
+    interface: "solana.org/scope.narrow@^1",
+    implementation: "solana.org/intents.scope.narrow@^1",
     inputs: { authority, scope: request.scope, remove },
   };
   const intents = [...(add.length === 0 ? [] : [widen]), ...(remove.length === 0 ? [] : [narrow])];

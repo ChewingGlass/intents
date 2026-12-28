@@ -105,14 +105,14 @@ fn unparsed(error: intents_spec::SpecError) -> Failure {
 /// The fee payer, the rent payer and the System program come before the accounts of the steps.
 const EXECUTE_ACCOUNTS: usize = 3;
 const NATIVE: Address = Address::new_from_array([0; 32]);
-const REMOTE_EARN: &str = "chewing.glass/test-remote-earn";
+const REMOTE_EARN: &str = "solana.org/test-remote-earn";
 
 /// A step where `payer` pays `owner`. Measured outputs 0 and 1 measure the same holding, output 2 is a
 /// decrease, output 3 is an increase of another owner, and output 4 has no binding.
 pub const EARN: &str = r#"{
   "spec": "intents@1",
   "kind": "interface",
-  "id": "chewing.glass/test.earn",
+  "id": "solana.org/test.earn",
   "version": "1.0.0",
   "inputs": [
     { "name": "payer", "type": "address", "signer": true },
@@ -140,10 +140,10 @@ pub const EARN: &str = r#"{
 pub const EARN_REMOTELY: &str = r#"{
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/test-remote-earn",
+  "id": "solana.org/test-remote-earn",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/test.earn@^1",
+  "implements": "solana.org/test.earn@^1",
   "message": "{inputs.payer} pays {inputs.amount} of {inputs.mint}, at least {inputs.minOut} to {inputs.owner}, the rest to {inputs.other}",
   "recipe": { "kind": "remote", "url": "https://example.invalid/earn", "returns": "instructions" },
   "measured": {
@@ -161,7 +161,7 @@ pub const EARN_REMOTELY: &str = r#"{
 pub const SPEND: &str = r#"{
   "spec": "intents@1",
   "kind": "interface",
-  "id": "chewing.glass/test.spend",
+  "id": "solana.org/test.spend",
   "version": "1.0.0",
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
@@ -183,10 +183,10 @@ pub const SPEND: &str = r#"{
 pub const SPEND_SOL: &str = r#"{
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/test-spend-sol",
+  "id": "solana.org/test-spend-sol",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/test.spend@^1",
+  "implements": "solana.org/test.spend@^1",
   "applies": [
     { "value": "{inputs.amount}", "atLeast": "60", "message": "the amount is below 60" },
     { "value": "{inputs.note}", "atLeast": "1", "message": "the note is zero" }
@@ -242,7 +242,7 @@ impl Wallets {
     /// The payer and the owner each hold 10 SOL and 1,000 of a token.
     fn new() -> Result<Self, Failure> {
         let mut svm = svm()?;
-        let organization = Organization::create(&mut svm, "chewing.glass")?;
+        let organization = Organization::create(&mut svm, "solana.org")?;
         let catalog = catalog(&organization);
         let [fee_payer, payer, owner] = [(); 3].map(|()| funded(&mut svm, 10 * SOL));
         let (fee_payer, payer, owner) = (fee_payer?, payer?, owner?);
@@ -283,10 +283,10 @@ impl Wallets {
     }
 
     fn documents(&self, interface: &str, implementation: &str, inputs: &str) -> Result<Documents, Failure> {
-        let implementation = implementation.trim_start_matches("chewing.glass/");
+        let implementation = implementation.trim_start_matches("solana.org/");
         let text = format!(
-            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/{interface}@^1",
-                "implementation": "chewing.glass/{implementation}@^1", "inputs": {inputs} }}"#
+            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/{interface}@^1",
+                "implementation": "solana.org/{implementation}@^1", "inputs": {inputs} }}"#
         );
 
         Ok(Documents::from_compiled(self.catalog.compile_intent(&text).map_err(report)?, &self.fee_payer.pubkey()))

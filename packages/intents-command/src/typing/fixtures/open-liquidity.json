@@ -1,5 +1,5 @@
 {
-  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"1\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"1\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/liquidity.open\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.liquidity.open",
@@ -14,7 +14,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"1\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"1\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/liquidity.open\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.liquidity.open",
@@ -29,7 +29,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/liquidity.open\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.liquidity.open",
@@ -44,7 +44,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/liquidity.open\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.liquidity.open",
@@ -59,7 +59,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/liquidity.open\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.liquidity.open",
@@ -74,7 +74,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/liquidity.open\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.liquidity.open",
@@ -89,7 +89,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/liquidity.open\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.liquidity.open",
@@ -104,7 +104,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/liquidity.open\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.liquidity.open",
@@ -119,7 +119,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/liquidity.open\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.liquidity.open",
@@ -134,7 +134,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"50\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"50\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/liquidity.open\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.liquidity.open",
@@ -149,7 +149,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"50\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":\"CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9\",\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"upperPrice\":{\"decimal\":\"500\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"50\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":\"CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9\",\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"upperPrice\":{\"decimal\":\"500\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/liquidity.open\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.liquidity.open",
@@ -183,7 +183,7 @@
       "id": "chewing.glass/orca.whirlpools.liquidity.open",
       "version": "2.0.1",
       "cluster": "devnet",
-      "implements": "chewing.glass/liquidity.open@^2",
+      "implements": "solana.org/liquidity.open@^2",
       "reads": {
         "quote": "chewing.glass/orca.whirlpools.liquidity.open.quote@^1.0.2"
       },
@@ -268,10 +268,10 @@
   "decimals \"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\"": {
     "answer": 6
   },
-  "read {\"implementation\":\"chewing.glass/orca.whirlpools.liquidity.open.quote@^1.0.2\",\"inputs\":{\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\"},\"interface\":\"chewing.glass/liquidity.open.quote@^1\"}": {
+  "read {\"implementation\":\"chewing.glass/orca.whirlpools.liquidity.open.quote@^1.0.2\",\"inputs\":{\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\"},\"interface\":\"solana.org/liquidity.open.quote@^1\"}": {
     "answer": {
-      "interface": "chewing.glass/liquidity.open.quote@1.0.0",
-      "implementation": "chewing.glass/orca.whirlpools.liquidity.open.quote@1.0.2",
+      "interface": "solana.org/liquidity.open.quote@1.0.0",
+      "implementation": "chewing.glass/orca.whirlpools.liquidity.open.quote@1.1.0",
       "recipe": "read",
       "outputs": {
         "minPositionTokens": "1"
@@ -281,7 +281,7 @@
       "display": "Quote liquidity position in 3KBZ…HvPt for SOL and BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k"
     }
   },
-  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"50\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"1\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":\"2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk\",\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"upperPrice\":{\"decimal\":\"500\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"50\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"1\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":\"2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk\",\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"upperPrice\":{\"decimal\":\"500\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/liquidity.open\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.liquidity.open",

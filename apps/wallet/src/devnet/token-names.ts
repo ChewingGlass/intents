@@ -20,7 +20,7 @@ const TokenMetadata = z.object({
   symbol: z.string(),
   uri: z.string(),
   collectible: z.boolean(),
-  /// The implementation that read it, such as `chewing.glass/token2022.metadata@^1`.
+  /// The implementation that read it, such as `solana.org/token2022.metadata@^1`.
   source: z.string(),
 });
 type TokenMetadata = z.infer<typeof TokenMetadata>;

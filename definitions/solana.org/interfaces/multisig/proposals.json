@@ -1,0 +1,97 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/multisig.proposals",
+  "version": "4.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/squads.v4.proposals": [
+        "3.0.0"
+      ]
+    }
+  },
+  "read": true,
+  "inputs": [
+    {
+      "name": "multisig",
+      "type": "address",
+      "labelKind": "multisig"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "firstIndex",
+      "type": "u64"
+    },
+    {
+      "name": "indexes",
+      "type": {
+        "array": "u64"
+      },
+      "labelKind": "proposal"
+    },
+    {
+      "name": "statuses",
+      "type": {
+        "array": "string"
+      }
+    },
+    {
+      "name": "approvalCounts",
+      "type": {
+        "array": "u16"
+      }
+    },
+    {
+      "name": "approvers",
+      "type": {
+        "array": "address"
+      }
+    },
+    {
+      "name": "transactions",
+      "type": {
+        "array": "address"
+      }
+    },
+    {
+      "name": "changes",
+      "type": {
+        "array": "string"
+      }
+    },
+    {
+      "name": "rejectionCounts",
+      "type": {
+        "array": "u16"
+      }
+    },
+    {
+      "name": "rejecters",
+      "type": {
+        "array": "address"
+      }
+    },
+    {
+      "name": "cancellationCounts",
+      "type": {
+        "array": "u16"
+      }
+    },
+    {
+      "name": "cancellers",
+      "type": {
+        "array": "address"
+      }
+    },
+    {
+      "name": "executable",
+      "type": {
+        "array": "bool"
+      }
+    }
+  ],
+  "display": "Open proposals of multisig {inputs.multisig}",
+  "postConditions": []
+}

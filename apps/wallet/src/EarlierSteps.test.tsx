@@ -77,7 +77,7 @@ const plannedLast = (): readonly IntentRequest[] => calls.planIntents.mock.lastC
 beforeEach(() => {
   installDomStubs();
   resetService([
-    { id: "test.swap", version: "1.0.0", implements: "chewing.glass/token.swap@^2" },
+    { id: "test.swap", version: "1.0.0", implements: "solana.org/token.swap@^2" },
     // The privacy ring also sends SOL. Without the System transfer, a send of SOL needs no `via`.
     ...IMPLEMENTATION_DOCUMENTS.filter(
       ({ id, implements: name }) => name.includes("token.transfer") && !id.includes("system.")

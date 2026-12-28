@@ -1,0 +1,43 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/multisig.cancel",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/squads.v4.cancel": [
+        "1.0.1"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "member",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "multisig",
+      "type": "address",
+      "labelKind": "multisig"
+    },
+    {
+      "name": "transactionIndex",
+      "type": "u64",
+      "labelKind": "proposal"
+    }
+  ],
+  "outputs": [],
+  "display": "Cancel transaction {inputs.transactionIndex} of {inputs.multisig}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.member}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"multisig": "Team", "transactionIndex": "1"}, "sentence": "Cancel transaction 1 of Team"}
+  ]
+}

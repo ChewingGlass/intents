@@ -31,7 +31,7 @@ export const NOTHING_OFFERED: Offered = {
   organizations: [],
 };
 
-/// "chewing.glass/token.transfer@1.0.0" as "chewing.glass/token.transfer".
+/// "solana.org/token.transfer@1.0.0" as "solana.org/token.transfer".
 export function withoutVersion(reference: string): string {
   return reference.split("@")[0] ?? reference;
 }

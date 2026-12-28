@@ -24,7 +24,7 @@ const TEAM: Multisig = {
 
 describe("parse", () => {
   describe("a verb that two organizations publish", () => {
-    const transfer = definition("chewing.glass/token.transfer");
+    const transfer = definition("solana.org/token.transfer");
     const theirs = { ...transfer, id: "team.test/token.transfer" };
     const contextOf = (chosen: string[]) => {
       const definitions = new Map([...OFFERED.definitions, [theirs.id, theirs]]);
@@ -35,14 +35,14 @@ describe("parse", () => {
       parse(wordsOf(text), contextOf(chosen)).action?.id;
 
     it("reads as the higher-ranked organization's action when both fill it", () => {
-      expect(action("send 1 sol to bob", ["chewing.glass", "team.test"])).toBe(transfer.id);
-      expect(action("send 1 sol to bob", ["team.test", "chewing.glass"])).toBe(theirs.id);
+      expect(action("send 1 sol to bob", ["solana.org", "team.test"])).toBe(transfer.id);
+      expect(action("send 1 sol to bob", ["team.test", "solana.org"])).toBe(theirs.id);
     });
 
     it("reads as the organization that leads the command", () => {
       const qualified = parse(
         wordsOf("team.test send 1 sol to bob"),
-        contextOf(["chewing.glass", "team.test"])
+        contextOf(["solana.org", "team.test"])
       );
       expect(qualified.action?.id).toBe(theirs.id);
       expect(qualified.values).toMatchObject({ amount: "1", to: "bob" });
@@ -50,7 +50,7 @@ describe("parse", () => {
   });
 
   it("takes a unit word after an amount whose interface names its mint", () => {
-    const liquid = definition("chewing.glass/stake.liquid");
+    const liquid = definition("solana.org/stake.liquid");
     const named = {
       ...liquid,
       inputs: liquid.inputs.map((input) =>
@@ -84,7 +84,7 @@ describe("parse", () => {
 
   it("keeps a filler that the display writes over a synonym of another filler", () => {
     const moved = {
-      ...definition("chewing.glass/token.transfer"),
+      ...definition("solana.org/token.transfer"),
       id: "chewing.glass/token.move",
       display: "Move {inputs.amount} for {inputs.mint} to {inputs.to}",
     };
@@ -101,9 +101,9 @@ describe("parse", () => {
   });
 
   it("reads a shared verb as the action whose words fill the most slots", () => {
-    expect(read(`label ${BOB} as bob`).action?.id).toBe("chewing.glass/labels.add");
+    expect(read(`label ${BOB} as bob`).action?.id).toBe("solana.org/labels.add");
     const registry = read(`label ${BOB} as bob of kinds wallet in list assets of chewing.glass`);
-    expect(registry.action?.id).toBe("chewing.glass/registry.addLabels");
+    expect(registry.action?.id).toBe("solana.org/registry.addLabels");
     expect(registry.values.organization).toBe("chewing.glass");
   });
 
@@ -123,7 +123,7 @@ describe("parse", () => {
 
   it("reads a send into its inputs", () => {
     const parsed = read("send 5 usdc to bob");
-    expect(parsed.action?.id).toBe("chewing.glass/token.transfer");
+    expect(parsed.action?.id).toBe("solana.org/token.transfer");
     expect(parsed.values).toEqual({ amount: "5", mint: "USDC", to: "bob" });
     expect(parsed.roles.map((role) => role.kind)).toEqual(["verb", "slot", "slot", "word", "slot"]);
   });
@@ -199,7 +199,7 @@ describe("parse", () => {
   });
 
   it("takes the longest verb, so send all is not send", () => {
-    expect(read("send all usdc to bob").action?.id).toBe("chewing.glass/token.transferAll");
+    expect(read("send all usdc to bob").action?.id).toBe("solana.org/token.transferAll");
   });
 
   it("names a step that a word matches exactly, past a skipped filler word", () => {
@@ -280,8 +280,8 @@ describe("parse", () => {
       { kind: "multisig", name: "team" },
       [TEAM]
     );
-    expect(parsed.action?.id).toBe("chewing.glass/multisig.propose");
-    expect(parsed.nested?.parsed.action?.id).toBe("chewing.glass/token.transfer");
+    expect(parsed.action?.id).toBe("solana.org/multisig.propose");
+    expect(parsed.nested?.parsed.action?.id).toBe("solana.org/token.transfer");
     expect(parsed.nested?.parsed.values).toEqual({ amount: "1", mint: "SOL", to: "bob" });
     expect(parsed.nested?.parsed.acting.address).toBe(TEAM.vault);
     expect(parsed.roles.at(-1)).toEqual({ kind: "slot", key: "transaction/to" });

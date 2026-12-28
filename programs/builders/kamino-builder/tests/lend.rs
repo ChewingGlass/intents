@@ -27,7 +27,7 @@ const DEPOSIT_IMPLEMENTATION: &str =
     include_str!("../../../../definitions/chewing.glass/implementations/kamino/lend/vault/deposit.json");
 const WITHDRAW_IMPLEMENTATION: &str =
     include_str!("../../../../definitions/chewing.glass/implementations/kamino/lend/vault/withdraw.json");
-const POSITION_INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/position.json");
+const POSITION_INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/position.json");
 const POSITION_IMPLEMENTATION: &str =
     include_str!("../../../../definitions/chewing.glass/implementations/kamino/lend/vault/position.json");
 const SOL_DEPOSIT_IMPLEMENTATION: &str =
@@ -69,7 +69,7 @@ fn documents(wallets: &Wallets, operation: &str, amounts: &str) -> Result<Docume
     };
     let intent = format!(
         r#"{{ "spec": "intents@1", "kind": "intent",
-             "interface": "chewing.glass/vault.{operation}@^1",
+             "interface": "solana.org/vault.{operation}@^1",
              "implementation": "chewing.glass/kamino.lend.vault.{operation}@^1",
              "inputs": {{ "owner": "{}", "vault": "{RESERVE}", "asset": "{USDC}", {amounts} }} }}"#,
         wallets.owner.pubkey(),
@@ -152,7 +152,7 @@ fn a_sol_deposit_into_a_reserve_of_another_mint_is_refused() {
     let Setup { svm, wallets } = setup(0, 0).unwrap();
     let intent = format!(
         r#"{{ "spec": "intents@1", "kind": "intent",
-             "interface": "chewing.glass/vault.deposit@^1",
+             "interface": "solana.org/vault.deposit@^1",
              "implementation": "chewing.glass/kamino.lend.vault.deposit.sol@^1",
              "inputs": {{ "owner": "{}", "vault": "{RESERVE}", "asset": "11111111111111111111111111111111",
                          "amount": "1000000", "minShares": "1" }} }}"#,
@@ -169,7 +169,7 @@ fn a_sol_deposit_into_a_reserve_of_another_mint_is_refused() {
 /// The outputs of `kamino.lend.vault.position`: the shares, the assets, the share mint, and the asset.
 fn position(setup: &Setup) -> Result<Vec<u8>, String> {
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/vault.position@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/vault.position@^1",
              "implementation": "chewing.glass/kamino.lend.vault.position@^1",
              "inputs": {{ "owner": "{}", "vault": "{RESERVE}" }} }}"#,
         setup.wallets.owner.pubkey(),

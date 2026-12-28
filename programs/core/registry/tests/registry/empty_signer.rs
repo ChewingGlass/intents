@@ -22,10 +22,10 @@ const TOKENS: u64 = 500;
 const SUPPLIED_TRANSFER: &str = r#"{
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/remote-transfer",
+  "id": "solana.org/remote-transfer",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.transfer@^1.1",
+  "implements": "solana.org/token.transfer@^1.1",
   "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by an endpoint; memo {inputs.memo}",
   "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" },
   "postConditions": [
@@ -163,7 +163,7 @@ fn an_enforced_scope_binds_a_wallet_that_holds_no_lamports() {
             let mut setup = Transfer::new(SUPPLIED_TRANSFER).unwrap();
             let from = setup.from.pubkey();
             let held = Holdings::set(&mut setup.svm, &from, &setup.to.pubkey()).unwrap();
-            own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
+            own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
             own_scope::create(&mut setup.svm, &setup.fee_payer, &from).unwrap();
             enforce(&mut setup.svm, &setup.from).unwrap();
             if emptied {
@@ -185,7 +185,7 @@ fn an_enforced_scope_binds_a_principal_that_pays_the_rent() {
     let mut setup = Transfer::new(SUPPLIED_TRANSFER).unwrap();
     let from = setup.from.pubkey();
     let held = Holdings::set(&mut setup.svm, &from, &setup.to.pubkey()).unwrap();
-    own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
+    own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
     own_scope::create(&mut setup.svm, &setup.fee_payer, &from).unwrap();
     enforce(&mut setup.svm, &setup.from).unwrap();
 
@@ -223,8 +223,8 @@ fn creation_setup() -> Result<Transfer, Failure> {
 fn create(setup: &mut Transfer, creation: &Creation<'_>) -> Result<(), Failure> {
     let (payer, account) = (creation.payer.pubkey(), creation.account.pubkey());
     let text = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/account.create@^1",
-             "implementation": "chewing.glass/system.account.create@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/account.create@^1",
+             "implementation": "solana.org/system.account.create@^1",
              "inputs": {{ "payer": "{payer}", "account": "{account}", "lamports": "{}", "owner": "{OWNER}" }} }}"#,
         creation.lamports
     );

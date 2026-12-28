@@ -146,7 +146,7 @@ function CustomEntries(props: {
           className="min-w-0 flex-1"
           value={text}
           disabled={props.disabled}
-          placeholder="org:ore.com or interface:chewing.glass/token.transfer@^1"
+          placeholder="org:ore.com or interface:solana.org/token.transfer@^1"
           onChange={(e) => setText(e.target.value)}
         />
         <Button

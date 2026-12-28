@@ -310,9 +310,11 @@ mod tests {
     const USDC: &str = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
     fn catalog() -> Catalog {
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+        let mut catalog = Catalog::default()
+            .with_publisher("solana.org", Address([7; 32]))
+            .with_publisher("chewing.glass", Address([9; 32]));
         catalog
-            .compile_interface(include_str!("../../../../definitions/chewing.glass/interfaces/token/transfer.json"))
+            .compile_interface(include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json"))
             .unwrap();
 
         catalog
@@ -320,7 +322,7 @@ mod tests {
 
     fn transfer(amount: Value, to: Value) -> Value {
         serde_json::json!({ "intents": [{
-            "interface": "chewing.glass/token.transfer@^1",
+            "interface": "solana.org/token.transfer@^1",
             "inputs": { "from": USDC, "to": to, "mint": USDC, "amount": amount }
         }] })
     }
@@ -348,14 +350,17 @@ mod tests {
         assert_eq!(report.diagnostics.len(), 1);
     }
 
-    const WITHDRAW: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/withdraw.json");
+    const WITHDRAW: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/withdraw.json");
     const KAMINO_WITHDRAW: &str =
         include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/withdraw.json");
     const SHARE_MINT: &str = "7D8C5pDFxug58L9zkwK7bCiDg4kD4AygzbcZUmf5usHS";
 
     fn withdrawals(implementation: &str) -> Catalog {
-        let mut catalog =
-            crate::test_support::with_reads(Catalog::default().with_publisher("chewing.glass", Address([7; 32])));
+        let mut catalog = crate::test_support::with_reads(
+            Catalog::default()
+                .with_publisher("solana.org", Address([7; 32]))
+                .with_publisher("chewing.glass", Address([9; 32])),
+        );
         catalog.compile_interface(WITHDRAW).unwrap();
         catalog.compile_implementation(implementation).unwrap();
 
@@ -364,7 +369,7 @@ mod tests {
 
     fn withdraw(shares: Value) -> Value {
         serde_json::json!({ "intents": [{
-            "interface": "chewing.glass/vault.withdraw@^1",
+            "interface": "solana.org/vault.withdraw@^1",
             "implementation": "chewing.glass/kamino.vault.withdraw@^1",
             "inputs": { "owner": USDC, "vault": USDC, "asset": USDC, "shares": shares, "minAmount": { "decimal": "1" } }
         }] })

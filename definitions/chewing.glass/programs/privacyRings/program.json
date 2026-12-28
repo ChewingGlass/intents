@@ -4,7 +4,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "private.shield": {
-      "implements": "chewing.glass/private.shield@^2.1",
+      "implements": "chewing.glass/private.shield@^2.2",
       "message": "shield {inputs.amount} of {inputs.mint} from {inputs.owner} into Solana Privacy Rings default ring",
       "recipe": {
         "kind": "shielded",
@@ -54,7 +54,7 @@
       ]
     },
     "private.unshield": {
-      "implements": "chewing.glass/private.unshield@^2.1",
+      "implements": "chewing.glass/private.unshield@^2.2",
       "message": "unshield {inputs.amount} of {inputs.mint} from private balance of {inputs.owner} to {inputs.to}, in Solana Privacy Rings default ring",
       "recipe": {
         "kind": "shielded",
@@ -96,7 +96,7 @@
       ]
     },
     "token.privatePayment": {
-      "implements": "chewing.glass/token.privatePayment@^1",
+      "implements": "chewing.glass/token.privatePayment@^1.1",
       "applies": [
         {
           "value": "{inputs.amount}",
@@ -150,7 +150,7 @@
       ]
     },
     "token.transfer": {
-      "implements": "chewing.glass/token.transfer@^1.1",
+      "implements": "solana.org/token.transfer@^1.1",
       "applies": [
         {
           "value": "{inputs.memo}",

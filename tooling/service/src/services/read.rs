@@ -316,7 +316,7 @@ mod tests {
 
     use super::*;
 
-    const INTERFACES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces");
+    const INTERFACES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org/interfaces");
 
     fn step(intent: &[u8]) -> StepView<'_> {
         StepView {
@@ -365,7 +365,9 @@ mod tests {
     #[test]
     fn the_batch_part_read_lists_stored_executes() {
         let read = |path: &str| std::fs::read_to_string(format!("{INTERFACES}/{path}.json")).unwrap();
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+        let mut catalog = Catalog::default()
+            .with_publisher("solana.org", Address([7; 32]))
+            .with_publisher("chewing.glass", Address([9; 32]));
         let mut lists = |path: &str| {
             let bytes = catalog.compile_interface(&read(path)).unwrap().bytes.clone();
             byte_lists(&Interface::parse(&bytes).unwrap()).unwrap()

@@ -28,7 +28,7 @@ export interface ActionWalk {
   blocked?: string;
 }
 
-const DEFAULT = ["chewing.glass"];
+const DEFAULT = ["solana.org", "chewing.glass"];
 
 const type = (text: string): Keystroke => ({ type: text });
 const pick = (text: string): Keystroke => ({ pick: text });
@@ -50,14 +50,14 @@ const RECIPIENT = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
 export const WALKS: ActionWalk[] = [
   {
     name: "send-sol",
-    interface: "chewing.glass/token.transfer",
+    interface: "solana.org/token.transfer",
     organizations: DEFAULT,
     keys: [type("se"), TAB, type("0.001 "), pick("sol"), type(`${RECIPIENT} `)],
     command: `send 0.001 sol to ${RECIPIENT}`,
   },
   {
     name: "pay-self",
-    interface: "chewing.glass/token.payment",
+    interface: "solana.org/token.payment",
     organizations: DEFAULT,
     keys: [type("exact payment of 0.001 sol to va"), TAB],
     command: "exact payment of 0.001 sol to vault 0",
@@ -65,7 +65,7 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "send-without-amount",
-    interface: "chewing.glass/token.transfer",
+    interface: "solana.org/token.transfer",
     organizations: DEFAULT,
     keys: [type(`send sol to ${RECIPIENT} `)],
     command: `send sol to ${RECIPIENT}`,
@@ -73,7 +73,7 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "send-to-self",
-    interface: "chewing.glass/token.transfer",
+    interface: "solana.org/token.transfer",
     organizations: DEFAULT,
     keys: [type("send 0.001 sol to va"), TAB],
     command: "send 0.001 sol to vault 0",
@@ -81,43 +81,43 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "transfer-keyword",
-    interface: "chewing.glass/token.transfer",
+    interface: "solana.org/token.transfer",
     organizations: DEFAULT,
     keys: [type(`transfer 0.001 sol to ${RECIPIENT}`), pick("send 0.001 sol")],
     command: `send 0.001 sol to ${RECIPIENT}`,
   },
   {
     name: "overlap-send-ranked",
-    interface: "chewing.glass/token.transfer",
-    organizations: ["chewing.glass", "team.test"],
+    interface: "solana.org/token.transfer",
+    organizations: ["solana.org", "chewing.glass", "team.test"],
     keys: [type(`send 0.001 sol to ${RECIPIENT} `)],
     command: `send 0.001 sol to ${RECIPIENT}`,
   },
   {
     name: "overlap-send-qualified",
     interface: "team.test/token.transfer",
-    organizations: ["chewing.glass", "team.test"],
+    organizations: ["solana.org", "chewing.glass", "team.test"],
     keys: [type("se"), pick("team.test send"), type(`0.001 sol to ${RECIPIENT} `)],
     command: `team.test send 0.001 sol to ${RECIPIENT}`,
     blocked: "the fixture's second organization has no implementation",
   },
   {
     name: "send-all-bnkr",
-    interface: "chewing.glass/token.transferAll",
+    interface: "solana.org/token.transferAll",
     organizations: DEFAULT,
     keys: [type("send all "), pick("bnkr"), type(`${RECIPIENT} `)],
     command: `send all bnkr to ${RECIPIENT}`,
   },
   {
     name: "exact-payment",
-    interface: "chewing.glass/token.payment",
+    interface: "solana.org/token.payment",
     organizations: DEFAULT,
     keys: [type("exact payment of 0.001 "), pick("sol"), type(`${RECIPIENT} `)],
     command: `exact payment of 0.001 sol to ${RECIPIENT}`,
   },
   {
     name: "net-payment",
-    interface: "chewing.glass/token.netPayment",
+    interface: "solana.org/token.netPayment",
     organizations: DEFAULT,
     keys: [type("net payment of at least 0.001 "), pick("sol"), type(`${RECIPIENT} 0.002 `)],
     command: `net payment of at least 0.001 sol to ${RECIPIENT} 0.002`,
@@ -125,28 +125,28 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "pay-all",
-    interface: "chewing.glass/token.paymentAll",
+    interface: "solana.org/token.paymentAll",
     organizations: DEFAULT,
     keys: [type("pay all "), pick("bnkr"), type(`${RECIPIENT} 1 `)],
     command: `pay all bnkr to ${RECIPIENT} 1`,
   },
   {
     name: "swap-sol-for-devusdc",
-    interface: "chewing.glass/token.swap",
+    interface: "solana.org/token.swap",
     organizations: DEFAULT,
     keys: [type("swap 0.001 "), pick("sol"), pick("devusdc"), TAB],
     command: "swap 0.001 sol for devusdc min out 0.022311",
   },
   {
     name: "swap-devusdc-for-sol",
-    interface: "chewing.glass/token.swap",
+    interface: "solana.org/token.swap",
     organizations: DEFAULT,
     keys: [type("swap 1 "), pick("devusdc"), pick("sol"), TAB],
     command: "swap 1 devusdc for sol min out 0.047300166",
   },
   {
     name: "swap-usdc-for-sol",
-    interface: "chewing.glass/token.swap",
+    interface: "solana.org/token.swap",
     organizations: DEFAULT,
     keys: [type("swap 1 usdc for sol")],
     command: "swap 1 usdc for sol",
@@ -155,14 +155,14 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "swap-sol-for-usdc",
-    interface: "chewing.glass/token.swap",
+    interface: "solana.org/token.swap",
     organizations: DEFAULT,
     keys: [type("swap 1 "), pick("sol"), pick("usdc"), TAB],
     command: "swap 1 sol for usdc min out 9.580805",
   },
   {
     name: "swap-sol-to-usdc",
-    interface: "chewing.glass/token.swap",
+    interface: "solana.org/token.swap",
     organizations: DEFAULT,
     keys: [type("swap 1 sol to "), pick("usdc"), TAB],
     command: "swap 1 sol for usdc min out 9.580805",
@@ -170,7 +170,7 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "swap-tab-partial",
-    interface: "chewing.glass/token.swap",
+    interface: "solana.org/token.swap",
     organizations: DEFAULT,
     keys: [type("swap 1 us"), TAB],
     command: "swap 1 us",
@@ -178,21 +178,21 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "burn-bnkr",
-    interface: "chewing.glass/token.burn",
+    interface: "solana.org/token.burn",
     organizations: DEFAULT,
     keys: [type("burn 1 "), pick("bnkr")],
     command: "burn 1 bnkr",
   },
   {
     name: "close-bnkr",
-    interface: "chewing.glass/token.close",
+    interface: "solana.org/token.close",
     organizations: DEFAULT,
     keys: [type("close "), pick("bnkr")],
     command: "close bnkr",
   },
   {
     name: "create-token",
-    interface: "chewing.glass/token.create",
+    interface: "solana.org/token.create",
     organizations: DEFAULT,
     keys: [type("create token Glass GLS https://example.com/glass.json 1000 "), TAB, TAB, TAB],
     command:
@@ -200,7 +200,7 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "issue-bnkr",
-    interface: "chewing.glass/token.mint",
+    interface: "solana.org/token.mint",
     organizations: DEFAULT,
     keys: [type("mint 1 "), pick("bnkr"), type(`to ${RECIPIENT} `)],
     command: `mint 1 bnkr to ${RECIPIENT}`,
@@ -215,21 +215,21 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "stake-sol",
-    interface: "chewing.glass/stake.delegate",
+    interface: "solana.org/stake.delegate",
     organizations: DEFAULT,
     keys: [type("stake 1 "), pick("validator")],
     command: "stake 1 sol with 23Ao…ohjF",
   },
   {
     name: "stake-sol-with-unit",
-    interface: "chewing.glass/stake.delegate",
+    interface: "solana.org/stake.delegate",
     organizations: DEFAULT,
     keys: [type("stake 1 sol "), pick("validator")],
     command: "stake 1 sol with 23Ao…ohjF",
   },
   {
     name: "stake-below-minimum",
-    interface: "chewing.glass/stake.delegate",
+    interface: "solana.org/stake.delegate",
     organizations: DEFAULT,
     keys: [type("stake 0.5 ")],
     command: "stake 0.5",
@@ -238,7 +238,7 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "deposit-unmatched-vault",
-    interface: "chewing.glass/vault.deposit",
+    interface: "solana.org/vault.deposit",
     organizations: DEFAULT,
     keys: [type("deposit 1 devusdc into ")],
     command: "deposit 1 devusdc into",
@@ -246,7 +246,7 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "issue-ranks-mints",
-    interface: "chewing.glass/token.mint",
+    interface: "solana.org/token.mint",
     organizations: DEFAULT,
     keys: [type("mint 1 "), TAB],
     command: "mint 1 Kamino SOL shares to",
@@ -254,7 +254,7 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "unstake",
-    interface: "chewing.glass/stake.deactivate",
+    interface: "solana.org/stake.deactivate",
     organizations: DEFAULT,
     keys: [type("unstake ")],
     command: "unstake",
@@ -262,35 +262,35 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "liquid-stake-jito",
-    interface: "chewing.glass/stake.liquid",
+    interface: "solana.org/stake.liquid",
     organizations: DEFAULT,
     keys: [type("liq"), TAB, type("0.00001 "), type("j"), TAB, TAB],
     command: "liquid stake 0.00001 sol in jito min out 0.000009652",
   },
   {
     name: "liquid-stake-jito-with-unit",
-    interface: "chewing.glass/stake.liquid",
+    interface: "solana.org/stake.liquid",
     organizations: DEFAULT,
     keys: [type("liquid stake 0.00001 sol in jito "), TAB],
     command: "liquid stake 0.00001 sol in jito min out 0.000009652",
   },
   {
     name: "liquid-stake-marinade",
-    interface: "chewing.glass/stake.liquid",
+    interface: "solana.org/stake.liquid",
     organizations: DEFAULT,
     keys: [type("liquid stake 0.01 "), pick("marinade"), TAB],
     command: "liquid stake 0.01 sol in marinade min out 0.009048364",
   },
   {
     name: "deposit-sol-kamino",
-    interface: "chewing.glass/vault.deposit",
+    interface: "solana.org/vault.deposit",
     organizations: DEFAULT,
     keys: [type("deposit 0.01 "), pick("sol"), pick("kamino lend sol"), TAB],
     command: "deposit 0.01 sol into kamino lend sol min shares 9.9",
   },
   {
     name: "withdraw-all-kamino",
-    interface: "chewing.glass/vault.withdraw",
+    interface: "solana.org/vault.withdraw",
     organizations: DEFAULT,
     keys: [type("withdraw all "), pick("kamino lend usdc"), TAB],
     command: "withdraw all shares from kamino lend usdc min amount",
@@ -298,14 +298,14 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "label-address",
-    interface: "chewing.glass/labels.add",
+    interface: "solana.org/labels.add",
     organizations: DEFAULT,
     keys: [type(`label ${RECIPIENT} `), type("as coinbase ")],
     command: `label ${RECIPIENT} as coinbase`,
   },
   {
     name: "forget-label",
-    interface: "chewing.glass/labels.remove",
+    interface: "solana.org/labels.remove",
     organizations: DEFAULT,
     keys: [type("forget "), pick("vault 0")],
     command: "forget vault 0",
@@ -320,14 +320,14 @@ export const WALKS: ActionWalk[] = [
   },
   {
     name: "create-multisig",
-    interface: "chewing.glass/multisig.create",
+    interface: "solana.org/multisig.create",
     organizations: DEFAULT,
     keys: [type(`create multisig of ${RECIPIENT}`), type(","), pick("vault 0"), type(" 1 ")],
     command: `create multisig of ${RECIPIENT}, vault 0 1`,
   },
   {
     name: "open-liquidity",
-    interface: "chewing.glass/liquidity.open",
+    interface: "solana.org/liquidity.open",
     organizations: DEFAULT,
     keys: [
       type("open liquidity position in "),
@@ -343,10 +343,10 @@ export const WALKS: ActionWalk[] = [
       "open liquidity position in orca sol/devusdc with at most 0.01 sol and 1 devusdc priced from 50 500 min position tokens 1",
   },
   ...[
-    ["add-liquidity", "chewing.glass/liquidity.add", "add liquidity to "],
-    ["retire-liquidity", "chewing.glass/liquidity.close", "retire liquidity position "],
-    ["collect-fees", "chewing.glass/liquidity.collect", "collect fees and rewards of "],
-    ["reduce-liquidity", "chewing.glass/liquidity.remove", "reduce liquidity of "],
+    ["add-liquidity", "solana.org/liquidity.add", "add liquidity to "],
+    ["retire-liquidity", "solana.org/liquidity.close", "retire liquidity position "],
+    ["collect-fees", "solana.org/liquidity.collect", "collect fees and rewards of "],
+    ["reduce-liquidity", "solana.org/liquidity.remove", "reduce liquidity of "],
   ].map(
     ([name = "", id = "", verb = ""]): ActionWalk => ({
       name,
@@ -360,67 +360,63 @@ export const WALKS: ActionWalk[] = [
   ...[
     [
       "release-program",
-      "chewing.glass/program.release",
+      "solana.org/program.release",
       `release ${RECIPIENT} from ${RECIPIENT} with idl in ${RECIPIENT}`,
     ],
-    ["set-idl", "chewing.glass/program.setIdl", `set idl of ${RECIPIENT} from ${RECIPIENT}`],
-    ["upgrade-program", "chewing.glass/program.upgrade", `upgrade ${RECIPIENT} from ${RECIPIENT}`],
+    ["set-idl", "solana.org/program.setIdl", `set idl of ${RECIPIENT} from ${RECIPIENT}`],
+    ["upgrade-program", "solana.org/program.upgrade", `upgrade ${RECIPIENT} from ${RECIPIENT}`],
     [
       "registry-add-labels",
-      "chewing.glass/registry.addLabels",
+      "solana.org/registry.addLabels",
       `label ${RECIPIENT} as coinbase of kinds wallet in list assets of chewing.glass`,
     ],
     [
       "registry-approve",
-      "chewing.glass/registry.approve",
+      "solana.org/registry.approve",
       `approve implementation ${RECIPIENT} for ${RECIPIENT}`,
     ],
     [
       "create-organization",
-      "chewing.glass/registry.createOrganization",
+      "solana.org/registry.createOrganization",
       `create organization glass with authority ${RECIPIENT}`,
     ],
-    ["deprecate", "chewing.glass/registry.deprecate", `deprecate ${RECIPIENT}`],
-    ["publish", "chewing.glass/registry.publish", `publish from ${RECIPIENT}`],
-    ["registry-remove", "chewing.glass/registry.remove", `remove ${RECIPIENT}`],
+    ["deprecate", "solana.org/registry.deprecate", `deprecate ${RECIPIENT}`],
+    ["publish", "solana.org/registry.publish", `publish from ${RECIPIENT}`],
+    ["registry-remove", "solana.org/registry.remove", `remove ${RECIPIENT}`],
     [
       "registry-remove-labels",
-      "chewing.glass/registry.removeLabels",
+      "solana.org/registry.removeLabels",
       `remove labels of ${RECIPIENT} from list assets of chewing.glass`,
     ],
-    ["set-admin", "chewing.glass/registry.setAdmin", `make ${RECIPIENT}`],
+    ["set-admin", "solana.org/registry.setAdmin", `make ${RECIPIENT}`],
     [
       "set-approval-policy",
-      "chewing.glass/registry.setApprovalPolicy",
+      "solana.org/registry.setApprovalPolicy",
       `set approval policy of ${RECIPIENT} to approve new versions yes`,
     ],
-    [
-      "set-authority",
-      "chewing.glass/registry.setAuthority",
-      `set authority update of ${RECIPIENT}`,
-    ],
-    ["set-head", "chewing.glass/registry.setHead", `set head to ${RECIPIENT}`],
+    ["set-authority", "solana.org/registry.setAuthority", `set authority update of ${RECIPIENT}`],
+    ["set-head", "solana.org/registry.setHead", `set head to ${RECIPIENT}`],
     [
       "pause-definition",
-      "chewing.glass/registry.setDefinitionPaused",
-      "set chewing.glass/token.transfer paused yes",
+      "solana.org/registry.setDefinitionPaused",
+      "set solana.org/token.transfer paused yes",
     ],
     [
       "set-pause-authority",
-      "chewing.glass/registry.setDefinitionPauseAuthority",
+      "solana.org/registry.setDefinitionPauseAuthority",
       `set definition pause authority to ${RECIPIENT}`,
     ],
     [
       "gate-organizations",
-      "chewing.glass/registry.setOrganizationsGated",
+      "solana.org/registry.setOrganizationsGated",
       "let only registry admin create organizations yes",
     ],
     [
       "unapprove",
-      "chewing.glass/registry.unapprove",
+      "solana.org/registry.unapprove",
       `unapprove implementation ${RECIPIENT} for ${RECIPIENT}`,
     ],
-    ["undeprecate", "chewing.glass/registry.undeprecate", `undeprecate ${RECIPIENT}`],
+    ["undeprecate", "solana.org/registry.undeprecate", `undeprecate ${RECIPIENT}`],
   ].map(
     ([name = "", id = "", command = ""]): ActionWalk => ({
       name,
@@ -432,29 +428,25 @@ export const WALKS: ActionWalk[] = [
     })
   ),
   ...[
-    ["approve-transaction", "chewing.glass/multisig.approve", "approve transaction 1"],
-    ["approve-change", "chewing.glass/multisig.approveConfig", "approve change 1"],
-    ["cancel-transaction", "chewing.glass/multisig.cancel", "cancel transaction 1"],
-    ["execute-transaction", "chewing.glass/multisig.execute", "execute transaction 1"],
-    ["execute-change", "chewing.glass/multisig.executeConfig", "execute change 1"],
+    ["approve-transaction", "solana.org/multisig.approve", "approve transaction 1"],
+    ["approve-change", "solana.org/multisig.approveConfig", "approve change 1"],
+    ["cancel-transaction", "solana.org/multisig.cancel", "cancel transaction 1"],
+    ["execute-transaction", "solana.org/multisig.execute", "execute transaction 1"],
+    ["execute-change", "solana.org/multisig.executeConfig", "execute change 1"],
     [
       "propose-transaction",
-      "chewing.glass/multisig.propose",
+      "solana.org/multisig.propose",
       `propose transaction send 0.001 sol to ${RECIPIENT}`,
     ],
-    [
-      "propose-add-member",
-      "chewing.glass/multisig.proposeAddMember",
-      `propose adding ${RECIPIENT}`,
-    ],
+    ["propose-add-member", "solana.org/multisig.proposeAddMember", `propose adding ${RECIPIENT}`],
     [
       "propose-remove-member",
-      "chewing.glass/multisig.proposeRemoveMember",
+      "solana.org/multisig.proposeRemoveMember",
       `propose removing ${RECIPIENT}`,
     ],
-    ["propose-threshold", "chewing.glass/multisig.proposeThreshold", "propose threshold 2"],
-    ["propose-time-lock", "chewing.glass/multisig.proposeTimeLock", "propose time lock of 60"],
-    ["reject-transaction", "chewing.glass/multisig.reject", "reject transaction 1"],
+    ["propose-threshold", "solana.org/multisig.proposeThreshold", "propose threshold 2"],
+    ["propose-time-lock", "solana.org/multisig.proposeTimeLock", "propose time lock of 60"],
+    ["reject-transaction", "solana.org/multisig.reject", "reject transaction 1"],
   ].map(
     ([name = "", id = "", command = ""]): ActionWalk => ({
       name,

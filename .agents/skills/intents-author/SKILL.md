@@ -111,7 +111,7 @@ to copy. A new builder:
   states only `implements`, its `inputs` bound to `accounts.<name>` or `data.<path>`, the message,
   `applies` and postconditions. A new protocol starts with `intents init`, never with an explicit
   recipe. Copy the shape of a neighbour of the same kind, such as
-  `chewing.glass/programs/system/program.json` for a short entry and the `implementations` map of
+  `solana.org/programs/system/program.json` for a short entry and the `implementations` map of
   `chewing.glass/programs/kamino/program.json` for a builder.
 - Run `intents compile` after each edit. It writes the snapshot of each document at the folders of
   its dotted name, such as `implementations/kamino/vault/withdraw.json`, and the computed versions

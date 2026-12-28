@@ -36,8 +36,8 @@ fn intent(setup: &Setup, amount: u64) -> String {
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/token.transfer@^1",
-  "implementation": "chewing.glass/system.token.transfer@^1",
+  "interface": "solana.org/token.transfer@^1",
+  "implementation": "solana.org/system.token.transfer@^1",
   "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }}
 }}"#,
         setup.from.pubkey(),
@@ -80,22 +80,21 @@ fn the_implementation_line_uses_its_own_organization() {
     let publisher = Organization::create(&mut setup.svm, "publisher.example").unwrap();
     let interface_owner = &setup.published.organization;
     let mut catalog = Catalog::default()
-        .with_publisher("chewing.glass", spec_address(&interface_owner.address))
+        .with_publisher("solana.org", spec_address(&interface_owner.address))
         .with_publisher(&publisher.name, spec_address(&publisher.address))
         .compile_read_interfaces(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../../definitions/chewing.glass/interfaces"
+            "/../../../definitions/solana.org/interfaces"
         )));
     catalog.compile_interface(definitions::TOKEN_TRANSFER).unwrap();
-    let source =
-        definitions::SYSTEM_TRANSFER.replace("chewing.glass/system.token.transfer", "publisher.example/transfer");
+    let source = definitions::SYSTEM_TRANSFER.replace("solana.org/system.token.transfer", "publisher.example/transfer");
     let implementation = catalog.compile_implementation(&source).unwrap().bytes.clone();
     let interface_index = setup.published.accounts.interface_index;
     let index = publisher.index(DocumentKind::Implementation, "transfer");
     publisher.publish(&mut setup.svm, "transfer", &implementation, Some(interface_index)).unwrap();
     let version = DocumentTarget::of(&implementation).unwrap().version;
     interface_owner.approve(&mut setup.svm, &interface_owner.approval(&interface_index, &index), &version).unwrap();
-    let text = intent(&setup, SOL).replace("chewing.glass/system.token.transfer", "publisher.example/transfer");
+    let text = intent(&setup, SOL).replace("solana.org/system.token.transfer", "publisher.example/transfer");
     let documents = Documents::from_compiled(catalog.compile_intent(&text).unwrap(), &setup.fee_payer.pubkey());
     let plan = prepare_intents(&setup.svm, &[&documents]).unwrap();
 

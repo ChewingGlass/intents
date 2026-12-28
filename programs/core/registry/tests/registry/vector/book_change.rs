@@ -13,17 +13,16 @@ use intents_registry_client::{self as registry_client, LabelEntry};
 
 use super::*;
 
-const LABELS_ADD_INTERFACE: &str =
-    include_str!("../../../../../../definitions/chewing.glass/interfaces/labels/add.json");
+const LABELS_ADD_INTERFACE: &str = include_str!("../../../../../../definitions/solana.org/interfaces/labels/add.json");
 const LABELS_ADD: &str =
-    include_str!("../../../../../../definitions/chewing.glass/implementations/intents/labels/add.json");
+    include_str!("../../../../../../definitions/solana.org/implementations/intents/labels/add.json");
 
 fn label_bob(setup: &Setup) -> Result<Plan, Failure> {
     let wallet = setup.wallet.system_address();
     let bob = Address::new_unique();
     let request = format!(
-        r#"{{"spec":"intents@1","kind":"intent","interface":"chewing.glass/labels.add@^1",
-            "implementation":"chewing.glass/intents.labels.add@^1",
+        r#"{{"spec":"intents@1","kind":"intent","interface":"solana.org/labels.add@^1",
+            "implementation":"solana.org/intents.labels.add@^1",
             "inputs":{{"owner":"{wallet}","addresses":["{bob}"],"labels":["Bob"],"kinds":["wallet"]}}}}"#
     );
     let documents = setup.published.compile(&request, &setup.payer.pubkey())?;
@@ -76,8 +75,8 @@ fn a_flow_that_labels_the_wallet_prints_its_address_in_each_step() {
     let wallet = setup.wallet.system_address();
     let [label_wallet, label_bob] = [(wallet, "Savings"), (Address::new_unique(), "Bob")].map(|(address, label)| {
         let request = format!(
-            r#"{{"spec":"intents@1","kind":"intent","interface":"chewing.glass/labels.add@^1",
-                "implementation":"chewing.glass/intents.labels.add@^1",
+            r#"{{"spec":"intents@1","kind":"intent","interface":"solana.org/labels.add@^1",
+                "implementation":"solana.org/intents.labels.add@^1",
                 "inputs":{{"owner":"{wallet}","addresses":["{address}"],"labels":["{label}"],"kinds":["wallet"]}}}}"#
         );
 

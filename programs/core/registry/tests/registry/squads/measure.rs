@@ -85,8 +85,8 @@ fn measure_add_member_propose_and_execute() {
         let interface_text = read(&format!("interfaces/{interface}")).unwrap();
         let implementation_text = read(&format!("implementations/{implementation}")).unwrap();
         let intent = format!(
-            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/{interface}@^1",
-                 "implementation": "chewing.glass/{implementation}@^1",
+            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/{interface}@^1",
+                 "implementation": "solana.org/{implementation}@^1",
                  "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{NEXT_INDEX}"{inputs} }} }}"#,
             setup.voter, setup.multisig,
         );

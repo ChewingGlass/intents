@@ -1,4 +1,4 @@
-// Writes the devnet definitions tree from the organization `chewing.glass` in `definitions`:
+// Writes the devnet definitions tree from the organizations of `ORGANIZATIONS` in `definitions`:
 //
 //     node devnet/definitions.mjs [--out target/devnet/definitions] [--doppler]
 //
@@ -7,7 +7,8 @@
 // The UX baseline keeps the entries of the documents that the tree keeps. `DEVNET_PROGRAMS` names
 // each program that devnet holds at another address, and the tree names the devnet address.
 // An organization's `organization.json` takes the keys of `devnet/organizations/<name>.json`, such
-// as a pinned authority.
+// as a pinned authority. An organization without either file gets the key that runs `apply`.
+// A labels list takes the entries of `devnet/labels/<organization>/<list>.json` first.
 //
 // The chain decides what devnet can run, so the tree needs no list. An implementation stays when
 // its recipe runs on devnet, every address it names is a program or program-owned account there,
@@ -41,7 +42,9 @@ const { values: args } = parseArgs({
 
 const rpc = await resolveRpc("devnet");
 
-const ORGANIZATIONS = ["chewing.glass"];
+/// The organizations that devnet publishes. Another folder of `definitions`, such as `ore.com`, stays
+/// out until it is named here.
+const ORGANIZATIONS = ["solana.org", "chewing.glass"];
 const DEFINITIONS = "definitions";
 const DEVNET_ORGANIZATIONS = "devnet/organizations";
 const OFFCHAIN_RECIPES = new Set(["remote", "shielded"]);
@@ -71,7 +74,7 @@ const documents = ORGANIZATIONS.flatMap((organization) => {
   const source = join(DEFINITIONS, organization);
   return files(source).map((path) => {
     const text = onDevnetAddresses(readFileSync(path, "utf8"));
-    return { path, text, json: JSON.parse(text), kind: relative(source, path).split("/")[0] };
+    return { path, text, json: JSON.parse(text), organization, kind: relative(source, path).split("/")[0] };
   });
 });
 
@@ -171,12 +174,12 @@ const withKeptApprovals = (json) =>
 /// list first. A devnet entry replaces a source entry of the same address or label, such as devnet's
 /// USDC mint in place of mainnet's.
 const DEVNET_LABELS = "devnet/labels";
-const overlayOf = (path) => {
-  const overlay = join(DEVNET_LABELS, relative(join(DEFINITIONS, "chewing.glass", "labels"), path));
+const overlayOf = (organization, path) => {
+  const overlay = join(DEVNET_LABELS, organization, relative(join(DEFINITIONS, organization, "labels"), path));
   return statSync(overlay, { throwIfNoEntry: false }) ? JSON.parse(readFileSync(overlay, "utf8")).labels : [];
 };
-const withDevnetLabels = (path, json) => {
-  const overlay = overlayOf(path);
+const withDevnetLabels = (organization, path, json) => {
+  const overlay = overlayOf(organization, path);
   const replaced = (entry) => overlay.some(({ address, label }) => address === entry.address || label === entry.label);
   const kept = json.labels.filter((entry) => onDevnet.has(entry.address) && !replaced(entry));
 
@@ -219,7 +222,7 @@ const written = [
   })),
   ...documents
     .filter(({ kind }) => kind === "labels")
-    .map((document) => ({ ...document, json: withDevnetLabels(document.path, document.json) })),
+    .map((document) => ({ ...document, json: withDevnetLabels(document.organization, document.path, document.json) })),
 ];
 
 const MANIFEST = ".intents-devnet-generated.json";

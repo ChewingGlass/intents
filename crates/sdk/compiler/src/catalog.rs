@@ -132,7 +132,7 @@ impl Catalog {
     }
 
     /// Compiles every read interface in the folder `root` and below, such as
-    /// `definitions/chewing.glass/interfaces`, for a tool or a test that compiles an interface whose
+    /// `definitions/solana.org/interfaces`, for a tool or a test that compiles an interface whose
     /// reads name them. A file that does not read or does not compile is skipped.
     pub fn compile_read_interfaces(mut self, root: &std::path::Path) -> Self {
         for text in definition_texts(root).iter().filter(|text| text.contains(r#""read": true"#)) {
@@ -143,7 +143,7 @@ impl Catalog {
     }
 
     /// Compiles every implementation in the folder `root` and below that implements a read interface
-    /// of the catalog, such as `definitions/chewing.glass/implementations`, for a tool or a test that
+    /// of the catalog, such as `definitions/solana.org/implementations`, for a tool or a test that
     /// compiles an implementation whose reads bind them. Compile the read interfaces first. A file
     /// that does not compile is skipped.
     pub fn compile_read_implementations(mut self, root: &std::path::Path) -> Self {
@@ -163,6 +163,23 @@ impl Catalog {
         }
 
         self
+    }
+
+    /// Compiles the read interfaces of every organization folder under `root`, such as
+    /// `definitions`. Register the publisher of each organization first.
+    pub fn compile_every_read_interface(self, root: &std::path::Path) -> Self {
+        organization_folders(root)
+            .iter()
+            .fold(self, |catalog, folder| catalog.compile_read_interfaces(&folder.join("interfaces")))
+    }
+
+    /// Compiles the read interfaces of every organization folder under `root`, then the
+    /// implementations that serve them. A read can name an interface of another organization, so
+    /// every interface comes first.
+    pub fn compile_read_definitions(self, root: &std::path::Path) -> Self {
+        organization_folders(root).iter().fold(self.compile_every_read_interface(root), |catalog, folder| {
+            catalog.compile_read_implementations(&folder.join("implementations"))
+        })
     }
 
     pub fn compile_circuit(&mut self, text: &str) -> Result<&CompiledCircuit, Report> {
@@ -332,6 +349,20 @@ pub(crate) fn definition_texts(root: &std::path::Path) -> Vec<String> {
     texts
 }
 
+/// The folder of each organization under `root`, in name order.
+pub fn organization_folders(root: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut folders: Vec<std::path::PathBuf> = std::fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect();
+    folders.sort();
+
+    folders
+}
+
 /// The `id` that a document states, read without compiling it.
 fn stated_id(text: &str) -> Option<String> {
     let value: Value = serde_json::from_str(text).ok()?;
@@ -352,7 +383,7 @@ mod tests {
     /// `1.10.0.json` sorts before `1.9.0.json`.
     #[test]
     fn a_range_resolves_to_its_highest_version_in_any_order() {
-        let range = IdRange::parse("chewing.glass/token.transfer@^1").unwrap();
+        let range = IdRange::parse("solana.org/token.transfer@^1").unwrap();
 
         for order in [["1.9.0", "1.10.0"], ["1.10.0", "1.9.0"]] {
             let mut catalog = publishers();

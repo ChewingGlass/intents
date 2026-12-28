@@ -34,7 +34,7 @@ const stakeActions = (status: StakeStatus) =>
     context
   )
     .map((offered) => offered.action.id)
-    .filter((id) => id.startsWith("chewing.glass/stake."));
+    .filter((id) => id.startsWith("solana.org/stake."));
 
 describe("stake accounts", () => {
   it("unstakes only a delegated stake and withdraws only an inactive one", () => {
@@ -44,9 +44,9 @@ describe("stake accounts", () => {
   });
 
   it("offers a row only the action that its status allows", () => {
-    expect(stakeActions("active")).toEqual(["chewing.glass/stake.deactivate"]);
+    expect(stakeActions("active")).toEqual(["solana.org/stake.deactivate"]);
     expect(stakeActions("deactivating")).toEqual([]);
-    expect(stakeActions("inactive")).toEqual(["chewing.glass/stake.withdraw"]);
+    expect(stakeActions("inactive")).toEqual(["solana.org/stake.withdraw"]);
   });
 
   it("finds the withdrawal by the words that people use for it", () => {

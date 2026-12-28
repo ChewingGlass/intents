@@ -29,7 +29,7 @@ beforeAll(async () => {
 });
 
 const follow = (follows: string | null) => ({
-  intents: [{ interface: "chewing.glass/scope.follow@^1", inputs: { follows } }],
+  intents: [{ interface: "solana.org/scope.follow@^1", inputs: { follows } }],
 });
 
 const setup = (plan: object, accounts: Record<string, PageAccount>) =>
@@ -53,9 +53,9 @@ function scopeAccount(guardPrograms: string[], owner = REGISTRY): PageAccount {
 
 describe("followSetup", () => {
   it("is empty for a plan that follows no scope", async () => {
-    expect(
-      await setup({ intents: [{ interface: "chewing.glass/token.transfer@^1" }] }, {})
-    ).toEqual([]);
+    expect(await setup({ intents: [{ interface: "solana.org/token.transfer@^1" }] }, {})).toEqual(
+      []
+    );
     expect(await setup(follow(null), {})).toEqual([]);
   });
 

@@ -1,0 +1,135 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/squads.v4.batch",
+  "version": "2.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "annotations": {
+    "nextNumber": "The number that the next added transaction takes.",
+    "nextExecution": "The number of the transaction that Squads executes next, or 0 when none is left.",
+    "nextReview": "The number of the first transaction that the member did not review. The next part of an approval starts with it."
+  },
+  "implements": "solana.org/multisig.batch@^2",
+  "restrictions": "notStated",
+  "applies": [
+    {
+      "account": "{inputs.multisig}",
+      "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "discriminator": "e07479ba44a14fec",
+      "message": "the multisig is not a Squads v4 multisig"
+    },
+    {
+      "account": "{accounts.batch}",
+      "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "discriminator": "9cc2462c1658892c",
+      "message": "the transaction is not a Squads v4 batch"
+    }
+  ],
+  "message": "batch {inputs.transactionIndex} of {inputs.multisig} for {inputs.member}",
+  "recipe": {
+    "kind": "program",
+    "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+    "accounts": [
+      {
+        "name": "multisig",
+        "address": "{inputs.multisig}"
+      },
+      {
+        "name": "member",
+        "address": "{inputs.member}"
+      },
+      {
+        "name": "batch",
+        "address": {
+          "pda": {
+            "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+            "seeds": [
+              {
+                "value": "multisig",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.multisig}",
+                "encoding": "address"
+              },
+              {
+                "value": "transaction",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.transactionIndex}",
+                "encoding": "u64le"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "proposal",
+        "address": {
+          "pda": {
+            "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+            "seeds": [
+              {
+                "value": "multisig",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.multisig}",
+                "encoding": "address"
+              },
+              {
+                "value": "transaction",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.transactionIndex}",
+                "encoding": "u64le"
+              },
+              {
+                "value": "proposal",
+                "encoding": "utf8"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "review",
+        "address": {
+          "pda": {
+            "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+            "seeds": [
+              {
+                "value": "review",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{accounts.proposal}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.member}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "data": [
+      {
+        "value": "8288d90b72fb7ec6",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.transactionIndex}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  }
+}

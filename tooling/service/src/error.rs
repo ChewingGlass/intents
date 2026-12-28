@@ -544,14 +544,14 @@ mod tests {
         };
         let id = |text| Id::parse(text).unwrap();
         let claim = refused().naming_scope_of(&[id("ore.com/miner.claim")]);
-        let both = refused().naming_scope_of(&[id("ore.com/miner.claim"), id("chewing.glass/token.transfer")]);
+        let both = refused().naming_scope_of(&[id("ore.com/miner.claim"), id("solana.org/token.transfer")]);
 
         assert_eq!(claim.code, ErrorCode::OutOfScope);
         assert_eq!(claim.message, "This bunker's scope does not allow this action of ore.com: miner.claim.");
         assert_eq!(claim.details, json!({ "logs": registry_failure(6056), "interfaces": ["ore.com/miner.claim"] }));
         assert_eq!(
             both.message,
-            "This bunker's scope does not allow one of these actions: ore.com/miner.claim, chewing.glass/token.transfer."
+            "This bunker's scope does not allow one of these actions: ore.com/miner.claim, solana.org/token.transfer."
         );
     }
 

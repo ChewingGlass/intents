@@ -1,8 +1,8 @@
 {
-  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"x\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"x\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/intents.registry.setDefinitionPaused",
+        "id": "solana.org/intents.registry.setDefinitionPaused",
         "version": "1.0.0",
         "recipe": "program",
         "approved": true,
@@ -18,10 +18,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"approval\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"approval\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/intents.registry.setDefinitionPaused",
+        "id": "solana.org/intents.registry.setDefinitionPaused",
         "version": "1.0.0",
         "recipe": "program",
         "approved": true,
@@ -37,10 +37,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"approveNewVersions\":true,\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"interface\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setApprovalPolicy\",\"version\":\"1.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"approveNewVersions\":true,\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"interface\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/registry.setApprovalPolicy\",\"version\":\"1.2.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/intents.registry.setApprovalPolicy",
+        "id": "solana.org/intents.registry.setApprovalPolicy",
         "version": "1.1.1",
         "recipe": "program",
         "approved": true,
@@ -56,10 +56,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"approveNewVersions\":true,\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"interface\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setApprovalPolicy\",\"version\":\"1.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"approveNewVersions\":true,\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"interface\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/registry.setApprovalPolicy\",\"version\":\"1.2.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/intents.registry.setApprovalPolicy",
+        "id": "solana.org/intents.registry.setApprovalPolicy",
         "version": "1.1.1",
         "recipe": "program",
         "approved": true,

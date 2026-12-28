@@ -72,8 +72,8 @@ The examples are one chain for a PYUSD transfer. "…" shortens addresses and by
 {
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/token.transfer@^1",
-  "implementation": "chewing.glass/token2022.transfer@^1",
+  "interface": "solana.org/token.transfer@^1",
+  "implementation": "solana.org/token2022.transfer@^1",
   "inputs": { "from": "7xKX…", "to": "9aBc…", "mint": "2b1kV6…", "amount": "100000000", "memo": null }
 }
 ```
@@ -111,13 +111,13 @@ swap whose SOL the next intent sends:
 ```json
 "intents": [
   {
-    "interface": "chewing.glass/token.swap@^2",
+    "interface": "solana.org/token.swap@^2",
     "implementation": "chewing.glass/orca.whirlpools.swap.toSol@^2",
     "inputs": { "owner": "7xKX…", "sell": "EPjF…", "buy": "1111…", "amount": "100000000", "minOut": "500000000", "pool": "Czfq…" }
   },
   {
-    "interface": "chewing.glass/token.transfer@^1",
-    "implementation": "chewing.glass/system.token.transfer@^1",
+    "interface": "solana.org/token.transfer@^1",
+    "implementation": "solana.org/system.token.transfer@^1",
     "inputs": {
       "from": "7xKX…",
       "to": "9aBc…",
@@ -177,7 +177,7 @@ swap whose SOL the next intent sends:
 {
   "spec": "intents@1",
   "kind": "interface",
-  "id": "chewing.glass/token.transfer",
+  "id": "solana.org/token.transfer",
   "version": "1.0.0",
   "inputs": [
     { "name": "from", "type": "address", "signer": true },
@@ -203,7 +203,7 @@ postcondition on an output, such as a vault's share mint, trusts the recipe (4.3
 
 An `amount` display places the decimal point with the decimals of the mint that it names. A mint
 that the intent creates has no decimals onchain yet, so the display can name a `u8` input that
-holds them: `{ "amount": { "decimals": "{inputs.decimals}" } }` (`chewing.glass/token.create`,
+holds them: `{ "amount": { "decimals": "{inputs.decimals}" } }` (`solana.org/token.create`,
 `chewing.glass/token.launch`). A measured output's display names a mint.
 
 An interface's `display` reads as an active command: a verb, then its inputs, joined by short
@@ -286,10 +286,10 @@ The compiler and the CLI's lint enforce four rules on the signed text. Lint fail
 {
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/token2022.transfer",
+  "id": "solana.org/token2022.transfer",
   "version": "1.0.0",
   "cluster": "mainnet",
-  "implements": "chewing.glass/token.transfer@^1",
+  "implements": "solana.org/token.transfer@^1",
   "applies": [{ "account": "{inputs.mint}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
                 "withoutExtension": "transferFeeConfig" }],
   "message": "transfer {inputs.amount} {inputs.mint} from {inputs.from} to {inputs.to}[; memo {inputs.memo}]",
@@ -466,7 +466,7 @@ content a plan.
   "land": "inOrder",
   "steps": [{
     "signs": "transaction",
-    "message": "chewing.glass/token2022.transfer@1.0.0\n\ntransfer 100 2b1kV6… from 7xKX… to 9aBc…\n\nRent: up to 0.00203928 SOL from KoRa…\n\nFee: 0.000015 SOL from KoRa…\nNetwork: Mainnet",
+    "message": "solana.org/token2022.transfer@1.0.0\n\ntransfer 100 2b1kV6… from 7xKX… to 9aBc…\n\nRent: up to 0.00203928 SOL from KoRa…\n\nFee: 0.000015 SOL from KoRa…\nNetwork: Mainnet",
     "intents": [{ "display": "Send 100 PYUSD to 9aBc…", "versions": { "interface": "…", "implementation": "…" }, "digests": { "…": "…" }, "builder": { "program": "2gMF…" }, "verify": 0, "span": { "start": 0, "end": 1 } }],
     "signers": [{ "address": "KoRa…", "role": "payer:fee" }, { "address": "7xKX…", "role": "input:from" }],
     "priorityFeeLamports": "5000",
@@ -1038,7 +1038,7 @@ full. An implementation's name prints beside its address, so it never reads as a
 relabel after a signature cannot move the signature to another address: the registry renders the text
 with the book as it is when the text runs, and a transaction signature commits to its instructions.
 
-`chewing.glass/labels.add` writes a book. Its inputs are the owner and three arrays of one length: the
+`solana.org/labels.add` writes a book. Its inputs are the owner and three arrays of one length: the
 addresses, the labels, and the kinds. Its message prints each address that the book does not hold in
 full: `label EPjF…Dt1v (in full), … as "USDC", …`. Copying a list into a book is a snapshot, so the
 list's later edits never reach the book.
@@ -1213,7 +1213,7 @@ accounts, and the planner caps the transaction at 64 distinct accounts.
 | `Valid: until [<date>] <time> UTC` | Registry, from expiry. The date shows only when the window crosses a day. |
 
 ```text
-chewing.glass/system.token.transfer@1.0.3
+solana.org/system.token.transfer@1.0.3
 
 transfer 1 SOL from 4UaXVWLJcevmCuRWJNL7w9LEKmPZPWpmQvVi3MXTQTWb to A83uKesNqG6aqDmWtL33HBByxSQAvaghS5yasK3sryYS
 
@@ -1229,9 +1229,9 @@ step starts with three spaces, from step 10 on too. So only a step heading start
 the text of a step cannot print a heading. The `Rent:` line of a step is one of its lines:
 
 ```text
-1. chewing.glass/orca.whirlpools.swap.toSol@2.1.0
+1. chewing.glass/orca.whirlpools.swap.toSol@2.2.0
    swap 100 of <USDC mint> from <owner> for at least 0.52 SOL in Orca pool <pool>
-2. chewing.glass/splStakePool.liquid@2.1.0
+2. solana.org/splStakePool.liquid@2.1.0
    deposit {step 1 received} SOL from <owner> into stake pool <pool> for at least 0.4 ...
    Rent: up to 0.002 SOL from <owner>
 ```
@@ -1335,7 +1335,7 @@ window does not prove when the owner signed.
    with one payer. `Initialize` is permissionless, so the create needs no owner signature. An
    optional `fundLamports` funds the system wallet in the same transaction. A creator can name an
    existing shared scope, which the service checks is a registry scope.
-2. The owner signs one flow text: `chewing.glass/bunker.open`, which writes the wallet's name
+2. The owner signs one flow text: `solana.org/bunker.open`, which writes the wallet's name
    (`Bunker <index>` or a typed name) to its own label book, then `scope.widen` and `scope.narrow`
    when the owner chose custom entries. `openBunkerPlan` builds the plan.
 
@@ -1514,7 +1514,7 @@ metadata `SetData`, so one stated intent covers both:
 
 ```
 propose tx 2 of <multisig> as <bunker system wallet>
-  chewing.glass/bpf.program.release@2.1.0
+  solana.org/bpf.program.release@2.1.0
   upgrade program <program> to executable with SHA-256 <hash> from buffer <buffer>; its upgrade authority's verify record names <repository> at commit <commit>; set its IDL to json/utf8/uncompressed bytes with SHA-256 <hash> from buffer <idl buffer>
 ```
 
@@ -1543,10 +1543,10 @@ The service takes the stored `execute` from the read that the interface names fo
 A member, or a bunker's owner, reads what the vote is for:
 
 ```
-chewing.glass/squads.v4.approve@1.3.1
+solana.org/squads.v4.approve@1.3.1
 
 approve tx 1 of <multisig> as "Vault 0"
-  chewing.glass/system.token.transfer@1.0.2
+  solana.org/system.token.transfer@1.0.2
   transfer 1 SOL from <vault 0> ("multisig vault 0") to <recipient>
   Checked: guarantees, instructions
 
@@ -1646,7 +1646,7 @@ outputs as for an approval. So the text states the stored intent, and a member r
 
 ```
 execute tx 2 of <multisig> as <member>
-  chewing.glass/system.token.transfer@1.0.2
+  solana.org/system.token.transfer@1.0.2
   transfer 1 SOL from <vault 0> ("multisig vault 0") to <recipient>
   Checked: guarantees, instructions
 ```
@@ -1945,20 +1945,20 @@ Every change to a bunker is an intent that the owner signs and that the current 
 
 | Intent | Implementation | Signs as | Does |
 | :-- | :-- | :-- | :-- |
-| `bunker.open` | `chewing.glass/intents.bunker.open` | System wallet | Writes the wallet's name to its own label book |
-| `scope.create` | `chewing.glass/intents.scope.create` | The creator | Creates a shared scope with an authority, a lock and entries |
-| `scope.widen` | `chewing.glass/intents.scope.widen` | The authority | Adds entries |
-| `scope.narrow` | `chewing.glass/intents.scope.narrow` | The authority | Removes entries, or sets stricter limits on an entry |
-| `scope.setMaxMessageAge` | `chewing.glass/intents.scope.setMaxMessageAge` | The authority | The maximum message age |
-| `scope.addGuard` | `chewing.glass/intents.scope.addGuard` | The authority | Adds a guard |
-| `scope.removeGuard` | `chewing.glass/intents.scope.removeGuard` | The authority | Removes the guard of a program |
-| `scope.follow` | `chewing.glass/intents.scope.follow` | The authority | The scope that replaces every setting of this one |
-| `scope.setLock` | `chewing.glass/intents.scope.setLock` | The authority | Moves the lock to a stricter value |
-| `scope.setAuthority` | `chewing.glass/intents.scope.setAuthority` | The authority | The authority |
-| `scope.setLoosenDelay` | `chewing.glass/intents.scope.setLoosenDelay` | The authority | The loosening delay |
-| `scope.setMinimumVersionAge` | `chewing.glass/intents.scope.setMinimumVersionAge` | The authority | The minimum version age in seconds and the minimum builder age in slots (4.7.7) |
-| `scope.cancelChange` | `chewing.glass/intents.scope.cancelChange` | The authority | Clears the pending loosening or new authority |
-| `guard.schedule` | `chewing.glass/intents.guard.schedule` | System wallet | Starts the delay of an intent digest (4.7.5) |
+| `bunker.open` | `solana.org/intents.bunker.open` | System wallet | Writes the wallet's name to its own label book |
+| `scope.create` | `solana.org/intents.scope.create` | The creator | Creates a shared scope with an authority, a lock and entries |
+| `scope.widen` | `solana.org/intents.scope.widen` | The authority | Adds entries |
+| `scope.narrow` | `solana.org/intents.scope.narrow` | The authority | Removes entries, or sets stricter limits on an entry |
+| `scope.setMaxMessageAge` | `solana.org/intents.scope.setMaxMessageAge` | The authority | The maximum message age |
+| `scope.addGuard` | `solana.org/intents.scope.addGuard` | The authority | Adds a guard |
+| `scope.removeGuard` | `solana.org/intents.scope.removeGuard` | The authority | Removes the guard of a program |
+| `scope.follow` | `solana.org/intents.scope.follow` | The authority | The scope that replaces every setting of this one |
+| `scope.setLock` | `solana.org/intents.scope.setLock` | The authority | Moves the lock to a stricter value |
+| `scope.setAuthority` | `solana.org/intents.scope.setAuthority` | The authority | The authority |
+| `scope.setLoosenDelay` | `solana.org/intents.scope.setLoosenDelay` | The authority | The loosening delay |
+| `scope.setMinimumVersionAge` | `solana.org/intents.scope.setMinimumVersionAge` | The authority | The minimum version age in seconds and the minimum builder age in slots (4.7.7) |
+| `scope.cancelChange` | `solana.org/intents.scope.cancelChange` | The authority | Clears the pending loosening or new authority |
+| `guard.schedule` | `solana.org/intents.guard.schedule` | System wallet | Starts the delay of an intent digest (4.7.5) |
 | `vector.migrate` | `vector.account.migrate`, `vector.account.migrateOwn` | Vector account | A new key, scope, index or verifier. `migrateOwn` applies when `scope` is absent. |
 | `vector.close`, `vector.closeNonce` | `vector.account.close`, `vector.account.closeNonce` | Vector account | Closes the account or a nonce account |
 | `system.token.transfer` | `vector.account.withdraw` | Vector account | Moves SOL that the Vector program owns |
@@ -2648,7 +2648,7 @@ deprecation, set an authority, set the approval policy, and publish. A multisig 
 authority proposes the change as a stated intent (4.7). The registry's own `build_admin_v1`
 instruction builds each change. Each implementation states its change as the variant tag after the
 discriminator. The changes take each document as its id, such as
-`chewing.glass/bpf.program.upgrade@1.1.0`, and derive the accounts from the SHA-256 of that text, so the id in
+`solana.org/bpf.program.upgrade@1.1.0`, and derive the accounts from the SHA-256 of that text, so the id in
 the message is the document that the change touches. The outputs name what changes: the approved
 versions after the change, or the head or the authority that it replaces.
 
@@ -3290,7 +3290,7 @@ it whole, and the caller never edits it. Its fields are public.
   "v": 3,
   "request": { "spec": "intents@1", "kind": "plan", "payers": { "…": "…" }, "intents": [{ "…": "…" }] },
   "pins": {
-    "request": [{ "interface": "chewing.glass/token.transfer@1.1.0",
+    "request": [{ "interface": "solana.org/token.transfer@1.1.0",
                   "implementation": "chewing.glass/privacyRings.token.transfer@1.1.2" }]
   },
   "steps": {
@@ -3337,7 +3337,7 @@ addresses that a builder derives, such as a multisig's last 20 proposals or an o
 Any other list comes from an endpoint, because a recipe never calls `getProgramAccounts`.
 
 ```json
-{ "spec": "intents@1", "kind": "interface", "id": "chewing.glass/token.balance", "version": "1.0.0", "read": true,
+{ "spec": "intents@1", "kind": "interface", "id": "solana.org/token.balance", "version": "1.0.0", "read": true,
   "inputs": [{ "name": "owner", "type": "address" }, { "name": "mint", "type": "mint" }],
   "outputs": [{ "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } }],
   "display": "Balance of {inputs.mint} held by {inputs.owner}", "postConditions": [] }
@@ -3463,7 +3463,7 @@ needs no code for each action. Nobody signs these declarations, and no check rea
 postconditions bound every value, whatever its source.
 
 ```json
-"reads": [{ "name": "quote", "interface": "chewing.glass/token.swap.quote@^1",
+"reads": [{ "name": "quote", "interface": "solana.org/token.swap.quote@^1",
             "inputs": { "amount": "{inputs.amount}", "sell": "{inputs.sell}", "buy": "{inputs.buy}" } }],
 "inputs": [
   { "name": "minOut", "type": "u64", "from": "{reads.quote.outputs.minOut}" },
@@ -3500,8 +3500,8 @@ postconditions bound every value, whatever its source.
    `applies`, and a client refuses more than one.
 
 ```json
-"implements": "chewing.glass/token.create@^3.1",
-"reads": { "quote": "chewing.glass/token2022.create.quote@^1" }
+"implements": "solana.org/token.create@^3.1",
+"reads": { "quote": "solana.org/token2022.create.quote@^1" }
 ```
 
 The compiler checks that the bound implementation implements the read's interface in the same
@@ -3936,7 +3936,7 @@ The prototype is not a production system, so it is not in the systems inventory 
 
 The label intent tells the owner that the name is public onchain. Removal changes the current
 label book. Prior transactions can retain the original value. When publishing the warning, approve
-`chewing.glass/intents.labels.add@1.1.3` and explicitly unapprove `1.1.2` on each deployed registry.
+`solana.org/intents.labels.add@1.1.3` and explicitly unapprove `1.1.2` on each deployed registry.
 
 ## 7. Monitoring
 

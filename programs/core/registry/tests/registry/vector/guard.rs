@@ -32,12 +32,12 @@ impl Guarded {
         Self::around(Setup::for_definition(interface, implementation)?)
     }
 
-    /// Adds the guard program, a scope that admits `chewing.glass`, and the guarded wallet to `setup`.
+    /// Adds the guard program, a scope that admits `solana.org`, and the guarded wallet to `setup`.
     pub(crate) fn around(mut setup: Setup) -> Result<Self, Failure> {
         let binary = include_bytes!("../../../../../target/deploy/scope_guard.so");
         setup.svm.add_program(scope_guard::ID, binary).map_err(|error| failure(format!("{error:?}")))?;
         let scope = Scopes::new();
-        scope.create(&mut setup, vec![entry("org:chewing.glass", vec![])], 300)?;
+        scope.create(&mut setup, vec![entry("org:solana.org", vec![])], 300)?;
         install(&mut setup, guarded_owner(), scope.key)?;
         let config = ConfigV1 { version: VERSION, scope: spec_address(&scope.key), ..ConfigV1::zeroed() };
 
@@ -295,9 +295,9 @@ fn schedule(guarded: &mut Guarded, digest: Address) -> Result<TransactionMetadat
     let setup = &mut guarded.setup;
     let organization = &setup.published.organization;
     let mut compiled = catalog(organization);
-    let interface = include_str!("../../../../../../definitions/chewing.glass/interfaces/guard/schedule.json");
+    let interface = include_str!("../../../../../../definitions/solana.org/interfaces/guard/schedule.json");
     let implementation =
-        include_str!("../../../../../../definitions/chewing.glass/implementations/intents/guard/schedule.json");
+        include_str!("../../../../../../definitions/solana.org/implementations/intents/guard/schedule.json");
     let interface_doc = compiled.compile_interface(interface).map_err(compile_error)?.bytes.clone();
     let implementation_doc = compiled.compile_implementation(implementation).map_err(compile_error)?.bytes.clone();
     let interface_index = organization.index(DocumentKind::Interface, "guard.schedule");

@@ -99,7 +99,7 @@ mod tests {
 
     macro_rules! definition {
         ($path:literal) => {
-            include_str!(concat!("../../../../definitions/chewing.glass/", $path))
+            include_str!(concat!("../../../../definitions/solana.org/", $path))
         };
     }
 
@@ -132,8 +132,8 @@ mod tests {
             r#"{{
                 "spec": "intents@1",
                 "kind": "intent",
-                "interface": "chewing.glass/token.close@^1",
-                "implementation": "chewing.glass/splToken.close@^1",
+                "interface": "solana.org/token.close@^1",
+                "implementation": "solana.org/splToken.close@^1",
                 "inputs": {{ "owner": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU", "mint": "{mint}" }}
             }}"#
         );

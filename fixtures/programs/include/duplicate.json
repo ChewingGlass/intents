@@ -10,9 +10,9 @@
   "instructions": {
     "include": "instructions/",
     "set_config": {
-      "id": "chewing.glass/intents.registry.setAdmin",
+      "id": "solana.org/intents.registry.setAdmin",
       "version": "1.0.1",
-      "implements": "chewing.glass/registry.setAdmin@^1",
+      "implements": "solana.org/registry.setAdmin@^1",
       "message": "move the registry admin from {inputs.admin} to {inputs.newAdmin}",
       "postConditions": [
         {

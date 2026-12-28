@@ -144,6 +144,6 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(UpgradeOutputs::FIELDS, "chewing.glass/program.upgrade");
+        assert_outputs(UpgradeOutputs::FIELDS, "solana.org/program.upgrade");
     }
 }

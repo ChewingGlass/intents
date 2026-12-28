@@ -1,8 +1,8 @@
 {
-  "matches {\"body\":{\"inputs\":{\"amount\":\"2156971817\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.liquid\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":\"2156971817\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/stake.liquid\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/splStakePool.liquid",
+        "id": "solana.org/splStakePool.liquid",
         "version": "2.0.0",
         "recipe": "program",
         "approved": true,
@@ -33,10 +33,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.00001\"},\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.liquid\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.00001\"},\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/stake.liquid\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/splStakePool.liquid",
+        "id": "solana.org/splStakePool.liquid",
         "version": "2.0.0",
         "recipe": "program",
         "approved": true,
@@ -67,7 +67,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.00001\"},\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.liquid\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.00001\"},\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/stake.liquid\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/marinade.liquid",
@@ -86,7 +86,7 @@
         }
       },
       {
-        "id": "chewing.glass/splStakePool.liquid",
+        "id": "solana.org/splStakePool.liquid",
         "version": "2.0.0",
         "recipe": "program",
         "approved": true,
@@ -98,16 +98,16 @@
       }
     ]
   },
-  "document {\"id\":\"chewing.glass/splStakePool.liquid\",\"version\":\"2.0.0\"}": {
+  "document {\"id\":\"solana.org/splStakePool.liquid\",\"version\":\"2.0.0\"}": {
     "answer": {
       "spec": "intents@1",
       "kind": "implementation",
-      "id": "chewing.glass/splStakePool.liquid",
+      "id": "solana.org/splStakePool.liquid",
       "version": "2.0.0",
       "cluster": "devnet",
-      "implements": "chewing.glass/stake.liquid@^2",
+      "implements": "solana.org/stake.liquid@^2",
       "reads": {
-        "quote": "chewing.glass/splStakePool.liquid.quote@^2"
+        "quote": "solana.org/splStakePool.liquid.quote@^2"
       },
       "applies": [
         {
@@ -186,10 +186,10 @@
   "decimals \"11111111111111111111111111111111\"": {
     "answer": 9
   },
-  "read {\"implementation\":\"chewing.glass/splStakePool.liquid.quote@^2\",\"inputs\":{\"amount\":\"10000\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\",\"slippageBps\":100},\"interface\":\"chewing.glass/stake.liquid.quote@^2\"}": {
+  "read {\"implementation\":\"solana.org/splStakePool.liquid.quote@^2\",\"inputs\":{\"amount\":\"10000\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\",\"slippageBps\":100},\"interface\":\"solana.org/stake.liquid.quote@^2\"}": {
     "answer": {
-      "interface": "chewing.glass/stake.liquid.quote@2.0.0",
-      "implementation": "chewing.glass/splStakePool.liquid.quote@2.0.0",
+      "interface": "solana.org/stake.liquid.quote@2.0.0",
+      "implementation": "solana.org/splStakePool.liquid.quote@2.0.0",
       "recipe": "read",
       "outputs": {
         "minOut": {
@@ -205,10 +205,10 @@
       "display": "Quote liquid stake of 0.00001 SOL in Jito…Awbb"
     }
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.00001\"},\"minOut\":{\"decimal\":\"0.000009652\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.liquid\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.00001\"},\"minOut\":{\"decimal\":\"0.000009652\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/stake.liquid\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/splStakePool.liquid",
+        "id": "solana.org/splStakePool.liquid",
         "version": "2.0.0",
         "recipe": "program",
         "approved": true,

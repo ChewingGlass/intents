@@ -1,0 +1,46 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/multisig.approveConfig",
+  "version": "1.2.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/squads.v4.approveConfig": ["1.0.6"]
+    }
+  },
+  "inputs": [
+    {
+      "name": "member",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "multisig",
+      "type": "address",
+      "labelKind": "multisig"
+    },
+    {
+      "name": "transactionIndex",
+      "type": "u64",
+      "labelKind": "proposal"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "change",
+      "type": "string"
+    }
+  ],
+  "display": "Approve change {inputs.transactionIndex} of {inputs.multisig}: {outputs.change}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.member}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"multisig": "Team", "transactionIndex": "2"}, "outputs": {"change": "add member 9WzD…AWWM"}, "sentence": "Approve change 2 of Team: add member 9WzD…AWWM"}
+  ]
+}

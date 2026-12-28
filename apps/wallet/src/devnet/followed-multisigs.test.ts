@@ -41,7 +41,7 @@ describe("followed multisigs", () => {
     const naming = rowActions(followedRow({ address: OPS, name: "Ops" }), context).find(
       (offered) => offered.names
     );
-    expect(naming?.action.id).toBe("chewing.glass/labels.add");
+    expect(naming?.action.id).toBe("solana.org/labels.add");
     expect(naming?.placement.text).toBe(`label ${OPS} as Ops kinds multisig`);
 
     const parsed = parse(wordsOf(naming?.placement.text ?? ""), context);

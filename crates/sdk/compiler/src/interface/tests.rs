@@ -1,6 +1,6 @@
 use super::*;
 use crate::diagnostic::Code;
-use crate::test_support::{edit, one_line, publishers, SOLANA_ORG, TOKEN_TRANSFER};
+use crate::test_support::{edit, one_line, publishers, TOKEN_TRANSFER};
 use intents_spec::Interface;
 #[test]
 fn compiles_token_transfer() {
@@ -135,7 +135,7 @@ fn a_source_names_what_exists_with_its_type() {
 fn a_read_names_a_read_interface() {
     let mut catalog = quote_catalog();
     catalog.compile_interface(TOKEN_TRANSFER).unwrap();
-    let text = edit(&sourced_transfer(), "chewing.glass/token.transfer.quote@^1", "chewing.glass/token.transfer@^1");
+    let text = edit(&sourced_transfer(), "chewing.glass/token.transfer.quote@^1", "solana.org/token.transfer@^1");
     let text = edit(&text, r#""inputs": { "mint": "{inputs.mint}", "amount": "{inputs.amount}" }"#, r#""inputs": {}"#);
     let report = catalog
         .compile_interface(&text.replace(r#""version": "1.1.0""#, r#""version": "1.2.0""#))
@@ -217,8 +217,8 @@ fn keywords_are_lowercase_words_other_than_the_verb() {
 }
 
 const STORED_INTENT_TREE: &str =
-    include_str!("../../../../../definitions/chewing.glass/interfaces/multisig/storedIntent.json");
-const APPROVE: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/multisig/approve.json");
+    include_str!("../../../../../definitions/solana.org/interfaces/multisig/storedIntent.json");
+const APPROVE: &str = include_str!("../../../../../definitions/solana.org/interfaces/multisig/approve.json");
 
 /// The stored `execute` of an `intent` output is a `bytes` output of a read.
 #[test]
@@ -278,7 +278,7 @@ fn an_output_can_be_optional() {
     assert!(publishers().compile_interface(&address).is_err());
 }
 
-const SWAP_TREE: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/token/swap.json");
+const SWAP_TREE: &str = include_str!("../../../../../definitions/solana.org/interfaces/token/swap.json");
 
 /// `token.swap` with no rank.
 fn swap() -> String {
@@ -301,8 +301,7 @@ fn a_ranked_input_round_trips() {
     let min_out = interface.inputs().unwrap().get(4).copied().unwrap();
     assert_eq!(min_out.rank(), Ok(Some(intents_spec::Rank::Higher)));
 
-    let decompiled =
-        crate::decompile_interface(&bytes, &crate::Organizations::from([(SOLANA_ORG, "chewing.glass".to_owned())]));
+    let decompiled = crate::decompile_interface(&bytes, &crate::test_support::organizations());
     let text = serde_json::to_string(&decompiled.unwrap()).unwrap();
     assert_eq!(compile_swap(&text).unwrap(), bytes);
 }
@@ -346,10 +345,7 @@ fn an_amount_display_names_a_mint_by_address() {
     assert!(matches!(mint, intents_spec::ValueRef::Address(_)));
     assert_eq!(interface.amount_unit(mint), Ok(intents_spec::AmountUnit::Mint(mint)));
 
-    let decompiled = crate::decompile_interface(
-        &compiled.bytes,
-        &crate::Organizations::from([(SOLANA_ORG, "chewing.glass".to_owned())]),
-    );
+    let decompiled = crate::decompile_interface(&compiled.bytes, &crate::test_support::organizations());
     let text = serde_json::to_string(&decompiled.unwrap()).unwrap();
     assert!(text.contains(r#""mint":"11111111111111111111111111111111""#), "{text}");
     assert_eq!(compile_interface(&text, &publishers()).unwrap().bytes, compiled.bytes);
@@ -369,7 +365,7 @@ fn a_postcondition_names_a_mint_by_address() {
     let intents_spec::ValueRef::Address(mint) = mint else { panic!("an address") };
     assert_eq!(interface.addresses().unwrap().get(usize::from(mint)), Some(&intents_spec::Address([0; 32])));
 
-    let organizations = crate::Organizations::from([(SOLANA_ORG, "chewing.glass".to_owned())]);
+    let organizations = crate::test_support::organizations();
     let text = serde_json::to_string(&crate::decompile_interface(&compiled.bytes, &organizations).unwrap()).unwrap();
     assert_eq!(compile_interface(&text, &publishers()).unwrap().bytes, compiled.bytes);
 

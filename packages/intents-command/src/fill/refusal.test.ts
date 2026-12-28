@@ -6,7 +6,7 @@ import { OFFERED } from "#/test/definitions";
 import { refusalOf } from "./refusal";
 
 const deposit = actionsIn(OFFERED, "wallet").find(
-  (action) => action.id === "chewing.glass/vault.deposit"
+  (action) => action.id === "solana.org/vault.deposit"
 );
 
 function refused(id: string, input: string, message: string): Candidate {

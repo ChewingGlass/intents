@@ -74,7 +74,7 @@ impl LandedHistory {
 }
 
 /// `?before=<signature>&limit=<n>&lists=<list>,<list>`, with `limit` at most [`MAX_PAGE`]. Each list,
-/// such as `chewing.glass/assets`, names addresses in the displays, and in no signed text.
+/// such as `solana.org/assets`, names addresses in the displays, and in no signed text.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PageQuery {

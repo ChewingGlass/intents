@@ -1,0 +1,61 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/scope.addGuard",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.scope.addGuard": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "program",
+      "type": "address"
+    },
+    {
+      "name": "config",
+      "type": "address"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "previous",
+      "type": "string"
+    }
+  ],
+  "display": "Add guard {inputs.program} with config {inputs.config} to scope {inputs.scope}",
+  "keywords": [
+    "spending limit",
+    "guard"
+  ],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "program": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "config": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+      },
+      "sentence": "Add guard EPjF…Dt1v with config 9WzD…AWWM to scope 9WzD…AWWM"
+    }
+  ]
+}

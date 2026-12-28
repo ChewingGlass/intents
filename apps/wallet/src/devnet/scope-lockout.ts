@@ -54,12 +54,12 @@ export function narrowProblem(
   const kept = [...held.filter(({ rule }) => !dropped.includes(rule)), ...replacements];
 
   return permitsWiden(held) && !permitsWiden(kept)
-    ? "This would lock the bunker for ever: no rule would let it add a rule again. Keep org:chewing.glass, or first add interface:chewing.glass/scope.widen@^1."
+    ? "This would lock the bunker for ever: no rule would let it add a rule again. Keep org:solana.org, or first add interface:solana.org/scope.widen@^1."
     : null;
 }
 
 const runs = (name: string) => (intent: IntentRequest) =>
-  intent.interface.startsWith(`chewing.glass/${name}@`);
+  intent.interface.startsWith(`solana.org/${name}@`);
 
 const texts = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((entry) => typeof entry === "string") : [];

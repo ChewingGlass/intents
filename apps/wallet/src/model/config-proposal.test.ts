@@ -12,7 +12,7 @@ const pair = {
   threshold: 2,
 };
 const warning = (action: string, inputs: Record<string, unknown>, multisig = pair) =>
-  configProposalWarning(`chewing.glass/multisig.${action}`, inputs, multisig);
+  configProposalWarning(`solana.org/multisig.${action}`, inputs, multisig);
 
 describe("configProposalWarning", () => {
   it("counts the voters against a new threshold, not the members", () => {

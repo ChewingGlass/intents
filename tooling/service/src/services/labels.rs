@@ -15,7 +15,7 @@ use intents_spec::{Address, REGISTRY_PROGRAM};
 use crate::error::ServiceError;
 use crate::Service;
 
-/// `GET /v1/labels/{organization}/{name}`: an organization's list, such as `chewing.glass/assets`.
+/// `GET /v1/labels/{organization}/{name}`: an organization's list, such as `solana.org/assets`.
 pub async fn list(service: &Service, organization: &str, name: &str) -> Result<LabelList, ServiceError> {
     let owner = organization_address(organization).map_err(refused)?;
     let address = labels_address(&owner, name).map_err(refused)?;
@@ -70,7 +70,7 @@ async fn entries(service: &Service, address: &Address) -> Result<LabelList, Serv
     Ok(LabelList { address: base58(address), entries })
 }
 
-/// The labels of organization lists, such as `chewing.glass/assets`, for a display that people read.
+/// The labels of organization lists, such as `solana.org/assets`, for a display that people read.
 /// No message prints them (`DESIGN.md`, 4.5). A list that the registry does not hold names nothing.
 /// The lists cost one `getMultipleAccounts`.
 pub async fn display_names(service: &Service, lists: &[String]) -> Result<Vec<Name>, ServiceError> {

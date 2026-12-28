@@ -38,13 +38,13 @@ export function settingsRequest(
   const intent =
     change.kind === "lifetime"
       ? {
-          interface: "chewing.glass/scope.setMaxMessageAge@^1",
-          implementation: "chewing.glass/intents.scope.setMaxMessageAge@^1",
+          interface: "solana.org/scope.setMaxMessageAge@^1",
+          implementation: "solana.org/intents.scope.setMaxMessageAge@^1",
           inputs: { ...inputs, seconds: String(change.seconds) },
         }
       : {
-          interface: "chewing.glass/scope.widen@^1",
-          implementation: "chewing.glass/intents.scope.widen@^1",
+          interface: "solana.org/scope.widen@^1",
+          implementation: "solana.org/intents.scope.widen@^1",
           inputs: { ...inputs, entries: [PLAYGROUND_SCOPE_ENTRY] },
         };
 

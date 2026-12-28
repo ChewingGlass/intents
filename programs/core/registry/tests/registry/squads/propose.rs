@@ -1,4 +1,4 @@
-//! `chewing.glass/squads.v4.propose`: a keypair or a Vector account proposes the transfer at the next index.
+//! `solana.org/squads.v4.propose`: a keypair or a Vector account proposes the transfer at the next index.
 //! The stored transaction then holds the intent, so a vote on it shows the same text.
 
 use anchor_v2_testing::Signer;

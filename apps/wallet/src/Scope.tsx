@@ -232,7 +232,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
           <Input
             id="scope-entry"
             value={draft.add}
-            placeholder="interface:chewing.glass/token.transfer@^1"
+            placeholder="interface:solana.org/token.transfer@^1"
             disabled={!lockPermits(scope.lock, "widen")}
             onChange={(e) => change({ add: e.target.value })}
           />
@@ -608,7 +608,7 @@ function NewScopedWallet(props: {
         <Input
           id="scope-rules"
           value={rules}
-          placeholder="org:chewing.glass interface:chewing.glass/token.transfer@^1"
+          placeholder="org:chewing.glass interface:solana.org/token.transfer@^1"
           onChange={(e) => setRules(e.target.value)}
         />
         <Field.Description>

@@ -194,8 +194,8 @@ impl Chain {
             r#"{{
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/token.transfer@^1",
-  "implementation": "chewing.glass/token2022.transfer@^1",
+  "interface": "solana.org/token.transfer@^1",
+  "implementation": "solana.org/token2022.transfer@^1",
   "inputs": {{ "from": "{}", "to": "{}", "mint": "{mint}", "amount": "{amount}"{memo} }}
 }}"#,
             self.wallets.from.pubkey(),

@@ -17,9 +17,9 @@ use stake_builder::refusal::Refusal;
 
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../target/deploy/stake_builder.so");
 const POOL_ACCOUNTS: &str = include_str!("../fixtures/pool-accounts.json");
-const INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/stake/liquid.json");
+const INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/stake/liquid.json");
 const IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/splStakePool/liquid.json");
+    include_str!("../../../../definitions/solana.org/implementations/splStakePool/liquid.json");
 
 const STAKE: Address = Address::from_str_const("Stake11111111111111111111111111111111111111");
 const STAKE_POOL_PROGRAM: Address = Address::from_str_const("SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy");
@@ -94,8 +94,8 @@ fn documents(setup: &Setup, amount: u64, min_out: u64) -> Result<Documents, Stri
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/stake.liquid@^2",
-  "implementation": "chewing.glass/splStakePool.liquid@^2",
+  "interface": "solana.org/stake.liquid@^2",
+  "implementation": "solana.org/splStakePool.liquid@^2",
   "inputs": {{ "owner": "{}", "pool": "{POOL}", "amount": "{amount}", "minOut": "{min_out}" }}
 }}"#,
         setup.owner.pubkey(),

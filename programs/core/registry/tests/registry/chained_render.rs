@@ -50,8 +50,8 @@ impl ChainedFlow {
         let (from, to) = (setup.from.pubkey(), setup.to.pubkey());
         let sol = system_program();
         let text = format!(
-            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/test.spend@^1",
-                  "implementation": "chewing.glass/test-spend-sol@^1",
+            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/test.spend@^1",
+                  "implementation": "solana.org/test-spend-sol@^1",
                   "inputs": {{ "owner": "{from}", "to": "{to}", "mint": "{sol}", "second": "{sol}",
                     "amount": "60", "note": "1" }} }}"#
         );
@@ -67,7 +67,7 @@ impl ChainedFlow {
         let (from, to) = (setup.from.pubkey(), setup.to.pubkey());
 
         format!(
-            "1. chewing.glass/test-remote-earn@1.0.0
+            "1. solana.org/test-remote-earn@1.0.0
    {from} pays 1 of SOL, at least {minimum} to {from}, the rest to {to}
    
    Checked: guarantees, programs
@@ -90,7 +90,7 @@ fn check_render_accepts_a_chained_input_that_names_its_source() {
     let flow = ChainedFlow::new(MINIMUM);
     let steps = format!(
         "{}
-2. chewing.glass/system.token.transfer@1.0.3
+2. solana.org/system.token.transfer@1.0.3
    transfer {{step 1 received}} SOL from {} to {}",
         flow.source_text("0.01"),
         flow.rendered.setup.from.pubkey(),
@@ -137,7 +137,7 @@ fn the_render_skips_a_minimum_of_a_chained_input() {
     let setup = &flow.rendered.setup;
     let steps = format!(
         "{}
-2. chewing.glass/test-spend-sol@1.0.0
+2. solana.org/test-spend-sol@1.0.0
    send {{step 1 received}} of SOL and of SOL from {} to {}; note 0.000000001",
         flow.source_text("0"),
         setup.from.pubkey(),

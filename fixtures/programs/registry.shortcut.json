@@ -4,14 +4,14 @@
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
     "format": "anchor"
   },
-  "organization": "chewing.glass",
+  "organization": "solana.org",
   "programName": "intents.registry",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "instructions": {
     "set_definition_pause_authority": {
-      "id": "chewing.glass/intents.registry.setDefinitionPauseAuthority",
+      "id": "solana.org/intents.registry.setDefinitionPauseAuthority",
       "version": "2.0.0",
-      "implements": "chewing.glass/registry.setDefinitionPauseAuthority@^2",
+      "implements": "solana.org/registry.setDefinitionPauseAuthority@^2",
       "message": "set definition pause authority to {inputs.newPauseAuthority} as definition pause admin {inputs.pauseAdmin}",
       "postConditions": [
         {
@@ -26,9 +26,9 @@
       }
     },
     "set_config": {
-      "id": "chewing.glass/intents.registry.setAdmin",
+      "id": "solana.org/intents.registry.setAdmin",
       "version": "1.0.1",
-      "implements": "chewing.glass/registry.setAdmin@^1",
+      "implements": "solana.org/registry.setAdmin@^1",
       "message": "move the registry admin from {inputs.admin} to {inputs.newAdmin}",
       "postConditions": [
         {

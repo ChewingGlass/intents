@@ -54,9 +54,9 @@ fn naming(scopes: &[Address]) -> BundleTerms {
 #[test]
 fn a_follower_runs_under_the_followed_scope_only() {
     let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
-    let refusing = scope_with(&mut setup, &["org:solana.org"]);
-    let allowing = scope_with(&mut setup, &["org:chewing.glass"]);
-    own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
+    let refusing = scope_with(&mut setup, &["org:chewing.glass"]);
+    let allowing = scope_with(&mut setup, &["org:solana.org"]);
+    own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
     own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
     enforce(&mut setup.svm, &setup.from).unwrap();
 
@@ -80,9 +80,9 @@ fn a_follower_runs_under_the_followed_scope_only() {
 fn a_followed_scope_that_follows_another_still_governs_by_its_own_entries() {
     let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
     let leader = funded(&mut setup.svm, SOL).unwrap();
-    own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+    own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
     own_scope::create(&mut setup.svm, &setup.fee_payer, &leader.pubkey()).unwrap();
-    let last = scope_with(&mut setup, &["org:solana.org"]);
+    let last = scope_with(&mut setup, &["org:chewing.glass"]);
     own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
     enforce(&mut setup.svm, &setup.from).unwrap();
     follow(&mut setup.svm, &leader.pubkey(), &last);
@@ -99,7 +99,7 @@ fn a_followed_scope_that_follows_another_still_governs_by_its_own_entries() {
 #[test]
 fn a_missing_followed_scope_fails() {
     let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
-    let leader = scope_with(&mut setup, &["org:chewing.glass"]);
+    let leader = scope_with(&mut setup, &["org:solana.org"]);
     own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
     follow(&mut setup.svm, &setup.from.pubkey(), &leader);
 

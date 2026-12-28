@@ -1,8 +1,8 @@
 {
-  "matches {\"body\":{\"inputs\":{\"member\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"multisig\":null,\"transactionIndex\":\"1\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/multisig.executeConfig\",\"version\":\"1.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"member\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"multisig\":null,\"transactionIndex\":\"1\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/multisig.executeConfig\",\"version\":\"1.2.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/squads.v4.executeConfig",
+        "id": "solana.org/squads.v4.executeConfig",
         "version": "1.1.4",
         "recipe": "program",
         "approved": true,

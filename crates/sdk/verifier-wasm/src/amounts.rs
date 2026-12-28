@@ -106,8 +106,8 @@ mod tests {
     use intents_registry_client::{IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET};
     use intents_spec::REGISTRY_PROGRAM;
 
-    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass");
-    const INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/deposit.json");
+    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions");
+    const INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/deposit.json");
     const IMPLEMENTATION: &str =
         include_str!("../../../../definitions/chewing.glass/implementations/kamino/lend/vault/deposit.json");
     const RESERVE: &str = "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW";
@@ -125,17 +125,17 @@ mod tests {
     fn deposit() -> Input {
         let payer = base58(&PAYER);
         let intent = json!({
-            "interface": "chewing.glass/vault.deposit@1.3.0",
-            "implementation": "chewing.glass/kamino.lend.vault.deposit@1.3.3",
+            "interface": "solana.org/vault.deposit@1.3.0",
+            "implementation": "chewing.glass/kamino.lend.vault.deposit@1.4.0",
             "inputs": { "owner": payer, "vault": RESERVE, "asset": ASSET,
                 "amount": "1000000", "minShares": { "decimal": "0.95" } },
         });
         let interface = AmountVersion::of(&intent, "interface", DocumentKind::Interface).unwrap();
         let implementation = AmountVersion::of(&intent, "implementation", DocumentKind::Implementation).unwrap();
         let mut catalog = Catalog::default()
-            .with_publisher("chewing.glass", interface.id.publisher)
-            .compile_read_interfaces(&std::path::Path::new(DEFINITIONS).join("interfaces"))
-            .compile_read_implementations(&std::path::Path::new(DEFINITIONS).join("implementations"));
+            .with_publisher("solana.org", interface.id.publisher)
+            .with_publisher("chewing.glass", implementation.id.publisher)
+            .compile_read_definitions(std::path::Path::new(DEFINITIONS));
         let interface_bytes = catalog.compile_interface(INTERFACE).unwrap().bytes.clone();
         let implementation_bytes = catalog.compile_implementation(IMPLEMENTATION).unwrap().bytes.clone();
         let accounts = vec![

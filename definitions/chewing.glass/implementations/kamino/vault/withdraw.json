@@ -2,12 +2,12 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/kamino.vault.withdraw",
-  "version": "1.0.6",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "builder": "The address is a placeholder until kamino-builder is deployed."
   },
-  "implements": "chewing.glass/vault.withdraw@^1.4",
+  "implements": "solana.org/vault.withdraw@^1.4",
   "restrictions": "notStated",
   "applies": [
     {

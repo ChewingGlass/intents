@@ -7,7 +7,7 @@ import {
   scopeEntryChanges,
 } from "./own-scope";
 
-const DEFAULTS = ["org:solana.org", "org:chewing.glass"];
+const DEFAULTS = ["org:chewing.glass", "org:solana.org"];
 const request = (entries: string[]) => ({
   systemWallet: "System1",
   scope: "Scope1",
@@ -18,9 +18,9 @@ const request = (entries: string[]) => ({
 
 describe("scopeEntryChanges", () => {
   it("lists the added entries and the removed defaults", () => {
-    expect(scopeEntryChanges(DEFAULTS, ["org:chewing.glass", "org:ore.com"])).toEqual({
+    expect(scopeEntryChanges(DEFAULTS, ["org:solana.org", "org:ore.com"])).toEqual({
       add: ["org:ore.com"],
-      remove: ["org:solana.org"],
+      remove: ["org:chewing.glass"],
     });
   });
 
@@ -32,9 +32,9 @@ describe("scopeEntryChanges", () => {
 describe("permitsScopeWiden", () => {
   it("accepts the three rules that name the widen", () => {
     for (const rule of [
-      "org:chewing.glass",
-      "interface:chewing.glass/scope.widen@^1",
-      "impl:chewing.glass/intents.scope.widen@1.0.0",
+      "org:solana.org",
+      "interface:solana.org/scope.widen@^1",
+      "impl:solana.org/intents.scope.widen@1.0.0",
     ]) {
       expect(permitsScopeWiden(rule)).toBe(true);
     }
@@ -42,10 +42,10 @@ describe("permitsScopeWiden", () => {
 
   it("refuses other rules", () => {
     for (const rule of [
-      "org:solana.org",
-      "interface:chewing.glass/scope.narrow@^1",
-      "impl:chewing.glass/intents.scope.narrow@1.0.0",
-      "org:chewing.glass2",
+      "org:chewing.glass",
+      "interface:solana.org/scope.narrow@^1",
+      "impl:solana.org/intents.scope.narrow@1.0.0",
+      "org:solana.org2",
     ]) {
       expect(permitsScopeWiden(rule)).toBe(false);
     }
@@ -54,18 +54,20 @@ describe("permitsScopeWiden", () => {
 
 describe("checkOwnScopeEntries", () => {
   it("refuses a set that strands the wallet", () => {
-    expect(() => checkOwnScopeEntries(["org:solana.org", "org:ore.com"])).toThrow(/scope\.widen/);
+    expect(() => checkOwnScopeEntries(["org:chewing.glass", "org:ore.com"])).toThrow(
+      /scope\.widen/
+    );
     expect(() => checkOwnScopeEntries([])).toThrow(/scope\.widen/);
   });
 
   it("accepts a set that keeps a widening entry", () => {
-    expect(() => checkOwnScopeEntries(["interface:chewing.glass/scope.widen@^1"])).not.toThrow();
+    expect(() => checkOwnScopeEntries(["interface:solana.org/scope.widen@^1"])).not.toThrow();
   });
 
   it("refuses malformed entries", () => {
-    expect(() => checkOwnScopeEntries(["org:chewing.glass", ""])).toThrow();
-    expect(() => checkOwnScopeEntries(["org:chewing.glass", "org:chewing.glass"])).toThrow(/twice/);
-    expect(() => checkOwnScopeEntries(["org:chewing.glass", `org:${"a".repeat(100)}`])).toThrow(
+    expect(() => checkOwnScopeEntries(["org:solana.org", ""])).toThrow();
+    expect(() => checkOwnScopeEntries(["org:solana.org", "org:solana.org"])).toThrow(/twice/);
+    expect(() => checkOwnScopeEntries(["org:solana.org", `org:${"a".repeat(100)}`])).toThrow(
       /bytes/
     );
   });
@@ -86,8 +88,8 @@ describe("the own scope edit plan", () => {
       payers: { fee: "Payer1" },
       intents: [
         {
-          interface: "chewing.glass/scope.widen@^1",
-          implementation: "chewing.glass/intents.scope.widen@^1",
+          interface: "solana.org/scope.widen@^1",
+          implementation: "solana.org/intents.scope.widen@^1",
           inputs: { authority: "System1", scope: "Scope1", entries: ["org:ore.com"] },
         },
       ],
@@ -95,31 +97,28 @@ describe("the own scope edit plan", () => {
   });
 
   it("makes one narrow for a removed default", () => {
-    const narrow = ownScopeEditPlan(request(["org:chewing.glass"]));
+    const narrow = ownScopeEditPlan(request(["org:solana.org"]));
 
-    expect(interfaces(narrow)).toEqual(["chewing.glass/scope.narrow@^1"]);
+    expect(interfaces(narrow)).toEqual(["solana.org/scope.narrow@^1"]);
     expect(narrow?.intents[0]?.inputs).toEqual({
       authority: "System1",
       scope: "Scope1",
-      remove: ["org:solana.org"],
+      remove: ["org:chewing.glass"],
     });
   });
 
   it("signs a widen and a narrow as one plan, widen first, with the rent cap", () => {
     const plan = ownScopeEditPlan({
-      ...request(["org:chewing.glass", "org:ore.com"]),
+      ...request(["org:solana.org", "org:ore.com"]),
       maxRent: "3000000",
     });
 
-    expect(interfaces(plan)).toEqual([
-      "chewing.glass/scope.widen@^1",
-      "chewing.glass/scope.narrow@^1",
-    ]);
+    expect(interfaces(plan)).toEqual(["solana.org/scope.widen@^1", "solana.org/scope.narrow@^1"]);
     expect(plan?.intents[0]?.inputs.maxRent).toBe("3000000");
     expect(plan?.intents[1]?.inputs.maxRent).toBeUndefined();
   });
 
   it("refuses to strand the wallet", () => {
-    expect(() => ownScopeEditPlan(request(["org:solana.org"]))).toThrow(/scope\.widen/);
+    expect(() => ownScopeEditPlan(request(["org:chewing.glass"]))).toThrow(/scope\.widen/);
   });
 });

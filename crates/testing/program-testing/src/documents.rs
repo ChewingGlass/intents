@@ -2,7 +2,7 @@ use intents_compiler::{Catalog, CompiledIntent};
 use intents_planner::{ChainedInputV1, Delivery, Estimates, IntentDocuments, Payers, PlanRequest};
 use intents_spec::Address;
 
-use crate::ORGANIZATIONS;
+use crate::{DEFINITIONS, ORGANIZATIONS};
 
 /// The three documents of one intent, compiled, and the accounts that pay for its plan.
 pub struct Documents {
@@ -30,11 +30,7 @@ impl Documents {
                 .map(|publisher| catalog.with_publisher(name, publisher))
                 .map_err(|error| error.to_string())
         })?;
-        let definitions =
-            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass"));
-        let mut catalog = catalog
-            .compile_read_interfaces(&definitions.join("interfaces"))
-            .compile_read_implementations(&definitions.join("implementations"));
+        let mut catalog = catalog.compile_read_definitions(std::path::Path::new(DEFINITIONS));
 
         for text in interfaces {
             catalog.compile_interface(text).map_err(|report| report.render("interface.json", text))?;

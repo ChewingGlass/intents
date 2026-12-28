@@ -310,8 +310,8 @@ mod tests {
             "kind": "plan",
             "payers": { "fee": base58(&CREATOR) },
             "intents": [{
-                "interface": "chewing.glass/token.create@^3",
-                "implementation": "chewing.glass/token2022.create@^3",
+                "interface": "solana.org/token.create@^3",
+                "implementation": "solana.org/token2022.create@^3",
                 "inputs": {
                     "creator": base58(&CREATOR),
                     "mint": base58(&MINT),
@@ -329,10 +329,10 @@ mod tests {
     /// The relay fee counts the new mint's signature and not the creator's, which Vector supplies.
     #[test]
     fn a_token_create_has_one_new_account() {
-        let definitions = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass"));
+        let definitions = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org"));
         let read = |path: &str| std::fs::read_to_string(definitions.join(path)).unwrap();
         let mut catalog = Catalog::default()
-            .with_publisher("chewing.glass", organization_address("chewing.glass").unwrap())
+            .with_publisher("solana.org", organization_address("solana.org").unwrap())
             .compile_read_interfaces(&definitions.join("interfaces"))
             .compile_read_implementations(&definitions.join("implementations"));
         catalog.compile_interface(&read("interfaces/token/create.json")).unwrap();

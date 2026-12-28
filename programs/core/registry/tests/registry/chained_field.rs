@@ -43,7 +43,7 @@ mod input {
 const RECORD_INTERFACE: &str = r#"{
   "spec": "intents@1",
   "kind": "interface",
-  "id": "chewing.glass/test.record",
+  "id": "solana.org/test.record",
   "version": "1.0.0",
   "inputs": [
     { "name": "authority", "type": "address", "signer": true },
@@ -77,10 +77,10 @@ fn record_implementation() -> String {
         r#"{{
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/{RECORD}",
+  "id": "solana.org/{RECORD}",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/test.record@^1",
+  "implements": "solana.org/test.record@^1",
   "message": "record {{inputs.value}} as {{inputs.authority}}",
   "recipe": {{
     "kind": "static",
@@ -141,7 +141,7 @@ impl Records {
     /// The owner holds 10 SOL and an empty record.
     fn new() -> Result<Self, Failure> {
         let mut svm = svm()?;
-        let organization = Organization::create(&mut svm, "chewing.glass")?;
+        let organization = Organization::create(&mut svm, "solana.org")?;
         let catalog = catalog(&organization);
         let [fee_payer, owner] = [(); 2].map(|()| funded(&mut svm, 10 * SOL));
         let (fee_payer, owner) = (fee_payer?, owner?);
@@ -195,8 +195,8 @@ impl Records {
 
     fn documents(&self, interface: &str, implementation: &str, inputs: &str) -> Result<Documents, Failure> {
         let text = format!(
-            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/{interface}@^1",
-                "implementation": "chewing.glass/{implementation}@^1", "inputs": {inputs} }}"#
+            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/{interface}@^1",
+                "implementation": "solana.org/{implementation}@^1", "inputs": {inputs} }}"#
         );
 
         Ok(Documents::from_compiled(self.catalog.compile_intent(&text).map_err(report)?, &self.fee_payer.pubkey()))
@@ -396,10 +396,10 @@ fn publish_refuses_a_field_of_a_remote_source() {
     let remote = r#"{
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/test-remote-record",
+  "id": "solana.org/test-remote-record",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/test.record@^1",
+  "implements": "solana.org/test.record@^1",
   "message": "record {inputs.value} as {inputs.authority}",
   "recipe": { "kind": "remote", "url": "https://example.invalid/record", "returns": "instructions" },
   "measured": { "recorded": { "delta": { "owner": "{inputs.authority}", "mint": "11111111111111111111111111111111" } } },

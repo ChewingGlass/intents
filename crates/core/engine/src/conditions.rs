@@ -263,11 +263,11 @@ mod tests {
         // A remote recipe uses every input, so the intent may hold the optional signer.
         let implementation = r#"{ "spec": "intents@1", "kind": "implementation", "id": "chewing.glass/remote-transfer",
           "version": "1.0.0", "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-          "implements": "chewing.glass/token.transfer@^1", "message": "transfer {inputs.amount} of {inputs.mint} to {inputs.to}",
+          "implements": "solana.org/token.transfer@^1", "message": "transfer {inputs.amount} of {inputs.mint} to {inputs.to}",
           "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" },
           "postConditions": [{ "invokesOnly": ["11111111111111111111111111111111"] }] }"#;
-        let intent = INTENT_SYSTEM_TRANSFER
-            .replace("chewing.glass/system.token.transfer@^1", "chewing.glass/remote-transfer@^1");
+        let intent =
+            INTENT_SYSTEM_TRANSFER.replace("solana.org/system.token.transfer@^1", "chewing.glass/remote-transfer@^1");
         let cosigner = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWN";
         let with =
             intent.replace(r#""amount": "250000000""#, &format!(r#""amount": "250000000", "cosigner": "{cosigner}""#));

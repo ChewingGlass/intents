@@ -360,7 +360,7 @@ fn bytes_that_do_not_parse_are_an_error() {
 /// before the instruction literals in the pool.
 const DECLARED_PROGRAM: &str = r#"{
   "spec": "intents@1", "kind": "implementation", "id": "chewing.glass/declared-program", "version": "1.0.0",
-  "cluster": "mainnet", "implements": "chewing.glass/token.transfer@^1",
+  "cluster": "mainnet", "implements": "solana.org/token.transfer@^1",
   "message": "transfer {inputs.amount} {inputs.mint} to {inputs.to}; memo {inputs.memo}",
   "recipe": {
     "kind": "static",
@@ -381,7 +381,7 @@ fn keeps_a_declared_account_that_looks_added() {
     let mut catalog = crate::test_support::catalog();
     let interface = catalog.interfaces().next().unwrap().bytes.clone();
     let bytes = catalog.compile_implementation(DECLARED_PROGRAM).unwrap().bytes.clone();
-    let organizations = Organizations::from([(crate::test_support::SOLANA_ORG, "chewing.glass".to_owned())]);
+    let organizations = crate::test_support::organizations();
 
     let json = decompile_implementation(&bytes, &interface, &organizations).unwrap();
     let recompiled = catalog.compile_implementation(&json.to_string()).unwrap();
@@ -438,9 +438,9 @@ fn decompile_keeps_the_count_of_every_element() {
 }
 
 const MULTISIG_QUOTE: &str =
-    include_str!("../../../../../definitions/chewing.glass/interfaces/multisig/propose/quote.json");
+    include_str!("../../../../../definitions/solana.org/interfaces/multisig/propose/quote.json");
 const SQUADS_QUOTE: &str =
-    include_str!("../../../../../definitions/chewing.glass/implementations/squads/v4/propose/quote.json");
+    include_str!("../../../../../definitions/solana.org/implementations/squads/v4/propose/quote.json");
 
 /// The Squads quote and its interface, with `expression` as the computed output.
 fn squads_quote_with(expression: Value) -> (Catalog, Vec<u8>, Vec<u8>) {
@@ -502,7 +502,7 @@ fn runs_and_the_result_account_compile_back_to_their_bytes() {
 
     let mut catalog = crate::test_support::catalog();
     let interface = catalog.interfaces().next().unwrap().bytes.clone();
-    let organizations = Organizations::from([(crate::test_support::SOLANA_ORG, "chewing.glass".to_owned())]);
+    let organizations = crate::test_support::organizations();
     let bytes = catalog.compile_implementation(&json.to_string()).unwrap().bytes.clone();
     let mut execute_catalog = crate::test_support::catalog();
     let execute =

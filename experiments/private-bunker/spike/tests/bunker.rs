@@ -432,7 +432,7 @@ impl Bunker {
 
         format!(
             r#"{{"spec": "intents@1", "kind": "plan", "payers": {{"fee": "{relayer}", "rent": "{relayer}"}},
-              "intents": [{{"interface": "chewing.glass/vault.deposit@^1", "implementation": "chewing.glass/kamino.vault.deposit@^1",
+              "intents": [{{"interface": "solana.org/vault.deposit@^1", "implementation": "chewing.glass/kamino.vault.deposit@^1",
                 "inputs": {{"owner": "{buffer}", "vault": "{KAMINO_USDC_VAULT}", "asset": "{USDC}",
                   "amount": "{amount}", "minShares": "{min_shares}"}}}}]}}"#
         )

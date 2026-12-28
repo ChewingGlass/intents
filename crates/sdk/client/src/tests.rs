@@ -14,15 +14,19 @@ fn each_scratch_address_is_new() {
 #[ignore = "needs a mainnet RPC in INTENTS_RPC_URL"]
 fn plans_an_spl_transfer_over_rpc() {
     let url = std::env::var("INTENTS_RPC_URL").unwrap();
-    let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass/interfaces")),
-    );
+    let mut catalog = Catalog::default()
+        .with_publisher("solana.org", Address([7; 32]))
+        .with_publisher("chewing.glass", Address([9; 32]))
+        .compile_every_read_interface(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../definitions"
+        )));
     catalog
-        .compile_interface(include_str!("../../../../definitions/chewing.glass/interfaces/token/transfer.json"))
+        .compile_interface(include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json"))
         .unwrap();
     catalog
         .compile_implementation(include_str!(
-            "../../../../definitions/chewing.glass/implementations/splToken/transfer.json"
+            "../../../../definitions/solana.org/implementations/splToken/transfer.json"
         ))
         .unwrap();
     let plan = catalog.compile_plan(include_str!("../../../../fixtures/plans/mainnet/usdc-transfer.json")).unwrap();

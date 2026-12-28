@@ -17,10 +17,10 @@ use crate::intents::spec_address;
 use crate::svm::lamports;
 use crate::vector::scope::entry;
 
-const TRANSFER: &str = "interface:chewing.glass/token.transfer@^1";
-const APPROVE: &str = "interface:chewing.glass/multisig.approve@^2";
-const PROPOSE: &str = "interface:chewing.glass/multisig.propose@^1";
-const EXECUTION: &str = "interface:chewing.glass/multisig.execute@^4";
+const TRANSFER: &str = "interface:solana.org/token.transfer@^1";
+const APPROVE: &str = "interface:solana.org/multisig.approve@^2";
+const PROPOSE: &str = "interface:solana.org/multisig.propose@^1";
+const EXECUTION: &str = "interface:solana.org/multisig.execute@^4";
 
 /// The exact entry of a definition: `impl:<id>@<version>`.
 fn exact(definition: &str) -> String {
@@ -43,8 +43,8 @@ fn scoped(permissions: u8, rules: &[&str]) -> Result<Member, Failure> {
 fn send_plan_of(setup: &Setup, fee_payer: &Address, transfer: Transfer, to: &Address) -> Result<Plan, Failure> {
     let vault = setup.voter;
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
-             "implementation": "chewing.glass/{}@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/token.transfer@^1",
+             "implementation": "solana.org/{}@^1",
              "inputs": {{ "from": "{vault}", "to": "{to}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }} }}"#,
         transfer.name()
     );
@@ -67,11 +67,11 @@ fn send_one(member: &mut Member, transfer: Transfer) -> Result<u64, Failure> {
 #[test]
 fn each_kind_of_entry_permits_the_send_and_another_entry_refuses_it() {
     let system_transfer = exact(definitions::SYSTEM_TRANSFER);
-    let permitting = ["org:chewing.glass", TRANSFER, system_transfer.as_str()];
+    let permitting = ["org:solana.org", TRANSFER, system_transfer.as_str()];
     let refusing = [
         "org:ore.com",
-        "interface:chewing.glass/token.transfer@^2",
-        "impl:chewing.glass/system.token.transfer@1.0.0",
+        "interface:solana.org/token.transfer@^2",
+        "impl:solana.org/system.token.transfer@1.0.0",
         APPROVE,
     ];
 
@@ -258,7 +258,7 @@ fn a_paused_stated_intent_stops_the_proposal() {
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 }
 
-const REJECT: &str = "interface:chewing.glass/multisig.reject@^1";
+const REJECT: &str = "interface:solana.org/multisig.reject@^1";
 
 /// The rejection by `setup.voter` of the transaction at `index`. It names no stored `execute`.
 fn reject_plan(setup: &Setup, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
@@ -268,8 +268,8 @@ fn reject_plan(setup: &Setup, index: u64, fee_payer: &Address) -> Result<Plan, F
 /// The vote `verb` by `setup.voter` on the transaction at `index`, which reads no stored intent.
 fn closing_vote_plan(setup: &Setup, verb: &str, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.{verb}@^1",
-             "implementation": "chewing.glass/squads.v4.{verb}@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/multisig.{verb}@^1",
+             "implementation": "solana.org/squads.v4.{verb}@^1",
              "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{index}" }} }}"#,
         setup.voter, setup.multisig,
     );
@@ -327,7 +327,7 @@ fn a_rejection_names_its_proposal_and_refuses_a_closed_one() {
     assert!(reject_plan(&member.squads, TRANSACTION_INDEX, &fee_payer).is_err());
 }
 
-const CANCEL: &str = "interface:chewing.glass/multisig.cancel@^1";
+const CANCEL: &str = "interface:solana.org/multisig.cancel@^1";
 const CANCELLED: u8 = 6;
 
 /// A vault cancels a proposal once it is approved, and the planner refuses a cancellation of an
@@ -349,7 +349,7 @@ fn a_scoped_member_cancels_an_approved_proposal() {
     assert!(proposal_names_voter(&member.squads, TRANSACTION_INDEX));
 }
 
-const RELEASE: &str = "interface:chewing.glass/program.release@^2";
+const RELEASE: &str = "interface:solana.org/program.release@^2";
 
 /// A release is in scope only when the scope names `program.release`. A scope without it refuses
 /// the proposal and the vote.

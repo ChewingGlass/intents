@@ -314,8 +314,8 @@ impl Transfer {
 
     pub fn intent(&self, implementation: &str, mint: &Address, amount: u64) -> String {
         format!(
-            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
-                 "implementation": "chewing.glass/{implementation}@^1",
+            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/token.transfer@^1",
+                 "implementation": "solana.org/{implementation}@^1",
                  "inputs": {{ "from": "{}", "to": "{}", "mint": "{mint}", "amount": "{amount}" }} }}"#,
             self.from.pubkey(),
             self.to.pubkey(),
@@ -481,7 +481,7 @@ fn with_own_scope(setup: &Transfer, own_scope: &Address) -> Result<Plan, Failure
 #[test]
 fn only_the_principals_own_scope_binds_it() {
     let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
-    own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+    own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
     let empty = Keypair::new().pubkey();
     let missing = setup.send(&with_own_scope(&setup, &empty).unwrap()).unwrap_err();
     assert!(missing.is(RegistryError::ScopeMissing), "{missing}");
@@ -613,7 +613,7 @@ pub fn own_scope_update(
 #[test]
 fn a_scope_binds_only_after_its_authority_signs_a_change() {
     let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
-    own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
+    own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
     let stranger = funded(&mut setup.svm, SOL).unwrap();
     own_scope::create(&mut setup.svm, &stranger, &setup.from.pubkey()).unwrap();
     let step = setup.step("system.token.transfer", &system_program(), SOL).unwrap();

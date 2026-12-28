@@ -284,13 +284,10 @@ pub fn stored_display<C: Chain>(
 mod tests {
     use serde_json::json;
 
-    use intents_compiler::Catalog;
-
     use super::*;
-    use crate::test_support::{account, organization_address};
+    use crate::test_support::{account, definition_text, publishers, DEFINITIONS};
     use crate::{Account, AccountMap, TOKEN_PROGRAM};
 
-    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass");
     const USDC: &str = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
     const RESERVE: &str = "D6q6wuQSrifJKZYpR1M8R4YawnLDtDsMmWM1NbBmgJ59";
 
@@ -305,17 +302,14 @@ mod tests {
     /// no outputs, and its display names only inputs, so it reads only the mints that inputs name.
     #[test]
     fn a_stored_deposit_displays_without_its_outputs() {
-        let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).unwrap();
-        let mut catalog = Catalog::default()
-            .with_publisher("chewing.glass", organization_address())
-            .compile_read_interfaces(&std::path::Path::new(DEFINITIONS).join("interfaces"))
-            .compile_read_implementations(&std::path::Path::new(DEFINITIONS).join("implementations"));
+        let read = definition_text;
+        let mut catalog = publishers().compile_read_definitions(std::path::Path::new(DEFINITIONS));
         let interface = catalog.compile_interface(&read("interfaces/vault/deposit")).unwrap().bytes.clone();
         let implementation =
             catalog.compile_implementation(&read("implementations/kamino/lend/vault/deposit")).unwrap().bytes.clone();
         let intent = json!({
             "spec": "intents@1", "kind": "intent",
-            "interface": "chewing.glass/vault.deposit@^1", "implementation": "chewing.glass/kamino.lend.vault.deposit@^1",
+            "interface": "solana.org/vault.deposit@^1", "implementation": "chewing.glass/kamino.lend.vault.deposit@^1",
             "inputs": { "owner": bs58::encode([3; 32]).into_string(), "vault": RESERVE, "asset": USDC,
                         "amount": "1500000", "minShares": "1" },
         });

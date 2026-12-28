@@ -1,4 +1,4 @@
-//! A Squads vault sends a Token-2022 mint through `chewing.glass/token2022.transfer` and
+//! A Squads vault sends a Token-2022 mint through `solana.org/token2022.transfer` and
 //! `token-2022-builder`. The proposal stores the build. When the transaction runs, the registry builds
 //! the intent again, and a build that changed makes the execution fail.
 

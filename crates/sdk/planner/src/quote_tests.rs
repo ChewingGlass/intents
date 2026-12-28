@@ -5,14 +5,12 @@
 
 use serde_json::json;
 
-use intents_compiler::Catalog;
 use intents_engine::EngineError;
 use intents_spec::Address;
 
-use crate::test_support::{account, chain, organization_address, SCRATCH};
+use crate::test_support::{account, chain, definition_text, publishers, SCRATCH};
 use crate::{outputs_json, Account, AccountMap, PlanError, ReadRequest, ReadStep, Reader};
 
-const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass");
 /// The 1.x swap documents, which stay published beside the 2.0.0 ones in `DEFINITIONS`.
 const SWAP_1X: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/definitions/swap-1.x");
 const WHIRLPOOL_PROGRAM: &str = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";
@@ -31,7 +29,7 @@ const KAMINO_RESERVE: &str = "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW";
 const KAMINO_SHARES: &str = "B8V6WVjPxW1UGwVDfxH2d2r8SyT4cqn7dQRK6XneVa7D";
 
 fn definition(path: &str) -> String {
-    std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).unwrap()
+    definition_text(path)
 }
 
 fn swap_1x(path: &str) -> String {
@@ -50,7 +48,7 @@ fn attempt(
     inputs: serde_json::Value,
     held: &AccountMap,
 ) -> Result<serde_json::Value, PlanError> {
-    let mut catalog = Catalog::default().with_publisher("chewing.glass", organization_address());
+    let mut catalog = publishers();
     let interface = catalog.compile_interface(interface).unwrap();
     let interface_id = format!("{}@{}", interface.id, interface.version);
     let interface_bytes = interface.bytes.clone();
@@ -187,7 +185,7 @@ fn computed(expression: serde_json::Value, slippage_bps: u16) -> Result<serde_js
     let implementation = json!({
         "spec": "intents@1", "kind": "implementation", "id": "chewing.glass/test.ensure.quote",
         "version": "1.0.0", "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-        "implements": "chewing.glass/token.swap.quote@^1",
+        "implements": "solana.org/token.swap.quote@^1",
         "message": "quote {outputs.minOut} of {inputs.buy} for {inputs.amount} of {inputs.sell} less {inputs.slippageBps} bps",
         "recipe": { "kind": "read", "accounts": [], "outputs": { "minOut": expression } },
     });
@@ -265,13 +263,13 @@ fn a_token_2022_quote_prices_the_mint_by_its_metadata_length() {
 
 #[test]
 fn a_rent_sysvar_with_another_threshold_fails_the_read() {
-    let mut catalog = Catalog::default().with_publisher("chewing.glass", organization_address());
+    let mut catalog = publishers();
     let interface = catalog.compile_interface(&definition("interfaces/token/create/quote")).unwrap().bytes.clone();
     let implementation =
         catalog.compile_implementation(&definition("implementations/token2022/create/quote")).unwrap().bytes.clone();
     let intent = json!({
-        "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.create.quote@1.0.0",
-        "implementation": "chewing.glass/token2022.create.quote@1.0.1",
+        "spec": "intents@1", "kind": "intent", "interface": "solana.org/token.create.quote@1.0.0",
+        "implementation": "solana.org/token2022.create.quote@1.0.1",
         "inputs": { "name": "a", "symbol": "b", "uri": "c" },
     });
     let intent = catalog.compile_intent(&intent.to_string()).unwrap().bytes;

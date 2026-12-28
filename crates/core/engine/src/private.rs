@@ -74,7 +74,7 @@ mod tests {
 
     fn intent() -> String {
         format!(
-            r#"{{"spec":"intents@1","kind":"intent","interface":"chewing.glass/token.transfer@^1","implementation":"chewing.glass/privacyRings.token.transfer@^1","inputs":{{"from":"7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU","to":"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM","mint":"{USDC}","amount":"123456789","memo":null}}}}"#
+            r#"{{"spec":"intents@1","kind":"intent","interface":"solana.org/token.transfer@^1","implementation":"chewing.glass/privacyRings.token.transfer@^1","inputs":{{"from":"7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU","to":"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM","mint":"{USDC}","amount":"123456789","memo":null}}}}"#
         )
     }
 
@@ -82,9 +82,13 @@ mod tests {
     /// the recipe's accounts, which are public.
     #[test]
     fn a_private_transfer_hides_its_mint_and_amount() {
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
-            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass/interfaces")),
-        );
+        let mut catalog = Catalog::default()
+            .with_publisher("solana.org", Address([7; 32]))
+            .with_publisher("chewing.glass", Address([9; 32]))
+            .compile_every_read_interface(std::path::Path::new(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../definitions"
+            )));
         let interface = catalog.compile_interface(TOKEN_TRANSFER).unwrap().bytes.clone();
         catalog.compile_circuit(CIRCUIT).unwrap();
         let implementation = catalog.compile_implementation(PRIVATE_TRANSFER).unwrap().bytes.clone();

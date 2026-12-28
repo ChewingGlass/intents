@@ -30,7 +30,7 @@ mod stored_wallet;
 const OWNER_KEY: [u8; 32] = [13; 32];
 const ML_DSA_44_KEY: [u8; 1_312] = [15; 1_312];
 const RECIPIENT: Address = Address([14; 32]);
-const ORGANIZATION: &str = "chewing.glass";
+const ORGANIZATION: &str = "solana.org";
 const CLUSTER: Cluster = Cluster::Localnet;
 const NOW: u64 = 1_794_686_400;
 const ISSUED_AT: u64 = NOW - 30;
@@ -58,7 +58,7 @@ impl Flow {
     fn texts(&self, system: Address) -> Vec<String> {
         let transfer = |amount: &str| {
             format!(
-                "chewing.glass/system.token.transfer@1.0.3\n\ntransfer {amount} SOL from {} to {}",
+                "solana.org/system.token.transfer@1.0.3\n\ntransfer {amount} SOL from {} to {}",
                 base58(&system),
                 base58(&RECIPIENT)
             )
@@ -146,11 +146,11 @@ fn wallet_account_of(programs: VectorPrograms, verifier: Address, key: &[u8]) ->
 fn catalog() -> Catalog {
     let mut catalog = Catalog::default().with_publisher(ORGANIZATION, organization_address(ORGANIZATION).unwrap());
     catalog
-        .compile_interface(include_str!("../../../../../definitions/chewing.glass/interfaces/token/transfer.json"))
+        .compile_interface(include_str!("../../../../../definitions/solana.org/interfaces/token/transfer.json"))
         .unwrap();
     catalog
         .compile_implementation(include_str!(
-            "../../../../../definitions/chewing.glass/implementations/system/token/transfer.json"
+            "../../../../../definitions/solana.org/implementations/system/token/transfer.json"
         ))
         .unwrap();
     catalog.compile_interface(chained::PULL).unwrap();
@@ -161,8 +161,8 @@ fn catalog() -> Catalog {
 
 fn requested(system: Address) -> Value {
     json!({
-        "interface": "chewing.glass/token.transfer@^1",
-        "implementation": "chewing.glass/system.token.transfer@^1",
+        "interface": "solana.org/token.transfer@^1",
+        "implementation": "solana.org/system.token.transfer@^1",
         "inputs": {
             "from": base58(&system),
             "to": base58(&RECIPIENT),
@@ -448,8 +448,8 @@ fn the_steps_of_a_bundle_review_as_one_text() {
     let answer = fixture.review(&fixture.request);
     let text = answer["reviewed"]["text"].as_str().unwrap_or_else(|| panic!("{answer}"));
 
-    assert!(text.starts_with("1. chewing.glass/system.token.transfer@1.0.3\n   transfer "), "{text}");
-    assert!(text.contains("\n2. chewing.glass/system.token.transfer@1.0.3\n   transfer "), "{text}");
+    assert!(text.starts_with("1. solana.org/system.token.transfer@1.0.3\n   transfer "), "{text}");
+    assert!(text.contains("\n2. solana.org/system.token.transfer@1.0.3\n   transfer "), "{text}");
     assert_eq!(text, fixture.request["text"]);
     let single = Fixture::new();
     let promises = |answer: &Value| {

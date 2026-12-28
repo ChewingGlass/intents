@@ -52,9 +52,9 @@ mod tests {
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers, TOKEN_TRANSFER};
 
-    const TOKEN_BALANCE: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/token/balance.json");
+    const TOKEN_BALANCE: &str = include_str!("../../../../../definitions/solana.org/interfaces/token/balance.json");
     const SPL_TOKEN_BALANCE: &str =
-        include_str!("../../../../../definitions/chewing.glass/implementations/splToken/balance.json");
+        include_str!("../../../../../definitions/solana.org/implementations/splToken/balance.json");
 
     #[test]
     fn compiles_a_balance_that_selects_zero_for_a_missing_account() {
@@ -96,7 +96,7 @@ mod tests {
     fn only_a_read_interface_takes_a_read_recipe() {
         let mut catalog = publishers();
         catalog.compile_interface(TOKEN_TRANSFER).unwrap();
-        let text = edit(SPL_TOKEN_BALANCE, "chewing.glass/token.balance@^1", "chewing.glass/token.transfer@^1");
+        let text = edit(SPL_TOKEN_BALANCE, "solana.org/token.balance@^1", "solana.org/token.transfer@^1");
         let report = catalog.compile_implementation(&text).map(|_| ()).unwrap_err();
 
         assert!(report.codes().contains(&Code::InvalidValue));
@@ -110,9 +110,9 @@ mod computed_tests {
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers};
 
-    const QUOTE: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/multisig/propose/quote.json");
+    const QUOTE: &str = include_str!("../../../../../definitions/solana.org/interfaces/multisig/propose/quote.json");
     const SQUADS_QUOTE: &str =
-        include_str!("../../../../../definitions/chewing.glass/implementations/squads/v4/propose/quote.json");
+        include_str!("../../../../../definitions/solana.org/implementations/squads/v4/propose/quote.json");
 
     #[test]
     fn compiles_a_computed_output_as_nodes_in_post_order() {

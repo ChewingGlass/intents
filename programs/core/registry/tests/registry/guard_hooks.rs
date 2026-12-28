@@ -1,5 +1,5 @@
 //! The hooks of the principal's guards around the steps of `execute`, with the scope-guard program.
-//! The principal is `from`, in an enforced own scope that admits `chewing.glass` and names the guard.
+//! The principal is `from`, in an enforced own scope that admits `solana.org` and names the guard.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -51,7 +51,7 @@ impl Guarded {
     pub fn with_delay(rules: &[MintRule], delay: Option<u32>) -> Self {
         let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
         setup.svm.add_program(scope_guard::ID, SCOPE_GUARD).unwrap();
-        own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+        own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
         own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
         enforce(&mut setup.svm, &setup.from).unwrap();
 

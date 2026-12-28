@@ -271,9 +271,9 @@ describe("the create flow", () => {
   it("starts custom entries from the defaults and refuses a list that strands the bunker", async () => {
     await reachTheOpenStep();
     pickScope("Custom entries");
-    expect(screen.getByText("org:solana.org")).toBeTruthy();
+    expect(screen.getByText("org:chewing.glass")).toBeTruthy();
 
-    click("Remove org:chewing.glass");
+    click("Remove org:solana.org");
     expect(screen.getByRole("alert").textContent).toContain("scope.widen");
     expect(
       (screen.getByRole("button", { name: "Open bunker" }) as HTMLButtonElement).disabled
@@ -282,14 +282,14 @@ describe("the create flow", () => {
     fireEvent.change(screen.getByLabelText("Entry to add"), { target: { value: "org:ore.com" } });
     click("Add");
     fireEvent.change(screen.getByLabelText("Entry to add"), {
-      target: { value: "org:chewing.glass" },
+      target: { value: "org:solana.org" },
     });
     click("Add");
     click("Open bunker");
     await screen.findByRole("button", { name: "Go to your bunker" });
 
     expect(chain.choices).toEqual([
-      { kind: "custom", entries: ["org:solana.org", "org:ore.com", "org:chewing.glass"] },
+      { kind: "custom", entries: ["org:chewing.glass", "org:ore.com", "org:solana.org"] },
     ]);
   });
 

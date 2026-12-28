@@ -74,8 +74,8 @@ function planSquads(
   return planIntents(
     [
       {
-        interface: `chewing.glass/multisig.${name}@^1`,
-        implementation: `chewing.glass/squads.v4.${name}@^1`,
+        interface: `solana.org/multisig.${name}@^1`,
+        implementation: `solana.org/squads.v4.${name}@^1`,
         inputs: {
           member: session.wallet.vault,
           multisig: batch.multisig,
@@ -94,8 +94,8 @@ const COUNT = /^\d{1,10}$/;
 async function planExecution(batch: BatchAddress, session: Session): Promise<BatchText> {
   const { outputs } = await serviceCall(() =>
     serviceReads.read({
-      interface: "chewing.glass/multisig.batch@^2",
-      implementation: "chewing.glass/squads.v4.batch@^2",
+      interface: "solana.org/multisig.batch@^2",
+      implementation: "solana.org/squads.v4.batch@^2",
       inputs: {
         member: session.wallet.vault,
         multisig: batch.multisig,

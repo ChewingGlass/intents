@@ -1,6 +1,6 @@
 //! The rules of a scope, which limit the intents that a wallet runs.
 //!
-//! A rule is one line in readable form, such as `interface:chewing.glass/token.transfer@^1`, and its
+//! A rule is one line in readable form, such as `interface:solana.org/token.transfer@^1`, and its
 //! key. The key hashes the rule from the values that a registry version account holds: the
 //! organization's account and the SHA-256 of the name. A program compares an implementation's
 //! version account with the keys and reads no name.

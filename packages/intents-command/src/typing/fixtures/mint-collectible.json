@@ -1,8 +1,8 @@
 {
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"11111111111111111111111111111111\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.mint\",\"version\":\"1.3.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"11111111111111111111111111111111\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.mint\",\"version\":\"1.3.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/splToken.mint",
+        "id": "solana.org/splToken.mint",
         "version": "1.0.4",
         "recipe": "static",
         "approved": true,
@@ -16,7 +16,7 @@
         "inputs": null
       },
       {
-        "id": "chewing.glass/token2022.mint",
+        "id": "solana.org/token2022.mint",
         "version": "1.0.4",
         "recipe": "static",
         "approved": true,

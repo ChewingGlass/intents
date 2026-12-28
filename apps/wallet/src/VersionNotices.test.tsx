@@ -57,10 +57,10 @@ vi.mock("@/Shell", () => ({
   Page: (props: { children: React.ReactNode }) => <div>{props.children}</div>,
 }));
 
-const WIDEN = "chewing.glass/intents.scope.widen";
+const WIDEN = "solana.org/intents.scope.widen";
 
 const HELD_BACK: HeldBackVersion = {
-  document: "chewing.glass/scope.widen",
+  document: "solana.org/scope.widen",
   used: "1.0.0",
   newer: "1.1.0",
   secondsLeft: 200,
@@ -104,7 +104,7 @@ function openReview() {
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
 const HELD_BACK_TEXT =
-  "A newer version of chewing.glass/scope.widen exists. This bunker waits 2 days before it uses a new version.";
+  "A newer version of solana.org/scope.widen exists. This bunker waits 2 days before it uses a new version.";
 
 beforeEach(() => {
   localStorage.clear();

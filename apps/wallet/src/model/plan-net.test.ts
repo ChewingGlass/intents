@@ -16,13 +16,13 @@ const FROM_SWAP = { intent: 0, output: "received" };
 const swap = {
   guarantees: [],
   movements: movementsOf(
-    definition("chewing.glass/token.swap"),
+    definition("solana.org/token.swap"),
     { owner: VAULT, sell: SOL_MINT, buy: USDC, amount: { decimal: "0.001" }, minOut: "10158" },
     VAULT
   ),
 };
 
-const deposit = definition("chewing.glass/vault.deposit");
+const deposit = definition("solana.org/vault.deposit");
 const depositAll = {
   guarantees: [],
   movements: withPlannedMints(

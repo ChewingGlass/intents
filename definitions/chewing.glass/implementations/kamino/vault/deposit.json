@@ -2,13 +2,13 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/kamino.vault.deposit",
-  "version": "1.0.6",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "builder": "The address is a placeholder until kamino-builder is deployed.",
     "restrictions": "SDP lists a whole country when the terms bar a region of it, so UA stands for the regions of Ukraine that the terms name. SDP matches Kamino to its website terms. Those terms say that they cover the site, not the kvault program. The curators of the vaults name no countries beyond sanctions, so SDP adds no rule for them."
   },
-  "implements": "chewing.glass/vault.deposit@^1.3",
+  "implements": "solana.org/vault.deposit@^1.3",
   "restrictions": {
     "prohibited": [
       "AS",

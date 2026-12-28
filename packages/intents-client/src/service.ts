@@ -40,7 +40,7 @@ export interface InterfaceDocument {
   /// Each postcondition's check, such as `outflow`, with its arguments. The spec words each
   /// guarantee, so a document holds no sentence (`DESIGN.md`, 4.1).
   postConditions: string[];
-  /// The organization list that suggests input values, such as `chewing.glass/assets`.
+  /// The organization list that suggests input values, such as `solana.org/assets`.
   suggestions: string | null;
 }
 
@@ -58,7 +58,7 @@ export type BoundValue = string | number | boolean | string[];
 /// `inputs` leaves out is an option of the action, which takes the read interface's own `default`.
 export interface InterfaceRead {
   name: string;
-  /// A read interface and a caret range, such as `chewing.glass/token.swap.quote@^1`.
+  /// A read interface and a caret range, such as `solana.org/token.swap.quote@^1`.
   interface: string;
   inputs: Record<string, BoundValue>;
 }
@@ -155,7 +155,7 @@ export interface ImplementationDefinition {
   id: string;
   version: string;
   cluster: string;
-  /// The interface and the caret range of its versions, such as `chewing.glass/token.swap@^1.3`.
+  /// The interface and the caret range of its versions, such as `solana.org/token.swap@^1.3`.
   implements: string;
   /// The checks that must all hold for the implementation to apply to an intent's inputs.
   applies?: AppliesCheck[];
@@ -164,7 +164,7 @@ export interface ImplementationDefinition {
     returns?: "instructions" | "transaction" | "outputs";
   };
   /// The read implementation that serves each read of the interface, by the read's name, such as
-  /// `{ quote: "chewing.glass/token2022.create.quote@^1" }` (`DESIGN.md`, 4.21). A
+  /// `{ quote: "solana.org/token2022.create.quote@^1" }` (`DESIGN.md`, 4.21). A
   /// binding can be an object that binds inputs.
   reads?: Record<string, string | ReadBinding>;
   /// The implementation's own inputs.
@@ -644,7 +644,7 @@ function shown(index: Omit<ListedIndex, "shown">): string | null {
   return index.head ?? index.versions.filter((entry) => !entry.removed).at(-1)?.version ?? null;
 }
 
-/// `chewing.glass/token.transfer` as the path `chewing.glass/token.transfer`, with each part encoded.
+/// `solana.org/token.transfer` as the path `solana.org/token.transfer`, with each part encoded.
 function idPath(id: string): string {
   return id.split("/").map(encodeURIComponent).join("/");
 }
@@ -750,10 +750,10 @@ function intentRoutes({ send }: ServiceTransport) {
 
 function labelRoutes({ get }: ServiceTransport) {
   return {
-    /// An organization's list by its id, such as `chewing.glass/assets`.
+    /// An organization's list by its id, such as `solana.org/assets`.
     labelList: (id: string) => get(`/v1/labels/${idPath(id)}`, LabelListSchema),
     book: (owner: string) => get(`/v1/labels/book/${owner}`, LabelListSchema),
-    /// `lists` are organization lists, such as `chewing.glass/assets`, whose labels the displays
+    /// `lists` are organization lists, such as `solana.org/assets`, whose labels the displays
     /// print. No signed text prints them.
     walletHistory: (
       wallet: string,

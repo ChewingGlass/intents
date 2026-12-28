@@ -2,7 +2,7 @@ import { RiEyeLine } from "@remixicon/react";
 import { Alert } from "@solana/ui/alert";
 
 /// The interface that writes a label into the owner's book.
-export const LABELS_ADD = "chewing.glass/labels.add";
+export const LABELS_ADD = "solana.org/labels.add";
 
 /// The book lives onchain so that the registry can check each label against the address it names.
 /// That makes every label readable by anyone.

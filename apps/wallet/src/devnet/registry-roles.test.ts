@@ -23,38 +23,36 @@ describe("registry roles", () => {
   it("maps every registry admin interface of the definitions to its authority", () => {
     const admin = actionsIn(OFFERED, "wallet")
       .map((action) => action.id)
-      .filter((id) => id.startsWith("chewing.glass/registry."));
+      .filter((id) => id.startsWith("solana.org/registry."));
     expect(admin.filter((id) => REGISTRY_AUTHORITIES[id] === undefined)).toEqual([]);
   });
 
   it("hides the admin actions that the vault cannot sign, and keeps the rest", () => {
     const offer = signableOffer(OFFERED, registry("someone", true), VAULT);
-    expect(offer.definitions.has("chewing.glass/registry.setAdmin")).toBe(false);
-    expect(offer.definitions.has("chewing.glass/registry.createOrganization")).toBe(false);
-    expect(offer.definitions.has("chewing.glass/token.transfer")).toBe(true);
+    expect(offer.definitions.has("solana.org/registry.setAdmin")).toBe(false);
+    expect(offer.definitions.has("solana.org/registry.createOrganization")).toBe(false);
+    expect(offer.definitions.has("solana.org/token.transfer")).toBe(true);
   });
 
   it("hides the open of a bunker, which only the page runs", () => {
     const offer = signableOffer(OFFERED, registry(VAULT, false), VAULT);
 
-    expect(OFFERED.definitions.has("chewing.glass/bunker.open")).toBe(true);
-    expect(offer.definitions.has("chewing.glass/bunker.open")).toBe(false);
+    expect(OFFERED.definitions.has("solana.org/bunker.open")).toBe(true);
+    expect(offer.definitions.has("solana.org/bunker.open")).toBe(false);
   });
 
   it("keeps an action that the vault holds the authority of", () => {
     const offer = signableOffer(OFFERED, registry(VAULT, false), VAULT);
-    expect(offer.definitions.has("chewing.glass/registry.setAdmin")).toBe(true);
-    expect(offer.definitions.has("chewing.glass/registry.createOrganization")).toBe(true);
-    expect(offer.definitions.has("chewing.glass/registry.publish")).toBe(false);
-    expect(offer.definitions.has("chewing.glass/registry.setDefinitionPaused")).toBe(true);
-    expect(offer.definitions.has("chewing.glass/registry.setDefinitionPauseAuthority")).toBe(false);
+    expect(offer.definitions.has("solana.org/registry.setAdmin")).toBe(true);
+    expect(offer.definitions.has("solana.org/registry.createOrganization")).toBe(true);
+    expect(offer.definitions.has("solana.org/registry.publish")).toBe(false);
+    expect(offer.definitions.has("solana.org/registry.setDefinitionPaused")).toBe(true);
+    expect(offer.definitions.has("solana.org/registry.setDefinitionPauseAuthority")).toBe(false);
 
     const pauseAdminOffer = signableOffer(OFFERED, registry(VAULT, false), "pause-admin");
-    expect(pauseAdminOffer.definitions.has("chewing.glass/registry.setDefinitionPaused")).toBe(
+    expect(pauseAdminOffer.definitions.has("solana.org/registry.setDefinitionPaused")).toBe(true);
+    expect(pauseAdminOffer.definitions.has("solana.org/registry.setDefinitionPauseAuthority")).toBe(
       true
     );
-    expect(
-      pauseAdminOffer.definitions.has("chewing.glass/registry.setDefinitionPauseAuthority")
-    ).toBe(true);
   });
 });

@@ -2,9 +2,9 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/privacyRings.token.privatePayment",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.privatePayment@^1",
+  "implements": "chewing.glass/token.privatePayment@^1.1",
   "restrictions": "notStated",
   "applies": [
     {

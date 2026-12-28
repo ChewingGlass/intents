@@ -12,7 +12,7 @@ const SHARES = "EgnW7FZoiiRcZDEkRweBf3NPz3HkVDQ7TBLu4eiJ6s8a";
 
 describe("movementsOf", () => {
   it("reads what the actor gives and gets from the outflow and inflow checks", () => {
-    const swap = definition("chewing.glass/token.swap");
+    const swap = definition("solana.org/token.swap");
     const inputs = {
       owner: VAULT,
       sell: SOL_MINT,
@@ -41,7 +41,7 @@ describe("movementsOf", () => {
   });
 
   it("takes a new coin's decimals from the input that states them", () => {
-    const create = definition("chewing.glass/token.create");
+    const create = definition("solana.org/token.create");
     const inputs = { creator: VAULT, mint: SHARES, supply: "1000000000", maxCost: "2000000" };
     const bounds = (stated: Record<string, unknown>) =>
       movementsOf(create, { ...inputs, ...stated }, VAULT).map((movement) => movement.bound);
@@ -55,7 +55,7 @@ describe("movementsOf", () => {
   });
 
   it("shows no movement for an outflow bounded at zero", () => {
-    const collect = definition("chewing.glass/liquidity.collect");
+    const collect = definition("solana.org/liquidity.collect");
     const inputs = {
       owner: VAULT,
       position: SHARES,
@@ -69,15 +69,13 @@ describe("movementsOf", () => {
   });
 
   it("shows nothing for another party, or for an action with no flow checks", () => {
-    const send = definition("chewing.glass/token.transfer");
+    const send = definition("solana.org/token.transfer");
     expect(movementsOf(send, { from: USDC, mint: SOL_MINT, amount: "1" }, VAULT)).toEqual([]);
-    expect(movementsOf(definition("chewing.glass/labels.add"), { owner: VAULT }, VAULT)).toEqual(
-      []
-    );
+    expect(movementsOf(definition("solana.org/labels.add"), { owner: VAULT }, VAULT)).toEqual([]);
   });
 
   it("leaves an output's mint unknown, and finds what the measured outputs report for it", () => {
-    const deposit = definition("chewing.glass/vault.deposit");
+    const deposit = definition("solana.org/vault.deposit");
     const inputs = { owner: VAULT, asset: SOL_MINT, amount: { decimal: "0.01" }, minShares: "900" };
     const gets = movementsOf(deposit, inputs, VAULT)[1];
     expect(gets?.mint).toBeNull();
@@ -93,7 +91,7 @@ describe("movementsOf", () => {
   });
 
   it("takes an output's mint from the mint that the plan states for its measured output", () => {
-    const deposit = definition("chewing.glass/vault.deposit");
+    const deposit = definition("solana.org/vault.deposit");
     const inputs = { owner: VAULT, asset: USDC, amount: { decimal: "0.01" }, minShares: "900" };
     const movements = movementsOf(deposit, inputs, VAULT);
     const mints = (landed: { output: string; mint: string }[]) =>

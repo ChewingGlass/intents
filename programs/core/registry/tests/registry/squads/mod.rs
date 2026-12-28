@@ -1,7 +1,7 @@
-//! `chewing.glass/squads.v4.approve` and `chewing.glass/squads.v4.execute` against the mainnet Squads v4
+//! `solana.org/squads.v4.approve` and `solana.org/squads.v4.execute` against the mainnet Squads v4
 //! program: a member votes for or executes a vault transaction, which stores a `registry.execute` of
 //! one intent. The registry prints that intent in the member's text. Most of the vault transactions
-//! send SOL from the vault with `chewing.glass/system.token.transfer`. The member is a keypair, or a
+//! send SOL from the vault with `solana.org/system.token.transfer`. The member is a keypair, or a
 //! Vector account whose owner signs the text.
 
 mod administration;
@@ -72,8 +72,8 @@ const CHECKED: &str = "Checked: guarantees, instructions";
 const NOT_CHECKED: &str = "Checked: none";
 /// The start of the nested block of a stored message that is not one `execute`.
 const UNKNOWN: &str = "\n  Unknown transaction, SHA-256 ";
-const SYSTEM_TRANSFER_ID: &str = "chewing.glass/system.token.transfer@1.0.3";
-const LOOKALIKE_TRANSFER_ID: &str = "chewing.glass/system.token.lookalikeTransfer@1.0.2";
+const SYSTEM_TRANSFER_ID: &str = "solana.org/system.token.transfer@1.0.3";
+const LOOKALIKE_TRANSFER_ID: &str = "solana.org/system.token.lookalikeTransfer@1.0.2";
 
 pub(crate) struct Setup {
     pub(crate) svm: LiteSVM,
@@ -203,7 +203,7 @@ fn create_multisig(
 /// Publishes `token.transfer` with `system.token.transfer`, and each vote's interface with its Squads
 /// implementation, each implementation approved.
 fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
-    let organization = Organization::create(svm, "chewing.glass")?;
+    let organization = Organization::create(svm, "solana.org")?;
     let interfaces: [(&str, &str, &[&str]); 4] = [
         (
             "token.transfer",
@@ -439,13 +439,13 @@ fn propose_transfer(
     propose(setup, catalog, &transaction, fee_payer, options)
 }
 
-/// A stated intent of `chewing.glass/{interface}` by `chewing.glass/{implementation}`, with the JSON
+/// A stated intent of `solana.org/{interface}` by `solana.org/{implementation}`, with the JSON
 /// object `inputs`, as a proposal holds it. A name without a range takes `^1`.
 fn stated_text(interface: &str, implementation: &str, inputs: &str) -> String {
     let (interface, implementation) = (crate::intents::ranged(interface), crate::intents::ranged(implementation));
 
     format!(
-        r#"{{ "interface": "chewing.glass/{interface}", "implementation": "chewing.glass/{implementation}",
+        r#"{{ "interface": "solana.org/{interface}", "implementation": "solana.org/{implementation}",
             "inputs": {inputs} }}"#
     )
 }
@@ -467,8 +467,8 @@ fn propose(
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/multisig.propose@^1",
-  "implementation": "chewing.glass/squads.v4.propose@^1",
+  "interface": "solana.org/multisig.propose@^1",
+  "implementation": "solana.org/squads.v4.propose@^1",
   "inputs": {{
     "member": "{}",
     "multisig": "{}",
@@ -493,8 +493,8 @@ fn vote_documents(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) ->
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/multisig.{verb}@{range}",
-  "implementation": "chewing.glass/squads.v4.{verb}@{range}",
+  "interface": "solana.org/multisig.{verb}@{range}",
+  "implementation": "solana.org/squads.v4.{verb}@{range}",
   "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{index}" }}
 }}"#,
         setup.voter, setup.multisig,
@@ -527,8 +527,8 @@ fn stated_transfer(setup: &Setup, transfer: Transfer, amount: u64) -> Result<Doc
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/token.transfer@^1",
-  "implementation": "chewing.glass/{}@^1",
+  "interface": "solana.org/token.transfer@^1",
+  "implementation": "solana.org/{}@^1",
   "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }}
 }}"#,
         transfer.name(),

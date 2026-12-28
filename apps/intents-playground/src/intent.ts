@@ -43,7 +43,7 @@ export function intentInputs(
   return Object.fromEntries(entries);
 }
 
-/// `chewing.glass/token.transfer@^1` for version `1.2.0`.
+/// `solana.org/token.transfer@^1` for version `1.2.0`.
 export function caretRange(id: string, version: string): string {
   return `${id}@^${version.split(".")[0]}`;
 }

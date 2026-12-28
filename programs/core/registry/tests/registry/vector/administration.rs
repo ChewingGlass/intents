@@ -5,18 +5,18 @@ use super::scope::{entry, Scopes};
 
 use super::*;
 
-const CLOSE: &str = include_str!("../../../../../../definitions/chewing.glass/interfaces/vector/close.json");
-const CLOSE_NONCE: &str = include_str!("../../../../../../definitions/chewing.glass/interfaces/vector/closeNonce.json");
-const MIGRATE: &str = include_str!("../../../../../../definitions/chewing.glass/interfaces/vector/migrate.json");
+const CLOSE: &str = include_str!("../../../../../../definitions/solana.org/interfaces/vector/close.json");
+const CLOSE_NONCE: &str = include_str!("../../../../../../definitions/solana.org/interfaces/vector/closeNonce.json");
+const MIGRATE: &str = include_str!("../../../../../../definitions/solana.org/interfaces/vector/migrate.json");
 const CLOSE_RECIPE: &str =
-    include_str!("../../../../../../definitions/chewing.glass/implementations/vector/account/close.json");
+    include_str!("../../../../../../definitions/solana.org/implementations/vector/account/close.json");
 const CLOSE_NONCE_RECIPE: &str =
-    include_str!("../../../../../../definitions/chewing.glass/implementations/vector/account/closeNonce.json");
+    include_str!("../../../../../../definitions/solana.org/implementations/vector/account/closeNonce.json");
 const MIGRATE_RECIPE: &str =
-    include_str!("../../../../../../definitions/chewing.glass/implementations/vector/account/migrate.json");
+    include_str!("../../../../../../definitions/solana.org/implementations/vector/account/migrate.json");
 
 const WITHDRAW_RECIPE: &str =
-    include_str!("../../../../../../definitions/chewing.glass/implementations/vector/account/withdraw.json");
+    include_str!("../../../../../../definitions/solana.org/implementations/vector/account/withdraw.json");
 
 fn plan(setup: &mut Setup, action: &str, inputs: &str) -> Result<Plan, Failure> {
     plan_op(setup, &format!("vector.{action}"), &format!("vector.account.{action}"), inputs)
@@ -72,7 +72,7 @@ fn close_after_a_migrate_of_the_scope_only_is_refused() {
     let mut setup = Setup::for_definition(CLOSE, CLOSE_RECIPE).unwrap();
     let vector = setup.wallet.address();
     let scope = Scopes::new();
-    scope.create(&mut setup, vec![entry("org:chewing.glass", vec![])], 300).unwrap();
+    scope.create(&mut setup, vec![entry("org:solana.org", vec![])], 300).unwrap();
     let owner = setup.owner.insecure_clone();
     migrate_in_place(&mut setup, owner, VectorScope::Shared(spec_address(&scope.key))).unwrap();
     setup.scope = Some(scope.key);

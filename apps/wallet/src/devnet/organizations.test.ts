@@ -6,14 +6,19 @@ import { moved, savedOrganizations, saveOrganizations } from "./organizations";
 describe("organizations", () => {
   beforeEach(() => localStorage.clear());
 
-  it("offers chewing.glass and bunker until the owner chooses", () => {
-    expect(savedOrganizations("owner-a")).toEqual(["chewing.glass"]);
+  it("offers solana.org and chewing.glass until the owner chooses", () => {
+    expect(savedOrganizations("owner-a")).toEqual(["solana.org", "chewing.glass"]);
   });
 
   it("keeps each owner's ranked choice apart", () => {
+    saveOrganizations("owner-a", ["team.test", "solana.org", "chewing.glass"]);
+    expect(savedOrganizations("owner-a")).toEqual(["team.test", "solana.org", "chewing.glass"]);
+    expect(savedOrganizations("owner-b")).toEqual(["solana.org", "chewing.glass"]);
+  });
+
+  it("adds solana.org at the end of a list saved before the core actions moved", () => {
     saveOrganizations("owner-a", ["team.test", "chewing.glass"]);
-    expect(savedOrganizations("owner-a")).toEqual(["team.test", "chewing.glass"]);
-    expect(savedOrganizations("owner-b")).toEqual(["chewing.glass"]);
+    expect(savedOrganizations("owner-a")).toEqual(["team.test", "chewing.glass", "solana.org"]);
   });
 
   it("moves an organization one rank, and no further than the ends", () => {

@@ -12,7 +12,7 @@ vi.mock("@intents/command/model/offered", () => ({ labelsOfKind: () => LISTED })
 vi.mock("@/devnet/reads", () => ({
   offeredRead: () => ({}),
   readApplying: async (_read: unknown, { mint }: { mint: string }) => ({
-    implementation: "chewing.glass/token2022.metadata@1.0.0",
+    implementation: "solana.org/token2022.metadata@1.0.0",
     outputs: { name: "Token", symbol: SYMBOLS.get(mint) ?? "", uri: "", collectible: false },
   }),
 }));
@@ -23,7 +23,7 @@ describe("tokenInfo", () => {
     symbol: "USDC",
     uri: "",
     collectible: false,
-    source: "chewing.glass/token2022.metadata@^1",
+    source: "solana.org/token2022.metadata@^1",
   };
 
   it("keeps a token's own symbol when nothing else claims it", () => {

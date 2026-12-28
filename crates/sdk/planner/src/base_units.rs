@@ -163,10 +163,10 @@ impl<'c> BaseUnits<'c> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::account;
+    use crate::test_support::{account, publishers, DEFINITIONS};
     use crate::{Account, TOKEN_PROGRAM};
 
-    const WITHDRAW: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/withdraw.json");
+    const WITHDRAW: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/withdraw.json");
     const KAMINO_WITHDRAW: &str =
         include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/withdraw.json");
     const KVAULT: &str = "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd";
@@ -176,10 +176,7 @@ mod tests {
     const SHARE_MINT: &str = "7D8C5pDFxug58L9zkwK7bCiDg4kD4AygzbcZUmf5usHS";
 
     fn catalog() -> Catalog {
-        let interfaces = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass/interfaces");
-        let mut catalog = Catalog::default()
-            .with_publisher("chewing.glass", Address([7; 32]))
-            .compile_read_interfaces(std::path::Path::new(interfaces));
+        let mut catalog = publishers().compile_every_read_interface(std::path::Path::new(DEFINITIONS));
         catalog.compile_interface(WITHDRAW).unwrap();
         catalog.compile_implementation(KAMINO_WITHDRAW).unwrap();
 
@@ -206,7 +203,7 @@ mod tests {
     fn reads_the_vault_then_the_mints_then_rewrites_the_request() {
         let catalog = catalog();
         let request = serde_json::json!({ "spec": "intents@1", "kind": "plan", "payers": { "fee": OWNER }, "intents": [{
-            "interface": "chewing.glass/vault.withdraw@^1",
+            "interface": "solana.org/vault.withdraw@^1",
             "implementation": "chewing.glass/kamino.vault.withdraw@^1",
             "inputs": { "owner": OWNER, "vault": VAULT, "asset": USDC,
                 "shares": { "decimal": "0.9" }, "minAmount": { "decimal": "1" } }
@@ -230,7 +227,7 @@ mod tests {
     fn refuses_an_amount_of_an_account_that_is_not_a_mint() {
         let catalog = catalog();
         let request = serde_json::json!({ "spec": "intents@1", "kind": "plan", "payers": { "fee": OWNER }, "intents": [{
-            "interface": "chewing.glass/vault.withdraw@^1",
+            "interface": "solana.org/vault.withdraw@^1",
             "implementation": "chewing.glass/kamino.vault.withdraw@^1",
             "inputs": { "owner": OWNER, "vault": VAULT, "asset": USDC, "shares": "1", "minAmount": { "decimal": "1" } }
         }] });

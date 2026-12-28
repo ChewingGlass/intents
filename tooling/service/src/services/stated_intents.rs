@@ -75,7 +75,7 @@ mod tests {
 
     use super::*;
 
-    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
+    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org");
     const ORGANIZATION: intents_spec::Address = intents_spec::Address([7; 32]);
 
     /// The read returns a stored intent as JSON, and a proposal takes that JSON as its stated intent. It
@@ -83,12 +83,12 @@ mod tests {
     #[test]
     fn the_stated_intent_decompiles_to_json_that_compiles_to_it() {
         let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).unwrap();
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", ORGANIZATION);
+        let mut catalog = Catalog::default().with_publisher("solana.org", ORGANIZATION);
         catalog.compile_interface(&read("interfaces/token/transfer")).unwrap();
         catalog.compile_implementation(&read("implementations/system/token/transfer")).unwrap();
         let transfer = json!({
             "spec": "intents@1", "kind": "intent",
-            "interface": "chewing.glass/token.transfer@^1", "implementation": "chewing.glass/system.token.transfer@^1",
+            "interface": "solana.org/token.transfer@^1", "implementation": "solana.org/system.token.transfer@^1",
             "inputs": { "from": bs58::encode([3; 32]).into_string(), "to": bs58::encode([4; 32]).into_string(),
                         "mint": "11111111111111111111111111111111", "amount": "100000000", "memo": null },
         });
@@ -97,7 +97,7 @@ mod tests {
             interface: &compiled.interface.bytes,
             implementation: &compiled.implementation.bytes,
         };
-        let organizations = Organizations::from([(ORGANIZATION, "chewing.glass".to_owned())]);
+        let organizations = Organizations::from([(ORGANIZATION, "solana.org".to_owned())]);
 
         let mut stated = decompile_intent(&compiled.bytes, documents, &organizations).unwrap();
         stated["spec"] = Value::from("intents@1");

@@ -90,6 +90,6 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(PositionOutputs::FIELDS, "chewing.glass/liquidity.position");
+        assert_outputs(PositionOutputs::FIELDS, "solana.org/liquidity.position");
     }
 }

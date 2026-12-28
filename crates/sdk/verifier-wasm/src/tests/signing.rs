@@ -14,7 +14,7 @@ use crate::{request_documents::VersionAddresses, signing_review::signing_review_
 
 const OWNER: Address = Address([13; 32]);
 const RECIPIENT: Address = Address([14; 32]);
-const ORGANIZATION: &str = "chewing.glass";
+const ORGANIZATION: &str = "solana.org";
 
 fn review(request: &Value, message: &WireMessage, accounts: &[(Address, Option<Account>)]) -> Value {
     let mut request = request.clone();
@@ -40,8 +40,8 @@ fn organization() -> Account {
 
 fn requested_intent() -> Value {
     json!({
-        "interface": "chewing.glass/token.transfer@^1",
-        "implementation": "chewing.glass/system.token.transfer@^1",
+        "interface": "solana.org/token.transfer@^1",
+        "implementation": "solana.org/system.token.transfer@^1",
         "inputs": {
             "from": base58(&FEE_PAYER),
             "to": base58(&RECIPIENT),
@@ -54,11 +54,11 @@ fn requested_intent() -> Value {
 fn catalog() -> Catalog {
     let mut catalog = Catalog::default().with_publisher(ORGANIZATION, organization_address(ORGANIZATION).unwrap());
     catalog
-        .compile_interface(include_str!("../../../../../definitions/chewing.glass/interfaces/token/transfer.json"))
+        .compile_interface(include_str!("../../../../../definitions/solana.org/interfaces/token/transfer.json"))
         .unwrap();
     catalog
         .compile_implementation(include_str!(
-            "../../../../../definitions/chewing.glass/implementations/system/token/transfer.json"
+            "../../../../../definitions/solana.org/implementations/system/token/transfer.json"
         ))
         .unwrap();
 

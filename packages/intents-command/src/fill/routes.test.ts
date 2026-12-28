@@ -24,7 +24,7 @@ import { routesOf } from "./routes";
 const DEV_USDC_POOL = "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt";
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const USDC_POOL = "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE";
-const SWAP = "chewing.glass/token.swap";
+const SWAP = "solana.org/token.swap";
 
 /// A swap of `token.swap` 1.3.0, whose interface states the pool.
 const testContext = () => baseContext({}, { kind: "wallet" }, new Map(), [], OFFERED);

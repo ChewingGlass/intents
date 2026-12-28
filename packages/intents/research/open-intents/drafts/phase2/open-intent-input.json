@@ -29,7 +29,7 @@
       "owner": "<vault>",
       "orderId": "7",
       "outcome": {
-        "interface": "chewing.glass/token.swap@^1.2",
+        "interface": "solana.org/token.swap@^1.2",
         "implementation": null,
         "inputs": { "owner": "<vault>", "sell": "4zMMC9sr...", "buy": "So111111...", "amount": "100000000", "minOut": "520000000", "pool": null }
       },

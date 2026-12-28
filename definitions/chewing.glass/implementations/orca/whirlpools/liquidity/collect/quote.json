@@ -2,13 +2,13 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.liquidity.collect.quote",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/liquidity.collect.quote@^1",
-  "restrictions": "notStated",
   "annotations": {
     "fees": "The fees at the position's checkpoint and the fee growth inside its range since then, as collect_fees_quote of orca_whirlpools_core computes them. Fees only grow until a collect. Wrapped SOL reads as the System program."
   },
+  "implements": "solana.org/liquidity.collect.quote@^1",
+  "restrictions": "notStated",
   "message": "quote fees {outputs.minA} of {outputs.tokenA} and {outputs.minB} of {outputs.tokenB} owed by Orca Whirlpool position {inputs.position}",
   "recipe": {
     "kind": "program",

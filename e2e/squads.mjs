@@ -99,8 +99,8 @@ await rpc("surfnet_setAccount", [vault, { lamports: 5_000_000_000 }]);
 log(`multisig ${multisig}, its vault ${vault}, the member ${member.systemWallet}`);
 
 const transfer = {
-  interface: "chewing.glass/token.transfer@^1",
-  implementation: "chewing.glass/system.token.transfer@^1",
+  interface: "solana.org/token.transfer@^1",
+  implementation: "solana.org/system.token.transfer@^1",
   inputs: { from: vault, to: bob.address, mint: SYSTEM, amount: (SOL / 10n).toString(), memo: null },
 };
 
@@ -196,8 +196,8 @@ async function released({ programData, metadata }) {
 }
 
 const releaseIntent = (release, authority) => ({
-  interface: "chewing.glass/program.release@^2",
-  implementation: "chewing.glass/bpf.program.release@^2",
+  interface: "solana.org/program.release@^2",
+  implementation: "solana.org/bpf.program.release@^2",
   inputs: { authority, program: release.program, buffer: release.buffer, idlBuffer: release.idlBuffer },
 });
 
@@ -211,8 +211,8 @@ async function proposals() {
   const expiresAt = Math.floor(Date.now() / 1000) + 3600;
   const proposed = await send(
     plan({
-      interface: "chewing.glass/multisig.propose@^1",
-      implementation: "chewing.glass/squads.v4.propose@^1",
+      interface: "solana.org/multisig.propose@^1",
+      implementation: "solana.org/squads.v4.propose@^1",
       inputs: { ...voter, transaction: transfer, expiresAt: String(expiresAt) },
     }),
   );
@@ -221,23 +221,23 @@ async function proposals() {
   const transferText = `transfer 0.1 SOL from ${vault}`;
   const checkedLine = `to ${bob.address}\n  Checked: guarantees, instructions\n`;
   expect(proposed.text.includes(`propose tx ${index} of ${multisig}`), "the text names the transaction and the multisig");
-  expect(proposed.text.includes(expiry) && proposed.text.includes("chewing.glass/system.token.transfer@"), "the text names the expiry and the transfer's implementation");
+  expect(proposed.text.includes(expiry) && proposed.text.includes("solana.org/system.token.transfer@"), "the text names the expiry and the transfer's implementation");
   expect(proposed.text.includes(transferText) && proposed.text.includes(`to ${bob.address}`), "the text shows the transfer");
   expect(proposed.text.includes(checkedLine), "the text shows the transfer's checks");
 
   const read = await call(SERVICE, "/v1/read", {
-    interface: "chewing.glass/multisig.storedIntent@^3",
-    implementation: "chewing.glass/squads.v4.storedIntent@^3",
+    interface: "solana.org/multisig.storedIntent@^3",
+    implementation: "solana.org/squads.v4.storedIntent@^3",
     inputs: { multisig, transactionIndex: String(index) },
   });
   const stored = read.outputs.intent;
-  expect(stored.implementation.startsWith("chewing.glass/system.token.transfer@") && stored.inputs.to === bob.address, "the storedIntent read gives the transfer that the stored execute runs");
+  expect(stored.implementation.startsWith("solana.org/system.token.transfer@") && stored.inputs.to === bob.address, "the storedIntent read gives the transfer that the stored execute runs");
 
   /// A vote names the stored transaction only. The service reads its stored execute.
   const majors = { approve: 2, execute: 4 };
   const vote = (verb, inputs = voter) => ({
-    interface: `chewing.glass/multisig.${verb}@^${majors[verb]}`,
-    implementation: `chewing.glass/squads.v4.${verb}@^${majors[verb]}`,
+    interface: `solana.org/multisig.${verb}@^${majors[verb]}`,
+    implementation: `solana.org/squads.v4.${verb}@^${majors[verb]}`,
     inputs,
   });
 
@@ -268,13 +268,13 @@ async function proposals() {
   const releaseVoter = { ...voter, transactionIndex: releaseIndex };
   const proposedRelease = await send(
     plan({
-      interface: "chewing.glass/multisig.propose@^1",
-      implementation: "chewing.glass/squads.v4.propose@^1",
+      interface: "solana.org/multisig.propose@^1",
+      implementation: "solana.org/squads.v4.propose@^1",
       inputs: { ...releaseVoter, transaction: releaseIntent(throughVault, vault) },
     }),
   );
   log(`  text: ${proposedRelease.text}`);
-  expect(proposedRelease.text.includes("\n  chewing.glass/bpf.program.release@"), "the text names the release's implementation");
+  expect(proposedRelease.text.includes("\n  solana.org/bpf.program.release@"), "the text names the release's implementation");
   expect(proposedRelease.text.includes(`\n  upgrade program ${throughVault.program}`), "the text shows the release under it");
   expect(proposedRelease.text.includes("; its upgrade authority's verify record names "), "the text names the verify record of the program's upgrade authority");
   expect(proposedRelease.text.length <= 1212, `the text fits a Ledger's 1,212 bytes: ${proposedRelease.text.length}`);

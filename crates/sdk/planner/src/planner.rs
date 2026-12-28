@@ -543,7 +543,7 @@ mod tests {
         assert_eq!(
             plan.message,
             format!(
-                "chewing.glass/splToken.transfer@1.0.5\n\ntransfer 100 {USDC} from {FROM} to {TO}\n\nChecked: none (simulation only)\nRent: up to 0.00203928 SOL from {FEE_PAYER}\n\nFee: 0.000015 SOL from \
+                "solana.org/splToken.transfer@1.0.5\n\ntransfer 100 {USDC} from {FROM} to {TO}\n\nChecked: none (simulation only)\nRent: up to 0.00203928 SOL from {FEE_PAYER}\n\nFee: 0.000015 SOL from \
                  {FEE_PAYER}\nNetwork: Mainnet"
             )
         );
@@ -654,10 +654,8 @@ mod tests {
     /// runs.
     #[test]
     fn a_direct_intent_plans_its_built_instructions() {
-        let implementation = include_str!(
-            "../../../../definitions/chewing.glass/implementations/splToken/transfer.json"
-        )
-        .replacen(r#""kind": "implementation","#, r#""kind": "implementation", "runs": "direct","#, 1);
+        let implementation = include_str!("../../../../definitions/solana.org/implementations/splToken/transfer.json")
+            .replacen(r#""kind": "implementation","#, r#""kind": "implementation", "runs": "direct","#, 1);
         let documents =
             Compiled::compile(&implementation, include_str!("../../../../fixtures/intents/spl-token-transfer.json"));
         let (simulated, plan) = registry_plan(&documents);
@@ -777,7 +775,7 @@ mod tests {
     fn refuses_implementations_of_two_clusters() {
         let mainnet = Compiled::spl_transfer();
         let devnet = Compiled::compile(
-            &include_str!("../../../../definitions/chewing.glass/implementations/splToken/transfer.json")
+            &include_str!("../../../../definitions/solana.org/implementations/splToken/transfer.json")
                 .replace("5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "devnet"),
             include_str!("../../../../fixtures/intents/spl-token-transfer.json"),
         );
@@ -879,7 +877,7 @@ mod tests {
         let Ok(Step::Done(plan)) = planner.next(&accounts) else { panic!("the plan is done") };
         let transfer = format!("transfer 0.25 SOL from {FROM} to {TO}");
 
-        let identity = "chewing.glass/system.token.transfer@1.0.3";
+        let identity = "solana.org/system.token.transfer@1.0.3";
         assert!(plan.message.starts_with(&format!("{identity}\n\n{transfer}")));
         assert!(plan.message.contains(&format!("\n\n{identity}\n\n{transfer}")));
         assert_eq!(plan.message.matches(identity).count(), 2);

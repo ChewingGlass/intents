@@ -1,4 +1,4 @@
-//! `"reads": { "quote": "chewing.glass/token2022.create.quote@^1" }`: the read implementation that
+//! `"reads": { "quote": "solana.org/token2022.create.quote@^1" }`: the read implementation that
 //! serves each read of the interface (`DESIGN.md`, 4.21). A read needs a binding when the catalog
 //! holds two implementations of its read interface whose `applies` hints can both hold.
 //!
@@ -298,7 +298,7 @@ mod tests {
     use crate::test_support::{edit, publishers, with_reads};
     use crate::Catalog;
 
-    const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass");
+    const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/solana.org");
 
     fn definition(path: &str) -> String {
         std::fs::read_to_string(format!("{ROOT}/{path}.json")).unwrap()
@@ -318,7 +318,7 @@ mod tests {
     const SPL_QUOTE: &str = "implementations/splToken/create/quote";
     const TOKEN_2022_QUOTE: &str = "implementations/token2022/create/quote";
     const BINDING: &str = r#""reads": {
-    "quote": "chewing.glass/splToken.create.quote@^1.0.1"
+    "quote": "solana.org/splToken.create.quote@^1.0.1"
   },"#;
 
     fn codes(catalog: &mut Catalog, text: &str) -> Vec<Code> {
@@ -344,7 +344,7 @@ mod tests {
         assert_eq!(codes(&mut catalog, &other).first(), Some(&Code::InvalidValue));
         assert!(!codes(&mut catalog, &other).contains(&Code::MissingReadBinding));
 
-        let undeclared = edit(&bound, r#""quote": "chewing"#, r#""price": "chewing"#);
+        let undeclared = edit(&bound, r#""quote": "solana"#, r#""price": "solana"#);
         assert!(codes(&mut catalog, &undeclared).contains(&Code::UnknownReference));
     }
 }

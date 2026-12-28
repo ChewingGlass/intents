@@ -58,7 +58,7 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(ShareMintOutputs::FIELDS, "chewing.glass/vault.deposit");
-        assert_outputs(ShareMintOutputs::FIELDS, "chewing.glass/vault.withdraw");
+        assert_outputs(ShareMintOutputs::FIELDS, "solana.org/vault.deposit");
+        assert_outputs(ShareMintOutputs::FIELDS, "solana.org/vault.withdraw");
     }
 }

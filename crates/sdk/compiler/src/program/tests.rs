@@ -12,7 +12,7 @@ use super::{resolve_program, IdlTexts, ProgramText};
 use crate::catalog::definition_texts;
 use crate::diagnostic::Code;
 use crate::test_support::publishers;
-use crate::Catalog;
+use crate::{organization_folders, Catalog};
 
 pub(super) const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
 
@@ -20,20 +20,25 @@ pub(super) fn read(path: &str) -> String {
     std::fs::read_to_string(format!("{ROOT}/{path}")).unwrap()
 }
 
-/// Every `chewing.glass` interface, and the read implementations that an implementation binds.
+/// Every interface of every organization, and the read implementations that an implementation binds.
 pub(super) fn catalog() -> Catalog {
-    let interfaces = definition_texts(Path::new(&format!("{ROOT}/definitions/chewing.glass/interfaces")));
+    let root = format!("{ROOT}/definitions");
+    let folders = organization_folders(Path::new(&root));
+    let interfaces: Vec<String> =
+        folders.iter().flat_map(|folder| definition_texts(&folder.join("interfaces"))).collect();
     let mut catalog = publishers();
     for _ in 0..3 {
         interfaces.iter().for_each(|text| drop(catalog.compile_interface(text)));
     }
 
-    catalog.compile_read_implementations(Path::new(&format!("{ROOT}/definitions/chewing.glass/implementations")))
+    folders
+        .iter()
+        .fold(catalog, |catalog, folder| catalog.compile_read_implementations(&folder.join("implementations")))
 }
 
 fn today(path: &str) -> Vec<u8> {
     catalog()
-        .compile_implementation(&read(&format!("definitions/chewing.glass/implementations/{path}")))
+        .compile_implementation(&read(&format!("definitions/solana.org/implementations/{path}")))
         .unwrap()
         .bytes
         .clone()
@@ -227,7 +232,7 @@ fn an_idl_path_that_leaves_the_definitions_root_is_refused() {
 
     assert!(idl_at("../../../ore.com/programs/oreStake/tree.json").is_ok_and(|texts| texts.main.is_some()));
 
-    let absolute = format!("{ROOT}/definitions/chewing.glass/programs/system/tree.json");
+    let absolute = format!("{ROOT}/definitions/solana.org/programs/system/tree.json");
     for outside in ["../../../../Cargo.toml", &absolute] {
         let diagnostics = idl_at(outside).unwrap_err();
         assert_eq!(diagnostics[0].pointer, "/idl/path");
@@ -261,25 +266,25 @@ fn an_entry_without_implements_generates_its_interface() {
         resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(Some(&idl)), &catalog()).unwrap();
     let compiled = catalog().compile_program(&text, Some(&idl)).unwrap();
 
-    assert_eq!(documents[0].value["id"], "chewing.glass/intents.registry.generated.setDefinitionPauseAuthority");
+    assert_eq!(documents[0].value["id"], "solana.org/intents.registry.generated.setDefinitionPauseAuthority");
     assert_eq!(
         documents[0].value["inputs"],
         json!([{ "name": "newPauseAuthority", "type": "address" }, { "name": "pauseAdmin", "type": "address", "signer": true }])
     );
     assert_eq!(
         documents[1].value["implements"],
-        "chewing.glass/intents.registry.generated.setDefinitionPauseAuthority@^1"
+        "solana.org/intents.registry.generated.setDefinitionPauseAuthority@^1"
     );
     assert_eq!((compiled.interfaces.len(), compiled.implementations.len()), (1, 1));
 }
 
 #[test]
 fn an_implementations_entry_with_a_recipe_compiles_to_todays_bytes() {
-    let today_text = read("definitions/chewing.glass/implementations/system/token/transfer.json");
+    let today_text = read("definitions/solana.org/implementations/system/token/transfer.json");
     let mut entry: Value = serde_json::from_str(&today_text).unwrap();
     entry.as_object_mut().unwrap().retain(|key, _| !["spec", "kind", "cluster"].contains(&key.as_str()));
     let program = json!({
-        "organization": "chewing.glass",
+        "organization": "solana.org",
         "programName": "system",
         "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
         "implementations": { "token.transfer": entry }
@@ -292,13 +297,13 @@ fn an_implementations_entry_with_a_recipe_compiles_to_todays_bytes() {
 
 fn resolved_entry(key: &str, entry: Value) -> Value {
     let program = json!({
-        "organization": "chewing.glass",
+        "organization": "solana.org",
         "programName": "intents",
         "cluster": "mainnet",
         "implementations": { key: entry },
     });
     let text = program.to_string();
-    let idl = read("definitions/chewing.glass/programs/registry/idl.json");
+    let idl = read("definitions/solana.org/programs/registry/idl.json");
     let documents =
         resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(Some(&idl)), &Catalog::default());
 
@@ -336,14 +341,14 @@ fn an_instruction_entry_takes_its_key_as_name_and_invokes_only_its_program() {
         "registry.setAdmin",
         json!({
             "instruction": "set_config",
-            "implements": "chewing.glass/registry.setAdmin@^1",
+            "implements": "solana.org/registry.setAdmin@^1",
             "inputs": { "admin": "accounts.admin", "newAdmin": "data.change.admin" },
             "data": { "change.organizations_gated": null },
             "message": "set admin {inputs.newAdmin} as {inputs.admin}"
         }),
     );
 
-    assert_eq!(document["id"], "chewing.glass/intents.registry.setAdmin");
+    assert_eq!(document["id"], "solana.org/intents.registry.setAdmin");
     assert_eq!(
         document["postConditions"],
         json!([{ "invokesOnly": [document["recipe"]["instructions"][0]["program"]] }])
@@ -356,7 +361,7 @@ fn an_instruction_entry_keeps_its_output_accounts() {
         "registry.setAdmin",
         json!({
             "instruction": "set_config",
-            "implements": "chewing.glass/registry.setAdmin@^1",
+            "implements": "solana.org/registry.setAdmin@^1",
             "inputs": { "admin": "accounts.admin", "newAdmin": "data.change.admin" },
             "data": { "change.organizations_gated": null },
             "outputs": { "config": "config" },

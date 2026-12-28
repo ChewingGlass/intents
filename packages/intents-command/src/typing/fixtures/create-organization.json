@@ -1,8 +1,8 @@
 {
-  "matches {\"body\":{\"inputs\":{\"authority\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\",\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"name\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.createOrganization\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\",\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"name\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/registry.createOrganization\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/intents.registry.createOrganization",
+        "id": "solana.org/intents.registry.createOrganization",
         "version": "1.0.1",
         "recipe": "program",
         "approved": true,
@@ -18,10 +18,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"authority\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\",\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"name\":\"glass\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.createOrganization\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\",\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"name\":\"glass\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/registry.createOrganization\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/intents.registry.createOrganization",
+        "id": "solana.org/intents.registry.createOrganization",
         "version": "1.0.1",
         "recipe": "program",
         "approved": true,
@@ -37,10 +37,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"authority\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\",\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"name\":\"glass\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.createOrganization\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\",\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"name\":\"glass\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/registry.createOrganization\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/intents.registry.createOrganization",
+        "id": "solana.org/intents.registry.createOrganization",
         "version": "1.0.1",
         "recipe": "program",
         "approved": true,

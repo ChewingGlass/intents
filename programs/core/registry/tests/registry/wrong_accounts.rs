@@ -176,7 +176,7 @@ fn publish_takes_only_the_interface_version_that_the_implementation_names() {
 #[test]
 fn remove_takes_only_a_version_account() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let document = interface_document(&organization, "1.0.0").unwrap();
     let published = organization.publish(&mut svm, INTERFACE, &document, None).unwrap();
     let removal = Removal {

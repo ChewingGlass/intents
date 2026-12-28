@@ -306,11 +306,11 @@ mod tests {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../definitions");
         let tree = Tree::read(&root).unwrap();
         let catalog = compile_tree(&tree).catalog;
-        let path = root.join("chewing.glass/versions.lock.json");
+        let path = root.join("solana.org/versions.lock.json");
         let current = std::fs::read_to_string(&path).unwrap();
         let without_transfer = {
             let mut lock: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&current).unwrap();
-            lock.remove("chewing.glass/splToken.transfer");
+            lock.remove("solana.org/splToken.transfer");
             serde_json::Value::Object(lock).to_string()
         };
         let planned = |text: String| {
@@ -319,6 +319,6 @@ mod tests {
         };
 
         assert_eq!(planned(current), Vec::<String>::new());
-        assert_eq!(planned(without_transfer), ["chewing.glass/splToken.transfer"]);
+        assert_eq!(planned(without_transfer), ["solana.org/splToken.transfer"]);
     }
 }

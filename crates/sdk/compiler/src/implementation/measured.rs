@@ -213,7 +213,7 @@ mod tests {
     use crate::test_support::{edit, publishers};
     use crate::Catalog;
 
-    const DEPOSIT: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/vault/deposit.json");
+    const DEPOSIT: &str = include_str!("../../../../../definitions/solana.org/interfaces/vault/deposit.json");
     const KAMINO_DEPOSIT: &str =
         include_str!("../../../../../definitions/chewing.glass/implementations/kamino/vault/deposit.json");
     const ONDO_DEPOSIT: &str =
@@ -306,7 +306,7 @@ mod tests {
         let interface = catalog.compile_interface(DEPOSIT).unwrap().bytes.clone();
         let bytes =
             catalog.compile_implementation(&with_field(KAMINO_DEPOSIT, &vault_field("8"))).unwrap().bytes.clone();
-        let organizations = crate::Organizations::from([(crate::test_support::SOLANA_ORG, "chewing.glass".to_owned())]);
+        let organizations = crate::test_support::organizations();
         let json = crate::decompile_implementation(&bytes, &interface, &organizations).unwrap();
 
         assert_eq!(json["measured"]["sharesMinted"]["field"]["offset"], "8");

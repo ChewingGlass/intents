@@ -1,0 +1,127 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/squads.v4.executeConfig",
+  "version": "1.1.5",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "solana.org/multisig.executeConfig@^1.2",
+  "restrictions": "notStated",
+  "applies": [
+    {
+      "account": "{inputs.multisig}",
+      "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "discriminator": "e07479ba44a14fec",
+      "message": "the multisig is not a Squads v4 multisig"
+    },
+    {
+      "account": "{accounts.transaction}",
+      "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "discriminator": "5e080423718b8b70",
+      "message": "the change is not a Squads v4 config change"
+    }
+  ],
+  "message": "execute config tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}: {outputs.change}",
+  "recipe": {
+    "kind": "program",
+    "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+    "accounts": [
+      {
+        "name": "multisig",
+        "address": "{inputs.multisig}"
+      },
+      {
+        "name": "member",
+        "address": "{inputs.member}"
+      },
+      {
+        "name": "transaction",
+        "address": {
+          "pda": {
+            "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+            "seeds": [
+              {
+                "value": "multisig",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.multisig}",
+                "encoding": "address"
+              },
+              {
+                "value": "transaction",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.transactionIndex}",
+                "encoding": "u64le"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "proposal",
+        "address": {
+          "pda": {
+            "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+            "seeds": [
+              {
+                "value": "multisig",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.multisig}",
+                "encoding": "address"
+              },
+              {
+                "value": "transaction",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.transactionIndex}",
+                "encoding": "u64le"
+              },
+              {
+                "value": "proposal",
+                "encoding": "utf8"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "data": [
+      {
+        "value": "971e394d961e4270",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.transactionIndex}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
+      ]
+    }
+  ],
+  "accountKinds": [
+    {
+      "name": "Squads multisig",
+      "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "discriminator": "e07479ba44a14fec",
+      "authorities": [
+        {
+          "offset": "40"
+        }
+      ]
+    }
+  ]
+}

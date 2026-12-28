@@ -1,0 +1,48 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/registry.approve",
+  "version": "1.2.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.registry.approve": ["1.1.1"]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "interface",
+      "type": "string"
+    },
+    {
+      "name": "implementation",
+      "type": "string"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "approved",
+      "type": "string"
+    },
+    {
+      "name": "laterVersions",
+      "type": "string"
+    }
+  ],
+  "display": "Approve implementation {inputs.implementation} for {inputs.interface}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"interface": "solana.org/token.transfer", "implementation": "solana.org/system.token.transfer@1.0.2"}, "sentence": "Approve implementation solana.org/system.token.transfer@1.0.2 for solana.org/token.transfer"}
+  ]
+}

@@ -10,9 +10,9 @@ const REQUEST = `POST /v1/intents
   "payers": { "fee": "KoRa…" },
   "intents": [{
     "interface":
-      "chewing.glass/token.transfer@^1",
+      "solana.org/token.transfer@^1",
     "implementation":
-      "chewing.glass/splToken.transfer@^1",
+      "solana.org/splToken.transfer@^1",
     "inputs": {
       "from": "7xKX…",
       "to": "9aBc…",

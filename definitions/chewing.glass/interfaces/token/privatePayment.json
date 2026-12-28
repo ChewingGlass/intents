@@ -2,12 +2,14 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/token.privatePayment",
-  "version": "1.0.0",
-  "suggestions": "chewing.glass/assets",
+  "version": "1.1.0",
+  "suggestions": "solana.org/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/privacyRings.token.privatePayment": ["1.0.2"]
+      "chewing.glass/privacyRings.token.privatePayment": [
+        "1.0.2"
+      ]
     }
   },
   "inputs": [
@@ -52,6 +54,13 @@
     }
   ],
   "examples": [
-    {"inputs": {"amount": "1", "mint": "devUSDC", "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Private payment of 1 devUSDC to 9WzD…AWWM"}
+    {
+      "inputs": {
+        "amount": "1",
+        "mint": "devUSDC",
+        "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+      },
+      "sentence": "Private payment of 1 devUSDC to 9WzD…AWWM"
+    }
   ]
 }

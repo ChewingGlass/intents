@@ -1,11 +1,11 @@
 {
   "service": "http://127.0.0.1:8790",
-  "organizations": ["chewing.glass"],
+  "organizations": ["solana.org", "chewing.glass"],
   "definitions": [
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.cancel",
+      "id": "solana.org/multisig.cancel",
       "version": "1.0.0",
       "inputs": [
         {
@@ -37,7 +37,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/liquidity.open.quote",
+      "id": "solana.org/liquidity.open.quote",
       "version": "1.0.0",
       "read": true,
       "inputs": [
@@ -66,7 +66,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.storedIntent",
+      "id": "solana.org/multisig.storedIntent",
       "version": "2.0.0",
       "read": true,
       "inputs": [
@@ -103,7 +103,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.createOrganization",
+      "id": "solana.org/registry.createOrganization",
       "version": "1.0.0",
       "inputs": [
         {
@@ -133,7 +133,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.setDefinitionPauseAuthority",
+      "id": "solana.org/registry.setDefinitionPauseAuthority",
       "version": "2.0.0",
       "inputs": [
         {
@@ -160,12 +160,12 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.proposeRemoveMember",
+      "id": "solana.org/multisig.proposeRemoveMember",
       "version": "1.2.0",
       "reads": [
         {
           "name": "next",
-          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "interface": "solana.org/multisig.propose.quote@^1",
           "inputs": {
             "multisig": "{inputs.multisig}"
           }
@@ -205,7 +205,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.metadata",
+      "id": "solana.org/token.metadata",
       "version": "1.0.0",
       "read": true,
       "inputs": [
@@ -238,7 +238,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/program.setIdl",
+      "id": "solana.org/program.setIdl",
       "version": "1.2.0",
       "inputs": [
         {
@@ -277,7 +277,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.approveConfig",
+      "id": "solana.org/multisig.approveConfig",
       "version": "1.2.0",
       "inputs": [
         {
@@ -314,7 +314,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.publish",
+      "id": "solana.org/registry.publish",
       "version": "1.2.0",
       "inputs": [
         {
@@ -357,7 +357,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.executeConfig",
+      "id": "solana.org/multisig.executeConfig",
       "version": "1.2.0",
       "inputs": [
         {
@@ -394,7 +394,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.balance",
+      "id": "solana.org/token.balance",
       "version": "1.0.0",
       "read": true,
       "inputs": [
@@ -424,12 +424,12 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.approve",
+      "id": "solana.org/multisig.approve",
       "version": "2.0.0",
       "reads": [
         {
           "name": "stored",
-          "interface": "chewing.glass/multisig.storedIntent@^2",
+          "interface": "solana.org/multisig.storedIntent@^2",
           "inputs": {
             "multisig": "{inputs.multisig}",
             "transactionIndex": "{inputs.transactionIndex}"
@@ -482,7 +482,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.deprecate",
+      "id": "solana.org/registry.deprecate",
       "version": "1.1.0",
       "inputs": [
         {
@@ -527,9 +527,9 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.payment",
+      "id": "solana.org/token.payment",
       "version": "1.0.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "inputs": [
         {
           "name": "from",
@@ -617,9 +617,9 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.netPayment",
+      "id": "solana.org/token.netPayment",
       "version": "1.0.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "inputs": [
         {
           "name": "from",
@@ -681,7 +681,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/liquidity.add",
+      "id": "solana.org/liquidity.add",
       "version": "2.0.0",
       "inputs": [
         {
@@ -768,7 +768,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/vault.withdraw.quote",
+      "id": "solana.org/vault.withdraw.quote",
       "version": "1.0.0",
       "read": true,
       "inputs": [
@@ -807,7 +807,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.swap.quote",
+      "id": "solana.org/token.swap.quote",
       "version": "2.0.0",
       "read": true,
       "inputs": [
@@ -851,13 +851,13 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/stake.liquid",
+      "id": "solana.org/stake.liquid",
       "version": "2.0.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "reads": [
         {
           "name": "quote",
-          "interface": "chewing.glass/stake.liquid.quote@^2",
+          "interface": "solana.org/stake.liquid.quote@^2",
           "inputs": {
             "pool": "{inputs.pool}",
             "amount": "{inputs.amount}"
@@ -929,12 +929,12 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.proposeTimeLock",
+      "id": "solana.org/multisig.proposeTimeLock",
       "version": "1.2.0",
       "reads": [
         {
           "name": "next",
-          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "interface": "solana.org/multisig.propose.quote@^1",
           "inputs": {
             "multisig": "{inputs.multisig}"
           }
@@ -974,9 +974,9 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.close",
+      "id": "solana.org/token.close",
       "version": "1.1.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "inputs": [
         {
           "name": "owner",
@@ -1008,7 +1008,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.swap.route",
+      "id": "solana.org/token.swap.route",
       "version": "1.0.0",
       "read": true,
       "inputs": [
@@ -1043,7 +1043,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.setOrganizationsGated",
+      "id": "solana.org/registry.setOrganizationsGated",
       "version": "1.0.0",
       "inputs": [
         {
@@ -1098,7 +1098,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/stake.deactivate",
+      "id": "solana.org/stake.deactivate",
       "version": "1.3.0",
       "inputs": [
         {
@@ -1125,10 +1125,10 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/liquidity.position",
+      "id": "solana.org/liquidity.position",
       "version": "1.0.0",
       "read": true,
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "inputs": [
         {
           "name": "position",
@@ -1223,7 +1223,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.remove",
+      "id": "solana.org/registry.remove",
       "version": "1.1.0",
       "inputs": [
         {
@@ -1254,7 +1254,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/stake.liquid.quote",
+      "id": "solana.org/stake.liquid.quote",
       "version": "2.0.0",
       "read": true,
       "inputs": [
@@ -1298,7 +1298,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/liquidity.close",
+      "id": "solana.org/liquidity.close",
       "version": "1.0.0",
       "inputs": [
         {
@@ -1332,7 +1332,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.proposals",
+      "id": "solana.org/multisig.proposals",
       "version": "2.0.0",
       "read": true,
       "inputs": [
@@ -1405,12 +1405,12 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.proposeThreshold",
+      "id": "solana.org/multisig.proposeThreshold",
       "version": "1.2.0",
       "reads": [
         {
           "name": "next",
-          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "interface": "solana.org/multisig.propose.quote@^1",
           "inputs": {
             "multisig": "{inputs.multisig}"
           }
@@ -1450,9 +1450,9 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.burn",
+      "id": "solana.org/token.burn",
       "version": "1.1.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "inputs": [
         {
           "name": "owner",
@@ -1495,7 +1495,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.undeprecate",
+      "id": "solana.org/registry.undeprecate",
       "version": "1.2.0",
       "inputs": [
         {
@@ -1526,7 +1526,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/vault.deposit.quote",
+      "id": "solana.org/vault.deposit.quote",
       "version": "1.0.0",
       "read": true,
       "inputs": [
@@ -1569,7 +1569,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.setDefinitionPaused",
+      "id": "solana.org/registry.setDefinitionPaused",
       "version": "1.0.0",
       "inputs": [
         {
@@ -1670,7 +1670,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/stake.list",
+      "id": "solana.org/stake.list",
       "version": "1.1.0",
       "read": true,
       "inputs": [
@@ -1712,7 +1712,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.setApprovalPolicy",
+      "id": "solana.org/registry.setApprovalPolicy",
       "version": "1.2.0",
       "inputs": [
         {
@@ -1751,13 +1751,13 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.create",
+      "id": "solana.org/token.create",
       "version": "3.3.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "reads": [
         {
           "name": "quote",
-          "interface": "chewing.glass/token.create.quote@^1",
+          "interface": "solana.org/token.create.quote@^1",
           "inputs": {
             "name": "{inputs.name}",
             "symbol": "{inputs.symbol}",
@@ -1865,9 +1865,9 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.mint",
+      "id": "solana.org/token.mint",
       "version": "1.3.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "inputs": [
         {
           "name": "authority",
@@ -1914,12 +1914,12 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/liquidity.collect",
+      "id": "solana.org/liquidity.collect",
       "version": "1.0.0",
       "reads": [
         {
           "name": "quote",
-          "interface": "chewing.glass/liquidity.collect.quote@^1",
+          "interface": "solana.org/liquidity.collect.quote@^1",
           "inputs": {
             "position": "{inputs.position}"
           }
@@ -2002,13 +2002,13 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/vault.withdraw",
+      "id": "solana.org/vault.withdraw",
       "version": "1.4.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "reads": [
         {
           "name": "position",
-          "interface": "chewing.glass/vault.position@^1",
+          "interface": "solana.org/vault.position@^1",
           "inputs": {
             "owner": "{inputs.owner}",
             "vault": "{inputs.vault}"
@@ -2016,7 +2016,7 @@
         },
         {
           "name": "quote",
-          "interface": "chewing.glass/vault.withdraw.quote@^1",
+          "interface": "solana.org/vault.withdraw.quote@^1",
           "inputs": {
             "vault": "{inputs.vault}",
             "asset": "{inputs.asset}",
@@ -2114,7 +2114,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.create.quote",
+      "id": "solana.org/token.create.quote",
       "version": "1.0.0",
       "read": true,
       "inputs": [
@@ -2147,7 +2147,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.setHead",
+      "id": "solana.org/registry.setHead",
       "version": "1.3.0",
       "inputs": [
         {
@@ -2182,7 +2182,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/program.upgrade",
+      "id": "solana.org/program.upgrade",
       "version": "2.0.0",
       "inputs": [
         {
@@ -2225,10 +2225,10 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/vault.position",
+      "id": "solana.org/vault.position",
       "version": "1.2.0",
       "read": true,
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "inputs": [
         {
           "name": "owner",
@@ -2275,10 +2275,10 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/stake.liquid.value",
+      "id": "solana.org/stake.liquid.value",
       "version": "1.1.0",
       "read": true,
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "inputs": [
         {
           "name": "pool",
@@ -2317,7 +2317,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.approve",
+      "id": "solana.org/registry.approve",
       "version": "1.2.0",
       "inputs": [
         {
@@ -2356,9 +2356,9 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.transfer",
+      "id": "solana.org/token.transfer",
       "version": "1.1.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "inputs": [
         {
           "name": "from",
@@ -2410,9 +2410,9 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.transferAll",
+      "id": "solana.org/token.transferAll",
       "version": "1.1.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "inputs": [
         {
           "name": "from",
@@ -2449,7 +2449,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.create",
+      "id": "solana.org/multisig.create",
       "version": "2.1.0",
       "inputs": [
         {
@@ -2494,7 +2494,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.reject",
+      "id": "solana.org/multisig.reject",
       "version": "1.0.0",
       "inputs": [
         {
@@ -2526,7 +2526,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/labels.remove",
+      "id": "solana.org/labels.remove",
       "version": "1.2.0",
       "inputs": [
         {
@@ -2576,7 +2576,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.setAdmin",
+      "id": "solana.org/registry.setAdmin",
       "version": "1.0.0",
       "inputs": [
         {
@@ -2602,7 +2602,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.setAuthority",
+      "id": "solana.org/registry.setAuthority",
       "version": "1.2.0",
       "inputs": [
         {
@@ -2650,7 +2650,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/labels.add",
+      "id": "solana.org/labels.add",
       "version": "1.2.0",
       "inputs": [
         {
@@ -2692,12 +2692,12 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/liquidity.remove",
+      "id": "solana.org/liquidity.remove",
       "version": "1.0.0",
       "reads": [
         {
           "name": "quote",
-          "interface": "chewing.glass/liquidity.remove.quote@^1",
+          "interface": "solana.org/liquidity.remove.quote@^1",
           "inputs": {
             "position": "{inputs.position}",
             "shareBps": "{inputs.shareBps}"
@@ -2785,7 +2785,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.unapprove",
+      "id": "solana.org/registry.unapprove",
       "version": "1.2.0",
       "inputs": [
         {
@@ -2820,12 +2820,12 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.execute",
+      "id": "solana.org/multisig.execute",
       "version": "2.0.0",
       "reads": [
         {
           "name": "stored",
-          "interface": "chewing.glass/multisig.storedIntent@^2",
+          "interface": "solana.org/multisig.storedIntent@^2",
           "inputs": {
             "multisig": "{inputs.multisig}",
             "transactionIndex": "{inputs.transactionIndex}"
@@ -2878,13 +2878,13 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/vault.deposit",
+      "id": "solana.org/vault.deposit",
       "version": "1.3.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "reads": [
         {
           "name": "quote",
-          "interface": "chewing.glass/vault.deposit.quote@^1",
+          "interface": "solana.org/vault.deposit.quote@^1",
           "inputs": {
             "vault": "{inputs.vault}",
             "asset": "{inputs.asset}",
@@ -2981,9 +2981,9 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.paymentAll",
+      "id": "solana.org/token.paymentAll",
       "version": "1.0.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "inputs": [
         {
           "name": "from",
@@ -3035,7 +3035,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/program.release",
+      "id": "solana.org/program.release",
       "version": "2.0.0",
       "inputs": [
         {
@@ -3071,7 +3071,7 @@
       "kind": "interface",
       "id": "chewing.glass/token.launch",
       "version": "1.3.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "reads": [
         {
           "name": "quote",
@@ -3155,7 +3155,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.propose.quote",
+      "id": "solana.org/multisig.propose.quote",
       "version": "1.0.0",
       "read": true,
       "inputs": [
@@ -3176,7 +3176,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.state",
+      "id": "solana.org/multisig.state",
       "version": "1.0.0",
       "read": true,
       "inputs": [
@@ -3226,7 +3226,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/liquidity.remove.quote",
+      "id": "solana.org/liquidity.remove.quote",
       "version": "1.0.0",
       "read": true,
       "inputs": [
@@ -3278,7 +3278,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.addLabels",
+      "id": "solana.org/registry.addLabels",
       "version": "1.0.0",
       "inputs": [
         {
@@ -3326,13 +3326,13 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/token.swap",
+      "id": "solana.org/token.swap",
       "version": "2.1.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "reads": [
         {
           "name": "quote",
-          "interface": "chewing.glass/token.swap.quote@^2",
+          "interface": "solana.org/token.swap.quote@^2",
           "inputs": {
             "sell": "{inputs.sell}",
             "buy": "{inputs.buy}",
@@ -3341,7 +3341,7 @@
         },
         {
           "name": "route",
-          "interface": "chewing.glass/token.swap.route@^1",
+          "interface": "solana.org/token.swap.route@^1",
           "inputs": {
             "sell": "{inputs.sell}",
             "buy": "{inputs.buy}",
@@ -3414,7 +3414,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/liquidity.collect.quote",
+      "id": "solana.org/liquidity.collect.quote",
       "version": "1.0.0",
       "read": true,
       "inputs": [
@@ -3457,13 +3457,13 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/liquidity.open",
+      "id": "solana.org/liquidity.open",
       "version": "2.0.0",
-      "suggestions": "chewing.glass/assets",
+      "suggestions": "solana.org/assets",
       "reads": [
         {
           "name": "quote",
-          "interface": "chewing.glass/liquidity.open.quote@^1",
+          "interface": "solana.org/liquidity.open.quote@^1",
           "inputs": {
             "pool": "{inputs.pool}",
             "tokenA": "{inputs.tokenA}",
@@ -3585,12 +3585,12 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.propose",
+      "id": "solana.org/multisig.propose",
       "version": "1.5.0",
       "reads": [
         {
           "name": "next",
-          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "interface": "solana.org/multisig.propose.quote@^1",
           "inputs": {
             "multisig": "{inputs.multisig}"
           }
@@ -3653,7 +3653,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/stake.delegate",
+      "id": "solana.org/stake.delegate",
       "version": "2.0.0",
       "inputs": [
         {
@@ -3709,12 +3709,12 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/multisig.proposeAddMember",
+      "id": "solana.org/multisig.proposeAddMember",
       "version": "1.2.0",
       "reads": [
         {
           "name": "next",
-          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "interface": "solana.org/multisig.propose.quote@^1",
           "inputs": {
             "multisig": "{inputs.multisig}"
           }
@@ -3759,7 +3759,7 @@
     {
       "spec": "intents@1",
       "kind": "interface",
-      "id": "chewing.glass/registry.removeLabels",
+      "id": "solana.org/registry.removeLabels",
       "version": "1.0.0",
       "inputs": [
         {
@@ -3795,80 +3795,80 @@
   ],
   "implementations": [
     [
-      "chewing.glass/token.close",
+      "solana.org/token.close",
       [
         {
-          "id": "chewing.glass/token2022.close",
+          "id": "solana.org/token2022.close",
           "version": "1.0.3"
         },
         {
-          "id": "chewing.glass/splToken.close",
+          "id": "solana.org/splToken.close",
           "version": "1.0.3"
         }
       ]
     ],
     [
-      "chewing.glass/token.payment",
+      "solana.org/token.payment",
       [
         {
-          "id": "chewing.glass/splToken.payment",
+          "id": "solana.org/splToken.payment",
           "version": "1.0.2"
         },
         {
-          "id": "chewing.glass/system.token.payment",
+          "id": "solana.org/system.token.payment",
           "version": "1.0.2"
         }
       ]
     ],
     [
-      "chewing.glass/token.create",
+      "solana.org/token.create",
       [
         {
-          "id": "chewing.glass/splToken.create",
+          "id": "solana.org/splToken.create",
           "version": "3.1.6"
         },
         {
-          "id": "chewing.glass/token2022.create",
+          "id": "solana.org/token2022.create",
           "version": "3.1.6"
         }
       ]
     ],
     [
-      "chewing.glass/registry.deprecate",
+      "solana.org/registry.deprecate",
       [
         {
-          "id": "chewing.glass/intents.registry.deprecate",
+          "id": "solana.org/intents.registry.deprecate",
           "version": "1.1.1"
         }
       ]
     ],
     [
-      "chewing.glass/stake.liquid",
+      "solana.org/stake.liquid",
       [
         {
           "id": "chewing.glass/marinade.liquid",
           "version": "2.0.0"
         },
         {
-          "id": "chewing.glass/splStakePool.liquid",
+          "id": "solana.org/splStakePool.liquid",
           "version": "2.0.0"
         }
       ]
     ],
     [
-      "chewing.glass/registry.setApprovalPolicy",
+      "solana.org/registry.setApprovalPolicy",
       [
         {
-          "id": "chewing.glass/intents.registry.setApprovalPolicy",
+          "id": "solana.org/intents.registry.setApprovalPolicy",
           "version": "1.1.1"
         }
       ]
     ],
     [
-      "chewing.glass/registry.removeLabels",
+      "solana.org/registry.removeLabels",
       [
         {
-          "id": "chewing.glass/intents.registry.removeLabels",
+          "id": "solana.org/intents.registry.removeLabels",
           "version": "1.0.1"
         }
       ]
@@ -3883,38 +3883,38 @@
       ]
     ],
     [
-      "chewing.glass/stake.list",
+      "solana.org/stake.list",
       [
         {
-          "id": "chewing.glass/stakeProgram.list",
+          "id": "solana.org/stakeProgram.list",
           "version": "1.0.2"
         }
       ]
     ],
     [
-      "chewing.glass/token.metadata",
+      "solana.org/token.metadata",
       [
         {
           "id": "chewing.glass/metaplex.tokenMetadata.metadata",
           "version": "1.0.2"
         },
         {
-          "id": "chewing.glass/token2022.metadata",
+          "id": "solana.org/token2022.metadata",
           "version": "1.0.2"
         }
       ]
     ],
     [
-      "chewing.glass/token.netPayment",
+      "solana.org/token.netPayment",
       [
         {
-          "id": "chewing.glass/token2022.netPayment",
+          "id": "solana.org/token2022.netPayment",
           "version": "1.0.2"
         }
       ]
     ],
     [
-      "chewing.glass/liquidity.close",
+      "solana.org/liquidity.close",
       [
         {
           "id": "chewing.glass/orca.whirlpools.liquidity.close",
@@ -3923,7 +3923,7 @@
       ]
     ],
     [
-      "chewing.glass/liquidity.collect.quote",
+      "solana.org/liquidity.collect.quote",
       [
         {
           "id": "chewing.glass/orca.whirlpools.liquidity.collect.quote",
@@ -3932,10 +3932,10 @@
       ]
     ],
     [
-      "chewing.glass/stake.liquid.quote",
+      "solana.org/stake.liquid.quote",
       [
         {
-          "id": "chewing.glass/splStakePool.liquid.quote",
+          "id": "solana.org/splStakePool.liquid.quote",
           "version": "2.0.0"
         },
         {
@@ -3945,10 +3945,10 @@
       ]
     ],
     [
-      "chewing.glass/multisig.approve",
+      "solana.org/multisig.approve",
       [
         {
-          "id": "chewing.glass/squads.v4.approve",
+          "id": "solana.org/squads.v4.approve",
           "version": "2.0.1"
         }
       ]
@@ -3967,25 +3967,25 @@
       ]
     ],
     [
-      "chewing.glass/registry.createOrganization",
+      "solana.org/registry.createOrganization",
       [
         {
-          "id": "chewing.glass/intents.registry.createOrganization",
+          "id": "solana.org/intents.registry.createOrganization",
           "version": "1.0.1"
         }
       ]
     ],
     [
-      "chewing.glass/multisig.proposeTimeLock",
+      "solana.org/multisig.proposeTimeLock",
       [
         {
-          "id": "chewing.glass/squads.v4.proposeTimeLock",
+          "id": "solana.org/squads.v4.proposeTimeLock",
           "version": "1.1.3"
         }
       ]
     ],
     [
-      "chewing.glass/vault.withdraw",
+      "solana.org/vault.withdraw",
       [
         {
           "id": "chewing.glass/kamino.lend.vault.withdraw",
@@ -4002,25 +4002,25 @@
       ]
     ],
     [
-      "chewing.glass/program.setIdl",
+      "solana.org/program.setIdl",
       [
         {
-          "id": "chewing.glass/pmp.program.setIdl",
+          "id": "solana.org/pmp.program.setIdl",
           "version": "1.0.6"
         }
       ]
     ],
     [
-      "chewing.glass/multisig.proposals",
+      "solana.org/multisig.proposals",
       [
         {
-          "id": "chewing.glass/squads.v4.proposals",
+          "id": "solana.org/squads.v4.proposals",
           "version": "1.1.1"
         }
       ]
     ],
     [
-      "chewing.glass/vault.position",
+      "solana.org/vault.position",
       [
         {
           "id": "chewing.glass/kamino.lend.vault.position",
@@ -4033,25 +4033,25 @@
       ]
     ],
     [
-      "chewing.glass/program.upgrade",
+      "solana.org/program.upgrade",
       [
         {
-          "id": "chewing.glass/bpf.program.upgrade",
+          "id": "solana.org/bpf.program.upgrade",
           "version": "2.0.1"
         }
       ]
     ],
     [
-      "chewing.glass/multisig.storedIntent",
+      "solana.org/multisig.storedIntent",
       [
         {
-          "id": "chewing.glass/squads.v4.storedIntent",
+          "id": "solana.org/squads.v4.storedIntent",
           "version": "2.0.3"
         }
       ]
     ],
     [
-      "chewing.glass/vault.deposit",
+      "solana.org/vault.deposit",
       [
         {
           "id": "chewing.glass/kamino.lend.vault.deposit.sol",
@@ -4068,16 +4068,16 @@
       ]
     ],
     [
-      "chewing.glass/registry.setDefinitionPaused",
+      "solana.org/registry.setDefinitionPaused",
       [
         {
-          "id": "chewing.glass/intents.registry.setDefinitionPaused",
+          "id": "solana.org/intents.registry.setDefinitionPaused",
           "version": "1.0.0"
         }
       ]
     ],
     [
-      "chewing.glass/liquidity.add",
+      "solana.org/liquidity.add",
       [
         {
           "id": "chewing.glass/orca.whirlpools.liquidity.add",
@@ -4086,16 +4086,16 @@
       ]
     ],
     [
-      "chewing.glass/registry.setAdmin",
+      "solana.org/registry.setAdmin",
       [
         {
-          "id": "chewing.glass/intents.registry.setAdmin",
+          "id": "solana.org/intents.registry.setAdmin",
           "version": "1.0.1"
         }
       ]
     ],
     [
-      "chewing.glass/token.swap.route",
+      "solana.org/token.swap.route",
       [
         {
           "id": "chewing.glass/orca.whirlpools.swap.route",
@@ -4104,7 +4104,7 @@
       ]
     ],
     [
-      "chewing.glass/token.swap.quote",
+      "solana.org/token.swap.quote",
       [
         {
           "id": "chewing.glass/pumpFun.curve.swap.sell.quote",
@@ -4128,38 +4128,38 @@
       ]
     ],
     [
-      "chewing.glass/multisig.reject",
+      "solana.org/multisig.reject",
       [
         {
-          "id": "chewing.glass/squads.v4.reject",
+          "id": "solana.org/squads.v4.reject",
           "version": "1.0.3"
         }
       ]
     ],
     [
-      "chewing.glass/multisig.state",
+      "solana.org/multisig.state",
       [
         {
-          "id": "chewing.glass/squads.v4.state",
+          "id": "solana.org/squads.v4.state",
           "version": "1.0.3"
         }
       ]
     ],
     [
-      "chewing.glass/token.paymentAll",
+      "solana.org/token.paymentAll",
       [
         {
-          "id": "chewing.glass/token2022.paymentAll",
+          "id": "solana.org/token2022.paymentAll",
           "version": "1.0.2"
         },
         {
-          "id": "chewing.glass/splToken.paymentAll",
+          "id": "solana.org/splToken.paymentAll",
           "version": "1.0.2"
         }
       ]
     ],
     [
-      "chewing.glass/liquidity.open",
+      "solana.org/liquidity.open",
       [
         {
           "id": "chewing.glass/orca.whirlpools.liquidity.open",
@@ -4168,7 +4168,7 @@
       ]
     ],
     [
-      "chewing.glass/token.swap",
+      "solana.org/token.swap",
       [
         {
           "id": "chewing.glass/pumpFun.curve.swap.sell",
@@ -4220,176 +4220,176 @@
       ]
     ],
     [
-      "chewing.glass/token.transfer",
+      "solana.org/token.transfer",
       [
         {
-          "id": "chewing.glass/token2022.transfer.withTransferFee",
+          "id": "solana.org/token2022.transfer.withTransferFee",
           "version": "1.0.2"
         },
         {
-          "id": "chewing.glass/system.token.transfer",
+          "id": "solana.org/system.token.transfer",
           "version": "1.0.3"
         },
         {
-          "id": "chewing.glass/splToken.transfer",
+          "id": "solana.org/splToken.transfer",
           "version": "1.0.4"
         },
         {
-          "id": "chewing.glass/system.token.transfer.memo",
+          "id": "solana.org/system.token.transfer.memo",
           "version": "1.0.3"
         },
         {
-          "id": "chewing.glass/splToken.transfer.memo",
+          "id": "solana.org/splToken.transfer.memo",
           "version": "1.0.4"
         },
         {
-          "id": "chewing.glass/token2022.transfer",
+          "id": "solana.org/token2022.transfer",
           "version": "1.1.2"
         }
       ]
     ],
     [
-      "chewing.glass/token.mint",
+      "solana.org/token.mint",
       [
         {
-          "id": "chewing.glass/splToken.mint",
+          "id": "solana.org/splToken.mint",
           "version": "1.0.4"
         },
         {
-          "id": "chewing.glass/token2022.mint",
+          "id": "solana.org/token2022.mint",
           "version": "1.0.4"
         }
       ]
     ],
     [
-      "chewing.glass/labels.add",
+      "solana.org/labels.add",
       [
         {
-          "id": "chewing.glass/intents.labels.add",
+          "id": "solana.org/intents.labels.add",
           "version": "1.1.2"
         }
       ]
     ],
     [
-      "chewing.glass/token.burn",
+      "solana.org/token.burn",
       [
         {
-          "id": "chewing.glass/splToken.burn",
+          "id": "solana.org/splToken.burn",
           "version": "1.0.3"
         },
         {
-          "id": "chewing.glass/token2022.burn",
+          "id": "solana.org/token2022.burn",
           "version": "1.0.3"
         }
       ]
     ],
     [
-      "chewing.glass/multisig.proposeAddMember",
+      "solana.org/multisig.proposeAddMember",
       [
         {
-          "id": "chewing.glass/squads.v4.proposeAddMember",
+          "id": "solana.org/squads.v4.proposeAddMember",
           "version": "1.1.3"
         }
       ]
     ],
     [
-      "chewing.glass/program.release",
+      "solana.org/program.release",
       [
         {
-          "id": "chewing.glass/bpf.program.release",
+          "id": "solana.org/bpf.program.release",
           "version": "2.0.1"
         }
       ]
     ],
     [
-      "chewing.glass/multisig.propose.quote",
+      "solana.org/multisig.propose.quote",
       [
         {
-          "id": "chewing.glass/squads.v4.propose.quote",
+          "id": "solana.org/squads.v4.propose.quote",
           "version": "1.0.3"
         }
       ]
     ],
     [
-      "chewing.glass/registry.remove",
+      "solana.org/registry.remove",
       [
         {
-          "id": "chewing.glass/intents.registry.remove",
+          "id": "solana.org/intents.registry.remove",
           "version": "1.0.2"
         }
       ]
     ],
     [
-      "chewing.glass/stake.deactivate",
+      "solana.org/stake.deactivate",
       [
         {
-          "id": "chewing.glass/stakeProgram.deactivate",
+          "id": "solana.org/stakeProgram.deactivate",
           "version": "1.0.4"
         }
       ]
     ],
     [
-      "chewing.glass/multisig.create",
+      "solana.org/multisig.create",
       [
         {
-          "id": "chewing.glass/squads.v4.create",
+          "id": "solana.org/squads.v4.create",
           "version": "2.0.4"
         }
       ]
     ],
     [
-      "chewing.glass/stake.delegate",
+      "solana.org/stake.delegate",
       [
         {
-          "id": "chewing.glass/stakeProgram.delegate",
+          "id": "solana.org/stakeProgram.delegate",
           "version": "2.0.0"
         }
       ]
     ],
     [
-      "chewing.glass/multisig.cancel",
+      "solana.org/multisig.cancel",
       [
         {
-          "id": "chewing.glass/squads.v4.cancel",
+          "id": "solana.org/squads.v4.cancel",
           "version": "1.0.1"
         }
       ]
     ],
     [
-      "chewing.glass/token.transferAll",
+      "solana.org/token.transferAll",
       [
         {
-          "id": "chewing.glass/token2022.transferAll.withTransferFee",
+          "id": "solana.org/token2022.transferAll.withTransferFee",
           "version": "1.0.2"
         },
         {
-          "id": "chewing.glass/splToken.transferAll",
+          "id": "solana.org/splToken.transferAll",
           "version": "1.0.3"
         },
         {
-          "id": "chewing.glass/token2022.transferAll",
+          "id": "solana.org/token2022.transferAll",
           "version": "1.1.2"
         }
       ]
     ],
     [
-      "chewing.glass/token.balance",
+      "solana.org/token.balance",
       [
         {
-          "id": "chewing.glass/splToken.balance",
+          "id": "solana.org/splToken.balance",
           "version": "1.0.2"
         },
         {
-          "id": "chewing.glass/token2022.balance",
+          "id": "solana.org/token2022.balance",
           "version": "1.0.2"
         }
       ]
     ],
     [
-      "chewing.glass/stake.liquid.value",
+      "solana.org/stake.liquid.value",
       [
         {
-          "id": "chewing.glass/splStakePool.liquid.value",
+          "id": "solana.org/splStakePool.liquid.value",
           "version": "1.0.3"
         },
         {
@@ -4399,7 +4399,7 @@
       ]
     ],
     [
-      "chewing.glass/vault.deposit.quote",
+      "solana.org/vault.deposit.quote",
       [
         {
           "id": "chewing.glass/kamino.lend.vault.deposit.quote",
@@ -4408,28 +4408,28 @@
       ]
     ],
     [
-      "chewing.glass/labels.remove",
+      "solana.org/labels.remove",
       [
         {
-          "id": "chewing.glass/intents.labels.remove",
+          "id": "solana.org/intents.labels.remove",
           "version": "1.1.1"
         }
       ]
     ],
     [
-      "chewing.glass/multisig.propose",
+      "solana.org/multisig.propose",
       [
         {
-          "id": "chewing.glass/squads.v4.propose",
+          "id": "solana.org/squads.v4.propose",
           "version": "1.4.2"
         }
       ]
     ],
     [
-      "chewing.glass/registry.setAuthority",
+      "solana.org/registry.setAuthority",
       [
         {
-          "id": "chewing.glass/intents.registry.setAuthority",
+          "id": "solana.org/intents.registry.setAuthority",
           "version": "1.1.1"
         }
       ]
@@ -4448,7 +4448,7 @@
       ]
     ],
     [
-      "chewing.glass/liquidity.remove.quote",
+      "solana.org/liquidity.remove.quote",
       [
         {
           "id": "chewing.glass/orca.whirlpools.liquidity.remove.quote",
@@ -4457,28 +4457,28 @@
       ]
     ],
     [
-      "chewing.glass/registry.approve",
+      "solana.org/registry.approve",
       [
         {
-          "id": "chewing.glass/intents.registry.approve",
+          "id": "solana.org/intents.registry.approve",
           "version": "1.1.1"
         }
       ]
     ],
     [
-      "chewing.glass/multisig.proposeThreshold",
+      "solana.org/multisig.proposeThreshold",
       [
         {
-          "id": "chewing.glass/squads.v4.proposeThreshold",
+          "id": "solana.org/squads.v4.proposeThreshold",
           "version": "1.1.3"
         }
       ]
     ],
     [
-      "chewing.glass/multisig.approveConfig",
+      "solana.org/multisig.approveConfig",
       [
         {
-          "id": "chewing.glass/squads.v4.approveConfig",
+          "id": "solana.org/squads.v4.approveConfig",
           "version": "1.0.6"
         }
       ]
@@ -4493,29 +4493,29 @@
       ]
     ],
     [
-      "chewing.glass/token.create.quote",
+      "solana.org/token.create.quote",
       [
         {
-          "id": "chewing.glass/token2022.create.quote",
+          "id": "solana.org/token2022.create.quote",
           "version": "1.0.1"
         },
         {
-          "id": "chewing.glass/splToken.create.quote",
+          "id": "solana.org/splToken.create.quote",
           "version": "1.0.1"
         }
       ]
     ],
     [
-      "chewing.glass/multisig.execute",
+      "solana.org/multisig.execute",
       [
         {
-          "id": "chewing.glass/squads.v4.execute",
+          "id": "solana.org/squads.v4.execute",
           "version": "2.0.1"
         }
       ]
     ],
     [
-      "chewing.glass/liquidity.remove",
+      "solana.org/liquidity.remove",
       [
         {
           "id": "chewing.glass/orca.whirlpools.liquidity.remove",
@@ -4524,7 +4524,7 @@
       ]
     ],
     [
-      "chewing.glass/liquidity.collect",
+      "solana.org/liquidity.collect",
       [
         {
           "id": "chewing.glass/orca.whirlpools.liquidity.collect",
@@ -4533,25 +4533,25 @@
       ]
     ],
     [
-      "chewing.glass/registry.addLabels",
+      "solana.org/registry.addLabels",
       [
         {
-          "id": "chewing.glass/intents.registry.addLabels",
+          "id": "solana.org/intents.registry.addLabels",
           "version": "1.0.2"
         }
       ]
     ],
     [
-      "chewing.glass/registry.publish",
+      "solana.org/registry.publish",
       [
         {
-          "id": "chewing.glass/intents.registry.publish",
+          "id": "solana.org/intents.registry.publish",
           "version": "1.2.1"
         }
       ]
     ],
     [
-      "chewing.glass/liquidity.open.quote",
+      "solana.org/liquidity.open.quote",
       [
         {
           "id": "chewing.glass/orca.whirlpools.liquidity.open.quote",
@@ -4560,16 +4560,16 @@
       ]
     ],
     [
-      "chewing.glass/registry.setOrganizationsGated",
+      "solana.org/registry.setOrganizationsGated",
       [
         {
-          "id": "chewing.glass/intents.registry.setOrganizationsGated",
+          "id": "solana.org/intents.registry.setOrganizationsGated",
           "version": "1.0.1"
         }
       ]
     ],
     [
-      "chewing.glass/vault.withdraw.quote",
+      "solana.org/vault.withdraw.quote",
       [
         {
           "id": "chewing.glass/kamino.lend.vault.withdraw.quote",
@@ -4578,10 +4578,10 @@
       ]
     ],
     [
-      "chewing.glass/multisig.executeConfig",
+      "solana.org/multisig.executeConfig",
       [
         {
-          "id": "chewing.glass/squads.v4.executeConfig",
+          "id": "solana.org/squads.v4.executeConfig",
           "version": "1.1.4"
         }
       ]
@@ -4596,52 +4596,52 @@
       ]
     ],
     [
-      "chewing.glass/multisig.proposeRemoveMember",
+      "solana.org/multisig.proposeRemoveMember",
       [
         {
-          "id": "chewing.glass/squads.v4.proposeRemoveMember",
+          "id": "solana.org/squads.v4.proposeRemoveMember",
           "version": "1.1.3"
         }
       ]
     ],
     [
-      "chewing.glass/registry.setDefinitionPauseAuthority",
+      "solana.org/registry.setDefinitionPauseAuthority",
       [
         {
-          "id": "chewing.glass/intents.registry.setDefinitionPauseAuthority",
+          "id": "solana.org/intents.registry.setDefinitionPauseAuthority",
           "version": "2.0.0"
         }
       ]
     ],
     [
-      "chewing.glass/registry.undeprecate",
+      "solana.org/registry.undeprecate",
       [
         {
-          "id": "chewing.glass/intents.registry.undeprecate",
+          "id": "solana.org/intents.registry.undeprecate",
           "version": "1.1.1"
         }
       ]
     ],
     [
-      "chewing.glass/registry.setHead",
+      "solana.org/registry.setHead",
       [
         {
-          "id": "chewing.glass/intents.registry.setHead",
+          "id": "solana.org/intents.registry.setHead",
           "version": "1.1.1"
         }
       ]
     ],
     [
-      "chewing.glass/registry.unapprove",
+      "solana.org/registry.unapprove",
       [
         {
-          "id": "chewing.glass/intents.registry.unapprove",
+          "id": "solana.org/intents.registry.unapprove",
           "version": "1.0.3"
         }
       ]
     ],
     [
-      "chewing.glass/liquidity.position",
+      "solana.org/liquidity.position",
       [
         {
           "id": "chewing.glass/orca.whirlpools.liquidity.position",
@@ -4652,7 +4652,7 @@
   ],
   "lists": [
     [
-      "chewing.glass/assets",
+      "solana.org/assets",
       [
         {
           "address": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",

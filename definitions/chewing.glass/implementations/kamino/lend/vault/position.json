@@ -2,13 +2,13 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/kamino.lend.vault.position",
-  "version": "1.0.5",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "layout": "klend-interface 0.6.0 Reserve: liquidity mint_pubkey at 128, collateral mint_pubkey at 2560. The offsets of the reserve's liquidity and supply are those of kamino.lend.vault.withdraw.quote. A SPL Token account holds its owner at 32 and its amount at 64.",
     "assets": "The collateral is priced as klend redeems it, as kamino.lend.vault.withdraw.quote does. The collateral of a reserve with no supply redeems for nothing. The asset of a wrapped SOL reserve is the System program, for SOL."
   },
-  "implements": "chewing.glass/vault.position@^1.2",
+  "implements": "solana.org/vault.position@^1.2",
   "restrictions": "notStated",
   "applies": [
     {

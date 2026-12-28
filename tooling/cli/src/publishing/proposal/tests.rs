@@ -25,7 +25,7 @@ fn catalog() -> Catalog {
 }
 
 fn registry_idl() -> Value {
-    let path = root().join("definitions/chewing.glass/programs/registry/idl.json");
+    let path = root().join("definitions/solana.org/programs/registry/idl.json");
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
@@ -81,24 +81,19 @@ fn sync<'s>(catalog: &'s Catalog, accounts: &'s HashMap<Address, Account>) -> Pu
     }
 }
 
-/// A change of a `chewing.glass` implementation from `1.0.0` to its version in the tree.
-fn change_to_current(catalog: &Catalog, name: &str, interface: &str) -> Change {
-    let id = Id { organization: "chewing.glass".into(), name: name.into() };
+/// A change of the implementation `id` from `1.0.0` to its version in the tree.
+fn change_to_current(catalog: &Catalog, id: &str, interface: &str) -> Change {
+    let id = Id::parse(id).unwrap();
     let next = catalog.implementations().find(|implementation| implementation.id == id).unwrap().version;
 
-    Change {
-        id: id.to_string(),
-        head: Some("1.0.0".into()),
-        next: next.to_string(),
-        interface: Some(format!("chewing.glass/{interface}")),
-    }
+    Change { id: id.to_string(), head: Some("1.0.0".into()), next: next.to_string(), interface: Some(interface.into()) }
 }
 
 #[test]
 fn the_landing_proposes_the_stage_and_the_flip_as_vault_transactions() {
     let catalog = catalog();
     let accounts = HashMap::new();
-    let change = change_to_current(&catalog, "splToken.transfer", "token.transfer");
+    let change = change_to_current(&catalog, "solana.org/splToken.transfer", "solana.org/token.transfer");
     let landing = LandingVault { multisig: MULTISIG, member: MEMBER, first_index: 7, upgrade: None };
 
     let proposals = sync(&catalog, &accounts).landing_proposals(&[change], &landing).unwrap();
@@ -131,8 +126,8 @@ fn the_landing_proposes_the_stage_and_the_flip_as_vault_transactions() {
 fn the_landing_refuses_a_version_that_the_registry_holds_with_other_bytes() {
     let catalog = catalog();
     let changes = [
-        change_to_current(&catalog, "marinade.liquid.value", "stake.liquid.value"),
-        change_to_current(&catalog, "splToken.transfer", "token.transfer"),
+        change_to_current(&catalog, "chewing.glass/marinade.liquid.value", "solana.org/stake.liquid.value"),
+        change_to_current(&catalog, "solana.org/splToken.transfer", "solana.org/token.transfer"),
     ];
     let landing = LandingVault { multisig: MULTISIG, member: MEMBER, first_index: 0, upgrade: None };
     let idl = registry_idl();
@@ -144,11 +139,21 @@ fn the_landing_refuses_a_version_that_the_registry_holds_with_other_bytes() {
         )
     };
 
+    // The recording holds the bytes of 1.0.3. The tree's version takes them, so the registry holds
+    // other bytes at the version that the landing publishes.
+    let marinade = &changes[0];
+    let id = Id::parse(&marinade.id).unwrap();
+    let version = intents_compiler::parse_version(&marinade.next).unwrap();
+    let held = recorded_registry().into_values().next().unwrap();
+    let at = place(DocumentKind::Implementation, &id, &version).unwrap().version;
+
     assert_eq!(publishes(&HashMap::new()), Ok(2));
     assert_eq!(
-        publishes(&recorded_registry()),
-        Err("the registry holds another document at chewing.glass/marinade.liquid.value@1.0.3. Publish a new version."
-            .into())
+        publishes(&HashMap::from([(at, held)])),
+        Err(format!(
+            "the registry holds another document at chewing.glass/marinade.liquid.value@{version}. Publish a new version."
+        )
+        .into())
     );
 }
 
@@ -161,7 +166,7 @@ fn the_flip_upgrades_and_writes_the_idl_in_the_stored_format_after_the_refusals(
     let idl_format = StoredFormat::read(&program, &recorded).unwrap();
     let upgrade = ProgramUpgrade { program, buffer: Address([5; 32]), idl_buffer: Address([6; 32]), idl_format };
     let landing = LandingVault { multisig: MULTISIG, member: MEMBER, first_index: 0, upgrade: Some(upgrade) };
-    let change = change_to_current(&catalog, "splToken.transfer", "token.transfer");
+    let change = change_to_current(&catalog, "solana.org/splToken.transfer", "solana.org/token.transfer");
 
     let proposals = sync(&catalog, &accounts).landing_proposals(&[change], &landing).unwrap();
     let flip = proposals.phases.iter().find(|phase| phase.name == PhaseName::Flip).unwrap();
@@ -183,17 +188,17 @@ fn the_flip_upgrades_and_writes_the_idl_in_the_stored_format_after_the_refusals(
     assert!(StoredFormat::read(&Address([7; 32]), &recorded).is_err());
 }
 
-/// Changes of `chewing.glass` implementations of `chewing.glass` interfaces, from `1.0.0`.
+/// Changes of `solana.org` implementations of `solana.org` interfaces, from `1.0.0`.
 fn changes(catalog: &Catalog, count: usize) -> Vec<Change> {
     catalog
         .implementations()
-        .filter(|implementation| implementation.id.organization == "chewing.glass")
+        .filter(|implementation| implementation.id.organization == "solana.org")
         .filter_map(|implementation| {
             let interface = catalog.interfaces().find(|interface| {
-                interface.id.organization == "chewing.glass"
+                interface.id.organization == "solana.org"
                     && interface.id.name_hash() == implementation.implements.name_hash
             })?;
-            Some(change_to_current(catalog, &implementation.id.name, &interface.id.name))
+            Some(change_to_current(catalog, &implementation.id.to_string(), &interface.id.to_string()))
         })
         .take(count)
         .collect()

@@ -39,7 +39,7 @@
           }
         }
       },
-      "implements": "chewing.glass/liquidity.add@^3",
+      "implements": "solana.org/liquidity.add@^3",
       "annotations": {
         "release": "Whirlpool 8.0.0: increase_liquidity_by_token_amounts_v2, which buys the most liquidity that the maximums allow at the live price. The builder refuses mints that are not the pool's two mints in order, and an owner that does not hold the position token."
       },
@@ -79,7 +79,7 @@
           }
         }
       },
-      "implements": "chewing.glass/liquidity.close@^1",
+      "implements": "solana.org/liquidity.close@^1",
       "annotations": {
         "release": "Whirlpool 8.0.0: close_position_with_token_extensions for a Token-2022 position mint, and close_position for an SPL Token one, which leaves the mint. The builder refuses a position that holds liquidity, fees or rewards."
       },
@@ -119,9 +119,9 @@
           }
         }
       },
-      "implements": "chewing.glass/liquidity.collect@^1.1",
+      "implements": "solana.org/liquidity.collect@^1.1",
       "reads": {
-        "quote": "chewing.glass/orca.whirlpools.liquidity.collect.quote@^1.0.1"
+        "quote": "chewing.glass/orca.whirlpools.liquidity.collect.quote@^1.1"
       },
       "annotations": {
         "release": "Whirlpool 8.0.0: update_fees_and_rewards when the position holds liquidity, then collect_fees_v2, then collect_reward_v2 for each initialized reward that the position owes or that emits while it holds liquidity. A decrease updates what the position owes, so a collect after the last decrease pays every reward. The owner's token account of a reward is created when it is missing."
@@ -177,7 +177,7 @@
           }
         }
       },
-      "implements": "chewing.glass/liquidity.collect.quote@^1",
+      "implements": "solana.org/liquidity.collect.quote@^1",
       "annotations": {
         "fees": "The fees at the position's checkpoint and the fee growth inside its range since then, as collect_fees_quote of orca_whirlpools_core computes them. Fees only grow until a collect. Wrapped SOL reads as the System program."
       },
@@ -197,9 +197,9 @@
         "maxB": "data.args.max_b",
         "slippageBps": "data.args.slippage_bps"
       },
-      "implements": "chewing.glass/liquidity.open@^3",
+      "implements": "solana.org/liquidity.open@^3",
       "reads": {
-        "quote": "chewing.glass/orca.whirlpools.liquidity.open.quote@^1.0.2"
+        "quote": "chewing.glass/orca.whirlpools.liquidity.open.quote@^1.1"
       },
       "annotations": {
         "release": "Whirlpool 8.0.0: open_position_with_token_extensions with Orca's token metadata, then increase_liquidity_by_token_amounts_v2, which buys the most liquidity that the maximums allow at the live price. initialize_dynamic_tick_array, idempotent, creates each tick array of the range that does not exist.",
@@ -225,7 +225,7 @@
       ]
     },
     "whirlpools.liquidity.open.quote": {
-      "implements": "chewing.glass/liquidity.open.quote@^1",
+      "implements": "solana.org/liquidity.open.quote@^1",
       "annotations": {
         "tokens": "Whirlpool 8.0.0: token_mint_a at 101 and token_mint_b at 181. SOL as the System program reads as wrapped SOL. The quote fails unless token A and token B are the pool's two mints in that order. An open mints one position token."
       },
@@ -332,7 +332,7 @@
           }
         }
       },
-      "implements": "chewing.glass/liquidity.position@^1",
+      "implements": "solana.org/liquidity.position@^1",
       "annotations": {
         "value": "The amounts are what the liquidity holds at the pool's price, rounded down as a withdrawal rounds them. A price is in base units of token B for one whole token A. Wrapped SOL reads as the System program. The fees are what the position owes now, which a collect pays at least."
       },
@@ -376,9 +376,9 @@
           }
         }
       },
-      "implements": "chewing.glass/liquidity.remove@^1.1",
+      "implements": "solana.org/liquidity.remove@^1.1",
       "reads": {
-        "quote": "chewing.glass/orca.whirlpools.liquidity.remove.quote@^1.0.1"
+        "quote": "chewing.glass/orca.whirlpools.liquidity.remove.quote@^1.1"
       },
       "annotations": {
         "release": "Whirlpool 8.0.0: decrease_liquidity_v2 of the share of the position's liquidity, with minA and minB as the program's minimums. Fees stay in the position until a collect."
@@ -435,14 +435,14 @@
           }
         }
       },
-      "implements": "chewing.glass/liquidity.remove.quote@^1",
+      "implements": "solana.org/liquidity.remove.quote@^1",
       "annotations": {
         "price": "The amounts of the share of the liquidity at the pool's price, rounded down, less the slippage. Wrapped SOL reads as the System program. The builder refuses a mint that is not a Whirlpool position."
       },
       "message": "quote at least {outputs.minA} of {outputs.tokenA} and {outputs.minB} of {outputs.tokenB} for {inputs.shareBps} bps of Orca Whirlpool position {inputs.position}, less {inputs.slippageBps} bps"
     },
     "whirlpools.swap": {
-      "implements": "chewing.glass/token.swap@^2.2",
+      "implements": "solana.org/token.swap@^2.2",
       "inputs": [
         {
           "name": "pool",
@@ -453,7 +453,7 @@
         }
       ],
       "reads": {
-        "route": "chewing.glass/orca.whirlpools.swap.route@^1",
+        "route": "chewing.glass/orca.whirlpools.swap.route@^1.1",
         "quote": {
           "implementation": "chewing.glass/orca.whirlpools.swap.quote@^2",
           "inputs": {
@@ -540,7 +540,7 @@
       ]
     },
     "whirlpools.swap.fromSol": {
-      "implements": "chewing.glass/token.swap@^2.2",
+      "implements": "solana.org/token.swap@^2.2",
       "inputs": [
         {
           "name": "pool",
@@ -551,7 +551,7 @@
         }
       ],
       "reads": {
-        "route": "chewing.glass/orca.whirlpools.swap.route@^1",
+        "route": "chewing.glass/orca.whirlpools.swap.route@^1.1",
         "quote": {
           "implementation": "chewing.glass/orca.whirlpools.swap.quote@^2",
           "inputs": {
@@ -635,7 +635,7 @@
       ]
     },
     "whirlpools.swap.quote": {
-      "implements": "chewing.glass/token.swap.quote@^2",
+      "implements": "solana.org/token.swap.quote@^2",
       "inputs": [
         {
           "name": "pool",
@@ -666,7 +666,7 @@
       }
     },
     "whirlpools.swap.route": {
-      "implements": "chewing.glass/token.swap.route@^1",
+      "implements": "solana.org/token.swap.route@^1",
       "annotations": {
         "endpoint": "The service lists the Whirlpools of the two mints in both orders, prices the amount over each pool's tick arrays, and returns the pool with the most output. The devnet tree points at https://bunker.chewing.glass/api/v1/endpoints/orca/whirlpools/route."
       },
@@ -678,7 +678,7 @@
       }
     },
     "whirlpools.swap.toSol": {
-      "implements": "chewing.glass/token.swap@^2.2",
+      "implements": "solana.org/token.swap@^2.2",
       "inputs": [
         {
           "name": "pool",
@@ -689,7 +689,7 @@
         }
       ],
       "reads": {
-        "route": "chewing.glass/orca.whirlpools.swap.route@^1",
+        "route": "chewing.glass/orca.whirlpools.swap.route@^1.1",
         "quote": {
           "implementation": "chewing.glass/orca.whirlpools.swap.quote@^2",
           "inputs": {

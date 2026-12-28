@@ -40,14 +40,14 @@ fn swap_then_stake(wallets: &Wallets, amount: &str) -> String {
           "payers": {{ "fee": "{}" }},
           "intents": [
             {{
-              "interface": "chewing.glass/token.swap@^2",
-              "implementation": "chewing.glass/orca.whirlpools.swap.toSol@^2",
+              "interface": "solana.org/token.swap@^2",
+              "implementation": "solana.org/orca.whirlpools.swap.toSol@^2",
               "inputs": {{ "owner": "{owner}", "sell": "{USDC}", "buy": "{NATIVE}", "amount": "{sold}",
                 "minOut": "{MIN_SWAPPED}", "pool": "{SOL_USDC_POOL}" }}
             }},
             {{
-              "interface": "chewing.glass/stake.liquid@^2",
-              "implementation": "chewing.glass/splStakePool.liquid@^2",
+              "interface": "solana.org/stake.liquid@^2",
+              "implementation": "solana.org/splStakePool.liquid@^2",
               "inputs": {{ "owner": "{owner}", "pool": "{JITO_POOL}", "amount": {amount}, "minOut": "1" }}
             }}
           ]
@@ -117,7 +117,7 @@ fn holds(bytes: &[u8], part: &[u8]) -> bool {
 #[test]
 fn a_chain_goes_from_json_to_bytes_to_text_without_its_estimate() {
     let mut wallets = swapping_owner().unwrap();
-    own_scope::set_defaults(&mut wallets.svm, &["org:chewing.glass"]).unwrap();
+    own_scope::set_defaults(&mut wallets.svm, &["org:solana.org"]).unwrap();
     own_scope::create(&mut wallets.svm, &wallets.fee_payer, &wallets.owner.pubkey()).unwrap();
     let received = swapped_alone(&wallets, MIN_SWAPPED).unwrap();
     let staked = staked_alone(&wallets, received).unwrap();

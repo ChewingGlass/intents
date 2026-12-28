@@ -1,0 +1,48 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/registry.setApprovalPolicy",
+  "version": "1.2.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.registry.setApprovalPolicy": ["1.1.2"]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "interface",
+      "type": "string"
+    },
+    {
+      "name": "approveNewVersions",
+      "type": "bool"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "policy",
+      "type": "string"
+    },
+    {
+      "name": "previous",
+      "type": "string"
+    }
+  ],
+  "display": "Set approval policy of {inputs.interface} to approve new versions {inputs.approveNewVersions}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"interface": "solana.org/token.transfer", "approveNewVersions": "yes"}, "sentence": "Set approval policy of solana.org/token.transfer to approve new versions yes"}
+  ]
+}

@@ -10,8 +10,8 @@ describe("openBunkerPlan", () => {
 
     expect(plan.intents).toEqual([
       {
-        interface: "chewing.glass/bunker.open@^1",
-        implementation: "chewing.glass/intents.bunker.open@^1",
+        interface: "solana.org/bunker.open@^1",
+        implementation: "solana.org/intents.bunker.open@^1",
         inputs: { owner: "System1", name: "Bunker 2" },
       },
     ]);
@@ -26,14 +26,14 @@ describe("openBunkerPlan", () => {
       scope: {
         scope: "Scope1",
         defaults: DEFAULTS,
-        entries: ["org:chewing.glass", "org:ore.com"],
+        entries: ["org:solana.org", "org:ore.com"],
       },
     });
 
     expect(plan.intents.map((intent) => intent.interface)).toEqual([
-      "chewing.glass/bunker.open@^1",
-      "chewing.glass/scope.widen@^1",
-      "chewing.glass/scope.narrow@^1",
+      "solana.org/bunker.open@^1",
+      "solana.org/scope.widen@^1",
+      "solana.org/scope.narrow@^1",
     ]);
     expect(plan.intents[0]?.inputs.name).toBe("Savings");
   });

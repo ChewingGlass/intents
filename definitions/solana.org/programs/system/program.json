@@ -1,0 +1,117 @@
+{
+  "idl": {
+    "path": "tree.json",
+    "program": "11111111111111111111111111111111",
+    "format": "codama"
+  },
+  "idls": {
+    "memo": {
+      "path": "../memo/tree.json",
+      "program": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
+    }
+  },
+  "organization": "solana.org",
+  "programName": "system",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implementations": {
+    "token.payment": {
+      "instruction": "transferSol",
+      "inputs": {
+        "from": "accounts.source",
+        "to": "accounts.destination",
+        "amount": "data.amount"
+      },
+      "implements": "solana.org/token.payment@^1",
+      "applies": [
+        {
+          "value": "{inputs.mint}",
+          "equals": "11111111111111111111111111111111",
+          "message": "the mint is not SOL"
+        },
+        {
+          "value": "{inputs.amount}",
+          "atLeast": "1",
+          "message": "the amount is zero"
+        }
+      ],
+      "message": "pay {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}",
+      "postConditions": []
+    },
+    "token.transfer": {
+      "instruction": "transferSol",
+      "inputs": {
+        "from": "accounts.source",
+        "to": "accounts.destination",
+        "amount": "data.amount"
+      },
+      "implements": "solana.org/token.transfer@^1.1",
+      "applies": [
+        {
+          "value": "{inputs.mint}",
+          "equals": "11111111111111111111111111111111",
+          "message": "the mint is not SOL"
+        },
+        {
+          "value": "{inputs.memo}",
+          "present": false,
+          "message": "a transfer with a memo runs through system.token.transfer.memo"
+        }
+      ],
+      "message": "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to}",
+      "postConditions": [
+        {
+          "inflow": {
+            "to": "{inputs.to}",
+            "mint": "{inputs.mint}",
+            "min": "{inputs.amount}"
+          }
+        }
+      ]
+    },
+    "token.transfer.memo": {
+      "instructions": [
+        {
+          "label": "transferSol",
+          "name": "transferSol"
+        },
+        {
+          "label": "addMemo",
+          "idl": "memo",
+          "name": "addMemo",
+          "remainingAccounts": [
+            "{inputs.from}"
+          ]
+        }
+      ],
+      "inputs": {
+        "from": "instructions.transferSol.accounts.source",
+        "to": "instructions.transferSol.accounts.destination",
+        "amount": "instructions.transferSol.data.amount",
+        "memo": "instructions.addMemo.data.memo"
+      },
+      "implements": "solana.org/token.transfer@^1.1",
+      "applies": [
+        {
+          "value": "{inputs.mint}",
+          "equals": "11111111111111111111111111111111",
+          "message": "the mint is not SOL"
+        },
+        {
+          "value": "{inputs.memo}",
+          "present": true,
+          "message": "a transfer without a memo runs through system.token.transfer"
+        }
+      ],
+      "message": "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to} with memo {inputs.memo}",
+      "postConditions": [
+        {
+          "inflow": {
+            "to": "{inputs.to}",
+            "mint": "{inputs.mint}",
+            "min": "{inputs.amount}"
+          }
+        }
+      ]
+    }
+  }
+}

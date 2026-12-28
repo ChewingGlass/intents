@@ -77,7 +77,7 @@ impl Delayed {
 }
 
 fn widen() -> ScopeUpdate {
-    ScopeUpdate::Widen(vec![entry("org:chewing.glass", vec![])])
+    ScopeUpdate::Widen(vec![entry("org:solana.org", vec![])])
 }
 
 #[test]

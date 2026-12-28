@@ -9,9 +9,8 @@ use solana_address::Address;
 use spl_token_2022_interface::ID as TOKEN_2022;
 
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../target/deploy/token_2022_builder.so");
-const INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/token/metadata.json");
-const IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/token2022/metadata.json");
+const INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/token/metadata.json");
+const IMPLEMENTATION: &str = include_str!("../../../../definitions/solana.org/implementations/token2022/metadata.json");
 
 const SOL: u64 = 1_000_000_000;
 /// The base mint is 82 bytes. Token-2022 pads it to the 165 bytes of a token account.
@@ -68,8 +67,8 @@ fn read_metadata(setup: &mut Setup, supply: u64, decimals: u8, metadata: Option<
     setup.svm.set_account(mint, account).map_err(debug)?;
 
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.metadata@^1",
-             "implementation": "chewing.glass/token2022.metadata@^1", "inputs": {{ "mint": "{mint}" }} }}"#
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/token.metadata@^1",
+             "implementation": "solana.org/token2022.metadata@^1", "inputs": {{ "mint": "{mint}" }} }}"#
     );
     let documents = Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &setup.fee_payer.pubkey())?;
 

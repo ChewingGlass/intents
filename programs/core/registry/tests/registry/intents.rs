@@ -14,7 +14,9 @@ use crate::fixture::{DocumentTarget, Organization};
 use crate::svm::{failure, Failure};
 use intents_spec::wire::DocumentKind;
 
-const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass");
+const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions");
+/// The organization folders that `read` looks in, in order.
+const ORGANIZATIONS: [&str; 2] = ["solana.org", "chewing.glass"];
 
 /// The registry accounts of a step: the indexes and the versions of its documents.
 pub struct VerifyAccounts {
@@ -31,7 +33,7 @@ pub struct Published {
     pub implementation: &'static str,
 }
 
-/// Publishes `token.transfer` and `implementation` under `chewing.glass`. The implementation is
+/// Publishes `token.transfer` and `implementation` under `solana.org`. The implementation is
 /// approved when `approve` is set.
 pub fn publish_transfer(svm: &mut LiteSVM, implementation: &'static str, approve: bool) -> Result<Published, Failure> {
     publish_intent(svm, definitions::TOKEN_TRANSFER, implementation, approve)
@@ -43,7 +45,7 @@ pub fn publish_intent(
     implementation: &'static str,
     approve: bool,
 ) -> Result<Published, Failure> {
-    let organization = Organization::create(svm, "chewing.glass")?;
+    let organization = Organization::create(svm, "solana.org")?;
 
     publish_pair(svm, organization, interface, implementation, approve)
 }
@@ -197,37 +199,75 @@ pub fn guard_target(program: &Address, config: &Address) -> intents_spec::regist
     }
 }
 
+/// A catalog of `organization` with every read interface, and each implementation of a read
+/// interface, under the names that `read` gives them.
 pub fn catalog(organization: &Organization) -> Catalog {
-    let definitions = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass"));
-
-    Catalog::default()
+    let definitions = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/solana.org"));
+    let mut catalog = Catalog::default()
         .with_publisher(&organization.name, spec_address(&organization.address))
-        .compile_read_interfaces(&definitions.join("interfaces"))
-        .compile_read_implementations(&definitions.join("implementations"))
+        .compile_read_interfaces(&definitions.join("interfaces"));
+
+    let read_interfaces: Vec<String> = json_files(&definitions.join("interfaces"))
+        .iter()
+        .filter_map(|path| std::fs::read_to_string(path).ok())
+        .filter(|text| text.contains(r#""read": true"#))
+        .filter_map(|text| Some(serde_json::from_str::<serde_json::Value>(&text).ok()?.get("id")?.as_str()?.to_owned()))
+        .map(|id| format!(r#""implements": "{id}@"#))
+        .collect();
+    let implementations = ORGANIZATIONS
+        .iter()
+        .flat_map(|organization| {
+            json_files(&std::path::Path::new(DEFINITIONS).join(organization).join("implementations"))
+        })
+        .filter_map(|path| std::fs::read_to_string(path).ok())
+        .map(|text| text.replace("\"chewing.glass/", "\"solana.org/"));
+    for text in implementations.filter(|text| read_interfaces.iter().any(|implements| text.contains(implements))) {
+        drop(catalog.compile_implementation(&text));
+    }
+
+    catalog
+}
+
+/// Every JSON file under `folder`.
+fn json_files(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
+
+    entries
+        .flat_map(|path| match path.is_dir() {
+            true => json_files(&path),
+            false => vec![path].into_iter().filter(|path| path.extension().is_some_and(|ext| ext == "json")).collect(),
+        })
+        .collect()
 }
 
 pub fn report(report: intents_compiler::diagnostic::Report) -> Failure {
     failure(format!("{report:?}"))
 }
 
-/// A definition of `chewing.glass`, such as `interfaces/program.upgrade`. Each dot names a folder.
+/// A definition, such as `interfaces/program.upgrade`, from the first organization folder that holds
+/// it. Each dot names a folder. One test organization, `solana.org`, publishes every document, so a
+/// document of `chewing.glass` takes the name `solana.org`.
 pub fn read(path: &str) -> Result<String, Failure> {
     let folders = match path.split_once('@') {
         Some((name, version)) => format!("{}/{version}", name.replace('.', "/")),
         None => path.replace('.', "/"),
     };
+    let text = ORGANIZATIONS
+        .iter()
+        .find_map(|organization| std::fs::read_to_string(format!("{DEFINITIONS}/{organization}/{folders}.json")).ok())
+        .ok_or_else(|| failure(format!("no organization holds {folders}")))?;
 
-    std::fs::read_to_string(format!("{DEFINITIONS}/{folders}.json")).map_err(|error| failure(error.to_string()))
+    Ok(text.replace("\"chewing.glass/", "\"solana.org/"))
 }
 
-/// An intent of `chewing.glass/{interface}` by `chewing.glass/{implementation}`, with the JSON object
+/// An intent of `solana.org/{interface}` by `solana.org/{implementation}`, with the JSON object
 /// `inputs`. A name without a range takes the major version of its document in the tree.
 pub fn intent_text(interface: &str, implementation: &str, inputs: &str) -> String {
     let (interface, implementation) = (ranged(interface), ranged(implementation));
 
     format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/{interface}",
-            "implementation": "chewing.glass/{implementation}", "inputs": {inputs} }}"#
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/{interface}",
+            "implementation": "solana.org/{implementation}", "inputs": {inputs} }}"#
     )
 }
 

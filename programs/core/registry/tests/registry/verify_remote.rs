@@ -15,10 +15,10 @@ use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
 pub(crate) const IMPLEMENTATION: &str = r#"{
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/remote-transfer",
+  "id": "solana.org/remote-transfer",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.transfer@^1.1",
+  "implements": "solana.org/token.transfer@^1.1",
   "applies": [{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }],
   "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by an endpoint; memo {inputs.memo}",
   "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" },
@@ -50,8 +50,8 @@ fn intent(setup: &Setup, amount: u64) -> String {
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/token.transfer@^1",
-  "implementation": "chewing.glass/remote-transfer@^1",
+  "interface": "solana.org/token.transfer@^1",
+  "implementation": "solana.org/remote-transfer@^1",
   "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }}
 }}"#,
         setup.from.pubkey(),
@@ -195,10 +195,10 @@ fn refuses_an_answer_that_sends_elsewhere() {
 pub(crate) const FROZEN_IMPLEMENTATION: &str = r#"{
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/remote-transfer",
+  "id": "solana.org/remote-transfer",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.transfer@^1.1",
+  "implements": "solana.org/token.transfer@^1.1",
   "applies": [{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }],
   "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by a provider; memo {inputs.memo}",
   "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "transaction" },
@@ -517,7 +517,7 @@ fn passing_transfer(kinds: &str) -> Result<&'static str, Failure> {
     use anchor_lang::Discriminator;
 
     let organization =
-        intents_registry_client::organization_address("chewing.glass").map_err(|error| failure(error.to_string()))?;
+        intents_registry_client::organization_address("solana.org").map_err(|error| failure(error.to_string()))?;
     let organization = anchor_lang::Address::new_from_array(organization.0);
     let set_authority: String = registry::instruction::SetOrganizationAuthority::DISCRIMINATOR
         .iter()
@@ -528,10 +528,10 @@ fn passing_transfer(kinds: &str) -> Result<&'static str, Failure> {
         r#"{{
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/passing-transfer",
+  "id": "solana.org/passing-transfer",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.transfer@^1.1",
+  "implements": "solana.org/token.transfer@^1.1",
   "applies": [{{ "value": "{{inputs.mint}}", "equals": "11111111111111111111111111111111" }}, {{ "value": "{{inputs.memo}}", "present": false }}],
   "message": "transfer {{inputs.amount}} SOL from {{inputs.from}} to {{inputs.to}}, and pass the organization to {{inputs.to}}",
   "recipe": {{

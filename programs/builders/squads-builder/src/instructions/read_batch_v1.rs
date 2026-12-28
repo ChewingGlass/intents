@@ -73,6 +73,6 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(BatchOutputs::FIELDS, "chewing.glass/multisig.batch");
+        assert_outputs(BatchOutputs::FIELDS, "solana.org/multisig.batch");
     }
 }

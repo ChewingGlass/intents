@@ -1,0 +1,29 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/multisig.create",
+  "version": "2.1.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/squads.v4.create": ["2.0.4"]
+    }
+  },
+  "inputs": [
+    { "name": "creator", "type": "address", "signer": true },
+    { "name": "createKey", "type": "address", "signer": true, "new": true },
+    { "name": "members", "type": { "array": "address" } },
+    { "name": "threshold", "type": "u16" }
+  ],
+  "outputs": [
+    { "name": "multisig", "type": "address", "labelKind": "multisig" }
+  ],
+  "display": "Create multisig of {inputs.members} needing {inputs.threshold} approvals, at {outputs.multisig}",
+  "keywords": ["squad", "safe"],
+  "postConditions": [
+    { "noOtherOutflows": { "from": "{inputs.creator}" } }
+  ],
+  "examples": [
+    {"inputs": {"members": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9"], "threshold": "2"}, "outputs": {"multisig": "2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk"}, "sentence": "Create multisig of 9WzD…AWWM, CSif…hTC9 needing 2 approvals, at 2iEf…tfKk"}
+  ]
+}

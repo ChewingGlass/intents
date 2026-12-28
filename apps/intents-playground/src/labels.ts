@@ -17,7 +17,7 @@ const ENTRIES_PER_INTENT = 6;
 const MAX_LABEL_LENGTH = 30;
 const MAX_KIND_LENGTH = 31;
 
-/// The organization that publishes `chewing.glass/assets`.
+/// The organization that publishes `solana.org/assets`.
 export function publisherOf(listId: string): string {
   return listId.split("/")[0] ?? listId;
 }
@@ -112,8 +112,8 @@ export function labelsAddRequest(systemWallet: string, owner: string, entries: L
     payers: { fee: owner },
     intents: [
       {
-        interface: "chewing.glass/labels.add@^1",
-        implementation: "chewing.glass/intents.labels.add@^1",
+        interface: "solana.org/labels.add@^1",
+        implementation: "solana.org/intents.labels.add@^1",
         inputs: {
           owner: systemWallet,
           addresses: entries.map((entry) => entry.address),

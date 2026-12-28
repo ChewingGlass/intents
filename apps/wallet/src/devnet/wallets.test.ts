@@ -16,7 +16,7 @@ import { type OwnerConnection, ownerOf } from "@/devnet/wallets";
 import { TEST_MNEMONIC } from "@/test/owner-key";
 
 const NAME = "Owner text test wallet";
-const TEXT = "chewing.glass/system.token.transfer@1.0.0\n\ntransfer 0.5 SOL";
+const TEXT = "solana.org/system.token.transfer@1.0.0\n\ntransfer 0.5 SOL";
 const seed = derive(TEST_MNEMONIC, "ML-DSA-44", DEFAULT_DERIVATION_PATH);
 const key = mlDsa44PublicKey(seed);
 const sign = (message: Uint8Array) =>

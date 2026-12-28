@@ -5,31 +5,36 @@ use intents_spec::Address;
 use crate::Catalog;
 
 pub(crate) const SOLANA_ORG: Address = Address([7; 32]);
+pub(crate) const CHEWING_GLASS: Address = Address([9; 32]);
 
 pub(crate) const TOKEN_TRANSFER: &str =
-    include_str!("../../../../definitions/chewing.glass/interfaces/token/transfer.json");
+    include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json");
 pub(crate) const SYSTEM_TRANSFER: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/system/token/transfer.json");
+    include_str!("../../../../definitions/solana.org/implementations/system/token/transfer.json");
 pub(crate) const SPL_TOKEN_TRANSFER: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/splToken/transfer.json");
+    include_str!("../../../../definitions/solana.org/implementations/splToken/transfer.json");
 pub(crate) const TOKEN_2022_TRANSFER: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/token2022/transfer.json");
+    include_str!("../../../../definitions/solana.org/implementations/token2022/transfer.json");
 
 pub(crate) const INTENT_SPL_TRANSFER: &str = include_str!("../../../../fixtures/intents/spl-token-transfer.json");
 
+/// The name of each publisher of [`publishers`], by its address.
+pub(crate) fn organizations() -> crate::Organizations {
+    crate::Organizations::from([(SOLANA_ORG, "solana.org".to_owned()), (CHEWING_GLASS, "chewing.glass".to_owned())])
+}
+
 pub(crate) fn publishers() -> Catalog {
-    Catalog::default().with_publisher("chewing.glass", SOLANA_ORG)
+    Catalog::default().with_publisher("solana.org", SOLANA_ORG).with_publisher("chewing.glass", CHEWING_GLASS)
 }
 
-/// `catalog` with every read interface of `chewing.glass`, which the interfaces that state reads name.
+/// `catalog` with every read interface of every organization, which the interfaces that state reads name.
 pub(crate) fn with_reads(catalog: Catalog) -> Catalog {
-    catalog.compile_read_interfaces(std::path::Path::new(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../definitions/chewing.glass/interfaces"
-    )))
+    catalog.compile_every_read_interface(std::path::Path::new(DEFINITIONS))
 }
 
-/// A catalog with `chewing.glass` and the `token.transfer` interface.
+pub(crate) const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions");
+
+/// A catalog with both publishers and the `token.transfer` interface.
 pub(crate) fn catalog() -> Catalog {
     let mut catalog = publishers();
     catalog.compile_interface(TOKEN_TRANSFER).unwrap();

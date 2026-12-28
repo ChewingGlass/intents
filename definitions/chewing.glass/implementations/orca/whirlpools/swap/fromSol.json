@@ -2,12 +2,12 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.swap.fromSol",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "rent": "The owner funds a new wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports fall by the amount. The rent cap counts only the output token account, which the rent payer funds."
   },
-  "implements": "chewing.glass/token.swap@^2.2",
+  "implements": "solana.org/token.swap@^2.2",
   "restrictions": "notStated",
   "inputs": [
     {
@@ -19,7 +19,7 @@
     }
   ],
   "reads": {
-    "route": "chewing.glass/orca.whirlpools.swap.route@^1",
+    "route": "chewing.glass/orca.whirlpools.swap.route@^1.1",
     "quote": {
       "implementation": "chewing.glass/orca.whirlpools.swap.quote@^2",
       "inputs": {

@@ -1,4 +1,4 @@
-//! A proposal of `chewing.glass/bpf.program.release`, which upgrades a program whose upgrade
+//! A proposal of `solana.org/bpf.program.release`, which upgrades a program whose upgrade
 //! authority is the multisig's vault and sets its IDL, in one stored transaction.
 
 use anchor_v2_testing::Signer;
@@ -64,7 +64,7 @@ pub(super) fn propose_release_paid_by(
 
 /// The release's nested block, with both hashes in its message.
 fn release_text(_setup: &Setup, intents: &ReleaseIntents) -> String {
-    format!("\n  chewing.glass/bpf.program.release@2.2.0\n  {}\n", intents.release.release_text())
+    format!("\n  solana.org/bpf.program.release@2.2.0\n  {}\n", intents.release.release_text())
 }
 
 #[test]

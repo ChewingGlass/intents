@@ -12,8 +12,8 @@ use solana_account::Account;
 use solana_address::Address;
 use solana_clock::Clock;
 
-const VAULT_DEPOSIT: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/vault/deposit.json");
-const VAULT_WITHDRAW: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/vault/withdraw.json");
+const VAULT_DEPOSIT: &str = include_str!("../../../../../definitions/solana.org/interfaces/vault/deposit.json");
+const VAULT_WITHDRAW: &str = include_str!("../../../../../definitions/solana.org/interfaces/vault/withdraw.json");
 const DEPOSIT_IMPLEMENTATION: &str =
     include_str!("../../../../../definitions/chewing.glass/implementations/jupiter/lend/vault/deposit.json");
 const WITHDRAW_IMPLEMENTATION: &str =
@@ -188,7 +188,7 @@ fn plan(setup: &Setup, name: &str, definitions: [&str; 2], inputs: &str) -> Resu
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/{name}@^1",
+  "interface": "solana.org/{name}@^1",
   "implementation": "chewing.glass/jupiter.lend.{name}@^1",
   "inputs": {{ "owner": "{}", {inputs} }}
 }}"#,

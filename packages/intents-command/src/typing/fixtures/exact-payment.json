@@ -1,8 +1,8 @@
 {
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"11111111111111111111111111111111\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.payment\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"11111111111111111111111111111111\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.payment\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/system.token.payment",
+        "id": "solana.org/system.token.payment",
         "version": "1.0.2",
         "recipe": "static",
         "approved": true,
@@ -18,7 +18,7 @@
         }
       },
       {
-        "id": "chewing.glass/splToken.payment",
+        "id": "solana.org/splToken.payment",
         "version": "1.0.2",
         "recipe": "static",
         "approved": true,
@@ -33,10 +33,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"11111111111111111111111111111111\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.payment\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"11111111111111111111111111111111\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.payment\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/system.token.payment",
+        "id": "solana.org/system.token.payment",
         "version": "1.0.2",
         "recipe": "static",
         "approved": true,
@@ -52,7 +52,7 @@
         }
       },
       {
-        "id": "chewing.glass/splToken.payment",
+        "id": "solana.org/splToken.payment",
         "version": "1.0.2",
         "recipe": "static",
         "approved": true,
@@ -67,10 +67,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.payment\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.payment\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/splToken.payment",
+        "id": "solana.org/splToken.payment",
         "version": "1.0.2",
         "recipe": "static",
         "approved": true,
@@ -84,7 +84,7 @@
         "inputs": null
       },
       {
-        "id": "chewing.glass/system.token.payment",
+        "id": "solana.org/system.token.payment",
         "version": "1.0.2",
         "recipe": "static",
         "approved": true,
@@ -99,10 +99,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.payment\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.payment\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/splToken.payment",
+        "id": "solana.org/splToken.payment",
         "version": "1.0.2",
         "recipe": "static",
         "approved": true,
@@ -118,7 +118,7 @@
         }
       },
       {
-        "id": "chewing.glass/system.token.payment",
+        "id": "solana.org/system.token.payment",
         "version": "1.0.2",
         "recipe": "static",
         "approved": true,
@@ -133,10 +133,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.payment\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.payment\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/splToken.payment",
+        "id": "solana.org/splToken.payment",
         "version": "1.0.2",
         "recipe": "static",
         "approved": true,
@@ -152,7 +152,7 @@
         }
       },
       {
-        "id": "chewing.glass/system.token.payment",
+        "id": "solana.org/system.token.payment",
         "version": "1.0.2",
         "recipe": "static",
         "approved": true,
@@ -167,10 +167,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"11111111111111111111111111111111\",\"to\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.payment\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"11111111111111111111111111111111\",\"to\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"solana.org/token.payment\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/system.token.payment",
+        "id": "solana.org/system.token.payment",
         "version": "1.0.2",
         "recipe": "static",
         "approved": true,
@@ -186,7 +186,7 @@
         }
       },
       {
-        "id": "chewing.glass/splToken.payment",
+        "id": "solana.org/splToken.payment",
         "version": "1.0.2",
         "recipe": "static",
         "approved": true,
@@ -201,14 +201,14 @@
       }
     ]
   },
-  "document {\"id\":\"chewing.glass/system.token.payment\",\"version\":\"1.0.2\"}": {
+  "document {\"id\":\"solana.org/system.token.payment\",\"version\":\"1.0.2\"}": {
     "answer": {
       "spec": "intents@1",
       "kind": "implementation",
-      "id": "chewing.glass/system.token.payment",
+      "id": "solana.org/system.token.payment",
       "version": "1.0.2",
       "cluster": "devnet",
-      "implements": "chewing.glass/token.payment@^1",
+      "implements": "solana.org/token.payment@^1",
       "applies": [
         {
           "value": "{inputs.mint}",

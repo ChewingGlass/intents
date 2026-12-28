@@ -186,24 +186,27 @@ mod tests {
 
     use super::*;
 
-    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass/");
+    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/");
     const SQUADS: &str = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
     const MULTISIG: Address = Address([5; 32]);
 
     fn catalog() -> Catalog {
         let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}{path}")).unwrap();
-        let publisher = intents_registry_client::organization_address("chewing.glass").unwrap();
+        let publisher = |name: &str| intents_registry_client::organization_address(name).unwrap();
         let mut catalog = Catalog::default()
-            .with_publisher("chewing.glass", publisher)
-            .compile_read_interfaces(std::path::Path::new(&format!("{DEFINITIONS}interfaces")));
-        for interface in ["interfaces/collectible/mint.json", "interfaces/multisig/propose.json"] {
+            .with_publisher("solana.org", publisher("solana.org"))
+            .with_publisher("chewing.glass", publisher("chewing.glass"))
+            .compile_every_read_interface(std::path::Path::new(DEFINITIONS));
+        for interface in
+            ["chewing.glass/interfaces/collectible/mint.json", "solana.org/interfaces/multisig/propose.json"]
+        {
             catalog.compile_interface(&read(interface)).unwrap();
         }
         for implementation in [
-            "implementations/metaplex/core/mint/quote.json",
-            "implementations/metaplex/core/mint.json",
-            "implementations/squads/v4/propose/quote.json",
-            "implementations/squads/v4/propose.json",
+            "chewing.glass/implementations/metaplex/core/mint/quote.json",
+            "chewing.glass/implementations/metaplex/core/mint.json",
+            "solana.org/implementations/squads/v4/propose/quote.json",
+            "solana.org/implementations/squads/v4/propose.json",
         ] {
             catalog.compile_implementation(&read(implementation)).unwrap();
         }
@@ -235,8 +238,8 @@ mod tests {
         }
 
         json!({ "intents": [{
-            "interface": "chewing.glass/multisig.propose@^1",
-            "implementation": "chewing.glass/squads.v4.propose@^1",
+            "interface": "solana.org/multisig.propose@^1",
+            "implementation": "solana.org/squads.v4.propose@^1",
             "inputs": { "member": base58(&MULTISIG), "multisig": base58(&MULTISIG), "transactionIndex": "2",
                 "transaction": {
                     "interface": "chewing.glass/collectible.mint@^1",

@@ -45,9 +45,7 @@ function InterfaceCard() {
     <div className="flex flex-col gap-md rounded-card border border-brand bg-brand-subtle p-lg">
       <p className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs">
         <span className="type-label-md-strong text-brand">Interface</span>
-        <code className="font-mono type-mono-md-strong text-strong">
-          chewing.glass/vault.deposit
-        </code>
+        <code className="font-mono type-mono-md-strong text-strong">solana.org/vault.deposit</code>
       </p>
       <ul className="flex flex-wrap gap-xs" aria-label="Inputs">
         {INPUTS.map(([name, type]) => (

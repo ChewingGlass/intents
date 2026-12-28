@@ -1,0 +1,119 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/token2022.mint",
+  "version": "1.0.5",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "solana.org/token.mint@^1.3",
+  "restrictions": "notStated",
+  "applies": [
+    {
+      "value": "{inputs.mint}",
+      "notEquals": "11111111111111111111111111111111",
+      "message": "SOL cannot be minted"
+    },
+    {
+      "account": "{inputs.mint}",
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "message": "the mint is not a Token-2022 mint"
+    }
+  ],
+  "message": "mint {inputs.amount} of Token-2022 mint {inputs.mint} to {inputs.to}, signed by its mint authority {inputs.authority}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "funder",
+        "address": "{payers.rent}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "associatedTokenAccount",
+        "writable": true,
+        "address": {
+          "ata": {
+            "owner": "{inputs.to}",
+            "mint": "{inputs.mint}",
+            "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+          }
+        }
+      },
+      {
+        "name": "to",
+        "address": "{inputs.to}"
+      },
+      {
+        "name": "mint",
+        "address": "{inputs.mint}",
+        "writable": true
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
+      },
+      {
+        "name": "tokenProgram",
+        "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+      },
+      {
+        "name": "authority",
+        "address": "{inputs.authority}",
+        "signer": true
+      }
+    ],
+    "instructions": [
+      {
+        "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+        "accounts": [
+          "funder",
+          "associatedTokenAccount",
+          "to",
+          "mint",
+          "systemProgram",
+          "tokenProgram"
+        ],
+        "data": [
+          {
+            "value": "01",
+            "encoding": "hex"
+          }
+        ]
+      },
+      {
+        "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "accounts": [
+          "mint",
+          "associatedTokenAccount",
+          "authority"
+        ],
+        "data": [
+          {
+            "value": "0e",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.amount}",
+            "encoding": "u64le"
+          },
+          {
+            "read": {
+              "account": "{accounts.mint}",
+              "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+              "offset": "44",
+              "length": "1"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+      ]
+    }
+  ]
+}

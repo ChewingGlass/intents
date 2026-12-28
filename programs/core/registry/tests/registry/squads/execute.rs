@@ -1,4 +1,4 @@
-//! `chewing.glass/squads.v4.execute`: once the proposer approves, a keypair or a Vector account executes the
+//! `solana.org/squads.v4.execute`: once the proposer approves, a keypair or a Vector account executes the
 //! stored transfer.
 
 use anchor_v2_testing::Signer;

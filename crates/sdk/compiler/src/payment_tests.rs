@@ -6,17 +6,16 @@ use intents_spec::{
 use crate::test_support::full_catalog;
 use crate::Catalog;
 
-const EXACT: &str = include_str!("../../../../definitions/chewing.glass/interfaces/token/payment.json");
-const NET: &str = include_str!("../../../../definitions/chewing.glass/interfaces/token/netPayment.json");
-const ALL: &str = include_str!("../../../../definitions/chewing.glass/interfaces/token/paymentAll.json");
+const EXACT: &str = include_str!("../../../../definitions/solana.org/interfaces/token/payment.json");
+const NET: &str = include_str!("../../../../definitions/solana.org/interfaces/token/netPayment.json");
+const ALL: &str = include_str!("../../../../definitions/solana.org/interfaces/token/paymentAll.json");
 const PRIVATE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/token/privatePayment.json");
-const SOL: &str = include_str!("../../../../definitions/chewing.glass/implementations/system/token/payment.json");
-const SPL: &str = include_str!("../../../../definitions/chewing.glass/implementations/splToken/payment.json");
-const TOKEN_2022: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/token2022/netPayment.json");
-const SPL_ALL: &str = include_str!("../../../../definitions/chewing.glass/implementations/splToken/paymentAll.json");
+const SOL: &str = include_str!("../../../../definitions/solana.org/implementations/system/token/payment.json");
+const SPL: &str = include_str!("../../../../definitions/solana.org/implementations/splToken/payment.json");
+const TOKEN_2022: &str = include_str!("../../../../definitions/solana.org/implementations/token2022/netPayment.json");
+const SPL_ALL: &str = include_str!("../../../../definitions/solana.org/implementations/splToken/paymentAll.json");
 const TOKEN_2022_ALL: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/token2022/paymentAll.json");
+    include_str!("../../../../definitions/solana.org/implementations/token2022/paymentAll.json");
 const PRIVACY_RINGS: &str =
     include_str!("../../../../definitions/chewing.glass/implementations/privacyRings/token/privatePayment.json");
 const CIRCUIT: &str = include_str!("../../../../definitions/chewing.glass/circuits/privacyRings/confidential.json");

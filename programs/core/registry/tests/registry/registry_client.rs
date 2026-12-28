@@ -31,12 +31,12 @@ fn builds_the_instructions_that_anchor_builds() {
     let authority = Address::new_unique();
     let creator = Address::new_unique();
     let pause_admin = Address::new_unique();
-    let organization = client::organization_address("chewing.glass");
+    let organization = client::organization_address("solana.org");
     let interface_index = client::index_address(DocumentKind::Interface, &organization, "token.transfer");
     let implementation_index = client::index_address(DocumentKind::Implementation, &organization, "splToken.transfer");
     let version = SemverV1 { major: PodU16::new(1), minor: PodU16::new(2), patch: PodU16::new(3) };
 
-    assert_eq!(registry_client::organization_address("chewing.glass").unwrap(), spec_address(&organization));
+    assert_eq!(registry_client::organization_address("solana.org").unwrap(), spec_address(&organization));
     assert_eq!(registry_client::config_address().unwrap(), spec_address(&client::config_address()));
     assert_eq!(registry_client::program_data_address().unwrap(), spec_address(&client::program_data_address()));
     assert_same(
@@ -64,11 +64,11 @@ fn builds_the_instructions_that_anchor_builds() {
         registry_client::create_organization(
             &spec_address(&payer),
             &spec_address(&creator),
-            "chewing.glass",
+            "solana.org",
             &spec_address(&authority),
         )
         .unwrap(),
-        client::create_organization(&payer, &creator, "chewing.glass", &authority),
+        client::create_organization(&payer, &creator, "solana.org", &authority),
     );
     let buffer = client::buffer_address(&payer, 7);
     assert_eq!(registry_client::buffer_address(&spec_address(&payer), 7).unwrap(), spec_address(&buffer));
@@ -198,7 +198,7 @@ fn reads_the_accounts_that_the_registry_writes() {
 
     let organization = read(&published.organization.address);
     assert_eq!(organization.get(..8), Some(&registry_client::ORGANIZATION_DISCRIMINATOR[..]));
-    assert_eq!(OrganizationView::parse(&organization).unwrap().name(), Ok("chewing.glass"));
+    assert_eq!(OrganizationView::parse(&organization).unwrap().name(), Ok("solana.org"));
     assert_eq!(
         OrganizationView::parse(&organization).unwrap().authority(),
         &spec_address(&published.organization.authority.pubkey())

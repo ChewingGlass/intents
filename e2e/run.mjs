@@ -98,10 +98,21 @@ const settle = () => pause(SERVICE_MAX_AGE_MS + 50);
 /// The wallet's routes that land a transaction before they answer.
 const LANDING_ROUTES = new Set(["/send", "/development/send-unverified", "/ring/asset", "/ring/shield"]);
 
-/// The version of `chewing.glass/<name>` that the definitions tree holds, which apply publishes.
+/// The organizations that the local registry holds, in the order that a name is looked up.
+const ORGANIZATIONS = ["solana.org", "chewing.glass"];
+const treeFile = (organization, kind, name) =>
+  new URL(`../definitions/${organization}/${kind}/${name.replaceAll(".", "/")}.json`, import.meta.url);
+
+/// The organization whose folder holds the document `name` of `kind`.
+const organizationOf = (kind, name) => {
+  const found = ORGANIZATIONS.find((organization) => existsSync(treeFile(organization, kind, name)));
+  if (found === undefined) throw new Error(`no organization holds ${kind}/${name}`);
+  return found;
+};
+
+/// The version of `<name>` that the definitions tree holds, which apply publishes.
 const treeVersion = (kind, name) =>
-  JSON.parse(readFileSync(new URL(`../definitions/chewing.glass/${kind}/${name.replaceAll(".", "/")}.json`, import.meta.url), "utf8"))
-    .version;
+  JSON.parse(readFileSync(treeFile(organizationOf(kind, name), kind, name), "utf8")).version;
 
 /// The processes that the script started, which stop when it exits.
 const children = [];
@@ -423,18 +434,18 @@ const FLOWS = {
       `it lists ${defined.interfaces} interfaces, ${defined.implementations} implementations, and ${defined.circuits} circuit`,
     );
 
-    const transfer = await service("/v1/interfaces/chewing.glass/token.transfer");
+    const transfer = await service("/v1/interfaces/solana.org/token.transfer");
     const transferVersion = treeVersion("interfaces", "token.transfer");
     expect(transfer.head === transferVersion, `the interface's head is the tree's ${transferVersion}`);
 
-    const published = await service(`/v1/interfaces/chewing.glass/token.transfer/versions/${transferVersion}`);
-    expect(published.document.id === "chewing.glass/token.transfer", "the service decompiles the interface's document");
+    const published = await service(`/v1/interfaces/solana.org/token.transfer/versions/${transferVersion}`);
+    expect(published.document.id === "solana.org/token.transfer", "the service decompiles the interface's document");
 
-    const recipe = (await service(`/v1/implementations/chewing.glass/token2022.transfer/versions/${treeVersion("implementations", "token2022.transfer")}`)).document.recipe;
+    const recipe = (await service(`/v1/implementations/solana.org/token2022.transfer/versions/${treeVersion("implementations", "token2022.transfer")}`)).document.recipe;
     expect(recipe.kind === "program" && recipe.data.some((segment) => segment.value === "{builder.bumps}"), "and an implementation's, with its builder call");
 
     const candidates = await service(
-      `/v1/interfaces/chewing.glass/token.transfer/versions/${transferVersion}/matches`,
+      `/v1/interfaces/solana.org/token.transfer/versions/${transferVersion}/matches`,
       {
         inputs: { from: sender.address, to: receiver.address, mint: USDC, amount: "1", memo: null },
         payers: { fee: payer.address },
@@ -442,7 +453,7 @@ const FLOWS = {
     );
     const fitting = candidates.implementations.filter((candidate) => candidate.status === "applies").map((candidate) => candidate.id);
     expect(
-      fitting.sort().join() === "chewing.glass/privacyRings.token.transfer,chewing.glass/splToken.transfer",
+      fitting.sort().join() === "chewing.glass/privacyRings.token.transfer,solana.org/splToken.transfer",
       `implementationsFor lists the public and the private transfers of USDC, for the caller to pin one (${fitting.join()})`,
     );
   },
@@ -452,13 +463,13 @@ const FLOWS = {
       "transfers",
       plan(payer, [
         {
-          interface: "chewing.glass/token.transfer@^1",
-          implementation: "chewing.glass/splToken.transfer@^1",
+          interface: "solana.org/token.transfer@^1",
+          implementation: "solana.org/splToken.transfer@^1",
           inputs: { from: sender.address, to: receiver.address, mint: USDC, amount: { decimal: "100" }, memo: null },
         },
         {
-          interface: "chewing.glass/token.transfer@^1",
-          implementation: "chewing.glass/system.token.transfer@^1",
+          interface: "solana.org/token.transfer@^1",
+          implementation: "solana.org/system.token.transfer@^1",
           inputs: { from: sender.address, to: receiver.address, mint: SYSTEM, amount: { decimal: "0.25" } },
         },
       ]),
@@ -467,20 +478,20 @@ const FLOWS = {
     expect((await rpc("getBalance", [receiver.address])).value === 250_000_000, "the receiver holds 0.25 SOL");
 
     log("the signer's own labels: labels set by intent, then a transfer that prints them");
-    const assets = await service("/v1/labels/chewing.glass/assets");
-    const assetLabels = JSON.parse(readFileSync(new URL("../definitions/chewing.glass/labels/assets.json", import.meta.url), "utf8"))
+    const assets = await service("/v1/labels/solana.org/assets");
+    const assetLabels = JSON.parse(readFileSync(new URL("../definitions/solana.org/labels/assets.json", import.meta.url), "utf8"))
       .labels.length;
     expect(
       assets.entries.length === assetLabels &&
         assets.entries.some((entry) => entry.label === "USDC" && entry.kind === "mint"),
-      "the registry holds the list chewing.glass/assets, which suggests input values to UIs",
+      "the registry holds the list solana.org/assets, which suggests input values to UIs",
     );
     const labelsAdd = await run(
       "labels-add",
       plan(payer, [
         {
-          interface: "chewing.glass/labels.add@^1",
-          implementation: "chewing.glass/intents.labels.add@^1",
+          interface: "solana.org/labels.add@^1",
+          implementation: "solana.org/intents.labels.add@^1",
           inputs: { owner: sender.address, addresses: [USDC, receiver.address], labels: ["USDC", "Receiver"], kinds: ["mint", "wallet"] },
         },
       ]),
@@ -491,8 +502,8 @@ const FLOWS = {
     expect(book.entries.length === 2, "the sender's book holds its 2 labels");
     const labeledTransfer = [
       {
-        interface: "chewing.glass/token.transfer@^1",
-        implementation: "chewing.glass/splToken.transfer@^1",
+        interface: "solana.org/token.transfer@^1",
+        implementation: "solana.org/splToken.transfer@^1",
         inputs: { from: sender.address, to: receiver.address, mint: USDC, amount: { decimal: "1" }, memo: null },
       },
     ];
@@ -519,8 +530,8 @@ const FLOWS = {
     const receivedBefore = await tokenAmount(rpc, receiver.address, USDC);
     const transferRequest = plan(payer, [
       {
-        interface: "chewing.glass/token.transfer@^1",
-        implementation: "chewing.glass/splToken.transfer@^1",
+        interface: "solana.org/token.transfer@^1",
+        implementation: "solana.org/splToken.transfer@^1",
         inputs: { from: sender.address, to: receiver.address, mint: USDC, amount: "1000000", memo: null },
       },
     ]);
@@ -533,7 +544,7 @@ const FLOWS = {
       "jupiter-deposit",
       plan(payer, [
         {
-          interface: "chewing.glass/vault.deposit@^1",
+          interface: "solana.org/vault.deposit@^1",
           implementation: "chewing.glass/jupiter.lend.vault.deposit@^1",
           inputs: { owner: sender.address, vault: JUPITER_USDT_VAULT, asset: USDT, amount: "100000000", minShares: "90000000" },
         },
@@ -555,7 +566,7 @@ const FLOWS = {
       "kamino.vault.deposit",
       plan(payer, [
         {
-          interface: "chewing.glass/vault.deposit@^1",
+          interface: "solana.org/vault.deposit@^1",
           implementation: "chewing.glass/kamino.vault.deposit@^1",
           inputs: { owner: sender.address, vault: KAMINO_USDC_VAULT, asset: USDC, amount: "100000000", minShares: "1" },
         },
@@ -582,7 +593,7 @@ const FLOWS = {
       { encoding: "base64", maxSupportedTransactionVersion: 1, commitment: "confirmed" },
     ]);
     const versionBytes = async (kind, name) =>
-      (await service(`/v1/${kind}/chewing.glass/${name}/versions/${treeVersion(kind, name)}`)).bytes;
+      (await service(`/v1/${kind}/${organizationOf(kind, name)}/${name}/versions/${treeVersion(kind, name)}`)).bytes;
     const { intent, outputs } = kaminoDeposit.intents[0];
     const [typescriptLanded] = verifier.landed(kaminoTransaction, [
       {
@@ -604,7 +615,7 @@ const FLOWS = {
       "kamino.vault.withdraw",
       plan(payer, [
         {
-          interface: "chewing.glass/vault.withdraw@^1",
+          interface: "solana.org/vault.withdraw@^1",
           implementation: "chewing.glass/kamino.vault.withdraw@^1",
           inputs: {
             owner: sender.address,
@@ -627,7 +638,7 @@ const FLOWS = {
   },
   async chained({ sender, receiver, payer }) {
     const swap = {
-      interface: "chewing.glass/token.swap@^2",
+      interface: "solana.org/token.swap@^2",
       implementation: "chewing.glass/orca.whirlpools.swap.toSol@^2",
       inputs: { owner: sender.address, sell: USDC, buy: SYSTEM, amount: "100000000", minOut: "1000000", pool: ORCA_SOL_USDC_POOL },
     };
@@ -637,8 +648,8 @@ const FLOWS = {
     const estimate = await runChained("chained-send", payer, [
       swap,
       {
-        interface: "chewing.glass/token.transfer@^1",
-        implementation: "chewing.glass/system.token.transfer@^1",
+        interface: "solana.org/token.transfer@^1",
+        implementation: "solana.org/system.token.transfer@^1",
         inputs: { from: sender.address, to: receiver.address, mint: SYSTEM, amount: fromSwap },
       },
     ]);
@@ -649,8 +660,8 @@ const FLOWS = {
     await runChained("chained-stake", payer, [
       swap,
       {
-        interface: "chewing.glass/stake.liquid@^2",
-        implementation: "chewing.glass/splStakePool.liquid@^2",
+        interface: "solana.org/stake.liquid@^2",
+        implementation: "solana.org/splStakePool.liquid@^2",
         inputs: { owner: sender.address, pool: JITO_STAKE_POOL, amount: fromSwap, minOut: "1" },
       },
     ]);
@@ -659,14 +670,14 @@ const FLOWS = {
     log("a withdrawal from a vault, then a deposit of all the USDC that it pays");
     const vault = { owner: sender.address, vault: KAMINO_USDC_VAULT, asset: USDC };
     const deposit = (amount) => ({
-      interface: "chewing.glass/vault.deposit@^1",
+      interface: "solana.org/vault.deposit@^1",
       implementation: "chewing.glass/kamino.vault.deposit@^1",
       inputs: { ...vault, amount, minShares: "1" },
     });
     await run("chained-vault-setup", plan(payer, [deposit("100000000")]));
     await runChained("chained-vault", payer, [
       {
-        interface: "chewing.glass/vault.withdraw@^1",
+        interface: "solana.org/vault.withdraw@^1",
         implementation: "chewing.glass/kamino.vault.withdraw@^1",
         inputs: { ...vault, shares: "50000000", minAmount: "1000000" },
       },
@@ -680,7 +691,7 @@ const FLOWS = {
       "ondo-deposit",
       plan(payer, [
         {
-          interface: "chewing.glass/vault.deposit@^1",
+          interface: "solana.org/vault.deposit@^1",
           implementation: "chewing.glass/ondo.usdy.vault.deposit@^1",
           inputs: { owner: sender.address, vault: USDY, asset: USDC, amount: "100000000", minShares: "80000000" },
         },
@@ -699,7 +710,7 @@ const FLOWS = {
       "ondo-withdraw",
       plan(payer, [
         {
-          interface: "chewing.glass/vault.withdraw@^1",
+          interface: "solana.org/vault.withdraw@^1",
           implementation: "chewing.glass/ondo.usdy.vault.withdraw@^1",
           inputs: { owner: sender.address, vault: USDY, asset: USDC, shares: "50000000", minAmount: "50000000" },
         },
@@ -713,7 +724,7 @@ const FLOWS = {
       "/v1/prepare",
       plan(payer, [
         {
-          interface: "chewing.glass/vault.deposit@^1",
+          interface: "solana.org/vault.deposit@^1",
           implementation: "chewing.glass/ondo.usdy.vault.deposit@^1",
           inputs: { owner: sender.address, vault: USDY, asset: USDC, amount: "10000000", minShares: "8000000" },
         },
@@ -734,7 +745,7 @@ const FLOWS = {
       "hastra-deposit",
       plan(payer, [
         {
-          interface: "chewing.glass/vault.deposit@^1",
+          interface: "solana.org/vault.deposit@^1",
           implementation: "chewing.glass/hastra.prime.vault.deposit@^1",
           inputs: { owner: sender.address, vault: PRIME, asset: USDC, amount: "100000000", minShares: "80000000" },
         },
@@ -750,12 +761,12 @@ const FLOWS = {
       asRentPayer(
         plan(payer, [
           {
-            interface: "chewing.glass/vault.withdraw@^1",
+            interface: "solana.org/vault.withdraw@^1",
             implementation: "chewing.glass/hastra.prime.vault.withdraw@^1",
             inputs: { owner: sender.address, vault: PRIME, asset: WYLDS, shares: "50000000", minAmount: "50000000" },
           },
           {
-            interface: "chewing.glass/vault.requestWithdrawal@^1",
+            interface: "solana.org/vault.requestWithdrawal@^1",
             implementation: "chewing.glass/hastra.wylds.vault.requestWithdrawal@^1",
             inputs: { owner: sender.address, vault: WYLDS, asset: USDC, amount: "50000000" },
           },
@@ -773,7 +784,7 @@ const FLOWS = {
       asRentPayer(
         plan(payer, [
           {
-            interface: "chewing.glass/vault.cancelRequest@^1",
+            interface: "solana.org/vault.cancelRequest@^1",
             implementation: "chewing.glass/hastra.wylds.vault.cancelRequest@^1",
             inputs: { owner: sender.address, vault: WYLDS },
           },
@@ -793,7 +804,7 @@ const FLOWS = {
     const providerRequest = {
       ...plan(payer, [
         {
-          interface: "chewing.glass/vault.requestDeposit@^1",
+          interface: "solana.org/vault.requestDeposit@^1",
           implementation: "chewing.glass/testProvider.vault.requestDeposit@^1",
           inputs: { owner: sender.address, vault: NOPAL, asset: USDC, amount: "10000000" },
         },
@@ -841,7 +852,7 @@ const FLOWS = {
 
     const privateTransfer = plan(sender, [
       {
-        interface: "chewing.glass/token.transfer@^1",
+        interface: "solana.org/token.transfer@^1",
         implementation: "chewing.glass/privacyRings.token.transfer@^1",
         inputs: { from: sender.address, to: payer.address, mint: SYSTEM, amount: "250000000" },
       },
@@ -920,7 +931,7 @@ const FLOWS = {
 
     const send = plan(payer, [
       {
-        interface: "chewing.glass/token.transfer@^1",
+        interface: "solana.org/token.transfer@^1",
         implementation: "chewing.glass/privacyRings.token.transfer@^1",
         inputs: { from: payer.address, to: sender.address, mint: SYSTEM, amount: "500000000" },
       },
@@ -958,8 +969,8 @@ const FLOWS = {
     const major = (kind, name) => treeVersion(kind, name).split(".")[0];
     const usdcIntent = (interfaceName, implementation, inputs) => plan(payer, [
       {
-        interface: `chewing.glass/${interfaceName}@^${major("interfaces", interfaceName)}`,
-        implementation: `chewing.glass/${implementation}@^${major("implementations", implementation)}`,
+        interface: `${organizationOf("interfaces", interfaceName)}/${interfaceName}@^${major("interfaces", interfaceName)}`,
+        implementation: `${organizationOf("implementations", implementation)}/${implementation}@^${major("implementations", implementation)}`,
         inputs,
       },
     ]);

@@ -1,0 +1,59 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/registry.addLabels",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.registry.addLabels": [
+        "1.0.2"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "organization",
+      "type": "string"
+    },
+    {
+      "name": "list",
+      "type": "string"
+    },
+    {
+      "name": "addresses",
+      "type": {
+        "array": "address"
+      }
+    },
+    {
+      "name": "labels",
+      "type": {
+        "array": "string"
+      }
+    },
+    {
+      "name": "kinds",
+      "type": {
+        "array": "string"
+      }
+    }
+  ],
+  "outputs": [],
+  "display": "Label {inputs.addresses} as {inputs.labels}, of kinds {inputs.kinds}, in list {inputs.list} of {inputs.organization}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"organization": "chewing.glass", "list": "assets", "addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"], "labels": ["Alice"], "kinds": ["wallet"]}, "sentence": "Label 9WzD…AWWM as Alice, of kinds wallet, in list assets of chewing.glass"}
+  ]
+}

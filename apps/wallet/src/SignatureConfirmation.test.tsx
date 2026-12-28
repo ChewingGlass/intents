@@ -7,7 +7,7 @@ import { confirmTexts } from "@/devnet/signature-confirmation";
 import { SignatureConfirmation } from "@/SignatureConfirmation";
 import { installDomStubs } from "@/test/dom";
 
-const TEXT = "chewing.glass/system.token.transfer@1.0.0\n\ntransfer 0.5 SOL";
+const TEXT = "solana.org/system.token.transfer@1.0.0\n\ntransfer 0.5 SOL";
 
 beforeEach(() => {
   installDomStubs();

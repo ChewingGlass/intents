@@ -1,10 +1,10 @@
 {
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/test.scheduleWindowGuard",
+  "id": "solana.org/test.scheduleWindowGuard",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/test.scheduleWindow@^1",
+  "implements": "solana.org/test.scheduleWindow@^1",
   "message": "schedule intent digest {inputs.digest} for scope {inputs.scope} of {inputs.wallet} for {inputs.windowSeconds} seconds",
   "recipe": {
     "kind": "static",

@@ -133,7 +133,7 @@ fn spoken(name: &str) -> String {
         .collect()
 }
 
-/// `chewing.glass/splToken.burn@1.0.3` as `splToken.burn`.
+/// `solana.org/splToken.burn@1.0.3` as `splToken.burn`.
 pub fn short_name(reference: &str) -> &str {
     let name = reference.split_once('/').map_or(reference, |(_, name)| name);
 
@@ -167,7 +167,7 @@ mod tests {
     #[test]
     fn a_check_without_a_message_reads_as_a_sentence() {
         assert_eq!(
-            unmet_text(AppliesKind::Owner, "stakeAccount", short_name("chewing.glass/stakeProgram.deactivate@1.0.4")),
+            unmet_text(AppliesKind::Owner, "stakeAccount", short_name("solana.org/stakeProgram.deactivate@1.0.4")),
             "the stake account is not an account that stakeProgram.deactivate takes"
         );
         assert_eq!(

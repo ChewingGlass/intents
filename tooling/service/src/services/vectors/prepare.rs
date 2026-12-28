@@ -31,10 +31,10 @@ use super::slot::holds_inline_signature;
 use super::state::{MigrationTarget, Pending};
 use super::submit::submitted_transaction;
 
-const MIGRATE_INTERFACE: &str = "chewing.glass/vector.migrate";
+const MIGRATE_INTERFACE: &str = "solana.org/vector.migrate";
 /// Starts the name of each interface and each implementation that the Vector account signs.
-const VECTOR_ACCOUNT_OPS: &str = "chewing.glass/vector.";
-const FOLLOW_INTERFACE: &str = "chewing.glass/scope.follow";
+const VECTOR_ACCOUNT_OPS: &str = "solana.org/vector.";
+const FOLLOW_INTERFACE: &str = "solana.org/scope.follow";
 
 /// The default time from the Clock to a text's end. The owner reads the text and approves it in a
 /// wallet within this time.
@@ -78,7 +78,7 @@ pub(crate) struct Prepared {
     also_runs: Vec<String>,
     /// Each newer version that the scope's minimum version age holds back.
     held_back: Vec<HeldBackVersion>,
-    /// The implementation of each intent, such as `chewing.glass/intents.token.transfer@1.0.0`, as
+    /// The implementation of each intent, such as `solana.org/system.token.transfer@1.0.0`, as
     /// the text names it.
     implementations: Vec<String>,
 }

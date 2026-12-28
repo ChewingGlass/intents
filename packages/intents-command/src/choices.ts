@@ -135,10 +135,10 @@ function mintChoices(step: SlotStep, slot: SlotContext, kind: string | null): Ch
 
 /// The interfaces whose address list names entries of a label book, such as "forget <address>".
 const NAMES_BOOK_ENTRIES: ReadonlySet<string> = new Set([
-  "chewing.glass/labels.add",
-  "chewing.glass/labels.remove",
-  "chewing.glass/registry.addLabels",
-  "chewing.glass/registry.removeLabels",
+  "solana.org/labels.add",
+  "solana.org/labels.remove",
+  "solana.org/registry.addLabels",
+  "solana.org/registry.removeLabels",
 ]);
 
 /// Whether `step` leaves out the accounts of multisigs, which cannot receive funds.

@@ -8,7 +8,7 @@ use super::*;
 pub(super) const PULL: &str = r#"{
   "spec": "intents@1",
   "kind": "interface",
-  "id": "chewing.glass/test.pull",
+  "id": "solana.org/test.pull",
   "version": "1.0.0",
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
@@ -36,10 +36,10 @@ pub(super) const PULL: &str = r#"{
 pub(super) const PULL_SOL: &str = r#"{
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/test-pull-sol",
+  "id": "solana.org/test-pull-sol",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/test.pull@^1",
+  "implements": "solana.org/test.pull@^1",
   "message": "pull {inputs.amount} SOL to {inputs.owner}",
   "recipe": {
     "kind": "static",
@@ -65,14 +65,14 @@ const REQUESTED: ChainedInputV1 = ChainedInputV1 { input: Index::new(3), step: I
 
 pub(super) fn pull(system: Address) -> Value {
     json!({
-        "interface": "chewing.glass/test.pull@^1",
-        "implementation": "chewing.glass/test-pull-sol@^1",
+        "interface": "solana.org/test.pull@^1",
+        "implementation": "solana.org/test-pull-sol@^1",
         "inputs": { "owner": base58(&system), "amount": "2000000000" },
     })
 }
 
 pub(super) fn pull_text(system: Address) -> String {
-    format!("chewing.glass/test-pull-sol@1.0.0\n\npull 2 SOL to {}", base58(&system))
+    format!("solana.org/test-pull-sol@1.0.0\n\npull 2 SOL to {}", base58(&system))
 }
 
 pub(super) fn transfer_of_the_pull(system: Address) -> Value {
@@ -96,7 +96,7 @@ fn a_chained_request_reviews_as_the_text_that_names_its_source() {
 
     assert_eq!(text, fixture.request["text"]);
     assert!(
-        text.contains("\n2. chewing.glass/system.token.transfer@1.0.3\n   transfer {step 1 received} SOL from "),
+        text.contains("\n2. solana.org/system.token.transfer@1.0.3\n   transfer {step 1 received} SOL from "),
         "{text}"
     );
 }

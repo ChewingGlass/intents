@@ -405,11 +405,11 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(TransactionOutputs::FIELDS, "chewing.glass/multisig.approve");
-        assert_outputs(TransactionOutputs::FIELDS, "chewing.glass/multisig.execute");
-        assert_outputs(BatchApprovalOutputs::FIELDS, "chewing.glass/multisig.approveBatch");
-        assert_outputs(BatchExecutionOutputs::FIELDS, "chewing.glass/multisig.executeBatch");
-        assert_outputs(ConfigOutputs::FIELDS, "chewing.glass/multisig.approveConfig");
-        assert_outputs(ConfigOutputs::FIELDS, "chewing.glass/multisig.executeConfig");
+        assert_outputs(TransactionOutputs::FIELDS, "solana.org/multisig.approve");
+        assert_outputs(TransactionOutputs::FIELDS, "solana.org/multisig.execute");
+        assert_outputs(BatchApprovalOutputs::FIELDS, "solana.org/multisig.approveBatch");
+        assert_outputs(BatchExecutionOutputs::FIELDS, "solana.org/multisig.executeBatch");
+        assert_outputs(ConfigOutputs::FIELDS, "solana.org/multisig.approveConfig");
+        assert_outputs(ConfigOutputs::FIELDS, "solana.org/multisig.executeConfig");
     }
 }

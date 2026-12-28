@@ -371,7 +371,7 @@ mod tests {
     fn index(kind: Kind, name: &str, text: &str) -> IndexFile {
         IndexFile {
             path: PathBuf::from("index.json"),
-            organization: "chewing.glass".into(),
+            organization: "solana.org".into(),
             kind,
             name: name.into(),
             text: text.into(),
@@ -392,18 +392,18 @@ mod tests {
             read_index(&index(Kind::Implementation, "system.token.transfer", &text)).ok().unwrap()
         };
 
-        let settings = file("chewing.glass/splToken.transfer");
+        let settings = file("solana.org/splToken.transfer");
         assert_eq!(
             settings.deprecated,
             Some(DeprecationSettings {
-                replaced_by: Some(Id::parse("chewing.glass/splToken.transfer").unwrap()),
+                replaced_by: Some(Id::parse("solana.org/splToken.transfer").unwrap()),
                 end_of_life: Some(1_814_313_600),
             })
         );
 
         assert!(check_references(&settings, &compiled.catalog).is_empty());
-        assert_eq!(check_references(&file("chewing.glass/token.transfer"), &compiled.catalog).len(), 1);
-        assert_eq!(check_references(&file("chewing.glass/system.token.transfer"), &compiled.catalog).len(), 1);
+        assert_eq!(check_references(&file("solana.org/token.transfer"), &compiled.catalog).len(), 1);
+        assert_eq!(check_references(&file("solana.org/system.token.transfer"), &compiled.catalog).len(), 1);
     }
 
     #[test]
@@ -450,7 +450,7 @@ mod tests {
         let file = index(
             Kind::Interface,
             "token.transfer",
-            r#"{ "head": "2.0.0", "approvals": { "chewing.glass/kamino.vault.deposit": ["1.0.0"], "chewing.glass/system.token.transfer": ["9.0.0"] } }"#,
+            r#"{ "head": "2.0.0", "approvals": { "chewing.glass/kamino.vault.deposit": ["1.0.0"], "solana.org/system.token.transfer": ["9.0.0"] } }"#,
         );
 
         let findings = check_references(&read_index(&file).ok().unwrap(), &compiled.catalog);
@@ -459,9 +459,9 @@ mod tests {
         assert_eq!(
             messages,
             [
-                "chewing.glass/token.transfer has no version 2.0.0",
-                "chewing.glass/kamino.vault.deposit is no implementation of chewing.glass/token.transfer",
-                "chewing.glass/system.token.transfer has no version 9.0.0",
+                "solana.org/token.transfer has no version 2.0.0",
+                "chewing.glass/kamino.vault.deposit is no implementation of solana.org/token.transfer",
+                "solana.org/system.token.transfer has no version 9.0.0",
             ]
         );
     }

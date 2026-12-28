@@ -2,9 +2,9 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/privacyRings.token.transfer",
-  "version": "1.1.3",
+  "version": "1.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.transfer@^1.1",
+  "implements": "solana.org/token.transfer@^1.1",
   "restrictions": "notStated",
   "applies": [
     {

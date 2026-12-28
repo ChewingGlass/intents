@@ -37,7 +37,7 @@ use crate::Service;
 
 use crate::program_errors::SCOPE_GUARD;
 
-const ORGANIZATION: &str = "chewing.glass";
+const ORGANIZATION: &str = "solana.org";
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 const KORA: Address = Address([12; 32]);
 const RELAY_PRICE: u64 = 5_000;
@@ -224,7 +224,7 @@ impl Published<'_> {
 
 /// The interface of a Vector nonce close, and its one implementation, which runs direct.
 fn close_nonce_documents() -> Vec<(Address, Account)> {
-    let definitions = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass"));
+    let definitions = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org"));
     let read = |path: &str| std::fs::read_to_string(definitions.join(path)).unwrap();
     let mut catalog = Catalog::default().with_publisher(ORGANIZATION, organization_address(ORGANIZATION).unwrap());
     catalog.compile_interface(&read("interfaces/vector/closeNonce.json")).unwrap();
@@ -281,8 +281,8 @@ fn close_nonce(wallet: &Wallet, relay: bool) -> Value {
             "kind": "plan",
             "payers": payers,
             "intents": [{
-                "interface": "chewing.glass/vector.closeNonce@^1",
-                "implementation": "chewing.glass/vector.account.closeNonce@^1",
+                "interface": "solana.org/vector.closeNonce@^1",
+                "implementation": "solana.org/vector.account.closeNonce@^1",
                 "inputs": {
                     "vector": base58(&wallet.vector),
                     "nonce": base58(&Address([41; 32])),

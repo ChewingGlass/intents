@@ -165,6 +165,6 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(CreateOutputs::FIELDS, "chewing.glass/multisig.create");
+        assert_outputs(CreateOutputs::FIELDS, "solana.org/multisig.create");
     }
 }

@@ -77,6 +77,6 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(TokenMetadataOutputs::FIELDS, "chewing.glass/token.metadata");
+        assert_outputs(TokenMetadataOutputs::FIELDS, "solana.org/token.metadata");
     }
 }

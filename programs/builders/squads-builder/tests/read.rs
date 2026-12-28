@@ -10,7 +10,7 @@ use intents_squads::{self as squads, VaultTransaction, ALL_PERMISSIONS};
 
 use common::{cancel_vote, debug, send, set_account, solana, spec, squad, squad_of, Squad};
 
-const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass");
+const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/solana.org");
 const TIME_LOCK_OFFSET: usize = 8 + 32 + 32 + 2;
 const STALE_INDEX_OFFSET: usize = TIME_LOCK_OFFSET + 4 + 8;
 const PROPOSAL_STATUS_OFFSET: usize = 8 + 32 + 8;
@@ -20,11 +20,11 @@ fn definition(path: &str) -> Result<String, String> {
     std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).map_err(debug)
 }
 
-/// The outputs of `chewing.glass/multisig.{name}@{range}` by `squads.v4.{name}@{by}`.
+/// The outputs of `solana.org/multisig.{name}@{range}` by `squads.v4.{name}@{by}`.
 fn read_multisig(squad: &Squad, name: &str, range: &str, by: &str, fee_payer: &Keypair) -> Result<Vec<u8>, String> {
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.{name}@{range}",
-             "implementation": "chewing.glass/squads.v4.{name}@{by}", "inputs": {{ "multisig": "{}" }} }}"#,
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/multisig.{name}@{range}",
+             "implementation": "solana.org/squads.v4.{name}@{by}", "inputs": {{ "multisig": "{}" }} }}"#,
         solana(&squad.multisig),
     );
     let interface = definition(&format!("interfaces/multisig/{name}"))?;
@@ -306,8 +306,8 @@ fn refuses_the_intent_of_a_transaction_with_no_stored_execute() {
     send(&mut squad.svm, &member, &create, &[&member]).unwrap();
 
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^3",
-             "implementation": "chewing.glass/squads.v4.storedIntent@^3",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/multisig.storedIntent@^3",
+             "implementation": "solana.org/squads.v4.storedIntent@^3",
              "inputs": {{ "multisig": "{}", "transactionIndex": "1" }} }}"#,
         solana(&squad.multisig),
     );
@@ -327,8 +327,8 @@ fn propose_threshold(squad: &mut Squad, member: &Keypair, index: u64) -> Result<
 /// `squads.v4.{name}` of transaction `index` with `more_inputs`, planned and sent by `member`.
 fn propose(squad: &mut Squad, member: &Keypair, name: &str, index: u64, more_inputs: &str) -> Result<(), String> {
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.{name}@^1",
-             "implementation": "chewing.glass/squads.v4.{name}@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/multisig.{name}@^1",
+             "implementation": "solana.org/squads.v4.{name}@^1",
              "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{index}"{more_inputs} }} }}"#,
         member.pubkey(),
         solana(&squad.multisig),

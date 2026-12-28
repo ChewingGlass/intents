@@ -5,19 +5,27 @@
 import { persisted } from "@intents/client/persisted";
 import { z } from "zod";
 
-/// chewing.glass publishes the actions.
-export const DEFAULT_ORGANIZATIONS: readonly string[] = ["chewing.glass"];
+/// solana.org publishes the core actions, and chewing.glass the actions of protocols.
+export const DEFAULT_ORGANIZATIONS: readonly string[] = ["solana.org", "chewing.glass"];
+
+/// The core actions moved from chewing.glass to this organization, so a list saved before the move
+/// takes it at the end.
+const CORE_ORGANIZATION = "solana.org";
 
 const saved = (owner: string) => persisted(`intents:organizations:${owner}`, z.array(z.string()));
 
-/// The owner's ranked organizations, or the defaults.
-export const savedOrganizations = (owner: string): readonly string[] =>
-  saved(owner).read() ?? DEFAULT_ORGANIZATIONS;
+/// The owner's ranked organizations with the core organization, or the defaults.
+export function savedOrganizations(owner: string): readonly string[] {
+  const chosen = saved(owner).read();
+  if (chosen === null) return DEFAULT_ORGANIZATIONS;
+
+  return chosen.includes(CORE_ORGANIZATION) ? chosen : [...chosen, CORE_ORGANIZATION];
+}
 
 export const saveOrganizations = (owner: string, organizations: readonly string[]): void =>
   saved(owner).write([...organizations]);
 
-/// The organization that publishes a document, from its id such as `chewing.glass/token.transfer`.
+/// The organization that publishes a document, from its id such as `solana.org/token.transfer`.
 export function organizationOf(id: string): string {
   return id.split("/")[0] ?? "";
 }

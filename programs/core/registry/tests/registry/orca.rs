@@ -35,8 +35,11 @@ const TICK_CURRENT_INDEX: core::ops::Range<usize> = 81..85;
 const ONE_ARRAY_UP: Price = Price { tick: 130, sqrt_price: 18_567_496_567_874_280_737 };
 const TWO_ARRAYS_UP: Price = Price { tick: 200, sqrt_price: 18_632_593_404_087_964_326 };
 
+/// A 1.x swap document, with the name of the one test organization as `read` gives it.
 fn swap_1x(path: &str) -> Result<String, Failure> {
-    std::fs::read_to_string(format!("{SWAP_1X}/{path}.json")).map_err(|error| failure(error.to_string()))
+    let text = std::fs::read_to_string(format!("{SWAP_1X}/{path}.json")).map_err(|error| failure(error.to_string()))?;
+
+    Ok(text.replace("\"chewing.glass/", "\"solana.org/"))
 }
 
 struct Price {
@@ -122,7 +125,7 @@ pub(crate) fn swap_inputs(owner: &Address) -> String {
 
 fn setup(version: Version) -> Result<Setup, Failure> {
     let mut svm = svm()?;
-    let organization = Organization::create(&mut svm, "chewing.glass")?;
+    let organization = Organization::create(&mut svm, "solana.org")?;
     load_swap(&mut svm, &organization, &swap_documents_of(&organization, version)?)?;
 
     let fee_payer = funded(&mut svm, SOL)?;

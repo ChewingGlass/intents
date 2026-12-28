@@ -1,0 +1,49 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/multisig.activateBatch",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/squads.v4.activateBatch": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "member",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "multisig",
+      "type": "address",
+      "labelKind": "multisig"
+    },
+    {
+      "name": "transactionIndex",
+      "type": "u64",
+      "labelKind": "batch"
+    }
+  ],
+  "outputs": [],
+  "display": "Open batch {inputs.transactionIndex} of {inputs.multisig} for votes",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.member}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "multisig": "Team",
+        "transactionIndex": "3"
+      },
+      "sentence": "Open batch 3 of Team for votes"
+    }
+  ]
+}

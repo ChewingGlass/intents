@@ -19,7 +19,7 @@ import { useInterfaceForm, useInterfaceVersion, useMatches, useSuggestions } fro
 import { interfaceHash, interfaceOfHash } from "@/routes";
 
 /// The interface that the page opens on, when the registry lists it with a version.
-const FIRST_INTERFACE = "chewing.glass/token.transfer";
+const FIRST_INTERFACE = "solana.org/token.transfer";
 
 /// The interface that the person chose, else the one that the page's link names, else
 /// `FIRST_INTERFACE`, else the first one with a version. A choice writes its link into the hash.

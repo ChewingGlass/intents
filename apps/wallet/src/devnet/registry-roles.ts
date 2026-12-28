@@ -19,22 +19,22 @@ export type RegistryAuthority =
   | "pauseAdmin";
 
 export const REGISTRY_AUTHORITIES: Readonly<Record<string, RegistryAuthority>> = {
-  "chewing.glass/registry.setAdmin": "admin",
-  "chewing.glass/registry.setOrganizationsGated": "admin",
-  "chewing.glass/registry.createOrganization": "gatedAdmin",
-  "chewing.glass/registry.setAuthority": "organization",
-  "chewing.glass/registry.addLabels": "organization",
-  "chewing.glass/registry.removeLabels": "organization",
-  "chewing.glass/registry.approve": "approve",
-  "chewing.glass/registry.unapprove": "approve",
-  "chewing.glass/registry.setApprovalPolicy": "approve",
-  "chewing.glass/registry.setHead": "update",
-  "chewing.glass/registry.deprecate": "update",
-  "chewing.glass/registry.undeprecate": "update",
-  "chewing.glass/registry.remove": "update",
-  "chewing.glass/registry.publish": "update",
-  "chewing.glass/registry.setDefinitionPaused": "pause",
-  "chewing.glass/registry.setDefinitionPauseAuthority": "pauseAdmin",
+  "solana.org/registry.setAdmin": "admin",
+  "solana.org/registry.setOrganizationsGated": "admin",
+  "solana.org/registry.createOrganization": "gatedAdmin",
+  "solana.org/registry.setAuthority": "organization",
+  "solana.org/registry.addLabels": "organization",
+  "solana.org/registry.removeLabels": "organization",
+  "solana.org/registry.approve": "approve",
+  "solana.org/registry.unapprove": "approve",
+  "solana.org/registry.setApprovalPolicy": "approve",
+  "solana.org/registry.setHead": "update",
+  "solana.org/registry.deprecate": "update",
+  "solana.org/registry.undeprecate": "update",
+  "solana.org/registry.remove": "update",
+  "solana.org/registry.publish": "update",
+  "solana.org/registry.setDefinitionPaused": "pause",
+  "solana.org/registry.setDefinitionPauseAuthority": "pauseAdmin",
 };
 
 /// Whether `vault` holds the authority anywhere in the registry. An index's authority counts for
@@ -64,7 +64,7 @@ export function holds(registry: Registry, vault: string, authority: RegistryAuth
 
 /// The first text of a new bunker, which the page writes. In the command bar it would name the
 /// bunker that already acts, and open none.
-const PAGE_ONLY: ReadonlySet<string> = new Set(["chewing.glass/bunker.open"]);
+const PAGE_ONLY: ReadonlySet<string> = new Set(["solana.org/bunker.open"]);
 
 /// The offer without the interfaces that only a page runs, and without each registry admin
 /// interface whose authority `vault` does not hold.

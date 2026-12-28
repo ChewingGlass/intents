@@ -36,7 +36,7 @@ const FROM_SOL_IMPLEMENTATION: &str =
 const TO_SOL_IMPLEMENTATION: &str =
     include_str!("../../../../fixtures/definitions/swap-1.x/implementations/orca/whirlpools/swap/toSol.json");
 
-const SWAP_2: &str = include_str!("../../../../definitions/chewing.glass/interfaces/token/swap.json");
+const SWAP_2: &str = include_str!("../../../../definitions/solana.org/interfaces/token/swap.json");
 const FROM_SOL_2: &str =
     include_str!("../../../../definitions/chewing.glass/implementations/orca/whirlpools/swap/fromSol.json");
 
@@ -104,7 +104,7 @@ struct Swap<'a> {
 fn documents(wallets: &Wallets, swap: &Swap<'_>) -> Result<Documents, String> {
     let intent = format!(
         r#"{{ "spec": "intents@1", "kind": "intent",
-             "interface": "chewing.glass/token.swap@^1",
+             "interface": "solana.org/token.swap@^1",
              "implementation": "chewing.glass/{}@^1",
              "inputs": {{ "owner": "{}", "sell": "{}", "buy": "{}", "amount": "{}", "minOut": "{}", "pool": "{}" }} }}"#,
         swap.id,
@@ -129,7 +129,7 @@ fn documents(wallets: &Wallets, swap: &Swap<'_>) -> Result<Documents, String> {
 fn documents_2(wallets: &Wallets, swap: &Swap<'_>) -> Result<Documents, String> {
     let intent = format!(
         r#"{{ "spec": "intents@1", "kind": "intent",
-             "interface": "chewing.glass/token.swap@^2",
+             "interface": "solana.org/token.swap@^2",
              "implementation": "chewing.glass/{}@^2",
              "inputs": {{ "owner": "{}", "sell": "{}", "buy": "{}", "amount": "{}", "minOut": "{}", "pool": "{}" }} }}"#,
         swap.id,

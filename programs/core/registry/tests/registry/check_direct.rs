@@ -1,6 +1,6 @@
 //! `check_direct_v1`, called at the top level as a verifier calls it. The direct op is a System
 //! transfer whose implementation runs as a direct op. `from` signs as the authority. The principal
-//! holds an own scope that admits `chewing.glass`. The step part comes from the planner.
+//! holds an own scope that admits `solana.org`. The step part comes from the planner.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -63,7 +63,7 @@ impl Direct {
         let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
         clock.unix_timestamp = NOW;
         setup.svm.set_sysvar(&clock);
-        own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+        own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
         own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
         let authority = setup.from.pubkey();
 

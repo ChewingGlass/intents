@@ -1,0 +1,44 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/registry.setHead",
+  "version": "1.3.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.registry.setHead": ["1.1.1"]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "document",
+      "type": "string"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "kind",
+      "type": "string"
+    },
+    {
+      "name": "previous",
+      "type": "string"
+    }
+  ],
+  "display": "Set head to {inputs.document}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"document": "solana.org/token.transfer@1.1.0"}, "sentence": "Set head to solana.org/token.transfer@1.1.0"}
+  ]
+}

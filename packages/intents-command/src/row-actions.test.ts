@@ -29,14 +29,14 @@ describe("rowActions", () => {
     expect(ids(usdc)).toEqual(expect.arrayContaining(mintActions));
     expect(ids(usdc)).toEqual(
       expect.arrayContaining([
-        "chewing.glass/token.transfer",
-        "chewing.glass/token.swap",
-        "chewing.glass/token.burn",
-        "chewing.glass/labels.add",
+        "solana.org/token.transfer",
+        "solana.org/token.swap",
+        "solana.org/token.burn",
+        "solana.org/labels.add",
       ])
     );
-    expect(ids(usdc)).not.toContain("chewing.glass/stake.delegate");
-    expect(ids(usdc)).not.toContain("chewing.glass/registry.approve");
+    expect(ids(usdc)).not.toContain("solana.org/stake.delegate");
+    expect(ids(usdc)).not.toContain("solana.org/registry.approve");
   });
 
   it("offers a held position the actions of its kind, which a token does not get", () => {
@@ -48,30 +48,30 @@ describe("rowActions", () => {
     };
     expect(ids(position)).toEqual(
       expect.arrayContaining([
-        "chewing.glass/liquidity.add",
-        "chewing.glass/liquidity.remove",
-        "chewing.glass/liquidity.collect",
-        "chewing.glass/liquidity.close",
+        "solana.org/liquidity.add",
+        "solana.org/liquidity.remove",
+        "solana.org/liquidity.collect",
+        "solana.org/liquidity.close",
       ])
     );
-    expect(ids(position)).not.toContain("chewing.glass/token.transfer");
-    expect(ids(usdc)).not.toContain("chewing.glass/liquidity.close");
+    expect(ids(position)).not.toContain("solana.org/token.transfer");
+    expect(ids(usdc)).not.toContain("solana.org/liquidity.close");
 
     const retire = rowActions(position, context).find(
-      (offered) => offered.action.id === "chewing.glass/liquidity.close"
+      (offered) => offered.action.id === "solana.org/liquidity.close"
     );
     expect(retire?.placement.text).toContain(position.address);
   });
 
   it("offers a collectible only the actions that take any addresses", () => {
     const collectible = { kind: "collectible" as const, address: USDC_MINT, name: "Glass One" };
-    expect(ids(collectible)).toContain("chewing.glass/labels.add");
-    expect(ids(collectible)).not.toContain("chewing.glass/token.transfer");
+    expect(ids(collectible)).toContain("solana.org/labels.add");
+    expect(ids(collectible)).not.toContain("solana.org/token.transfer");
   });
 
   it("writes the token in its slot and puts the caret at the next empty slot", () => {
     const send = rowActions(usdc, context).find(
-      (offered) => offered.action.id === "chewing.glass/token.transfer"
+      (offered) => offered.action.id === "solana.org/token.transfer"
     );
     expect(send?.placement).toEqual({ text: "send usdc to ", caret: 13, slot: "to" });
   });
@@ -79,7 +79,7 @@ describe("rowActions", () => {
   it("fills a label with the row's name, and leaves it empty for a row without one", () => {
     const label = (name: string | null) =>
       rowActions({ ...usdc, name }, context).find(
-        (offered) => offered.action.id === "chewing.glass/labels.add"
+        (offered) => offered.action.id === "solana.org/labels.add"
       );
     expect(label("USDC")?.names).toBe(true);
     expect(label("USDC")?.placement).toEqual({
@@ -92,9 +92,9 @@ describe("rowActions", () => {
   it("offers a plain address, such as the vault, the label that names it", () => {
     const vault = { kind: "address" as const, address: VAULT, name: "my vault" };
     const label = rowActions(vault, context).find((offered) => offered.names);
-    expect(label?.action.id).toBe("chewing.glass/labels.add");
+    expect(label?.action.id).toBe("solana.org/labels.add");
     expect(label?.placement.text).toBe(`label ${VAULT} as "my vault"`);
-    expect(ids(vault)).not.toContain("chewing.glass/token.transfer");
+    expect(ids(vault)).not.toContain("solana.org/token.transfer");
   });
 
   it("writes the kind that the row's label keeps, so a multisig stays one in the book", () => {
@@ -157,18 +157,18 @@ describe("valuesRowActions", () => {
 
   it("offers a proposal every vote, written in full on the multisig's page", () => {
     expect(placements(onPage)).toEqual({
-      "chewing.glass/multisig.approve": "approve transaction #3",
-      "chewing.glass/multisig.approveConfig": "approve change #3",
-      "chewing.glass/multisig.reject": "reject transaction #3",
-      "chewing.glass/multisig.cancel": "cancel transaction #3",
-      "chewing.glass/multisig.execute": "execute transaction #3",
-      "chewing.glass/multisig.executeConfig": "execute change #3",
+      "solana.org/multisig.approve": "approve transaction #3",
+      "solana.org/multisig.approveConfig": "approve change #3",
+      "solana.org/multisig.reject": "reject transaction #3",
+      "solana.org/multisig.cancel": "cancel transaction #3",
+      "solana.org/multisig.execute": "execute transaction #3",
+      "solana.org/multisig.executeConfig": "execute change #3",
     });
   });
 
   it("fills every slot of a template that takes several of the row's kinds", () => {
     const [approve] = actionsIn(onPage.offered, "multisig").filter(
-      (candidate) => candidate.id === "chewing.glass/multisig.approve"
+      (candidate) => candidate.id === "solana.org/multisig.approve"
     );
     if (approve === undefined) throw new Error("the registry offers no approve");
 
@@ -189,7 +189,7 @@ describe("valuesRowActions", () => {
 
   it("puts the caret at the end of a vote, which needs nothing more", () => {
     const approve = valuesRowActions(proposal, onPage).find(
-      (offered) => offered.action.id === "chewing.glass/multisig.approve"
+      (offered) => offered.action.id === "solana.org/multisig.approve"
     );
     expect(approve?.placement.caret).toBe("approve transaction #3".length);
     expect(approve?.names).toBe(false);
@@ -200,7 +200,7 @@ describe("valuesRowActions", () => {
 
   it("offers no action that needs a value that the row does not hold", () => {
     const ids = valuesRowActions(proposal, onPage).map((offered) => offered.action.id);
-    expect(ids).not.toContain("chewing.glass/multisig.propose");
-    expect(ids).not.toContain("chewing.glass/multisig.proposeAddMember");
+    expect(ids).not.toContain("solana.org/multisig.propose");
+    expect(ids).not.toContain("solana.org/multisig.proposeAddMember");
   });
 });

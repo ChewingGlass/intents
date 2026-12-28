@@ -79,7 +79,7 @@
   },
   "implementations": {
     "usdy.vault.deposit": {
-      "implements": "chewing.glass/vault.deposit@^1.3",
+      "implements": "solana.org/vault.deposit@^1.3",
       "restrictions": "terms",
       "annotations": {
         "endpoint": "The local Jupiter swap wrapper of the prototype, adapters/jupiter.mjs. A published implementation names a hosted wrapper.",
@@ -133,7 +133,7 @@
       ]
     },
     "usdy.vault.withdraw": {
-      "implements": "chewing.glass/vault.withdraw@^1.4",
+      "implements": "solana.org/vault.withdraw@^1.4",
       "annotations": {
         "endpoint": "The local Jupiter swap wrapper of the prototype, adapters/jupiter.mjs. A published implementation names a hosted wrapper."
       },

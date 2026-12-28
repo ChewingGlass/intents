@@ -8,7 +8,7 @@ const USDC = "Vote111111111111111111111111111111111111111";
 const OWNER = "Stake11111111111111111111111111111111111111";
 
 const swapTo = (buy: string): PlanMember => ({
-  definition: definition("chewing.glass/token.swap"),
+  definition: definition("solana.org/token.swap"),
   inputs: {
     owner: OWNER,
     sell: buy === SOL ? USDC : SOL,
@@ -18,11 +18,11 @@ const swapTo = (buy: string): PlanMember => ({
   },
 });
 const stake: PlanMember = {
-  definition: definition("chewing.glass/stake.delegate"),
+  definition: definition("solana.org/stake.delegate"),
   inputs: { owner: OWNER, validator: OWNER },
 };
 const send = (mint: string): PlanMember => ({
-  definition: definition("chewing.glass/token.transfer"),
+  definition: definition("solana.org/token.transfer"),
   inputs: { from: OWNER, to: OWNER, mint },
 });
 
@@ -53,7 +53,7 @@ describe("chainSources", () => {
 
   it("offers every output while the later intent names no mint", () => {
     const collect: PlanMember = {
-      definition: definition("chewing.glass/liquidity.collect"),
+      definition: definition("solana.org/liquidity.collect"),
       inputs: { tokenA: SOL, tokenB: USDC, minA: "1", minB: "2" },
     };
 
@@ -66,7 +66,7 @@ describe("chainSources", () => {
 
   it("offers an output whose mint only the implementation knows, and no decrease", () => {
     const deposit: PlanMember = {
-      definition: definition("chewing.glass/vault.deposit"),
+      definition: definition("solana.org/vault.deposit"),
       inputs: { asset: USDC, amount: "5", minShares: "4" },
     };
 
@@ -77,7 +77,7 @@ describe("chainSources", () => {
 
   it("offers an output only for the mint that the plan answered", () => {
     const deposit: PlanMember = {
-      definition: definition("chewing.glass/vault.deposit"),
+      definition: definition("solana.org/vault.deposit"),
       inputs: { asset: USDC, amount: "5", minShares: "4" },
       measuredMints: [{ output: "sharesMinted", mint: SOL }],
     };

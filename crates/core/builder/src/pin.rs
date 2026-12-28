@@ -9,7 +9,7 @@ use alloc::vec::Vec;
 
 use crate::{OutputField, Wire};
 
-/// Panics unless `fields` are the outputs of `interface`, such as `chewing.glass/multisig.approve`,
+/// Panics unless `fields` are the outputs of `interface`, such as `solana.org/multisig.approve`,
 /// with the same names, the same wire forms and the same order.
 pub fn assert_outputs<'f>(fields: impl IntoIterator<Item = &'f OutputField>, interface: &str) {
     assert_eq!(written_outputs(fields), declared_outputs(interface), "the outputs of {interface}");
@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn an_optional_output_reads_as_an_option() {
         assert_eq!(
-            declared_outputs("chewing.glass/multisig.approve"),
+            declared_outputs("solana.org/multisig.approve"),
             ["transaction: key", "expiresAt: option<u64>", "rentCap: option<u64>"]
         );
     }

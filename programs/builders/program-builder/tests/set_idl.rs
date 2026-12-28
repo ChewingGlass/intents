@@ -1,4 +1,4 @@
-//! `chewing.glass/pmp.program.setIdl` for a canonical metadata account, whose authority is the
+//! `solana.org/pmp.program.setIdl` for a canonical metadata account, whose authority is the
 //! program's upgrade authority.
 
 use anchor_v2_testing::litesvm::LiteSVM;
@@ -12,11 +12,10 @@ const EXECUTABLE: &[u8] = include_bytes!("../../../target/deploy/test_builder.so
 const LOADER: Address = Address::from_str_const("BPFLoaderUpgradeab1e11111111111111111111111");
 const PROGRAM_METADATA: Address = Address::from_str_const("ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S");
 const PROGRAM_TESTING: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../crates/testing/program-testing");
-const INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/program/setIdl.json");
-const IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/pmp/program/setIdl.json");
-const RELEASE_INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/program/release.json");
-const RELEASE: &str = include_str!("../../../../definitions/chewing.glass/implementations/bpf/program/release.json");
+const INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/program/setIdl.json");
+const IMPLEMENTATION: &str = include_str!("../../../../definitions/solana.org/implementations/pmp/program/setIdl.json");
+const RELEASE_INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/program/release.json");
+const RELEASE: &str = include_str!("../../../../definitions/solana.org/implementations/bpf/program/release.json");
 const SOL: u64 = 1_000_000_000;
 const HEADER_LEN: usize = 96;
 
@@ -57,8 +56,8 @@ fn setup(program_data_owner: Address) -> Result<Setup, String> {
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/program.setIdl@^1",
-  "implementation": "chewing.glass/pmp.program.setIdl@^1",
+  "interface": "solana.org/program.setIdl@^1",
+  "implementation": "solana.org/pmp.program.setIdl@^1",
   "inputs": {{ "authority": "{authority}", "program": "{program}", "buffer": "{buffer}" }}
 }}"#
     );
@@ -130,8 +129,8 @@ fn a_release_builds_the_upgrade_and_the_idl_set() {
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/program.release@^2",
-  "implementation": "chewing.glass/bpf.program.release@^2",
+  "interface": "solana.org/program.release@^2",
+  "implementation": "solana.org/bpf.program.release@^2",
   "inputs": {{
     "authority": "{authority}",
     "program": "{program}",

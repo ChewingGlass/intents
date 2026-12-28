@@ -334,17 +334,17 @@ fn kinds() -> &'static [DeclaredKind<'static>] {
     static KINDS: OnceLock<Vec<DeclaredKind<'static>>> = OnceLock::new();
 
     KINDS.get_or_init(|| {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass");
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions");
         let mut catalog = Catalog::default()
-            .with_publisher("chewing.glass", Address([7; 32]))
-            .compile_read_interfaces(std::path::Path::new(&std::format!("{root}/interfaces")));
-        let interface = include_str!("../../../../definitions/chewing.glass/interfaces/token/transfer.json");
+            .with_publisher("solana.org", Address([7; 32])).with_publisher("chewing.glass", Address([9; 32]))
+            .compile_every_read_interface(std::path::Path::new(root));
+        let interface = include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json");
         let interface = catalog.compile_interface(interface).unwrap().bytes.clone();
         let kinds = std::format!(
             r#"  "accountKinds": [{{ "name": "test vault", "owner": "{}", "discriminator": "aa", "authorities": [{{ "offset": "1" }}, {{ "offset": "37", "tag": "01" }}] }}]"#,
             bs58::encode(KIND_OWNER.0).into_string()
         );
-        let source = include_str!("../../../../definitions/chewing.glass/implementations/splToken/transfer.json")
+        let source = include_str!("../../../../definitions/solana.org/implementations/splToken/transfer.json")
             .replace("\n  \"postConditions\": [", &std::format!("\n{kinds},\n  \"postConditions\": ["));
         let implementation = catalog.compile_implementation(&source).unwrap().bytes.clone();
         let intent = include_str!("../../../../fixtures/intents/spl-token-transfer.json");

@@ -71,7 +71,7 @@ pub struct Wallets {
 }
 
 impl Wallets {
-    /// `chewing.glass` with each pair of an interface and an implementation published.
+    /// `solana.org` with each pair of an interface and an implementation published.
     fn new(programs: &[Deployed], accounts: &[&str], documents: &[(&str, &str)]) -> Result<Self, Failure> {
         let mut svm = svm()?;
         programs.iter().try_for_each(|program| program.add(&mut svm))?;
@@ -81,7 +81,7 @@ impl Wallets {
             load_fixture_accounts(&mut svm, &fixture).map_err(failure)?;
         }
 
-        let organization = Organization::create(&mut svm, "chewing.glass")?;
+        let organization = Organization::create(&mut svm, "solana.org")?;
         let mut catalog = catalog(&organization);
         for (interface, implementation) in documents {
             let interface_document = read(&format!("interfaces/{interface}"))?;

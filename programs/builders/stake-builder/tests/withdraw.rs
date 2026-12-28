@@ -14,7 +14,7 @@ use support::{debug, delegate, list, setup, stake_address, Setup, AMOUNT, SOL};
 
 macro_rules! definition {
     ($path:literal) => {
-        include_str!(concat!("../../../../definitions/chewing.glass/", $path, ".json"))
+        include_str!(concat!("../../../../definitions/solana.org/", $path, ".json"))
     };
 }
 
@@ -32,8 +32,8 @@ fn compile(
     inputs: &str,
 ) -> Result<Documents, String> {
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/stake.{action}@^1",
-  "implementation": "chewing.glass/stakeProgram.{action}@^1", "inputs": {inputs} }}"#
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/stake.{action}@^1",
+  "implementation": "solana.org/stakeProgram.{action}@^1", "inputs": {inputs} }}"#
     );
 
     Documents::compile(&[interface], &[implementation], &intent, &setup.fee_payer.pubkey())

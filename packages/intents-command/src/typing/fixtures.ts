@@ -27,7 +27,7 @@ export const LIVE_SOURCE: LiveSource = {
   service: process.env.TYPING_SERVICE ?? "http://127.0.0.1:8790",
   rpc: process.env.TYPING_RPC ?? "https://api.devnet.solana.com",
   vault: process.env.TYPING_VAULT ?? TEST_VAULT,
-  organizations: ["chewing.glass"],
+  organizations: ["solana.org", "chewing.glass"],
   symbols: { DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6: "BNKR" },
 };
 
@@ -78,7 +78,7 @@ export function tapeOf(name: string): Tape {
 export const OVERLAP_ORGANIZATION = "team.test";
 
 function overlapping(world: World): World["offered"]["definitions"] {
-  const transfer = world.offered.definitions.get("chewing.glass/token.transfer");
+  const transfer = world.offered.definitions.get("solana.org/token.transfer");
   if (transfer === undefined) return world.offered.definitions;
 
   const theirs = { ...transfer, id: `${OVERLAP_ORGANIZATION}/token.transfer` };

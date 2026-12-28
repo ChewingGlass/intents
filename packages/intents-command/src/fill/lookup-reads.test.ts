@@ -45,7 +45,7 @@ function answering(sent: BatchedRead[], asset = USDC_MINT): CommandService {
     ...testCommandService,
     read: async (read) => {
       sent.push(read);
-      const outputs = read.interface.startsWith("chewing.glass/vault.position")
+      const outputs = read.interface.startsWith("solana.org/vault.position")
         ? { shares: amount("5000000", SHARE_MINT), shareMint: SHARE_MINT, asset }
         : { minAmount: amount("5100000", USDC_MINT) };
       return {
@@ -128,8 +128,8 @@ describe("lookups of a withdrawal", () => {
     const context = await quoted(WITHDRAW, answering(sent));
 
     expect(sent.at(-1)).toEqual({
-      interface: "chewing.glass/vault.withdraw.quote@^1",
-      implementation: "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1.2",
+      interface: "solana.org/vault.withdraw.quote@^1",
+      implementation: "chewing.glass/kamino.lend.vault.withdraw.quote@^1.2",
       inputs: { vault: KAMINO_USDC, asset: USDC_MINT, shares: "5000000", slippageBps: 100 },
     });
     expect(context.quotes.inputs.get("minAmount")).toMatchObject({ kind: "quoted", text: "5.1" });
@@ -146,7 +146,7 @@ describe("lookups of a withdrawal", () => {
       kind: "ready",
       prepared: {
         intent: {
-          implementation: "chewing.glass/kamino.lend.vault.withdraw@1.3.4",
+          implementation: "chewing.glass/kamino.lend.vault.withdraw@1.4.0",
           inputs: { asset: USDC_MINT, shares: "5000000", minAmount: { decimal: "5.1" } },
         },
       },
@@ -163,7 +163,7 @@ describe("lookups of a withdrawal", () => {
       kind: "ready",
       prepared: {
         intent: {
-          implementation: "chewing.glass/kamino.lend.vault.withdraw.sol@1.4.5",
+          implementation: "chewing.glass/kamino.lend.vault.withdraw.sol@1.5.0",
           inputs: { asset: SOL },
         },
       },

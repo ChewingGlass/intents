@@ -118,7 +118,7 @@ fn an_open_vector_member_approves_five_token_sends_in_parts() {
 
 #[test]
 fn a_scoped_vector_member_approves_five_token_sends_in_parts() {
-    approve_and_execute_five_token_sends(Scoping::Scope(vec![entry("org:chewing.glass", vec![])]));
+    approve_and_execute_five_token_sends(Scoping::Scope(vec![entry("org:solana.org", vec![])]));
 }
 
 #[test]

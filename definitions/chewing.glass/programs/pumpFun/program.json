@@ -6,7 +6,7 @@
   },
   "idls": {
     "associatedToken": {
-      "path": "../associatedToken/tree.json",
+      "path": "../../../solana.org/programs/associatedToken/tree.json",
       "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
     }
   },
@@ -22,9 +22,9 @@
         "amount": "data.amount",
         "minOut": "data.min_sol_output"
       },
-      "implements": "chewing.glass/token.swap@^2.2",
+      "implements": "solana.org/token.swap@^2.2",
       "reads": {
-        "quote": "chewing.glass/pumpFun.curve.swap.sell.quote@^2"
+        "quote": "chewing.glass/pumpFun.curve.swap.sell.quote@^2.1"
       },
       "annotations": {
         "release": "Pump sell_v3, as pump-fun/pump-public-docs of 2026-11-27 states it, checked against devnet and mainnet transactions."
@@ -318,7 +318,7 @@
         "amount": "instructions.buyExactQuoteInV3.data.spendable_quote_in",
         "minTokens": "instructions.buyExactQuoteInV3.data.min_tokens_out"
       },
-      "implements": "chewing.glass/token.launch@^1.4",
+      "implements": "chewing.glass/token.launch@^1.5",
       "reads": {
         "quote": "chewing.glass/pumpFun.curve.launch.quote@^1.0.2"
       },
@@ -510,9 +510,9 @@
         "amount": "instructions.buyExactQuoteInV3.data.spendable_quote_in",
         "minOut": "instructions.buyExactQuoteInV3.data.min_tokens_out"
       },
-      "implements": "chewing.glass/token.swap@^2.2",
+      "implements": "solana.org/token.swap@^2.2",
       "reads": {
-        "quote": "chewing.glass/pumpFun.curve.swap.buy.quote@^2"
+        "quote": "chewing.glass/pumpFun.curve.swap.buy.quote@^2.1"
       },
       "annotations": {
         "release": "Pump buy_exact_quote_in_v3, as pump-fun/pump-public-docs of 2026-11-27 states it, checked against devnet and mainnet transactions."
@@ -548,7 +548,7 @@
       ]
     },
     "curve.swap.buy.quote": {
-      "implements": "chewing.glass/token.swap.quote@^2",
+      "implements": "solana.org/token.swap.quote@^2",
       "annotations": {
         "layout": "Pump Global: initial virtual token and SOL reserves u64 at 73 and 81, fee_basis_points u64 at 105, creator_fee_basis_points u64 at 154. A bonding curve: virtual token reserves u64 at 8, virtual SOL reserves u64 at 16. Pump's fee config can add a tier fee, which the slippage covers."
       },
@@ -670,7 +670,7 @@
       }
     },
     "curve.swap.sell.quote": {
-      "implements": "chewing.glass/token.swap.quote@^2",
+      "implements": "solana.org/token.swap.quote@^2",
       "annotations": {
         "layout": "Pump Global: initial virtual token and SOL reserves u64 at 73 and 81, fee_basis_points u64 at 105, creator_fee_basis_points u64 at 154. A bonding curve: virtual token reserves u64 at 8, virtual SOL reserves u64 at 16. Pump's fee config can add a tier fee, which the slippage covers."
       },

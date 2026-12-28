@@ -14,16 +14,16 @@ function command(text: string, context: CommandContext, service = testCommandSer
 }
 
 const STORING_BUILDERS = new Set([
-  "chewing.glass/squads.v4.propose",
-  "chewing.glass/squads.v4.addToBatch",
+  "solana.org/squads.v4.propose",
+  "solana.org/squads.v4.addToBatch",
 ]);
 
 beforeEach(() =>
   resetService(
     IMPLEMENTATION_DOCUMENTS.flatMap((document) => {
       if (
-        document.implements.startsWith("chewing.glass/token.transfer@") &&
-        document.id !== "chewing.glass/system.token.transfer"
+        document.implements.startsWith("solana.org/token.transfer@") &&
+        document.id !== "solana.org/system.token.transfer"
       )
         return [];
 
@@ -93,7 +93,7 @@ describe("commands that enter the signing request", () => {
       kind: "ready",
       prepared: {
         intent: {
-          interface: "chewing.glass/token.swap@2.2.0",
+          interface: "solana.org/token.swap@2.2.0",
           inputs: { minOut: { decimal: "0.5" }, pool: DEV_USDC_POOL },
         },
       },

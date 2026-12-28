@@ -1,0 +1,99 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/intents.labels.add",
+  "version": "1.1.5",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "solana.org/labels.add@^1.2",
+  "restrictions": "notStated",
+  "message": "label {inputs.addresses} as {inputs.labels} of kinds {inputs.kinds} in book of {inputs.owner}, where these names are public on-chain",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "payer",
+        "address": "{payers.rent}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "owner",
+        "address": "{inputs.owner}",
+        "signer": true
+      },
+      {
+        "name": "ownerAccount",
+        "address": "{inputs.owner}",
+        "signer": true
+      },
+      {
+        "name": "labels",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+            "seeds": [
+              {
+                "value": "labels",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.owner}",
+                "encoding": "address"
+              },
+              {
+                "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "encoding": "hex"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
+      }
+    ],
+    "instructions": [
+      {
+        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+        "accounts": [
+          "payer",
+          "owner",
+          "ownerAccount",
+          "labels",
+          "systemProgram"
+        ],
+        "data": [
+          {
+            "value": "880dca9679708eff",
+            "encoding": "hex"
+          },
+          {
+            "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.addresses}",
+            "encoding": "borsh"
+          },
+          {
+            "value": "{inputs.labels}",
+            "encoding": "borsh"
+          },
+          {
+            "value": "{inputs.kinds}",
+            "encoding": "borsh"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
+  ]
+}

@@ -93,7 +93,7 @@ intent builds it.
 Step 5 is done. The wallet and the playground take each protocol, mint, vault and program from the
 definitions, the lists and the reads, except the cases under "Left":
 
-- F10: the `chewing.glass/assets` list holds the vaults, the mints, and entries of the kind `program`.
+- F10: the `solana.org/assets` list holds the vaults, the mints, and entries of the kind `program`.
   The playground names inputs, message addresses, programs and amounts from the lists, and picks a
   choice by `labelKind`, never by an input's name. The wallet takes a token's symbol from a list and
   its name, symbol, metadata URI and collectible flag from the `token.metadata` read

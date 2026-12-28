@@ -49,7 +49,7 @@ const WalletHistory = z.object({ transactions: z.array(Entry), next: z.string().
 
 export type WalletHistory = z.infer<typeof WalletHistory>;
 
-/// `lists` are organization lists, such as `chewing.glass/assets`, whose labels the displays print.
+/// `lists` are organization lists, such as `solana.org/assets`, whose labels the displays print.
 export function walletHistory(
   wallet: string,
   before: string | null,

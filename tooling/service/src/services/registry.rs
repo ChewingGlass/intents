@@ -71,7 +71,7 @@ pub struct IntentDocuments {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct HeldBackVersion {
-    /// The document's id, such as `chewing.glass/token.transfer`.
+    /// The document's id, such as `solana.org/token.transfer`.
     pub document: String,
     /// The version that the plan uses, or `None` when no version is old enough.
     pub used: Option<String>,
@@ -521,7 +521,7 @@ mod tests {
     }
 
     fn resolve(data: &[u8], range: &str) -> Result<String, ErrorCode> {
-        let range = IdRange::parse(&format!("chewing.glass/token.transfer@{range}")).unwrap();
+        let range = IdRange::parse(&format!("solana.org/token.transfer@{range}")).unwrap();
 
         pick(&IndexView::parse(data).unwrap(), &range, WalletAge::NONE)
             .map(|resolved| resolved.entry.version.to_string())
@@ -582,7 +582,7 @@ mod tests {
         let versions = [(semver(1, 0, 0), false), (semver(1, 1, 0), false)];
         let data = second_released_at(index(Some(semver(1, 1, 0)), &versions), 500);
         let age = waiting_wallet();
-        let range = |text: &str| IdRange::parse(&format!("chewing.glass/token.transfer@{text}")).unwrap();
+        let range = |text: &str| IdRange::parse(&format!("solana.org/token.transfer@{text}")).unwrap();
         let view = IndexView::parse(&data).unwrap();
 
         let resolved = pick(&view, &range("^1"), age).unwrap();
@@ -598,7 +598,7 @@ mod tests {
     #[test]
     fn the_chosen_versions_name_each_document_that_waits() {
         let account = |kind, data: Vec<u8>| {
-            let id = Id::parse("chewing.glass/token.transfer").unwrap();
+            let id = Id::parse("solana.org/token.transfer").unwrap();
 
             IndexAccount { key: IndexKey { kind, id }, address: Address([3; 32]), data }
         };
@@ -606,15 +606,15 @@ mod tests {
         let interface =
             account(DocumentKind::Interface, second_released_at(index(Some(semver(1, 1, 0)), &versions), 500));
         let reference = IntentReference {
-            interface: IdRange::parse("chewing.glass/token.transfer@^1").unwrap(),
-            implementation: IdRange::parse("chewing.glass/token.transfer@^1").unwrap(),
+            interface: IdRange::parse("solana.org/token.transfer@^1").unwrap(),
+            implementation: IdRange::parse("solana.org/token.transfer@^1").unwrap(),
             allow_unapproved: true,
         };
         let age = waiting_wallet();
 
         let chosen = choose(&reference, &interface, &interface, age).unwrap();
         let waiting = HeldBackVersion {
-            document: "chewing.glass/token.transfer".to_owned(),
+            document: "solana.org/token.transfer".to_owned(),
             used: Some("1.0.0".to_owned()),
             newer: "1.1.0".to_owned(),
             seconds_left: 50,

@@ -92,7 +92,7 @@ fn answer(address: &Address) -> Option<Account> {
 fn plan(documents: &Compiled) -> Plan {
     let request = request(&[documents], 0);
     let mut planner = Planner::new(&request, SCRATCH).unwrap();
-    let mut accounts = chain_of(ORGANIZATION);
+    let mut accounts = chain_of(&[ORGANIZATION]);
 
     loop {
         match planner.next(&accounts).unwrap() {

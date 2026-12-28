@@ -12,17 +12,16 @@ use crate::intents::{catalog, report};
 use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
 use crate::token::{associated_token_account, set_mint, set_token_account, token_amount};
 
-const EXACT: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/token/payment.json");
-const NET: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/token/netPayment.json");
-const ALL: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/token/paymentAll.json");
-const EXACT_SOL: &str =
-    include_str!("../../../../../definitions/chewing.glass/implementations/system/token/payment.json");
-const EXACT_SPL: &str = include_str!("../../../../../definitions/chewing.glass/implementations/splToken/payment.json");
-const ALL_SPL: &str = include_str!("../../../../../definitions/chewing.glass/implementations/splToken/paymentAll.json");
+const EXACT: &str = include_str!("../../../../../definitions/solana.org/interfaces/token/payment.json");
+const NET: &str = include_str!("../../../../../definitions/solana.org/interfaces/token/netPayment.json");
+const ALL: &str = include_str!("../../../../../definitions/solana.org/interfaces/token/paymentAll.json");
+const EXACT_SOL: &str = include_str!("../../../../../definitions/solana.org/implementations/system/token/payment.json");
+const EXACT_SPL: &str = include_str!("../../../../../definitions/solana.org/implementations/splToken/payment.json");
+const ALL_SPL: &str = include_str!("../../../../../definitions/solana.org/implementations/splToken/paymentAll.json");
 const TOKEN_2022_NET: &str =
-    include_str!("../../../../../definitions/chewing.glass/implementations/token2022/netPayment.json");
+    include_str!("../../../../../definitions/solana.org/implementations/token2022/netPayment.json");
 const TOKEN_2022_ALL: &str =
-    include_str!("../../../../../definitions/chewing.glass/implementations/token2022/paymentAll.json");
+    include_str!("../../../../../definitions/solana.org/implementations/token2022/paymentAll.json");
 const BUILDER: &[u8] = include_bytes!("../../../../target/deploy/token_2022_builder.so");
 
 const BUILDER_PROGRAM: Address = Address::from_str_const("Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp");
@@ -66,7 +65,7 @@ struct Setup {
 impl Setup {
     fn new(interface: &str, implementation: &str) -> Result<Self, Failure> {
         let mut svm = svm()?;
-        let organization = Organization::create(&mut svm, "chewing.glass")?;
+        let organization = Organization::create(&mut svm, "solana.org")?;
         let mut catalog = catalog(&organization);
         let interface = catalog.compile_interface(interface).map_err(report)?.clone();
         let implementation = catalog.compile_implementation(implementation).map_err(report)?.clone();
@@ -93,7 +92,7 @@ impl Setup {
         let amounts = payment.amounts();
         let intent = format!(
             r#"{{ "spec": "intents@1", "kind": "intent",
-                 "interface": "chewing.glass/{}@1.0.0", "implementation": "chewing.glass/{}@^1",
+                 "interface": "solana.org/{}@1.0.0", "implementation": "solana.org/{}@^1",
                  "inputs": {{ "from": "{}", "to": "{}", "mint": "{mint}", {amounts} }}
                }}"#,
             self.interface,

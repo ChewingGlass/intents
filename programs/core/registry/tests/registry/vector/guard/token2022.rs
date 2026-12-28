@@ -60,8 +60,8 @@ impl Funded {
     fn run(&mut self, interface: &str, implementation: &str, inputs: &str) -> Result<TransactionMetadata, Failure> {
         let setup = &mut self.guarded.setup;
         let request = format!(
-            r#"{{"spec":"intents@1","kind":"intent","interface":"chewing.glass/{interface}@^1",
-                "implementation":"chewing.glass/{implementation}@^1","inputs":{inputs}}}"#
+            r#"{{"spec":"intents@1","kind":"intent","interface":"solana.org/{interface}@^1",
+                "implementation":"solana.org/{implementation}@^1","inputs":{inputs}}}"#
         );
         let documents = setup.published.compile(&request, &setup.payer.pubkey())?;
         let plan = setup.planned(&[&documents], None)?;

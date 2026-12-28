@@ -34,7 +34,7 @@ alsoRuns: Array<string>,
  */
 heldBack: Array<HeldBackVersion>, 
 /**
- * The implementation of each intent, such as `chewing.glass/intents.token.transfer@1.0.0`, as
+ * The implementation of each intent, such as `solana.org/system.token.transfer@1.0.0`, as
  * the text names it.
  */
 implementations: Array<string>, display: string, 
@@ -45,7 +45,7 @@ guarantees: Array<Array<string>>, keptOutputs: { name: string; kind: string; val
 
 export type HeldBackVersion = { 
 /**
- * The document's id, such as `chewing.glass/token.transfer`.
+ * The document's id, such as `solana.org/token.transfer`.
  */
 document: string, 
 /**

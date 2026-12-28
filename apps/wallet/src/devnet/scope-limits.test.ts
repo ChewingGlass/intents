@@ -6,7 +6,7 @@ import type { RawLimit } from "./scope";
 import { describeLimits, inputsByHash, withDecimals } from "./scope-limits";
 
 const TRANSFER = {
-  id: "chewing.glass/token.transfer",
+  id: "solana.org/token.transfer",
   version: "1.0.0",
   inputs: [
     { name: "to", type: "address" },

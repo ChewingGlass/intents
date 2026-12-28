@@ -140,8 +140,8 @@ impl Setup {
         let memo = if mint == Address::default() { "" } else { r#", "memo": null"# };
 
         format!(
-            r#"{{"spec":"intents@1","kind":"intent","interface":"chewing.glass/token.transfer@^1",
-                "implementation":"chewing.glass/{implementation}@^1",
+            r#"{{"spec":"intents@1","kind":"intent","interface":"solana.org/token.transfer@^1",
+                "implementation":"solana.org/{implementation}@^1",
                 "inputs":{{"from":"{from}","to":"{recipient}","mint":"{mint}","amount":"{amount}"{memo}}}}}"#
         )
     }
@@ -591,10 +591,9 @@ fn sends_usdc_with_the_system_wallet_as_the_authority() {
 
 #[test]
 fn a_vector_withdrawal_uses_the_vector_address() {
-    let mut setup = Setup::new(include_str!(
-        "../../../../../definitions/chewing.glass/implementations/vector/account/withdraw.json"
-    ))
-    .unwrap();
+    let mut setup =
+        Setup::new(include_str!("../../../../../definitions/solana.org/implementations/vector/account/withdraw.json"))
+            .unwrap();
     let vector = setup.wallet.address();
     setup.svm.airdrop(&vector, 2 * SOL).unwrap();
     let starting_balance = lamports(&setup.svm, &vector);
@@ -756,10 +755,9 @@ fn an_execute_with_another_account_than_the_mint_fails_in_execute() {
 /// names every account of the `execute`.
 #[test]
 fn a_text_for_check_direct_cannot_run_through_execute() {
-    let mut setup = Setup::new(include_str!(
-        "../../../../../definitions/chewing.glass/implementations/vector/account/withdraw.json"
-    ))
-    .unwrap();
+    let mut setup =
+        Setup::new(include_str!("../../../../../definitions/solana.org/implementations/vector/account/withdraw.json"))
+            .unwrap();
     let vector = setup.wallet.address();
     setup.svm.airdrop(&vector, 2 * SOL).unwrap();
     let before = lamports(&setup.svm, &vector);

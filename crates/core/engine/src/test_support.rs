@@ -8,13 +8,13 @@ use intents_spec::Address;
 use crate::{AccountData, Chain, Payers, Recipe, Resolution};
 
 pub(crate) const TOKEN_TRANSFER: &str =
-    include_str!("../../../../definitions/chewing.glass/interfaces/token/transfer.json");
+    include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json");
 pub(crate) const SYSTEM_TRANSFER: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/system/token/transfer.json");
+    include_str!("../../../../definitions/solana.org/implementations/system/token/transfer.json");
 pub(crate) const SPL_TOKEN_TRANSFER: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/splToken/transfer.json");
+    include_str!("../../../../definitions/solana.org/implementations/splToken/transfer.json");
 pub(crate) const TOKEN_2022_TRANSFER: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/token2022/transfer.json");
+    include_str!("../../../../definitions/solana.org/implementations/token2022/transfer.json");
 
 pub(crate) const INTENT_SYSTEM_TRANSFER: &str = include_str!("../../../../fixtures/intents/system-transfer.json");
 pub(crate) const INTENT_SPL_TRANSFER: &str = include_str!("../../../../fixtures/intents/spl-token-transfer.json");
@@ -104,9 +104,13 @@ impl Compiled {
     }
 
     pub(crate) fn compile_with_interface(interface: &str, implementation: &str, intent: &str) -> Self {
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
-            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass/interfaces")),
-        );
+        let mut catalog = Catalog::default()
+            .with_publisher("solana.org", Address([7; 32]))
+            .with_publisher("chewing.glass", Address([9; 32]))
+            .compile_every_read_interface(std::path::Path::new(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../definitions"
+            )));
         let interface = catalog.compile_interface(interface).unwrap().bytes.clone();
         let implementation = catalog.compile_implementation(implementation).unwrap().bytes.clone();
 
@@ -157,7 +161,9 @@ impl Compiled {
     /// `implementation` of the routed transfer interface of `fixtures/implementation-inputs`.
     pub(crate) fn of_routed_transfer(implementation: &str, intent: &str) -> Self {
         let fixture = own_input_fixture;
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+        let mut catalog = Catalog::default()
+            .with_publisher("solana.org", Address([7; 32]))
+            .with_publisher("chewing.glass", Address([9; 32]));
         catalog.compile_interface(&fixture("route-interface")).unwrap();
         catalog.compile_implementation(&fixture("route")).unwrap();
         let interface = catalog.compile_interface(&fixture("transfer-interface")).unwrap().bytes.clone();

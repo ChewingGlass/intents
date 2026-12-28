@@ -102,9 +102,9 @@
       "outputs": {
         "shareMint": "shareMint"
       },
-      "implements": "chewing.glass/vault.deposit@^1.3",
+      "implements": "solana.org/vault.deposit@^1.3",
       "reads": {
-        "quote": "chewing.glass/kamino.lend.vault.deposit.quote@^1.1.2"
+        "quote": "chewing.glass/kamino.lend.vault.deposit.quote@^1.2"
       },
       "annotations": {
         "builder": "The address is a placeholder until kamino-builder is deployed."
@@ -180,7 +180,7 @@
       ]
     },
     "lend.vault.deposit.quote": {
-      "implements": "chewing.glass/vault.deposit.quote@^1",
+      "implements": "solana.org/vault.deposit.quote@^1",
       "annotations": {
         "layout": "klend-interface 0.6.0 Reserve: liquidity mint_pubkey at 128, total_available_amount u64 at 224, borrowed_amount_sf u128 at 232, accumulated protocol, referrer and pending referrer fees u128 at 344, 360 and 376, collateral mint_pubkey at 2560, collateral mint_total_supply u64 at 2592. Each _sf field is scaled by 2^60. The liquidity is the kamino builder's total_liquidity.",
         "asset": "SOL as the System program reads as wrapped SOL. The quote fails unless the asset is the reserve's liquidity mint."
@@ -376,9 +376,9 @@
       "outputs": {
         "shareMint": "shareMint"
       },
-      "implements": "chewing.glass/vault.deposit@^1.3",
+      "implements": "solana.org/vault.deposit@^1.3",
       "reads": {
-        "quote": "chewing.glass/kamino.lend.vault.deposit.quote@^1.1.2"
+        "quote": "chewing.glass/kamino.lend.vault.deposit.quote@^1.2"
       },
       "annotations": {
         "rent": "The owner funds a new wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports fall by the amount. The rent cap counts only the collateral account, which the rent payer funds."
@@ -449,7 +449,7 @@
       ]
     },
     "lend.vault.position": {
-      "implements": "chewing.glass/vault.position@^1.2",
+      "implements": "solana.org/vault.position@^1.2",
       "annotations": {
         "layout": "klend-interface 0.6.0 Reserve: liquidity mint_pubkey at 128, collateral mint_pubkey at 2560. The offsets of the reserve's liquidity and supply are those of kamino.lend.vault.withdraw.quote. A SPL Token account holds its owner at 32 and its amount at 64.",
         "assets": "The collateral is priced as klend redeems it, as kamino.lend.vault.withdraw.quote does. The collateral of a reserve with no supply redeems for nothing. The asset of a wrapped SOL reserve is the System program, for SOL."
@@ -723,9 +723,9 @@
       "outputs": {
         "shareMint": "shareMint"
       },
-      "implements": "chewing.glass/vault.withdraw@^1.4",
+      "implements": "solana.org/vault.withdraw@^1.4",
       "reads": {
-        "quote": "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1.2"
+        "quote": "chewing.glass/kamino.lend.vault.withdraw.quote@^1.2"
       },
       "annotations": {
         "builder": "The address is a placeholder until kamino-builder is deployed."
@@ -801,7 +801,7 @@
       ]
     },
     "lend.vault.withdraw.quote": {
-      "implements": "chewing.glass/vault.withdraw.quote@^1",
+      "implements": "solana.org/vault.withdraw.quote@^1",
       "annotations": {
         "layout": "klend-interface 0.6.0 Reserve: liquidity mint_pubkey at 128, total_available_amount u64 at 224, borrowed_amount_sf u128 at 232, accumulated protocol, referrer and pending referrer fees u128 at 344, 360 and 376, collateral mint_total_supply u64 at 2592. Each _sf field is scaled by 2^60. The liquidity is the kamino builder's total_liquidity.",
         "asset": "SOL as the System program reads as wrapped SOL. The quote fails unless the asset is the reserve's liquidity mint."
@@ -990,9 +990,9 @@
       "outputs": {
         "shareMint": "shareMint"
       },
-      "implements": "chewing.glass/vault.withdraw@^1.4",
+      "implements": "solana.org/vault.withdraw@^1.4",
       "reads": {
-        "quote": "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1.2"
+        "quote": "chewing.glass/kamino.lend.vault.withdraw.quote@^1.2"
       },
       "annotations": {
         "rent": "The owner funds a temporary wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that klend pays. The rent payer funds nothing."
@@ -1118,7 +1118,7 @@
       "outputs": {
         "shareMint": "shareMint"
       },
-      "implements": "chewing.glass/vault.deposit@^1.3",
+      "implements": "solana.org/vault.deposit@^1.3",
       "restrictions": "terms",
       "annotations": {
         "builder": "The address is a placeholder until kamino-builder is deployed.",
@@ -1158,7 +1158,7 @@
       ]
     },
     "vault.list": {
-      "implements": "chewing.glass/vault.list@^1",
+      "implements": "solana.org/vault.list@^1",
       "annotations": {
         "endpoint": "The local adapter of the prototype, adapters/jupiter.mjs, which lists the vaults from Kamino's public API. A published implementation names a hosted adapter."
       },
@@ -1194,7 +1194,7 @@
           }
         }
       },
-      "implements": "chewing.glass/vault.position@^1.2",
+      "implements": "solana.org/vault.position@^1.2",
       "annotations": {
         "assets": "kamino-builder prices the shares as build_withdraw_v1 does, before the withdrawal penalty."
       },
@@ -1258,7 +1258,7 @@
       "outputs": {
         "shareMint": "shareMint"
       },
-      "implements": "chewing.glass/vault.withdraw@^1.4",
+      "implements": "solana.org/vault.withdraw@^1.4",
       "annotations": {
         "builder": "The address is a placeholder until kamino-builder is deployed."
       },

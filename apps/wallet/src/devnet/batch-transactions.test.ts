@@ -7,7 +7,7 @@ const calls = vi.hoisted(() => ({ read: vi.fn(), naming: vi.fn() }));
 
 vi.mock("@/devnet/reads", () => ({
   offeredRead: () => ({
-    definition: { id: "chewing.glass/multisig.batch.part", version: "1.2.0" },
+    definition: { id: "solana.org/multisig.batch.part", version: "1.2.0" },
     implementations: [],
   }),
   batchedRead: (...input: unknown[]) => calls.read(...input),

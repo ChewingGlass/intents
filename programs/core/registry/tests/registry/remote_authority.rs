@@ -22,10 +22,10 @@ use crate::token::{set_token_account, TOKEN_PROGRAM};
 const IMPLEMENTATION: &str = r#"{
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/remote-transfer",
+  "id": "solana.org/remote-transfer",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.transfer@^1.1",
+  "implements": "solana.org/token.transfer@^1.1",
   "applies": [{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }],
   "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by an endpoint; memo {inputs.memo}",
   "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" },
@@ -196,8 +196,8 @@ impl Setup {
 
     fn plan(&self, instructions: Vec<Instruction>) -> Result<Plan, Failure> {
         let intent = format!(
-            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
-  "implementation": "chewing.glass/remote-transfer@^1",
+            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/token.transfer@^1",
+  "implementation": "solana.org/remote-transfer@^1",
   "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }} }}"#,
             self.from.pubkey(),
             self.to,

@@ -1,10 +1,10 @@
 {
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/test.token2022CloseAuthority",
+  "id": "solana.org/test.token2022CloseAuthority",
   "version": "1.0.0",
   "cluster": "mainnet",
-  "implements": "chewing.glass/test.tokenCloseAuthority@^1",
+  "implements": "solana.org/test.tokenCloseAuthority@^1",
   "message": "give the close authority of Token-2022 account {inputs.account} of {inputs.wallet} to {inputs.authority}",
   "recipe": {
     "kind": "static",

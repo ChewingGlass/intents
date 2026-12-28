@@ -1,7 +1,7 @@
 {
   "spec": "intents@1",
   "kind": "interface",
-  "id": "chewing.glass/token.swap.quote",
+  "id": "solana.org/token.swap.quote",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,

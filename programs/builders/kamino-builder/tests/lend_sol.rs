@@ -94,7 +94,7 @@ fn documents(wallets: &Wallets, request: &Request<'_>) -> Result<Documents, Stri
     let operation = if request.interface == DEPOSIT_INTERFACE { "deposit" } else { "withdraw" };
     let intent = format!(
         r#"{{ "spec": "intents@1", "kind": "intent",
-             "interface": "chewing.glass/vault.{operation}@^1",
+             "interface": "solana.org/vault.{operation}@^1",
              "implementation": "chewing.glass/{id}@^1",
              "inputs": {{ "owner": "{owner}", "vault": "{RESERVE}", "asset": "{asset}", {amounts} }} }}"#,
         id = request.id,

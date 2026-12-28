@@ -1,0 +1,110 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/multisig.approveBatch",
+  "version": "2.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/squads.v4.approveBatch": [
+        "2.0.0"
+      ]
+    }
+  },
+  "reads": [
+    {
+      "name": "batch",
+      "interface": "solana.org/multisig.batch@^2",
+      "inputs": {
+        "member": "{inputs.member}",
+        "multisig": "{inputs.multisig}",
+        "transactionIndex": "{inputs.transactionIndex}"
+      }
+    },
+    {
+      "name": "part",
+      "interface": "solana.org/multisig.batch.part@^1",
+      "inputs": {
+        "multisig": "{inputs.multisig}",
+        "transactionIndex": "{inputs.transactionIndex}",
+        "first": "{inputs.first}",
+        "last": "{inputs.last}"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "name": "member",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "multisig",
+      "type": "address",
+      "labelKind": "multisig"
+    },
+    {
+      "name": "transactionIndex",
+      "type": "u64",
+      "labelKind": "batch"
+    },
+    {
+      "name": "first",
+      "type": "u32",
+      "from": "{reads.batch.outputs.nextReview}"
+    },
+    {
+      "name": "last",
+      "type": "u32"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "size",
+      "type": "u32"
+    },
+    {
+      "name": "transactions",
+      "type": {
+        "array": "intent"
+      },
+      "from": "{reads.part.outputs.executes}"
+    },
+    {
+      "name": "expiresAt",
+      "type": "u64",
+      "optional": true
+    },
+    {
+      "name": "rentCap",
+      "type": "u64",
+      "optional": true
+    }
+  ],
+  "display": "Approve transactions {inputs.first} to {inputs.last} of {outputs.size} in batch {inputs.transactionIndex} of {inputs.multisig}: {outputs.transactions}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.member}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "multisig": "Team",
+        "transactionIndex": "1",
+        "first": "1",
+        "last": "2"
+      },
+      "outputs": {
+        "size": "5",
+        "transactions": [
+          "send 0.001 SOL to Alice",
+          "send 0.002 SOL to Bob"
+        ]
+      },
+      "sentence": "Approve transactions 1 to 2 of 5 in batch 1 of Team: send 0.001 SOL to Alice, send 0.002 SOL to Bob"
+    }
+  ]
+}

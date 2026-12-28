@@ -1,0 +1,37 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/registry.setOrganizationsGated",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.registry.setOrganizationsGated": [
+        "1.0.1"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "admin",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "gated",
+      "type": "bool"
+    }
+  ],
+  "outputs": [],
+  "display": "Let only the registry admin create organizations: {inputs.gated}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.admin}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"gated": "yes"}, "sentence": "Let only the registry admin create organizations: yes"}
+  ]
+}

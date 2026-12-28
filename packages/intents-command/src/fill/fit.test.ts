@@ -25,7 +25,7 @@ const DEV_USDC_POOL = "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt";
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const USDC_POOL = "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE";
 const FEE_PAYER = "11111111111111111111111111111111";
-const SWAP = "chewing.glass/token.swap";
+const SWAP = "solana.org/token.swap";
 const SWAP_INPUTS = "swap 0.001 sol for devusdc";
 const MINIMUM = "min out 0.5";
 const COMMAND = `${SWAP_INPUTS} ${MINIMUM}`;
@@ -161,12 +161,12 @@ describe("commandFits", () => {
   const vote = (name: string, extra: Partial<TestImplementation>): TestImplementation => ({
     id: `chewing.glass/squads.v4.${name}`,
     version: "1.0.0",
-    implements: `chewing.glass/multisig.${name}@^1`,
+    implements: `solana.org/multisig.${name}@^1`,
     ...extra,
   });
 
   it("fits a command whose implementation applies and whose reads answer", async () => {
-    const stored = { stored: "chewing.glass/squads.v4.storedIntent@^2" };
+    const stored = { stored: "solana.org/squads.v4.storedIntent@^2" };
     resetService([vote("approve", { reads: stored }), vote("reject", {})]);
 
     expect(await fits("approve transaction #3")).toBe(false);

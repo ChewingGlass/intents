@@ -33,7 +33,7 @@ type EditOf<K extends EditKind> = EditsByKind[K];
 /// exists before a removal can empty the scope, the lock tightens after the changes that it would
 /// refuse, and the authority changes last because the old authority cannot sign after it.
 interface EditRow<K extends EditKind> {
-  /// The inputs of the `chewing.glass/scope.<kind>` interface that the edit runs. A widening's
+  /// The inputs of the `solana.org/scope.<kind>` interface that the edit runs. A widening's
   /// entries are rules, each one optionally followed by ` where <input> <op> <value>` limits.
   inputs(edit: EditOf<K>): Record<string, unknown>;
   describe(edit: EditOf<K>): string;
@@ -98,7 +98,7 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     warning: (edit) =>
       edit.follows === null
         ? null
-        : "The bunker can then do only what the followed scope allows. It can stop following only if that scope allows chewing.glass/scope.follow.",
+        : "The bunker can then do only what the followed scope allows. It can stop following only if that scope allows solana.org/scope.follow.",
     compose: lastOnly,
   },
   removeGuard: {
@@ -150,8 +150,8 @@ export function intentOf(session: Session, scope: string, edit: ScopeEdit): Inte
   const name = `scope.${edit.kind}`;
 
   return {
-    interface: `chewing.glass/${name}@^1`,
-    implementation: `chewing.glass/intents.${name}@^1`,
+    interface: `solana.org/${name}@^1`,
+    implementation: `solana.org/intents.${name}@^1`,
     inputs: { scope, authority: session.wallet.vault, ...rowOf(edit).inputs(edit) },
   };
 }
@@ -240,7 +240,7 @@ export const EMPTY_DRAFT: ScopeDraft = {
   knownRecipients: null,
 };
 
-/// Rules separated by spaces or commas, such as `org:chewing.glass`.
+/// Rules separated by spaces or commas, such as `org:solana.org`.
 export function rulesOf(text: string): string[] {
   return text.split(/[\s,]+/).filter((rule) => rule !== "");
 }

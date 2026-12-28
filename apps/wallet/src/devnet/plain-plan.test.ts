@@ -4,7 +4,7 @@ import { plainRequest } from "@/devnet/plain-plan";
 
 describe("plainRequest", () => {
   it("drops the Vector account and the relay, and makes the acting address pay its fee", () => {
-    const intents = [{ interface: "chewing.glass/token.transfer@^1", inputs: {} }];
+    const intents = [{ interface: "solana.org/token.transfer@^1", inputs: {} }];
     const prepared = {
       wallet: "vector",
       relay: true,

@@ -106,7 +106,7 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(QuoteOutputs::FIELDS, "chewing.glass/liquidity.collect.quote");
-        assert_outputs(QuoteOutputs::FIELDS, "chewing.glass/liquidity.remove.quote");
+        assert_outputs(QuoteOutputs::FIELDS, "solana.org/liquidity.collect.quote");
+        assert_outputs(QuoteOutputs::FIELDS, "solana.org/liquidity.remove.quote");
     }
 }

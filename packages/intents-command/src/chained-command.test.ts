@@ -17,7 +17,7 @@ const FROM_SWAP = { from: { intent: 0, output: "received" } };
 const EMPTY = { amount: 0, units: "0" };
 
 const swapTo = (buy: string, minOut: string): PlanMember => ({
-  definition: definition("chewing.glass/token.swap"),
+  definition: definition("solana.org/token.swap"),
   inputs: { owner: VAULT, sell: buy === SOL.mint ? USDC_MINT : SOL.mint, buy, minOut },
 });
 const chainedAfter = (step: PlanMember, wallet = {}): CommandContext => ({
@@ -74,7 +74,7 @@ describe("a command that reads an earlier intent", () => {
 
   it("names an output of several words by its words", async () => {
     const context = chainedAfter({
-      definition: definition("chewing.glass/vault.deposit"),
+      definition: definition("solana.org/vault.deposit"),
       inputs: { owner: VAULT, asset: SOL.mint, amount: "5", minShares: "4" },
       measuredMints: [{ output: "sharesMinted", mint: USDC_MINT }],
     });

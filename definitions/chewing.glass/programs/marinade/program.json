@@ -6,7 +6,7 @@
   },
   "idls": {
     "associatedToken": {
-      "path": "../associatedToken/tree.json",
+      "path": "../../../solana.org/programs/associatedToken/tree.json",
       "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
     }
   },
@@ -138,9 +138,9 @@
       "outputs": {
         "liquidMint": "mint"
       },
-      "implements": "chewing.glass/stake.liquid@^2.1",
+      "implements": "solana.org/stake.liquid@^2.1",
       "reads": {
-        "quote": "chewing.glass/marinade.liquid.quote@^2"
+        "quote": "chewing.glass/marinade.liquid.quote@^2.1"
       },
       "annotations": {
         "release": "Marinade liquid staking program MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD, instruction `deposit`. The same program and state serve mainnet and devnet."
@@ -171,7 +171,7 @@
       ]
     },
     "liquid.quote": {
-      "implements": "chewing.glass/stake.liquid.quote@^2",
+      "implements": "solana.org/stake.liquid.quote@^2",
       "annotations": {
         "layout": "Marinade State: msol_price u64 at 512, SOL per mSOL in 32-bit fixed point."
       },
@@ -225,7 +225,7 @@
       }
     },
     "liquid.value": {
-      "implements": "chewing.glass/stake.liquid.value@^1.1",
+      "implements": "solana.org/stake.liquid.value@^1.1",
       "annotations": {
         "layout": "Marinade State: msol_mint at 8, msol_price u64 at 512, SOL per mSOL in 32-bit fixed point."
       },

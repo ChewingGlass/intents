@@ -1,0 +1,23 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/multisig.storedIntent",
+  "version": "3.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/squads.v4.storedIntent": ["3.0.0"]
+    }
+  },
+  "read": true,
+  "inputs": [
+    { "name": "multisig", "type": "address", "labelKind": "multisig" },
+    { "name": "transactionIndex", "type": "u64", "labelKind": "proposal" }
+  ],
+  "outputs": [
+    { "name": "intent", "type": "intent" },
+    { "name": "execute", "type": "bytes" }
+  ],
+  "display": "Intent of transaction {inputs.transactionIndex} of {inputs.multisig}",
+  "postConditions": []
+}

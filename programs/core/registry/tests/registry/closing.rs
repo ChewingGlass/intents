@@ -28,7 +28,7 @@ struct Setup {
 /// that holds 500 units of a new mint.
 fn setup(interface: &str, implementation: &str) -> Result<Setup, Failure> {
     let mut svm = svm()?;
-    let organization = Organization::create(&mut svm, "chewing.glass")?;
+    let organization = Organization::create(&mut svm, "solana.org")?;
     let mut catalog = catalog(&organization);
     let interface = catalog.compile_interface(interface).map_err(report)?.bytes.clone();
     let compiled = catalog.compile_implementation(implementation).map_err(report)?;
@@ -57,8 +57,8 @@ fn documents(setup: &Setup, texts: [&str; 2], extra_inputs: &str) -> Result<Docu
     catalog.compile_interface(interface).map_err(report)?;
     catalog.compile_implementation(implementation).map_err(report)?;
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/{INTERFACE}@^1",
-             "implementation": "chewing.glass/{IMPLEMENTATION}@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/{INTERFACE}@^1",
+             "implementation": "solana.org/{IMPLEMENTATION}@^1",
              "inputs": {{ "owner": "{}", "mint": "{}"{extra_inputs} }} }}"#,
         setup.owner.pubkey(),
         setup.mint

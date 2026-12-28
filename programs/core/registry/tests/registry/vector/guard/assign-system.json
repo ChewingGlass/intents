@@ -1,10 +1,10 @@
 {
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/test.systemAssign",
+  "id": "solana.org/test.systemAssign",
   "version": "1.0.0",
   "cluster": "mainnet",
-  "implements": "chewing.glass/test.assign@^1",
+  "implements": "solana.org/test.assign@^1",
   "message": "assign {inputs.wallet} to program {inputs.program}",
   "recipe": {
     "kind": "static",

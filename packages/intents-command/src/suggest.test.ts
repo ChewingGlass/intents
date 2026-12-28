@@ -138,10 +138,7 @@ describe("suggest", () => {
 
   it("puts via first and in the ghost once the service finds several implementations", () => {
     const matches = new Map([
-      [
-        "chewing.glass/token.create",
-        ["chewing.glass/splToken.create", "chewing.glass/token2022.create"],
-      ],
+      ["solana.org/token.create", ["solana.org/splToken.create", "solana.org/token2022.create"]],
     ]);
     const command = "create token Glass GLS with metadata https://a.b/t.json and issue 5 ";
     const hint = at(command, matches);

@@ -1,5 +1,5 @@
-// The chewing.glass definitions from `definitions`, and the devnet assets list, as the
-// registry serves them, and a command context that offers every interface.
+// The solana.org and chewing.glass definitions from `definitions`, and the devnet assets list, as
+// the registry serves them, and a command context that offers every interface.
 
 import type { InterfaceDefinition, LabelEntry } from "@intents/client/service";
 import { z } from "zod";
@@ -13,14 +13,14 @@ import { NO_QUOTES } from "#/quotes";
 import { testWallet } from "#/test/wallet";
 
 const INTERFACES = import.meta.glob(
-  "../../../../definitions/chewing.glass/interfaces/*/**/*.json",
+  "../../../../definitions/{solana.org,chewing.glass}/interfaces/*/**/*.json",
   {
     eager: true,
     import: "default",
   }
 );
 const IMPLEMENTATIONS = import.meta.glob(
-  "../../../../definitions/chewing.glass/implementations/**/*.json",
+  "../../../../definitions/{solana.org,chewing.glass}/implementations/**/*.json",
   { eager: true, import: "default" }
 );
 /// `token.swap` 1.3.0 and its Orca implementations, whose interface states the pool.
@@ -32,7 +32,7 @@ const SWAP_1X_IMPLEMENTATIONS = import.meta.glob(
   "../../../../fixtures/definitions/swap-1.x/implementations/**/*.json",
   { eager: true, import: "default" }
 );
-const ASSETS = import.meta.glob("../../../../devnet/labels/assets.json", {
+const ASSETS = import.meta.glob("../../../../devnet/labels/solana.org/assets.json", {
   eager: true,
   import: "default",
 });
@@ -165,7 +165,7 @@ export const OFFERED: Offered = {
   definitions: DEFINITIONS,
   implementations: implementations(IMPLEMENTATION_DOCUMENTS),
   lists: lists(),
-  organizations: ["chewing.glass"],
+  organizations: ["solana.org", "chewing.glass"],
 };
 
 const SWAP_1X_DOCUMENTS = Object.values(SWAP_1X_IMPLEMENTATIONS).map((file) =>

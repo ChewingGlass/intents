@@ -37,7 +37,7 @@ fn measure(
 #[test]
 fn measures_publish_of_an_interface_and_an_implementation() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let mut catalog = catalog(&organization);
     let transfer = catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report).unwrap().clone();
     let liquid = catalog.compile_interface(&read("interfaces/stake.liquid").unwrap()).map_err(report).unwrap().clone();
@@ -69,7 +69,7 @@ fn publish_refuses_a_measurement_that_execute_cannot_read() {
     const SECOND_OUTPUT: usize = 7;
 
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let mut catalog = catalog(&organization);
     let earn = catalog.compile_interface(EARN).map_err(report).unwrap().clone();
     let remote = catalog.compile_implementation(EARN_REMOTELY).map_err(report).unwrap().clone();

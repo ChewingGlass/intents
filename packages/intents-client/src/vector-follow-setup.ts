@@ -10,7 +10,7 @@ import {
   scopeGuardsOf,
 } from "#/vector-create-review";
 
-const FOLLOW_INTERFACE = "chewing.glass/scope.follow";
+const FOLLOW_INTERFACE = "solana.org/scope.follow";
 
 export interface FollowSetupRequest {
   registry: string;

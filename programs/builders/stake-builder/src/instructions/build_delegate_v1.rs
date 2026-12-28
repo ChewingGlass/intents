@@ -159,6 +159,6 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(DelegateOutputs::FIELDS, "chewing.glass/stake.delegate");
+        assert_outputs(DelegateOutputs::FIELDS, "solana.org/stake.delegate");
     }
 }

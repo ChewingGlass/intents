@@ -1,0 +1,29 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/vault.cancelRequest",
+  "version": "1.2.0",
+  "suggestions": "solana.org/assets",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/hastra.wylds.vault.cancelRequest": ["1.0.4"]
+    }
+  },
+  "inputs": [
+    { "name": "owner", "type": "address", "signer": true },
+    { "name": "vault", "type": "address", "labelKind": "vault" }
+  ],
+  "outputs": [
+    { "name": "escrowMint", "type": "mint" },
+    { "name": "request", "type": "address" }
+  ],
+  "display": "Cancel withdrawal request {outputs.request} of {inputs.vault}",
+  "postConditions": [
+    { "noDelegate": { "from": "{inputs.owner}", "mint": "{outputs.escrowMint}" } },
+    { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"vault": "Kamino Lend USDC"}, "outputs": {"request": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9"}, "sentence": "Cancel withdrawal request CSif…hTC9 of Kamino Lend USDC"}
+  ]
+}

@@ -68,13 +68,13 @@ pub(super) struct StoredRead {
 /// The read of the transaction at `index`, which loads the keys of each lookup table that the
 /// message names. `None` when the read refuses the message as unchecked.
 pub(super) fn stored_read(setup: &Setup, index: u64) -> Result<Option<StoredRead>, Failure> {
-    let definitions = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass");
+    let definitions = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/solana.org");
     let definition = |path: &str| {
         std::fs::read_to_string(format!("{definitions}/{path}.json")).map_err(|error| failure(error.to_string()))
     };
     let intent = format!(
-        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^3",
-             "implementation": "chewing.glass/squads.v4.storedIntent@^3",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/multisig.storedIntent@^3",
+             "implementation": "solana.org/squads.v4.storedIntent@^3",
              "inputs": {{ "multisig": "{}", "transactionIndex": "{index}" }} }}"#,
         setup.multisig,
     );

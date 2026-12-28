@@ -136,13 +136,13 @@ impl Reader<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{full_catalog, SOLANA_ORG};
+    use crate::test_support::full_catalog;
 
     const TRANSFER: &str = r#"{
         "spec": "intents@1",
         "kind": "intent",
-        "interface": "chewing.glass/token.transfer@^1",
-        "implementation": "chewing.glass/splToken.transfer@^1",
+        "interface": "solana.org/token.transfer@^1",
+        "implementation": "solana.org/splToken.transfer@^1",
         "inputs": {
             "from": "4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T",
             "to": "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin",
@@ -159,7 +159,7 @@ mod tests {
             interface: &compiled.interface.bytes,
             implementation: &compiled.implementation.bytes,
         };
-        let organizations = Organizations::from([(SOLANA_ORG, "chewing.glass".to_owned())]);
+        let organizations = crate::test_support::organizations();
 
         decompile_intent(&compiled.bytes, documents, &organizations).unwrap()
     }
@@ -168,8 +168,8 @@ mod tests {
     fn names_exact_versions_and_compiles_to_the_same_bytes() {
         let value = decompiled(TRANSFER);
 
-        assert_eq!(value["interface"], "chewing.glass/token.transfer@1.1.0");
-        assert_eq!(value["implementation"], "chewing.glass/splToken.transfer@1.0.5");
+        assert_eq!(value["interface"], "solana.org/token.transfer@1.1.0");
+        assert_eq!(value["implementation"], "solana.org/splToken.transfer@1.0.5");
         assert_eq!(value["inputs"]["amount"], "100000000");
         assert_eq!(value["inputs"]["memo"], "rent");
 

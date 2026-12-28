@@ -47,7 +47,7 @@ The last command prints the hash of the deployed program. It must equal the hash
 
 After a deploy, the upgrade authority writes a verify record to the OtterSec Verify program
 `verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC`. The record names the repository, the commit and the
-build arguments. `chewing.glass/bpf.program.upgrade` reads it and shows the repository and the
+build arguments. `solana.org/bpf.program.upgrade` reads it and shows the repository and the
 commit. Devnet holds the Verify program, so the record works there. The OtterSec remote service
 checks only mainnet programs, so a devnet record has no remote check.
 
@@ -125,7 +125,7 @@ node scripts/rpc.mjs devnet -- cargo run -p intents-cli -- apply --keypair <admi
 ```
 
 `apply` resumes from the registry's state. Run it again after a failed step.
-Explicitly unapprove `chewing.glass/intents.registry.setDefinitionPauseAuthority@1.0.0` on any
+Explicitly unapprove `solana.org/intents.registry.setDefinitionPauseAuthority@1.0.0` on any
 registry that approved it. The new pause admin signs version 2.0.0.
 
 ## Service

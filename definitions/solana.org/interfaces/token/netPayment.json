@@ -1,0 +1,73 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/token.netPayment",
+  "version": "1.0.0",
+  "suggestions": "solana.org/assets",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/token2022.netPayment": ["1.0.2"]
+    }
+  },
+  "inputs": [
+    {
+      "name": "from",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "to",
+      "type": "address"
+    },
+    {
+      "name": "mint",
+      "type": "mint",
+      "labelKind": "mint"
+    },
+    {
+      "name": "amount",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.mint}"
+        }
+      }
+    },
+    {
+      "name": "minReceived",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.mint}"
+        }
+      }
+    }
+  ],
+  "outputs": [],
+  "display": "Net payment of at least {inputs.minReceived} {inputs.mint} to {inputs.to} with a maximum debit of {inputs.amount}",
+  "postConditions": [
+    {
+      "outflow": {
+        "from": "{inputs.from}",
+        "mint": "{inputs.mint}",
+        "max": "{inputs.amount}"
+      }
+    },
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.from}"
+      }
+    },
+    {
+      "inflow": {
+        "to": "{inputs.to}",
+        "mint": "{inputs.mint}",
+        "min": "{inputs.minReceived}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"minReceived": "0.99", "mint": "devUSDC", "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "amount": "1"}, "sentence": "Net payment of at least 0.99 devUSDC to 9WzD…AWWM with a maximum debit of 1"}
+  ]
+}

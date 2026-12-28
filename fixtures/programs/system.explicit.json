@@ -1,12 +1,12 @@
 {
-  "organization": "chewing.glass",
+  "organization": "solana.org",
   "programName": "system",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "instructions": {
     "transferSol": {
-      "id": "chewing.glass/system.token.transfer",
+      "id": "solana.org/system.token.transfer",
       "version": "1.0.3",
-      "implements": "chewing.glass/token.transfer@^1.1",
+      "implements": "solana.org/token.transfer@^1.1",
       "applies": [
         {
           "value": "{inputs.mint}",

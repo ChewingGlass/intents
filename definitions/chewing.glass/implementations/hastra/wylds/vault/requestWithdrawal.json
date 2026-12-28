@@ -2,14 +2,16 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/hastra.wylds.vault.requestWithdrawal",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/vault.requestWithdrawal@^1.2",
-  "restrictions": "notStated",
-  "reads": { "redemption": "chewing.glass/hastra.wylds.vault.redemption@^1" },
   "annotations": {
     "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2.",
     "rent": "request_redeem makes the owner pay the request account's rent, so the plan names the owner as the rent payer."
+  },
+  "implements": "solana.org/vault.requestWithdrawal@^1.2",
+  "restrictions": "notStated",
+  "reads": {
+    "redemption": "chewing.glass/hastra.wylds.vault.redemption@^1.1"
   },
   "applies": [
     {

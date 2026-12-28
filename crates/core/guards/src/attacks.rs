@@ -113,7 +113,7 @@ const REMOTE_TRANSFER: &str = r#"{
   "id": "chewing.glass/remote.splToken.transfer",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.transfer@^1.1",
+  "implements": "solana.org/token.transfer@^1.1",
   "applies": [
     { "account": "{inputs.mint}", "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
     { "value": "{inputs.memo}", "present": false }
@@ -134,22 +134,26 @@ enum Build {
 
 /// The transfer of 100 tokens from `FROM` to `TO`, with the rent payer `PAYER`.
 fn documents(build: Build) -> [Vec<u8>; 3] {
-    let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass/interfaces")),
-    );
+    let mut catalog = Catalog::default()
+        .with_publisher("solana.org", Address([7; 32]))
+        .with_publisher("chewing.glass", Address([9; 32]))
+        .compile_every_read_interface(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../definitions"
+        )));
     let base58 = |address: Address| bs58::encode(address.0).into_string();
-    let interface = include_str!("../../../../definitions/chewing.glass/interfaces/token/transfer.json");
+    let interface = include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json");
     let interface = catalog.compile_interface(interface).unwrap().bytes.clone();
     let implementation = match build {
-        Build::Static => include_str!("../../../../definitions/chewing.glass/implementations/splToken/transfer.json"),
+        Build::Static => include_str!("../../../../definitions/solana.org/implementations/splToken/transfer.json"),
         Build::Remote => REMOTE_TRANSFER,
     };
     let implementation = catalog.compile_implementation(implementation).unwrap().bytes.clone();
     let intent = include_str!("../../../../fixtures/intents/spl-token-transfer.json")
         .replace(
-            "chewing.glass/splToken.transfer",
+            "solana.org/splToken.transfer",
             match build {
-                Build::Static => "chewing.glass/splToken.transfer",
+                Build::Static => "solana.org/splToken.transfer",
                 Build::Remote => "chewing.glass/remote.splToken.transfer",
             },
         )

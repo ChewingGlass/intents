@@ -287,18 +287,18 @@ mod tests {
 
     use super::*;
 
-    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
+    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org");
     const ORGANIZATION: Address = Address([7; 32]);
 
     fn described(interface: &str, implementation: &str) -> Described {
         let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).unwrap();
         let mut catalog = Catalog::default()
-            .with_publisher("chewing.glass", ORGANIZATION)
+            .with_publisher("solana.org", ORGANIZATION)
             .compile_read_interfaces(std::path::Path::new(&format!("{DEFINITIONS}/interfaces")))
             .compile_read_implementations(std::path::Path::new(&format!("{DEFINITIONS}/implementations")));
         let interface = catalog.compile_interface(&read(interface)).unwrap().bytes.clone();
         let implementation = catalog.compile_implementation(&read(implementation)).unwrap().bytes.clone();
-        let organizations = Organizations::from([(ORGANIZATION, "chewing.glass".to_owned())]);
+        let organizations = Organizations::from([(ORGANIZATION, "solana.org".to_owned())]);
 
         Described {
             interface: decompile_interface(&interface, &organizations).unwrap(),
@@ -316,8 +316,8 @@ mod tests {
 
         let source = vote.source(&intent, output).unwrap();
 
-        assert_eq!(source.request.interface, "chewing.glass/multisig.storedIntent@^3");
-        assert_eq!(source.request.implementation, "chewing.glass/squads.v4.storedIntent@^3");
+        assert_eq!(source.request.interface, "solana.org/multisig.storedIntent@^3");
+        assert_eq!(source.request.implementation, "solana.org/squads.v4.storedIntent@^3");
         assert_eq!(Value::Object(source.request.inputs), json!({ "multisig": "s", "transactionIndex": "7" }));
         assert_eq!(source.output, "execute");
     }

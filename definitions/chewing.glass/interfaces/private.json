@@ -2,8 +2,8 @@
   "organization": "chewing.glass",
   "interfaces": {
     "private.shield": {
-      "version": "2.1.0",
-      "suggestions": "chewing.glass/assets",
+      "version": "2.2.0",
+      "suggestions": "solana.org/assets",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -60,8 +60,8 @@
       ]
     },
     "private.unshield": {
-      "version": "2.1.0",
-      "suggestions": "chewing.glass/assets",
+      "version": "2.2.0",
+      "suggestions": "solana.org/assets",
       "index": {
         "approveNewVersions": false,
         "approvals": {

@@ -10,7 +10,7 @@ import { durationText } from "@/devnet/version-age";
 
 export interface VersionFacts {
   heldBack: readonly HeldBackVersion[];
-  /// Each intent's implementation, such as `chewing.glass/intents.token.transfer@1.0.0`.
+  /// Each intent's implementation, such as `solana.org/system.token.transfer@1.0.0`.
   implementations: readonly string[];
 }
 

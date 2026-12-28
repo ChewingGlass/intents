@@ -4,7 +4,7 @@
   "id": "chewing.glass/orca.whirlpools.swap.quote",
   "version": "1.1.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.swap.quote@^1",
+  "implements": "solana.org/token.swap.quote@^1",
   "annotations": {
     "price": "Whirlpool 8.0.0: fee_rate u16 at 45 in millionths, sqrt_price Q64.64 u128 at 65, token_mint_a at 101, token_mint_b at 181. The spot price ignores ticks that a large swap crosses, and the slippage covers them. SOL as the System program reads as wrapped SOL. The quote fails unless the sell and buy mints are the pool's two mints, in either order."
   },

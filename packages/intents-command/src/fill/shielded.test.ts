@@ -12,7 +12,7 @@ const transfer = (
 ): TestImplementation => ({
   id: `chewing.glass/${name}.token.transfer`,
   version: "1.0.0",
-  implements: "chewing.glass/token.transfer@^1",
+  implements: "solana.org/token.transfer@^1",
   recipe,
 });
 

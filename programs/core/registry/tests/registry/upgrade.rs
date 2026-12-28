@@ -1,7 +1,7 @@
-//! Program administration. `chewing.glass/bpf.program.upgrade`: the upgrade authority swaps a program's
+//! Program administration. `solana.org/bpf.program.upgrade`: the upgrade authority swaps a program's
 //! executable for a buffer's, and the message names the buffer's executable hash, which the builder
 //! computes from the buffer, and the repository and the commit that the authority's verify record
-//! names. `chewing.glass/pmp.program.setIdl`: the upgrade authority sets the program's IDL in the
+//! names. `solana.org/pmp.program.setIdl`: the upgrade authority sets the program's IDL in the
 //! program metadata program from a buffer, and the message names the SHA-256 of the stored bytes.
 
 use anchor_lang::Address;
@@ -224,7 +224,7 @@ impl Release {
 
 fn setup() -> Result<Setup, Failure> {
     let mut svm = svm()?;
-    let organization = Organization::create(&mut svm, "chewing.glass")?;
+    let organization = Organization::create(&mut svm, "solana.org")?;
     publish_program_documents(&mut svm, &organization)?;
     let authority = funded(&mut svm, 10 * SOL)?;
     let release = Release::place(&mut svm, &authority.pubkey())?;

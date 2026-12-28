@@ -36,7 +36,7 @@ describe("the callout for a command that matches no action", () => {
 
   it("stays away while the box is empty or every source is on", () => {
     expect(callout("", [])).toBe("");
-    expect(callout("zzzz", ["chewing.glass"])).toBe("");
+    expect(callout("zzzz", ["solana.org", "chewing.glass"])).toBe("");
   });
 
   it("stays away while the typed words start an action", () => {

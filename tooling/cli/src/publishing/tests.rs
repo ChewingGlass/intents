@@ -103,18 +103,18 @@ fn plans_an_empty_registry_in_the_order_that_it_accepts() {
     assert!(!rest.iter().any(|step| step.starts_with("create the organization ")));
     assert!(!rest.iter().any(|step| step.contains(" index ")), "publish creates each index");
     assert!(
-        position("publish chewing.glass/token.transfer@1.1.0")
-            < position("publish chewing.glass/system.token.transfer@1.0.3")
+        position("publish solana.org/token.transfer@1.1.0")
+            < position("publish solana.org/system.token.transfer@1.0.3")
     );
 
     assert!(
-        position("publish chewing.glass/system.token.transfer@1.0.3")
-            < position("approve chewing.glass/system.token.transfer@1.0.3")
+        position("publish solana.org/system.token.transfer@1.0.3")
+            < position("approve solana.org/system.token.transfer@1.0.3")
     );
 
     assert!(
-        position("publish chewing.glass/registry.setDefinitionPauseAuthority@2.0.0")
-            < position("publish chewing.glass/intents.registry.setDefinitionPauseAuthority@2.0.0")
+        position("publish solana.org/registry.setDefinitionPauseAuthority@2.0.0")
+            < position("publish solana.org/intents.registry.setDefinitionPauseAuthority@2.0.0")
     );
 
     assert!(steps.last().is_some_and(|step| step.starts_with("set the head of ")));
@@ -191,7 +191,7 @@ fn moves_each_authority_last() {
 
     let [.., approve_move, organization_move] = steps.as_slice() else { panic!("the plan has no moves") };
 
-    assert_eq!(*approve_move, format!("move the approve authority of chewing.glass/token.transfer to {vault}"));
+    assert_eq!(*approve_move, format!("move the approve authority of solana.org/token.transfer to {vault}"));
     assert_eq!(*organization_move, format!("move the authority of chewing.glass to {vault}"));
 }
 
@@ -317,7 +317,7 @@ fn the_plan_refuses_a_stale_version_lock() {
 fn an_approval_names_the_computed_version() {
     let tree = definitions();
     let compiled = compile_tree(&tree);
-    let id = Id { organization: "chewing.glass".into(), name: "splToken.transfer".into() };
+    let id = Id { organization: "solana.org".into(), name: "splToken.transfer".into() };
     let current = compiled.catalog.implementations().find(|implementation| implementation.id == id).unwrap().version;
     let earlier = SemverV1 { major: current.major, minor: 0.into(), patch: 0.into() };
     let approved = crate::settings::ApprovedImplementation::new(id, vec![earlier]);
@@ -325,13 +325,13 @@ fn an_approval_names_the_computed_version() {
     assert_eq!(approved.current_versions(&compiled.catalog), [current]);
 }
 
-/// `chewing.glass/multisig.execute` against a registry that holds the version of
+/// `solana.org/multisig.execute` against a registry that holds the version of
 /// `squads.v4.execute` with a pin at `pinned`, or with none, and a builder deployed at slot 7.
 fn execute_pin_steps(pinned: Option<u64>) -> Result<Vec<String>, CliError> {
     let tree = definitions();
     let compiled = compile_tree(&tree);
     let settings = read_settings(&tree).unwrap();
-    let id = |name: &str| Id { organization: "chewing.glass".into(), name: name.into() };
+    let id = |name: &str| Id { organization: "solana.org".into(), name: name.into() };
     let execute = id("squads.v4.execute");
     let version =
         compiled.catalog.implementations().find(|implementation| implementation.id == execute).unwrap().version;

@@ -1,0 +1,30 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/token.mint",
+  "version": "1.3.0",
+  "suggestions": "solana.org/assets",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/splToken.mint": ["1.0.5"],
+      "solana.org/token2022.mint": ["1.0.5"]
+    }
+  },
+  "inputs": [
+    { "name": "authority", "type": "address", "signer": true },
+    { "name": "mint", "type": "mint", "labelKind": "mint" },
+    { "name": "to", "type": "address" },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } }
+  ],
+  "outputs": [],
+  "display": "Mint {inputs.amount} {inputs.mint} to {inputs.to}",
+  "keywords": ["issue", "mint more"],
+  "postConditions": [
+    { "inflow": { "to": "{inputs.to}", "mint": "{inputs.mint}", "min": "{inputs.amount}" } },
+    { "noOtherOutflows": { "from": "{inputs.authority}" } }
+  ],
+  "examples": [
+    {"inputs": {"amount": "10", "mint": "BNKR", "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Mint 10 BNKR to 9WzD…AWWM"}
+  ]
+}

@@ -432,7 +432,7 @@ below pay a 0.001 SOL relay fee to the same payer.
 **Bunker**
 
 ```text
-chewing.glass/system.token.transfer@1.0.3
+solana.org/system.token.transfer@1.0.3
 
 transfer 1 SOL from DRbtUFFafLhjsBYDWrmt8QVbpSMsMPgZfQCWiGUWRanV to A83uKesNqG6aqDmWtL33HBByxSQAvaghS5yasK3sryYS
 
@@ -446,7 +446,7 @@ Valid: until 04:28:40 UTC
 **Vector**
 
 ```text
-chewing.glass/system.token.transfer@1.0.3
+solana.org/system.token.transfer@1.0.3
 
 transfer 1 SOL from 4UaXVWLJcevmCuRWJNL7w9LEKmPZPWpmQvVi3MXTQTWb to A83uKesNqG6aqDmWtL33HBByxSQAvaghS5yasK3sryYS
 
@@ -499,7 +499,7 @@ are `org:solana.org` and `org:chewing.glass`. The mainnet default is `org:solana
 
 An `Own` wallet edits its scope directly with `scope.widen`, `scope.narrow` and the other scope
 intents. The system wallet is the authority, so the owner signs one text. No `Migrate` is needed.
-A `Migrate` to `Shared(address)` joins a shared scope. `chewing.glass/vector.migrate` 2.0.0 has an
+A `Migrate` to `Shared(address)` joins a shared scope. `solana.org/vector.migrate` 2.0.0 has an
 optional `scope`. `vector.account.migrate` 2.0.0 applies when `scope` is present.
 `vector.account.migrateOwn` 1.0.0 applies when it is absent.
 
@@ -732,8 +732,8 @@ pub struct ScopeLimit {
   with `openBunkerPlan`. The create takes an optional `fundLamports`, which the payer sends to the
   system wallet in the same transaction. The system wallet then pays the rent of the label book and
   of the added entries, and the relay fee, under the `Rent:` cap of the text. A shared scope that
-  permits neither `org:chewing.glass`, `interface:chewing.glass/bunker.open` nor
-  `impl:chewing.glass/intents.bunker.open` gets no open step, because its rules refuse the text. The
+  permits neither `org:chewing.glass`, `interface:solana.org/bunker.open` nor
+  `impl:solana.org/intents.bunker.open` gets no open step, because its rules refuse the text. The
   wallet keeps the label that its index names. The default scope of devnet and localnet permits it.
   The default scope of mainnet holds only `org:solana.org`, so a mainnet default needs a
   `solana.org` implementation of `bunker.open`, or the entry `org:chewing.glass`. A plan with several intents is one atomic flow text, so the owner signs once. The client refuses a custom set that removes every entry that
@@ -877,7 +877,7 @@ pinned, and the security review of phase 8 signs off.
 
 Before mainnet launch, the scope and Vector definitions must move from `chewing.glass` to
 `solana.org`, or the mainnet defaults must include `org:chewing.glass`. Otherwise a new mainnet
-wallet cannot edit its scope. The withdraw definition `chewing.glass/vector.account.withdraw` 1.1.0
+wallet cannot edit its scope. The withdraw definition `solana.org/vector.account.withdraw` 1.1.0
 applies only when the Vector program owns the source, so a SOL send from a system wallet resolves to
 `system.token.transfer` alone.
 

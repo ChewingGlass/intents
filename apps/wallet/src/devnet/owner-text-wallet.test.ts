@@ -34,7 +34,7 @@ vi.mock("@/devnet/passkey-vault/vault", async (importOriginal) => {
 
 const VAULT = "wallet-test-vault";
 const WALLET = "Test post-quantum key";
-const TEXT = "chewing.glass/system.token.transfer@1.0.0\n\ntransfer 0.5 SOL";
+const TEXT = "solana.org/system.token.transfer@1.0.0\n\ntransfer 0.5 SOL";
 
 const seed = derive(TEST_MNEMONIC, "ML-DSA-44", DEFAULT_DERIVATION_PATH);
 const key = mlDsa44PublicKey(seed);

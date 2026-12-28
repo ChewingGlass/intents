@@ -1,0 +1,110 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/splToken.close",
+  "version": "1.1.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "annotations": {
+    "amount": "The burn reads the whole balance at byte 64 of the account when the plan builds it. verify_intent reads it again when the transaction runs, so a balance that changed in between fails the transaction."
+  },
+  "implements": "solana.org/token.close@^1.1",
+  "restrictions": "notStated",
+  "applies": [
+    {
+      "value": "{inputs.mint}",
+      "notEquals": "11111111111111111111111111111111",
+      "message": "SOL has no token account to close"
+    },
+    {
+      "account": "{inputs.mint}",
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "message": "the mint is not an SPL Token mint"
+    },
+    {
+      "account": "{accounts.account}",
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "message": "the owner has no account of this token to close"
+    }
+  ],
+  "message": "burn whole balance of SPL Token mint {inputs.mint} from {inputs.owner}, then close its account and return rent to {inputs.owner}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "account",
+        "writable": true,
+        "address": {
+          "ata": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.mint}",
+            "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          }
+        }
+      },
+      {
+        "name": "mint",
+        "address": "{inputs.mint}",
+        "writable": true
+      },
+      {
+        "name": "owner",
+        "address": "{inputs.owner}",
+        "writable": true,
+        "signer": true
+      }
+    ],
+    "instructions": [
+      {
+        "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "accounts": [
+          "account",
+          "mint",
+          "owner"
+        ],
+        "data": [
+          {
+            "value": "0f",
+            "encoding": "hex"
+          },
+          {
+            "read": {
+              "account": "{accounts.account}",
+              "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "offset": "64",
+              "length": "8"
+            }
+          },
+          {
+            "read": {
+              "account": "{accounts.mint}",
+              "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "offset": "44",
+              "length": "1"
+            }
+          }
+        ]
+      },
+      {
+        "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "accounts": [
+          "account",
+          "owner",
+          "owner"
+        ],
+        "data": [
+          {
+            "value": "09",
+            "encoding": "hex"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      ]
+    }
+  ]
+}

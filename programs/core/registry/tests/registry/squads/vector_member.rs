@@ -39,7 +39,7 @@ pub(super) enum Scoping {
     Open,
     Scope(Vec<ScopeEntryArgs>),
     MlDsa44,
-    /// A scope that admits `chewing.glass` and names the scope guard with a cap of 1 SOL.
+    /// A scope that admits `solana.org` and names the scope guard with a cap of 1 SOL.
     Guarded,
 }
 
@@ -348,7 +348,7 @@ fn an_ml_dsa_44_member_pays_the_relay_fee_that_it_signed() {
 
 #[test]
 fn a_scope_without_the_squads_interfaces_refuses_every_vote() {
-    let transfers_only = vec![entry("interface:chewing.glass/token.transfer@^1", vec![])];
+    let transfers_only = vec![entry("interface:solana.org/token.transfer@^1", vec![])];
     let mut member = Member::new(Scoping::Scope(transfers_only)).unwrap();
 
     let refused = member.propose(NEXT_INDEX).unwrap_err();
@@ -383,7 +383,7 @@ fn a_vote_signed_for_another_proposal_or_replayed_is_refused() {
 /// The scope admits the three votes and a transfer of at most `ceiling` lamports.
 fn votes_and_a_transfer_of_at_most(ceiling: u64) -> Scoping {
     let votes = ["multisig.propose@^1", "multisig.approve@^2", "multisig.execute@^4"]
-        .map(|interface| entry(&format!("interface:chewing.glass/{interface}"), vec![]));
+        .map(|interface| entry(&format!("interface:solana.org/{interface}"), vec![]));
 
     Scoping::Scope(votes.into_iter().chain([capped(ceiling)]).collect())
 }

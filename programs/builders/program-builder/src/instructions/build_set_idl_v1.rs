@@ -164,6 +164,6 @@ mod output_pin {
 
     #[test]
     fn the_outputs_are_the_interface_outputs() {
-        assert_outputs(SetIdlOutputs::FIELDS, "chewing.glass/program.setIdl");
+        assert_outputs(SetIdlOutputs::FIELDS, "solana.org/program.setIdl");
     }
 }

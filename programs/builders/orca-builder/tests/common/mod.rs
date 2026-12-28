@@ -96,7 +96,7 @@ pub fn swap_documents(wallets: &Wallets, swap: &Swap) -> Result<Documents, Strin
         r#"{{
   "spec": "intents@1",
   "kind": "intent",
-  "interface": "chewing.glass/token.swap@^1",
+  "interface": "solana.org/token.swap@^1",
   "implementation": "chewing.glass/orca.whirlpools.swap@^1",
   "inputs": {{ "owner": "{}", "sell": "{}", "buy": "{}", "amount": "{}", "minOut": "{}", "pool": "{}" }}
 }}"#,

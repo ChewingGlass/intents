@@ -16,7 +16,7 @@ const amount = (uiAmountString: string) => ({ amount: "0", uiAmountString });
 
 describe("positionReads", () => {
   it("finds the read that takes a held mint and names it as the position", () => {
-    expect(liquidity?.definition.id).toBe("chewing.glass/liquidity.position");
+    expect(liquidity?.definition.id).toBe("solana.org/liquidity.position");
     expect(liquidity).toMatchObject({ input: "position", labelKind: "liquidity.position" });
   });
 });

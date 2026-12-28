@@ -1,0 +1,57 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/registry.setAuthority",
+  "version": "1.2.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.registry.setAuthority": ["1.1.1"]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "document",
+      "type": "string"
+    },
+    {
+      "name": "role",
+      "type": "string"
+    },
+    {
+      "name": "newAuthority",
+      "type": "address",
+      "optional": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "kind",
+      "type": "string"
+    },
+    {
+      "name": "previous",
+      "type": "string"
+    },
+    {
+      "name": "next",
+      "type": "string"
+    }
+  ],
+  "display": "Set the authority {inputs.role} of {inputs.document}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"document": "solana.org/token.transfer", "role": "approval", "newAuthority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Set the authority approval of solana.org/token.transfer"}
+  ]
+}

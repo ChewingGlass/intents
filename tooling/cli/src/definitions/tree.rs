@@ -2,7 +2,7 @@
 //! with a lowercase letter and holds only letters and digits, such as `proposeAddMember`.
 //!
 //! A document with one version is one file, `<organization>/<kind>/<name folders>.json`, such as
-//! `chewing.glass/interfaces/vault/withdraw.json`. Its version is in the file, and it is the head.
+//! `solana.org/interfaces/vault/withdraw.json`. Its version is in the file, and it is the head.
 //! A document with several versions is a folder of `<version>.json` files. The registry settings of
 //! a document are in the `index` key of one file, which [`crate::indexes`] reads.
 
@@ -75,7 +75,7 @@ impl Position {
         format!("{}/{}", self.organization, self.name)
     }
 
-    /// The file or the folder that holds the document, such as `chewing.glass/interfaces/vault/withdraw.json`.
+    /// The file or the folder that holds the document, such as `solana.org/interfaces/vault/withdraw.json`.
     pub fn place(&self) -> String {
         let folders = self.name.replace('.', "/");
 

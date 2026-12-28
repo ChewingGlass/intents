@@ -24,7 +24,7 @@ interface Case {
 
 const CASES: Case[] = [
   {
-    interfaceId: "chewing.glass/token.create",
+    interfaceId: "solana.org/token.create",
     prefix: "create token Glass GLS https://example.com/glass.json 1000 ",
     filled: "mint rent ",
     value: "0.0015",

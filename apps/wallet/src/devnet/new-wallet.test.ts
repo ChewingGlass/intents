@@ -20,7 +20,7 @@ const calls = vi.hoisted(() => ({
   signPlanned: vi.fn(),
   run: vi.fn(),
   transfers: vi.fn(),
-  scopeRules: ["org:solana.org", "org:chewing.glass"],
+  scopeRules: ["org:chewing.glass", "org:solana.org"],
   follows: null as string | null,
 }));
 
@@ -91,8 +91,8 @@ describe("a new wallet's scope", () => {
     expect(calls.openWallet).toHaveBeenCalledWith(owner, 0, null, FUNDING);
     expect(openedIntents()).toEqual([
       {
-        interface: "chewing.glass/bunker.open@^1",
-        implementation: "chewing.glass/intents.bunker.open@^1",
+        interface: "solana.org/bunker.open@^1",
+        implementation: "solana.org/intents.bunker.open@^1",
         inputs: { owner: "vault", name: "Bunker 0" },
       },
     ]);
@@ -105,21 +105,21 @@ describe("a new wallet's scope", () => {
 
     await openFirstWalletUnder(owner, {
       kind: "custom",
-      entries: ["org:chewing.glass", "org:ore.com"],
+      entries: ["org:solana.org", "org:ore.com"],
     });
 
     expect(calls.openWallet).toHaveBeenCalledWith(owner, 0, null, FUNDING + 2n * 3_000_000n);
     expect(calls.planIntents).toHaveBeenCalledOnce();
     const intents = openedIntents();
     expect(intents.map((intent) => intent.interface)).toEqual([
-      "chewing.glass/bunker.open@^1",
-      "chewing.glass/scope.widen@^1",
-      "chewing.glass/scope.narrow@^1",
+      "solana.org/bunker.open@^1",
+      "solana.org/scope.widen@^1",
+      "solana.org/scope.narrow@^1",
     ]);
     expect(intents[1]).toMatchObject({
       inputs: { authority: "vault", scope: "scope", entries: ["org:ore.com"], maxRent: "3000000" },
     });
-    expect(intents[2]).toMatchObject({ inputs: { remove: ["org:solana.org"] } });
+    expect(intents[2]).toMatchObject({ inputs: { remove: ["org:chewing.glass"] } });
     expect(calls.signPlanned).toHaveBeenCalledOnce();
     expect(calls.run).toHaveBeenCalledOnce();
     expect(calls.transfers).not.toHaveBeenCalled();
@@ -163,8 +163,8 @@ describe("a new wallet's scope", () => {
     await openFirstWalletUnder(owner, { kind: "existing", address });
 
     expect(openedIntents().map((intent) => intent.interface)).toEqual([
-      "chewing.glass/bunker.open@^1",
-      "chewing.glass/scope.follow@^1",
+      "solana.org/bunker.open@^1",
+      "solana.org/scope.follow@^1",
     ]);
     expect(openedIntents()[1]?.inputs).toEqual({
       authority: "vault",
@@ -193,7 +193,7 @@ describe("the first account of an Ed25519 owner", () => {
 
     await openOrFindWallet(owner, async () => ({
       kind: "custom",
-      entries: ["org:chewing.glass", "org:ore.com"],
+      entries: ["org:solana.org", "org:ore.com"],
     }));
 
     expect(calls.openWallet).toHaveBeenCalledOnce();
@@ -235,7 +235,7 @@ describe("the first account of an Ed25519 owner", () => {
 
   it("applies the choice that a failure left behind, once", async () => {
     const { openOrFindWallet } = await import("@/devnet/new-wallet");
-    const entries = ["org:solana.org", "org:chewing.glass", "org:ore.com"];
+    const entries = ["org:chewing.glass", "org:solana.org", "org:ore.com"];
     calls.planIntents.mockRejectedValueOnce(new Error("The relay refused."));
     await expect(
       openOrFindWallet(owner, async () => ({ kind: "custom", entries }))

@@ -1,5 +1,5 @@
 //! Governance of the registry through a multisig. The vault is the approve authority of
-//! `program.upgrade`, and a member proposes `chewing.glass/intents.registry.approve` as a stated
+//! `program.upgrade`, and a member proposes `solana.org/intents.registry.approve` as a stated
 //! intent, so the proposal's message names the implementation version and the interface. The
 //! execution approves the version.
 
@@ -38,7 +38,7 @@ fn registry_setup(setup: &mut Setup) -> Result<(), Failure> {
 
 fn approval_inputs(setup: &Setup) -> String {
     format!(
-        r#"{{ "authority": "{}", "interface": "chewing.glass/program.upgrade", "implementation": "chewing.glass/bpf.program.upgrade@2.2.0" }}"#,
+        r#"{{ "authority": "{}", "interface": "solana.org/program.upgrade", "implementation": "solana.org/bpf.program.upgrade@2.2.0" }}"#,
         setup.vault
     )
 }
@@ -65,14 +65,14 @@ fn a_member_proposes_approves_and_executes_a_registry_approval() {
     let (mut setup, member) = keypair_setup(INITIATE | VOTE | EXECUTE).unwrap();
     registry_setup(&mut setup).unwrap();
     let approval = format!(
-        "approve chewing.glass/bpf.program.upgrade@2.2.0 for chewing.glass/program.upgrade as {}; approved versions \
+        "approve solana.org/bpf.program.upgrade@2.2.0 for solana.org/program.upgrade as {}; approved versions \
          after: \"2.1.0, 2.2.0\"",
         setup.vault_label()
     );
 
     let plan = propose_approval(&setup, &member.pubkey()).unwrap();
     let proposed =
-        format!("propose tx 2 of {} as {}\n  chewing.glass/intents.registry.approve@", setup.multisig, setup.voter);
+        format!("propose tx 2 of {} as {}\n  solana.org/intents.registry.approve@", setup.multisig, setup.voter);
     let checks = format!("own approval\"\n  {CHECKED}\n\n");
     assert!(plan.message.contains(&format!("\n  {approval}")) && plan.message.contains(&checks), "{}", plan.message);
     assert!(plan.message.contains(&proposed), "{}", plan.message);

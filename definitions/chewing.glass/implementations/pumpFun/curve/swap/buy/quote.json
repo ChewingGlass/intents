@@ -2,13 +2,13 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/pumpFun.curve.swap.buy.quote",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.swap.quote@^2",
-  "restrictions": "notStated",
   "annotations": {
     "layout": "Pump Global: initial virtual token and SOL reserves u64 at 73 and 81, fee_basis_points u64 at 105, creator_fee_basis_points u64 at 154. A bonding curve: virtual token reserves u64 at 8, virtual SOL reserves u64 at 16. Pump's fee config can add a tier fee, which the slippage covers."
   },
+  "implements": "solana.org/token.swap.quote@^2",
+  "restrictions": "notStated",
   "applies": [
     {
       "value": "{inputs.sell}",

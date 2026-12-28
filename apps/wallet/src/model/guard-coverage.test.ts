@@ -30,7 +30,7 @@ function listed(id: string, overrides: Partial<ListedImplementation> = {}): List
     shown: "1.0.0",
     deprecation: null,
     paused: false,
-    interface: "chewing.glass/token.transfer",
+    interface: "solana.org/token.transfer",
     approved: true,
     ...overrides,
   };
@@ -45,7 +45,7 @@ function document(
     id,
     version: "1.0.0",
     cluster: SYSTEM,
-    implements: "chewing.glass/token.transfer@^1",
+    implements: "solana.org/token.transfer@^1",
     recipe: { kind: "static" },
     message: "",
     postConditions: invoked === null ? [] : [{ invokesOnly: invoked }],
@@ -56,8 +56,8 @@ function document(
 
 describe("admittedBy", () => {
   const implementations = [
-    listed("chewing.glass/system.token.transfer"),
-    listed("chewing.glass/squads.v4.approve", { interface: "chewing.glass/multisig.approve" }),
+    listed("solana.org/system.token.transfer"),
+    listed("solana.org/squads.v4.approve", { interface: "solana.org/multisig.approve" }),
     listed("ore.com/ore.mine", { interface: "ore.com/mine" }),
     listed("chewing.glass/paused", { paused: true }),
     listed("chewing.glass/unapproved", { approved: false }),
@@ -65,15 +65,15 @@ describe("admittedBy", () => {
   const ids = (rule: string) => admittedBy(rule, implementations).map((entry) => entry.id);
 
   it("admits the live implementations of an organization", () => {
-    expect(ids("org:chewing.glass")).toEqual([
-      "chewing.glass/system.token.transfer",
-      "chewing.glass/squads.v4.approve",
+    expect(ids("org:solana.org")).toEqual([
+      "solana.org/system.token.transfer",
+      "solana.org/squads.v4.approve",
     ]);
   });
 
   it("admits the implementations of an interface, whatever limits follow", () => {
-    expect(ids("interface:chewing.glass/multisig.approve@^1 where amount <= 1")).toEqual([
-      "chewing.glass/squads.v4.approve",
+    expect(ids("interface:solana.org/multisig.approve@^1 where amount <= 1")).toEqual([
+      "solana.org/squads.v4.approve",
     ]);
   });
 
@@ -92,11 +92,11 @@ describe("unguardedIntents", () => {
   });
 
   it("names the programs of declared kinds and invoked programs that the guard does not measure", () => {
-    const squads = document("chewing.glass/squads.v4.approve", [SQUADS], [SQUADS]);
+    const squads = document("solana.org/squads.v4.approve", [SQUADS], [SQUADS]);
 
     expect(writtenPrograms(squads)).toEqual([SQUADS]);
     expect(unguardedIntents([squads], MEASURED)).toEqual([
-      { implementation: "chewing.glass/squads.v4.approve", programs: [SQUADS] },
+      { implementation: "solana.org/squads.v4.approve", programs: [SQUADS] },
     ]);
   });
 

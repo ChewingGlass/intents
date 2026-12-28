@@ -50,7 +50,7 @@ export function listRead(offered: Offered | null, kind: string): OfferedRead | n
 }
 
 /// The answer of a read without a named implementation: the outputs, and the implementation that
-/// the service chose, as a caret range such as `chewing.glass/token2022.metadata@^1`.
+/// the service chose, as a caret range such as `solana.org/token2022.metadata@^1`.
 export interface AppliedRead {
   outputs: ReadOutputs;
   implementation: string;

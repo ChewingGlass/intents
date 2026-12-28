@@ -20,8 +20,8 @@ const USDC_POOL = "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE";
 const SHALLOW_POOL = "5GPCnpWwoDayCP5FVCJT1cS7dePufC5FrjPTVvPoUYnm";
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const SECOND_POOL = "9thagCn6H4nCmrFanPLcxeNvaAUwM3iHn5w93kh7PBUB";
-const SWAP = "chewing.glass/token.swap";
-const ROUTE = "chewing.glass/token.swap.route";
+const SWAP = "solana.org/token.swap";
+const ROUTE = "solana.org/token.swap.route";
 const ORCA_ROUTE = "chewing.glass/orca.whirlpools.swap.route";
 const SECOND_ROUTE = "chewing.glass/test.second.route";
 const TO_SOL = "swap 1 usdc for sol";
@@ -105,8 +105,8 @@ describe("implementation inputs of token.swap 2.2.0", () => {
       kind: "ready",
       prepared: {
         intent: {
-          interface: "chewing.glass/token.swap@2.2.0",
-          implementation: "chewing.glass/orca.whirlpools.swap.toSol@2.1.0",
+          interface: "solana.org/token.swap@2.2.0",
+          implementation: "chewing.glass/orca.whirlpools.swap.toSol@2.2.0",
           inputs: { pool: USDC_POOL, minOut: { decimal: "0.0005" } },
         },
       },

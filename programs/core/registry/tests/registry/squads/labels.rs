@@ -201,8 +201,8 @@ fn the_owner_labels_a_vault_vault_0() {
     let fee_payer = member.payer().pubkey();
     let plan_add = |setup: &Setup, address: &Address| {
         let intent = format!(
-            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
-                 "implementation": "chewing.glass/intents.labels.add@^1",
+            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/labels.add@^1",
+                 "implementation": "solana.org/intents.labels.add@^1",
                  "inputs": {{ "owner": "{vault}", "addresses": ["{address}"], "labels": ["Vault 0"], "kinds": ["wallet"] }} }}"#
         );
         let documents =

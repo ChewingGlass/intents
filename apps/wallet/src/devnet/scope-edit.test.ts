@@ -40,7 +40,7 @@ const current: CurrentScope = {
   guards: [{ program: "Old" }],
   rules: [
     { rule: "org:old", limits: [] },
-    { rule: "org:chewing.glass", limits: [] },
+    { rule: "org:solana.org", limits: [] },
   ],
 };
 
@@ -78,8 +78,8 @@ describe("a flow of scope edits", () => {
     });
 
     expect(intents.map(({ interface: name }) => name)).toEqual([
-      "chewing.glass/scope.widen@^1",
-      "chewing.glass/scope.removeGuard@^1",
+      "solana.org/scope.widen@^1",
+      "solana.org/scope.removeGuard@^1",
     ]);
     expect(
       intents.every(({ inputs }) => inputs.authority === VAULT && inputs.scope === SCOPE)
@@ -156,10 +156,7 @@ describe("a form of scope edits", () => {
   });
 
   it("refuses a removal that locks the bunker out", () => {
-    const { edits, problem } = draftEdits(
-      { ...EMPTY_DRAFT, remove: ["org:chewing.glass"] },
-      current
-    );
+    const { edits, problem } = draftEdits({ ...EMPTY_DRAFT, remove: ["org:solana.org"] }, current);
 
     expect(edits).toEqual([]);
     expect(problem).toContain("for ever");
@@ -277,8 +274,8 @@ describe("each kind of edit", () => {
     ({ edit, inputs, text, warns }) => {
       const intent = intentOf(session, SCOPE, edit);
 
-      expect(intent.interface).toBe(`chewing.glass/scope.${edit.kind}@^1`);
-      expect(intent.implementation).toBe(`chewing.glass/intents.scope.${edit.kind}@^1`);
+      expect(intent.interface).toBe(`solana.org/scope.${edit.kind}@^1`);
+      expect(intent.implementation).toBe(`solana.org/intents.scope.${edit.kind}@^1`);
       expect(intent.inputs).toEqual({ scope: SCOPE, authority: VAULT, ...inputs });
       expect(describeEdit(edit)).toBe(text);
       expect(editWarning(edit) !== null).toBe(warns);
@@ -332,12 +329,12 @@ describe("the minimum version age and known recipients of a draft", () => {
   it("limits each added rule's input to the label book", () => {
     const known = {
       ...EMPTY_DRAFT,
-      add: "interface:chewing.glass/token.transfer@^1",
+      add: "interface:solana.org/token.transfer@^1",
       knownRecipients: "to",
     };
 
     expect(draftEdits(known, current).edits).toEqual([
-      { kind: "widen", add: ["interface:chewing.glass/token.transfer@^1 where to in label book"] },
+      { kind: "widen", add: ["interface:solana.org/token.transfer@^1 where to in label book"] },
     ]);
     expect(draftEdits({ ...known, add: "org:ore.com" }, current).problem).toMatch(/org: rule/);
     expect(draftEdits({ ...known, knownRecipients: "" }, current).problem).toMatch(

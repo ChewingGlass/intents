@@ -2,13 +2,13 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/jupiter.lend.vault.deposit",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "wholeBalance": "The program reads an amount of u64::MAX as the whole balance. The liquidity inflow refuses such a deposit, because the vault must receive the stated amount.",
     "restrictions": "SDP lists a whole country when the terms bar a region of it, so UA stands for the regions of Ukraine that the terms name. SDP reads the Jupiter terms and the Jupiter Lend terms together. It reads `the Republic of China` in the terms as TW, and the Restricted Territory of Jupiter Lend as CN. Each set of terms reserves KYC checks."
   },
-  "implements": "chewing.glass/vault.deposit@^1.3",
+  "implements": "solana.org/vault.deposit@^1.3",
   "restrictions": {
     "prohibited": [
       "BY",

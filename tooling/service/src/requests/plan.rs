@@ -15,7 +15,7 @@ pub struct PlanRequest {
     pub options: Option<PlanOptions>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub labels: Option<String>,
-    /// Organization lists whose labels the displays print, such as `chewing.glass/assets`. No
+    /// Organization lists whose labels the displays print, such as `solana.org/assets`. No
     /// message prints them, so they are not part of the plan request that the compiler reads.
     #[serde(default, rename = "displayLists", skip_serializing)]
     pub display_lists: Vec<String>,

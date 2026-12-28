@@ -41,7 +41,7 @@ function quoting(minShares: string, sent: BatchedRead[] = []): CommandService {
     ...testCommandService,
     read: async (read) => {
       sent.push(read);
-      const outputs = read.interface.startsWith("chewing.glass/vault.deposit.quote")
+      const outputs = read.interface.startsWith("solana.org/vault.deposit.quote")
         ? { minShares, shareMint: KAMINO_USDC_SHARES }
         : { minOut: { amount: "1000", decimals: 6, uiAmountString: "0.001", mint: "x" } };
       return {
@@ -107,7 +107,7 @@ beforeEach(() =>
     IMPLEMENTATION_DOCUMENTS.map((document) =>
       document.id === "chewing.glass/kamino.lend.vault.deposit"
         ? { ...document, applies: (document.applies ?? []).filter((check) => "value" in check) }
-        : document.id === "chewing.glass/squads.v4.propose"
+        : document.id === "solana.org/squads.v4.propose"
           ? { ...document, applies: [] }
           : document
     )
@@ -121,8 +121,8 @@ describe("quotes of stated bounds", () => {
 
     expect(sent).toEqual([
       {
-        interface: "chewing.glass/vault.deposit.quote@^1",
-        implementation: "chewing.glass/kamino.lend.vault.deposit.quote@^1.1.2",
+        interface: "solana.org/vault.deposit.quote@^1",
+        implementation: "chewing.glass/kamino.lend.vault.deposit.quote@^1.2",
         inputs: { vault: KAMINO_USDC, asset: USDC_MINT, amount: "1000000", slippageBps: 100 },
       },
     ]);
@@ -190,7 +190,7 @@ describe("quotes of stated bounds", () => {
     const resolver: CommandService["resolveIntentAmounts"] = async (intent, payer) => {
       expect(payer).toBe(BOB);
       expect(intent).toMatchObject({
-        implementation: "chewing.glass/kamino.lend.vault.deposit@1.3.3",
+        implementation: "chewing.glass/kamino.lend.vault.deposit@1.4.0",
         inputs: { owner: BOB, amount: "1000000", minShares: { decimal: "0.95" } },
       });
       return { ...intent.inputs, minShares: "950000" };
@@ -443,7 +443,7 @@ describe("quotes of a bound whose mint the quote reports", () => {
   it("takes the bound as a decimal of the pool's mint", async () => {
     resetService(
       IMPLEMENTATION_DOCUMENTS.map((document) =>
-        document.id.startsWith("chewing.glass/splStakePool.liquid")
+        document.id.startsWith("solana.org/splStakePool.liquid")
           ? { ...document, applies: [] }
           : document
       )
@@ -561,7 +561,7 @@ describe("quotes of a collect, whose quote reports the mints of its bounds", () 
     // The Squads proposal's `applies` reads the multisig, which the test service cannot.
     resetService(
       IMPLEMENTATION_DOCUMENTS.map((document) =>
-        document.id === "chewing.glass/squads.v4.propose" ? { ...document, applies: [] } : document
+        document.id === "solana.org/squads.v4.propose" ? { ...document, applies: [] } : document
       )
     );
     await expect(
@@ -594,7 +594,7 @@ describe("quotes of a mint that the person states", () => {
   // biome-ignore lint/security/noSecrets: a public devnet address.
   const UNLISTED_MINT = "Fq9Rx2bP4hTJw6Q8fb4ixtRYp4MMNBNbWFkTQLvhWd2u";
   const COLLECT = `collect fees and rewards of ${POSITION}`;
-  const collect = definition("chewing.glass/liquidity.collect");
+  const collect = definition("solana.org/liquidity.collect");
   /// The collect without the units of its bounds, so the person states each mint that the quote reports.
   const unitless = {
     ...collect,

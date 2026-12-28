@@ -1,5 +1,5 @@
 // An owner rotation by Vector `Migrate`. The current owner signs the text of the
-// `chewing.glass/vector.migrate` intent, which moves the account to a new Ed25519 key and keeps its
+// `solana.org/vector.migrate` intent, which moves the account to a new Ed25519 key and keeps its
 // address, its vault and its scope. The account's key cannot sign a test message with the new key,
 // so the page asks the new key for one first, and builds the `Migrate` only when it verifies.
 
@@ -69,8 +69,8 @@ export function migrateIntent(session: Session, newOwner: string) {
   const { wallet } = session;
 
   return {
-    interface: "chewing.glass/vector.migrate@^2",
-    implementation: "chewing.glass/vector.account.migrateOwn@^1",
+    interface: "solana.org/vector.migrate@^2",
+    implementation: "solana.org/vector.account.migrateOwn@^1",
     inputs: {
       vector: wallet.address,
       verifier: ED25519_VERIFIER,

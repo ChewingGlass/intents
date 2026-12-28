@@ -4,8 +4,8 @@
 import type { StakeStatus } from "#/model/wallet";
 
 const TAKEN_STATUSES: Partial<Record<string, readonly StakeStatus[]>> = {
-  "chewing.glass/stake.deactivate": ["activating", "active"],
-  "chewing.glass/stake.withdraw": ["inactive"],
+  "solana.org/stake.deactivate": ["activating", "active"],
+  "solana.org/stake.withdraw": ["inactive"],
 };
 
 /// `undefined` when the action takes a stake account of any status.

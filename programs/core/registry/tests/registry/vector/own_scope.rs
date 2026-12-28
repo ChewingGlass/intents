@@ -18,20 +18,20 @@ use super::scope::{entry, install, Scopes};
 use super::*;
 
 const MAXIMUM_AGE: u32 = 300;
-const WIDEN: &str = include_str!("../../../../../../definitions/chewing.glass/interfaces/scope/widen.json");
+const WIDEN: &str = include_str!("../../../../../../definitions/solana.org/interfaces/scope/widen.json");
 const WIDEN_RECIPE: &str =
-    include_str!("../../../../../../definitions/chewing.glass/implementations/intents/scope/widen.json");
-const NARROW: &str = include_str!("../../../../../../definitions/chewing.glass/interfaces/scope/narrow.json");
+    include_str!("../../../../../../definitions/solana.org/implementations/intents/scope/widen.json");
+const NARROW: &str = include_str!("../../../../../../definitions/solana.org/interfaces/scope/narrow.json");
 const NARROW_RECIPE: &str =
-    include_str!("../../../../../../definitions/chewing.glass/implementations/intents/scope/narrow.json");
-const MIGRATE: &str = include_str!("../../../../../../definitions/chewing.glass/interfaces/vector/migrate.json");
+    include_str!("../../../../../../definitions/solana.org/implementations/intents/scope/narrow.json");
+const MIGRATE: &str = include_str!("../../../../../../definitions/solana.org/interfaces/vector/migrate.json");
 const MIGRATE_RECIPE: &str =
-    include_str!("../../../../../../definitions/chewing.glass/implementations/vector/account/migrate.json");
+    include_str!("../../../../../../definitions/solana.org/implementations/vector/account/migrate.json");
 const MIGRATE_OWN_RECIPE: &str =
-    include_str!("../../../../../../definitions/chewing.glass/implementations/vector/account/migrateOwn.json");
+    include_str!("../../../../../../definitions/solana.org/implementations/vector/account/migrateOwn.json");
 
 /// The scope defaults that allow only the `scope.widen` implementation.
-const WIDEN_ONLY: [&str; 1] = ["impl:chewing.glass/intents.scope.widen@1.2.0"];
+const WIDEN_ONLY: [&str; 1] = ["impl:solana.org/intents.scope.widen@1.2.0"];
 
 pub(crate) fn address(system: &Address) -> Address {
     Address::find_program_address(&[SCOPE_SEED, system.as_ref()], &registry::ID).0
@@ -256,7 +256,7 @@ fn a_new_wallet_accepts_an_intent_from_a_default_organization() {
 #[test]
 fn a_new_wallet_refuses_an_intent_outside_the_default_organizations() {
     let mut setup =
-        Setup::with_default_rules(definitions::TOKEN_TRANSFER, definitions::SYSTEM_TRANSFER, &["org:solana.org"])
+        Setup::with_default_rules(definitions::TOKEN_TRANSFER, definitions::SYSTEM_TRANSFER, &["org:chewing.glass"])
             .unwrap();
     setup.svm.airdrop(&setup.wallet.system_address(), 3 * SOL).unwrap();
 
@@ -301,7 +301,7 @@ fn the_scope_defaults_hold_the_rules_and_change_only_through_the_admin() {
         send(&mut setup.svm, &[set_defaults_instruction(&stranger.pubkey(), args)], &[&stranger]).unwrap_err();
     assert!(rejected.is(RegistryError::WrongAuthority), "{rejected}");
 
-    set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+    set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
     let account = setup.svm.get_account(&defaults_address()).unwrap();
     assert_eq!(ScopeDefaults::parse(&account.data).unwrap().entries.len(), 1);
     assert_eq!(account.data.len(), SCOPE_DEFAULTS_HEADER_LEN + 400);
@@ -315,7 +315,7 @@ fn a_wallet_widens_its_own_scope_without_a_migrate() {
 
     let system = acting.setup.wallet.system_address();
     let scope = address(&system);
-    let inputs = format!(r#"{{"authority":"{system}","scope":"{scope}","entries":["org:chewing.glass"]}}"#);
+    let inputs = format!(r#"{{"authority":"{system}","scope":"{scope}","entries":["org:solana.org"]}}"#);
     let published = acting.published_copy();
     acting.run(&published, ("scope.widen", "intents.scope.widen"), &inputs).unwrap();
     let widened = acting.setup.svm.get_account(&scope).unwrap().data;
@@ -334,9 +334,9 @@ fn a_wallet_widens_its_own_scope_without_a_migrate() {
 #[test]
 fn an_own_wallet_adds_and_removes_entries_with_one_signed_text() {
     let defaults = [
-        "impl:chewing.glass/intents.scope.widen@1.2.0",
-        "impl:chewing.glass/intents.scope.narrow@1.1.0",
-        "org:solana.org",
+        "impl:solana.org/intents.scope.widen@1.2.0",
+        "impl:solana.org/intents.scope.narrow@1.1.0",
+        "org:chewing.glass",
     ];
     let mut acting = Acting::new(&defaults, WIDEN, WIDEN_RECIPE).unwrap();
     let widen = acting.published_copy();
@@ -351,8 +351,8 @@ fn an_own_wallet_adds_and_removes_entries_with_one_signed_text() {
     let documents = |published: &Published, name: (&str, &str), inputs: &str| {
         published.compile(&intent_text(name.0, name.1, inputs), &acting.setup.payer.pubkey()).unwrap()
     };
-    let widen_inputs = format!(r#"{{"authority":"{system}","scope":"{scope}","entries":["org:chewing.glass"]}}"#);
-    let narrow_inputs = format!(r#"{{"authority":"{system}","scope":"{scope}","remove":["org:solana.org"]}}"#);
+    let widen_inputs = format!(r#"{{"authority":"{system}","scope":"{scope}","entries":["org:solana.org"]}}"#);
+    let narrow_inputs = format!(r#"{{"authority":"{system}","scope":"{scope}","remove":["org:chewing.glass"]}}"#);
     let intents = [
         documents(&widen, ("scope.widen", "intents.scope.widen"), &widen_inputs),
         documents(&narrow, ("scope.narrow", "intents.scope.narrow"), &narrow_inputs),
@@ -360,20 +360,16 @@ fn an_own_wallet_adds_and_removes_entries_with_one_signed_text() {
     let plan = acting.setup.planned(&[&intents[0], &intents[1]], None).unwrap();
 
     let statement = acting.setup.prepare(&plan, None).unwrap();
-    assert!(statement.text.contains("\n2. chewing.glass/intents.scope.narrow@"), "{}", statement.text);
-    assert!(statement.text.contains("org:chewing.glass"), "{}", statement.text);
+    assert!(statement.text.contains("\n2. solana.org/intents.scope.narrow@"), "{}", statement.text);
     assert!(statement.text.contains("org:solana.org"), "{}", statement.text);
+    assert!(statement.text.contains("org:chewing.glass"), "{}", statement.text);
     let signature = acting.setup.owner.sign_message(statement.text.as_bytes());
     let transaction = statement.instructions(signature.as_ref(), None).unwrap();
     send(&mut acting.setup.svm, &transaction, &[&acting.setup.payer]).unwrap();
 
     assert_eq!(
         rules_of(&acting.setup.svm.get_account(&scope).unwrap().data),
-        [
-            "impl:chewing.glass/intents.scope.narrow@1.1.0",
-            "impl:chewing.glass/intents.scope.widen@1.2.0",
-            "org:chewing.glass",
-        ]
+        ["impl:solana.org/intents.scope.narrow@1.1.0", "impl:solana.org/intents.scope.widen@1.2.0", "org:solana.org",]
     );
     sol_send(&mut acting.setup).unwrap();
 }
@@ -431,7 +427,7 @@ fn the_indexed_scope_create_cannot_make_the_own_scope_and_refuses_a_zero_authori
                 authority,
                 lock: u8::from(lock),
                 maximum_age: MAXIMUM_AGE,
-                entries: vec![entry("org:chewing.glass", vec![])],
+                entries: vec![entry("org:solana.org", vec![])],
             },
         }
         .data(),
@@ -500,7 +496,7 @@ fn a_span_from_a_wallet_whose_own_scope_is_missing_fails() {
 fn a_wallet_in_a_shared_scope_still_works() {
     let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
     let scope = Scopes::new();
-    scope.create(&mut setup, vec![entry("org:chewing.glass", vec![])], 300).unwrap();
+    scope.create(&mut setup, vec![entry("org:solana.org", vec![])], 300).unwrap();
     install(&mut setup, Keypair::new(), scope.key).unwrap();
     assert_ne!(setup.scope_address(), address(&setup.wallet.system_address()));
 
@@ -516,7 +512,7 @@ fn migrate_moves_a_wallet_to_a_shared_scope_and_back_to_its_own() {
     let verifier = acting.setup.verifier;
     let key = acting.setup.owner.pubkey();
     let shared = Scopes::new();
-    shared.create(&mut acting.setup, vec![entry("org:chewing.glass", vec![])], 300).unwrap();
+    shared.create(&mut acting.setup, vec![entry("org:solana.org", vec![])], 300).unwrap();
     let shared_tail = VectorIdentityTail { scope: VectorScope::Shared(spec_address(&shared.key)), index: 7 }.bytes();
     let own_tail = VectorIdentityTail { scope: VectorScope::Own, index: 9 }.bytes();
 

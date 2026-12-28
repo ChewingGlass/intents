@@ -76,8 +76,8 @@ export function approvePartPlan(vote: BatchVote, part: BatchPart): ApproveBatchP
     payers: { fee: payer },
     intents: [
       {
-        interface: "chewing.glass/multisig.approveBatch@^2",
-        implementation: "chewing.glass/squads.v4.approveBatch@^2",
+        interface: "solana.org/multisig.approveBatch@^2",
+        implementation: "solana.org/squads.v4.approveBatch@^2",
         inputs: { ...batch, first: String(part.first), last: String(part.last) },
       },
     ],
@@ -94,8 +94,8 @@ export async function prepareNextPart<Prepared>(
 ): Promise<PreparedPart<Prepared>> {
   const { payer: _, ...inputs } = vote;
   const { outputs } = await service.read({
-    interface: "chewing.glass/multisig.batch@^2",
-    implementation: "chewing.glass/squads.v4.batch@^2",
+    interface: "solana.org/multisig.batch@^2",
+    implementation: "solana.org/squads.v4.batch@^2",
     inputs,
   });
 

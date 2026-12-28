@@ -4,8 +4,8 @@
 
 import { type OwnScopeEditRequest, ownScopeEditPlan, type ScopeEditPlan } from "#/own-scope";
 
-const OPEN_INTERFACE = "chewing.glass/bunker.open@^1";
-const OPEN_IMPLEMENTATION = "chewing.glass/intents.bunker.open@^1";
+const OPEN_INTERFACE = "solana.org/bunker.open@^1";
+const OPEN_IMPLEMENTATION = "solana.org/intents.bunker.open@^1";
 
 /// Added to the rent of the label book and the entries: the network fee and the relay fee of the open text.
 export const OPEN_FEE_ALLOWANCE_LAMPORTS = 5_000_000n;
@@ -69,8 +69,8 @@ export function openBunkerPlan(request: OpenBunkerRequest): ScopeEditPlan {
         ? []
         : [
             {
-              interface: "chewing.glass/scope.follow@^1",
-              implementation: "chewing.glass/intents.scope.follow@^1",
+              interface: "solana.org/scope.follow@^1",
+              implementation: "solana.org/intents.scope.follow@^1",
               inputs: { authority: request.systemWallet, ...request.follow },
             },
           ]),

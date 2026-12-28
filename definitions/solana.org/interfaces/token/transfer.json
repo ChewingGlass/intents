@@ -1,0 +1,37 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/token.transfer",
+  "version": "1.1.0",
+  "suggestions": "solana.org/assets",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/vector.account.withdraw": ["1.1.0"],
+      "solana.org/system.token.transfer": ["1.0.3"],
+      "solana.org/system.token.transfer.memo": ["1.0.3"],
+      "solana.org/splToken.transfer.memo": ["1.0.5"],
+      "solana.org/splToken.transfer": ["1.0.5"],
+      "solana.org/token2022.transfer": ["1.1.2"],
+      "solana.org/token2022.transfer.withTransferFee": ["1.0.2"],
+      "chewing.glass/privacyRings.token.transfer": ["1.1.2"]
+    }
+  },
+  "inputs": [
+    { "name": "from", "type": "address", "signer": true },
+    { "name": "to", "type": "address" },
+    { "name": "mint", "type": "mint", "labelKind": "mint" },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } },
+    { "name": "memo", "type": "string", "optional": true }
+  ],
+  "outputs": [],
+  "display": "Send {inputs.amount} {inputs.mint} to {inputs.to}",
+  "keywords": ["pay", "transfer"],
+  "postConditions": [
+    { "outflow": { "from": "{inputs.from}", "mint": "{inputs.mint}", "max": "{inputs.amount}" } },
+    { "noOtherOutflows": { "from": "{inputs.from}" } }
+  ],
+  "examples": [
+    {"inputs": {"amount": "0.001", "mint": "SOL", "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Send 0.001 SOL to 9WzD…AWWM"}
+  ]
+}

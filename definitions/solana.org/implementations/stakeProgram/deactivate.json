@@ -1,0 +1,54 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/stakeProgram.deactivate",
+  "version": "1.0.5",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "solana.org/stake.deactivate@^1.3",
+  "restrictions": "notStated",
+  "applies": [
+    {
+      "account": "{inputs.stakeAccount}",
+      "owner": "Stake11111111111111111111111111111111111111",
+      "message": "this address is not a stake account"
+    }
+  ],
+  "message": "deactivate stake in stake account {inputs.stakeAccount}, whose staker is {inputs.owner}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "stakeAccount",
+        "address": "{inputs.stakeAccount}",
+        "writable": true
+      },
+      {
+        "name": "owner",
+        "address": "{inputs.owner}",
+        "signer": true
+      }
+    ],
+    "instructions": [
+      {
+        "program": "Stake11111111111111111111111111111111111111",
+        "accounts": [
+          "stakeAccount",
+          "owner"
+        ],
+        "data": [
+          {
+            "value": "05000000",
+            "encoding": "hex"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "Stake11111111111111111111111111111111111111"
+      ]
+    }
+  ]
+}
